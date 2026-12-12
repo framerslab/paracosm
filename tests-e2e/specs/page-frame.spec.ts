@@ -192,11 +192,16 @@ for (const size of [WIDE, PHONE]) {
           keep(`watch's panels at the verdict, ${size.width} px, ${look}`, panelsAtVerdict);
 
           await page.locator('[data-watch-play-keys]').getByRole('button', { name: /^(Play from turn 1|Watch it again)$/ }).click();
-          await expect(line).toHaveAttribute('aria-valuetext', /^Turn 1 of /, { timeout: 10_000 });
-          // Hold the run on its first turn while it is measured.
+          await expect(line).toHaveAttribute('aria-valuetext', /^Turn \d+ of /, { timeout: 10_000 });
+          // Hold the run on the turn it plays while it is measured: whichever turn
+          // the replay's clock has reached when Pause lands, its own panels.
           await page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Pause', exact: true }).click();
-          await expect(page.locator('#tabpanel-sim section[aria-label^="Turn "]')).toBeVisible();
+          await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: /^Play/ })).toBeVisible();
+          const held = /^Turn (\d+) of /.exec((await line.getAttribute('aria-valuetext')) ?? '')?.[1];
+          expect(held, 'the run line names the turn the run is held on').toBeTruthy();
+          await expect(page.locator(`#tabpanel-sim section[aria-label^="Turn ${held}"]`)).toBeVisible();
           await settle(page, look);
+          expect(await line.getAttribute('aria-valuetext'), 'the run stays on that turn while it is measured').toMatch(new RegExp(`^Turn ${held} of `));
           await page.screenshot({ path: `${PICTURES}/watch-playing-${size.width}-${look}.png` });
           const playing = await frameOf(page);
           const panelsPlaying = await frameOf(page, WATCH_PANELS);

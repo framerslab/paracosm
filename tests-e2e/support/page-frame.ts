@@ -11,7 +11,9 @@
  * does, and a box that fills a scrolling area as wide as the window, up to
  * its scrollbar's gutter, is such a band. What a band draws itself, its own
  * words or a picture or field as wide as the window, is content: it is
- * measured inside the band's padding. A box that runs past the window's
+ * measured inside the band's padding. An element's own words count where
+ * they are drawn as well as its box, so words that overflow the box into
+ * the gutter read as outside. A box that runs past the window's
  * edges is no band. What a scrolling row clips is measured as clipped. The
  * header, the site's foot, the consent bar and anything fixed to the window
  * are left out.
@@ -67,6 +69,26 @@ function measureFrame(options) {
     if (REPLACED.has(el.tagName)) return el.tagName !== 'INPUT' || el.type !== 'hidden';
     for (const child of el.childNodes) if (child.nodeType === 3 && child.textContent.trim()) return true;
     return false;
+  };
+  // Where the element's own words are drawn: a word may overflow its box. An element that
+  // clips what overflows it shows only the part inside it.
+  const ownWordsReach = (el, style, outer) => {
+    let reach = null;
+    if (REPLACED.has(el.tagName)) return reach;
+    const clipsOwn = style.overflowX !== 'visible';
+    for (const child of el.childNodes) {
+      if (child.nodeType !== 3 || !child.textContent.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(child);
+      for (const rect of Array.from(range.getClientRects())) {
+        if (rect.width < 0.5 || rect.height < 0.5) continue;
+        const left = clipsOwn ? Math.max(rect.left, outer.left) : rect.left;
+        const right = clipsOwn ? Math.min(rect.right, outer.right) : rect.right;
+        if (right - left < 0.5) continue;
+        reach = reach ? { left: Math.min(reach.left, left), right: Math.max(reach.right, right) } : { left, right };
+      }
+    }
+    return reach;
   };
   const draws = (el, style) => {
     if (ownContent(el)) return true;
@@ -144,7 +166,12 @@ function measureFrame(options) {
         top: outer.top,
         bottom: outer.bottom,
       }
-      : outer;
+      : { left: outer.left, right: outer.right, top: outer.top, bottom: outer.bottom };
+    const words = ownWordsReach(el, style, outer);
+    if (words) {
+      box.left = Math.min(box.left, words.left);
+      box.right = Math.max(box.right, words.right);
+    }
     const clip = clipOf(el);
     const shown = { left: Math.max(box.left, clip.left), right: Math.min(box.right, clip.right), top: Math.max(box.top, clip.top), bottom: Math.min(box.bottom, clip.bottom) };
     if (shown.right - shown.left <= 2 || shown.bottom - shown.top <= 2) continue;

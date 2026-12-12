@@ -99,8 +99,11 @@ for (const viewport of sizes) {
         expect(cardText.length).toBeGreaterThan(0);
         if (before) return;
 
+        // At 1,440 px the report and its contents rail stand in the page frame's
+        // 1,200 px (assets/site-header.css): the report is what the rail and the
+        // gap leave of it.
         expect.soft(layout).toEqual(viewport.width === 1440
-          ? { width: 1236, railWidth: 160, gap: 12 }
+          ? { width: 1028, railWidth: 160, gap: 12 }
           : { width: 358, railWidth: 0, gap: 0 });
         expect.soft(clipped).toEqual([]);
         await expect(report.getByRole('heading', { name: 'Mars Genesis', exact: true })).toBeVisible();
