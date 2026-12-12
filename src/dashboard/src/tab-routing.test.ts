@@ -19,6 +19,7 @@ import {
   resolveSetupRedirectHref,
   settingsKeyFocusField,
   withoutUnknownRunSection,
+  withoutWatchTurn,
 } from './tab-routing.js';
 
 test('getDashboardTabFromHref prefers the query-param tab contract', () => {
@@ -107,6 +108,21 @@ test('a saved run opened on Watch with no turn plays from turn 1; a named turn, 
   assert.equal(savedRunPlayHref('http://localhost:3456/sim?replay=abc&tab=reports'), null);
   assert.equal(savedRunPlayHref('http://localhost:3456/sim?replay=abc&tab=viz'), null);
   assert.equal(savedRunPlayHref('http://localhost:3456/sim?tab=sim'), null);
+});
+
+test('an address Watch's playhead moved to another turn is the same address to the other tabs; another person or run is not', () => {
+  // Chat chose Mira in a run that played from turn 1; the run reached its end while Chat stayed open.
+  const left = createChatPlaceHref('http://localhost:3456/sim?replay=abc&tab=chat&watchTurn=1&watchPlay=1', { run: null, colony: 0, agent: 'mira-okafor' });
+  const played = createWatchTurnHref(left, 'end');
+  assert.notEqual(played, left);
+  assert.equal(withoutWatchTurn(played), withoutWatchTurn(left));
+  assert.equal(withoutWatchTurn(left), withoutWatchTurn(createWatchTurnHref(left, null)));
+  // Another person, colony or saved run is another address.
+  assert.notEqual(withoutWatchTurn(createChatPlaceHref(played, { run: null, colony: 0, agent: 'aria-chen' })), withoutWatchTurn(left));
+  assert.notEqual(withoutWatchTurn(createChatPlaceHref(played, { run: null, colony: 1, agent: 'mira-okafor' })), withoutWatchTurn(left));
+  assert.notEqual(withoutWatchTurn(played.replace('replay=abc', 'replay=xyz')), withoutWatchTurn(left));
+  // The hash and the rest of the address stay.
+  assert.equal(withoutWatchTurn('http://localhost:3456/sim?tab=sim&watchTurn=3&watchPlace=2#top'), 'http://localhost:3456/sim?tab=sim&watchPlace=2#top');
 });
 
 test('the Settings recovery address preserves a held turn and its existing focus suffix', () => {

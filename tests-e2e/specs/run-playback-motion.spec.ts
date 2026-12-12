@@ -22,7 +22,10 @@
  * - Pressing a turn's mark jumps there with no motion replayed; at 4x the
  *   last turns play to the verdict, which offers Watch it again from turn 1.
  * - Pause in the middle of a move ends it: after Play nobody is drawn between
- *   two places again.
+ *   two places again. On a phone, the other colony chosen after Pause while
+ *   the turn's figures still count shows its figures at their values at once.
+ * - A run stopped at turn 3 and kept in this browser plays from turn 1 when
+ *   the Library's Watch key opens it, and stops on its last turn.
  * - Under reduced motion no person is ever drawn between two places, and the
  *   turns advance at the same pace.
  * - No figure in the figure column wraps inside a word at 390 or 1440 px.
@@ -41,6 +44,8 @@
  */
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Browser, type Page } from '@playwright/test';
+import { keptRows, pressWatch } from '../support/library.js';
+import { watchPairReplay } from '../support/watch-pair-frames.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
 test.skip(process.env.PLAYBACK_RUN_FIXTURE !== '1', 'Set PLAYBACK_RUN_FIXTURE=1 to start the stored run\'s server (playwright.config.ts).');
@@ -401,6 +406,100 @@ test('Pause in the middle of a move ends it: after Play nobody is drawn between 
       'nobody is drawn between places after Pause, nor after Play').toEqual([]);
   } finally {
     await page.context().close();
+  }
+});
+
+test('on a phone, the other colony chosen after Pause while the turn\'s figures still count shows its figures at once', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await openFromLibrary(browser, { width: 390, height: 844 }, 'light', false);
+  try {
+    const keys = page.locator('[data-watch-play-keys]');
+    const other = page.locator('#tabpanel-sim').getByRole('tablist', { name: 'Shown colony' }).getByRole('tab').nth(1);
+    await expect(other).toBeVisible({ timeout: 30_000 });
+    // From here, on every frame: when, which colony is shown, and the figure column's figures.
+    await page.evaluate(() => {
+      const frames: Array<{ at: number; place: number; figures: string[] }> = [];
+      (window as unknown as { __figures: typeof frames }).__figures = frames;
+      let last = '';
+      const read = () => {
+        const tabs = [...document.querySelectorAll('#tabpanel-sim [role="tablist"][aria-label="Shown colony"] [role="tab"]')];
+        const place = tabs.findIndex(tab => tab.getAttribute('aria-selected') === 'true');
+        const figures = [...document.querySelectorAll('#tabpanel-sim [data-testid="pair-figures"] [data-type-role="figure"]')]
+          .map(figure => figure.textContent ?? '');
+        const key = `${place}|${figures.join('|')}`;
+        if (key !== last) {
+          last = key;
+          frames.push({ at: Math.round(performance.now()), place, figures });
+        }
+        requestAnimationFrame(read);
+      };
+      requestAnimationFrame(read);
+    });
+    await expect.poll(async () => firstAt(await samplesOf(page), lineAt(2)),
+      { message: 'turn 2 comes by 8 s', timeout: 30_000, intervals: [50] }).toBeDefined();
+    const turnTwo = firstAt(await samplesOf(page), lineAt(2))!;
+    await keys.getByRole('button', { name: 'Pause', exact: true }).click();
+    await other.click();
+    await expect(other).toHaveAttribute('aria-selected', 'true');
+    const framesOf = () => page.evaluate(() =>
+      (window as unknown as { __figures?: Array<{ at: number; place: number; figures: string[] }> }).__figures ?? []);
+    const switchedAt = (await framesOf()).find(frame => frame.at >= turnTwo && frame.place === 1 && frame.figures.length > 0)?.at;
+    expect(switchedAt, 'the other colony\'s figures were drawn').toBeDefined();
+    // Turn 2's figures count for 0.9 s from when the turn came on screen.
+    expect(switchedAt! - turnTwo, 'the other colony came on screen while turn 2\'s figures still counted').toBeLessThan(900);
+    await page.waitForFunction(at => performance.now() >= at + 1_500, switchedAt!);
+    await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', lineAt(2));
+    const shown = (await framesOf()).filter(frame => frame.at >= switchedAt! && frame.place === 1 && frame.figures.length > 0);
+    const settled = shown.at(-1)!.figures;
+    expect(shown.filter(frame => frame.figures.join('|') !== settled.join('|')).map(frame => `${frame.at} ms: ${frame.figures.join(', ')}`),
+      `every frame of the other colony shows its turn 2 figures: ${settled.join(', ')}`).toEqual([]);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('a run stopped at turn 3 and kept in this browser plays from turn 1 from the Library\'s Watch key, and stops on its last turn', async ({ browser }) => {
+  test.setTimeout(90_000);
+  // The pair stopped by its reader after three turns, kept in this browser's history only.
+  const { events } = watchPairReplay(3, true);
+  const createdAt = Date.now() - 60_000;
+  const ring = [{
+    id: createdAt,
+    createdAt: new Date(createdAt).toISOString(),
+    events,
+    results: [],
+    verdict: null,
+    scenarioShortName: 'mars',
+    summary: { actorNames: ['Aria Chen', 'Dietrich Voss'], turnCount: 3, eventCount: events.length },
+  }];
+  const context = await browser.newContext({ baseURL: SERVER, viewport: { width: 1440, height: 900 }, locale: 'en-US', timezoneId: 'UTC' });
+  await context.addInitScript(value => { window.localStorage.setItem('paracosm-local-history-v2', value); }, JSON.stringify(ring));
+  const page = await context.newPage();
+  await page.addInitScript(recordPlayback);
+  try {
+    await page.goto('/sim?tab=library');
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    await expect(keptRows(page)).toHaveCount(1, { timeout: 30_000 });
+    await keptRows(page).first().click();
+    await pressWatch(page);
+    await expect(page).toHaveURL(/[?&]tab=sim/);
+    const line = page.getByRole('slider', { name: 'Run line' });
+    const turnLine = (turn: number) => new RegExp(`^Turn ${turn} of \\d+ on screen(\\. The run stopped here\\.)?$`);
+    await expect(line).toHaveAttribute('aria-valuetext', turnLine(1), { timeout: 30_000 });
+    await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+    // The last turn it played is where it stopped.
+    await expect(line).toHaveAttribute('aria-valuetext', /^Turn 3 of \d+ on screen\. The run stopped here\.$/, { timeout: 20_000 });
+    const atThree = firstAt(await samplesOf(page), (await line.getAttribute('aria-valuetext'))!)!;
+    await page.waitForFunction(at => performance.now() >= at + 7_000, atThree);
+    const runs = lineRuns(await samplesOf(page)).map(run => run.line).filter(value => /^Turn \d+ of/.test(value));
+    expect(runs.map(value => Number(/^Turn (\d+)/.exec(value)![1])), 'turns 1, 2 and 3 in order, and it stays on turn 3').toEqual([1, 2, 3]);
+    const samples = await samplesOf(page);
+    const one = samples.find(sample => turnLine(1).test(sample.line))!.at;
+    const two = samples.find(sample => turnLine(2).test(sample.line))!.at;
+    expect(two - one, `turn 1 holds about 6 s\n${said(samples)}`).toBeGreaterThanOrEqual(5_000);
+  } finally {
+    await context.close();
   }
 });
 

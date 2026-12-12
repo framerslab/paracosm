@@ -1428,7 +1428,12 @@ function AppContent() {
     Boolean(ownVerdict?.winner || ownVerdict?.skipped ||
       replaySessionId || sse.loadedRuns && !sse.runKey && sse.replayDone ||
       sse.runKey !== null && shownRunComplete && !forkEnded);
-  const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady);
+  // The whole run is in: its end is ready, or it stopped and every turn it played is here (a stopped run
+  // restored or loaded comes whole; a saved replay sends its stop after its turns). A run asked to play from its
+  // start (a saved run's address, a run kept in this browser opened by the Library) plays then, and a stopped
+  // one stops on its last turn.
+  const pairRunIn = pairEndReady || stoppedPair && sse.isComplete;
+  const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady, pairRunIn);
   const pairReturn = pairEndReady && isPairVerdict(ownVerdict);
   function seePairVerdict() {
     playhead.select('end');
@@ -1563,11 +1568,11 @@ function AppContent() {
       setRestoredToPlay(null);
       return;
     }
-    if (sse.loadedRuns < restoredToPlay || !pairEndReady || playhead.selected === null) return;
+    if (sse.loadedRuns < restoredToPlay || !pairRunIn || playhead.selected === null) return;
     setRestoredToPlay(null);
     playbackSource.current = 'library';
     playhead.restart();
-  }, [restoredToPlay, sse.loadedRuns, pairEndReady, playhead]);
+  }, [restoredToPlay, sse.loadedRuns, pairRunIn, playhead]);
   // A run playing on Watch: how its playback started, each turn it reached and its verdict.
   usePlaybackEvents(playhead, viewingPair ? pairIdentity : null, Boolean(ownVerdict?.winner), playbackSource);
   const wipeServer = adminTokenSaved && serverAdminWrite === true ? handleWipeServer : undefined;

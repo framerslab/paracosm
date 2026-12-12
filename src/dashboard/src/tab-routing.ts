@@ -365,6 +365,20 @@ export function savedRunPlayHref(href: string): string | null {
   return url.toString();
 }
 
+/**
+ * The address without Watch's turn and its ask to play (`watchTurn`,
+ * `watchPlay`). The run's playhead rewrites them as the run plays, whatever
+ * tab is open, so two addresses that differ only there are one address to
+ * the other tabs: Chat tells the address another run's panel left from one
+ * the visitor brought by comparing them this way.
+ */
+export function withoutWatchTurn(href: string): string {
+  const url = new URL(href);
+  url.searchParams.delete('watchTurn');
+  url.searchParams.delete('watchPlay');
+  return url.toString();
+}
+
 /** Changes only the Watch position. */
 export function createWatchTurnHref(href: string, turn: WatchTurn | null): string {
   const url = new URL(href);

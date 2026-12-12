@@ -19,9 +19,9 @@ function rows(from: number, turn: number): PairFigureRow[] {
 }
 
 /** The figure column's figures as the first render prints them. */
-function figures(from: number, turn: number, count: boolean): string[] {
+function figures(from: number, turn: number, count: boolean, paused = false): string[] {
   const html = renderToString(<PairFigures rows={rows(from, turn)} names={['Aria Chen', 'Dietrich Voss']} authored={[false, false]}
-    turn={turn} place={0} choose={() => {}} reportHref="/sim?tab=reports" onReport={() => {}} count={count} />);
+    turn={turn} place={0} choose={() => {}} reportHref="/sim?tab=reports" onReport={() => {}} count={count} paused={paused} />);
   return [...html.matchAll(/data-type-role="figure">([^<]*)</g)].map(match => match[1]);
 }
 
@@ -36,4 +36,8 @@ test('a live turn whose colonies are still deciding holds the reading from the t
 
 test('a turn shown with no motion prints its figures at once, the unit apart from the number at an ordinary space', () => {
   assert.deepEqual(figures(2, 2, false), ['23.3 months', '23.3 months']);
+});
+
+test('a figure put on screen while playback is paused prints its value at once, though its turn came by playback', () => {
+  assert.deepEqual(figures(2, 2, true, true), ['23.3 months', '23.3 months']);
 });
