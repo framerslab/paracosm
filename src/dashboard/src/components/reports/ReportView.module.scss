@@ -273,12 +273,16 @@
   }
 }
 
+// Tools, Sources and the run's details: two side by side from 1,100 px. In
+// the page frame (assets/site-header.css) the report's column is 1,028 px
+// at most beside its contents rail, the room it had at a 1,232 px window,
+// so three in a row would leave the tools' list too narrow for its station
+// names.
 .endSections {
   display: grid;
   gap: 12px;
 
   @media (width >= 1100px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  @media (width >= 1440px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .runDetails {
