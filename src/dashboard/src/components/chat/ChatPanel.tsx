@@ -26,7 +26,7 @@ import { useScenarioContext } from '../../App';
 import { getActorColorVar, type GameState } from '../../hooks/useGameState';
 import {
   createChatPlaceHref, createDashboardTabHref, createSettingsKeyHref, createWatchPlaceHref, createWatchTurnHref,
-  getDashboardTabFromHref, readChatPlace,
+  getDashboardTabFromHref, readChatPlace, withoutWatchTurn,
   type ChatPlace,
 } from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
@@ -155,7 +155,8 @@ const NO_MESSAGES: ChatMessage[] = [];
  * the panel of another run wrote, the person it names is that run's, and
  * the new panel takes its own place rather than read that one. A reload, a
  * link and the back key bring an address no panel of this page wrote, and
- * that address is read.
+ * that address is read. Watch's turn is left out of the comparison
+ * (`addressStill`): the run's playhead moves it as a run plays, on any tab.
  *
  * `standIn` says the address names the example run only because it stood in
  * for a run the page had not heard of yet: nobody asked for it, and nobody in
@@ -163,6 +164,9 @@ const NO_MESSAGES: ChatMessage[] = [];
  * the example run, so the visitor's own run takes its place when it arrives.
  */
 let addressLeft: { href: string; run: string; standIn: boolean } | null = null;
+
+/** Whether the address is still the one a panel left, whatever turn Watch's playhead has written into it since. */
+const addressStill = (left: { href: string }): boolean => withoutWatchTurn(left.href) === withoutWatchTurn(window.location.href);
 
 /** The most earlier messages, and the most bytes of them, `/chat` takes as history (MAX_HISTORY_TURNS and MAX_HISTORY_BYTES in src/server/server-app.ts). */
 const HISTORY_MESSAGES = 32;
@@ -259,7 +263,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const waitingForRun = savedRun === null && !screenHasPeople && state.actorIds.length > 0 && !state.isComplete;
   const [exampleMeanwhile, setExampleMeanwhile] = useState(false);
   /** Whether the address, as this panel mounts, is the example run's as the panel before it left it for a stand-in. */
-  const [leftStandIn] = useState(() => addressLeft !== null && addressLeft.standIn && addressLeft.href === window.location.href);
+  const [leftStandIn] = useState(() => addressLeft !== null && addressLeft.standIn && addressStill(addressLeft));
   // An address that names the example run shows its people whatever run is
   // on screen, so a shared link opens the same person for anyone.
   const [exampleAsked, setExampleAsked] = useState(() => active && !leftStandIn && readChatPlace(window.location.href).run === EXAMPLE_RUN);
@@ -714,7 +718,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       if (!addressSeen.current) {
         addressSeen.current = true;
         // The address as another run's panel left it names that run's person: nobody is chosen for this run.
-        if (addressLeft !== null && addressLeft.href === window.location.href && addressLeft.run !== runShown) {
+        // A name pressed on another tab since wrote this run's person there, whatever the address held before.
+        if (addressLeft !== null && addressStill(addressLeft) && addressLeft.run !== runShown && !hasLinkOrigin()) {
           writePlace(colonyIndex, null, 'replace');
           return;
         }
