@@ -10,6 +10,14 @@
  * with a line that says so. A run that cannot start says why on Watch and
  * offers the same saved run.
  *
+ * A run on the host's keys (a free run) starts from any address that
+ * carries `start=1`, a shared link included. A run on the visitor's own key
+ * or on a self-hosted server's keys starts at once only after a run key's
+ * press in this tab on the home page; an address that arrives any other way
+ * asks on Watch first, so a link alone spends no one's key. An address whose
+ * scenario did not load starts nothing, and a press nothing acts on within
+ * 30 seconds is said on Watch.
+ *
  * The address keeps `start=1` until the run is under way or has given way
  * to a saved run, so the reload that loads a compiled what-if starts it; it
  * is then dropped, so a reload of Watch starts nothing.
@@ -31,7 +39,12 @@ export type OnePressStage =
   | { kind: 'idle' }
   | { kind: 'starting' }
   | { kind: 'compiling' }
+  /** The run would use the visitor's own key or this server's keys, and no run key was pressed in this tab: Watch asks first. */
+  | { kind: 'confirm'; action: OnePressAction; payer: 'own' | 'server' }
   | { kind: 'failed'; words: string; savedRun: string | null };
+
+/** What a press goes on to do: start the loaded scenario, or compile the what-if in the address first. */
+export type OnePressAction = 'start' | 'compile';
 
 /** A saved run the server offers every visitor (GET /sessions/examples), as a run key's fallback reads it. */
 export interface SavedRun {
@@ -86,8 +99,9 @@ export function chooseSavedRun(examples: readonly SavedRun[], scenarioId: string
 
 /**
  * The address that plays a saved run on Watch from turn 1. In place of a run
- * (no free run left) it says so, and names the scenario asked for when the
- * run is of another.
+ * (no free run left) it says so, with the id of the scenario asked for when
+ * the run is of another: Watch names that scenario only when it is the one
+ * the page holds, so the address carries no words of its own to show.
  */
 export function savedRunHref(origin: string, id: string, instead?: { asked?: string }): string {
   const url = new URL('/sim', origin);
@@ -102,7 +116,7 @@ export function savedRunHref(origin: string, id: string, instead?: { asked?: str
   return url.toString();
 }
 
-/** What an address says of a saved run played in place of a run: null when it was not. */
+/** What an address says of a saved run played in place of a run, `asked` being a scenario id: null when it was not. */
 export function readInstead(href: string): { asked: string | null } | null {
   try {
     const url = new URL(href);
@@ -155,9 +169,23 @@ export function useSavedRun(scenarioId: string | null, enabled: boolean): { run:
 
 // ---------------------------------------------------------------- the press
 
+/** The session storage key under which the home page keeps the time a run key was pressed (assets/landing-replay.js). */
+export const RUN_KEY_PRESSED_AT = 'paracosm:run-key-pressed-at';
+/** How long a run key's press stands as the visitor's own ask: a compile and its load fit in it. */
+const PRESS_STANDS_MS = 10 * 60 * 1000;
+/** How long a press may wait on the server's answers before Watch says it did not start. */
+const PRESS_WAIT_MS = 30_000;
+/** Said on Watch when the server's answers did not come in time. */
+export const PRESS_TIMED_OUT = 'The demo did not answer in time. Press the run key again, or open the Run tab.';
+/** Said on Watch when the scenario a link names is not the one that loaded. */
+export const LINK_SCENARIO_MISSING = 'The scenario this link names did not load, so no run started. Open the Run tab to choose a scenario.';
+
 // Read as the page loads: an address for the Digital twin side or a replay asks for no run.
 const asked = typeof window !== 'undefined' && onePressWatchHref(window.location.href) !== null;
+// The scenario the link picked, read before the Run tab takes `pick` out of the address.
+const askedPick = asked ? new URL(window.location.href).searchParams.get('pick') : null;
 let taken = false;
+let confirmed: OnePressAction | null = null;
 // A what-if in the address is compiled first; any other press starts at once.
 let stage: OnePressStage = !asked ? { kind: 'idle' }
   : new URL(window.location.href).searchParams.get('prompt')?.trim() ? { kind: 'compiling' } : { kind: 'starting' };
@@ -168,11 +196,31 @@ export function onePressAsked(): boolean {
   return asked;
 }
 
+/** The scenario id the link picked (`pick`), or null when it named none. */
+export function onePressPick(): string | null {
+  return askedPick;
+}
+
 /** True once, for the part of the page that acts on the press; false for every later ask, and on a page no run key opened. */
 export function takeOnePress(): boolean {
   if (!asked || taken) return false;
   taken = true;
   return true;
+}
+
+/** Whether a run key was pressed on the home page in this tab a short while ago: the visitor's own ask. */
+export function pressedInThisTab(now = Date.now()): boolean {
+  try {
+    const at = Number(window.sessionStorage.getItem(RUN_KEY_PRESSED_AT));
+    return Number.isFinite(at) && at > 0 && now - at >= 0 && now - at < PRESS_STANDS_MS;
+  } catch {
+    return false;
+  }
+}
+
+/** Forgets the home page's press: a press that ended in no run times no first turn. */
+function forgetPressTime(): void {
+  try { window.sessionStorage.removeItem(RUN_KEY_PRESSED_AT); } catch { /* storage is optional */ }
 }
 
 /** Drops `start` from the address: a reload starts nothing. */
@@ -185,6 +233,31 @@ export function forgetOnePressAddress(): void {
 export function setOnePressStage(next: OnePressStage): void {
   stage = next;
   for (const listener of [...listeners]) listener();
+}
+
+/** Asks on Watch before a run on the visitor's own key or this server's keys: the address alone does not start it. */
+export function askOnePressConfirm(action: OnePressAction, payer: 'own' | 'server'): void {
+  forgetOnePressAddress();
+  setOnePressStage({ kind: 'confirm', action, payer });
+}
+
+/** The visitor's yes on Watch: the part of the page that asked goes on. */
+export function confirmOnePress(): void {
+  if (stage.kind !== 'confirm') return;
+  confirmed = stage.action;
+  setOnePressStage(stage.action === 'compile' ? { kind: 'compiling' } : { kind: 'starting' });
+}
+
+/** True once after the visitor's yes to `action`, for the part of the page that goes on with it. */
+export function takeOnePressConfirm(action: OnePressAction): boolean {
+  if (confirmed !== action) return false;
+  confirmed = null;
+  return true;
+}
+
+/** A failure Watch says gives way once Watch is left: Watch then shows what it holds. */
+export function dismissFailedOnePress(): void {
+  if (stage.kind === 'failed' || stage.kind === 'confirm') setOnePressStage({ kind: 'idle' });
 }
 
 function subscribeStage(listener: () => void): () => void {
@@ -203,8 +276,9 @@ export function useOnePressStage(): OnePressStage {
  * left: the page moves to it. With no saved run on the server, Watch says
  * the run did not start, with `words`.
  */
-export async function playSavedRunInstead(scenario: { id: string | null; name: string | null }, words: string): Promise<void> {
+export async function playSavedRunInstead(scenario: { id: string | null }, words: string): Promise<void> {
   forgetOnePressAddress();
+  forgetPressTime();
   let chosen: { run: SavedRun; fallback: boolean } | null = null;
   try {
     chosen = chooseSavedRun(await readExamples(), scenario.id);
@@ -216,13 +290,14 @@ export async function playSavedRunInstead(scenario: { id: string | null; name: s
     return;
   }
   sendEvent('saved_run_shown_instead', { reason: INSTEAD_NO_FREE_RUN });
-  const askedName = chosen.fallback && scenario.name ? scenario.name : undefined;
-  window.location.replace(savedRunHref(window.location.origin, chosen.run.id, { asked: askedName }));
+  const askedId = chosen.fallback && scenario.id ? scenario.id : undefined;
+  window.location.replace(savedRunHref(window.location.origin, chosen.run.id, { asked: askedId }));
 }
 
 /** Says on Watch that the run did not start, with the saved run of the scenario (or its fallback) to play instead. */
 export async function failOnePress(scenarioId: string | null, words: string): Promise<void> {
   forgetOnePressAddress();
+  forgetPressTime();
   let savedRun: string | null = null;
   try {
     const chosen = chooseSavedRun(await readExamples(), scenarioId);
@@ -231,4 +306,11 @@ export async function failOnePress(scenarioId: string | null, words: string): Pr
     savedRun = null;
   }
   setOnePressStage({ kind: 'failed', words, savedRun });
+}
+
+// A press nothing has acted on once the server's answers should have come is said on Watch.
+if (asked) {
+  window.setTimeout(() => {
+    if (takeOnePress()) void failOnePress(askedPick, PRESS_TIMED_OUT);
+  }, PRESS_WAIT_MS);
 }

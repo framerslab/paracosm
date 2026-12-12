@@ -34,7 +34,9 @@
  * A page a run key opened (`start=1`, onePress.ts) presses Start itself once
  * the band can act, whatever draft the brief keeps, and with no free run
  * left plays the scenario's saved run in Start's place; a run that does not
- * start is said on Watch, where the page shows.
+ * start is said on Watch, where the page shows. A run on the visitor's own
+ * key or this server's keys waits for a yes on Watch unless the run key was
+ * pressed in this tab, and a link whose scenario did not load starts none.
  *
  * A saved-run list that did not load is said in the key's place with a Try
  * again key.
@@ -91,7 +93,20 @@ import {
 import { BrokenLinkMark, WarningGlyph } from './marks';
 import { useOnline } from './useOnline';
 import { noFreeRunLeft, useServerFacts, type RateLimitState, type ServerFacts, type SessionRow } from './useServerFacts';
-import { failOnePress, forgetOnePressAddress, playSavedRunInstead, takeOnePress, useSavedRun, type SavedRun } from './onePress';
+import {
+  LINK_SCENARIO_MISSING,
+  askOnePressConfirm,
+  failOnePress,
+  forgetOnePressAddress,
+  onePressPick,
+  playSavedRunInstead,
+  pressedInThisTab,
+  takeOnePress,
+  takeOnePressConfirm,
+  useOnePressStage,
+  useSavedRun,
+  type SavedRun,
+} from './onePress';
 import {
   ADD_KEY_IN_SETTINGS,
   CLEAR_DRAFT,
@@ -612,7 +627,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   // With no free run left, a run key's press plays the scenario's saved run: none left is said only when there is none.
   const noRunLeftWords = () => atLimitReset(rateLimit.status === 'ready' && rateLimit.answer ? formatResetTime(rateLimit.answer.resetAt) || undefined : undefined);
   const savedRunInstead = () => {
-    void playSavedRunInstead({ id: scenario.id, name: scenario.labels.name }, noRunLeftWords());
+    void playSavedRunInstead({ id: scenario.id }, noRunLeftWords());
   };
 
   const press = async (forKey = false) => {
@@ -698,11 +713,26 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   };
 
   // A run key's press: once the band can act, it presses Start, or with no free run left plays the saved run.
-  // A scenario that did not load, or a page offline, is said on Watch.
+  // A scenario that did not load, or a page offline, is said on Watch. A run on the visitor's own key or this
+  // server's keys from an address alone waits for the visitor's yes on Watch, then starts.
+  const pressStage = useOnePressStage();
   useEffect(() => {
     if (!onePress) return;
+    if (takeOnePressConfirm('start')) {
+      void press(true);
+      return;
+    }
     if (state === 'ready' || state === 'held') {
       if (!takeOnePress()) return;
+      const picked = onePressPick();
+      if (picked !== null && picked !== scenario.id) {
+        void failOnePress(scenario.id, LINK_SCENARIO_MISSING);
+        return;
+      }
+      if (who !== 'host' && !pressedInThisTab()) {
+        askOnePressConfirm('start', who);
+        return;
+      }
       // A reload while the run opens starts no second one.
       forgetOnePressAddress();
       void press(true);
@@ -712,7 +742,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
       if (takeOnePress()) void failOnePress(scenario.id, state === 'offline' ? START_WHEN_ONLINE : RUN_DID_NOT_START);
     }
     // Acts on the band's state alone: each press and saved run reads the render it is called from.
-  }, [onePress, state]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [onePress, state, pressStage]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { sessions } = facts;
   const choice = sessions.status === 'ready' ? atLimitChoice(sessions.rows) : { kind: 'neither' as const };

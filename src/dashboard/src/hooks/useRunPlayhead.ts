@@ -62,9 +62,9 @@ function restore(identity: string): WatchTurn | null {
   return watchTurnFromHref(window.location.href);
 }
 
-/** Whether the address asks to play from its turn, for a run the page has not played yet. */
+/** Whether the address still asks to play from its turn: the ask leaves the address once playback starts. */
 function restorePlay(): boolean {
-  return !window.history.state?.watchPlayback && watchPlayFromHref(window.location.href);
+  return watchPlayFromHref(window.location.href);
 }
 
 /** Keeps a single playhead above the two views, scoped to the recorded run. */
@@ -100,11 +100,16 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
     }, '', url);
   }, [identity, selected, current.mode, waitingForAddress]);
 
-  // An address that asks to play (`watchPlay=1`) holds its turn until the whole run is in, then plays from it.
+  // An address that asks to play (`watchPlay=1`) holds its turn until the whole run is in, then plays from it,
+  // and the ask leaves the address: a reload from then on holds the turn it reached. A press of a playback key
+  // before then answers the ask instead.
   useEffect(() => {
     if (!current.autoplay || !identity || !endReady || selected === null || selected === 'end') return;
     setCursor(latest => latest.identity === identity && latest.autoplay
       ? { ...latest, autoplay: false, mode: 'replay', position: selected, paused: false, reached: 'following' } : latest);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('watchPlay');
+    window.history.replaceState(window.history.state, '', url.toString());
   }, [current.autoplay, identity, endReady, selected]);
 
   useEffect(() => {
@@ -131,8 +136,15 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
       ? {
         ...latest, mode, position, reached, endSeen: endSeen || position === 'end',
         paused: pauseGrid || mode === 'hold' && latest.paused,
+        // A playback key pressed before an address's ask to play is answered takes its place.
+        autoplay: false,
       }
       : latest);
+    if (current.autoplay) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('watchPlay');
+      window.history.replaceState(window.history.state, '', url.toString());
+    }
   };
   const select = (position: WatchTurn, pauseGrid = true) => {
     if (positions.includes(position)) move(position, 'hold', 'key', pauseGrid);

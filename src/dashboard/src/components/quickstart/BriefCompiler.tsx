@@ -6,7 +6,16 @@ import { CompileRequestError, compileScenarioWithPolling, type CompileScenarioRe
 import { formatResetTime } from './first-screen/launchFailure';
 import { readReplacedBrief, readSimulationBrief, writeReplacedBrief, writeSimulationBrief } from './builder-draft';
 import { WarningGlyph } from './first-screen/marks';
-import { failOnePress, playSavedRunInstead, setOnePressStage, takeOnePress } from './first-screen/onePress';
+import {
+  askOnePressConfirm,
+  failOnePress,
+  playSavedRunInstead,
+  pressedInThisTab,
+  setOnePressStage,
+  takeOnePress,
+  takeOnePressConfirm,
+  useOnePressStage,
+} from './first-screen/onePress';
 import type { Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
 import { noFreeRunLeft, useServerFacts } from './first-screen/useServerFacts';
@@ -429,19 +438,13 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
 
   // A run key's press with a what-if: once the server has said whose keys and the day's counts, the brief
   // compiles with no press of Compile; with no free run left the saved run plays in its place, and what stops
-  // the compile is said on Watch. The scenario it makes loads at once, and the page that loads it starts the run.
+  // the compile is said on Watch. On the visitor's own key or this server's keys, an address alone waits for the
+  // visitor's yes on Watch. The scenario it makes loads at once, and the page that loads it starts the run.
   const autoCompile = useRef(onePress);
   const autoLoad = useRef(false);
+  const pressStage = useOnePressStage();
   const factsRead = facts.rateLimit.status !== 'loading' && (payer === 'own' || facts.adminConfig.status !== 'loading');
-  useEffect(() => {
-    if (!autoCompile.current || !factsRead) return;
-    autoCompile.current = false;
-    if (!takeOnePress()) return;
-    if (payer === 'host' && noFreeRunLeft(facts)) {
-      const answer = facts.rateLimit.answer;
-      void playSavedRunInstead({ id: null, name: null }, atLimitReset(answer ? formatResetTime(answer.resetAt) || undefined : undefined));
-      return;
-    }
+  const compileForKey = () => {
     setOnePressStage({ kind: 'compiling' });
     // Asked for before the compile starts: its result can draw before the compile's own answer is read.
     autoLoad.current = true;
@@ -450,7 +453,26 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
       autoLoad.current = false;
       void failOnePress(null, stopped);
     });
-  }, [factsRead]); // eslint-disable-line react-hooks/exhaustive-deps
+  };
+  useEffect(() => {
+    if (takeOnePressConfirm('compile')) {
+      compileForKey();
+      return;
+    }
+    if (!autoCompile.current || !factsRead) return;
+    autoCompile.current = false;
+    if (!takeOnePress()) return;
+    if (payer === 'host' && noFreeRunLeft(facts)) {
+      const answer = facts.rateLimit.answer;
+      void playSavedRunInstead({ id: null }, atLimitReset(answer ? formatResetTime(answer.resetAt) || undefined : undefined));
+      return;
+    }
+    if (payer !== 'host' && !pressedInThisTab()) {
+      askOnePressConfirm('compile', payer);
+      return;
+    }
+    compileForKey();
+  }, [factsRead, pressStage]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!autoLoad.current || !result || held) return;
     autoLoad.current = false;

@@ -12,6 +12,7 @@
  */
 import * as React from 'react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useScenarioContext, useScenarioReady } from '../../App';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import { createSettingsKeyHref } from '../../tab-routing';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
@@ -78,7 +79,6 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
   const storageKey = `paracosm:replay-banner:${replaySessionId}`;
   // A saved run a run key played in place of a run, as the address says, read once.
   const [instead] = useState(() => (typeof window === 'undefined' ? null : readInstead(window.location.href)));
-  const facts = useServerFactsIfProvided();
   const [presentation, setPresentation] = useState<'open' | 'minimized' | 'closed'>(() => {
     try {
       const saved = sessionStorage.getItem(storageKey);
@@ -159,17 +159,10 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
     const label = roster && meta?.scenarioName
       ? `${roster} on ${meta.scenarioName}` : meta?.title ?? meta?.scenarioName ?? roster;
     if (instead) {
-      const count = facts?.rateLimit.status === 'ready' ? facts.rateLimit.answer : undefined;
-      const resetTime = count ? formatResetTime(count.resetAt) || undefined : undefined;
       return (
         <section className={watchStyles.runHead} aria-label="Run">
           <div className={watchStyles.savedRun}>
-            <p data-testid="saved-run-instead">
-              <span role="status" aria-atomic="true">
-                {savedRunInsteadWords({ scenario: meta?.scenarioName, asked: instead.asked, resetTime })}
-              </span>{' '}
-              <a href={createSettingsKeyHref(window.location.href)}>{ADD_KEY_IN_SETTINGS}</a>
-            </p>
+            <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} />
             {actions(watchStyles.runKey)}
           </div>
         </section>
@@ -225,6 +218,30 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
       </span>
       {actions(styles.exitButton)}
     </div>
+  );
+}
+
+/**
+ * The line over a saved run a run key played in place of a run (onePress.ts):
+ * that no free run is left, the run's scenario, the scenario asked for when
+ * it is another and is the one the page holds (the address names it by id,
+ * so it shows no words of its own), when free runs return, and the link to
+ * Settings' API key field.
+ */
+function SavedRunInsteadLine({ scenario, asked }: { scenario?: string; asked: string | null }) {
+  const facts = useServerFactsIfProvided();
+  const picked = useScenarioContext();
+  const ready = useScenarioReady();
+  const count = facts?.rateLimit.status === 'ready' ? facts.rateLimit.answer : undefined;
+  const resetTime = count ? formatResetTime(count.resetAt) || undefined : undefined;
+  const askedName = asked && ready && picked.id === asked ? picked.labels.name : null;
+  return (
+    <p data-testid="saved-run-instead">
+      <span role="status" aria-atomic="true">
+        {savedRunInsteadWords({ scenario, asked: askedName, resetTime })}
+      </span>{' '}
+      <a href={createSettingsKeyHref(window.location.href)}>{ADD_KEY_IN_SETTINGS}</a>
+    </p>
   );
 }
 

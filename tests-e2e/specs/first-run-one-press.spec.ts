@@ -17,7 +17,9 @@
  *    looks, Run this scenario on Lunar Outpost shows turn 1 of Lunar Outpost
  *    on Watch within 5 seconds of the press, and the Run tab's setup screen
  *    never draws on the way. The hero's Run a what-if and a shared
- *    /sim/scenario/<id>?start=1 address start the same way.
+ *    /sim/scenario/<id>?start=1 address start the same way. On the visitor's
+ *    own key an address alone asks on Watch first, and a run key pressed in
+ *    the tab starts the run at once.
  * 2. The same press with no free run left plays Lunar Outpost's saved run on
  *    Watch from turn 1, with one line that says it is a saved run and when
  *    free runs return, and a key to add an API key. A scenario with no saved
@@ -209,6 +211,41 @@ firstRunTest('Done when 1: the hero’s Run a what-if and a shared scenario addr
   expect(Date.now() - started, 'the shared address shows turn 1 within 5 seconds').toBeLessThanOrEqual(FIRST_TURN_MS);
   await expect(runName(page, 'Deep Ocean Station')).toBeVisible();
   expect(await setupDrawn(page)).toBeNull();
+});
+
+firstRunTest('Done when 1: on the visitor’s own key an address alone asks on Watch first, and a run key pressed in this tab starts at once', async ({ page, fresh }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize(sizeAt(1440));
+  await useLook(page, 'light');
+  await page.addInitScript(() => { window.sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-first-run-own-key"}'); });
+  await watchForSetup(page);
+  const setups: string[] = [];
+  page.on('request', request => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') setups.push(request.url());
+  });
+
+  // A link followed from elsewhere: Watch asks before the run spends the visitor's key, and posts no run.
+  await page.goto('/sim/scenario/lunar-outpost?start=1');
+  const ask = page.getByTestId('one-press-status');
+  await expect(ask).toHaveAttribute('data-stage', 'confirm');
+  await expect(ask.getByRole('heading', { name: 'Start Lunar Outpost?', exact: true })).toBeVisible();
+  await expect(ask).toContainText('It runs on your own API key, and your provider bills you.');
+  await expect(ask.getByRole('link', { name: 'Go to Run', exact: true })).toBeVisible();
+  expect(setups, 'the address alone posts no run').toHaveLength(0);
+  await picture(page, 'own-key-asks-first-1440-light');
+  await ask.getByRole('button', { name: 'Start the run', exact: true }).click();
+  await expect(runLine(page)).toHaveAttribute('aria-valuetext', /^Turn 1 of \d+ on screen/, { timeout: FIRST_TURN_MS + 10_000 });
+  expect(setups, 'the yes posts one run').toHaveLength(1);
+  await page.request.post(`${SERVER}/clear`);
+
+  // A run key pressed on the home page in this tab is the visitor's own ask: the run starts with no question.
+  await fresh();
+  await page.goto('/');
+  await rejectConsent(page);
+  await pressUntilTurnOne(page, runKey(page, 'deep-ocean-station'));
+  await expect(runName(page, 'Deep Ocean Station')).toBeVisible();
+  expect(setups).toHaveLength(2);
+  expect(await setupDrawn(page), 'the Run tab’s setup screen never draws').toBeNull();
 });
 
 // Done when 2.

@@ -45,8 +45,10 @@ test('a saved run in place of a run plays from turn 1 on Watch, and its address 
   assert.equal(own.pathname, '/sim');
   assert.deepEqual(Object.fromEntries(own.searchParams), { tab: 'sim', replay: 'l', watchTurn: '1', watchPlay: '1', instead: 'no_free_run' });
   assert.deepEqual(readInstead(own.href), { asked: null });
-  const fallback = savedRunHref(ORIGIN, 'm', { asked: 'Deep Ocean Station' });
-  assert.deepEqual(readInstead(fallback), { asked: 'Deep Ocean Station' });
+  // The scenario asked for travels as its id: Watch names it only as the page holds it.
+  const fallback = savedRunHref(ORIGIN, 'm', { asked: 'deep-ocean-station' });
+  assert.equal(new URL(fallback).searchParams.get('asked'), 'deep-ocean-station');
+  assert.deepEqual(readInstead(fallback), { asked: 'deep-ocean-station' });
   // Offered after a run that did not start: it plays from turn 1 and says nothing of a limit.
   assert.equal(readInstead(savedRunHref(ORIGIN, 'm')), null);
 });

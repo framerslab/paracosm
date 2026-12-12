@@ -6778,7 +6778,9 @@ if (bar) mountSiteHeader(bar);
       // A home page Run this scenario key opens /sim/scenario/<id>: the
       // visitor's scenario pick becomes that scenario, as /scenario/switch
       // sets it, and the answer is a redirect to the Run tab with the rest of
-      // the query kept. An id no scenario has is dropped without a pick. A
+      // the query kept, start=1 (the run key's ask to start its run on
+      // Watch) included. An id no scenario has is dropped without a pick, and
+      // with it start=1, so no other scenario's run starts. A
       // stored scenario still loading after a restart answers 503 with a
       // page that asks again, and an id too long to hold as a pick answers
       // 400, so neither opens another scenario. A path keeps the query's own
@@ -6792,6 +6794,11 @@ if (bar) mountSiteHeader(bar);
         asked.searchParams.set('tab', 'quickstart');
         const headers: Record<string, string> = { Location: `/sim${asked.search}`, 'Cache-Control': 'no-store' };
         const resolved = named.trim() ? resolveRequestScenario(req, named) : null;
+        // A pick that names no scenario this visitor can run (unknown, or not runnable) starts none.
+        if (!(resolved && ('scenario' in resolved || 'loading' in resolved)) && asked.searchParams.has('start')) {
+          asked.searchParams.delete('start');
+          headers.Location = `/sim${asked.search}`;
+        }
         if (resolved && 'loading' in resolved) {
           res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '5', 'Cache-Control': 'no-store' });
           res.end(scenarioPickPageHtml(

@@ -67,10 +67,11 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   // no other scenario loads and the paste form starts no second run.
   const [starting, setStarting] = useState(false);
   const [prompt] = useState(readPromptFromUrl);
-  const [initial] = useState(() => firstBrief(prompt));
   // A run key's press (onePress.ts): a what-if in the address is compiled and
   // loaded first, by the brief; any other press starts the loaded scenario.
   const [onePress] = useState<'compile' | 'start' | null>(() => (onePressAsked() ? (prompt ? 'compile' : 'start') : null));
+  // A what-if a run key sent is compiled as sent, whatever this tab kept of an earlier one.
+  const [initial] = useState<SimulationBrief>(() => (onePress === 'compile' ? { brief: prompt, prompt } : firstBrief(prompt)));
   // The paste form's draft, held here so Start can wait for it.
   const [draft, setDraft] = useState(initial.brief);
   // Whether the brief field is the visitor's own. While it is not, the field

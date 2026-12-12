@@ -73,11 +73,13 @@ function TableHead({ sort, onSort }: { sort?: RunTableProps['sort']; onSort?: Ru
   );
 }
 
-/** The run's own address in the Library: the tab with the run open. */
+/** The run's own address in the Library: the tab with the run open on its own, the list's filters kept. */
 function runHref(row: LibraryRow): string {
   const url = new URL(typeof window === 'undefined' ? 'http://localhost/sim' : window.location.href);
   url.searchParams.set('tab', 'library');
   url.searchParams.set('runId', row.key);
+  // Opened in place, a run is open on its own: the run it was compared with stays out of its address.
+  url.searchParams.delete('with');
   url.hash = '';
   return `${url.pathname}${url.search}`;
 }
