@@ -81,9 +81,19 @@
     }
   }
 
+  /**
+   * Keeps, for this tab, the time a run key was pressed: Watch counts how long
+   * the run's first turn took from it (first_turn_seen), and forgets it.
+   */
+  function markRunKeyPress() {
+    try { window.sessionStorage.setItem('paracosm:run-key-pressed-at', String(Date.now())); } catch (error) { /* storage is optional */ }
+  }
+  var RUN_KEYS = { hero: true, closing: true, scenario: true };
+
   doc.addEventListener('click', function (event) {
     var link = event.target && event.target.closest ? event.target.closest('a[data-lp-demo]') : null;
     if (link) send('lp_demo_open', { from: link.getAttribute('data-lp-demo'), state: 'unknown' }, true);
+    if (link && RUN_KEYS[link.getAttribute('data-lp-demo')] === true) markRunKeyPress();
     // The repository, opened from Star on GitHub or from the trust line.
     var source = event.target && event.target.closest ? event.target.closest('a[data-lp-github]') : null;
     var from = source ? source.getAttribute('data-lp-github') : null;
@@ -101,6 +111,7 @@
     var form = event.target;
     if (event.defaultPrevented || !form || !form.matches || !form.matches('form[data-lp-demo]')) return;
     send('lp_demo_open', { from: form.getAttribute('data-lp-demo'), state: 'unknown' }, true);
+    markRunKeyPress();
   });
 
   // The header's GitHub key (assets/site-header.js) says it was pressed; the

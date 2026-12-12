@@ -18,6 +18,7 @@ import { useServerFacts } from './useServerFacts';
 import { useRunSetup } from './useRunSetup';
 import { countOf, leadersCount, minutesFigure } from './words';
 import { LinkedScenarioNote } from './LinkedScenarioNote';
+import { onePressAsked } from './onePress';
 import styles from './RunFirstScreen.module.scss';
 
 /** The shortest draft the paste form takes: a draft this long holds Start. */
@@ -66,7 +67,11 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   // no other scenario loads and the paste form starts no second run.
   const [starting, setStarting] = useState(false);
   const [prompt] = useState(readPromptFromUrl);
-  const [initial] = useState(() => firstBrief(prompt));
+  // A run key's press (onePress.ts): a what-if in the address is compiled and
+  // loaded first, by the brief; any other press starts the loaded scenario.
+  const [onePress] = useState<'compile' | 'start' | null>(() => (onePressAsked() ? (prompt ? 'compile' : 'start') : null));
+  // A what-if a run key sent is compiled as sent, whatever this tab kept of an earlier one.
+  const [initial] = useState<SimulationBrief>(() => (onePress === 'compile' ? { brief: prompt, prompt } : firstBrief(prompt)));
   // The paste form's draft, held here so Start can wait for it.
   const [draft, setDraft] = useState(initial.brief);
   // Whether the brief field is the visitor's own. While it is not, the field
@@ -135,13 +140,14 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
       <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} onLoaded={setLoaded} onChosen={onChosen} />
       <BriefCompiler brief={draft} own={own} loaded={scenarioReady ? loaded : null} link={link} payer={who} size={runSize} locked={starting}
         onBrief={setBrief} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}
-        focusCompile={shown && prompt !== ''} />
+        focusCompile={shown && prompt !== ''} onePress={onePress === 'compile'} />
       <SharedColonyPanel size={runSize} />
       <RunSize size={runSize} limits={limits} mode={mode} onSize={setSize} locked={starting} />
       <FictionalNote />
       <LeaderPair size={runSize} payer={who} />
       <FirstScreenNotes />
-      <StartBand entry={entry} shown={shown} impressions={impressions} size={runSize} onStart={onStart} onBusy={setStarting} draft={held} />
+      <StartBand entry={entry} shown={shown} impressions={impressions} size={runSize} onStart={onStart} onBusy={setStarting} draft={held}
+        onePress={onePress === 'start'} />
     </div>
   );
 });

@@ -30,6 +30,8 @@ import { useRecordedHeaderMetrics } from '../../hooks/useScenario';
 import { PairFigures } from './PairFigures';
 import { figureValue, pairFigureRows } from './pair-figures';
 import { EmptyTab } from '../layout/EmptyTab';
+import { useOnePressStage } from '../quickstart/first-screen/onePress';
+import { OnePressStatus } from './OnePressStatus';
 import { TabLoading } from '../layout/lazyTab';
 import { useReveal } from '../shared/Loading';
 import { runTabStart } from '../layout/runTabStart';
@@ -254,6 +256,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const waiting = start === 'loading' || Boolean(runStarting && !hasRoster);
   // The run's page fades in over the placeholder when the placeholder showed.
   const reveal = useReveal('tab:SimView', !waiting);
+  // From a run key's press until its run's page opens, the stage the press is at, or why the run did not start.
+  // A run this page held before the press (a previous run's frames) stays out of view meanwhile: the press's
+  // run opens on a page of its own.
+  const onePress = useOnePressStage();
+  if (onePress.kind !== 'idle') return <OnePressStatus stage={onePress} />;
   if (launching && !hasRoster && !state.isComplete) {
     return (
       <div className={styles.centerState} role="status" aria-live="polite">

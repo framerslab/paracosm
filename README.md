@@ -330,8 +330,19 @@ The dashboard ships a scenario editor for writing, importing, compiling, and run
 
 ### Run: Simulation and Digital twin
 
-The landing page's **Run a what-if** key and the header's **Run** open the
-dashboard's **Run** tab at `/sim`. A row of two tabs stands at its top.
+A first run takes one press. The landing page's **Run a what-if**, each
+scenario's **Run this scenario** and **Run this what-if** open **Watch** and
+start the run there, with the scenario's two written leaders: a scenario's
+address is `/sim/scenario/<id>?start=1`, so a shared link starts the same way,
+and a typed what-if of 200 characters or more is compiled first, as the run's
+first stage on Watch. With no free run left on the hosted demo, the same press
+plays that scenario's saved run from turn 1 (or the Mars Genesis one when the
+scenario has none) and says when free runs return, beside a link to add your
+own API key.
+
+The header's **Run** opens the dashboard's **Run** tab at `/sim`, where the
+scenario, its leaders and its size can be changed before a run. A row of two
+tabs stands at its top.
 **Simulation**, the default, shows the scenario, its colony at turn 0, its
 two leaders and **Start**. **Digital twin** (`/sim?tab=quickstart&make=twin`)
 holds a subject, the change to test on it and **Run digital twin**. The
@@ -625,7 +636,7 @@ Paracosm uses [AgentOS](https://agentos.sh/en) for agent orchestration, LLM disp
 
 | | Hosted demo | Your own install (Apache-2.0) |
 |---|---|---|
-| Where | [paracosm.agentos.sh/sim](https://paracosm.agentos.sh/sim), in the browser, without an account. | Your machine or server: `npm install paracosm` for the SDK and the CLI, `paracosm dashboard` for the same dashboard at `http://localhost:3456`. To reach it by another name (a LAN name, a server behind a proxy), list the name in `PARACOSM_ALLOWED_HOSTS`, and from another machine also set `HOST=0.0.0.0`. |
+| Where | [paracosm.agentos.sh/sim](https://paracosm.agentos.sh/sim), in the browser, without an account. A run key on the home page starts a free run on Watch in one press. | Your machine or server: `npm install paracosm` for the SDK and the CLI, `paracosm dashboard` for the same dashboard at `http://localhost:3456`. To reach it by another name (a LAN name, a server behind a proxy), list the name in `PARACOSM_ALLOWED_HOSTS`, and from another machine also set `HOST=0.0.0.0`. |
 | Model keys | The host's keys, or your own OpenAI or Anthropic key entered in Settings. | Your own keys, from the environment or a `.env` file. |
 | Limits | Runs on the host's keys are capped in turns, population, departments and leaders (two), and each IP address has a daily run limit, which a Digital Twin run on the host's keys also counts against. Quickstart compiles count against a daily compile limit, and its grounding, actor and URL requests against a daily limit of their own. Your own key lifts the run caps and the run limit for a run you start, a Digital Twin run included; live search there runs only on search keys you bring. | No hosted quotas: the SDK and `paracosm run` cap no turns, population, departments or daily runs. The API has its own bounds: `runMany()` and `WorldModel.quickstart()` take 2 to 6 actors and throw outside that range (more run through `wm.batch`, whose runs keep no snapshots and cannot be forked), `run()` runs two and returns the first, and a dashboard run takes 2 to 300 actors (a fork takes 1). The dashboard server limits runs on its own keys to `RATE_LIMIT` per IP address per day (1 when unset); `RATE_LIMIT=0` turns the limit off. |
 | Cost | Free to try. | Free. You pay your model provider for the runs you make. |

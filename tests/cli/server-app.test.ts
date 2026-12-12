@@ -237,6 +237,13 @@ test('GET /sim/scenario/<id> picks that scenario for the visitor and redirects t
     // The rest of the query stays.
     const kept = await fetch(`${base}/sim/scenario/lunar-outpost?size=2`, { redirect: 'manual' });
     assert.equal(kept.headers.get('location'), '/sim?size=2&tab=quickstart&pick=lunar-outpost');
+    // A run key's shared address keeps start=1: the dashboard starts the picked scenario's run on Watch.
+    const started = await fetch(`${base}/sim/scenario/lunar-outpost?start=1`, { redirect: 'manual' });
+    assert.equal(started.headers.get('location'), '/sim?start=1&tab=quickstart&pick=lunar-outpost');
+    // An id no scenario has starts nothing: start=1 is dropped with the pick, and the Run tab opens.
+    const unknownStart = await fetch(`${base}/sim/scenario/no-such-scenario?start=1`, { redirect: 'manual' });
+    assert.equal(unknownStart.headers.get('location'), '/sim?tab=quickstart');
+    assert.equal(unknownStart.headers.get('set-cookie'), null);
 
     // An id no scenario has leaves the pick alone.
     const unknown = await fetch(`${base}/sim/scenario/no-such-scenario`, { redirect: 'manual' });

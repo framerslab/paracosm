@@ -345,6 +345,11 @@ export function watchTurnFromHref(href: string): WatchTurn | null {
   return value && /^(?:[1-9][0-9]?|100)$/.test(value) ? Number(value) : null;
 }
 
+/** Whether the address asks Watch to play from its turn (`watchPlay=1`) once the run is in. */
+export function watchPlayFromHref(href: string): boolean {
+  return new URL(href).searchParams.get('watchPlay') === '1';
+}
+
 /** Changes only the Watch position. */
 export function createWatchTurnHref(href: string, turn: WatchTurn | null): string {
   const url = new URL(href);
