@@ -233,6 +233,12 @@ for (const { when, held } of [
     await expect(exampleLine(page)).toHaveCount(0);
     // The address follows the people on screen, so a reload opens them and not the stand-in.
     await expect.poll(() => inAddress(page, 'run')).toBe('live');
+    if (held) {
+      for (const [width, height] of [[390, 844], [1440, 900]]) {
+        await page.setViewportSize({ width, height });
+        await page.screenshot({ path: `test-pictures/chat-per-run/live-run-arrived-${width}-dark.png`, animations: 'disabled' });
+      }
+    }
     await page.reload();
     await expect(person(page)).toBeVisible({ timeout: 30_000 });
     await expect(exampleLine(page)).toHaveCount(0);

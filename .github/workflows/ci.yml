@@ -172,6 +172,17 @@ jobs:
       - name: Chat threads per run end-to-end test
         run: npx playwright test tests-e2e/specs/chat-per-run.spec.ts --project=chromium-desktop
 
+      # The pictures that spec takes of Chat once the visitor's live run has
+      # taken the place of the example run.
+      - name: Upload the Chat threads per run pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-per-run-pictures
+          path: test-pictures/chat-per-run/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # Chat on a first visit: the example run's people by colony and
       # department, the notice, the hour's free messages and three people to
       # start with, then a first answer one press away, from the real /chat
