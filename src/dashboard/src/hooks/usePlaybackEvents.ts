@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MutableRefObject } from 'react';
 import { sendEvent } from '../analytics/send';
 import { turnBucket, watchedBucket } from '../../../analytics/first-screen-events.js';
 import { watchPlayFromHref, type WatchTurn } from '../tab-routing';
@@ -39,9 +39,11 @@ interface Watched {
  * from the verdict) and its speed; `turn_reached` for each turn it shows, with
  * the seconds watched since the run came on screen, in ranges; `verdict_seen`
  * once when it shows the run's verdict. `identity` is null while Watch shows
- * no pair run.
+ * no pair run. `source`, when set, names how the next playback started (a run
+ * kept in this browser that the Library's Watch key plays) and is used once.
  */
-export function usePlaybackEvents(playhead: RunPlayhead, identity: string | null, verdict: boolean): void {
+export function usePlaybackEvents(playhead: RunPlayhead, identity: string | null, verdict: boolean,
+  source?: MutableRefObject<'library' | null>): void {
   // The page opened on an address that asks to play: its first playback started by itself.
   const addressPlay = useRef(typeof window !== 'undefined' && watchPlayFromHref(window.location.href));
   const watched = useRef<Watched>({ identity: null, since: 0, turns: new Set(), verdict: false, mode: 'follow', selected: null });
@@ -55,9 +57,10 @@ export function usePlaybackEvents(playhead: RunPlayhead, identity: string | null
     const seen = watched.current;
     if (!identity) return;
     if (mode === 'replay' && seen.mode !== 'replay') {
-      const source: Source = addressPlay.current ? arrival() : seen.selected === 'end' ? 'again' : 'key';
+      const from: Source = source?.current ?? (addressPlay.current ? arrival() : seen.selected === 'end' ? 'again' : 'key');
+      if (source) source.current = null;
       addressPlay.current = false;
-      sendEvent('replay_played', { source, speed: String(speed) });
+      sendEvent('replay_played', { source: from, speed: String(speed) });
     }
     if (typeof selected === 'number' && !seen.turns.has(selected)) {
       seen.turns.add(selected);

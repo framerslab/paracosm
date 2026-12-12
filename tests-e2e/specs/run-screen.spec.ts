@@ -533,6 +533,8 @@ test('the run identifies its payer and stops only its own run', async ({ browser
       }
       for (const turn of [1, 2, 3]) {
         await release(page, runKey, 'crisis', turn);
+        // A turn runs from its crisis until each colony's decisions are in.
+        await expect(run.getByRole('status')).toHaveText(`Turn ${turn} is running.`);
         await release(page, runKey, 'decisions', turn);
       }
       await release(page, runKey, 'usage', 3);

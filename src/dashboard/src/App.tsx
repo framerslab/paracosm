@@ -1469,6 +1469,9 @@ function AppContent() {
   const stopMessage = stopFeedback?.identity === shownRun ? stopFeedback.text : null;
   const turns = sse.runFacts?.turns ?? gameState.maxTurns;
   const newest = playhead.newest;
+  // Each colony's turn_done for the newest turn has arrived: that turn is over.
+  const newestDone = newest !== null && gameState.actorIds.length > 0 && gameState.actorIds.every(id =>
+    gameState.actors[id]?.events.some(event => event.type === 'turn_done' && event.turn === newest));
   const lastTurn = newest ?? Math.max(gameState.turn, 1);
   // The shown run's own end: a fork keeps its parent's finish in the page's
   // state, and a fork of a reopened recording runs and can be stopped.
@@ -1524,8 +1527,9 @@ function AppContent() {
     runState = `The run stopped at turn ${sse.abortReason?.completedTurns ?? lastTurn}: ${explanation}.`;
   } else if (shownRunComplete) runState = 'The run is over.';
   else if (offline) runState = 'You are offline. Turns that arrive while you are away show when you are back.';
-  // While the next turn runs, Watch holds the newest one and says which turn is running.
-  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newest + 1} is running.`;
+  // Watch says which turn is running: a turn arrives with its crisis and runs until each colony's
+  // turn_done for it is in, so the newest turn is running until then and the turn after it once it is done.
+  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newestDone ? newest + 1 : newest} is running.`;
   const watchEntered = useRef<string | null>(null);
   const watchEndSeen = useRef(new Set<string>());
   const viewingPair = activeTab === 'sim' && (showRunHead || pairWatch);
@@ -1548,8 +1552,24 @@ function AppContent() {
       reached: sse.stoppedByReader ? 'key' : playhead.reached,
     });
   }, [viewingPair, pairIdentity, playhead.selected, playhead.reached, ownVerdict, sse.stoppedByReader]);
+  // A run kept in this browser, opened by the Library's Watch key, plays from turn 1 once it is in, as a
+  // saved run's address does (#581). `restoredToPlay` is the feed's count of loaded runs the restore brings.
+  const [restoredToPlay, setRestoredToPlay] = useState<number | null>(null);
+  const playbackSource = useRef<'library' | null>(null);
+  // Before the restored run's first paint, so its verdict never shows before turn 1.
+  useLayoutEffect(() => {
+    if (restoredToPlay === null) return;
+    if (sse.loadedRuns > restoredToPlay) {
+      setRestoredToPlay(null);
+      return;
+    }
+    if (sse.loadedRuns < restoredToPlay || !pairEndReady || playhead.selected === null) return;
+    setRestoredToPlay(null);
+    playbackSource.current = 'library';
+    playhead.restart();
+  }, [restoredToPlay, sse.loadedRuns, pairEndReady, playhead]);
   // A run playing on Watch: how its playback started, each turn it reached and its verdict.
-  usePlaybackEvents(playhead, viewingPair ? pairIdentity : null, Boolean(ownVerdict?.winner));
+  usePlaybackEvents(playhead, viewingPair ? pairIdentity : null, Boolean(ownVerdict?.winner), playbackSource);
   const wipeServer = adminTokenSaved && serverAdminWrite === true ? handleWipeServer : undefined;
 
   return (
@@ -1831,6 +1851,7 @@ function AppContent() {
                       leaveDigitalTwin();
                       clearShareLink();
                       noteLoadedRun();
+                      setRestoredToPlay(loadedRunsNow.current + 1);
                       history.restore(entry, sse.loadEvents);
                       setActiveTab('sim');
                     },

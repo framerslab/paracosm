@@ -211,6 +211,9 @@ test('runs kept in this browser are in Library', async ({ page }) => {
   await runPanel(page).getByRole('button', { name: 'Watch', exact: true }).click();
   await expect(page).toHaveURL(/[?&]tab=sim/);
   await expect(runStatus(page)).toBeVisible();
+  // The browser's copy plays from turn 1, as a saved run's Watch key does.
+  await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', /^Turn 1 of \d+ on screen$/);
+  await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   // With a run on screen, Watch asks first; Keep it leaves the Library as it was.
   await openTab(page, 'library');
   await keptRows(page).first().click();

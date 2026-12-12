@@ -443,7 +443,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     if (shownPlaces === null || shownPlaces.turn !== snapshot.turn || shownPlaces.layout !== layout) {
       const previous = previousSnapshot;
       const turnChanged = shownPlaces === null || shownPlaces.turn !== snapshot.turn;
-      const step = turnChanged && previous !== undefined && previous.turn < snapshot.turn
+      const step = turnChanged && previous !== undefined && previous.turn + 1 === snapshot.turn
         && (shownPlaces === null ? mayMoveIn : shownPlaces.turn === previous.turn);
       setShownPlaces({ turn: snapshot.turn, layout });
       setMotion(step && previous && !paused && !resting && !reducedMotion
@@ -451,7 +451,10 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         : null);
     }
   }
-  // The frame loop draws each step of the move; a held panel stands at the turn's places.
+  // A held panel (or reduced motion) stands at the turn's places and ends the move for good, so Play
+  // after Pause never draws its people back at a place they had already left.
+  if (motion !== null && (paused || reducedMotion)) setMotion(null);
+  // The frame loop draws each step of the move.
   const moveProgress = motion ? (performance.now() - motion.start) / MOVE_MS : 1;
   const moving = motion !== null && moveProgress < 1 && !paused && !reducedMotion;
   const drawnPlaces = moving ? placesBetween(motion, positions, easeOut(moveProgress)) : positions;
@@ -897,7 +900,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
 
     // Hover ring on top of HUD so it reads as "selected".
     if (hovered) {
-      const pos = positions.get(hovered.cell.agentId);
+      const pos = drawnPlaces.get(hovered.cell.agentId);
       if (pos) {
         ctx.save();
         ctx.strokeStyle = resolvedSide;
@@ -959,7 +962,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     // Sympathetic ring: same colonist is being hovered on the sibling
     // panel. Dashed + dimmer so it reads as secondary.
     if (siblingHoveredId && siblingHoveredId !== hovered?.cell.agentId) {
-      const pos = positions.get(siblingHoveredId);
+      const pos = drawnPlaces.get(siblingHoveredId);
       if (pos) {
         ctx.save();
         ctx.strokeStyle = 'rgba(232, 180, 74, 0.75)';
@@ -1015,7 +1018,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       setCursor({ x, y });
-      const hit = hitTestGlyph(snapshot.cells, positions, x, y);
+      const hit = hitTestGlyph(snapshot.cells, drawnPlaces, x, y);
       if (hit) {
         setHovered(prev =>
           prev && prev.cell.agentId === hit.agentId ? prev : { cell: hit, x, y },
@@ -1078,7 +1081,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile],
+    [snapshot, positions, drawnPlaces, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile],
   );
   const onMouseLeave = useCallback(() => {
     setHovered(null);
@@ -1115,7 +1118,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       if (openNearest(x, y)) return;
-      const hit = hitTestGlyph(snapshot.cells, positions, x, y);
+      const hit = hitTestGlyph(snapshot.cells, drawnPlaces, x, y);
       if (hit) {
         setPopover({ cell: hit, x, y });
         setHovered(null);
@@ -1134,7 +1137,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, hoveredTile, openNearest],
+    [snapshot, positions, drawnPlaces, hoveredTile, openNearest],
   );
 
   // Touch: first tap on a glyph shows the hover tooltip, second tap on
@@ -1150,7 +1153,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const rect = e.currentTarget.getBoundingClientRect();
       const x = touch.clientX - rect.left;
       const y = touch.clientY - rect.top;
-      const hit = hitTestGlyph(snapshot.cells, positions, x, y);
+      const hit = hitTestGlyph(snapshot.cells, drawnPlaces, x, y);
       if (!hit) {
         setHovered(null);
         setCursor(null);
@@ -1170,7 +1173,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         onHoverChange?.(hit.agentId);
       }
     },
-    [snapshot, positions, onHoverChange, maxAlwaysOnNames],
+    [snapshot, positions, drawnPlaces, onHoverChange, maxAlwaysOnNames],
   );
 
   // Close popover when the selected colonist vanishes (death during

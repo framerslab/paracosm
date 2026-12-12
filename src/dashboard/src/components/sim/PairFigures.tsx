@@ -28,12 +28,22 @@ function columnValue(side: FigureSide, metric: PairFigureRow['metric']): string 
 /**
  * The reading the figure column shows while its turn comes in: with `count`,
  * the value counts from the leader's reading at the turn before to this
- * turn's, easing out; otherwise, and under reduced motion, this turn's value
- * at once. `count` is read once, as the turn comes on screen.
+ * turn's, easing out; otherwise, and under reduced motion (also when it comes
+ * on mid-count), this turn's value at once.
+ *
+ * Only this turn's own reading counts: on a live turn whose colonies are still
+ * deciding, the column holds the reading from the turn before, which stands
+ * still until the turn's own reading arrives and then counts in. A figure put
+ * on screen after its turn came in (the other colony chosen on a phone, a
+ * held turn) shows its value at once. `entered` is when the turn came on
+ * screen, from the page's clock.
  */
-function useCountedReading(reading: FigureSide, metric: PairFigureRow['metric'], count: boolean): FigureSide {
+function useCountedReading(reading: FigureSide, metric: PairFigureRow['metric'], count: boolean, turn: number, entered: number): FigureSide {
   const reduced = useMediaQuery(REDUCED_MOTION_QUERY);
-  const [counting] = useState(count && !reduced);
+  // Both read once, as this figure comes on screen.
+  const [inTime] = useState(() => count && performance.now() - entered < COUNT_MS);
+  const [firstTurn] = useState(reading.turn);
+  const counting = count && !reduced && reading.turn === turn && (inTime || firstTurn !== turn);
   const target = reading.value;
   // The change is in the figure's display units: back in the recorded units, the reading at the turn before.
   const scale = headerMetricValue(1, metric) || 1;
@@ -60,8 +70,14 @@ function useCountedReading(reading: FigureSide, metric: PairFigureRow['metric'],
 }
 
 /** One leader's figure in the figure column, counted in as its turn comes by playback. */
-function FigureNumber({ reading, metric, count }: { reading: FigureSide; metric: PairFigureRow['metric']; count: boolean }) {
-  const shown = useCountedReading(reading, metric, count);
+function FigureNumber({ reading, metric, count, turn, entered }: {
+  reading: FigureSide;
+  metric: PairFigureRow['metric'];
+  count: boolean;
+  turn: number;
+  entered: number;
+}) {
+  const shown = useCountedReading(reading, metric, count, turn, entered);
   return <span data-type-role="figure">{columnValue(shown, metric)}</span>;
 }
 
@@ -193,8 +209,9 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
 }) {
   const id = useId();
   const phone = useMediaQuery('(width < 600px)');
-  // Read once, as the turn comes on screen.
+  // Read once, as the turn comes on screen, with when it came.
   const [counting] = useState(count);
+  const [entered] = useState(() => performance.now());
   const shown = place === 1 ? 1 : 0;
   const displayed = rows.slice(0, maximumRows);
   const selected = displayed.find(row => row.metric.id === chosen) ?? defaultFigure(displayed);
@@ -255,7 +272,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
                 <li className={styles.reading} key={metric.id} data-figure={metric.id}>
                   <span className={styles.label} data-type-role="quiet">{label}</span>{' '}
                   {reading.loading ? <span className={styles.loading} aria-label="Loading figure" /> :
-                    <span className={styles.value}><FigureNumber reading={reading} metric={metric} count={counting} />
+                    <span className={styles.value}><FigureNumber reading={reading} metric={metric} count={counting} turn={turn} entered={entered} />
                       {higher === side && higherMark()}
                     </span>}
                   {change && <span className={styles.change} data-type-role="quiet">{change}</span>}

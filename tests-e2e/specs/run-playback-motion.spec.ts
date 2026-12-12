@@ -21,6 +21,8 @@
  *   frame.
  * - Pressing a turn's mark jumps there with no motion replayed; at 4x the
  *   last turns play to the verdict, which offers Watch it again from turn 1.
+ * - Pause in the middle of a move ends it: after Play nobody is drawn between
+ *   two places again.
  * - Under reduced motion no person is ever drawn between two places, and the
  *   turns advance at the same pace.
  * - No figure in the figure column wraps inside a word at 390 or 1440 px.
@@ -274,6 +276,32 @@ for (const { size, look } of [
     }
   });
 }
+
+test('Pause in the middle of a move ends it: after Play nobody is drawn between places again', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await openFromLibrary(browser, { width: 1440, height: 900 }, 'light', false);
+  try {
+    const keys = page.locator('[data-watch-play-keys]');
+    await expect.poll(async () => firstAt(await samplesOf(page), lineAt(2)),
+      { message: 'turn 2 comes by 8 s', timeout: 30_000, intervals: [50] }).toBeDefined();
+    await keys.getByRole('button', { name: 'Pause', exact: true }).click();
+    const pausedAt = await nowOf(page);
+    await keys.getByRole('button', { name: 'Play', exact: true }).click();
+    const playedAt = await nowOf(page);
+    await page.waitForFunction(at => performance.now() >= at + 2_000, playedAt);
+
+    const samples = await samplesOf(page);
+    const lastOfOne = samples.filter(sample => sample.line === lineAt(1) && Object.keys(sample.places).length > 0).at(-1)!;
+    const settled = samples.filter(sample => sample.line === lineAt(2)).at(-1)!;
+    const drawnBetween = (sample: Sample) => sample.line === lineAt(2) && between(sample, lastOfOne, settled).length > 0;
+    expect(samples.some(sample => sample.at < pausedAt && drawnBetween(sample)), `Pause came while people moved\n${said(samples)}`).toBe(true);
+    // A frame already on its way when Pause landed may still draw the move.
+    expect(samples.filter(sample => sample.at > pausedAt + 150 && drawnBetween(sample)).map(sample => sample.at),
+      'nobody is drawn between places after Pause, nor after Play').toEqual([]);
+  } finally {
+    await page.context().close();
+  }
+});
 
 test('under reduced motion no person moves between places, and the turns keep the same pace', async ({ browser }) => {
   test.setTimeout(120_000);
