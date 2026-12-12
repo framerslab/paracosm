@@ -613,15 +613,25 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Kept in this browser only, ${headBrowser.length.toLocaleString()}`}</p>
                   {held.failed && <LoadProblem className={styles.note} message={'Kept in this browser. The server’s list did not load.'} onRetry={held.retry} live={false} />}
-                  <RunTable rows={headBrowser} caption={`Kept in this browser only, ${headBrowser.length}`} label="Kept in this browser only"
-                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
+                  {gallery ? (
+                    <RunGallery rows={headBrowser} loading={false} label="Kept in this browser only"
+                      openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={(row) => openRow(row, 'gallery')} />
+                  ) : (
+                    <RunTable rows={headBrowser} caption={`Kept in this browser only, ${headBrowser.length}`} label="Kept in this browser only"
+                      openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
+                  )}
                 </div>
               )}
               {headSaved.length > 0 && (
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Saved replays, ${headSaved.length.toLocaleString()}`}</p>
-                  <RunTable rows={headSaved} caption={`Saved replays, ${headSaved.length}`} label="Saved replays"
-                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
+                  {gallery ? (
+                    <RunGallery rows={headSaved} loading={false} label="Saved replays"
+                      openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={(row) => openRow(row, 'gallery')} />
+                  ) : (
+                    <RunTable rows={headSaved} caption={`Saved replays, ${headSaved.length}`} label="Saved replays"
+                      openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
+                  )}
                 </div>
               )}
 

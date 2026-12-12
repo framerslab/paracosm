@@ -1,7 +1,9 @@
 /**
  * The Library's gallery: the same runs, order, range, search and page as
  * the table, as cards. Each card draws the run's trajectory large, with
- * the scenario, the leaders, the date, the cost and the outcome under it;
+ * the scenario, the leaders, the date, the cost and the outcome under it.
+ * The groups above page 1 (runs kept in this browser only, saved replays)
+ * are cards in the gallery too, each list under its group's line;
  * a card is one target, holds no key of its own, and opens the run in the
  * panel. One card a row on a phone, two on a tablet, three on desktop and
  * four wide, two beside an open run. While the first runs load, cards are
@@ -25,6 +27,8 @@ export interface RunGalleryProps {
   compact?: boolean;
   /** The Library's read identity (Retry count and filters): a new value starts the placeholder's wait again. */
   restart?: string | number;
+  /** The list's name: "Runs" for the server's runs, the group's own name for a group drawn above them. */
+  label?: string;
 }
 
 /** Moves focus to the card before or after `from`. */
@@ -33,7 +37,7 @@ function focusSibling(from: HTMLElement, step: 1 | -1): void {
   cards[cards.indexOf(from) + step]?.focus();
 }
 
-export function RunGallery({ rows, loading, onOpen, openKey = null, compact = false, restart = 0 }: RunGalleryProps): JSX.Element {
+export function RunGallery({ rows, loading, onOpen, openKey = null, compact = false, restart = 0, label = 'Runs' }: RunGalleryProps): JSX.Element {
   const waiting = loading && rows.length === 0;
   const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
   const reveal = useReveal('library-runs', !waiting);
@@ -51,7 +55,7 @@ export function RunGallery({ rows, loading, onOpen, openKey = null, compact = fa
     );
   }
   return (
-    <ul className={[styles.grid, reveal].filter(Boolean).join(' ')} data-compact={compact ? 'true' : undefined} aria-label="Runs">
+    <ul className={[styles.grid, reveal].filter(Boolean).join(' ')} data-compact={compact ? 'true' : undefined} aria-label={label}>
       {rows.map(row => {
         const date = dateWords(row.createdAt);
         return (
