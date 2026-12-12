@@ -1,0 +1,374 @@
+// The form's Leaders section. Every colour is a token (theme/tokens.css):
+// the ink, the quiet tone for the Gap column and the other leader's line,
+// the control edge for fields and outlines, the accent for the focus ring,
+// the widest gap's rule and the row in hand.
+
+.leaders {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+  --leaders-quiet: var(--forge-quiet, var(--text-2));
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  min-inline-size: 0;
+}
+
+.note {
+  flex: 1 1 200px;
+  margin: 0;
+  color: var(--leaders-quiet);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+}
+
+.find {
+  flex: 1 1 200px;
+  min-inline-size: 0;
+  min-block-size: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read-body) / 1.4 var(--sans);
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.problem {
+  margin: 0;
+  font: 400 var(--font-read) / 1.4 var(--sans);
+}
+
+// No leaders: two outlined columns, the first holding the key that adds them.
+.emptyPair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.emptyColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-block-size: 160px;
+  padding: 12px;
+  border: 1px dashed var(--edge-control);
+  border-radius: 8px;
+
+  p {
+    margin: 0;
+    font: 400 var(--font-read) / 1.4 var(--sans);
+  }
+}
+
+// The pair's names and archetypes, a column a leader.
+.names {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+
+  &[data-count='1'] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.nameColumn {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+// Below 600 px one leader is in view behind a switch of two names.
+.switch {
+  display: flex;
+  gap: 0;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.switchKey {
+  flex: 1;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 6px 10px;
+  border: 0;
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.3 var(--sans);
+  cursor: pointer;
+
+  &[aria-selected='true'] {
+    box-shadow: inset 0 -3px 0 var(--amber);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+}
+
+// The traits table: a 150 px name column, then a column a leader and the Gap column.
+.traits,
+.spread {
+  inline-size: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.traitHead {
+  inline-size: 150px;
+}
+
+.leaderHead,
+.gapHead {
+  padding: 4px 8px;
+  font: 600 var(--font-read) / 1.3 var(--sans);
+  text-align: start;
+  overflow-wrap: break-word;
+}
+
+.gapHead {
+  inline-size: 110px;
+  color: var(--leaders-quiet);
+}
+
+.traitName {
+  padding: 6px 8px 6px 0;
+  font: 400 var(--font-read) / 1.3 var(--sans);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: break-word;
+  hyphens: manual;
+}
+
+.traitCell {
+  padding: 4px 8px;
+  vertical-align: top;
+}
+
+.gap {
+  padding: 14px 8px 6px;
+  color: var(--leaders-quiet);
+  font: 400 var(--font-read) / 1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+  vertical-align: top;
+}
+
+// The widest gap's row: a 3 px rule in the accent, and the word after its figure.
+.traits tr[data-widest] > :first-child {
+  box-shadow: inset 3px 0 0 var(--amber);
+  padding-inline-start: 8px;
+}
+
+.trait {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+
+  &[data-marked],
+  &:focus-within {
+    box-shadow: -6px 0 0 -3px var(--amber);
+  }
+}
+
+.traitInput {
+  box-sizing: border-box;
+  inline-size: 96px;
+  max-inline-size: 100%;
+  min-block-size: 48px;
+  padding: 8px 10px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read-body) / 1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.under {
+  margin: 0;
+  color: var(--leaders-quiet);
+  font: 400 var(--font-read) / 1.3 var(--sans);
+}
+
+.ordersRows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.orders {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ordersKey {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-block-size: 48px;
+  padding: 6px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.3 var(--sans);
+  text-align: start;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.chevron {
+  font-size: 20px;
+}
+
+.hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+// From three leaders: the spread of each trait in words, and the list.
+.caption {
+  padding-block-end: 4px;
+  color: var(--leaders-quiet);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+  text-align: start;
+}
+
+.spreadWords {
+  padding: 6px 8px;
+  font: 400 var(--font-read) / 1.3 var(--sans);
+  overflow-wrap: break-word;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  max-block-size: 448px;
+  margin: 0;
+  padding: 4px;
+  overflow-y: auto;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  list-style: none;
+  scrollbar-width: thin;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.listRow {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-block-size: 56px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+
+  &[aria-selected='true'] {
+    box-shadow: inset 3px 0 0 var(--amber);
+  }
+
+  &[aria-expanded='true'] {
+    background: var(--bg-input);
+  }
+
+  &:hover {
+    background: var(--bg-input);
+  }
+}
+
+.rowName {
+  font: 600 var(--font-read) / 1.3 var(--sans);
+}
+
+.rowArchetype {
+  color: var(--leaders-quiet);
+  font: 400 var(--font-read) / 1.3 var(--sans);
+}
+
+.open {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
+}
+
+.openHead {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px 12px;
+}
+
+.openTraits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px 12px;
+}
+
+.openTrait {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+// A section under 420 px wide on a wide screen (the split moved toward the
+// form's edge): the name and Gap columns narrow, and the fields' inner
+// space with them, so each leader's figure keeps its room. Under 350 px the
+// pair shows one leader at a time (LeadersEditor's LEADERS_ONE_AT_A_TIME_WIDTH).
+.leaders[data-tight] {
+  .traitHead {
+    inline-size: 140px;
+  }
+
+  .gapHead {
+    inline-size: 72px;
+  }
+
+  .traitInput {
+    padding-inline: 6px;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .traitHead {
+    inline-size: 120px;
+  }
+
+  .openHead {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

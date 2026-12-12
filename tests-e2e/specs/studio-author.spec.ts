@@ -213,7 +213,7 @@ for (const newerBundle of [false, true]) {
 
     if (newerBundle) {
       await choose(page, bundle(12));
-      await page.getByRole('button', { name: 'Drop another', exact: true }).click();
+      await page.getByRole('button', { name: 'Open another file', exact: true }).click();
     }
     finished = true;
     await expect(waiting).toBeHidden();
@@ -504,7 +504,9 @@ for (const width of [390, 1440]) {
         await page.goto(studio);
         const cases = [
           [jsonFile('notes.json', Buffer.from('These are notes.')), 'notes.json is not JSON: line 1, column 1.'],
-          [jsonFile('notes-object.json', Buffer.from(JSON.stringify({ title: 'Notes', lines: ['one', 'two'] }))), 'This JSON is not a run, a bundle of runs or a scenario.'],
+          [jsonFile('notes-object.json', Buffer.from(JSON.stringify({ title: 'Notes', lines: ['one', 'two'] }))), 'notes-object.json is not a scenario, a saved run or a bundle: it holds no id, no events and no runs. It holds title and lines.'],
+          [jsonFile('labels-only.json', Buffer.from(JSON.stringify({ labels: { name: 'Only labels' } }))), 'labels-only.json is not a scenario, a saved run or a bundle: it holds no id, no events and no runs. It holds labels.'],
+          [jsonFile('empty-bundle.json', Buffer.from(JSON.stringify({ bundleId: 'empty', artifacts: [] }))), 'empty-bundle.json is a bundle Studio cannot open. Bundle is empty.'],
           [bundle(64), 'A bundle holds 50 runs at most; this one holds 64.'],
           [padTo14MB(bundle(12)), 'This file is 14 MB; the most is 10 MB.'],
         ] as const;
@@ -513,6 +515,10 @@ for (const width of [390, 1440]) {
           await expect(fileStatus(page)).toHaveText(`⚠ ${reason}`);
           await expect(area(page).getByRole('button', { name: 'Choose another file', exact: true })).toBeEnabled();
         }
+        // A saved run that Watch's reader refuses shows the reason alone, with no kind line.
+        await choose(page, jsonFile('newer-run.json', Buffer.from(JSON.stringify({ schemaVersion: 999, events: [{ type: 'turn_start', data: {} }] }))), 'Choose another file');
+        await expect(fileStatus(page)).toContainText('This file was saved under schema v999');
+        await expect(page.getByTestId('kind-line')).toHaveCount(0);
         await choose(page, bundle(12), 'Choose another file');
         await expect(page.getByRole('button', { name: 'Promote bundle (12)' })).toBeVisible();
       });
@@ -1135,6 +1141,137 @@ for (const width of [390, 1440]) {
         await forget(page, id);
       });
 
+      test('the leaders stand side by side with their traits, a Gap column and the widest gap marked; a trait steps by 0.05', async ({ page }) => {
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        if (width < 600) await section(page, 'Leaders').click();
+        await expect(section(page, 'Leaders')).toContainText('Leaders · 2');
+        const trait = (name: string, leader: string) => formPane(page).getByRole('textbox', { name: `${name}, ${leader}`, exact: true });
+        if (width >= 600) {
+          await expect(formPane(page).getByRole('columnheader', { name: 'Aria Chen', exact: true })).toBeVisible();
+          await expect(formPane(page).getByRole('columnheader', { name: 'Dietrich Voss', exact: true })).toBeVisible();
+          await expect(trait('Openness', 'Aria Chen')).toHaveValue('0.95');
+          await expect(trait('Openness', 'Dietrich Voss')).toHaveValue('0.25');
+          const openness = formPane(page).getByRole('row', { name: /^Openness/ });
+          await expect(openness).toContainText('0.70 · widest');
+          // A change of one figure moves the widest gap, and changes that line of the JSON alone.
+          await trait('Openness', 'Aria Chen').fill('0.5');
+          await expect(openness).toContainText('0.25');
+          await expect(openness).not.toContainText('widest');
+          await expect(formPane(page).getByRole('row', { name: /^Conscien/ })).toContainText('0.62 · widest');
+          await showJson(page);
+          expect(await jsonField(page).inputValue()).toContain('"conscientiousness": 0.97');
+          // Down and Up step by 0.05 and stop at 1.
+          if (width < 1100) await viewTab(page, 'Form').click();
+          await trait('Conscientiousness', 'Dietrich Voss').focus();
+          await page.keyboard.press('ArrowDown');
+          await expect(trait('Conscientiousness', 'Dietrich Voss')).toHaveValue('0.92');
+          for (let i = 0; i < 3; i += 1) await page.keyboard.press('ArrowUp');
+          await expect(trait('Conscientiousness', 'Dietrich Voss')).toHaveValue('1');
+          // ".5" is a figure, and an emptied field takes the trait out of the file.
+          await trait('Extraversion', 'Aria Chen').fill('.5');
+          await trait('Extraversion', 'Aria Chen').press('Tab');
+          await expect(trait('Extraversion', 'Aria Chen')).toHaveValue('0.5');
+          await trait('Extraversion', 'Dietrich Voss').fill('');
+          await trait('Extraversion', 'Dietrich Voss').press('Tab');
+          await expect(trait('Extraversion', 'Dietrich Voss')).toHaveValue('');
+          // Each leader's orders open under the table.
+          await formPane(page).getByRole('button', { name: "Aria Chen's orders", exact: true }).click();
+          await expect(formPane(page).getByRole('textbox', { name: "Aria Chen's orders", exact: true })).toBeVisible();
+          await expect(formPane(page).getByText('What this leader is told before the first turn.')).toBeVisible();
+        } else {
+          // Below 600 px one leader is in view behind a switch of two names, the other's figure and the gap under each trait.
+          const leaderSwitch = formPane(page).getByRole('tablist', { name: 'Leader in view', exact: true });
+          await expect(leaderSwitch.getByRole('tab')).toHaveText(['Aria Chen', 'Dietrich Voss']);
+          await expect(trait('Openness', 'Aria Chen')).toHaveValue('0.95');
+          await expect(formPane(page).getByText('Dietrich Voss 0.25 · gap 0.70 · widest', { exact: true })).toBeVisible();
+          await leaderSwitch.getByRole('tab', { name: 'Dietrich Voss' }).click();
+          await expect(trait('Openness', 'Dietrich Voss')).toHaveValue('0.25');
+          await expect(formPane(page).getByText('Aria Chen 0.95 · gap 0.70 · widest', { exact: true })).toBeVisible();
+        }
+      });
+
+      test('from three leaders the section is a list with a find field, and each trait names its highest and lowest leader', async ({ page }) => {
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        if (width < 600) await section(page, 'Leaders').click();
+        await expect(section(page, 'Leaders')).toContainText('Leaders · 2');
+        // Two leaders stand side by side with no find field; a third makes the section a list.
+        const find = formPane(page).getByRole('searchbox', { name: 'Find a leader', exact: true });
+        await expect(find).toHaveCount(0);
+        await formPane(page).getByRole('button', { name: 'Add a leader', exact: true }).click();
+        await expect(section(page, 'Leaders')).toContainText('Leaders · 3');
+        const list = formPane(page).getByRole('listbox', { name: 'Leaders', exact: true });
+        await expect(list.getByRole('option')).toHaveCount(3);
+        await expect(find).toBeVisible();
+        // Each trait names its highest and lowest leader in words.
+        const spread = formPane(page).getByRole('table', { name: "Each trait's highest and lowest leader", exact: true });
+        await expect(spread.getByRole('row', { name: /^Openness/ })).toContainText('highest Aria Chen 0.95');
+        // The open leader stays open when the menu moves her.
+        await list.getByRole('option', { name: /^Aria Chen/ }).click();
+        const aria = formPane(page).getByRole('group', { name: 'Aria Chen', exact: true });
+        await aria.getByRole('button', { name: 'More for Aria Chen', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Move down/ }).click();
+        await expect(list.getByRole('option').nth(1)).toContainText('Aria Chen');
+        await expect(aria.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Aria Chen');
+        // The find field keeps the leaders whose name holds its words, and closes an open leader they leave out.
+        await find.fill('Voss');
+        await expect(aria).toHaveCount(0);
+        await expect(list.getByRole('option')).toHaveCount(1);
+        await expect(list.getByRole('option')).toContainText('Dietrich Voss');
+        // A row opens its leader under the list, with the name in a field.
+        await list.getByRole('option').first().click();
+        await expect(formPane(page).getByRole('group', { name: 'Dietrich Voss', exact: true }).getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Dietrich Voss');
+      });
+
+      test('in a narrow pane the pair stands one at a time, and a link to a leader\'s field brings that leader into view', async ({ page }) => {
+        test.skip(width < 1100, 'The split between the panes is in Both, from 1,100 px.');
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        const trait = (name: string, leader: string) => formPane(page).getByRole('textbox', { name: `${name}, ${leader}`, exact: true });
+        await expect(formPane(page).getByRole('columnheader', { name: 'Gap', exact: true })).toBeVisible();
+        // The split at 35 per cent: one leader at a time behind the switch, each figure in a field of its full width.
+        const edge = page.getByRole('separator', { name: 'The split between the form and the JSON', exact: true });
+        await edge.focus();
+        for (let n = 0; n < 3; n += 1) await edge.press('ArrowLeft');
+        await expect(edge).toHaveAttribute('aria-valuenow', '35');
+        const leaderSwitch = formPane(page).getByRole('tablist', { name: 'Leader in view', exact: true });
+        await expect(leaderSwitch.getByRole('tab')).toHaveText(['Aria Chen', 'Dietrich Voss']);
+        await expect(formPane(page).getByRole('columnheader', { name: 'Gap', exact: true })).toHaveCount(0);
+        expect((await trait('Openness', 'Aria Chen').boundingBox())!.width).toBeGreaterThanOrEqual(64);
+        // The JSON's caret on Dietrich Voss's name: the link brings him into view and his Name takes the focus.
+        const text = await jsonField(page).inputValue();
+        const caretLink = (label: string) => formPane(page).locator('p', { hasText: new RegExp(`is ${label}, under Leaders\\.$`) }).getByRole('button', { name: label, exact: true });
+        await jsonField(page).focus();
+        await caretTo(page, text.indexOf('"name": "Dietrich Voss"') + 3);
+        await caretLink('Name').click();
+        await expect(leaderSwitch.getByRole('tab', { name: 'Dietrich Voss' })).toHaveAttribute('aria-selected', 'true');
+        await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value)).toBe('Dietrich Voss');
+        // On Aria Chen's orders: her row opens and the field takes the focus.
+        await jsonField(page).focus();
+        await caretTo(page, text.indexOf('"instructions"', text.indexOf('"name": "Aria Chen"')) + 3);
+        await caretLink('Orders').click();
+        await expect(formPane(page).getByRole('textbox', { name: "Aria Chen's orders", exact: true })).toBeFocused();
+      });
+
+      test('a file read on the tab says what it is: a scenario opens in the creator, a bundle in Studio', async ({ page }) => {
+        await page.goto(studio);
+        await choose(page, jsonFile('lunar.json', readFileSync(new URL('../../scenarios/lunar.json', import.meta.url))));
+        await expect(page.getByTestId('kind-line')).toContainText('lunar.json is a scenario. It opens here to edit.');
+        await expect(creator(page).getByRole('heading', { name: 'Lunar Outpost copy', level: 2, exact: true })).toBeVisible();
+        await page.getByTestId('kind-line').getByRole('button', { name: 'Dismiss', exact: true }).click();
+        await expect(page.getByTestId('kind-line')).toHaveCount(0);
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        await choose(page, bundle(12));
+        await expect(page.getByTestId('kind-line')).toContainText('is a bundle of 12 runs. Opening it in Studio…');
+        await expect(page.getByRole('button', { name: 'Open another file', exact: true })).toBeVisible();
+      });
+
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {
         await page.goto(STUDIO_RUN_SERVER + studio);
         // With nothing saved, one outlined row stands where a saved scenario will.
@@ -1311,6 +1448,20 @@ for (const width of [390, 1440]) {
         await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
         await page.evaluate(() => document.fonts.ready);
         await page.screenshot({ path: `test-pictures/studio-author/${capture}-form-${width}-${look}.png` });
+      });
+
+      test('captures the leaders of a built-in copy @studio-author-picture', async ({ page }) => {
+        test.skip(!capture, 'Capture workflow only');
+        await page.goto(studio);
+        await startRow(page, 'Mars Genesis').click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        if (width < 1100) await viewTab(page, 'Form').click().catch(() => undefined);
+        // Below 600 px the section is shut until its heading is pressed.
+        const leaders = section(page, 'Leaders');
+        if ((await leaders.getAttribute('aria-expanded')) !== 'true') await leaders.click();
+        await leaders.evaluate(el => el.scrollIntoView({ block: 'start' }));
+        await page.evaluate(() => document.fonts.ready);
+        await page.screenshot({ path: `test-pictures/studio-author/${capture}-leaders-${width}-${look}.png` });
       });
 
       test('captures a scenario file with two problems @studio-author-picture', async ({ page }) => {

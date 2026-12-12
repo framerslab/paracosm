@@ -183,6 +183,47 @@
   font: 400 var(--font-read-body) / 1.55 var(--sans);
 }
 
+// The kind line: what the last file read was and where it opens, with its close key.
+.kindSlot:empty {
+  display: none;
+}
+
+.kindLine {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding-inline-start: 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 400 var(--font-read-body) / 1.5 var(--sans);
+
+  > span {
+    flex: 1;
+    min-inline-size: 0;
+    overflow-wrap: break-word;
+  }
+}
+
+.kindClose {
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 22px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+}
+
 @media (min-width: 600px) and (max-width: 1099.98px) {
   .startColumns {
     max-inline-size: 560px;
