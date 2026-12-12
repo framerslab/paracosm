@@ -98,6 +98,7 @@ import {
   askOnePressConfirm,
   failOnePress,
   forgetOnePressAddress,
+  forgetPressTime,
   onePressPick,
   playSavedRunInstead,
   pressedInThisTab,
@@ -633,6 +634,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   const press = async (forKey = false) => {
     if (pressed.current || !(state === 'ready' || forKey && state === 'held') || !launch) return;
     pressed.current = true;
+    // A Start pressed on the Run tab is no home page run key's: its first turn is timed from no press.
+    if (!forKey) forgetPressTime();
     const started = performance.now();
     const bucket = sizeBucket(launch.size);
     if (bucket !== null) sendEvent('qs_start', { picked: 'no', key: who, size: bucket });
@@ -748,7 +751,9 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   const choice = sessions.status === 'ready' ? atLimitChoice(sessions.rows) : { kind: 'neither' as const };
   // At the limit with neither a run of this browser's nor the team's: the server's example run of the scenario, or of Mars Genesis.
   const example = useSavedRun(scenario.id, state === 'limit' && sessions.status === 'ready' && choice.kind === 'neither');
-  const limitChoice = choice.kind !== 'neither' ? choice : example ? { kind: 'team' as const, row: savedRunRow(example.run) } : null;
+  const limitChoice = choice.kind !== 'neither' ? choice : example.chosen ? { kind: 'team' as const, row: savedRunRow(example.chosen.run) } : null;
+  // The saved-run list, or the server's example runs it falls back to, did not load: said with Try again.
+  const savedRunsFailed = sessions.status === 'error' || (sessions.status === 'ready' && choice.kind === 'neither' && example.failed);
 
   if (state === 'limit') {
     // The reset time as the server last said it; none when the count could not be read again.
@@ -758,6 +763,10 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     const reset = atLimitReset(time);
     const retry = () => {
       if (trying) return;
+      if (sessions.status !== 'error') {
+        example.retry();
+        return;
+      }
       setTrying(true);
       void sessions.refresh().finally(() => setTrying(false));
     };
@@ -781,7 +790,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
             </div>
           )}
           <div className={styles.limitKeys}>
-            {sessions.status === 'error'
+            {savedRunsFailed
               ? (
                 <div className={styles.problem} data-testid="sessions-failed">
                   <BrokenLinkMark className={styles.problemMark} />

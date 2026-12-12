@@ -236,6 +236,7 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
   // With scripts off nothing else holds the text: 880 characters at up to 9 bytes each fit in 8,000 bytes of the address.
   assert.match(field, /\smaxlength="880"/, 'with scripts off the field must hold 880 characters at most, so the address fits the server');
   assert.match(field, /\srequired/, 'with scripts off an empty field must not send');
+  assert.match(field, /\sminlength="200"/, 'with scripts off a what-if under the 200 characters the demo compiles must not send');
   assert.ok(form.indexOf('name="tab"') < form.indexOf('name="prompt"'), 'the address must read tab=quickstart before the prompt');
   // One visible heading names the form; the field's label stays for screen readers only.
   assert.equal((form.match(/<h3\b/g) ?? []).length, 1, 'the form must have one heading');

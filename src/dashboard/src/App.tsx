@@ -1401,8 +1401,9 @@ function AppContent() {
   // Turn 1 of the live run this page launched has reached Watch: its time
   // from the home page's press, which assets/landing-replay.js keeps for this
   // tab and a press that ended in no run forgets (onePress.ts). A previous
-  // run's frames, a saved run and a run another page started count nothing.
-  const firstTurnIn = pairTurns.length > 0 && replaySessionId === null && userTriggeredRun;
+  // run's frames, a saved run and a run another page started count nothing,
+  // and the turn counts once Watch shows it.
+  const firstTurnIn = pairTurns.length > 0 && replaySessionId === null && userTriggeredRun && activeTab === 'sim';
   useEffect(() => {
     if (!firstTurnIn) return;
     let pressedAt = Number.NaN;
