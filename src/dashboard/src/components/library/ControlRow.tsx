@@ -154,6 +154,17 @@ function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLE
   }, [open, close, box, key]);
 }
 
+/**
+ * Whether a key's popover is open. One open as the connection drops closes
+ * with its key and stays closed back online: it never returns by itself,
+ * over what the visitor opened since.
+ */
+function useOpen(online: boolean): [boolean, React.Dispatch<React.SetStateAction<boolean>>] {
+  const [opened, setOpened] = React.useState(false);
+  React.useEffect(() => { if (!online) setOpened(false); }, [online]);
+  return [opened && online, setOpened];
+}
+
 /** The search field: it follows 300 ms after the last key, holds 200 characters, and Clear empties it. */
 function Search({ q, onSearch, phone, inputRef }: Pick<ControlRowProps, 'q' | 'onSearch' | 'phone' | 'inputRef'>) {
   const online = useOnline();
@@ -256,8 +267,7 @@ function RangeChoices({ range, onRange, onDone }: { range: DateRange; onRange: (
 /** The date range key and its popover. */
 function RangeControl({ range, onRange }: Pick<ControlRowProps, 'range' | 'onRange'>) {
   const online = useOnline();
-  const [opened, setOpen] = React.useState(false);
-  const open = opened && online;
+  const [open, setOpen] = useOpen(online);
   const key = React.useRef<HTMLButtonElement>(null);
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
@@ -315,8 +325,7 @@ function ScenarioChoices({ scenario, onScenario, scenarios, onDone }: Pick<Contr
 /** The scenario key and its list. */
 function ScenarioControl(props: Pick<ControlRowProps, 'scenario' | 'onScenario' | 'scenarios'>) {
   const online = useOnline();
-  const [opened, setOpen] = React.useState(false);
-  const open = opened && online;
+  const [open, setOpen] = useOpen(online);
   const key = React.useRef<HTMLButtonElement>(null);
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
@@ -365,8 +374,7 @@ function SortChoices({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>)
 /** Sort by, in the row, while the column headers are not drawn. */
 function SortControl({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>) {
   const online = useOnline();
-  const [opened, setOpen] = React.useState(false);
-  const open = opened && online;
+  const [open, setOpen] = useOpen(online);
   const key = React.useRef<HTMLButtonElement>(null);
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
@@ -396,8 +404,7 @@ function SortControl({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>)
 /** The phone's Filters key and its sheet: the range, the scenario and Sort by. */
 function FiltersSheet(props: ControlRowProps & { setCount: number }) {
   const online = useOnline();
-  const [opened, setOpen] = React.useState(false);
-  const open = opened && online;
+  const [open, setOpen] = useOpen(online);
   const words = props.setCount > 0 ? `Filters, ${props.setCount}` : 'Filters';
   const key = React.useRef<HTMLButtonElement>(null);
   const box = React.useRef<HTMLDivElement>(null);

@@ -4,10 +4,14 @@
  * caches the result. Cache survives the lifetime of the CompareModal
  * mount; re-rendering the modal with the same ids is a no-op.
  *
+ * While the browser is offline no read is started; the runs still owed one
+ * are read as the connection returns.
+ *
  * @module paracosm/dashboard/compare/hooks/useBundleArtifacts
  */
 import * as React from 'react';
 import type { RunArtifact } from '../../../../../engine/schema/index.js';
+import { useOnline } from '../../quickstart/first-screen/useOnline';
 
 export interface UseBundleArtifactsResult {
   artifacts: Record<string, RunArtifact | undefined>;
@@ -28,8 +32,10 @@ export function useBundleArtifacts(runIds: string[]): UseBundleArtifactsResult {
   // of needed ids changes (additions or removals), not on every parent
   // render. The set ordering matters for the dependency comparison.
   const idsKey = JSON.stringify([...runIds].sort());
+  const online = useOnline();
 
   React.useEffect(() => {
+    if (!online) return;
     for (const id of runIds) {
       // Bail if we already have it or are already fetching.
       if (artifacts[id] !== undefined || reads.current.has(id)) continue;
@@ -62,11 +68,11 @@ export function useBundleArtifacts(runIds: string[]): UseBundleArtifactsResult {
           setLoading((prev) => ({ ...prev, [id]: false }));
         });
     }
-    // We intentionally key on `idsKey` only; reading `artifacts` inside is
+    // We intentionally key on `idsKey` and the connection only; reading `artifacts` inside is
     // guarded by the conditional above, and `reads` holds the reads in
     // flight, so stale reads cannot cause double-fetches.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idsKey]);
+  }, [idsKey, online]);
 
   React.useEffect(() => {
     const open = reads.current;

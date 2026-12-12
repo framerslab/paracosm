@@ -234,7 +234,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     if (online && !wasOnline.current) {
       retryLibrary();
       sessions.refresh();
-      if (examples.examples === null) examples.retry();
+      examples.retry();
       setLookupAttempt(value => value + 1);
       setPartnerAttempt(value => value + 1);
     }
@@ -678,7 +678,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                 <LoadProblem className={styles.error} message={listError ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
               ) : !listLoading && ownRows.length === 0 ? (
                 // Rows of the browser's own groups that match stand above: no "nothing matches" under them.
-                filtersActive && headBrowser.length === 0 && headSaved.length === 0 ? (
+                // An empty answer to the list asked before says nothing of the one asked now.
+                groups.fresh && filtersActive && headBrowser.length === 0 && headSaved.length === 0 ? (
                   <NoMatch
                     words={filters.q ? `No run matches \u201c${filters.q}\u201d.` : rangeActive(range) ? 'No run was made in this range.' : 'No run matches these filters.'}
                     keyWords={filters.q ? 'Clear search' : rangeActive(range) ? 'Show all runs' : 'Show all runs'}

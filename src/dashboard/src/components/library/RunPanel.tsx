@@ -30,8 +30,8 @@ import { ReportViewAdapter } from '../reports/ReportViewAdapter.js';
 import { BatchArtifactView } from '../reports/BatchArtifactView.js';
 import type { MetricSpec } from '../viz/kit/index.js';
 import { SwarmPanel } from './SwarmPanel.js';
-import { useSavedRun } from './hooks/useSavedRun.js';
-import { useRunArtifact } from './hooks/useRunArtifact.js';
+import { forgetSavedRun, useSavedRun } from './hooks/useSavedRun.js';
+import { forgetRunArtifact, useRunArtifact } from './hooks/useRunArtifact.js';
 import { SAVED_REPLAYS_A_BROWSER } from '../../../../server/services/run-groups.js';
 import { buildReplayShareUrl } from '../../hooks/shareUrl.helpers';
 import { useShareLink } from '../../hooks/useShareLink';
@@ -40,11 +40,11 @@ import { AiWritten } from '../shared/AiWritten';
 import type { RunRecord } from '../../../../server/services/run-record.js';
 import { sendEvent } from '../../analytics/send';
 import { LeadersComparison } from './LeadersComparison.js';
+import { useOnline } from '../quickstart/first-screen/useOnline';
+import { inactiveKeysWords, OFFLINE_RUN } from './offline.js';
 
 /** Why Compare is inactive: the visitor's runs and the examples together are one run. */
 export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
-import { useOnline } from '../quickstart/first-screen/useOnline';
-import { inactiveKeysWords, OFFLINE_RUN } from './offline.js';
 import { costWords, dateWords, leadersWords, outcomeWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 
 /** What the panel says when the run's file did not load. */
@@ -223,6 +223,9 @@ function ExportMenu({ onPick, ready, offlineId }: {
       window.removeEventListener('resize', resized);
     };
   }, [open]);
+  // The connection dropped with the menu open: its lines are inactive with their key, so it closes.
+  const offline = offlineId !== undefined;
+  React.useEffect(() => { if (offline) setOpen(false); }, [offline]);
   const toggle = () => {
     if (open) {
       setOpen(false);
@@ -261,10 +264,10 @@ function ExportMenu({ onPick, ready, offlineId }: {
         }
       }}>
       <button ref={keyRef} type="button" className={styles.key} aria-haspopup="menu" aria-expanded={open}
-        aria-controls={open ? menuId : undefined} aria-describedby={offlineId} disabled={working || !ready || offlineId !== undefined} onClick={toggle}>
+        aria-controls={open ? menuId : undefined} aria-describedby={offlineId} disabled={working || !ready || offline} onClick={toggle}>
         {working ? 'Preparing…' : 'Export'}
       </button>
-      {open && (
+      {open && !offline && (
         <div id={menuId} ref={menuRef} role="menu" aria-label="Export" className={styles.menu} style={place}>
           <button type="button" role="menuitem" onClick={() => void pick('json')}>Run file (.json)</button>
           <button type="button" role="menuitem" onClick={() => void pick('html')}>Report (.html)</button>
@@ -378,6 +381,9 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
   const titleId = React.useId();
   const wordsId = React.useId();
   const local = useLocalServer(!browserOnly);
+  const online = useOnline();
+  // A run only this browser keeps is deleted here, whatever the connection.
+  const waits = !online && !browserOnly;
   React.useEffect(() => { keepRef.current?.focus(); }, []);
   // While the delete is asked, its keys are disabled and can hold no focus:
   // the question itself holds it, so no key reaches the list behind it. A
@@ -411,11 +417,12 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
             : `${named}. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours.`}
           {local && !browserOnly ? ` ${DELETE_LOCAL}` : ''}
         </p>
-        {failed && <p className={styles.questionWords} role="status">{running ? DELETE_RUNNING : DELETE_FAILED}</p>}
+        {waits && <p className={styles.questionWords} role="status">{inactiveKeysWords(['Delete'])}</p>}
+        {failed && !waits && <p className={styles.questionWords} role="status">{running ? DELETE_RUNNING : DELETE_FAILED}</p>}
         <div className={styles.questionKeys}>
           <button ref={keepRef} type="button" className={styles.key} disabled={working} onClick={onKeep}>Keep it</button>
           {/* Delete waits until the server has said whether the run goes for everyone who uses it. */}
-          <button type="button" className={styles.key} disabled={working || local === null}
+          <button type="button" className={styles.key} disabled={working || waits || local === null}
             onClick={() => { boxRef.current?.focus(); onDelete(); }}>{working ? 'Deleting\u2026' : 'Delete this run'}</button>
         </div>
       </div>
@@ -450,7 +457,7 @@ function Colonies({ state }: { state: GameState }) {
 /** A saved replay's colonies, read whole from the session store. */
 function SavedColonies({ sessionId, alone }: { sessionId: string; /** True where no leader's file under it says the run waits for the connection. */ alone: boolean }) {
   const saved = useSavedRun(sessionId);
-  const online = useBackOnline(saved.state === null, saved.retry);
+  const online = useBackOnline(saved.state === null || saved.fromMemory, saved.retry);
   const waiting = saved.loading && !saved.state;
   const phase = useLoadingPhase(waiting, { key: 'library-run-panel', restart: saved.attempt });
   const reveal = useReveal('library-run-panel', Boolean(saved.state));
@@ -485,8 +492,8 @@ function LeaderDetail({ runId, onLoaded, onMissing }: {
   onLoaded: (loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
   onMissing: () => void;
 }) {
-  const { record, artifact, verdict, loading, error, status, retry } = useRunArtifact(runId);
-  const online = useBackOnline(artifact === null, retry);
+  const { record, artifact, verdict, loading, error, status, fromMemory, retry } = useRunArtifact(runId);
+  const online = useBackOnline(artifact === null || fromMemory, retry);
   const reveal = useReveal('library-run-leader', Boolean(artifact && record));
   React.useEffect(() => {
     if (artifact) onLoaded({ artifact, verdict: (verdict ?? null) as Record<string, unknown> | null });
@@ -733,6 +740,9 @@ export function RunPanel(props: RunPanelProps) {
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
       }
+      // What was read of it goes from memory too, so it is not shown while offline.
+      for (const id of runIds) forgetRunArtifact(id);
+      if (row.sessionId) forgetSavedRun(row.sessionId);
       if (browserCopy) props.onRemoveCopy?.(browserCopy);
       for (const copy of props.replayCopies ?? []) if (copy !== browserCopy) props.onRemoveCopy?.(copy);
       sendEvent('library_run_delete', { kept: row.kind === 'browser' ? 'browser' : 'server' });
