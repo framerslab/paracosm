@@ -201,6 +201,8 @@ for (const { size, look } of [
         expect(before.filter(value => value !== '' && value !== 'Waiting for turn 1'), `nothing comes before turn 1\n${said(samples)}`).toEqual([]);
         await page.waitForFunction(at => performance.now() >= at + 3_000, turnOne);
         await picture('turn-1-at-3s');
+        // The run plays to its verdict by itself: nothing asks to press Latest for it.
+        await expect(page.getByText(/^The verdict is in\. Press Latest/)).toHaveCount(0);
         const atThree = await samplesOf(page);
         expect(lineRuns(atThree).filter(run => run.at >= turnOne).map(run => run.line), `still on turn 1 at 3 s\n${said(atThree)}`)
           .toEqual([lineAt(1)]);

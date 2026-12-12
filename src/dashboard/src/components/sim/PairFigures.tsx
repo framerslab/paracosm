@@ -1,3 +1,5 @@
+// The namespace import keeps the component renderable by the node tests' classic JSX transform (PairFigures.test.tsx).
+import * as React from 'react';
 import { useEffect, useId, useState, type CSSProperties, type KeyboardEvent, type MouseEvent } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';

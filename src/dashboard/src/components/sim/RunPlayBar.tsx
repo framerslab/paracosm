@@ -206,7 +206,8 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
 
   return (
     <div className={styles.bar} ref={bar} data-run-bar="">
-      {endReady && !endSeen && newest !== null && <p className={styles.announcement} role="status">
+      {/* A run that plays (a saved run from turn 1, Watch it again) reaches its verdict by itself as the reveal: the note is for a reader who holds a turn. */}
+      {endReady && !endSeen && newest !== null && mode !== 'replay' && <p className={styles.announcement} role="status">
         {verdict
           ? `The verdict is in. Press Latest to see it, or keep going and it follows turn ${newest}.`
           : `The run is over. Press Latest to see its end, or keep going and it follows turn ${newest}.`}
