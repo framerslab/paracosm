@@ -17,7 +17,9 @@ $read-size: 15px;
   color: var(--text-3);
   font-size: $read-size;
   text-align: center;
-  padding: 0 24px;
+  // The page frame (assets/site-header.css).
+  padding: 0 var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
 }
 
 .emptySpinner {
@@ -40,6 +42,9 @@ $read-size: 15px;
 
 .root {
   --viz-read-size: #{$read-size};
+  // A row's right inset in the page frame (assets/site-header.css): the
+  // frame's own, less the scroll area's gutter where it keeps one (below).
+  --viz-inset-end: var(--page-inset);
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -90,7 +95,8 @@ $notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
     align-items: flex-start;
     gap: 8px;
     overflow: hidden;
-    padding-inline: 8px;
+    padding-inline: var(--page-inset);
+    padding-inline-end: var(--viz-inset-end, var(--page-inset));
   }
 
   .transientRow[data-live-notices] :is(.toast, .alertRegion) {
@@ -141,6 +147,9 @@ $notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
     min-height: 0;
     overflow: hidden auto;
     scrollbar-gutter: stable;
+    // The gutter takes the window's right edge: the rows give its width back
+    // from their right inset, so they still end where the header's row does.
+    --viz-inset-end: max(0px, calc(var(--page-inset) - (100vw - 100%)));
 
     > *,
     > .firstSight > * { flex-shrink: 0; }
@@ -162,7 +171,9 @@ $notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
 }
 
 .toolbarStrip {
-  padding: 6px 10px 4px;
+  // A band across the window; its words and keys in the page frame (assets/site-header.css).
+  padding: 6px var(--page-inset) 4px;
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   background: var(--bg-deep);
   border-bottom: 1px solid var(--border);
   display: flex;
@@ -354,7 +365,8 @@ $notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
 }
 
 .diffLine {
-  padding: 4px 12px;
+  padding: 4px var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   font-size: $read-size;
   font-family: var(--mono);
   color: var(--text-3);
@@ -365,7 +377,9 @@ $notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
 .phoneTabRow {
   display: flex;
   gap: 4px;
-  padding: 4px 8px;
+  // A band across the window; its words and keys in the page frame (assets/site-header.css).
+  padding: 4px var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
 }
@@ -401,7 +415,13 @@ $notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
   flex-direction: row;
   flex: 1 0 auto;
   min-height: 0;
-  gap: 4px;
+  // The page frame (assets/site-header.css): the two colonies' fields start
+  // and end where the header's row does. Each grid keeps 8 px above and
+  // below and none at its sides here, so the gap is the 4 px between the
+  // grids and each grid's 8 px it had.
+  gap: 20px;
+  padding-inline: var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
 }
 
 .leadersRowNarrow { flex-direction: column; }
@@ -450,7 +470,8 @@ $notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
   display: flex;
   flex-direction: column;
   gap: 2px;
-  padding: 4px 12px;
+  padding: 4px var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   font-size: $read-size;
   font-family: var(--mono);
   background: var(--bg-panel);
@@ -577,7 +598,8 @@ $notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  padding: 4px 12px;
+  padding: 4px var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   font-size: $read-size;
   color: var(--text-1);
   border-bottom: 1px solid var(--border);

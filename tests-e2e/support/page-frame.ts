@@ -8,7 +8,8 @@
  * that draws nothing (a wrapper) does not count, so a framed wrapper whose
  * words stand inset still reads as inset. A band across the whole window
  * (a bar's ground and its rule) does not count either, though what it holds
- * does. What a scrolling row clips is measured as clipped. The header, the
+ * does; a box that runs past the window's edges is no band. What a
+ * scrolling row clips is measured as clipped. The header, the
  * site's foot, the consent bar and anything fixed to the window are left
  * out.
  */
@@ -112,8 +113,9 @@ function measureFrame(options) {
     const shown = { left: Math.max(box.left, clip.left), right: Math.min(box.right, clip.right), top: Math.max(box.top, clip.top), bottom: Math.min(box.bottom, clip.bottom) };
     if (shown.right - shown.left <= 2 || shown.bottom - shown.top <= 2) continue;
     if (shown.bottom <= top + 1 || shown.top >= bottom) continue;
-    // A band across the whole window: its ground and its rules are the band's, not the page's content.
-    if (shown.left <= 0.5 && shown.right >= width - 0.5) continue;
+    // A band exactly across the window: its ground and its rules are the band's, not the page's
+    // content. A box that runs past the window's edges is no band: it is drawn outside the frame.
+    if (Math.abs(box.left) <= 0.5 && Math.abs(box.right - width) <= 0.5) continue;
     if (shown.left < left) { left = shown.left; first = name(el); }
     if (shown.right > right) { right = shown.right; last = name(el); }
     if (shown.left < headerLeft - 1 || shown.right > headerRight + 1) {

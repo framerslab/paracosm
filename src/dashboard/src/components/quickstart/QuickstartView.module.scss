@@ -6,7 +6,9 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: var(--run-view-pad-top) 20px 24px;
+  // The page frame (assets/site-header.css): the Run page starts and ends
+  // where the header's row does at every width.
+  padding: var(--run-view-pad-top) var(--page-inset) 24px;
   height: 100%;
   overflow-y: auto;
   // The view holds what it places: a spoken-only name (.sr-only, placed
@@ -15,10 +17,10 @@
   position: relative;
   background: var(--bg-deep);
 
-  // A phone's column is the screen's width less 16 px at each side.
+  // A phone's column is the screen's width less the 16 px gutter at each side.
   @media (max-width: 599.98px) {
     --run-view-pad-top: 20px;
-    padding: var(--run-view-pad-top) 16px 20px;
+    padding-block-end: 20px;
   }
 }
 

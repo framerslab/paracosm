@@ -1387,8 +1387,9 @@ html:not(.js) .rv {
   --lp-side-a: #e8b44a;
   --lp-side-b: #4ca8a8;
   --lp-green: #6aad48;
-  --lp-pad: 16px;
-  --lp-column: 1200px;
+  /* The page frame (assets/site-header.css): the column and its side gutter. */
+  --lp-pad: var(--page-gutter);
+  --lp-column: var(--page-max);
   --lp-read: 18px;
   --lp-install-width: 308px;
   --lp-small: 15px;
@@ -1421,7 +1422,7 @@ html.light {
 }
 html { color-scheme: dark; scroll-padding-top: 72px; }
 html.light { color-scheme: light; }
-@media (min-width: 600px) { :root { --lp-pad: 24px; --lp-wordmark: 54px; --lp-claim: 32px; } }
+@media (min-width: 600px) { :root { --lp-wordmark: 54px; --lp-claim: 32px; } }
 @media (min-width: 1100px) { :root { --lp-wordmark: 72px; --lp-claim: 36px; } }
 @media (min-width: 1440px) { :root { --lp-claim: 40px; } }
 

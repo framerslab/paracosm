@@ -38,6 +38,13 @@ $wide: 1440px;
   font-size: var(--font-read-body);
   line-height: 1.55;
 
+  // The page frame (assets/site-header.css): from 600 px the people column
+  // starts and the conversation ends where the header's row does. A phone's
+  // one screen keeps the gutter inside its own padding.
+  @media (min-width: $tablet) {
+    padding-inline: var(--page-inset);
+  }
+
   // A phone shows one screen at a time: the people, or the conversation.
   @media (max-width: $phone) {
     flex-direction: column;

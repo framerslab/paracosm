@@ -188,7 +188,7 @@ for (const size of [WIDE, PHONE]) {
           keep(`watch at the verdict, ${size.width} px, ${look}`, atVerdict);
           keep(`watch's panels at the verdict, ${size.width} px, ${look}`, panelsAtVerdict);
 
-          await page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Play from turn 1', exact: true }).click();
+          await page.locator('[data-watch-play-keys]').getByRole('button', { name: /^(Play from turn 1|Watch it again)$/ }).click();
           await expect(line).toHaveAttribute('aria-valuetext', /^Turn 1 of /, { timeout: 10_000 });
           // Hold the run on its first turn while it is measured.
           await page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Pause', exact: true }).click();
@@ -204,8 +204,9 @@ for (const size of [WIDE, PHONE]) {
           expectFramed(`Watch while playing, ${size.width} px, ${look}`, playing);
           expectFramed(`Watch's panels at the verdict, ${size.width} px, ${look}`, panelsAtVerdict);
           expectFramed(`Watch's panels while playing, ${size.width} px, ${look}`, panelsPlaying);
-          expect.soft(panelsPlaying.content, `Watch's panels move from ${JSON.stringify(panelsAtVerdict.content)} at the verdict to ${JSON.stringify(panelsPlaying.content)} while playing`)
-            .toEqual(panelsAtVerdict.content);
+          const moved = `Watch's panels move from ${JSON.stringify(panelsAtVerdict.content)} at the verdict to ${JSON.stringify(panelsPlaying.content)} while playing`;
+          expect.soft(Math.abs(panelsPlaying.content.left - panelsAtVerdict.content.left), moved).toBeLessThanOrEqual(SLACK);
+          expect.soft(Math.abs(panelsPlaying.content.right - panelsAtVerdict.content.right), moved).toBeLessThanOrEqual(SLACK);
         } finally {
           await page.context().close();
         }

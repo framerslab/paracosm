@@ -164,6 +164,17 @@
     display: block;
   }
 
+  // The table's frame with its header not drawn: the header's rule above
+  // the first row, and the same rule under the last, at every count of
+  // rows, one included.
+  .table tbody {
+    border-top: 1px solid var(--edge-control);
+  }
+
+  .row:last-child {
+    border-bottom-color: var(--edge-control);
+  }
+
   .row {
     display: flex;
     flex-wrap: wrap;
@@ -236,10 +247,12 @@
   .unit { display: inline; }
   .figure { display: inline; }
 
+  // On the line's baseline with the turns and the cost beside it.
   .outcomeWords {
     display: inline;
     max-width: none;
     overflow: visible;
+    vertical-align: baseline;
     color: var(--forge-quiet);
   }
 

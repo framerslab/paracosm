@@ -5,7 +5,8 @@
 .empty {
   flex: 1;
   overflow-y: auto;
-  padding: 24px 32px;
+  // The page frame (assets/site-header.css).
+  padding: var(--space-section) var(--page-inset);
   background: var(--bg-deep);
 }
 
@@ -46,12 +47,13 @@
   display: flex;
   flex: 1;
   gap: 12px;
-  width: min(100%, 1600px);
+  width: 100%;
   min-height: 0;
   min-width: 0;
   box-sizing: border-box;
-  margin-inline: auto;
-  padding-inline: 16px;
+  // The page frame (assets/site-header.css): the report and its contents
+  // rail start and end where the header's row does.
+  padding-inline: var(--page-inset);
 }
 
 .scroll {

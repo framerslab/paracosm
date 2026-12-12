@@ -12,7 +12,9 @@
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 20px 24px;
+  // The page frame (assets/site-header.css): Settings starts and ends where
+  // the header's row does.
+  padding: 20px var(--page-inset);
   background: var(--bg-deep);
 }
 
@@ -42,6 +44,9 @@
   font-size: var(--font-lg);
   font-family: var(--sans);
   flex: 1;
+  // Stacked on a phone, the list is as wide as its card at most, whatever its longest name.
+  min-width: 0;
+  max-inline-size: 100%;
 }
 
 .scenarioActiveTag {
