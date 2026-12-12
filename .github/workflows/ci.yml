@@ -511,6 +511,8 @@ jobs:
       # and no figure wraps inside a word at 390 or 1440 px.
       - name: Run playback motion end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          PLAYBACK_RUN_FIXTURE: '1'
         run: npx playwright test tests-e2e/specs/run-playback-motion.spec.ts --project=chromium-desktop
 
       # Watch as it opens, turn 1 at 3 s, one second into turn 2 (people

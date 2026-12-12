@@ -279,15 +279,17 @@ export default defineConfig({
         },
         // One finished Mars Genesis pair run of six turns stored as an example
         // run, whose people change departments, die and are born between turns,
-        // for the spec that plays a saved run on Watch as motion.
-        {
+        // for the spec that plays a saved run on Watch as motion. Only that
+        // spec's step starts it (PLAYBACK_RUN_FIXTURE=1): every server listed
+        // here starts, one after another, before each spec's step runs.
+        ...(process.env.PLAYBACK_RUN_FIXTURE ? [{
           command: 'PORT=3501 npx tsx tests-e2e/support/playback-run-server.ts',
           url: 'http://127.0.0.1:3501/health',
           timeout: 180_000,
           reuseExistingServer: !process.env.CI,
-          stdout: 'pipe',
-          stderr: 'pipe',
-        },
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        }] : []),
         // The Viz tab's two stored runs with each turn's event_start frame, as
         // a live run sends it, so the Viz tab draws the event row the live
         // replays draw above the living grid, for the spec that lays out the

@@ -39,6 +39,8 @@ const PICTURES = 'test-pictures/watch-replay-playback';
 const STEP_MS = 6_000;
 /** A step is late by the page's own work at most: far less than this, and far less than half a minute. */
 const ADVANCE_TIMEOUT = 10_000;
+/** How long a paused run is watched for a move: longer than a whole step at 1x, so a step Pause failed to stop would show. */
+const PAUSE_HELD_MS = STEP_MS + 2_000;
 
 test.use({ baseURL: SERVER });
 
@@ -182,9 +184,9 @@ for (const { size, look, reducedMotion } of [
           expect(gap, `a turn stays one step of 1x\n${said(played)}`).toBeLessThan(ADVANCE_TIMEOUT);
         }
 
-        // Paused: more than two steps pass and nothing moves.
+        // Paused: more than a whole step passes and nothing moves.
         const paused = (await shownOf(page)).length;
-        await page.waitForTimeout(2.5 * STEP_MS);
+        await page.waitForTimeout(PAUSE_HELD_MS);
         await expect(line).toHaveAttribute('aria-valuetext', lineAt(held));
         await expect(turnPages).toHaveAccessibleName(pageOf(held));
         await expect(watch.locator('#watch-turn-heading')).toContainText(`${pageOf(held)}, ${2035 + (held - 1) * 8}`);
@@ -268,7 +270,7 @@ test('Visualization’s Play key plays the same saved run turn by turn', async (
     await viz.getByRole('button', { name: 'Pause', exact: true }).click();
     await expect(viz.getByRole('button', { name: 'Play', exact: true })).toBeVisible();
     const held = await scrub.getAttribute('aria-valuetext');
-    await page.waitForTimeout(2.5 * STEP_MS);
+    await page.waitForTimeout(PAUSE_HELD_MS);
     await expect(scrub, 'nothing moves while paused').toHaveAttribute('aria-valuetext', held!);
 
     // The playhead is the pair's own: Watch stands on the turn Visualization paused on.

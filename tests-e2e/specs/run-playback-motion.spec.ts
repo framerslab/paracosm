@@ -33,6 +33,7 @@ import { mkdirSync } from 'node:fs';
 import { test, expect, type Browser, type Page } from '@playwright/test';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
+test.skip(process.env.PLAYBACK_RUN_FIXTURE !== '1', 'Set PLAYBACK_RUN_FIXTURE=1 to start the stored run\'s server (playwright.config.ts).');
 
 const SERVER = 'http://127.0.0.1:3501';
 const PICTURES = 'test-pictures/run-playback-motion';
