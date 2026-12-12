@@ -30,8 +30,8 @@ import { ReportViewAdapter } from '../reports/ReportViewAdapter.js';
 import { BatchArtifactView } from '../reports/BatchArtifactView.js';
 import type { MetricSpec } from '../viz/kit/index.js';
 import { SwarmPanel } from './SwarmPanel.js';
-import { useSavedRun } from './hooks/useSavedRun.js';
-import { useRunArtifact } from './hooks/useRunArtifact.js';
+import { forgetSavedRun, useSavedRun } from './hooks/useSavedRun.js';
+import { forgetRunArtifact, useRunArtifact } from './hooks/useRunArtifact.js';
 import { SAVED_REPLAYS_A_BROWSER } from '../../../../server/services/run-groups.js';
 import { buildReplayShareUrl } from '../../hooks/shareUrl.helpers';
 import { useShareLink } from '../../hooks/useShareLink';
@@ -40,6 +40,8 @@ import { AiWritten } from '../shared/AiWritten';
 import type { RunRecord } from '../../../../server/services/run-record.js';
 import { sendEvent } from '../../analytics/send';
 import { LeadersComparison } from './LeadersComparison.js';
+import { useOnline } from '../quickstart/first-screen/useOnline';
+import { inactiveKeysWords, OFFLINE_RUN } from './offline.js';
 
 /** Why Compare is inactive: the visitor's runs and the examples together are one run. */
 export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
@@ -189,7 +191,12 @@ const MENU_EDGE = 8;
  * its key, since the row of keys scrolls sideways and would hide a menu
  * hung inside it; a scroll or a resize that moves the key closes it.
  */
-function ExportMenu({ onPick, ready }: { onPick: (format: 'json' | 'html' | 'pdf') => Promise<void>; ready: boolean }) {
+function ExportMenu({ onPick, ready, offlineId }: {
+  onPick: (format: 'json' | 'html' | 'pdf') => Promise<void>;
+  ready: boolean;
+  /** While the browser is offline: the line that says the key is inactive. */
+  offlineId?: string;
+}) {
   const [open, setOpen] = React.useState(false);
   const [place, setPlace] = React.useState<React.CSSProperties>({});
   const [working, setWorking] = React.useState(false);
@@ -216,6 +223,9 @@ function ExportMenu({ onPick, ready }: { onPick: (format: 'json' | 'html' | 'pdf
       window.removeEventListener('resize', resized);
     };
   }, [open]);
+  // The connection dropped with the menu open: its lines are inactive with their key, so it closes.
+  const offline = offlineId !== undefined;
+  React.useEffect(() => { if (offline) setOpen(false); }, [offline]);
   const toggle = () => {
     if (open) {
       setOpen(false);
@@ -254,10 +264,10 @@ function ExportMenu({ onPick, ready }: { onPick: (format: 'json' | 'html' | 'pdf
         }
       }}>
       <button ref={keyRef} type="button" className={styles.key} aria-haspopup="menu" aria-expanded={open}
-        aria-controls={open ? menuId : undefined} disabled={working || !ready} onClick={toggle}>
+        aria-controls={open ? menuId : undefined} aria-describedby={offlineId} disabled={working || !ready || offline} onClick={toggle}>
         {working ? 'Preparing…' : 'Export'}
       </button>
-      {open && (
+      {open && !offline && (
         <div id={menuId} ref={menuRef} role="menu" aria-label="Export" className={styles.menu} style={place}>
           <button type="button" role="menuitem" onClick={() => void pick('json')}>Run file (.json)</button>
           <button type="button" role="menuitem" onClick={() => void pick('html')}>Report (.html)</button>
@@ -371,6 +381,9 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
   const titleId = React.useId();
   const wordsId = React.useId();
   const local = useLocalServer(!browserOnly);
+  const online = useOnline();
+  // A run only this browser keeps is deleted here, whatever the connection.
+  const waits = !online && !browserOnly;
   React.useEffect(() => { keepRef.current?.focus(); }, []);
   // While the delete is asked, its keys are disabled and can hold no focus:
   // the question itself holds it, so no key reaches the list behind it. A
@@ -404,11 +417,12 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
             : `${named}. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours.`}
           {local && !browserOnly ? ` ${DELETE_LOCAL}` : ''}
         </p>
-        {failed && <p className={styles.questionWords} role="status">{running ? DELETE_RUNNING : DELETE_FAILED}</p>}
+        {waits && <p className={styles.questionWords} role="status">{inactiveKeysWords(['Delete'])}</p>}
+        {failed && !waits && <p className={styles.questionWords} role="status">{running ? DELETE_RUNNING : DELETE_FAILED}</p>}
         <div className={styles.questionKeys}>
           <button ref={keepRef} type="button" className={styles.key} disabled={working} onClick={onKeep}>Keep it</button>
           {/* Delete waits until the server has said whether the run goes for everyone who uses it. */}
-          <button type="button" className={styles.key} disabled={working || local === null}
+          <button type="button" className={styles.key} disabled={working || waits || local === null}
             onClick={() => { boxRef.current?.focus(); onDelete(); }}>{working ? 'Deleting\u2026' : 'Delete this run'}</button>
         </div>
       </div>
@@ -441,11 +455,13 @@ function Colonies({ state }: { state: GameState }) {
 }
 
 /** A saved replay's colonies, read whole from the session store. */
-function SavedColonies({ sessionId }: { sessionId: string }) {
+function SavedColonies({ sessionId, alone }: { sessionId: string; /** True where no leader's file under it says the run waits for the connection. */ alone: boolean }) {
   const saved = useSavedRun(sessionId);
+  const online = useBackOnline(saved.refresh);
   const waiting = saved.loading && !saved.state;
   const phase = useLoadingPhase(waiting, { key: 'library-run-panel', restart: saved.attempt });
   const reveal = useReveal('library-run-panel', Boolean(saved.state));
+  if (!online && !saved.state) return alone ? <p className={styles.note} role="status">{OFFLINE_RUN}</p> : null;
   if (saved.error || (waiting && phase === 'stalled')) {
     return <LoadProblem message={saved.error ? RUN_FILE_FAILED : RUN_FILE_STALLED} onRetry={saved.retry} />;
   }
@@ -459,13 +475,29 @@ function SavedColonies({ sessionId }: { sessionId: string }) {
   return saved.state ? <div className={reveal}><Colonies state={saved.state} /></div> : null;
 }
 
+/**
+ * Whether the browser is online. As the connection returns, the open run is
+ * read again, whatever it shows (a read from before the drop, one from
+ * memory, or none), and what it shows stays until the answer comes.
+ */
+function useBackOnline(refresh: () => void): boolean {
+  const online = useOnline();
+  const was = React.useRef(online);
+  React.useEffect(() => {
+    if (online && !was.current) refresh();
+    was.current = online;
+  }, [online, refresh]);
+  return online;
+}
+
 /** A visitor's own run's leader: its record, its file's report and its swarm. */
 function LeaderDetail({ runId, onLoaded, onMissing }: {
   runId: string;
   onLoaded: (loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
   onMissing: () => void;
 }) {
-  const { record, artifact, verdict, loading, error, status, retry } = useRunArtifact(runId);
+  const { record, artifact, verdict, loading, error, status, retry, refresh } = useRunArtifact(runId);
+  const online = useBackOnline(refresh);
   const reveal = useReveal('library-run-leader', Boolean(artifact && record));
   React.useEffect(() => {
     if (artifact) onLoaded({ artifact, verdict: (verdict ?? null) as Record<string, unknown> | null });
@@ -480,6 +512,7 @@ function LeaderDetail({ runId, onLoaded, onMissing }: {
     for (const id of Object.keys(first?.worldSnapshot?.metrics ?? {})) out[id] = { id, label: id, range: [0, 1] };
     return out;
   }, [artifact]);
+  if (!online && !artifact) return <p className={styles.note} role="status">{OFFLINE_RUN}</p>;
   if (loading && !artifact) return <p className={styles.note} role="status">Loading the run…</p>;
   if (error && status !== 'ok' && status !== 'not_found') return <LoadProblem message={RUN_FILE_FAILED} onRetry={retry} />;
   if (!artifact || !record) return null;
@@ -600,6 +633,8 @@ export function RunPanel(props: RunPanelProps) {
   // A run of three leaders and more compares its own leaders in the panel.
   const [leadersCompared, setLeadersCompared] = React.useState(false);
   const compareId = React.useId();
+  const online = useOnline();
+  const inactiveId = React.useId();
   const [missing, setMissing] = React.useState(false);
   const loaded = React.useRef<{ artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null } | null>(null);
   const reportRef = React.useRef<HTMLDivElement>(null);
@@ -674,6 +709,16 @@ export function RunPanel(props: RunPanelProps) {
     requestAnimationFrame(() => watchRef.current?.focus());
   };
   const ownCohort = own && (row.runIds?.length ?? 0) >= 3;
+  // Offline, each key that asks the server is inactive, and one line names
+  // them. Watch and Reports of a saved replay open a page the server
+  // sends; a run only this browser keeps is watched, saved and deleted here.
+  const asksServer = [
+    ...(row.sessionId ? ['Watch', 'Reports'] : []),
+    'Compare',
+    ...(own ? ['Replay', 'Export'] : []),
+    ...(row.kind === 'own' || row.kind === 'saved' ? ['Delete'] : []),
+  ];
+  const offlineId = online ? undefined : inactiveId;
   const compare = () => {
     pressed('compare')();
     if (ownCohort) setLeadersCompared(value => !value);
@@ -699,6 +744,9 @@ export function RunPanel(props: RunPanelProps) {
         }
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
       }
+      // What was read of it goes from memory too, so it is not shown while offline.
+      for (const id of runIds) forgetRunArtifact(id);
+      if (row.sessionId) forgetSavedRun(row.sessionId);
       if (browserCopy) props.onRemoveCopy?.(browserCopy);
       for (const copy of props.replayCopies ?? []) if (copy !== browserCopy) props.onRemoveCopy?.(copy);
       sendEvent('library_run_delete', { kept: row.kind === 'browser' ? 'browser' : 'server' });
@@ -763,38 +811,44 @@ export function RunPanel(props: RunPanelProps) {
       {kept && <p className={styles.kept} id={keptId}>{kept}</p>}
       <p className={styles.outcome}>{outcomeWords(row.outcome)}</p>
       <div className={styles.keys}>
-        {row.sessionId ? (
+        {row.sessionId && !online ? (
+          <button type="button" className={styles.primary} disabled aria-describedby={offlineId}>Watch</button>
+        ) : row.sessionId ? (
           <a className={styles.primary} href={replayHref(row.sessionId, 'sim')} onClick={pressed('watch')}>Watch</a>
         ) : copyEntry && onWatchCopy ? (
           <button ref={watchRef} type="button" className={styles.primary} disabled={runLive} aria-describedby={runLive ? waitsId : undefined} onClick={watchCopy}>Watch</button>
         ) : (
           <button type="button" className={styles.primary} disabled aria-describedby={keptId}>Watch</button>
         )}
-        {row.sessionId ? (
+        {row.sessionId && !online ? (
+          <button type="button" className={styles.key} disabled aria-describedby={offlineId}>Reports</button>
+        ) : row.sessionId ? (
           <a className={styles.key} href={replayHref(row.sessionId, 'reports')} onClick={pressed('reports')}>Reports</a>
         ) : own ? (
           <button type="button" className={styles.key} aria-label="Reports, shown in this panel"
             onClick={() => { pressed('reports')(); reportRef.current?.scrollIntoView({ block: 'start' }); }}>Reports</button>
         ) : null}
         <button type="button" className={styles.key} aria-pressed={ownCohort ? leadersCompared : undefined}
-          disabled={!ownCohort && props.compareInactive} aria-describedby={!ownCohort && props.compareInactive ? compareId : undefined}
+          disabled={!online || (!ownCohort && props.compareInactive)} aria-describedby={offlineId ?? (!ownCohort && props.compareInactive ? compareId : undefined)}
           onClick={compare}>Compare</button>
         {own && (
-          <button type="button" className={styles.key} disabled={replay.state.kind === 'running'} onClick={() => void replay.run()}>
+          <button type="button" className={styles.key} disabled={!online || replay.state.kind === 'running'} aria-describedby={offlineId} onClick={() => void replay.run()}>
             {replay.state.kind === 'running' ? 'Replaying…' : 'Replay'}
           </button>
         )}
-        {own && <ExportMenu onPick={exportOwn} ready={fileReady} />}
+        {own && <ExportMenu onPick={exportOwn} ready={fileReady} offlineId={offlineId} />}
         {row.kind === 'browser' && copyEntry && onExportCopy && (
           <button type="button" className={styles.key} onClick={() => onExportCopy(copyEntry)}>Export</button>
         )}
         {row.kind !== 'browser' && <button type="button" className={styles.key} onClick={copyLink}>Copy link</button>}
         {row.kind !== 'example' && (
-          <button ref={deleteKeyRef} type="button" className={styles.key} onClick={() => setDeleting('asking')}>Delete</button>
+          <button ref={deleteKeyRef} type="button" className={styles.key} disabled={!online && row.kind !== 'browser'}
+            aria-describedby={row.kind !== 'browser' ? offlineId : undefined} onClick={() => setDeleting('asking')}>Delete</button>
         )}
       </div>
+      {!online && <p id={inactiveId} className={styles.note}>{inactiveKeysWords(asksServer)}</p>}
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
-      {!ownCohort && props.compareInactive && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
+      {online && !ownCohort && props.compareInactive && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
       {ownCohort && leadersCompared && (
         <LeadersComparison runKey={row.key} onOpenLeader={runId => chooseLeader(Math.max(0, (row.runIds ?? []).indexOf(runId)))} />
       )}
@@ -820,7 +874,7 @@ export function RunPanel(props: RunPanelProps) {
         <LeadersList runKey={row.key} runIds={runIds} chosen={runIds[leader]} onChoose={runId => chooseLeader(Math.max(0, runIds.indexOf(runId)))} />
       )}
       <div className={styles.grids}>
-        {row.sessionId ? <SavedColonies sessionId={row.sessionId} />
+        {row.sessionId ? <SavedColonies sessionId={row.sessionId} alone={!(own && runIds[leader])} />
           : copyState ? <Colonies state={copyState} /> : null}
       </div>
       {own && runIds[leader] && (

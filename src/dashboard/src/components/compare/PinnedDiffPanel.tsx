@@ -7,6 +7,7 @@ import { DecisionRationaleDiff } from './diff/DecisionRationaleDiff.js';
 import { MetricTrajectoryDiff } from './diff/MetricTrajectoryDiff.js';
 import { SwarmDiff } from './diff/SwarmDiff.js';
 import type { RunRecord } from '../../../../server/services/run-record.js';
+import { useOnline } from '../quickstart/first-screen/useOnline';
 
 export interface PinnedDiffPanelProps {
   pinnedIds: string[];
@@ -20,6 +21,7 @@ function problemWords(error: string): string {
 
 export function PinnedDiffPanel({ pinnedIds, members }: PinnedDiffPanelProps): JSX.Element {
   const { artifacts, loading, errors } = useBundleArtifacts(pinnedIds);
+  const online = useOnline();
 
   if (pinnedIds.length === 0) {
     return (
@@ -51,8 +53,9 @@ export function PinnedDiffPanel({ pinnedIds, members }: PinnedDiffPanelProps): J
       {waiting.map((r) => (
         <p key={r.runId} className={styles.statusRow}>
           <strong>{nameOf(r)}</strong>
-          {loading[r.runId] && <span className={styles.loading}>loading…</span>}
-          {errors[r.runId] && <span className={styles.error}>{problemWords(errors[r.runId]!)}</span>}
+          {!online && <span className={styles.loading}>Loads when you are back online.</span>}
+          {online && loading[r.runId] && <span className={styles.loading}>loading…</span>}
+          {online && errors[r.runId] && <span className={styles.error}>{problemWords(errors[r.runId]!)}</span>}
         </p>
       ))}
       {loaded.length > 0 && (

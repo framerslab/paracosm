@@ -107,6 +107,14 @@
   border-bottom-color: var(--amber);
 }
 
+// While the browser is offline: what the list under it is.
+.offline {
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
 // A failed or slow read of the runs: its line and Retry key in a box.
 .error {
   background: var(--bg-card);
@@ -254,6 +262,12 @@
   cursor: pointer;
 
   &:hover { background: var(--bg-card); }
+
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--forge-quiet);
+    background: transparent;
+  }
 
   &:focus-visible {
     outline: 2px solid var(--amber);

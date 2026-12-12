@@ -24,6 +24,7 @@
 import { test, expect, type Page, type Request } from '@playwright/test';
 import { openTab } from '../support/frame.js';
 import { keptRows, pressWatch } from '../support/library.js';
+import { frameCount, openHeldFeed } from '../support/held-feed.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stream is served from the test against a local server.');
 test.use({ baseURL: 'http://127.0.0.1:3458' });
@@ -68,6 +69,18 @@ function runEvents(mood: string, turn = 1) {
 }
 
 /**
+ * The frames of one pair run as the stream sends them once the run starts:
+ * its active_scenario event, the two status frames, then each colony's turn
+ * start and reactions.
+ */
+function runFrames(runKey: string, mood: string, scenario = MARS): string[] {
+  return [
+    sse('active_scenario', { ...scenario, runKey, forkedFrom: null }),
+    ...runEvents(mood).map(e => (e.type === 'status' ? sse('status', e.data) : sse('sim', e))),
+  ];
+}
+
+/**
  * One pair run on the stream, opened by its active_scenario event.
  *
  * @param ended Whether the run has ended, as a saved run has: the stream then carries its `complete` frame.
@@ -75,8 +88,7 @@ function runEvents(mood: string, turn = 1) {
 function runStream(runKey: string, mood: string, scenario = MARS, ended = false): string {
   return [
     sse('connected', {}),
-    sse('active_scenario', { ...scenario, runKey, forkedFrom: null }),
-    ...runEvents(mood).map(e => (e.type === 'status' ? sse('status', e.data) : sse('sim', e))),
+    ...runFrames(runKey, mood, scenario),
     ...(ended ? [sse('complete', { timestamp: '2026-12-01T10:00:00.000Z' })] : []),
     sse('replay_done', {}),
   ].join('');
@@ -125,6 +137,9 @@ function cohortStream(runKey: string, colonies = 3): string {
   ].join('');
 }
 
+/** A feed that holds no run: the page connects, is handed nothing, and the stream ends. */
+const NO_RUN_STREAM = [sse('connected', {}), sse('replay_done', {})].join('');
+
 /** Answers each /chat POST here and keeps its request. */
 async function answerChat(page: Page): Promise<Request[]> {
   const chatRequests: Request[] = [];
@@ -148,6 +163,22 @@ const input = (page: Page) => chat(page).getByRole('textbox', { name: 'Message t
 /** The line a person's conversation opens under: who they are, and under which leader they lived. */
 const headLine = (page: Page, leader = leaders[0].name) =>
   chat(page).getByText(`Engineer, Engineering · ${leader}'s colony · Simulated person`, { exact: true });
+
+/** The sentence over the people of the example run, which stands in while the page holds no run. */
+const exampleLine = (page: Page) => chat(page).getByText(/^This is the example run, the one the home page plays\./);
+/** One parameter of the page's address. */
+const inAddress = (page: Page, name: string) => new URL(page.url()).searchParams.get(name);
+/** Whether the page is a phone's width, where a chosen person's conversation is the whole screen. */
+const onPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 600;
+/**
+ * Waits for the feed the test holds open to have answered the page: the
+ * example run stands in before it does, so a frame sent earlier has no
+ * connection to go to.
+ */
+const feedAnswered = (page: Page) => expect.poll(() => frameCount(page, 'replay_done')).toBe(1);
+/** Two frames of the page, so what the feed just handed it is drawn. */
+const drawn = (page: Page) => page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
+const BEFORE_TURN_ONE = "Turn 1 is running. This run's people answer here when it ends.";
 
 const FIRST_MESSAGE = 'What did the dust storm do to the habitat?';
 const NO_SUCH_RUN = "The server has let this run go, so its people cannot answer. Start a new run, or talk with the example run's people.";
@@ -190,6 +221,186 @@ async function expectFreshThread(page: Page, chatRequests: Request[]) {
   expect(chatRequests[1].postDataJSON().history).toEqual([
     { role: 'user', content: 'How is the colony now?' },
   ]);
+}
+
+// Chat can open before the page knows of the visitor's live run: the feed has
+// not answered yet, or the run starts later, from another tab, and arrives on
+// the feed the page holds open. The example run's people stand in until then,
+// and the address names them.
+for (const { when, held } of [
+  { when: "the page's feed answers after Chat has opened", held: true },
+  { when: 'the run starts while Chat is open', held: false },
+]) {
+  test(`the visitor's live run takes the place of the example run that stood in: ${when}`, async ({ page }) => {
+    let arrive = () => {};
+    let close = () => {};
+    if (held) {
+      // The feed's first answer waits for the run, and holds it.
+      const arrival = new Promise<void>(resolve => {
+        arrive = () => resolve();
+      });
+      await page.route('**/events', async route => {
+        await arrival;
+        await route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body: runStream('chat-run-late', 'steady') });
+      });
+    } else {
+      // The feed answers at once with no run and stays open. The run starts on
+      // that connection, and a page that connects after it, as a reload does,
+      // is handed it first.
+      const feed = await openHeldFeed(page, [NO_RUN_STREAM]);
+      arrive = () => {
+        feed.send(...runFrames('chat-run-late', 'steady'));
+        feed.replay(runStream('chat-run-late', 'steady'));
+      };
+      close = () => feed.close();
+    }
+    try {
+      await page.goto('/sim?tab=chat');
+      await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
+      await expect.poll(() => inAddress(page, 'run')).toBe('example');
+
+      if (!held) await feedAnswered(page);
+      arrive();
+      await expect(person(page)).toBeVisible({ timeout: 20_000 });
+      await expect(exampleLine(page)).toHaveCount(0);
+      // The address follows the people on screen, so a reload opens them and not the stand-in.
+      await expect.poll(() => inAddress(page, 'run')).toBe('live');
+      // CI runs this spec in the desktop project and uploads its pictures: one
+      // project takes them, so another's run never writes over the pair.
+      if (held && test.info().project.name === 'chromium-desktop') {
+        for (const [width, height] of [[390, 844], [1440, 900]]) {
+          await page.setViewportSize({ width, height });
+          await page.screenshot({ path: `test-pictures/chat-per-run/live-run-arrived-${width}-light.png`, animations: 'disabled' });
+        }
+      }
+      await page.reload();
+      await expect(person(page)).toBeVisible({ timeout: 30_000 });
+      await expect(exampleLine(page)).toHaveCount(0);
+    } finally {
+      close();
+    }
+  });
+}
+
+/** Erik's row in the list of the example run's people. */
+const erikRow = (page: Page) => chat(page).getByRole('option', { name: /^Erik Lindqvist,/ });
+
+/**
+ * Erik is the one chosen: his conversation is open, and where the people
+ * stand beside it, from 600 px, his row is the chosen one. On a phone the
+ * conversation is the whole screen and the list is hidden, so it is read once
+ * People leads back to it.
+ */
+async function expectErikChosen(page: Page) {
+  await expect(chat(page).getByRole('heading', { name: 'Erik Lindqvist', exact: true })).toBeVisible();
+  if (!onPhone(page)) await expect(erikRow(page)).toHaveAttribute('aria-selected', 'true');
+}
+
+/**
+ * Erik, chosen in the example run, is still chosen now that the run's own
+ * people are here, and the key over the list leads to them: the address names
+ * the example run and Erik until the key is pressed, and the run's own after.
+ */
+async function expectExampleKept(page: Page) {
+  await expectErikChosen(page);
+  // On a phone the conversation is the whole screen: the people, and the key over them, are one press back.
+  if (onPhone(page)) await chat(page).getByRole('button', { name: 'People', exact: true }).click();
+  await expect(erikRow(page)).toHaveAttribute('aria-selected', 'true');
+  const toRun = chat(page).getByRole('button', { name: 'Talk with the people of the run on screen', exact: true });
+  await expect(toRun).toBeVisible();
+  await expect(person(page)).toHaveCount(0);
+  expect(inAddress(page, 'run')).toBe('example');
+  expect(inAddress(page, 'agent')).toBe('col-erik-lindqvist');
+  await toRun.click();
+  await expect(person(page)).toBeVisible();
+  await expect(exampleLine(page)).toHaveCount(0);
+  await expect.poll(() => inAddress(page, 'run')).toBe('live');
+}
+
+test("a person chosen in the example run stays chosen when the visitor's live run arrives, with a key to that run's people", async ({ page }) => {
+  const feed = await openHeldFeed(page, [NO_RUN_STREAM]);
+  try {
+    await page.goto('/sim?tab=chat');
+    await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
+    await erikRow(page).click();
+    await expectErikChosen(page);
+    await expect.poll(() => inAddress(page, 'agent')).toBe('col-erik-lindqvist');
+
+    await feedAnswered(page);
+    feed.send(...runFrames('chat-run-meanwhile', 'steady'));
+    await expect.poll(() => frameCount(page, 'sim')).toBe(4);
+    await drawn(page);
+    await expectExampleKept(page);
+  } finally {
+    feed.close();
+  }
+});
+
+// The choice holds the example run whenever it is made: also once the page
+// has heard of the visitor's run and before that run's people arrive, in the
+// panel those people then arrive in. The run is named alone or with its
+// colonies while turn 1 runs, after Chat has opened on the example run or
+// before Chat opens; nobody of it is listed until turn 1 ends.
+for (const { when, named } of [
+  { when: 'while the example run still stands in for it', named: 'alone' },
+  { when: "while its turn 1 runs, from the example run's people meanwhile", named: 'with its colonies' },
+  { when: "on Chat opened while its turn 1 runs, from the example run's people meanwhile", named: 'before Chat' },
+] as const) {
+  test(`a person chosen in the example run once the visitor's live run is named stays chosen when its people arrive: ${when}`, async ({ page }) => {
+    const [opening, starting, parallel, ...turns] = runFrames('chat-run-named', 'steady');
+    const feed = await openHeldFeed(page, [named === 'before Chat'
+      ? [sse('connected', {}), opening, starting, parallel, sse('replay_done', {})].join('')
+      : NO_RUN_STREAM]);
+    try {
+      if (named === 'before Chat') {
+        await page.goto('/sim?tab=sim');
+        await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
+        await drawn(page);
+        await openTab(page, 'chat');
+      } else {
+        await page.goto('/sim?tab=chat');
+        await expect(exampleLine(page)).toBeVisible({ timeout: 30_000 });
+        await expect.poll(() => inAddress(page, 'run')).toBe('example');
+        await feedAnswered(page);
+        feed.send(opening, ...(named === 'with its colonies' ? [starting, parallel] : []));
+        await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
+        await drawn(page);
+      }
+      if (named !== 'alone') {
+        await expect(chat(page).getByText(BEFORE_TURN_ONE, { exact: true })).toBeVisible();
+        await chat(page).getByRole('button', { name: "Talk with the example run's people meanwhile", exact: true }).click();
+      }
+      await expect(exampleLine(page)).toBeVisible();
+      await erikRow(page).click();
+      await expectErikChosen(page);
+      await expect.poll(() => inAddress(page, 'agent')).toBe('col-erik-lindqvist');
+
+      // Turn 1 runs: the colonies are named, and nobody of the run is listed yet.
+      feed.send(...(named === 'alone' ? [starting, parallel] : []), turns[0]);
+      await expect.poll(() => frameCount(page, 'sim')).toBe(1);
+      await drawn(page);
+      await expectErikChosen(page);
+      await expect(chat(page).getByText(BEFORE_TURN_ONE, { exact: true })).toHaveCount(0);
+
+      // Turn 1 ends: the run's people arrive on the same connection.
+      feed.send(...turns.slice(1));
+      await expect.poll(() => frameCount(page, 'sim')).toBe(4);
+      await drawn(page);
+      if (named === 'before Chat' && test.info().project.name === 'chromium-desktop') {
+        const size = page.viewportSize();
+        for (const [width, height] of [[390, 844], [1440, 900]]) {
+          await page.setViewportSize({ width, height });
+          await drawn(page);
+          await page.screenshot({ path: `test-pictures/chat-per-run/example-choice-kept-${width}-light.png`, animations: 'disabled' });
+        }
+        if (size) await page.setViewportSize(size);
+        await drawn(page);
+      }
+      await expectExampleKept(page);
+    } finally {
+      feed.close();
+    }
+  });
 }
 
 test('a turn of a run of three colonies opens on Watch at that turn\'s row', async ({ page }) => {

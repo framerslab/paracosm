@@ -18,6 +18,8 @@ import * as React from 'react';
 import styles from './RunTable.module.scss';
 import { PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading.js';
 import { AiWritten } from '../shared/AiWritten.js';
+import { useOnline } from '../quickstart/first-screen/useOnline';
+import { offlineName } from './offline.js';
 import { Trajectory } from './Trajectory.js';
 import { costWords, dateWords, leadersWords, outcomeWords, rowName, turnsWords, type LibraryRow } from './libraryRows.js';
 import type { RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
@@ -50,6 +52,7 @@ export interface RunTableProps {
 const COLUMNS = ['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome'] as const;
 
 function TableHead({ sort, onSort }: { sort?: RunTableProps['sort']; onSort?: RunTableProps['onSort'] }) {
+  const online = useOnline();
   return (
     <thead>
       <tr>
@@ -60,7 +63,8 @@ function TableHead({ sort, onSort }: { sort?: RunTableProps['sort']; onSort?: Ru
             <th key={column} scope="col" className={styles[`col${column}`]}
               aria-sort={sorted === 'desc' ? 'descending' : sorted === 'asc' ? 'ascending' : onSort ? 'none' : undefined}>
               {onSort ? (
-                <button type="button" className={styles.sortKey} data-sorted={sorted ?? undefined} onClick={() => onSort(by)}>
+                <button type="button" className={styles.sortKey} data-sorted={sorted ?? undefined} disabled={!online}
+                  aria-label={online ? undefined : offlineName(column, online)} onClick={() => onSort(by)}>
                   {column}
                   {sorted && <span className={styles.arrow} aria-hidden="true">{sorted === 'desc' ? '↓' : '↑'}</span>}
                 </button>
@@ -78,8 +82,10 @@ function runHref(row: LibraryRow): string {
   const url = new URL(typeof window === 'undefined' ? 'http://localhost/sim' : window.location.href);
   url.searchParams.set('tab', 'library');
   url.searchParams.set('runId', row.key);
-  // Opened in place, a run is open on its own: the run it was compared with stays out of its address.
+  // Opened in place, a run is open on its own: the run it was compared with stays out of its address,
+  // and so does a run key's ask to start a run, which a link opened in a new tab would act on again.
   url.searchParams.delete('with');
+  url.searchParams.delete('start');
   url.hash = '';
   return `${url.pathname}${url.search}`;
 }

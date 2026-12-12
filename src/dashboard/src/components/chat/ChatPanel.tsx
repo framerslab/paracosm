@@ -156,8 +156,13 @@ const NO_MESSAGES: ChatMessage[] = [];
  * the new panel takes its own place rather than read that one. A reload, a
  * link and the back key bring an address no panel of this page wrote, and
  * that address is read.
+ *
+ * `standIn` says the address names the example run only because it stood in
+ * for a run the page had not heard of yet: nobody asked for it, and nobody in
+ * it was chosen. A new panel does not take such an address as a request for
+ * the example run, so the visitor's own run takes its place when it arrives.
  */
-let addressLeft: { href: string; run: string } | null = null;
+let addressLeft: { href: string; run: string; standIn: boolean } | null = null;
 
 /** The most earlier messages, and the most bytes of them, `/chat` takes as history (MAX_HISTORY_TURNS and MAX_HISTORY_BYTES in src/server/server-app.ts). */
 const HISTORY_MESSAGES = 32;
@@ -253,9 +258,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   // A live run whose first turn has not ended: its people are not here yet.
   const waitingForRun = savedRun === null && !screenHasPeople && state.actorIds.length > 0 && !state.isComplete;
   const [exampleMeanwhile, setExampleMeanwhile] = useState(false);
+  /** Whether the address, as this panel mounts, is the example run's as the panel before it left it for a stand-in. */
+  const [leftStandIn] = useState(() => addressLeft !== null && addressLeft.standIn && addressLeft.href === window.location.href);
   // An address that names the example run shows its people whatever run is
   // on screen, so a shared link opens the same person for anyone.
-  const [exampleAsked, setExampleAsked] = useState(() => active && readChatPlace(window.location.href).run === EXAMPLE_RUN);
+  const [exampleAsked, setExampleAsked] = useState(() => active && !leftStandIn && readChatPlace(window.location.href).run === EXAMPLE_RUN);
   /** Whether the people listed are the run on screen's. */
   const listsScreen = screenHasPeople && !exampleAsked;
   const showsExample = exampleAsked || (!screenHasPeople && !readingSaved && (!waitingForRun || exampleMeanwhile));
@@ -620,14 +627,18 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const runShown = runId === LIVE_RUN ? `${LIVE_RUN}:${liveRunKey ?? ''}` : runId;
   /** Whether this panel has looked at the address yet. */
   const addressSeen = useRef(false);
-  /** The run the address named when this panel last wrote it; undefined before it wrote any. */
-  const wroteRun = useRef<string | null | undefined>(undefined);
+  /**
+   * The run the address named when this panel last wrote it, or the example
+   * run where the panel before it left the address for a stand-in; undefined
+   * before it wrote any.
+   */
+  const wroteRun = useRef<string | null | undefined>(leftStandIn ? EXAMPLE_RUN : undefined);
   const writePlace = (colonyAt: number, agent: string | null, how: 'push' | 'replace') => {
     if (!active) return;
     const href = createChatPlaceHref(window.location.href, { run: runInAddress, colony: colonyAt, agent });
     placeInAddress.current = placeMark(readChatPlace(href));
     wroteRun.current = runInAddress;
-    addressLeft = { href, run: runShown };
+    addressLeft = { href, run: runShown, standIn: isExample && !exampleAsked && agent === null };
     if (href === window.location.href) return;
     if (how === 'push') window.history.pushState(window.history.state, '', href);
     else window.history.replaceState(window.history.state, '', href);
@@ -645,6 +656,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     setOtherBrowser(false);
     setPhoneView('conversation');
     setActiveRowId(person.id);
+    // Someone chosen while the example run stands in, or meanwhile while
+    // turn 1 runs, asks for that run: when the run's own people arrive, the
+    // conversation in view stays, with the key to them over the list. This
+    // holds in this panel and in one mounted for the run alike.
+    if (isExample && !exampleAsked) setExampleAsked(true);
     pinned.current = true;
     if (at.write !== false) writePlace(at.colony ?? colonyIndex, person.id, 'push');
   };

@@ -148,11 +148,12 @@ let examplesRead: Promise<SavedRun[]> | null = null;
 export function readExamples(): Promise<SavedRun[]> {
   if (!examplesRead) {
     const ctrl = new AbortController();
+    // The wait covers the body too: a body that stalls aborts, and the read can be asked again.
     const timer = setTimeout(() => ctrl.abort(), EXAMPLES_WAIT_MS);
     examplesRead = fetch('/sessions/examples', { signal: ctrl.signal })
-      .finally(() => clearTimeout(timer))
       .then(res => (res.ok ? res.json() : Promise.reject(new Error(`HTTP ${res.status}`))))
       .then((data: { examples?: SavedRun[] }) => (Array.isArray(data.examples) ? data.examples : []))
+      .finally(() => clearTimeout(timer))
       .catch((err: unknown) => {
         examplesRead = null;
         throw err;
@@ -258,16 +259,25 @@ export function setOnePressStage(next: OnePressStage): void {
   for (const listener of [...listeners]) listener();
 }
 
-/** Asks on Watch before a run on the visitor's own key or this server's keys: the address alone does not start it. */
+/**
+ * Asks on Watch before a run on the visitor's own key or this server's keys:
+ * the address alone does not start it. A what-if keeps `start=1` in the
+ * address, so the page that loads its compiled scenario starts the run.
+ */
 export function askOnePressConfirm(action: OnePressAction, payer: 'own' | 'server'): void {
-  forgetOnePressAddress();
+  if (action === 'start') forgetOnePressAddress();
   setOnePressStage({ kind: 'confirm', action, payer });
 }
 
-/** The visitor's yes on Watch: the part of the page that asked goes on. */
+/**
+ * The visitor's yes on Watch: the part of the page that asked goes on. The
+ * yes stands as a run key's press in this tab, so the page that loads a
+ * compiled what-if starts its run with no second question.
+ */
 export function confirmOnePress(): void {
   if (stage.kind !== 'confirm') return;
   confirmed = stage.action;
+  try { window.sessionStorage.setItem(RUN_KEY_PRESSED_AT, String(Date.now())); } catch { /* storage is optional */ }
   setOnePressStage(stage.action === 'compile' ? { kind: 'compiling' } : { kind: 'starting' });
 }
 
