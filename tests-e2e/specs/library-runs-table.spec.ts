@@ -2166,6 +2166,102 @@ test.describe('offline', () => {
     const said = await measureText(page, panel(page));
     expect(failures(said.filter(t => t.text.startsWith('You are offline')))).toEqual([]);
   });
+
+  /** A route that holds the first matching request until `release`, then lets the connection drop on it. */
+  async function holdThenDrop(page: Page, match: (url: URL) => boolean): Promise<{ asked: Promise<unknown>; release: () => void }> {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const asked = page.waitForRequest(request => match(new URL(request.url())));
+    await page.route(match, async route => {
+      await gate;
+      await route.abort('internetdisconnected');
+    }, { times: 1 });
+    return { asked, release };
+  }
+
+  test('feature 9: a run read online and still open is read again as the connection returns, and stays shown while it is', async ({ page, context }) => {
+    const reads = await serveFile(page, 'fixture-run-1-leader-1');
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).first().click();
+    const leader = runPanel(page).getByTestId('library-run-leader');
+    await expect(leader).toBeVisible();
+    expect(reads()).toBe(1);
+    await context.setOffline(true);
+    await expect(runPanel(page).getByText(/inactive while offline\.$/)).toBeVisible();
+    // The read back online waits, and the run read before stays on screen meanwhile.
+    await page.unrouteAll({ behavior: 'wait' });
+    const held = await holdThenDrop(page, url => url.pathname === '/api/v1/runs/fixture-run-1-leader-1');
+    await context.setOffline(false);
+    await held.asked;
+    await expect(leader).toBeVisible();
+    await expect(runPanel(page).getByText('Loading the run…')).toHaveCount(0);
+    held.release();
+  });
+
+  test('feature 9: a saved replay read before stays in memory after the server errs, and shows as read offline', async ({ page, context }) => {
+    await open(page, EXAMPLES, WIDE, 'light');
+    // At this width the first example opens by itself and reads its replay.
+    const colonies = runPanel(page).getByRole('list', { name: 'Colonies at the last turn' });
+    await expect(colonies).toBeVisible();
+    await page.route(url => /^\/sessions\/[^/]+\/replay$/.test(url.pathname), route => route.fulfill({ status: 500, body: 'server error' }));
+    await page.keyboard.press('Escape');
+    await expect(runPanel(page)).toHaveCount(0);
+    await exampleTable(page).locator('tbody tr').first().click();
+    await expect(runPanel(page).getByText('This run’s file did not load.')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(runPanel(page)).toHaveCount(0);
+    await page.unrouteAll({ behavior: 'wait' });
+    await context.setOffline(true);
+    await exampleTable(page).locator('tbody tr').first().click();
+    await expect(colonies).toBeVisible();
+    await expect(runPanel(page).getByText(OFFLINE_RUN)).toHaveCount(0);
+  });
+
+  test('feature 7: figures read for other filters do not stand over the list offline', async ({ page, context }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await expect(figures(page).locator('p').first()).toHaveText('16 runs', { useInnerText: true, ignoreCase: true });
+    // The search's list answers; its totals are under way as the connection drops.
+    const held = await holdThenDrop(page, url => url.pathname === '/api/v1/runs/aggregate' && url.searchParams.get('q') === 'lunar');
+    await panel(page).getByLabel(/^Search runs/).fill('lunar');
+    await expect(rows(page)).toHaveCount(2);
+    await held.asked;
+    await context.setOffline(true);
+    held.release();
+    await expect(panel(page).getByText(OFFLINE_LIST)).toBeVisible();
+    await expect(figures(page)).toHaveCount(0);
+  });
+
+  test('feature 10: a second run not read as the connection dropped says it opens back online, and then the two are side by side', async ({ page, context }) => {
+    const held = await holdThenDrop(page, url => url.pathname === '/api/v1/runs' && url.searchParams.get('runKey') === 'many-25');
+    await open(page, MANY, WIDE, 'light', '&runId=many-1&with=many-25');
+    await expect(runPanel(page)).toBeVisible();
+    await held.asked;
+    await context.setOffline(true);
+    held.release();
+    await expect(panel(page).getByText('You are offline. The second run opens when you are back online.')).toBeVisible();
+    await context.setOffline(false);
+    await expect(comparison(page)).toBeVisible();
+    expect(param(page, 'with')).toBe('many-25');
+  });
+
+  test('feature 10: a leader whose read was under way as the connection dropped is read again back online, also when that read fails after', async ({ page, context }) => {
+    const held = await holdThenDrop(page, url => url.pathname === '/api/v1/runs/fixture-run-3-leader-2');
+    await open(page, RUNS, WIDE, 'light');
+    await rows(page).filter({ hasText: '12 leaders' }).click();
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    await runPanel(page).getByRole('checkbox', { name: 'Pin Leader 2 to compare' }).check();
+    await held.asked;
+    await context.setOffline(true);
+    await expect(runPanel(page).getByText(/inactive while offline\.$/)).toBeVisible();
+    await context.setOffline(false);
+    await expect(runPanel(page).getByText(/inactive while offline\.$/)).toHaveCount(0);
+    // The read begun before the drop fails only now, with the connection back.
+    const reads = await serveFile(page, 'fixture-run-3-leader-2');
+    held.release();
+    await expect.poll(reads).toBe(1);
+    const pinned = runPanel(page).getByRole('region', { name: 'Pinned runs side-by-side' });
+    await expect(pinned.getByRole('region', { name: 'Decision rationale comparison' })).toBeVisible();
+  });
 });
 
 test.describe('pictures for review', () => {
