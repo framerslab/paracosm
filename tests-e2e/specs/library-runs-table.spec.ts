@@ -1838,6 +1838,23 @@ test.describe('the gallery', () => {
     await expect(cards.first()).toHaveAccessibleName(/\$6\.20/);
   });
 
+  test('feature 8: a run kept in this browser only is a card in the gallery too, beside the server\'s runs or with none', async ({ page }) => {
+    await keepInBrowser(page);
+    // RUNS lists the visitor's 16 server runs; EXAMPLES lists none of the visitor's, as the hosted demo does for a new visitor.
+    for (const [server, size, serverCards] of [[RUNS, WIDE, 16], [EXAMPLES, PHONE, 0]] as const) {
+      await open(page, server, size, 'light', '&view=gallery');
+      await expect(panel(page).getByText('Kept in this browser only, 1', { exact: true }).first()).toBeVisible();
+      const kept = panel(page).getByRole('list', { name: 'Kept in this browser only' }).locator('[data-run-card]');
+      await expect(kept, `${size.width} px`).toHaveCount(1);
+      await expect(kept).toHaveAccessibleName(/Aria Chen/);
+      await expect(panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]')).toHaveCount(serverCards);
+      // The gallery draws no row: the group's line stands over its card.
+      await expect(panel(page).locator('tbody tr[data-run-card]')).toHaveCount(0);
+      await kept.click();
+      await expect(runPanel(page).getByText('Kept in this browser only. Export it to keep a file.', { exact: true })).toBeVisible();
+    }
+  });
+
   test('feature 8: each card draws its run\'s line across its box: over the words at 1440 and 768 px, at their left 96 px wide at 390 px', async ({ page }) => {
     for (const width of [1440, 768, 390]) {
       await open(page, RUNS, { width, height: 900 }, 'light', '&view=gallery');
@@ -1908,6 +1925,15 @@ test.describe('pictures for review', () => {
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await page.waitForTimeout(500);
         await page.screenshot({ path: `test-pictures/library-runs-table/after-first-visit-${size.width}-${look}.png` });
+      });
+
+      test(`the gallery of a visitor whose one run is kept in this browser only, ${size.width} px, ${look}`, async ({ page }) => {
+        await keepInBrowser(page);
+        await open(page, EXAMPLES, size, look, '&view=gallery');
+        await expect(panel(page).getByRole('list', { name: 'Kept in this browser only' }).locator('[data-run-card]')).toHaveCount(1);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `test-pictures/library-runs-table/gallery-kept-${size.width}-${look}.png` });
       });
     }
   }
