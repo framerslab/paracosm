@@ -83,7 +83,13 @@ const WATCH: View = {
     verdict: '#watch-verdict-outcome',
     'run-status': 'section[aria-label="Run status"]',
   },
-  heightFollowsWords: ['verdict'],
+  // A colony card's head (the leader's number, name, archetype and turn,
+  // then the people line) stands on one row where the card has room and
+  // wraps to two where the leader's words are longer. In the page frame the
+  // verdict's cards are 647 px wide at 1,440 px, where one leader's head
+  // fits and the other's wraps, so a card's height follows its leader's
+  // words; its position and width still land in the placeholder's box.
+  heightFollowsWords: ['verdict', 'colony-1', 'colony-2'],
   drawn: '#tabpanel-sim [data-testid="watch-grid-panel"][data-place="2"]',
 };
 

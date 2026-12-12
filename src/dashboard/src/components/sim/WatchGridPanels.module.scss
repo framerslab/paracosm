@@ -22,16 +22,8 @@
   @media (width >= 1440px) {
     --watch-colony-height: var(--watch-colony-wide);
 
-    // At the verdict the two cards stand one above the other, 647 px wide
-    // in the page frame, where one leader's head fits on one row and the
-    // other's wraps. The head's figures take a row of their own, as they
-    // did in the verdict's narrower cards before the frame, so both heads
-    // are two rows whatever the leaders' names, and Watch's placeholder
-    // (WatchPlaceholder.tsx) draws the same two rows.
     &[data-final='true'] {
       grid-template-columns: minmax(0, 1fr);
-
-      .panelHead > [data-type-role='quiet']:last-child { flex-basis: 100%; }
     }
   }
 }
