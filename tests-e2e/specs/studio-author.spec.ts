@@ -1504,6 +1504,57 @@ for (const width of [390, 1440]) {
         await forget(page, id);
       });
 
+      test('the scenario file reference opens from the start, the JSON pane\'s foot row and each section, and opens the creator at a section', async ({ page }) => {
+        await page.goto(studio);
+        const named = 'Scenario file reference, opens in a new tab';
+        await expect(page.getByRole('link', { name: named, exact: true })).toHaveAttribute('href', /docs\/SCENARIO_FILE\.md$/);
+        await startRow(page, 'Template').click();
+        await showJson(page);
+        const foot = page.getByTestId('json-foot');
+        if (width < 600) await foot.getByRole('button', { name: 'More', exact: true }).click();
+        const link = foot.getByRole(width < 600 ? 'menuitem' : 'link', { name: named, exact: true });
+        await expect(link).toHaveAttribute('href', /docs\/SCENARIO_FILE\.md$/);
+        await expect(link).toHaveAttribute('target', '_blank');
+        // However narrow the pane, the foot's words and keys stand clear of each other. On a phone they are inside More.
+        if (width >= 600) expect(await foot.evaluate((row) => {
+          const boxes = Array.from(row.children).map((part) => {
+            const range = document.createRange();
+            range.selectNodeContents(part);
+            return range.getBoundingClientRect();
+          }).filter(box => box.width > 1);
+          return boxes.every((a, i) => boxes.slice(i + 1).every(b => a.right <= b.left + 1 || b.right <= a.left + 1 || a.bottom <= b.top + 1 || b.bottom <= a.top + 1));
+        })).toBe(true);
+        if (width < 600) await page.keyboard.press('Escape');
+        // Each section's help glyph opens the reference at that section.
+        if (width < 1100) await viewTab(page, 'Form').click();
+        await expect(formPane(page).getByRole('link', { name: 'About Measures in the reference, opens in a new tab', exact: true }))
+          .toHaveAttribute('href', /docs\/SCENARIO_FILE\.md#measures$/);
+        // The reference's Edit this part in Studio opens the scenario last open here, with that section in view.
+        await page.goto(`${studio}&section=measures`);
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        await expect(section(page, 'Measures')).toHaveAttribute('aria-expanded', 'true');
+        await expect(page).not.toHaveURL(/[?&]section=/);
+        // A part the form leaves to the JSON opens there, on its line.
+        await page.goto(`${studio}&section=policies`);
+        await expect(creator(page).getByRole('heading', { name: 'My scenario', level: 2, exact: true })).toBeVisible();
+        await expect(jsonField(page)).toBeFocused();
+        expect(await jsonField(page).evaluate((field: HTMLTextAreaElement) => field.value.slice(field.value.lastIndexOf('\n', field.selectionStart - 1) + 1).split('\n')[0])).toContain('"policies"');
+        await expect(page).not.toHaveURL(/[?&]section=/);
+        // Offline a section's glyph is no link.
+        if (width < 1100) await viewTab(page, 'Form').click();
+        await page.context().setOffline(true);
+        await expect(formPane(page).getByRole('img', { name: 'About Measures in the reference. Opens when you are back online.', exact: true })).toBeVisible();
+        await expect(formPane(page).getByRole('link', { name: /^About / })).toHaveCount(0);
+        await page.context().setOffline(false);
+        // On the start too, the reference is words alone and says when it comes back.
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        await page.context().setOffline(true);
+        await expect(page.getByText('Opens when you are back online.')).toBeVisible();
+        await expect(page.getByRole('link', { name: named, exact: true })).toHaveCount(0);
+        await page.context().setOffline(false);
+        await expect(page.getByRole('link', { name: named, exact: true })).toBeVisible();
+      });
+
       test('Settings says where scenarios are made, and Ground it holds what a preparation reads besides the file', async ({ page }) => {
         await page.goto('/sim?tab=settings');
         const line = page.getByTestId('settings-scenarios-line');

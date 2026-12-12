@@ -169,6 +169,30 @@
   }
 }
 
+.referenceLink {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  min-block-size: 44px;
+  color: var(--text-1);
+  font-weight: 600;
+
+  &:any-link {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  > span {
+    font-weight: 400;
+  }
+}
+
 // Your scenarios over the files line. Below 1,100 px it stands first, over Start from.
 .startSide {
   display: flex;

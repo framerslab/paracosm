@@ -21,7 +21,9 @@ import { ScenarioCreator } from './creator/ScenarioCreator.js';
 import { StartList } from './creator/StartList.js';
 import { YourScenarios, type YourRow } from './creator/YourScenarios.js';
 import { BUILTIN_STARTS, copyAsItsSource, copyOfScenario, scenarioText } from './creator/startScenarios.js';
-import { freeId, keptScenario, readKept, whenWords, type KeptScenario } from './creator/creatorStore.js';
+import { freeId, keptScenario, listKept, readKept, whenWords, type KeptScenario } from './creator/creatorStore.js';
+import { ReferenceLink } from './creator/ReferenceLink.js';
+import { placeFromHref, type ReferencePlace } from './creator/scenarioReference.js';
 import { scenarioFromHref } from './creator/creatorView.js';
 import { setJsonValue } from './creator/jsonEdit.js';
 import { bundleRefused, kindLine, notAStudioFile } from './fileKind.js';
@@ -121,6 +123,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   const [scenario, setScenario] = React.useState<{ text: string; filename: string; kept?: KeptScenario | null; copyOf?: string; opened: number } | null>(null);
   /** The id an address named that neither this browser nor this server holds. */
   const [notFound, setNotFound] = React.useState<string | null>(null);
+  /** The part the reference's Edit this part in Studio asked to show. */
+  const [place, setPlace] = React.useState<ReferencePlace | null>(null);
   /** The start view's sentence for a scenario Edit this scenario could not open. */
   const [startNote, setStartNote] = React.useState<string | null>(null);
   /** An Edit this scenario request made offline, which opens when the connection is back. */
@@ -367,6 +371,20 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     // The request stays in the address until a file answers it: Back and Forward, or a reload, meet an offer or a Try again as it stood.
     if (editRequestFrom(window.location.href)) window.history.replaceState(window.history.state, '', hrefWithoutEdit(window.location.href));
   }, [scenario, loaded]);
+  // The reference's Edit this part in Studio: the scenario last open here, with that part in view.
+  React.useEffect(() => {
+    const asked = placeFromHref(window.location.href);
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('section')) return;
+    url.searchParams.delete('section');
+    window.history.replaceState(window.history.state, '', url.toString());
+    if (!asked || scenarioFromHref(window.location.href) || editRequestFrom(window.location.href)) return;
+    const last = listKept()[0];
+    if (!last) return;
+    setPlace(asked);
+    setScenario({ text: last.text, filename: last.title, kept: last, opened: Date.now() });
+    // The address is read once, when the tab opens.
+  }, []);
   React.useEffect(() => {
     if (!waiting) return undefined;
     const back = () => { void openEdit(waiting); };
@@ -538,8 +556,10 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
             filename={scenario.filename}
             kept={scenario.kept}
             copyOf={scenario.copyOf ?? scenario.kept?.copyOf}
+            initialPlace={place}
             onClose={() => {
               openCount.current += 1;
+              setPlace(null);
               setScenario(null);
             }}
             onDuplicate={(text) => {
@@ -604,6 +624,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
                     ))}
                   </ul>
                   <p>A file is read in this page. Saving a scenario sends it to this server.</p>
+                  <p><ReferenceLink className={styles.referenceLink} /></p>
                 </aside>
               </div>
             </div>

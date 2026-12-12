@@ -29,7 +29,8 @@ import { isUngrounded, readGrounding, searchesTyped, type Grounding } from './gr
 import { useSaveAndRun, type ServerHolds } from './useSaveAndRun.js';
 import { JsonPane, type JsonPaneHandle } from './JsonPane.js';
 import { ProblemsList } from './ProblemsList.js';
-import { ScenarioForm, sectionOf } from './ScenarioForm.js';
+import { ScenarioForm, sectionOf, type FormSection } from './ScenarioForm.js';
+import type { ReferencePlace } from './scenarioReference.js';
 import { fieldDomKey } from './formFields.js';
 import { pathKey, pathOfOffset, placeOfOffset, readJson, type JsonPath, type ReadJson } from './jsonLines.js';
 import { checkScenarioText, problemCount, type ScenarioCheck, type ScenarioProblem } from './scenarioCheck.js';
@@ -70,10 +71,22 @@ export interface ScenarioCreatorProps {
   copyOf?: string;
   /** Opens a copy of the scenario in hand under an id of its own. */
   onDuplicate: (text: string) => void;
+  /** The part to show at once: the reference's Edit this part in Studio. */
+  initialPlace?: ReferencePlace | null;
 }
 
+/** A part of each form section, for the section to open on. */
+const SECTION_PARTS: Readonly<Record<FormSection, JsonPath>> = {
+  Basics: ['labels', 'name'],
+  Setting: ['labels', 'populationNoun'],
+  People: ['setup', 'defaultPopulation'],
+  Leaders: ['presets'],
+  Measures: ['world', 'metrics'],
+  'Events and turns': ['setup', 'defaultTurns'],
+};
+
 /** The scenario creator, open on one scenario file. */
-export function ScenarioCreator({ initialText: opened, filename, onClose, kept = null, copyOf = kept?.copyOf, onDuplicate }: ScenarioCreatorProps): JSX.Element {
+export function ScenarioCreator({ initialText: opened, filename, onClose, kept = null, copyOf = kept?.copyOf, onDuplicate, initialPlace = null }: ScenarioCreatorProps): JSX.Element {
   // A file with CR-only line ends opens with LF ones, so the field, the drawn lines and the check read one text.
   const initialText = opened.replace(/\r(?!\n)/g, '\n');
   const [text, setTextState] = React.useState(initialText);
@@ -202,6 +215,20 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     setInHand(problem);
     withJson(() => goToLine(problem.line));
   };
+  // The reference's Edit this part in Studio: a form section opens by `reach`, in a view
+  // that shows the form; a part the form leaves to the JSON opens there, on its line.
+  React.useEffect(() => {
+    if (!initialPlace) return;
+    if ('form' in initialPlace) {
+      if (!showsForm) chooseView(widthClass === 'wide' ? 'both' : 'form');
+      return;
+    }
+    const spot = initialPlace.json(lastRead.current?.value).map(path => lastRead.current?.places.get(pathKey(path))).find(found => found !== undefined);
+    withJson(() => {
+      if (spot) goToLine(spot.line);
+    });
+    // Read once, as the creator opens.
+  }, []);
 
   // --- The tie, form to JSON: the field in hand bands its lines. ---
   const tied = React.useMemo(() => {
@@ -230,7 +257,7 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   const lastGood = React.useRef<unknown>(undefined);
   if (count === 0 && check.value !== undefined) lastGood.current = check.value;
   const previewPlace: PreviewPlace = phone ? 'view' : previewColumn ? 'column' : 'band';
-  const [reach, setReach] = React.useState<{ path: JsonPath; n: number } | null>(null);
+  const [reach, setReach] = React.useState<{ path: JsonPath; n: number } | null>(() => (initialPlace && 'form' in initialPlace ? { path: SECTION_PARTS[initialPlace.form], n: 1 } : null));
   const previewStale = count > 0 && lastGood.current !== undefined;
   const preview = (
     <ScenarioPreview

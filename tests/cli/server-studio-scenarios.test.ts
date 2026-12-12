@@ -477,3 +477,15 @@ test('the maker\'s list says whether a preparation read a brief or a link beside
     assert.deepEqual(Object.fromEntries(rows.map(row => [row.id, row.grounded])), { 'from-its-file': undefined, 'from-a-brief': true, 'from-a-blank': undefined });
   }, { compileScenario: compileStub(handed) });
 });
+
+test('GET /schema/scenario-source.json answers the scenario source schema as a JSON Schema file', async () => {
+  await withVisitors(async ({ visitor }) => {
+    const res = await visitor().get('/schema/scenario-source.json');
+    assert.equal(res.status, 200);
+    assert.match(String(res.headers.get('content-type')), /^application\/schema\+json/);
+    assert.equal(res.headers.get('access-control-allow-origin'), '*', 'an editor on another site reads it too');
+    const schema = await res.json() as { title?: string; required?: string[] };
+    assert.equal(schema.title, 'Paracosm scenario file');
+    assert.ok(schema.required?.includes('id'));
+  });
+});
