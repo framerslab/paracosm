@@ -335,6 +335,17 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        // The same server whose runs end after turn 1, for the spec of the
+        // copies a browser keeps of example runs; only that spec's CI step
+        // sets REPLAY_COPY_FIXTURE, so no other step waits for it to start.
+        ...(process.env.REPLAY_COPY_FIXTURE ? [{
+          command: 'PORT=3506 FIRST_RUN_FINISHES=1 npx tsx tests-e2e/support/first-run-server.ts',
+          url: 'http://127.0.0.1:3506/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        }] : []),
         // The hosted demo's server with its visitor analytics on and made-up
         // ids, for the consent bar spec; the count events it forwards go to a
         // sink on port 3465.
