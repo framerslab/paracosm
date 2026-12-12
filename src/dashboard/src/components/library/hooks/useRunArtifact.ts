@@ -1,6 +1,7 @@
 import * as React from 'react';
 import type { RunArtifact } from '../../../../../engine/schema/index.js';
 import type { RunRecord } from '../../../../../server/services/run-record.js';
+import { keepLast } from '../offline.js';
 
 export type ArtifactStatus = 'ok' | 'not_found' | 'unavailable' | 'unreadable' | 'error' | null;
 
@@ -14,6 +15,11 @@ export interface RunArtifactResult {
   /** Reads the run again, after a failed or stalled read. */
   retry: () => void;
 }
+
+type Read = Omit<RunArtifactResult, 'retry'>;
+
+/** The last runs read, shown as read while the browser is offline. */
+const lastRead = new Map<string, Read>();
 
 export function useRunArtifact(runId: string | null): RunArtifactResult {
   const [attempt, setAttempt] = React.useState(0);
@@ -35,7 +41,9 @@ export function useRunArtifact(runId: string | null): RunArtifactResult {
         // A Retry aborts this request: its late body never settles the retry's state.
         if (ctrl.signal.aborted) return;
         if (r.ok) {
-          setState({ record: body.record, artifact: body.artifact, verdict: body.verdict, loading: false, error: null, status: 'ok' });
+          const read: Read = { record: body.record, artifact: body.artifact, verdict: body.verdict, loading: false, error: null, status: 'ok' };
+          keepLast(lastRead, runId, read);
+          setState(read);
         } else if (r.status === 404) {
           setState({ record: null, artifact: null, loading: false, error: 'Run not found', status: 'not_found' });
         } else if (r.status === 410) {
@@ -51,9 +59,10 @@ export function useRunArtifact(runId: string | null): RunArtifactResult {
         }
       })
       .catch(err => {
-        if (err.name !== 'AbortError') {
-          setState({ record: null, artifact: null, loading: false, error: err.message, status: 'error' });
-        }
+        if (err.name === 'AbortError') return;
+        // The read did not reach the server: offline, a run read before shows as it was read.
+        const before = navigator.onLine === false ? lastRead.get(runId) : undefined;
+        setState(before ?? { record: null, artifact: null, loading: false, error: err.message, status: 'error' });
       });
     return () => ctrl.abort();
   }, [runId, attempt]);
