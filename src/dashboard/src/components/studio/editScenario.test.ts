@@ -1,7 +1,9 @@
 /** Edit this scenario's address, and the creator's arrival line. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { KEPT_BY_MAKER, arrivalWords, editRequestFrom, editScenarioHref, heldNowhere, hrefWithoutEdit } from './editScenario.js';
+import { scenarioSourceDigest } from '../../../../engine/schema/scenario-source.js';
+import { digestOfText } from './creator/fileDigest.js';
+import { KEPT_BY_MAKER, arrivalWords, editRequestFrom, editScenarioHref, heldNowhere, hrefWithoutEdit, isCopyId, notAnswered } from './editScenario.js';
 
 const digest = `sha256:${'a'.repeat(64)}`;
 const other = `sha256:${'b'.repeat(64)}`;
@@ -30,4 +32,34 @@ test('the arrival line says whose the scenario is, the copy\'s id, and whether i
   assert.equal(arrivalWords({ name: 'Harbour Evacuation', kind: 'draft', builtin: false, copyId: null, digest, played: digest }), '');
   assert.equal(heldNowhere('harbour-evacuation'), 'This run played harbour-evacuation, which this server holds no more and this browser never kept. Drop its file, or start from a built-in.');
   assert.equal(KEPT_BY_MAKER, 'This run played a scenario its maker keeps to themselves. Ask them for its file, or start from a built-in.');
+});
+
+test('a copy this browser keeps apart from the server\'s is named as the browser\'s, and a version that cannot be told is not claimed', () => {
+  const own = { name: 'Harbour Evacuation', kind: 'draft', builtin: false, copyId: null, heldBy: 'browser' as const };
+  assert.equal(arrivalWords({ ...own, digest, played: other }),
+    'This run played another version of Harbour Evacuation. This is the version this browser keeps.');
+  assert.equal(arrivalWords({ ...own, digest, played: null }),
+    "This run's file does not say which version of Harbour Evacuation it played. This is the version this browser keeps.");
+  assert.equal(arrivalWords({ ...own, digest, played: digest }), '');
+  assert.equal(arrivalWords({ ...own, digest: '', played: other }), '');
+});
+
+test('the digest of a file\'s text is the digest the server writes, whatever the spacing, and empty for text that does not parse', async () => {
+  const source = { id: 'harbour-evacuation', labels: { name: 'Harbour Evacuation' } };
+  assert.equal(await digestOfText(JSON.stringify(source, null, 2)), await scenarioSourceDigest(source));
+  assert.equal(await digestOfText('{ "id": '), '');
+});
+
+test('the copies of a scenario are found by their ids, and a copy of a copy is not one of them', () => {
+  assert.equal(isCopyId('mars-genesis-copy', 'mars-genesis-copy'), true);
+  assert.equal(isCopyId('mars-genesis-copy-2', 'mars-genesis-copy'), true);
+  assert.equal(isCopyId('mars-genesis-copy-copy', 'mars-genesis-copy'), false);
+  assert.equal(isCopyId('mars-genesis', 'mars-genesis-copy'), false);
+  const longest = `${'a'.repeat(59)}-copy`;
+  assert.equal(isCopyId(`${longest.slice(0, 62)}-2`, longest), true);
+});
+
+test('a server that did not answer for a scenario is never said to hold it no more', () => {
+  assert.equal(notAnswered('harbour-evacuation', 503), 'The server is still loading harbour-evacuation after a restart. Try again in a few seconds.');
+  assert.equal(notAnswered('harbour-evacuation', 500), 'harbour-evacuation did not open. Try again in a few seconds.');
 });

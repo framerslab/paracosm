@@ -66,7 +66,7 @@ export function copyOfScenario(source: Record<string, unknown>): Record<string, 
   const id = typeof source.id === 'string' ? source.id : 'scenario';
   const copy: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
-    if (key === 'id') copy.id = `${id}-copy`.slice(0, 64);
+    if (key === 'id') copy.id = `${id.slice(0, 64 - '-copy'.length)}-copy`;
     else if (key === 'labels' && isObject(value) && typeof value.name === 'string') copy.labels = { ...value, name: `${value.name} copy` };
     else copy[key] = value;
   }

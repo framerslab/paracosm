@@ -27,8 +27,9 @@ import { setJsonValue } from './creator/jsonEdit.js';
 import { bundleRefused, kindLine, notAStudioFile } from './fileKind.js';
 import { looksLikeScenario } from './creator/scenarioShape.js';
 import { studioArrivalFrom } from './studioArrival.js';
-import { KEPT_BY_MAKER, arrivalWords, editRequestFrom, heldNowhere, hrefWithoutEdit, type EditRequest } from './editScenario.js';
+import { KEPT_BY_MAKER, arrivalWords, editRequestFrom, heldNowhere, hrefWithoutEdit, isCopyId, notAnswered, type EditRequest } from './editScenario.js';
 import { readMine } from './creator/scenarioServer.js';
+import { digestOfText } from './creator/fileDigest.js';
 import { sendEvent } from '../../analytics/send.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 
@@ -193,7 +194,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
    * as the visitor's copy. The arrival line says which, and whether the file
    * is the version the run played.
    */
-  const openEdit = React.useCallback(async (request: EditRequest) => {
+  const openEdit = React.useCallback(async (request: EditRequest): Promise<void> => {
     openCount.current += 1;
     const opening = openCount.current;
     const openingWords = `Opening ${request.id}…`;
@@ -218,13 +219,22 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     }
     if (passed()) return;
     const kept = keptScenario(request.id);
+    const keptDigest = kept ? await digestOfText(kept.text) : '';
+    if (passed()) return;
     if (!answer || typeof answer.source !== 'object' || answer.source === null) {
-      setKind(null);
       if (kept) {
+        const words = arrivalWords({ name: kept.title, kind: '', builtin: false, copyId: null, digest: keptDigest, heldBy: 'browser', played: request.played });
+        setKind(words ? { text: words } : null);
         setScenario({ text: kept.text, filename: kept.title, kept, opened: Date.now() });
         return;
       }
-      setStartNote(status === 403 ? KEPT_BY_MAKER : status === -1 ? 'Opens when you are back online.' : heldNowhere(request.id));
+      if (status === 403 || status === 404 || status === -1) {
+        setKind(null);
+        setStartNote(status === 403 ? KEPT_BY_MAKER : status === -1 ? 'Opens when you are back online.' : heldNowhere(request.id));
+        return;
+      }
+      // Still loading after a restart, or a failure: the server may well hold it.
+      setKind({ text: notAnswered(request.id, status), keys: [{ label: 'Try again', run: () => { void openEdit(request); } }] });
       return;
     }
     const source = answer.source as Record<string, unknown>;
@@ -239,22 +249,23 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       const at = Date.now();
       const text = kept?.text ?? scenarioText(source);
       setScenario({ text, filename: name, kept: kept ?? { id: request.id, title: name, text, editedAt: at, problems: 0, saved: { text, at } }, opened: at });
-      const words = arrivalWords({ name, kind: answer.kind ?? '', builtin: false, copyId: null, digest, played: request.played });
+      // The browser's copy opens with its edits, so the line speaks of the server's version only where the two are one.
+      const heldBy = kept && keptDigest !== digest ? 'browser' as const : 'server' as const;
+      const words = arrivalWords({ name, kind: answer.kind ?? '', builtin: false, copyId: null, digest: heldBy === 'browser' ? keptDigest : digest, heldBy, played: request.played });
       setKind(words ? { text: words } : null);
       return;
     }
     const builtin = answer.kind === 'builtin' || BUILTIN_STARTS.some(start => start.id === request.id);
     const copy = copyOfScenario(source);
-    const taken = new Set(Object.keys(readKept()));
-    const copyId = freeId(String(copy.id), taken);
     const openCopy = () => {
+      const copyId = freeId(String(copy.id), new Set(Object.keys(readKept())));
       const text = scenarioText({ ...copy, id: copyId });
       setScenario({ text, filename: `${name} copy`, kept: null, opened: Date.now() });
       const words = arrivalWords({ name, kind: answer!.kind ?? '', builtin, copyId, digest, played: request.played });
       setKind(words ? { text: words } : null);
     };
     // A copy this browser already keeps: offered first, with a new copy beside it.
-    const earlier = Object.values(readKept()).filter(entry => entry.id === `${request.id}-copy` || entry.id.startsWith(`${request.id}-copy-`))
+    const earlier = Object.values(readKept()).filter(entry => isCopyId(entry.id, String(copy.id)))
       .sort((a, b) => b.editedAt - a.editedAt)[0];
     if (earlier) {
       setKind({
@@ -268,6 +279,10 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     }
     openCopy();
   }, [openYours]);
+  // The sentence for a scenario that could not open goes once another file has opened.
+  React.useEffect(() => {
+    if (scenario || loaded) setStartNote(null);
+  }, [scenario, loaded]);
   React.useEffect(() => {
     const request = editRequestFrom(window.location.href);
     if (!request) return;

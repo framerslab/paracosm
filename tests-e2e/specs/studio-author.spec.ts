@@ -1351,9 +1351,34 @@ for (const width of [390, 1440]) {
         await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
         await showJson(page);
         expect(JSON.parse(await jsonField(page).inputValue()).id).toBe('mars-genesis-copy');
-        // A scenario the server holds no more, that this browser never kept.
+        // A scenario this browser alone keeps opens from its copy, and the line says whose version it is.
+        await page.goto('/sim?tab=studio&edit=mars-genesis-copy&from=watch&played=none');
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await expect(page.getByTestId('kind-line')).toContainText(
+          "This run's file does not say which version of Mars Genesis copy it played. This is the version this browser keeps.",
+        );
+        // A scenario the server holds no more, that this browser never kept. Its sentence goes once another scenario has opened.
         await page.goto('/sim?tab=studio&edit=harbour-evacuation-gone&from=reports&played=none');
-        await expect(page.getByText('This run played harbour-evacuation-gone, which this server holds no more and this browser never kept. Drop its file, or start from a built-in.', { exact: true })).toBeVisible();
+        const gone = page.getByText('This run played harbour-evacuation-gone, which this server holds no more and this browser never kept. Drop its file, or start from a built-in.', { exact: true });
+        await expect(gone).toBeVisible();
+        await startRow(page, 'Lunar Outpost').click();
+        await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        await expect(area(page).getByRole('button', { name: 'Choose a file', exact: true })).toBeVisible();
+        await expect(gone).toHaveCount(0);
+      });
+
+      test('Edit this scenario while the server is still loading the scenario says so and offers Try again, which opens it', async ({ page }) => {
+        let loading = true;
+        await page.route(url => url.pathname === '/scenario/source' && url.searchParams.get('id') === 'mars-genesis' && !url.searchParams.has('shipped'),
+          route => (loading ? route.fulfill({ status: 503, headers: { 'Retry-After': '5' }, json: { error: 'loading' } }) : route.continue()));
+        await page.goto('/sim?tab=studio&edit=mars-genesis&from=run');
+        const line = page.getByTestId('kind-line');
+        await expect(line).toContainText('The server is still loading mars-genesis after a restart. Try again in a few seconds.');
+        await expect(page.getByText(/holds no more/)).toHaveCount(0);
+        loading = false;
+        await line.getByRole('button', { name: 'Try again', exact: true }).click();
+        await expect(creator(page).getByRole('heading', { name: 'Mars Genesis copy', level: 2, exact: true })).toBeVisible();
+        await expect(line).toContainText('Mars Genesis is built in. This is your copy, under the id mars-genesis-copy.');
       });
 
       test('a saved scenario opens again from its address and from Your scenarios, and Delete asks first', async ({ page }) => {

@@ -55,11 +55,17 @@ export function hrefWithoutEdit(href: string): string {
   return url.toString();
 }
 
-/** What the server answered for the scenario's file, as the arrival line reads it. */
-export type SourceAnswer =
-  | { state: 'file'; kind: string; digest: string; name: string }
-  | { state: 'private' }
-  | { state: 'missing' };
+/**
+ * True for an id the copies of one scenario take: the copy's own
+ * (`mars-genesis-copy`), or the next free one (`mars-genesis-copy-2`) as
+ * `freeId` writes it. A copy of the copy (`mars-genesis-copy-copy`) is
+ * another scenario's.
+ */
+export function isCopyId(id: string, copyId: string): boolean {
+  if (id === copyId) return true;
+  const suffix = /-\d+$/.exec(id)?.[0];
+  return suffix !== undefined && id === `${copyId.slice(0, 64 - suffix.length)}${suffix}`;
+}
 
 /**
  * The arrival line's sentences for a scenario opened by Edit this scenario:
@@ -74,8 +80,10 @@ export function arrivalWords(o: {
   builtin: boolean;
   /** The id the copy opens under; null when the scenario opens as itself. */
   copyId: string | null;
-  /** The digest the server answered with. */
+  /** The digest of the file that opens; empty when it cannot be told, and then no sentence claims another version. */
   digest: string;
+  /** Who holds the file that opens: this browser, when its copy is not the server's. */
+  heldBy?: 'server' | 'browser';
   played?: string | null;
 }): string {
   const whose = o.copyId === null
@@ -85,12 +93,14 @@ export function arrivalWords(o: {
       : o.kind === 'compiled'
         ? `${o.name} was written on Run. This is your copy, under the id ${o.copyId}.`
         : `This is your copy of ${o.name}, under the id ${o.copyId}.`;
+  const here = o.heldBy === 'browser' ? 'This is the version this browser keeps.' : 'This is the version the server holds now.';
   const version = o.played === undefined
     ? ''
     : o.played === null
-      ? `This run's file does not say which version of ${o.name} it played. This is the version the server holds now.`
-      : o.played !== o.digest
-        ? `This run played an earlier version of ${o.name}. This is the version the server holds now.`
+      ? `This run's file does not say which version of ${o.name} it played. ${here}`
+      : o.digest && o.played !== o.digest
+        // The browser's copy may be older than the run or newer: "another" holds for both.
+        ? `This run played ${o.heldBy === 'browser' ? 'another' : 'an earlier'} version of ${o.name}. ${here}`
         : '';
   return [whose, version].filter(Boolean).join(' ');
 }
@@ -98,6 +108,13 @@ export function arrivalWords(o: {
 /** The start view's sentence for a run whose scenario the server holds no more and this browser never kept. */
 export function heldNowhere(id: string): string {
   return `This run played ${id}, which this server holds no more and this browser never kept. Drop its file, or start from a built-in.`;
+}
+
+/** The line for a scenario the server could not answer for now, beside a Try again key: it holds it, or may. */
+export function notAnswered(id: string, status: number): string {
+  return status === 503
+    ? `The server is still loading ${id} after a restart. Try again in a few seconds.`
+    : `${id} did not open. Try again in a few seconds.`;
 }
 
 /** The start view's sentence for a scenario its maker keeps to themselves. */

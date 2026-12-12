@@ -63,6 +63,7 @@ test('a built-in opens as a copy that differs from its file by its id and its ti
   const mars = scenarioFile('mars.json');
   assert.equal(mars.knowledgeRef, 'mars-knowledge.json');
   assert.equal(copyOfScenario(mars).knowledgeRef, 'mars-knowledge.json', 'the copy keeps its knowledge by reference');
+  assert.equal(copyOfScenario({ ...mars, id: 'a'.repeat(64) }).id, `${'a'.repeat(59)}-copy`, 'the copy of a scenario with the longest id has an id of its own');
 });
 
 test('a row\'s figures and summary are read from the scenario\'s own file', () => {
