@@ -534,10 +534,14 @@ test('the event row shows its Previous and Next keys as soon as its parts are wi
   });
   // A strip whose room inside its padding is 8 px short of what the row
   // needs: its own width is the parts' width less 8 px, plus its padding
-  // and the row's margins. The strip's padding is the page frame's inset
+  // and the row's margins. The parts are measured once, here at 1,440 px:
+  // under 900 px the chips and marks take a phone's 44 px target, so the
+  // parts grow there and the row is short by more than 8 px, as it was
+  // before the page frame. The strip's padding is the frame's inset
   // (assets/site-header.css), which grows with the window from 1,248 px,
-  // so each step reads it again at the width it sets.
-  const target = (read: Awaited<ReturnType<typeof measure>>) => read.needed - 8 + read.inside;
+  // so each step reads that again at the width it sets.
+  const needed = (await measure()).needed;
+  const target = (read: Awaited<ReturnType<typeof measure>>) => needed - 8 + read.inside;
   let at = await measure();
   for (let i = 0; i < 6 && Math.abs(at.box - target(at)) > 0.5; i += 1) {
     await page.setViewportSize({ width: Math.round(at.viewport + target(at) - at.box), height: 844 });

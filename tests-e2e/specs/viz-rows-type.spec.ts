@@ -1400,6 +1400,13 @@ test('the live Viz region exists before a morale alert and announces its words o
 });
 
 const wideDesktop = { width: 1440, height: 900 };
+/**
+ * A desktop window under 1,248 px, where the page frame (1,200 px between
+ * two 24 px gutters, assets/site-header.css) narrows with the window: from
+ * 1,248 px up the living field keeps its width, so a resize that should
+ * change the field's size goes to this width at most.
+ */
+const FRAME_NARROWS = 1140;
 const comparisonChart = (page: Page) => viz(page).getByRole('img', { name: /^Timeline sparkline/ });
 const crisisCard = (page: Page) => viz(page).getByRole('status').filter({ hasText: /^⚡ Crisis/ });
 
@@ -1677,7 +1684,7 @@ for (const width of [1100, 1440]) {
 
     // Force a real canvas resize while the same turn stays selected. Tile
     // indices stay the same even though their actual pixel positions change.
-    await page.setViewportSize({ width: width - 180, height: 900 });
+    await page.setViewportSize({ width: Math.min(width - 180, FRAME_NARROWS), height: 900 });
     await expect.poll(async () => (await gridPaint(grid)).width).not.toBe(initial.width);
     await painted(page);
     expect.soft((await gridPaint(grid)).tiles, 'the same Conway tiles after a resize').toEqual(initial.tiles);
@@ -1713,7 +1720,7 @@ test('a Conway tile names the same colonist after the field is resized', async (
     return read;
   };
   const first = await readTiles();
-  await page.setViewportSize({ width: wideDesktop.width - 180, height: wideDesktop.height });
+  await page.setViewportSize({ width: Math.min(wideDesktop.width - 180, FRAME_NARROWS), height: wideDesktop.height });
   await expect.poll(async () => (await gridPaint(grid)).width).not.toBe(before);
   await painted(page);
   const second = await readTiles();

@@ -161,16 +161,21 @@ for (const look of ['dark', 'light'] as const) {
           await field.focus();
           await page.keyboard.press('Shift+Tab');
           await expect(last).toBeFocused();
-          const atKey = await ringRoom(last);
-          expect(atKey.ring, 'the question shows its focus ring').toBe('solid');
-          expect(atKey.left, `the question's ring at its left, ${JSON.stringify(atKey)}`).toBeGreaterThanOrEqual(-0.5);
-          expect(atKey.right, `the question's ring at its right, ${JSON.stringify(atKey)}`).toBeGreaterThanOrEqual(-0.5);
+          // Read once the conversation has settled: the answer to the
+          // decision may still be arriving as focus moves, and the ring is
+          // judged where it comes to rest. The last reading is in the message.
+          const ringStands = async (target: Locator, what: string) => {
+            let read = await ringRoom(target);
+            await expect.poll(async () => {
+              read = await ringRoom(target);
+              return read.ring === 'solid' && read.left >= -0.5 && read.right >= -0.5;
+            }, { message: `${what}'s focus ring stands whole inside the messages' window`, timeout: 5_000 }).toBe(true)
+              .catch((error: Error) => { throw new Error(`${error.message}\n${what}: ${JSON.stringify(read)}`); });
+          };
+          await ringStands(last, 'the question');
           await page.keyboard.press('Enter');
           await expect(log).toBeFocused();
-          const atLog = await ringRoom(log);
-          expect(atLog.ring, 'the conversation shows its focus ring').toBe('solid');
-          expect(atLog.left, `the conversation's ring at its left, ${JSON.stringify(atLog)}`).toBeGreaterThanOrEqual(-0.5);
-          expect(atLog.right, `the conversation's ring at its right, ${JSON.stringify(atLog)}`).toBeGreaterThanOrEqual(-0.5);
+          await ringStands(log, 'the conversation');
         });
       } finally {
         await context.close();
