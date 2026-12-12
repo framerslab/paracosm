@@ -5139,7 +5139,7 @@ screenTest('the Start bar is one height held or resting while the whole notice s
   }
 });
 
-screenTest('each of the home page’s eight Run keys opens its scenario with the brief or twin fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
+screenTest('each of the home page’s eight Run keys names its scenario, the twin rows open with their fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize(WIDE);
   await useLook(page, 'dark');
@@ -5167,7 +5167,15 @@ screenTest('each of the home page’s eight Run keys opens its scenario with the
       const key = page.locator(`li.lp-scn[data-scenario="${row.id}"] a.lp-scn-run`);
       await expect(key).toHaveText(`Run this scenario: ${row.name}`);
       await expect(key).toHaveAccessibleName(new RegExp(`^Run this scenario\\s*:\\s*${row.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
-      await key.click();
+      const twinRow = Object.hasOwn(TWIN_ROWS, row.id);
+      if (twinRow) {
+        await key.click();
+      } else {
+        // A simulation row's key starts its run on Watch in one press (first-run-one-press.spec.ts). The
+        // scenario's own address without start=1 opens the Run tab on it, where its figures are read.
+        await expect(key).toHaveAttribute('href', `/sim/scenario/${row.id}?start=1`);
+        await page.goto(`/sim/scenario/${row.id}`);
+      }
 
       // The row's people and turns, which are the scenario file's own.
       const stated = /^(\d+) (.+) · (\d+) turns?$/.exec(row.size);

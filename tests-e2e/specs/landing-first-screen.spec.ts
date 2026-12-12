@@ -6,7 +6,7 @@
  *
  * What it proves, at 390 by 844 and 1,440 by 900 px in both looks:
  * - the title, main heading and lead describe divergent timelines; the one filled
- *   key, Run a what-if, opens /sim; the trust
+ *   key, Run a what-if, starts a run on /sim (start=1); the trust
  *   line names the licence, AgentOS and the running package's version;
  * - the install line aligns with the Run key and reveals its fixed-size Copy
  *   control on hover or focus, or by default on touch;
@@ -303,7 +303,7 @@ for (const viewport of VIEWPORTS) {
 
         const key = page.getByRole('link', { name: /^Run a what-if in the demo/ });
         await expect(key).toBeVisible();
-        await expect(key).toHaveAttribute('href', '/sim');
+        await expect(key).toHaveAttribute('href', '/sim?start=1');
         await expect(key.locator('.lp-key-label')).toHaveText('Run a what-if');
         await expect(key.locator('.lp-key-line')).not.toBeEmpty();
         expect(await page.locator('.lp-first a.lp-key').count(), 'one filled key on the first screen').toBe(1);
@@ -1316,7 +1316,7 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     await page.getByRole('button', { name: 'Switch to the light look' }).click();
     await expect(page.getByRole('button', { name: 'Switch to the dark look' })).toBeVisible();
     await page.getByRole('link', { name: /^Run a what-if in the demo/ }).click();
-    await expect(page).toHaveURL(/\/sim$/);
+    await expect(page).toHaveURL(url => url.pathname === '/sim');
 
     const pause = expect.objectContaining({ name: 'lp_replay', props: { action: 'pause', motion: 'full' } });
     await expect.poll(() => forwarded(agent), { timeout: 10_000 }).toEqual(expect.arrayContaining([
@@ -1439,7 +1439,7 @@ test('a missing or failed saved run: the page says so and the rest of the first 
     await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
     await page.getByRole('button', { name: 'Switch to the light look' }).click();
     await expect(page.locator('html')).toHaveClass(/\blight\b/);
-    await expect(page.getByRole('link', { name: /^Run a what-if in the demo/ })).toHaveAttribute('href', '/sim');
+    await expect(page.getByRole('link', { name: /^Run a what-if in the demo/ })).toHaveAttribute('href', '/sim?start=1');
     expect(missing.errors).toEqual([]);
   } finally {
     await missing.close();

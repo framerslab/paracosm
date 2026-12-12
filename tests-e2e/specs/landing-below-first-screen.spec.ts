@@ -105,6 +105,12 @@ const TWIN_KEYS = [
   '/sim?tab=quickstart&make=twin&twin=product-first-week',
 ];
 const OWN_WHAT_IF = 'What if a port city closes its harbour for a week?';
+/** A what-if of 200 characters or more: the demo compiles it into a scenario and starts its run. */
+const OWN_LONG_WHAT_IF = 'What if a port city closes its harbour for a week while a storm surge threatens the breakwater, '
+  + 'the ferries stop running, the hospital works on generators, and two harbour masters disagree on whether to '
+  + 'evacuate the low districts first?';
+/** What the field says of a what-if under the 200 characters the demo compiles. */
+const ownShort = (text: string): string => `Write ${200 - text.trim().length} more characters to run this what-if.`;
 /** The most the field sends in the address: Quickstart reads the prompt with no limit of its own. */
 const OWN_MOST = 4000;
 /** The most bytes the prompt takes in the address as the form encodes it, half of Node's default 16 KiB for a request's headers. */
@@ -243,7 +249,7 @@ for (const viewport of VIEWPORTS) {
           await expect(key, 'each scenario has a visible key that runs it').toBeVisible();
           const href = (await key.getAttribute('href')) ?? '';
           hrefs.push(href);
-          expect(TWIN_KEYS.includes(href) || /^\/sim\/scenario\/[a-z0-9-]+$/.test(href), `a key opens a scenario or the Digital twin side on its scenario, not ${href}`).toBe(true);
+          expect(TWIN_KEYS.includes(href) || /^\/sim\/scenario\/[a-z0-9-]+\?start=1$/.test(href), `a key starts a scenario's run or opens the Digital twin side on its scenario, not ${href}`).toBe(true);
           const box = await key.boundingBox();
           expect(box && box.height >= 44, 'the key is at least 44 px tall').toBe(true);
         }
@@ -296,7 +302,7 @@ for (const viewport of VIEWPORTS) {
         await expect(band.locator('h2').first()).toHaveText(CLOSING.heading);
         await expect(band.getByText(CLOSING.paragraph, { exact: true })).toBeVisible();
         const key = band.getByRole('link', { name: /^Run a what-if: / });
-        await expect(key).toHaveAttribute('href', '/sim');
+        await expect(key).toHaveAttribute('href', '/sim?start=1');
         await expect(key).toHaveAttribute('data-lp-demo', 'closing');
         await expect(band.getByRole('region', { name: 'The npm install line' })).toHaveText('npm install paracosm');
         await band.locator('.lp-field-box').hover();
@@ -396,7 +402,7 @@ function ownWhatIf(page: Page): { field: Locator; key: Locator; note: Locator; c
 
 for (const width of [320, 390, 1440]) {
   for (const look of LOOKS) {
-    test(`Start from a scenario is one column at ${width} px in the ${look} look, and Run this what-if opens Quickstart with its text`, async ({ browser }) => {
+    test(`Start from a scenario is one column at ${width} px in the ${look} look, and Run this what-if runs a what-if of 200 characters or more`, async ({ browser }) => {
       const { page, errors, close } = await open(browser, look, { viewport: { width, height: 900 }, reducedMotion: 'reduce' });
       try {
         const scenarios = section(page, 'scenarios');
@@ -430,16 +436,22 @@ for (const width of [320, 390, 1440]) {
         await expect(field).toBeFocused();
         await expect(page).toHaveURL(url => url.pathname === '/');
 
-        // A written what-if opens Quickstart with its text filled in.
+        // A what-if under the 200 characters the demo compiles stays too, and says how many more it needs.
         await field.fill(OWN_WHAT_IF);
+        await expect(note).toHaveText('');
+        await key.click();
+        await expect(note).toHaveText(ownShort(OWN_WHAT_IF));
+        await expect(field).toBeFocused();
+        await expect(page).toHaveURL(url => url.pathname === '/');
+
+        // A what-if of 200 characters or more goes to the demo with its text, which compiles it and starts its run on Watch.
+        await field.fill(OWN_LONG_WHAT_IF);
         await expect(note).toHaveText('');
         expect(errors, 'no page error on the landing page').toEqual([]);
         await key.click();
-        await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('tab') === 'quickstart' && url.searchParams.get('prompt') === OWN_WHAT_IF);
-        await expect(page.locator('#quickstart-seed-field')).toHaveValue(OWN_WHAT_IF);
-        // Quickstart says how much more the brief needs before it compiles, beside its disabled key.
-        await expect(page.getByTestId('seed-min-note')).toHaveText(`At least 200 characters. ${200 - OWN_WHAT_IF.length} to go.`);
-        await expect(page.locator('button[aria-describedby="quickstart-seed-min"]')).toHaveCount(1);
+        await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_LONG_WHAT_IF);
+        await expect(page.locator('#tabpanel-sim')).toBeVisible();
+        await expect(page.locator('#quickstart-seed-field')).toHaveValue(OWN_LONG_WHAT_IF);
       } finally {
         await close();
       }
@@ -519,11 +531,11 @@ test('Bring your own what-if holds 4,000 characters, says so near the limit and 
     await expect(note).toHaveText(OWN_CUT);
 
     // Ctrl or Cmd and Enter in the field sends it as the key does.
-    await field.fill(OWN_WHAT_IF);
+    await field.fill(OWN_LONG_WHAT_IF);
     await expect(note).toHaveText('');
     expect(errors, 'no page error on the landing page').toEqual([]);
     await field.press('ControlOrMeta+Enter');
-    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_WHAT_IF);
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_LONG_WHAT_IF);
   } finally {
     await close();
   }
@@ -1261,7 +1273,7 @@ test('the closing key and the install field below the first screen send their fi
   }
 });
 
-test('Run this what-if sends one fixed event as the landing page’s, never its text, and an empty field sends none', async ({ browser }) => {
+test('Run this what-if sends one fixed event as the landing page’s, never its text, and an empty or short field sends none', async ({ browser }) => {
   const agent = `paracosm-landing-below-e2e/${Math.random().toString(36).slice(2, 10)}`;
   const { page, errors, close } = await open(browser, 'light', {
     base: HOSTED,
@@ -1276,9 +1288,12 @@ test('Run this what-if sends one fixed event as the landing page’s, never its 
     await key.click();
     await expect(note).toHaveText('Write a what-if first');
     await field.fill(OWN_WHAT_IF);
+    await key.click();
+    await expect(note).toHaveText(ownShort(OWN_WHAT_IF));
+    await field.fill(OWN_LONG_WHAT_IF);
     expect(errors).toEqual([]);
     await key.click();
-    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_WHAT_IF);
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_LONG_WHAT_IF);
     await expect.poll(async () => (await forwarded(agent)).filter(event => event.name === 'lp_demo_open'), { timeout: 10_000 })
       .toEqual([expect.objectContaining({ props: { from: 'whatif', state: 'unknown' }, url: 'https://paracosm.agentos.sh/' })]);
     for (const event of await forwarded(agent)) {
@@ -1307,9 +1322,12 @@ test('Ctrl or Cmd and Enter counts one send where the browser has no requestSubm
     await field.press('ControlOrMeta+Enter');
     await expect(note).toHaveText('Write a what-if first');
     await field.fill(OWN_WHAT_IF);
+    await field.press('ControlOrMeta+Enter');
+    await expect(note).toHaveText(ownShort(OWN_WHAT_IF));
+    await field.fill(OWN_LONG_WHAT_IF);
     expect(errors).toEqual([]);
     await field.press('ControlOrMeta+Enter');
-    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_WHAT_IF);
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('prompt') === OWN_LONG_WHAT_IF);
     await expect.poll(async () => (await forwarded(agent)).filter(event => event.name === 'lp_demo_open'), { timeout: 10_000 })
       .toEqual([expect.objectContaining({ props: { from: 'whatif', state: 'unknown' } })]);
   } finally {

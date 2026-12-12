@@ -103,8 +103,9 @@ for (const entry of ['direct', 'from_landing'] as const) {
     const { context, page, assertEvents } = await open(browser);
     try {
       if (entry === 'from_landing') {
+        // The landing header's Run opens the Run view; the page's run keys start a run on Watch.
         await page.goto('/?ref=private-marker');
-        await page.getByRole('link', { name: /^Run a what-if in the demo/ }).click();
+        await page.getByRole('banner').getByRole('link', { name: 'Run', exact: true }).click();
       } else {
         await page.goto('/sim?name=private-marker#private-marker', { referer: 'https://example.test/private-marker' });
       }

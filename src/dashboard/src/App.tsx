@@ -92,6 +92,7 @@ import {
   type RunSection,
 } from './tab-routing';
 import styles from './App.module.scss';
+import { RUN_KEY_PRESSED_AT } from './components/quickstart/first-screen/onePress';
 
 const ReportView = lazyTab(() => import('./components/reports/ReportView'), 'ReportView');
 const StudioTab = lazyTab<StudioTabProps, 'StudioTab'>(
@@ -1396,6 +1397,24 @@ function AppContent() {
     }
     return [...turns].sort((a, b) => a - b);
   }, [gameState, pairWatch]);
+  // Turn 1 of the live run this page launched has reached Watch: its time
+  // from the home page's press, which assets/landing-replay.js keeps for this
+  // tab and a press that ended in no run forgets (onePress.ts). A previous
+  // run's frames, a saved run and a run another page started count nothing,
+  // and the turn counts once Watch shows it.
+  const firstTurnIn = pairTurns.length > 0 && replaySessionId === null && userTriggeredRun && activeTab === 'sim';
+  useEffect(() => {
+    if (!firstTurnIn) return;
+    let pressedAt = Number.NaN;
+    try {
+      pressedAt = Number(window.sessionStorage.getItem(RUN_KEY_PRESSED_AT));
+      window.sessionStorage.removeItem(RUN_KEY_PRESSED_AT);
+    } catch {
+      return;
+    }
+    const took = Date.now() - pressedAt;
+    if (Number.isFinite(took) && took >= 0 && took < 10 * 60_000) sendRunEvent('first_turn_seen', took);
+  }, [firstTurnIn]);
   const stoppedPair = pairWatch && (gameState.isAborted || sse.isAborted);
   // Older saved streams can finish without sending a verdict or the live
   // feed's replay marker. Their recorded completion still ends playback.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { createWatchTurnHref, watchTurnFromHref, type WatchTurn } from '../tab-routing';
+import { createWatchTurnHref, watchPlayFromHref, watchTurnFromHref, type WatchTurn } from '../tab-routing';
 
 /** Playback multipliers for frames already in the buffer. */
 export const RUN_SPEEDS = [0.5, 1, 2, 4] as const;
@@ -17,6 +17,8 @@ interface Cursor {
   paused: boolean;
   endSeen: boolean;
   reached: Reached;
+  /** The address asked to play from its turn (`watchPlay=1`): playback starts once the whole run is in. */
+  autoplay: boolean;
 }
 
 /** One run's shared playback state and actions. */
@@ -47,8 +49,11 @@ export interface RunPlayhead {
  */
 export const TURN_STEP_MS = 2_000;
 
-function fresh(identity: string | null, position: WatchTurn | null = null): Cursor {
-  return { identity, mode: position === null ? 'follow' : 'hold', position, speed: 1, paused: position !== null, endSeen: false, reached: 'following' };
+function fresh(identity: string | null, position: WatchTurn | null = null, autoplay = false): Cursor {
+  return {
+    identity, mode: position === null ? 'follow' : 'hold', position, speed: 1, paused: position !== null, endSeen: false, reached: 'following',
+    autoplay: autoplay && typeof position === 'number',
+  };
 }
 
 function restore(identity: string): WatchTurn | null {
@@ -57,12 +62,17 @@ function restore(identity: string): WatchTurn | null {
   return watchTurnFromHref(window.location.href);
 }
 
+/** Whether the address still asks to play from its turn: the ask leaves the address once playback starts. */
+function restorePlay(): boolean {
+  return watchPlayFromHref(window.location.href);
+}
+
 /** Keeps a single playhead above the two views, scoped to the recorded run. */
 export function useRunPlayhead(identity: string | null, arrivedTurns: readonly number[], endReady: boolean): RunPlayhead {
   const [started, setStarted] = useState(identity !== null);
-  const [cursor, setCursor] = useState(() => fresh(identity, identity ? restore(identity) : null));
+  const [cursor, setCursor] = useState(() => fresh(identity, identity ? restore(identity) : null, identity ? restorePlay() : false));
   if (cursor.identity !== identity) {
-    setCursor(fresh(identity, !started && identity ? restore(identity) : null));
+    setCursor(fresh(identity, !started && identity ? restore(identity) : null, !started && identity ? restorePlay() : false));
     if (!started && identity) setStarted(true);
   }
   const current = cursor.identity === identity ? cursor : fresh(identity);
@@ -90,6 +100,18 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
     }, '', url);
   }, [identity, selected, current.mode, waitingForAddress]);
 
+  // An address that asks to play (`watchPlay=1`) holds its turn until the whole run is in, then plays from it,
+  // and the ask leaves the address: a reload from then on holds the turn it reached. A press of a playback key
+  // before then answers the ask instead.
+  useEffect(() => {
+    if (!current.autoplay || !identity || !endReady || selected === null || selected === 'end') return;
+    setCursor(latest => latest.identity === identity && latest.autoplay
+      ? { ...latest, autoplay: false, mode: 'replay', position: selected, paused: false, reached: 'following' } : latest);
+    const url = new URL(window.location.href);
+    url.searchParams.delete('watchPlay');
+    window.history.replaceState(window.history.state, '', url.toString());
+  }, [current.autoplay, identity, endReady, selected]);
+
   useEffect(() => {
     if (selected !== 'end' || current.endSeen || !identity) return;
     setCursor(latest => latest.identity === identity ? { ...latest, endSeen: true } : latest);
@@ -114,8 +136,15 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
       ? {
         ...latest, mode, position, reached, endSeen: endSeen || position === 'end',
         paused: pauseGrid || mode === 'hold' && latest.paused,
+        // A playback key pressed before an address's ask to play is answered takes its place.
+        autoplay: false,
       }
       : latest);
+    if (current.autoplay) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('watchPlay');
+      window.history.replaceState(window.history.state, '', url.toString());
+    }
   };
   const select = (position: WatchTurn, pauseGrid = true) => {
     if (positions.includes(position)) move(position, 'hold', 'key', pauseGrid);

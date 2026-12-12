@@ -359,8 +359,9 @@
   // from the address with no limit of its own and writing such as Chinese or
   // Russian takes several bytes a character. Text past either limit is cut
   // where it went in, at a whole character, and a line says so. An empty field
-  // says why it does not send and keeps focus, a counter shows near the
-  // limit, and Ctrl or Cmd and Enter sends as the key does.
+  // says why it does not send and keeps focus, as does a what-if under the 200
+  // characters the demo compiles, which says how many more it needs; a counter
+  // shows near the limit, and Ctrl or Cmd and Enter sends as the key does.
   // assets/landing-replay.js counts a send from the form's submit event.
   (function () {
     var form = doc.querySelector('form.lp-own');
@@ -370,9 +371,12 @@
     if (!form || !field || !note || !count) return;
     var most = 4000;
     var room = 8000;
+    var least = 200;
     var figure = function (n) { return n.toLocaleString('en-US'); };
     form.noValidate = true;
     field.removeAttribute('maxlength');
+    // The script says how many characters a short what-if needs; the attribute holds it with scripts off.
+    field.removeAttribute('minlength');
 
     /** The bytes the form puts in the address for this text: line breaks go as CR LF. */
     function sent(text) {
@@ -396,8 +400,8 @@
       count.textContent = figure(field.value.length) + ' characters, ' + Math.min(100, Math.floor(share * 100)) + '% of what this field holds';
       count.hidden = share < 0.9;
     }
-    function refuse() {
-      note.textContent = 'Write a what-if first';
+    function refuse(words) {
+      note.textContent = words;
       field.setAttribute('aria-invalid', 'true');
       field.focus();
     }
@@ -437,9 +441,10 @@
       else if (form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))) form.submit();
     });
     form.addEventListener('submit', function (event) {
-      if (field.value.trim()) return;
+      var length = field.value.trim().length;
+      if (length >= least) return;
       event.preventDefault();
-      refuse();
+      refuse(length === 0 ? 'Write a what-if first' : 'Write ' + figure(least - length) + ' more characters to run this what-if.');
     });
     counted();
   })();

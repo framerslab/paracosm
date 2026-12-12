@@ -187,7 +187,7 @@ __SITE_HEADER__
       <h1 id="lp-title" class="lp-claim" tabindex="-1" data-text="heading">Simulate any what-if as divergent timelines.</h1>
     </div>
     <p class="hero-positioning lp-lead" data-text="body">Paracosm is an open-source <a href="/digital-twin">digital twin API</a>. Describe a person, a team or a colony and the change you're weighing. AI agents run each future from the same start, so you can see where they part and why.</p>
-    <a class="lp-key" href="/sim" data-lp-demo="hero" aria-label="Run a what-if in the demo: __LANDING_KEY_SPOKEN__"><span class="lp-key-label">Run a what-if</span><span class="lp-key-line">__LANDING_KEY_LINE__</span></a>
+    <a class="lp-key" href="/sim?start=1" data-lp-demo="hero" aria-label="Run a what-if in the demo: __LANDING_KEY_SPOKEN__"><span class="lp-key-label">Run a what-if</span><span class="lp-key-line">__LANDING_KEY_LINE__</span></a>
     <a class="lp-star" href="https://github.com/framerslab/paracosm" target="_blank" rel="noopener noreferrer" data-lp-github="hero" aria-label="Star on GitHub"><svg class="lp-star-mark" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" width="18" height="18" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg><span class="lp-star-label">Star<span class="lp-star-rest"> on GitHub</span></span></a>
     <div class="lp-install">
       <div class="lp-install-field" tabindex="-1">
@@ -239,11 +239,13 @@ __SITE_HEADER__
 </section>
 
 <!-- Start from a scenario, one column at every width: Bring your own what-if
-     first, a field and its key that open the demo's Quickstart with the text (a
-     plain GET to /sim with tab=quickstart and the prompt, so it works with
-     scripts off; assets/landing-sections.js adds the empty-field line, the
+     first, a field and its key that run the text in the demo (a plain GET to
+     /sim with tab=quickstart, start=1 and the prompt, so it works with scripts
+     off: the demo compiles it and starts the run on Watch;
+     assets/landing-sections.js adds the empty and short field lines, the
      4,000-character counter and Ctrl or Cmd and Enter), then the eight scenario
-     files, each a fold with master's paragraph and facts line. -->
+     files, each a fold with master's paragraph and facts line, whose run key
+     starts that scenario's run on Watch (/sim/scenario/<id>?start=1). -->
 <section class="lp-sec" id="scenarios" aria-labelledby="scenarios-title">
   <div class="lp-sec-col">
     <h2 class="lp-h2" id="scenarios-title" data-text="heading">Start from a scenario</h2>
@@ -252,14 +254,15 @@ __SITE_HEADER__
       <form class="lp-own" action="/sim" method="get" data-lp-demo="whatif" aria-labelledby="lp-own-title">
         <h3 class="lp-h3" id="lp-own-title" data-text="heading">Bring your own what-if</h3>
         <input type="hidden" name="tab" value="quickstart">
+        <input type="hidden" name="start" value="1">
         <label class="lp-sr" for="lp-own-field">Your what-if</label>
         <div class="lp-own-row">
-          <textarea class="lp-own-field" id="lp-own-field" name="prompt" rows="3" maxlength="880" required placeholder="What if a port city closes its harbour for a week?" aria-describedby="lp-own-note lp-own-help"></textarea>
+          <textarea class="lp-own-field" id="lp-own-field" name="prompt" rows="3" minlength="200" maxlength="880" required placeholder="What if a port city closes its harbour for a week?" aria-describedby="lp-own-note lp-own-help"></textarea>
           <button class="lp-key lp-own-key" type="submit"><span class="lp-key-label">Run this what-if</span></button>
         </div>
         <p class="lp-own-note" id="lp-own-note" aria-live="polite" data-text="body"></p>
         <p class="lp-own-count" hidden data-text="other"></p>
-        <p class="lp-own-help" id="lp-own-help" data-text="body">A brief or an article’s text. The demo compiles 200 characters or more into a scenario, and its URL tab reads the text of a web page.</p>
+        <p class="lp-own-help" id="lp-own-help" data-text="body">A brief or an article’s text, 200 characters or more. The demo compiles it into a scenario and runs it, and its URL tab reads the text of a web page.</p>
       </form>
       <h3 class="lp-h3 lp-scn-head" data-text="heading">Or start from one of the 8 scenarios</h3>
       <ul class="lp-scn-list" aria-label="Scenarios">
@@ -268,42 +271,42 @@ __SITE_HEADER__
     <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Mars Genesis</span> <span class="lp-scn-field">Space settlement</span></span><span class="lp-scn-summary" data-text="body">Two leaders decide how a Mars colony uses its people and supplies.</span><span class="lp-scn-size">100 colonists · 6 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Mars Genesis</span></summary>
     <div class="lp-fold-body"><p data-text="body">100-person Mars colony across 50 simulated years. Five departments (Medical, Engineering, Agriculture, Psychology, Governance) analyze each event. Agents track bone density, radiation exposure, food reserves, morale, and political faction alignment. The Event Director uses all of this to generate events that target the colony's weakest points.</p><p class="lp-figure">100 colonists · 5 depts · 6 turns · 50 simulated years · landing 2035</p></div>
   </details>
-  <a class="lp-scn-run" href="/sim/scenario/mars-genesis" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Mars Genesis</span></a>
+  <a class="lp-scn-run" href="/sim/scenario/mars-genesis?start=1" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Mars Genesis</span></a>
 </li>
 <li class="lp-scn" data-scenario="lunar-outpost" data-people="50" data-turns="8">
   <details class="lp-fold lp-scn-fold" id="scenario-lunar-outpost">
     <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Lunar Outpost</span> <span class="lp-scn-field">Moon base</span></span><span class="lp-scn-summary" data-text="body">A crew at the Moon's south pole. Two commanders decide how hard to push.</span><span class="lp-scn-size">50 crew members · 8 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Lunar Outpost</span></summary>
     <div class="lp-fold-body"><p data-text="body">50-person crew at the lunar south pole. Five departments handle medical, engineering, mining, life-support, and communications. The scenario models regolith toxicity, 1/6g muscle and bone atrophy, Earth-relay communication delays, and crew rotation logistics. Proves the engine works across scenario boundaries with zero engine code changes.</p><p class="lp-figure">50 crew · 5 depts · 8 turns · 10 simulated years · arrival 2030</p></div>
   </details>
-  <a class="lp-scn-run" href="/sim/scenario/lunar-outpost" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Lunar Outpost</span></a>
+  <a class="lp-scn-run" href="/sim/scenario/lunar-outpost?start=1" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Lunar Outpost</span></a>
 </li>
 <li class="lp-scn" data-scenario="atlas-lab" data-people="480" data-turns="6">
   <details class="lp-fold lp-scn-fold" id="scenario-atlas-lab">
     <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Atlas Lab</span> <span class="lp-scn-field">Frontier AI lab</span></span><span class="lp-scn-summary" data-text="body">Two lab directors decide whether a new model is ready to release.</span><span class="lp-scn-size">480 researchers · 6 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Atlas Lab</span></summary>
     <div class="lp-fold-body"><p data-text="body">A frontier AI research lab racing competitor labs to ship a model that just crossed capability thresholds. Five departments (Alignment Research, Capability Research, Governance, Deployment Engineering, Communications) weigh release-readiness against deception index, alignment score, deployment risk, and competitor capability gap. The Visionary commander pushes ship-fast; the Engineer commander holds for safety review — same world, divergent decisions.</p><p class="lp-figure">480 researchers · 5 depts · 6 turns · alignment vs capability arc</p></div>
   </details>
-  <a class="lp-scn-run" href="/sim/scenario/atlas-lab" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Atlas Lab</span></a>
+  <a class="lp-scn-run" href="/sim/scenario/atlas-lab?start=1" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Atlas Lab</span></a>
 </li>
 <li class="lp-scn" data-scenario="dual-superintelligence-council" data-people="30" data-turns="6">
   <details class="lp-fold lp-scn-fold" id="scenario-dual-superintelligence-council">
     <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Dual Superintelligence Council</span> <span class="lp-scn-field">AI governance</span></span><span class="lp-scn-summary" data-text="body">A council weighs whether to expand the work of two AI systems or keep them under tighter control.</span><span class="lp-scn-size">30 council members · 6 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Dual Superintelligence Council</span></summary>
     <div class="lp-fold-body"><p data-text="body">Year 2035. A deliberative council of 30 members weighs civilization-scale deployment decisions for two recently-stood-up superintelligence systems. Five departments (Alignment Council, Capability Council, Governance, Safety Engineering, Public Communications) test the council's ability to coordinate under deception risk, public scrutiny, and competing incentive structures. Pressure-tests how a single commander's HEXACO profile shifts collective decision-making.</p><p class="lp-figure">30 council members · 5 depts · 6 turns · civilization-scale deployment</p></div>
   </details>
-  <a class="lp-scn-run" href="/sim/scenario/dual-superintelligence-council" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Dual Superintelligence Council</span></a>
+  <a class="lp-scn-run" href="/sim/scenario/dual-superintelligence-council?start=1" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Dual Superintelligence Council</span></a>
 </li>
 <li class="lp-scn" data-scenario="corporate-quarterly" data-people="40" data-turns="12">
   <details class="lp-fold lp-scn-fold" id="scenario-corporate-quarterly">
     <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Q-Scope Corp</span> <span class="lp-scn-field">Company strategy</span></span><span class="lp-scn-summary" data-text="body">Two executives decide when to hire, cut costs and ship products.</span><span class="lp-scn-size">40 employees · 12 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Q-Scope Corp</span></summary>
     <div class="lp-fold-body"><p data-text="body">A 40-person developer observability SaaS facing quarterly board pressure. Five departments (Sales, Engineering, Finance, HR, Operations) field events targeting churn risk, runway, hiring velocity, and product reliability. Use this for M&A simulation, market-entry plays, leadership replays — the canonical corporate-strategy scenario. Twelve quarter-turns of decisions across the same starting cap table.</p><p class="lp-figure">40 employees · 5 depts · 12 turns · quarterly cadence</p></div>
   </details>
-  <a class="lp-scn-run" href="/sim/scenario/corporate-quarterly" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Q-Scope Corp</span></a>
+  <a class="lp-scn-run" href="/sim/scenario/corporate-quarterly?start=1" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Q-Scope Corp</span></a>
 </li>
 <li class="lp-scn" data-scenario="deep-ocean-station" data-people="50" data-turns="8">
   <details class="lp-fold lp-scn-fold" id="scenario-deep-ocean-station">
     <summary class="lp-row"><span class="lp-row-main lp-scn-main"><span class="lp-scn-title"><span class="lp-scn-name" data-text="heading">Deep Ocean Station</span> <span class="lp-scn-field">Closed habitat</span></span><span class="lp-scn-summary" data-text="body">A research station on the sea floor. Two captains weigh discovery against safety.</span><span class="lp-scn-size">50 crew members · 8 turns</span></span><span class="lp-plus" aria-hidden="true"></span><span class="lp-sr">More about Deep Ocean Station</span></summary>
     <div class="lp-fold-body"><p data-text="body">50-person crew aboard a deep-ocean research station, 2038 onwards. Five departments (Medical, Engineering, Marine Science, Life Support, Communications) field hull-pressure events, atmospheric balance, surface-link blackouts, and crew morale under prolonged isolation. A pressure-vessel analog to Lunar Outpost — same closed-system shape, different physics.</p><p class="lp-figure">50 crew · 5 depts · 8 turns · 2038 launch · sealed habitat</p></div>
   </details>
-  <a class="lp-scn-run" href="/sim/scenario/deep-ocean-station" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Deep Ocean Station</span></a>
+  <a class="lp-scn-run" href="/sim/scenario/deep-ocean-station?start=1" data-lp-demo="scenario">Run<span class="lp-scn-run-more"> this scenario</span><span class="lp-sr">: Deep Ocean Station</span></a>
 </li>
 <li class="lp-scn" data-scenario="t2d-glp1-protocol" data-people="1" data-turns="6">
   <details class="lp-fold lp-scn-fold" id="scenario-t2d-glp1-protocol">
@@ -1122,7 +1125,7 @@ npm install -g paracosm</code></pre>
       <h2 class="rv">Same start, same seed, divergent timelines.</h2>
       <p class="rv">Compile a brief, change one thing between the timelines, such as who leads or an event at any turn, and watch where each one ends up.</p>
       <div class="lp-closing-keys">
-        <a class="lp-key" href="/sim" data-lp-demo="closing" aria-label="Run a what-if: __LANDING_KEY_SPOKEN__"><span class="lp-key-label">Run a what-if</span><span class="lp-key-line">__LANDING_KEY_LINE__</span></a>
+        <a class="lp-key" href="/sim?start=1" data-lp-demo="closing" aria-label="Run a what-if: __LANDING_KEY_SPOKEN__"><span class="lp-key-label">Run a what-if</span><span class="lp-key-line">__LANDING_KEY_LINE__</span></a>
         <div class="lp-field">
   <div class="lp-field-box" tabindex="-1">
     <code class="lp-field-line" tabindex="0" role="region" aria-label="The npm install line" translate="no">npm install paracosm</code>

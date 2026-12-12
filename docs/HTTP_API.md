@@ -510,6 +510,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `qs_how_open` | The header opens How it works | none | No |
 | `qs_no_run_left_view` | The Start band shows the daily limit | none | Yes |
 | `qs_no_run_left_action` | At that limit, a visitor picks the offered replay or Settings | `action`: `replay_last`, `add_key` | Yes |
+| `saved_run_shown_instead` | A home page run key, pressed with no free run left, plays a saved run on Watch in place of a run | `reason`: `no_free_run` | Yes |
 | `qs_pair_switch` | The narrow layout shows the other leader of a pair | `to`: `1`, `2` | No |
 | `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |
 | `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |
@@ -561,7 +562,7 @@ A simulation metric:
 { "n": "simulation_finished", "u": "/sim", "p": { "count": 1, "duration_ms": 1200, "cost_usd": 0.012, "tokens": 1200 } }
 ```
 
-The numeric event names are `simulation_started`, `simulation_finished`, `simulation_failed`, `simulation_forked`, `simulation_saved`, `simulation_replayed`, `scenario_compiled`, `daily_limit_reached` and `keys_added`. Each event has `count: 1` and a nonnegative integer `duration_ms` of at most 86,400,000 (a day). Reported usage can add a nonnegative `cost_usd` of at most 1,000 and a nonnegative integer `tokens` of at most 1,000,000,000. An event past any of these, other properties and events attributed to another page are dropped whole.
+The numeric event names are `simulation_started`, `simulation_finished`, `simulation_failed`, `simulation_forked`, `simulation_saved`, `simulation_replayed`, `scenario_compiled`, `daily_limit_reached`, `keys_added` and `first_turn_seen` (the time from a home page run key's press to its run's first turn on Watch). Each event has `count: 1` and a nonnegative integer `duration_ms` of at most 86,400,000 (a day). Reported usage can add a nonnegative `cost_usd` of at most 1,000 and a nonnegative integer `tokens` of at most 1,000,000,000. An event past any of these, other properties and events attributed to another page are dropped whole.
 
 The page that saw a run open sends its end once: `simulation_finished`, or `simulation_failed` when the run was cut or one of its leaders failed, with the whole run's spend. A pair or a batch whose leader fails ends with its other leaders, so the event goes at that end; a fork ends with its one leader's error. A page that loads, or a tab that opens, after the run began finds the run in the server's replay and sends nothing for it, also when its first connection closed before that replay ended.
 
