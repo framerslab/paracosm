@@ -1586,6 +1586,26 @@ test.describe('compare two runs', () => {
     });
   }
 
+  test('feature 10: a pinned leader whose file did not load leaves each other leader over its own column', async ({ page }) => {
+    const artifact = JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8')) as { decisions: Array<Record<string, unknown>> };
+    // Leader 2's file is gone; leaders 3 and 4 each chose in their own words.
+    await page.route(url => /\/api\/v1\/runs\/fixture-run-3-leader-[34]$/.test(url.pathname), route => {
+      const leader = route.request().url().slice(-1);
+      return route.fulfill({ json: { artifact: { ...artifact, decisions: [{ ...artifact.decisions[0], choice: `The choice of leader ${leader}` }] } } });
+    });
+    await open(page, RUNS, WIDE, 'light', '&runId=fixture-run-3');
+    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    for (const name of ['Leader 2', 'Leader 3', 'Leader 4']) await runPanel(page).getByRole('checkbox', { name: `Pin ${name} to compare` }).check();
+    const pinned = runPanel(page).getByRole('region', { name: 'Pinned runs side-by-side' });
+    await expect(pinned.getByText('This leader\u2019s file did not load.')).toBeVisible();
+    for (const leader of ['3', '4']) {
+      const head = (await pinned.getByRole('heading', { name: `Leader ${leader}`, exact: true }).boundingBox())!;
+      const choice = (await pinned.getByText(`The choice of leader ${leader}`, { exact: true }).boundingBox())!;
+      // The choice stands under its leader's head, a panel's padding apart at most.
+      expect(Math.abs(choice.x - head.x), `leader ${leader}`).toBeLessThan(60);
+    }
+  });
+
   test('feature 10, QA 3: on a phone the runs take the width the measures\' names leave', async ({ page }) => {
     await open(page, RUNS, PHONE, 'light', '&runId=fixture-run-1&with=fixture-run-4');
     const row = comparison(page).getByRole('row', { name: /^Leaders/ });
