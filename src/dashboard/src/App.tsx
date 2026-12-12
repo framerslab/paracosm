@@ -10,6 +10,7 @@ import { deriveLabels } from './hooks/useScenarioLabels.helpers';
 import { useSSE, type SimEvent } from './hooks/useSSE';
 import { ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
 import { useRunPlayhead } from './hooks/useRunPlayhead';
+import { usePlaybackEvents } from './hooks/usePlaybackEvents';
 import { useGameState } from './hooks/useGameState';
 import { useGamePersistence } from './hooks/useGamePersistence';
 import { useLocalHistory } from './hooks/useLocalHistory';
@@ -1523,7 +1524,8 @@ function AppContent() {
     runState = `The run stopped at turn ${sse.abortReason?.completedTurns ?? lastTurn}: ${explanation}.`;
   } else if (shownRunComplete) runState = 'The run is over.';
   else if (offline) runState = 'You are offline. Turns that arrive while you are away show when you are back.';
-  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newest + 1} is on its way.`;
+  // While the next turn runs, Watch holds the newest one and says which turn is running.
+  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newest + 1} is running.`;
   const watchEntered = useRef<string | null>(null);
   const watchEndSeen = useRef(new Set<string>());
   const viewingPair = activeTab === 'sim' && (showRunHead || pairWatch);
@@ -1546,6 +1548,8 @@ function AppContent() {
       reached: sse.stoppedByReader ? 'key' : playhead.reached,
     });
   }, [viewingPair, pairIdentity, playhead.selected, playhead.reached, ownVerdict, sse.stoppedByReader]);
+  // A run playing on Watch: how its playback started, each turn it reached and its verdict.
+  usePlaybackEvents(playhead, viewingPair ? pairIdentity : null, Boolean(ownVerdict?.winner));
   const wipeServer = adminTokenSaved && serverAdminWrite === true ? handleWipeServer : undefined;
 
   return (

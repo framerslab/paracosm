@@ -112,7 +112,7 @@ for (const look of LOOKS) {
       const page = await openLook(browser, size, look);
       try {
         const id = await savedRunId(page);
-        await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
+        await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim&watchTurn=end`);
         const reject = page.getByRole('button', { name: 'Reject all', exact: true });
         if (await reject.isVisible()) await reject.click();
 

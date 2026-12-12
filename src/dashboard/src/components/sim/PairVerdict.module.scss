@@ -23,8 +23,21 @@
   to { opacity: 1; }
 }
 
+// Played into from the last turn, the verdict is the run's reveal: it rises
+// into place with a strong ease-out, well inside a turn's hold.
+.verdict[data-reveal] {
+  --verdict-reveal-duration: 560ms;
+  --verdict-reveal-rise: calc(2 * var(--frame-gap));
+  animation: verdict-reveal var(--verdict-reveal-duration) cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes verdict-reveal {
+  from { opacity: 0; transform: translateY(var(--verdict-reveal-rise)); }
+  to { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .verdict { animation: none; }
+  .verdict, .verdict[data-reveal] { animation: none; }
 }
 
 .outcomeBlock { grid-area: outcome; }

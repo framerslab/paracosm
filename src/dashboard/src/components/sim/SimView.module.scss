@@ -476,11 +476,38 @@
   .watchDecision, .watchCrisis {
     animation: watch-arrival var(--watch-fade-duration) ease-out;
   }
+
+  // A turn that comes by playback: its crisis cards slide in with a strong
+  // ease-out and its decisions follow, all well inside the turn's hold. A
+  // turn jumped to by its mark keeps the short fade above.
+  .watchTurn[data-watch-motion='play'] {
+    --watch-slide-duration: 480ms;
+    --watch-slide-stagger: 140ms;
+    --watch-slide-distance: calc(1.5 * var(--frame-gap));
+    --watch-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+    .watchCrisis {
+      animation: watch-crisis-in var(--watch-slide-duration) var(--watch-ease-out) both;
+    }
+
+    [data-watch-side='2'] .watchCrisis {
+      animation-delay: calc(var(--watch-slide-stagger) / 2);
+    }
+
+    .watchDecision {
+      animation: watch-arrival var(--watch-slide-duration) var(--watch-ease-out) var(--watch-slide-stagger) both;
+    }
+  }
 }
 
 @keyframes watch-arrival {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes watch-crisis-in {
+  from { opacity: 0; transform: translateY(var(--watch-slide-distance)); }
+  to { opacity: 1; transform: none; }
 }
 
 .watchHistoryLeaders {

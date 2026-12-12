@@ -3268,7 +3268,7 @@ for (const source of ['stored replay', 'saved file'] as const) {
       expect(fixture.ok()).toBe(true);
       const { id, file } = await fixture.json() as { id: string; file: unknown };
       if (source === 'stored replay') {
-        await page.goto(`/sim?tab=sim&replay=${id}`);
+        await page.goto(`/sim?tab=sim&watchTurn=end&replay=${id}`);
       } else {
         const fileUrl = `${SERVER}/legacy-notice-fixture.json`;
         await page.route(fileUrl, async route => {
@@ -3393,7 +3393,7 @@ screenTest('an Atlas Lab pair shows its verdict and notices after Run again', as
     const documentStart = () => page.evaluate(() => performance.timeOrigin);
     const beforeRerun = await documentStart();
     // The verdict's actions are for reading this run. Run again is available on its turns.
-    await page.getByRole('button', { name: 'Play from turn 1', exact: true }).click();
+    await page.getByRole('button', { name: 'Watch it again', exact: true }).click();
     const again = page.getByText('Spin up a new run').locator('..').getByRole('button');
     await expect(again).toBeEnabled();
     await expect(again).toHaveText(/Run again/);
@@ -3645,7 +3645,7 @@ const howLines = (o: { turns?: number; settlement?: string; batch?: number } = {
   'On each turn an AI leader reads the event and its departments’ reports, picks a bold or a safe option and writes why. Its rule is to take the bold option when that option’s chance reaches the leader’s bar, a number set by its personality. It breaks the rule only for a fact the odds leave out, and names that fact.',
   'RISKY or SAFE says which option it took. WIN or LOSS says whether it paid off.',
   `After ${o.turns === undefined ? 'the last turn' : `turn ${o.turns}`} a verdict names the winner or a tie, says why, and scores each ${o.settlement ?? 'side'} 0 to 10 for survival, prosperity, morale and innovation.`,
-  'With two leaders, picking a winner is optional and changes nothing in the run.',
+  'With two leaders, picking a winner is optional and changes nothing in the run. Watch plays the run one turn every 6 seconds: each colony’s people move to their new places and its figures count to their new values. Pause holds a turn, the speed key plays from 0.5x to 4x, and the verdict comes after the last turn.',
   `With 3 or more leaders, each runs the scenario on its own${o.batch === undefined ? '' : `, ${o.batch} at a time`}. The report ranks them in quarters on morale, population and deaths, with no single winner.`,
 ];
 /** The three drawings of one sample turn, in the order of their lines (the second, third and fourth): what each says to a screen reader, and the words drawn on it. */

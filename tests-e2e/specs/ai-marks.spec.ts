@@ -313,7 +313,7 @@ test('generated leaders and successful chat replies carry their own source', asy
   expect(JSON.parse(firstData![1]).provenance).toMatchObject({
     aiGenerated: true, generator: 'paracosm', models: expect.any(Object),
   });
-  await page.goto(origin + '/sim?tab=sim&replay=' + encodeURIComponent(sessionId));
+  await page.goto(origin + '/sim?tab=sim&watchTurn=end&replay=' + encodeURIComponent(sessionId));
   await readLastTurn(page);
   await expectMark(page.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first());
   await expectQuietPage(page);
@@ -913,7 +913,7 @@ async function openLegacyPair(page: Page, secondLeader?: string) {
 
 test('a run saved before field-level source marks its model passages and leaves fallback text unmarked', async ({ page }) => {
   const id = await openLegacyPair(page, 'Legacy fallback leader');
-  await page.goto(origin + '/sim?tab=sim&replay=' + encodeURIComponent(id));
+  await page.goto(origin + '/sim?tab=sim&watchTurn=end&replay=' + encodeURIComponent(id));
   await readLastTurn(page);
   const decision = page.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first();
   await expectMark(decision);

@@ -43,11 +43,13 @@ export interface RunPlayhead {
 }
 
 /**
- * How long playback holds one turn at 1x, in milliseconds. Watch's run bar
- * and Visualization's controls step by it, on the pair's shared playhead and
- * on Visualization's own, so a speed is one pace on either tab.
+ * How long playback holds one turn at 1x, in milliseconds: long enough to read
+ * the turn's crisis titles and its figures after its people have moved. Watch's
+ * run bar and Visualization's controls step by it, on the pair's shared
+ * playhead and on Visualization's own, so a speed is one pace on either tab.
+ * Reduced motion keeps the same pace.
  */
-export const TURN_STEP_MS = 2_000;
+export const TURN_STEP_MS = 6_000;
 
 function fresh(identity: string | null, position: WatchTurn | null = null, autoplay = false): Cursor {
   return {

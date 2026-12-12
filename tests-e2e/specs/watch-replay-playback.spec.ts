@@ -7,18 +7,20 @@
  * run of six turns is stored there as the server stores a finished run, so
  * /sim?replay=<id> plays it through the server's own replay route. That route
  * sends a stored run at once, so the page holds every turn before a key is
- * pressed and the run line stands at the run's end.
+ * pressed. Opened on Watch with no turn in its address a saved run plays from
+ * turn 1 (tests-e2e/specs/run-playback-motion.spec.ts); these journeys open
+ * the address that names the run's end (`watchTurn=end`), which holds it.
  *
  * - Before Play, Watch shows the position the run line names: the run's end
  *   over its last turn. One turn's page, never every turn's.
- * - Play from turn 1 shows turn 1 and then each next turn in order, the run
+ * - Watch it again shows turn 1 and then each next turn in order, the run
  *   line and the turn on screen moving together, one step of the chosen speed
- *   apart: 2 seconds a turn at 1x.
+ *   apart: 6 seconds a turn at 1x.
  * - Pause holds the turn on screen. Nothing moves until Play is pressed.
  * - Play in the all-turns view returns to one turn at a time and goes on from
  *   the turn the line names, with focus still on the key.
  * - 4x plays the remaining turns sooner, through the last turn to the end,
- *   where the key reads Play from turn 1 again.
+ *   where the key reads Watch it again.
  * - Visualization's Play key plays the same run on the same playhead.
  *
  * No timer is faked: the clock is the browser's own, so the pace the tests
@@ -34,7 +36,7 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local 
 const SERVER = 'http://127.0.0.1:3468';
 const PICTURES = 'test-pictures/watch-replay-playback';
 /** How long playback holds one turn at 1x (TURN_STEP_MS in src/dashboard/src/hooks/useRunPlayhead.ts). */
-const STEP_MS = 2_000;
+const STEP_MS = 6_000;
 /** A step is late by the page's own work at most: far less than this, and far less than half a minute. */
 const ADVANCE_TIMEOUT = 10_000;
 
@@ -104,7 +106,8 @@ async function storedSessionId(request: APIRequestContext): Promise<string> {
   return sessions[0].id;
 }
 
-const replayOf = (id: string, tab: string) => `/sim?replay=${encodeURIComponent(id)}&tab=${tab}`;
+/** A saved run's address on a tab; on Watch, the address that names the run's end, which holds it there. */
+const replayOf = (id: string, tab: string) => `/sim?replay=${encodeURIComponent(id)}&tab=${tab}${tab === 'sim' ? '&watchTurn=end' : ''}`;
 /** The footer's run status once the replay has played every turn in. */
 const runComplete = (page: Page) => page.getByRole('status', { name: /^Simulation status: Complete\./ });
 
@@ -128,7 +131,7 @@ for (const { size, look, reducedMotion } of [
   { size: { width: 390, height: 844 }, look: 'dark', reducedMotion: 'reduce' },
 ] as const) {
   test(`Play and Pause play the saved run turn by turn at ${size.width} px in ${look}`, async ({ browser, request }) => {
-    test.setTimeout(120_000);
+    test.setTimeout(180_000);
     mkdirSync(PICTURES, { recursive: true });
     const page = await openReplay(browser, request, 'sim', size, look, reducedMotion);
     const picture = (name: string) => page.screenshot({ path: `${PICTURES}/${name}-${size.width}-${look}.png`, animations: 'disabled' });
@@ -137,7 +140,7 @@ for (const { size, look, reducedMotion } of [
       const line = page.getByRole('slider', { name: 'Run line' });
       const keys = watch.locator('[data-watch-play-keys]');
       const key = (name: string | RegExp) => keys.getByRole('button', { name, exact: true });
-      /** The Play, Pause or Play from turn 1 key, whatever it reads. */
+      /** The Play, Pause or Watch it again key, whatever it reads. */
       const playKey = keys.locator('button[aria-pressed]');
       const turnPages = watch.getByRole('region', { name: /^Turn \d+ of \d+$/ });
       const allTurns = watch.getByRole('button', { name: 'Back to one turn at a time', exact: true });
@@ -145,7 +148,7 @@ for (const { size, look, reducedMotion } of [
 
       await test.step('before Play, Watch shows the position the run line names and one turn, never every turn', async () => {
         await expect(line).toHaveAttribute('aria-valuetext', LINE_AT_END);
-        await expect(key('Play from turn 1')).toBeEnabled();
+        await expect(key('Watch it again')).toBeEnabled();
         await expect(playKey).toHaveAttribute('aria-pressed', 'false');
         // The stored run sent no verdict, so its end shows its last turn under the end's own words.
         await expect(watch.getByRole('region', { name: 'Verdict', exact: true })).toBeVisible();
@@ -158,9 +161,9 @@ for (const { size, look, reducedMotion } of [
 
       const firstPlay = (await shownOf(page)).length;
       let held = 0;
-      await test.step('Play from turn 1 shows each next turn, a step of 1x apart, and Pause holds the turn on screen', async () => {
-        await key('Play from turn 1').click();
-        await untilShown(page, lineAt(1), firstPlay, 'Play from turn 1 shows turn 1');
+      await test.step('Watch it again shows each next turn, a step of 1x apart, and Pause holds the turn on screen', async () => {
+        await key('Watch it again').click();
+        await untilShown(page, lineAt(1), firstPlay, 'Watch it again shows turn 1');
         await expect(key('Pause')).toBeVisible();
         await expect(playKey).toHaveAttribute('aria-pressed', 'true');
         await untilShown(page, lineAt(2), firstPlay, 'the run line names turn 2 one step after Play');
@@ -222,7 +225,7 @@ for (const { size, look, reducedMotion } of [
         const fast = (await shownOf(page)).length;
         await key('Play').click();
         await untilShown(page, LINE_AT_END, fast, 'playback reaches the end of the run');
-        await expect(key('Play from turn 1')).toBeEnabled();
+        await expect(key('Watch it again')).toBeEnabled();
         await expect(playKey).toHaveAttribute('aria-pressed', 'false');
         await expect(watch.getByRole('region', { name: 'Verdict', exact: true })).toBeVisible();
 

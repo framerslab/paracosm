@@ -350,6 +350,21 @@ export function watchPlayFromHref(href: string): boolean {
   return new URL(href).searchParams.get('watchPlay') === '1';
 }
 
+/**
+ * A saved run's address on Watch that names no turn (a shared link, the
+ * Library's Watch key, the home page's saved run) as the address that opens
+ * it on turn 1 and asks to play from there (`watchTurn=1&watchPlay=1`), so the
+ * run plays from its start; null for any other address. A link that names a
+ * turn opens on that turn and holds it.
+ */
+export function savedRunPlayHref(href: string): string | null {
+  const url = new URL(href);
+  if (!url.searchParams.get('replay') || url.searchParams.has('watchTurn') || getDashboardTabFromHref(href) !== 'sim') return null;
+  url.searchParams.set('watchTurn', '1');
+  url.searchParams.set('watchPlay', '1');
+  return url.toString();
+}
+
 /** Changes only the Watch position. */
 export function createWatchTurnHref(href: string, turn: WatchTurn | null): string {
   const url = new URL(href);

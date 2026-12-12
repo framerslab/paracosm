@@ -222,6 +222,24 @@ test('Watch entry, Stop and end use measure and record consent only', () => {
   }
 });
 
+test('a run playing on Watch is measured, and recorded where it starts and reaches the verdict, never counted', () => {
+  const events = [
+    ['replay_played', { source: 'link', speed: '1' }],
+    ['turn_reached', { turn: '3', seconds: '15_60' }],
+    ['verdict_seen', {}],
+  ] as const;
+  for (const choices of [null, [], ['count'], ['record'], ['measure'], ['count', 'measure', 'record']] as Array<Purpose[] | null>) {
+    const page = browser(choices);
+    for (const [name, fields] of events) sendEvent(name, fields, page.window);
+    sendEvent('turn_reached', { turn: '3', seconds: '17' }, page.window);
+    assert.deepEqual(page.posts, []);
+    assert.deepEqual(page.measures, choices?.includes('measure')
+      ? events.map(([name, fields]) => ['event', name, { ...fields, ...context }]) : []);
+    assert.deepEqual(page.recordings, choices?.includes('record')
+      ? [['event', 'replay_played'], ['event', 'verdict_seen']] : []);
+  }
+});
+
 test('the pair verdict measures its judge fold and copy, and records its report key', () => {
   for (const choices of [null, [], ['count'], ['record'], ['measure'], ['count', 'measure', 'record']] as Array<Purpose[] | null>) {
     const page = browser(choices);

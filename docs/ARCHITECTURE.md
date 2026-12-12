@@ -749,12 +749,34 @@ commander check in the result artifact by leader, turn and event index.
 Watch and Visualization use a playhead keyed to the displayed run
 ([useRunPlayhead](../src/dashboard/src/hooks/useRunPlayhead.ts)).
 A held turn does not advance when new frames arrive. Play shows the arrived
-turns one at a time from the turn on screen, each for `TURN_STEP_MS` (2
-seconds) divided by the chosen speed (0.5x, 1x, 2x or 4x), and on Watch it
-leaves the all-turns view for one turn at a time. Visualization's own
-playback, for a run with no shared playhead, steps by the same constant. A
-saved run arrives whole, so it opens at its end and Play from turn 1 plays
-it back. Playback reaches its
+turns one at a time from the turn on screen, each for `TURN_STEP_MS` (6
+seconds, long enough to read a turn's crisis titles and figures after they
+have moved in) divided by the chosen speed (0.5x, 1x, 2x or 4x), and on
+Watch it leaves the all-turns view for one turn at a time. Reduced motion
+keeps the same pace. Visualization's own playback, for a run with no shared
+playhead, steps by the same constant, and so does the landing page's
+saved-run replay (`FRAME_MS` in `assets/landing-replay.js`). A saved run
+arrives whole: opened on Watch with no turn in its address (a shared link,
+the Library's Watch key, the landing page's saved run), the address becomes
+`watchTurn=1&watchPlay=1` as the page loads (`savedRunPlayHref` in
+`tab-routing.ts`), so it opens on turn 1 and plays from there once its
+frames are in; an address that names a turn opens on that turn and holds it.
+A live run shows each turn as it arrives; while the next one runs Watch holds
+the newest turn and the run's head says "Turn N is running." After the last turn the verdict comes in as the run's reveal,
+and the play key reads Watch it again, which plays from turn 1.
+
+Between two turns that come by playback, Watch moves rather than swaps:
+each colony's people move from their places at the turn before to their
+new ones over `MOVE_MS` (1.8 s, `grid/gridPositions.ts`) with a strong
+ease-out, the newly born fade in and the dead fade out, each figure counts
+from its value at the turn before (0.9 s, `PairFigures.tsx`), each figure
+chart's end labels slide, and the turn's crisis cards slide in. Every move
+ends well inside the turn's hold. A turn jumped to by its mark, a held turn
+and the verdict opened at once show without motion, and under
+`prefers-reduced-motion` nothing moves and figures change in place. A screen
+reader hears each turn once, as it comes on screen, from the run line's live
+region. The dashboard counts `replay_played`, `turn_reached` and
+`verdict_seen` (src/analytics/first-screen-events.ts). Playback reaches its
 end at the run's `complete`: a verdict the run sends comes before it, and a
 run with no verdict (`complete` carrying `verdictSkipped`, or a verdict call
 that failed) ends there all the same, and a reader holding an earlier turn is
