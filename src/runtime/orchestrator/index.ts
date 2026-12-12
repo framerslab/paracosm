@@ -546,10 +546,10 @@ export async function runSimulation(leader: ActorInput, keyPersonnel: KeyPersonn
 
 async function runWithResearch(research: ResearchMemory, leader: ActorConfig, keyPersonnel: KeyPersonnel[], opts: RunOptions): Promise<RunArtifact> {
   const startedAtIso = new Date().toISOString();
+  const sc = opts.scenario ?? marsScenario;
   // The version of the scenario this run plays, read as it starts: a rename while it plays changes the next run's.
   const playedSourceDigest = scenarioSourceDigestOf(sc);
   const { agent } = await import('@framers/agentos');
-  const sc = opts.scenario ?? marsScenario;
   const maxTurns = opts.maxTurns ?? 12;
   // A run given no scenario is a Mars Genesis run, its start and its
   // kernel included.
