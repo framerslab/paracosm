@@ -239,7 +239,7 @@ Paracosm ships as pure ESM. The root export covers most use cases (`run`, `runMa
 
 ## Defining a world
 
-The authoring contract is JSON because JSON validates, diffs, caches, and snapshots. A draft can be hand-written, generated from a prompt, or grounded with `seedText` / `seedUrl`.
+The authoring contract is JSON because JSON validates, diffs, caches, and snapshots. A draft can be hand-written, generated from a prompt, or grounded with `seedText` / `seedUrl`. The [scenario file reference](docs/SCENARIO_FILE.md) names every part of the file with its rule and an example.
 
 ```json
 {
