@@ -35,7 +35,8 @@ import { PersonTurns } from './PersonTurns';
 import { AnswerEvents } from './AnswerEvents';
 import { AskSame } from './AskSame';
 import { ColonyPicker, type PickerColony } from './ColonyPicker';
-import { ROWS_DRAWN, rowWindow, scrollToRow } from './rowWindow';
+import { ROWS_DRAWN, scrollToRow } from './rowWindow';
+import { FoldRows } from './FoldRows';
 import { WarningGlyph } from './WarningGlyph';
 import { copyHead, readSources, reportsNamed, type AnswerSource } from './answerEvents';
 import { pairedAskingAt } from './pairing';
@@ -312,32 +313,34 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   // its departments stand folded, one open at a time, the open one's rows
   // drawn 40 at a time inside a scroller of their own.
   const large = (colony?.people.length ?? 0) >= LARGE_COLONY;
+  /** The side chosen: by Living and Died, or by the choice of a person. */
   const [lifeShown, setLifeShown] = useState<'living' | 'died'>('living');
   const [openDepartment, setOpenDepartment] = useState<string | null>(null);
-  const [foldTop, setFoldTop] = useState(0);
   const foldScroller = useRef<HTMLDivElement>(null);
   /** Set while the open department is still to scroll to the chosen person. */
   const showChosen = useRef(false);
   const foundLiving = useMemo(() => found.filter(person => person.alive).length, [found]);
+  /**
+   * The side the list shows: the side chosen, unless Find leaves nobody
+   * there and somebody on the other. Find never changes the side chosen,
+   * so emptying it shows that side again, with the chosen person in it.
+   */
+  const side: 'living' | 'died' =
+    large && found.length > 0 && (lifeShown === 'living' ? foundLiving : found.length - foundLiving) === 0
+      ? (lifeShown === 'living' ? 'died' : 'living')
+      : lifeShown;
   const shown = useMemo(
-    () => (large ? found.filter(person => person.alive === (lifeShown === 'living')) : found),
-    [large, found, lifeShown],
+    () => (large ? found.filter(person => person.alive === (side === 'living')) : found),
+    [large, found, side],
   );
   const departments = useMemo(() => departmentsOf(shown), [shown]);
   /** Folded where there are more rows than are drawn at a time; a find that leaves 40 or fewer stands open, as in a small colony. */
   const folded = large && shown.length > ROWS_DRAWN;
   const openPeople = folded ? departments.find(department => department.id === openDepartment)?.people ?? NO_PEOPLE : NO_PEOPLE;
-  const rowSize = lifeShown === 'died' ? DIED_ROW : LIVING_ROW;
+  const rowSize = side === 'died' ? DIED_ROW : LIVING_ROW;
 
-  // The side with nobody to show gives way to the side that has them.
-  useEffect(() => {
-    if (large && shown.length === 0 && found.length > 0) setLifeShown(side => (side === 'living' ? 'died' : 'living'));
-  }, [large, shown.length, found.length]);
   /** Counts each choice of a person, also of the one already chosen: their row is shown again. */
   const [chosenAgain, setChosenAgain] = useState(0);
-  // A new department, a new side or a list that folds starts at its head:
-  // the rows drawn follow a scroller that is new too.
-  useEffect(() => setFoldTop(0), [openDepartment, lifeShown, folded]);
   // The chosen person's side and department stand open: when they are
   // chosen, chosen again, and when a live run moves them (a death, another
   // department).
@@ -349,6 +352,17 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     setOpenDepartment(chosenDepartment);
     showChosen.current = true;
   }, [large, selectedId, colonyIndex, chosenAlive, chosenDepartment, chosenAgain]);
+  // A department's scroller that opens anew starts at its head: as Find
+  // empties and the list folds again, as a search that left the department
+  // out empties, on the other side and back, or as the department is opened
+  // again. Where the chosen person is in it, it opens on them as well. The
+  // scroller stands while its department does, so a search that narrows the
+  // department moves nothing. (Declared before the scroll below, which reads
+  // it in the same commit.)
+  const openScroller = folded && openPeople !== NO_PEOPLE ? `${openDepartment}|${side}` : null;
+  useEffect(() => {
+    if (openScroller !== null && selectedId !== null) showChosen.current = true;
+  }, [openScroller, selectedId]);
   // And the open department scrolls to them, once its rows are there.
   useEffect(() => {
     const scroller = foldScroller.current;
@@ -357,7 +371,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     const at = openPeople.findIndex(person => person.id === selectedId);
     if (at < 0) return;
     showChosen.current = false;
-    scroller.scrollTop = scrollToRow(at, rowSize, scroller.scrollTop, scroller.clientHeight);
+    // A row out of view comes to the head of the department's view, not its foot: while Find
+    // holds focus the column keeps the field in view as it is typed in, and where the column
+    // cannot show the field and the whole department, the department's head is what shows.
+    const top = at * rowSize;
+    if (top < scroller.scrollTop || top + rowSize > scroller.scrollTop + scroller.clientHeight) scroller.scrollTop = top;
     scroller.scrollIntoView({ block: 'nearest' });
   });
   const starters = useMemo<ChatStarter[]>(() => (colony ? startersOf(colony) : []), [colony]);
@@ -1985,23 +2003,22 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
               <>
                 {large && (
                   <div className={styles.lifeSwitch} role="tablist" aria-label={words.LIVING_OR_DIED}>
-                    {(['living', 'died'] as const).map(side => {
-                      const count = side === 'living' ? foundLiving : found.length - foundLiving;
+                    {(['living', 'died'] as const).map(tab => {
+                      const count = tab === 'living' ? foundLiving : found.length - foundLiving;
                       return (
                         <button
-                          key={side}
+                          key={tab}
                           type="button"
                           role="tab"
                           className={styles.besideTab}
-                          aria-selected={lifeShown === side}
+                          aria-selected={side === tab}
                           disabled={count === 0}
                           onClick={() => {
-                            setLifeShown(side);
-                            setFoldTop(0);
+                            setLifeShown(tab);
                             setActiveRowId(null);
                           }}
                         >
-                          {side === 'living' ? words.livingCount(count) : words.diedCount(count)}
+                          {tab === 'living' ? words.livingCount(count) : words.diedCount(count)}
                         </button>
                       );
                     })}
@@ -2012,8 +2029,6 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                     {departments.map(department => {
                       const open = department.id === openDepartment;
                       const panelId = `${listId}-fold-${department.id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
-                      const drawn = rowWindow(department.people.length, rowSize, open ? foldTop : 0, FOLD_VIEW);
-                      const activeAt = open && activeRowId ? department.people.findIndex(person => person.id === activeRowId) : -1;
                       return (
                         <div key={department.id} className={styles.fold}>
                           <button
@@ -2024,7 +2039,6 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                             aria-label={words.departmentCount(department.name, department.people.length)}
                             onClick={() => {
                               setOpenDepartment(open ? null : department.id);
-                              setFoldTop(0);
                               setActiveRowId(null);
                             }}
                           >
@@ -2035,29 +2049,21 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                             <span className={styles.count}>{department.people.length.toLocaleString('en-US')}</span>
                           </button>
                           {open && (
-                            <div
-                              key={`${department.id}-${lifeShown}`}
-                              ref={foldScroller}
+                            // A new side or a new department is a new scroller, at the department's head.
+                            <FoldRows
+                              key={`${department.id}-${side}`}
                               id={panelId}
-                              className={styles.foldRows}
-                              // Kept by whole rows: the panel draws again only when the first row in view changes.
-                              onScroll={event => setFoldTop(Math.floor(event.currentTarget.scrollTop / rowSize) * rowSize)}
-                            >
-                              <div
-                                ref={listRef}
-                                className={styles.list}
-                                role="listbox"
-                                tabIndex={0}
-                                aria-label={`${department.name}, people of ${words.colonyName(colony.leader, settlement)}`}
-                                aria-activedescendant={activeAt >= drawn.first && activeAt < drawn.end && activeRowId ? rowDomId(activeRowId) : undefined}
-                                onKeyDown={onListKey}
-                                style={{ paddingBlockStart: drawn.above, paddingBlockEnd: drawn.below }}
-                              >
-                                {department.people.slice(drawn.first, drawn.end).map((person, offset) => (
-                                  personRow(person, { place: drawn.first + offset + 1, of: department.people.length })
-                                ))}
-                              </div>
-                            </div>
+                              people={department.people}
+                              rowSize={rowSize}
+                              viewHeight={FOLD_VIEW}
+                              label={`${department.name}, people of ${words.colonyName(colony.leader, settlement)}`}
+                              activeId={activeRowId}
+                              rowDomId={rowDomId}
+                              scrollerRef={foldScroller}
+                              listRef={listRef}
+                              onKeyDown={onListKey}
+                              row={(person, place, of) => personRow(person, { place, of })}
+                            />
                           )}
                         </div>
                       );
