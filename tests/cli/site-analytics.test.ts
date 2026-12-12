@@ -210,6 +210,7 @@ const namedEvents = [
   ['qs_how_open', {}],
   ['qs_no_run_left_view', {}],
   ['qs_no_run_left_action', { action: 'replay_last' }],
+  ['saved_run_shown_instead', { reason: 'no_free_run' }],
   ['qs_pair_switch', { to: '2' }],
   ['qs_prompt_open', { side: 'left' }],
   ['qs_prompt_open', { side: 'right' }],
