@@ -21,6 +21,12 @@ $wide: 1440px;
 .layout {
   --chat-quiet: var(--text-2);
   --chat-edge: var(--edge-control);
+  // A field's ground: the input tone on the dark grounds, the card's tone on
+  // the light, where the input tone is pure white on the parchment (build rule 3).
+  --chat-field: var(--bg-input);
+  // A key drawn as a field under the pointer: a tone apart from its rest, and
+  // from the people column it stands on, in either look.
+  --chat-field-hover: var(--bg-card);
 
   display: flex;
   flex: 1;
@@ -41,6 +47,8 @@ $wide: 1440px;
 
 :global(.light) .layout {
   --chat-quiet: var(--text-3);
+  --chat-field: var(--bg-card);
+  --chat-field-hover: var(--bg-deep);
 }
 
 .people {
@@ -306,7 +314,7 @@ button.link {
   padding: 6px 12px;
   border: var(--frame-rule-width) solid var(--chat-edge);
   border-radius: var(--radius-md);
-  background: var(--bg-input);
+  background: var(--chat-field, var(--bg-input));
   color: var(--text-1);
   font: inherit;
   font-size: var(--font-read-body);
@@ -321,7 +329,7 @@ button.link {
   }
 
   &[aria-expanded='true'] svg { transform: rotate(180deg); }
-  &:hover { background: var(--bg-card); }
+  &:hover { background: var(--chat-field-hover, var(--bg-card)); }
   &:focus-visible { @include focus-ring; }
 }
 
@@ -458,7 +466,7 @@ button.link {
   box-sizing: border-box;
   border: var(--frame-rule-width) solid var(--chat-edge);
   border-radius: var(--radius-md);
-  background: var(--bg-input);
+  background: var(--chat-field, var(--bg-input));
   color: var(--text-1);
   font-family: var(--sans);
   font-size: var(--font-read-body);

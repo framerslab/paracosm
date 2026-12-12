@@ -162,6 +162,23 @@ function countPanelRenders(heading: string) {
   };
 }
 
+/**
+ * A field's fill by the look's build rules (rule 3), resolved where `scope`
+ * stands off a probe, independent of Chat's own alias: the card's tone in
+ * the light look, the input tone in the dark.
+ */
+const fieldToneOf = (scope: Locator, look: Look) => scope.evaluate((element, token) => {
+  const probe = document.createElement('span');
+  probe.style.backgroundColor = `var(${token})`;
+  element.append(probe);
+  const colour = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return colour;
+}, look === 'light' ? '--bg-card' : '--bg-input');
+
+/** An element's background colour as the browser computed it. */
+const groundOf = (locator: Locator) => locator.evaluate(element => getComputedStyle(element).backgroundColor);
+
 /** Opens Chat on a saved run served from here under `session`, and keeps the questions it sends. */
 async function open(
   browser: Browser,
@@ -236,9 +253,19 @@ test.describe('Chat at the largest runs @chat', () => {
             await expect(key).toBeVisible({ timeout: 30_000 });
             await expect(key).toHaveAttribute('aria-expanded', 'false');
             await expect(chat.getByRole('combobox')).toHaveCount(0);
+            // The key and the search take the field's tone at rest, never pure white in the light look.
+            const fieldTone = await fieldToneOf(chat, look);
+            if (look === 'light') expect(fieldTone).not.toBe('rgb(255, 255, 255)');
+            expect(await groundOf(key)).toBe(fieldTone);
+            // Under the pointer the key takes a tone of its own in either look, never pure white. Reduced motion
+            // still moves the fill over 0.01 ms, so the tone is read once it has moved.
+            await key.hover();
+            await expect.poll(() => groundOf(key)).not.toBe(fieldTone);
+            if (look === 'light') expect(await groundOf(key)).not.toBe('rgb(255, 255, 255)');
             await key.click();
             await expect(key).toHaveAttribute('aria-expanded', 'true');
             await expect(search).toBeFocused();
+            expect(await groundOf(search)).toBe(fieldTone);
             await expect(rows).toHaveCount(24);
             await expect(rows.first()).toHaveAccessibleName('Aria Chen, 1 of 24, The Visionary, 3 people');
             await expect(rows.first()).toHaveAttribute('aria-selected', 'true');

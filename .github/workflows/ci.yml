@@ -365,6 +365,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Chat's look held to the round's build rules: the chosen colony named
+      # in ink, quiet words at 7:1 on their ground, no field pure white in the
+      # light look, the people column 340 px at 1,440, the map 96 and 72 px
+      # tall, and the keys under a phone's head 44 px tall.
+      - name: Chat look end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-look.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat look pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-look-pictures
+          path: test-pictures/chat-look/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
 
