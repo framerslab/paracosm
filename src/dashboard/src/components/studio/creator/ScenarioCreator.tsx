@@ -25,7 +25,7 @@ import { keepScenario, dropKept, idOfText, keptByAnother, whenWords, type KeepRe
 import { setJsonValue } from './jsonEdit.js';
 import { deleteMine } from './scenarioServer.js';
 import { GroundIt } from './GroundIt.js';
-import { NO_GROUNDING, type Grounding } from './grounding.js';
+import { isUngrounded, readGrounding, searchesTyped, type Grounding } from './grounding.js';
 import { useSaveAndRun, type ServerHolds } from './useSaveAndRun.js';
 import { JsonPane, type JsonPaneHandle } from './JsonPane.js';
 import { ProblemsList } from './ProblemsList.js';
@@ -254,10 +254,13 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   const scenarioId = typeof (root as { id?: unknown } | undefined)?.id === 'string' ? (root as { id: string }).id : '';
 
   // --- Save and Run, and what grounds Run's preparation ---
-  const [grounding, setGrounding] = React.useState<Grounding>(NO_GROUNDING);
+  // What Ground it holds stays with the draft in this browser, as its text does: Run leaves for the Run tab, and the scenario reopens as it was left.
+  const [grounding, setGrounding] = React.useState<Grounding>(() => readGrounding(kept?.grounding));
+  const groundingNow = React.useRef(grounding);
+  groundingNow.current = grounding;
   const [groundOpen, setGroundOpen] = React.useState(false);
   const [serverHolds, setServerHolds] = React.useState<ServerHolds>(
-    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt, preparedId: kept?.preparedId }),
+    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt, preparedId: kept?.preparedId, preparedGround: kept?.preparedGround }),
   );
   /** The id this browser keeps the scenario under, once it keeps it. */
   const keptAs = React.useRef<string | undefined>(kept?.id);
@@ -300,9 +303,18 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     },
     grounding,
   });
+  // A count typed before the server said its most is held to it once it does.
+  React.useEffect(() => {
+    setGrounding((prev) => {
+      const held = searchesTyped(prev.maxSearches, saveRun.mostSearches);
+      return held === prev.maxSearches ? prev : { ...prev, maxSearches: held };
+    });
+  }, [saveRun.mostSearches]);
 
   // --- The browser's copy: the scenario as typed, kept under its id after each check. ---
   const deleted = React.useRef(false);
+  /** What Ground it held when the scenario was last kept. */
+  const keptGrounding = React.useRef(grounding);
   const [room, setRoom] = React.useState<KeepResult | 'shared_id'>('kept');
   /**
    * Keeps a version of the text in this browser under the id it carries.
@@ -321,7 +333,9 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     }
     const result = keepScenario({
       id, title: scenarioTitleOf(value, filename), text: version, editedAt: editedAt.current, problems, ...holds, ...(copyOf ? { copyOf } : {}),
+      ...(isUngrounded(groundingNow.current) ? {} : { grounding: groundingNow.current }),
     }, keptAs.current);
+    keptGrounding.current = groundingNow.current;
     keptAs.current = id;
     return result;
   };
@@ -333,6 +347,12 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     setRoom(keepVersion(checkedText.current, count, serverHolds));
     // The check is what settles a version worth keeping.
   }, [check, serverHolds]);
+  // What Ground it holds is kept once it stands still, never on each key.
+  React.useEffect(() => {
+    if (grounding === keptGrounding.current) return undefined;
+    const timer = window.setTimeout(() => keepNow.current(unchecked.current.serverHolds), CHECK_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [grounding]);
   // A change the check has not yet read is kept when the creator is left or
   // the page goes away, so the last words typed are there on return.
   const unchecked = React.useRef({ text, count, serverHolds });
@@ -340,7 +360,7 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   React.useEffect(() => {
     const flush = () => {
       const last = unchecked.current;
-      if (deleted.current || last.text === checkedText.current) return;
+      if (deleted.current || (last.text === checkedText.current && groundingNow.current === keptGrounding.current)) return;
       keepVersion(last.text, last.count, last.serverHolds);
     };
     window.addEventListener('pagehide', flush);

@@ -1538,9 +1538,12 @@ for (const width of [390, 1440]) {
 
       test('Searches stops at the hosted demo\'s most, and a version prepared without a brief is prepared again with one', async ({ page }, testInfo) => {
         test.setTimeout(120_000);
-        // The server under test is not the hosted demo: its answer is given the hosted demo's most searches.
+        // The server under test is not the hosted demo: its answer is given the hosted demo's most searches, when the test lets it.
+        let letConfig = () => {};
+        let config = Promise.resolve();
         await page.route('**/admin-config', async (route) => {
           const answer = await route.fetch();
+          await config;
           await route.fulfill({ json: { ...await answer.json(), compile: { maxSearches: 5 } } });
         });
         await page.goto(STUDIO_RUN_SERVER + studio);
@@ -1557,7 +1560,8 @@ for (const width of [390, 1440]) {
         await run.click();
         await expect(page).toHaveURL(opened, { timeout: 30_000 });
 
-        // The same version again: prepared, until a brief is given.
+        // The same version again: prepared, until a brief is given. The server's most searches are not known yet.
+        config = new Promise<void>((resolve) => { letConfig = resolve; });
         await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
         await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toBeVisible();
         await keys(page).getByRole('button', { name: 'More', exact: true }).click();
@@ -1565,6 +1569,10 @@ for (const width of [390, 1440]) {
         const ground = page.getByRole('region', { name: 'Ground it', exact: true });
         await ground.getByRole('checkbox', { name: 'Search the web' }).check();
         const searches = ground.getByRole('textbox', { name: 'Searches', exact: true });
+        await expect(searches).toHaveValue('5');
+        await searches.fill('12');
+        await expect(searches).toHaveValue('12');
+        letConfig();
         await expect(searches).toHaveValue('5');
         await searches.fill('6');
         await expect(searches).toHaveValue('5');
@@ -1575,14 +1583,39 @@ for (const width of [390, 1440]) {
         await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toBeVisible();
         await ground.getByRole('textbox', { name: 'Brief', exact: true }).fill('A harbour town floods every spring.');
         await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toHaveCount(0);
+        // The link still opens the preparation made before, and says so.
+        await expect(page.getByTestId('link-line')).toContainText('The link opens the version Run last prepared');
 
-        // Run prepares it again, with the brief and the search as they stand.
+        // Run prepares it again, with the brief and the search as they stand. A brief changed meanwhile keeps the creator open.
+        let letAnswer = () => {};
+        const answered = new Promise<void>((resolve) => { letAnswer = resolve; });
+        await page.route('**/compile', async (route) => {
+          const answer = await route.fetch();
+          await answered;
+          await route.fulfill({ response: answer });
+        });
         const asked = page.waitForRequest(request => new URL(request.url()).pathname === '/compile' && request.method() === 'POST');
         await run.click();
         expect((await asked).postDataJSON()).toMatchObject({
           studio: true, seedText: 'A harbour town floods every spring.', webSearch: true, maxSearches: 4,
         });
+        const brief = ground.getByRole('textbox', { name: 'Brief', exact: true });
+        await brief.fill('A harbour town floods every autumn.');
+        letAnswer();
+        await expect(page.getByText('Ground it changed while Run prepared the scenario, so the Run tab did not open.')).toBeVisible({ timeout: 30_000 });
+        await page.unroute('**/compile');
+        await run.click();
         await expect(page).toHaveURL(opened, { timeout: 30_000 });
+
+        // The draft reopens with its grounding, prepared with it; without it, it is to be prepared again.
+        await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toBeVisible();
+        await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+        await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+        await expect(brief).toHaveValue('A harbour town floods every autumn.');
+        await expect(searches).toHaveValue('4');
+        await brief.fill('');
+        await expect(page.getByText('Prepared. Run opens it on the Run tab.')).toHaveCount(0);
         await forget(page, id);
       });
 

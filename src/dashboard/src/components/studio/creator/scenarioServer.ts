@@ -155,7 +155,8 @@ export type PartState = 'waiting' | 'writing' | 'done' | 'kept from last time';
 
 /** What a preparation ended with. */
 export type PrepareOutcome =
-  | { kind: 'prepared'; id: string }
+  /** `searchSkipped` where the server ran no search it was asked for: the day's count of them was used. */
+  | { kind: 'prepared'; id: string; searchSkipped: boolean }
   | { kind: 'stopped' }
   /** The day's free preparations from this address are used. */
   | { kind: 'limit'; message?: string; limit?: number; resetAt?: number }
@@ -232,7 +233,7 @@ export async function prepareScenario(
         } else if (event === 'error') {
           return { kind: 'failed', message: textOf(data.error) ?? 'The server stopped preparing.', part: lastPart };
         } else if (event === 'complete' && typeof data.id === 'string') {
-          return { kind: 'prepared', id: data.id };
+          return { kind: 'prepared', id: data.id, searchSkipped: data.searchSkipped === true };
         }
       }
     }

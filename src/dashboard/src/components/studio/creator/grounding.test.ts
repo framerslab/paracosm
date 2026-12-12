@@ -1,7 +1,7 @@
 /** Ground it: what a preparation is grounded in, the Searches field and the panel's sentences. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { NO_GROUNDING, groundKey, groundLine, linkLimitWords, mostSearchesWords, searchesTyped } from './grounding.js';
+import { NO_GROUNDING, groundKey, groundLine, isUngrounded, linkLimitWords, mostSearchesWords, readGrounding, searchesTyped } from './grounding.js';
 
 const brief = { ...NO_GROUNDING, seedText: 'A harbour town floods every spring.' };
 
@@ -23,6 +23,14 @@ test('Searches takes digits, and stops at the most the server runs', () => {
   assert.equal(searchesTyped('1a2', null), '12');
   assert.equal(searchesTyped('', 5), '');
   assert.equal(mostSearchesWords(5), '5 searches at most on the hosted demo.');
+});
+
+test('what Ground it holds is read back from the browser\'s record, and a record that cannot be read holds nothing', () => {
+  assert.equal(isUngrounded(NO_GROUNDING), true);
+  assert.equal(isUngrounded(brief), false);
+  assert.equal(isUngrounded({ ...NO_GROUNDING, webSearch: true }), false);
+  assert.deepEqual(readGrounding(JSON.parse(JSON.stringify(brief))), brief);
+  for (const held of [undefined, null, 'brief', {}, { ...brief, maxSearches: 5 }]) assert.deepEqual(readGrounding(held), NO_GROUNDING);
 });
 
 test('the panel says what its fields will not do as they stand', () => {

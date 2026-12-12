@@ -31,6 +31,20 @@ export function groundKey(grounding: Grounding): string {
   return JSON.stringify([brief, link, grounding.webSearch ? grounding.maxSearches : 'no search']);
 }
 
+/** True while Ground it holds nothing a visitor typed or ticked. */
+export function isUngrounded(grounding: Grounding): boolean {
+  return !grounding.seedText && !grounding.seedUrl && !grounding.webSearch && grounding.maxSearches === NO_GROUNDING.maxSearches;
+}
+
+/** The grounding a browser's record holds, or none where it holds one this page cannot read. */
+export function readGrounding(value: unknown): Grounding {
+  if (typeof value !== 'object' || value === null) return NO_GROUNDING;
+  const held = value as Record<string, unknown>;
+  return typeof held.seedText === 'string' && typeof held.seedUrl === 'string' && typeof held.webSearch === 'boolean' && typeof held.maxSearches === 'string'
+    ? { seedText: held.seedText, seedUrl: held.seedUrl, webSearch: held.webSearch, maxSearches: held.maxSearches }
+    : NO_GROUNDING;
+}
+
 /** The Searches field after a change: digits alone, and never past the server's most. */
 export function searchesTyped(text: string, most: number | null): string {
   const digits = text.replace(/[^0-9]/g, '').slice(0, 3);

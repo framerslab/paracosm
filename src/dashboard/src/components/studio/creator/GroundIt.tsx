@@ -7,6 +7,7 @@ import * as React from 'react';
 import styles from './GroundIt.module.scss';
 import { groundLine, mostSearchesWords, searchesTyped, type Grounding } from './grounding.js';
 
+/** What Ground it shows and where its changes go. */
 export interface GroundItProps {
   /** The panel's own id; the Brief field's is this with `-brief`. */
   id: string;
@@ -17,9 +18,16 @@ export interface GroundItProps {
   most: number | null;
   /** True when the visitor's own key pays on the hosted demo. */
   ownKeyOnHosted: boolean;
+  /** The day's count the host's searches share with its preparations, when the server says it. */
   free: { remaining: number; limit: number } | null;
 }
 
+/**
+ * The Ground it panel: a brief, a link, Search the web and, with it on, the
+ * most searches. It takes the focus as it opens. `most` caps the searches
+ * where the server does, and the line at its foot says what the fields as
+ * they stand will not do ({@link groundLine}).
+ */
 export function GroundIt({ id, grounding, onChange, onClose, most, ownKeyOnHosted, free }: GroundItProps): JSX.Element {
   const brief = React.useRef<HTMLTextAreaElement>(null);
   // The panel takes the focus as it opens: its fields follow More.

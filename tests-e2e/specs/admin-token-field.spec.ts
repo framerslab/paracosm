@@ -269,9 +269,17 @@ test.describe('Admin token field @admin', () => {
     expect(await page.evaluate(key => window.localStorage.getItem(key), TOKEN_KEY)).toBe(TOKEN);
 
     await reopenInStudio(page);
+    // The page's lists of scenarios are told to read the catalog again.
+    await page.evaluate(() => {
+      window.addEventListener('paracosm:scenario-updated', () => {
+        const held = window as Window & { catalogReads?: number };
+        held.catalogReads = (held.catalogReads ?? 0) + 1;
+      });
+    });
     await saveToDisk(page);
     await expect(page.getByText(SAVED)).toBeVisible();
     await expect(page.getByText(REFUSED)).toHaveCount(0);
+    expect(await page.evaluate(() => (window as Window & { catalogReads?: number }).catalogReads)).toBe(1);
     // The server wrote the scenario into its own scenarios folder, whole. Read
     // again on a miss: another test may be saving the same file at this moment.
     await expect(() => {
@@ -296,6 +304,22 @@ test.describe('Admin token field @admin', () => {
     await saveToDisk(page);
     await expect(page.getByText(REFUSED)).toBeVisible();
     expect(requests.filter(isDiskWrite).map(request => request.headers()['x-admin-token'])).toEqual([undefined, TOKEN, undefined]);
+  });
+
+  test('a scenario saved to disk ready to run is run as it stands: no save and no preparation under an id the catalog holds', async ({ page }) => {
+    await saveTokenInSettings(page, TOKEN);
+    await openInStudio(page, ADMIN_BASE);
+    const requests = recordRequests(page);
+    // The server's answer for a file that holds everything a run needs, and the pick of it.
+    await page.route('**/scenario/store', route => route.fulfill({ json: { stored: true, id: SCENARIO_ID, savedToDisk: true, adminWrite: true, switchable: true } }));
+    await page.route('**/scenario/switch', route => route.fulfill({ json: { active: SCENARIO_ID } }));
+    await saveToDisk(page);
+    await expect(page.getByText(`Saved "${SCENARIO_ID}" to disk at scenarios/${SCENARIO_ID}.json and loaded it into the live scenario catalog.`)).toBeVisible();
+    const opened = page.waitForRequest(request => new URL(request.url()).pathname === `/sim/scenario/${SCENARIO_ID}`);
+    await page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'Run', exact: true }).click();
+    await opened;
+    expect(requests.filter(isDiskWrite), 'the disk save is the one write').toHaveLength(1);
+    expect(requests.filter(request => new URL(request.url()).pathname === '/compile')).toEqual([]);
   });
 
   test('the field is one row from 320 px up, with phone-size targets and text of 13 px or more', async ({ page }) => {

@@ -4285,6 +4285,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // webSearch says, so an own-key compile from one counts too, and
         // past the limit it is refused.
         let compileWebSearch = webSearch ?? true;
+        // True once the search asked for is left out: the answer says so, and the page does not take the result for a searched one.
+        let searchSkipped = false;
         let compileMaxSearches = maxSearches;
         if (isHostedDemoCompile) {
           const requested = typeof maxSearches === 'number' && Number.isFinite(maxSearches) ? Math.floor(maxSearches) : HOSTED_COMPILE_MAX_SEARCHES;
@@ -4315,6 +4317,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               return;
             }
             if (!decision.allowed) {
+              searchSkipped = compileWebSearch !== false;
               compileWebSearch = false;
               console.log(`  [rate-limit] /compile: own model key past the compile limit; compiling without the host's web search`);
             }
@@ -4456,7 +4459,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           totalFallbacks: compileSnap.fallbacks.length,
         })}\n\n`);
 
-        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length })}\n\n`);
+        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length, ...(searchSkipped ? { searchSkipped } : {}) })}\n\n`);
         res.end();
       } catch (err) {
         if (!res.headersSent) {

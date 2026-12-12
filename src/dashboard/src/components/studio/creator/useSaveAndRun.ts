@@ -22,6 +22,7 @@ import { freeId, idOfText, readKept } from './creatorStore.js';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, clearAdminToken, dropUnsendableAdminToken, readAdminToken } from '../../../admin-token.js';
 import { NO_GROUNDING, groundKey, linkLimitWords, type Grounding } from './grounding.js';
 import { sizeWords, SCENARIO_MAX_BYTES } from './scenarioCheck.js';
+import { emitScenarioUpdated } from '../../../scenario-sync.js';
 import {
   PREPARED_PARTS,
   chooseScenario,
@@ -59,6 +60,8 @@ export interface ServerHolds {
   preparedAt?: number;
   /** The id it was prepared under, which the Id field may have left since: a link opens that id and no other. */
   preparedId?: string;
+  /** What that preparation was grounded in besides the file (`groundKey`); absent for nothing. */
+  preparedGround?: string;
 }
 
 /** A preparation at work: each part's state, and how many are written. */
@@ -150,8 +153,10 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const [hosted, setHosted] = React.useState<boolean | null>(null);
   const [adminWrite, setAdminWrite] = React.useState(false);
   const [mostSearches, setMostSearches] = React.useState<number | null>(null);
-  /** What the known preparation was grounded in: nothing, for one this page did not make. */
-  const [preparedGround, setPreparedGround] = React.useState('');
+  /** What the known preparation was grounded in (`groundKey`); empty for nothing. */
+  const [preparedGround, setPreparedGround] = React.useState(initial?.preparedDigest ? initial.preparedGround ?? '' : '');
+  /** The version an administrator's save put in the server's catalog, ready to run as it stands. */
+  const [published, setPublished] = React.useState<{ id: string; text: string } | null>(null);
   const groundingNow = React.useRef(grounding);
   groundingNow.current = grounding;
   const [free, setFree] = React.useState<SaveAndRun['free']>(null);
@@ -169,18 +174,19 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     initial?.saved ? idOfText(initial.saved.text) ?? id : initial?.preparedDigest ? id : undefined,
   );
   // What the handlers read at the moment they run.
-  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround });
-  now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround };
+  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround, published });
+  now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround, published };
   /** What the server holds now, with the parts `over` changes; a part given as undefined is let go. */
   const holdsNow = (over: ServerHolds = {}): ServerHolds => ({
     saved: now.current.saved ?? undefined,
     preparedDigest: now.current.preparedDigest ?? undefined,
     preparedAt: now.current.preparedAt ?? undefined,
     preparedId: now.current.preparedId ?? undefined,
+    preparedGround: now.current.preparedGround || undefined,
     ...over,
   });
   /** Lets go of the preparation this browser recorded. */
-  const NO_PREPARATION: ServerHolds = { preparedDigest: undefined, preparedAt: undefined, preparedId: undefined };
+  const NO_PREPARATION: ServerHolds = { preparedDigest: undefined, preparedAt: undefined, preparedId: undefined, preparedGround: undefined };
   // The creator's own handlers as the latest render gave them: a key in a
   // note is pressed long after the render that wrote the note.
   const calls = React.useRef({ setId, sharedId, changeId, onKept });
@@ -245,6 +251,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
           setPreparedDigest(null);
           setPreparedAt(null);
           setPreparedId(null);
+          setPreparedGround('');
           calls.current.onKept(holdsNow(NO_PREPARATION));
         }
       });
@@ -317,6 +324,12 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
 
   const ownKey = hasSessionProviderKey(readTabKeyOverrides());
   const payer: PreparePayer = ownKey ? 'own' : hosted === true ? 'host' : 'server';
+  // On the visitor's own key past the day's count the host's search does not run, so until the
+  // count comes back a preparation made without the search is the one these fields ask for.
+  const searchOff = ownKey && mostSearches !== null && free !== null && free.remaining === 0;
+  const groundOf = (held: Grounding): string => groundKey(searchOff ? { ...held, webSearch: false } : held);
+  const groundOfNow = React.useRef(groundOf);
+  groundOfNow.current = groundOf;
 
   const sayOutcome = (outcome: Exclude<SaveOutcome, { kind: 'saved' }>, retry: () => void): CreatorNote => {
     const { id: scenarioId, text: current } = now.current;
@@ -413,9 +426,12 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     try {
       const key: PreparePayer = hasSessionProviderKey(readTabKeyOverrides()) ? 'own' : hosted === true ? 'host' : 'server';
       const groundedIn = groundingNow.current;
-      const ground = groundKey(groundedIn);
+      const ground = groundOfNow.current(groundedIn);
       setNote(null);
-      if (!(await save())) return;
+      // A version an administrator put in the catalog runs as it stands: its id is the catalog's now,
+      // which takes no visitor's save or preparation.
+      const inCatalog = ground === '' && at.published !== null && at.published.id === at.id && at.published.text === at.text;
+      if (!inCatalog && !(await save())) return;
       const scenarioId = at.id;
       const versionDigest = await scenarioSourceDigest(at.scenario);
       if (!alive.current) return;
@@ -424,13 +440,14 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       // in memory, so it is asked: when it no longer opens the scenario, the version is prepared again.
       // A version prepared with another brief, link or search is prepared again with the one in hand.
       const asPrepared = now.current.preparedGround === ground;
-      let chosen = asPrepared && now.current.preparedDigest === versionDigest && await chooseScenario(scenarioId);
+      let chosen = (inCatalog || (asPrepared && now.current.preparedDigest === versionDigest)) && await chooseScenario(scenarioId);
       if (!alive.current) return;
-      if (!chosen) {
+      if (!chosen && !inCatalog) {
         if (asPrepared && now.current.preparedDigest === versionDigest) {
           setPreparedDigest(null);
           setPreparedAt(null);
           setPreparedId(null);
+          setPreparedGround('');
           calls.current.onKept(holdsNow(NO_PREPARATION));
         }
         const controller = new AbortController();
@@ -478,15 +495,23 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
         preparations.current += 1;
         heldAs.current = scenarioId;
         setPreparedDigest(versionDigest);
-        setPreparedGround(ground);
+        // What it was made with: where the server ran no search, the preparation holds none.
+        const made = groundKey(outcome.searchSkipped ? { ...groundedIn, webSearch: false } : groundedIn);
+        setPreparedGround(made);
         setPreparedAt(preparedNow);
         setPreparedId(scenarioId);
-        calls.current.onKept(holdsNow({ preparedDigest: versionDigest, preparedAt: preparedNow, preparedId: scenarioId }));
+        calls.current.onKept(holdsNow({ preparedDigest: versionDigest, preparedAt: preparedNow, preparedId: scenarioId, preparedGround: made || undefined }));
         result = 'prepared';
         // A scenario changed while it was prepared stays on screen: the Run tab would open the
         // version of the press, and the change in hand would be left behind it.
         if (now.current.text !== at.text) {
           setNote({ of: 'run', text: 'The scenario changed while Run prepared it, so the Run tab did not open. Press Run to prepare this version.' });
+          sendEvent('studio_run', { result: 'failed', key });
+          return;
+        }
+        // So does one whose brief, link or search changed meanwhile.
+        if (groundKey(groundingNow.current) !== groundKey(groundedIn)) {
+          setNote({ of: 'run', text: 'Ground it changed while Run prepared the scenario, so the Run tab did not open. Press Run to prepare it with what Ground it holds now.' });
           sendEvent('studio_run', { result: 'failed', key });
           return;
         }
@@ -526,6 +551,9 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       });
       const data = await res.json().catch(() => ({})) as { savedToDisk?: boolean; switchable?: boolean; id?: string; error?: string };
       if (data.savedToDisk) {
+        // The catalog changed: Settings' list, and the page's own scenario when it is this one, read it again.
+        emitScenarioUpdated(window);
+        if (data.switchable) setPublished({ id: at.id, text: at.text });
         setNote({
           of: 'save',
           ok: true,
@@ -557,10 +585,13 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     letGo,
     saving,
     preparing,
-    prepared: digest !== null && digest === preparedDigest && preparedGround === groundKey(grounding),
+    prepared: (digest !== null && digest === preparedDigest && preparedGround === groundOf(grounding))
+      || (published !== null && published.id === id && published.text === text && groundOf(grounding) === ''),
     // The link opens the id a preparation was made under: one known for another id is no link of this one.
     preparedAt: linkAt,
-    linkStale: linkAt !== null && preparedDigest !== null && savedDigest !== null && savedDigest !== preparedDigest,
+    // It is behind when the saved file is another version, or Ground it holds what the preparation was not made with.
+    linkStale: linkAt !== null && preparedDigest !== null
+      && ((savedDigest !== null && savedDigest !== preparedDigest) || preparedGround !== groundOf(grounding)),
     payer,
     free,
     note,
