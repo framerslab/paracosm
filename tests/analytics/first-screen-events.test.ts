@@ -24,7 +24,7 @@ test('cost may be a fraction and tokens a whole number', () => {
   );
 });
 
-test('the time from a run key's press to its first turn on Watch is a run event of the dashboard', () => {
+test('the time from a run key’s press to its first turn on Watch is a run event of the dashboard', () => {
   assert.deepEqual(checkedRunEvent('first_turn_seen', { count: 1, duration_ms: 3_400 })?.fields, { count: 1, duration_ms: 3_400 });
   assert.equal(countedPageOf('first_turn_seen'), '/sim');
   assert.deepEqual(checkedFirstScreenEvent('saved_run_shown_instead', { reason: 'no_free_run' })?.fields, { reason: 'no_free_run' });
