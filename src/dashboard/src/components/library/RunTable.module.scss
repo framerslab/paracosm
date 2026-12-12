@@ -155,6 +155,10 @@
     white-space: nowrap;
   }
 
+  // The header is not drawn, so its sort keys take no Tab stop: Sort by is
+  // in the control row beside an open run, and in the Filters sheet on a phone.
+  .table thead .sortKey { visibility: hidden; }
+
   .table,
   .table tbody {
     display: block;
@@ -250,4 +254,34 @@
 
 .wrapper[data-compact='true'] {
   @include three-lines;
+}
+
+// A column header that sorts: the whole cell is its key, 44 px tall. The
+// sorted column is told by its arrow and its weight, never by colour alone.
+.sortKey {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--forge-quiet);
+  text-align: left;
+  cursor: pointer;
+
+  &[data-sorted] { color: var(--text-1); }
+  &:hover { color: var(--text-1); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+}
+
+.arrow {
+  color: var(--amber);
 }

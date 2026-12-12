@@ -11,8 +11,8 @@
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { constants, existsSync } from 'node:fs';
-import { mkdir, open, readlink, realpath, stat, unlink, type FileHandle } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { lstat, mkdir, open, readlink, realpath, stat, unlink, type FileHandle } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { resolveOutputDir } from '../../runtime/io/output-writer.js';
 
 /**
@@ -44,6 +44,38 @@ export function isRunOutputFileName(name: string): boolean {
 function isInside(root: string, target: string): boolean {
   const rel = relative(root, target);
   return rel !== '' && rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
+/**
+ * The file a deleted run's record names, when the server may remove it:
+ * a run output file (`v3-*.json`) that is itself a regular file, not a
+ * link, in a folder inside the runs directory once every link in the
+ * folder's path is resolved. Null for anything else (another file, a link,
+ * a folder that leads out of the runs directory) and for a file that is
+ * not there, so a delete never removes a file the server did not write.
+ * A check the file system could not make (no permission, an I/O error)
+ * throws, so the delete stops and keeps the records that name the file.
+ *
+ * @param artifactPath The path the run's record holds.
+ * @param runsDir The runs directory.
+ * @returns The file's resolved path, or null.
+ * @throws The file system's error for a check that failed other than by absence.
+ */
+export async function removableRunFile(artifactPath: string, runsDir: string = resolveRunsDir()): Promise<string | null> {
+  const root = resolve(runsDir);
+  const target = resolve(root, artifactPath);
+  if (!isInside(root, target) || !isRunOutputFileName(basename(target))) return null;
+  try {
+    const [realRoot, realFolder] = await Promise.all([realpath(root), realpath(dirname(target))]);
+    if (realFolder !== realRoot && !isInside(realRoot, realFolder)) return null;
+    const file = resolve(realFolder, basename(target));
+    return (await lstat(file)).isFile() ? file : null;
+  } catch (err) {
+    // Not there (the file, or a folder on its way): nothing to remove.
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return null;
+    throw err;
+  }
 }
 
 /**

@@ -1,0 +1,166 @@
+// Two runs side by side (RunComparison.tsx): one table, each measure a
+// row, each run a column told apart by its headed column and its date in
+// words, never by a colour a run.
+
+.comparison {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  padding: 0 0 1rem 1.5rem;
+  border-left: 1px solid var(--edge-control);
+  font-family: var(--sans);
+  color: var(--text-1);
+}
+
+@container library (max-width: 1099px) {
+  .comparison {
+    padding-left: 0;
+    border-left: 0;
+  }
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.title {
+  margin: 0;
+  font: 600 20px/1.3 var(--sans);
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.keys {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.key {
+  min-height: 44px;
+  padding: 0 1rem;
+  background: transparent;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1 var(--sans);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.switch {
+  display: flex;
+}
+
+.on,
+.off {
+  flex: 1 1 0;
+  min-height: 44px;
+  background: transparent;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  color: var(--forge-quiet);
+  font: 600 var(--font-read)/1 var(--sans);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+}
+
+.on {
+  color: var(--text-1);
+  border-bottom-color: var(--amber);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 0.6rem 0.5rem;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+    overflow-wrap: anywhere;
+  }
+
+  thead th { border-bottom-color: var(--edge-control); }
+
+  // The layout is fixed, so the first row sets the columns: 9rem for the measures' names, the rest for the runs.
+  thead th:first-child { width: 9rem; }
+
+  tbody th {
+    font-weight: 600;
+    color: var(--forge-quiet);
+  }
+
+  svg { color: var(--amber); }
+}
+
+// "Show the values", under the word Trajectory: a key drawn as the
+// Library's links are, 44 px tall, so it fits the measures' column.
+.valuesKey {
+  display: block;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.3 var(--sans);
+  text-align: left;
+  text-decoration: underline;
+  text-decoration-color: var(--edge-control);
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:hover { text-decoration-color: var(--text-1); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.headFirst {
+  display: block;
+  font-weight: 600;
+  color: var(--text-1);
+}
+
+.headSecond,
+.other {
+  display: block;
+  font-weight: 400;
+  color: var(--forge-quiet);
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}

@@ -1,5 +1,6 @@
 import * as React from 'react';
 import styles from './CompareCell.module.scss';
+import { runTimeWords, trajectoryName } from '../library/libraryRows.js';
 import type { RunRecord } from '../../../../server/services/run-record.js';
 
 export interface CompareCellProps {
@@ -29,13 +30,15 @@ export function CompareCell({ record, pinned, onTogglePin, onOpen, displayIndex 
             onChange={onTogglePin}
             aria-label={pinned ? `Unpin ${displayName}` : `Pin ${displayName} to compare`}
           />
-          <span aria-hidden="true">{pinned ? '★' : '☆'}</span>
+          <span aria-hidden="true">{pinned ? '★ Unpin' : '☆ Pin'}</span>
         </label>
       </header>
       <Sparkline values={record.summaryTrajectory ?? []} />
       <footer className={styles.foot}>
-        <span className={styles.cost}>{record.costUSD ? `$${record.costUSD.toFixed(2)}` : '—'}</span>
-        <span className={styles.duration}>{record.durationMs ? `${Math.round(record.durationMs / 1000)}s` : '—'}</span>
+        <p className={styles.facts}>
+          {record.costUSD ? <span>{`$${record.costUSD.toFixed(2)}`}</span> : null}
+          <span>{runTimeWords(record.durationMs) ?? 'Not recorded'}</span>
+        </p>
         <button onClick={onOpen} className={styles.openBtn} aria-label={`Open ${displayName} details`}>Open</button>
       </footer>
     </article>
@@ -54,8 +57,8 @@ function Sparkline({ values }: { values: number[] }): JSX.Element {
     .map((v, i) => `${pad + (i / (values.length - 1)) * (W - pad * 2)},${pad + (H - pad * 2) * (1 - (v - minV) / range)}`)
     .join(' ');
   return (
-    <svg className={styles.sparkline} viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Run trajectory sparkline">
-      <polyline points={points} fill="none" stroke="var(--amber)" strokeWidth={1.5} />
+    <svg className={styles.sparkline} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={trajectoryName(values)}>
+      <polyline points={points} fill="none" stroke="var(--amber)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

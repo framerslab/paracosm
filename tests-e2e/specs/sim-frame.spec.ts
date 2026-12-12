@@ -217,6 +217,17 @@ test('runs kept in this browser are in Library', async ({ page }) => {
   await expect(question).toHaveCount(0);
   await expect(page).toHaveURL(/[?&]tab=library/);
   await expect(runStatus(page)).toBeVisible();
+  // On a phone its keys stand one above the other, each 44 px tall or more.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await runPanel(page).getByRole('button', { name: 'Watch', exact: true }).click();
+  await expect(question).toBeVisible();
+  const keys = await question.getByRole('button', { name: /^(Keep it|Replace)$/ })
+    .evaluateAll(els => els.map(el => el.getBoundingClientRect()).map(b => ({ top: b.top, height: b.height })));
+  expect(keys).toHaveLength(2);
+  expect(keys[1]!.top).toBeGreaterThan(keys[0]!.top);
+  for (const key of keys) expect(key.height).toBeGreaterThanOrEqual(44);
+  await question.getByRole('button', { name: 'Keep it', exact: true }).click();
+  await expect(question).toHaveCount(0);
 });
 
 test('a kept run and a run file wait while a run is live', async ({ page }) => {

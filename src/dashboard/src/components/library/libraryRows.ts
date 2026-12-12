@@ -8,7 +8,7 @@
  *
  * @module paracosm/dashboard/library/libraryRows
  */
-import type { ExampleRun, RunGroupRow, RunOutcome } from '../../../../server/services/run-groups.js';
+import type { ExampleRun, RunGroupRow, RunOutcome, RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 
@@ -58,6 +58,8 @@ export interface LibraryRow {
   entryId?: number;
   /** The run's saved title, when it has one. */
   title?: string;
+  /** The scenario's id, when the row's store names it (the scenario filter matches by it). */
+  scenarioId?: string;
   /**
    * Every leader's name and archetype the browser knows, for the search of
    * a row the browser filters (a saved replay, a run kept in this browser):
@@ -124,6 +126,7 @@ export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, str
   return {
     key: savedKey(meta.id),
     kind: 'saved',
+    ...(meta.scenarioId ? { scenarioId: meta.scenarioId } : {}),
     scenario: meta.scenarioName ?? scenarioName(meta.scenarioId ?? 'run', names),
     leaders: leaders.slice(0, 2).map(name => ({ name, aiName: false })),
     leaderCount: leaders.length,
@@ -216,6 +219,7 @@ export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, 
   return {
     key: browserKey(entry.id),
     kind: 'browser',
+    ...(typeof facts?.scenarioId === 'string' && facts.scenarioId ? { scenarioId: facts.scenarioId } : {}),
     scenario,
     leaders: leaders.slice(0, 2).map(name => ({ name, aiName: false })),
     leaderCount: leaders.length,
@@ -242,6 +246,18 @@ export function rowMatches(row: LibraryRow, q: string | undefined): boolean {
   return row.scenario.toLowerCase().includes(words) || leaders.some(name => name.toLowerCase().includes(words));
 }
 
+/**
+ * Whether a row is one of a scenario's runs: by the scenario's id when the
+ * row names it (a name the row stored, as a saved replay does, can differ
+ * from the name its id reads as), else, for an older row that names only
+ * its scenario's name, by that name.
+ */
+export function rowInScenario(row: LibraryRow, scenarioId: string | undefined, names: ReadonlyMap<string, string>): boolean {
+  if (!scenarioId) return true;
+  if (row.scenarioId) return row.scenarioId === scenarioId;
+  return row.scenario.toLowerCase() === scenarioName(scenarioId, names).toLowerCase();
+}
+
 /** An example run as a row. */
 export function exampleRow(example: ExampleRun, names: ReadonlyMap<string, string>): LibraryRow {
   return {
@@ -249,6 +265,8 @@ export function exampleRow(example: ExampleRun, names: ReadonlyMap<string, strin
     kind: 'example',
     scenario: example.scenarioName ?? scenarioName(example.scenarioId ?? 'run', names),
     leaders: example.leaders.slice(0, 2).map(name => ({ name, aiName: false })),
+    // The row names two leaders; a search reads every one.
+    searchLeaders: [...example.leaders],
     leaderCount: example.leaders.length,
     turns: example.turns,
     createdAt: example.createdAt,
@@ -324,8 +342,40 @@ export function rowName(row: LibraryRow): string {
   ].filter(Boolean).join(', ');
 }
 
+/** A run time in words: "4 min 9 s", "1 h 3 min". */
+export function runTimeWords(ms: number | undefined): string | null {
+  if (ms === undefined || !Number.isFinite(ms) || ms <= 0) return null;
+  const seconds = Math.round(ms / 1000);
+  const minutes = Math.floor(seconds / 60);
+  if (minutes >= 60) return `${Math.floor(minutes / 60)} h ${minutes % 60} min`;
+  return minutes > 0 ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
+}
+
 /** The name of a run's trajectory line: "Trajectory, 8 points, from 0.42 to 0.61". */
 export function trajectoryName(points: readonly number[]): string {
-  const fmt = (value: number) => value.toLocaleString(undefined, { maximumFractionDigits: 2 });
-  return `Trajectory, ${points.length} points, from ${fmt(points[0]!)} to ${fmt(points[points.length - 1]!)}`;
+  return `Trajectory, ${points.length} points, from ${pointWords(points[0]!)} to ${pointWords(points[points.length - 1]!)}`;
+}
+
+/** One point of a trajectory as a figure of two decimals at most. */
+export function pointWords(value: number): string {
+  return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
+}
+
+/** The key that shows a trajectory's values in words and figures, and the same key once they are shown. */
+export const SHOW_VALUES = 'Show the values';
+export const HIDE_VALUES = 'Hide the values';
+
+/** Each column's name, as its header and the Sort by list write it. */
+export const COLUMN_WORDS: Record<RunSortKey, string> = {
+  scenario: 'Scenario', leaders: 'Leaders', turns: 'Turns', date: 'Date', cost: 'Cost', outcome: 'Outcome',
+};
+
+/** An order in words: "Date, newest first", "Cost, lowest first", "Scenario, A to Z". */
+export function sortWords(by: RunSortKey, order: RunSortOrder): string {
+  const desc = order === 'desc';
+  const how = by === 'date' ? (desc ? 'newest first' : 'oldest first')
+    : by === 'cost' ? (desc ? 'highest first' : 'lowest first')
+      : by === 'turns' || by === 'leaders' ? (desc ? 'most first' : 'fewest first')
+        : desc ? 'Z to A' : 'A to Z';
+  return `${COLUMN_WORDS[by]}, ${how}`;
 }

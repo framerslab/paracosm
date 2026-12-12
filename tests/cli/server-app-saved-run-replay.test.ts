@@ -36,6 +36,10 @@
  *   after a restart.
  * - An admin pin of a long run already saved holds every frame of the run,
  *   and a Wipe All sent while a run's save is in flight leaves no session.
+ * - A deleted run is let go from memory too, so its results and its events
+ *   answer as a run unknown, also a saved replay no record holds. A store that cannot delete records answers a
+ *   delete 501, and a run file the server cannot check answers it 500; in
+ *   both nothing of the run goes and no path of the server is told.
  * - A local server keeps one ring of ten saved runs, whoever saved them.
  *
  * Every test goes through createMarsServer over HTTP with stub runners and
@@ -44,7 +48,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openSessionStore, type SessionStore, type TimestampedEvent } from '../../src/server/stores/session.js';
@@ -710,6 +714,169 @@ test('a saved replay whose record never got its link stays a row of its own, so 
       runPairSimulations: pairWithArtifacts([]),
     },
   });
+});
+
+test('a run still running answers 409 to its delete; once it ends, its leader record\'s id deletes it whole', async () => {
+  const titles = titleStub();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const held: StubRunner = async (config, broadcast, signal, scenario, onArtifact) => {
+    // The first leader's record is written, then the run waits.
+    const first = config.actors[0]!;
+    await onArtifact?.({
+      metadata: { runId: 'held-0', scenario: { id: mars.id, name: 'Mars Genesis' }, mode: 'turn-loop', startedAt: '2026-11-18T00:00:00.000Z', completedAt: '2026-11-18T00:01:00.000Z' },
+      cost: { totalUSD: 0.2 },
+      scenarioExtensions: { paracosmInternal: { leader: { name: first.name, archetype: first.archetype } } },
+    }, first);
+    await gate;
+    void signal;
+    void scenario;
+    await pairWithArtifacts([])(config, broadcast, signal, scenario, onArtifact);
+  };
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const res = await a.post('/setup', { ...settingsBody(mars), turns: TURNS });
+    assert.equal(res.status, 200, await res.text());
+    await waitFor(async () => (await a.json<{ runs: Array<{ runId: string }> }>('/api/v1/runs')).runs.some(r => r.runId === 'held-0'), 'the first record', 5000);
+    const early = await a.get('/api/v1/runs/by-key/held-0', { method: 'DELETE' });
+    assert.equal(early.status, 409);
+    assert.deepEqual(await early.json(), { error: 'run_in_progress', runKey: 'held-0' });
+    assert.equal((await a.json<{ runs: unknown[] }>('/api/v1/runs')).runs.length, 1, 'nothing deleted');
+    release();
+    const saved = await waitFor(async () => (await readReplay(a)).find(f => f.event === 'sim_saved'), 'the save decision', 5000);
+    assert.equal(saved.data.status, 'saved', JSON.stringify(saved.data));
+    // The save links the records to its replay just after: the delete waits for that too.
+    const answer = await waitFor(async () => {
+      const r = await a.get('/api/v1/runs/by-key/run-1-1', { method: 'DELETE' });
+      return r.status === 409 ? null : r;
+    }, 'the run to settle', 5000);
+    assert.equal(answer.status, 200, await answer.clone().text());
+    const { deleted } = await answer.json() as { deleted: { records: number; sessions: number } };
+    assert.equal(deleted.sessions, 1);
+    assert.equal(deleted.records, 3, 'the held record and the two of the finished pair');
+    assert.deepEqual((await a.json<{ runs: unknown[] }>('/api/v1/runs')).runs, []);
+    assert.deepEqual((await listSessions(a)).map(s => s.id), []);
+  }, {
+    extra: {
+      ...NO_TWIN,
+      generateText: titles.generateText,
+      sessionStore: memoryStore(),
+      runHistoryStore: createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } }),
+      runPairSimulations: held,
+    },
+  });
+});
+
+/** A leader record of a run on a local server, its file at `artifactPath`. */
+function localRecord(runId: string, artifactPath: string) {
+  return {
+    runId, createdAt: '2026-11-18T00:00:00.000Z', scenarioId: mars.id, scenarioVersion: '1', actorConfigHash: 'leaders:a',
+    economicsProfile: 'balanced', sourceMode: 'local_demo' as const, createdBy: 'anonymous' as const, artifactPath,
+  };
+}
+
+test('a deleted run is let go from memory: its results and its events answer as a run unknown', async () => {
+  const titles = titleStub();
+  const recordIds: string[] = [];
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const saved = await finishRun(a);
+    assert.equal(saved.status, 'saved', JSON.stringify(saved));
+    const runKey = String((await readReplay(a)).connected.runKey);
+    assert.notEqual(runKey, 'null');
+    assert.equal((await a.get(`/results?run=${encodeURIComponent(runKey)}`)).status, 200, 'held in memory before the delete');
+    // The Library deletes by a key its list names: here a leader record's id.
+    const answer = await waitFor(async () => {
+      const r = await a.get(`/api/v1/runs/by-key/${encodeURIComponent(recordIds[0]!)}`, { method: 'DELETE' });
+      return r.status === 409 ? null : r;
+    }, 'the run to settle', 5000);
+    assert.equal(answer.status, 200, await answer.clone().text());
+    assert.equal((await a.get(`/results?run=${encodeURIComponent(runKey)}`)).status, 404, 'its results');
+    const ac = new AbortController();
+    try {
+      assert.equal((await a.get(`/events?run=${encodeURIComponent(runKey)}`, { signal: ac.signal })).status, 404, 'its events');
+    } finally {
+      ac.abort();
+    }
+  }, {
+    extra: {
+      ...NO_TWIN,
+      generateText: titles.generateText,
+      sessionStore: memoryStore(),
+      runHistoryStore: createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } }),
+      runPairSimulations: pairWithArtifacts(recordIds),
+    },
+  });
+});
+
+test('a saved replay no record holds, once deleted, is let go from memory too', async () => {
+  const titles = titleStub();
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const saved = await finishRun(a);
+    assert.equal(saved.status, 'saved', JSON.stringify(saved));
+    const runKey = String((await readReplay(a)).connected.runKey);
+    const [session] = await listSessions(a);
+    assert.ok(session, 'the saved replay');
+    assert.equal((await a.get(`/results?run=${encodeURIComponent(runKey)}`)).status, 200, 'held in memory before the delete');
+    // The server keeps no run history here, so no record holds the replay: its own id names it.
+    const answer = await a.get(`/api/v1/runs/by-key/${encodeURIComponent(session.id)}`, { method: 'DELETE' });
+    assert.equal(answer.status, 200, await answer.clone().text());
+    assert.deepEqual(await answer.json(), { deleted: { records: 0, files: 0, sessions: 1 } });
+    assert.equal((await a.get(`/results?run=${encodeURIComponent(runKey)}`)).status, 404, 'its results');
+  }, { extra: { ...NO_TWIN, generateText: titles.generateText, sessionStore: memoryStore(), runPairSimulations: pairOfSixTurns } });
+});
+
+test('a store that cannot delete records answers 501 to a delete, and the run keeps its file and its record', async () => {
+  const appDir = mkdtempSync(join(tmpdir(), 'paracosm-delete-501-'));
+  try {
+    const file = join(appDir, 'runs', 'v3-no-delete.json');
+    mkdirSync(join(appDir, 'runs'), { recursive: true });
+    writeFileSync(file, '{}');
+    const history = createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } });
+    await history.insertRun(localRecord('no-delete-1', file));
+    const { deleteRunsByKey: cannot, ...withoutDelete } = history;
+    void cannot;
+    await withVisitors(async ({ cookied }) => {
+      const answer = await cookied().get('/api/v1/runs/by-key/no-delete-1', { method: 'DELETE' });
+      assert.equal(answer.status, 501);
+      assert.deepEqual(await answer.json(), { error: 'delete_not_supported', runKey: 'no-delete-1' });
+      assert.ok(existsSync(file), 'the file stays');
+      assert.equal((await history.listRuns({ runKey: 'no-delete-1' })).length, 1, 'the record stays');
+    }, { appDir, extra: { ...NO_TWIN, sessionStore: memoryStore(), runHistoryStore: withoutDelete } });
+  } finally {
+    rmSync(appDir, { recursive: true, force: true });
+  }
+});
+
+test('a run file the server cannot check answers 500 to its delete, nothing goes, and no path is told', async (t) => {
+  if (process.platform === 'win32' || process.getuid?.() === 0) {
+    t.skip('a folder with no permissions is read all the same here');
+    return;
+  }
+  const appDir = mkdtempSync(join(tmpdir(), 'paracosm-delete-500-'));
+  const locked = join(appDir, 'runs', 'locked');
+  try {
+    mkdirSync(locked, { recursive: true });
+    const file = join(locked, 'v3-locked.json');
+    writeFileSync(file, '{}');
+    const history = createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } });
+    await history.insertRun(localRecord('locked-1', file));
+    await withVisitors(async ({ cookied }) => {
+      chmodSync(locked, 0o000);
+      const answer = await cookied().get('/api/v1/runs/by-key/locked-1', { method: 'DELETE' });
+      chmodSync(locked, 0o755);
+      assert.equal(answer.status, 500);
+      const text = await answer.text();
+      assert.deepEqual(JSON.parse(text), { error: 'delete_failed' });
+      assert.ok(!text.includes(appDir), 'no path of the server');
+      assert.ok(existsSync(file), 'the file stays');
+      assert.equal((await history.listRuns({ runKey: 'locked-1' })).length, 1, 'the record stays');
+    }, { appDir, extra: { ...NO_TWIN, sessionStore: memoryStore(), runHistoryStore: history } });
+  } finally {
+    if (existsSync(locked)) chmodSync(locked, 0o755);
+    rmSync(appDir, { recursive: true, force: true });
+  }
 });
 
 const BRIEF = `Private board brief, do not share. ${'Detail line. '.repeat(10)}`;

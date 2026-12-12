@@ -181,12 +181,16 @@ export default defineConfig({
         },
         // The same server with a Library to read, for the runs table spec:
         // sixteen runs of a visitor (3492), a first visit with one pinned
-        // example run (3493), and a first visit with no example (3494).
-        ...([['3492', 'runs'], ['3493', 'examples'], ['3494', 'empty']] as const).map(([port, fixture]) => ({
+        // example run (3493), a first visit with no example (3494), and
+        // 1,248 runs (3498; 3495 is Studio's scripted runner), and a first
+        // visit with two examples (3499). The delete spec's two servers (3496,
+        // 3497) each hold the sixteen runs in a folder of their own it can look in.
+        ...([['3492', 'runs'], ['3493', 'examples'], ['3494', 'empty'], ['3498', 'many'], ['3496', 'delete'], ['3497', 'delete'], ['3499', 'two-examples']] as const).map(([port, fixture]) => ({
           command: `PORT=${port} LIBRARY_FIXTURE=${fixture} npx tsx tests-e2e/support/library-runs-server.ts`,
           url: `http://127.0.0.1:${port}/health`,
           timeout: 180_000,
-          reuseExistingServer: !process.env.CI,
+          // A delete server's runs go as the spec deletes them: each run of the spec starts it afresh.
+          reuseExistingServer: fixture === 'delete' ? false : !process.env.CI,
           stdout: 'pipe' as const,
           stderr: 'pipe' as const,
         })),

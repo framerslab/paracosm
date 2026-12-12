@@ -410,3 +410,41 @@ test('a reader keeps its count of summaries, the one asked for least lately goin
   assert.deepEqual(reads.slice(3), [ids[1]], 'the second is read again');
   await store.close();
 });
+
+test('GET /api/v1/runs/scenarios lists each scenario with its count of runs, a pair counted once', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'mars-1', '2026-12-08T09:14:00.000Z');
+  await pair(store, 'mars-2', '2026-12-07T09:14:00.000Z');
+  await pair(store, 'lunar-1', '2026-12-06T09:14:00.000Z', { scenarioId: 'lunar-outpost' });
+  const answer = await get(store, '/api/v1/runs/scenarios');
+  assert.equal(answer.statusCode, 200);
+  assert.deepEqual(answer.json.scenarios, [{ scenarioId: 'mars-genesis', runs: 2 }, { scenarioId: 'lunar-outpost', runs: 1 }]);
+});
+
+test('a run is deleted whole within its owner\'s reach, or not at all', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await store.insertRun(record({ runId: 'pair-0', bundleId: 'pair', runKey: 'launch-pair' }), { owner: 'visitor-1' });
+  await store.insertRun(record({ runId: 'pair-1', bundleId: 'pair', runKey: 'launch-pair' }), { owner: 'visitor-1' });
+  await store.insertRun(record({ runId: 'mixed-0', bundleId: 'mixed' }), { owner: 'visitor-1' });
+  await store.insertRun(record({ runId: 'mixed-1', bundleId: 'mixed' }), { owner: 'visitor-2' });
+  assert.equal(await store.deleteRunsByKey!('pair', { owner: 'visitor-2' }), null, 'another visitor reaches nothing');
+  assert.equal(await store.deleteRunsByKey!('mixed', { owner: 'visitor-1' }), null, 'one record out of reach keeps the run whole');
+  assert.equal((await store.listRuns({ bundleId: 'mixed' })).length, 2);
+  const deleted = await store.deleteRunsByKey!('pair', { owner: 'visitor-1' });
+  assert.deepEqual(deleted?.map(run => run.runId).sort(), ['pair-0', 'pair-1']);
+  assert.equal(await store.getRun('pair-0'), null);
+  assert.equal(await store.deleteRunsByKey!('pair'), null, 'a run deleted is not there to delete again');
+});
+
+test('a saved session is deleted unless an admin pinned it, and only within its owner when one is named', async () => {
+  const store = openSessionStore(':memory:');
+  const events: TimestampedEvent[] = [{ ts: 1, sse: 'event: complete\ndata: {}\n\n' }];
+  const mine = await store.saveSession(events, {}, { owner: 'visitor-1', runKey: 'launch-mine' });
+  const pinned = await store.saveSession(events, {}, { pinned: true });
+  assert.deepEqual(await store.idsForRunKeys(['launch-mine']), [mine.id]);
+  assert.equal(await store.deleteSession(mine.id, 'visitor-2'), false);
+  assert.equal(await store.deleteSession(pinned.id), false, 'a pinned session is never deleted');
+  assert.equal(await store.deleteSession(mine.id, 'visitor-1'), true);
+  assert.equal(await store.getSession(mine.id), null);
+  await store.close();
+});

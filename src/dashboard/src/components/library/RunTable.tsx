@@ -16,6 +16,7 @@ import { PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '.
 import { AiWritten } from '../shared/AiWritten.js';
 import { Trajectory } from './Trajectory.js';
 import { costWords, dateWords, leadersWords, outcomeWords, rowName, turnsWords, type LibraryRow } from './libraryRows.js';
+import type { RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 
 export interface RunTableProps {
   rows: LibraryRow[];
@@ -33,16 +34,36 @@ export interface RunTableProps {
   compact?: boolean;
   /** The region's name. */
   label?: string;
+  /** The list's order: its column's header shows the arrow. */
+  sort?: { by: RunSortKey; order: RunSortOrder };
+  /** Sorts by a column: descending on the first press, ascending on the next. Absent: plain headers. */
+  onSort?: (by: RunSortKey) => void;
+  /** While a second run is picked to compare: the first run's key, whose row reads "First". */
+  firstKey?: string | null;
 }
 
 /** The six columns, in their order. */
 const COLUMNS = ['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome'] as const;
 
-function TableHead() {
+function TableHead({ sort, onSort }: { sort?: RunTableProps['sort']; onSort?: RunTableProps['onSort'] }) {
   return (
     <thead>
       <tr>
-        {COLUMNS.map(column => <th key={column} scope="col" className={styles[`col${column}`]}>{column}</th>)}
+        {COLUMNS.map(column => {
+          const by = column.toLowerCase() as RunSortKey;
+          const sorted = sort?.by === by ? sort.order : null;
+          return (
+            <th key={column} scope="col" className={styles[`col${column}`]}
+              aria-sort={sorted === 'desc' ? 'descending' : sorted === 'asc' ? 'ascending' : onSort ? 'none' : undefined}>
+              {onSort ? (
+                <button type="button" className={styles.sortKey} data-sorted={sorted ?? undefined} onClick={() => onSort(by)}>
+                  {column}
+                  {sorted && <span className={styles.arrow} aria-hidden="true">{sorted === 'desc' ? '↓' : '↑'}</span>}
+                </button>
+              ) : column}
+            </th>
+          );
+        })}
       </tr>
     </thead>
   );
@@ -69,7 +90,7 @@ function LeadersCell({ row }: { row: LibraryRow }) {
   );
 }
 
-function Row({ row, open, onOpen }: { row: LibraryRow; open: boolean; onOpen: (row: LibraryRow) => void }) {
+function Row({ row, open, first, onOpen }: { row: LibraryRow; open: boolean; first: boolean; onOpen: (row: LibraryRow) => void }) {
   const date = dateWords(row.createdAt);
   const turns = turnsWords(row.turns);
   return (
@@ -80,7 +101,7 @@ function Row({ row, open, onOpen }: { row: LibraryRow; open: boolean; onOpen: (r
       data-run-id={row.openId}
       data-run-key={row.key}
       data-kind={row.kind}
-      aria-label={rowName(row)}
+      aria-label={first ? `${rowName(row)}, first run in comparison` : rowName(row)}
       aria-current={open ? 'true' : undefined}
       onClick={() => onOpen(row)}
       onKeyDown={event => {
@@ -100,6 +121,7 @@ function Row({ row, open, onOpen }: { row: LibraryRow; open: boolean; onOpen: (r
       <td className={styles.scenario}>
         <span className={styles.scenarioName}>{row.scenario}</span>
         {row.kind === 'example' && <span className={styles.second}>Example run</span>}
+        {first && <span className={styles.second}>First</span>}
       </td>
       <td className={styles.leaders}><span className={styles.cut}><LeadersCell row={row} /></span></td>
       <td className={styles.turns}>
@@ -116,7 +138,7 @@ function Row({ row, open, onOpen }: { row: LibraryRow; open: boolean; onOpen: (r
       <td className={styles.cost}>{costWords(row.costUSD)}</td>
       <td className={styles.outcome}>
         <span className={styles.outcomeWords}>{outcomeWords(row.outcome)}</span>
-        <Trajectory points={row.trajectory} />
+        <Trajectory points={row.trajectory} className={styles.trajectory} />
       </td>
     </tr>
   );
@@ -129,15 +151,16 @@ const PLACEHOLDER_CELLS: Array<[column: typeof COLUMNS[number], width: string]> 
 
 /** The Library's table of runs, or while its first rows load, the header over six outlined rows. */
 export function RunTable(props: RunTableProps): JSX.Element {
-  const { rows, onOpen, openKey = null, loading = false, restart = 0, caption, compact = false, label = 'Runs table' } = props;
+  const { rows, onOpen, openKey = null, loading = false, restart = 0, caption, compact = false, label = 'Runs table', sort, onSort, firstKey = null } = props;
   const waiting = loading && rows.length === 0;
   const phase = useLoadingPhase(waiting, { key: 'tab:LibraryTab', reveal: 'library-runs', stallMs: 0, restart });
   const reveal = useReveal('library-runs', !waiting);
   if (waiting) {
     return (
       <PlaceholderFrame phase={phase} className={styles.wrapper} data-compact={compact ? 'true' : undefined} data-testid="library-table-placeholder">
-        <table className={styles.table}>
-          <TableHead />
+        {/* Inert: the placeholder's header keys stand where the table's will, but take no focus while it loads. */}
+        <table className={styles.table} inert>
+          <TableHead sort={sort} onSort={onSort} />
           <tbody>
             {Array.from({ length: 6 }, (_, index) => (
               <tr key={index} className={`${styles.row} ${styles.placeholderRow}`} data-placeholder-box={`run-row-${index + 1}`}>
@@ -156,9 +179,9 @@ export function RunTable(props: RunTableProps): JSX.Element {
       role="region" aria-label={label} tabIndex={0}>
       <table className={styles.table}>
         <caption className={styles.caption}>{caption}</caption>
-        <TableHead />
+        <TableHead sort={sort} onSort={onSort} />
         <tbody>
-          {rows.map(row => <Row key={row.key} row={row} open={row.key === openKey} onOpen={onOpen} />)}
+          {rows.map(row => <Row key={row.key} row={row} open={row.key === openKey} first={row.key === firstKey} onOpen={onOpen} />)}
         </tbody>
       </table>
     </div>

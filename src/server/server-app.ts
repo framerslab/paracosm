@@ -109,8 +109,9 @@ import {
 import { makeRunProvenance } from '../engine/schema/index.js';
 import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
 import { verdictWinner } from './services/run-groups.js';
+import { unlink } from 'node:fs/promises';
 import { createExampleRunsReader, createSessionSummaries } from './services/example-runs.js';
-import { isRunOutputFileName, resolveRunsDir } from './services/run-artifact-file.js';
+import { isRunOutputFileName, removableRunFile, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
 import type { RunScope } from './stores/run-history.js';
@@ -705,12 +706,20 @@ function refuseScenarioSource(res: ServerResponse, scenario: unknown, route: str
   return true;
 }
 
+/**
+ * The words a failed request is answered with: an error's own message,
+ * never its stack; a thrown value that is not an Error gets a fixed line.
+ */
+function publicErrorWords(error: unknown): string {
+  return error instanceof Error ? error.message : 'The request could not be handled.';
+}
+
 function writeJsonError(res: ServerResponse, error: unknown, fallbackStatus = 400): void {
   const status = error instanceof RequestBodyTooLargeError
     ? error.statusCode
     : fallbackStatus;
   res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ error: String(error) }));
+  res.end(JSON.stringify({ error: publicErrorWords(error) }));
 }
 
 /** Resolves when the response can take more, or when it has closed. */
@@ -3031,6 +3040,128 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(JSON.stringify({ held: keys.filter(key => recordedKeys.has(key) || savedKeys.has(key)) }));
       } catch (err) {
         writeJsonError(res, err);
+      }
+      return;
+    }
+
+    // DELETE /api/v1/runs/by-key/:runKey: one run deleted whole, after its
+    // question in Library: every leader record under its run key, each
+    // record's file in the runs folder, and the saved replay they share,
+    // unless an admin pinned it. Who may delete is set by the server's
+    // mode: on the hosted demo the browser that made the run (its cookie's
+    // owner key) or the admin token; on a local server, which is one
+    // person's, every run; under the platform API the admin token, as every
+    // /api/v1 route there asks. A key no record holds names a saved replay
+    // no record holds, which goes the same way. Anything out of reach is
+    // answered as a run that is not there, and nothing is deleted. A run
+    // still running or saving answers 409 `run_in_progress`; a store that
+    // cannot delete records answers 501 `delete_not_supported` before
+    // anything goes; a file or a replay that would not go answers 500
+    // `delete_failed`, the records kept so the same delete can finish it.
+    if (paracosmRoutesEnabled && req.method === 'DELETE' && req.url?.startsWith('/api/v1/runs/by-key/')) {
+      if (perVisitorRunHistory) sendPerVisitor(res);
+      try {
+        const runKey = decodeURIComponent(new URL(req.url, 'http://localhost').pathname.slice('/api/v1/runs/by-key/'.length));
+        const scope = runScopeFor(req);
+        // The owner key a saved session must be under: none to check when the scope reaches every run.
+        const owner = scope === undefined ? undefined : scope.owner ?? '\u0000no-visitor';
+        const notFound = () => {
+          res.writeHead(404, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ error: 'not_found', runKey }));
+        };
+        // Any key the list can name (a run key, a leader record's id from an
+        // old link, a saved replay's id, an imported run's own id); never one
+        // with a control character.
+        if (runKey.length === 0 || runKey.length > 500 || /[\u0000-\u001f\u007f]/.test(runKey)) return notFound();
+        // A run the server still holds in memory that has ended and settled
+        // its save: a delete cannot race it, and it is let go with its run.
+        const settled = (run: LiveRun): boolean =>
+          !run.inFlight && !run.saving && run.pendingLink === null && !liveRuns.finishedUnsaved().includes(run);
+        const inProgress = () => {
+          res.writeHead(409, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ error: 'run_in_progress', runKey }));
+        };
+        // The run's records, read before anything goes: its replay and its
+        // files are removed first and its records last, so a delete that
+        // stops part way leaves the records that name what is left, and the
+        // same delete again finishes it.
+        const named = await runHistoryStore.listRuns({ runKey, scope, limit: 10_000 });
+        const groupKey = named[0] ? named[0].bundleId ?? named[0].runId : null;
+        if (groupKey !== null) {
+          // A store that holds the records but cannot delete them leaves the
+          // run whole: its replay and its files go only when its records can.
+          const deleteRecords = runHistoryStore.deleteRunsByKey?.bind(runHistoryStore);
+          if (!deleteRecords) {
+            res.writeHead(501, { 'Content-Type': 'application/json', ...corsHeaders });
+            res.end(JSON.stringify({ error: 'delete_not_supported', runKey }));
+            return;
+          }
+          const records = await runHistoryStore.listRuns({ runKey: groupKey, scope, limit: 10_000 });
+          // A run is deleted whole or not at all: a record out of the caller's reach keeps every record.
+          if (scope !== undefined && (await runHistoryStore.listRuns({ runKey: groupKey, limit: 10_000 })).length !== records.length) return notFound();
+          // A run still running, or whose save is under way, would write its
+          // records or its replay back after the delete: it waits until it ends.
+          const launchKeys = [...new Set(records.map(record => record.runKey).filter((key): key is string => Boolean(key)))];
+          if (launchKeys.some(key => {
+            const run = liveRuns.get(key);
+            return run !== undefined && !settled(run);
+          })) return inProgress();
+          // The files to remove, each checked before anything goes: a check
+          // the file system could not make stops the delete with nothing gone.
+          const removable: string[] = [];
+          for (const record of records) {
+            const file = record.artifactPath ? await removableRunFile(record.artifactPath, runsDir) : null;
+            if (file) removable.push(file);
+          }
+          let sessions = 0;
+          if (sessionStore) {
+            const linked = new Set(records.map(record => record.sessionId).filter((id): id is string => Boolean(id)));
+            for (const id of await sessionStore.idsForRunKeys(launchKeys)) linked.add(id);
+            for (const id of linked) if (await sessionStore.deleteSession(id, owner)) sessions += 1;
+          }
+          let files = 0;
+          for (const file of removable) {
+            try {
+              await unlink(file);
+              files += 1;
+            } catch (err) {
+              // A file that would not go keeps the records, so the delete can be asked again.
+              if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+            }
+          }
+          const deleted = await deleteRecords(groupKey, scope);
+          // The run as the server still holds it in memory goes too, so
+          // /results?run= and /events?run= no longer answer with it; its
+          // viewers are told it is cleared. Its state is read again here:
+          // only a run that has ended and settled its save is let go.
+          for (const key of launchKeys) {
+            const run = liveRuns.get(key);
+            if (run && settled(run)) liveRuns.clear(run, 'deleted');
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ deleted: { records: deleted?.length ?? 0, files, sessions } }));
+          return;
+        }
+        // A key no record holds names a saved replay no record holds (a
+        // server whose run history is off, or a record that failed to go
+        // in), and the run it was saved from, while the server holds it in
+        // memory: that run waits until it settles, and goes with its replay.
+        if (!sessionStore) return notFound();
+        const replayLaunch = (await sessionStore.runKeysOf([runKey])).get(runKey);
+        const replayRun = replayLaunch !== undefined ? liveRuns.get(replayLaunch) : undefined;
+        if (replayLaunch !== undefined && replayRun !== undefined && !settled(replayRun)
+          && (await sessionStore.heldRunKeys([replayLaunch], owner)).has(replayLaunch)) return inProgress();
+        if (!await sessionStore.deleteSession(runKey, owner)) return notFound();
+        const replayRunNow = replayLaunch !== undefined ? liveRuns.get(replayLaunch) : undefined;
+        if (replayRunNow && settled(replayRunNow)) liveRuns.clear(replayRunNow, 'deleted');
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ deleted: { records: 0, files: 0, sessions: 1 } }));
+      } catch (err) {
+        // A store or a file that failed: the caller learns the delete did
+        // not finish, never the server's error or its paths.
+        console.error('[runs] delete by run key failed:', err);
+        if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ error: 'delete_failed' }));
       }
       return;
     }

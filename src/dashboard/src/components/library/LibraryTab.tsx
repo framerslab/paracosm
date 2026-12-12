@@ -15,8 +15,11 @@
  * first run.
  *
  * A run opens in a panel beside the list (RunPanel.tsx), never a dialog;
- * on a phone and a tablet it takes the tab's width. The view, every filter
- * and the open run roundtrip through query params, so any view is a link.
+ * on a phone and a tablet it takes the tab's width. Compare sets a second
+ * run beside it, picked from the list; a run of three leaders and more
+ * compares its own leaders in its panel. The gallery shows the same runs,
+ * order and pages as cards. The view, every filter, the open run and the
+ * run beside it roundtrip through query params, so any view is a link.
  *
  * @module paracosm/dashboard/library/LibraryTab
  */
@@ -29,17 +32,26 @@ import { useScenarioNames } from './hooks/useScenarioNames.js';
 import { useHeldKeys } from './hooks/useHeldKeys.js';
 import { useRunByKey } from './hooks/useRunByKey.js';
 import { useKeyboardNav } from './hooks/useKeyboardNav.js';
-import { SearchBar } from './SearchBar.js';
-import { FilterChips } from './FilterChips.js';
+import { ControlRow, EXAMPLES_FILTER } from './ControlRow.js';
+import { Pager } from './Pager.js';
 import { HeroStatsStrip } from './HeroStatsStrip.js';
 import { RunGallery } from './RunGallery.js';
 import { RunTable } from './RunTable.js';
 import { RunPanel } from './RunPanel.js';
-import { CompareModal } from '../compare/CompareModal.js';
-import { EmptyState } from './EmptyState.js';
-import { browserRow, exampleRow, ownRow, rowMatches, savedRow, type LibraryRow } from './libraryRows.js';
+import { RunComparison } from './RunComparison.js';
+import { browserRow, dateWords, exampleRow, leadersWords, ownRow, rowInScenario, rowMatches, savedRow, scenarioName, sortWords, type LibraryRow } from './libraryRows.js';
+
+/** A run's day, as the choosing line names it: "8 Dec". */
+function dateWordsOf(row: LibraryRow): string {
+  return dateWords(row.createdAt).day;
+}
+import { useScenarioCounts } from './hooks/useScenarioCounts.js';
+import { pageOf, PAGE_SIZE, type RunsListFilters } from './hooks/useRunsList.js';
+import { rangeActive, rangeInstants, type DateRange } from './dateRange.js';
+import type { RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 import { useDashboardNavigation } from '../../App';
 import { createDashboardTabHref } from '../../tab-routing';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { useSessions } from '../../hooks/useSessions';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import { LoadProblem, useLoadingPhase } from '../shared/Loading.js';
@@ -55,6 +67,8 @@ export const EXAMPLES_STALLED = 'The example runs are taking longer than usual.'
 export const SAVED_FAILED = 'Your saved replays did not load.';
 /** What the Library says when the run a link names could not be read (the server did not answer). */
 export const RUN_FAILED = 'This run did not load.';
+/** A link's second run whose source did not answer: the comparison waits, with Retry. */
+export const PARTNER_FAILED = 'The second run did not load.';
 /** The foot of the list: where runs are kept, and the link that says more. */
 export const KEPT_FOOT = 'Runs are kept for this browser. If you clear its data or use another browser, they are not listed here. Export a run to keep it as a file.';
 export const WHERE_RUNS_ARE_KEPT = 'Where runs are kept';
@@ -70,6 +84,8 @@ export interface SavedRunsProps {
   onRestore: (entry: LocalHistoryEntry) => void;
   /** Saves a kept run as a run file. */
   onExport?: (entry: LocalHistoryEntry) => void;
+  /** Removes a kept run from this browser. */
+  onRemove?: (entry: LocalHistoryEntry) => void;
   /** Empties the browser's ring (Clear local data); the Library itself offers no Clear. */
   onClear?: () => void;
   /** A run is on screen: Watch asks before a kept run replaces it. */
@@ -130,11 +146,22 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     return params.get('view') === 'gallery' ? 'gallery' : 'table';
   });
   const gallery = view === 'gallery';
-  const { filters, setFilters, runs, total, hasMore, loading, error, refetch, version } = useRunsList(gallery);
-  const groups = useRunGroups(filters, version);
+  // Both views read one row a run (useRunGroups); no leader record is listed.
+  const { filters, setFilters, refetch, version } = useRunsList(false);
+  // "Example runs" in the scenario filter lists the server's examples in place of the visitor's runs.
+  const examplesChosen = filters.scenarioId === EXAMPLES_FILTER;
+  const serverFilters: RunsListFilters = examplesChosen ? { ...filters, scenarioId: undefined } : filters;
+  const groups = useRunGroups(serverFilters, version);
   const names = useScenarioNames();
   const sessions = useSessions();
-  const filtersActive = Boolean(filters.q || filters.mode || filters.scenarioId || filters.actorConfigHash);
+  const counts = useScenarioCounts(version);
+  const phone = useMediaQuery('(max-width: 599px)');
+  const range: DateRange = filters.range ?? { kind: 'preset', preset: 'all' };
+  const sort: { by: RunSortKey; order: RunSortOrder } = { by: filters.sortBy ?? 'date', order: filters.sortOrder ?? 'desc' };
+  // The bounds follow the range and the local day, so a preset read after midnight is the new day's everywhere.
+  const day = new Date().toDateString();
+  const instants = React.useMemo(() => rangeInstants(range), [JSON.stringify(range), day]); // eslint-disable-line react-hooks/exhaustive-deps
+  const filtersActive = Boolean(filters.q || filters.mode || filters.scenarioId || filters.actorConfigHash || rangeActive(range));
 
   // The runs this browser keeps: those the server holds too are rows of the
   // server's list (joined by the launch key); a copy of a replay the
@@ -154,14 +181,15 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     // server could not place (no `recorded` in its answer) stays a row of its own.
     .filter(meta => !meta.pinned && meta.recorded !== true)
     .map(meta => savedRow(meta, names)), [sessions.sessions, names]);
-  // The head groups follow the search and the scenario, in the browser.
+  // The head groups follow the search, the scenario, the range and the order, in the browser.
   const filterHead = React.useCallback((rows: LibraryRow[]) => rows.filter(row => {
-    if (filters.mode || filters.actorConfigHash) return false;
+    if (filters.mode || filters.actorConfigHash || examplesChosen) return false;
     if (!rowMatches(row, filters.q)) return false;
-    if (!filters.scenarioId) return true;
-    return row.scenario.toLowerCase() === (names.get(filters.scenarioId) ?? filters.scenarioId).toLowerCase();
-  }), [filters, names]);
-  const page = Math.floor((filters.offset ?? 0) / (filters.limit ?? 24)) + 1;
+    if (instants.createdFrom && !(row.createdAt >= Date.parse(instants.createdFrom))) return false;
+    if (instants.createdBefore && !(row.createdAt < Date.parse(instants.createdBefore))) return false;
+    return rowInScenario(row, filters.scenarioId, names);
+  }).sort((a, b) => compareRows(a, b, sort.by, sort.order)), [filters, names, instants, examplesChosen, sort.by, sort.order]);
+  const page = pageOf(filters);
   const headBrowser = page === 1 ? filterHead(browserRows) : [];
   const headSaved = page === 1 ? filterHead(savedRows) : [];
 
@@ -171,9 +199,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const sessionsRead = sessions.status === 'ready' || sessions.status === 'unavailable';
   const firstVisit = groups.answer !== null && groups.answer.total === 0 && !filtersActive && !groups.error
     && sessionsRead && held.held !== null && browserRows.length === 0 && savedRows.length === 0;
-  // The examples are read on a first visit, and for a link that opens one.
   const [selectedKey, setSelectedKey] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('runId'));
-  const examples = useExampleRuns(firstVisit || Boolean(selectedKey?.startsWith(EXAMPLE_PREFIX)));
+  // The examples are read on every visit: Compare can set one beside a run of the visitor's.
+  const examples = useExampleRuns(true);
+  // The examples "Example runs" lists: a read that waits past the stall time gives way to Retry, as on a first visit,
+  // also a read again (a Retry) while the examples of an earlier read are held.
+  const chosenExamplesPhase = useLoadingPhase(examplesChosen && (examples.loading || examples.examples === null) && !examples.error, { key: 'library-examples', restart: examples.attempt });
 
   // A read that fails, or still waits after the stall time, gives way to a
   // status line and Retry; a filter or page read counts as much as the first
@@ -181,8 +212,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // One Retry reads the runs and the totals again, whichever of them failed.
   const [totalsAttempt, setTotalsAttempt] = React.useState(0);
   const listRead = `${totalsAttempt}:${JSON.stringify(filters)}:${view}`;
-  const listLoading = gallery ? loading || groups.loading : groups.loading;
-  const listError = gallery ? error ?? groups.error : groups.error;
+  const listLoading = groups.loading;
+  const listError = groups.error;
   const listPhase = useLoadingPhase(listLoading, { key: 'tab:LibraryTab', reveal: 'library-list', restart: listRead });
   const retryLibrary = React.useCallback(() => {
     refetch();
@@ -196,77 +227,143 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     window.history.replaceState({}, '', url.toString());
   }, [view]);
 
+  // Compare: the first run while a second is picked, and the second once picked (`with` in the address).
+  const [choosing, setChoosing] = React.useState<LibraryRow | null>(null);
+  const [withKey, setWithKey] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('with'));
+  const choosingRef = React.useRef<HTMLParagraphElement>(null);
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    if (withKey) url.searchParams.set('with', withKey);
+    else url.searchParams.delete('with');
+    window.history.replaceState({}, '', url.toString());
+  }, [withKey]);
+  React.useEffect(() => { if (choosing) choosingRef.current?.focus(); }, [choosing]);
   // On a first visit at desktop width the first example stands open until
   // the visitor closes it; after that the list stands alone until a row is
   // opened.
   const [examplesClosed, setExamplesClosed] = React.useState(false);
   const closeRun = React.useCallback(() => {
+    setWithKey(null);
+    setChoosing(null);
     setSelectedKey(current => {
       if (current === null || current.startsWith(EXAMPLE_PREFIX)) setExamplesClosed(true);
-      // Focus goes back to the run's row; the example a first visit opens
-      // by itself, named by no key, is the first row.
+      // Focus goes back to the run's row or card, whichever opened it; the
+      // example a first visit opens by itself, named by no key, is the first row.
       requestAnimationFrame(() => (current
-        ? document.querySelector<HTMLElement>(`#tabpanel-library tr[data-run-key="${CSS.escape(current)}"]`)
+        ? document.querySelector<HTMLElement>(`#tabpanel-library [data-run-card][data-run-key="${CSS.escape(current)}"]`)
         : document.querySelector<HTMLElement>('#tabpanel-library tbody tr[data-run-card]'))?.focus());
       return null;
     });
   }, []);
 
-  // A bundle's comparison opens over the Library until it moves into the
-  // run's panel (build step 9). Its id lives in the address.
-  const [compareBundleId, setCompareBundleId] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('bundleId'));
+  // An old link's `bundleId` names a run of several leaders: it opens that run, whose panel compares its leaders.
+  React.useEffect(() => {
+    const url = new URL(window.location.href);
+    const bundleId = url.searchParams.get('bundleId');
+    if (!bundleId) return;
+    url.searchParams.delete('bundleId');
+    window.history.replaceState({}, '', url.toString());
+    setSelectedKey(current => current ?? bundleId);
+  }, []);
 
+  // The open run is in the address, so any view is a link.
   React.useEffect(() => {
     const url = new URL(window.location.href);
     if (selectedKey) url.searchParams.set('runId', selectedKey);
     else url.searchParams.delete('runId');
     window.history.replaceState({}, '', url.toString());
   }, [selectedKey]);
-
+  // The back key restores the open run, the run it is compared with and the view the address names, as it restores the list.
   React.useEffect(() => {
-    const url = new URL(window.location.href);
-    if (compareBundleId) url.searchParams.set('bundleId', compareBundleId);
-    else url.searchParams.delete('bundleId');
-    window.history.replaceState({}, '', url.toString());
-  }, [compareBundleId]);
+    const onPop = () => {
+      const params = new URLSearchParams(window.location.search);
+      // A second run being picked belongs to the run open before: the back key ends the picking.
+      setChoosing(null);
+      setSelectedKey(params.get('runId'));
+      setWithKey(params.get('with'));
+      setView(params.get('view') === 'gallery' ? 'gallery' : 'table');
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
 
-  const scenarioOptions = React.useMemo(() => {
-    const map = new Map<string, string>();
-    for (const run of groups.answer?.runs ?? []) map.set(run.scenarioId, run.scenarioId);
-    runs.forEach(r => map.set(r.scenarioId, r.scenarioId));
-    return [...map.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name));
-  }, [runs, groups.answer]);
+  // Every scenario the visitor has run, from the server, with its count of
+  // runs; while the server's count has not come (or did not), the scenarios
+  // of the rows the list holds. The scenarios of runs only the browser or
+  // the saved replays hold are added with their own counts.
+  const scenarios = React.useMemo(() => {
+    const byId = new Map<string, number>();
+    if (counts) for (const item of counts) byId.set(item.scenarioId, item.runs);
+    else for (const run of groups.answer?.runs ?? []) byId.set(run.scenarioId, (byId.get(run.scenarioId) ?? 0) + 1);
+    const extra = new Map<string, number>();
+    for (const row of [...browserRows, ...savedRows]) {
+      if (row.scenarioId && !byId.has(row.scenarioId)) extra.set(row.scenarioId, (extra.get(row.scenarioId) ?? 0) + 1);
+    }
+    return [...byId.entries(), ...extra.entries()].map(([id, runs]) => ({ id, name: scenarioName(id, names), runs }));
+  }, [counts, groups.answer, browserRows, savedRows, names]);
+  // A change of the list's order, range, search, scenario or page starts again from page 1, except the page itself.
+  const change = React.useCallback((next: Partial<RunsListFilters>) => setFilters({ ...filters, ...next, offset: 0 }), [filters, setFilters]);
+  const [sortSaid, setSortSaid] = React.useState('');
+  // A page past the last (an old link, or runs deleted since): the list goes
+  // to the last page, in place in the address, and says so while it is there.
+  const [pastLast, setPastLast] = React.useState<{ page: number; words: string } | null>(null);
+  React.useEffect(() => {
+    const count = groups.answer?.pageCount;
+    // Only the answer to the list asked now says how many pages it has: after
+    // the back key the answer on screen is still the list before's.
+    if (!count || examplesChosen || !groups.fresh || page <= count) return;
+    setPastLast({ page: count, words: count === 1 ? 'There is 1 page. Showing page 1.' : `There are ${count.toLocaleString()} pages. Showing page ${count.toLocaleString()}.` });
+    setFilters({ ...filters, offset: (count - 1) * PAGE_SIZE }, { replace: true });
+  }, [groups.answer, groups.fresh, page]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onSort = React.useCallback((by: RunSortKey) => {
+    const order: RunSortOrder = sort.by === by && sort.order === 'desc' ? 'asc' : 'desc';
+    change({ sortBy: by, sortOrder: order });
+    setSortSaid(`Sorted by ${sortWords(by, order).replace(/^[A-Z]/, letter => letter.toLowerCase())}`);
+  }, [sort.by, sort.order, change]);
+  // Filters an old link carries, shown with their Remove.
+  const carried = [
+    ...(filters.mode ? [{ words: `Kind: ${filters.mode}`, onRemove: () => change({ mode: undefined }) }] : []),
+    ...(filters.actorConfigHash ? [{ words: `Leader: ${filters.actorConfigHash.slice(0, 20)}`, onRemove: () => change({ actorConfigHash: undefined }) }] : []),
+  ];
 
-  const leaderOptions = React.useMemo(() => {
-    const map = new Map<string, string>();
-    runs.forEach(r => {
-      if (r.actorConfigHash) {
-        const label = r.actorName ? `${r.actorName} (${r.actorConfigHash.slice(0, 12)})` : r.actorConfigHash.slice(0, 16);
-        map.set(r.actorConfigHash, label);
-      }
-    });
-    return [...map.entries()].map(([hash, label]) => ({ hash, label })).sort((a, b) => a.label.localeCompare(b.label));
-  }, [runs]);
-
+  // While a second run is picked, a row's key sets that run beside the first.
+  const pick = (key: string) => {
+    if (!choosing || key === choosing.key) return;
+    setWithKey(key);
+    setSelectedKey(choosing.key);
+    setChoosing(null);
+  };
+  // Escape ends the choosing first, then the comparison, then the run:
+  // from the list and from inside the open run's panel alike.
+  const stagedEscape = () => {
+    if (choosing) setChoosing(null);
+    else if (withKey) setWithKey(null);
+    // With no run open, Escape leaves focus where it is.
+    else if (selectedKey !== null || exampleOpenByItself) closeRun();
+  };
   useKeyboardNav({
     enabled: true,
     cardSelector: '[data-run-card]',
     searchInputRef: searchRef,
     onOpenFocused: (el) => {
       const key = el.getAttribute('data-run-key') ?? el.getAttribute('data-run-id');
-      if (key) setSelectedKey(key);
+      if (!key) return;
+      if (choosing) pick(key);
+      else setSelectedKey(key);
     },
-    // Escape closes an open run; with none open it leaves focus where it is.
-    onClose: () => {
-      if (selectedKey !== null || exampleOpenByItself) closeRun();
-    },
+    onClose: stagedEscape,
   });
 
   const ownRows = React.useMemo(() => (groups.answer?.runs ?? []).map(run => ownRow(run, names)), [groups.answer, names]);
-  const openRow = React.useCallback((row: LibraryRow) => {
-    sendEvent('library_run_open', { kind: eventKind(row), from: 'table' });
+  const openRow = (row: LibraryRow, from: 'table' | 'gallery' = 'table') => {
+    if (choosing) {
+      pick(row.key);
+      return;
+    }
+    sendEvent('library_run_open', { kind: eventKind(row), from });
+    setWithKey(null);
     setSelectedKey(row.key);
-  }, []);
+  };
   // The tab drawn: by a tab press, or by an address that opens on it.
   React.useEffect(() => {
     sendEvent('library_view', { from: openedByLink ? 'link' : 'tab' });
@@ -278,6 +375,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // its key or by one of its leader records (an old link), read from the
   // server once the list has answered without it.
   const exampleRows = React.useMemo(() => (examples.examples ?? []).map(example => exampleRow(example, names)), [examples.examples, names]);
+  // "Example runs" chosen: the examples follow the search, the range and the order, in the browser.
+  const shownExamples = React.useMemo(() => exampleRows.filter(row => {
+    if (!rowMatches(row, filters.q)) return false;
+    if (instants.createdFrom && !(row.createdAt >= Date.parse(instants.createdFrom))) return false;
+    return !(instants.createdBefore && !(row.createdAt < Date.parse(instants.createdBefore)));
+  }).sort((a, b) => compareRows(a, b, sort.by, sort.order)), [exampleRows, filters.q, instants, sort.by, sort.order]);
   const knownRows = [...browserRows, ...savedRows, ...ownRows, ...exampleRows];
   const opens = (row: LibraryRow | null, key: string) => row !== null && (row.key === key || row.runIds?.includes(key) === true);
   const listed = selectedKey === null ? null : knownRows.find(row => opens(row, selectedKey)) ?? null;
@@ -303,12 +406,60 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     : null;
   // The example a first visit at desktop width opens by itself, named by no key.
   const exampleOpenByItself = firstVisit && wide && !examplesClosed && selectedKey === null && exampleRows.length > 0;
+  // The run found under the open key, not the one record that says a run is not on this server.
+  const selectedFound = listed ?? looked ?? rememberedRow;
+
+  // The run beside it (`with`): found as the open run is, by the list, by
+  // the row it was while a page, a search or a filter takes it away, or by
+  // the server for a link to a run the list does not hold.
+  const rememberedPartner = React.useRef<LibraryRow | null>(null);
+  const partnerListed = withKey === null ? null : knownRows.find(row => opens(row, withKey)) ?? null;
+  const partnerRemembered = withKey !== null && opens(rememberedPartner.current, withKey) ? rememberedPartner.current : null;
+  const partnerLookupKey = withKey !== null && !partnerListed && !partnerRemembered && listAnswered && !/^(example|saved|browser):/.test(withKey) ? withKey : null;
+  const [partnerAttempt, setPartnerAttempt] = React.useState(0);
+  const partnerLookup = useRunByKey(partnerLookupKey, partnerAttempt);
+  const partnerLooked = partnerLookup.status === 'found' ? ownRow(partnerLookup.run, names) : null;
+  const partner = partnerListed ?? partnerRemembered ?? partnerLooked;
+  if (partner) rememberedPartner.current = partner;
+  // A source that did not answer is not a run missing: the link keeps its
+  // second run and says so, with Retry for that source.
+  const partnerFailed = withKey !== null && partner === null && (
+    partnerLookupKey !== null ? partnerLookup.status === 'failed'
+      : withKey.startsWith(EXAMPLE_PREFIX) ? examples.examples === null && Boolean(examples.error)
+        : withKey.startsWith('saved:') ? sessions.status === 'error' : false);
+  const retryPartner = () => {
+    if (partnerLookupKey !== null) setPartnerAttempt(value => value + 1);
+    else if (withKey?.startsWith(EXAMPLE_PREFIX)) examples.retry();
+    else sessions.refresh();
+  };
+  // The same run named twice (a run and one of its leader records) is one run, not two.
+  const partnerSame = partner !== null && selectedFound !== null && partner.key === selectedFound.key;
+  // A run beside it that no source holds once each has answered, the runs
+  // this browser keeps included once they are known: the comparison gives
+  // way to the open run's panel, and the address follows.
+  const partnerGone = partnerSame || (withKey !== null && partner === null && !partnerFailed && (
+    partnerLookupKey !== null ? partnerLookup.status === 'none'
+      : withKey.startsWith(EXAMPLE_PREFIX) ? examples.examples !== null
+        : withKey.startsWith('saved:') ? sessionsRead
+          : withKey.startsWith('browser:') ? held.held !== null && sessionsKnown : false));
+  React.useEffect(() => { if (partnerGone) setWithKey(null); }, [partnerGone]);
+  const partnerProblem = partnerFailed
+    ? <LoadProblem className={styles.error} message={PARTNER_FAILED} onRetry={retryPartner} />
+    : null;
+  const comparing = selectedFound !== null && partner !== null && !partnerSame;
+  // Compare needs a second run among them all, whatever the filters leave
+  // in view: the visitor's own runs as the server counts them across every
+  // scenario, the browser's and the saved ones, and the examples. While
+  // that count has not come and a filter is on, Compare stays usable.
+  const ownRunsAll = counts !== null ? counts.reduce((sum, entry) => sum + entry.runs, 0) : filtersActive ? null : groups.answer?.total ?? 0;
+  const compareInactive = ownRunsAll !== null && ownRunsAll + browserRows.length + savedRows.length + (examples.examples?.length ?? 0) <= 1;
   const keptCopyOf = (row: LibraryRow): LocalHistoryEntry | undefined => row.kind === 'browser'
     ? history.find(entry => entry.id === row.entryId)
     : row.launchKey ? history.find(entry => entry.runKey === row.launchKey) : undefined;
   const titleOf = (row: LibraryRow) => row.title
     || examples.examples?.find(example => `${EXAMPLE_PREFIX}${example.id}` === row.key)?.title
-    || `${row.scenario}${row.leaders.length > 0 ? `, ${row.leaders.map(leader => leader.name).join(' and ')}` : ''}`;
+    // From three leaders up the list holds the first two names alone, so the title counts them.
+    || `${row.scenario}${row.leaderCount >= 3 ? `, ${leadersWords(row)}` : row.leaders.length > 0 ? `, ${row.leaders.map(leader => leader.name).join(' and ')}` : ''}`;
   const panelFor = (row: LibraryRow, fullWidth: boolean) => (
     <RunPanel
       key={row.key}
@@ -323,9 +474,66 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       runOpen={savedRuns?.runOpen}
       initialRunId={selectedKey ?? undefined}
       takeFocus={selectedKey !== null}
+      onRemoveCopy={savedRuns?.onRemove}
+      replayCopies={row.sessionId ? history.filter(entry => entry.replayId === row.sessionId) : undefined}
+      onDeleted={onDeleted}
+      onCompare={() => setChoosing(row)}
+      onEscape={stagedEscape}
+      compareInactive={compareInactive}
     />
   );
-  const fullWidth = selected !== null && !wide;
+  // The open run, or while a run is set beside it, the two side by side.
+  const renderOpen = (row: LibraryRow, fullWidth: boolean) => comparing && partner && row.key === selectedFound?.key ? (
+    <RunComparison first={row} second={partner} phone={phone}
+      onSwap={() => {
+        remembered.current = partner;
+        rememberedPartner.current = row;
+        setSelectedKey(partner.key);
+        setWithKey(row.key);
+      }}
+      onClose={() => setWithKey(null)} />
+  ) : panelFor(row, fullWidth);
+  // While a second run is picked: the line over the list, with its Cancel.
+  const choosingLine = choosing && (
+    <div className={styles.choosing}>
+      <p ref={choosingRef} tabIndex={-1} role="status">{`Pick a run to set beside ${choosing.scenario}, ${dateWordsOf(choosing)}.`}</p>
+      <button type="button" className={styles.showAll} onClick={() => setChoosing(null)}>Cancel</button>
+    </div>
+  );
+  // A run deleted: the panel closes, the list, the figures and the saved
+  // replays are read again, "Run deleted." shows for 6 seconds, and focus
+  // goes to the next row.
+  const [deletedSaid, setDeletedSaid] = React.useState(false);
+  React.useEffect(() => {
+    if (!deletedSaid) return;
+    const timer = setTimeout(() => setDeletedSaid(false), 6_000);
+    return () => clearTimeout(timer);
+  }, [deletedSaid]);
+  // The rows of the list in their order, whether or not the list is drawn
+  // (on a phone the open run takes its place), so a delete knows the next row.
+  const listOrder = React.useRef<string[]>([]);
+  listOrder.current = [...headBrowser, ...headSaved, ...ownRows].map(row => row.key);
+  const onDeleted = React.useCallback((row: LibraryRow) => {
+    const order = listOrder.current;
+    const at = order.indexOf(row.key);
+    const nextKey = at < 0 ? null : order[at + 1] ?? order[at - 1] ?? null;
+    setSelectedKey(null);
+    refetch();
+    sessions.refresh();
+    setTotalsAttempt(value => value + 1);
+    setDeletedSaid(true);
+    // Focus goes to the next row (a table row or a gallery card) once the
+    // list is drawn again; with no row left, to the search.
+    const focusNext = (tries: number) => {
+      const next = nextKey ? document.querySelector<HTMLElement>(`#tabpanel-library [data-run-key="${CSS.escape(nextKey)}"]`) : null;
+      if (next) next.focus();
+      else if (nextKey && tries > 0) setTimeout(() => focusNext(tries - 1), 100);
+      else searchRef.current?.focus();
+    };
+    requestAnimationFrame(() => focusNext(20));
+  }, [refetch, sessions]);
+  // On a phone and a tablet the open run takes the width; while a second run is picked, the list does.
+  const fullWidth = selected !== null && !wide && !choosing;
   const linkOpen = React.useRef(new URLSearchParams(window.location.search).get('runId'));
   React.useEffect(() => {
     if (!selected || linkOpen.current === null || selected.key !== linkOpen.current && !selected.runIds?.includes(linkOpen.current)) return;
@@ -339,10 +547,11 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         {/* h2: the page's h1 is the sr-only "Paracosm — Library" heading App.tsx renders for the tab. */}
         <h2 className={styles.title}>Library</h2>
         {/* The four figures: on the title row from desktop width, a row of their own under it below. */}
-        {!firstVisit && (
+        {/* The figures count the visitor's own runs: not drawn while the list shows the examples. */}
+        {!firstVisit && !examplesChosen && (
           <div className={styles.figures}>
             <HeroStatsStrip
-              filters={{ mode: filters.mode, scenario: filters.scenarioId, leader: filters.actorConfigHash, q: filters.q }}
+              filters={{ mode: serverFilters.mode, scenario: serverFilters.scenarioId, leader: serverFilters.actorConfigHash, q: serverFilters.q, ...instants }}
               refreshKey={totalsAttempt}
               onRetry={retryLibrary}
             />
@@ -368,64 +577,86 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
           problem={lookupProblem}
           closed={examplesClosed}
           onOpen={openRow}
-          panelFor={panelFor}
+          choosing={choosing}
+          choosingLine={choosingLine}
+          renderOpen={renderOpen}
         />
       ) : (
         <div className={styles.split} data-open={selected ? 'true' : undefined}>
           {!fullWidth && (
             <div className={styles.listColumn}>
-              <SearchBar
-                value={filters.q ?? ''}
-                onChange={(q) => setFilters({ ...filters, q: q || undefined, offset: 0 })}
+              <ControlRow
+                q={filters.q ?? ''}
+                onSearch={(q) => change({ q: q || undefined })}
+                range={range}
+                onRange={(next) => change({ range: rangeActive(next) ? next : undefined })}
+                scenario={filters.scenarioId}
+                onScenario={(scenarioId) => change({ scenarioId })}
+                scenarios={scenarios}
+                sort={sort}
+                onSort={onSort}
+                carried={carried}
+                phone={phone}
+                sortKey={Boolean(selected) && !gallery}
                 inputRef={searchRef}
               />
-              <FilterChips
-                filters={filters}
-                onChange={setFilters}
-                scenarioOptions={scenarioOptions}
-                leaderOptions={leaderOptions}
-              />
+              <p className={styles.said} role="status">{sortSaid ? `${sortSaid}, ${(groups.answer?.total ?? 0).toLocaleString()} runs` : ''}</p>
+              {choosingLine}
 
               {sessions.status === 'error' && (
                 <LoadProblem className={styles.error} message={SAVED_FAILED} onRetry={sessions.refresh} />
               )}
               {lookupProblem}
+              {/* A saved replays list that did not load already says so above the list, with its Retry. */}
+              {!withKey?.startsWith('saved:') && partnerProblem}
               {headBrowser.length > 0 && (
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Kept in this browser only, ${headBrowser.length.toLocaleString()}`}</p>
-                  {held.failed && <p className={styles.note}>{'Kept in this browser. The server’s list did not load.'}</p>}
+                  {held.failed && <LoadProblem className={styles.note} message={'Kept in this browser. The server’s list did not load.'} onRetry={held.retry} live={false} />}
                   <RunTable rows={headBrowser} caption={`Kept in this browser only, ${headBrowser.length}`} label="Kept in this browser only"
-                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} />
+                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
                 </div>
               )}
               {headSaved.length > 0 && (
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Saved replays, ${headSaved.length.toLocaleString()}`}</p>
                   <RunTable rows={headSaved} caption={`Saved replays, ${headSaved.length}`} label="Saved replays"
-                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} />
+                    openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
                 </div>
               )}
 
-              {listError || listPhase === 'stalled' ? (
+              {examplesChosen ? (
+                // The examples come from a read of their own: the visitor's own list failing does not hide them.
+                examples.error || chosenExamplesPhase === 'stalled'
+                  ? <LoadProblem className={styles.error} message={examples.error ? EXAMPLES_FAILED : EXAMPLES_STALLED} onRetry={examples.retry} />
+                  : examples.examples !== null && exampleRows.length === 0
+                    ? <p className={styles.none}>No example run is stored on this server.</p>
+                    : examples.examples !== null && shownExamples.length === 0
+                      ? <NoMatch words={filters.q ? `No run matches \u201c${filters.q}\u201d.` : 'No run was made in this range.'}
+                        keyWords={filters.q ? 'Clear search' : 'Show all runs'}
+                        onKey={() => change(filters.q ? { q: undefined } : { range: undefined })} />
+                      : <RunTable rows={shownExamples} loading={examples.examples === null} restart={`examples:${examples.attempt}`}
+                        caption={`Example runs, ${shownExamples.length.toLocaleString()}`} label="Example runs"
+                        openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
+              ) : listError || listPhase === 'stalled' ? (
                 <LoadProblem className={styles.error} message={listError ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
-              ) : !listLoading && (gallery ? runs.length === 0 : ownRows.length === 0) ? (
+              ) : !listLoading && ownRows.length === 0 ? (
                 // Rows of the browser's own groups that match stand above: no "nothing matches" under them.
-                headBrowser.length === 0 && headSaved.length === 0
-                  ? <EmptyState filtersActive={filtersActive} onClearFilters={() => setFilters({ limit: filters.limit, offset: 0 })} />
-                  : null
+                filtersActive && headBrowser.length === 0 && headSaved.length === 0 ? (
+                  <NoMatch
+                    words={filters.q ? `No run matches \u201c${filters.q}\u201d.` : rangeActive(range) ? 'No run was made in this range.' : 'No run matches these filters.'}
+                    keyWords={filters.q ? 'Clear search' : rangeActive(range) ? 'Show all runs' : 'Show all runs'}
+                    onKey={() => change(filters.q ? { q: undefined } : { range: undefined, scenarioId: undefined, mode: undefined, actorConfigHash: undefined })}
+                  />
+                ) : null
               ) : gallery ? (
                 <RunGallery
-                  runs={runs}
-                  total={total}
-                  hasMore={hasMore}
-                  loading={loading}
-                  onOpen={(runId) => { sendEvent('library_run_open', { kind: 'own', from: 'gallery' }); setSelectedKey(runId); }}
-                  onReplay={(runId) => { sendEvent('library_run_open', { kind: 'own', from: 'gallery' }); setSelectedKey(runId); }}
-                  onOpenBundle={(bundleId) => setCompareBundleId(bundleId)}
-                  currentOffset={filters.offset ?? 0}
-                  pageSize={filters.limit ?? 24}
-                  onPageChange={(offset) => setFilters({ ...filters, offset })}
+                  rows={ownRows}
+                  loading={groups.loading}
                   restart={listRead}
+                  openKey={selected?.key ?? null}
+                  compact={Boolean(selected)}
+                  onOpen={(row) => openRow(row, 'gallery')}
                 />
               ) : (
                 <RunTable
@@ -436,7 +667,15 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                   openKey={selected?.key ?? null}
                   compact={Boolean(selected)}
                   onOpen={openRow}
+                  sort={sort}
+                  onSort={onSort}
+                  firstKey={choosing?.key ?? null}
                 />
+              )}
+              {pastLast && pastLast.page === page && <p className={styles.said} role="status">{pastLast.words}</p>}
+              {!examplesChosen && groups.answer && groups.countFresh && (
+                <Pager page={page} count={groups.answer.pageCount} total={groups.answer.total} pageSize={filters.limit ?? PAGE_SIZE}
+                  phone={phone} onPage={(n) => setFilters({ ...filters, offset: (n - 1) * (filters.limit ?? PAGE_SIZE) })} />
               )}
 
               <p className={styles.foot} role="note">
@@ -445,18 +684,60 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
               </p>
             </div>
           )}
-          {selected && panelFor(selected, fullWidth)}
+          {/* With the open run at the full width the list is not drawn: the second run's problem stands over the run. */}
+          {selected && fullWidth && partnerProblem}
+          {selected && !(choosing && !wide) && renderOpen(selected, fullWidth)}
         </div>
       )}
 
-      {/* A bundle's comparison opens over the Library until build step 9 moves it into the run's panel. */}
-      {compareBundleId && (
-        <CompareModal
-          bundleId={compareBundleId}
-          open
-          onClose={() => setCompareBundleId(null)}
-        />
-      )}
+      <p className={styles.said} role="status">{deletedSaid ? 'Run deleted.' : ''}</p>
+      {deletedSaid && <p className={styles.deleted} aria-hidden="true">Run deleted.</p>}
+
+    </div>
+  );
+}
+
+/** Two rows in the order of one column, ascending. */
+/** The outcomes in the order a sort by outcome reads them, as the server orders its own rows. */
+const OUTCOME_RANK: Record<LibraryRow['outcome']['kind'], number> = { failed: 1, none: 2, ranked: 3, stopped: 4, verdict: 5, tie: 5 };
+
+/**
+ * Two rows of the browser's own groups in the list's order, as the server
+ * orders its rows: a figure the run does not record last in either
+ * direction, an outcome by its kind, its name and its turn, and the newest
+ * first among equals.
+ */
+function compareRows(a: LibraryRow, b: LibraryRow, by: RunSortKey, order: RunSortOrder): number {
+  const dir = order === 'asc' ? 1 : -1;
+  const ties = b.createdAt - a.createdAt;
+  const figures = (x: number | undefined, y: number | undefined) => {
+    if (x === undefined || y === undefined) return x === y ? ties : x === undefined ? 1 : -1;
+    return dir * (x - y) || ties;
+  };
+  switch (by) {
+    case 'scenario': return dir * a.scenario.localeCompare(b.scenario) || ties;
+    case 'leaders': return dir * (a.leaderCount - b.leaderCount) || ties;
+    case 'turns': return figures(a.turns, b.turns);
+    case 'cost': return figures(a.costUSD, b.costUSD);
+    case 'outcome': {
+      const name = (outcome: LibraryRow['outcome']) => ('name' in outcome ? outcome.name : '');
+      const turn = (outcome: LibraryRow['outcome']) => ('turn' in outcome ? outcome.turn : 0);
+      return dir * ((OUTCOME_RANK[a.outcome.kind] ?? 2) - (OUTCOME_RANK[b.outcome.kind] ?? 2)
+        || name(a.outcome).localeCompare(name(b.outcome))
+        || turn(a.outcome) - turn(b.outcome)) || ties;
+    }
+    default: return dir * (a.createdAt - b.createdAt);
+  }
+}
+
+/** A list the filters left empty: the table's header over one outlined row, the sentence and its key. */
+function NoMatch({ words, keyWords, onKey }: { words: string; keyWords: string; onKey: () => void }) {
+  return (
+    <div className={styles.noMatch}>
+      <RunTable rows={[]} caption="Your runs, 0" onOpen={() => undefined} />
+      <div className={styles.outlined} aria-hidden="true" />
+      <p className={styles.none} role="status">{words}</p>
+      <button type="button" className={styles.showAll} onClick={onKey}>{keyWords}</button>
     </div>
   );
 }
@@ -467,7 +748,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
  * (or the one opened) open beside them. On a phone and a tablet nothing is
  * open until a row is pressed, and then the run takes the tab's width.
  */
-function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, closed, onOpen, panelFor }: {
+function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, closed, onOpen, choosing, choosingLine, renderOpen }: {
   /** The tab is wide enough to show a run beside the list. */
   wide: boolean;
   examples: ReturnType<typeof useExampleRuns>;
@@ -479,16 +760,22 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
   problem: React.ReactNode;
   closed: boolean;
   onOpen: (row: LibraryRow) => void;
-  panelFor: (row: LibraryRow, fullWidth: boolean) => JSX.Element;
+  /** The first run while a second is picked. */
+  choosing: LibraryRow | null;
+  /** The line over the list while a second run is picked. */
+  choosingLine: React.ReactNode;
+  /** The open run's panel, or the two runs side by side. */
+  renderOpen: (row: LibraryRow, fullWidth: boolean) => JSX.Element;
 }) {
   const navigate = useDashboardNavigation();
   const openKey = selectedKey ?? (wide && !closed ? rows[0]?.key ?? null : null);
   const open = explicit ?? rows.find(row => row.key === openKey) ?? null;
-  const fullWidth = Boolean(open) && !wide;
+  // While a second run is picked the list takes the width on a phone and a tablet.
+  const fullWidth = Boolean(open) && !wide && !choosing;
   const runTabHref = createDashboardTabHref(window.location.href, 'quickstart');
   const none = examples.examples !== null && rows.length === 0;
   // A read of the examples that waits past the stall time gives way to Retry.
-  const examplesPhase = useLoadingPhase(examples.examples === null && !examples.error, { key: 'library-examples', restart: examples.attempt });
+  const examplesPhase = useLoadingPhase((examples.loading || examples.examples === null) && !examples.error, { key: 'library-examples', restart: examples.attempt });
 
   return (
     <div className={styles.split} data-open={open ? 'true' : undefined}>
@@ -508,6 +795,8 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
           ) : none ? (
             <p className={styles.none}>No example run is stored on this server.</p>
           ) : (
+            <>
+            {choosingLine}
             <RunTable
               rows={rows}
               loading={examples.examples === null}
@@ -517,11 +806,13 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
               openKey={open?.key ?? null}
               compact={Boolean(open)}
               onOpen={onOpen}
+              firstKey={choosing?.key ?? null}
             />
+            </>
           )}
         </div>
       )}
-      {open && panelFor(open, fullWidth)}
+      {open && !(choosing && !wide) && renderOpen(open, fullWidth)}
     </div>
   );
 }

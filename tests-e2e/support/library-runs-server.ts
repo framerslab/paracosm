@@ -17,11 +17,20 @@
  *   saved by an admin (pinned), its verdict naming Dietrich Voss, its cost
  *   $0.35.
  * - `empty`: a first visit on a server that stores no example run.
+ * - `two-examples`: a first visit with two example runs: the one of
+ *   `examples` and the same run saved again two days later, so a first
+ *   visit can set two examples side by side.
+ * - `delete`: the sixteen runs of `runs` and the example, with a file for
+ *   each of the 12 leaders of the Lunar Outpost run and a saved replay of
+ *   it, in the folder libraryDeleteDir names, for the spec that deletes runs.
+ * - `many`: 1,248 Mars Genesis pair runs, one an hour back from
+ *   8 Dec 2026 09:00 UTC, 52 pages of 24.
  *
  * The server code is the real one, over HTTP, in local mode, where every
  * visitor reads every run.
  */
-import { mkdirSync, mkdtempSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { libraryDeleteDir } from './library-delete-dir.js';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
@@ -34,7 +43,13 @@ import { frame } from './run-frames.js';
 import { sixTurnPairRunFrames } from './six-turn-run.js';
 
 const fixture = process.env.LIBRARY_FIXTURE ?? 'runs';
-const appDir = mkdtempSync(join(tmpdir(), `paracosm-e2e-library-${fixture}-`));
+// A delete fixture keeps its folder where its spec can look, named by its
+// port (libraryDeleteDir), and starts it empty.
+const appDir = fixture === 'delete'
+  ? libraryDeleteDir(Number(process.env.PORT ?? 3496))
+  : mkdtempSync(join(tmpdir(), `paracosm-e2e-library-${fixture}-`));
+if (fixture === 'delete') rmSync(appDir, { recursive: true, force: true });
+mkdirSync(appDir, { recursive: true });
 const runsDir = join(appDir, 'runs');
 process.env.PARACOSM_OUTPUT_DIR = runsDir;
 mkdirSync(runsDir, { recursive: true });
@@ -63,6 +78,18 @@ if (fixture !== 'empty') {
     totalCostUSD: 0.3455,
   }, { pinned: true });
   await sessionStore.updateTitle(id, 'B Engineers Mars into Prosperity');
+  if (fixture === 'two-examples') {
+    const later = events.map(event => ({ ts: event.ts + 2 * 86_400_000, sse: event.sse }));
+    const second = await sessionStore.saveSession(later, {
+      scenarioId: marsScenario.id,
+      scenarioName: marsScenario.labels.name,
+      leaderA: ARIA.name,
+      leaderB: DIETRICH.name,
+      turnCount: 6,
+      totalCostUSD: 0.3455,
+    }, { pinned: true });
+    await sessionStore.updateTitle(second.id, 'Mars Genesis, saved again');
+  }
 }
 
 /** One run of the fixture: its day, scenario, leaders, turns, cost and how it ended. */
@@ -97,15 +124,23 @@ const RUNS: FixtureRun[] = [
   })),
 ];
 
-if (fixture === 'runs') {
+if (fixture === 'runs' || fixture === 'delete') {
   for (const [index, run] of RUNS.entries()) {
     const names = typeof run.leaders === 'number'
       ? Array.from({ length: run.leaders }, (_, i) => (i === 0 && run.winner ? run.winner : `Leader ${i + 1}`))
       : run.leaders;
     const key = `fixture-run-${index + 1}`;
     for (const [place, name] of names.entries()) {
+      const runId = names.length === 1 ? key : `${key}-leader-${place + 1}`;
+      // The delete fixture's run of 12 leaders has a file a leader in the runs folder.
+      let artifactPath: string | undefined;
+      if (fixture === 'delete' && index === 2) {
+        artifactPath = join(runsDir, `v3-${runId}.json`);
+        writeFileSync(artifactPath, JSON.stringify({ metadata: { runId, scenario: { id: run.scenarioId, name: 'Lunar Outpost' }, mode: 'turn-loop' } }));
+      }
       await runHistoryStore.insertRun({
-        runId: names.length === 1 ? key : `${key}-leader-${place + 1}`,
+        runId,
+        artifactPath,
         createdAt: new Date(Date.parse(run.at) + place * 1000).toISOString(),
         scenarioId: run.scenarioId,
         scenarioVersion: '0.9.0',
@@ -126,6 +161,43 @@ if (fixture === 'runs') {
       });
     }
   }
+}
+
+if (fixture === 'many') {
+  // 1,248 Mars Genesis pair runs, one an hour back from 8 Dec 2026 09:00
+  // UTC, 52 pages of 24: run n (from 1, newest) costs $0.88.
+  for (let n = 1; n <= 1248; n++) {
+    const at = Date.parse('2026-12-08T09:00:00.000Z') - (n - 1) * 3_600_000;
+    for (const [place, name] of [ARIA.name, DIETRICH.name].entries()) {
+      await runHistoryStore.insertRun({
+        runId: `many-${n}-leader-${place + 1}`,
+        createdAt: new Date(at + place * 1000).toISOString(),
+        scenarioId: 'mars-genesis',
+        scenarioVersion: '0.9.0',
+        actorConfigHash: `leaders:many-${n}-${place}`,
+        economicsProfile: 'balanced',
+        sourceMode: 'local_demo',
+        createdBy: 'anonymous',
+        mode: 'turn-loop',
+        actorName: name,
+        bundleId: `many-${n}`,
+        runKey: `launch-many-${n}`,
+        costUSD: 0.44,
+        durationMs: 300_000,
+        turns: 6,
+        endState: 'completed',
+        winner: n % 2 ? DIETRICH.name : ARIA.name,
+      });
+    }
+  }
+}
+
+if (fixture === 'delete') {
+  // The run of 12 leaders keeps a saved replay under its launch key, which
+  // its records link, as a save links them once it commits.
+  const replay = await sessionStore.saveSession([{ ts: Date.parse('2026-12-06T16:10:00.000Z'), sse: 'event: complete\ndata: {}\n\n' }],
+    { scenarioId: 'lunar-outpost', scenarioName: 'Lunar Outpost', turnCount: 8 }, { runKey: 'launch-fixture-run-3' });
+  await runHistoryStore.linkSessionId?.(Array.from({ length: 12 }, (_, i) => `fixture-run-3-leader-${i + 1}`), replay.id);
 }
 
 const server = createMarsServer({

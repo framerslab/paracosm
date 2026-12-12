@@ -743,6 +743,30 @@ export function createSqliteRunHistoryStore(options: SqliteRunHistoryStoreOption
       return out;
     },
 
+    async deleteRunsByKey(runKey: string, scope?: RunScope): Promise<RunRecord[] | null> {
+      if (scope && scope.owner === null) return null;
+      const adapter = await getAdapter();
+      return adapter.transaction(async (trx) => {
+        const rows = await trx.all<RunRow & { owner: string | null }>(`SELECT * FROM runs WHERE ${RUN_KEY_SQL} = ?`, [runKey]);
+        if (rows.length === 0) return null;
+        // A run is deleted whole or not at all: one record out of the
+        // caller's reach keeps every record.
+        if (scope && rows.some(row => row.owner !== scope.owner)) return null;
+        await trx.run(`DELETE FROM runs WHERE ${RUN_KEY_SQL} = ?`, [runKey]);
+        return rows.map(rowToRecord);
+      });
+    },
+
+    async scenarioCounts(scope?: RunScope): Promise<Array<{ scenarioId: string; runs: number }>> {
+      const adapter = await getAdapter();
+      const { where, params } = buildWhere({ scope });
+      const rows = await adapter.all<{ scenario_id: string; runs: number }>(
+        `SELECT scenario_id, COUNT(DISTINCT ${RUN_KEY_SQL}) AS runs FROM runs ${where} GROUP BY scenario_id ORDER BY runs DESC, scenario_id ASC`,
+        params,
+      );
+      return rows.map(row => ({ scenarioId: row.scenario_id, runs: Number(row.runs) }));
+    },
+
     async recordWinner(runKey: string, winner: string): Promise<void> {
       const adapter = await getAdapter();
       await adapter.run(`UPDATE runs SET winner = ? WHERE run_key = ?`, [winner, runKey]);
