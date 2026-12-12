@@ -39,6 +39,8 @@ import { RunGallery } from './RunGallery.js';
 import { RunTable } from './RunTable.js';
 import { RunPanel } from './RunPanel.js';
 import { RunComparison } from './RunComparison.js';
+import { useOnline } from '../quickstart/first-screen/useOnline';
+import { offlineName, OFFLINE_EXAMPLES, OFFLINE_KEPT, OFFLINE_LIST, OFFLINE_PARTNER, OFFLINE_RUN } from './offline.js';
 import { browserRow, dateWords, exampleRow, leadersWords, ownRow, rowInScenario, rowMatches, savedRow, scenarioName, sortWords, type LibraryRow } from './libraryRows.js';
 
 /** A run's day, as the choosing line names it: "8 Dec". */
@@ -211,6 +213,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // one, so runs from the earlier result never hide a read that hangs.
   // One Retry reads the runs and the totals again, whichever of them failed.
   const [totalsAttempt, setTotalsAttempt] = React.useState(0);
+  // The reads of a link's run and of the run beside it, asked again by their own Retry.
+  const [lookupAttempt, setLookupAttempt] = React.useState(0);
+  const [partnerAttempt, setPartnerAttempt] = React.useState(0);
   const listRead = `${totalsAttempt}:${JSON.stringify(filters)}:${view}`;
   const listLoading = groups.loading;
   const listError = groups.error;
@@ -219,6 +224,22 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     refetch();
     setTotalsAttempt(value => value + 1);
   }, [refetch]);
+
+  // Offline, what loaded before stays under one sentence, and no read is
+  // asked for; as the connection returns, everything the server holds is
+  // read again.
+  const online = useOnline();
+  const wasOnline = React.useRef(online);
+  React.useEffect(() => {
+    if (online && !wasOnline.current) {
+      retryLibrary();
+      sessions.refresh();
+      examples.retry();
+      setLookupAttempt(value => value + 1);
+      setPartnerAttempt(value => value + 1);
+    }
+    wasOnline.current = online;
+  }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
 
   React.useEffect(() => {
     const url = new URL(window.location.href);
@@ -390,7 +411,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // An open run off the list is read again from the server, so a row it
   // was (whose replay may have been linked since) gives way to the fresh one.
   const lookupKey = selectedKey !== null && !listed && listAnswered && !/^(example|saved|browser):/.test(selectedKey) ? selectedKey : null;
-  const [lookupAttempt, setLookupAttempt] = React.useState(0);
   const lookup = useRunByKey(lookupKey, lookupAttempt);
   const looked = lookup.status === 'found' ? ownRow(lookup.run, names) : null;
   const selected: LibraryRow | null = selectedKey === null ? null : listed ?? looked ?? rememberedRow ?? (
@@ -402,7 +422,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   if (listed || looked) remembered.current = listed ?? looked;
   // A lookup that did not answer is not a run missing: it says so, with Retry.
   const lookupProblem = selected === null && lookupKey !== null && lookup.status === 'failed'
-    ? <LoadProblem className={styles.error} message={RUN_FAILED} onRetry={() => setLookupAttempt(value => value + 1)} />
+    ? online
+      ? <LoadProblem className={styles.error} message={RUN_FAILED} onRetry={() => setLookupAttempt(value => value + 1)} />
+      : <p className={styles.offline} role="status">{OFFLINE_RUN}</p>
     : null;
   // The example a first visit at desktop width opens by itself, named by no key.
   const exampleOpenByItself = firstVisit && wide && !examplesClosed && selectedKey === null && exampleRows.length > 0;
@@ -416,7 +438,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const partnerListed = withKey === null ? null : knownRows.find(row => opens(row, withKey)) ?? null;
   const partnerRemembered = withKey !== null && opens(rememberedPartner.current, withKey) ? rememberedPartner.current : null;
   const partnerLookupKey = withKey !== null && !partnerListed && !partnerRemembered && listAnswered && !/^(example|saved|browser):/.test(withKey) ? withKey : null;
-  const [partnerAttempt, setPartnerAttempt] = React.useState(0);
   const partnerLookup = useRunByKey(partnerLookupKey, partnerAttempt);
   const partnerLooked = partnerLookup.status === 'found' ? ownRow(partnerLookup.run, names) : null;
   const partner = partnerListed ?? partnerRemembered ?? partnerLooked;
@@ -443,9 +464,10 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         : withKey.startsWith('saved:') ? sessionsRead
           : withKey.startsWith('browser:') ? held.held !== null && sessionsKnown : false));
   React.useEffect(() => { if (partnerGone) setWithKey(null); }, [partnerGone]);
-  const partnerProblem = partnerFailed
-    ? <LoadProblem className={styles.error} message={PARTNER_FAILED} onRetry={retryPartner} />
-    : null;
+  // Offline, the second run waits for the connection, which reads it again by itself.
+  const partnerProblem = !partnerFailed ? null
+    : online ? <LoadProblem className={styles.error} message={PARTNER_FAILED} onRetry={retryPartner} />
+      : <p className={styles.offline} role="status">{OFFLINE_PARTNER}</p>;
   const comparing = selectedFound !== null && partner !== null && !partnerSame;
   // Compare needs a second run among them all, whatever the filters leave
   // in view: the visitor's own runs as the server counts them across every
@@ -603,7 +625,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
               <p className={styles.said} role="status">{sortSaid ? `${sortSaid}, ${(groups.answer?.total ?? 0).toLocaleString()} runs` : ''}</p>
               {choosingLine}
 
-              {sessions.status === 'error' && (
+              {!online && (
+                <p className={styles.offline} role="status">
+                  {examplesChosen && examples.examples === null ? OFFLINE_EXAMPLES : !examplesChosen && groups.answer === null ? OFFLINE_KEPT : OFFLINE_LIST}
+                </p>
+              )}
+              {online && sessions.status === 'error' && (
                 <LoadProblem className={styles.error} message={SAVED_FAILED} onRetry={sessions.refresh} />
               )}
               {lookupProblem}
@@ -612,7 +639,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
               {headBrowser.length > 0 && (
                 <div className={styles.group}>
                   <p className={styles.groupLine}>{`Kept in this browser only, ${headBrowser.length.toLocaleString()}`}</p>
-                  {held.failed && <LoadProblem className={styles.note} message={'Kept in this browser. The server’s list did not load.'} onRetry={held.retry} live={false} />}
+                  {online && held.failed && <LoadProblem className={styles.note} message={'Kept in this browser. The server’s list did not load.'} onRetry={held.retry} live={false} />}
                   {gallery ? (
                     <RunGallery rows={headBrowser} loading={false} label="Kept in this browser only"
                       openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={(row) => openRow(row, 'gallery')} />
@@ -635,9 +662,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                 </div>
               )}
 
-              {examplesChosen ? (
+              {!online && (examplesChosen ? examples.examples === null : groups.answer === null) ? null : examplesChosen ? (
                 // The examples come from a read of their own: the visitor's own list failing does not hide them.
-                examples.error || chosenExamplesPhase === 'stalled'
+                online && (examples.error || chosenExamplesPhase === 'stalled')
                   ? <LoadProblem className={styles.error} message={examples.error ? EXAMPLES_FAILED : EXAMPLES_STALLED} onRetry={examples.retry} />
                   : examples.examples !== null && exampleRows.length === 0
                     ? <p className={styles.none}>No example run is stored on this server.</p>
@@ -648,11 +675,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                       : <RunTable rows={shownExamples} loading={examples.examples === null} restart={`examples:${examples.attempt}`}
                         caption={`Example runs, ${shownExamples.length.toLocaleString()}`} label="Example runs"
                         openKey={selected?.key ?? null} compact={Boolean(selected)} onOpen={openRow} sort={sort} onSort={onSort} />
-              ) : listError || listPhase === 'stalled' ? (
+              ) : online && (listError || listPhase === 'stalled') ? (
                 <LoadProblem className={styles.error} message={listError ? RUNS_FAILED : RUNS_STALLED} onRetry={retryLibrary} />
               ) : !listLoading && ownRows.length === 0 ? (
                 // Rows of the browser's own groups that match stand above: no "nothing matches" under them.
-                filtersActive && headBrowser.length === 0 && headSaved.length === 0 ? (
+                // An empty answer to the list asked before says nothing of the one asked now.
+                groups.fresh && filtersActive && headBrowser.length === 0 && headSaved.length === 0 ? (
                   <NoMatch
                     words={filters.q ? `No run matches \u201c${filters.q}\u201d.` : rangeActive(range) ? 'No run was made in this range.' : 'No run matches these filters.'}
                     keyWords={filters.q ? 'Clear search' : rangeActive(range) ? 'Show all runs' : 'Show all runs'}
@@ -742,12 +770,13 @@ function compareRows(a: LibraryRow, b: LibraryRow, by: RunSortKey, order: RunSor
 
 /** A list the filters left empty: the table's header over one outlined row, the sentence and its key. */
 function NoMatch({ words, keyWords, onKey }: { words: string; keyWords: string; onKey: () => void }) {
+  const online = useOnline();
   return (
     <div className={styles.noMatch}>
       <RunTable rows={[]} caption="Your runs, 0" onOpen={() => undefined} />
       <div className={styles.outlined} aria-hidden="true" />
       <p className={styles.none} role="status">{words}</p>
-      <button type="button" className={styles.showAll} onClick={onKey}>{keyWords}</button>
+      <button type="button" className={styles.showAll} disabled={!online} aria-label={online ? undefined : offlineName(keyWords, online)} onClick={onKey}>{keyWords}</button>
     </div>
   );
 }
@@ -778,6 +807,7 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
   renderOpen: (row: LibraryRow, fullWidth: boolean) => JSX.Element;
 }) {
   const navigate = useDashboardNavigation();
+  const online = useOnline();
   const openKey = selectedKey ?? (wide && !closed ? rows[0]?.key ?? null : null);
   const open = explicit ?? rows.find(row => row.key === openKey) ?? null;
   // While a second run is picked the list takes the width on a phone and a tablet.
@@ -800,7 +830,8 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
             }}>Run tab</a>{' '}are kept here.{rows.length > 0 ? ' Open one of these to see what a finished run looks like.' : ''}
           </p>
           {problem}
-          {examples.error || examplesPhase === 'stalled' ? (
+          {!online && <p className={styles.offline} role="status">{examples.examples === null ? OFFLINE_EXAMPLES : OFFLINE_LIST}</p>}
+          {!online && examples.examples === null ? null : online && (examples.error || examplesPhase === 'stalled') ? (
             <LoadProblem className={styles.error} message={examples.error ? EXAMPLES_FAILED : EXAMPLES_STALLED} onRetry={examples.retry} />
           ) : none ? (
             <p className={styles.none}>No example run is stored on this server.</p>

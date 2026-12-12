@@ -16,6 +16,8 @@ import styles from './ControlRow.module.scss';
 import { RANGE_PRESETS, RANGE_WORDS, parseDay, rangeActive, rangeWords, type DateRange, type RangePreset } from './dateRange.js';
 import { COLUMN_WORDS, sortWords } from './libraryRows.js';
 import { RUN_SORT_KEYS, type RunSortKey, type RunSortOrder } from '../../../../server/services/run-groups.js';
+import { useOnline } from '../quickstart/first-screen/useOnline';
+import { offlineName } from './offline.js';
 
 /** The scenario filter's last entry: the server's example runs. */
 export const EXAMPLES_FILTER = 'example-runs';
@@ -152,16 +154,29 @@ function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLE
   }, [open, close, box, key]);
 }
 
+/**
+ * Whether a key's popover is open. One open as the connection drops closes
+ * with its key and stays closed back online: it never returns by itself,
+ * over what the visitor opened since.
+ */
+function useOpen(online: boolean): [boolean, React.Dispatch<React.SetStateAction<boolean>>] {
+  const [opened, setOpened] = React.useState(false);
+  React.useEffect(() => { if (!online) setOpened(false); }, [online]);
+  return [opened && online, setOpened];
+}
+
 /** The search field: it follows 300 ms after the last key, holds 200 characters, and Clear empties it. */
 function Search({ q, onSearch, phone, inputRef }: Pick<ControlRowProps, 'q' | 'onSearch' | 'phone' | 'inputRef'>) {
+  const online = useOnline();
   const [value, setValue] = React.useState(q);
   const [tooLong, setTooLong] = React.useState(false);
   React.useEffect(() => setValue(q), [q]);
   React.useEffect(() => {
-    if (value === q) return;
+    // Words typed as the connection drops wait in the field, and are searched back online.
+    if (value === q || !online) return;
     const timer = setTimeout(() => onSearch(value), 300);
     return () => clearTimeout(timer);
-  }, [value, q, onSearch]);
+  }, [value, q, online, onSearch]);
   return (
     <div className={styles.search}>
       <span className={styles.glyph} aria-hidden="true">⌕</span>
@@ -176,10 +191,11 @@ function Search({ q, onSearch, phone, inputRef }: Pick<ControlRowProps, 'q' | 'o
           setValue(event.target.value);
         }}
         placeholder={phone ? 'Search runs…' : 'Search by scenario, leader or archetype…'}
-        aria-label="Search runs by scenario, leader or archetype"
+        aria-label={offlineName('Search runs by scenario, leader or archetype', online)}
+        disabled={!online}
         className={styles.field}
       />
-      {value && (
+      {value && online && (
         <button type="button" className={styles.clear} aria-label="Clear" onClick={() => { setValue(''); onSearch(''); }}>
           <span aria-hidden="true">×</span>
         </button>
@@ -250,7 +266,8 @@ function RangeChoices({ range, onRange, onDone }: { range: DateRange; onRange: (
 
 /** The date range key and its popover. */
 function RangeControl({ range, onRange }: Pick<ControlRowProps, 'range' | 'onRange'>) {
-  const [open, setOpen] = React.useState(false);
+  const online = useOnline();
+  const [open, setOpen] = useOpen(online);
   const key = React.useRef<HTMLButtonElement>(null);
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
@@ -260,7 +277,7 @@ function RangeControl({ range, onRange }: Pick<ControlRowProps, 'range' | 'onRan
   return (
     <div className={styles.anchor}>
       <button ref={key} type="button" className={styles.key} aria-haspopup="dialog" aria-expanded={open}
-        aria-label={`Date range, ${words}`} onClick={() => setOpen(value => !value)} onKeyDown={event => {
+        aria-label={offlineName(`Date range, ${words}`, online)} disabled={!online} onClick={() => setOpen(value => !value)} onKeyDown={event => {
           if (event.key === 'ArrowDown') {
             // The key opens its popover; the Library's row keys do not take it too.
             event.preventDefault();
@@ -307,7 +324,8 @@ function ScenarioChoices({ scenario, onScenario, scenarios, onDone }: Pick<Contr
 
 /** The scenario key and its list. */
 function ScenarioControl(props: Pick<ControlRowProps, 'scenario' | 'onScenario' | 'scenarios'>) {
-  const [open, setOpen] = React.useState(false);
+  const online = useOnline();
+  const [open, setOpen] = useOpen(online);
   const key = React.useRef<HTMLButtonElement>(null);
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
@@ -318,7 +336,7 @@ function ScenarioControl(props: Pick<ControlRowProps, 'scenario' | 'onScenario' 
   return (
     <div className={styles.anchorShrinks}>
       <button ref={key} type="button" className={styles.key} aria-haspopup="dialog" aria-expanded={open}
-        title={words} onClick={() => setOpen(value => !value)}>
+        title={words} disabled={!online} aria-label={online ? undefined : offlineName(words, online)} onClick={() => setOpen(value => !value)}>
         <span className={styles.keyWords}>{words}</span><span className={styles.caret} aria-hidden="true">▾</span>
       </button>
       {open && (
@@ -355,7 +373,8 @@ function SortChoices({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>)
 
 /** Sort by, in the row, while the column headers are not drawn. */
 function SortControl({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>) {
-  const [open, setOpen] = React.useState(false);
+  const online = useOnline();
+  const [open, setOpen] = useOpen(online);
   const key = React.useRef<HTMLButtonElement>(null);
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
@@ -364,7 +383,7 @@ function SortControl({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>)
   return (
     <div className={styles.anchor}>
       <button ref={key} type="button" className={styles.key} aria-haspopup="dialog" aria-expanded={open}
-        aria-label={`Sort by, ${sortWords(sort.by, sort.order)}`} onClick={() => setOpen(value => !value)}>
+        aria-label={offlineName(`Sort by, ${sortWords(sort.by, sort.order)}`, online)} disabled={!online} onClick={() => setOpen(value => !value)}>
         Sort by<span className={styles.caret} aria-hidden="true">▾</span>
       </button>
       {open && (
@@ -384,7 +403,9 @@ function SortControl({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>)
 
 /** The phone's Filters key and its sheet: the range, the scenario and Sort by. */
 function FiltersSheet(props: ControlRowProps & { setCount: number }) {
-  const [open, setOpen] = React.useState(false);
+  const online = useOnline();
+  const [open, setOpen] = useOpen(online);
+  const words = props.setCount > 0 ? `Filters, ${props.setCount}` : 'Filters';
   const key = React.useRef<HTMLButtonElement>(null);
   const box = React.useRef<HTMLDivElement>(null);
   const close = React.useCallback(() => setOpen(false), []);
@@ -396,8 +417,9 @@ function FiltersSheet(props: ControlRowProps & { setCount: number }) {
   }, [open]);
   return (
     <>
-      <button ref={key} type="button" className={styles.filters} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-        {props.setCount > 0 ? `Filters, ${props.setCount}` : 'Filters'}
+      <button ref={key} type="button" className={styles.filters} aria-haspopup="dialog" aria-expanded={open}
+        disabled={!online} aria-label={online ? undefined : offlineName(words, online)} onClick={() => setOpen(true)}>
+        {words}
       </button>
       {open && (
         <div className={styles.sheetBackdrop}>
@@ -432,6 +454,7 @@ function FiltersSheet(props: ControlRowProps & { setCount: number }) {
  * phone) and each filter an old link carries, with its Remove.
  */
 export function ControlRow(props: ControlRowProps) {
+  const online = useOnline();
   const sortSet = props.sort.by !== 'date' || props.sort.order !== 'desc';
   const setWords = [
     rangeActive(props.range) ? rangeWords(props.range) : null,
@@ -456,7 +479,7 @@ export function ControlRow(props: ControlRowProps) {
       {props.carried.map(item => (
         <p key={item.words} className={styles.carried}>
           <span>{item.words}</span>
-          <button type="button" className={styles.key} onClick={item.onRemove}>Remove</button>
+          <button type="button" className={styles.key} disabled={!online} aria-label={online ? undefined : offlineName('Remove', online)} onClick={item.onRemove}>Remove</button>
         </p>
       ))}
     </div>

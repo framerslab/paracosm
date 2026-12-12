@@ -75,7 +75,8 @@ export interface SavedSessionsStore {
 
 /**
  * A saved-run list over `load` (a GET /sessions). `unavailable` is the
- * server's 503 (no session store); `error` is any other failure.
+ * server's 503 (no session store); `error` is any other failure, which
+ * keeps the sessions read before: a failed refresh says nothing of them.
  */
 export function createSavedSessionsStore(load: () => Promise<Response>): SavedSessionsStore {
   let snapshot: SavedSessionsSnapshot = { sessions: [], status: 'loading' };
@@ -97,13 +98,13 @@ export function createSavedSessionsStore(load: () => Promise<Response>): SavedSe
         const res = await load();
         if (request !== latest) return;
         if (res.status === 503) return set({ sessions: [], status: 'unavailable' });
-        if (!res.ok) return set({ sessions: [], status: 'error' });
+        if (!res.ok) return set({ sessions: snapshot.sessions, status: 'error' });
         const json = (await res.json()) as { sessions?: StoredSessionMeta[] };
         if (request !== latest) return;
         set({ sessions: json.sessions ?? [], status: 'ready' });
       } catch {
         if (request !== latest) return;
-        set({ sessions: [], status: 'error' });
+        set({ sessions: snapshot.sessions, status: 'error' });
       }
     },
   };
