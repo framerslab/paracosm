@@ -1172,7 +1172,9 @@ button.link {
   margin-block-start: 16px;
 
   // A starting row pressed by a key moves focus here: the ring shows where it went.
-  &:focus-visible { @include focus-ring; }
+  // Inside the log's box: from 600 px the messages end at the frame's edge
+  // with no padding, and the scroller would clip a ring drawn outside it.
+  &:focus-visible { @include focus-ring; outline-offset: calc(-1 * var(--focus-ring-width)); }
 }
 
 // The question sits in a quiet box, told by tone, with no edge.
@@ -1221,7 +1223,8 @@ button.link {
 
   &:first-child { border-block-start: var(--frame-rule-width) solid var(--chat-edge); }
   &:hover:not(:disabled) { background: var(--bg-card); }
-  &:focus-visible { @include focus-ring; }
+  // Inside the row's box, as the log's: the scroller clips at the frame's edge.
+  &:focus-visible { @include focus-ring; outline-offset: calc(-1 * var(--focus-ring-width)); }
   &:disabled { cursor: default; }
 
   .quiet { margin: 0; }

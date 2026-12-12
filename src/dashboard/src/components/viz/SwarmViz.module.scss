@@ -417,14 +417,22 @@ $notice-row: $read-size * 1.2 + 2px + $read-size * 1.3 * 2 + 10px + 3px;
   min-height: 0;
   // The page frame (assets/site-header.css): the two colonies' fields start
   // and end where the header's row does. Each grid keeps 8 px above and
-  // below and none at its sides here, so the gap is the 4 px between the
-  // grids and each grid's 8 px it had.
-  gap: 20px;
+  // below and none at its sides here, so the gap between the grids is the
+  // 4 px between them and each grid's 8 px it had; stacked on a phone, the
+  // 4 px it was.
+  gap: 4px 20px;
   padding-inline: var(--page-inset);
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
 }
 
 .leadersRowNarrow { flex-direction: column; }
+
+// The turn's lines below the pair's grid stand in the pair's row, which
+// carries the frame's inset itself: their band reaches the row's edges
+// again and their words keep the one inset, the slot's own.
+.leadersRow > .turnLinesSlot {
+  margin-inline: calc(-1 * var(--page-inset)) calc(-1 * var(--viz-inset-end, var(--page-inset)));
+}
 
 .sideWrap {
   display: flex;

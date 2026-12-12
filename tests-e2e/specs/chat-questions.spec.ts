@@ -13,7 +13,7 @@
  *
  * Pictures go to test-pictures/chat-questions/.
  */
-import { test, expect, type Browser, type Page, type Request, type TestInfo } from '@playwright/test';
+import { test, expect, type Browser, type Locator, type Page, type Request, type TestInfo } from '@playwright/test';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The example run is asked on a local server whose agent calls no model.');
 
@@ -22,6 +22,29 @@ const PICTURES = 'test-pictures/chat-questions';
 type Look = 'light' | 'dark';
 
 let addresses = 0;
+/**
+ * The focused element's focus ring against the boxes that clip it: how far
+ * the ring stands inside them at its left and at its right, negative where
+ * a box cuts it off, and the ring's line style.
+ */
+async function ringRoom(target: Locator): Promise<{ ring: string; left: number; right: number }> {
+  return target.evaluate((el) => {
+    const style = getComputedStyle(el);
+    const reach = parseFloat(style.outlineOffset) + parseFloat(style.outlineWidth);
+    const box = el.getBoundingClientRect();
+    let left = -Infinity;
+    let right = Infinity;
+    for (let around = el.parentElement; around; around = around.parentElement) {
+      const clips = getComputedStyle(around);
+      if (clips.overflowX === 'visible' && clips.overflowY === 'visible') continue;
+      const edge = around.getBoundingClientRect();
+      left = Math.max(left, edge.left + around.clientLeft);
+      right = Math.min(right, edge.left + around.clientLeft + around.clientWidth);
+    }
+    return { ring: style.outlineStyle, left: box.left - reach - left, right: right - (box.right + reach) };
+  });
+}
+
 async function openChat(browser: Browser, info: TestInfo, width: number, height: number, look: Look) {
   addresses += 1;
   const context = await browser.newContext({
@@ -130,6 +153,24 @@ for (const look of ['dark', 'light'] as const) {
           await expect(log.getByText('Was Aria Chen right at turn 2? The decision then: “Run the full cycle and re-calibrate on the fly.”', { exact: true })).toBeVisible();
           await expect(questions.getByRole('button')).toHaveCount(1);
           await expect(questions.getByRole('button')).toHaveAccessibleName(LOOKING_BACK);
+        });
+
+        await test.step('from the keyboard, the question\'s focus ring and the conversation\'s it moves to stand whole inside the messages\' window', async () => {
+          // From 600 px the messages end at the page frame's edge with no padding: the rings are drawn inside their boxes.
+          const last = questions.getByRole('button', { name: LOOKING_BACK, exact: true });
+          await field.focus();
+          await page.keyboard.press('Shift+Tab');
+          await expect(last).toBeFocused();
+          const atKey = await ringRoom(last);
+          expect(atKey.ring, 'the question shows its focus ring').toBe('solid');
+          expect(atKey.left, `the question's ring at its left, ${JSON.stringify(atKey)}`).toBeGreaterThanOrEqual(-0.5);
+          expect(atKey.right, `the question's ring at its right, ${JSON.stringify(atKey)}`).toBeGreaterThanOrEqual(-0.5);
+          await page.keyboard.press('Enter');
+          await expect(log).toBeFocused();
+          const atLog = await ringRoom(log);
+          expect(atLog.ring, 'the conversation shows its focus ring').toBe('solid');
+          expect(atLog.left, `the conversation's ring at its left, ${JSON.stringify(atLog)}`).toBeGreaterThanOrEqual(-0.5);
+          expect(atLog.right, `the conversation's ring at its right, ${JSON.stringify(atLog)}`).toBeGreaterThanOrEqual(-0.5);
         });
       } finally {
         await context.close();

@@ -9,7 +9,9 @@
  * words stand inset still reads as inset. A band across the whole window
  * (a bar's ground and its rule) does not count either, though what it holds
  * does, and a box that fills a scrolling area as wide as the window, up to
- * its scrollbar's gutter, is such a band. A box that runs past the window's
+ * its scrollbar's gutter, is such a band. What a band draws itself, its own
+ * words or a picture or field as wide as the window, is content: it is
+ * measured inside the band's padding. A box that runs past the window's
  * edges is no band. What a scrolling row clips is measured as clipped. The
  * header, the site's foot, the consent bar and anything fixed to the window
  * are left out.
@@ -60,9 +62,14 @@ function measureFrame(options) {
     return el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + classes.map((c) => '.' + c).join('');
   };
   const REPLACED = new Set(['IMG', 'svg', 'CANVAS', 'VIDEO', 'INPUT', 'SELECT', 'TEXTAREA', 'IFRAME', 'PROGRESS', 'METER']);
-  const draws = (el, style) => {
+  // Words, a picture or a field the element draws itself, as against its ground, edges and shadow.
+  const ownContent = (el) => {
     if (REPLACED.has(el.tagName)) return el.tagName !== 'INPUT' || el.type !== 'hidden';
     for (const child of el.childNodes) if (child.nodeType === 3 && child.textContent.trim()) return true;
+    return false;
+  };
+  const draws = (el, style) => {
+    if (ownContent(el)) return true;
     for (const side of ['Top', 'Right', 'Bottom', 'Left']) {
       if (parseFloat(style['border' + side + 'Width']) > 0 && style['border' + side + 'Style'] !== 'none'
         && style['border' + side + 'Style'] !== 'hidden' && !transparent(style['border' + side + 'Color'])) return true;
@@ -120,18 +127,28 @@ function measureFrame(options) {
     const el = node;
     const style = getComputedStyle(el);
     if (style.visibility === 'hidden' || !draws(el, style)) continue;
-    const box = el.getBoundingClientRect();
+    const outer = el.getBoundingClientRect();
+    // A band exactly across the window: its ground and its rules are the band's, not the page's
+    // content. So is a box that fills a scrolling area as wide as the window, a scrollbar's gutter
+    // stopping it short of the right edge. What the band draws itself, its own words or a
+    // picture or field that wide, is content, measured inside the band's padding. A box that
+    // runs past the window's edges is no band: it is drawn outside the frame.
+    const area = Math.abs(outer.left) <= 0.5 ? scrollAreaOf(el) : null;
+    const band = (Math.abs(outer.left) <= 0.5 && Math.abs(outer.right - width) <= 0.5)
+      || (area !== null && Math.abs(area.left) <= 0.5 && width - area.right <= 20 && Math.abs(outer.right - area.right) <= 0.5);
+    if (band && !ownContent(el)) continue;
+    const box = band
+      ? {
+        left: outer.left + el.clientLeft + parseFloat(style.paddingLeft),
+        right: outer.left + el.clientLeft + (el.clientWidth || outer.width) - parseFloat(style.paddingRight),
+        top: outer.top,
+        bottom: outer.bottom,
+      }
+      : outer;
     const clip = clipOf(el);
     const shown = { left: Math.max(box.left, clip.left), right: Math.min(box.right, clip.right), top: Math.max(box.top, clip.top), bottom: Math.min(box.bottom, clip.bottom) };
     if (shown.right - shown.left <= 2 || shown.bottom - shown.top <= 2) continue;
     if (shown.bottom <= top + 1 || shown.top >= bottom) continue;
-    // A band exactly across the window: its ground and its rules are the band's, not the page's
-    // content. So is a box that fills a scrolling area as wide as the window, a scrollbar's gutter
-    // stopping it short of the right edge. A box that runs past the window's edges is no band:
-    // it is drawn outside the frame.
-    if (Math.abs(box.left) <= 0.5 && Math.abs(box.right - width) <= 0.5) continue;
-    const area = Math.abs(box.left) <= 0.5 ? scrollAreaOf(el) : null;
-    if (area && Math.abs(area.left) <= 0.5 && width - area.right <= 20 && Math.abs(box.right - area.right) <= 0.5) continue;
     if (shown.left < left) { left = shown.left; first = name(el); }
     if (shown.right > right) { right = shown.right; last = name(el); }
     if (shown.left < headerLeft - 1 || shown.right > headerRight + 1) {

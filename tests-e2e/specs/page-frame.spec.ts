@@ -18,6 +18,9 @@
  *    the designed table at 390 and 1,440 px: a rule above the row and
  *    below it, the sentence's lines evenly spaced, and the row opens the
  *    run when pressed.
+ * 5. What Visualization opens from its framed rows stays in the frame:
+ *    the search's results under the field and the full legend under its
+ *    key at 1,440 px, and the turn's outcomes at the gutter on a phone.
  *
  * What a page draws is measured by tests-e2e/support/page-frame.ts. Each
  * page's picture at each width and look, and every measure, are saved in
@@ -211,6 +214,68 @@ for (const size of [WIDE, PHONE]) {
           await page.context().close();
         }
       });
+    }
+  });
+}
+
+/** The search field Visualization shows above its grid. */
+const vizSearch = (page: Page) => page.locator('#tabpanel-viz').getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
+
+for (const size of [WIDE, PHONE]) {
+  test(`Visualization's search results, full legend and turn outcomes stand in the frame at ${size.width} px`, async ({ browser }) => {
+    test.setTimeout(180_000);
+    const id = await runId(browser);
+    const page = await openPage(browser, size, 'dark', replayOf(id, 'viz'));
+    try {
+      await expect(runComplete(page)).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('#tabpanel-viz canvas').first()).toBeVisible({ timeout: 30_000 });
+      await settle(page, 'dark');
+      const { header } = await frameOf(page);
+      const inFrame = (label: string, box: { x: number; width: number }) => {
+        expect.soft(box.x, `${label} starts in the frame, ${header.left} to ${header.right} px`).toBeGreaterThanOrEqual(header.left - SLACK);
+        expect.soft(box.x + box.width, `${label} ends in the frame, ${header.left} to ${header.right} px`).toBeLessThanOrEqual(header.right + SLACK);
+      };
+      if (size === WIDE) {
+        // The search's results open under its field, in the frame.
+        const search = vizSearch(page);
+        await search.fill('a');
+        const results = page.locator('#tabpanel-viz').getByRole('listbox');
+        await expect(results).toBeVisible();
+        const field = (await search.boundingBox())!;
+        const list = (await results.boundingBox())!;
+        inFrame('the search results', list);
+        expect.soft(list.x, 'the results start before the field ends').toBeLessThan(field.x + field.width);
+        expect.soft(list.x + list.width, 'the results reach under the field').toBeGreaterThan(field.x + 1);
+        await page.screenshot({ path: `${PICTURES}/visualization-search-${size.width}-dark.png` });
+        await search.fill('');
+        await expect(results).toHaveCount(0);
+
+        // The full legend opens under its key, its right edge on the key's.
+        const key = page.getByRole('button', { name: 'Show full legend', exact: true });
+        await key.click();
+        const legend = page.getByRole('dialog', { name: 'What you’re looking at' });
+        await expect(legend).toBeVisible();
+        const opener = (await key.boundingBox())!;
+        const popover = (await legend.boundingBox())!;
+        inFrame('the full legend', popover);
+        expect.soft(Math.abs(popover.x + popover.width - (opener.x + opener.width)), 'the full legend ends under its key').toBeLessThanOrEqual(SLACK);
+        await page.screenshot({ path: `${PICTURES}/visualization-legend-${size.width}-dark.png` });
+      } else {
+        // On a phone the turn's outcomes stand below the pair's grid, in a band
+        // across the window, their lines at the gutter: the frame's inset once.
+        const outcomes = page.getByRole('status', { name: 'Turn outcomes', exact: true });
+        await expect(outcomes).toBeVisible();
+        await outcomes.scrollIntoViewIfNeeded();
+        await settle(page, 'dark');
+        const lines = await frameOf(page, { scope: '#tabpanel-viz section[aria-label="Turn outcomes"]' });
+        keep(`visualization's turn outcomes, ${size.width} px, dark`, lines);
+        const words = frameWords(`Visualization's turn outcomes at ${size.width} px`, lines);
+        expect.soft(Math.abs(lines.content.left - header.left), words).toBeLessThanOrEqual(SLACK);
+        expect.soft(lines.outside, words).toEqual([]);
+        await page.screenshot({ path: `${PICTURES}/visualization-outcomes-${size.width}-dark.png` });
+      }
+    } finally {
+      await page.context().close();
     }
   });
 }
