@@ -234,7 +234,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     setWaiting(null);
     setKind({ text: openingWords });
     // The answer's type is named: `typeof answer` here would read the `null` it starts as.
-    type SourceAnswer = { kind?: string; digest?: string; source?: unknown };
+    type SourceAnswer = { kind?: string; digest?: string; source?: unknown; provenance?: unknown };
     let answer: SourceAnswer | null = null;
     let status = 0;
     try {
@@ -320,7 +320,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       return;
     }
     const builtin = sourceKind === 'builtin' || BUILTIN_STARTS.some(start => start.id === request.id);
-    const copy = copyOfScenario(source);
+    // A copy of a scenario a model compiled keeps the compiler's mark.
+    const copy: Record<string, unknown> = { ...copyOfScenario(source), ...(answer.provenance ? { provenance: answer.provenance } : {}) };
     const openCopy = () => {
       openCount.current += 1;
       const copyId = freeId(String(copy.id), new Set(Object.keys(readKept())));

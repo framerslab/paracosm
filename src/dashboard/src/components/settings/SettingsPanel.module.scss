@@ -446,3 +446,19 @@
 @media (prefers-reduced-motion: reduce) {
   .keyGroup .leaderAddBtn { transition: none; }
 }
+
+// Where scenarios are made: one line where the editor stood, its link 44 px tall.
+.scenariosLine {
+  margin: 0;
+  font: 400 var(--font-read-body, 18px) / 1.55 var(--sans);
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 44px;
+    color: var(--text-1);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
