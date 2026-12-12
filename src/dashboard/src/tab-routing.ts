@@ -77,6 +77,8 @@ export function createDashboardTabHref(currentHref: string, tab: Exclude<Dashboa
     url.searchParams.delete('scenario');
     if (STUDIO_CREATOR_VIEWS.has(url.searchParams.get('view') ?? '')) url.searchParams.delete('view');
   }
+  // What Edit this scenario asks of Studio is Studio's alone.
+  if (tab !== 'studio' && url.searchParams.has('edit')) for (const name of ['edit', 'from', 'played']) url.searchParams.delete(name);
   // Who Chat shows is Chat's alone.
   if (tab !== 'chat') for (const name of CHAT_PLACE_PARAMS) url.searchParams.delete(name);
   url.hash = '';

@@ -219,3 +219,8 @@ test('an address that names no place, or names one badly, reads as none', () => 
   assert.equal(readChatPlace(createChatPlaceHref('https://paracosm.test/sim', { run: null, colony: null, agent: 'a b&c=d' })).agent, 'a b&c=d');
 });
 
+test('what Edit this scenario asks of Studio stays on Studio', () => {
+  const asked = 'https://x.test/sim?tab=studio&edit=mars-genesis&from=watch&played=none&replay=run-1';
+  assert.equal(createDashboardTabHref(asked, 'sim'), 'https://x.test/sim?tab=sim&replay=run-1');
+  assert.equal(new URL(createDashboardTabHref(asked, 'studio')).searchParams.get('edit'), 'mars-genesis');
+});

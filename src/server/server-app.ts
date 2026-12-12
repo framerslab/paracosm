@@ -2168,6 +2168,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
     try {
       const raw = JSON.parse(readFileSync(scenarioPath, 'utf-8')) as Record<string, unknown>;
+      // The version a twin run plays is its file's, as GET /scenario/source
+      // answers it: the compiled package differs from the file in shape.
+      const rawDigest = scenarioSourceDigestNow(raw);
       const compiled = await compileScenarioReal(raw, calls
         ? {
             provider: calls.provider,
@@ -2178,6 +2181,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             stayOnProvider: true,
           }
         : { provider: 'openai', model: 'gpt-5.4-mini', cache: true });
+      recordScenarioSourceDigest(compiled, rawDigest);
       // Two compiles on different keys may both end: the first one's world is kept.
       digitalTwinWorld ??= WorldModel.fromScenario(compiled);
       console.log(`  [digital-twin] Compiled + cached ${compiled.id} (${compiled.labels?.name ?? 'unnamed'})`);
@@ -3591,6 +3595,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         }));
         return;
       }
+      // A scenario prepared in Studio takes its name from its file, which its
+      // maker edits in Studio and Run prepares again; it is never persisted,
+      // and a rename here would leave the maker's saved draft behind it.
+      if (studioMakers.has(id)) {
+        res.writeHead(400, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({
+          error: 'cannot_rename_studio_preparation',
+          id,
+          message: 'A scenario prepared in Studio takes its name from its file. Change its title in Studio, and Run prepares it again.',
+        }));
+        return;
+      }
       let body: { name?: unknown } = {};
       try {
         const raw = await readBody(req, maxRequestBodyBytes);
@@ -3631,6 +3647,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       sc.labels = { ...sc.labels, name: sanitized };
       // The source changed: the next run reads its digest again.
       forgetScenarioSourceDigest(sc);
+      // The file GET /scenario/source answers takes the name too: the
+      // renamed scenario is a new version, with a digest of its own that
+      // the next run records.
+      const prepared = preparedSources.get(id);
+      if (prepared) {
+        const labels = isJsonObject(prepared.source.labels) ? prepared.source.labels : {};
+        const source = { ...prepared.source, labels: { ...labels, name: sanitized } };
+        preparedSources.set(id, { ...prepared, source, digest: scenarioSourceDigestNow(source) });
+      }
       // Re-persist so the rename survives a server restart. The
       // existing seedText metadata is preserved across the write —
       // we re-read the meta map so the on-disk file never loses the
@@ -6869,7 +6894,15 @@ if (bar) mountSiteHeader(bar);
       // server is at its cap), the replacement of the visitor's current run,
       // and the run's active_scenario event, so /setup can answer 503 before
       // any run exists.
-      const runScenario = hooks?.scenario ?? marsScenario;
+      // The run's own copy of its scenario: an administrator's rename
+      // changes the catalog's entry in place and lets its digest go, and a
+      // run that waits or plays meanwhile keeps the name and the version it
+      // started with, in its first frame and in its file alike.
+      const catalogued = hooks?.scenario ?? marsScenario;
+      noteRunSourceDigest(catalogued);
+      const runScenario: ScenarioPackage = { ...catalogued };
+      const playedDigest = scenarioSourceDigestOf(catalogued);
+      if (playedDigest) recordScenarioSourceDigest(runScenario, playedDigest);
       const visitorId = hooks?.visitorId ?? ANONYMOUS_VISITOR;
       // Run pressed while running means start over: the visitor's run in
       // flight is replaced as this one opens, dropped (its later events go
@@ -6929,8 +6962,6 @@ if (bar) mountSiteHeader(bar);
           // hooks + content. Fork path (Spec 2B) dispatches to
           // runForkSimulation instead of the pair runner when the
           // config carries a forkFrom reference.
-          // The run's file names the version of the scenario it played.
-          noteRunSourceDigest(runScenario);
           if (config.forkFrom) {
             await startFork(config, runBroadcast, signal, runScenario, hooks?.onArtifact, { outputDir: runsDir, searchEnv: hooks?.searchEnv });
           } else if (config.actors.length >= 3) {

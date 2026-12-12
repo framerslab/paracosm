@@ -36,7 +36,7 @@ import { chatAgentPoolKey, type ChatAgentOptions, type ColonistMemoryEntry, type
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { createEmergentEngine } from '../../src/runtime/orchestrator/emergent-setup.js';
 import { openSessionStore } from '../../src/server/stores/session.js';
-import { mars, settingsBody, waitFor, withVisitors, type RunServer, type RunServerOptions } from './helpers/run-server.js';
+import { mars, readReplay, settingsBody, waitFor, withVisitors, type RunServer, type RunServerOptions } from './helpers/run-server.js';
 import { OVERLOADED, describeCalls, modelCalls, setHostKeys, withProviderWire, type WireCall, type WireReply } from './helpers/provider-wire.js';
 import { templateScenario } from './helpers/scenario-template.js';
 
@@ -615,6 +615,18 @@ test('a Digital Twin request on a host that holds a compiled world makes no comp
     await assertTwinRunBegan(second, "the Twin run on the visitor's key");
     assert.ok(modelCalls(twin.calls()).length > 0, 'the runs made model calls');
     assert.deepEqual(compileCalls(twin.calls()).map(c => `${c.provider} ${c.path}`), [], 'the requests compiled nothing');
+  }, { env: HOST_ENV, hostKeys: BOTH_HOST_KEYS });
+});
+
+test('a run in the Digital Twin\'s own world names, in its first frame, the digest GET /scenario/source answers for its file', async () => {
+  await twinServer(async twin => {
+    const v = twin.api.cookied();
+    const { digest } = await v.json<{ digest: string }>('/scenario/source?id=t2d-glp1-protocol');
+    await assertTwinRunBegan(await v.post('/api/quickstart/simulate-intervention', TWIN_BODY), 'the Twin run');
+    const opened = (await readReplay(v)).find(frame => frame.event === 'active_scenario');
+    assert.equal(opened?.data.id, 't2d-glp1-protocol');
+    // The compiled package differs from the file in shape: the version named is the file's.
+    assert.equal(opened?.data.sourceDigest, digest);
   }, { env: HOST_ENV, hostKeys: BOTH_HOST_KEYS });
 });
 

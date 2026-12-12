@@ -53,6 +53,7 @@ import { useToolRegistry, ToolRegistryContext } from './hooks/useToolRegistry';
 import { ForgeViewProvider } from './components/forge/ForgeViewProvider';
 import { runActionsAnchor, TopBar } from './components/layout/TopBar';
 import { ServerFactsProvider } from './components/quickstart/first-screen/useServerFacts';
+import { withEdit, type EditRequest } from './components/studio/editScenario';
 import { TAB_NAMES } from './components/layout/frameWords';
 import { lazyTab } from './components/layout/lazyTab';
 import { ProviderErrorBanner } from './components/layout/ProviderErrorBanner';
@@ -149,10 +150,13 @@ export function useScenarioLoad(): ScenarioLoad {
  * filtered to that forged tool's events by its whole name (a trace's Show
  * in Event Log); `logActor` keeps the log to
  * that actor's events, since two actors of a run can forge tools of one name.
+ * `edit` opens Studio's creator on a scenario (Edit this scenario), as a step
+ * of its own in the page's history.
  */
 export interface DashboardNavigationOptions {
   logTool?: string;
   logActor?: string;
+  edit?: EditRequest;
 }
 type DashboardNavigate = (tab: Exclude<DashboardTab, 'about'>, options?: DashboardNavigationOptions) => void;
 const DashboardNavigationContext = createContext<DashboardNavigate | null>(null);
@@ -460,6 +464,13 @@ function AppContent() {
       window.history.replaceState(window.history.state, '', createToolLogHref(window.location.href, options.logTool ?? '', options.logActor));
       return;
     }
+    if (options?.edit) {
+      // In this page, so Back finds the run as it was left: one opened from
+      // a file, or a file waiting for a live run to end, is held here alone.
+      window.history.pushState(window.history.state, '', withEdit(createDashboardTabHref(window.location.href, 'studio'), options.edit));
+      setActiveTabState('studio');
+      return;
+    }
     setActiveTab(tab);
   }, [setActiveTab]);
   // A trace's Show in Event Log: the Event Log on one actor's tool, or on
@@ -498,11 +509,17 @@ function AppContent() {
       : kept;
     // Include verdict in the export so reload restores the end-of-sim
     // judgment (previously dropped — saves looked incomplete on load).
-    persistence.save(events, sse.results, sse.verdict, sse.provenance);
+    // The version of the scenario the run played, as its first frame named
+    // it, goes beside the file's scenario, so Edit this scenario can compare
+    // it once the file is opened again.
+    const played = sse.runFacts?.scenarioId === scenario.id ? sse.runFacts.sourceDigest : undefined;
+    persistence.save(events, sse.results, sse.verdict, sse.provenance, played
+      ? { id: scenario.id, version: scenario.version, shortName: scenario.labels.shortName, sourceDigest: played }
+      : undefined);
     const usage = Object.keys(gameState.costByActor).length ? gameState.cost : undefined;
     sendRunEvent('simulation_saved', performance.now() - started, usage);
     toast('success', 'Saved', `${events.length} events${sse.verdict ? ' + verdict' : ''} saved to file.`);
-  }, [savedStop, savedCut, cutReason, sse.events, sse.results, sse.verdict, sse.provenance, persistence, gameState.costByActor, gameState.cost, toast]);
+  }, [savedStop, savedCut, cutReason, sse.events, sse.results, sse.verdict, sse.provenance, sse.runFacts, scenario, persistence, gameState.costByActor, gameState.cost, toast]);
 
   // Deep-link intent captured once at mount via useState lazy init.
   // Only populated when the initial URL has a valid `?load=<url>` param
@@ -656,8 +673,13 @@ function AppContent() {
       }
       leaveDigitalTwin();
       const fileScenario = loadPreview.state.kind === 'preview' ? inferScenarioIdentity(loadPreview.state.data).id : undefined;
+      // A file Watch saved names the version its run played beside its scenario.
+      const stamp = loadPreview.state.kind === 'preview' ? (loadPreview.state.data as { scenario?: { sourceDigest?: unknown } } | null)?.scenario : undefined;
+      const fileFacts = fileScenario && typeof stamp?.sourceDigest === 'string'
+        ? { payer: 'unknown' as const, scenarioId: fileScenario, sourceDigest: stamp.sourceDigest }
+        : null;
       noteLoadedRun();
-      sse.loadEvents(events, results, verdict, provenance, fileScenario);
+      sse.loadEvents(events, results, verdict, provenance, fileScenario, fileFacts);
       clearShareLink();
       toast('info', 'Loaded', `${events.length} events loaded.`);
       // Respect the share-link's `?tab=` when it was specified alongside
@@ -1337,6 +1359,15 @@ function AppContent() {
 
   // A Digital Twin can run in a different scenario and use its own event feed.
   const showsDigitalTwin = interventionRunning !== null || interventionArtifact !== null;
+  // The run whose scenario Edit this scenario opens: on Watch, the twin it shows, which may play another scenario than the page's.
+  // A twin's result names its scenario in its own file, which comes over HTTP with or without its first frame on the
+  // stream: the menu reads that, and never a run on the page's stream the result did not come from.
+  const twinScenario = interventionArtifact?.metadata?.scenario;
+  const editFacts: { scenarioId?: string; sourceDigest?: string } | null = activeTab === 'sim' && showsDigitalTwin
+    ? twinScenario
+      ? { scenarioId: twinScenario.id, sourceDigest: twinScenario.sourceDigest }
+      : sse.ownRun?.runFacts ?? sse.runFacts
+    : sse.runFacts;
   // A twin the provider stopped, or a signal cancelled, returns its partial
   // artifact marked as the server marks its stream: aborted.
   const stoppedArtifact = interventionArtifact as (RunArtifact & { aborted?: unknown; providerError?: unknown }) | null;
@@ -1537,6 +1568,13 @@ function AppContent() {
             onRunActionsOpen={handleRunActionsOpen}
             onWatchStop={canStop && action !== 'stop' && phoneHead && sse.runFacts?.payer !== 'own' ? askStop : undefined}
             onRunDetails={showRunHead && sse.runKey ? () => openRunHeadPanel('details') : undefined}
+            onEditScenario={(activeTab === 'sim' || activeTab === 'reports') && editFacts?.scenarioId
+              ? () => navigateTab('studio', { edit: {
+                id: editFacts.scenarioId!,
+                from: activeTab === 'reports' ? 'reports' : 'watch',
+                played: editFacts.sourceDigest ?? null,
+              } })
+              : undefined}
             onHowItWorks={toggleHowItWorks}
             howItWorksOpen={howItWorksOpen}
             howItWorksKeyRef={howItWorksKeyRef}

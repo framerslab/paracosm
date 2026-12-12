@@ -32,6 +32,8 @@ export interface KeptScenario {
   preparedAt?: number;
   /** The id it was prepared under, which its link opens; absent for one never prepared, or kept before the id was recorded. */
   preparedId?: string;
+  /** The id of the scenario it was made a copy of; absent for one made any other way. */
+  copyOf?: string;
 }
 
 const STORE_KEY = 'paracosm:studioScenarios';

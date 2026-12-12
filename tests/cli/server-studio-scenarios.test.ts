@@ -18,9 +18,11 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-import { heldRun, mars, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
+import { heldRun, mars, readReplay, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
 import { templateScenario } from './helpers/scenario-template.js';
 import { scenarioSourceDigest, scenarioSourceDigestOf } from '../../src/engine/schema/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
@@ -365,4 +367,100 @@ test('a compile whose request is cut is told to stop and is not kept', async () 
       return { ...json, hooks: {} } as unknown as ScenarioPackage;
     },
   });
+});
+
+test('a run\'s first frame names the digest of the scenario source it plays, as GET /scenario/source answers it', async () => {
+  const handed: Json[] = [];
+  const held = heldRun();
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const id = 'first-frame-digest';
+    assert.equal((await prepare(v, templateScenario(id))).status, 200);
+    const { digest } = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
+    const run = await v.post('/setup', { ...settingsBody(mars), scenarioId: id });
+    assert.equal(run.status, 200, await run.text());
+    await waitFor(() => held.runs[0], 'the run');
+    const replay = await readReplay(v);
+    assert.equal(replay[0]?.event, 'active_scenario');
+    assert.equal(replay[0].data.id, id);
+    assert.equal(replay[0].data.sourceDigest, digest);
+  }, { compileScenario: compileStub(handed), runner: held.runner });
+});
+
+test('a run keeps the name and the version it started with when its scenario is renamed while it plays', async () => {
+  const handed: Json[] = [];
+  const held = heldRun();
+  let played: ScenarioPackage | undefined;
+  const token = 'rename-mid-run-token';
+  // The server's own scenario folder, so a file it writes stays with this test.
+  const scenarioDir = mkdtempSync(join(tmpdir(), 'paracosm-rename-mid-run-'));
+  try {
+    await withVisitors(async ({ cookied, base }) => {
+      const v = cookied();
+      const id = 'renamed-mid-run';
+      // A compile of a file outside Studio: a Studio preparation takes no rename.
+      const compiled = await v.post('/compile', { scenario: templateScenario(id), webSearch: false });
+      assert.equal(compiled.status, 200);
+      assert.match(await compiled.text(), /event: complete/);
+      const before = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
+      const run = await v.post('/setup', { ...settingsBody(mars), scenarioId: id });
+      assert.equal(run.status, 200, await run.text());
+      await waitFor(() => held.runs[0], 'the run');
+      const name = played!.labels.name;
+
+      const renamed = await fetch(`${base}/scenarios/${id}/rename`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+        body: JSON.stringify({ name: 'Another name' }),
+      });
+      assert.equal(renamed.status, 200, await renamed.text());
+      const after = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
+      assert.notEqual(after.digest, before.digest, 'the rename is a new version');
+      assert.equal((after.source.labels as Json).name, 'Another name', 'the file answered carries the new name');
+      assert.ok(readdirSync(scenarioDir, { recursive: true }).map(String).some(file => file.includes(id)), 'the new name holds after a restart');
+
+      // The run in hand: its file reads the name and the digest of the scenario it was given.
+      assert.equal(played!.labels.name, name);
+      assert.equal(scenarioSourceDigestOf(played!), before.digest);
+      assert.equal((await readReplay(v))[0].data.sourceDigest, before.digest);
+    }, {
+      env: { ADMIN_WRITE: 'true', ADMIN_TOKEN: token },
+      scenarioDir,
+      compileScenario: compileStub(handed),
+      runner: (config, broadcast, scenario, signal) => {
+        played = scenario;
+        return held.runner(config, broadcast, scenario, signal);
+      },
+    });
+  } finally {
+    rmSync(scenarioDir, { recursive: true, force: true });
+  }
+});
+
+test('a scenario prepared in Studio takes no rename: its name is its file\'s, and nothing is written to disk', async () => {
+  const token = 'rename-studio-token';
+  const scenarioDir = mkdtempSync(join(tmpdir(), 'paracosm-rename-studio-'));
+  try {
+    await withVisitors(async ({ cookied, base }) => {
+      const v = cookied();
+      const id = 'prepared-not-renamed';
+      assert.equal((await prepare(v, templateScenario(id))).status, 200);
+      const before = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
+      const renamed = await fetch(`${base}/scenarios/${id}/rename`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Token': token },
+        body: JSON.stringify({ name: 'Another name' }),
+      });
+      assert.equal(renamed.status, 400);
+      const refusal = await renamed.json() as { error: string; message: string };
+      assert.equal(refusal.error, 'cannot_rename_studio_preparation');
+      assert.equal(refusal.message, 'A scenario prepared in Studio takes its name from its file. Change its title in Studio, and Run prepares it again.');
+      const after = await v.json<SourceAnswer>(`/scenario/source?id=${id}`);
+      assert.equal(after.digest, before.digest);
+      assert.equal((after.source.labels as Json).name, (before.source.labels as Json).name);
+      assert.deepEqual(readdirSync(scenarioDir, { recursive: true }).map(String).filter(file => file.includes(id)), []);
+    }, { env: { ADMIN_WRITE: 'true', ADMIN_TOKEN: token }, scenarioDir, compileScenario: compileStub([]) });
+  } finally {
+    rmSync(scenarioDir, { recursive: true, force: true });
+  }
 });

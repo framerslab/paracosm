@@ -174,8 +174,20 @@
   min-block-size: 44px;
 }
 
+// A figure and the dot after it: one piece, so a line never starts with a dot.
+.figureItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .dot {
   padding-inline: 2px;
+}
+
+// The last figure on a line hides its dot and keeps its room, so the line breaks where it did.
+.figureItem[data-line-end] > .dot {
+  visibility: hidden;
 }
 
 .demo {

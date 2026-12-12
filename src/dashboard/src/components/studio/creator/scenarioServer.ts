@@ -7,6 +7,8 @@
  * @module paracosm/dashboard/studio/creator/scenarioServer
  */
 
+import type { KeptScenario } from './creatorStore.js';
+
 /** What a save answered. */
 export type SaveOutcome =
   | { kind: 'saved' }
@@ -71,6 +73,39 @@ export interface MineRow {
   prepared: boolean;
   savedAt?: string;
   preparedAt?: string;
+}
+
+/**
+ * The browser's record of a visitor's own scenario it never kept, from the
+ * server's answer. A draft is saved; a Studio preparation with no draft is
+ * prepared and not saved, so Save still has something to do.
+ */
+export function keptFromServer(o: {
+  id: string;
+  title: string;
+  text: string;
+  /** Where the file came from, as GET /scenario/source names it. */
+  kind: string;
+  digest: string;
+  /** Its row in the visitor's own list, for its times; undefined when the list was not read. */
+  row?: MineRow;
+  now: number;
+}): KeptScenario {
+  const time = (value: string | undefined): number | undefined => {
+    const at = value ? Date.parse(value) : NaN;
+    return Number.isFinite(at) ? at : undefined;
+  };
+  const savedAt = time(o.row?.savedAt);
+  const preparedAt = time(o.row?.preparedAt);
+  return {
+    id: o.id,
+    title: o.title,
+    text: o.text,
+    editedAt: savedAt ?? preparedAt ?? o.now,
+    problems: 0,
+    ...(o.kind === 'draft' ? { saved: { text: o.text, at: savedAt ?? o.now } } : {}),
+    ...(o.kind === 'studio' && o.digest ? { preparedDigest: o.digest, preparedAt: preparedAt ?? o.now, preparedId: o.id } : {}),
+  };
 }
 
 /** The visitor's own scenarios on the server, or null when the list did not load. */

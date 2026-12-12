@@ -248,6 +248,17 @@ test.describe('Digital Twin events @twin', () => {
     await expect(status.getByLabel('1 validation fallback', { exact: true })).toBeVisible();
   });
 
+  test('the run menu opens the twin\'s own scenario in Studio, and Back returns to its result', async ({ page }) => {
+    await startRun(page);
+    await expect(result(page)).toBeVisible();
+    await page.getByRole('button', { name: 'Open run actions menu' }).click();
+    await page.getByRole('menuitem', { name: 'Edit this scenario', exact: true }).click();
+    // The page's scenario is another: the copy is of the one the twin played.
+    await expect(page.getByTestId('kind-line')).toContainText('This is your copy, under the id t2d-glp1-protocol-copy.');
+    await page.goBack();
+    await expect(result(page)).toBeVisible();
+  });
+
   test('a page that did not run it stays without it', async ({ page, browser, baseURL }) => {
     const other = await browser.newContext({ baseURL });
     try {
@@ -572,6 +583,14 @@ async function showAtlasResult(page: Page, artifact = atlasArtifact): Promise<vo
   await twinButton(page).click();
   await expect(result(page)).toBeVisible();
 }
+
+test('a twin result that came by its answer alone opens its own scenario from the run menu', async ({ page }) => {
+  await showAtlasResult(page);
+  await page.getByRole('button', { name: 'Open run actions menu' }).click();
+  await page.getByRole('menuitem', { name: 'Edit this scenario', exact: true }).click();
+  // The result's file names its scenario, and no version of it.
+  await expect(page.getByTestId('kind-line')).toContainText("under the id corporate-quarterly-copy. This run's file does not say which version of");
+});
 
 test('the Atlas Lab twin prints its founding year as written', async ({ page }) => {
   await showAtlasResult(page);

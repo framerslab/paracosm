@@ -21,16 +21,16 @@ const savedRun = {
   verdict: null,
 };
 
-async function loadSavedRun(page: Page) {
+async function loadSavedRun(page: Page, run: object = savedRun) {
   await page.goto('/sim?tab=sim');
   await waitForRunConnection(page);
   await openTab(page, 'studio');
-  const preview = await showSavedRunPreview(page);
+  const preview = await showSavedRunPreview(page, run);
   await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
   await expect(preview).toBeHidden();
 }
 
-async function showSavedRunPreview(page: Page) {
+async function showSavedRunPreview(page: Page, run: object = savedRun) {
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Choose a file', exact: true }).click(),
@@ -38,7 +38,7 @@ async function showSavedRunPreview(page: Page) {
   await chooser.setFiles({
     name: 'saved-run.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(savedRun)),
+    buffer: Buffer.from(JSON.stringify(run)),
   });
   return page.getByRole('dialog', { name: 'Load simulation' });
 }
@@ -135,6 +135,19 @@ test('Save downloads the simulation through an attached link', async ({ page }) 
     startedAt: expect.stringMatching(isoTime),
     completedAt: expect.stringMatching(isoTime),
   });
+});
+
+test('Save keeps the version of its scenario the run played, and Edit this scenario reads it from the file again', async ({ page }) => {
+  const played = `sha256:${'0'.repeat(64)}`;
+  // A file Watch saved: its run's first frame is not among its events, and its scenario names the version played.
+  const run = { ...savedRun, scenario: { ...savedRun.scenario, sourceDigest: played }, events: events.filter(event => String(event.type) !== 'active_scenario') };
+  await loadSavedRun(page, run);
+  await page.getByRole('button', { name: 'Open run actions menu' }).click();
+  const data = await downloadJsonFrom(page, page.getByRole('menuitem', { name: 'Save', exact: true }), `${savedRun.scenario.shortName}-${run.events.length}events.json`);
+  expect(data.scenario).toEqual(run.scenario);
+  await page.getByRole('button', { name: 'Open run actions menu' }).click();
+  await page.getByRole('menuitem', { name: 'Edit this scenario', exact: true }).click();
+  await expect(page.getByTestId('kind-line')).toContainText(`This run played an earlier version of ${scenario.labels.name}. This is the version the server holds now.`);
 });
 
 test('Toolbox shows its error when the browser cannot create the download URL', async ({ page }) => {

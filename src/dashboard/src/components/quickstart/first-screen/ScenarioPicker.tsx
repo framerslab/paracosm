@@ -43,7 +43,7 @@ import {
   type KeyboardEvent,
   type RefObject,
 } from 'react';
-import { useScenarioContext } from '../../../App';
+import { useDashboardNavigation, useScenarioContext } from '../../../App';
 import { markScenarioSwitched } from '../../../scenario-sync';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
 import type { LoadedScenario } from '../BriefCompiler';
@@ -69,6 +69,7 @@ import {
   scenarioKeySpoken,
   trying as TRYING,
 } from './words';
+import { editScenarioHref } from '../../studio/editScenario';
 import styles from './ScenarioPicker.module.scss';
 
 /** The bundled scenarios that lead the list, in this order: the space and ocean ones. */
@@ -263,8 +264,10 @@ export function ScenarioPickerShape({ headingClassName, shapeClassName, words, s
 }
 
 /** Full scenario text in the same place as its preview. */
-function ScenarioReader({ id, name, prompt, fictionNote, onDetails, onClose }: {
+function ScenarioReader({ id, scenarioId, name, prompt, fictionNote, onDetails, onClose }: {
   id: string;
+  /** The scenario's own id, for Edit this scenario. */
+  scenarioId: string;
   name: string;
   prompt: ScenarioPrompt;
   fictionNote?: string;
@@ -273,6 +276,7 @@ function ScenarioReader({ id, name, prompt, fictionNote, onDetails, onClose }: {
   onClose: () => void;
 }) {
   const title = useRef<HTMLHeadingElement>(null);
+  const navigateTab = useDashboardNavigation();
 
   useLayoutEffect(() => {
     title.current?.focus({ preventScroll: true });
@@ -283,6 +287,18 @@ function ScenarioReader({ id, name, prompt, fictionNote, onDetails, onClose }: {
       <div className={styles.readerHead}>
         <h2 id={`${id}-title`} ref={title} tabIndex={-1} className={styles.readerTitle} data-text="heading">{name}</h2>
         {onDetails && <button type="button" className={styles.readerKey} onClick={onDetails}>{DETAILS}</button>}
+        <a
+          className={styles.readerKey}
+          href={editScenarioHref({ id: scenarioId, from: 'run' })}
+          onClick={(event) => {
+            // A plain press stays in this page; a press for a new tab or window is the browser's.
+            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            navigateTab('studio', { edit: { id: scenarioId, from: 'run' } });
+          }}
+        >
+          Edit this scenario
+        </a>
       </div>
       <p className={styles.readerSource} data-testid="scenario-reader-source">
         {prompt.from === 'brief' ? FROM_COMPILED_BRIEF : FROM_SCENARIO_FILE}
@@ -668,6 +684,7 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
       {reading && prompt && (
         <ScenarioReader
           id={`${id}-reader`}
+          scenarioId={scenario.id}
           name={name}
           prompt={prompt}
           fictionNote={fictionNote}

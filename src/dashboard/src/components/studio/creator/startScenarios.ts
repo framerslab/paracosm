@@ -66,12 +66,33 @@ export function copyOfScenario(source: Record<string, unknown>): Record<string, 
   const id = typeof source.id === 'string' ? source.id : 'scenario';
   const copy: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(source)) {
-    if (key === 'id') copy.id = `${id}-copy`.slice(0, 64);
+    if (key === 'id') copy.id = `${id.slice(0, 64 - '-copy'.length)}-copy`;
     else if (key === 'labels' && isObject(value) && typeof value.name === 'string') copy.labels = { ...value, name: `${value.name} copy` };
     else copy[key] = value;
   }
   if (!('id' in source)) return { id: `${id}-copy`, ...copy };
   return copy;
+}
+
+/**
+ * A copy's file with what {@link copyOfScenario} changed put back: the
+ * source's id, and the title without its " copy". A copy nobody has changed
+ * reads as the version it was made from, though its source has been renamed
+ * since.
+ */
+export function copyAsItsSource(text: string, source: Record<string, unknown>): string {
+  let copy: unknown;
+  try {
+    copy = JSON.parse(text);
+  } catch {
+    return text;
+  }
+  if (!isObject(copy)) return text;
+  const back: Record<string, unknown> = { ...copy, id: source.id };
+  if (isObject(copy.labels) && typeof copy.labels.name === 'string' && copy.labels.name.endsWith(' copy')) {
+    back.labels = { ...copy.labels, name: copy.labels.name.slice(0, -' copy'.length) };
+  }
+  return JSON.stringify(back);
 }
 
 /** A row's figures as Run writes them: "100 people · 5 departments · 6 turns". */

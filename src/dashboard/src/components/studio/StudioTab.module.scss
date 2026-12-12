@@ -207,6 +207,27 @@
   }
 }
 
+.kindKey {
+  flex: none;
+  min-block-size: 44px;
+  padding: 6px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.3 var(--sans);
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.kindLine {
+  flex-wrap: wrap;
+}
+
 .kindClose {
   flex: none;
   inline-size: 44px;

@@ -63,12 +63,14 @@ export interface ScenarioCreatorProps {
   onClose: () => void;
   /** What this browser kept of the scenario, when it opens from the browser's copy. */
   kept?: KeptScenario | null;
+  /** The id of the scenario this one is a new copy of. */
+  copyOf?: string;
   /** Opens a copy of the scenario in hand under an id of its own. */
   onDuplicate: (text: string) => void;
 }
 
 /** The scenario creator, open on one scenario file. */
-export function ScenarioCreator({ initialText: opened, filename, onClose, kept = null, onDuplicate }: ScenarioCreatorProps): JSX.Element {
+export function ScenarioCreator({ initialText: opened, filename, onClose, kept = null, copyOf = kept?.copyOf, onDuplicate }: ScenarioCreatorProps): JSX.Element {
   // A file with CR-only line ends opens with LF ones, so the field, the drawn lines and the check read one text.
   const initialText = opened.replace(/\r(?!\n)/g, '\n');
   const [text, setTextState] = React.useState(initialText);
@@ -311,7 +313,9 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
       if (keptAs.current === undefined) return 'shared_id';
       id = keptAs.current;
     }
-    const result = keepScenario({ id, title: scenarioTitleOf(value, filename), text: version, editedAt: editedAt.current, problems, ...holds }, keptAs.current);
+    const result = keepScenario({
+      id, title: scenarioTitleOf(value, filename), text: version, editedAt: editedAt.current, problems, ...holds, ...(copyOf ? { copyOf } : {}),
+    }, keptAs.current);
     keptAs.current = id;
     return result;
   };

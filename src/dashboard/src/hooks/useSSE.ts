@@ -23,6 +23,8 @@ export interface RunFacts {
   estimate?: number;
   /** The run's scenario, as its first frame names it. */
   scenarioId?: string;
+  /** The digest of the scenario's source the run played, as its first frame names it; absent for a run that records none. */
+  sourceDigest?: string;
   /** The run's scenario's fiction line, as its first frame carries it. */
   fictionNote?: string;
   /** The accepted pair roster, when this run recorded a starting colony. */
@@ -75,6 +77,7 @@ function readRunFacts(data: Record<string, unknown> | null): RunFacts {
     startedAt: typeof data?.startedAt === 'number' && Number.isFinite(new Date(data.startedAt).getTime()) ? data.startedAt : undefined,
     estimate: payer === 'own' && leaders ? estimateQuickstartCostUSD(leaders) : undefined,
     scenarioId: typeof data?.id === 'string' ? data.id : undefined,
+    sourceDigest: typeof data?.sourceDigest === 'string' && /^sha256:[0-9a-f]{64}$/.test(data.sourceDigest) ? data.sourceDigest : undefined,
     startingColony: readStartingColony(data?.startingColony, data?.id),
     headerMetrics: readHeaderMetrics(data?.headerMetrics),
     fictionNote: typeof data?.fictionNote === 'string' && data.fictionNote.trim() ? data.fictionNote.trim() : undefined,
@@ -296,6 +299,8 @@ export interface OwnRun {
   isComplete: boolean;
   /** The run's own schema fallbacks, which the ordinary feed does not show for it. */
   validationFallbacks: ValidationFallbackBucket[];
+  /** What the run's first frame says of it: its scenario, and the version of it the run plays. */
+  runFacts: RunFacts | null;
 }
 
 /**
@@ -1014,7 +1019,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             ...emptyRun(),
             ownRunScenarioId: isOwnRun ? id : null,
             heldOwnRun: prev.ownRunScenarioId !== null && !isOwnRun
-              ? { events: prev.events, isComplete: true, validationFallbacks: prev.validationFallbacks }
+              ? { events: prev.events, isComplete: true, validationFallbacks: prev.validationFallbacks, runFacts: prev.runFacts }
               : prev.heldOwnRun,
           }));
         } else if (newRun && fork && !replaySessionId) {
@@ -1381,7 +1386,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
   // A provider error stays: it is about the account, not the scenario.
   const ownRunElsewhere = state.ownRunScenarioId !== null && state.ownRunScenarioId !== scenarioId;
   const ownRun: OwnRun | null = state.heldOwnRun
-    ?? (ownRunElsewhere ? { events: state.events, isComplete: state.isComplete, validationFallbacks: state.validationFallbacks } : null);
+    ?? (ownRunElsewhere ? { events: state.events, isComplete: state.isComplete, validationFallbacks: state.validationFallbacks, runFacts: state.runFacts } : null);
   // The render that follows the page's leaving a saved replay comes before
   // the connection effect drops the replay's run. That render shows what the
   // effect will leave, so no view takes the replay's run for a new one (the
