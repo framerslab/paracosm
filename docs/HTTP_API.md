@@ -32,6 +32,12 @@ by the service, `own` for a visitor-key run and `server` for a server-paid
 run. A missing value means the payer is unknown. Reconnecting reads the
 same run facts.
 
+The frame also carries `sourceDigest`, the digest of the scenario source the
+run plays (`sha256:` and 64 hexadecimal characters, as `GET /scenario/source`
+answers it and the run's file records as `metadata.scenario.sourceDigest`),
+when the server recorded one. Studio's Edit this scenario compares it with
+the digest the source route answers now.
+
 For an accepted pair, `active_scenario.startingColony` can carry the shared
 turn-zero roster. It contains `scenarioId`, `seed`, `turn: 0`, `time`, `agents`,
 the initial population, morale and world metrics, `births`, `deaths`,
@@ -1097,7 +1103,7 @@ Run a digital twin with one subject, one intervention and one leader. The endpoi
 
 ## `POST /scenarios/:id/rename`
 
-Changes the display name (`labels.name`) of a compiled scenario, the name every visitor sees, and writes the scenario's file under `<scenarios folder>/compiled/` so the name holds after a restart. The id never changes. It takes the admin credential the `/admin/*` routes take: the server started with `ADMIN_WRITE=true` and `ADMIN_TOKEN` set, and the request's `X-Admin-Token` header equal to `ADMIN_TOKEN`. The dashboard's scenario drawer shows the rename control only when an admin token is saved in the browser, as it does the delete control. A rename the server refuses with `401` clears the token it was sent with and says where to enter one, as the delete does.
+Changes the display name (`labels.name`) of a compiled scenario, the name every visitor sees, and writes the scenario's file under `<scenarios folder>/compiled/` so the name holds after a restart. A scenario prepared in Studio is never written to disk, so its new name lasts as long as the preparation does. `GET /scenario/source` answers the file with the new name and a new `digest`; a run started before the rename keeps the name and the digest it started with. The id never changes. It takes the admin credential the `/admin/*` routes take: the server started with `ADMIN_WRITE=true` and `ADMIN_TOKEN` set, and the request's `X-Admin-Token` header equal to `ADMIN_TOKEN`. The dashboard's scenario drawer shows the rename control only when an admin token is saved in the browser, as it does the delete control. A rename the server refuses with `401` clears the token it was sent with and says where to enter one, as the delete does.
 
 **Request body**
 
@@ -1115,7 +1121,7 @@ The name loses control characters and `<` `>`, its runs of whitespace become one
 
 **Status codes**
 
-- `200` — renamed and written
+- `200` — renamed, and written unless the scenario was prepared in Studio
 - `400 invalid_path` — the path holds a percent escape that does not decode
 - `400 cannot_rename_non_compiled` — a built-in or a scenario from the scenarios folder
 - `400 invalid_json_body` or `400 name_required` — no JSON body, or a name that is empty once cleaned
