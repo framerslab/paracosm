@@ -62,6 +62,18 @@ function now(): number {
 }
 
 /**
+ * The delay of the timer that draws a phase `at` milliseconds into a load
+ * that has waited `elapsed`. A browser drops the fraction of a delay, and a
+ * timer that fires a fraction early finds the phase not yet due with no
+ * timer left to look again, so a page with nothing else to draw would never
+ * show it. The delay is whole, rounded up, and a millisecond over, since
+ * the page's clock is itself rounded.
+ */
+export function phaseDelay(at: number, elapsed: number): number {
+  return Math.ceil(at - elapsed) + 1;
+}
+
+/**
  * The performance mark a loading part leaves when its count starts, stamped
  * with that start. The page times the placeholder from this start, so a
  * test reads the mark to hold the page to the same clock.
@@ -111,7 +123,7 @@ export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs =
     const elapsed = now() - start;
     const timers = [PLACEHOLDER_DELAY_MS, ...(stallMs > 0 ? [stallMs] : [])]
       .filter(at => at > elapsed)
-      .map(at => setTimeout(() => rerender(count => count + 1), at - elapsed));
+      .map(at => setTimeout(() => rerender(count => count + 1), phaseDelay(at, elapsed)));
     return () => {
       for (const timer of timers) clearTimeout(timer);
       if (key !== undefined && loadingSince.get(key) === start) loadingSince.delete(key);
