@@ -157,7 +157,8 @@ async function openPairHistory(page: Page): Promise<void> {
 async function openPairSim(page: Page, request: APIRequestContext, size: Size, look: Look): Promise<void> {
   await page.setViewportSize(size);
   await useLook(page, look);
-  await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim'));
+  // The run's end holds it there: a run that plays folds the Evidence bar, and its toolbox key, on a phone (#581).
+  await page.goto(withParams(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim'), { watchTurn: 'end' }));
   await lookShown(page, look);
   await openPairHistory(page);
   await expect(page.getByText(LAST_TOOL).first()).toBeAttached();
