@@ -2,7 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { sendEvent } from '../../analytics/send';
 import { RUN_SPEEDS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
 import type { WatchTurn } from '../../tab-routing';
-import { heldAnnouncement } from './run-line';
+import { heldAnnouncement } from './runLine';
 import styles from './RunPlayBar.module.scss';
 
 interface RunPlayBarProps {

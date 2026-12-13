@@ -467,9 +467,9 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   const drawnPlaces = moving ? placesBetween(motion, positions, easeOut(moveProgress)) : positions;
   const drawnFades = moving ? fadesBetween(motion, easeOut(moveProgress)) : undefined;
   const drawnCells = moving && snapshot && motion.leaving.length > 0 ? [...snapshot.cells, ...motion.leaving] : snapshot?.cells;
-  // A press or a hover reaches the people as they are drawn: where they stand on the way, and not those
-  // still too faint to be seen while they fade in.
-  const reachable = useMemo(() => reachableCells(snapshot?.cells ?? [], drawnFades), [snapshot, drawnFades]);
+  // A press or a hover reaches the people as they are drawn: where they stand on the way, those leaving while
+  // they can still be seen, and not those too faint to be seen as they fade in or out.
+  const reachable = useMemo(() => reachableCells(drawnCells ?? [], drawnFades), [drawnCells, drawnFades]);
 
   const deptCentersOverlay = useMemo(() => {
     if (!snapshot) return new Map<string, { x: number; y: number }>();

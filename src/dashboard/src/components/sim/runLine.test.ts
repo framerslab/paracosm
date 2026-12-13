@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { heldAnnouncement, runningTurnLine } from './run-line.js';
+import { heldAnnouncement, runningTurnLine } from './runLine.js';
 import { isJudgedPairVerdict } from './verdict-stats.js';
 
 test('the last turn is running until each colony is done with it; then all turns have arrived', () => {

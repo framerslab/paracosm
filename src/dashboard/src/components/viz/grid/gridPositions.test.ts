@@ -160,6 +160,11 @@ test('a person faded below half while a move draws is not reached by a press or 
   assert.deepEqual(early, ['a', 'dies'], 'the born are not yet seen at a fifth of the move');
   const late = reachableCells(after, fadesBetween(motion, 0.9)).map(c => c.agentId);
   assert.deepEqual(late, ['a', 'born'], 'the born are seen and the dead have faded by the end');
+  // As drawn, the dead stand alive at their old place while they fade out: a press reaches them while they are seen.
+  const drawn = [...after, ...motion.leaving];
+  const leaving = reachableCells(drawn, fadesBetween(motion, 0.2)).filter(c => c.agentId === 'dies' && c.alive);
+  assert.equal(leaving.length, 1, 'the dying person is reachable as drawn at a fifth of the move');
+  assert.equal(reachableCells(drawn, fadesBetween(motion, 0.9)).some(c => c.agentId === 'dies'), false);
   assert.deepEqual(reachableCells(after, undefined).map(c => c.agentId), ['a', 'dies', 'born'], 'with no move every person is reached');
   assert.equal(SHOWN_FADE, 0.5);
 });

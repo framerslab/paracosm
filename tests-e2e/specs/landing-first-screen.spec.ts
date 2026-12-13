@@ -1336,6 +1336,12 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     await page.evaluate(() => document.dispatchEvent(new Event('release-consent-digest')));
     await expect.poll(async () => (await forwarded(agent)).some(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 }).toBe(true);
     await playKey(page).click();
+    // Reduced motion turned on after the page loaded: the next replay events report it.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await playKey(page).click();
+    await expect(playKey(page)).toHaveText('Pause');
+    await playKey(page).click();
+    await expect(playKey(page)).toHaveText('Play');
     await page.locator('.lp-install-field').hover();
     await page.getByRole('button', { name: 'Copy the install command' }).click();
     await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
@@ -1356,6 +1362,8 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     const landing = events.filter(event => event.name?.startsWith('lp_'));
     for (const event of landing) expect(event.url, `${event.name} counts as the landing page`).toBe('https://paracosm.agentos.sh/');
     expect(landing).toContainEqual(pause);
+    expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_replay', props: { action: 'play', motion: 'reduced' } }));
+    expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_replay', props: { action: 'pause', motion: 'reduced' } }));
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_look', props: { to: 'light' } }));
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_demo_open', props: { from: 'hero', state: 'unknown' } }));
     const copy = landing.find(event => event.name === 'lp_copy');
