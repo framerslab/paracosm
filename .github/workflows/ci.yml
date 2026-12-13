@@ -30,13 +30,14 @@ concurrency:
 jobs:
   build:
     # The required check "Build and test" is the job of that name at the end
-    # of this file: it passes only when this job and the forged tool view job
-    # both pass.
+    # of this file: it passes only when this job, the e2e 2 job and the forged
+    # tool view job all pass.
     name: Build and test (main)
     runs-on: ubuntu-latest
-    # The end-to-end specs take 96 to 113 minutes on a quiet runner and more
-    # on a busy one; at 120 a run whose steps all pass can still be stopped
-    # in its last step.
+    # This job's end-to-end specs, the page frame to the toolbox log key, took
+    # 66 minutes of a green run on 13 Dec 2026, and its steps before them 7;
+    # the specs after them run in the e2e 2 job. A busy runner takes up to
+    # half as long again, so the limit stays well above a quiet run.
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -124,6 +125,26 @@ jobs:
       - name: Install Playwright Chromium
         id: install-playwright
         run: npx playwright install --with-deps chromium
+
+      # The page frame: every page's content between the header's edges at
+      # 1,440 and 390 px in both looks, Watch at its verdict and while it
+      # plays, and the Library's one example run drawn as its table. The API
+      # docs it opens are built first; the docs step further on builds them
+      # again. Its pictures and measures are uploaded as soon as it ends.
+      - name: Page frame end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: |
+          npm run docs
+          npx playwright test tests-e2e/specs/page-frame.spec.ts --project=chromium-desktop
+
+      - name: Upload the page frame pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-frame-pictures
+          path: test-pictures/page-frame/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Legacy JSON round trip
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
@@ -551,6 +572,76 @@ jobs:
       - name: Toolbox log key and share link end-to-end test
         run: npx playwright test tests-e2e/specs/toolbox-log-and-share-link.spec.ts --project=chromium-desktop
 
+      # The pictures that spec takes of each press at 390 and 1440 in both looks.
+      - name: Upload the toolbox log key and share link pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: toolbox-log-and-share-link-pictures
+          path: test-pictures/toolbox-log-and-share-link/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The second half of the end-to-end specs, from the full prompt to the
+  # consent bar, on a runner of their own beside the main job: each Playwright
+  # step starts the suite's web servers, about 100 seconds a spec, and with
+  # every spec in one job a green run took 147 of its 150 minutes. This job
+  # installs and builds what those specs serve, builds the API docs that
+  # several of them open, and runs each spec and its picture upload as the
+  # main job ran them.
+  e2e-2:
+    name: Build and test (e2e 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The version deploy.yml builds with; its env block says why.
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript (engine + runtime)
+        run: npm run build
+
+      - name: Install dashboard dependencies
+        run: cd src/dashboard && npm ci
+
+      - name: Build dashboard
+        run: npm run dashboard:build
+
+      - name: Install Playwright Chromium
+        id: install-playwright
+        run: npx playwright install --with-deps chromium
+
+      # The doc examples and the API docs come first here: the full prompt,
+      # first screen, first screen events and frame specs below link to the
+      # docs, and the site specs after them open the pages this build writes.
+      - name: Check doc examples compile against package
+        if: ${{ !cancelled() }}
+        run: npm run check:doc-examples
+
+      - name: Build API docs (TypeDoc)
+        if: ${{ !cancelled() }}
+        run: npm run docs
+
+      - name: Check the sitemap against the API docs
+        if: ${{ !cancelled() }}
+        run: npm run check:sitemap
+
+      # The docs home's title and description, as the docs build wrote them.
+      - name: Check the docs home's title and description
+        if: ${{ !cancelled() }}
+        run: |
+          for page in index.html modules.html; do
+            grep -F '<title>Paracosm API reference: digital twin and what-if simulation SDK</title>' "docs/api/$page"
+            grep -F 'content="TypeScript reference for Paracosm, the open-source digital twin API:' "docs/api/$page"
+          done
+
       - name: Full prompt end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         env:
@@ -607,16 +698,6 @@ jobs:
           name: sim-run-screen-b-pictures
           path: test-pictures/run-screen-b/
           if-no-files-found: error
-          retention-days: 14
-
-      # The pictures that spec takes of each press at 390 and 1440 in both looks.
-      - name: Upload the toolbox log key and share link pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: toolbox-log-and-share-link-pictures
-          path: test-pictures/toolbox-log-and-share-link/
-          if-no-files-found: ignore
           retention-days: 14
 
       # The checks below run when an earlier step has failed too, so a failing
@@ -833,27 +914,6 @@ jobs:
       - name: Dashboard downloads end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/dashboard-downloads.spec.ts --project=chromium-desktop
-
-      - name: Check doc examples compile against package
-        if: ${{ !cancelled() }}
-        run: npm run check:doc-examples
-
-      - name: Build API docs (TypeDoc)
-        if: ${{ !cancelled() }}
-        run: npm run docs
-
-      - name: Check the sitemap against the API docs
-        if: ${{ !cancelled() }}
-        run: npm run check:sitemap
-
-      # The docs home's title and description, as the docs build wrote them.
-      - name: Check the docs home's title and description
-        if: ${{ !cancelled() }}
-        run: |
-          for page in index.html modules.html; do
-            grep -F '<title>Paracosm API reference: digital twin and what-if simulation SDK</title>' "docs/api/$page"
-            grep -F 'content="TypeScript reference for Paracosm, the open-source digital twin API:' "docs/api/$page"
-          done
 
       # Every page the sitemap lists, as the server serves it after the docs
       # build: one title, one description and one canonical link each, none
@@ -1139,21 +1199,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The check branch protection requires. It runs whatever the two jobs before
-  # it did, and passes only when both passed: a failed, cancelled or skipped
-  # job fails it.
+  # The check branch protection requires. It runs whatever the three jobs
+  # before it did, and passes only when all three passed: a failed, cancelled
+  # or skipped job fails it.
   build-and-test:
     name: Build and test
-    needs: [build, forged-tool-view]
+    needs: [build, e2e-2, forged-tool-view]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Both parts passed
+      - name: Every part passed
         env:
           MAIN: ${{ needs.build.result }}
+          E2E_2: ${{ needs.e2e-2.result }}
           FORGED: ${{ needs.forged-tool-view.result }}
         run: |
           echo "main: $MAIN"
+          echo "e2e 2: $E2E_2"
           echo "forged tool view: $FORGED"
-          test "$MAIN" = "success" && test "$FORGED" = "success"
+          test "$MAIN" = "success" && test "$E2E_2" = "success" && test "$FORGED" = "success"

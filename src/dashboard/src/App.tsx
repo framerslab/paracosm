@@ -1916,7 +1916,7 @@ function AppContent() {
                   // itself. -1 keeps it programmatically focusable for
                   // skip-link / future activation handlers.
                   tabIndex={-1}
-                  className={`${styles.tabPanel} ${styles.studioPanel}`}
+                  className={styles.tabPanel}
                 >
                   <StudioTab
                     initialSubTab={studioInitialSubTab}

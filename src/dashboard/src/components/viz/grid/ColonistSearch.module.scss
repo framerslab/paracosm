@@ -6,7 +6,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 4px 10px;
+  // A band across the window; its words and keys in the page frame (assets/site-header.css).
+  padding: 4px var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   background: var(--bg-deep);
   border-bottom: 1px solid var(--border);
 }
@@ -44,8 +46,11 @@
 
 .dropdown {
   position: absolute;
-  left: 44px;
-  right: 10px;
+  // Under the field: the bar's start in the page frame (assets/site-header.css)
+  // and the icon's and label's room after it, as the bar's 10 px padding
+  // and 34 px were; its end at the bar's.
+  left: calc(var(--page-inset) + 34px);
+  right: var(--viz-inset-end, var(--page-inset));
   top: 100%;
   max-width: 420px;
   max-height: 280px;
@@ -57,14 +62,12 @@
   z-index: 30;
   margin-top: 2px;
 
-  // At the narrow phone breakpoint we want the dropdown to fill the
-  // search bar's full width minus the icon + label padding. The fixed
-  // `left: 44px` keeps it aligned to the input start; pinning the right
-  // edge inside the viewport stops option meta from spilling past the
-  // screen.
+  // At the narrow phone breakpoint the dropdown fills the search bar's
+  // width inside the page frame's gutter; pinning the right edge inside
+  // the viewport stops option meta from spilling past the screen.
   @media (max-width: 480px) {
-    left: 8px;
-    right: 8px;
+    left: var(--page-inset);
+    right: var(--viz-inset-end, var(--page-inset));
     max-width: none;
   }
 }

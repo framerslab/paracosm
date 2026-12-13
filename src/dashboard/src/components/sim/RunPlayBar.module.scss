@@ -8,13 +8,14 @@
   --play-compact-end-width: calc(var(--frame-target-size) + var(--frame-gap));
   --play-motion: 160ms;
   --play-pulse: calc(8 * var(--play-motion));
-  --play-breakpoint-padding: calc(4 * var(--frame-side-padding));
 
   position: relative;
   container-type: inline-size;
   z-index: 2;
   flex: 0 0 auto;
-  inline-size: calc(100% - var(--play-breakpoint-padding));
+  // The page frame (assets/site-header.css): the bar starts and ends where
+  // the header's row does, at the verdict and while the run plays.
+  inline-size: calc(100% - 2 * var(--page-inset));
   margin-inline: auto;
   margin-block: var(--frame-gap);
   border: var(--frame-rule-width) solid var(--edge-control);
@@ -239,14 +240,19 @@
 }
 
 @media (max-width: 1023px) {
+  // Docked at the foot as a band across the window, its keys and its line
+  // in the page frame.
   .bar {
     order: 1;
     inline-size: 100%;
     margin: 0 0 var(--play-consent-space, 0px);
+    padding-inline: var(--page-inset);
     padding-block-end: env(safe-area-inset-bottom);
     border: 0;
     border-block-start: var(--frame-rule-width) solid var(--edge-control);
   }
+
+  .controls { padding-inline: 0; }
 
   .speedMenu {
     inset-block: auto 100%;
@@ -266,8 +272,6 @@
     gap: 0;
     padding: 0;
   }
-
-  .line { margin-inline: calc(var(--frame-gap) / 2); }
 
   .keys {
     display: flex;

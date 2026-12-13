@@ -1,9 +1,13 @@
 // The place a JSON file is opened from: the Author tab's start. The whole
 // of it takes a drop; while a file is held over it, it carries a dashed
-// edge in the accent and one sentence at its centre.
+// edge in the accent and one sentence at its centre. Its words stand on its
+// container's edges: the edge and the space inside it reach out into the
+// gutter, where the edge shows only while a file is held over the area.
 
 .area {
   --file-edge: transparent;
+  --file-pad: 12px;
+  --file-edge-width: 2px;
   // The quiet tone of both looks: --text-2 on the dark grounds, --text-3 on the light ones.
   --file-quiet: var(--forge-quiet);
   position: relative;
@@ -11,10 +15,10 @@
   flex-direction: column;
   gap: 12px;
   box-sizing: border-box;
-  inline-size: 100%;
   min-inline-size: 0;
-  padding: 12px;
-  border: 2px dashed var(--file-edge);
+  margin-inline: calc(-1 * (var(--file-pad) + var(--file-edge-width)));
+  padding: var(--file-pad);
+  border: var(--file-edge-width) dashed var(--file-edge);
   border-radius: 8px;
   color: var(--text-1);
 

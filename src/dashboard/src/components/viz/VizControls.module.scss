@@ -14,7 +14,9 @@ $read-size: 15px;
   flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
-  padding: 6px 12px;
+  // A band across the window; its words and keys in the page frame (assets/site-header.css).
+  padding: 6px var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   background: var(--bg-panel);
   border-top: 1px solid var(--border);
 

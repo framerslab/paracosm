@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, type ComponentProps, type CSSProperties } from 'react';
-import { useMediaQuery, PHONE_QUERY } from '../viz/grid/useMediaQuery';
 import { RunProgress } from './RunProgress';
 import { PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../shared/Loading';
 import styles from './RunStatusBar.module.scss';
@@ -166,8 +165,7 @@ function buildCostTooltip(
 
 /** Shows the status, progress and cost of the open run. */
 export function RunStatusBar({ cost, costBreakdown, progress, simStatus }: RunStatusBarProps) {
-  const isPhone = useMediaQuery(PHONE_QUERY);
-  const cls = ['shrink-0', styles.bar, isPhone ? styles.phone : '', progress.hideTrack ? styles.watchStatus : ''].filter(Boolean).join(' ');
+  const cls = ['shrink-0', styles.bar, progress.hideTrack ? styles.watchStatus : ''].filter(Boolean).join(' ');
   const barRef = useRef<HTMLElement>(null);
   // Fit after every render (a new turn widens a figure) and whenever the line
   // changes size (the window, or text enlarged on its own) or fonts arrive.
@@ -217,10 +215,9 @@ export function RunStatusBar({ cost, costBreakdown, progress, simStatus }: RunSt
  * appear together.
  */
 export function RunStatusBarPlaceholder({ tab }: { tab: string }) {
-  const isPhone = useMediaQuery(PHONE_QUERY);
   const phase = useLoadingPhase(true, { key: `tab:${tab}`, reveal: 'run-status', stallMs: 0 });
   return (
-    <PlaceholderFrame phase={phase} className={['shrink-0', styles.bar, isPhone ? styles.phone : ''].filter(Boolean).join(' ')}
+    <PlaceholderFrame phase={phase} className={`shrink-0 ${styles.bar}`}
       data-placeholder-box="run-status">
       <PlaceholderLine width="9rem" />
       <PlaceholderLine width="12rem" />
