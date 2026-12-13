@@ -214,9 +214,12 @@ for (const size of [WIDE, PHONE]) {
           const label = `${panel.name} at ${size.width} px, ${look}`;
           try {
             // A panel that does not draw is said, and the panels after it are still measured.
-            await panel.ready(page).catch((error: unknown) => {
+            const drawn = await panel.ready(page).then(() => true, (error: unknown) => {
               expect.soft(String(error).split('\n')[0], `${label} drew its panel`).toBe('');
+              return false;
             });
+            // With no element to measure inside, the failure above is this panel's measure.
+            if (!drawn && await page.locator(panel.scope).count() === 0) return;
             await settle(page, look);
             await page.screenshot({ path: `${PICTURES}/${panel.name}-${size.width}-${look}.png` });
             const edges = await frameOf(page, { scope: panel.scope });
