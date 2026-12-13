@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Fragment, useRef, useEffect, useState, useMemo, useCallback } from 'react';
 import type { GameState } from '../../hooks/useGameState';
 import type { RunFacts } from '../../hooks/useSSE';
-import type { RunPlayhead } from '../../hooks/useRunPlayhead';
+import { TURN_STEP_MS, type RunPlayhead } from '../../hooks/useRunPlayhead';
 import { RunPlayBar } from './RunPlayBar';
 import { useScenarioContext } from '../../App';
 import { sendEvent } from '../../analytics/send';
@@ -295,7 +295,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     : null;
   const grid = (heading?: ReactNode, decisions?: ReactNode[]) => <WatchGridPanels
     state={state} place={place} onSelectPlace={selectPlace} turn={playhead.selected === null ? 0 : turn} paused={paused}
-    motion={!paused && turnFollows}
+    motion={!paused && turnFollows} turnHoldMs={TURN_STEP_MS / playhead.speed}
     final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
     heading={heading} decisions={decisions} onRetry={retryColony}
     onLeader={id => {

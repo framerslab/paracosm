@@ -206,6 +206,27 @@ export function computeGridPositions(
  */
 export const MOVE_MS = 1_800;
 
+/**
+ * How long one move takes when a turn holds `holdMs` at the playback's speed:
+ * MOVE_MS, or less where a faster speed shortens the hold, so the move ends
+ * inside the turn's hold at every speed (1.8 s at 1x and 2x, 0.9 s at 4x,
+ * where a turn holds 1.5 s). Omitted, MOVE_MS.
+ */
+export function moveDuration(holdMs?: number): number {
+  return holdMs === undefined || !Number.isFinite(holdMs) || holdMs <= 0 ? MOVE_MS : Math.min(MOVE_MS, Math.round(holdMs * 0.6));
+}
+
+/**
+ * The fade below which a person fading in or out is not drawn strongly
+ * enough to be seen as there: pointer presses and hovers pass them by.
+ */
+export const SHOWN_FADE = 0.5;
+
+/** The people a press or a hover can reach: everyone, less those faded below SHOWN_FADE while a move draws. */
+export function reachableCells<T extends { agentId: string }>(cells: readonly T[], fades: Map<string, number> | undefined): readonly T[] {
+  return fades ? cells.filter(cell => (fades.get(cell.agentId) ?? 1) >= SHOWN_FADE) : cells;
+}
+
 /** A strong ease-out: people leave their old places at once and settle gently into their new ones. */
 export function easeOut(progress: number): number {
   const t = Math.max(0, Math.min(1, progress));
@@ -216,6 +237,8 @@ export function easeOut(progress: number): number {
 export interface PeopleMotion {
   /** When the move began, on the page's clock (performance.now). */
   start: number;
+  /** How long the move takes, in milliseconds (moveDuration). */
+  duration: number;
   /** Each person's place at the turn before, at the field's size now. */
   from: Map<string, GridPosition>;
   /** People alive now who were not alive at the turn before: they fade in at their place. */
@@ -224,18 +247,19 @@ export interface PeopleMotion {
   leaving: CellSnapshot[];
 }
 
-/** The move from the turn before's roster and places to this turn's, beginning at `start`. */
+/** The move from the turn before's roster and places to this turn's, beginning at `start` and lasting `duration`. */
 export function peopleMotion(
   previous: readonly CellSnapshot[],
   current: readonly CellSnapshot[],
   from: Map<string, GridPosition>,
   start: number,
+  duration = MOVE_MS,
 ): PeopleMotion {
   const before = new Map(previous.map(c => [c.agentId, c] as const));
   const now = new Map(current.map(c => [c.agentId, c] as const));
   const arriving = new Set(current.filter(c => c.alive && before.get(c.agentId)?.alive !== true).map(c => c.agentId));
   const leaving = previous.filter(c => c.alive && now.get(c.agentId)?.alive !== true).map(c => ({ ...c, alive: true }));
-  return { start, from, arriving, leaving };
+  return { start, duration, from, arriving, leaving };
 }
 
 /**

@@ -3521,6 +3521,8 @@ screenTest('feature 14: Watch from 3, at 24 and at 300', async ({ page }) => {
         // One panel a leader, the first ones drawn.
         await expect(track.locator('[aria-label^="Living swarm grid for actor "]')).toHaveCount(leaders, { timeout: 120_000 });
         await expect(track.getByText('Aria Chen', { exact: true }).first()).toBeVisible();
+        // No pair playhead plays a run of three or more: the address keeps no ask to open it on turn 1 and play.
+        await expect(page).not.toHaveURL(/[?&]watch(Turn|Play)=/);
         const canvas = track.locator('canvas').first();
         await track.scrollIntoViewIfNeeded();
         await expect.poll(() => canvas.evaluate(countTiles), { message: 'the first leader\'s panel draws its Game of Life cells', timeout: 30_000 }).toBeGreaterThan(0);

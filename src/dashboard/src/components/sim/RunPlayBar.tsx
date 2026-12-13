@@ -2,6 +2,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { sendEvent } from '../../analytics/send';
 import { RUN_SPEEDS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
 import type { WatchTurn } from '../../tab-routing';
+import { heldAnnouncement } from './run-line';
 import styles from './RunPlayBar.module.scss';
 
 interface RunPlayBarProps {
@@ -42,6 +43,12 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
   const valueText = atEnd ? 'Verdict' : onScreen === 0 ? 'Waiting for turn 1'
     : `Turn ${onScreen} of ${total} on screen${stopped && onScreen === newest ? '. The run stopped here.' : ''}`;
   const buttonLabel = newest !== null && selected !== newest && !endReady ? `Turn ${newest} is in` : 'Latest';
+  // A screen reader hears each turn once, as it comes on screen, with its crisis when its title is in by then;
+  // a title or a run length that arrives later changes nothing it has said.
+  const announced = atEnd ? 'Verdict' : onScreen > 0 ? `${turnTitle(onScreen).label}. Turn ${onScreen} of ${total}.` : '';
+  const [said, setSaid] = useState(() => ({ position: (atEnd ? 'end' : onScreen) as WatchTurn | 0, text: announced }));
+  const spoken = heldAnnouncement(said, atEnd ? 'end' : onScreen, announced);
+  if (spoken !== said) setSaid(spoken);
   const marks: WatchTurn[] = Array.from({ length: markCount }, (_, i) => i + 1);
   if (!stopped) marks.push('end');
   const received = new Set(arrivedTurns);
@@ -257,7 +264,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
           {atEnd ? 'Verdict' : onScreen > 0 ? `Turn ${onScreen} of ${total}` : 'Waiting for turn 1'}
         </span>
         {/* A screen reader hears each turn once, as it comes on screen, with its crisis; then the verdict. */}
-        <span className="sr-only" aria-live="polite">{atEnd ? 'Verdict' : onScreen > 0 ? `${turnTitle(onScreen).label}. Turn ${onScreen} of ${total}.` : ''}</span>
+        <span className="sr-only" aria-live="polite">{spoken.text}</span>
         <div className={styles.keys} data-watch-play-keys>
           {!atEnd && <button type="button" className={`${styles.key} ${styles.back}`} aria-label="Back" title="Back" disabled={!hasBack} onClick={() => step(-1, true)}>
             <span aria-hidden="true">‹</span><span className={styles.word}>Back</span>

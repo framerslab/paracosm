@@ -215,8 +215,13 @@
   var runHref = (openLink && openLink.getAttribute('href')) || '/sim';
   var runHeld = /[?&]replay=/.test(runHref);
 
-  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var reducedQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var reduced = Boolean(reducedQuery && reducedQuery.matches);
   var motion = reduced ? 'reduced' : 'full';
+  /** Reduced motion as the visitor has it now: it can be turned on or off while the replay plays. */
+  function reducedNow() {
+    return Boolean(reducedQuery && reducedQuery.matches);
+  }
   /**
    * How long a frame holds while the replay plays: 6 s, as Watch holds a turn
    * at 1x (TURN_STEP_MS in src/dashboard/src/hooks/useRunPlayhead.ts), long
@@ -879,7 +884,7 @@
   function drawContent(index, moving) {
     closeTools(false);
     counting++;
-    var motionOn = Boolean(moving) && !reduced;
+    var motionOn = Boolean(moving) && !reducedNow();
     stage.setAttribute('data-motion', motionOn ? 'play' : 'still');
     var content = turnContents[index];
     var cells = content.querySelectorAll('td[data-from]');
@@ -904,6 +909,16 @@
     for (var i = 0; i < cells.length; i++) {
       cells[i].textContent = cellText(Number(cells[i].getAttribute('data-to')), list[Number(cells[i].getAttribute('data-measure-index'))]);
     }
+  }
+
+  // Reduced motion turned on while the replay plays: the frame on screen settles at once where it
+  // stands, and the frames after it show at once at the same pace.
+  if (reducedQuery) {
+    var onReducedChange = function () {
+      if (reducedQuery.matches) stillFrame();
+    };
+    if (reducedQuery.addEventListener) reducedQuery.addEventListener('change', onReducedChange);
+    else if (reducedQuery.addListener) reducedQuery.addListener(onReducedChange);
   }
 
   /** Counts each figure of the frame on screen from the turn before's value to its own, easing out. */

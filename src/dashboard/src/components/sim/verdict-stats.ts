@@ -66,3 +66,12 @@ export function finalStatsTitle(settlementNoun: unknown): string {
   const noun = typeof settlementNoun === 'string' && settlementNoun.trim() ? settlementNoun.trim() : 'colony';
   return `FINAL ${noun.toUpperCase()} STATS`;
 }
+
+/**
+ * True for a verdict that judged the pair: its winner is "A", "B" or "tie".
+ * Watch shows any other verdict as "No verdict came back for this run.", so
+ * only a judged one counts as a verdict seen.
+ */
+export function isJudgedPairVerdict(verdict: Record<string, unknown> | null | undefined): boolean {
+  return verdict?.winner === 'A' || verdict?.winner === 'B' || verdict?.winner === 'tie';
+}

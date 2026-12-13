@@ -133,19 +133,23 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
     setCursor(latest => latest.identity === identity ? { ...latest, endSeen: true } : latest);
   }, [identity, selected, current.endSeen]);
 
+  // Playback steps one turn a hold. With no next turn it follows the run: at once while turns may still
+  // arrive, and after the last turn's own hold once the whole run is in and has no verdict to come (a stopped
+  // run), so that turn moves in and stands as long as the others before playback parks on it.
   useEffect(() => {
     if (current.mode !== 'replay' || !identity) return;
-    if (next === undefined) {
-      setCursor(latest => latest.identity === identity && latest.mode === 'replay'
-        ? { ...latest, mode: 'follow', position: null } : latest);
+    const toFollow = (latest: Cursor): Cursor => latest.identity === identity && latest.mode === 'replay'
+      ? { ...latest, mode: 'follow', position: null } : latest;
+    if (next === undefined && !runIn) {
+      setCursor(toFollow);
       return;
     }
     const timer = window.setTimeout(() => {
-      setCursor(latest => latest.identity === identity && latest.mode === 'replay'
-        ? { ...latest, position: next } : latest);
+      setCursor(latest => next === undefined ? toFollow(latest)
+        : latest.identity === identity && latest.mode === 'replay' ? { ...latest, position: next } : latest);
     }, TURN_STEP_MS / current.speed);
     return () => window.clearTimeout(timer);
-  }, [current.mode, current.speed, identity, next, selected]);
+  }, [current.mode, current.speed, identity, next, selected, runIn]);
 
   const move = (position: WatchTurn | null, mode: Mode, reached: Reached = 'key', pauseGrid = mode === 'hold') => {
     setCursor(latest => latest.identity === identity

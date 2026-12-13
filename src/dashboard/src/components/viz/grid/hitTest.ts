@@ -5,7 +5,7 @@ import type { CellSnapshot, GridPosition } from '../viz-types.js';
  * Iterates in reverse so featured/later-drawn glyphs win overlap ties.
  */
 export function hitTestGlyph(
-  cells: CellSnapshot[],
+  cells: readonly CellSnapshot[],
   positions: Map<string, GridPosition>,
   x: number,
   y: number,

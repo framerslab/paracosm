@@ -4,7 +4,7 @@ import { writeClipboardText } from '../../hooks/writeClipboardText';
 import { AiWritten, isAiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
-import { statLeader } from './verdict-stats';
+import { isJudgedPairVerdict, statLeader } from './verdict-stats';
 import styles from './PairVerdict.module.scss';
 
 const dimensions = [
@@ -124,7 +124,7 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
     </section>;
   }
 
-  const judged = verdict?.winner === 'A' || verdict?.winner === 'B' || verdict?.winner === 'tie';
+  const judged = isJudgedPairVerdict(verdict);
   const outcome = judged && verdict ? pairOutcome(verdict, names) : 'No verdict came back for this run.';
   const outcomeAuthored = verdict?.winner !== 'tie' && (isAiWritten(verdict ?? undefined, 'winnerName') || authoredNames[verdict?.winner === 'B' ? 1 : 0]);
   const headline = words(verdict?.headline);
