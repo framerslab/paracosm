@@ -19,6 +19,8 @@ interface Cursor {
   reached: Reached;
   /** The address asked to play from its turn (`watchPlay=1`): playback starts once the whole run is in. */
   autoplay: boolean;
+  /** Playback started by itself from that ask, and no key has moved the playhead since. */
+  fromAddress: boolean;
 }
 
 /** One run's shared playback state and actions. */
@@ -40,6 +42,12 @@ export interface RunPlayhead {
   restart: () => void;
   latest: () => void;
   setSpeed: (speed: RunSpeed) => void;
+  /**
+   * Playback started by itself from an address that asked to play
+   * (`watchPlay=1`), and no key has moved the playhead since: a press of a
+   * playback key before the ask was answered is the visitor's own start.
+   */
+  startedByAddress: boolean;
 }
 
 /**
@@ -54,7 +62,7 @@ export const TURN_STEP_MS = 6_000;
 function fresh(identity: string | null, position: WatchTurn | null = null, autoplay = false): Cursor {
   return {
     identity, mode: position === null ? 'follow' : 'hold', position, speed: 1, paused: position !== null, endSeen: false, reached: 'following',
-    autoplay: autoplay && typeof position === 'number',
+    autoplay: autoplay && typeof position === 'number', fromAddress: false,
   };
 }
 
@@ -114,7 +122,7 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
   useEffect(() => {
     if (!current.autoplay || !identity || !runIn || selected === null || selected === 'end') return;
     setCursor(latest => latest.identity === identity && latest.autoplay
-      ? { ...latest, autoplay: false, mode: 'replay', position: selected, paused: false, reached: 'following' } : latest);
+      ? { ...latest, autoplay: false, fromAddress: true, mode: 'replay', position: selected, paused: false, reached: 'following' } : latest);
     const url = new URL(window.location.href);
     url.searchParams.delete('watchPlay');
     window.history.replaceState(window.history.state, '', url.toString());
@@ -146,6 +154,7 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
         paused: pauseGrid || mode === 'hold' && latest.paused,
         // A playback key pressed before an address's ask to play is answered takes its place.
         autoplay: false,
+        fromAddress: false,
       }
       : latest);
     if (current.autoplay) {
@@ -186,5 +195,6 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
     restart: () => { if (first !== null) move(first, 'replay', 'following'); },
     latest: () => move(null, 'follow', 'latest'),
     setSpeed: speed => setCursor(latest => latest.identity === identity ? { ...latest, speed } : latest),
+    startedByAddress: current.fromAddress,
   };
 }

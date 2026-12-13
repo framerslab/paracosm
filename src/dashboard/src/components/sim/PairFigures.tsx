@@ -217,8 +217,8 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
   const [counting] = useState(count);
   const [entered] = useState(() => performance.now());
   // Pause ends the turn's count for good, as it ends the people's move: a figure counting stops at this turn's
-  // value, one put on screen after (the other colony chosen on a phone) shows its value at once, and Play does
-  // not count again.
+  // value, one put on screen after (the other colony chosen on a phone) shows its value at once, the chart's end
+  // labels stop sliding and stand at their places, and Play does not count or slide again.
   const [stilled, setStilled] = useState(paused);
   if (paused && !stilled) setStilled(true);
   const countsNow = counting && !stilled && !paused;
@@ -318,7 +318,7 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
           })}
         </OneRowScroller>
         <div role="tabpanel" id={`${id}-panel`} aria-labelledby={selectedTabId}>
-          <Chart row={selected} names={names} authored={authored} slide={counting} />
+          <Chart row={selected} names={names} authored={authored} slide={countsNow} />
         </div>
       </>}
     </section>

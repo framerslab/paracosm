@@ -897,8 +897,14 @@ test('the replay plays by itself with Pause already in view on desktop, and can 
     await playKey(page).click();
     await expect(playKey(page)).toHaveText('Play');
     const held = await frameOf(page);
+    // Pause holds the frame as it stands: its motion ends, and its figures stop counting at their own values.
+    const stage = replay(page).locator('.lp-stage');
+    await expect(stage).toHaveAttribute('data-motion', 'still');
+    const figures = () => stage.locator('td[data-from]').allTextContents();
+    const atPause = await figures();
     await page.waitForTimeout(3_500);
     expect(await frameOf(page), 'no frame follows a Pause').toBe(held);
+    expect(await figures(), 'the figures stand still after a Pause').toEqual(atPause);
     if (held < digest.turns + 1) {
       await playKey(page).click();
       await expect(playKey(page)).toHaveText('Pause');
