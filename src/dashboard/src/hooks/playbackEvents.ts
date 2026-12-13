@@ -97,3 +97,37 @@ export function stepPlayback(previous: Watched, view: PlaybackView, arrival: () 
   }
   return { next, events, sourceTaken };
 }
+
+/**
+ * The pair playhead's identity for the run on Watch, which its playback and
+ * these analytics are keyed on: a live run by its key, a saved replay by its
+ * session, and a run loaded in this page (a run kept in this browser, a file)
+ * by the count of runs loaded so far. A run loaded over a saved replay is a
+ * run of its own although the address still names the replay, so two runs
+ * restored one after the other each report their own turns and verdict.
+ *
+ * @param replayOnScreen The saved replay Watch shows, or null when none is
+ *   shown or a run loaded in this page has taken its place.
+ */
+export function pairPlaybackIdentity(runKey: string | null, replayOnScreen: string | null, loadedRuns: number): string {
+  return runKey ?? (replayOnScreen ? `replay:${replayOnScreen}` : `recording:${loadedRuns}`);
+}
+
+/**
+ * What becomes of the Library's ask to play a restored run from turn 1.
+ * `wait` until the restored run is in and the playhead holds a turn of it;
+ * `play` then; `end` once another run has taken its place: a run loaded
+ * after it, or a live run that names itself while the count of loaded runs
+ * stays where the restore left it. A restored run that never plays as a pair
+ * (three colonies or more) leaves the ask waiting until then, and it never
+ * applies to the run that follows.
+ *
+ * @param asked The count of loaded runs the restore brings.
+ * @param runIn The shown pair run is whole (its end is ready, or it stopped with every turn in).
+ * @param holdsTurn The pair playhead holds a turn or the verdict.
+ */
+export function restoreAsk(asked: number, loadedRuns: number, runKey: string | null, runIn: boolean, holdsTurn: boolean): 'wait' | 'play' | 'end' {
+  if (loadedRuns > asked || loadedRuns === asked && runKey !== null) return 'end';
+  if (loadedRuns < asked || !runIn || !holdsTurn) return 'wait';
+  return 'play';
+}

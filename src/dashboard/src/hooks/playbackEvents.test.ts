@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { noneWatched, stepPlayback, type PlaybackSource, type PlaybackView, type Watched } from './playbackEvents.js';
+import { noneWatched, pairPlaybackIdentity, restoreAsk, stepPlayback, type PlaybackSource, type PlaybackView, type Watched } from './playbackEvents.js';
 
 const RUN = 'recording:1';
 
@@ -93,4 +93,35 @@ test('playback started while Watch is hidden sends nothing, and coming back whil
     view({ shown: true, mode: 'replay', selected: 2, now: 7_000 }),
   ]);
   assert.deepEqual(sent, ['turn_reached {"turn":"2","seconds":"0_15"}']);
+});
+
+test('two runs restored one after the other over a saved replay are two runs, and each reports its own verdict', () => {
+  // The address still names the replay both were loaded over; the second load counts one more run.
+  const first = pairPlaybackIdentity(null, null, 2);
+  const second = pairPlaybackIdentity(null, null, 3);
+  assert.notEqual(first, second);
+  assert.equal(pairPlaybackIdentity(null, 'saved-1', 1), 'replay:saved-1');
+  assert.equal(pairPlaybackIdentity('live-7', null, 3), 'live-7');
+  const { sent } = play([
+    view({ identity: first, mode: 'replay', selected: 1 }),
+    view({ identity: first, mode: 'hold', selected: 'end', now: 40_000 }),
+    view({ identity: second, mode: 'replay', selected: 1, now: 41_000 }),
+    view({ identity: second, mode: 'hold', selected: 'end', now: 80_000 }),
+  ]);
+  assert.equal(sent.filter(each => each.startsWith('verdict_seen')).length, 2);
+  assert.equal(sent.filter(each => each.startsWith('turn_reached {"turn":"1"')).length, 2);
+});
+
+test("the Library's ask to play a restored run from turn 1 ends with that run and never restarts the live run after it", () => {
+  // Asked for the third loaded run: it has not come yet.
+  assert.equal(restoreAsk(3, 2, 'live-1', false, false), 'wait');
+  // It came, a pair whose turns are all in: play it from turn 1.
+  assert.equal(restoreAsk(3, 3, null, true, true), 'play');
+  // It came as a run of three colonies, which never plays as a pair: the ask waits while it is shown.
+  assert.equal(restoreAsk(3, 3, null, false, false), 'wait');
+  // A live run takes its place without loading a run: the ask ends before that run completes.
+  assert.equal(restoreAsk(3, 3, 'live-2', false, true), 'end');
+  assert.equal(restoreAsk(3, 3, 'live-2', true, true), 'end');
+  // A run loaded after it ends the ask too.
+  assert.equal(restoreAsk(3, 4, null, true, true), 'end');
 });
