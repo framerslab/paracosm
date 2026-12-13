@@ -1599,7 +1599,8 @@ function AppContent() {
     playhead.restart();
   }, [restoredToPlay, sse.loadedRuns, pairRunIn, playhead]);
   // A run playing on Watch: how its playback started, each turn it reached and its verdict.
-  usePlaybackEvents(playhead, viewingPair ? pairIdentity : null, Boolean(ownVerdict?.winner), playbackSource);
+  // Its milestones last while Watch is hidden, and nothing the playhead holds before a restore's turn 1 counts.
+  usePlaybackEvents(playhead, pairIdentity, viewingPair, Boolean(ownVerdict?.winner), playbackSource, restoredToPlay !== null);
   const wipeServer = adminTokenSaved && serverAdminWrite === true ? handleWipeServer : undefined;
 
   return (

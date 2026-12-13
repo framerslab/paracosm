@@ -891,6 +891,21 @@
     if (motionOn && cells.length) countIn(cells, counting);
   }
 
+  /**
+   * Ends the motion of the frame on screen where it stands, as Pause does on
+   * Watch: its figures stop counting at their own values and nothing slides,
+   * grows or fades on.
+   */
+  function stillFrame() {
+    counting++;
+    stage.setAttribute('data-motion', 'still');
+    var list = measures();
+    var cells = stage.querySelectorAll('td[data-from]');
+    for (var i = 0; i < cells.length; i++) {
+      cells[i].textContent = cellText(Number(cells[i].getAttribute('data-to')), list[Number(cells[i].getAttribute('data-measure-index'))]);
+    }
+  }
+
   /** Counts each figure of the frame on screen from the turn before's value to its own, easing out. */
   function countIn(cells, token) {
     var list = measures();
@@ -1160,6 +1175,7 @@
     playKey.addEventListener('click', function () {
       if (playing) {
         setPlaying(false);
+        stillFrame();
         send('lp_replay', { action: 'pause', motion: motion }, true);
         return;
       }
