@@ -24,6 +24,12 @@
  * answers Mars Genesis under the name Harbour Evacuation, so the page shows
  * the compile as a stage before the run starts.
  *
+ * With FIRST_RUN_FINISHES=1 a run ends after its turn 1: each leader's
+ * `turn_done`, then a result per leader and the run's end, as the stub runner
+ * (tests-e2e/support/stub-runner-server.ts) ends its runs. The spec of the
+ * copies a browser keeps of example runs
+ * (tests-e2e/specs/example-replay-copy.spec.ts) starts it on a port of its own.
+ *
  * The hosted demo refuses a run on the host's keys when it holds no OpenAI
  * key (hosted-model-policy.ts), so the server holds a stand-in one. Its
  * folders are temporary ones and it keeps no run history.
@@ -49,6 +55,8 @@ import { frame } from './run-frames.js';
 import { sixTurnPairRunFrames } from './six-turn-run.js';
 
 const PORT = Number(process.env.PORT ?? 3500);
+/** A run ends after its turn 1 instead of staying open until the server aborts it. */
+const FINISHES = process.env.FIRST_RUN_FINISHES === '1';
 
 const root = mkdtempSync(join(tmpdir(), 'paracosm-e2e-first-run-'));
 const appDir = join(root, 'app');
@@ -122,6 +130,16 @@ const server = createMarsServer({
       }
     } catch (err) {
       console.error('[first-run-server] the turn 1 snapshots were not built:', err);
+    }
+    if (FINISHES) {
+      for (const leader of actors) {
+        broadcast('sim', { type: 'turn_done', leader: leader.name, data: { turn: 1, time: startTime, metrics: { population: 100, morale: 0.7 } } }, leader.name);
+      }
+      for (const leader of actors) {
+        broadcast('result', { leader: leader.name, summary: { population: 100, morale: 0.7, toolsForged: 0, citations: 0 } }, leader.name);
+      }
+      broadcast('complete', { timestamp: new Date().toISOString() });
+      return;
     }
     await new Promise<void>(resolve => {
       if (signal?.aborted) return resolve();
