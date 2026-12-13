@@ -21,6 +21,11 @@
  * 5. What Visualization opens from its framed rows stays in the frame:
  *    the search's results under the field and the full legend under its
  *    key at 1,440 px, and the turn's outcomes at the gutter on a phone.
+ * 6. A panel a page shows in place of its first screen, or under a framed
+ *    row, is measured inside itself, so the framed row cannot stand in for
+ *    its edges: Reports and Watch with no run, Watch with a replay that
+ *    is not found (one empty state, layout/EmptyTab.tsx), and Studio's
+ *    Author panel under its tab row, at 1,440 px in both looks and 390 px.
  *
  * What a page draws is measured by tests-e2e/support/page-frame.ts. Each
  * page's picture at each width and look, and every measure, are saved in
@@ -158,6 +163,63 @@ for (const size of [WIDE, PHONE]) {
             await settle(page, look);
             await page.screenshot({ path: `${PICTURES}/${pageCase.name}-${size.width}-${look}.png` });
             const edges = await frameOf(page);
+            keep(label, edges);
+            expectFramed(label, edges);
+          } finally {
+            await page.context().close();
+          }
+        });
+      }
+    }
+  });
+}
+
+/** A panel measured inside its own element. */
+interface PanelCase extends PageCase {
+  /** The panel's element: what `frameOf` measures. */
+  scope: string;
+}
+
+const emptyHeading = (page: Page, panel: string, name: string) =>
+  expect(page.locator(panel).getByRole('heading', { name, exact: true })).toBeVisible({ timeout: 30_000 });
+
+/** The dashboard server keeps no run, so Watch and Reports open on their empty state. */
+const PANELS: PanelCase[] = [
+  {
+    name: 'reports-no-run', scope: '#tabpanel-reports', address: () => `${DASHBOARD}/sim?tab=reports`,
+    ready: page => emptyHeading(page, '#tabpanel-reports', 'No report yet.'),
+  },
+  {
+    name: 'watch-no-run', scope: '#tabpanel-sim', address: () => `${DASHBOARD}/sim?tab=sim`,
+    ready: page => emptyHeading(page, '#tabpanel-sim', 'No run yet.'),
+  },
+  {
+    name: 'watch-replay-not-found', scope: '#tabpanel-sim',
+    address: () => `${DASHBOARD}/sim?tab=sim&replay=00000000-0000-0000-0000-000000000000`,
+    ready: page => emptyHeading(page, '#tabpanel-sim', 'This saved run could not be found.'),
+  },
+  {
+    name: 'studio-author', scope: '#studio-panel-author', address: () => `${DASHBOARD}/sim?tab=studio`,
+    ready: page => emptyHeading(page, '#studio-panel-author', 'Make a scenario'),
+  },
+];
+
+for (const size of [WIDE, PHONE]) {
+  test(`the empty states and Studio's Author panel start and end at the header's edges at ${size.width} px, light and dark`, async ({ browser }) => {
+    test.setTimeout(300_000);
+    for (const look of LOOKS) {
+      for (const panel of PANELS) {
+        await test.step(`${panel.name}, ${look}`, async () => {
+          const page = await openPage(browser, size, look, panel.address(''));
+          const label = `${panel.name} at ${size.width} px, ${look}`;
+          try {
+            // A panel that does not draw is said, and the panels after it are still measured.
+            await panel.ready(page).catch((error: unknown) => {
+              expect.soft(String(error).split('\n')[0], `${label} drew its panel`).toBe('');
+            });
+            await settle(page, look);
+            await page.screenshot({ path: `${PICTURES}/${panel.name}-${size.width}-${look}.png` });
+            const edges = await frameOf(page, { scope: panel.scope });
             keep(label, edges);
             expectFramed(label, edges);
           } finally {
