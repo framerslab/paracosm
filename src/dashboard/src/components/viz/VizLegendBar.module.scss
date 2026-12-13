@@ -6,7 +6,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 6px 16px;
+  // A band across the window; its words and keys in the page frame (assets/site-header.css).
+  padding: 6px var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   min-height: 40px;
   background: var(--bg-deep);
   border-bottom: 1px solid var(--border);
@@ -126,7 +128,9 @@ $mark-height: 24px;
 .popover {
   position: absolute;
   top: 100%;
-  right: 16px;
+  // Its right edge under the Show full legend key's: the bar's end inset in
+  // the page frame (assets/site-header.css).
+  right: var(--viz-inset-end, var(--page-inset));
   z-index: 90;
   margin-top: 8px;
   width: min(440px, 95vw);

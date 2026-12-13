@@ -39,8 +39,8 @@ export function WatchPlaceholder() {
                 <div key={place} className={gridStyles.column}>
                   <div className={gridStyles.panel} data-placeholder-box={`colony-${place}`}>
                     <div className={gridStyles.panelHead}>
-                      <span className={styles.headKey}><PlaceholderLine width="18rem" /></span>
-                      <span className={styles.headQuiet}><PlaceholderLine width="12rem" /></span>
+                      <span className={styles.headKey}><PlaceholderLine width="24rem" /></span>
+                      <span className={styles.headQuiet}><PlaceholderLine width="13rem" /></span>
                     </div>
                     <div className={styles.field}><Placeholder fill /></div>
                   </div>

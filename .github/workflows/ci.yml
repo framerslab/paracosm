@@ -125,6 +125,26 @@ jobs:
         id: install-playwright
         run: npx playwright install --with-deps chromium
 
+      # The page frame: every page's content between the header's edges at
+      # 1,440 and 390 px in both looks, Watch at its verdict and while it
+      # plays, and the Library's one example run drawn as its table. The API
+      # docs it opens are built first; the docs step further on builds them
+      # again. Its pictures and measures are uploaded as soon as it ends.
+      - name: Page frame end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: |
+          npm run docs
+          npx playwright test tests-e2e/specs/page-frame.spec.ts --project=chromium-desktop
+
+      - name: Upload the page frame pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-frame-pictures
+          path: test-pictures/page-frame/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Legacy JSON round trip
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/json-round-trip.spec.ts --project=chromium-desktop
