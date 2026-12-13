@@ -25,10 +25,13 @@
   font: 400 var(--font-read)/1.4 var(--sans);
 }
 
-// A colony card's head: the leader's row at a key's height, then the
-// people line, as the card's own head wraps them.
+// A colony card's head: the leader's row at a key's height (its number,
+// name, archetype and turn) and the people line, each about as wide as a
+// run's own. They stand on one row where the card has room for both and
+// wrap below that, as the card's own head does: in the page frame the
+// verdict's cards are 647 px wide at 1,440 px, and the head is one row.
 .headKey {
-  flex: 1 0 100%;
+  flex: 0 1 auto;
   display: flex;
   align-items: center;
   min-block-size: var(--frame-target-size);
@@ -36,8 +39,16 @@
 }
 
 .headQuiet {
-  flex: 1 0 100%;
+  flex: 0 1 auto;
   font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+// On a card narrower than a line, the line is the card's width.
+.headKey, .headQuiet {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+
+  > * { max-inline-size: 100%; }
 }
 
 // The card's field, at the living field's own least height.

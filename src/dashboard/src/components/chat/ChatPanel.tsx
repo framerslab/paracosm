@@ -1507,6 +1507,50 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   };
   const namedTurns = (index: number) => new Set((messages[index]?.sources ?? []).filter(source => source.named).map(source => source.turn));
 
+  /** The question an answer of the conversation on screen answers. */
+  const questionAt = (index: number) => messages.slice(0, index).reverse().find(earlier => earlier.role === 'user')?.text ?? '';
+  /**
+   * The second answer of a pairing, as the other conversation holds it. The
+   * pairing names the place its question took there, so it is the answer
+   * to that asking and to no earlier or later one of the same words.
+   * `gone` where that conversation no longer holds the asking and nothing
+   * says why (it was cleared, or left storage): the pairing is over.
+   */
+  const secondOf = (beside: NonNullable<ChatMessage['beside']>, question: string):
+    | { state: 'answered'; message: ChatMessage }
+    | { state: 'answering' }
+    | { state: 'unanswered'; kind: ThreadNote['kind'] }
+    | { state: 'gone' } => {
+    const list = threads.get(beside.thread) ?? [];
+    // The asking itself, by its id: one refused and taken back, or cleared, is not there, and the same words asked again are another.
+    const at = pairedAskingAt(list, beside, question);
+    const asked = at >= 0;
+    if (asked && list[at + 1]?.role === 'person') return { state: 'answered', message: list[at + 1] };
+    if (asked && pending.has(beside.thread)) return { state: 'answering' };
+    // A refusal stands beside the answer only where it is of the paired asking: another question's
+    // refusal there, after a Clear or asked straight in that conversation, is not this pairing's.
+    const why = notes.get(beside.thread);
+    return why && (beside.asking === undefined || why.asking === beside.asking) ? { state: 'unanswered', kind: why.kind } : { state: 'gone' };
+  };
+  /**
+   * Whether the conversation on screen holds two answers that stand beside
+   * each other: an answer with a pairing whose other person is in the run
+   * and whose second answer the other conversation still holds.
+   */
+  const holdsPair = messages.some((message, index) => {
+    const beside = message.beside;
+    if (!beside || message.role !== 'person' || message.stopped) return false;
+    const otherColony = colonies.find(candidate => candidate.leader === beside.leader);
+    if (!otherColony?.people.some(candidate => candidate.id === beside.personId)) return false;
+    return secondOf(beside, questionAt(index)).state !== 'gone';
+  });
+  // Two answers stand side by side where the messages are 720 px wide or
+  // more (ChatPanel.module.scss). The page frame holds the conversation to
+  // 1,200 px less the people column, so beside the person's turns the
+  // messages never are: while two answers stand beside each other, the
+  // person's turns fold into the head and the answers, as below 1,100 px.
+  const turnsBeside = besideMessages && !holdsPair;
+
   // The answer in view: the lowest one whose row of keys stands in the
   // messages' window, else the latest. Its turns are lit on the person's
   // line, and from 1,100 px hairlines run from its row to them, for one
@@ -1566,12 +1610,12 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       spine?.removeEventListener('scroll', schedule);
       observer?.disconnect();
     };
-  }, [selectedKey, messages.length, besideMessages]);
+  }, [selectedKey, messages.length, turnsBeside]);
 
   useLayoutEffect(() => {
     const body = bodyRef.current;
     const scroller = scrollerRef.current;
-    if (!body || !scroller || !besideMessages || answerInView < 0) {
+    if (!body || !scroller || !turnsBeside || answerInView < 0) {
       setHairlines(current => (current.length ? [] : current));
       return;
     }
@@ -1596,7 +1640,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       }
     }
     setHairlines(current => (current.length === paths.length && current.every((path, index) => path === paths[index]) ? current : paths));
-  }, [drawn, answerInView, litTurns, litOpen, besideMessages, messages.length]);
+  }, [drawn, answerInView, litTurns, litOpen, turnsBeside, messages.length]);
 
   /**
    * The address that opens a turn of a colony on Watch; null where the run
@@ -1628,31 +1672,6 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     ? colonies.map((_, index) => index).filter(index => index !== colonyIndex
       && colonies[index].people.some(person => person.id === selected.id && person.name === selected.name))
     : [];
-  /** The question an answer of the conversation on screen answers. */
-  const questionAt = (index: number) => messages.slice(0, index).reverse().find(earlier => earlier.role === 'user')?.text ?? '';
-  /**
-   * The second answer of a pairing, as the other conversation holds it. The
-   * pairing names the place its question took there, so it is the answer
-   * to that asking and to no earlier or later one of the same words.
-   * `gone` where that conversation no longer holds the asking and nothing
-   * says why (it was cleared, or left storage): the pairing is over.
-   */
-  const secondOf = (beside: NonNullable<ChatMessage['beside']>, question: string):
-    | { state: 'answered'; message: ChatMessage }
-    | { state: 'answering' }
-    | { state: 'unanswered'; kind: ThreadNote['kind'] }
-    | { state: 'gone' } => {
-    const list = threads.get(beside.thread) ?? [];
-    // The asking itself, by its id: one refused and taken back, or cleared, is not there, and the same words asked again are another.
-    const at = pairedAskingAt(list, beside, question);
-    const asked = at >= 0;
-    if (asked && list[at + 1]?.role === 'person') return { state: 'answered', message: list[at + 1] };
-    if (asked && pending.has(beside.thread)) return { state: 'answering' };
-    // A refusal stands beside the answer only where it is of the paired asking: another question's
-    // refusal there, after a Clear or asked straight in that conversation, is not this pairing's.
-    const why = notes.get(beside.thread);
-    return why && (beside.asking === undefined || why.asking === beside.asking) ? { state: 'unanswered', kind: why.kind } : { state: 'gone' };
-  };
   /** Said beside Ask the same… when the question could not be put: the other conversation is busy, or full. */
   const [besideNote, setBesideNote] = useState<{ at: string; text: string } | null>(null);
   /**
@@ -2221,7 +2240,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                   onChoose={chooseColony}
                 />
               )}
-              {!besideMessages && (
+              {!turnsBeside && (
                 <p className={styles.folds}>
                   <button type="button" className={styles.textKey} aria-expanded={livedOpen} onClick={() => toggleHeadPart(livedOpen, setLivedOpen)}>
                     {words.livedThrough(selected)}
@@ -2234,7 +2253,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
             </header>
 
             <div className={styles.conversationBody} ref={bodyRef}>
-            {besideMessages && (
+            {turnsBeside && (
               <aside className={styles.spineColumn} aria-label={words.livedThrough(selected)} data-chat-spine>
                 {personTurns({ turns: true, about: true }, true)}
               </aside>
@@ -2248,7 +2267,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                 pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
               }}
             >
-              {!besideMessages && (livedOpen || aboutOpen) && personTurns({ turns: livedOpen, about: aboutOpen }, false)}
+              {!turnsBeside && (livedOpen || aboutOpen) && personTurns({ turns: livedOpen, about: aboutOpen }, false)}
               <p id={noticeId} className={styles.notice}>{words.NOTICE}</p>
               {/* role="log": a screen reader hears each message as it is added, once. */}
               <div
@@ -2297,7 +2316,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                         cost={message.cost}
                         open={eventsOpen(index)}
                         onToggle={() => toggleEvents(index)}
-                        turnsHere={!besideMessages}
+                        turnsHere={!turnsBeside}
                         copyHead={copyHead(selected, leaderNameOf(colony.leader), scenarioName)}
                         watchHref={watchHref}
                         onOpenWatch={isExample ? undefined : turn => onOpenWatchTurn(turn, colonyIndex)}
@@ -2557,7 +2576,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
             <p className={`${styles.quiet} ${styles.lengthLine}`} role="status" aria-live="polite">{lengthLine}</p>
             {allowanceLine && <p className={`${styles.quiet} ${styles.allowance}`} role="status">{allowanceLine}</p>}
             </div>
-            {besideMessages && hairlines.length > 0 && (
+            {turnsBeside && hairlines.length > 0 && (
               <svg className={styles.hairlines} aria-hidden="true" focusable="false" data-testid="chat-hairlines">
                 {hairlines.map(path => <path key={path} d={path} />)}
               </svg>

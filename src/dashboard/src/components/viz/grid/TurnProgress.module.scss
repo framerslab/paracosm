@@ -4,7 +4,9 @@
 .bar {
   display: flex;
   gap: 12px;
-  padding: 4px 10px;
+  // A band across the window; its words and keys in the page frame (assets/site-header.css).
+  padding: 4px var(--page-inset);
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
   background: var(--bg-panel);
   border-bottom: 1px solid var(--border);
 }

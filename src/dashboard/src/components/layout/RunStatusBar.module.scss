@@ -10,7 +10,8 @@
   // accessible name.
   box-sizing: border-box;
   min-block-size: calc(4 * var(--frame-gap));
-  padding: 0 16px;
+  // A band across the window; its parts in the page frame (assets/site-header.css).
+  padding: 0 var(--page-inset);
   background: var(--bg-deep);
   border-top: var(--frame-rule-width) solid var(--edge-control);
   display: flex;
@@ -27,10 +28,6 @@
 
 // A part the fit has let go.
 .bar [data-dropped] { display: none; }
-
-.bar.phone {
-  padding-inline: calc(var(--frame-side-padding) - var(--frame-gap) / 2);
-}
 
 .statusChip {
   flex: 0 1 auto;
