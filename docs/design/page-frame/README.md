@@ -21,6 +21,8 @@ The header's row is `--page-max` plus a gutter at each side, centred, so its hom
 
 - A block as wide as the window, such as a bar, a strip or a tab's scrolling column, keeps its ground and its rules across the window and takes `padding-inline: var(--page-inset)`. Its words and keys then start and end where the header's do.
 - A block that stands in the column, such as the Run tab's first screen, takes `max-inline-size: var(--page-max)` and `margin-inline: auto` inside a parent padded by the gutter.
+- A block that stands in the column and carries its own padding, such as the empty state of Watch and Reports (`layout/EmptyTab.module.scss`), is sized as the header's row is: `max-inline-size: calc(var(--frame-column) + 2 * var(--frame-side-padding))`, `margin-inline: auto` and the gutter as its padding. Its words then start at the column's edge, not a padding inside it.
+- Studio's tab scrolls across the window and takes `padding-inline: var(--page-inset)`. The Author tab's file area reaches its 12 px padding and its 2 px drop edge out into the gutter with a negative inline margin, so its words stand on the column's edges, and the dashed edge, drawn only while a file is held over the area, stands in the gutter.
 - Visualization's scrolling area keeps a scrollbar gutter, so its grid does not resize when a scrollbar comes and goes. Its rows give that gutter's width back from their right inset (`--viz-inset-end` in `SwarmViz.module.scss`).
 - Watch draws its play bar, the turn on screen, the verdict and its foot bars in the column, so the panels keep their edges whether the run plays or stands at its verdict.
 - Chat's people column starts and its conversation ends at the column's edges from 600 px; the conversation keeps no padding of its own at its right there.
@@ -38,4 +40,4 @@ The three-line table now draws the header's rule above its first row and the sam
 
 ## The check
 
-`tests-e2e/specs/page-frame.spec.ts` measures what each page's first screen draws below the header (words, pictures, fields, edges and filled boxes) against the header's edges at 1,440 and 390 px in both looks, Watch at its verdict and while it plays, and the Library's one example run. `tests-e2e/support/page-frame.ts` holds the measure.
+`tests-e2e/specs/page-frame.spec.ts` measures what each page's first screen draws below the header (words, pictures, fields, edges and filled boxes) against the header's edges at 1,440 and 390 px in both looks, Watch at its verdict and while it plays, and the Library's one example run. Reports and Watch with no run, Watch with a replay that is not found and Studio's Author panel are each measured inside their own element, so a framed row beside them cannot stand in for their edges. `tests-e2e/support/page-frame.ts` holds the measure.

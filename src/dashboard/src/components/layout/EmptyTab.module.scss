@@ -3,7 +3,12 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--empty-tab-column)), 1fr));
   --empty-tab-column: calc(var(--frame-column) / 3);
   gap: var(--frame-side-padding);
-  max-inline-size: var(--frame-column);
+  // The page frame (assets/site-header.css), drawn as the header's row draws
+  // it: the column with a gutter at each side, so the words start where the
+  // header's home key starts and the drawing ends where its last key ends,
+  // however short the words are.
+  inline-size: 100%;
+  max-inline-size: calc(var(--frame-column) + 2 * var(--frame-side-padding));
   margin-inline: auto;
   padding: var(--frame-side-padding);
   color: var(--text-1);
