@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { TurnSnapshot, ClusterMode, CellSnapshot } from '../viz-types.js';
 import styles from './LivingSwarmGrid.module.scss';
-import { MOVE_MS, computeGridPositions, easeOut, fadesBetween, peopleMotion, placesBetween, type PeopleMotion } from './gridPositions.js';
+import { computeGridPositions, easeOut, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
 import { drawGlyphs } from './GlyphLayer.js';
 import { drawFlares } from './FlareLayer.js';
 import { drawHud } from './HudLayer.js';
@@ -156,6 +156,12 @@ interface LivingSwarmGridProps {
    * mounted (Visualization's) moves its people at each step of one turn.
    */
   enterMotion?: boolean;
+  /**
+   * How long a turn holds at the playback's speed, in milliseconds
+   * (TURN_STEP_MS / speed): each move between two turns ends inside it
+   * (moveDuration). Omitted, a move takes MOVE_MS.
+   */
+  turnHoldMs?: number;
 }
 
 /** The live tile strength of a playing panel, by look; see the note where the tiles draw. */
@@ -236,6 +242,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     resting = false,
     paused = false,
     enterMotion = false,
+    turnHoldMs,
   } = props;
   const isFocused = focusedSide === side;
   const hasHeader = header !== undefined;
@@ -428,7 +435,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
 
   // Between two turns each person moves from their place at the turn before
   // to their place at this turn, the newly born fade in and the dead fade out,
-  // over MOVE_MS with a strong ease-out, well inside the turn's hold (#581).
+  // over MOVE_MS (less at a speed whose hold is shorter: moveDuration) with a strong ease-out, well inside the turn's hold (#581).
   // Only a step of one turn that comes while the panel plays moves: a held
   // panel (a turn jumped to by its mark, a paused playhead), a jump of more
   // than one turn, a change of size or mode, a panel at rest and reduced
@@ -447,7 +454,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         && (shownPlaces === null ? mayMoveIn : shownPlaces.turn === previous.turn);
       setShownPlaces({ turn: snapshot.turn, layout });
       setMotion(step && previous && !paused && !resting && !reducedMotion
-        ? peopleMotion(previous.cells, snapshot.cells, computeGridPositions(previous.cells, modeClusterMode, size.w, size.h), performance.now())
+        ? peopleMotion(previous.cells, snapshot.cells, computeGridPositions(previous.cells, modeClusterMode, size.w, size.h), performance.now(), moveDuration(turnHoldMs))
         : null);
     }
   }
@@ -455,11 +462,14 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   // after Pause never draws its people back at a place they had already left.
   if (motion !== null && (paused || reducedMotion)) setMotion(null);
   // The frame loop draws each step of the move.
-  const moveProgress = motion ? (performance.now() - motion.start) / MOVE_MS : 1;
+  const moveProgress = motion ? (performance.now() - motion.start) / motion.duration : 1;
   const moving = motion !== null && moveProgress < 1 && !paused && !reducedMotion;
   const drawnPlaces = moving ? placesBetween(motion, positions, easeOut(moveProgress)) : positions;
   const drawnFades = moving ? fadesBetween(motion, easeOut(moveProgress)) : undefined;
   const drawnCells = moving && snapshot && motion.leaving.length > 0 ? [...snapshot.cells, ...motion.leaving] : snapshot?.cells;
+  // A press or a hover reaches the people as they are drawn: where they stand on the way, and not those
+  // still too faint to be seen while they fade in.
+  const reachable = useMemo(() => reachableCells(snapshot?.cells ?? [], drawnFades), [snapshot, drawnFades]);
 
   const deptCentersOverlay = useMemo(() => {
     if (!snapshot) return new Map<string, { x: number; y: number }>();
@@ -1018,7 +1028,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       setCursor({ x, y });
-      const hit = hitTestGlyph(snapshot.cells, drawnPlaces, x, y);
+      const hit = hitTestGlyph(reachable, drawnPlaces, x, y);
       if (hit) {
         setHovered(prev =>
           prev && prev.cell.agentId === hit.agentId ? prev : { cell: hit, x, y },
@@ -1081,7 +1091,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, drawnPlaces, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile],
+    [snapshot, positions, drawnPlaces, reachable, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile],
   );
   const onMouseLeave = useCallback(() => {
     setHovered(null);
@@ -1091,8 +1101,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   }, [onHoverChange]);
   const openNearest = useCallback((x: number, y: number) => {
     if (maxAlwaysOnNames === undefined || !snapshot) return false;
-    const candidates = snapshot.cells.flatMap(cell => {
-      const point = positions.get(cell.agentId);
+    const candidates = reachable.flatMap(cell => {
+      const point = drawnPlaces.get(cell.agentId);
       return cell.alive && point
         ? [{ cell, distance: (point.x - x) ** 2 + (point.y - y) ** 2 }]
         : [];
@@ -1105,7 +1115,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     setHoveredTile(null);
     setNearest(candidates.sort((a, b) => a.distance - b.distance).slice(0, 8).map(({ cell }) => cell));
     return true;
-  }, [snapshot, positions, maxAlwaysOnNames, watchPhone]);
+  }, [snapshot, reachable, drawnPlaces, maxAlwaysOnNames, watchPhone]);
 
   useEffect(() => {
     if (nearest.length > 0) nearbyRef.current?.querySelector('button')?.focus();
@@ -1118,7 +1128,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       if (openNearest(x, y)) return;
-      const hit = hitTestGlyph(snapshot.cells, drawnPlaces, x, y);
+      const hit = hitTestGlyph(reachable, drawnPlaces, x, y);
       if (hit) {
         setPopover({ cell: hit, x, y });
         setHovered(null);
@@ -1137,7 +1147,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, drawnPlaces, hoveredTile, openNearest],
+    [snapshot, positions, drawnPlaces, reachable, hoveredTile, openNearest],
   );
 
   // Touch: first tap on a glyph shows the hover tooltip, second tap on
@@ -1153,7 +1163,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const rect = e.currentTarget.getBoundingClientRect();
       const x = touch.clientX - rect.left;
       const y = touch.clientY - rect.top;
-      const hit = hitTestGlyph(snapshot.cells, drawnPlaces, x, y);
+      const hit = hitTestGlyph(reachable, drawnPlaces, x, y);
       if (!hit) {
         setHovered(null);
         setCursor(null);
@@ -1173,7 +1183,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         onHoverChange?.(hit.agentId);
       }
     },
-    [snapshot, positions, drawnPlaces, onHoverChange, maxAlwaysOnNames],
+    [snapshot, positions, drawnPlaces, reachable, onHoverChange, maxAlwaysOnNames],
   );
 
   // Close popover when the selected colonist vanishes (death during

@@ -59,7 +59,7 @@ function hexacoOf(leader: LeaderInfo | null | undefined) {
 
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, heading, decisions, layout, motion = false, runGetsScreen = false,
+  onLeader, onRetry, heading, decisions, layout, motion = false, runGetsScreen = false, turnHoldMs,
 }: {
   state: GameState;
   place?: number;
@@ -73,6 +73,8 @@ export function WatchGridPanels({
    * map is at least 420 px tall.
    */
   runGetsScreen?: boolean;
+  /** How long a turn holds at the playback's speed, in milliseconds: each colony's move ends inside it. */
+  turnHoldMs?: number;
   startingColony?: RunFacts['startingColony'];
   onSelectPlace?: (place: number) => void;
   final?: boolean;
@@ -192,6 +194,7 @@ export function WatchGridPanels({
                 snapshot={shown}
                 paused={paused || shown?.turn === 0}
                 enterMotion={motion}
+                turnHoldMs={turnHoldMs}
                 previousSnapshot={snaps.at(-2)}
                 snapshotHistory={snaps}
                 actorName={shown ? `${name}'s colony at turn ${shown.turn}: ${figures}. Morale ${Math.round(shown.morale * 100)}%.` : `${name}'s colony, waiting for its roster.`}

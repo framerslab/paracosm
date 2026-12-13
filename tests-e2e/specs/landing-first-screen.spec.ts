@@ -917,6 +917,27 @@ test('the replay plays by itself with Pause already in view on desktop, and can 
   }
 });
 
+test('reduced motion turned on while the replay plays settles the frame at once, and the frames after it come still at the same pace', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 1400 } });
+  try {
+    await ready(page);
+    await expect.poll(() => frameOf(page), { timeout: 12_000, message: 'the replay moves on from turn 0 by itself' }).toBeGreaterThanOrEqual(1);
+    const stage = replay(page).locator('.lp-stage');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // The frame on screen stops moving where it stands.
+    await expect(stage).toHaveAttribute('data-motion', 'still', { timeout: 1_000 });
+    const held = await frameOf(page);
+    if (held < digest.turns + 1) {
+      // The replay plays on at its pace, and the next frame shows at once.
+      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBeGreaterThan(held);
+      await expect(stage).toHaveAttribute('data-motion', 'still', { timeout: 500 });
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 for (const viewport of VIEWPORTS) {
   test(`the run line, Previous turn and Next turn step the saved run frame by frame at ${viewport.width} px`, async ({ browser }) => {
     const look: Look = viewport.width === 390 ? 'light' : 'dark';

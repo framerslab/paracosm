@@ -25,7 +25,8 @@
  *   two places again. On a phone, the other colony chosen after Pause while
  *   the turn's figures still count shows its figures at their values at once.
  * - A run stopped at turn 3 and kept in this browser plays from turn 1 when
- *   the Library's Watch key opens it, and stops on its last turn.
+ *   the Library's Watch key opens it, plays its last turn's hold as it
+ *   played the others, and stops on that turn.
  * - Under reduced motion no person is ever drawn between two places, and the
  *   turns advance at the same pace.
  * - No figure in the figure column wraps inside a word at 390 or 1440 px.
@@ -490,6 +491,10 @@ test('a run stopped at turn 3 and kept in this browser plays from turn 1 from th
     // The last turn it played is where it stopped.
     await expect(line).toHaveAttribute('aria-valuetext', /^Turn 3 of \d+ on screen\. The run stopped here\.$/, { timeout: 20_000 });
     const atThree = firstAt(await samplesOf(page), (await line.getAttribute('aria-valuetext'))!)!;
+    // Its last turn plays its own hold as the turns before it did: a second in, the run still plays it
+    // (Pause stands), so its people and figures move in before playback parks on it.
+    await page.waitForFunction(at => performance.now() >= at + 1_000, atThree);
+    await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
     await page.waitForFunction(at => performance.now() >= at + 7_000, atThree);
     const runs = lineRuns(await samplesOf(page)).map(run => run.line).filter(value => /^Turn \d+ of/.test(value));
     expect(runs.map(value => Number(/^Turn (\d+)/.exec(value)![1])), 'turns 1, 2 and 3 in order, and it stays on turn 3').toEqual([1, 2, 3]);
