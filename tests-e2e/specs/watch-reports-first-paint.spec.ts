@@ -239,7 +239,9 @@ for (const tab of ['reports', 'sim'] as const) {
         beginReplay();
 
         await expect(page.getByRole('status', { name: COMPLETE })).toBeVisible();
-        await expect(panel.getByText(DISTINCT_LEADERS).first()).toBeVisible();
+        // While the run plays on a phone its saved-run sentence is folded into one line (#581): the leaders
+        // show on the page itself, as each colony's key.
+        await expect(panel.getByText(DISTINCT_LEADERS).filter({ visible: true }).first()).toBeVisible();
         if (tab === 'sim') {
           await expect(panel.locator('#watch-turn-heading')).toContainText(/Turn [12]/);
         } else {
