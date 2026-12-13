@@ -45,7 +45,9 @@ CI runs (job "Build and test" in [`.github/workflows/ci.yml`](https://github.com
 9. `npm run docs` (TypeDoc), then `npm run check:sitemap`
 10. `npx playwright test tests-e2e/specs/consent-bar.spec.ts --project=chromium-desktop`: the hosted demo's consent bar on the landing page, the dashboard and the API docs the step before built, against a server in hosted_demo mode with made-up analytics ids (`tests-e2e/support/consent-server.ts`); CI uploads its pictures of the bar as the `consent-bar-captures` artifact
 
-A second job, "Server install", runs `npm ci --omit=dev` in `node:22-bookworm-slim`: the install the server runs after a deploy.
+The required check "Build and test" passes only when three jobs pass. "Build and test (main)" runs steps 1 to 6 and the specs of step 7 from `page-frame.spec.ts` to `toolbox-log-and-share-link.spec.ts`. "Build and test (e2e 2)" runs steps 1 to 4 again on a runner of its own, then steps 8 and 9, then the specs of step 7 from `viz-living-grid.spec.ts` to `dashboard-downloads.spec.ts`, then step 10. "Build and test (forged tool view)" runs `forged-tool-view.spec.ts`, and only that spec, on a third runner.
+
+Another job, "Server install", runs `npm ci --omit=dev` in `node:22-bookworm-slim`: the install the server runs after a deploy.
 
 The build job of the deploy workflow ([`.github/workflows/deploy.yml`](https://github.com/framerslab/paracosm/blob/master/.github/workflows/deploy.yml)) runs the same steps after a merge except the package check and the end-to-end tests, and a failure in any of them stops the deploy. Its server-install job installs the production dependencies from the lockfile on Node 22 with no toolchain, as the server does, and deploy waits for it. Its package-check job packs the tarball the publish job ships and runs the package check on it, again on Node 22 with no toolchain after a lockfile reinstall; publish installs and builds nothing.
 
