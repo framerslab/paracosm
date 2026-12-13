@@ -80,6 +80,12 @@ async function runId(browser: Browser): Promise<string> {
 }
 
 const replayOf = (id: string, tab: string) => `${RUN}/sim?replay=${encodeURIComponent(id)}&tab=${tab}`;
+/**
+ * Watch on the saved run at its verdict: a saved run's address that names no
+ * turn opens on turn 1 and plays, so the frame at the verdict is measured
+ * from an address that names it.
+ */
+const watchAtVerdict = (id: string) => `${replayOf(id, 'sim')}&watchTurn=end`;
 /** The footer's run status once a saved run has played every turn in. */
 const runComplete = (page: Page) => page.getByRole('status', { name: /^Simulation status: Complete\./ });
 
@@ -95,7 +101,7 @@ const heading = (page: Page, panel: string) => expect(page.locator(panel).getByR
 const PAGES: PageCase[] = [
   { name: 'home', address: () => `${DASHBOARD}/`, ready: page => expect(page.locator('#lp-title')).toBeVisible() },
   { name: 'run', address: () => `${DASHBOARD}/sim?tab=quickstart`, ready: page => expect(page.locator('#tabpanel-quickstart').getByRole('heading', { level: 1 })).toBeVisible({ timeout: 30_000 }) },
-  { name: 'watch', address: id => replayOf(id, 'sim'), ready: page => expect(runComplete(page)).toBeVisible({ timeout: 30_000 }) },
+  { name: 'watch', address: id => watchAtVerdict(id), ready: page => expect(runComplete(page)).toBeVisible({ timeout: 30_000 }) },
   { name: 'studio', address: () => `${DASHBOARD}/sim?tab=studio`, ready: page => heading(page, '#tabpanel-studio') },
   {
     name: 'visualization', address: id => replayOf(id, 'viz'), ready: async page => {
@@ -243,11 +249,11 @@ for (const size of [WIDE, PHONE]) {
     const id = await runId(browser);
     for (const look of LOOKS) {
       await test.step(look, async () => {
-        const page = await openPage(browser, size, look, replayOf(id, 'sim'));
+        const page = await openPage(browser, size, look, watchAtVerdict(id));
         try {
           await expect(runComplete(page)).toBeVisible({ timeout: 30_000 });
           await settle(page, look);
-          // A saved run opens at its verdict.
+          // The address names the verdict, so the run opens there.
           const line = page.getByRole('slider', { name: 'Run line' });
           await expect(line).toHaveAttribute('aria-valuetext', /Verdict/);
           await page.screenshot({ path: `${PICTURES}/watch-verdict-${size.width}-${look}.png` });
