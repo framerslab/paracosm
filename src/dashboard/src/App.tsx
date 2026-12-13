@@ -1417,13 +1417,13 @@ function AppContent() {
   // A run loaded over a saved replay is a run of its own, although the address still names the replay.
   const pairIdentity = pairWatch ? pairPlaybackIdentity(sse.runKey, replayOnScreen, sse.loadedRuns) : null;
   // A saved run of three colonies or more has no pair playhead to play it: the address's ask to open it on
-  // turn 1 and play (added before the run was known, main.tsx) leaves once its colonies are in, so the address
-  // and a link copied from it say what Watch shows.
+  // turn 1 and play (`watchTurn` with `watchPlay`, added before the run was known, main.tsx) leaves once its
+  // colonies are in, so the address and a link copied from it say what Watch shows. An address with no ask to
+  // play keeps its turn as it was given.
   const manyColonies = !showsDigitalTwin && gameState.actorIds.length > 2;
   useEffect(() => {
-    if (!manyColonies) return;
-    const href = withoutWatchTurn(window.location.href);
-    if (href !== window.location.href) window.history.replaceState(window.history.state, '', href);
+    if (!manyColonies || !new URL(window.location.href).searchParams.has('watchPlay')) return;
+    window.history.replaceState(window.history.state, '', withoutWatchTurn(window.location.href));
   }, [manyColonies]);
   const pairTurns = useMemo(() => {
     if (!pairWatch) return [];
