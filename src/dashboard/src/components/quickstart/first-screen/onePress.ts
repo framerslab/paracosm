@@ -33,6 +33,8 @@ export const ONE_PRESS_PARAM = 'start';
 const FALLBACK_SCENARIO = 'mars-genesis';
 /** The address value that marks a saved run played in place of a run: no free run was left. */
 export const INSTEAD_NO_FREE_RUN = 'no_free_run';
+/** The address parameter that marks a saved run played in place of the visitor's typed what-if: `whatif=1`. */
+export const INSTEAD_WHAT_IF_PARAM = 'whatif';
 
 /** What Watch shows from the press until the run draws. */
 export type OnePressStage =
@@ -101,9 +103,10 @@ export function chooseSavedRun(examples: readonly SavedRun[], scenarioId: string
  * The address that plays a saved run on Watch from turn 1. In place of a run
  * (no free run left) it says so, with the id of the scenario asked for when
  * the run is of another: Watch names that scenario only when it is the one
- * the page holds, so the address carries no words of its own to show.
+ * the page holds, so the address carries no words of its own to show. In
+ * place of a typed what-if it says that (`whatif=1`), never the what-if.
  */
-export function savedRunHref(origin: string, id: string, instead?: { asked?: string }): string {
+export function savedRunHref(origin: string, id: string, instead?: { asked?: string; whatIf?: boolean }): string {
   const url = new URL('/sim', origin);
   url.searchParams.set('tab', 'sim');
   url.searchParams.set('replay', id);
@@ -112,16 +115,21 @@ export function savedRunHref(origin: string, id: string, instead?: { asked?: str
   if (instead) {
     url.searchParams.set('instead', INSTEAD_NO_FREE_RUN);
     if (instead.asked) url.searchParams.set('asked', instead.asked);
+    if (instead.whatIf) url.searchParams.set(INSTEAD_WHAT_IF_PARAM, '1');
   }
   return url.toString();
 }
 
-/** What an address says of a saved run played in place of a run, `asked` being a scenario id: null when it was not. */
-export function readInstead(href: string): { asked: string | null } | null {
+/**
+ * What an address says of a saved run played in place of a run, `asked`
+ * being a scenario id and `whatIf` whether the run asked for was the
+ * visitor's typed what-if: null when it was not played in place of one.
+ */
+export function readInstead(href: string): { asked: string | null; whatIf: boolean } | null {
   try {
     const url = new URL(href);
     if (url.searchParams.get('instead') !== INSTEAD_NO_FREE_RUN) return null;
-    return { asked: url.searchParams.get('asked') };
+    return { asked: url.searchParams.get('asked'), whatIf: url.searchParams.get(INSTEAD_WHAT_IF_PARAM) === '1' };
   } catch {
     return null;
   }
@@ -129,14 +137,17 @@ export function readInstead(href: string): { asked: string | null } | null {
 
 /**
  * The line on Watch over a saved run a run key played in place of a run, as
- * no free run was left: it says so, names the scenario asked for when the
- * run is of another, and says when free runs return when the day's count
- * names it. Settings' API key field is linked beside it.
+ * no free run was left: it says so, says the visitor's typed what-if did not
+ * run when the press carried one (`whatIf`), else names the scenario asked
+ * for when the run is of another, names the saved run, and says when free
+ * runs return when the day's count names it. Settings' API key field is
+ * linked beside it.
  */
-export function savedRunInsteadWords(o: { scenario?: string; asked?: string | null; resetTime?: string }): string {
+export function savedRunInsteadWords(o: { scenario?: string; asked?: string | null; resetTime?: string; whatIf?: boolean }): string {
   const run = o.scenario ? `a saved run of ${o.scenario}` : 'a saved run';
-  const missing = o.asked && o.asked !== o.scenario ? `, and ${o.asked} has no saved run,` : ',';
   const back = o.resetTime ? ` Free runs return at ${o.resetTime}.` : '';
+  if (o.whatIf) return `No free run is left today, so your what-if did not run. This is ${run}.${back}`;
+  const missing = o.asked && o.asked !== o.scenario ? `, and ${o.asked} has no saved run,` : ',';
   return `No free run is left today${missing} so this is ${run}.${back}`;
 }
 
@@ -306,10 +317,11 @@ export function useOnePressStage(): OnePressStage {
 
 /**
  * Plays the scenario's saved run in place of the run, as no free run is
- * left: the page moves to it. With no saved run on the server, Watch says
- * the run did not start, with `words`.
+ * left: the page moves to it, and its address says when the press carried a
+ * typed what-if (`whatIf`). With no saved run on the server, Watch says the
+ * run did not start, with `words`.
  */
-export async function playSavedRunInstead(scenario: { id: string | null }, words: string): Promise<void> {
+export async function playSavedRunInstead(scenario: { id: string | null; whatIf?: boolean }, words: string): Promise<void> {
   forgetOnePressAddress();
   forgetPressTime();
   let chosen: { run: SavedRun; fallback: boolean } | null = null;
@@ -324,7 +336,7 @@ export async function playSavedRunInstead(scenario: { id: string | null }, words
   }
   sendEvent('saved_run_shown_instead', { reason: INSTEAD_NO_FREE_RUN });
   const askedId = chosen.fallback && scenario.id ? scenario.id : undefined;
-  window.location.replace(savedRunHref(window.location.origin, chosen.run.id, { asked: askedId }));
+  window.location.replace(savedRunHref(window.location.origin, chosen.run.id, { asked: askedId, whatIf: scenario.whatIf }));
 }
 
 /**
