@@ -137,7 +137,7 @@ test('the move eases out and ends well inside a turn of about 6 s', () => {
   assert.ok(MOVE_MS >= 1_000 && MOVE_MS <= 2_000);
 });
 
-test('at every speed of the speed key the move ends inside the turn's hold', () => {
+test("at every speed of the speed key the move ends inside the turn's hold", () => {
   for (const speed of RUN_SPEEDS) {
     const hold = TURN_STEP_MS / speed;
     const duration = moveDuration(hold);
