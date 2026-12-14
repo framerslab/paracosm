@@ -1,7 +1,7 @@
 /** Types of assets/site-header.js, the one header of every page Paracosm serves. */
 
-/** A page the header stands over: the landing page, the About, FAQ, Contact, Privacy, Terms and digital twin API pages, the blog, the dashboard, the API docs, a missing page or an email link. */
-export type SiteHeaderPage = 'landing' | 'about' | 'faq' | 'contact' | 'privacy' | 'terms' | 'digital-twin' | 'blog' | 'sim' | 'docs' | 'not-found' | 'unsubscribe';
+/** A page the header stands over: the landing page, the About, FAQ, Contact, Privacy, Terms and digital twin API pages, the dashboard, the API docs, a missing page or an email link. */
+export type SiteHeaderPage = 'landing' | 'about' | 'faq' | 'contact' | 'privacy' | 'terms' | 'digital-twin' | 'sim' | 'docs' | 'not-found' | 'unsubscribe';
 
 /** A dashboard tab. */
 export type SiteHeaderTab = 'quickstart' | 'sim' | 'reports' | 'studio' | 'viz' | 'chat' | 'library' | 'settings' | 'about';
@@ -66,7 +66,7 @@ export declare const HEADER_WORDS: Readonly<{
 export declare const GITHUB_HREF: string;
 /** The AgentOS website, which the header and footer link. */
 export declare const AGENTOS_HREF: string;
-/** The site's own blog, which the row's Blog key and the foot open. */
+/** The AgentOS blog, where Paracosm's posts are, which the row's Blog key and the foot open in this tab. */
 export declare const BLOG_HREF: string;
 /** The package on npm. */
 export declare const NPM_HREF: string;
