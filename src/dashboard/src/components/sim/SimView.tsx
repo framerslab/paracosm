@@ -607,11 +607,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
       {/* A run of one leader, as a fork is, has no stage: its colony's field stands here, with the keys to the
           run's references and forged toolbox over it. */}
-      {!cohort && columnsVisible && <>
+      {!cohort && columnsVisible && <div className={styles.oneLeader}>
         <TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
           referencesOpen={referencesOpen} />
         <WatchGridPanels state={state} />
-      </>}
+      </div>}
 
       {/* Turn-aligned grid. The pair-mode `TurnGrid` carries the diff
           classification (different-event / different-outcome) which is

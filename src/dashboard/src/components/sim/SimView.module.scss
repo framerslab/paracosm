@@ -733,6 +733,17 @@
   font: 400 var(--font-read)/1.4 var(--sans);
 }
 
+// A run of one leader's field and its evidence keys, inside the page's edges. The rows over it keep their
+// height and the body scrolls, as Watch's other bodies do.
+.oneLeader {
+  display: grid;
+  flex: none;
+  gap: var(--frame-gap);
+  padding: var(--frame-side-padding) var(--page-inset);
+}
+
+.scrollableBody:has(> .oneLeader) > * { flex-shrink: 0; }
+
 // The trace over every turn at once, at a height of its own with its lines scrolling inside it.
 .watchTraceBlock {
   display: grid;
