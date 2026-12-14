@@ -420,8 +420,17 @@ test("on a phone a key of the saved-run line that has focus keeps it, and its ac
       await expect(runHead.getByRole('button', { name: 'Leave the replay', exact: true })).toBeFocused();
     });
 
-    await test.step("Close on the one-row line puts focus on the closed line's Leave key", async () => {
+    await test.step('Minimize, then the Replay chip on a phone, puts focus on the one-row line', async () => {
+      await minimize.click();
+      const replayChip = page.getByRole('button', { name: 'Show replay banner', exact: true });
+      await expect(replayChip).toBeFocused();
       await page.setViewportSize({ width: 390, height: 844 });
+      await replayChip.click();
+      await expect(opener).toBeVisible();
+      await expect(opener).toBeFocused();
+    });
+
+    await test.step("Close on the one-row line puts focus on the closed line's Leave key", async () => {
       await expect(opener).toBeVisible();
       await closeKey.click();
       await expect(runHead).toHaveCount(0);

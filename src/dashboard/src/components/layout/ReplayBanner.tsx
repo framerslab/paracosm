@@ -204,7 +204,8 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
       <section className={watchStyles.runHead} aria-label="Run" onFocus={noteFocus} onBlur={noteBlur}>
         <div className={compact ? styles.compactRow : watchStyles.savedRun}>
           {compact
-            ? <button type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
+            // The compact line takes focus when the banner opens from its Replay chip, as Minimize does in the full line.
+            ? <button ref={presentationKey} type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
               onClick={() => setSentenceOpen(open => !open)}>{line}</button>
             : sentence}
           <div className={styles.actions}>
