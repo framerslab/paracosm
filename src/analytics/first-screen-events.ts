@@ -72,6 +72,9 @@ const EVENTS = Object.freeze({
     action: ['auto_start', 'play', 'pause', 'step', 'end', 'again'],
     motion: ['full', 'reduced'],
   }),
+  // A person, a tool or a source of the home page's saved run, opened by a
+  // press on the field or the trace, or a source's own page followed.
+  lp_run_open: rule(true, { kind: ['person', 'tool', 'source', 'link'] }),
   lp_look: rule(false, { to: ['light', 'dark'] }),
   // The repository, opened from the landing page: the header's GitHub key,
   // Star on GitHub on the first screen, or the trust line's link.

@@ -3,33 +3,28 @@
  * page's count events (the look switch's among them: the header,
  * assets/site-header.js, sets the look), and the replay of one saved pair run.
  *
- * The replay draws both timelines of the run from the digest the dashboard's
- * build writes (src/dashboard/src/landing/replayDigest.ts), which the server
- * sends at GET /landing-replay.json. It asks no model and no other site for
- * anything. Every frame pairs what happened with one table of every measure
- * the run tracks (the digest's `measures`, in the scenario's own words), the
- * same rows at every frame. Frame 0 is turn 0: the two leaders and their
- * HEXACO profiles, the people both colonies start with, and the value of each
- * measure both start with. Frames 1 to N are the run's turns: each leader's
- * colony side by side with the turn's event and the leader's decision, each
- * cut to two lines, its outcome, how many tools the departments forged and
- * the colony's people; the table gives both colonies' values, the gap with
- * the colour of the colony ahead, and both colonies' trend so far. The last
- * frame is the verdict: the winner, the measures where the colonies end
- * furthest apart with both values, each colony's people and, when this server
- * holds the run, a link to the whole run on Watch. Every frame takes the
- * tallest frame's height at the current width, its table taking the
- * difference across its rows, so no frame leaves an empty band and nothing
- * under the panel moves. It plays once by itself when it can be paused with
- * the key fully in view and stops at the verdict. Played, each frame holds
- * 6 s, Watch's pace at 1x, and comes in as Watch's turns do: crises slide in,
- * people born, dead or moved since the turn before show the change, gap marks
- * and trend lines draw in, and figures count from the turn before's values;
- * a frame stepped to shows at once. Under reduced motion it rests on the
- * verdict until a press, and nothing moves. The replay's links into the demo open
- * Watch on the frame shown.
+ * The replay reads the digest the dashboard's build writes
+ * (src/dashboard/src/landing/replayDigest.ts), which the server sends at
+ * GET /landing-replay.json, and asks no model and no other site for anything.
+ * The run on the first screen, each colony's field with its people, sources
+ * and tools, is drawn by a module the same build writes
+ * (src/dashboard/src/landing/homeRun.ts, at /assets/landing-run.js), which
+ * shares the dashboard's Game of Life rule. This file holds what moves it:
+ * the clock, Play, Previous turn and Next turn, the run line and the links
+ * into the demo. Under the run it draws one table of every measure the run
+ * tracks (the digest's `measures`, in the scenario's own words, the same rows
+ * at every frame) and one of both leaders' HEXACO trait scores.
  *
- * The replay's head says what the run started from, as the digest holds it:
+ * Frame 0 is the colony both leaders start with, frames 1 to N are the run's
+ * turns, and the last is the verdict. The replay plays once by itself when it
+ * can be paused with the key fully in view, and stops at the verdict. A turn
+ * holds 9 s: its sources and tools arrive in the first part and the rest is
+ * for reading. The clock waits while a visitor reads a card. A frame stepped
+ * to shows at once as its turn ends. Under reduced motion the replay rests on
+ * the verdict until a press, its turns change in place, and nothing moves.
+ * The replay's links into the demo open Watch on the frame shown.
+ *
+ * What the run started from stands under the run, as the digest holds it:
  * the brief in quotation marks, or the scenario file's own words. The text
  * keeps the lines the stylesheet reserves for it, cut at a word with an
  * ellipsis when it is longer; its title and the words a screen reader reads
@@ -191,9 +186,8 @@
   var frame = doc.getElementById('lp-replay');
   if (!frame) return;
 
-  var replayHead = frame.querySelector('.lp-replay-head');
-  var turnPanel = frame.querySelector('.lp-turn-panel');
   var stage = frame.querySelector('.lp-stage');
+  var turnLine = frame.querySelector('.lp-run-turn');
   var figuresLine = frame.querySelector('.lp-replay-figures');
   var statusFigures = frame.querySelector('.lp-status-figures');
   var controls = frame.querySelector('.lp-controls');
@@ -202,14 +196,18 @@
   var ticks = frame.querySelector('.lp-ticks');
   var previousKey = frame.querySelector('.lp-prev');
   var nextKey = frame.querySelector('.lp-next');
-  var spoken = frame.querySelector('.lp-sr');
+  var spoken = frame.querySelector('.lp-said');
   var problem = frame.querySelector('.lp-replay-problem');
+  var measuresBox = frame.querySelector('.lp-measures-box');
+  var traitsBox = frame.querySelector('.lp-traits-box');
   var promptBox = frame.querySelector('.lp-prompt');
   var promptText = frame.querySelector('.lp-prompt-text');
   var promptCut = frame.querySelector('.lp-prompt-cut');
   var promptFull = frame.querySelector('.lp-prompt-full');
   var promptLink = frame.querySelector('.lp-prompt-link');
   var openLink = doc.querySelector('.lp-open');
+  /** The module that draws the run (src/dashboard/src/landing/homeRun.ts), as the dashboard's build writes it. */
+  var RUN_MODULE = '/assets/landing-run.js';
 
   /** The run's address in the demo as the server wrote it: the saved run when this server holds it, else the demo. */
   var runHref = (openLink && openLink.getAttribute('href')) || '/sim';
@@ -225,20 +223,8 @@
   function motionNow() {
     return reducedNow() ? 'reduced' : 'full';
   }
-  /**
-   * How long a frame holds while the replay plays: 6 s, as Watch holds a turn
-   * at 1x (TURN_STEP_MS in src/dashboard/src/hooks/useRunPlayhead.ts), long
-   * enough to read a turn's crises and figures after they have moved in.
-   */
-  var FRAME_MS = 6000;
-  /** How long a figure takes to count from the turn before's value to this turn's: well inside a frame. */
-  var COUNT_MS = 900;
-  var OUTCOMES = {
-    risky_success: 'RISKY WIN',
-    risky_failure: 'RISKY LOSS',
-    conservative_success: 'SAFE WIN',
-    conservative_failure: 'SAFE LOSS',
-  };
+  /** How long Play waits on a turn already shown whole before it goes on to the next. */
+  var GO_ON_MS = 1200;
   /** The HEXACO traits in the order the dashboard lists them. */
   var TRAITS = [
     ['honestyHumility', 'Honesty-Humility'],
@@ -253,18 +239,21 @@
   var SVG = 'http://www.w3.org/2000/svg';
 
   var run = null;
-  var toolLists = 0;
-  var turnContents = [];
+  var view = null;
+  /** The module's words for an outcome (src/dashboard/src/components/shared/outcomeWords.ts). */
+  var outcomeWords = null;
   var ranges = [];
-  var layoutReserved = false;
   var promptWatched = false;
   var at = 0;
-  var timer = 0;
+  /** How far into the frame's hold the clock is, and when it was last read. */
+  var elapsed = 0;
+  var clockedAt = 0;
+  var clock = 0;
   var playing = false;
+  /** A card is open on the run: the clock waits until it closes. */
+  var held = false;
   var started = false;
   var stepped = false;
-  /** The count of the frame on screen, so a frame drawn after it stops it. */
-  var counting = 0;
 
   function el(tag, className, text) {
     var node = doc.createElement(tag);
@@ -280,11 +269,6 @@
 
   function last() { return run.turns + 1; }
 
-  /** A department's mark in the grid: its first three letters, as the dashboard abbreviates them. */
-  function departmentMark(name) {
-    return String(name).slice(0, 3).toUpperCase();
-  }
-
   /** A leader's family name, as the measures table heads its column. */
   function shortName(name) {
     var parts = String(name).trim().split(/\s+/);
@@ -296,50 +280,6 @@
     var mark = el('span', 'lp-swatch lp-swatch-' + (side === 0 ? 'a' : 'b'));
     mark.setAttribute('aria-hidden', 'true');
     return mark;
-  }
-
-  /**
-   * The grid of one colony: one row a department, one cell a person. Given
-   * the colony's people at the turn before, each cell says how its person
-   * changed since (`data-change`: born, died or moved department), which a
-   * frame played in shows as motion.
-   */
-  function grid(people, side, label, before) {
-    var was = {};
-    (before || []).forEach(function (person) { was[person[0]] = person; });
-    var box = el('div', 'lp-grid');
-    box.setAttribute('role', 'img');
-    box.setAttribute('aria-label', label);
-    var byDepartment = {};
-    people.forEach(function (person) {
-      (byDepartment[person[1]] = byDepartment[person[1]] || []).push(person);
-    });
-    run.departments.forEach(function (department, index) {
-      var row = byDepartment[index];
-      if (!row) return;
-      var line = el('div', 'lp-grid-row');
-      line.appendChild(el('span', 'lp-dept', departmentMark(department)));
-      var cells = el('span', 'lp-cells');
-      row.forEach(function (person) {
-        var cell = el('span', 'lp-cell lp-cell-' + side);
-        cell.setAttribute('data-alive', String(person[2]));
-        if (person[3] === 1) cell.setAttribute('data-named', '1');
-        var earlier = before ? was[person[0]] : null;
-        var change = !before ? '' : !earlier ? (person[2] === 1 ? 'born' : '')
-          : earlier[2] === 1 && person[2] === 0 ? 'died' : earlier[1] !== person[1] && person[2] === 1 ? 'moved' : '';
-        if (change) cell.setAttribute('data-change', change);
-        cells.appendChild(cell);
-      });
-      line.appendChild(cells);
-      box.appendChild(line);
-    });
-    return box;
-  }
-
-  function aliveOf(people) {
-    var count = 0;
-    for (var i = 0; i < people.length; i++) if (people[i][2] === 1) count++;
-    return count;
   }
 
   function money(usd) { return '$' + usd.toFixed(2); }
@@ -524,13 +464,6 @@
         [a, b].forEach(function (value, side) {
           var cell = el('td', 'lp-m-value', cellText(value, measure));
           if (ahead === side) cell.setAttribute('data-ahead', '1');
-          // A turn's value counts in from the turn before's when the frame is played in.
-          var from = index < last() ? valueAt(m, turn - 1, side) : null;
-          if (typeof value === 'number' && typeof from === 'number' && from !== value) {
-            cell.setAttribute('data-from', String(from));
-            cell.setAttribute('data-to', String(value));
-            cell.setAttribute('data-measure-index', String(m));
-          }
           row.appendChild(cell);
         });
         var gap = el('td', 'lp-m-gap');
@@ -555,184 +488,43 @@
   }
 
   /**
-   * One frame: what happened, then the table of measures beside it from
-   * 1,100 px and under it below. `underTable`, when given, stands under the
-   * table in its column (the verdict's measures where the colonies end
-   * furthest apart).
+   * Both leaders' HEXACO trait scores, one row a trait, beside the measures:
+   * what each leader is, beside what came of it.
    */
-  function frameBox(kind, story, index, underTable) {
-    var box = el('div', 'lp-frame lp-frame-' + kind);
-    box.appendChild(story);
-    var table = measuresTable(index);
-    if (table) {
-      var tableBox = el('div', 'lp-measures-box');
-      tableBox.appendChild(table);
-      if (underTable) tableBox.appendChild(underTable);
-      box.appendChild(tableBox);
-    } else if (underTable) {
-      story.appendChild(underTable);
-    }
-    return box;
+  function traitsTable() {
+    var table = el('table', 'lp-measures lp-traits');
+    table.setAttribute('data-text', 'other');
+    table.appendChild(el('caption', 'lp-sr', 'Each leader\u2019s HEXACO profile, 0 to 1'));
+    var head = el('thead');
+    var headRow = el('tr');
+    headRow.appendChild(headCell('Trait'));
+    run.leaders.forEach(function (leader, side) {
+      var cell = el('th', 'lp-m-head lp-m-leader');
+      cell.scope = 'col';
+      cell.appendChild(swatch(side));
+      cell.appendChild(el('span', '', shortName(leader.name)));
+      cell.setAttribute('aria-label', leader.name);
+      headRow.appendChild(cell);
+    });
+    head.appendChild(headRow);
+    table.appendChild(head);
+    var body = el('tbody');
+    TRAITS.forEach(function (trait) {
+      var scores = run.leaders.map(function (leader) { return leader.hexaco && leader.hexaco[trait[0]]; });
+      if (typeof scores[0] !== 'number' && typeof scores[1] !== 'number') return;
+      var row = el('tr');
+      row.setAttribute('data-trait', trait[0]);
+      var name = el('th', 'lp-m-name', trait[1]);
+      name.scope = 'row';
+      row.appendChild(name);
+      scores.forEach(function (score) { row.appendChild(el('td', 'lp-m-value', typeof score === 'number' ? score.toFixed(2) : '\u2013')); });
+      body.appendChild(row);
+    });
+    table.appendChild(body);
+    return table;
   }
 
   // -------------------------------------------------------------- frames
-
-  function drawStart() {
-    var start = run.start;
-    var story = el('div', 'lp-story lp-start');
-    var named = start.people.filter(function (person) { return person[3] === 1; });
-    story.appendChild(el('p', 'lp-start-line',
-      'Both colonies start with the same ' + start.people.length + ' people, these ' + named.length +
-      ' among them. Each leader’s decisions make them diverge.'));
-    story.lastChild.setAttribute('data-text', 'body');
-
-    var leaders = el('div', 'lp-leaders');
-    run.leaders.forEach(function (leader, index) {
-      var card = el('div', 'lp-leader');
-      var name = el('p', 'lp-name');
-      name.setAttribute('data-text', 'body');
-      name.appendChild(swatch(index));
-      name.appendChild(doc.createTextNode((index + 1) + ' ' + leader.name + ', ' + leader.archetype));
-      card.appendChild(name);
-      var traits = el('ul', 'lp-traits');
-      traits.setAttribute('aria-label', leader.name + '’s HEXACO profile');
-      TRAITS.forEach(function (trait) {
-        var value = leader.hexaco && leader.hexaco[trait[0]];
-        if (typeof value === 'number') traits.appendChild(el('li', '', trait[1] + ' ' + value.toFixed(2)));
-      });
-      if (traits.children.length) card.appendChild(traits);
-      leaders.appendChild(card);
-    });
-    story.appendChild(leaders);
-
-    var people = el('div', 'lp-start-people');
-    people.appendChild(grid(start.people, 'start', 'Turn 0: the ' + start.people.length + ' people both colonies start with'));
-    var list = el('ul', 'lp-named');
-    named.forEach(function (person) {
-      var item = el('li');
-      item.appendChild(el('span', 'lp-named-name', run.names[person[0]]));
-      item.appendChild(el('span', 'lp-named-dept', departmentMark(run.departments[person[1]])));
-      list.appendChild(item);
-    });
-    people.appendChild(list);
-    story.appendChild(people);
-    return frameBox('start', story, 0);
-  }
-
-  /** The open list of forged tools, if any: one at a time, closed by Escape, a press outside it or a change of frame. */
-  var openTools = null;
-
-  function closeTools(returnFocus) {
-    if (!openTools) return;
-    var open = openTools;
-    openTools = null;
-    open.list.hidden = true;
-    open.key.setAttribute('aria-expanded', 'false');
-    if (returnFocus) open.key.focus();
-  }
-
-  doc.addEventListener('pointerdown', function (event) {
-    if (openTools && !openTools.box.contains(event.target)) closeTools(false);
-  });
-  doc.addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && openTools) {
-      event.preventDefault();
-      closeTools(true);
-    }
-  });
-
-  /**
-   * A turn's tool line: how many tools the departments forged and how many
-   * passed; with tools, a key that opens the list of them (each tool's name,
-   * department, result and score) over the frame, so the panel keeps its
-   * height. Opening it holds the replay on the frame.
-   */
-  function toolLine(tools) {
-    if (!tools.length) return el('span', 'lp-tool', toolWords(tools));
-    var box = el('span', 'lp-tool-box');
-    var key = el('button', 'lp-tool lp-tool-key', toolWords(tools));
-    key.type = 'button';
-    key.setAttribute('aria-expanded', 'false');
-    var list = el('ul', 'lp-tool-list');
-    list.id = 'lp-tools-' + (++toolLists);
-    list.hidden = true;
-    list.setAttribute('aria-label', 'Tools the departments forged');
-    tools.forEach(function (tool) {
-      list.appendChild(el('li', '', tool.name + ' · ' + departmentMark(tool.department) + ' · ' + (tool.passed ? 'passed ' : 'failed ') + tool.score.toFixed(2)));
-    });
-    key.setAttribute('aria-controls', list.id);
-    key.addEventListener('click', function () {
-      if (openTools && openTools.key === key) return closeTools(false);
-      closeTools(false);
-      if (playing) setPlaying(false);
-      list.hidden = false;
-      key.setAttribute('aria-expanded', 'true');
-      openTools = { box: box, key: key, list: list };
-    });
-    box.addEventListener('focusout', function (event) {
-      if (openTools && openTools.key === key && !box.contains(event.relatedTarget)) closeTools(false);
-    });
-    box.appendChild(key);
-    box.appendChild(list);
-    return box;
-  }
-
-  /** What the departments forged in a turn, in a few words: how many tools and how many the judge passed. */
-  function toolWords(tools) {
-    if (!tools.length) return 'no tool forged';
-    var passed = tools.filter(function (tool) { return tool.passed; }).length;
-    return tools.length + (tools.length === 1 ? ' tool, ' : ' tools, ') + passed + ' passed';
-  }
-
-  /** A colony's people at a frame: the grid and the count of the living, the born and the dead. */
-  function colony(side, people, label, before) {
-    var box = el('div', 'lp-side-grid');
-    var aliveNow = aliveOf(people);
-    box.appendChild(grid(people, side === 0 ? 'a' : 'b', label + ', ' + aliveNow + ' people alive', before));
-    var born = people.length - run.start.people.length;
-    var died = people.length - aliveNow;
-    box.appendChild(el('p', 'lp-figures', aliveNow + ' alive · ' + born + ' born · ' + died + ' died'));
-    return box;
-  }
-
-  function leaderName(index) {
-    var leader = run.leaders[index];
-    var name = el('p', 'lp-name');
-    name.setAttribute('data-text', 'body');
-    name.appendChild(swatch(index));
-    name.appendChild(doc.createTextNode((index + 1) + ' ' + leader.name + ', ' + leader.archetype));
-    return name;
-  }
-
-  function drawSide(index, side, turn, before) {
-    var leader = run.leaders[index];
-    var card = el('article', 'lp-side lp-side-' + (index === 0 ? 'a' : 'b'));
-    card.appendChild(leaderName(index));
-    card.appendChild(el('p', 'lp-tag', 'T' + turn + ' · ' + (side.emergent ? 'EVENT DIRECTOR' : 'SCENARIO')));
-    var event = el('p', 'lp-event', side.event);
-    event.title = side.event;
-    card.appendChild(event);
-    var decision = el('p', 'lp-decision', side.decision);
-    decision.setAttribute('data-text', 'body');
-    decision.title = side.decision;
-    card.appendChild(decision);
-    var mark = el('p', 'lp-outcome-row');
-    mark.appendChild(el('span', 'lp-outcome', OUTCOMES[side.outcome] || ''));
-    mark.appendChild(toolLine(side.tools));
-    card.appendChild(mark);
-    card.appendChild(colony(index, side.people, 'Turn ' + turn + ': ' + leader.name + '’s colony', before));
-    return card;
-  }
-
-  function drawTurn(current) {
-    var story = el('div', 'lp-story lp-sides');
-    // Each colony's people at the turn before: turn 1 follows the people both start with.
-    var earlier = current.turn > 1 ? run.frames[current.turn - 2] : null;
-    var before = function (index) { return earlier ? earlier.sides[index].people : run.start.people; };
-    story.appendChild(drawSide(0, current.sides[0], current.turn, before(0)));
-    story.appendChild(drawSide(1, current.sides[1], current.turn, before(1)));
-    return frameBox('turn', story, current.turn);
-  }
 
   /** The measures where the colonies end furthest apart, by the share of the larger value the gap is, most first. */
   function splits() {
@@ -742,38 +534,10 @@
       var b = valueAt(index, run.turns, 1);
       if (a === null || b === null || aheadOf(a, b, measure) === -1) return;
       var larger = Math.max(Math.abs(a), Math.abs(b));
-      found.push({ measure: measure, a: a, b: b, share: larger ? Math.abs(a - b) / larger : 0 });
+      found.push({ measure: measure, a: a, b: b, ahead: aheadOf(a, b, measure), share: larger ? Math.abs(a - b) / larger : 0 });
     });
     found.sort(function (x, y) { return y.share - x.share; });
     return found.slice(0, SPLITS);
-  }
-
-  /** The measures where the colonies end furthest apart, as the verdict lists them: each with both colonies' values. */
-  function splitList() {
-    var found = splits();
-    if (!found.length) return null;
-    var box = el('div', 'lp-splits-box');
-    var intro = el('p', 'lp-splits-line', 'They end furthest apart on:');
-    intro.setAttribute('data-text', 'body');
-    box.appendChild(intro);
-    var list = el('ul', 'lp-splits');
-    list.setAttribute('data-text', 'body');
-    found.forEach(function (split) {
-      var item = el('li', 'lp-split');
-      item.appendChild(el('span', 'lp-split-name', split.measure.label + ' '));
-      [split.a, split.b].forEach(function (value, side) {
-        if (side === 1) item.appendChild(doc.createTextNode(' vs '));
-        var figure = el('span', 'lp-split-value');
-        figure.appendChild(swatch(side));
-        figure.appendChild(unseen(run.leaders[side].name + ' '));
-        figure.appendChild(doc.createTextNode(valueText(value, split.measure)));
-        item.appendChild(figure);
-      });
-      if (split.measure.unit) item.appendChild(doc.createTextNode(' ' + split.measure.unit));
-      list.appendChild(item);
-    });
-    box.appendChild(list);
-    return box;
   }
 
   /** The words for the measures where the colonies end furthest apart, as a screen reader hears them. */
@@ -786,34 +550,6 @@
     }).join('; ') + '.';
   }
 
-  function drawVerdict() {
-    var story = el('div', 'lp-story lp-end');
-    var verdict = el('p', 'lp-verdict', verdictWords());
-    verdict.setAttribute('data-text', 'body');
-    story.appendChild(verdict);
-    var ends = el('div', 'lp-sides lp-ends');
-    var end = run.frames[run.turns - 1];
-    for (var index = 0; index < 2; index++) {
-      var card = el('article', 'lp-side lp-side-' + (index === 0 ? 'a' : 'b'));
-      card.appendChild(leaderName(index));
-      card.appendChild(colony(index, end.sides[index].people, 'The verdict: ' + run.leaders[index].name + '’s colony'));
-      ends.appendChild(card);
-    }
-    story.appendChild(ends);
-    if (runHeld) {
-      var row = el('p', 'lp-watch-row');
-      var watch = el('a', 'lp-watch', 'Watch the whole run');
-      watch.href = watchHref(1, true);
-      watch.setAttribute('data-lp-demo', 'replay');
-      row.appendChild(watch);
-      story.appendChild(row);
-    }
-    // The measures where the colonies end furthest apart stand under the
-    // table from 1,100 px, so the verdict is no taller than a turn; below
-    // that they follow the winner (assets/landing.css).
-    return frameBox('verdict', story, last(), splitList());
-  }
-
   /** The words a screen reader hears for a frame when a press changes it. */
   function said(index) {
     if (index === 0) return 'Turn 0. Both colonies start with the same ' + run.start.people.length + ' people.';
@@ -821,7 +557,7 @@
     var sides = run.frames[index - 1].sides;
     var words = 'Turn ' + index + '. ';
     for (var i = 0; i < 2; i++) {
-      words += run.leaders[i].name + ': ' + sides[i].decision + ' ' + (OUTCOMES[sides[i].outcome] || '') + '. ';
+      words += run.leaders[i].name + ': ' + sides[i].decision + ' ' + outcomeWords(sides[i].outcome) + ' ';
     }
     return words.trim();
   }
@@ -874,74 +610,6 @@
     } catch (error) {
       return runHref;
     }
-  }
-
-  /**
-   * Puts frame `index` on the stage. A frame played in (`moving`) moves as it
-   * comes, as Watch's turns do: its crises slide in, its people born since
-   * the turn before grow in, the dead fade to their outline and those who
-   * changed department slide into their row, its gap marks and trend lines
-   * draw in, and each figure counts from the turn before's value to its own.
-   * A frame stepped to, and every frame under reduced motion, shows at once.
-   */
-  function drawContent(index, moving) {
-    closeTools(false);
-    counting++;
-    var motionOn = Boolean(moving) && !reducedNow();
-    stage.setAttribute('data-motion', motionOn ? 'play' : 'still');
-    var content = turnContents[index];
-    var cells = content.querySelectorAll('td[data-from]');
-    for (var i = 0; i < cells.length; i++) {
-      cells[i].textContent = cellText(Number(cells[i].getAttribute('data-to')), measures()[Number(cells[i].getAttribute('data-measure-index'))]);
-    }
-    stage.replaceChildren(content);
-    statusFigures.textContent = statusWords(index);
-    if (motionOn && cells.length) countIn(cells, counting);
-  }
-
-  /**
-   * Ends the motion of the frame on screen where it stands, as Pause does on
-   * Watch: its figures stop counting at their own values and nothing slides,
-   * grows or fades on.
-   */
-  function stillFrame() {
-    counting++;
-    stage.setAttribute('data-motion', 'still');
-    var list = measures();
-    var cells = stage.querySelectorAll('td[data-from]');
-    for (var i = 0; i < cells.length; i++) {
-      cells[i].textContent = cellText(Number(cells[i].getAttribute('data-to')), list[Number(cells[i].getAttribute('data-measure-index'))]);
-    }
-  }
-
-  // Reduced motion turned on while the replay plays: the frame on screen settles at once where it
-  // stands, and the frames after it show at once at the same pace.
-  if (reducedQuery) {
-    var onReducedChange = function () {
-      if (reducedQuery.matches) stillFrame();
-    };
-    if (reducedQuery.addEventListener) reducedQuery.addEventListener('change', onReducedChange);
-    else if (reducedQuery.addListener) reducedQuery.addListener(onReducedChange);
-  }
-
-  /** Counts each figure of the frame on screen from the turn before's value to its own, easing out. */
-  function countIn(cells, token) {
-    var list = measures();
-    var begin = null;
-    var stepCount = function (now) {
-      if (token !== counting) return;
-      if (begin === null) begin = now;
-      var progress = Math.min(1, (now - begin) / COUNT_MS);
-      var eased = 1 - Math.pow(1 - progress, 3);
-      for (var i = 0; i < cells.length; i++) {
-        var from = Number(cells[i].getAttribute('data-from'));
-        var to = Number(cells[i].getAttribute('data-to'));
-        var measure = list[Number(cells[i].getAttribute('data-measure-index'))];
-        cells[i].textContent = cellText(progress === 1 ? to : from + (to - from) * eased, measure);
-      }
-      if (progress < 1) window.requestAnimationFrame(stepCount);
-    };
-    window.requestAnimationFrame(stepCount);
   }
 
   /** The words the head shows for a run's input: a brief in quotation marks, a scenario's own words as they stand. */
@@ -1018,74 +686,33 @@
     if (doc.fonts && doc.fonts.ready) doc.fonts.ready.then(fitPrompt);
   }
 
-  /**
-   * Gives every frame the one height of the tallest at the current width:
-   * each frame's table of measures takes the difference, spread over its
-   * rows, so turn 0, each turn and the verdict fill the panel to its foot
-   * and the controls under it never move. The head keeps its tallest height
-   * too.
-   */
-  function reserveTurnHeight() {
-    turnPanel.style.removeProperty('min-height');
-    replayHead.style.removeProperty('min-height');
-    turnContents.forEach(function (content) {
-      content.style.removeProperty('min-height');
-      var table = content.querySelector('.lp-measures');
-      if (table) table.style.removeProperty('height');
-    });
-    var tallest = 0;
-    var headHeight = 0;
-    for (var i = 0; i <= last(); i++) {
-      drawContent(i);
-      tallest = Math.max(tallest, turnContents[i].getBoundingClientRect().height);
-      headHeight = Math.max(headHeight, replayHead.getBoundingClientRect().height);
-    }
-    for (var j = 0; j <= last(); j++) {
-      var content = turnContents[j];
-      var table = content.querySelector('.lp-measures');
-      drawContent(j);
-      // Grow the table until the frame is the tallest's height. Under the
-      // story it takes the whole difference; beside it, its column grows to
-      // the tallest's height, whichever column is taller now.
-      for (var tries = 0; table && tries < 3; tries++) {
-        var whole = content.getBoundingClientRect();
-        var short = tallest - whole.height;
-        if (short <= 0.25) break;
-        var column = table.parentNode.getBoundingClientRect();
-        var beside = column.height > 0 && Math.abs(column.top - whole.top) < 1;
-        var need = beside ? tallest - column.height : short;
-        if (need <= 0.25) break;
-        table.style.height = (table.getBoundingClientRect().height + need) + 'px';
-      }
-      content.style.minHeight = tallest + 'px';
-    }
-    drawContent(at);
-    replayHead.style.minHeight = headHeight + 'px';
+  /** What the run bar says of a frame: the scenario where there is room, the turn and its year. */
+  function showTurn(index) {
+    var current = run.frames[Math.min(index, run.turns) - 1];
+    var date = el('span', 'lp-run-date', ', ');
+    date.append(el('span', 'lp-run-year', 'year '), String(current ? current.year : run.start.year));
+    turnLine.replaceChildren(
+      el('span', 'lp-run-scenario', run.scenario + ' · '),
+      index === 0 ? 'The start' : index === last() ? 'The verdict' : 'Turn ' + index + ' of ' + run.turns,
+      date);
   }
 
-  function preparePlayback() {
-    if (layoutReserved) return;
-    layoutReserved = true;
-    reserveTurnHeight();
-    var stageWidth = stage.getBoundingClientRect().width;
-    var resize = function () {
-      var width = stage.getBoundingClientRect().width;
-      if (width === stageWidth) return;
-      stageWidth = width;
-      reserveTurnHeight();
-    };
-    if (typeof ResizeObserver === 'function') {
-      new ResizeObserver(resize).observe(stage);
-    } else {
-      window.addEventListener('resize', resize);
-    }
-    if (doc.fonts && doc.fonts.status === 'loading') doc.fonts.ready.then(reserveTurnHeight);
+  /** Draws the moment the clock is at. A still moment is the frame as it ends. */
+  function show(still) {
+    view.show(at, still ? view.holdOf(at) : elapsed, still);
   }
 
+  /** Goes to a frame: from its start when the run plays on into it, else whole. */
   function draw(index, announce, moving) {
     at = Math.max(0, Math.min(last(), index));
-    drawContent(at, moving);
+    var still = !moving || reducedNow() || at === last();
+    elapsed = moving ? 0 : view.holdOf(at);
+    show(still);
+    var table = measuresTable(at);
+    if (table) measuresBox.replaceChildren(table);
     var atVerdict = at === last();
+    showTurn(at);
+    statusFigures.textContent = statusWords(at);
     range.value = String(at);
     range.setAttribute('aria-valuetext', atVerdict ? 'Verdict' : 'Turn ' + at + ' of ' + run.turns);
     previousKey.disabled = at === 0;
@@ -1093,7 +720,10 @@
     previousKey.setAttribute('aria-label', at === 0 ? 'Previous turn, unavailable at turn 0' : 'Previous turn');
     nextKey.setAttribute('aria-label', atVerdict ? 'Next turn, unavailable at the verdict' : 'Next turn');
     var items = ticks.children;
-    for (var i = 0; i < items.length; i++) items[i].classList.toggle('lp-passed', i <= at);
+    for (var i = 0; i < items.length; i++) {
+      items[i].classList.toggle('lp-passed', i <= at);
+      items[i].classList.toggle('lp-now', i === at);
+    }
     // The links into the demo open Watch on the frame shown.
     var place = at === 0 ? null : (atVerdict ? 'end' : at);
     if (openLink) openLink.setAttribute('href', watchHref(place));
@@ -1104,24 +734,51 @@
   function setPlaying(on) {
     playing = on;
     frame.setAttribute('data-playing', on ? 'true' : 'false');
-    clearTimeout(timer);
+    window.cancelAnimationFrame(clock);
     if (on) {
       playKey.textContent = 'Pause';
-      timer = setTimeout(tick, FRAME_MS);
+      // A turn shown whole (stepped to) has been read: Play goes on to the next soon. A turn
+      // paused part of the way through goes on from where it stood.
+      if (elapsed >= view.holdOf(at)) elapsed = Math.max(0, view.holdOf(at) - GO_ON_MS);
+      clockedAt = 0;
+      clock = window.requestAnimationFrame(tick);
     } else {
       playKey.textContent = at === last() && started ? 'Play again' : 'Play';
     }
   }
 
-  function tick() {
+  function tick(now) {
     if (!playing) return;
-    draw(at + 1, false, true);
-    if (at >= last()) {
-      setPlaying(false);
-      send('lp_replay', { action: 'end', motion: motionNow() }, true);
-      return;
+    // A page brought back from the background goes on from where it was.
+    var since = clockedAt ? Math.min(250, now - clockedAt) : 0;
+    clockedAt = now;
+    if (!held) {
+      var wasWhole = stage.getAttribute('data-motion') === 'still';
+      elapsed += since;
+      if (elapsed >= view.holdOf(at)) {
+        draw(at + 1, false, true);
+        if (at >= last()) {
+          setPlaying(false);
+          send('lp_replay', { action: 'end', motion: motionNow() }, true);
+          return;
+        }
+      } else if (reducedNow()) {
+        if (!wasWhole) show(true);
+      } else if (!wasWhole) {
+        show(false);
+      }
     }
-    timer = setTimeout(tick, FRAME_MS);
+    clock = window.requestAnimationFrame(tick);
+  }
+
+  // Reduced motion turned on while the replay plays: the frame on screen settles at once as its turn
+  // ends, and the frames after it change in place at the same pace.
+  if (reducedQuery) {
+    var onReducedChange = function () {
+      if (reducedQuery.matches && view) show(true);
+    };
+    if (reducedQuery.addEventListener) reducedQuery.addEventListener('change', onReducedChange);
+    else if (reducedQuery.addListener) reducedQuery.addListener(onReducedChange);
   }
 
   function selectFrame(to) {
@@ -1177,29 +834,45 @@
     watchConsent();
   }
 
-  function setup(digest) {
+  function setup(digest, module) {
     run = digest;
     ranges = [];
-    turnContents = [drawStart()].concat(run.frames.map(drawTurn), [drawVerdict()]);
+    frame.setAttribute('data-state', 'ready');
+    problem.hidden = true;
+    outcomeWords = module.outcomeWords;
+    view = module.mountHomeRun({
+      root: frame.querySelector('.lp-run'),
+      digest: run,
+      words: { valueAt: valueAt, cellText: cellText, unitOf: unitOf, gapText: gapText, aheadOf: aheadOf },
+      splits: splits(),
+      verdict: verdictWords(),
+      watchHref: runHeld ? watchHref(1, true) : null,
+      onHold: function (on) { held = on; },
+      onOpen: function (kind) { send('lp_run_open', { kind: kind }, true); },
+    });
+    traitsBox.replaceChildren(traitsTable());
     figuresLine.textContent = run.scenario + ' · 2 leaders · ' + run.turns + ' turns · seed ' + run.seed;
     showPrompt();
     range.max = String(last());
     ticks.replaceChildren();
-    for (var i = 0; i <= last(); i++) ticks.appendChild(el('li', '', i === last() ? 'VERDICT' : 'T' + i));
-    controls.hidden = false;
-    problem.hidden = true;
-    frame.setAttribute('data-state', 'ready');
+    for (var i = 0; i <= last(); i++) {
+      var mark = el('li', '', i === 0 ? 'Start' : i === last() ? 'Verdict' : String(i));
+      if (i === last()) mark.setAttribute('data-short', 'End');
+      mark.style.setProperty('--at', String(i / last()));
+      ticks.appendChild(mark);
+    }
+    controls.removeAttribute('data-off');
 
     playKey.addEventListener('click', function () {
       if (playing) {
         setPlaying(false);
-        stillFrame();
+        stage.setAttribute('data-motion', 'still');
         send('lp_replay', { action: 'pause', motion: motionNow() }, true);
         return;
       }
       var again = at === last();
-      if (again) draw(0, false);
-      preparePlayback();
+      if (again) draw(0, false, true);
+      else if (elapsed < view.holdOf(at) && !reducedNow()) stage.setAttribute('data-motion', 'play');
       started = true;
       setPlaying(true);
       send('lp_replay', { action: again ? 'again' : 'play', motion: motionNow() }, true);
@@ -1213,11 +886,8 @@
       send('lp_replay', { action: 'step', motion: motionNow() }, true);
     });
 
-    draw(reduced ? last() : 0, false);
+    draw(reduced ? last() : 0, false, !reduced);
     setPlaying(false);
-    // Every frame holds the panel's one height at every width, at rest under
-    // reduced motion as in play, so stepping moves nothing under the panel.
-    preparePlayback();
     if (reduced) return;
     var begin = function () {
       if (started || stepped) return;
@@ -1242,7 +912,7 @@
 
   function showProblem(kind) {
     frame.setAttribute('data-state', kind);
-    controls.hidden = true;
+    controls.setAttribute('data-off', '');
     promptBox.hidden = true;
     problem.replaceChildren();
     problem.hidden = false;
@@ -1276,6 +946,9 @@
 
   function load() {
     frame.setAttribute('data-state', 'loading');
+    // The module is asked for beside the digest; a copy that ships without the run needs neither.
+    var module = import(RUN_MODULE);
+    module.catch(function () {});
     window.fetch('/landing-replay.json', { credentials: 'same-origin' })
       .then(function (response) {
         if (response.status === 404) return 'empty';
@@ -1285,7 +958,7 @@
       .then(function (digest) {
         if (digest === 'empty') return showProblem('empty');
         if (!digest || !digest.frames || !digest.leaders || digest.leaders.length !== 2) throw new Error('not a pair');
-        setup(digest);
+        return module.then(function (loaded) { setup(digest, loaded); });
       })
       .catch(function () {
         showProblem(navigator.onLine === false ? 'offline' : 'error');
