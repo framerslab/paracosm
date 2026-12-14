@@ -6,7 +6,7 @@
  *
  * @module paracosm/dashboard/sim/TraceCard
  */
-import { useEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { useToolContext } from '../../hooks/useToolRegistry';
 import { useForgeView } from '../forge/ForgeViewProvider';
@@ -15,6 +15,11 @@ import { AiWritten } from '../shared/AiWritten';
 import { usePinnedClose } from '../viz/grid/usePinnedClose';
 import { departmentName, sourceHost, type SourceLine, type ToolLine, type TraceLine } from './trace';
 import styles from './Trace.module.scss';
+
+/** A tool's name, which wraps at its underscores and not inside a word. */
+export function ToolName({ name }: { name: string }) {
+  return <>{name.split('_').map((part, index, parts) => <Fragment key={index}>{part}{index < parts.length - 1 && <>_<wbr /></>}</Fragment>)}</>;
+}
 
 /** What the judge made of a tool, with its glyph: "Judge approved 0.98", or "Rejected 0.41". */
 export function Verdict({ tool }: { tool: Pick<ToolLine, 'approved' | 'confidence'> }) {
@@ -41,7 +46,7 @@ function Fields({ title, names, none }: { title: string; names: readonly string[
   return (
     <div className={styles.fields}>
       <h4>{title}</h4>
-      {names.length > 0 ? <ul>{names.map(name => <li key={name}><code>{name}</code></li>)}</ul> : <p>{none}</p>}
+      {names.length > 0 ? <ul>{names.map(name => <li key={name}><code><ToolName name={name} /></code></li>)}</ul> : <p>{none}</p>}
     </div>
   );
 }
@@ -66,13 +71,13 @@ export function TraceCard({ line, report, focus, onClose, play, talk }: {
     if (focus) close.current?.focus({ preventScroll: true });
   }, [focus, line.id]);
 
-  const title = line.kind === 'tool' ? line.name : line.kind === 'source' ? 'Source' : 'Decision';
+  const title = line.kind === 'source' ? 'Source' : 'Decision';
   const name = line.kind === 'tool' ? `${line.name}, forged tool`
     : line.kind === 'source' ? `${line.text}, source` : `${line.leader}’s decision in turn ${line.turn}`;
   return (
     <div ref={card} role="dialog" aria-label={name} className={styles.card} data-kind={line.kind}>
       <div className={styles.cardHead}>
-        <h3 translate={line.kind === 'tool' ? 'no' : undefined}>{title}</h3>
+        <h3 translate={line.kind === 'tool' ? 'no' : undefined}>{line.kind === 'tool' ? <ToolName name={line.name} /> : title}</h3>
         <button ref={close} type="button" className={styles.close} aria-label={line.kind === 'tool' ? 'Close the tool’s card' : line.kind === 'source' ? 'Close the source’s card' : 'Close the decision’s card'}
           onClick={() => onClose()}>×</button>
       </div>

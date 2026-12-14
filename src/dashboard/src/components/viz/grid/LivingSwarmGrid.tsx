@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { TurnSnapshot, ClusterMode, CellSnapshot } from '../viz-types.js';
 import styles from './LivingSwarmGrid.module.scss';
-import { computeGridPositions, easeOut, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
+import { computeGridPositions, easeOut, fieldPlaces, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
 import { drawGlyphs } from './GlyphLayer.js';
 import { drawFlares } from './FlareLayer.js';
 import { drawHud } from './HudLayer.js';
@@ -314,6 +314,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     turnHoldMs,
     run,
   } = props;
+  const runs = run !== undefined;
   const isFocused = focusedSide === side;
   const hasHeader = header !== undefined;
   const domNames = nameLabels === 'featured';
@@ -517,8 +518,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
 
   const positions = useMemo(() => {
     if (!snapshot || size.w === 0) return new Map<string, { x: number; y: number }>();
-    return computeGridPositions(snapshot.cells, modeClusterMode, size.w, size.h);
-  }, [snapshot, modeClusterMode, size.w, size.h]);
+    return runs ? fieldPlaces(snapshot.cells, size.w, size.h) : computeGridPositions(snapshot.cells, modeClusterMode, size.w, size.h);
+  }, [snapshot, modeClusterMode, size.w, size.h, runs]);
 
   // Between two turns each person moves from their place at the turn before
   // to their place at this turn, the newly born fade in and the dead fade out,
@@ -541,7 +542,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         && (shownPlaces === null ? mayMoveIn : shownPlaces.turn === previous.turn);
       setShownPlaces({ turn: snapshot.turn, layout });
       setMotion(step && previous && !paused && !resting && !reducedMotion
-        ? peopleMotion(previous.cells, snapshot.cells, computeGridPositions(previous.cells, modeClusterMode, size.w, size.h), performance.now(), moveDuration(turnHoldMs))
+        ? peopleMotion(previous.cells, snapshot.cells, runs ? fieldPlaces(previous.cells, size.w, size.h)
+          : computeGridPositions(previous.cells, modeClusterMode, size.w, size.h), performance.now(), moveDuration(turnHoldMs))
         : null);
     }
   }
@@ -1027,7 +1029,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     // Dim crosshair following the cursor when it's over the canvas
     // but not hovering any glyph directly. Gives the user a precise
     // positional reference when reading the field.
-    if (cursor && !hovered && settings.crosshair) {
+    // A run view's cards say what is under the pointer: it draws no crosshair.
+    if (!run && cursor && !hovered && settings.crosshair) {
       ctx.save();
       ctx.strokeStyle = crosshairStroke;
       ctx.lineWidth = 0.5;
@@ -1121,7 +1124,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     drawnCells,
     drawnPlaces,
     drawnFades,
-    run !== undefined,
+    runs,
   ]);
 
   const onMouseMove = useCallback(
@@ -1194,7 +1197,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, snapshotHistory, positions, drawnPlaces, reachable, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile, run !== undefined],
+    [snapshot, snapshotHistory, positions, drawnPlaces, reachable, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile, runs],
   );
   const onMouseLeave = useCallback(() => {
     setHovered(null);
@@ -1250,7 +1253,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, drawnPlaces, reachable, hoveredTile, openNearest, run !== undefined, watchPhone],
+    [snapshot, positions, drawnPlaces, reachable, hoveredTile, openNearest, runs, watchPhone],
   );
 
   // Touch: first tap on a glyph shows the hover tooltip, second tap on
@@ -1533,7 +1536,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   onClick={event => {
                     ringOpener.current = event.currentTarget;
                     if (event.detail > 0 && openNearest(pos.x, pos.y)) return;
-                    openPerson({ cell, x: pos.x, y: pos.y, focus: run !== undefined && event.detail === 0 }, event.currentTarget);
+                    openPerson({ cell, x: pos.x, y: pos.y, focus: runs && event.detail === 0 }, event.currentTarget);
                     setHoveredTile(null);
                   }}
                   onFocus={() => {

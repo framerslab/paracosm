@@ -329,6 +329,7 @@ for (const look of LOOKS) {
         await expect(card(page)).toContainText(/turn/i);
         await picture(page, `tile-card-1440-${look}`);
         await page.mouse.move(2, 2);
+        await expect(card(page)).toHaveCount(0);
       });
 
       await test.step("a source's mark and line open the source", async () => {

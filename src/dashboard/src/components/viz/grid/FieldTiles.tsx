@@ -15,7 +15,7 @@ import { TURN_STEP_MS } from '../../../hooks/useRunPlayhead';
 import { useTurnClock } from '../../sim/turnClock';
 import type { GridPosition, TurnSnapshot } from '../viz-types';
 import { GENERATIONS_PER_TURN, NEWEST_STRENGTH, tileFieldAt, tileGridFor, type TileField } from './golAges';
-import { computeGridPositions, easeOut } from './gridPositions';
+import { easeOut, fieldPlaces } from './gridPositions';
 
 /** How strongly a tile draws over the field's ground, from 0 (empty) and its oldest step to a tile born this turn. */
 export const TILE_OPACITY = [0, 0.18, 0.32, 0.5, 1] as const;
@@ -71,7 +71,7 @@ export function FieldTiles({ history, size, play, still, drawn }: FieldTilesProp
     const known = new WeakMap<TurnSnapshot, Map<string, GridPosition>>();
     return (turn: TurnSnapshot) => {
       let at = known.get(turn);
-      if (!at) known.set(turn, at = computeGridPositions(turn.cells, 'departments', w, h));
+      if (!at) known.set(turn, at = fieldPlaces(turn.cells, w, h));
       return at;
     };
   }, [w, h]);

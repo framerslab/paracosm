@@ -13,7 +13,7 @@ import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, typ
 import { AiWritten } from '../shared/AiWritten';
 import { MarkGlyph } from '../viz/grid/FieldMarks';
 import { departmentName, spokenLine, type TraceLine } from './trace';
-import { SourceLink, Verdict } from './TraceCard';
+import { SourceLink, ToolName, Verdict } from './TraceCard';
 import styles from './Trace.module.scss';
 
 const KIND_WORDS = { source: 'Source', tool: 'Tool', decision: 'Decision' } as const;
@@ -44,7 +44,8 @@ const TraceRow = memo(function TraceRow({ line, lit, stop, arrives, onPoint, onS
       <MarkGlyph kind={line.kind} rejected={rejected} size={20} />
       <div className={styles.lineWords}>
         <button type="button" className={styles.lineKey} data-trace-key="" tabIndex={stop ? 0 : -1}
-          onFocus={() => { onStop(line.id); onPoint(line.id); }} onBlur={() => onPoint(null)}
+          // Focus given back by a closed card after a press lights nothing: the pointer says where the reader is.
+          onFocus={event => { onStop(line.id); if (event.currentTarget.matches(':focus-visible')) onPoint(line.id); }} onBlur={() => onPoint(null)}
           onClick={event => onPin(line.id, event.currentTarget, event.detail === 0)}>
           <span className={styles.lineHead}>
             <span className={styles.kind}>{KIND_WORDS[line.kind]}</span>
@@ -56,7 +57,7 @@ const TraceRow = memo(function TraceRow({ line, lit, stop, arrives, onPoint, onS
           </span>
           {line.kind === 'tool' && <>
             <span className={styles.department}>{departmentName(line.department)}</span>
-            <code className={styles.tool} translate="no">{line.name}</code>
+            <code className={styles.tool} translate="no"><ToolName name={line.name} /></code>
             <Verdict tool={line} />
             {rejected && <span className={styles.reason}>{line.reason || 'The judge’s reason was not recorded.'}</span>}
           </>}

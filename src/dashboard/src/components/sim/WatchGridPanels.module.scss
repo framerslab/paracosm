@@ -297,6 +297,8 @@
     dt, dd { white-space: normal; }
   }
 
+  .heading :global([data-type-role='turn-title']) { line-height: 1.35; }
+
   // The newest line's strip stays in view over the play bar while the run plays.
   .pair[data-run-gets-screen] .traceSlot {
     position: sticky;
@@ -351,6 +353,7 @@
       flex-wrap: nowrap;
       grid-row: 1;
       align-items: baseline;
+      gap: 6px;
       padding-inline: 0;
 
       > * { flex: none; }
@@ -437,5 +440,5 @@
 }
 
 @media (width >= 1440px) {
-  .pair[data-stage] { --trace-width: 316px; }
+  .pair[data-stage] { --trace-width: 304px; }
 }

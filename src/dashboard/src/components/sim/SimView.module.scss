@@ -673,6 +673,9 @@
   }
 }
 
+// A phone's one-row line while the run plays (ReplayBanner.tsx, `compact`): the field under it gets the height.
+.runHead[data-compact] { padding-block: calc(var(--frame-gap) / 2); }
+
 .runHead:has(> .savedRun) {
   @media (min-width: 1100px) { padding-block: calc(var(--frame-gap) / 2); }
 }

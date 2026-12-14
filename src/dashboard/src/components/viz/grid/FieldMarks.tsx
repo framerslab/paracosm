@@ -74,7 +74,8 @@ export function FieldMarks({ marks, places, name, lit, onPoint, onPin }: FieldMa
             aria-label={mark.label}
             tabIndex={mark.id === at ? 0 : -1}
             style={{ '--mark-x': `${place.x}px`, '--mark-y': `${place.y}px` } as CSSProperties}
-            onFocus={() => { setStop(mark.id); onPoint(mark.id); }}
+            // Focus given back by a closed card after a press opens no card: the pointer says where the reader is.
+            onFocus={event => { setStop(mark.id); if (event.currentTarget.matches(':focus-visible')) onPoint(mark.id); }}
             onBlur={() => onPoint(null)}
             onPointerEnter={event => { if (event.pointerType !== 'touch') onPoint(mark.id); }}
             onPointerLeave={event => { if (event.pointerType !== 'touch') onPoint(null); }}
