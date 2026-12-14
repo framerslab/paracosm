@@ -812,11 +812,13 @@ and the play key reads Watch it again, which plays from turn 1.
 
 Between two turns that come by playback, Watch moves rather than swaps:
 each colony's people move from their places at the turn before to their
-new ones over `MOVE_MS` (1.8 s, `grid/gridPositions.ts`) with a strong
-ease-out, the newly born fade in and the dead fade out, each figure counts
-from its value at the turn before (0.9 s, `PairFigures.tsx`), each figure
-chart's end labels slide, and the turn's crisis cards slide in. Every move
-ends well inside the turn's hold. A turn jumped to by its mark, a held turn
+new ones over 70% of the turn's hold (`MOVE_MS`, 4.2 s at 1x,
+`grid/gridPositions.ts`) with a gentle ease-out, the newly born fade in and
+the dead fade out, and the tiles step a generation every half second, so the
+field changes through the whole turn. Each figure counts from its value at
+the turn before (0.9 s, `PairFigures.tsx`), each figure chart's end labels
+slide, and the turn's crisis cards slide in. Every move ends inside the
+turn's hold. A turn jumped to by its mark, a held turn
 and the verdict opened at once show without motion, and under
 `prefers-reduced-motion` nothing moves and figures change in place. A screen
 reader hears each turn once, as it comes on screen, from the run line's live

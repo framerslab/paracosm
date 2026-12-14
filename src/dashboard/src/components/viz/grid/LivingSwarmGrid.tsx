@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { TurnSnapshot, ClusterMode, CellSnapshot } from '../viz-types.js';
 import styles from './LivingSwarmGrid.module.scss';
-import { computeGridPositions, easeOut, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
+import { computeGridPositions, easeMove, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
 import { drawGlyphs } from './GlyphLayer.js';
 import { drawFlares } from './FlareLayer.js';
 import { drawHud } from './HudLayer.js';
@@ -576,8 +576,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   // The frame loop draws each step of the move.
   const moveProgress = motion ? (performance.now() - motion.start) / motion.duration : 1;
   const moving = motion !== null && moveProgress < 1 && !paused && !reducedMotion;
-  const drawnPlaces = moving ? placesBetween(motion, positions, easeOut(moveProgress)) : positions;
-  const drawnFades = moving ? fadesBetween(motion, easeOut(moveProgress)) : undefined;
+  const drawnPlaces = moving ? placesBetween(motion, positions, easeMove(moveProgress)) : positions;
+  const drawnFades = moving ? fadesBetween(motion, easeMove(moveProgress)) : undefined;
   const drawnCells = moving && snapshot && motion.leaving.length > 0 ? [...snapshot.cells, ...motion.leaving] : snapshot?.cells;
   // A press or a hover reaches the people as they are drawn: where they stand on the way, those leaving while
   // they can still be seen, and not those too faint to be seen as they fade in or out.

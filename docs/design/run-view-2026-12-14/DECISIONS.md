@@ -28,6 +28,7 @@ Issue #594. The pictures in `pictures/` were drawn by an image model (gpt-6.3-as
 | 14 | Half the people carry the double ring | A double ring means a person named on the field. Watch names three: the first of those the run's first roster features who are alive. Their names cover nobody |
 | 15 | The key leaves marks out | The key reads "Game of Life tiles grow from moods, strongest when new", then Person, Featured, Alive only here, Dead only here, Tool, Rejected tool, Source and Higher figure, each where the run draws it. The home page has the same words in the same order, without Higher figure |
 | 16 | The turn in full repeats the stage | Under the stage stand the whole crisis, the figures the stage has no room for and each leader's account. A title or a figure on the stage is not shown again |
+| 17 | The field stands still for most of each turn: people step to their places in the first half second | A move takes 70% of the turn's hold with a gentle ease, and the tiles step a generation every half second through the turn. The spec compares the field at 0.5, 2 and 4 s into a turn, with a tolerance, and fails unless each interval changes it. Reduced motion keeps its still check |
 
 ## Kept from the May 2026 version
 Tiles that fill the field, sources and tools arriving one at a time, cards with the judge's reason, and the run's totals as figures.

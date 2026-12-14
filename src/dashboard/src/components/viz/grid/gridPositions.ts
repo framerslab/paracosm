@@ -201,19 +201,22 @@ export function computeGridPositions(
 
 /**
  * How long people take to move from their places at the turn before to their
- * places at this turn, in milliseconds: long enough to follow one person
- * across the field, and well inside a turn's hold (TURN_STEP_MS).
+ * places at this turn, in milliseconds: most of a turn's hold (TURN_STEP_MS),
+ * so the field is moving for most of the turn, with the rest of the hold to
+ * read it still.
  */
-export const MOVE_MS = 1_800;
+export const MOVE_MS = 4_200;
+
+/** The share of a turn's hold a move takes at any speed. */
+const MOVE_SHARE = 0.7;
 
 /**
  * How long one move takes when a turn holds `holdMs` at the playback's speed:
- * MOVE_MS, or less where a faster speed shortens the hold, so the move ends
- * inside the turn's hold at every speed (1.8 s at 1x and 2x, 0.9 s at 4x,
- * where a turn holds 1.5 s). Omitted, MOVE_MS.
+ * MOVE_SHARE of the hold at every speed (8.4 s at 0.5x, 4.2 s at 1x, 2.1 s at
+ * 2x, 1.05 s at 4x, where a turn holds 1.5 s). Omitted, MOVE_MS.
  */
 export function moveDuration(holdMs?: number): number {
-  return holdMs === undefined || !Number.isFinite(holdMs) || holdMs <= 0 ? MOVE_MS : Math.min(MOVE_MS, Math.round(holdMs * 0.6));
+  return holdMs === undefined || !Number.isFinite(holdMs) || holdMs <= 0 ? MOVE_MS : Math.round(holdMs * MOVE_SHARE);
 }
 
 /**
@@ -227,10 +230,20 @@ export function reachableCells<T extends { agentId: string }>(cells: readonly T[
   return fades ? cells.filter(cell => (fades.get(cell.agentId) ?? 1) >= SHOWN_FADE) : cells;
 }
 
-/** A strong ease-out: people leave their old places at once and settle gently into their new ones. */
+/** A strong ease-out: a tile's change, quick at first and settling gently. */
 export function easeOut(progress: number): number {
   const t = Math.max(0, Math.min(1, progress));
   return 1 - (1 - t) ** 3;
+}
+
+/**
+ * A move's ease: people set off at once and slow as they near their new
+ * places, still moving for most of the move, where `easeOut` would bring them
+ * almost there in its first quarter.
+ */
+export function easeMove(progress: number): number {
+  const t = Math.max(0, Math.min(1, progress));
+  return 1 - (1 - t) ** 2;
 }
 
 /** One move of a colony's people between two turns. */
