@@ -984,9 +984,9 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
           </div>
         </div>
         {!keyFieldProvider && (
-          <div className={`responsive-grid-2 ${styles.grid2}`} data-testid="settings-provider-model">
+          <div className={`responsive-grid-2 ${styles.grid2} ${styles.providerFields}`} data-testid="settings-provider-model">
             <div>
-              <label htmlFor="provider-model-input" style={SETTINGS_LABEL_STYLE}>Model</label>
+              <label htmlFor="provider-model-input">Model</label>
               <input
                 id="provider-model-input"
                 type="text"
@@ -1007,7 +1007,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
             </div>
             {localProvider && (
               <div>
-                <label htmlFor="provider-base-url-input" style={SETTINGS_LABEL_STYLE}>Address</label>
+                <label htmlFor="provider-base-url-input">Address</label>
                 <input
                   id="provider-base-url-input"
                   type="url"
