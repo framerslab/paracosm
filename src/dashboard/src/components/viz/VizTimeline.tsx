@@ -108,9 +108,13 @@ export function VizTimeline({
             const words = KIND_ORDER.flatMap(kind => kinds?.get(kind)?.length ? [countWords(kind, kinds.get(kind)!.length)] : []);
             return (
               <li key={turn} className={styles.turn} aria-current={index === currentTurn ? 'step' : undefined}>
-                <button type="button" tabIndex={-1} className={styles.number} onClick={() => onTurnChange(index)}
-                  data-quiet={index % every !== 0 && index !== currentTurn && index !== turns.length - 1 || undefined}
-                  aria-label={`Turn ${turn}${words.length ? `: ${words.join(', ')}` : ''}`}>{turn}</button>
+                {compact
+                  // A phone's line is the scrubber's: each number names its turn and its events, as words.
+                  ? <span className={styles.number} data-quiet={index % every !== 0 && index !== currentTurn && index !== turns.length - 1 || undefined}
+                    title={`Turn ${turn}${words.length ? `: ${words.join(', ')}` : ''}`}>{turn}</span>
+                  : <button type="button" tabIndex={-1} className={styles.number} onClick={() => onTurnChange(index)}
+                    data-quiet={index % every !== 0 && index !== currentTurn && index !== turns.length - 1 || undefined}
+                    aria-label={`Turn ${turn}${words.length ? `: ${words.join(', ')}` : ''}`}>{turn}</button>}
                 <span className={styles.marks}>
                   {KIND_ORDER.map(kind => {
                     const these = kinds?.get(kind);

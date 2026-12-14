@@ -86,6 +86,7 @@ $read-size: 15px;
   justify-content: center;
   gap: 6px;
   min-block-size: 44px;
+  min-inline-size: 44px;
   padding: 4px 14px;
   border: 1px solid var(--edge-control);
   border-radius: var(--radius-md);
@@ -181,7 +182,8 @@ $read-size: 15px;
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  min-block-size: calc(60cqb + var(--field-room));
+  // On a short screen a field keeps 200 px, and the panel scrolls past it.
+  min-block-size: max(calc(60cqb + var(--field-room)), calc(200px + var(--field-room)));
   padding: 8px var(--page-inset) 6px;
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
 

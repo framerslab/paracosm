@@ -147,7 +147,7 @@ export function GridModePills({
               // overflow-x:auto absorbs the leftover width on phone
               // viewports rather than squishing pills into letter-stacks.
               flex: '1 0 auto',
-              minHeight: 42,
+              minHeight: 44,
               padding: '4px 14px',
               // 15 px, the size nothing in the Viz rows goes under.
               fontSize: READ_SIZE,

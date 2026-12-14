@@ -220,3 +220,9 @@ span.mark { cursor: default; padding: 0; }
   .marks { gap: 1px; min-block-size: 18px; }
   .mark { min-block-size: 18px; padding: 0; }
 }
+
+// A phone's scrubber is a 44 px target, its line still under the numbers.
+.timeline[data-compact] .scrub {
+  inset-block-start: 9px;
+  block-size: 44px;
+}

@@ -6,8 +6,8 @@
  * written from a seed, on tests-e2e/support/cohort-run-server.ts; each plays
  * through the server's own replay route at /sim?replay=<id>.
  *
- * - What a visitor compares today stays: the Viz tab draws every actor's
- *   living grid at each size.
+ * - What a visitor compares today stays: the Viz tab lists every actor and
+ *   draws the chosen ones' living grids at each size.
  * - The forge view's tokens: the quiet tone, the edge tone, the problem
  *   colour and the three text sizes hold their values in both looks, and
  *   --rust keeps its own.
@@ -54,11 +54,11 @@
  *   name, archetype or slot label, sorts them, and renders its rows as they
  *   scroll at 300 actors. A choice narrows the toolbox at once, its count
  *   line, its folds and Export JSON, and is kept in the page's link.
- * - The Viz tab opens the forge view over the living grid: a forge mark of
- *   its event strip opens that forge's attempt of the tool, and in FORGE
- *   mode a key opens the toolbox, each with the grid dimmed and in view at
- *   the dialog's sides; every actor's grid stays drawn with a dialog open
- *   and after it closes, at 2, 24 and 300 actors.
+ * - The Viz tab opens the forge view over the living grid: in the Forge view
+ *   a tool's mark pins its card, whose key opens that forge's attempt of the
+ *   tool, and a key opens the toolbox, each with the grid dimmed and in view
+ *   at the dialog's sides; every actor stays listed and the chosen grids
+ *   drawn with a dialog open and after it closes, at 2, 24 and 300 actors.
  * - Readability and one row: every word of the trace, the toolbox and the
  *   actor picker meets its contrast and size and every glyph and edge reads
  *   4.5:1 at 320 to 1440 in both looks, each control is 44 px tall on a
@@ -100,8 +100,10 @@ const LANDING = 'mars_landing_site_score';
 /** The last tool of the pair run's stream: it is on the page once the replay has played in. */
 const LAST_TOOL = 'rover_route_planner';
 
-/** One column of the Viz tab's cohort view: an actor's living grid under its name. */
-const cohortGrids = (page: Page) => page.getByLabel(/^Living swarm grid for actor \d+: /);
+/** One row of the Viz tab's ranked list of a larger run's actors. */
+const cohortGrids = (page: Page) => page.getByTestId('leader-list').locator('li[data-leader]');
+/** A living grid the Viz tab draws: the chosen actor's and the one set beside it. */
+const shownGrid = (page: Page, side: 'a' | 'b' = 'a') => page.getByTestId(`living-colony-grid-${side}`);
 
 /** What the pair run's record says of its first tool. */
 const LANDING_TEXT = 'Scores a landing site on radiation and subsurface ice.';
@@ -229,23 +231,25 @@ async function closeTrace(trace: Locator): Promise<void> {
 }
 
 test.describe('what a visitor compares today stays', () => {
-  test('the 24-actor run sets every actor\'s living grid side by side on the Viz tab', async ({ page, request }) => {
+  test('the 24-actor run lists every actor on the Viz tab and draws the chosen ones\' living grids side by side', async ({ page, request }) => {
     const id = await sessionIdByName(request, COHORT_SERVER, RUNS.dozens);
     await page.goto(replayUrl(COHORT_SERVER, id, 'viz'));
     await expect(cohortGrids(page)).toHaveCount(24);
+    await expect(page.getByLabel('Leader 1: Aria Chen')).toBeInViewport();
     // The first actor's grid is drawn and in view: its population at a turn, not a grid still waiting.
-    const first = page.getByLabel('Living swarm grid for actor 1: Aria Chen');
+    const first = shownGrid(page);
     await expect(first).toBeInViewport();
     await expect(first.getByRole('img', { name: /^Aria Chen \S+, turn \d+\. 12 alive/ })).toBeVisible();
+    await expect(shownGrid(page, 'b')).toBeInViewport();
   });
 
-  test('the 300-actor run lists all 300 actors\' grids on the Viz tab', async ({ page, request }) => {
+  test('the 300-actor run lists all 300 actors on the Viz tab and draws the chosen one\'s grid', async ({ page, request }) => {
     test.setTimeout(180_000);
     const id = await sessionIdByName(request, COHORT_SERVER, RUNS.maximum);
     await page.goto(replayUrl(COHORT_SERVER, id, 'viz'));
     // The page is busy while a run of this size plays in, so each check waits longer.
     await expect(cohortGrids(page)).toHaveCount(300, { timeout: 120_000 });
-    const first = page.getByLabel('Living swarm grid for actor 1: Aria Chen');
+    const first = shownGrid(page);
     await expect(first).toBeInViewport({ timeout: 60_000 });
     await expect(first.getByRole('img', { name: /^Aria Chen \S+, turn \d+\. 6 alive/ })).toBeVisible({ timeout: 60_000 });
   });
@@ -3786,29 +3790,39 @@ test.describe('one actor picker for the toolbox', () => {
 
 // ── The Viz tab ───────────────────────────────────────────────────────────
 
-/** What a forge mark of the Viz tab's event strip says: its turn, its tool and its side. */
-const FORGE_MARK = /^T(\d+): (?:forged|rejected) (\S+) \(([AB])\)/;
-
-/** The Viz tab's event strip, above its living grids. */
-const eventStrip = (page: Page): Locator => page.locator('[aria-label="Event filter"]');
+/** What a tool's mark on a field of the Viz tab's Forge view says: its tool, its department, the judge's verdict and its turn. */
+const FORGE_MARK = /^Tool (\S+), .+, (?:Judge approved|Rejected)(?: [\d.]+)?, turn (\d+)$/;
 
 interface ForgeMark { label: string; turn: number; tool: string; side: 'a' | 'b' }
 
-/** The event strip's forge marks, each with the turn, the tool and the side its label names. */
+/** The Forge view's tool marks on both fields, each with the tool, the turn and the field its label names. */
 async function forgeMarks(page: Page): Promise<ForgeMark[]> {
-  const labels = await eventStrip(page).locator('button[aria-label]')
-    .evaluateAll(els => els.map(el => el.getAttribute('aria-label') ?? ''));
-  return labels.flatMap((label) => {
-    const m = FORGE_MARK.exec(label);
-    return m ? [{ label, turn: Number(m[1]), tool: m[2], side: m[3] === 'A' ? 'a' as const : 'b' as const }] : [];
-  });
+  await chooseForgeMode(page);
+  const marks: ForgeMark[] = [];
+  for (const side of ['a', 'b'] as const) {
+    const labels = await page.getByTestId(`living-colony-field-${side}`).locator('button[data-trace-mark][data-kind="tool"]')
+      .evaluateAll(els => els.map(el => el.getAttribute('aria-label') ?? ''));
+    for (const label of labels) {
+      const m = FORGE_MARK.exec(label);
+      if (m) marks.push({ label, tool: m[1], turn: Number(m[2]), side });
+    }
+  }
+  return marks;
 }
 
-/** A forge mark of the event strip, by its label. */
-const markOf = (page: Page, label: string): Locator =>
-  eventStrip(page).getByRole('button', { name: label, exact: true }).first();
+/** A tool's mark on its field. */
+const markOf = (page: Page, mark: ForgeMark): Locator =>
+  page.getByTestId(`living-colony-field-${mark.side}`).getByRole('button', { name: mark.label, exact: true }).first();
 
-/** The grid on the left of a pair, or of the Focus pair of a larger run. */
+/** Opens a mark's attempt of its tool: the mark pins the tool's card, whose key opens how it was forged. Answers that key. */
+async function openMarkTrace(page: Page, mark: ForgeMark): Promise<Locator> {
+  await markOf(page, mark).click();
+  const key = page.getByRole('button', { name: 'See how it was forged', exact: true });
+  await key.click();
+  return key;
+}
+
+/** The grid on the left: the pair's first, or a larger run's chosen actor's. */
 const leftGrid = (page: Page): Locator => page.getByTestId('living-colony-grid-a');
 
 /** Opens a stored run on the Viz tab at one size in one look, in LIVING mode, played in to its end. */
@@ -3823,10 +3837,10 @@ async function openViz(page: Page, request: APIRequestContext, run: 'pair' | str
   await replayComplete(page, timeout);
 }
 
-/** Chooses FORGE on the Viz tab's row of mode pills. */
+/** Chooses the Forge view on the Viz tab's row of views. */
 async function chooseForgeMode(page: Page): Promise<void> {
   const pill = page.locator('[data-grid-mode="forge"]');
-  await pill.click();
+  if ((await pill.getAttribute('aria-selected')) !== 'true') await pill.click();
   await expect(pill).toHaveAttribute('aria-selected', 'true');
 }
 
@@ -3868,24 +3882,22 @@ async function expectGridDimmedBeside(grid: Locator, dialog: Locator): Promise<v
 }
 
 test.describe('the Viz tab opens the forge view over the living grid', () => {
-  test('f1 q31: a forge mark on the Viz tab\'s event strip opens that attempt over the dimmed living grid', async ({ page, request }) => {
+  test('f1 q31: a tool\'s mark in the Viz tab\'s Forge view opens that attempt over the dimmed living grid', async ({ page, request }) => {
     test.setTimeout(300_000);
     const registry = registryOf(generateCohortRun(DOZENS));
     for (const look of LOOKS) {
-      await test.step(`the 24-actor run under Focus pair, 1440 in the ${look} look`, async () => {
+      await test.step(`the 24-actor run's chosen pair, 1440 in the ${look} look`, async () => {
         await openViz(page, request, RUNS.dozens, WIDTHS[1], look, 90_000);
-        await page.getByRole('tab', { name: 'Focus pair', exact: true }).click();
-        // A mark of a forge that is its tool's only one on that turn: a re-forged tool's where the strip shows one.
+        // A mark of a forge that is its tool's only one on that turn: a re-forged tool's where the fields show one.
         const marks = (await forgeMarks(page)).flatMap((mark) => {
           const entry = registry.getEntryFor(mark.side === 'a' ? 0 : 1, mark.tool);
           const onTurn = entry?.attempts.filter(a => a.turn === mark.turn) ?? [];
           return entry && onTurn.length === 1 ? [{ mark, entry, attempt: onTurn[0].attempt }] : [];
         });
         const chosen = marks.find(m => m.entry.attempts.length > 1) ?? marks[0];
-        if (!chosen) throw new Error('the event strip holds no forge mark of A1 or A2');
+        if (!chosen) throw new Error('the Forge view marks no tool of A1 or A2');
         const { mark, entry, attempt } = chosen;
-        const key = markOf(page, mark.label);
-        await key.click();
+        const key = await openMarkTrace(page, mark);
 
         // The trace of that actor's tool, at the mark's own attempt.
         const trace = traceOf(page, mark.tool);
@@ -3894,13 +3906,13 @@ test.describe('the Viz tab opens the forge view over the living grid', () => {
         if (entry.attempts.length > 1) {
           await expect(trace.getByRole('group', { name: `Attempt ${attempt} of ${entry.attempts.length}`, exact: true })).toBeVisible();
         }
-        // Under Focus pair the grids are the pair's: the left one is A1's, beside the dialog under the dim.
+        // The chosen pair's grids: the left one is A1's, beside the dialog under the dim.
         await expect(leftGrid(page)).toHaveAccessibleName(/^Aria Chen \S+ viz$/);
         await expectGridDimmedBeside(leftGrid(page), trace);
         await picture(page, `1440-${look}-f1-viz-mark-trace`);
 
         await closeTrace(trace);
-        await expect(key, 'Close returns focus to the mark').toBeFocused();
+        await expect(key, 'Close returns focus to the card\'s key').toBeFocused();
       });
     }
 
@@ -3909,18 +3921,18 @@ test.describe('the Viz tab opens the forge view over the living grid', () => {
       const marks = (await forgeMarks(page)).filter(m => m.tool === RATION && m.side === 'a');
       expect(marks.map(m => m.turn), 'Aria Chen forged it on turn 1, then again on turn 2').toEqual([1, 2]);
       for (const [i, mark] of marks.entries()) {
-        const key = markOf(page, mark.label);
-        await key.click();
+        const key = await openMarkTrace(page, mark);
         const trace = traceOf(page, RATION);
         await expect(trace.getByRole('group', { name: `Attempt ${i + 1} of 2`, exact: true })).toBeVisible();
         await expectGridDimmedBeside(leftGrid(page), trace);
         await closeTrace(trace);
-        await expect(key, 'Close returns focus to the mark').toBeFocused();
+        await expect(key, 'Close returns focus to the card\'s key').toBeFocused();
+        await page.keyboard.press('Escape');
       }
     });
   });
 
-  test('f10 q37: "Forged toolbox · 286" in FORGE mode opens the toolbox over the living grid', async ({ page, request }) => {
+  test('f10 q37: "Forged toolbox · 286" in the Forge view opens the toolbox over the living grid', async ({ page, request }) => {
     test.setTimeout(300_000);
     for (const look of LOOKS) {
       await test.step(`the 24-actor run, 1440 in the ${look} look`, async () => {
@@ -3934,9 +3946,9 @@ test.describe('the Viz tab opens the forge view over the living grid', () => {
 
         const toolbox = toolboxOf(page, DOZENS.tools);
         await expect(toolbox).toBeVisible();
-        // The cohort's grids stand side by side under the toolbox, the first beside it under the dim.
+        // Every actor stays listed under the toolbox, and the chosen grid stands beside it under the dim.
         await expect(cohortGrids(page)).toHaveCount(24);
-        await expectGridDimmedBeside(page.getByLabel('Living swarm grid for actor 1: Aria Chen'), toolbox);
+        await expectGridDimmedBeside(leftGrid(page), toolbox);
         await picture(page, `1440-${look}-f10-viz-forge-toolbox`);
 
         await toolbox.getByRole('button', { name: 'Close the toolbox', exact: true }).click();
@@ -3978,8 +3990,8 @@ test.describe('the Viz tab opens the forge view over the living grid', () => {
 
     // A forge mark's trace: Space on a station's key opens that station.
     const mark = (await forgeMarks(page)).find(m => m.tool === RATION && m.side === 'a' && m.turn === 2);
-    if (!mark) throw new Error('the event strip holds no mark of Aria Chen\'s second forge of water_ration_index');
-    await markOf(page, mark.label).click();
+    if (!mark) throw new Error('the Forge view marks no second forge of water_ration_index by Aria Chen');
+    await openMarkTrace(page, mark);
     const trace = traceOf(page, RATION);
     await expect(trace).toBeVisible();
     const request1 = stationKey(trace, 'request');
@@ -4005,18 +4017,19 @@ test.describe('the Viz tab opens the forge view over the living grid', () => {
         const allThere = async () => {
           await expect(grids()).toHaveCount(count, { timeout });
           await expect(grids().first()).toBeInViewport();
-          await expect(grids().first().getByRole('img', { name: /, turn \d+\. \d+ alive/ })).toBeVisible();
+          await expect(leftGrid(page).getByRole('img', { name: /, turn \d+\. \d+ alive/ })).toBeVisible();
         };
         await allThere();
 
         const [mark] = await forgeMarks(page);
-        if (!mark) throw new Error('the event strip holds no forge mark');
-        await markOf(page, mark.label).click();
+        if (!mark) throw new Error('the Forge view marks no tool');
+        await openMarkTrace(page, mark);
         const trace = traceOf(page, mark.tool);
         await expect(trace).toBeVisible();
         await allThere();
         await closeTrace(trace);
         await allThere();
+        await page.keyboard.press('Escape');
 
         await chooseForgeMode(page);
         await vizToolboxKey(page, tools).click();

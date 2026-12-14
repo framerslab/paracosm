@@ -890,6 +890,8 @@ test('Studio and pinned comparison mark each stored decision', async ({ page }) 
 test('Viz marks the model decision in the current turn narrative', async ({ page }) => {
   await openPair(page, 'dark');
   await openTab(page, 'viz');
+  // The turn's narrative stands in the Turn story panel, one press away.
+  await page.getByRole('button', { name: 'Turn story', exact: true }).click();
   const narrative = page.getByRole('status', { name: 'Current turn narrative' });
   await page.getByLabel('Scrub timeline').press('Home');
   await expectMark(narrative.getByText(/keep a reserve of water/i));

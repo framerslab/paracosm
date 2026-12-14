@@ -193,7 +193,7 @@ export function TurnBanner({ state, currentTurn, linesTarget, cohortGridShown = 
         <div className={styles.lineMore}>
           +{hidden} more {'\u00b7'} {cohortGridShown
             ? `see cohort grid ${linesTarget ? 'above' : 'below'} for the rest`
-            : `open All ${state.actorIds.length} actors for the rest`}
+            : `the list of ${state.actorIds.length} leaders beside the fields holds the rest`}
         </div>
       )}
     </>
