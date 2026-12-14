@@ -36,8 +36,9 @@
  * 6. A typed what-if and Run this what-if with no free run left, at 390 and
  *    1,440 px in both looks: Watch plays the Mars Genesis saved run, and its
  *    line says the visitor's what-if did not run, names the saved run and says
- *    when free runs return. Back on the home page, by the back key or a new
- *    visit, the box still holds the what-if; another browser's box is empty.
+ *    when free runs return; on a phone the one-row line leads with it. Back
+ *    on the home page, by the back key or a new visit, the box still holds
+ *    the what-if; another browser's box is empty.
  * 7. On the visitor's own key the same press compiles the what-if at once.
  *
  * Each case saves pictures into test-pictures/first-run-one-press/, which
@@ -169,6 +170,30 @@ async function examplesByScenario(page: Page): Promise<Map<string, string>> {
 const picture = (page: Page, name: string) =>
   page.screenshot({ path: `${PICTURES}/${name}.png`, animations: 'disabled' });
 
+/**
+ * Finds the line over a saved run played in place of a run on screen. From
+ * 600 px its full sentence shows. On a phone, while the run plays, the line
+ * is one row that leads with `why`, uncut, then names the run; the sentence
+ * opens from it.
+ */
+async function savedRunLineShown(page: Page, width: number, why: string, scenario: string): Promise<void> {
+  const sentence = page.getByTestId('saved-run-instead');
+  if (width < 600) {
+    const row = page.getByRole('region', { name: 'Run', exact: true }).getByRole('button', { name: `${why}: a saved run of ${scenario}`, exact: true });
+    await expect(row).toBeVisible();
+    const over = await row.evaluate((key, words) => {
+      const range = document.createRange();
+      range.setStart(key.firstChild!, 0);
+      range.setEnd(key.firstChild!, words.length);
+      return range.getBoundingClientRect().right - key.getBoundingClientRect().right;
+    }, why);
+    expect(over, `the row shows “${why}” whole`).toBeLessThanOrEqual(0);
+    await expect(sentence).toBeHidden();
+    await row.click();
+  }
+  await expect(sentence).toBeVisible();
+}
+
 /** Presses a key and answers how long turn 1 then took to show on Watch, in milliseconds. */
 async function pressUntilTurnOne(page: Page, key: Locator): Promise<number> {
   await key.scrollIntoViewIfNeeded();
@@ -265,13 +290,13 @@ for (const width of WIDTHS) {
       await runKey(page, 'lunar-outpost').click();
       await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'sim' && url.searchParams.get('replay') === examples.get('lunar-outpost'));
       const line = page.getByTestId('saved-run-instead');
-      await expect(line).toBeVisible();
       await expect(line).toContainText('No free run is left today, so this is a saved run of Lunar Outpost.');
       await expect(line).toContainText(/Free runs return at \d/);
-      await expect(page.locator('#tabpanel-sim').getByRole('link', { name: 'Add your API key in Settings', exact: true })).toBeVisible();
       // It plays from turn 1: turn 1 shows, then the next turn comes by itself.
       await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Turn 1 of 6 on screen');
       await picture(page, `saved-run-instead-${width}-${look}`);
+      await savedRunLineShown(page, width, 'No free run left', 'Lunar Outpost');
+      await expect(page.locator('#tabpanel-sim').getByRole('link', { name: 'Add your API key in Settings', exact: true })).toBeVisible();
       await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Turn 2 of 6 on screen', { timeout: 8_000 });
       expect(await setupDrawn(page), 'the Run tab’s setup screen never draws').toBeNull();
     });
@@ -353,10 +378,11 @@ for (const width of WIDTHS) {
       // Watch plays the Mars Genesis saved run from turn 1, and its line says the what-if did not run.
       await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'sim' && url.searchParams.get('replay') === examples.get('mars-genesis'));
       const line = page.getByTestId('saved-run-instead');
-      await expect(line).toBeVisible();
       await expect(line).toContainText('saved run of Mars Genesis');
       await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Turn 1 of 6 on screen');
       await picture(page, `saved-run-instead-whatif-${width}-${look}`);
+      await savedRunLineShown(page, width, 'Your what-if did not run', 'Mars Genesis');
+      if (width < 600) await picture(page, `saved-run-instead-whatif-open-${width}-${look}`);
       await expect(line).toContainText('No free run is left today, so your what-if did not run. This is a saved run of Mars Genesis.');
       await expect(line).toContainText(/Free runs return at \d/);
       expect(compiles, 'the what-if is not compiled').toHaveLength(0);

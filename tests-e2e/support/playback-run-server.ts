@@ -19,6 +19,9 @@
  * - each figure the verdict reads changes. Aria Chen's food reserve reads
  *   23.3 months at turn 2, the figure whose unit once broke inside its word
  *   in Watch's figure column.
+ *
+ * Each colony's engineering department forges one tool in turn 1, so Watch
+ * shows its Evidence bar (the Forged Toolbox key) as for a real run.
  */
 import { mkdirSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,7 +31,7 @@ import { openSessionStore, type TimestampedEvent } from '../../src/server/stores
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { ARIA, DEPARTMENTS, DIETRICH, SCENARIO } from './pair-run.js';
-import { frame, sim, systemsSnapshot, type CrewMember } from './run-frames.js';
+import { frame, sim, systemsSnapshot, tool, type CrewMember } from './run-frames.js';
 
 /** Mars Genesis's own number of turns. */
 const TURNS = 6;
@@ -107,15 +110,16 @@ function leaderTurn(leader: string, turn: number): string[] {
   const title = turn === 1 ? 'Landfall' : leader === ARIA.name ? `Dust Season ${turn}` : `Thaw Line ${turn}`;
   const roster = rosterAt(leader, turn);
   const metrics = { population: roster.filter(person => person.alive).length, ...FIGURES[leader][turn - 1] };
+  const forged = turn === 1 ? [tool('landing_site_score', 'Scores a landing site by water, power and shelter.', 'engineering', 1, true, 0.82)] : [];
   return [
     sim(leader, 'turn_start', { ...at, title, crisis: 'Choose where to build.', category: 'environmental', births: turn > 1 ? 1 : 0, deaths: turn > 1 ? 1 : 0, metrics, emergent: false, turnSummary: '', totalEvents: 1, pacing: 'normal' }),
     sim(leader, 'event_start', { ...at, eventIndex: 0, totalEvents: 1, title, description: 'Choose where to build.', category: 'environmental', emergent: false, turnSummary: '', pacing: 'normal' }),
     sim(leader, 'specialist_start', { ...at, department: 'engineering', eventIndex: 0 }),
-    sim(leader, 'specialist_done', { ...at, department: 'engineering', summary: `engineering report for turn ${turn}.`, eventIndex: 0, citations: 0, citationList: [], risks: [], forgedTools: [], recommendedActions: [] }),
+    sim(leader, 'specialist_done', { ...at, department: 'engineering', summary: `engineering report for turn ${turn}.`, eventIndex: 0, citations: 0, citationList: [], risks: [], forgedTools: forged, recommendedActions: [] }),
     sim(leader, 'decision_pending', { ...at, eventIndex: 0 }),
     sim(leader, 'decision_made', { ...at, decision: 'Build on the plains.', rationale: 'The plains are safer.', reasoning: 'The plains are safer.', selectedPolicies: [], eventIndex: 0 }),
     sim(leader, 'outcome', { ...at, outcome: 'conservative_success', category: 'environmental', emergent: false, systemDeltas: { morale: 0.02 }, eventIndex: 0 }),
-    sim(leader, 'turn_done', { ...at, metrics, toolsForged: 0 }),
+    sim(leader, 'turn_done', { ...at, metrics, toolsForged: forged.length }),
     systemsSnapshot(leader, turn, time, roster, metrics.morale),
   ];
 }
