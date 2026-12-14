@@ -182,7 +182,7 @@ export function WatchGridPanels({
         const leader = state.actors[id]?.leader ?? null;
         const name = leader?.name ?? id;
         const alive = shown?.cells.filter(cell => cell.alive) ?? [];
-        const bands = shown === start && startingColony
+        const bands = start && startingColony && shown === (crowd?.[index]?.marked(start) ?? start)
           ? startingColony.rosterDepartments.length : new Set(alive.map(cell => cell.department)).size;
         const people = alive.length;
         const figures = `${people} ${people === 1 ? 'person' : 'people'} in ${bands} ${bands === 1 ? 'department' : 'departments'}`;
@@ -244,7 +244,7 @@ export function WatchGridPanels({
             {stage?.figures[index]}
             <div className={styles.below}>
               {stage?.decisions[index]}
-              {shown && !start && final !== true && shown === snapshotMap[id]?.[0] && <p data-type-role="quiet">The starting colony was not recorded.</p>}
+              {shown && !start && final !== true && shown.turn === snapshotMap[id]?.[0]?.turn && <p data-type-role="quiet">The starting colony was not recorded.</p>}
               {/* On the stage the run line over it says both. */}
               {(!stage || phone) && shown && shown.turn < newest && shown.turn > 0 && <p data-type-role="quiet">
                 Turn {shown.turn} on screen. Turn {newest} is the newest.

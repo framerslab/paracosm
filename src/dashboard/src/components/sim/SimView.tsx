@@ -263,11 +263,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // What the fields and the trace share: the lines as they come, the marks, and the pinned card.
   const snapshots = useVizSnapshots(useMemo(() => pair || cohort ? state : { ...state, actorIds: [] }, [state, pair, cohort]));
   const startingColony = runFacts?.startingColony;
-  const start = useMemo(() => startingColony && startingColonySnapshot(startingColony), [startingColony]);
+  const startSnapshot = useMemo(() => startingColony && startingColonySnapshot(startingColony), [startingColony]);
   const leaderNames = useMemo(() => watched.actorIds.map(id => watched.actors[id]?.leader?.name ?? id), [watched]);
   const runView = useRunView({
     state: watched, slots, run: pair && state.actorIds.length > 0 || cohort ? shownRun ?? '' : null, playhead,
-    turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, start, names: leaderNames,
+    turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, start: startSnapshot, names: leaderNames,
   });
   const [referencesOpen, setReferencesOpen] = useState(false);
   const closeReferences = useCallback(() => setReferencesOpen(false), []);
