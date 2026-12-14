@@ -23,6 +23,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { AiAuthorshipInputSchema } from '../../engine/ai-authorship.js';
 import { compileFromSeed } from '../../engine/compiler/compile-from-seed.js';
+import { defaultCompileModel } from '../../engine/compiler/index.js';
 import { TWIN_RUN_TURNS } from '../digital-twin-example.js';
 import { generateQuickstartActors, QuickstartActorShortfallError } from '../../runtime/world-model/index.js';
 import { WorldModel } from '../../runtime/world-model/index.js';
@@ -216,10 +217,15 @@ export const DEFAULT_DIGITAL_TWIN_LEADER: ActorConfig = {
 };
 
 /** The model a Quickstart draft, its hook compile's caller and its actors run on, by provider. */
-export const QUICKSTART_MODELS: Record<LlmProvider, string> = {
+export const QUICKSTART_MODELS: Readonly<Partial<Record<LlmProvider, string>>> = {
   openai: 'gpt-5.4-mini',
   anthropic: 'claude-sonnet-5-5',
 };
+
+/** The model a Quickstart draft and its actors run on for `provider`: its row above, else the compiler's default for it. */
+export function quickstartModel(provider: LlmProvider): string {
+  return QUICKSTART_MODELS[provider] ?? defaultCompileModel(provider) ?? 'gpt-5.4-mini';
+}
 
 /** How one Quickstart request's model calls run. */
 export interface QuickstartModelCalls {
@@ -263,7 +269,7 @@ export function defaultModelCalls(
   const provider = resolveProviderFromCredentials(defaultProvider, { apiKey, anthropicKey }, 'openai');
   return {
     provider,
-    model: provider === defaultProvider ? deps.defaultModel : QUICKSTART_MODELS[provider],
+    model: provider === defaultProvider ? deps.defaultModel : quickstartModel(provider),
     ...(apiKey ? { apiKey } : {}),
     ...(anthropicKey ? { anthropicKey } : {}),
     hostPaid: false,

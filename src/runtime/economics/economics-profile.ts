@@ -63,19 +63,36 @@ const ANTHROPIC_QUALITY_MODELS: SimulationModelConfig = {
   agentReactions: 'claude-sonnet-5-5',
 };
 
+/**
+ * The economy and quality tiers of the providers Paracosm has tuned role by
+ * role. A run on any other provider keeps its base models under every
+ * profile: its default (AgentOS's) or the models it names.
+ */
+const PROFILE_TIERS: Readonly<Partial<Record<LlmProvider, { economy: SimulationModelConfig; quality: SimulationModelConfig }>>> = {
+  openai: { economy: OPENAI_ECONOMY_MODELS, quality: OPENAI_QUALITY_MODELS },
+  anthropic: { economy: ANTHROPIC_ECONOMY_MODELS, quality: ANTHROPIC_QUALITY_MODELS },
+};
+
 function inferProviderFromModel(model?: string): LlmProvider | undefined {
   if (!model) return undefined;
   if (model.startsWith('claude-')) return 'anthropic';
-  if (model.startsWith('gpt-') || model.startsWith('o')) return 'openai';
+  if (model.startsWith('gpt-') || /^o\d/.test(model)) return 'openai';
   return undefined;
 }
 
+/**
+ * A named model, kept unless the run is on a tuned provider and the other
+ * tuned provider plainly owns the model (a value left over from a switch of
+ * provider). On any other provider every model named is kept.
+ */
 function normalizeRequestedModel(
   provider: LlmProvider,
   requested: string | undefined,
 ): string | undefined {
   if (!requested) return undefined;
-  return inferProviderFromModel(requested) === provider ? requested : undefined;
+  if (!PROFILE_TIERS[provider]) return requested;
+  const owner = inferProviderFromModel(requested);
+  return owner === undefined || owner === provider ? requested : undefined;
 }
 
 function mergeModelOverrides(
@@ -97,11 +114,12 @@ function selectProfileModels(
   profileId: SimulationEconomicsProfileId,
   baseModels: SimulationModelConfig,
 ): SimulationModelConfig {
+  const tiers = PROFILE_TIERS[provider];
   switch (profileId) {
     case 'economy':
-      return provider === 'anthropic' ? ANTHROPIC_ECONOMY_MODELS : OPENAI_ECONOMY_MODELS;
+      return tiers?.economy ?? baseModels;
     case 'quality':
-      return provider === 'anthropic' ? ANTHROPIC_QUALITY_MODELS : OPENAI_QUALITY_MODELS;
+      return tiers?.quality ?? baseModels;
     case 'balanced':
     case 'deterministic_first':
     case 'custom':

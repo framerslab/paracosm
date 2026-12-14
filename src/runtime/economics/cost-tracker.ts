@@ -147,6 +147,22 @@ export interface CostPayload {
    * least one LLM call threw (classified) during the run.
    */
   providerErrors?: ProviderErrorStats;
+  /**
+   * True when the run's model runs on this machine (Ollama): every call
+   * costs nothing, and `totalCostUSD` is 0 for that reason. Absent for a
+   * hosted provider.
+   */
+  localModel?: true;
+}
+
+/** How a run's calls are priced. */
+export interface CostTrackerOptions {
+  /**
+   * True when the run's provider costs nothing (a model on this machine):
+   * every call is counted at $0, whatever its tokens, and the payload says
+   * `localModel: true`.
+   */
+  free?: boolean;
 }
 
 /** Cost tracker bundle returned by createCostTracker. */
@@ -218,7 +234,8 @@ export interface CostTracker {
  * ignored cache entirely so heavy-caching runs under-reported billed
  * amount by ~10-15%.
  */
-export function createCostTracker(modelConfig: SimulationModelConfig): CostTracker {
+export function createCostTracker(modelConfig: SimulationModelConfig, options: CostTrackerOptions = {}): CostTracker {
+  const free = options.free === true;
   let totalTokens = 0;
   let totalCostUSD = 0;
   let llmCalls = 0;
@@ -276,7 +293,11 @@ export function createCostTracker(modelConfig: SimulationModelConfig): CostTrack
     const callCacheRead = result.usage.cacheReadTokens ?? 0;
     const callCacheCreate = result.usage.cacheCreationTokens ?? 0;
     let costThisCall: number;
-    if (typeof result.usage.costUSD === 'number') {
+    if (free) {
+      // A model on this machine bills nothing, whatever a rate card says
+      // for a model of the same name.
+      costThisCall = 0;
+    } else if (typeof result.usage.costUSD === 'number') {
       costThisCall = result.usage.costUSD;
     } else {
       const input = result.usage.promptTokens ?? 0;
@@ -311,7 +332,7 @@ export function createCostTracker(modelConfig: SimulationModelConfig): CostTrack
     for (const [k, v] of Object.entries(costBySite)) {
       if (v.calls > 0) {
         const sitePricing = priceForSite(k as CostSite);
-        const siteSavings =
+        const siteSavings = free ? 0 :
           ((v.cacheReadTokens * 0.90) - (v.cacheCreationTokens * 0.25))
           * sitePricing.input / 1_000_000;
         runCacheSavingsUSD += siteSavings;
@@ -353,6 +374,7 @@ export function createCostTracker(modelConfig: SimulationModelConfig): CostTrack
     if (providerErrors.total > 0) {
       payload.providerErrors = { ...providerErrors };
     }
+    if (free) payload.localModel = true;
     return payload;
   };
 

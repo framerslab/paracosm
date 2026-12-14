@@ -49,6 +49,7 @@ export async function runMany(
     maxTurns: opts.maxTurns,
     captureSnapshots: opts.captureSnapshots ?? true,
     provider: opts.provider,
+    ...modelRouting(opts),
   });
   const runs = quickstartResult.actors.map((actor, i) => ({
     actor,
@@ -57,21 +58,31 @@ export async function runMany(
   return { scenario: quickstartResult.scenario, wm, runs };
 }
 
+/** The model, address and key a run names, for the compile, the leaders and the runs alike. */
+function modelRouting(opts: RunManyOptions): { model?: string; baseUrl?: string; apiKey?: string } {
+  return {
+    ...(opts.model ? { model: opts.model } : {}),
+    ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
+    ...(opts.apiKey ? { apiKey: opts.apiKey } : {}),
+  };
+}
+
 async function resolveWorldModel(
   prompt: string | URL | ScenarioPackage,
   opts: RunManyOptions,
 ): Promise<WorldModel> {
+  // The compile runs on the provider and model the run names, so a run on
+  // a model on this machine compiles there too.
+  const compile = {
+    cacheDir: opts.cacheDir,
+    ...(opts.provider ? { provider: opts.provider } : {}),
+    ...modelRouting(opts),
+  };
   if (typeof prompt === 'string') {
-    return WorldModel.fromPrompt(
-      { seedText: prompt },
-      { cacheDir: opts.cacheDir },
-    );
+    return WorldModel.fromPrompt({ seedText: prompt }, compile);
   }
   if (prompt instanceof URL) {
-    return WorldModel.fromPrompt(
-      { seedText: '', sourceUrl: prompt.toString() },
-      { cacheDir: opts.cacheDir },
-    );
+    return WorldModel.fromPrompt({ seedText: '', sourceUrl: prompt.toString() }, compile);
   }
   // Pre-compiled scenario — synchronous factory.
   return WorldModel.fromScenario(prompt);

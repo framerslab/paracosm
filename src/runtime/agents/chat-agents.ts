@@ -18,11 +18,10 @@ import type { LlmProvider, ScenarioLabels } from '../../engine/types.js';
 import { scenarioWords } from '../util/scenario-words.js';
 import { GENERAL_AUDIENCE_GUIDANCE } from '../util/audience.js';
 import {
-  apiKeyForProvider,
   credentialFingerprint,
-  fallbackProvidersFor,
   resolveProviderFromCredentials,
 } from '../../engine/provider/credentials.js';
+import { apiKeyFor, baseUrlFor, fallbackChainFor, providerFacts } from '../../engine/provider/providers.js';
 
 // ============================================================================
 // Types
@@ -89,6 +88,14 @@ export interface ChatRunTurn {
 /** What the agent factory takes beside the person and their memories. */
 export interface ChatAgentOptions {
   provider?: LlmProvider;
+  /**
+   * The model the character speaks with. Omitted: a low-cost model of the
+   * provider (gpt-4o-mini on OpenAI, Haiku on Anthropic, AgentOS's low-cost
+   * model for any other); a run on a model on this machine passes its own.
+   */
+  model?: string;
+  /** The address chat calls go to, for a provider on this machine; see `RunOptions.baseUrl`. */
+  baseUrl?: string;
   apiKey?: string;
   anthropicKey?: string;
   /** How long to keep a visitor-key agent after its last chat finishes. */
@@ -230,12 +237,14 @@ const pool = new Map<string, PoolEntry>();
  */
 export function chatAgentPoolKey(colonist: ColonistProfile, opts: ChatAgentOptions): string {
   const provider = resolveProviderFromCredentials(opts.provider, opts, 'openai');
-  const providerApiKey = apiKeyForProvider(provider, opts);
+  const providerApiKey = apiKeyFor(provider, opts);
   return [
     colonist.agentId,
     provider,
+    opts.model ?? '',
+    baseUrlFor(provider, opts) ?? '',
     credentialFingerprint(providerApiKey),
-    fallbackProvidersFor(providerApiKey, opts.stayOnProvider) ? 'stays' : 'may-fall-back',
+    fallbackChainFor(provider, providerApiKey, opts.stayOnProvider) ? 'stays' : 'may-fall-back',
     opts.runKey ?? '',
     opts.leader ?? '',
     opts.runEnded ? (opts.runStopped ? 'stopped' : 'ended') : 'running',
@@ -271,7 +280,8 @@ export async function getOrCreateChatAgent(
   opts: ChatAgentOptions,
 ): Promise<{ session: PoolEntry['session']; model?: string; isNew: boolean; release?: () => void }> {
   const provider = resolveProviderFromCredentials(opts.provider, opts, 'openai');
-  const providerApiKey = apiKeyForProvider(provider, opts);
+  const providerApiKey = apiKeyFor(provider, opts);
+  const providerBaseUrl = baseUrlFor(provider, opts);
   const key = chatAgentPoolKey(colonist, opts);
 
   const idleMs = providerApiKey ? opts.visitorKeyIdleMs : undefined;
@@ -334,7 +344,9 @@ export async function getOrCreateChatAgent(
 
   const instructions = `${GENERAL_AUDIENCE_GUIDANCE}\n\n${buildChatAgentInstructions(colonist, opts)}`;
 
-  const model = provider === 'anthropic' ? 'claude-haiku-5-5' : 'gpt-4o-mini';
+  const model = opts.model
+    ?? (provider === 'anthropic' ? 'claude-haiku-5-5' : provider === 'openai' ? 'gpt-4o-mini' : providerFacts(provider).cheapModel)
+    ?? 'gpt-4o-mini';
 
   if (opts.isRunDropped?.()) throw new Error('This run has been cleared.');
 
@@ -354,8 +366,9 @@ export async function getOrCreateChatAgent(
     provider,
     model,
     apiKey: providerApiKey,
+    ...(providerBaseUrl ? { baseUrl: providerBaseUrl } : {}),
     ...(provider === 'anthropic' ? { effort: 'low' } : {}),
-    fallbackProviders: fallbackProvidersFor(providerApiKey, opts.stayOnProvider),
+    fallbackProviders: fallbackChainFor(provider, providerApiKey, opts.stayOnProvider),
     name: colonist.name,
     instructions,
     personality,

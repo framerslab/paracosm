@@ -4,6 +4,7 @@
  * All types needed to define a ScenarioPackage and interact with the engine.
  */
 
+import type { GenerateTextOptions } from '@framers/agentos';
 import type { HexacoProfile, Agent, SimulationState } from './core/state.js';
 import type { TraitProfile } from './traits/index.js';
 
@@ -456,8 +457,23 @@ export type ActorInput = Omit<ActorConfig, 'instructions'> & { instructions?: st
 // LLM provider types
 // ---------------------------------------------------------------------------
 
-/** Supported LLM provider. */
-export type LlmProvider = 'openai' | 'anthropic';
+/**
+ * A model provider, by the id AgentOS gives it: `'openai'`, `'anthropic'`,
+ * `'ollama'`, `'gemini'`, `'groq'`, `'openrouter'` and the rest. This is
+ * AgentOS's own provider id type (the `provider` of its `generateText`), so
+ * every text provider AgentOS supports, now or in a later version, is one
+ * Paracosm runs on with no change here. `textProviderIds()` lists the ones
+ * the installed AgentOS registers.
+ *
+ * @example
+ * ```typescript
+ * import { run, type LlmProvider } from 'paracosm';
+ *
+ * const provider: LlmProvider = 'ollama';
+ * await run('A research station on a frozen moon', { provider, model: 'qwen2.5:14b' });
+ * ```
+ */
+export type LlmProvider = NonNullable<GenerateTextOptions['provider']>;
 
 /** Model assignments for different simulation roles. */
 export interface SimulationModelConfig {

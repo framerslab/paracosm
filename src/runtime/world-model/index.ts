@@ -35,11 +35,12 @@ import { runSimulation, replaySimulation, WorldModelReplayError, type RunOptions
 import type { SimulateOptions, InterveneOptions, BatchOptions, ActorRun } from '../../api/types.js';
 import { runBatch, type BatchConfig, type BatchManifest } from '../batch.js';
 import { canonicalJson } from '../io/canonical-json.js';
-import { compileScenario } from '../../engine/compiler/index.js';
+import { compileScenario, defaultCompileModel } from '../../engine/compiler/index.js';
+import { hasKeyField } from '../../engine/provider/credentials.js';
 import { compileFromSeed, type CompileFromSeedInput, type CompileFromSeedOptions } from '../../engine/compiler/compile-from-seed.js';
 import type { CompileOptions } from '../../engine/compiler/types.js';
 import type { KeyPersonnel } from '../../engine/core/agent-generator.js';
-import type { ScenarioPackage } from '../../engine/types.js';
+import type { LlmProvider, ScenarioPackage } from '../../engine/types.js';
 import type { RunArtifact, SubjectConfig, InterventionConfig, SwarmAgent, SwarmSnapshot } from '../../engine/schema/index.js';
 import {
   getSwarm as swarmGet,
@@ -81,10 +82,18 @@ export interface WorldModelQuickstartOptions {
    *  fork-eligible. Default true. */
   captureSnapshots?: boolean;
   /** Provider for the leader-generation LLM call and the per-leader
-   *  simulation. Default 'anthropic'. */
-  provider?: 'openai' | 'anthropic';
-  /** Model for the leader-generation LLM call. Default 'claude-sonnet-5-5'. */
+   *  simulation, by AgentOS's id (`'ollama'` for a model on this
+   *  machine). Default 'anthropic'. */
+  provider?: LlmProvider;
+  /** Model for the leader-generation LLM call; on a provider other than
+   *  OpenAI and Anthropic, every role of each run too. Default: the
+   *  provider's compile model ('claude-sonnet-5-5' on Anthropic). */
   model?: string;
+  /** The address of a model on this machine (Ollama: default
+   *  `OLLAMA_BASE_URL`, else http://localhost:11434). */
+  baseUrl?: string;
+  /** The key of the provider, when it needs one; else its key variable. */
+  apiKey?: string;
 }
 
 /**
@@ -505,21 +514,32 @@ export class WorldModel {
       maxTurns = this.scenario.setup.defaultTurns,
       captureSnapshots = true,
       provider = 'anthropic',
-      model = 'claude-sonnet-5-5',
+      baseUrl,
+      apiKey,
     } = options;
+    const model = options.model ?? defaultCompileModel(provider) ?? 'claude-sonnet-5-5';
 
     if (actorCount < 2 || actorCount > 6) {
       throw new Error(`WorldModel.quickstart: actorCount must be between 2 and 6, got ${actorCount}.`);
     }
 
-    const actors = await generateQuickstartActors(this.scenario, actorCount, { provider, model });
+    const actors = await generateQuickstartActors(this.scenario, actorCount, {
+      provider, model, ...(baseUrl ? { baseUrl } : {}), ...(apiKey ? { apiKey } : {}),
+    });
 
+    // On OpenAI and Anthropic each run keeps Paracosm's tuned role models;
+    // on any other provider (a model on this machine) every role runs on
+    // the model named, the one the machine is known to hold.
+    const runsOnNamedModel = options.model !== undefined && !hasKeyField(provider);
     const artifacts = await Promise.all(actors.map(actor => runSimulation(actor, [], {
       scenario: this.scenario,
       maxTurns,
       seed,
       captureSnapshots,
       provider,
+      ...(runsOnNamedModel ? { model: options.model } : {}),
+      ...(baseUrl ? { baseUrl } : {}),
+      ...(apiKey ? { apiKey } : {}),
     })));
 
     const runs: ActorRun[] = actors.map((actor, i) => ({ actor, artifact: artifacts[i] }));
@@ -802,11 +822,13 @@ export async function generateQuickstartActors(
     apiKey?: string;
     /** Keep the call on `provider`: no fallback to another provider. */
     stayOnProvider?: boolean;
+    /** The address of a model on this machine; see `RunOptions.baseUrl`. */
+    baseUrl?: string;
     generateObjectImpl?: ValidatedObjectOptions<typeof QuickstartActorsSchema>['_generateObjectImpl'];
   } = {},
 ): Promise<ActorConfig[]> {
   const provider = opts.provider ?? 'anthropic';
-  const model = opts.model ?? 'claude-sonnet-5-5';
+  const model = opts.model ?? defaultCompileModel(provider) ?? 'claude-sonnet-5-5';
   const deptRoles = scenario.departments.map(d => `${d.label} (${d.role})`).join(', ');
   const systemPrompt = `You generate archetypal decision-maker profiles for paracosm simulation runs.
 Every actor must have a distinct HEXACO profile designed to diverge from the others on at least one high-impact trait (openness, conscientiousness, emotionality).
@@ -845,6 +867,7 @@ Generate exactly ${missing} more archetypal actors. Give each a name and an arch
         prompt,
         maxRetries: 1,
         apiKey: opts.apiKey,
+        ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
         stayOnProvider: opts.stayOnProvider,
         _generateObjectImpl: opts.generateObjectImpl,
       });

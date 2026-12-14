@@ -55,8 +55,9 @@ test("textProviderIds() is AgentOS's own list of text providers, Ollama among th
 test('every AgentOS text provider is taken by compile, run, fork and both CLI commands, on its own default model', () => {
   for (const id of AGENTOS_TEXT_PROVIDERS) {
     const facts = providerFacts(id);
-    // A key for a provider that needs one, so no routing reads the environment.
-    const keys = facts.needsKey ? { apiKey: `key-for-${id}` } : {};
+    // A key for a provider that needs one, so no routing reads the
+    // environment: Anthropic's in its own field, any other in apiKey.
+    const keys = !facts.needsKey ? {} : id === 'anthropic' ? { anthropicKey: 'key-for-anthropic' } : { apiKey: `key-for-${id}` };
     const env: NodeJS.ProcessEnv = {};
 
     const compile = resolveCompileRouting({ provider: id, ...keys }, env);
@@ -86,7 +87,7 @@ test('an id AgentOS adds later is taken with the safe defaults: key optional, co
   assert.equal(facts.free, undefined, 'cost unknown');
   assert.equal(facts.fallsBack, false, 'no fallback to another provider');
   assert.equal(facts.local, false);
-  assert.deepEqual(providerCallOptions(LATER_ID, { apiKey: 'k', model: 'm' }).fallbackProviders, [], 'its calls pass no fallback chain');
+  assert.deepEqual(providerCallOptions(LATER_ID, { apiKey: 'k' }, {}).fallbackProviders, [], 'its calls pass no fallback chain');
   const run = resolveSimulationRouting({ provider: LATER_ID, models: { commander: 'm', departments: 'm', judge: 'm', director: 'm', agentReactions: 'm' } }, {}, true);
   assert.equal(run.provider, LATER_ID);
   assert.equal(run.models.departments, 'm', 'the model named for it is kept');

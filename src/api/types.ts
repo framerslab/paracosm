@@ -8,6 +8,7 @@
 import type {
   ActorConfig,
   ActorInput,
+  LlmProvider,
   ScenarioPackage,
   SimulationModelConfig,
 } from '../engine/types.js';
@@ -43,8 +44,26 @@ export interface RunOptions {
   maxTurns?: number;
   /** Whether to embed kernel snapshots so the result is fork-eligible. Default true. */
   captureSnapshots?: boolean;
-  /** LLM provider for the simulation. Default 'anthropic'. */
-  provider?: 'openai' | 'anthropic';
+  /**
+   * The model provider for the compile, the leaders and the runs, by
+   * AgentOS's id: `'anthropic'` (the default), `'openai'`, `'ollama'` for a
+   * model on this machine with no internet connection, or any other text
+   * provider AgentOS supports.
+   */
+  provider?: LlmProvider;
+  /**
+   * The model for the compile and the leaders, and on a provider other than
+   * OpenAI and Anthropic for every role of the runs too (`'qwen2.5:14b'`).
+   * Omitted: the provider's default.
+   */
+  model?: string;
+  /**
+   * The address of a model on this machine. For Ollama: default
+   * `OLLAMA_BASE_URL`, else http://localhost:11434.
+   */
+  baseUrl?: string;
+  /** The key of the provider named, when it needs one; else its key variable (`OPENAI_API_KEY`). A local model takes none. */
+  apiKey?: string;
   /** Cost preset. Default 'quality'. */
   costPreset?: 'quality' | 'economy';
   /** Per-role model overrides. */

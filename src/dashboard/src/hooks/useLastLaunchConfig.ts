@@ -96,6 +96,28 @@ export function isLastLaunchFor(
 }
 
 /**
+ * The provider, model and address a fork posts, read from the last launch
+ * on `scenarioId`: those of a run on a provider other than OpenAI and
+ * Anthropic (a model on this computer), so its fork runs where the run
+ * ran. Empty for a run on OpenAI or Anthropic, whose fork the server
+ * routes by the keys it brings, as before.
+ */
+export function forkModelRouting(
+  storage: StorageLike | null,
+  scenarioId: string,
+): { provider?: string; models?: Record<string, unknown>; baseUrl?: string } {
+  const last = storage ? readLastLaunchConfig(storage) : null;
+  if (!last || !isLastLaunchFor(last, scenarioId)) return {};
+  const provider = typeof last.provider === 'string' ? last.provider : undefined;
+  if (!provider || provider === 'openai' || provider === 'anthropic') return {};
+  return {
+    provider,
+    ...(last.models && typeof last.models === 'object' && !Array.isArray(last.models) ? { models: last.models as Record<string, unknown> } : {}),
+    ...(typeof last.baseUrl === 'string' && last.baseUrl ? { baseUrl: last.baseUrl } : {}),
+  };
+}
+
+/**
  * Write the last-launch config, its key fields left out. Silently
  * swallows storage errors (quota exceeded etc.) — the UI flow
  * shouldn't break on storage failure.

@@ -12,7 +12,7 @@ import { runPairSimulations, runForkSimulation, runBatchSimulations, type Broadc
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
   handleGenerateActors, handleGroundScenario, handleSimulateIntervention,
-  QUICKSTART_SCENARIO_ID_MAX, QUICKSTART_MODELS, defaultModelCalls, endFinishedJobsOf,
+  QUICKSTART_SCENARIO_ID_MAX, quickstartModel, defaultModelCalls, endFinishedJobsOf,
   type QuickstartDeps, type QuickstartModelCalls,
 } from './routes/quickstart.js';
 import { resolveEconomicsProfile } from '../runtime/economics/economics-profile.js';
@@ -20,15 +20,16 @@ import { WorldModel } from '../runtime/world-model/index.js';
 import { projectStartingColony, type StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import { handleSimulate, type SimulateDeps } from './routes/simulate.js';
 import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, writtenLeaderCount } from './routes/leader-prompt.js';
-import { compileScenario as compileScenarioReal } from '../engine/compiler/index.js';
+import { compileScenario as compileScenarioReal, defaultCompileModel } from '../engine/compiler/index.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { lunarScenario, BUILTIN_SCENARIO_SOURCES, SCENARIO_KNOWLEDGE_BUNDLES } from '../engine/scenarios/index.js';
-import type { ScenarioPackage } from '../engine/types.js';
+import type { LlmProvider, ScenarioPackage } from '../engine/types.js';
 import { clipOrderText, MAX_ORDER_CHARS } from '../engine/presets/fill-instructions.js';
 import {
   apiKeyForProvider,
   carriesVisitorKey,
   credentialFingerprint,
+  hasKeyField,
   hasProviderCredentials,
   LOOPBACK_HOSTNAMES,
   normalizeCredential,
@@ -36,6 +37,7 @@ import {
   VISITOR_KEY_TRANSPORT_REFUSAL,
 } from '../engine/provider/credentials.js';
 import { hostedModelRouting, hostedRunModels } from './hosted-model-policy.js';
+import { providerChoices } from '../engine/provider/providers.js';
 import {
   describeCustomScenarioSource,
   type CustomScenarioEntry,
@@ -796,7 +798,7 @@ export interface CreateMarsServerOptions {
    * absent on a host-paid run, which then uses the environment's key. A
    * call on the run's own key carries `fallbackProviders: []`.
    */
-  generateText?: (args: { provider: string; model: string; prompt: string; apiKey?: string; fallbackProviders?: [] }) => Promise<{ text: string }>;
+  generateText?: (args: { provider: string; model: string; prompt: string; apiKey?: string; baseUrl?: string; fallbackProviders?: [] }) => Promise<{ text: string }>;
   compileScenario?: (scenarioJson: Record<string, unknown>, options: Record<string, unknown>) => Promise<ScenarioPackage>;
   /**
    * The compile behind POST /api/quickstart/compile-from-seed; defaults to
@@ -2236,7 +2238,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   } else if (bootRouting.payer === 'host') {
     void getDigitalTwinWorld({
       provider: bootRouting.provider,
-      model: QUICKSTART_MODELS[bootRouting.provider],
+      model: quickstartModel(bootRouting.provider),
       stayOnProvider: true,
       hostPaid: true,
     });
@@ -2696,8 +2698,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const titleCredentials = { apiKey: run.config?.apiKey, anthropicKey: run.config?.anthropicKey };
       const titleProvider = resolveProviderFromCredentials(run.config?.provider, titleCredentials, 'openai');
       const titleApiKey = apiKeyForProvider(titleProvider, titleCredentials);
+      // A run on a provider other than OpenAI and Anthropic (a model on this
+      // machine) is titled with its own model at its own address.
+      const titleOnRunModel = run.config && run.config.provider === titleProvider && !hasKeyField(titleProvider);
+      const titleModel = titleOnRunModel ? run.config!.models.agentReactions ?? run.config!.models.commander : undefined;
+      const titleBaseUrl = titleOnRunModel ? run.config!.baseUrl : undefined;
       const store = sessionStore; // non-null inside this closure
-      void generateSessionTitle(events, titleProvider, runGenerateText, undefined, titleApiKey, run.config?.stayOnProvider === true).then(async (title) => {
+      void generateSessionTitle(events, titleProvider, runGenerateText, titleModel, titleApiKey, run.config?.stayOnProvider === true, titleBaseUrl).then(async (title) => {
         if (!title) return;
         try {
           await store.updateTitle(result.id, title);
@@ -3785,6 +3792,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           batch: { maxConcurrency: defaultBatchConcurrency },
         } : {}),
         memoryScenarios: [...(ownMemoryScenarios(req)?.keys() ?? [])],
+        // The providers Settings lists: AgentOS's text providers, each with
+        // whether it runs on this machine and the variables its key and
+        // address are read from. The hosted demo lists only the two it runs
+        // on (OpenAI and Anthropic); a dashboard on this computer lists them
+        // all, Ollama among them.
+        providers: providerChoices()
+          .filter(choice => !hostedDemo || hasKeyField(choice.id))
+          .map(choice => ({ ...choice, ...(choice.keyEnv ? { keySet: !!normalizeCredential(env[choice.keyEnv]) } : {}) })),
         keys: {
           openai: !!env.OPENAI_API_KEY,
           anthropic: !!env.ANTHROPIC_API_KEY,
@@ -4095,7 +4110,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             if (routing.payer === 'host') {
               return {
                 provider: routing.provider,
-                model: QUICKSTART_MODELS[routing.provider],
+                model: quickstartModel(routing.provider),
                 stayOnProvider: true,
                 hostPaid: true,
                 runModels: hostedRunModels(),
@@ -4105,7 +4120,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             }
             return {
               provider: routing.provider,
-              model: QUICKSTART_MODELS[routing.provider],
+              model: quickstartModel(routing.provider),
               ...(routing.apiKey ? { apiKey: routing.apiKey } : {}),
               ...(routing.anthropicKey ? { anthropicKey: routing.anthropicKey } : {}),
               stayOnProvider: true,
@@ -4304,6 +4319,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       try {
         const body = JSON.parse(await readBody(req, maxRequestBodyBytes));
         const { scenario: scenarioJson, provider: requestedProvider, model: requestedModel, seedText, seedUrl, webSearch, maxSearches, apiKey, anthropicKey, studio } = body;
+        // The address of a model on this machine: only a dashboard on this
+        // computer takes it from a request.
+        const requestedBaseUrl = serverMode === 'local_demo' && typeof body.baseUrl === 'string' && body.baseUrl.trim()
+          ? body.baseUrl.trim()
+          : undefined;
         // `"studio": true` makes a Studio preparation: its maker is recorded,
         // it is listed to them alone and opened by anyone who names its id,
         // and its maker prepares it again under the same id.
@@ -4338,7 +4358,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           hostedDemo: serverMode === 'hosted_demo',
           env,
           credentials: compileCredentials,
-          requestedProvider: typeof requestedProvider === 'string' ? requestedProvider as 'openai' | 'anthropic' : undefined,
+          requestedProvider: typeof requestedProvider === 'string' ? requestedProvider as LlmProvider : undefined,
         });
         if (compileRouting?.payer === 'refused') {
           console.log('  [demo-mode] /compile refused: a host-paid compile needs the host OpenAI key');
@@ -4455,7 +4475,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // paths honor the requested model.
         const demoCompileModel = provider === 'anthropic' ? 'claude-haiku-5-5' : 'gpt-5.4-nano';
         const model = !hostBilled
-          ? (requestedModel || (provider === 'anthropic' ? 'claude-sonnet-5-5' : 'gpt-5.4-mini'))
+          ? (requestedModel || defaultCompileModel(provider) || 'gpt-5.4-mini')
           : demoCompileModel;
 
         // SSE progress stream
@@ -4509,6 +4529,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           maxSearches: compileMaxSearches,
           apiKey: compileCredentials.apiKey,
           anthropicKey: compileCredentials.anthropicKey,
+          ...(requestedBaseUrl && !compileRouting ? { baseUrl: requestedBaseUrl } : {}),
           ...(compileRouting ? { stayOnProvider: true } : {}),
           telemetry: compileTelemetry,
           signal: cut.signal,
@@ -5080,8 +5101,19 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // conversation only when the request names one.
         const anonymousOnNamedRun = namedSource !== undefined && chatVisitor === ANONYMOUS_VISITOR;
         const conversationKey = anonymousOnNamedRun ? randomUUID() : conversationId ?? undefined;
+        // A chat on the run's own provider, when that is neither OpenAI nor
+        // Anthropic (a model on this machine), speaks with the run's own
+        // model at the run's own address: the machine may hold no other.
+        const runConfig = chatRouting ? null : chatRun?.config ?? null;
+        const runModelChat = runConfig && runConfig.provider === provider && !hasKeyField(provider)
+          ? {
+            model: runConfig.models.agentReactions ?? runConfig.models.commander,
+            ...(runConfig.baseUrl ? { baseUrl: runConfig.baseUrl } : {}),
+          }
+          : {};
         const agentOptions: Parameters<typeof getOrCreateChatAgent>[2] = {
           provider,
+          ...runModelChat,
           apiKey: chatCredentials.apiKey,
           anthropicKey: chatCredentials.anthropicKey,
           visitorKeyIdleMs: STALE_BUFFER_MS,
@@ -5869,7 +5901,22 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // person, so such a caller's run gets a visitor id of its own, sent
         // back as its cookie and in the answer (runVisitorFor).
         const { visitorId, setCookie: visitorSetCookie } = runVisitorFor(req);
-        const setup = config as SimulationSetupPayload;
+        // Only a dashboard on this computer runs on a provider other than
+        // OpenAI and Anthropic, or sends calls to an address a request
+        // names. The hosted demo keeps its own providers: a request naming
+        // another one (Ollama runs on the caller's own computer) is read as
+        // naming none, before its models are resolved.
+        const requestedSetup = config as SimulationSetupPayload;
+        const { baseUrl: requestedSetupBaseUrl, ...setupWithoutAddress } = requestedSetup;
+        const setup: SimulationSetupPayload = serverMode === 'local_demo'
+          ? requestedSetup
+          : {
+            ...setupWithoutAddress,
+            ...(serverMode === 'hosted_demo' && requestedSetup.provider !== undefined && !hasKeyField(requestedSetup.provider)
+              ? { provider: undefined }
+              : {}),
+          };
+        void requestedSetupBaseUrl;
         const useSiteBatch = hostedBatchConcurrency !== undefined &&
           Array.isArray(setup.actors) && setup.actors.length > MIN_SIMULATION_ACTORS &&
           setup.economics?.batchConcurrency == null &&

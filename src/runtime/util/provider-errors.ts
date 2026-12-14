@@ -35,8 +35,8 @@ export type ProviderErrorKind =
 /** A classified provider error, forwarded to SSE and the abort flag. */
 export interface ClassifiedProviderError {
   kind: ProviderErrorKind;
-  /** Which provider the failed call targeted, when we can infer it. */
-  provider?: 'openai' | 'anthropic' | 'openrouter' | 'gemini' | string;
+  /** Which provider the failed call targeted (AgentOS's id), when we can infer it. */
+  provider?: string;
   /** Human-readable single-line message. */
   message: string;
   /** URL where the user goes to resolve this (billing page, rate-limit docs). */
@@ -191,6 +191,7 @@ function inferProvider(lower: string): ClassifiedProviderError['provider'] {
   if (lower.includes('openai') || lower.includes('gpt-')) return 'openai';
   if (lower.includes('openrouter')) return 'openrouter';
   if (lower.includes('gemini') || lower.includes('google')) return 'gemini';
+  if (lower.includes('ollama')) return 'ollama';
   return undefined;
 }
 
@@ -199,6 +200,7 @@ function providerLabel(provider: ClassifiedProviderError['provider']): string {
   if (provider === 'anthropic') return 'Anthropic';
   if (provider === 'openrouter') return 'OpenRouter';
   if (provider === 'gemini') return 'Gemini';
+  if (provider === 'ollama') return 'Ollama';
   return 'the LLM provider';
 }
 

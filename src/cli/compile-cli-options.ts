@@ -2,8 +2,16 @@ import type { LlmProvider } from '../engine/types.js';
 
 export interface CompileCliOptions {
   scenarioPath?: string;
+  /** Any text provider AgentOS supports (`--provider ollama`). Default 'anthropic'. */
   provider: LlmProvider;
-  model: string;
+  /**
+   * The model (`--model`). Default 'claude-sonnet-5-5' when no provider is
+   * named; with `--provider` and no `--model`, undefined: the compiler's
+   * default for that provider.
+   */
+  model?: string;
+  /** The address of a model on this machine (`--base-url`); else OLLAMA_BASE_URL, else http://localhost:11434. */
+  baseUrl?: string;
   cache: boolean;
   cacheDir: string;
   seedText?: string;
@@ -21,6 +29,8 @@ export function parseCompileCliOptions(argv: readonly string[]): CompileCliOptio
     webSearch: true,
   };
 
+  let providerGiven = false;
+  let modelGiven = false;
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
 
@@ -30,11 +40,24 @@ export function parseCompileCliOptions(argv: readonly string[]): CompileCliOptio
     }
 
     switch (arg) {
-      case '--provider':
-        options.provider = (argv[++index] as LlmProvider | undefined) ?? options.provider;
+      case '--provider': {
+        const provider = argv[++index];
+        if (provider) {
+          options.provider = provider;
+          providerGiven = true;
+        }
         break;
-      case '--model':
-        options.model = argv[++index] ?? options.model;
+      }
+      case '--model': {
+        const model = argv[++index];
+        if (model) {
+          options.model = model;
+          modelGiven = true;
+        }
+        break;
+      }
+      case '--base-url':
+        options.baseUrl = argv[++index] || undefined;
         break;
       case '--no-cache':
         options.cache = false;
@@ -61,5 +84,8 @@ export function parseCompileCliOptions(argv: readonly string[]): CompileCliOptio
     }
   }
 
+  // The default model is Anthropic's: a provider named without a model
+  // takes the compiler's default for that provider.
+  if (providerGiven && !modelGiven) delete options.model;
   return options;
 }

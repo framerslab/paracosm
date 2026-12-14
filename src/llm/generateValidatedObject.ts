@@ -14,7 +14,7 @@ import {
   ObjectGenerationError,
 } from '@framers/agentos';
 import type { ZodType, z } from 'zod';
-import { fallbackProvidersFor } from '../engine/provider/credentials.js';
+import { baseUrlFor, fallbackChainFor, providerFacts } from '../engine/provider/providers.js';
 
 export interface ValidatedObjectOptions<T extends ZodType> {
   provider: string;
@@ -32,9 +32,19 @@ export interface ValidatedObjectOptions<T extends ZodType> {
   maxTokens?: number;
   /** Reasoning effort for models that support it. */
   effort?: string;
-  /** Explicit provider API key. When omitted, AgentOS uses env fallback. */
+  /** Explicit provider API key. When omitted, AgentOS uses env fallback. A local provider is sent none. */
   apiKey?: string;
-  /** Ordered provider fallback chain. Defaults to disabled for explicit-key calls and under `stayOnProvider`. */
+  /**
+   * The address the call is sent to. Omitted: for a local provider (Ollama)
+   * its address variable, else the address it listens on by default; for a
+   * hosted provider, AgentOS's own reading of its variable.
+   */
+  baseUrl?: string;
+  /**
+   * Ordered provider fallback chain. Defaults to disabled for explicit-key
+   * calls, under `stayOnProvider`, and for every provider but OpenAI and
+   * Anthropic (a local model never falls back to a hosted one).
+   */
   fallbackProviders?: Array<{ provider: string; model?: string }>;
   /** Keep the call on `provider`: no fallback chain, also without an explicit key (the hosted demo's own calls). */
   stayOnProvider?: boolean;
@@ -89,6 +99,9 @@ export async function generateValidatedObject<T extends ZodType>(
   const systemBlocks: Array<{ text: string; cacheBreakpoint?: boolean }> = [];
   if (opts.systemCacheable) systemBlocks.push({ text: opts.systemCacheable, cacheBreakpoint: true });
   if (opts.systemTail) systemBlocks.push({ text: opts.systemTail });
+  // A key typed for a hosted provider never goes to a model on this machine.
+  const apiKey = providerFacts(opts.provider).local ? undefined : opts.apiKey;
+  const baseUrl = baseUrlFor(opts.provider, { baseUrl: opts.baseUrl });
 
   try {
     const result = await impl({
@@ -102,8 +115,9 @@ export async function generateValidatedObject<T extends ZodType>(
       maxRetries: opts.maxRetries,
       maxTokens: opts.maxTokens,
       ...(opts.effort ? { effort: opts.effort } : {}),
-      apiKey: opts.apiKey,
-      fallbackProviders: opts.fallbackProviders ?? fallbackProvidersFor(opts.apiKey, opts.stayOnProvider),
+      ...(apiKey ? { apiKey } : {}),
+      ...(baseUrl ? { baseUrl } : {}),
+      fallbackProviders: opts.fallbackProviders ?? fallbackChainFor(opts.provider, apiKey, opts.stayOnProvider),
     });
     opts.onUsage?.({ usage: result.usage });
     const metadata = result as { model?: unknown; modelId?: unknown };

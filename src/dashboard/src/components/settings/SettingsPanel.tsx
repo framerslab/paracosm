@@ -98,6 +98,39 @@ const TIER_LABELS: Record<ModelTier, { label: string; help: string }> = {
 };
 
 /**
+ * A provider as the server lists it in /admin-config: AgentOS's text
+ * providers, each with whether it runs on this computer and the variables
+ * its key and address are read from (src/engine/provider/providers.ts
+ * `providerChoices`). The page keeps no list of its own.
+ */
+interface ProviderChoice {
+  id: string;
+  label: string;
+  local: boolean;
+  needsKey: boolean;
+  keyEnv?: string;
+  urlEnv?: string;
+  defaultBaseUrl?: string;
+  defaultModel?: string;
+  /** True when the server's environment holds this provider's key. */
+  keySet?: boolean;
+}
+
+/** True for the two providers whose keys have fields of their own on this page. */
+function hasKeyFields(provider: string): provider is 'openai' | 'anthropic' {
+  return provider === 'openai' || provider === 'anthropic';
+}
+
+/** The providers /admin-config lists, read from its answer; an answer with none lists none. */
+function readProviderChoices(value: unknown): ProviderChoice[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((entry): entry is ProviderChoice =>
+    !!entry && typeof entry === 'object'
+    && typeof (entry as ProviderChoice).id === 'string'
+    && typeof (entry as ProviderChoice).label === 'string');
+}
+
+/**
  * Generic per-slot defaults so the Settings panel can render N actor
  * forms instead of just the original two. Indexes 0/1 keep their
  * legacy names (Actor A / Actor B + Visionary / Engineer archetypes)
@@ -439,6 +472,11 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
     scenario.setup.defaultPopulation,
   ]);
   const [provider, setProvider] = useState('openai');
+  // The providers the server lists, and for one with no tiers of its own
+  // here (a model on this computer) the model and the address its calls go to.
+  const [providerChoices, setProviderChoices] = useState<ProviderChoice[]>([]);
+  const [providerModel, setProviderModel] = useState('');
+  const [providerBaseUrl, setProviderBaseUrl] = useState('');
   const [liveSearch, setLiveSearch] = useState(false);
   const [economicsProfile, setEconomicsProfile] = useState<DashboardEconomicsProfileId>('balanced');
   const [launching, setLaunching] = useState(false);
@@ -539,6 +577,15 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
   // posts (applyDemoCaps on the server), so the locked page shows and
   // posts OpenAI.
   const effectiveProvider = isLocked ? 'openai' : provider;
+  // The provider's facts as the server gave them; a provider other than
+  // OpenAI and Anthropic takes a model name, and one on this computer an
+  // address, in place of the key fields and the tier picker.
+  const providerChoice = providerChoices.find(choice => choice.id === effectiveProvider);
+  const keyFieldProvider = hasKeyFields(effectiveProvider);
+  const localProvider = providerChoice?.local === true;
+  const providerOptions = providerChoices.some(choice => choice.id === effectiveProvider)
+    ? providerChoices
+    : [{ id: effectiveProvider, label: effectiveProvider === 'openai' ? 'OpenAI' : effectiveProvider === 'anthropic' ? 'Anthropic' : effectiveProvider, local: false, needsKey: true }, ...providerChoices];
 
   const refreshScenarioCatalog = useCallback(() => {
     fetch('/scenarios')
@@ -561,6 +608,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
         if (typeof data.hostedDemo === 'boolean') setHostedDemo(data.hostedDemo);
         if (typeof data.adminWrite === 'boolean') setAdminWrite(data.adminWrite);
         if (typeof data.serverMode === 'string') setServerMode(data.serverMode as DashboardServerMode);
+        setProviderChoices(readProviderChoices(data.providers));
         if (data.demoCaps && typeof data.demoCaps.maxTurns === 'number') {
           setDemoCaps({
             maxTurns: data.demoCaps.maxTurns,
@@ -591,7 +639,10 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
 
   const launch = useCallback(async () => {
     if (!scenarioReady) return;
-    const keys: Record<string, unknown> = { ...sessionProviderKeys(keyOverrides) };
+    // OpenAI and Anthropic keys go with a run on one of those two only: a
+    // model on this computer takes none, and another provider reads its
+    // key from the server's environment.
+    const keys: Record<string, unknown> = keyFieldProvider ? { ...sessionProviderKeys(keyOverrides) } : {};
     if (keyOverrides.serper) keys.serperKey = keyOverrides.serper;
     if (keyOverrides.firecrawl) keys.firecrawlKey = keyOverrides.firecrawl;
     if (keyOverrides.tavily) keys.tavilyKey = keyOverrides.tavily;
@@ -610,6 +661,13 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
         provider: effectiveProvider, turns, seed, startTime, timePerTurn: timePerTurn || undefined, population, liveSearch,
         activeDepartments: scenario.departments.map(d => d.id),
         economics: { profileId: effectiveEconomicsProfile },
+        // A provider with no tiers here runs every role on the model named
+        // (else the provider's default), at the address named for a model on
+        // this computer (else OLLAMA_BASE_URL, else its own port).
+        ...(!keyFieldProvider && providerModel.trim()
+          ? { models: { commander: providerModel.trim(), departments: providerModel.trim(), director: providerModel.trim(), judge: providerModel.trim(), agentReactions: providerModel.trim() } }
+          : {}),
+        ...(localProvider && providerBaseUrl.trim() ? { baseUrl: providerBaseUrl.trim() } : {}),
         // Names the scenario this config is for, so the re-run button
         // never posts it to another one (isLastLaunchFor).
         scenarioId: scenario.id,
@@ -631,7 +689,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
       // Per-tier model overrides only apply when the user is paying. The
       // server enforces DEMO_MODELS otherwise, so sending these without a
       // key would be silently overwritten.
-      if (hasUserLlmKey) {
+      if (hasUserLlmKey && keyFieldProvider) {
         config.models = { ...tierModels };
       }
       const res = await fetch('/setup', {
@@ -668,7 +726,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
       setStatus(`Failed: ${err}`);
       setLaunching(false);
     }
-  }, [actors, turns, seed, startTime, timePerTurn, population, effectiveProvider, liveSearch, navigateTab, runStart, scenario, scenarioReady, keyOverrides, tierModels, hasUserLlmKey, hasSessionLlmKey, effectiveEconomicsProfile]);
+  }, [actors, turns, seed, startTime, timePerTurn, population, effectiveProvider, liveSearch, navigateTab, runStart, scenario, scenarioReady, keyOverrides, tierModels, hasUserLlmKey, hasSessionLlmKey, effectiveEconomicsProfile, keyFieldProvider, localProvider, providerModel, providerBaseUrl]);
 
   const inputCls = (locked: boolean) =>
     [styles.input, locked ? styles.locked : ''].filter(Boolean).join(' ');
@@ -887,8 +945,11 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
               disabled={isLocked}
               title={isLocked ? 'Locked to OpenAI in hosted demo mode. Add your own OpenAI or Anthropic key above to choose the provider.' : ''}
             >
-              <option value="openai">OpenAI</option>
-              <option value="anthropic">Anthropic</option>
+              {providerOptions.map(choice => (
+                <option key={choice.id} value={choice.id}>
+                  {choice.local ? `${choice.label} (this computer)` : choice.label}
+                </option>
+              ))}
             </select>
           </div>
           <div>
@@ -922,6 +983,49 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
             </div>
           </div>
         </div>
+        {!keyFieldProvider && (
+          <div className={`responsive-grid-2 ${styles.grid2}`} data-testid="settings-provider-model">
+            <div>
+              <label htmlFor="provider-model-input" style={SETTINGS_LABEL_STYLE}>Model</label>
+              <input
+                id="provider-model-input"
+                type="text"
+                autoComplete="off"
+                spellCheck={false}
+                value={providerModel}
+                onChange={e => setProviderModel(e.target.value)}
+                placeholder={providerChoice?.defaultModel ?? 'Model name'}
+                className={styles.input}
+                aria-describedby="provider-model-hint"
+              />
+              <div id="provider-model-hint" className={styles.fieldHint}>
+                {localProvider
+                  ? `Every role runs on this model. Pull it first: ollama pull ${providerModel.trim() || providerChoice?.defaultModel || '<model>'}.`
+                  : 'Every role runs on this model.'}
+                {providerChoice?.defaultModel && ` Empty: ${providerChoice.defaultModel}.`}
+              </div>
+            </div>
+            {localProvider && (
+              <div>
+                <label htmlFor="provider-base-url-input" style={SETTINGS_LABEL_STYLE}>Address</label>
+                <input
+                  id="provider-base-url-input"
+                  type="url"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={providerBaseUrl}
+                  onChange={e => setProviderBaseUrl(e.target.value)}
+                  placeholder={providerChoice?.defaultBaseUrl ?? 'http://localhost:11434'}
+                  className={styles.input}
+                  aria-describedby="provider-base-url-hint"
+                />
+                <div id="provider-base-url-hint" className={styles.fieldHint}>
+                  {`Where ${providerChoice?.label ?? 'the model'} listens on this computer. Empty: ${providerChoice?.urlEnv ?? 'the address variable'} in the server's .env, else ${providerChoice?.defaultBaseUrl ?? 'its default port'}.`}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </fieldset>
 
       {/* API Keys */}
@@ -946,9 +1050,18 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
           </p>
           <p className={styles.keysIntroParaLast}>
             <strong className={styles.keysIntroBoldRust}>No keys at all?</strong> If neither a server .env key nor a session override exists for any LLM provider,
-            the simulation cannot run. You need at least one OpenAI or Anthropic key configured somewhere.
+            the simulation cannot run. You need at least one OpenAI or Anthropic key configured somewhere{hostedDemo ? '.' : ', or a model on this computer: choose Ollama under Provider.'}
           </p>
         </div>
+        {!keyFieldProvider && (
+          <p className={styles.keysIntroPara} data-testid="settings-provider-key-note">
+            {localProvider
+              ? `${providerChoice?.label ?? 'This provider'} runs on this computer and needs no key. With Live Search off, no prompt leaves this machine.`
+              : providerChoice?.keyEnv
+                ? `${providerChoice.label} reads its key from ${providerChoice.keyEnv} in the server's .env${providerChoice.keySet ? ', which is set' : ', which is not set yet'}.`
+                : `${providerChoice?.label ?? effectiveProvider} needs no key here.`}
+          </p>
+        )}
         {transportNotice && <p role="status" className={styles.launchStatus}>{transportNotice}</p>}
         <div className={`responsive-grid-2 ${styles.grid2}`}>
           {([
@@ -958,7 +1071,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
             ['firecrawl', 'Firecrawl (scrape)', 'Optional. Enables web page scraping for deeper research context.'],
             ['tavily', 'Tavily (search)', 'Optional. Additional search provider. Multiple providers improve coverage.'],
             ['cohere', 'Cohere (rerank)', 'Optional. Neural reranking of search results for citation quality.'],
-          ] as const).map(([key, label, desc]) => (
+          ] as const).filter(([key]) => keyFieldProvider || !hasKeyFields(key)).map(([key, label, desc]) => (
             <div key={key}>
               <label htmlFor={`key-${key}`}>
                 {label}
@@ -1053,7 +1166,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
         </fieldset>
       )}
 
-      {!canPickModels && (
+      {!canPickModels && keyFieldProvider && (
         <div className={styles.demoMode}>
           <strong className={styles.demoModeStrong}>Demo mode.</strong>{' '}
           {hostedDemo
