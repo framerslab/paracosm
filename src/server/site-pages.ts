@@ -10,9 +10,15 @@
  * page (assets/site-header.js) and over the one foot
  * (src/server/site-footer-links.ts). The FAQ page reads its questions and
  * answers from the landing page's "Questions people ask"
- * (src/dashboard/landing.html, section#faq), so the two never drift, and
- * shows each question as a heading with its answer, before and after its own
- * group of the questions a visitor or an investor asks first. The Privacy
+ * (src/dashboard/landing.html, section#faq), so the two never drift, before
+ * and after its own group of the questions a visitor or an investor asks
+ * first. The FAQ, Contact and About pages and the missing and unsubscribe
+ * pages follow the design round of docs/design/small-pages-2026-12-14
+ * (DECISIONS.md): the FAQ's questions open in place and its cost and forging
+ * answers show the saved run the home page plays (src/server/saved-run.ts),
+ * Contact gives the address once with a Copy key, About draws the saved run's
+ * shared start and both timelines, and a glider crosses the missing and
+ * unsubscribe pages. assets/site-pages.js runs their keys. The Privacy
  * and Terms pages' text and dates are src/server/legal-pages.ts. The digital
  * twin API page's words are FEATURES.md of its design round
  * (docs/design/digital-twin-page-2026-12-08/).
