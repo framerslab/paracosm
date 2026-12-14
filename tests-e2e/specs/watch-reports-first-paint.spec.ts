@@ -103,7 +103,9 @@ async function captureFrames(page: Page, name: string): Promise<() => Promise<vo
   let images = 0;
   client.on('Page.screencastFrame', ({ data, sessionId }) => {
     const image = String(++images).padStart(4, '0');
-    acknowledgements.push(client.send('Page.screencastFrameAck', { sessionId }));
+    // A frame that arrives as the screencast stops is acknowledged to a page that is closing: that answer
+    // can fail, and the recording does not depend on it.
+    acknowledgements.push(client.send('Page.screencastFrameAck', { sessionId }).catch(() => undefined));
     writeFileSync(`${directory}/${image}.png`, Buffer.from(data, 'base64'));
   });
   await client.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });

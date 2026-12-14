@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RUN_EVENT_LIMITS, checkedFirstScreenEvent, checkedRunEvent, countedPageOf } from '../../src/analytics/first-screen-events.js';
+import { RUN_EVENT_LIMITS, checkedFirstScreenEvent, checkedRunEvent, countedPageOf, turnBucket, watchedBucket } from '../../src/analytics/first-screen-events.js';
 
 test('a run event with one count and a duration is accepted and copied', () => {
   const fields = { count: 1, duration_ms: 1_200 };
@@ -29,6 +29,28 @@ test('the time from a run key’s press to its first turn on Watch is a run even
   assert.equal(countedPageOf('first_turn_seen'), '/sim');
   assert.deepEqual(checkedFirstScreenEvent('saved_run_shown_instead', { reason: 'no_free_run' })?.fields, { reason: 'no_free_run' });
   assert.equal(checkedFirstScreenEvent('saved_run_shown_instead', { reason: 'compile_failed' }), null);
+});
+
+test('a run playing on Watch says how it started, each turn it reached with the time watched, and the verdict, in fixed values', () => {
+  assert.deepEqual(checkedFirstScreenEvent('replay_played', { source: 'library', speed: '1' }), {
+    name: 'replay_played', fields: { source: 'library', speed: '1' }, record: true, count: false, measure: true,
+  });
+  for (const source of ['link', 'home', 'key', 'again']) assert.ok(checkedFirstScreenEvent('replay_played', { source, speed: '4' }), source);
+  assert.equal(checkedFirstScreenEvent('replay_played', { source: 'library', speed: '3' }), null);
+  assert.equal(checkedFirstScreenEvent('replay_played', { source: 'https://example.com', speed: '1' }), null);
+  assert.deepEqual(checkedFirstScreenEvent('turn_reached', { turn: '2', seconds: '0_15' })?.fields, { turn: '2', seconds: '0_15' });
+  assert.equal(checkedFirstScreenEvent('turn_reached', { turn: '2', seconds: '7' }), null);
+  assert.equal(checkedFirstScreenEvent('turn_reached', { turn: '2' }), null);
+  assert.deepEqual(checkedFirstScreenEvent('verdict_seen', {}), { name: 'verdict_seen', fields: {}, record: true, count: false, measure: true });
+  assert.equal(checkedFirstScreenEvent('verdict_seen', { turn: '6' }), null);
+  assert.equal(countedPageOf('turn_reached'), '/sim');
+});
+
+test('turn numbers and seconds watched fall in turn_reached\'s ranges', () => {
+  assert.deepEqual([1, 6, 7, 12, 13, 100].map(turnBucket), ['1', '6', '7_12', '7_12', '13_plus', '13_plus']);
+  assert.deepEqual([0, 1.5, -1].map(turnBucket), [null, null, null]);
+  assert.deepEqual([0, 14.9, 15, 59, 60, 179, 180, 4000].map(watchedBucket), ['0_15', '0_15', '15_60', '15_60', '60_180', '60_180', '180_plus', '180_plus']);
+  assert.deepEqual([-1, Number.NaN, Infinity].map(watchedBucket), [null, null, null]);
 });
 
 test('only the listed run events are accepted', () => {

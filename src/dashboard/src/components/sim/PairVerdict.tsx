@@ -4,7 +4,7 @@ import { writeClipboardText } from '../../hooks/writeClipboardText';
 import { AiWritten, isAiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
-import { statLeader } from './verdict-stats';
+import { isJudgedPairVerdict, statLeader } from './verdict-stats';
 import styles from './PairVerdict.module.scss';
 
 const dimensions = [
@@ -26,6 +26,11 @@ interface PairVerdictProps {
   pending?: boolean;
   onReport: () => void;
   onAllTurns: () => void;
+  /**
+   * The verdict comes in by playback (the last turn played into it), so it
+   * enters as the run's reveal; opened on the verdict, it shows at once.
+   */
+  reveal?: boolean;
 }
 
 /**
@@ -99,8 +104,10 @@ function Comparison({ title, names, authoredNames, rows, scored = false }: {
  * `lastFigures`. `grid` and `figures` render beside it, and "Read all N turns
  * at once" appears once `arrived` is 2 or more.
  */
-export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns, arrived, lastFigures, grid, figures, pending, onReport, onAllTurns }: PairVerdictProps) {
+export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns, arrived, lastFigures, grid, figures, pending, onReport, onAllTurns, reveal = false }: PairVerdictProps) {
   const [open, setOpen] = useState(false);
+  // Read once, as the verdict comes on screen: a later change of the playhead replays nothing.
+  const [revealing] = useState(reveal);
   const [copyResult, setCopyResult] = useState<'copied' | 'refused' | null>(null);
   const copyPress = useRef(0);
   const copyTimer = useRef<number | undefined>(undefined);
@@ -117,7 +124,7 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
     </section>;
   }
 
-  const judged = verdict?.winner === 'A' || verdict?.winner === 'B' || verdict?.winner === 'tie';
+  const judged = isJudgedPairVerdict(verdict);
   const outcome = judged && verdict ? pairOutcome(verdict, names) : 'No verdict came back for this run.';
   const outcomeAuthored = verdict?.winner !== 'tie' && (isAiWritten(verdict ?? undefined, 'winnerName') || authoredNames[verdict?.winner === 'B' ? 1 : 0]);
   const headline = words(verdict?.headline);
@@ -160,7 +167,7 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
   </>;
 
   return (
-    <section aria-label="Verdict" className={styles.verdict} data-judged={judged}>
+    <section aria-label="Verdict" className={styles.verdict} data-judged={judged} data-reveal={revealing || undefined}>
       <div className={styles.outcomeBlock}>
         <h2 id="watch-verdict-outcome" tabIndex={-1} className={styles.outcome} data-type-role="outcome">
           {!judged && <span className={styles.warning} aria-hidden="true">⚠ </span>}

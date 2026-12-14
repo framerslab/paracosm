@@ -39,6 +39,9 @@ export function drawGlyphs(
   labelChipBg = 'rgba(10, 8, 6, 0.55)',
   textSize = 9,
   maxAlwaysOnNames = Infinity,
+  // How strongly each person who is arriving or leaving between two turns is
+  // drawn, 0 unseen to 1 whole; everyone else is drawn whole.
+  fades?: ReadonlyMap<string, number>,
 ): void {
   void ({} as DrawGlyphsOptions);
   ctx.save();
@@ -63,7 +66,9 @@ export function drawGlyphs(
     const matchesSearch = matchCell(c);
     const searchDim = hasQuery && !matchesSearch;
     const r = c.featured ? 5 : 3;
-    const baseAlpha = c.featured ? 0.95 : 0.75;
+    const fade = fades?.get(c.agentId) ?? 1;
+    if (fade <= 0) continue;
+    const baseAlpha = (c.featured ? 0.95 : 0.75) * fade;
     const searchAlphaMult = searchDim ? 0.25 : 1;
 
     if (c.featured && !searchDim) {
@@ -75,7 +80,7 @@ export function drawGlyphs(
       // solid ring so featured colonists still stand out without
       // the distracting motion.
       const haloR = r + 6;
-      const haloAlpha = 0.42 * intensity;
+      const haloAlpha = 0.42 * intensity * fade;
       ctx.strokeStyle = sideColor;
       ctx.lineWidth = 1;
       ctx.globalAlpha = haloAlpha;
@@ -99,14 +104,14 @@ export function drawGlyphs(
     if (diverged && !searchDim) {
       ctx.strokeStyle = 'rgba(232, 180, 74, 0.9)';
       ctx.lineWidth = 2;
-      ctx.globalAlpha = intensity;
+      ctx.globalAlpha = intensity * fade;
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, r + 3, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.strokeStyle = diverged ? 'rgba(224, 101, 48, 1)' : sideColor;
     ctx.lineWidth = c.featured || diverged || matchesSearch ? 1.6 : 1;
-    ctx.globalAlpha = (diverged ? 1 : baseAlpha) * intensity * searchAlphaMult;
+    ctx.globalAlpha = (diverged ? fade : baseAlpha) * intensity * searchAlphaMult;
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -127,6 +132,8 @@ export function drawGlyphs(
       const diverged = divergedIds?.has(c.agentId) ?? false;
       if (divergenceOnly && !diverged) continue;
       if (!c.featured && !diverged) continue;
+      // A name is set once its person is whole: none for a person still fading in or out.
+      if ((fades?.get(c.agentId) ?? 1) < 1) continue;
       const matchesSearch = matchCell(c);
       const searchDim = hasQuery && !matchesSearch;
       if (searchDim) continue;

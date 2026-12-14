@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { TurnSnapshot, ClusterMode, CellSnapshot } from '../viz-types.js';
 import styles from './LivingSwarmGrid.module.scss';
-import { computeGridPositions } from './gridPositions.js';
+import { computeGridPositions, easeOut, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
 import { drawGlyphs } from './GlyphLayer.js';
 import { drawFlares } from './FlareLayer.js';
 import { drawHud } from './HudLayer.js';
@@ -149,6 +149,19 @@ interface LivingSwarmGridProps {
   resting?: boolean;
   /** Freeze the pictured colony while the playhead is held. */
   paused?: boolean;
+  /**
+   * The panel mounts with a turn that came by playback after the turn before
+   * it (Watch draws each turn's page afresh): its people move in from their
+   * places at that turn. Read once, as the panel mounts. A panel that stays
+   * mounted (Visualization's) moves its people at each step of one turn.
+   */
+  enterMotion?: boolean;
+  /**
+   * How long a turn holds at the playback's speed, in milliseconds
+   * (TURN_STEP_MS / speed): each move between two turns ends inside it
+   * (moveDuration). Omitted, a move takes MOVE_MS.
+   */
+  turnHoldMs?: number;
 }
 
 /** The live tile strength of a playing panel, by look; see the note where the tiles draw. */
@@ -228,6 +241,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     maxAlwaysOnNames,
     resting = false,
     paused = false,
+    enterMotion = false,
+    turnHoldMs,
   } = props;
   const isFocused = focusedSide === side;
   const hasHeader = header !== undefined;
@@ -287,7 +302,12 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
    * the tab a smooth "curtain rise" on mount without requiring any
    * per-frame redraw. Reduced-motion users get instant reveal.
    */
-  const [revealed, setRevealed] = useState(reducedMotion || paused);
+  // A turn that comes by playback opens with its people already moving from
+  // their places at the turn before (see `motion` below): no curtain covers it.
+  const [mayMoveIn] = useState(enterMotion);
+  const movesIn = mayMoveIn && !paused && !resting && !reducedMotion && snapshot !== undefined
+    && previousSnapshot !== undefined && previousSnapshot.turn < snapshot.turn;
+  const [revealed, setRevealed] = useState(reducedMotion || paused || movesIn);
   const revealCoverRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (reducedMotion) {
@@ -412,6 +432,44 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     if (!snapshot || size.w === 0) return new Map<string, { x: number; y: number }>();
     return computeGridPositions(snapshot.cells, modeClusterMode, size.w, size.h);
   }, [snapshot, modeClusterMode, size.w, size.h]);
+
+  // Between two turns each person moves from their place at the turn before
+  // to their place at this turn, the newly born fade in and the dead fade out,
+  // over MOVE_MS (less at a speed whose hold is shorter: moveDuration) with a strong ease-out, well inside the turn's hold (#581).
+  // Only a step of one turn that comes while the panel plays moves: a held
+  // panel (a turn jumped to by its mark, a paused playhead), a jump of more
+  // than one turn, a change of size or mode, a panel at rest and reduced
+  // motion draw the turn's places at once. A turn is compared with the turn
+  // this panel last drew or, on a panel that mounts with a turn that came by
+  // playback (`enterMotion`: Watch draws each turn's page afresh), with the
+  // turn before it; a panel that opens on a turn draws it still.
+  const [shownPlaces, setShownPlaces] = useState<{ turn: number; layout: string } | null>(null);
+  const [motion, setMotion] = useState<PeopleMotion | null>(null);
+  if (snapshot && positions.size > 0) {
+    const layout = `${modeClusterMode}|${size.w}x${size.h}`;
+    if (shownPlaces === null || shownPlaces.turn !== snapshot.turn || shownPlaces.layout !== layout) {
+      const previous = previousSnapshot;
+      const turnChanged = shownPlaces === null || shownPlaces.turn !== snapshot.turn;
+      const step = turnChanged && previous !== undefined && previous.turn + 1 === snapshot.turn
+        && (shownPlaces === null ? mayMoveIn : shownPlaces.turn === previous.turn);
+      setShownPlaces({ turn: snapshot.turn, layout });
+      setMotion(step && previous && !paused && !resting && !reducedMotion
+        ? peopleMotion(previous.cells, snapshot.cells, computeGridPositions(previous.cells, modeClusterMode, size.w, size.h), performance.now(), moveDuration(turnHoldMs))
+        : null);
+    }
+  }
+  // A held panel (or reduced motion) stands at the turn's places and ends the move for good, so Play
+  // after Pause never draws its people back at a place they had already left.
+  if (motion !== null && (paused || reducedMotion)) setMotion(null);
+  // The frame loop draws each step of the move.
+  const moveProgress = motion ? (performance.now() - motion.start) / motion.duration : 1;
+  const moving = motion !== null && moveProgress < 1 && !paused && !reducedMotion;
+  const drawnPlaces = moving ? placesBetween(motion, positions, easeOut(moveProgress)) : positions;
+  const drawnFades = moving ? fadesBetween(motion, easeOut(moveProgress)) : undefined;
+  const drawnCells = moving && snapshot && motion.leaving.length > 0 ? [...snapshot.cells, ...motion.leaving] : snapshot?.cells;
+  // A press or a hover reaches the people as they are drawn: where they stand on the way, those leaving while
+  // they can still be seen, and not those too faint to be seen as they fade in or out.
+  const reachable = useMemo(() => reachableCells(drawnCells ?? [], drawnFades), [drawnCells, drawnFades]);
 
   const deptCentersOverlay = useMemo(() => {
     if (!snapshot) return new Map<string, { x: number; y: number }>();
@@ -780,8 +838,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     if (mode !== 'ecology')
       drawGlyphs(
         ctx,
-        snapshot.cells,
-        positions,
+        drawnCells ?? snapshot.cells,
+        drawnPlaces,
         resolvedSide,
         glyphIntensity,
         divergedIds,
@@ -796,6 +854,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         labelBg,
         textSize,
         maxAlwaysOnNames ?? (watchLabels ? 3 : undefined),
+        drawnFades,
       );
     // Mode-specific overlays. Each runs AFTER the base layers so its
     // own visual signature rides on top of the RD backdrop, and
@@ -851,7 +910,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
 
     // Hover ring on top of HUD so it reads as "selected".
     if (hovered) {
-      const pos = positions.get(hovered.cell.agentId);
+      const pos = drawnPlaces.get(hovered.cell.agentId);
       if (pos) {
         ctx.save();
         ctx.strokeStyle = resolvedSide;
@@ -913,7 +972,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     // Sympathetic ring: same colonist is being hovered on the sibling
     // panel. Dashed + dimmer so it reads as secondary.
     if (siblingHoveredId && siblingHoveredId !== hovered?.cell.agentId) {
-      const pos = positions.get(siblingHoveredId);
+      const pos = drawnPlaces.get(siblingHoveredId);
       if (pos) {
         ctx.save();
         ctx.strokeStyle = 'rgba(232, 180, 74, 0.75)';
@@ -957,6 +1016,9 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     domNames,
     lookTick,
     maxAlwaysOnNames,
+    drawnCells,
+    drawnPlaces,
+    drawnFades,
   ]);
 
   const onMouseMove = useCallback(
@@ -966,7 +1028,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       setCursor({ x, y });
-      const hit = hitTestGlyph(snapshot.cells, positions, x, y);
+      const hit = hitTestGlyph(reachable, drawnPlaces, x, y);
       if (hit) {
         setHovered(prev =>
           prev && prev.cell.agentId === hit.agentId ? prev : { cell: hit, x, y },
@@ -1029,7 +1091,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile],
+    [snapshot, positions, drawnPlaces, reachable, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile],
   );
   const onMouseLeave = useCallback(() => {
     setHovered(null);
@@ -1039,8 +1101,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   }, [onHoverChange]);
   const openNearest = useCallback((x: number, y: number) => {
     if (maxAlwaysOnNames === undefined || !snapshot) return false;
-    const candidates = snapshot.cells.flatMap(cell => {
-      const point = positions.get(cell.agentId);
+    const candidates = reachable.flatMap(cell => {
+      const point = drawnPlaces.get(cell.agentId);
       return cell.alive && point
         ? [{ cell, distance: (point.x - x) ** 2 + (point.y - y) ** 2 }]
         : [];
@@ -1053,7 +1115,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     setHoveredTile(null);
     setNearest(candidates.sort((a, b) => a.distance - b.distance).slice(0, 8).map(({ cell }) => cell));
     return true;
-  }, [snapshot, positions, maxAlwaysOnNames, watchPhone]);
+  }, [snapshot, reachable, drawnPlaces, maxAlwaysOnNames, watchPhone]);
 
   useEffect(() => {
     if (nearest.length > 0) nearbyRef.current?.querySelector('button')?.focus();
@@ -1066,7 +1128,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       if (openNearest(x, y)) return;
-      const hit = hitTestGlyph(snapshot.cells, positions, x, y);
+      const hit = hitTestGlyph(reachable, drawnPlaces, x, y);
       if (hit) {
         setPopover({ cell: hit, x, y });
         setHovered(null);
@@ -1085,7 +1147,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, hoveredTile, openNearest],
+    [snapshot, positions, drawnPlaces, reachable, hoveredTile, openNearest],
   );
 
   // Touch: first tap on a glyph shows the hover tooltip, second tap on
@@ -1101,7 +1163,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const rect = e.currentTarget.getBoundingClientRect();
       const x = touch.clientX - rect.left;
       const y = touch.clientY - rect.top;
-      const hit = hitTestGlyph(snapshot.cells, positions, x, y);
+      const hit = hitTestGlyph(reachable, drawnPlaces, x, y);
       if (!hit) {
         setHovered(null);
         setCursor(null);
@@ -1121,7 +1183,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         onHoverChange?.(hit.agentId);
       }
     },
-    [snapshot, positions, onHoverChange, maxAlwaysOnNames],
+    [snapshot, positions, drawnPlaces, reachable, onHoverChange, maxAlwaysOnNames],
   );
 
   // Close popover when the selected colonist vanishes (death during
@@ -1269,7 +1331,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           <div ref={peopleRef} className={styles.people} onKeyDown={onPeopleKeyDown}>
             <svg className={styles.nameLines} width={size.w} height={size.h} aria-hidden="true" focusable="false">
               {people.map(cell => {
-                const pos = positions.get(cell.agentId);
+                // The line runs from the ring where it is drawn now, moving with it between two turns.
+                const pos = drawnPlaces.get(cell.agentId);
                 const place = namePlaces.get(cell.agentId);
                 const s = nameSizes.get(cell.agentId);
                 if (!pos || !place || !s) return null;
@@ -1306,8 +1369,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   data-standing={standing ? 'true' : 'false'}
                   data-measured={measured ? 'true' : 'false'}
                   data-active={active ? 'true' : undefined}
-                  data-ring-x={pos.x}
-                  data-ring-y={pos.y}
+                  data-ring-x={drawnPlaces.get(cell.agentId)?.x ?? pos.x}
+                  data-ring-y={drawnPlaces.get(cell.agentId)?.y ?? pos.y}
                   tabIndex={cell.agentId === rovingPerson ? 0 : -1}
                   translate="no"
                   style={{ '--name-left': `${at.left}px`, '--name-top': `${at.top}px` } as CSSProperties}

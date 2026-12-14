@@ -425,7 +425,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
     page.on('pageerror', (error) => {
       if (/clipboard|writeText/i.test(error.message)) clipboardErrors.push(error.message);
     });
-    await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
+    await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim&watchTurn=end`);
     await expectRecordedEnd(page);
     await page.getByRole('button', { name: 'Open run actions menu' }).click();
     await page.getByRole('menuitem', { name: 'Copy', exact: true }).click();
@@ -550,7 +550,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
 
   test('the verdict stays where the reader left it when Leave the replay connects the live feed', async ({ page, request }) => {
     const id = await storedSessionId(request);
-    await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
+    await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim&watchTurn=end`);
     await expectRecordedEnd(page);
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
     const reasoning = page.getByRole('button', { name: 'How the judge reasoned' });

@@ -10,6 +10,9 @@ import { deriveLabels } from './hooks/useScenarioLabels.helpers';
 import { useSSE, type SimEvent } from './hooks/useSSE';
 import { ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
 import { useRunPlayhead } from './hooks/useRunPlayhead';
+import { usePlaybackEvents } from './hooks/usePlaybackEvents';
+import { pairPlaybackIdentity, restoreAsk } from './hooks/playbackEvents';
+import { runningTurnLine } from './components/sim/runLine';
 import { useGameState } from './hooks/useGameState';
 import { useGamePersistence } from './hooks/useGamePersistence';
 import { useLocalHistory } from './hooks/useLocalHistory';
@@ -37,6 +40,7 @@ import { useShareLink } from './hooks/useShareLink';
 import { ShareLinkNote } from './components/shared/ShareLinkNote';
 import { useLaunchState } from './hooks/useLaunchState';
 import { isPairVerdict } from './components/sim/PairVerdict';
+import { isJudgedPairVerdict } from './components/sim/verdict-stats';
 import { VerdictBanner } from './components/layout/VerdictBanner';
 import { VerdictModal } from './components/layout/VerdictModal';
 import { ReplayBanner, ReplayNotFoundBanner } from './components/layout/ReplayBanner';
@@ -88,6 +92,7 @@ import {
   getDashboardTabAndSubFromHref,
   getRunSectionFromHref,
   withoutUnknownRunSection,
+  withoutWatchTurn,
   type DashboardTab,
   type RunSection,
 } from './tab-routing';
@@ -1409,9 +1414,17 @@ function AppContent() {
   const shownRunCost = (showsDigitalTwin ? interventionState : gameState).cost;
   const pairWatch = !showsDigitalTwin && (gameState.actorIds.length === 2 ||
     gameState.actorIds.length === 0 && isPairVerdict(ownVerdict));
-  const pairIdentity = pairWatch
-    ? sse.runKey ?? (replaySessionId ? `replay:${replaySessionId}` : `recording:${sse.loadedRuns}`)
-    : null;
+  // A run loaded over a saved replay is a run of its own, although the address still names the replay.
+  const pairIdentity = pairWatch ? pairPlaybackIdentity(sse.runKey, replayOnScreen, sse.loadedRuns) : null;
+  // A saved run of three colonies or more has no pair playhead to play it: the address's ask to open it on
+  // turn 1 and play (`watchTurn` with `watchPlay`, added before the run was known, main.tsx) leaves once its
+  // colonies are in, so the address and a link copied from it say what Watch shows. An address with no ask to
+  // play keeps its turn as it was given.
+  const manyColonies = !showsDigitalTwin && gameState.actorIds.length > 2;
+  useEffect(() => {
+    if (!manyColonies || !new URL(window.location.href).searchParams.has('watchPlay')) return;
+    window.history.replaceState(window.history.state, '', withoutWatchTurn(window.location.href));
+  }, [manyColonies]);
   const pairTurns = useMemo(() => {
     if (!pairWatch) return [];
     const turns = new Set<number>();
@@ -1452,7 +1465,12 @@ function AppContent() {
     Boolean(ownVerdict?.winner || ownVerdict?.skipped ||
       replaySessionId || sse.loadedRuns && !sse.runKey && sse.replayDone ||
       sse.runKey !== null && shownRunComplete && !forkEnded);
-  const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady);
+  // The whole run is in: its end is ready, or it stopped and every turn it played is here (a stopped run
+  // restored or loaded comes whole; a saved replay sends its stop after its turns). A run asked to play from its
+  // start (a saved run's address, a run kept in this browser opened by the Library) plays then, and a stopped
+  // one stops on its last turn.
+  const pairRunIn = pairEndReady || stoppedPair && sse.isComplete;
+  const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady, pairRunIn);
   const pairReturn = pairEndReady && isPairVerdict(ownVerdict);
   function seePairVerdict() {
     playhead.select('end');
@@ -1493,6 +1511,9 @@ function AppContent() {
   const stopMessage = stopFeedback?.identity === shownRun ? stopFeedback.text : null;
   const turns = sse.runFacts?.turns ?? gameState.maxTurns;
   const newest = playhead.newest;
+  // Each colony's turn_done for the newest turn has arrived: that turn is over.
+  const newestDone = newest !== null && gameState.actorIds.length > 0 && gameState.actorIds.every(id =>
+    gameState.actors[id]?.events.some(event => event.type === 'turn_done' && event.turn === newest));
   const lastTurn = newest ?? Math.max(gameState.turn, 1);
   // The shown run's own end: a fork keeps its parent's finish in the page's
   // state, and a fork of a reopened recording runs and can be stopped.
@@ -1548,7 +1569,9 @@ function AppContent() {
     runState = `The run stopped at turn ${sse.abortReason?.completedTurns ?? lastTurn}: ${explanation}.`;
   } else if (shownRunComplete) runState = 'The run is over.';
   else if (offline) runState = 'You are offline. Turns that arrive while you are away show when you are back.';
-  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newest + 1} is on its way.`;
+  // Watch says which turn is running: a turn arrives with its crisis and runs until each colony's
+  // turn_done for it is in, so the newest turn is running until then and the turn after it once it is done.
+  else if (newest !== null) runState = runningTurnLine(newest, newestDone, turns);
   const watchEntered = useRef<string | null>(null);
   const watchEndSeen = useRef(new Set<string>());
   const viewingPair = activeTab === 'sim' && (showRunHead || pairWatch);
@@ -1571,6 +1594,24 @@ function AppContent() {
       reached: sse.stoppedByReader ? 'key' : playhead.reached,
     });
   }, [viewingPair, pairIdentity, playhead.selected, playhead.reached, ownVerdict, sse.stoppedByReader]);
+  // A run kept in this browser, opened by the Library's Watch key, plays from turn 1 once it is in, as a
+  // saved run's address does (#581). `restoredToPlay` is the feed's count of loaded runs the restore brings.
+  const [restoredToPlay, setRestoredToPlay] = useState<number | null>(null);
+  const playbackSource = useRef<'library' | null>(null);
+  // Before the restored run's first paint, so its verdict never shows before turn 1. The ask ends with the
+  // restored run: a run loaded after it or a live run that takes its place plays as its own.
+  useLayoutEffect(() => {
+    if (restoredToPlay === null) return;
+    const ask = restoreAsk(restoredToPlay, sse.loadedRuns, sse.runKey, pairRunIn, playhead.selected !== null);
+    if (ask === 'wait') return;
+    setRestoredToPlay(null);
+    if (ask === 'end') return;
+    playbackSource.current = 'library';
+    playhead.restart();
+  }, [restoredToPlay, sse.loadedRuns, sse.runKey, pairRunIn, playhead]);
+  // A run playing on Watch: how its playback started, each turn it reached and its verdict.
+  // Its milestones last while Watch is hidden, and nothing the playhead holds before a restore's turn 1 counts.
+  usePlaybackEvents(playhead, pairIdentity, viewingPair, isJudgedPairVerdict(ownVerdict), playbackSource, restoredToPlay !== null);
   const wipeServer = adminTokenSaved && serverAdminWrite === true ? handleWipeServer : undefined;
 
   return (
@@ -1852,6 +1893,7 @@ function AppContent() {
                       leaveDigitalTwin();
                       clearShareLink();
                       noteLoadedRun();
+                      setRestoredToPlay(loadedRunsNow.current + 1);
                       history.restore(entry, sse.loadEvents);
                       setActiveTab('sim');
                     },
