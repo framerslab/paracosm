@@ -1090,9 +1090,20 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
    * there when the card closes, as the run's clock does.
    */
   let heldMotion: Animation[] = [];
+  /**
+   * The field's motion: a person's move across it (a transition of the mark's
+   * own transform) and the fades and growth of what arrives and leaves. A
+   * mark's quick scale under the pointer or its lit line is not motion, and
+   * goes on, so the mark the card is about still grows.
+   */
+  const isMotion = (motion: Animation): boolean => {
+    const effect = motion.effect as KeyframeEffect | null;
+    if (motion instanceof CSSTransition) return motion.transitionProperty === 'transform' && !effect?.pseudoElement;
+    return motion instanceof CSSAnimation && /^lp-(fade|mark)-/.test(motion.animationName);
+  };
   function hold(on: boolean): void {
     if (on) {
-      heldMotion = stage.getAnimations({ subtree: true }).filter(motion => motion.playState === 'running');
+      heldMotion = stage.getAnimations({ subtree: true }).filter(motion => motion.playState === 'running' && isMotion(motion));
       for (const motion of heldMotion) motion.pause();
     } else {
       for (const motion of heldMotion) if (motion.playState === 'paused') motion.play();

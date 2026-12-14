@@ -1492,8 +1492,13 @@ test('a card holds the field’s motion with the run, and the motion goes on fro
   try {
     await ready(page);
     await turnStarts(page, 1);
+    // The field's motion: people's moves and the fades of what arrives and leaves, not a mark's quick scale under the pointer.
     const motion = () => replay(page).locator('.lp-stage').evaluate(stage => {
-      const all = stage.getAnimations({ subtree: true }).filter(animation => animation.playState !== 'finished');
+      const all = stage.getAnimations({ subtree: true }).filter(animation => animation.playState !== 'finished').filter(animation => {
+        const effect = animation.effect as KeyframeEffect | null;
+        if (animation instanceof CSSTransition) return animation.transitionProperty === 'transform' && !effect?.pseudoElement;
+        return animation instanceof CSSAnimation && /^lp-(fade|mark)-/.test(animation.animationName);
+      });
       return { running: all.filter(animation => animation.playState === 'running').length, paused: all.filter(animation => animation.playState === 'paused').length };
     });
     await expect.poll(async () => (await motion()).running, { message: 'people cross the field at turn 1' }).toBeGreaterThan(0);
@@ -1502,6 +1507,8 @@ test('a card holds the field’s motion with the run, and the motion goes on fro
     const held = await motion();
     expect(held.running, 'nothing on the field moves while a card is read').toBe(0);
     expect(held.paused).toBeGreaterThan(0);
+    // The mark the card is about still grows under the pointer.
+    await expect.poll(() => personOn(page, 0, 'Dr. Yuki Tanaka').evaluate(mark => getComputedStyle(mark, '::before').transform)).toMatch(/^matrix\(1\.3/);
     await page.mouse.move(40, 500);
     await expect(card(page)).toBeHidden();
     await expect.poll(async () => (await motion()).running, { message: 'the motion goes on' }).toBeGreaterThan(0);
@@ -1534,7 +1541,11 @@ test('with scripts off the replay says so where the run would stand, and keeps n
   for (const viewport of VIEWPORTS) {
     const { page, close } = await open(browser, 'dark', { viewport, javaScriptEnabled: false });
     try {
-      await expect(replay(page).getByText('The replay plays with scripts on.')).toBeVisible();
+      // Playwright turns scripts off after the parser has read <noscript> as text, so the notice is read from the
+      // markup; a browser with scripts off draws it in the run's place, which the parts below leave free.
+      await expect(replay(page).locator('.lp-run > noscript')).toHaveCount(1);
+      expect(await replay(page).locator('.lp-run > noscript').textContent()).toContain('The replay plays with scripts on.');
+      expect(await page.evaluate(() => document.documentElement.classList.contains('js')), 'the page’s own script did not run').toBe(false);
       for (const part of ['.lp-run-bar', '.lp-turn-panel', '.lp-trace', '.lp-more']) await expect(replay(page).locator(part), `${part} at ${viewport.width} px`).toBeHidden();
       const box = (await replay(page).boundingBox())!;
       expect(box.height, `${viewport.width} px: the replay holds its notice alone`).toBeLessThanOrEqual(120);
