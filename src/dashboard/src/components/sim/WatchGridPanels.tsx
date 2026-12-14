@@ -117,8 +117,10 @@ export function WatchGridPanels({
   );
 
   // The colonies' turns up to the one on screen, the same lists until the run or the turn changes.
-  const histories = useMemo(() => actorIds.slice(0, 2).map(id => colonyHistory(snapshotMap[id] ?? [], turn, start)),
-    [actorIds, snapshotMap, turn, start]);
+  const [first, second] = [snapshotMap[actorIds[0]], snapshotMap[actorIds[1]]];
+  const colonies = Math.min(actorIds.length, 2);
+  const histories = useMemo(() => [first, second].slice(0, colonies).map(recorded => colonyHistory(recorded ?? [], turn, start)),
+    [first, second, colonies, turn, start]);
   const gaps = useMemo(() => [
     aliveOnlyHere(histories[0]?.at(-1), histories[1]?.at(-1)), aliveOnlyHere(histories[1]?.at(-1), histories[0]?.at(-1)),
   ], [histories]);

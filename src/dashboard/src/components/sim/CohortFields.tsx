@@ -9,7 +9,7 @@
  *
  * @module paracosm/dashboard/sim/CohortFields
  */
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import type { GameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import { formatHeaderMetric } from '../layout/StatsBar.helpers';
@@ -29,6 +29,35 @@ const STEP_MS = 2 * GENERATION_MS;
 /** A run of more leaders than this has a field to find one by name. */
 const FIND_FROM = 12;
 
+/** No turn drawn yet. */
+const NO_TURNS: readonly TurnSnapshot[] = [];
+
+/** The generation every small field draws, which a field reads only while it is in view. */
+interface Beat {
+  get: () => number;
+  set: (generation: number) => void;
+  subscribe: (changed: () => void) => () => void;
+}
+
+function createBeat(): Beat {
+  let generation = GENERATIONS_PER_TURN;
+  const fields = new Set<() => void>();
+  return {
+    get: () => generation,
+    set: next => {
+      if (next === generation) return;
+      generation = next;
+      for (const changed of fields) changed();
+    },
+    subscribe: changed => {
+      fields.add(changed);
+      return () => { fields.delete(changed); };
+    },
+  };
+}
+const atRest = () => GENERATIONS_PER_TURN;
+const unheard = () => () => {};
+
 /** One leader's reading of a figure at a turn, or at its latest turn before it. */
 function readingAt(state: GameState, id: string, metric: string, turn: number): number | undefined {
   const done = state.actors[id]?.events.findLast(event => event.type === 'turn_done' && event.turn !== undefined && event.turn <= turn);
@@ -41,7 +70,7 @@ interface CellProps {
   name: string;
   authored: boolean;
   history: readonly TurnSnapshot[];
-  generation: number;
+  beat: Beat;
   figure: string;
   figureName: string;
   /** Chosen, set beside the chosen one, or neither. */
@@ -54,10 +83,11 @@ interface CellProps {
   onStop: (slot: number) => void;
 }
 
-const CohortField = memo(function CohortField({ slot, name, authored, history, generation, figure, figureName, tone, stop, scroller, look, onChoose, onBeside, onStop }: CellProps) {
+const CohortField = memo(function CohortField({ slot, name, authored, history, beat, figure, figureName, tone, stop, scroller, look, onChoose, onBeside, onStop }: CellProps) {
   const cell = useRef<HTMLLIElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(false);
+  const generation = useSyncExternalStore(near ? beat.subscribe : unheard, near ? beat.get : atRest, atRest);
   useEffect(() => {
     if (!cell.current) return;
     if (typeof IntersectionObserver === 'undefined') {
@@ -142,13 +172,16 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
 
   // Every small field steps on one beat: the turn as it ends where nothing plays.
   const clock = useTurnClock(`fields:${turn}`, running && !reduced, speed);
-  const [, beat] = useState(0);
-  useEffect(() => {
+  const [beat] = useState(createBeat);
+  useLayoutEffect(() => {
+    // A turn held on screen, as while a live run works on the next, plays on for one turn's length more.
+    const read = () => beat.set(clock.hasRun() && !reduced
+      ? Math.min(2 * GENERATIONS_PER_TURN, Math.floor(clock.elapsed() / GENERATION_MS)) : GENERATIONS_PER_TURN);
+    read();
     if (!clock.running) return;
-    const timer = window.setInterval(() => { if (!document.hidden) beat(n => n + 1); }, STEP_MS / clock.speed);
+    const timer = window.setInterval(() => { if (!document.hidden) read(); }, STEP_MS / clock.speed);
     return () => window.clearInterval(timer);
-  }, [clock]);
-  const generation = clock.hasRun() && !reduced ? Math.floor(clock.elapsed() / GENERATION_MS) : GENERATIONS_PER_TURN;
+  }, [beat, clock, reduced]);
 
   const [look, setLook] = useState(0);
   useEffect(() => {
@@ -158,8 +191,16 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
     return () => observer.disconnect();
   }, []);
 
-  const histories = useMemo(() => new Map(state.actorIds.map(actor =>
-    [actor, (snapshots[actor] ?? []).filter(snapshot => snapshot.turn <= turn)] as const)), [state.actorIds, snapshots, turn]);
+  // A leader's turns up to the one on screen, the same list until that leader records more or the turn changes.
+  const historyOf = useMemo(() => {
+    const held = new WeakMap<readonly TurnSnapshot[], readonly TurnSnapshot[]>();
+    return (recorded: readonly TurnSnapshot[] | undefined): readonly TurnSnapshot[] => {
+      if (!recorded) return NO_TURNS;
+      const known = held.get(recorded) ?? recorded.filter(snapshot => snapshot.turn <= turn);
+      held.set(recorded, known);
+      return known;
+    };
+  }, [turn]);
   const readings = useMemo(() => state.actorIds.map((actor, slot) => ({
     actor, slot,
     name: state.actors[actor]?.leader?.name ?? actor,
@@ -208,7 +249,7 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
         </div>
         <ul ref={list} className={styles.list} data-testid="watch-grid-track" onKeyDown={move}>
           {shown.map(one => <CohortField key={one.actor} slot={one.slot} name={one.name} authored={one.authored}
-            history={histories.get(one.actor) ?? []} generation={generation}
+            history={historyOf(snapshots[one.actor])} beat={beat}
             figure={metric ? one.value === undefined ? 'n/a' : `${formatHeaderMetric(one.value, metric)}` : ''}
             figureName={metric ? figureLabel(metric) : ''}
             tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at} scroller={list} look={look}

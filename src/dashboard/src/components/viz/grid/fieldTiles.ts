@@ -20,6 +20,8 @@ import { easeOut, fieldPlaces } from './gridPositions';
 export const TILE_OPACITY = [0, 0.18, 0.32, 0.5, 1] as const;
 /** How long one generation stands at 1x: a turn's hold holds them all. */
 export const GENERATION_MS = TURN_STEP_MS / GENERATIONS_PER_TURN;
+/** A turn that stays on screen, as while a live run works on the next, steps for five minutes: each generation is drawn from the turn's start. */
+const MOST_GENERATIONS = 600;
 /** How long a tile takes to change its strength. */
 const CHANGE_MS = 220;
 /** The room between two tiles, on a field whose tiles have room for it. */
@@ -113,7 +115,7 @@ export function createTilePainter(): TilePainter {
       const { cols, rows } = grid;
       const elapsed = clock.elapsed();
       const held = scene.still || !scene.waiting && !clock.hasRun();
-      const now = held ? GENERATIONS_PER_TURN : Math.floor(elapsed / GENERATION_MS);
+      const now = held ? GENERATIONS_PER_TURN : Math.min(MOST_GENERATIONS, Math.floor(elapsed / GENERATION_MS));
       const sized = `${w}x${h}/${cols}x${rows}`;
       if (sized !== key) places = placesAt(w, h);
       if (scene.history !== history || sized !== key || now !== generation || !painter.field) {
