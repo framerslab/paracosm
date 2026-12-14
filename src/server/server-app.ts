@@ -6766,7 +6766,8 @@ if (bar) mountSiteHeader(bar);
         const content = readFileSync(assetPath);
         res.writeHead(200, {
           'Content-Type': mimeTypes[ext || ''] || 'application/octet-stream',
-          'Cache-Control': pathname === '/assets/site-events.js' ? 'no-cache' : 'public, max-age=31536000, immutable',
+          // The two files a page outside the build names keep one address each, so a browser asks again for them.
+          'Cache-Control': pathname === '/assets/site-events.js' || pathname === '/assets/landing-run.js' ? 'no-cache' : 'public, max-age=31536000, immutable',
         });
         res.end(content);
         return;

@@ -6,36 +6,43 @@
  *
  * What it proves, at 390 by 844 and 1,440 by 900 px in both looks:
  * - the title, main heading and lead describe divergent timelines; the one filled
- *   key, Run a what-if, starts a run on /sim (start=1); the trust
- *   line names the licence, AgentOS and the running package's version;
+ *   key, Run a what-if, starts a run on /sim (start=1), and Star on GitHub and
+ *   the install line share its row; the trust line under the run names the
+ *   licence, AgentOS and the running package's version;
  * - the install line aligns with the Run key and reveals its fixed-size Copy
  *   control on hover or focus, or by default on touch;
  * - Privacy and Terms are pages of their own: the page holds neither, its
  *   legal links and the consent bar's link open the pages, and a link to
  *   either old fragment opens its page;
- * - the nameplate carries the header mark and shares its motion setting;
- * - the replay of the saved run stands inside the first screen, plays by
- *   itself, pauses, and its run line, Previous turn and Next turn step it
- *   frame by frame through the run's own turns to the verdict, each frame
- *   drawing both timelines from the digest: the turn's event, each leader's
- *   decision (two lines at most, whole in its title) and outcome, and one
- *   cell a person, alive or not;
- * - every frame shows the table of every measure the run tracks: turn 0 the
- *   values both colonies start with, each turn both colonies' values and the
- *   gap, every one inside its column, and the verdict the measures where the
- *   colonies end furthest apart with both values; at 320, 390, 768 and
- *   1,440 px in both looks no frame leaves an empty band over 48 px in the
- *   panel and the panel keeps one height, within 2 px, from turn 0 to the
- *   verdict;
+ * - the saved run takes 60 per cent or more of the first screen at 1,440 px,
+ *   at the header's edges: both colonies' fields with every living person, the
+ *   turn's crises, four figures with their change, each leader's decision and
+ *   the trace; at 390 px one colony at a time with a switch, its field on the
+ *   first screen;
+ * - its tiles change within 2 s of a first visit, and each field shown changes
+ *   from 0.5 to 2 s and from 2 to 4 s into a playing turn; it plays by itself, holds
+ *   each turn for reading, pauses, and its run line, Previous turn and Next
+ *   turn step it frame by frame to the verdict, and nothing on the page moves
+ *   as it plays;
+ * - the trace holds, with no press, the newest source with a link to it and
+ *   the newest tool with the judge's score, and a tool the judge rejected says
+ *   so with the reason;
+ * - a person, a tool, a source and a tile each open a card on hover, focus or a
+ *   tap; a press pins it, Escape, its close key or a press outside closes it,
+ *   and a trace line and its mark on the field light each other;
+ * - a person alive in one colony and dead in the other is marked in both;
+ * - under the run, the table of every measure the run tracks, the same rows at
+ *   every frame, and both leaders' trait scores; the part under the run keeps
+ *   one height from turn 0 to the verdict;
  * - the replay's links into the demo open Watch on the frame shown, and the
  *   verdict links to the whole run when the server holds it;
- * - the replay's head says what its run started from, under the run's name
- *   and with no tag above it: the scenario file's own words, or the brief in
+ * - what the run started from stands under the run, with no tag above it: the scenario file's own words, or the brief in
  *   quotation marks, in the replay's own type, cut at a word within two
- *   lines at 1,440 px and three at 390 px, read whole by a screen reader,
- *   with the controls where they stand whatever the text's length; its link
+ *   lines, read whole by a screen reader,
+ *   and the page under it stands where it stands whatever the text's length; its link
  *   opens the run's scenario in the demo and counts as the landing page's;
- * - under reduced motion the replay rests on the verdict and nothing moves;
+ * - under reduced motion the replay rests on the verdict, its turns change in
+ *   place when it is played, and nothing moves;
  * - on a fresh server the replay's link says "Open the demo" and opens the
  *   dashboard, since the server holds no saved run to open;
  * - keyboard focus moves through the first screen in the order it is shown;
@@ -55,6 +62,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { failures, measureText, saidOf } from '../support/readability.js';
+import { FIELD_CHANGED, changedShare, greysOf, intoTurn } from '../support/field-change.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The landing page is read from the local servers this suite starts.');
 
@@ -69,7 +77,7 @@ const SINK = 'http://127.0.0.1:3465';
 
 const CLAIM = 'Simulate any what-if as divergent timelines.';
 const TITLE = 'Paracosm: Open-Source Digital Twin API to Simulate What-Ifs';
-const LEAD = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run each future from the same start, so you can see where they part and why.";
+const LEAD = "Paracosm is an open-source digital twin API. AI agents run each future from the same start, so you can see where they part and why.";
 const VIEWPORTS = [{ width: 390, height: 844 }, { width: 1440, height: 900 }] as const;
 const LOOKS = ['dark', 'light'] as const;
 type Look = typeof LOOKS[number];
@@ -80,22 +88,30 @@ interface Side {
   decision: string;
   outcome: string;
   population: number;
-  people: Array<[number, number, 0 | 1, 0 | 1]>;
+  /** [index in `names`, index in `departments`, alive, named on the page, index in `moods` or -1]. */
+  people: Array<[number, number, 0 | 1, 0 | 1, number]>;
+  /** What people said of the turn's event: [index in `names`, their words]. */
+  words: Array<[number, string]>;
   /** Each measure's value at the turn's end, in the order of `Digest.measures`. */
   metrics: Array<number | null>;
   /** The tools the departments forged in the turn, with the judge's verdict. */
-  tools: Array<{ name: string; department: string; passed: boolean; score: number }>;
+  tools: Array<{ name: string; department: string; passed: boolean; score: number; about: string; inputs: string[]; outputs: string[]; reason: string }>;
 }
 interface Measure { id: string; label: string; unit: string; format: 'number' | 'percent' | 'currency' | 'duration'; better: 'higher' | 'lower' }
+type TraceItem = { side: 0 | 1; kind: 'tool'; tool: number } | { side: 0 | 1; kind: 'report'; department: number; sources: number[] } | { side: 0 | 1; kind: 'decision' };
 interface Digest {
   session: string;
   scenario: string;
   seed: number;
   turns: number;
-  leaders: Array<{ name: string; archetype: string }>;
+  departments: string[];
+  names: string[];
+  moods: string[];
+  sources: Array<{ text: string; url: string }>;
+  leaders: Array<{ name: string; archetype: string; hexaco: Record<string, number> }>;
   measures: Measure[];
-  start: { year: number; people: Array<[number, number, 0 | 1, 0 | 1]>; metrics: number[] };
-  frames: Array<{ turn: number; year: number; cost: { usd: number; tokens: number }; sides: [Side, Side] }>;
+  start: { year: number; people: Array<[number, number, 0 | 1, 0 | 1, number]>; metrics: number[] };
+  frames: Array<{ turn: number; year: number; cost: { usd: number; tokens: number }; sides: [Side, Side]; trace: TraceItem[] }>;
   verdict: { winner: string; winnerCode: 'A' | 'B' | 'tie'; population: [number, number]; splitTurn: number };
   /** What the run started from: the brief it was compiled from, or its scenario file's own words. */
   input: { kind: 'brief' | 'premise'; text: string };
@@ -140,9 +156,37 @@ async function ready(page: Page): Promise<void> {
   await expect(replay(page)).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
 }
 
-/** How many people each timeline's grid draws alive, in the leaders' order. */
-async function aliveCells(page: Page): Promise<number[]> {
-  return replay(page).locator('.lp-side').evaluateAll(sides => sides.map(side => side.querySelectorAll('.lp-cell[data-alive="1"]').length));
+/** One colony on the page, 0 or 1. */
+const colony = (page: Page, side: 0 | 1) => replay(page).locator(`.lp-side-${side === 0 ? 'a' : 'b'}`);
+const card = (page: Page) => replay(page).locator('.lp-peek');
+/** A person on a colony's field. */
+const personOn = (page: Page, side: 0 | 1, name: string) => colony(page, side).locator(`.lp-person[data-person="${digest.names.indexOf(name)}"]`);
+/** The frame of the run whose first leader forges the tool Done when 3 names. */
+const RISK_TOOL = 'perchlorate_water_risk_score';
+
+/** How many people each colony's field draws alive, in the leaders' order. */
+async function alivePeople(page: Page): Promise<number[]> {
+  return replay(page).locator('.lp-side').evaluateAll(sides => sides.map(side => side.querySelectorAll('.lp-person:not([data-state="lost"])').length));
+}
+
+/** Both fields' tiles as drawn, so two moments compare. */
+async function tiles(page: Page): Promise<string[]> {
+  return replay(page).locator('canvas.lp-tiles').evaluateAll(canvases => canvases.map(canvas => (canvas as HTMLCanvasElement).toDataURL()));
+}
+
+/** The room the field under a point leaves: nothing but the field or its own marks stands over it. */
+async function nothingOver(page: Page, side: 0 | 1): Promise<string[]> {
+  return colony(page, side).locator('.lp-colony').evaluate(field => {
+    const box = field.getBoundingClientRect();
+    const over = new Set<string>();
+    for (let i = 1; i < 8; i++) {
+      for (let j = 1; j < 8; j++) {
+        const hit = document.elementFromPoint(box.left + (box.width * i) / 8, box.top + (box.height * j) / 8);
+        if (hit && !field.contains(hit)) over.add(hit.className || hit.tagName);
+      }
+    }
+    return Array.from(over);
+  });
 }
 
 const alive = (people: Side['people']) => people.filter(person => person[2] === 1).length;
@@ -180,12 +224,6 @@ function plainFigure(value: number): string {
   return text === '0' && value !== 0 ? String(Number(value.toPrecision(1))) : text;
 }
 
-/** A measure's value with its unit, as the verdict lists it: a percent measure, held as a fraction, as a per cent as precise as any other figure. */
-function figureOf(value: number | null, measure: Measure): string {
-  if (value === null) return '\u2013';
-  return measure.format === 'percent' ? `${plainFigure(value * 100)}%` : plainFigure(value);
-}
-
 /** The unit the table writes beside a measure's name: % for a percent measure. */
 function unitOf(measure: Measure): string {
   return measure.format === 'percent' ? '%' : measure.unit;
@@ -215,54 +253,6 @@ async function showFrame(page: Page, index: number): Promise<void> {
     (range as HTMLInputElement).value = String(value);
     range.dispatchEvent(new Event('input', { bubbles: true }));
   }, index);
-}
-
-/**
- * The turn panel's height and its tallest empty band: the tallest stretch
- * of the panel, across its whole width, that no word, cell, colour square
- * or trend line reaches. A word's line is read where its element shows it,
- * so the lines a two-line cut hides count for nothing.
- */
-async function panelSpace(page: Page): Promise<{ height: number; band: number; at: number }> {
-  return replay(page).locator('.lp-turn-panel').evaluate(panel => {
-    const box = panel.getBoundingClientRect();
-    const spans: Array<[number, number]> = [];
-    const add = (rect: DOMRect, within: DOMRect = box) => {
-      if (rect.width <= 0 && rect.height <= 0) return;
-      const top = Math.max(box.top, within.top, rect.top);
-      const bottom = Math.min(box.bottom, within.bottom, rect.bottom);
-      if (bottom > top) spans.push([top, bottom]);
-    };
-    const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      const parent = node.parentElement;
-      if (!parent || !node.textContent?.trim() || parent.closest('.lp-sr, [hidden]')) continue;
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const shown = parent.getBoundingClientRect();
-      for (const rect of range.getClientRects()) add(rect, shown);
-    }
-    for (const mark of panel.querySelectorAll('.lp-cell, .lp-swatch, .lp-trend polyline')) {
-      if (mark.closest('.lp-sr, [hidden]') || getComputedStyle(mark).display === 'none') continue;
-      add(mark.getBoundingClientRect());
-    }
-    spans.sort((x, y) => x[0] - y[0]);
-    let reached = box.top;
-    let band = 0;
-    let at = 0;
-    for (const [top, bottom] of spans) {
-      if (top - reached > band) {
-        band = top - reached;
-        at = reached - box.top;
-      }
-      reached = Math.max(reached, bottom);
-    }
-    if (box.bottom - reached > band) {
-      band = box.bottom - reached;
-      at = reached - box.top;
-    }
-    return { height: box.height, band, at };
-  });
 }
 
 /** A gap cell's shown words, without the words only a screen reader reads. */
@@ -297,7 +287,6 @@ for (const viewport of VIEWPORTS) {
         await expect(h1).toHaveAttribute('tabindex', '-1');
         await expect(h1).toHaveAttribute('data-text', 'heading');
         await expect(page).toHaveTitle(TITLE);
-        await expect(page.locator('.lp-first p.lp-nameplate[translate="no"]')).toHaveText('PARACOSM');
         await expect(page.getByRole('heading', { name: 'PARACOSM', exact: true })).toHaveCount(0);
         expect((await page.locator('.lp-lead').textContent())?.trim()).toBe(LEAD);
 
@@ -339,15 +328,20 @@ for (const viewport of VIEWPORTS) {
         // The key and the replay stand on the first screen.
         const keyBox = await key.boundingBox();
         expect(keyBox && keyBox.y + keyBox.height <= viewport.height, 'the Run key is inside the first screen').toBe(true);
-        const replayBox = await replay(page).boundingBox();
-        expect(replayBox && replayBox.y < viewport.height, 'the replay starts inside the first screen').toBe(true);
+        const field = (await colony(page, 0).locator('.lp-colony').boundingBox())!;
+        expect(Math.min(viewport.height, field.y + field.height) - field.y, 'a colony’s field stands on the first screen').toBeGreaterThanOrEqual(200);
+        await expect(playKey(page), 'the key that plays and pauses it stands on the first screen').toBeInViewport({ ratio: 1 });
+        // The trust line stands under the run.
+        const trustBox = (await trust.boundingBox())!;
+        expect(trustBox.y).toBeGreaterThan(field.y + field.height);
 
         // Under reduced motion the replay rests on the verdict, paused.
         const last = digest.turns + 1;
         expect(await frameOf(page)).toBe(last);
         await expect(playKey(page)).toHaveText('Play');
         await expect(replay(page).locator('.lp-verdict')).toContainText(digest.verdict.winner);
-        expect(await aliveCells(page)).toEqual(digest.verdict.population);
+        const population = digest.verdict.population;
+        expect(await alivePeople(page), 'every living person is drawn').toEqual(population);
 
         await expect(replay(page).getByText('A saved run', { exact: true })).toBeVisible();
         await expect(replay(page).locator('.lp-replay-figures')).toHaveText(`${digest.scenario} · 2 leaders · ${digest.turns} turns · seed ${digest.seed}`);
@@ -361,7 +355,7 @@ for (const viewport of VIEWPORTS) {
         for (const part of [page.locator('.sh-bar'), page.locator('.lp-first')]) {
           const words = await measureText(page, part);
           expect(words.length).toBeGreaterThan(0);
-          const under = failures(words).filter(word => !/lp-key|lp-wordmark|lp-nameplate|lp-cosm|sh-cosm/.test(word.selector));
+          const under = failures(words).filter(word => !/lp-key|sh-cosm/.test(word.selector));
           expect(under.map(saidOf), `words under their figures at ${viewport.width} px, ${look}`).toEqual([]);
         }
         const leadPx = await page.locator('.lp-lead').evaluate(el => parseFloat(getComputedStyle(el).fontSize));
@@ -406,7 +400,7 @@ for (const viewport of VIEWPORTS) {
 
 for (const viewport of VIEWPORTS) {
   for (const look of LOOKS) {
-    test(`the replay's head says what its run started from at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+    test(`under the run stands what it started from at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
       const { page, errors, close } = await open(browser, look, { viewport, reducedMotion: 'reduce' });
       try {
         await ready(page);
@@ -418,13 +412,13 @@ for (const viewport of VIEWPORTS) {
         await expect(text).toHaveAttribute('title', digest.input.text);
         expect(await replay(page).ariaSnapshot(), 'a screen reader reads what the run started from').toContain(digest.input.text);
 
-        // Under the run's name, in the replay's own type: the words as a decision.
-        const name = await replay(page).locator('.lp-replay-title').boundingBox();
-        const textBox = await text.boundingBox();
-        expect(name && textBox && textBox.y >= name.y + name.height, 'the words sit under the run’s name').toBe(true);
+        // Under the run, in the replay's own type: the words as a decision.
+        const trace = (await replay(page).locator('.lp-trace').boundingBox())!;
+        const textBox = (await text.boundingBox())!;
+        expect(textBox.y, 'the words stand under the run').toBeGreaterThanOrEqual(trace.y + trace.height);
         expect(await typeOf(text)).toBe('Inter 18px 400');
         expect(await typeOf(text)).toBe(await typeOf(replay(page).locator('.lp-verdict')));
-        expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+        expect(await promptLines(page)).toBeLessThanOrEqual(2);
 
         const link = prompt.getByRole('link', { name: 'Read the whole scenario' });
         await expect(link).toBeVisible();
@@ -437,13 +431,13 @@ for (const viewport of VIEWPORTS) {
 
     test(`a 600-character brief is cut at a word within its lines, read whole, and moves nothing at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
       expect(LONG_BRIEF.length).toBe(600);
-      const controlsTop = (page: Page) => replay(page).locator('.lp-controls').evaluate(el => Math.round(el.getBoundingClientRect().top + window.scrollY));
+      const belowTop = (page: Page) => page.locator('.lp-trust').evaluate(el => Math.round(el.getBoundingClientRect().top + window.scrollY));
       const pinned = await open(browser, look, { viewport, reducedMotion: 'reduce' });
       let pinnedTop = 0;
       try {
         await ready(pinned.page);
         await fontsSettled(pinned.page);
-        pinnedTop = await controlsTop(pinned.page);
+        pinnedTop = await belowTop(pinned.page);
       } finally {
         await pinned.close();
       }
@@ -466,11 +460,11 @@ for (const viewport of VIEWPORTS) {
         expect(LONG_BRIEF.startsWith(words), 'the cut keeps the brief’s own words in order').toBe(true);
         expect(words, 'the cut ends on a whole word').toMatch(/[\p{L}\p{N}]$/u);
         expect(LONG_BRIEF.charAt(words.length), 'the brief’s next character ends that word').toMatch(/[\s.,;!?]/);
-        expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+        expect(await promptLines(page)).toBeLessThanOrEqual(2);
         await expect(text).toHaveAttribute('title', LONG_BRIEF);
         await expect(text.locator('.lp-prompt-cut')).toHaveAttribute('aria-hidden', 'true');
         expect(await replay(page).ariaSnapshot(), 'a screen reader reads the whole brief').toContain(LONG_BRIEF);
-        expect(await controlsTop(page), 'the controls stand where they stand with the pinned run’s words').toBe(pinnedTop);
+        expect(await belowTop(page), 'the page under the run stands where it stands with the pinned run’s words').toBe(pinnedTop);
         expect(errors, 'no page error').toEqual([]);
       } finally {
         await close();
@@ -632,44 +626,6 @@ for (const viewport of VIEWPORTS) {
       }
     });
 
-    test(`the nameplate mark shares the header motion at ${viewport.width} px in ${look}`, async ({ browser }) => {
-      const { page, close } = await open(browser, look, { viewport, reducedMotion: 'no-preference' });
-      try {
-        await page.evaluate(() => document.fonts.ready);
-        const nameplate = page.locator('.lp-first p.lp-nameplate[translate="no"]');
-        const mark = nameplate.locator('svg');
-        await expect(mark).toBeVisible();
-        await expect(mark).toHaveAttribute('aria-hidden', 'true');
-        const cap = await nameplate.evaluate(el => {
-          const cap = document.createElement('span');
-          cap.style.cssText = 'display:inline-block;height:1cap';
-          el.append(cap);
-          const height = cap.getBoundingClientRect().height;
-          cap.remove();
-          return height;
-        });
-        expect(Math.abs((await mark.boundingBox())!.height - cap)).toBeLessThanOrEqual(1);
-        // The nameplate's mark draws once with the one header's mark as the
-        // page loads, each spoke in the header's time, and both are at rest
-        // after it: the header marks itself drawn and its spokes run nothing.
-        const orbit = mark.locator('.pc-orbit line').first();
-        const headerSpoke = page.locator('.sh-bar .sh-mark .sh-spoke').first();
-        await expect(orbit).toHaveCSS('animation-name', 'sh-spoke-draw');
-        await expect(orbit).toHaveCSS('animation-iteration-count', '1');
-        await expect(orbit).toHaveCSS('animation-duration', '0.38s');
-        await expect(page.locator('.sh-bar[data-drawn]')).toHaveCount(1, { timeout: 6_000 });
-        await expect(headerSpoke).toHaveCSS('animation-name', 'none');
-        await expect.poll(() => mark.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
-        await page.emulateMedia({ reducedMotion: 'reduce' });
-        await page.reload();
-        await expect(mark).toBeVisible();
-        await expect(orbit).toHaveCSS('animation-name', 'none');
-        await expect(headerSpoke).toHaveCSS('animation-name', 'none');
-        expect(await mark.evaluate(el => el.getAnimations({ subtree: true }))).toEqual([]);
-      } finally {
-        await close();
-      }
-    });
   }
 }
 
@@ -728,38 +684,43 @@ test('the header stays one row from 320 to 768 px, with more than one control', 
   }
 });
 
-test('the replay waits for the whole Pause key on a phone and keeps the controls in place', async ({ browser }) => {
-  test.setTimeout(100_000);
+test('on a phone the run plays from the first screen to the verdict, moves nothing on the page, and plays again', async ({ browser }) => {
+  test.setTimeout(120_000);
   const viewport = { width: 390, height: 844 };
   const { page, close } = await open(browser, 'dark', { viewport, reducedMotion: 'no-preference' });
   try {
     await ready(page);
-    const panel = await replay(page).boundingBox();
     const key = playKey(page);
-    const button = await key.boundingBox();
-    expect(panel?.y, 'the top of the replay is on screen').toBeLessThan(viewport.height);
-    expect(button?.y, 'the Pause key is below the fold').toBeGreaterThanOrEqual(viewport.height);
-
-    // Each turn lasts 6,000 ms, as Watch holds a turn at 1x. The replay stays on turn 0 for more than one interval.
-    await page.waitForTimeout(6_500);
-    expect(await frameOf(page)).toBe(0);
-    await expect(key).toHaveText('Play');
-
-    await key.scrollIntoViewIfNeeded();
     await expect(key).toBeInViewport({ ratio: 1 });
     await expect(key).toHaveText('Pause');
-    const controls = replay(page).locator('.lp-controls');
-    const controlsTop = () => controls.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
-    const initialTop = await controlsTop();
+    const tops = () => page.evaluate(() => ['.lp-controls', '.lp-colony-a', '.lp-trace', '.lp-more', '.lp-trust']
+      .map(part => Math.round(document.querySelector(part)!.getBoundingClientRect().top + window.scrollY)));
+    const initial = await tops();
     for (let turn = 1; turn <= digest.turns + 1; turn++) {
-      await expect.poll(() => frameOf(page), { timeout: 10_000 }).toBe(turn);
-      expect(await controlsTop(), `the controls stay in place at turn ${turn}`).toBe(initialTop);
-      await expect(key).toBeInViewport({ ratio: 1 });
+      await expect.poll(() => frameOf(page), { timeout: 14_000 }).toBe(turn);
+      expect(await tops(), `every part stands in its place at turn ${turn}`).toEqual(initial);
     }
     await expect(key).toHaveText('Play again');
     await key.click();
     expect(await frameOf(page)).toBe(0);
-    expect(await controlsTop(), 'restarting keeps the controls in place').toBe(initialTop);
+    expect(await tops(), 'restarting keeps every part in its place').toEqual(initial);
+  } finally {
+    await close();
+  }
+});
+
+test('the replay waits for the whole Pause key before it plays', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 390, height: 340 }, reducedMotion: 'no-preference' });
+  try {
+    await ready(page);
+    const key = playKey(page);
+    expect((await key.boundingBox())!.y, 'the Pause key is below the fold').toBeGreaterThanOrEqual(340);
+    await page.waitForTimeout(3_000);
+    expect(await frameOf(page)).toBe(0);
+    await expect(key).toHaveText('Play');
+    await key.scrollIntoViewIfNeeded();
+    await expect(key).toHaveText('Pause');
+    await expect.poll(() => frameOf(page), { timeout: 10_000 }).toBeGreaterThan(0);
   } finally {
     await close();
   }
@@ -839,14 +800,15 @@ test('the replay reserves turn space on window resize without ResizeObserver', a
     await ready(page);
     await page.setViewportSize({ width: 390, height: 844 });
     await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
-    const controls = replay(page).locator('.lp-controls');
-    const controlsTop = () => controls.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
-    const initialTop = await controlsTop();
+    const below = page.locator('.lp-trust');
+    const belowTop = () => below.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
+    const initialTop = await belowTop();
     const next = replay(page).getByRole('button', { name: 'Next turn' });
     for (let turn = 1; turn <= digest.turns; turn++) {
       await next.click();
       expect(await frameOf(page)).toBe(turn);
-      expect(await controlsTop()).toBe(initialTop);
+      expect(await belowTop()).toBe(initialTop);
+      expect(await alivePeople(page), 'the fields take the new width').toEqual(digest.frames[turn - 1].sides.map(side => alive(side.people)));
     }
   } finally {
     await close();
@@ -856,7 +818,7 @@ test('the replay reserves turn space on window resize without ResizeObserver', a
 for (const withObserver of [true, false]) {
   test(`Pause must clear the sticky header before autoplay, with IntersectionObserver ${withObserver ? 'present' : 'absent'}`, async ({ browser }) => {
     const { page, close } = await open(browser, 'dark', {
-      viewport: { width: 390, height: 844 },
+      viewport: { width: 390, height: 340 },
       beforeGoto: async page => {
         if (!withObserver) await page.addInitScript(() => { Object.defineProperty(window, 'IntersectionObserver', { value: undefined }); });
       },
@@ -900,15 +862,22 @@ test('the replay plays by itself with Pause already in view on desktop, and can 
     // Pause holds the frame as it stands: its motion ends, and its figures stop counting at their own values.
     const stage = replay(page).locator('.lp-stage');
     await expect(stage).toHaveAttribute('data-motion', 'still');
-    const figures = () => stage.locator('td[data-from]').allTextContents();
+    const figures = () => stage.locator('.lp-gauge-value').allTextContents();
     const atPause = await figures();
+    const tilesAtPause = await tiles(page);
     await page.waitForTimeout(3_500);
     expect(await frameOf(page), 'no frame follows a Pause').toBe(held);
     expect(await figures(), 'the figures stand still after a Pause').toEqual(atPause);
+    expect(await tiles(page), 'the tiles stand still after a Pause').toEqual(tilesAtPause);
     if (held < digest.turns + 1) {
+      // Play goes on from where Pause left the turn: its tiles never step back.
+      const moment = () => replay(page).locator('.lp-sides').evaluate(el => el.getAttribute('data-generation')!.split('.').map(Number));
+      const [turnAtPause, generationAtPause] = await moment();
       await playKey(page).click();
+      const [turnAfter, generationAfter] = await moment();
+      expect(turnAfter > turnAtPause || (turnAfter === turnAtPause && generationAfter >= generationAtPause), `from ${turnAtPause}.${generationAtPause} to ${turnAfter}.${generationAfter}`).toBe(true);
       await expect(playKey(page)).toHaveText('Pause');
-      await expect.poll(() => frameOf(page), { timeout: 10_000 }).toBeGreaterThan(held);
+      await expect.poll(() => frameOf(page), { timeout: 14_000 }).toBeGreaterThan(held);
       await playKey(page).click();
     }
     expect(errors).toEqual([]);
@@ -929,7 +898,7 @@ test('reduced motion turned on while the replay plays settles the frame at once,
     const held = await frameOf(page);
     if (held < digest.turns + 1) {
       // The replay plays on at its pace, and the next frame shows at once.
-      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBeGreaterThan(held);
+      await expect.poll(() => frameOf(page), { timeout: 14_000 }).toBeGreaterThan(held);
       await expect(stage).toHaveAttribute('data-motion', 'still', { timeout: 500 });
     }
     expect(errors).toEqual([]);
@@ -963,7 +932,7 @@ for (const viewport of VIEWPORTS) {
       await expect(runLine(page)).toHaveAttribute('aria-valuetext', `Turn 0 of ${digest.turns}`);
       await expect(previous).toBeDisabled();
       await expect(replay(page).locator('.lp-start')).toContainText(`Both colonies start with the same ${digest.start.people.length} people`);
-      expect(await replay(page).locator('.lp-start .lp-cell').count(), 'turn 0 draws one shared colony').toBe(digest.start.people.length);
+      expect(await alivePeople(page), 'turn 0 draws the same colony on both fields').toEqual([digest.start.people.length, digest.start.people.length]);
 
       for (let turn = 1; turn <= digest.turns; turn++) {
         await page.keyboard.press('ArrowRight');
@@ -980,13 +949,15 @@ for (const viewport of VIEWPORTS) {
           const decision = side.locator('.lp-decision');
           await expect(decision).toHaveText(want.decision);
           await expect(decision, `turn ${turn}: the whole decision for ${digest.leaders[index].name} in its title`).toHaveAttribute('title', want.decision);
-          expect(await linesOf(decision), `turn ${turn}: ${digest.leaders[index].name}’s decision takes two lines at most`).toBeLessThanOrEqual(2);
+          // On a phone the other colony waits behind the switch.
+          if (viewport.width === 1440 || index === 0) expect(await linesOf(side.locator('.lp-act')), `turn ${turn}: ${digest.leaders[index].name}’s outcome and decision keep their lines`).toBe(viewport.width === 390 ? 2 : 1);
           expect(await linesOf(side.locator('.lp-event')), `turn ${turn}: the event takes two lines at most`).toBeLessThanOrEqual(2);
           await expect(side.locator('.lp-outcome')).toHaveText({
-            risky_success: 'RISKY WIN', risky_failure: 'RISKY LOSS', conservative_success: 'SAFE WIN', conservative_failure: 'SAFE LOSS',
+            risky_success: 'Risky choice, it worked.', risky_failure: 'Risky choice, it failed.',
+            conservative_success: 'Cautious choice, it worked.', conservative_failure: 'Cautious choice, it failed.',
           }[want.outcome] ?? '');
         }
-        expect(await aliveCells(page), `turn ${turn}: each colony's people alive`).toEqual(frame.sides.map(side => alive(side.people)));
+        expect(await alivePeople(page), `turn ${turn}: each colony's people alive`).toEqual(frame.sides.map(side => alive(side.people)));
       }
       await page.keyboard.press('End');
       expect(await frameOf(page)).toBe(last);
@@ -1007,13 +978,12 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
-// Every measure the run tracks for both colonies, in a panel no frame leaves
-// empty: turn 0 the starting values, each turn both values and the gap, the
-// verdict the measures where the colonies end furthest apart; one height for
-// the panel from turn 0 to the verdict.
+// Every measure the run tracks for both colonies, the same rows at every
+// frame, and the part of the page under the run at one height from turn 0 to
+// the verdict.
 for (const width of [320, 390, 768, 1440]) {
   for (const look of LOOKS) {
-    test(`every frame shows each measure for both colonies and fills the panel with no empty band at ${width} px in the ${look} look`, async ({ browser }) => {
+    test(`every frame shows each measure for both colonies in one table, and the page keeps one height, at ${width} px in the ${look} look`, async ({ browser }) => {
       test.setTimeout(120_000);
       const { page, errors, close } = await open(browser, look, { viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce' });
       try {
@@ -1026,11 +996,9 @@ for (const width of [320, 390, 768, 1440]) {
         for (let index = 0; index <= last; index++) {
           await showFrame(page, index);
           const where = index === 0 ? 'turn 0' : index === last ? 'the verdict' : `turn ${index}`;
-          const space = await panelSpace(page);
-          heights.push(space.height);
-          expect(space.band, `${where}: an empty band of ${Math.round(space.band)} px, ${Math.round(space.at)} px down the panel`).toBeLessThanOrEqual(48);
+          heights.push(await page.locator('.lp-first').evaluate(el => el.getBoundingClientRect().height));
 
-          const table = replay(page).locator('.lp-measures');
+          const table = replay(page).locator('.lp-measures-box .lp-measures');
           await expect(table, `${where}: one table of measures`).toHaveCount(1);
           const rows = table.locator('tbody tr');
           await expect(rows).toHaveCount(measures.length);
@@ -1062,7 +1030,7 @@ for (const width of [320, 390, 768, 1440]) {
           }
 
           if (index === last) {
-            // The verdict names the measures where the colonies end furthest apart, most first, with both values.
+            // The verdict names the measures where the colonies end furthest apart, each under the colony ahead on it, with both values.
             const end = digest.frames[digest.turns - 1].sides;
             const apart = measures
               .map((measure, m) => ({ measure, a: end[0].metrics[m]!, b: end[1].metrics[m]! }))
@@ -1071,16 +1039,22 @@ for (const width of [320, 390, 768, 1440]) {
               .sort((x, y) => y.share - x.share)
               .slice(0, 3);
             expect(apart.length, 'the pinned run ends apart on some measure').toBeGreaterThan(0);
-            const items = replay(page).locator('.lp-splits li');
-            await expect(items).toHaveCount(apart.length);
-            for (const [rank, split] of apart.entries()) {
-              const words = (await items.nth(rank).evaluate(el => Array.from(el.querySelectorAll('.lp-sr')).reduce((text, hidden) => text.replace(hidden.textContent ?? '', ''), el.textContent ?? ''))).replace(/\s+/g, ' ').trim();
-              const unit = split.measure.unit ? ` ${split.measure.unit}` : '';
-              expect(words, `the split ranked ${rank + 1}`).toBe(`${split.measure.label} ${figureOf(split.a, split.measure)} vs ${figureOf(split.b, split.measure)}${unit}`);
+            await expect(replay(page).locator('.lp-splits li')).toHaveCount(apart.length);
+            for (const side of [0, 1] as const) {
+              const ahead = apart.filter(split => aheadOf(split.a, split.b, split.measure) === side);
+              await expect(colony(page, side).locator('.lp-splits li')).toHaveText(ahead.map(split => {
+                const unit = split.measure.format === 'percent' ? '%' : split.measure.unit ? ` ${split.measure.unit}` : '';
+                const [own, other] = side === 0 ? [split.a, split.b] : [split.b, split.a];
+                return `${split.measure.label} ${cellOf(own, split.measure)} vs ${cellOf(other, split.measure)}${unit}`;
+              }));
             }
           }
         }
-        expect(Math.max(...heights) - Math.min(...heights), `the panel's height from turn 0 to the verdict: ${heights.map(Math.round).join(', ')} px`).toBeLessThanOrEqual(2);
+        // Both leaders' trait scores stand beside the measures.
+        for (const [trait, score] of Object.entries(digest.leaders[0].hexaco)) {
+          await expect(replay(page).locator(`.lp-traits tr[data-trait="${trait}"] td`)).toHaveText([score.toFixed(2), digest.leaders[1].hexaco[trait].toFixed(2)]);
+        }
+        expect(Math.max(...heights) - Math.min(...heights), `the first section's height from turn 0 to the verdict: ${heights.map(Math.round).join(', ')} px`).toBeLessThanOrEqual(2);
         expect(errors, 'no page error').toEqual([]);
       } finally {
         await close();
@@ -1140,42 +1114,576 @@ test('a per cent keeps its decimals and a gap under a point keeps its leader: a 
   }
 });
 
-for (const width of [390, 1440]) {
-  test(`a turn's forged tools open from the keyboard over the frame and close by Escape and by a press outside at ${width} px`, async ({ browser }) => {
-    const { page, errors, close } = await open(browser, 'light', { viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce' });
+for (const look of LOOKS) {
+  test(`on a first visit at 1,440 by 900 px both colonies play on the first screen in the ${look} look`, async ({ browser }) => {
+    const { page, errors, close } = await open(browser, look, { viewport: { width: 1440, height: 900 } });
+    try {
+      await ready(page);
+      const before = await tiles(page);
+      await expect.poll(async () => (await tiles(page)).every((drawn, side) => drawn !== before[side]), { timeout: 2_000, message: 'both colonies’ tiles change within 2 s' }).toBe(true);
+      await expect(playKey(page)).toHaveText('Pause');
+      await expect.poll(() => frameOf(page), { timeout: 4_000 }).toBe(1);
+
+      const run = (await replay(page).locator('.lp-run').boundingBox())!;
+      expect(Math.min(900, run.y + run.height) - run.y, 'the run takes 60 per cent or more of the screen').toBeGreaterThanOrEqual(540);
+      expect(run.y + run.height, 'the whole run stands on the first screen').toBeLessThanOrEqual(900);
+      // The run stands at the header's edges.
+      const edges = await page.locator('.sh-bar .sh-row').evaluate(row => {
+        const box = row.getBoundingClientRect();
+        const style = getComputedStyle(row);
+        return [box.left + parseFloat(style.paddingLeft), box.right - parseFloat(style.paddingRight)];
+      });
+      const fields = await Promise.all([0, 1].map(async side => (await colony(page, side as 0 | 1).locator('.lp-colony').boundingBox())!));
+      expect(Math.abs(fields[0].x - edges[0])).toBeLessThanOrEqual(1);
+      expect(Math.abs(fields[1].x + fields[1].width - edges[1])).toBeLessThanOrEqual(1);
+      for (const side of [0, 1] as const) {
+        expect(fields[side].height, 'each field is the largest thing on the screen').toBeGreaterThanOrEqual(280);
+        expect(await nothingOver(page, side), 'nothing stands over a field').toEqual([]);
+        await expect(colony(page, side).locator('.lp-event')).toBeInViewport({ ratio: 1 });
+        await expect(colony(page, side).locator('.lp-gauge')).toHaveCount(4);
+      }
+      await expect(replay(page).getByRole('link', { name: 'Open the demo' })).toBeInViewport({ ratio: 1 });
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+/** Waits, to the frame, for the replay to reach a turn, and answers the page's clock then: the turn's hold starts. */
+async function turnStarts(page: Page, turn: number): Promise<number> {
+  const started = await page.waitForFunction(at => (document.querySelector('.lp-range') as HTMLInputElement | null)?.value === String(at) ? performance.now() : null,
+    turn, { polling: 'raf', timeout: 30_000 });
+  return await started.jsonValue() as number;
+}
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`each field shown changes from 0.5 to 2 s and from 2 to 4 s into a playing turn at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      test.setTimeout(60_000);
+      const { page, errors, close } = await open(browser, look, { viewport, reducedMotion: 'no-preference' });
+      try {
+        await ready(page);
+        await expect(playKey(page), 'the run plays by itself').toHaveText('Pause', { timeout: 10_000 });
+        const start = await turnStarts(page, 2);
+        const fields = replay(page).locator('.lp-colony').filter({ visible: true });
+        const count = await fields.count();
+        expect(count, 'both colonies, or one behind the switch on a phone').toBe(viewport.width < 768 ? 1 : 2);
+        const readings: number[][][] = [];
+        for (const at of [500, 2_000, 4_000]) {
+          await intoTurn(page, start, at);
+          const now: number[][] = [];
+          for (let field = 0; field < count; field++) now.push(await greysOf(page, fields.nth(field)));
+          readings.push(now);
+        }
+        expect(await frameOf(page), 'the three readings are of one turn').toBe(2);
+        for (let field = 0; field < count; field++) {
+          const [early, late] = [0, 1].map(step => changedShare(readings[step][field], readings[step + 1][field]));
+          expect(early, `field ${field + 1} changes from 0.5 to 2 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
+          expect(late, `field ${field + 1} changes from 2 to 4 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
+        }
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('each of the four figures says its change since the turn before, and the better colony’s is marked', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    for (const turn of [1, 2, 5]) {
+      await showFrame(page, turn);
+      const value = (side: 0 | 1, m: number, at: number) => (at === 0 ? digest.start.metrics[m] : digest.frames[at - 1].sides[side].metrics[m]!);
+      for (const side of [0, 1] as const) {
+        for (const [m, measure] of digest.measures.slice(0, 4).entries()) {
+          const gauge = colony(page, side).locator(`.lp-gauge[data-measure="${measure.id}"]`);
+          const [now, then] = [value(side, m, turn), value(side, m, turn - 1)];
+          await expect(gauge.locator('.lp-gauge-value')).toHaveText(cellOf(now, measure));
+          const points = measure.format === 'percent' ? ' points' : '';
+          expect(await shownWords(gauge.locator('.lp-gauge-change')), `turn ${turn}: ${measure.id}`)
+            .toBe(now === then ? 'no change' : `${now > then ? 'up' : 'down'} ${gapOf(now, then, measure)}${points}`);
+          expect(await gauge.getAttribute('data-ahead') !== null).toBe(aheadOf(value(0, m, turn), value(1, m, turn), measure) === side);
+        }
+      }
+    }
+  } finally {
+    await close();
+  }
+});
+
+test('the trace holds the newest source with its link and the newest tool with its score, then everything else newest first', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    await showFrame(page, 2);
+    const lines = replay(page).locator('.lp-line-item');
+    const recorded = [1, 2].flatMap(turn => digest.frames[turn - 1].trace.map(item => ({ turn, item })));
+    await expect(lines, 'every tool, report and decision so far, and each turn’s two crises').toHaveCount(recorded.length + 4);
+    const newest = (kind: TraceItem['kind']) => recorded.findLast(({ item }) => item.kind === kind)!;
+
+    const report = newest('report');
+    const cited = digest.sources[(report.item as Extract<TraceItem, { kind: 'report' }>).sources[0]];
+    await expect(lines.nth(0)).toBeInViewport({ ratio: 1 });
+    await expect(lines.nth(0)).toContainText(`Turn ${report.turn}`);
+    await expect(lines.nth(0)).toContainText('Source');
+    await expect(lines.nth(0)).toContainText(digest.leaders[report.item.side].name);
+    await expect(lines.nth(0).locator('.lp-line-what')).toHaveText(cited.text);
+    const link = lines.nth(0).getByRole('link');
+    await expect(link).toHaveAttribute('href', cited.url);
+    await expect(link).toHaveAttribute('target', '_blank');
+    expect(cited.url).toMatch(/^https:/);
+
+    const forged = newest('tool');
+    const tool = digest.frames[forged.turn - 1].sides[forged.item.side].tools[(forged.item as Extract<TraceItem, { kind: 'tool' }>).tool];
+    await expect(lines.nth(1)).toBeInViewport({ ratio: 1 });
+    await expect(lines.nth(1)).toContainText(tool.name);
+    await expect(lines.nth(1)).toContainText('Judge approved');
+    await expect(lines.nth(1)).toContainText(tool.score.toFixed(2));
+
+    // The rest stand newest first: the turn on a line never rises.
+    const turnsDown = await lines.evaluateAll(items => items.slice(2).map(item => Number(item.querySelector('.lp-line-turn')!.textContent!.replace(/\D/g, ''))));
+    expect(turnsDown).toEqual([...turnsDown].sort((a, b) => b - a));
+    const risk = lines.filter({ hasText: digest.leaders[0].name }).filter({ hasText: RISK_TOOL });
+    await expect(risk).toContainText('Medical');
+    await expect(risk).toContainText('0.98');
+
+    // The panel scrolls inside itself, and is one stop from the keyboard.
+    expect(await replay(page).locator('.lp-trace-list').evaluate(list => list.scrollHeight > list.clientHeight)).toBe(true);
+    await expect(replay(page).locator('.lp-line-open[tabindex="0"]')).toHaveCount(1);
+    await lines.nth(0).locator('.lp-line-open').focus();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    await expect(lines.nth(2).locator('.lp-line-open')).toBeFocused();
+    await expect(lines.nth(2).locator('.lp-line-open')).toBeInViewport({ ratio: 0.9 });
+
+    // At the verdict the trace stays: every line of the run.
+    await showFrame(page, digest.turns + 1);
+    await expect(lines).toHaveCount(digest.frames.reduce((sum, frame) => sum + frame.trace.length + 2, 0));
+  } finally {
+    await close();
+  }
+});
+
+for (const look of LOOKS) {
+  test(`a person, a tool, a source and a tile each open their card at 1,440 px in the ${look} look`, async ({ browser }) => {
+    const { page, errors, close } = await open(browser, look, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+    try {
+      await ready(page);
+      await showFrame(page, 2);
+      const side = digest.frames[1].sides[0];
+
+      // A person, under the pointer: their department, mood and words.
+      const yuki = digest.names.indexOf('Dr. Yuki Tanaka');
+      const said = side.words.find(([who]) => who === yuki)![1];
+      const mood = digest.moods[side.people.find(person => person[0] === yuki)![4]];
+      await personOn(page, 0, 'Dr. Yuki Tanaka').hover();
+      await expect(card(page)).toBeVisible();
+      await expect(card(page)).toContainText('Dr. Yuki Tanaka');
+      await expect(card(page)).toContainText(`Medical \u00b7 ${mood}`);
+      await expect(card(page)).toContainText(said);
+      await expect(card(page), 'the tiles that grew from their mood, for a visitor who cannot point at one').toContainText(/\d+ tiles? on this field grew from their mood, \d+ of them this turn\.|No tile on this field grew from their mood now\./);
+      const under = failures(await measureText(page, card(page)));
+      expect(under.map(saidOf), `the card's words under their figures, ${look}`).toEqual([]);
+      const box = (await card(page).boundingBox())!;
+      expect(box.x >= 0 && box.x + box.width <= 1440 && box.y >= 0 && box.y + box.height <= 900, 'the card stands whole on the screen').toBe(true);
+      await page.mouse.move(40, 500);
+      await expect(card(page), 'it goes as the pointer leaves').toBeHidden();
+
+      // A tool, pressed: what it takes, what it gives, the judge's answer and its confidence.
+      const tool = side.tools.find(candidate => candidate.name === RISK_TOOL)!;
+      const forge = colony(page, 0).locator(`.lp-forge[aria-label*="${RISK_TOOL}"]`);
+      await forge.click();
+      const pinned = replay(page).getByRole('dialog', { name: RISK_TOOL });
+      await expect(pinned).toBeVisible();
+      // The card keeps to its own colony's field: the other colony, the figures and the mark itself stay in sight.
+      const [over, own, figures, pressed] = await Promise.all([pinned, colony(page, 0), colony(page, 0).locator('.lp-gauges'), forge].map(async part => (await part.boundingBox())!));
+      expect(over.x).toBeGreaterThanOrEqual(own.x - 1);
+      expect(over.x + over.width, `the card stays in its own colony’s half: ${JSON.stringify({ over, own, figures, pressed, scroll: await page.evaluate(() => [scrollX, scrollY, innerWidth, innerHeight]) })}`).toBeLessThanOrEqual(own.x + own.width + 1);
+      expect(over.y + over.height, 'the card covers no figure').toBeLessThanOrEqual(figures.y + 1);
+      expect(pressed.width).toBeGreaterThan(0);
+      // What the tool takes and gives stand one name a line, whole.
+      expect(await pinned.locator('.lp-peek-fields li').evaluateAll(names => names.filter(name => name.getClientRects().length !== 1 || name.getBoundingClientRect().height > 24).map(name => name.textContent))).toEqual([]);
+      for (const field of [...tool.inputs, ...tool.outputs]) await expect(pinned).toContainText(field);
+      await expect(pinned).toContainText('Judge approved');
+      await expect(pinned).toContainText(tool.score.toFixed(2));
+      await expect(pinned).toContainText(tool.about);
+      await page.mouse.move(40, 500);
+      await expect(pinned, 'a pinned card stays').toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(pinned).toBeHidden();
+      await expect(forge, 'Escape returns the keyboard to what the card was opened from').toBeFocused();
+      await forge.click();
+      await pinned.getByRole('button', { name: 'Close' }).click();
+      await expect(pinned).toBeHidden();
+      await forge.click();
+      await replay(page).locator('.lp-replay-title').click();
+      await expect(pinned, 'a press outside closes it').toBeHidden();
+
+      // A decision is cut to one line over the field; a press opens the whole.
+      await colony(page, 1).locator('.lp-act button').click();
+      const decided = replay(page).getByRole('dialog', { name: `${digest.leaders[1].name} decided` });
+      await expect(decided).toContainText(digest.frames[1].sides[1].decision);
+      await page.keyboard.press('Escape');
+      await expect(decided).toBeHidden();
+
+      // A source: every source its department cited, each with its link.
+      const report = digest.frames[1].trace.find((item): item is Extract<TraceItem, { kind: 'report' }> => item.kind === 'report' && item.side === 0)!;
+      await colony(page, 0).locator('.lp-report').first().click();
+      const sources = replay(page).getByRole('dialog', { name: /cited \d+ sources?$/ });
+      await expect(sources.locator('li')).toHaveCount(report.sources.length);
+      await expect(sources.getByRole('link').first()).toHaveAttribute('href', /^https?:/);
+      await page.keyboard.press('Escape');
+
+      // A trace line and its mark light each other.
+      const line = replay(page).locator('.lp-line-item').filter({ hasText: digest.leaders[0].name }).filter({ hasText: RISK_TOOL });
+      await forge.hover();
+      await expect(line).toHaveAttribute('data-lit', '1');
+      await page.mouse.move(40, 500);
+      await expect(line).not.toHaveAttribute('data-lit', '1');
+      await line.locator('.lp-line-open').scrollIntoViewIfNeeded();
+      await line.locator('.lp-line-open').hover();
+      await expect(forge).toHaveAttribute('data-lit', '1');
+      await page.mouse.move(40, 500);
+
+      // A tile born this turn says whose mood it grew from.
+      const tile = await colony(page, 0).locator('.lp-colony').evaluate(field => {
+        const canvas = field.querySelector('canvas')!;
+        const box = field.getBoundingClientRect();
+        const ctx = canvas.getContext('2d')!;
+        for (let y = 18; y < box.height; y += 12) {
+          for (let x = 18; x < box.width; x += 12) {
+            const scale = canvas.width / box.width;
+            if (ctx.getImageData(Math.round(x * scale), Math.round(y * scale), 1, 1).data[3] !== 255) continue;
+            if (document.elementFromPoint(box.left + x, box.top + y) === canvas) return { x: box.left + x, y: box.top + y };
+          }
+        }
+        return null;
+      });
+      expect(tile, 'the field has a tile born this turn').not.toBeNull();
+      await page.mouse.move(tile!.x, tile!.y, { steps: 3 });
+      await expect(card(page)).toContainText('This tile grew from their mood. It was born this turn.');
+      expect(digest.names).toContain(await card(page).locator('.lp-peek-name').textContent());
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test('the keyboard walks a field: one stop, the arrow keys between its marks, Enter to open one and Escape to close it', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    await showFrame(page, 2);
+    const marks = colony(page, 0).locator('.lp-marks');
+    await expect(marks.locator('.lp-mark[tabindex="0"]')).toHaveCount(1);
+    await replay(page).getByRole('button', { name: /^Next turn/ }).focus();
+    await page.keyboard.press('Tab');
+    await expect(runLine(page)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(marks.locator('.lp-mark[tabindex="0"]')).toBeFocused();
+    await expect(card(page), 'focus opens the mark’s card').toBeVisible();
+    const at = () => page.evaluate(() => ({ label: document.activeElement!.getAttribute('aria-label')!, x: document.activeElement!.getBoundingClientRect().x }));
+    const first = await at();
+    await page.keyboard.press('ArrowRight');
+    const second = await at();
+    expect(second.label).not.toBe(first.label);
+    expect(second.x).toBeGreaterThan(first.x);
+    await page.keyboard.press('Enter');
+    await expect(replay(page).getByRole('dialog').getByRole('button', { name: 'Close' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(card(page)).toBeHidden();
+    expect((await at()).label, 'the keyboard is back on the mark').toBe(second.label);
+  } finally {
+    await close();
+  }
+});
+
+test('on a phone one colony shows at a time, and a tap opens a person, a tool and a source', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    await showFrame(page, 2);
+    await expect(colony(page, 0)).toBeVisible();
+    await expect(colony(page, 1)).toBeHidden();
+    const within = async () => {
+      const box = (await card(page).boundingBox())!;
+      expect(box.x >= 0 && box.x + box.width <= 390, 'the card fits the phone’s width').toBe(true);
+    };
+    await personOn(page, 0, 'Dr. Yuki Tanaka').tap();
+    await expect(replay(page).getByRole('dialog', { name: 'Dr. Yuki Tanaka' })).toContainText('Medical');
+    await within();
+    await replay(page).getByRole('button', { name: 'Close' }).tap();
+    await expect(card(page)).toBeHidden();
+
+    const other = replay(page).getByRole('button', { name: `2 ${digest.leaders[1].name}` });
+    await other.tap();
+    await expect(other).toHaveAttribute('aria-pressed', 'true');
+    await expect(colony(page, 1)).toBeVisible();
+    await expect(colony(page, 0)).toBeHidden();
+    const tool = digest.frames[1].sides[1].tools[0];
+    await colony(page, 1).locator('.lp-forge').first().tap();
+    await expect(replay(page).getByRole('dialog', { name: tool.name })).toContainText(tool.inputs[0]);
+    await within();
+    await replay(page).getByRole('button', { name: 'Close' }).tap();
+    await replay(page).locator('.lp-line-item[data-kind="report"] .lp-line-open').first().tap();
+    await expect(replay(page).getByRole('dialog', { name: /cited \d+ sources?$/ })).toBeVisible();
+    await within();
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('the key has a word for every mark the fields draw, and the totals count each tool and each source once', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    const key = replay(page).locator('.lp-tile-key');
+    for (const word of ['Person', 'Featured', 'Alive only here', 'Dead only here', 'Tool', 'Source']) await expect(key.getByText(word, { exact: true })).toBeVisible();
+    expect(await linesOf(key), 'the key takes one line at 1,440 px').toBe(1);
+    const tools = new Set(digest.frames.flatMap(frame => frame.sides.flatMap((side, index) => side.tools.map(tool => `${index}|${tool.name}`)))).size;
+    const sources = new Set(digest.sources.map(source => source.url)).size;
+    await expect(replay(page).locator('.lp-trace-totals')).toHaveText(`${tools} tools forged · ${sources} sources cited · ${digest.turns} turns · 2 leaders`);
+  } finally {
+    await close();
+  }
+});
+
+for (const width of [390, 768, 1024, 1280, 1440]) {
+  test(`a name on a field covers no person, tool or source at ${width} px`, async ({ browser }) => {
+    const { page, close } = await open(browser, 'dark', { viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce' });
     try {
       await ready(page);
       await fontsSettled(page);
-      const forged = digest.frames.find(frame => frame.sides[0].tools.length > 0);
-      expect(forged, 'the pinned run’s first leader forges tools').toBeTruthy();
-      const { turn, sides } = forged!;
-      await showFrame(page, turn);
-      const before = await panelSpace(page);
-      const key = replay(page).locator('.lp-side-a .lp-tool-key');
-      await expect(key).toHaveAttribute('aria-expanded', 'false');
-      await key.focus();
-      await page.keyboard.press('Enter');
-      await expect(key).toHaveAttribute('aria-expanded', 'true');
-      const list = replay(page).locator(`#${await key.getAttribute('aria-controls')}`);
-      await expect(list).toBeVisible();
-      await expect(list.locator('li')).toHaveCount(sides[0].tools.length);
-      for (const [index, tool] of sides[0].tools.entries()) {
-        await expect(list.locator('li').nth(index)).toContainText(`${tool.name} · `);
-        await expect(list.locator('li').nth(index)).toContainText(`${tool.passed ? 'passed' : 'failed'} ${tool.score.toFixed(2)}`);
+      let shown = 0;
+      for (let index = 0; index <= digest.turns + 1; index++) {
+        await showFrame(page, index);
+        const found = await replay(page).locator('.lp-colony').evaluateAll(fields => fields.flatMap(field => {
+          if (!field.clientWidth) return [];
+          const box = field.getBoundingClientRect();
+          const marks = Array.from(field.querySelectorAll<HTMLElement>('.lp-mark:not([hidden])'), mark => {
+            const at = mark.getBoundingClientRect();
+            return { name: mark.getAttribute('aria-label')!, x: at.x + at.width / 2, y: at.y + at.height / 2, r: mark.matches('.lp-person') ? 6 : 9 };
+          });
+          return Array.from(field.querySelectorAll('.lp-named-name'), label => {
+            const at = label.getBoundingClientRect();
+            const over = marks.filter(mark => mark.x + mark.r > at.left && mark.x - mark.r < at.right && mark.y + mark.r > at.top && mark.y - mark.r < at.bottom);
+            const outside = at.left < box.left - 0.5 || at.right > box.right + 0.5;
+            return { name: label.textContent, over: over.map(mark => mark.name), outside };
+          }).concat(field.querySelectorAll('.lp-person[data-named]').length === field.querySelectorAll('.lp-named-name').length ? []
+            : [{ name: 'a double ring with no name beside it', over: [], outside: true }]);
+        }));
+        shown += found.length;
+        expect(found.filter(label => label.over.length || label.outside), `frame ${index}`).toEqual([]);
       }
-      expect(Math.abs((await panelSpace(page)).height - before.height), 'the list opens over the frame and the panel keeps its height').toBeLessThanOrEqual(1);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'the list never makes the page scroll sideways').toBe(true);
+      expect(shown, 'some names are shown').toBeGreaterThan(digest.turns);
+    } finally {
+      await close();
+    }
+  });
+}
 
-      await page.keyboard.press('Escape');
-      await expect(list).toBeHidden();
-      await expect(key, 'Escape returns the keyboard to the key').toBeFocused();
-      await expect(key).toHaveAttribute('aria-expanded', 'false');
+test('a card holds the field’s motion with the run, and the motion goes on from there when it closes', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await ready(page);
+    await turnStarts(page, 1);
+    // The field's motion: people's moves and the fades of what arrives and leaves, not a mark's quick scale under the pointer.
+    const motion = () => replay(page).locator('.lp-stage').evaluate(stage => {
+      const all = stage.getAnimations({ subtree: true }).filter(animation => animation.playState !== 'finished').filter(animation => {
+        const effect = animation.effect as KeyframeEffect | null;
+        if (animation instanceof CSSTransition) return animation.transitionProperty === 'transform' && !effect?.pseudoElement;
+        return animation instanceof CSSAnimation && /^lp-(fade|mark)-/.test(animation.animationName);
+      });
+      return { running: all.filter(animation => animation.playState === 'running').length, paused: all.filter(animation => animation.playState === 'paused').length };
+    });
+    await expect.poll(async () => (await motion()).running, { message: 'people cross the field at turn 1' }).toBeGreaterThan(0);
+    await personOn(page, 0, 'Dr. Yuki Tanaka').hover();
+    await expect(card(page)).toBeVisible();
+    const held = await motion();
+    expect(held.running, 'nothing on the field moves while a card is read').toBe(0);
+    expect(held.paused).toBeGreaterThan(0);
+    // The mark the card is about still grows under the pointer.
+    await expect.poll(() => personOn(page, 0, 'Dr. Yuki Tanaka').evaluate(mark => getComputedStyle(mark, '::before').transform)).toMatch(/^matrix\(1\.3/);
+    await page.mouse.move(40, 500);
+    await expect(card(page)).toBeHidden();
+    await expect.poll(async () => (await motion()).running, { message: 'the motion goes on' }).toBeGreaterThan(0);
+  } finally {
+    await close();
+  }
+});
 
-      await key.click();
-      await expect(list).toBeVisible();
-      await replay(page).locator('.lp-replay-title').click();
-      await expect(list, 'a press outside closes the list').toBeHidden();
-      expect(errors).toEqual([]);
+test('a source’s link keeps the keyboard as new lines arrive in the trace', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await ready(page);
+    await turnStarts(page, 1);
+    const link = replay(page).locator('.lp-line-link').first();
+    await expect(link).toBeVisible({ timeout: 8_000 });
+    const href = await link.getAttribute('href');
+    const count = await replay(page).locator('.lp-line-item').count();
+    await link.focus();
+    await expect.poll(() => replay(page).locator('.lp-line-item').count(), { timeout: 8_000, message: 'another line arrives' }).toBeGreaterThan(count);
+    expect(await page.evaluate(() => {
+      const focused = document.activeElement as HTMLAnchorElement | null;
+      return focused?.matches('.lp-line-link') ? focused.getAttribute('href') : focused?.className ?? null;
+    }), 'the same source’s link').toBe(href);
+  } finally {
+    await close();
+  }
+});
+
+test('with scripts off the replay says so where the run would stand, and keeps no empty panel', async ({ browser }) => {
+  for (const viewport of VIEWPORTS) {
+    const { page, close } = await open(browser, 'dark', { viewport, javaScriptEnabled: false });
+    try {
+      // Playwright turns scripts off after the parser has read <noscript> as text, so the notice is read from the
+      // markup; a browser with scripts off draws it in the run's place, which the parts below leave free.
+      await expect(replay(page).locator('.lp-run > noscript')).toHaveCount(1);
+      expect(await replay(page).locator('.lp-run > noscript').textContent()).toContain('The replay plays with scripts on.');
+      expect(await page.evaluate(() => document.documentElement.classList.contains('js')), 'the page’s own script did not run').toBe(false);
+      for (const part of ['.lp-run-bar', '.lp-turn-panel', '.lp-trace', '.lp-more']) await expect(replay(page).locator(part), `${part} at ${viewport.width} px`).toBeHidden();
+      const box = (await replay(page).boundingBox())!;
+      expect(box.height, `${viewport.width} px: the replay holds its notice alone`).toBeLessThanOrEqual(120);
+    } finally {
+      await close();
+    }
+  }
+});
+
+test('the run waits while a card is read, and goes on when it closes', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await ready(page);
+    await expect.poll(() => frameOf(page), { timeout: 6_000 }).toBe(1);
+    const moment = () => replay(page).locator('.lp-sides').getAttribute('data-generation');
+    await personOn(page, 0, digest.names[digest.start.people[0][0]]).hover();
+    await expect(card(page)).toBeVisible();
+    await page.waitForTimeout(400);
+    const held = await moment();
+    await page.waitForTimeout(2_200);
+    expect(await moment(), 'the tiles wait while the card is open').toBe(held);
+    await expect(playKey(page), 'the run is still playing').toHaveText('Pause');
+    await page.mouse.move(40, 500);
+    await expect(card(page)).toBeHidden();
+    await expect.poll(moment, { timeout: 3_000 }).not.toBe(held);
+  } finally {
+    await close();
+  }
+});
+
+test('a person alive in one colony and dead in the other is marked in both', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    const turn = digest.turns;
+    await showFrame(page, turn);
+    const state = [0, 1].map(side => new Map(digest.frames[turn - 1].sides[side].people.map(person => [person[0], person[2]])));
+    for (const side of [0, 1] as const) {
+      const other = state[side === 0 ? 1 : 0];
+      const alone = [...state[side]].filter(([who, lives]) => lives === 1 && other.get(who) === 0).map(([who]) => String(who));
+      const lost = [...state[side]].filter(([who, lives]) => lives === 0 && other.get(who) === 1).map(([who]) => String(who));
+      expect(alone.length + lost.length, 'the pinned run’s colonies differ in who lives').toBeGreaterThan(0);
+      const drawn = (mark: string) => colony(page, side).locator(`.lp-person[data-state="${mark}"]`).evaluateAll(marks => marks.map(node => (node as HTMLElement).dataset.person!).sort());
+      expect(await drawn('alone')).toEqual(alone.sort());
+      expect(await drawn('lost')).toEqual(lost.sort());
+    }
+  } finally {
+    await close();
+  }
+});
+
+test('a tool the judge rejected says so in the trace and on its card, with the reason', async ({ browser }) => {
+  const reason = 'The tool returns a field its schema does not declare.';
+  const changed: Digest = structuredClone(digest);
+  Object.assign(changed.frames[1].sides[0].tools[0], { passed: false, score: 0.41, reason });
+  const { page, close } = await open(browser, 'light', {
+    reducedMotion: 'reduce',
+    beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ json: changed })),
+  });
+  try {
+    await ready(page);
+    await showFrame(page, 2);
+    const name = changed.frames[1].sides[0].tools[0].name;
+    const line = replay(page).locator('.lp-line-item[data-rejected]');
+    await expect(line).toHaveCount(1);
+    await expect(replay(page).locator('.lp-tile-key').getByText('Rejected tool', { exact: true }), 'the key names its mark').toBeVisible();
+    await expect(line).toContainText(name);
+    await expect(line).toContainText('Rejected');
+    await expect(line).toContainText('0.41');
+    const mark = colony(page, 0).locator('.lp-forge[data-rejected]');
+    await expect(mark).toHaveCount(1);
+    await mark.click();
+    const rejected = replay(page).getByRole('dialog', { name });
+    await expect(rejected).toContainText('Rejected');
+    await expect(rejected).toContainText(reason);
+    expect(failures(await measureText(page, rejected)).map(saidOf)).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('under reduced motion a run that is played changes its turns in place, its trace fills, and nothing moves', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { page, errors, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    await playKey(page).click();
+    await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBe(1);
+    const moving = () => replay(page).evaluate(el => el.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length);
+    const before = await tiles(page);
+    const lines = await replay(page).locator('.lp-line-item').count();
+    expect(lines, 'the whole turn’s trace stands').toBe(digest.frames[0].trace.length + 2);
+    for (let look = 0; look < 5; look++) {
+      expect(await moving()).toBe(0);
+      await page.waitForTimeout(400);
+    }
+    expect(await tiles(page), 'no tile changes inside a turn').toEqual(before);
+    await expect.poll(() => frameOf(page), { timeout: 12_000 }).toBe(2);
+    expect(await replay(page).locator('.lp-line-item').count()).toBeGreaterThan(lines);
+    expect(await tiles(page)).not.toEqual(before);
+    expect(await moving()).toBe(0);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+for (const viewport of VIEWPORTS) {
+  test(`the first screen shifts nothing as it loads and plays, and loads no framework, at ${viewport.width} px`, async ({ browser }) => {
+    const scripts = new Map<string, number>();
+    const { page, close } = await open(browser, 'dark', {
+      viewport,
+      beforeGoto: async page => {
+        page.on('response', async response => {
+          const { pathname } = new URL(response.url());
+          if (pathname.startsWith('/assets/') && response.ok()) scripts.set(pathname, (await response.body()).length);
+        });
+        await page.addInitScript(() => {
+          const seen = { total: 0, parts: [] as string[] };
+          (window as unknown as { shifts: typeof seen }).shifts = seen;
+          new PerformanceObserver(list => {
+            for (const entry of list.getEntries() as Array<PerformanceEntry & { value: number; hadRecentInput: boolean; sources: Array<{ node: Node | null }> }>) {
+              if (entry.hadRecentInput) continue;
+              seen.total += entry.value;
+              seen.parts.push(`${entry.value.toFixed(4)} ${entry.sources.map(source => (source.node as Element | null)?.className ?? source.node?.nodeName).join(', ')}`);
+            }
+          }).observe({ type: 'layout-shift', buffered: true });
+        });
+      },
+    });
+    try {
+      await ready(page);
+      await expect.poll(() => frameOf(page), { timeout: 14_000 }).toBe(2);
+      const shifts = await page.evaluate(() => (window as unknown as { shifts: { total: number; parts: string[] } }).shifts);
+      expect(shifts.total, shifts.parts.join('\n')).toBeLessThanOrEqual(0.02);
+      expect([...scripts.keys()]).toContain('/assets/landing-run.js');
+      const weight = [...scripts.values()].reduce((sum, size) => sum + size, 0);
+      expect(weight, `the run's module and what it shares with the dashboard: ${JSON.stringify([...scripts])}`).toBeLessThanOrEqual(60_000);
     } finally {
       await close();
     }
@@ -1221,11 +1729,9 @@ test('under reduced motion the replay rests on the verdict and nothing moves', a
     await page.waitForTimeout(3_000);
     expect(await frameOf(page)).toBe(last);
     await expect(playKey(page)).toHaveText('Play');
-    // The replay's head says what the run started from, and the first screen
-    // shows all of it; the controls sit under it, and reaching them moves nothing.
-    await expect(replay(page).getByRole('link', { name: 'Read the whole scenario' })).toBeInViewport({ ratio: 1 });
-    await playKey(page).scrollIntoViewIfNeeded();
+    // Play and the whole run stand on the first screen; scrolling under it starts nothing.
     await expect(playKey(page)).toBeInViewport({ ratio: 1 });
+    await replay(page).getByRole('link', { name: 'Read the whole scenario' }).scrollIntoViewIfNeeded();
     await page.waitForTimeout(3_000);
     expect(await frameOf(page)).toBe(last);
     await expect(playKey(page)).toHaveText('Play');
@@ -1254,11 +1760,11 @@ test('on a fresh server the replay’s link says Open the demo and opens the das
 
 for (const control of ['Next turn', 'Turns']) {
   test(`manual replay control (${control}) before visibility keeps playback paused`, async ({ browser }) => {
-    const { page, close } = await open(browser, 'dark', { viewport: { width: 390, height: 390 } });
+    const { page, close } = await open(browser, 'dark', { viewport: { width: 390, height: 340 } });
     try {
       await ready(page);
       const region = replay(page);
-      expect((await region.boundingBox())?.y).toBeGreaterThanOrEqual(390);
+      expect((await playKey(page).boundingBox())?.y).toBeGreaterThanOrEqual(340);
       await expect(playKey(page)).toHaveText('Play');
       if (control === 'Next turn') {
         // Dispatch directly to exercise the control before scrolling, which a pointer click would do first.
@@ -1332,6 +1838,7 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     await ready(page);
     await expect(playKey(page)).toHaveText('Pause');
     await expect(page.getByRole('region', { name: 'Analytics choices' })).toBeHidden();
+    await expect(page.locator('.lp-first .lp-key-line'), 'the hosted demo’s key says what a run costs and how long it takes').toHaveText(/^A free run, about \d*½? minutes$/);
     expect(await forwarded(agent)).toEqual([]);
     await page.evaluate(() => document.dispatchEvent(new Event('release-consent-digest')));
     await expect.poll(async () => (await forwarded(agent)).some(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 }).toBe(true);
@@ -1342,6 +1849,9 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     await expect(playKey(page)).toHaveText('Pause');
     await playKey(page).click();
     await expect(playKey(page)).toHaveText('Play');
+    // A person opened on the field counts as a person, never as whom.
+    await personOn(page, 0, digest.names[digest.start.people[0][0]]).click();
+    await page.keyboard.press('Escape');
     await page.locator('.lp-install-field').hover();
     await page.getByRole('button', { name: 'Copy the install command' }).click();
     await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
@@ -1365,6 +1875,7 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_replay', props: { action: 'play', motion: 'reduced' } }));
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_replay', props: { action: 'pause', motion: 'reduced' } }));
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_look', props: { to: 'light' } }));
+    expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_run_open', props: { kind: 'person' } }));
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_demo_open', props: { from: 'hero', state: 'unknown' } }));
     const copy = landing.find(event => event.name === 'lp_copy');
     expect(copy?.props?.what).toBe('install');
@@ -1426,7 +1937,7 @@ for (const viewport of VIEWPORTS) {
       const start = shown.slice(1, -2);
       expect(start.length, 'the head shows the start of the first word, not an ellipsis alone').toBeGreaterThan(20);
       expect(LONG_TOKEN.startsWith(start), 'the start is the first word’s own characters').toBe(true);
-      expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+      expect(await promptLines(page)).toBeLessThanOrEqual(2);
       await expect(text).toHaveAttribute('title', TOKEN_BRIEF);
       expect(await replay(page).ariaSnapshot(), 'a screen reader reads the whole brief').toContain(TOKEN_BRIEF);
       expect(errors, 'no page error').toEqual([]);
@@ -1507,15 +2018,17 @@ for (const viewport of VIEWPORTS) {
     try {
       await ready(page);
       await page.getByRole('link', { name: /^Run a what-if in the demo/ }).focus();
-      const stops: Array<{ name: string; top: number }> = [];
-      for (let press = 0; press < 20; press++) {
+      const stops: Array<{ name: string; top: number; field: boolean }> = [];
+      for (let press = 0; press < 30; press++) {
         await page.keyboard.press('Tab');
         const stop = await page.evaluate(() => {
           const focused = document.activeElement as HTMLElement | null;
           if (!focused || !focused.closest('.lp-col')) return null;
           return {
             name: focused.getAttribute('aria-label') || focused.textContent?.trim() || focused.tagName,
-            top: Math.round(focused.getBoundingClientRect().top + window.scrollY),
+            // The two fields stand side by side and the trace scrolls inside itself, so what they hold counts where they begin.
+            top: Math.round((focused.closest('.lp-colony, .lp-trace-list') ?? focused).getBoundingClientRect().top + window.scrollY),
+            field: !!focused.closest('.lp-colony'),
           };
         });
         if (!stop) break;
@@ -1524,6 +2037,7 @@ for (const viewport of VIEWPORTS) {
       const names = stops.map(stop => stop.name);
       expect(names.slice(0, 3)).toEqual(['Star on GitHub', 'Install command', 'Copy the install command']);
       expect(names).toEqual(expect.arrayContaining(['Paracosm on npm', 'Play', 'Turns']));
+      expect(stops.filter(stop => stop.field).length, 'each field on screen is one stop').toBe(viewport.width === 390 ? 1 : 2);
       // Keys that share a row may sit a few pixels apart; a key shown higher
       // up the page than the one before it moves focus backwards.
       for (let i = 1; i < stops.length; i++) {
@@ -1535,25 +2049,6 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
-
-// Review findings on the nameplate mark (pull request #381).
-test('the nameplate mark has a size in a browser without the cap unit', async ({ request }) => {
-  // Safari before 17.2 drops both cap declarations; with nothing before them
-  // the inline SVG fell back to its default replaced size and stretched the row.
-  const sheet = await request.get(`${BASE}/brand/landing.css`);
-  expect(sheet.status(), 'the server sends the landing stylesheet the page links').toBe(200);
-  expect(sheet.headers()['content-type']).toContain('text/css');
-  const css = await sheet.text();
-  const rule = css.match(/\.lp-hero-mark\s*\{([^}]*)\}/);
-  expect(rule, 'the stylesheet sizes the nameplate mark').not.toBeNull();
-  const declarations = rule![1].replace(/\/\*[\s\S]*?\*\//g, '').split(';').map(part => part.trim()).filter(Boolean);
-  const firstWidth = declarations.findIndex(part => /^width\s*:/.test(part));
-  const firstHeight = declarations.findIndex(part => /^height\s*:/.test(part));
-  expect(declarations[firstWidth], 'a width in em comes before the cap width').toMatch(/^width\s*:\s*[\d.]+em$/);
-  expect(declarations[firstHeight], 'a height in em comes before the cap height').toMatch(/^height\s*:\s*[\d.]+em$/);
-  expect(declarations.slice(firstWidth + 1).some(part => /^width\s*:\s*1cap$/.test(part))).toBe(true);
-  expect(declarations.slice(firstHeight + 1).some(part => /^height\s*:\s*1cap$/.test(part))).toBe(true);
-});
 
 test('a refused copy says so, leaves the row under it clickable and clears by itself', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark', {
@@ -1574,13 +2069,11 @@ test('a refused copy says so, leaves the row under it clickable and clears by it
     await page.locator('.lp-copy').click();
     const note = page.locator('.lp-copy-status');
     await expect(note).toHaveText('The browser did not copy the line. Select it and copy it.');
-    const link = page.locator('.lp-trust a').first();
-    const box = (await link.boundingBox())!;
-    const hit = await page.evaluate(([x, y]) => {
-      const element = document.elementFromPoint(x, y);
-      return element ? (element.closest('a') ? 'link' : element.className || element.tagName) : null;
-    }, [box.x + box.width / 2, box.y + box.height / 2]);
-    expect(hit, 'the row under the install line takes the click while the note shows').toBe('link');
+    const box = (await note.boundingBox())!;
+    const bar = (await replay(page).locator('.lp-run-bar').boundingBox())!;
+    expect(box.y + box.height, 'the note reaches over the run’s bar').toBeGreaterThan(bar.y);
+    const hit = await page.evaluate(([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest('.lp-run-bar')), [box.x + box.width / 2, bar.y + 4]);
+    expect(hit, 'the row under the install line takes the click while the note shows').toBe(true);
     await expect(note).toBeEmpty({ timeout: 10_000 });
     await expect(note).not.toHaveClass(/lp-refused/);
     expect(errors).toEqual([]);

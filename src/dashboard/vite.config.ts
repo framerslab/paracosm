@@ -98,9 +98,14 @@ export default defineConfig({
       input: {
         index: fileURLToPath(new URL('./index.html', import.meta.url)),
         'site-events': fileURLToPath(new URL('./src/analytics/site-events.ts', import.meta.url)),
+        // The saved run as the home page plays it, loaded by assets/landing-replay.js. It shares the
+        // dashboard's own Game of Life rule, and keeps its exports for the page to call.
+        'landing-run': fileURLToPath(new URL('./src/landing/homeRun.ts', import.meta.url)),
       },
+      preserveEntrySignatures: 'exports-only',
       output: {
-        entryFileNames: chunk => chunk.name === 'site-events' ? 'assets/site-events.js' : 'assets/[name]-[hash].js',
+        // A page outside the build names these two, so they keep one address each.
+        entryFileNames: chunk => chunk.name === 'site-events' || chunk.name === 'landing-run' ? 'assets/[name].js' : 'assets/[name]-[hash].js',
       },
     },
   },

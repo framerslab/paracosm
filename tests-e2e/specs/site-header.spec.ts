@@ -1075,7 +1075,8 @@ type MarkEvent = { kind: string; name: string; mark: 'header' | 'nameplate' };
 
 /**
  * Opens a page with every animation event of its marks recorded from the
- * first byte: the header's mark and the landing page's nameplate mark.
+ * first byte: the header's mark, and any other copy of the mark on the page
+ * (the landing page once had a nameplate with one; it has none now).
  */
 async function openWatchingMarks(browser: Browser, path: string, reducedMotion: 'reduce' | 'no-preference', pauseAtStart = false) {
   const context = await browser.newContext({ viewport: { width: pauseAtStart ? 390 : 1440, height: 844 }, colorScheme: 'dark', reducedMotion });
@@ -1129,7 +1130,7 @@ test('a resize to 320 px during the mark\'s draw keeps the mark in the row, and 
   }
 });
 
-test('on the home page the mark draws once as the page loads, within 900 ms, then rests; under reduced motion it shows at rest', async ({ browser }) => {
+test('on the home page the header mark draws once as the page loads, within 900 ms, then rests, and is the page\'s one mark; under reduced motion it shows at rest', async ({ browser }) => {
   test.setTimeout(120_000);
   const DRAW = { 'sh-spoke-draw': 6, 'sh-dot-settle': 6, 'sh-cross-in': 6 } as const;
   const count = (events: MarkEvent[], kind: string, mark: MarkEvent['mark'], name: string) =>
@@ -1138,16 +1139,7 @@ test('on the home page the mark draws once as the page loads, within 900 ms, the
   const moving = await openWatchingMarks(browser, '/', 'no-preference');
   try {
     const { page } = moving;
-    const dotsStartAtHub = await page.locator('.lp-hero-mark').evaluate(el => {
-      const mark = el as unknown as SVGSVGElement;
-      const { x, y } = mark.viewBox.baseVal;
-      const hub = mark.querySelector<SVGCircleElement>('.pc-hub')!;
-      return Array.from(mark.querySelectorAll('.pc-orbit circle')).every(dot => {
-        const [left, top] = getComputedStyle(dot).transformOrigin.split(' ').map(parseFloat);
-        return Math.abs(x + left - hub.cx.baseVal.value) < 0.01 && Math.abs(y + top - hub.cy.baseVal.value) < 0.01;
-      });
-    });
-    expect(dotsStartAtHub, 'the nameplate dots grow from the hub').toBe(true);
+    await expect(page.locator('.lp-hero-mark'), 'the header carries the name: the first screen has no second mark').toHaveCount(0);
     // The draw's own timing, read from the stylesheet: each part runs once and the last one ends by 900 ms.
     const timing = await page.locator('.sh-bar .sh-mark').evaluate((mark) => {
       const ms = (value: string) => value.split(',').map(part => part.trim().endsWith('ms') ? parseFloat(part) : parseFloat(part) * 1000);
@@ -1172,8 +1164,8 @@ test('on the home page the mark draws once as the page loads, within 900 ms, the
     for (const [name, parts] of Object.entries(DRAW)) {
       expect(count(events, 'animationstart', 'header', name), `the header mark: ${name} starts on each part`).toBe(parts);
       expect(count(events, 'animationend', 'header', name), `the header mark: ${name} ends on each part`).toBe(parts);
-      expect(count(events, 'animationstart', 'nameplate', name), `the nameplate mark: ${name} starts on each part`).toBe(parts);
     }
+    expect(events.filter(event => event.mark === 'nameplate'), 'no other mark on the page draws').toEqual([]);
     expect(events.filter(event => event.kind === 'animationiteration'), 'no part repeats').toEqual([]);
     expect(events.filter(event => event.kind === 'animationcancel'), 'no part is cut short').toEqual([]);
     // At rest: nothing in the mark moves, and hiding and showing the mark does not draw it again.
@@ -1244,7 +1236,7 @@ const ROLES: Record<string, { selectors: string[]; face: 'Inter' | 'JetBrains Mo
   'an event or crisis': { selectors: ['.lp-event'], face: 'Inter', size: '18px', weight: '600' },
   'a decision': { selectors: ['.lp-decision'], face: 'Inter', size: '18px', weight: '400' },
   'a body line': { selectors: ['.lp-start-line', '.lp-verdict'], face: 'Inter', size: '18px', weight: '400' },
-  'an outcome': { selectors: ['.lp-outcome'], face: 'JetBrains Mono', size: '15px', weight: '600' },
+  'an outcome': { selectors: ['.lp-outcome'], face: 'Inter', size: '15px', weight: '600' },
   'a label': { selectors: ['.lp-tag', '.lp-ticks li'], face: 'JetBrains Mono', size: '15px', weight: '400' },
   'a figure': { selectors: ['.lp-replay-figures', '.lp-figures', '.lp-dept', '.lp-named-dept', '.lp-tool'], face: 'JetBrains Mono', size: '15px', weight: '400' },
   'a note': { selectors: ['.lp-replay-note'], face: 'Inter', size: '15px', weight: '400' },
