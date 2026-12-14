@@ -21,14 +21,31 @@ function failedModuleUrl(error: unknown): URL | undefined {
 }
 
 /**
- * Puts back every stylesheet of this site that failed to load. The bundler's
- * preload helper remembers a stylesheet it tried, so a second import of the
- * tab would skip it and the tab would show unstyled.
+ * The stylesheet links that answered with an error. A link with no sheet may
+ * also still be loading, and a link that is taken out of the page while it
+ * loads never answers: whoever waits on it (this file or the bundler's
+ * preload helper) would wait for good. So only a link seen failing is put
+ * back. A capture listener on the document hears the error events of every
+ * link, as they do not bubble.
+ */
+const failedStylesheets = new WeakSet<HTMLLinkElement>();
+if (typeof document !== 'undefined') {
+  document.addEventListener('error', event => {
+    const link = event.target;
+    if (link instanceof HTMLLinkElement && link.rel === 'stylesheet') failedStylesheets.add(link);
+  }, true);
+}
+
+/**
+ * Puts back every stylesheet of this site that failed to load, and waits for
+ * those another tab is putting back. A retry from a new module URL skips the
+ * bundler's preload helper, which would otherwise ask for the tab's
+ * stylesheets, so the tab would show unstyled.
  */
 function reloadFailedStylesheets(): Promise<unknown> {
   const failed = Array.from(document.querySelectorAll<HTMLLinkElement>('link[rel="stylesheet"]'))
-    .filter(link => link.sheet === null && new URL(link.href, window.location.href).origin === window.location.origin);
-  return Promise.all(failed.map(reloadStylesheet));
+    .filter(link => failedStylesheets.has(link) && new URL(link.href, window.location.href).origin === window.location.origin);
+  return Promise.all([...stylesheetsReloading.values(), ...failed.map(reloadStylesheet)]);
 }
 
 /**
