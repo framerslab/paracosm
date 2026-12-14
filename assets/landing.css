@@ -1656,7 +1656,7 @@ html.light { color-scheme: light; }
 /* The trust line: five facts in one sentence, joined by dots. Its lines stand
    far enough apart on a phone for a finger to take one link. */
 .lp-trust {
-  margin-top: 8px !important;
+  margin-top: 6px !important;
   font: 400 var(--lp-small)/32px var(--sans);
   color: var(--lp-quiet);
 }
@@ -1785,12 +1785,13 @@ html.light { color-scheme: light; }
 @media (max-width: 599.98px) {
   .lp-side-head { order: 3; margin-top: 4px; column-gap: 6px; }
   .lp-side-head .lp-swatch, .lp-name-words { display: none; }
-  .lp-side .lp-name { font-size: var(--lp-small); }
+  .lp-side-head .lp-archetype { font-size: var(--lp-small); }
 }
-.lp-event {
+.lp-side .lp-event {
   flex: none;
-  min-height: calc(2 * 1.35 * 18px);
+  min-height: 50px;
   font: var(--lp-type-event);
+  line-height: 25px;
   color: var(--lp-ink);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -1801,7 +1802,7 @@ html.light { color-scheme: light; }
 
 /* A colony's field: the tiles on a canvas, and the people, tools and reports
    on it as keys, each on the ground's own colour so no tile hides it. */
-.lp-colony { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); position: relative; height: 284px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
+.lp-colony { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); position: relative; height: 280px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
 .lp-colony-b { --lp-tile: var(--lp-field-tile-b); --lp-field-ground: var(--lp-field-ground-b); }
 @media (min-width: 600px) { .lp-colony { height: 340px; } }
 .lp-tiles, .lp-ties { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -1991,12 +1992,12 @@ html.light { color-scheme: light; }
   .lp-stage, .lp-sides { height: 100%; min-height: 0; }
   .lp-colony { flex: 1 1 auto; height: auto; min-height: 200px; }
   /* The crisis and the decision take three lines between them at every turn. */
-  .lp-event { min-height: 24px; }
-  .lp-act { height: 56px; min-height: 0; -webkit-line-clamp: 2; line-clamp: 2; }
+  .lp-side .lp-event { min-height: 25px; }
+  .lp-act { height: 57px; min-height: 0; -webkit-line-clamp: 2; line-clamp: 2; }
   .lp-side[data-long] .lp-act { height: 32px; -webkit-line-clamp: 1; line-clamp: 1; }
 }
 /* The lead takes one line from here. */
-@media (min-width: 1250px) { .lp-run { --lp-above: 224px; } }
+@media (min-width: 1250px) { .lp-run { --lp-above: 226px; } }
 
 /* What a press, a hover or focus opens: a card beside a person, a tile, a tool or a source. */
 .lp-peek {
@@ -2038,13 +2039,13 @@ html.light { color-scheme: light; }
 .lp-peek-close:hover { background: var(--lp-ground); }
 
 /* Under the run: every measure, both leaders' trait scores and what the run started from. */
-.lp-more { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; align-items: start; }
+.lp-more { margin-top: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 32px; align-items: start; }
 @media (min-width: 800px) { .lp-more { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .lp-about-run { grid-column: 1 / -1; } }
 @media (min-width: 1100px) { .lp-more { grid-template-columns: minmax(0, 4.3fr) minmax(0, 2.9fr) minmax(0, 4.8fr); } .lp-about-run { grid-column: auto; } }
 .lp-about-run { min-width: 0; }
 /* What the run started from: the scenario file's own words, or the brief in
-   quotation marks. The text's lines are reserved, three on a phone and two
-   from 600 px; assets/landing-replay.js cuts a longer text at a word. Each
+   quotation marks. The text keeps two lines at every width;
+   assets/landing-replay.js cuts a longer text at a word. Each
    part is a whole number of pixels tall, so the page under it draws exactly
    as it did. */
 .lp-prompt { min-width: 0; display: grid; justify-items: start; }
@@ -2054,14 +2055,13 @@ html.light { color-scheme: light; }
   position: relative;
   width: 100%;
   max-width: 60ch;
-  height: calc(3 * 1.55em);
-  height: round(up, 3 * 1.55em, 1px);
+  height: calc(2 * 1.55em);
+  height: round(up, 2 * 1.55em, 1px);
   overflow: hidden;
   overflow-wrap: anywhere;
   font: var(--lp-type-body);
   color: var(--lp-ink);
 }
-@media (min-width: 600px) { .lp-prompt-text { height: calc(2 * 1.55em); height: round(up, 2 * 1.55em, 1px); } }
 .lp-prompt-cut { display: block; }
 .lp-prompt-row { display: flex; }
 
@@ -2135,7 +2135,7 @@ td.lp-m-trend { padding-left: 8px; }
 /* The line of turns: a range input, whose thumb the turn on screen stands in
    for. The input lies over the turns' own names, and each name stands where
    the input's thumb would for that turn. */
-.lp-line { position: relative; height: 40px; min-width: 0; --lp-line-from: 24px; --lp-line-to: 32px; }
+.lp-line { position: relative; height: 40px; min-width: 0; --lp-line-from: 24px; --lp-line-to: 36px; }
 @media (min-width: 600px) { .lp-line { height: 44px; } }
 .lp-range {
   position: absolute;

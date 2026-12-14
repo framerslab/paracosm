@@ -339,7 +339,9 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     const head = el('div', 'lp-side-head');
     const name = el('p', 'lp-name');
     name.setAttribute('data-text', 'body');
-    name.append(swatch(side), el('span', 'lp-name-words', `${side + 1} ${leader.name}`), el('span', 'lp-archetype', leader.archetype));
+    const archetype = el('span', 'lp-archetype', leader.archetype);
+    archetype.setAttribute('data-text', 'other');
+    name.append(swatch(side), el('span', 'lp-name-words', `${side + 1} ${leader.name}`), archetype);
     const figures = el('p', 'lp-figures');
     head.append(name, figures);
     const event = el('p', 'lp-event');
@@ -941,7 +943,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
    * Stands the card beside what it was opened on, inside the replay, so the
    * mark and the run's own words stay in sight. A trace line's card stands
    * over the line and over the other colony, whose field its mark is not on.
-   * On a phone it stands over or under what it was opened on.
+   * Where neither side has room, as on a phone, it stands over or under what
+   * it was opened on.
    */
   function placeCard(target: Target, from: HTMLElement | null, anchor: DOMRect): void {
     const frame = root.getBoundingClientRect();
@@ -949,8 +952,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     const { offsetWidth: w, offsetHeight: h } = card;
     const wide = frame.width >= 700;
     const onLine = target.kind === 'item' && Boolean(from?.closest('.lp-trace'));
-    if (wide && !onLine) {
-      const right = anchor.right + 10 + w <= frame.right;
+    const right = anchor.right + 10 + w <= frame.right;
+    if (wide && !onLine && (right || anchor.left - 10 - w >= frame.left)) {
       const ceiling = Math.max(header + 4, frame.top);
       const floor = Math.max(ceiling, Math.min(window.innerHeight - 4, Math.max(frame.bottom, anchor.bottom)) - h);
       const level = Math.max(ceiling, Math.min(floor, anchor.top + anchor.height / 2 - h / 2));

@@ -416,7 +416,7 @@ for (const viewport of VIEWPORTS) {
         expect(textBox.y, 'the words stand under the run').toBeGreaterThanOrEqual(trace.y + trace.height);
         expect(await typeOf(text)).toBe('Inter 18px 400');
         expect(await typeOf(text)).toBe(await typeOf(replay(page).locator('.lp-verdict')));
-        expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+        expect(await promptLines(page)).toBeLessThanOrEqual(2);
 
         const link = prompt.getByRole('link', { name: 'Read the whole scenario' });
         await expect(link).toBeVisible();
@@ -458,7 +458,7 @@ for (const viewport of VIEWPORTS) {
         expect(LONG_BRIEF.startsWith(words), 'the cut keeps the brief’s own words in order').toBe(true);
         expect(words, 'the cut ends on a whole word').toMatch(/[\p{L}\p{N}]$/u);
         expect(LONG_BRIEF.charAt(words.length), 'the brief’s next character ends that word').toMatch(/[\s.,;!?]/);
-        expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+        expect(await promptLines(page)).toBeLessThanOrEqual(2);
         await expect(text).toHaveAttribute('title', LONG_BRIEF);
         await expect(text.locator('.lp-prompt-cut')).toHaveAttribute('aria-hidden', 'true');
         expect(await replay(page).ariaSnapshot(), 'a screen reader reads the whole brief').toContain(LONG_BRIEF);
@@ -942,7 +942,7 @@ for (const viewport of VIEWPORTS) {
           const decision = side.locator('.lp-decision');
           await expect(decision).toHaveText(want.decision);
           await expect(decision, `turn ${turn}: the whole decision for ${digest.leaders[index].name} in its title`).toHaveAttribute('title', want.decision);
-          expect(await linesOf(decision), `turn ${turn}: ${digest.leaders[index].name}’s decision takes two lines at most`).toBeLessThanOrEqual(2);
+          expect(await linesOf(side.locator('.lp-act')), `turn ${turn}: ${digest.leaders[index].name}’s outcome and decision keep their lines`).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
           expect(await linesOf(side.locator('.lp-event')), `turn ${turn}: the event takes two lines at most`).toBeLessThanOrEqual(2);
           await expect(side.locator('.lp-outcome')).toHaveText({
             risky_success: 'RISKY WIN', risky_failure: 'RISKY LOSS', conservative_success: 'SAFE WIN', conservative_failure: 'SAFE LOSS',
@@ -1753,7 +1753,7 @@ for (const viewport of VIEWPORTS) {
       const start = shown.slice(1, -2);
       expect(start.length, 'the head shows the start of the first word, not an ellipsis alone').toBeGreaterThan(20);
       expect(LONG_TOKEN.startsWith(start), 'the start is the first word’s own characters').toBe(true);
-      expect(await promptLines(page)).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+      expect(await promptLines(page)).toBeLessThanOrEqual(2);
       await expect(text).toHaveAttribute('title', TOKEN_BRIEF);
       expect(await replay(page).ariaSnapshot(), 'a screen reader reads the whole brief').toContain(TOKEN_BRIEF);
       expect(errors, 'no page error').toEqual([]);
@@ -1842,8 +1842,8 @@ for (const viewport of VIEWPORTS) {
           if (!focused || !focused.closest('.lp-col')) return null;
           return {
             name: focused.getAttribute('aria-label') || focused.textContent?.trim() || focused.tagName,
-            // The two fields stand side by side, so a mark counts where its field begins.
-            top: Math.round((focused.closest('.lp-colony') ?? focused).getBoundingClientRect().top + window.scrollY),
+            // The two fields stand side by side and the trace scrolls inside itself, so what they hold counts where they begin.
+            top: Math.round((focused.closest('.lp-colony, .lp-trace-list') ?? focused).getBoundingClientRect().top + window.scrollY),
             field: !!focused.closest('.lp-colony'),
           };
         });
