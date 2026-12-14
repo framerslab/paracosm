@@ -3052,8 +3052,24 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 }
 .lp-sec .sp-faq-nav a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .lp-sec .sp-faq-nav a[aria-current] { border-left-color: var(--lp-amber); }
+.sp-faq-step { display: none; }
 @media (max-width: 1099.98px) {
-  .lp-sec .sp-faq-nav ul { display: flex; gap: 4px; overflow-x: auto; scrollbar-width: thin; overscroll-behavior-x: contain; }
+  .sp-faq-nav { display: flex; align-items: center; gap: 4px; margin-top: 16px; }
+  .lp-sec .sp-faq-nav ul { flex: 1 1 auto; min-width: 0; margin-top: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .sp-faq-step:not([hidden]) {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: var(--lp-ground);
+    color: var(--lp-ink);
+    border: 1px solid var(--lp-edge);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .sp-faq-step:disabled { color: var(--lp-quiet); border-color: var(--lp-rule); cursor: default; }
   .sp-faq-nav li { flex: none; }
   .lp-sec .sp-faq-nav a { padding: 4px 10px; border-left: 0; border-bottom: 3px solid transparent; font-size: var(--lp-small); white-space: nowrap; }
   .lp-sec .sp-faq-nav a[aria-current] { border-bottom-color: var(--lp-amber); }

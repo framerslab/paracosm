@@ -271,6 +271,8 @@ for (const viewport of VIEWPORTS) {
           // The pull request's picture: the whole page where it is short, the first screen of the FAQ.
           if (target.name === 'about') await page.locator('main .sp-split[data-drawn]').waitFor();
           mkdirSync(OUT, { recursive: true });
+          // The walk's last press leaves focus on More; the picture shows the page at rest.
+          await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
           await page.evaluate(() => window.scrollTo(0, 0));
           await page.screenshot({ path: `${OUT}/${target.name}-${viewport.width}-${look}.png`, fullPage: target.name !== 'faq' });
         }
@@ -827,8 +829,20 @@ for (const viewport of VIEWPORTS) {
       const nav = main.getByRole('navigation', { name: 'Groups', exact: true });
       expect((await nav.getByRole('link').allTextContents()).map(words => words.trim())).toEqual([...FAQ_GROUPS]);
       const tops = await nav.getByRole('link').evaluateAll(links => links.map(link => Math.round(link.getBoundingClientRect().top)));
-      if (viewport.width < 1100) expect(new Set(tops).size, 'on a phone the groups are one row').toBe(1);
-      else {
+      if (viewport.width < 1100) {
+        expect(new Set(tops).size, 'on a phone the groups are one row').toBe(1);
+        // The row scrolls sideways, with Earlier and Later at its ends.
+        const [earlier, later] = [nav.getByRole('button', { name: 'Earlier groups', exact: true }), nav.getByRole('button', { name: 'Later groups', exact: true })];
+        await expect(earlier).toBeVisible();
+        await expect(earlier).toBeDisabled();
+        await expect(later).toBeEnabled();
+        for (const key of [earlier, later]) expect((await key.boundingBox())!.height, 'each is a 44 px key').toBeGreaterThanOrEqual(44);
+        await later.click();
+        await expect.poll(() => nav.locator('ul').evaluate(row => row.scrollLeft)).toBeGreaterThan(0);
+        await expect(earlier).toBeEnabled();
+        await earlier.click();
+        await expect.poll(() => nav.locator('ul').evaluate(row => row.scrollLeft)).toBe(0);
+      } else {
         const [side, first] = await Promise.all([nav.boundingBox(), main.locator('h2').first().boundingBox()]);
         expect(side!.x + side!.width, 'the groups stand left of the questions').toBeLessThanOrEqual(first!.x);
       }
@@ -947,8 +961,15 @@ for (const viewport of VIEWPORTS) {
       const [words, panel] = await Promise.all([title.boundingBox(), code.boundingBox()]);
       if (viewport.width >= 1440) expect(panel!.x, 'the example stands right of the heading').toBeGreaterThanOrEqual(words!.x + words!.width - 1);
       else expect(panel!.y, 'on a phone the example stands under the heading').toBeGreaterThan(words!.y);
+      // No line of the example is cut at the panel's edge, and nothing says Copied before a press.
+      expect(await code.locator('.pdh-code-body').evaluate(el => el.scrollWidth - el.clientWidth), 'the example fits its panel').toBeLessThanOrEqual(1);
+      await expect(code.locator('.pdh-copy-status')).toHaveText('');
+      // The pull request's picture: the docs home's first screen, before any press.
+      mkdirSync(OUT, { recursive: true });
+      await page.screenshot({ path: `${OUT}/docs-${viewport.width}-dark.png` });
       await code.getByRole('button', { name: 'Copy the example', exact: true }).click();
       await expect(code.locator('.pdh-copy-status')).toHaveText('Copied');
+      await expect(code.locator('.pdh-copy-status'), 'Copied clears after about 2 s').toHaveText('', { timeout: 4_000 });
       expect((await page.evaluate(() => navigator.clipboard.readText())).trim()).toBe(README_QUICKSTART.trim());
       await code.getByRole('button', { name: 'Copy the install command', exact: true }).click();
       expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('npm install paracosm');
@@ -975,10 +996,6 @@ for (const viewport of VIEWPORTS) {
       }));
       for (const box of boxes) expect(box.height, 'each module is a 44 px row').toBeGreaterThanOrEqual(44);
       expect(new Set(boxes.map(box => box.left)).size, 'the modules stand in two columns at 1,440 px and one on a phone').toBe(viewport.width >= 1440 ? 2 : 1);
-      // The pull request's picture: the docs home's first screen.
-      mkdirSync(OUT, { recursive: true });
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await page.screenshot({ path: `${OUT}/docs-${viewport.width}-dark.png` });
       // The home gives the page to its own column; an inner page keeps its side tree.
       if (viewport.width >= 1440) {
         await expect(page.locator('.site-menu')).toBeHidden();

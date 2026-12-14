@@ -83,7 +83,7 @@ export function siteFootInnerHtml(options: FootOptions = {}): string {
       <ul class="ft-list" role="list">${links}${last}</ul>
     </nav>
     <div class="ft-base">
-      <p class="ft-copy"><span translate="no">Paracosm</span> · Apache-2.0 · <a href="https://frame.dev"${newTab}>Frame.dev</a> · Built on <a href="${AGENTOS_HREF}"${newTab}>AgentOS</a></p>
+      <p class="ft-copy"><span translate="no">Paracosm</span> · Apache-2.0 · <a href="https://frame.dev"${newTab}>Frame.dev</a> · <span class="ft-keep">Built on <a href="${AGENTOS_HREF}"${newTab}>AgentOS</a></span></p>
       ${footerSocialsHtml}
     </div>
     ${options.credit ? `<div class="ft-credit">${options.credit}</div>` : ''}

@@ -476,6 +476,8 @@ function faqMain(ctx: SitePageContext): string {
     </section>`;
   }).join('\n    ');
   const nav = groups.map((group) => `<li><a href="#${slug(group.label)}" data-text="other">${group.label}</a></li>`).join('');
+  // On a phone the groups are one row that scrolls sideways; these keys at its ends move it, and the page's script shows them.
+  const step = (way: -1 | 1) => `<button type="button" class="sp-faq-step" data-step="${way}" aria-label="${way < 0 ? 'Earlier groups' : 'Later groups'}" hidden><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${way < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg></button>`;
   return `<section class="lp-sec sp-head" aria-labelledby="sp-title">
   <div class="lp-sec-col">
     <h1 class="sp-title" id="sp-title" data-text="heading">${WORDS.faq.h1}</h1>
@@ -490,7 +492,7 @@ function faqMain(ctx: SitePageContext): string {
         <input type="search" id="sp-faq-search" aria-label="Search questions" placeholder="Search questions" autocomplete="off" spellcheck="false" aria-describedby="sp-faq-count">
       </div>
       <p class="sp-faq-count" id="sp-faq-count" role="status" data-text="other"></p>
-      <nav class="sp-faq-nav" aria-label="Groups"><ul>${nav}</ul></nav>
+      <nav class="sp-faq-nav" aria-label="Groups">${step(-1)}<ul>${nav}</ul>${step(1)}</nav>
     </div>
     <div class="sp-faq-groups">
     ${sections}

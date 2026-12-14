@@ -66,7 +66,7 @@
       var copied = function () {
         if (mine !== press || !status) return;
         status.textContent = 'Copied';
-        timer = setTimeout(function () { status.textContent = ''; }, 4000);
+        timer = setTimeout(function () { status.textContent = ''; }, 2000);
       };
       var refused = function () {
         if (mine !== press) return;
@@ -180,6 +180,8 @@
     // The group in view is marked in the column of groups.
     var nav = faq.querySelector('.sp-faq-nav ul');
     var headings = links.map(function (link) { return doc.getElementById(link.getAttribute('href').slice(1)); });
+    /** The group marked last, so the row moves only when the mark does. */
+    var marked = -2;
     var mark = function () {
       var line = Math.max(120, window.innerHeight * 0.35);
       var current = -1;
@@ -191,7 +193,10 @@
         if (at === current) link.setAttribute('aria-current', 'location');
         else link.removeAttribute('aria-current');
       });
-      // On a phone the row scrolls to show the marked group, and the page stays where it is.
+      // On a phone the row scrolls to show a newly marked group, and the page stays where it is;
+      // a row moved by hand stays where it was put until the marked group changes.
+      if (current === marked) return;
+      marked = current;
       var shown = links[current];
       if (nav && shown && nav.scrollWidth > nav.clientWidth) {
         var left = shown.offsetLeft - nav.offsetLeft;
@@ -209,6 +214,31 @@
     }, { passive: true });
     window.addEventListener('resize', mark);
     mark();
+
+    // On a phone the row of groups scrolls sideways: Earlier and Later at its ends move it a row's width,
+    // and each stands only while the row overflows, pressable while there is more that way.
+    var steps = all(faq, '.sp-faq-step');
+    var stepState = function () {
+      if (!nav) return;
+      var overflows = nav.scrollWidth > nav.clientWidth + 1;
+      steps.forEach(function (key) {
+        key.hidden = !overflows;
+        var way = Number(key.getAttribute('data-step'));
+        key.disabled = way < 0 ? nav.scrollLeft <= 0 : nav.scrollLeft + nav.clientWidth >= nav.scrollWidth - 1;
+      });
+    };
+    steps.forEach(function (key) {
+      key.addEventListener('click', function () {
+        if (!nav) return;
+        nav.scrollBy({ left: Number(key.getAttribute('data-step')) * Math.max(120, nav.clientWidth * 0.8), behavior: 'auto' });
+        stepState();
+      });
+    });
+    if (nav) {
+      nav.addEventListener('scroll', stepState, { passive: true });
+      window.addEventListener('resize', stepState);
+      stepState();
+    }
 
     // On a phone the row of groups moves along with the arrow keys.
     if (nav) {

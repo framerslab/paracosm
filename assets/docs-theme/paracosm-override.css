@@ -372,7 +372,9 @@ pre > button.visible {
   background: transparent;
   border: 0;
   border-radius: 0;
-  white-space: pre;
+  /* A line longer than the panel wraps, so none is cut at its edge. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font: 400 15px/1.6 var(--sh-mono) !important;
   color: var(--sh-ink);
   scrollbar-width: thin;
