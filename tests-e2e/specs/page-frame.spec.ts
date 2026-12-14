@@ -430,14 +430,14 @@ for (const size of [PHONE, WIDE]) {
           expect.soft(await rowRules(page, EXAMPLE_ROW), 'a rule above the example row and below it').toEqual({ above: true, below: true });
 
           // On a phone nothing is open until the row is pressed; from desktop width the example
-          // stands open beside the list, and Close leaves the list alone in its six columns.
+          // stands open beside the list, and Close leaves the list alone, the run still three lines.
           const run = page.getByTestId('library-run-panel');
           if (size.width >= 1100) {
             await expect(run).toBeVisible();
             await run.getByRole('button', { name: 'Close', exact: true }).click();
             await expect(run).toHaveCount(0);
-            await expect(table.getByRole('columnheader', { name: 'Scenario' })).toBeVisible();
-            expect.soft(await rowRules(page, EXAMPLE_ROW), 'a rule above the six-column row and below it').toEqual({ above: true, below: true });
+            await expect(table.locator('[data-line="3"]')).toBeVisible();
+            expect.soft(await rowRules(page, EXAMPLE_ROW), 'a rule above the row and below it').toEqual({ above: true, below: true });
             await page.screenshot({ path: `${PICTURES}/library-one-run-closed-${size.width}-${look}.png` });
           } else {
             await expect(run).toHaveCount(0);

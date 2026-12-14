@@ -1,15 +1,17 @@
 /**
  * Library (/sim?tab=library), the design round of 2026-12-06
- * (docs/design/library-redesign-2026-12-06/FEATURES.md), features 1 and 2:
- * the runs table as the default view, one row a run in six columns, and a
- * first visit that lists the server's example runs as rows of the same
- * table, the first of them open beside them from desktop width.
+ * (docs/design/library-redesign-2026-12-06/FEATURES.md) and its picture
+ * round of 2026-12-14 (DECISIONS-2.md there): the list of runs as the
+ * default view, each run three lines led by its title, with the first run
+ * open beside it from desktop width; the table as a second view, one line a
+ * run in seven columns; and a first visit that lists the server's example
+ * runs as rows of the same list, the first of them open beside them.
  *
  * Three servers of tests-e2e/support/library-runs-server.ts: a visitor with
  * sixteen runs (3492), a first visit with one pinned example run (3493),
  * and a first visit on a server that stores no example (3494).
  */
-import { test, expect, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIGURES, failures, measureText } from '../support/readability.js';
@@ -71,24 +73,81 @@ async function cells(page: Page, index: number): Promise<string[]> {
   return rows(page).nth(index).locator('td').evaluateAll(tds => tds.map(td => (td as HTMLElement).innerText.replace(/\s+/g, ' ').trim()));
 }
 
+/** One part of a run's row, by its name, in the list and in the table alike: title, scenario, leaders, turns, date, runtime, cost, outcome. */
+const part = (row: Locator, name: string) => row.locator(`[data-cell="${name}"]`);
+/** One of the three lines of a run's row in the list. */
+const line = (row: Locator, n: 1 | 2 | 3) => row.locator(`[data-line="${n}"]`);
+
+/**
+ * A key of the open run. From 600 px each stands in the panel's row of
+ * keys; on a phone Watch stands alone and every other key is in the More
+ * menu, which this opens.
+ */
+async function runKey(page: Page, name: string): Promise<Locator> {
+  const panelOf = page.getByTestId('library-run-panel');
+  if ((page.viewportSize()?.width ?? 1440) >= 600 || name === 'Watch') return panelOf.getByRole('button', { name, exact: true });
+  const more = panelOf.getByRole('button', { name: 'More', exact: true });
+  if (await more.getAttribute('aria-expanded') !== 'true') await more.click();
+  return page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name, exact: true });
+}
+
 test.use({ timezoneId: 'Europe/London', locale: 'en-GB' });
 
 test.describe('the runs table, a visitor with runs', () => {
-  test('feature 1, QA 1: the table is the default view and its first row is the newest run, in six columns', async ({ page }) => {
+  test('feature 1, QA 1: the list is the default view, each run three lines, with the newest run open beside it', async ({ page }) => {
     await open(page, RUNS, WIDE, 'light');
     await expect(runsTable(page)).toBeVisible();
-    // Each header by its name: the sorted column's arrow is drawn beside its word, hidden from a screen reader.
-    const headers = runsTable(page).getByRole('columnheader');
-    await expect(headers).toHaveCount(6);
-    for (const [index, name] of ['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome'].entries()) {
-      await expect(headers.nth(index)).toHaveAccessibleName(name);
-    }
-    expect(await cells(page, 0)).toEqual(['Mars Genesis', 'Aria Chen, Dietrich Voss', '6', '8 Dec 2026 09:14', '$0.34', 'Verdict: Dietrich Voss']);
-    await expect(rows(page).first()).toHaveAccessibleName('Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8 December 2026, $0.34, Verdict: Dietrich Voss');
-    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
     expect(new URL(page.url()).searchParams.get('view')).toBeNull();
     await expect(runsTable(page).locator('caption')).toHaveText('Your runs, 16');
+    // A run with no saved title leads with its scenario; its leaders, then its turns, cost and outcome follow.
+    const first = rows(page).first();
+    await expect(line(first, 1)).toHaveText(/^Mars Genesis\s*8 Dec$/, { useInnerText: true });
+    await expect(line(first, 2)).toHaveText('Aria Chen, Dietrich Voss', { useInnerText: true });
+    await expect(line(first, 3)).toHaveText('6 turns · $0.34 · Verdict: Dietrich Voss', { useInnerText: true });
+    await expect(first).toHaveAccessibleName('Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8 December 2026, $0.34, Verdict: Dietrich Voss');
+    // The newest run stands open beside the list, named by no key in the address until one is pressed.
+    await expect(first).toHaveAttribute('aria-current', 'true');
+    await expect(runPanel(page).getByRole('heading', { level: 3 })).toHaveText('Mars Genesis, Aria Chen and Dietrich Voss');
+    expect(new URL(page.url()).searchParams.get('runId')).toBeNull();
+    const list = (await runsTable(page).boundingBox())!;
+    const opened = (await runPanel(page).boundingBox())!;
+    expect(list.x + list.width).toBeLessThanOrEqual(opened.x + 1);
+    // The panel starts level with the heading: the list's title row, figures and controls stand in its column.
+    const heading = (await panel(page).getByRole('heading', { name: 'Library', level: 2 }).boundingBox())!;
+    expect(Math.abs(opened.y - heading.y)).toBeLessThanOrEqual(24);
     await page.screenshot({ path: 'test-pictures/library-runs-table/runs-1440-light.png' });
+  });
+
+  test('the table view: one line a run in seven columns and a box to choose it, the address keeping the view', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' }).click();
+    await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBe('table');
+    await expect(panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
+    // Nothing opens by itself in the table: it takes the tab's width.
+    await expect(runPanel(page)).toHaveCount(0);
+    // Each header by its name: the sorted column's arrow is drawn beside its word, hidden from a screen reader.
+    const headers = runsTable(page).getByRole('columnheader');
+    await expect(headers).toHaveCount(8);
+    for (const [index, name] of ['Choose', 'Scenario', 'Leaders', 'Turns', 'Date', 'Run time', 'Cost', 'Outcome'].entries()) {
+      await expect(headers.nth(index)).toHaveAccessibleName(name);
+    }
+    expect(await cells(page, 0)).toEqual(['', 'Mars Genesis', 'Aria Chen, Dietrich Voss', '6', '8 Dec 2026 09:14', '6 min 30 s', '$0.34', 'Verdict: Dietrich Voss']);
+    await expect(rows(page).first().getByRole('checkbox')).toHaveAccessibleName('Choose Mars Genesis, 8 December 2026, 09:14, to compare');
+    // One line a run.
+    const heights = await rows(page).evaluateAll(trs => trs.map(tr => Math.round(tr.getBoundingClientRect().height)));
+    for (const height of heights) expect(height).toBeLessThanOrEqual(64);
+    await page.reload();
+    await expect(panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' })).toHaveAttribute('aria-pressed', 'true');
+    await page.screenshot({ path: 'test-pictures/library-runs-table/table-1440-light.png' });
+  });
+
+  test('an old link to the gallery opens the list, and leaves the view out of the address', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark', '&view=gallery');
+    await expect(panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel(page).getByRole('group', { name: 'View' }).getByRole('button')).toHaveText(['List', 'Table']);
+    await expect.poll(() => new URL(page.url()).searchParams.get('view')).toBeNull();
+    await expect(rows(page)).toHaveCount(16);
   });
 
   test('feature 1, QA 2: at 390 px each run is three lines with no column header', async ({ page }) => {
@@ -100,18 +159,21 @@ test.describe('the runs table, a visitor with runs', () => {
     expect(headerHeight).toBeLessThanOrEqual(1);
     const box = (await first.boundingBox())!;
     expect(box.height).toBeGreaterThanOrEqual(88);
-    // Line 1: the scenario and the day; line 2: the leaders; line 3: turns, cost and outcome.
-    const tops = await first.locator('td').evaluateAll(tds => tds.map(td => Math.round(td.getBoundingClientRect().top)));
-    const [scenario, leaders, turns, date, cost, outcome] = tops as [number, number, number, number, number, number];
-    // One line within 2 px: the day and the scenario share the first line at their own sizes.
-    expect(Math.abs(date - scenario)).toBeLessThanOrEqual(2);
+    // Line 1: the scenario (no saved title) and the day; line 2: the leaders; line 3: turns, cost and outcome.
+    const tops = await Promise.all(['scenario', 'date', 'leaders', 'turns', 'cost', 'outcome'].map(name =>
+      part(first, name).evaluate(el => Math.round(el.getBoundingClientRect().top))));
+    const [scenario, date, leaders, turns, cost, outcome] = tops as [number, number, number, number, number, number];
+    // One line within 4 px: the day and the scenario share the first line at their own sizes.
+    expect(Math.abs(date - scenario)).toBeLessThanOrEqual(4);
     expect(leaders).toBeGreaterThan(scenario + 2);
     expect(turns).toBeGreaterThan(leaders + 2);
     expect(Math.abs(cost - turns)).toBeLessThanOrEqual(2);
     expect(Math.abs(outcome - turns)).toBeLessThanOrEqual(2);
-    await expect(first.locator('td').nth(0)).toHaveText('Mars Genesis', { useInnerText: true });
-    await expect(first.locator('td').nth(3)).toHaveText('8 Dec', { useInnerText: true });
-    await expect(first.locator('td').nth(2)).toHaveText('6 turns', { useInnerText: true });
+    await expect(part(first, 'scenario')).toHaveText('Mars Genesis', { useInnerText: true });
+    await expect(part(first, 'date')).toHaveText('8 Dec', { useInnerText: true });
+    await expect(part(first, 'turns')).toHaveText('6 turns', { useInnerText: true });
+    // Nothing opens by itself on a phone.
+    await expect(runPanel(page)).toHaveCount(0);
     await page.screenshot({ path: 'test-pictures/library-runs-table/runs-390-dark.png' });
   });
 
@@ -135,9 +197,9 @@ test.describe('the runs table, a visitor with runs', () => {
     for (const size of [WIDE, PHONE]) {
       await open(page, RUNS, size, 'dark');
       const first = rows(page).first();
-      await expect(first.locator('td').nth(1)).toHaveText('300 leaders');
-      await expect(first.locator('td').nth(5)).toContainText('Ranked first: Dietrich Voss');
-      const words = first.locator('td').nth(5).locator('span').first();
+      await expect(part(first, 'leaders')).toHaveText('300 leaders');
+      await expect(part(first, 'outcome')).toContainText('Ranked first: Dietrich Voss');
+      const words = part(first, 'outcome');
       const lines = await words.evaluate(el => Math.round(el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight)));
       expect(lines).toBe(1);
     }
@@ -184,7 +246,7 @@ test.describe('the runs table, a visitor with runs', () => {
       expect(overflow, `${width} px`).toBeLessThanOrEqual(0);
       if (width < 600) {
         // The third line (turns, cost, outcome) is never cut.
-        const cut = await rows(page).first().locator('td').nth(5).evaluate(el => el.scrollWidth > el.clientWidth + 1);
+        const cut = await line(rows(page).first(), 3).evaluate(el => el.scrollWidth > el.clientWidth + 1);
         expect(cut, `${width} px`).toBe(false);
       }
     }
@@ -199,10 +261,14 @@ test.describe('the runs table, a visitor with runs', () => {
     expect(grouped.runs.find(run => run.runKey === 'fixture-run-1')?.runIds).toEqual(['fixture-run-1-leader-1', 'fixture-run-1-leader-2']);
   });
 
-  test('feature 1, QA 9: a run stopped at turn 3 draws a line of 3 points; a failed run draws none', async ({ page }) => {
+  test('feature 1, QA 9: a run stopped at turn 3 draws a line of 3 points, with the word for what it draws; a failed run draws none', async ({ page }) => {
     await open(page, RUNS, WIDE, 'dark');
     const stopped = rows(page).filter({ hasText: 'Stopped at turn 3' });
-    await expect(stopped.getByRole('img')).toHaveAccessibleName(/^Trajectory, 3 points, from 0\.42 to 0\.37$/);
+    // The line says what it measures: its word under it, its name in full.
+    await expect(stopped.getByRole('img')).toHaveAccessibleName(/^Population of Aria Chen’s colony by turn, 3 points, from 0\.42 to 0\.37$/);
+    await expect(part(stopped, 'result')).toContainText('Population');
+    const won = rows(page).first();
+    await expect(won.getByRole('img')).toHaveAccessibleName(/^Population of Dietrich Voss’s colony by turn, 6 points, from 0\.42 to 0\.55$/);
     const failed = rows(page).filter({ hasText: 'Failed at turn 1' });
     await expect(failed).toHaveCount(1);
     await expect(failed.getByRole('img')).toHaveCount(0);
@@ -217,11 +283,21 @@ test.describe('example runs on a first visit', () => {
       await expect(panel(p).getByRole('heading', { name: 'Library', level: 2 })).toBeVisible();
       await expect(panel(p).getByText('Runs you start on the Run tab are kept here. Open one of these to see what a finished run looks like.')).toBeVisible();
       const row = exampleTable(p).locator('tbody tr').first();
-      const words = await cells(p, 0);
-      expect(words[0]).toBe('Mars Genesis Example run');
-      // The example is open beside the list, so its row is the three-line row.
-      expect(words.slice(1)).toEqual(['Aria Chen, Dietrich Voss', '6 turns', expect.stringMatching(/^\d{1,2} [A-Z][a-z]{2}$/), '$0.35', 'Verdict: Dietrich Voss']);
+      // The row leads with the run's own title, then says it is an example, its scenario and its leaders.
+      await expect(part(row, 'title')).toHaveText('B Engineers Mars into Prosperity');
+      await expect(part(row, 'date')).toHaveText(/^\d{1,2} [A-Z][a-z]{2}$/);
+      await expect(line(row, 2)).toHaveText('Example run · Mars Genesis · Aria Chen, Dietrich Voss', { useInnerText: true });
+      await expect(line(row, 3)).toHaveText('6 turns · $0.35 · Verdict: Dietrich Voss', { useInnerText: true });
       await expect(row).toHaveAttribute('aria-current', 'true');
+      // What a run costs and takes, beside the key that starts one, on one row.
+      const cost = panel(p).getByText(/^A run like this example takes about .+ and costs about \$0\.35 in model calls\.$/);
+      await expect(cost).toBeVisible();
+      const start = panel(p).getByRole('link', { name: 'Start a run', exact: true });
+      await expect(start).toHaveAttribute('href', /[?&]tab=quickstart/);
+      const [costBox, startBox] = [(await cost.boundingBox())!, (await start.boundingBox())!];
+      expect(startBox.y).toBeLessThan(costBox.y + costBox.height);
+      expect(costBox.y).toBeLessThan(startBox.y + startBox.height);
+      expect(startBox.height).toBeGreaterThanOrEqual(44);
       // No figure, search, filter or view switch on a first visit, and nothing at zero.
       await expect(panel(p).getByRole('group', { name: 'View' })).toHaveCount(0);
       await expect(panel(p).getByRole('textbox', { name: 'Search runs' })).toHaveCount(0);
@@ -233,7 +309,17 @@ test.describe('example runs on a first visit', () => {
       await expect(run.getByRole('link', { name: 'Watch', exact: true })).toBeVisible();
       await expect(run.getByRole('link', { name: 'Reports', exact: true })).toBeVisible();
       await expect(run.getByTestId('watch-grid-panel')).toHaveCount(2);
-      await expect(run.getByRole('listitem')).toHaveText([/^Aria Chen’s colony at turn 6: \d+ of \d+ alive$/, /^Dietrich Voss’s colony at turn 6: \d+ of \d+ alive$/]);
+      // Each colony is the run view's field, headed by its leader and how many of its people are alive, with the run view's key under them.
+      await expect(run.locator('[data-colony-head]')).toHaveText([/^Aria Chen · \d+ of \d+ alive$/, /^Dietrich Voss · \d+ of \d+ alive$/], { useInnerText: true });
+      await expect(run.getByTestId('tile-key')).toContainText('Game of Life tiles grow from moods, strongest when new');
+      await expect(run.getByRole('img', { name: /^Aria Chen.s colony at turn 6: / })).toBeVisible();
+      // The verdict stands under the fields and over the keys.
+      const fields = (await run.getByTestId('watch-grid').boundingBox())!;
+      const verdict = (await run.getByTestId('library-run-outcome').boundingBox())!;
+      const watch = (await run.getByRole('link', { name: 'Watch', exact: true }).boundingBox())!;
+      await expect(run.getByTestId('library-run-outcome')).toHaveText('Verdict: Dietrich Voss');
+      expect(verdict.y).toBeGreaterThanOrEqual(fields.y + fields.height - 1);
+      expect(watch.y).toBeGreaterThanOrEqual(verdict.y + verdict.height - 1);
       // The table starts within the first 30 per cent of the tab's height.
       const tab = (await panel(p).boundingBox())!;
       const first = (await row.boundingBox())!;
@@ -338,7 +424,7 @@ test.describe('the figures row, a visitor with runs', () => {
     }
     // The table's Cost cells, added by hand once the rows have loaded.
     await expect.poll(async () => {
-      const costs = await rows(page).locator('td:nth-child(5)').allInnerTexts();
+      const costs = await rows(page).locator('[data-cell="cost"]').allInnerTexts();
       return costs.reduce((total, words) => total + Number(words.replace(/[^0-9.]/g, '')), 0).toFixed(2);
     }).toBe('13.54');
   });
@@ -653,7 +739,8 @@ test.describe('a run open while the list changes, and the rows the browser keeps
   });
 
   test('Escape with no run open leaves focus where it is', async ({ page }) => {
-    await open(page, RUNS, WIDE, 'light');
+    // The table view, where no run opens by itself.
+    await open(page, RUNS, WIDE, 'light', '&view=table');
     await expect(rows(page).first()).toBeVisible();
     const table = panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' });
     await table.focus();
@@ -712,27 +799,43 @@ async function onEighthOfDecember(page: Page): Promise<void> {
 
 test.describe('sort from the column headers', () => {
   test('feature 3, QA 1 to 3: a header sorts descending, then ascending, and the address keeps it through a reload and the back key', async ({ page }) => {
-    await open(page, RUNS, WIDE, 'light');
+    await open(page, RUNS, WIDE, 'light', '&view=table');
     const cost = runsTable(page).getByRole('columnheader', { name: 'Cost' });
     await cost.getByRole('button').click();
-    await expect(rows(page).first().locator('td').nth(4)).toHaveText('$6.20');
+    await expect(part(rows(page).first(), 'cost')).toHaveText('$6.20');
     expect([param(page, 'sortBy'), param(page, 'sortOrder')]).toEqual(['cost', 'desc']);
     await expect(cost).toHaveAttribute('aria-sort', 'descending');
     await expect(cost.getByRole('button')).toBeFocused();
     await cost.getByRole('button').click();
-    await expect(rows(page).first().locator('td').nth(4)).toHaveText('$0.02');
+    await expect(part(rows(page).first(), 'cost')).toHaveText('$0.02');
     expect(param(page, 'sortOrder')).toBe('asc');
     await expect(cost).toHaveAttribute('aria-sort', 'ascending');
     await page.reload();
-    await expect(rows(page).first().locator('td').nth(4)).toHaveText('$0.02');
+    await expect(part(rows(page).first(), 'cost')).toHaveText('$0.02');
     await page.goBack();
     await expect.poll(() => param(page, 'sortOrder')).toBe('desc');
-    await expect(rows(page).first().locator('td').nth(4)).toHaveText('$6.20');
+    await expect(part(rows(page).first(), 'cost')).toHaveText('$6.20');
+  });
+
+  test('the Run time header sorts both ways on the server, and the address keeps it', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark', '&view=table');
+    const runTime = runsTable(page).getByRole('columnheader', { name: 'Run time' });
+    await runTime.getByRole('button').click();
+    await expect(runTime).toHaveAttribute('aria-sort', 'descending');
+    expect([param(page, 'sortBy'), param(page, 'sortOrder')]).toEqual(['runtime', 'desc']);
+    // The fixture's longest runs take 6 min 36 s, its shortest 6 min 30 s.
+    await expect(part(rows(page).first(), 'runtime')).toHaveText('6 min 36 s');
+    await runTime.getByRole('button').click();
+    await expect(runTime).toHaveAttribute('aria-sort', 'ascending');
+    expect(param(page, 'sortOrder')).toBe('asc');
+    await expect(part(rows(page).first(), 'runtime')).toHaveText('6 min 30 s');
+    await page.reload();
+    await expect(part(rows(page).first(), 'runtime')).toHaveText('6 min 30 s');
   });
 
   test('feature 3: the group of runs kept in this browser sorts from its headers too', async ({ page }) => {
     await keepInBrowser(page);
-    await open(page, RUNS, WIDE, 'light');
+    await open(page, RUNS, WIDE, 'light', '&view=table');
     const kept = panel(page).getByRole('region', { name: 'Kept in this browser only', exact: true });
     const cost = kept.getByRole('columnheader', { name: 'Cost' });
     await expect(cost).toHaveAttribute('aria-sort', 'none');
@@ -744,14 +847,14 @@ test.describe('sort from the column headers', () => {
 
   test('feature 1: while the runs load, the outlined header\'s keys take no focus', async ({ page }) => {
     await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', () => new Promise<void>(() => undefined));
-    await open(page, RUNS, WIDE, 'light');
+    await open(page, RUNS, WIDE, 'light', '&view=table');
     const placeholder = panel(page).getByTestId('library-table-placeholder');
-    await expect(placeholder.locator('thead button')).toHaveCount(6);
+    await expect(placeholder.locator('thead button')).toHaveCount(7);
     const focused = await placeholder.locator('thead button').evaluateAll(keys => keys.map(key => {
       (key as HTMLElement).focus();
       return document.activeElement === key;
     }));
-    expect(focused).toEqual([false, false, false, false, false, false]);
+    expect(focused).toEqual([false, false, false, false, false, false, false]);
   });
 
   test('feature 3, QA 5: on a phone Sort by is in the Filters sheet', async ({ page }) => {
@@ -764,7 +867,7 @@ test.describe('sort from the column headers', () => {
     await expect(sortBy.getByRole('button', { name: 'Cost, lowest first' })).toBeVisible();
     await sheet.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(panel(page).getByText('Cost, lowest first', { exact: true })).toBeVisible();
-    await expect(rows(page).first().locator('td').nth(4)).toContainText('$0.02');
+    await expect(part(rows(page).first(), 'cost')).toContainText('$0.02');
   });
 
   test('feature 3, QA 6: a column the list does not sort by reads as the date, and the address says so', async ({ page }) => {
@@ -919,7 +1022,7 @@ test.describe('search and the scenario filter', () => {
     const search = panel(page).getByRole('searchbox', { name: /^Search runs/ });
     await search.fill('lunar');
     await expect(rows(page)).toHaveCount(2);
-    for (const name of await rows(page).locator('td:first-child').allInnerTexts()) expect(name).toBe('Lunar Outpost');
+    for (const name of await rows(page).locator('[data-cell="scenario"]').allInnerTexts()) expect(name).toBe('Lunar Outpost');
     expect(param(page, 'q')).toBe('lunar');
     await search.fill('voss 2025');
     await expect(panel(page).getByText('No run matches “voss 2025”.')).toBeVisible();
@@ -933,7 +1036,7 @@ test.describe('search and the scenario filter', () => {
     await mars.click();
     await expect(panel(page).getByRole('button', { name: /^Mars Genesis/ })).toBeVisible();
     // Once the list has answered: as many rows of the server's list as the count says, each a Mars Genesis run.
-    await expect(runsTable(page).locator('tbody tr[data-run-card] td:first-child')).toHaveText(Array.from({ length: count }, () => 'Mars Genesis'));
+    await expect(runsTable(page).locator('tbody tr[data-run-card] [data-cell="scenario"]')).toHaveText(Array.from({ length: count }, () => 'Mars Genesis'));
   });
 
   test('feature 5, QA 4 and 6: an old link\'s kind shows with Remove, and Cmd K puts focus in the search', async ({ page }) => {
@@ -954,10 +1057,11 @@ test.describe('search and the scenario filter', () => {
     await list.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(list).toHaveCount(0);
     await expect(scenario).toBeFocused();
-    // Sort by stands in the row while a run is open beside the list.
+    // Sort by stands in the list's controls, reading the order it holds.
     await rows(page).first().click();
     await expect(runPanel(page)).toBeVisible();
     const sortKey = panel(page).getByRole('button', { name: /^Sort by/ });
+    await expect(sortKey).toHaveText(/^Newest first/);
     await sortKey.click();
     const sortBy = page.getByRole('dialog', { name: 'Sort by', exact: true });
     await sortBy.getByRole('button', { name: 'Close', exact: true }).click();
@@ -1081,7 +1185,8 @@ test.describe('the pager', () => {
     // 1280 px; between, and beside an open run, as many as the row holds.
     for (const [width, numbers, openRun] of [[320, 0, false], [390, 0, false], [600, null, false], [768, null, false], [1280, 1, false], [1440, null, true]] as const) {
       const p = await pageFor(page, width === 390 ? 'dark' : 'light');
-      await open(p, MANY, { width, height: 800 }, width === 390 ? 'dark' : 'light');
+      // At 1,280 px the table, where no run opens by itself; at 1,440 px the list, with a run pressed open.
+      await open(p, MANY, { width, height: 800 }, width === 390 ? 'dark' : 'light', width === 1280 ? '&view=table' : '');
       await expect(pager(p)).toBeVisible();
       if (openRun) {
         await rows(p).first().click();
@@ -1145,10 +1250,10 @@ test.describe('the list\'s state through links, the back key and the example run
     await open(page, RUNS, WIDE, 'light');
     await panel(page).getByLabel(/^Search runs/).fill('lunar');
     await expect(rows(page)).toHaveCount(2);
-    await panel(page).getByRole('button', { name: 'Gallery', exact: true }).click();
-    await expect.poll(() => param(page, 'view')).toBe('gallery');
+    await panel(page).getByRole('button', { name: 'Table', exact: true }).click();
+    await expect.poll(() => param(page, 'view')).toBe('table');
     await page.goBack();
-    await expect(panel(page).getByRole('button', { name: 'Table', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    await expect(panel(page).getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(rows(page)).toHaveCount(16);
     expect(param(page, 'view')).toBeNull();
   });
@@ -1192,9 +1297,11 @@ test.describe('the list\'s state through links, the back key and the example run
 test.describe('issue 510, checks 2 and 3', () => {
   for (const look of ['light', 'dark'] as const) {
     for (const size of [WIDE, PHONE]) {
-      test(`check 2: the figures are one line at 22 px or less and the table starts in the first 30 per cent, ${size.width} px, ${look}`, async ({ page }) => {
+      test(`check 2: the figures are one line at 22 px or less and the list starts in the first 30 per cent, ${size.width} px, ${look}`, async ({ page }) => {
         await open(page, RUNS, size, look);
         await expect(rows(page).first()).toBeVisible();
+        // At 1,440 px the newest run stands open beside the list, as the picture round drew it.
+        if (size === WIDE) await expect(runPanel(page)).toBeVisible();
         const tab = (await panel(page).boundingBox())!;
         const first = (await rows(page).first().boundingBox())!;
         expect(first.y - tab.y, 'the first row is within the first 30 per cent of the tab').toBeLessThanOrEqual(tab.height * 0.3);
@@ -1204,17 +1311,22 @@ test.describe('issue 510, checks 2 and 3', () => {
         })));
         expect(new Set(cells.map(cell => cell.top)).size).toBe(1);
         for (const cell of cells) expect(cell.largest).toBeLessThanOrEqual(22);
+        // The figures stand inside the list's column, never under the open run.
+        const strip = (await figures(page).boundingBox())!;
+        const list = (await runsTable(page).boundingBox())!;
+        expect(strip.x + strip.width).toBeLessThanOrEqual(list.x + list.width + 1);
         await open(page, EXAMPLES, size, look);
         await expect(exampleTable(page).locator('tbody tr').first()).toBeVisible();
         await exampleTable(page).locator('tbody tr').first().click();
         await expect(page.getByTestId('library-run-panel')).toBeVisible();
+        await expect(page.getByTestId('library-run-panel').getByRole('heading', { level: 3 })).toHaveText('B Engineers Mars into Prosperity');
       });
     }
   }
 
   test('check 3: a header pressed twice sorts both ways, a preset filters, and the pager moves the list and the address together', async ({ page }) => {
     await onEighthOfDecember(page);
-    await open(page, RUNS, WIDE, 'light');
+    await open(page, RUNS, WIDE, 'light', '&view=table');
     const turns = runsTable(page).getByRole('columnheader', { name: 'Turns' });
     await turns.getByRole('button').click();
     await expect(turns).toHaveAttribute('aria-sort', 'descending');
@@ -1226,7 +1338,12 @@ test.describe('issue 510, checks 2 and 3', () => {
     await page.getByRole('dialog', { name: 'Date range' }).getByRole('radio', { name: '30 days' }).click();
     expect(param(page, 'range')).toBe('30d');
     await expect(rows(page)).toHaveCount(16);
-    await open(page, MANY, WIDE, 'light');
+    // The list keeps the order and the range: the same rows in the same order.
+    const tableKeys = await rows(page).evaluateAll(trs => trs.map(tr => tr.getAttribute('data-run-key')));
+    await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' }).click();
+    await expect.poll(() => rows(page).evaluateAll(trs => trs.map(tr => tr.getAttribute('data-run-key')))).toEqual(tableKeys);
+    expect([param(page, 'sortBy'), param(page, 'sortOrder'), param(page, 'range')]).toEqual(['turns', 'asc', '30d']);
+    await open(page, MANY, WIDE, 'light', '&view=table');
     await pager(page).getByRole('button', { name: 'Page 52' }).click();
     expect(param(page, 'page')).toBe('52');
     await expect(rows(page).last()).toHaveAttribute('data-run-key', 'many-1248');
@@ -1273,7 +1390,7 @@ test.describe('delete a run', () => {
     for (const width of [390, 320]) {
       await open(page, DELETE_A, { width, height: 800 }, 'light');
       await rows(page).filter({ hasText: 'Stopped at turn 3' }).click();
-      await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+      await (await runKey(page, 'Delete')).click();
       const keys = question.getByRole('button', { name: /^(Keep it|Delete this run)$/ });
       await expect(keys).toHaveText(['Keep it', 'Delete this run']);
       const boxes = await keys.evaluateAll(els => els.map(el => el.getBoundingClientRect()).map(b => ({ top: b.top, height: b.height, width: b.width })));
@@ -1346,7 +1463,7 @@ test.describe('delete a run', () => {
     const before = await rows(page).count();
     await rows(page).nth(1).click();
     await expect(rows(page)).toHaveCount(0);
-    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await (await runKey(page, 'Delete')).click();
     await page.getByRole('alertdialog', { name: 'Delete this run?' }).getByRole('button', { name: 'Delete this run' }).click();
     await expect(rows(page)).toHaveCount(before - 1);
     await expect(page.locator('#tabpanel-library [data-run-key]:focus')).toHaveCount(1);
@@ -1516,7 +1633,7 @@ test.describe('compare two runs', () => {
   test('feature 10, QA 3: on a phone one run at a time, a switch naming both dates, and the other run\'s figure under each', async ({ page }) => {
     await open(page, RUNS, PHONE, 'light');
     await rows(page).first().click();
-    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    await (await runKey(page, 'Compare')).click();
     await rows(page).nth(1).click();
     const tabs = comparison(page).getByRole('tablist', { name: 'Runs compared' }).getByRole('tab');
     await expect(tabs).toHaveText(['8 Dec 2026', '7 Dec 2026']);
@@ -1541,7 +1658,7 @@ test.describe('compare two runs', () => {
     for (const width of [1440, 768, 390, 320]) {
       await open(page, RUNS, { width, height: 900 }, 'light', '&runId=fixture-run-3');
       await expect(runPanel(page)).toHaveAccessibleName('Lunar Outpost, 12 leaders');
-      await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+      await (await runKey(page, 'Compare')).click();
       const cells = runPanel(page).getByRole('region', { name: 'Bundle members grid' }).locator('article');
       await expect(cells).toHaveCount(12);
       const layout = await runPanel(page).evaluate(el => {
@@ -1644,7 +1761,7 @@ test.describe('compare two runs', () => {
   test('feature 10: the leaders compared show their lines\' values, a row a leader', async ({ page }) => {
     for (const size of [WIDE, PHONE]) {
       await open(page, RUNS, size, 'light', '&runId=fixture-run-3');
-      await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+      await (await runKey(page, 'Compare')).click();
       await runPanel(page).getByRole('button', { name: 'Show the values' }).click();
       const values = runPanel(page).getByRole('region', { name: 'Each leader\'s values' });
       await expect(values.locator('tbody tr')).toHaveCount(12);
@@ -1742,7 +1859,7 @@ test.describe('compare two runs', () => {
   test('feature 10: on a phone two runs of one day are told apart by their time, and the arrow keys move between them', async ({ page }) => {
     await open(page, MANY, PHONE, 'light');
     await rows(page).first().click();
-    await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+    await (await runKey(page, 'Compare')).click();
     await rows(page).nth(1).click();
     const tabs = comparison(page).getByRole('tablist', { name: 'Runs compared' }).getByRole('tab');
     await expect(tabs).toHaveText([/^8 Dec 2026, \d\d:\d\d$/, /^8 Dec 2026, \d\d:\d\d$/]);
@@ -1782,7 +1899,7 @@ test.describe('compare two runs', () => {
       const examples = exampleTable(page).locator('tbody tr');
       await expect(examples).toHaveCount(2);
       if (size === PHONE) await examples.first().click();
-      await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+      await (await runKey(page, 'Compare')).click();
       await expect(panel(page).getByText(/^Pick a run to set beside /)).toBeFocused();
       await examples.nth(1).click();
       await expect(comparison(page)).toBeVisible();
@@ -1793,8 +1910,8 @@ test.describe('compare two runs', () => {
   });
 });
 
-test.describe('the gallery', () => {
-  test('feature 8: a card pressed counts one run opened, from the gallery', async ({ page }) => {
+test.describe('the list in place of the gallery', () => {
+  test('feature 8: a row of the list pressed counts one run opened, from the list', async ({ page }) => {
     // Counting allowed, as the consent bar's Accept all would: each named event posts to /api/event.
     await page.addInitScript(() => {
       (window as unknown as { paracosmConsent: unknown }).paracosmConsent = { ready: true, allows: () => true };
@@ -1805,104 +1922,70 @@ test.describe('the gallery', () => {
       if (body.n === 'library_run_open') opened.push(body.p);
       await route.fulfill({ status: 204, body: '' });
     });
-    await open(page, RUNS, WIDE, 'light', '&view=gallery');
-    await panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]').first().click();
-    await expect(runPanel(page)).toBeVisible();
-    await expect.poll(() => opened.slice()).toEqual([{ kind: 'own', from: 'gallery' }]);
-    await page.waitForTimeout(500);
-    expect(opened).toEqual([{ kind: 'own', from: 'gallery' }]);
-  });
-
-  test('feature 8: a run opened from a card and closed gives focus back to that card', async ({ page }) => {
-    await open(page, RUNS, WIDE, 'light', '&view=gallery');
-    const card = panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]').nth(1);
-    const key = await card.getAttribute('data-run-key');
-    await card.click();
-    await expect(runPanel(page)).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(runPanel(page)).toHaveCount(0);
-    await expect(panel(page).locator(`[data-run-card][data-run-key="${key}"]`)).toBeFocused();
-  });
-
-  test('feature 8, QA 1 to 3: the gallery lists the table\'s runs in its order, one card a run, and follows its sort', async ({ page }) => {
     await open(page, RUNS, WIDE, 'light');
-    await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Gallery' }).click();
-    const cards = panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]');
-    await expect(cards).toHaveCount(16);
-    await expect(cards.first()).toHaveAttribute('data-run-key', 'fixture-run-1');
-    expect(param(page, 'view')).toBe('gallery');
-    await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Table' }).click();
-    await runsTable(page).getByRole('columnheader', { name: 'Cost' }).getByRole('button').click();
-    await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'Gallery' }).click();
-    await expect(cards.first()).toHaveAttribute('data-run-key', 'fixture-run-7');
-    await expect(cards.first()).toHaveAccessibleName(/\$6\.20/);
+    // The run the list opens by itself is no visitor's press: it counts nothing.
+    await expect(runPanel(page)).toBeVisible();
+    await rows(page).nth(1).click();
+    await expect(rows(page).nth(1)).toHaveAttribute('aria-current', 'true');
+    await expect.poll(() => opened.slice()).toEqual([{ kind: 'own', from: 'list' }]);
+    await page.waitForTimeout(500);
+    expect(opened).toEqual([{ kind: 'own', from: 'list' }]);
   });
 
-  test('feature 8: a run kept in this browser only is a card in the gallery too, beside the server\'s runs or with none', async ({ page }) => {
+  test('feature 8, QA 1 to 3: the list holds the table\'s runs in its order, one row a run, and follows its sort', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light', '&view=table');
+    await runsTable(page).getByRole('columnheader', { name: 'Cost' }).getByRole('button').click();
+    await panel(page).getByRole('group', { name: 'View' }).getByRole('button', { name: 'List' }).click();
+    await expect(rows(page)).toHaveCount(16);
+    await expect(rows(page).first()).toHaveAttribute('data-run-key', 'fixture-run-7');
+    await expect(rows(page).first()).toHaveAccessibleName(/\$6\.20/);
+    // Sort by reads the order the list holds.
+    await expect(panel(page).getByRole('button', { name: /^Sort by/ })).toHaveText(/^Cost, highest first/);
+    expect(param(page, 'view')).toBeNull();
+  });
+
+  test('feature 8: a run kept in this browser only is a row of the list, with the server\'s runs or with none', async ({ page }) => {
     await keepInBrowser(page);
     // RUNS lists the visitor's 16 server runs; EXAMPLES lists none of the visitor's, as the hosted demo does for a new visitor.
-    for (const [server, size, serverCards] of [[RUNS, WIDE, 16], [EXAMPLES, PHONE, 0]] as const) {
-      await open(page, server, size, 'light', '&view=gallery');
+    for (const [server, size, serverRows] of [[RUNS, WIDE, 16], [EXAMPLES, PHONE, 0]] as const) {
+      await open(page, server, size, 'light');
       await expect(panel(page).getByText('Kept in this browser only, 1', { exact: true }).first()).toBeVisible();
-      const kept = panel(page).getByRole('list', { name: 'Kept in this browser only' }).locator('[data-run-card]');
+      const kept = panel(page).getByRole('region', { name: 'Kept in this browser only', exact: true }).locator('tbody tr[data-run-card]');
       await expect(kept, `${size.width} px`).toHaveCount(1);
       await expect(kept).toHaveAccessibleName(/Aria Chen/);
-      await expect(panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]')).toHaveCount(serverCards);
-      // The gallery draws no row: the group's line stands over its card.
-      await expect(panel(page).locator('tbody tr[data-run-card]')).toHaveCount(0);
+      await expect(runsTable(page).locator('tbody tr[data-run-card]')).toHaveCount(serverRows);
       await kept.click();
       await expect(runPanel(page).getByText('Kept in this browser only. Export it to keep a file.', { exact: true })).toBeVisible();
     }
   });
 
-  test('feature 8: each card draws its run\'s line across its box: over the words at 1440 and 768 px, at their left 96 px wide at 390 px', async ({ page }) => {
+  test('feature 8: each row draws its run\'s line at its right with its word, at 1440, 768 and 390 px', async ({ page }) => {
     for (const width of [1440, 768, 390]) {
-      await open(page, RUNS, { width, height: 900 }, 'light', '&view=gallery');
-      const card = panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]').first();
-      const line = card.getByRole('img', { name: 'Trajectory, 6 points, from 0.42 to 0.55' });
-      await expect(line, `${width} px`).toBeVisible();
-      const box = await card.evaluate(el => {
-        const svg = el.querySelector('svg')!.getBoundingClientRect();
-        const path = el.querySelector('svg path')!.getBoundingClientRect();
-        const words = [...el.querySelectorAll('span')].find(span => span.textContent === 'Mars Genesis')!.getBoundingClientRect();
-        const style = getComputedStyle(el);
-        const edge = el.getBoundingClientRect();
-        return {
-          svg: { left: svg.left, right: svg.right, bottom: svg.bottom, width: svg.width, height: svg.height },
-          path: { width: path.width, height: path.height },
-          words: { left: words.left, top: words.top },
-          inner: {
-            left: edge.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft),
-            right: edge.right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight),
-          },
-        };
+      await open(page, RUNS, { width, height: 900 }, 'light');
+      const row = rows(page).first();
+      const result = part(row, 'result');
+      await expect(result.getByRole('img'), `${width} px`).toBeVisible();
+      await expect(result, `${width} px`).toContainText('Population');
+      const box = await row.evaluate(tr => {
+        const svg = tr.querySelector('[data-cell="result"] svg')!.getBoundingClientRect();
+        const outcome = tr.querySelector('[data-cell="outcome"]')!.getBoundingClientRect();
+        const leaders = tr.querySelector('[data-cell="leaders"]')!.getBoundingClientRect();
+        return { svg: { left: svg.left, top: svg.top, bottom: svg.bottom }, outcome: { right: outcome.right }, leaders: { top: leaders.top } };
       });
-      expect(Math.abs(box.svg.left - box.inner.left), `${width} px`).toBeLessThanOrEqual(1);
-      expect(box.svg.height, `${width} px`).toBeCloseTo(48, 0);
-      // The drawn line, not its box alone, runs the box's width.
-      expect(box.path.width, `${width} px`).toBeGreaterThan(box.svg.width * 0.9);
-      expect(box.path.height, `${width} px`).toBeGreaterThan(36);
-      if (width === 390) {
-        expect(box.svg.width).toBeCloseTo(96, 0);
-        expect(box.words.left).toBeGreaterThan(box.svg.right);
-      } else {
-        expect(Math.abs(box.svg.right - box.inner.right), `${width} px`).toBeLessThanOrEqual(1);
-        expect(box.words.top, `${width} px`).toBeGreaterThanOrEqual(box.svg.bottom);
-      }
+      // At the right of the second and third lines, never over their words.
+      expect(box.svg.left, `${width} px`).toBeGreaterThanOrEqual(box.outcome.right);
+      expect(box.svg.bottom, `${width} px`).toBeGreaterThan(box.leaders.top);
     }
   });
 
-  test('feature 8, QA 4: at 390 px one card a row, the switch in the title row, no key inside a card', async ({ page }) => {
-    await open(page, RUNS, PHONE, 'light', '&view=gallery');
-    const cards = panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]');
-    await expect(cards.first()).toBeVisible();
-    const [a, b] = await cards.evaluateAll(els => els.slice(0, 2).map(el => el.getBoundingClientRect().top));
-    expect(b!).toBeGreaterThan(a!);
-    await expect(cards.first().locator('button, a')).toHaveCount(0);
+  test('feature 8, QA 4: at 390 px the view switch stands in the title row, and a row holds no key', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light');
+    await expect(rows(page).first()).toBeVisible();
+    await expect(rows(page).first().locator('button')).toHaveCount(0);
     const title = (await panel(page).getByRole('heading', { name: 'Library', level: 2 }).boundingBox())!;
     const view = (await panel(page).getByRole('group', { name: 'View' }).boundingBox())!;
     expect(Math.abs(view.y + view.height / 2 - (title.y + title.height / 2))).toBeLessThan(12);
-    await page.screenshot({ path: 'test-pictures/library-runs-table/gallery-390-light.png' });
+    await page.screenshot({ path: 'test-pictures/library-runs-table/list-390-light.png' });
   });
 });
 
@@ -1913,14 +1996,14 @@ test.describe('offline', () => {
   test.afterEach(async ({ context }) => { await context.setOffline(false); });
 
   test('features 1, 3 to 7: the rows and the figures last read stay, every control that asks the server is inactive, and back online the list is read again', async ({ page, context }) => {
-    await open(page, MANY, WIDE, 'light', '&page=7');
+    await open(page, MANY, WIDE, 'light', '&page=7&view=table');
     await expect(rows(page)).toHaveCount(24);
     const first = await cells(page, 0);
     await context.setOffline(true);
     await expect(panel(page).getByText(OFFLINE_LIST)).toBeVisible();
     await expect(rows(page)).toHaveCount(24);
     expect(await cells(page, 0)).toEqual(first);
-    for (const column of ['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome']) {
+    for (const column of ['Scenario', 'Leaders', 'Turns', 'Date', 'Run time', 'Cost', 'Outcome']) {
       await expect(runsTable(page).getByRole('button', { name: `${column}, inactive while offline`, exact: true })).toBeDisabled();
     }
     await expect(panel(page).getByRole('searchbox', { name: /, inactive while offline$/ })).toBeDisabled();
@@ -1948,20 +2031,22 @@ test.describe('offline', () => {
       await expect(rows(page).first()).toBeVisible();
       await context.setOffline(true);
       await expect(panel(page).getByText(OFFLINE_LIST)).toBeVisible();
-      await rows(page).first().click();
+      // The second run: at 1,440 px the first stands open by itself, read before the connection dropped.
+      await rows(page).nth(1).click();
       await expect(runPanel(page).getByText(OFFLINE_RUN)).toBeVisible();
       await expect(runPanel(page).getByText('did not load')).toHaveCount(0);
-      for (const name of ['Compare', 'Replay', 'Export', 'Delete']) {
-        const key = runPanel(page).getByRole('button', { name, exact: true });
+      // On a phone Export is the More menu's three files.
+      for (const name of ['Compare', 'Replay', size === PHONE ? 'Run file (.json)' : 'Export', 'Delete']) {
+        const key = await runKey(page, name);
         await expect(key, name).toBeDisabled();
         await expect(key, name).toHaveAccessibleDescription('Compare, Replay, Export and Delete are inactive while offline.');
       }
-      await expect(runPanel(page).getByRole('button', { name: 'Copy link', exact: true })).toBeEnabled();
+      await expect(await runKey(page, 'Copy link')).toBeEnabled();
       const read = page.waitForRequest(request => /\/api\/v1\/runs\/fixture-run-/.test(request.url()));
       await context.setOffline(false);
       await read;
       await expect(runPanel(page).getByText(OFFLINE_RUN)).toHaveCount(0);
-      await expect(runPanel(page).getByRole('button', { name: 'Delete', exact: true })).toBeEnabled();
+      await expect(await runKey(page, 'Delete')).toBeEnabled();
     }
   });
 
@@ -2155,13 +2240,12 @@ test.describe('offline', () => {
     await expect(runsTable(page).locator('tbody tr[data-run-card]')).toHaveCount(16);
   });
 
-  test('features 5 and 8: on a phone the Filters key is inactive, and the gallery keeps its cards under the sentence', async ({ page, context }) => {
-    await open(page, RUNS, PHONE, 'dark', '&view=gallery');
-    const cards = panel(page).getByRole('list', { name: 'Runs' }).locator('[data-run-card]');
-    await expect(cards).toHaveCount(16);
+  test('features 5 and 8: on a phone the Filters key is inactive, and the list keeps its rows under the sentence', async ({ page, context }) => {
+    await open(page, RUNS, PHONE, 'dark');
+    await expect(rows(page)).toHaveCount(16);
     await context.setOffline(true);
     await expect(panel(page).getByText(OFFLINE_LIST)).toBeVisible();
-    await expect(cards).toHaveCount(16);
+    await expect(rows(page)).toHaveCount(16);
     await expect(panel(page).getByRole('button', { name: 'Filters, inactive while offline' })).toBeDisabled();
     const said = await measureText(page, panel(page));
     expect(failures(said.filter(t => t.text.startsWith('You are offline')))).toEqual([]);
@@ -2264,35 +2348,219 @@ test.describe('offline', () => {
   });
 });
 
+test.describe('the picture round of 14 December 2026', () => {
+  test('the table view: a box on each row chooses two runs, the bar says so, a third gives up the oldest, and Compare sets them side by side', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light', '&view=table');
+    const box = (index: number) => rows(page).nth(index).getByRole('checkbox');
+    const bar = panel(page).getByTestId('library-chosen');
+    await expect(bar).toHaveCount(0);
+    await box(0).check();
+    await expect(bar).toContainText('1 run chosen');
+    await expect(bar.getByRole('button', { name: 'Compare', exact: true })).toBeDisabled();
+    await box(1).check();
+    await expect(bar).toContainText('2 runs chosen');
+    // Choosing never opens the run: the box is its own key.
+    await expect(runPanel(page)).toHaveCount(0);
+    await box(2).check();
+    await expect(bar).toContainText('2 runs chosen');
+    await expect(box(0)).not.toBeChecked();
+    await expect(box(1)).toBeChecked();
+    await expect(box(2)).toBeChecked();
+    await bar.getByRole('button', { name: 'Clear', exact: true }).click();
+    await expect(bar).toHaveCount(0);
+    for (const index of [0, 1, 2]) await expect(box(index)).not.toBeChecked();
+    await box(0).check();
+    await box(1).check();
+    await bar.getByRole('button', { name: 'Compare', exact: true }).click();
+    await expect(comparison(page)).toHaveAccessibleName('Mars Genesis, 8 Dec, beside Mars Genesis, 7 Dec');
+    expect([param(page, 'runId'), param(page, 'with')]).toEqual(['fixture-run-1', 'fixture-run-2']);
+  });
+
+  test('the table view: the figures stand on the title row, one line', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'dark', '&view=table');
+    await expect(figures(page).locator('p').first()).toHaveText('16 runs', { useInnerText: true });
+    const title = (await panel(page).getByRole('heading', { name: 'Library', level: 2 }).boundingBox())!;
+    const strip = (await figures(page).boundingBox())!;
+    expect(Math.abs(strip.y + strip.height / 2 - (title.y + title.height / 2))).toBeLessThan(14);
+  });
+
+  test('on a phone the open run has Watch and More; More holds Reports, Compare, Replay, Export, Copy link and, set apart, Delete', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'dark');
+    await rows(page).first().click();
+    const run = runPanel(page);
+    await expect(run.getByRole('button', { name: 'Watch', exact: true })).toBeVisible();
+    for (const name of ['Reports, shown in this panel', 'Compare', 'Replay', 'Export', 'Copy link', 'Delete']) {
+      await expect(run.getByRole('button', { name, exact: true })).toHaveCount(0);
+    }
+    const more = run.getByRole('button', { name: 'More', exact: true });
+    await expect(more).toHaveAttribute('aria-haspopup', 'menu');
+    // Watch and More share one row, each half of it, 44 px tall.
+    const [watchBox, moreBox] = [(await run.getByRole('button', { name: 'Watch', exact: true }).boundingBox())!, (await more.boundingBox())!];
+    expect(Math.abs(watchBox.y - moreBox.y)).toBeLessThanOrEqual(1);
+    expect(moreBox.height).toBeGreaterThanOrEqual(44);
+    await more.click();
+    const menu = page.getByRole('menu', { name: 'More' });
+    await expect(menu.getByRole('menuitem')).toHaveText(['Reports', 'Compare', 'Replay', 'Run file (.json)', 'Report (.html)', 'Report (.pdf)', 'Copy link', 'Delete']);
+    // Delete stands apart: a rule stands over it.
+    const rule = (await menu.getByRole('separator').last().boundingBox())!;
+    const remove = (await menu.getByRole('menuitem', { name: 'Delete' }).boundingBox())!;
+    const copy = (await menu.getByRole('menuitem', { name: 'Copy link' }).boundingBox())!;
+    expect(rule.y).toBeGreaterThanOrEqual(copy.y + copy.height - 1);
+    expect(remove.y).toBeGreaterThanOrEqual(rule.y);
+    // Every line of the menu is 44 px tall at least, and the menu fits the window.
+    for (const height of await menu.getByRole('menuitem').evaluateAll(items => items.map(item => item.getBoundingClientRect().height))) {
+      expect(Math.round(height)).toBeGreaterThanOrEqual(44);
+    }
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(more).toBeFocused();
+    await expect(run).toBeVisible();
+    await page.screenshot({ path: 'test-pictures/library-runs-table/more-390-dark.png' });
+  });
+
+  test('from 600 px Delete stands apart at the right of the row of keys', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light');
+    const run = runPanel(page);
+    await expect(run).toBeVisible();
+    const copy = (await run.getByRole('button', { name: 'Copy link', exact: true }).boundingBox())!;
+    const remove = (await run.getByRole('button', { name: 'Delete', exact: true }).boundingBox())!;
+    expect(Math.abs(remove.y - copy.y)).toBeLessThanOrEqual(1);
+    expect(remove.x - (copy.x + copy.width)).toBeGreaterThanOrEqual(24);
+  });
+
+  test('a run of 12 leaders opens on its leaders ranked by a figure each, two of them chosen, and a third choice gives up the oldest', async ({ page }) => {
+    await open(page, RUNS, WIDE, 'light', '&runId=fixture-run-3');
+    const ranked = runPanel(page).getByRole('region', { name: 'Leaders, ranked by population at the last turn' });
+    await expect(ranked).toBeVisible();
+    const leaders = ranked.getByRole('button', { name: /^\d+ / });
+    await expect(leaders.first()).toHaveAccessibleName(/^1 Sarah Lindgren, population 0\.61/);
+    await expect(leaders.nth(0)).toHaveAttribute('aria-pressed', 'true');
+    await expect(leaders.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(leaders.nth(2)).toHaveAttribute('aria-pressed', 'false');
+    await leaders.nth(3).click();
+    await expect(leaders.nth(0)).toHaveAttribute('aria-pressed', 'false');
+    await expect(leaders.nth(1)).toHaveAttribute('aria-pressed', 'true');
+    await expect(leaders.nth(3)).toHaveAttribute('aria-pressed', 'true');
+    // The first chosen is amber and the second teal, each told by its mark's word too.
+    await expect(leaders.nth(1)).toContainText('First');
+    await expect(leaders.nth(3)).toContainText('Second');
+  });
+
+  test('a run of 300 leaders draws only the ranked rows in view, and every one is reached by its scroll', async ({ page }) => {
+    await page.route(url => url.pathname === '/api/v1/bundles/fixture-run-3', route => route.fulfill({ json: {
+      bundleId: 'fixture-run-3', scenarioId: 'lunar-outpost', createdAt: '2026-12-06T16:02:00.000Z', memberCount: 300,
+      members: Array.from({ length: 300 }, (_, i) => ({
+        runId: `fixture-run-3-leader-${i + 1}`, actorName: i === 0 ? 'Sarah Lindgren' : `Leader ${i + 1}`,
+        summaryTrajectory: [0.4, Number((0.4 + (300 - i) / 1000).toFixed(3))], costUSD: 0.01,
+      })),
+    } }));
+    await open(page, RUNS, WIDE, 'dark', '&runId=fixture-run-3');
+    const ranked = runPanel(page).getByRole('region', { name: 'Leaders, ranked by population at the last turn' });
+    await expect(ranked.getByRole('button', { name: /^1 Sarah Lindgren/ })).toBeVisible();
+    const drawn = await ranked.getByRole('button', { name: /^\d+ / }).count();
+    expect(drawn).toBeLessThan(60);
+    await ranked.locator('[data-leader-scroll]').evaluate(el => { el.scrollTop = el.scrollHeight; });
+    await expect(ranked.getByRole('button', { name: /^300 Leader 300,/ })).toBeVisible();
+    // A find field from 13 leaders.
+    await ranked.getByRole('searchbox', { name: 'Find a leader' }).fill('Leader 150');
+    await expect(ranked.getByRole('button', { name: /^150 Leader 150,/ })).toBeVisible();
+  });
+
+  test('on a phone the ranked list picks the one leader shown', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light', '&runId=fixture-run-3');
+    const ranked = runPanel(page).getByRole('region', { name: 'Leaders, ranked by population at the last turn' });
+    const leaders = ranked.getByRole('button', { name: /^\d+ / });
+    await expect(leaders.nth(0)).toHaveAttribute('aria-pressed', 'true');
+    await expect(leaders.nth(1)).toHaveAttribute('aria-pressed', 'false');
+    await leaders.nth(2).click();
+    await expect(leaders.nth(2)).toHaveAttribute('aria-pressed', 'true');
+    await expect(leaders.nth(0)).toHaveAttribute('aria-pressed', 'false');
+    await expect(ranked.getByRole('button', { name: /^\d+ /, pressed: true })).toHaveCount(1);
+  });
+
+  test('two runs of one scenario read apart by their titles', async ({ page }) => {
+    await open(page, TWO_EXAMPLES, WIDE, 'dark');
+    const examples = exampleTable(page).locator('tbody tr');
+    await expect(examples).toHaveCount(2);
+    await expect(examples.locator('[data-cell="title"]')).toHaveText(['Mars Genesis, saved again', 'B Engineers Mars into Prosperity']);
+    await expect(examples.locator('[data-cell="scenario"]')).toHaveText(['Mars Genesis', 'Mars Genesis']);
+  });
+});
+
+test.describe('the Date column in another locale', () => {
+  test.use({ timezoneId: 'America/Los_Angeles', locale: 'en-US' });
+
+  test('at 1440 px each date holds its day, year and time whole, 07:18 PM included', async ({ page }) => {
+    // A run made at 07:18 PM in Los Angeles: the time the column cut to "07:18 PN".
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', async route => {
+      const answer = await (await route.fetch()).json() as { runs: Array<Record<string, unknown>> };
+      answer.runs[0] = { ...answer.runs[0], createdAt: '2026-12-14T03:18:00.000Z' };
+      await route.fulfill({ json: answer });
+    });
+    for (const look of ['light', 'dark'] as const) {
+      const p = await pageFor(page, look);
+      await open(p, RUNS, WIDE, look, '&view=table');
+      await expect(part(rows(p).first(), 'date')).toHaveText('Dec 13 2026 07:18 PM', { useInnerText: true });
+      const clipped = await rows(p).locator('[data-cell="date"]').evaluateAll(tds => tds
+        .filter(td => td.scrollWidth > td.clientWidth + 1 || [...td.querySelectorAll('span')].some(span => span.getBoundingClientRect().right > td.getBoundingClientRect().right + 1))
+        .map(td => (td as HTMLElement).innerText));
+      expect(clipped, look).toEqual([]);
+      await p.screenshot({ path: `test-pictures/library-runs-table/table-en-us-1440-${look}.png` });
+    }
+  });
+});
+
 test.describe('pictures for review', () => {
   for (const look of ['light', 'dark'] as const) {
     for (const size of [WIDE, PHONE]) {
-      test(`the table and the first visit, ${size.width} px, ${look}`, async ({ page }) => {
+      test(`the list, the open run and the first visit, ${size.width} px, ${look}`, async ({ page }) => {
         await open(page, RUNS, size, look);
         await expect(rows(page).first()).toBeVisible();
+        if (size === WIDE) await expect(runPanel(page)).toBeVisible();
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.waitForTimeout(500);
         await page.screenshot({ path: `test-pictures/library-runs-table/after-runs-${size.width}-${look}.png` });
-        // A run of the visitor's open in its panel: beside the list at 1,440 px, the tab's width at 390.
-        await rows(page).first().click();
+        // A run of the visitor's pressed open: beside the list at 1,440 px, the tab's width at 390.
+        await rows(page).nth(1).click();
         await expect(runPanel(page)).toBeVisible();
         await page.waitForTimeout(500);
         await page.screenshot({ path: `test-pictures/library-runs-table/after-panel-${size.width}-${look}.png` });
         await open(page, EXAMPLES, size, look);
         await expect(rows(page).first()).toBeVisible();
-        if (size === WIDE) await expect(panel(page).getByTestId('watch-grid-panel')).toHaveCount(2);
+        if (size === PHONE) await rows(page).first().click();
+        await expect(panel(page).getByTestId('watch-grid-panel').first()).toBeVisible();
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
-        await page.waitForTimeout(500);
+        await page.waitForTimeout(800);
         await page.screenshot({ path: `test-pictures/library-runs-table/after-first-visit-${size.width}-${look}.png` });
+        if (size === PHONE) {
+          await (await runKey(page, 'Reports')).waitFor();
+          await page.screenshot({ path: `test-pictures/library-runs-table/after-more-${size.width}-${look}.png` });
+        }
       });
 
-      test(`the gallery of a visitor whose one run is kept in this browser only, ${size.width} px, ${look}`, async ({ page }) => {
+      test(`the list of a visitor whose one run is kept in this browser only, ${size.width} px, ${look}`, async ({ page }) => {
         await keepInBrowser(page);
-        await open(page, EXAMPLES, size, look, '&view=gallery');
-        await expect(panel(page).getByRole('list', { name: 'Kept in this browser only' }).locator('[data-run-card]')).toHaveCount(1);
+        await open(page, EXAMPLES, size, look);
+        await expect(panel(page).getByRole('region', { name: 'Kept in this browser only', exact: true }).locator('tbody tr[data-run-card]')).toHaveCount(1);
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await page.waitForTimeout(500);
-        await page.screenshot({ path: `test-pictures/library-runs-table/gallery-kept-${size.width}-${look}.png` });
+        await page.screenshot({ path: `test-pictures/library-runs-table/kept-${size.width}-${look}.png` });
       });
     }
+
+    test(`the table of 1,248 runs with two chosen, and a run of 12 leaders open, 1440 px, ${look}`, async ({ page }) => {
+      await open(page, MANY, WIDE, look, '&view=table&page=7');
+      await expect(rows(page)).toHaveCount(24);
+      await rows(page).nth(0).getByRole('checkbox').check();
+      await rows(page).nth(1).getByRole('checkbox').check();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.screenshot({ path: `test-pictures/library-runs-table/after-table-1440-${look}.png` });
+      const other = await pageFor(page, look);
+      await open(other, RUNS, WIDE, look, '&runId=fixture-run-3');
+      await expect(other.getByTestId('library-run-panel').getByRole('region', { name: /^Leaders, ranked by/ })).toBeVisible();
+      await other.waitForTimeout(500);
+      await other.screenshot({ path: `test-pictures/library-runs-table/after-many-leaders-1440-${look}.png` });
+    });
   }
 });
