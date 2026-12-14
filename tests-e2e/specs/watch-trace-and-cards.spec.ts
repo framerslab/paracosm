@@ -183,7 +183,8 @@ for (const look of LOOKS) {
         const colony = (place: number) => stage.locator(`[data-testid="watch-grid-panel"][data-place="${place}"]`);
         await expect(colony(1).getByText('Perchlorate in the Water Loop: Quiet Poison, Slow Fallout', { exact: true })).toBeInViewport();
         await expect(colony(2).getByText('Perchlorate Spike Suspected in Stored Water', { exact: true })).toBeInViewport();
-        await expect(stage.getByText('Run the full cycle and re-calibrate on the fly.', { exact: true })).toBeInViewport();
+        // The field's own decision line; the trace beside it lists the decision too, after it.
+        await expect(stage.getByText('Run the full cycle and re-calibrate on the fly.', { exact: true }).first()).toBeInViewport();
         for (const [place, morale, change] of [[1, '83%', 'down 15.25'], [2, '88%', 'down 9.33']] as const) {
           const figures = page.getByTestId('watch-stage-figures').nth(place - 1);
           await expect(figures.locator('[data-stage-figure]')).toHaveCount(4);
