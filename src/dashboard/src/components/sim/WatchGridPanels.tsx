@@ -23,6 +23,12 @@
  * the grid itself draws each turn as one still frame. The pair uses the
  * recorded starting colony until each leader's own first snapshot arrives.
  *
+ * `layout="library"` is the Library's open run: the same fields at the run's
+ * last turn, each headed by its leader and how many of its people are alive
+ * ("Aria Chen · 37 of 53 alive"), with the leader's archetype, the turn, the
+ * year and the departments under it, the run view's key under both, and on a
+ * phone one colony at a time behind the leaders' switch.
+ *
  * @module paracosm/dashboard/sim/WatchGridPanels
  */
 import { useId, useMemo, type MouseEvent, type ReactNode } from 'react';
@@ -107,7 +113,8 @@ export function WatchGridPanels({
   anyRejected?: boolean;
   /** The leaders' places in launch order, for their numbers: a larger run's stage holds one or two of them. */
   slots?: readonly number[];
-  layout?: 'report';
+  /** `report`: Reports' grids. `library`: the Library's open run (see the module's note). */
+  layout?: 'report' | 'library';
   /** Each colony links to itself in Visualization. A run of 3 or more leaders cannot open Visualization on one of them, so it has no such link. */
   vizLinks?: boolean;
 }) {
@@ -151,7 +158,7 @@ export function WatchGridPanels({
   };
 
   return (
-    <div className={styles.pair} data-watch-place={layout === 'report' ? undefined : place + 1} data-layout={layout} data-final={final}
+    <div className={styles.pair} data-watch-place={layout === 'report' || layout === 'library' && !onSelectPlace ? undefined : place + 1} data-layout={layout} data-final={final}
       data-stage={stage ? '' : undefined} data-colonies={stage ? actorIds.length : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
       {onSelectPlace && <OneRowScroller label="leaders" role="tablist" ariaLabel="Shown colony" className={styles.placeSwitch} rowClassName={styles.placeRow}>
         {actorIds.map((id, index) => {
@@ -195,7 +202,17 @@ export function WatchGridPanels({
         const mapGetsScreen = phone && runGetsScreen && shown !== undefined;
         // On the stage the turn's heading says the turn: a colony says its own only where it lags.
         const ownTurn = !stage || shown?.turn !== turn;
-        const header = mapGetsScreen ? (
+        const header = layout === 'library' ? (<>
+          <p className={styles.colonyHead} data-colony-head>
+            <span data-type-role="leader-name">{named}</span>
+            {shown && <span data-type-role="quiet">{` · ${people} of ${shown.cells.length} alive`}</span>}
+          </p>
+          {shown && <p className={styles.colonyFacts} data-type-role="quiet">
+            {leader?.archetype && <><AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>{leader.archetype}</AiWritten>{' · '}</>}
+            {shown.turn === 0 ? 'Turn 0' : `Turn ${shown.turn}, ${shown.time}${startTime === undefined ? '' : `, year ${shown.time - startTime}`}`}
+            {` · ${bands} ${bands === 1 ? 'department' : 'departments'}`}
+          </p>}
+        </>) : mapGetsScreen ? (
           <div className={styles.panelHead}>
             <span data-type-role="quiet">{figures}</span>
           </div>
@@ -255,7 +272,7 @@ export function WatchGridPanels({
                 <BrokenLinkMark /><span>This colony could not be drawn.</span>
               </p>
                 : <p data-type-role="quiet">The colony shows when turn 1 arrives.</p>)}
-              {layout !== 'report' && (vizLinks || failed && onRetry) && <OneRowScroller label="colony actions" className={styles.actions} rowClassName={styles.panelActions}>
+              {!layout && (vizLinks || failed && onRetry) && <OneRowScroller label="colony actions" className={styles.actions} rowClassName={styles.panelActions}>
                 {failed && onRetry && <button type="button" onClick={onRetry}>Try again</button>}
                 {vizLinks && <a href={href} title="See this colony in Viz" onClick={event => chooseViz(event, index)}>
                   <svg className={styles.vizGlyph} width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M11 2h5v5M16 2l-6 6M7 16H2v-5M2 16l6-6" /></svg>

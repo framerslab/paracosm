@@ -85,7 +85,7 @@ function quotesOf(state: GameState): Map<string, Map<number, Map<string, string>
   return quotes;
 }
 
-export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names }: {
+export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names, embedded = false }: {
   /** The run, listing the leaders on screen. */
   state: GameState;
   /** Those leaders' places in launch order: 0 and 1 for a pair. */
@@ -101,6 +101,12 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   /** The colony both leaders start with, where the run recorded it. */
   start?: TurnSnapshot;
   names: readonly string[];
+  /**
+   * A run shown outside Watch, as the Library's panel shows one: its pinned
+   * card stays out of the address, and on a phone it stands in place under
+   * the fields rather than as Watch's sheet.
+   */
+  embedded?: boolean;
 }): RunView {
   // Only a pair on the page reads its events: a run of 300 leaders holds tens of thousands.
   const all = useMemo(() => run === null ? [] : traceLines(state, slots), [state, slots, run]);
@@ -119,7 +125,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
 
   const [pointed, point] = useState<string | null>(null);
   const [pinned, setPinned] = useState<Pin | null>(() => {
-    const id = typeof window === 'undefined' ? null : watchPinFromHref(window.location.href);
+    const id = typeof window === 'undefined' || embedded ? null : watchPinFromHref(window.location.href);
     return id ? { id, focus: false } : null;
   });
   // A pin is its run's: another run on the page starts with none. An address's pin waits for its run to come.
@@ -164,9 +170,9 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
 
   const held = pinned && !gone ? pinned.id : null;
   useEffect(() => {
-    if (watchPinFromHref(window.location.href) === held) return;
+    if (embedded || watchPinFromHref(window.location.href) === held) return;
     window.history.replaceState(window.history.state, '', createWatchPinHref(window.location.href, held));
-  }, [held]);
+  }, [held, embedded]);
 
   const lit = useMemo(() => new Set([pointed, line?.id].filter((id): id is string => Boolean(id))), [pointed, line?.id]);
 
@@ -243,7 +249,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
 
   // On a phone the card is a sheet at the window's foot: it stands in Watch itself, outside the part that scrolls.
   const phone = useMediaQuery('(width < 600px)');
-  const watch = phone && card ? document.getElementById('tabpanel-sim') : null;
+  const watch = phone && card && !embedded ? document.getElementById('tabpanel-sim') : null;
   if (watch) card = createPortal(card, watch);
 
   return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), lit, point, pinLine, fieldOf, crowd, anyRejected, card };

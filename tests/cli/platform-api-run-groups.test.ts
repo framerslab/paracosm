@@ -165,6 +165,20 @@ test('group=run sorts by each of its six columns both ways; another column reads
   assert.deepEqual((unknown.json.runs as RunGroupRow[]).map(row => row.runKey), ['mars-8', 'mars-7', 'lunar-6', 'ocean-4', 'mars-fail']);
 });
 
+test("group=run sorts by run time both ways, a run's time its longest leader's, and a run that records none last", async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'quick', '2026-12-08T09:14:00.000Z', { durations: [200_000, 240_000] });
+  await pair(store, 'slow', '2026-12-07T21:40:00.000Z', { durations: [390_000, 396_000] });
+  await pair(store, 'middle', '2026-12-06T16:02:00.000Z', { durations: [300_000, 120_000] });
+  await store.insertRun(record({ runId: 'untimed', createdAt: '2026-12-09T08:00:00.000Z', actorName: 'Aria Chen', turns: 6, endState: 'completed' }));
+  const order = async (query: string) => ((await get(store, `/api/v1/runs?group=run&${query}`)).json.runs as RunGroupRow[]).map(row => row.runKey);
+  assert.deepEqual(await order('sortBy=runtime&sortOrder=desc'), ['slow', 'middle', 'quick', 'untimed']);
+  assert.deepEqual(await order('sortBy=runtime&sortOrder=asc'), ['quick', 'middle', 'slow', 'untimed']);
+  const answer = await get(store, '/api/v1/runs?group=run&sortBy=runtime&sortOrder=asc');
+  assert.equal(answer.json.sortBy, 'runtime');
+  assert.equal((answer.json.runs as RunGroupRow[])[0]!.durationMs, 240_000);
+});
+
 test('a range of instants holds the runs whose first leader record falls in it, and the totals follow it', async () => {
   const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
   // Europe/London: the clocks go back on 25 Oct 2026, so the local days

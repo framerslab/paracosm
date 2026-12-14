@@ -14,7 +14,7 @@
 import * as React from 'react';
 import styles from './ControlRow.module.scss';
 import { RANGE_PRESETS, RANGE_WORDS, parseDay, rangeActive, rangeWords, type DateRange, type RangePreset } from './dateRange.js';
-import { COLUMN_WORDS, sortWords } from './libraryRows.js';
+import { COLUMN_WORDS, sortKeyWords, sortWords } from './libraryRows.js';
 import { RUN_SORT_KEYS, type RunSortKey, type RunSortOrder } from '../../../../server/services/run-groups.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { offlineName } from './offline.js';
@@ -39,8 +39,14 @@ export interface ControlRowProps {
   carried: Array<{ words: string; onRemove: () => void }>;
   /** True under 600 px of the tab: the row is the search and a Filters key. */
   phone: boolean;
-  /** True when the list's column headers are not drawn (a run is open beside it): the row carries Sort by. */
+  /** True when the list's column headers are not drawn (the list, and the table beside an open run): the row carries Sort by. */
   sortKey?: boolean;
+  /**
+   * True in a column too narrow for the search and its keys on one row (the
+   * list beside an open run): the search takes a row of its own, and the
+   * keys share the next one, each one row.
+   */
+  stacked?: boolean;
   inputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
@@ -285,7 +291,7 @@ function RangeControl({ range, onRange }: Pick<ControlRowProps, 'range' | 'onRan
             setOpen(true);
           }
         }}>
-        {words}<span className={styles.caret} aria-hidden="true">▾</span>
+        {range.kind === 'preset' && range.preset === 'all' ? 'All dates' : words}<span className={styles.caret} aria-hidden="true">▾</span>
       </button>
       {open && (
         <div ref={box} role="dialog" aria-label="Date range" className={styles.popover} style={place}>
@@ -384,7 +390,7 @@ function SortControl({ sort, onSort }: Pick<ControlRowProps, 'sort' | 'onSort'>)
     <div className={styles.anchor}>
       <button ref={key} type="button" className={styles.key} aria-haspopup="dialog" aria-expanded={open}
         aria-label={offlineName(`Sort by, ${sortWords(sort.by, sort.order)}`, online)} disabled={!online} onClick={() => setOpen(value => !value)}>
-        Sort by<span className={styles.caret} aria-hidden="true">▾</span>
+        <span className={styles.keyWords}>{sortKeyWords(sort.by, sort.order)}</span><span className={styles.caret} aria-hidden="true">▾</span>
       </button>
       {open && (
         <div ref={box} role="dialog" aria-label="Sort by" className={styles.popover} style={place}>
@@ -461,20 +467,28 @@ export function ControlRow(props: ControlRowProps) {
     props.scenario === EXAMPLES_FILTER ? 'Example runs' : props.scenario ? props.scenarios.find(item => item.id === props.scenario)?.name ?? props.scenario : null,
     sortSet ? sortWords(props.sort.by, props.sort.order) : null,
   ].filter((words): words is string => words !== null);
+  const keys = (
+    <>
+      <RangeControl range={props.range} onRange={props.onRange} />
+      <ScenarioControl scenario={props.scenario} onScenario={props.onScenario} scenarios={props.scenarios} />
+      {props.sortKey && <SortControl sort={props.sort} onSort={props.onSort} />}
+    </>
+  );
   return (
     <div className={styles.block}>
-      <div className={styles.row} data-phone={props.phone ? 'true' : undefined}>
-        <Search q={props.q} onSearch={props.onSearch} phone={props.phone} inputRef={props.inputRef} />
-        {props.phone ? (
-          <FiltersSheet {...props} setCount={setWords.length} />
-        ) : (
-          <>
-            <RangeControl range={props.range} onRange={props.onRange} />
-            <ScenarioControl scenario={props.scenario} onScenario={props.onScenario} scenarios={props.scenarios} />
-            {props.sortKey && <SortControl sort={props.sort} onSort={props.onSort} />}
-          </>
-        )}
-      </div>
+      {props.stacked && !props.phone ? (
+        <>
+          <div className={styles.searchLine}>
+            <Search q={props.q} onSearch={props.onSearch} phone={props.phone} inputRef={props.inputRef} />
+          </div>
+          <div className={styles.row} data-stacked="true">{keys}</div>
+        </>
+      ) : (
+        <div className={styles.row} data-phone={props.phone ? 'true' : undefined}>
+          <Search q={props.q} onSearch={props.onSearch} phone={props.phone} inputRef={props.inputRef} />
+          {props.phone ? <FiltersSheet {...props} setCount={setWords.length} /> : keys}
+        </div>
+      )}
       {props.phone && setWords.length > 0 && <p className={styles.set}>{setWords.join(' · ')}</p>}
       {props.carried.map(item => (
         <p key={item.words} className={styles.carried}>

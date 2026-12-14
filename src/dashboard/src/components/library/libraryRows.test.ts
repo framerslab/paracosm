@@ -6,7 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserRow, exampleRow, rowInScenario, rowMatches, savedRow } from './libraryRows.js';
+import { browserRow, exampleRow, ownTitle, resultName, rowInScenario, rowMatches, rowName, savedRow, sortKeyWords, sortWords } from './libraryRows.js';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import type { SimEvent } from '../../hooks/useSSE';
 
@@ -74,4 +74,24 @@ test('an example of three leaders names two and is found by a search for the thi
   assert.equal(row.leaderCount, 3);
   assert.equal(rowMatches(row, 'priya'), true);
   assert.equal(rowMatches(row, 'nobody'), false);
+});
+
+test('an example leads its name with its own title, and its result line says whose population it draws', () => {
+  const row = exampleRow({
+    id: 'example-2', title: 'B Engineers Mars into Prosperity', scenarioName: 'Mars Genesis', createdAt: Date.parse('2026-11-18T18:10:00.000Z'),
+    leaders: ['Aria Chen', 'Dietrich Voss'], turns: 6, costUSD: 0.35, outcome: { kind: 'verdict', name: 'Dietrich Voss' }, trajectory: [30, 34, 37],
+  }, new Map());
+  assert.equal(ownTitle(row), 'B Engineers Mars into Prosperity');
+  assert.match(rowName(row), /^B Engineers Mars into Prosperity, Example run, Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, /);
+  assert.equal(resultName(row), 'Population of Aria Chen’s colony by turn, 3 points, from 30 to 37');
+  // A title that is only the scenario's name is no title of the run's own.
+  assert.equal(ownTitle({ title: 'Mars Genesis', scenario: 'Mars Genesis' }), undefined);
+});
+
+test('Sort by reads the date as newest or oldest first, and run time as longest or shortest first', () => {
+  assert.equal(sortKeyWords('date', 'desc'), 'Newest first');
+  assert.equal(sortKeyWords('date', 'asc'), 'Oldest first');
+  assert.equal(sortKeyWords('runtime', 'desc'), 'Run time, longest first');
+  assert.equal(sortWords('runtime', 'asc'), 'Run time, shortest first');
+  assert.equal(sortKeyWords('cost', 'desc'), 'Cost, highest first');
 });

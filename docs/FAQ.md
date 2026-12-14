@@ -110,15 +110,15 @@ A link with `?load=<url>` is a different thing: it loads a run saved as a JSON f
 
 ## Where are my runs kept?
 
-Library lists your runs in one table, one row a run, whichever of three places keeps it. Paracosm has no accounts; the server knows a browser by its `paracosm_visitor` cookie.
+Library lists your runs in one list, one row a run, whichever of three places keeps it. Each run is three lines, led by its title; from desktop width the newest stands open beside the list, its two colonies drawn as Watch draws them. A Table view sets the same runs one line a run in columns that sort both ways, with a box on each row that chooses two runs to compare. Paracosm has no accounts; the server knows a browser by its `paracosm_visitor` cookie.
 
 - **The run's record**, on the server: every leader of a finished run is recorded with its cost, turns, outcome and the path of its run file. The record stays until the run is deleted.
 - **Its saved replay**, on the server: the frames of a finished run, which Watch and Reports play back. On the hosted demo the server keeps the last 10 saved replays of each browser and 50 across all browsers; past 50, the browser holding the most gives up its oldest first, so on a busy day a browser can lose a replay before it has saved ten. A server you run yourself keeps the last 10 in all, whoever saved them. Pinned example runs never go. A run whose replay was let go keeps its record and report, and its panel in Library says so.
 - **A copy in this browser**: the dashboard keeps the last 5 finished runs in the browser's own storage. A run only this browser keeps stands in its own group, "Kept in this browser only", at the head of the list.
 
-The three are joined by the key the server gives the run when it starts, so one run is one row. Delete, in a run's panel, removes all three after its question; on a local server it reaches every run on it, and on the hosted demo only the runs of the browser that made them. If you clear the browser's data or open Library in another browser, the runs that browser and its cookie hold are not listed there. To keep a run, open it in Library and press Export: Run file (.json) is the file Studio's "Open a run file" reads.
+The three are joined by the key the server gives the run when it starts, so one run is one row. Delete, in a run's panel (in its More menu on a phone), removes all three after its question; on a local server it reaches every run on it, and on the hosted demo only the runs of the browser that made them. If you clear the browser's data or open Library in another browser, the runs that browser and its cookie hold are not listed there. To keep a run, open it in Library and press Export: Run file (.json) is the file Studio's "Open a run file" reads.
 
-The routes behind the table are in [HTTP_API.md](HTTP_API.md#get-apiv1runs): `GET /api/v1/runs?group=run`, `GET /sessions` and `GET /api/v1/runs/held`.
+The routes behind the list are in [HTTP_API.md](HTTP_API.md#get-apiv1runs): `GET /api/v1/runs?group=run`, `GET /sessions` and `GET /api/v1/runs/held`.
 
 ## What does a fork reuse, and what does it generate fresh?
 

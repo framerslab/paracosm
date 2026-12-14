@@ -141,7 +141,7 @@ List runs newest-first with optional filters.
 | `q` | string | Full-text match on actor name, archetype and scenario id |
 | `createdFrom` | ISO 8601 instant | Runs made at or after it. With `group=run`, a run counts by its first leader record |
 | `createdBefore` | ISO 8601 instant | Runs made before it, the instant itself left out |
-| `sortBy` | `date` \| `scenario` \| `turns` \| `cost` (and with `group=run`, `leaders` \| `outcome`) | Default `date`; any other value reads as `date` |
+| `sortBy` | `date` \| `scenario` \| `turns` \| `cost` \| `runtime` (and with `group=run`, `leaders` \| `outcome`) | Default `date`; any other value reads as `date`. `runtime` is the run's time, its longest leader's with `group=run`; a run that records none comes last either way |
 | `sortOrder` | `desc` \| `asc` | Default `desc` |
 | `group` | `run` | One row a run instead of one row a leader record (below) |
 | `limit` | number | Default 50, clamped to `[1, 500]` |
@@ -517,7 +517,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `mk_tab` | A visitor chooses the other tab of the Run screen's row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |
 | `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |
 | `library_view` | Library is drawn, by a tab press or by an address that opens on it | `from`: `tab`, `link` | No |
-| `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `table`, `gallery`, `link` | Yes |
+| `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `list`, `table`, `link` (`gallery`, the view the list replaced, stays readable in counts already sent) | Yes |
 | `library_panel_key` | A key of the open run's panel takes a press | `key`: `watch`, `reports`, `compare`, `export_json`, `export_html`, `export_pdf`, `copy_link` | No |
 | `library_run_check` | The panel's Replay check answers | `result`: `same`, `differs`, `failed`, `refused` (the run's file lacks what a replay needs) | Yes |
 | `library_run_delete` | A run is deleted from its panel | `kept`: `server`, `browser` | Yes |

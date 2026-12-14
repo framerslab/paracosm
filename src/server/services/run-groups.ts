@@ -84,8 +84,8 @@ export interface ExampleRun {
   trajectory: number[];
 }
 
-/** The columns the Library sorts its runs by. */
-export const RUN_SORT_KEYS = ['scenario', 'leaders', 'turns', 'date', 'cost', 'outcome'] as const;
+/** The columns the Library sorts its runs by; `runtime` is the run's time, its longest leader's. */
+export const RUN_SORT_KEYS = ['scenario', 'leaders', 'turns', 'date', 'cost', 'outcome', 'runtime'] as const;
 export type RunSortKey = typeof RUN_SORT_KEYS[number];
 export type RunSortOrder = 'asc' | 'desc';
 

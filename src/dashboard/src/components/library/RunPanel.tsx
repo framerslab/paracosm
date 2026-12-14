@@ -1,7 +1,9 @@
 /**
  * A run open beside the Library's list: a region (never a dialog) named by
- * the run's title, with what the run was, where it is kept, how it came
- * out, one row of keys, and its colonies and report.
+ * the run's title, with what the run was and where it is kept, its two
+ * colonies as the run view's fields at the run's last turn (their key under
+ * them, a card on a person or a mark), how it came out, one row of keys,
+ * and its report.
  *
  * Each kind of row is read from its own store (libraryRows.ts):
  * - a visitor's own run from its records (GET /api/v1/runs/:runId for each
@@ -10,10 +12,14 @@
  *   store (GET /sessions/:id/replay), read with the Watch tab's reducer;
  * - a run this browser keeps from the browser's copy.
  *
- * Keys: Watch (the one filled key), Reports, Replay, Export and Copy link,
- * each where the run's kind has what it needs. Close, and Escape, close it
- * and return focus to its row; on a phone and a tablet it takes the tab's
- * width with "Runs" as a back key.
+ * Keys: Watch (the one filled key), Reports, Compare, Replay, Export, Copy
+ * link and, set apart, Delete, each where the run's kind has what it needs.
+ * On a phone Watch stands beside a More menu that holds the rest, Delete set
+ * apart. A run of three leaders and more opens on its leaders ranked by
+ * their population at the last turn, two of them chosen to stand side by
+ * side (one on a phone). Close, and Escape, close it and return focus to
+ * its row; on a phone and a tablet it takes the tab's width with "Runs" as a
+ * back key.
  *
  * @module paracosm/dashboard/library/RunPanel
  */
@@ -21,7 +27,10 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import styles from './RunPanel.module.scss';
 import { WatchGridPanels } from '../sim/WatchGridPanels';
-import { buildVizSnapshots } from '../viz/useVizSnapshots';
+import { useRunView } from '../sim/useRunView';
+import { useVizSnapshots } from '../viz/useVizSnapshots';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
+import type { RunPlayhead } from '../../hooks/useRunPlayhead';
 import { computeGameState, type GameState } from '../../hooks/useGameState';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import { LoadProblem, PlaceholderFrame, Placeholder, useLoadingPhase, useReveal } from '../shared/Loading.js';
@@ -45,7 +54,7 @@ import { inactiveKeysWords, OFFLINE_RUN } from './offline.js';
 
 /** Why Compare is inactive: the visitor's runs and the examples together are one run. */
 export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
-import { costWords, dateWords, leadersWords, outcomeWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+import { costWords, dateWords, leadersWords, outcomeWords, pointWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 
 /** What the panel says when the run's file did not load. */
 export const RUN_FILE_FAILED = 'This run’s file did not load.';
@@ -431,36 +440,179 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
   );
 }
 
-/** The colonies of a run's last turn, as the Watch tab draws them, with their figures in words. */
-function Colonies({ state }: { state: GameState }) {
-  const colonies = React.useMemo(() => {
-    const snapshots = buildVizSnapshots(state);
-    return state.actorIds.map(id => {
-      const last = snapshots[id]?.at(-1);
-      if (!last) return null;
-      const alive = last.cells.filter(cell => cell.alive).length;
-      return { name: state.actors[id]?.leader?.name ?? id, turn: last.turn, alive, people: last.cells.length };
-    }).filter((colony): colony is NonNullable<typeof colony> => colony !== null);
-  }, [state]);
+/** A still playhead at the run's end: the panel's fields show the run as it ended, and play nothing. */
+const STILL: RunPlayhead = {
+  mode: 'replay', selected: 'end', newest: null, turns: [], endReady: true, endSeen: true, reached: 'latest',
+  speed: 1, paused: true, hasBack: false, hasForward: false,
+  select: () => undefined, step: () => undefined, toggle: () => undefined, restart: () => undefined,
+  playFrom: () => undefined, latest: () => undefined, setSpeed: () => undefined,
+  startedByAddress: false, waitingToPlay: false,
+};
+
+/**
+ * A run's colonies at its last turn as the run view's fields (Watch's
+ * field, key line and cards, held still): the leaders `chosen` names, else
+ * the first two. On a phone one field stands at a time, behind the leaders'
+ * switch.
+ */
+function Colonies({ state, runKey, chosen }: { state: GameState; runKey: string; chosen?: readonly string[] }) {
+  const phone = useMediaQuery('(max-width: 599px)');
+  const ids = React.useMemo(() => {
+    const picked = (chosen ?? []).filter(id => state.actors[id]);
+    return picked.length > 0 ? picked.slice(0, 2) : state.actorIds.slice(0, 2);
+  }, [chosen, state]);
+  const key = ids.join('|');
+  const shown = React.useMemo(() => key === state.actorIds.join('|') ? state : { ...state, actorIds: ids }, [state, key]); // eslint-disable-line react-hooks/exhaustive-deps
+  const slots = React.useMemo(() => ids.map(id => Math.max(0, state.actorIds.indexOf(id))), [key, state.actorIds]); // eslint-disable-line react-hooks/exhaustive-deps
+  const snapshots = useVizSnapshots(shown);
+  const last = React.useMemo(() => Math.max(0, ...ids.map(id => snapshots[id]?.at(-1)?.turn ?? 0)), [key, snapshots]); // eslint-disable-line react-hooks/exhaustive-deps
+  const names = React.useMemo(() => ids.map(id => state.actors[id]?.leader?.name ?? id), [key, state.actors]); // eslint-disable-line react-hooks/exhaustive-deps
+  const view = useRunView({ state: shown, slots, run: `${runKey}:${key}`, playhead: STILL, turn: last, paused: true, snapshots, names, embedded: true });
+  const [place, setPlace] = React.useState(0);
   return (
     <>
-      <WatchGridPanels state={state} final layout="report" />
-      <ul className={styles.colonies} aria-label="Colonies at the last turn">
-        {colonies.map(colony => (
-          <li key={colony.name}>{`${colony.name}’s colony at turn ${colony.turn}: ${colony.alive} of ${colony.people} alive`}</li>
-        ))}
-      </ul>
+      <WatchGridPanels state={shown} final paused layout="library" slots={slots}
+        fieldOf={view.fieldOf} crowd={view.crowd} anyRejected={view.anyRejected}
+        place={Math.min(place, ids.length - 1)} onSelectPlace={phone && ids.length === 2 ? setPlace : undefined} />
+      {/* A card pinned on a person or a mark: Escape closes it before it closes the panel. */}
+      <div className={styles.pinned} data-run-card-pinned>{view.card}</div>
     </>
   );
 }
 
-/** A saved replay's colonies, read whole from the session store. */
-function SavedColonies({ sessionId, alone }: { sessionId: string; /** True where no leader's file under it says the run waits for the connection. */ alone: boolean }) {
+/** A leader of the ranked list: its record's id, its name and archetype, and its population at the last turn. */
+interface RankedLeader {
+  id: string;
+  name: string;
+  archetype?: string;
+  figure?: number;
+}
+
+/** Leaders by their figure, most first; a leader with none last; among equals the winner, then the order they ran in. */
+function rankLeaders(leaders: readonly RankedLeader[], winner?: string): RankedLeader[] {
+  return leaders.map((leader, order) => ({ leader, order })).sort((a, b) => {
+    const [x, y] = [a.leader.figure, b.leader.figure];
+    if (x !== y) {
+      if (x === undefined) return 1;
+      if (y === undefined) return -1;
+      if (y !== x) return y - x;
+    }
+    if (winner && (a.leader.name === winner) !== (b.leader.name === winner)) return a.leader.name === winner ? -1 : 1;
+    return a.order - b.order;
+  }).map(entry => entry.leader);
+}
+
+/** The ranked list's row height, from which only the rows in view are drawn. */
+const RANK_ROW = 48;
+/** How many rows the list shows before it scrolls. */
+const RANK_ROWS_SHOWN = 5;
+
+/**
+ * A run of three leaders and more: its leaders ranked by their population at
+ * the last turn, each with that figure, two of them chosen to stand side by
+ * side (the first in amber, the second in teal), or on a phone the one leader
+ * shown. A third choice gives up the older of the two. Only the rows in view
+ * are drawn, so the list holds 300; a find field stands over it from 13.
+ */
+function LeadersRanked({ leaders, chosen, single, onChoose }: {
+  leaders: readonly RankedLeader[];
+  chosen: readonly string[];
+  /** A phone: one leader is chosen at a time. */
+  single: boolean;
+  onChoose: (next: string[]) => void;
+}) {
+  const [find, setFind] = React.useState('');
+  const [top, setTop] = React.useState(0);
+  const scrollRef = React.useRef<HTMLDivElement>(null);
+  const words = find.trim().toLowerCase();
+  const ranked = React.useMemo(() => leaders.map((leader, index) => ({ leader, rank: index + 1 })), [leaders]);
+  const shown = words ? ranked.filter(({ leader }) => `${leader.name} ${leader.archetype ?? ''}`.toLowerCase().includes(words)) : ranked;
+  React.useEffect(() => {
+    setTop(0);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [words]);
+  const from = Math.max(0, Math.floor(top / RANK_ROW) - 4);
+  const to = Math.min(shown.length, from + RANK_ROWS_SHOWN + 10);
+  const choose = (id: string) => {
+    if (single) onChoose([id]);
+    else if (!chosen.includes(id)) onChoose([...chosen, id].slice(-2));
+  };
+  const tone = (id: string) => chosen[0] === id ? 'First' : chosen[1] === id ? 'Second' : null;
+  return (
+    <section className={styles.ranked} role="region" aria-label="Leaders, ranked by population at the last turn">
+      <div className={styles.rankedHead}>
+        <span>{`${leaders.length.toLocaleString()} leaders, ranked by population at the last turn`}</span>
+      </div>
+      {leaders.length >= 13 && (
+        <input type="search" className={styles.find} aria-label="Find a leader" placeholder={'Find a leader\u2026'}
+          value={find} onChange={event => setFind(event.target.value)} />
+      )}
+      <div ref={scrollRef} className={styles.rankedScroll} data-leader-scroll tabIndex={-1}
+        style={{ maxHeight: `${RANK_ROW * RANK_ROWS_SHOWN}px` }} onScroll={event => setTop(event.currentTarget.scrollTop)}>
+        <ol className={styles.rankedList} style={{ height: `${shown.length * RANK_ROW}px` }}>
+          {shown.slice(from, to).map(({ leader, rank }, index) => {
+            const mark = tone(leader.id);
+            const figure = leader.figure === undefined ? 'not recorded' : pointWords(leader.figure);
+            return (
+              <li key={leader.id} style={{ top: `${(from + index) * RANK_ROW}px`, height: `${RANK_ROW}px` }}>
+                <button type="button" className={styles.rankedKey} aria-pressed={mark !== null} data-tone={mark === 'First' ? 'a' : mark === 'Second' ? 'b' : undefined}
+                  aria-label={`${rank} ${leader.name}, population ${figure}${mark ? `, ${mark.toLowerCase()} chosen` : ''}`}
+                  onClick={() => choose(leader.id)}>
+                  <span className={styles.rank}>{rank}</span>
+                  <span className={styles.rankedName}>{leader.name}{leader.archetype && <span className={styles.quiet}>{` · ${leader.archetype}`}</span>}</span>
+                  {mark && <span className={styles.toneWord}><span className={styles.swatch} aria-hidden="true" />{mark}</span>}
+                  <span className={styles.figure}>{figure}</span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+      {shown.length === 0 && <p className={styles.note} role="status">{`No leader matches \u201c${find.trim()}\u201d.`}</p>}
+    </section>
+  );
+}
+
+/** A saved run's leaders as the ranked list reads them: each one's population at its last turn. */
+function leadersOfState(state: GameState): RankedLeader[] {
+  return state.actorIds.map(id => {
+    const actor = state.actors[id];
+    const done = actor?.events.findLast(event => event.type === 'turn_done');
+    const population = (done?.data?.metrics as Record<string, unknown> | undefined)?.population;
+    return {
+      id,
+      name: actor?.leader?.name ?? id,
+      archetype: actor?.leader?.archetype,
+      figure: typeof population === 'number' && Number.isFinite(population) ? population : undefined,
+    };
+  });
+}
+
+/**
+ * A saved replay's colonies, read whole from the session store. A run of
+ * three leaders and more that the panel does not rank itself (a saved
+ * replay with no record) ranks its leaders here, from the replay.
+ */
+function SavedColonies({ sessionId, alone, runKey, chosenNames, winner }: {
+  sessionId: string;
+  /** True where no leader's file under it says the run waits for the connection. */
+  alone: boolean;
+  runKey: string;
+  /** The leaders the panel's ranked list chose, by name. */
+  chosenNames?: readonly string[];
+  /** The run's winner, first among equals in the ranking. */
+  winner?: string;
+}) {
   const saved = useSavedRun(sessionId);
   const online = useBackOnline(saved.refresh);
+  const phone = useMediaQuery('(max-width: 599px)');
   const waiting = saved.loading && !saved.state;
   const phase = useLoadingPhase(waiting, { key: 'library-run-panel', restart: saved.attempt });
   const reveal = useReveal('library-run-panel', Boolean(saved.state));
+  const ranksHere = Boolean(saved.state) && saved.state!.actorIds.length >= 3 && chosenNames === undefined;
+  const leaders = React.useMemo(() => ranksHere && saved.state ? rankLeaders(leadersOfState(saved.state), winner) : [], [ranksHere, saved.state, winner]);
+  const [chosen, setChosen] = React.useState<string[] | null>(null);
+  const picked = chosen ?? leaders.slice(0, phone ? 1 : 2).map(leader => leader.id);
   if (!online && !saved.state) return alone ? <p className={styles.note} role="status">{OFFLINE_RUN}</p> : null;
   if (saved.error || (waiting && phase === 'stalled')) {
     return <LoadProblem message={saved.error ? RUN_FILE_FAILED : RUN_FILE_STALLED} onRetry={saved.retry} />;
@@ -472,7 +624,16 @@ function SavedColonies({ sessionId, alone }: { sessionId: string; /** True where
       </PlaceholderFrame>
     );
   }
-  return saved.state ? <div className={reveal}><Colonies state={saved.state} /></div> : null;
+  if (!saved.state) return null;
+  const state = saved.state;
+  const ids = ranksHere ? picked
+    : chosenNames?.map(name => state.actorIds.find(id => state.actors[id]?.leader?.name === name)).filter((id): id is string => Boolean(id));
+  return (
+    <div className={reveal}>
+      {ranksHere && <LeadersRanked leaders={leaders} chosen={picked} single={phone} onChoose={setChosen} />}
+      <Colonies state={state} runKey={runKey} chosen={ids} />
+    </div>
+  );
 }
 
 /**
@@ -529,45 +690,154 @@ function LeaderDetail({ runId, onLoaded, onMissing }: {
   );
 }
 
-/** The leaders of a run of three and more, one line a leader, with a find field from 13 up. */
-function LeadersList({ runKey, runIds, chosen, onChoose }: {
-  runKey: string;
-  runIds: readonly string[];
-  chosen?: string;
-  onChoose: (runId: string) => void;
-}) {
-  const [members, setMembers] = React.useState<Array<{ runId: string; actorName?: string; actorArchetype?: string; costUSD?: number }> | null>(null);
-  const [find, setFind] = React.useState('');
+/** A run of the visitor's of three leaders and more: its leaders' records, each with its population at the last turn. */
+function useBundleLeaders(runKey: string, runIds: readonly string[], on: boolean): RankedLeader[] | null {
+  const [members, setMembers] = React.useState<RankedLeader[] | null>(null);
+  const ids = runIds.join(',');
   React.useEffect(() => {
+    if (!on) return;
     const ctrl = new AbortController();
+    type Member = { runId: string; actorName?: string; actorArchetype?: string; summaryTrajectory?: number[] };
     fetch(`/api/v1/bundles/${encodeURIComponent(runKey)}`, { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((data: { members?: Array<{ runId: string; actorName?: string; actorArchetype?: string; costUSD?: number }> }) => setMembers(data.members ?? []))
-      .catch(() => setMembers(runIds.map(runId => ({ runId }))));
+      .then((data: { members?: Member[] }) => setMembers((data.members ?? []).map(member => ({
+        id: member.runId,
+        name: member.actorName ?? 'Unnamed leader',
+        archetype: member.actorArchetype,
+        figure: member.summaryTrajectory && member.summaryTrajectory.length > 0 ? member.summaryTrajectory[member.summaryTrajectory.length - 1] : undefined,
+      }))))
+      .catch((err: Error) => { if (err.name !== 'AbortError') setMembers(ids.split(',').filter(Boolean).map(id => ({ id, name: 'Unnamed leader' }))); });
     return () => ctrl.abort();
-  }, [runKey, runIds]);
-  if (!members) return null;
-  const words = find.trim().toLowerCase();
-  const shown = words ? members.filter(m => `${m.actorName ?? ''} ${m.actorArchetype ?? ''}`.toLowerCase().includes(words)) : members;
+  }, [runKey, ids, on]);
+  return members;
+}
+
+/** One line of the phone's More menu: a key, a link, or the Export files under their group's name. */
+interface MoreEntry {
+  name: string;
+  /** The line's name when it says more than its words ("Reports, shown in this panel"). */
+  label?: string;
+  href?: string;
+  onPick?: () => void;
+  disabled?: boolean;
+  describedBy?: string;
+  /** Set apart under a rule: Delete. */
+  apart?: boolean;
+  /** Stands under the Export group's name. */
+  exportFile?: boolean;
+}
+
+/**
+ * The phone's More key and its menu, which holds every key of the open run
+ * but Watch, Delete set apart under a rule. It stands over the panel, placed
+ * from its key, opens on its first line, moves by the arrow keys, and closes
+ * by Escape, a press outside or a pick, giving focus back to its key.
+ */
+function MoreMenu({ entries, keyRef }: { entries: readonly MoreEntry[]; keyRef: React.RefObject<HTMLButtonElement> }) {
+  const [open, setOpen] = React.useState(false);
+  const [place, setPlace] = React.useState<React.CSSProperties>({});
+  const menuId = React.useId();
+  const boxRef = React.useRef<HTMLDivElement>(null);
+  const menuRef = React.useRef<HTMLDivElement>(null);
+  const close = React.useCallback((focusKey: boolean) => {
+    setOpen(false);
+    if (focusKey) requestAnimationFrame(() => keyRef.current?.focus());
+  }, [keyRef]);
+  // A pick that opens something of its own (the delete question, the line that picks a second run) keeps the focus it gives;
+  // a pick that opens nothing gives focus back to More, as the menu that held it is gone.
+  const picked = React.useCallback(() => {
+    setOpen(false);
+    requestAnimationFrame(() => {
+      const at = document.activeElement;
+      if (!at || at === document.body || !at.isConnected) keyRef.current?.focus();
+    });
+  }, [keyRef]);
+  React.useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      const target = event.target as Node;
+      if (!boxRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
+    };
+    const moved = (event: Event) => { if (!menuRef.current?.contains(event.target as Node)) setOpen(false); };
+    document.addEventListener('pointerdown', outside);
+    window.addEventListener('scroll', moved, true);
+    window.addEventListener('resize', () => setOpen(false), { once: true });
+    requestAnimationFrame(() => menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus());
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      window.removeEventListener('scroll', moved, true);
+    };
+  }, [open]);
+  const toggle = () => {
+    if (open) return close(false);
+    const box = keyRef.current?.getBoundingClientRect();
+    if (box) {
+      const width = Math.min(window.innerWidth - 2 * MENU_EDGE, 18 * 16);
+      const left = Math.max(MENU_EDGE, Math.min(box.right - width, window.innerWidth - width - MENU_EDGE));
+      // Under the key while the window has room for the menu, else over it.
+      const below = window.innerHeight - box.bottom >= Math.min(entries.length * 48 + 64, window.innerHeight / 2);
+      setPlace(below ? { top: box.bottom + 4, left, width, maxHeight: window.innerHeight - box.bottom - 12 }
+        : { bottom: window.innerHeight - box.top + 4, left, width, maxHeight: box.top - 12 });
+    }
+    setOpen(true);
+  };
+  const line = (entry: MoreEntry) => entry.href && !entry.disabled ? (
+    <a key={entry.name} role="menuitem" className={styles.menuLine} href={entry.href} aria-label={entry.label} onClick={() => { entry.onPick?.(); setOpen(false); }}>{entry.name}</a>
+  ) : (
+    <button key={entry.name} type="button" role="menuitem" className={styles.menuLine} disabled={entry.disabled} aria-label={entry.label}
+      aria-describedby={entry.describedBy} onClick={() => { picked(); entry.onPick?.(); }}>{entry.name}</button>
+  );
+  const files = entries.filter(entry => entry.exportFile);
+  const firstFile = entries.findIndex(entry => entry.exportFile);
   return (
-    <section className={styles.leaders} aria-label="Leaders">
-      {members.length >= 13 && (
-        <label className={styles.find}>
-          <span>Find a leader</span>
-          <input type="search" value={find} onChange={event => setFind(event.target.value)} placeholder={'Find a leader\u2026'} />
-        </label>
+    <div className={styles.moreBox} ref={boxRef} onKeyDown={event => {
+      if (!open) return;
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        close(true);
+        return;
+      }
+      if (event.key === 'Tab') {
+        setOpen(false);
+        return;
+      }
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? [])];
+      const at = items.indexOf(document.activeElement as HTMLElement);
+      const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+        : event.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+      items[next]?.focus();
+    }}>
+      <button ref={keyRef} type="button" className={styles.key} aria-haspopup="menu" aria-expanded={open}
+        aria-controls={open ? menuId : undefined} onClick={toggle}>
+        More<span className={styles.caret} aria-hidden="true">▾</span>
+      </button>
+      {/* Over the whole window: the tab is a size container, which would hold a fixed menu inside its own box. */}
+      {open && createPortal(
+        <div id={menuId} ref={menuRef} role="menu" aria-label="More" className={styles.more} style={place}>
+          {entries.map((entry, index) => {
+            if (entry.exportFile) {
+              if (index !== firstFile) return null;
+              return (
+                <div key="export" role="group" aria-label="Export" className={styles.menuGroup}>
+                  <span className={styles.menuGroupName} aria-hidden="true">Export</span>
+                  {files.map(line)}
+                </div>
+              );
+            }
+            return entry.apart ? (
+              <React.Fragment key={entry.name}>
+                <div role="separator" className={styles.menuRule} />
+                {line(entry)}
+              </React.Fragment>
+            ) : line(entry);
+          })}
+        </div>,
+        document.body,
       )}
-      <ul className={styles.leaderLines}>
-        {shown.map((member, index) => (
-          <li key={member.runId}>
-            <button type="button" aria-pressed={member.runId === chosen} onClick={() => onChoose(member.runId)}>
-              <span>{`${index + 1}. ${member.actorName ?? 'Unnamed leader'}`}</span>
-              <span className={styles.quiet}>{[member.actorArchetype, costWords(member.costUSD)].filter(Boolean).join(' · ')}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+    </div>
   );
 }
 
@@ -616,8 +886,9 @@ export interface RunPanelProps {
 
 /**
  * A run open beside the Library's list (a region, never a dialog): what it
- * was, where it is kept, how it came out, its keys, its colonies and, for
- * a visitor's own run, each leader's record and report.
+ * was and where it is kept, its colonies as the run view's fields, how it
+ * came out, its keys and, for a visitor's own run, each leader's record and
+ * report.
  */
 export function RunPanel(props: RunPanelProps) {
   const { row, title, fullWidth, onClose, keptCopy, onWatchCopy, onExportCopy, runLive = false, runOpen = false } = props;
@@ -626,9 +897,11 @@ export function RunPanel(props: RunPanelProps) {
   const keptId = React.useId();
   const shareLink = useShareLink();
   const clearShare = shareLink.clear;
+  const phone = useMediaQuery('(max-width: 599px)');
   const [asking, setAsking] = React.useState(false);
   const [deleting, setDeleting] = React.useState<'no' | 'asking' | 'working' | 'failed' | 'running'>('no');
   const deleteKeyRef = React.useRef<HTMLButtonElement>(null);
+  const moreKeyRef = React.useRef<HTMLButtonElement>(null);
   const [leader, setLeader] = React.useState(() => Math.max(0, (props.row.runIds ?? []).indexOf(props.initialRunId ?? '')));
   // A run of three leaders and more compares its own leaders in the panel.
   const [leadersCompared, setLeadersCompared] = React.useState(false);
@@ -683,12 +956,34 @@ export function RunPanel(props: RunPanelProps) {
     onMissingRef.current?.(row);
   }, [row]);
 
+  // A run of the visitor's of three leaders and more: its leaders ranked, two chosen (one on a phone).
+  const ownCohort = own && runIds.length >= 3;
+  const bundleLeaders = useBundleLeaders(row.key, runIds, ownCohort);
+  const winner = row.outcome.kind === 'ranked' || row.outcome.kind === 'verdict' ? row.outcome.name : undefined;
+  const ranked = React.useMemo(() => bundleLeaders ? rankLeaders(bundleLeaders, winner) : [], [bundleLeaders, winner]);
+  const [chosenLeaders, setChosenLeaders] = React.useState<string[] | null>(() => props.initialRunId && runIds.includes(props.initialRunId) && runIds.length >= 3 ? [props.initialRunId] : null);
+  const chosen = chosenLeaders ?? ranked.slice(0, phone ? 1 : 2).map(one => one.id);
+  const chooseRanked = (next: string[]) => {
+    setChosenLeaders(next);
+    // The first chosen leader's record and report stand under the keys.
+    const index = runIds.indexOf(next[0] ?? '');
+    if (index >= 0) chooseLeader(index);
+  };
+  // Once ranked, the record shown is the first chosen leader's.
+  const firstChosen = chosen[0];
+  React.useEffect(() => {
+    if (!ownCohort || !firstChosen || chosenLeaders) return;
+    const index = runIds.indexOf(firstChosen);
+    if (index >= 0 && index !== leader) chooseLeader(index);
+  }, [ownCohort, firstChosen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const chosenNames = ownCohort ? chosen.map(id => ranked.find(one => one.id === id)?.name ?? '').filter(Boolean) : undefined;
+
   const date = dateWords(row.createdAt);
   const facts = [
     row.scenario,
     row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and '),
     turnsWords(row.turns).words,
-    `${date.day} ${date.year}`,
+    date.time ? `${date.day} ${date.year}, ${date.time}` : `${date.day} ${date.year}`,
     costWords(row.costUSD),
     runTimeWords(row.durationMs) ? `${runTimeWords(row.durationMs)} run time` : null,
   ].filter(Boolean) as string[];
@@ -708,7 +1003,6 @@ export function RunPanel(props: RunPanelProps) {
     setAsking(false);
     requestAnimationFrame(() => watchRef.current?.focus());
   };
-  const ownCohort = own && (row.runIds?.length ?? 0) >= 3;
   // Offline, each key that asks the server is inactive, and one line names
   // them. Watch and Reports of a saved replay open a page the server
   // sends; a run only this browser keeps is watched, saved and deleted here.
@@ -758,7 +1052,8 @@ export function RunPanel(props: RunPanelProps) {
   };
   const keepDelete = () => {
     setDeleting('no');
-    requestAnimationFrame(() => deleteKeyRef.current?.focus());
+    // On a phone Delete stood in the More menu, which closed: focus goes back to More.
+    requestAnimationFrame(() => (deleteKeyRef.current ?? moreKeyRef.current)?.focus());
   };
   const deleteNamed = [
     row.scenario,
@@ -768,6 +1063,17 @@ export function RunPanel(props: RunPanelProps) {
   const exportOwn = async (format: 'json' | 'html' | 'pdf') => {
     if (!loaded.current) throw new Error('The run file has not loaded.');
     await downloadRunReport(loaded.current.artifact, loaded.current.artifact.metadata.runId, loaded.current.verdict, format);
+  };
+  // The phone's More menu exports as the Export key's menu does: the file, and a line if it was not made.
+  const [moreExportFailed, setMoreExportFailed] = React.useState(false);
+  const exportFromMore = (format: 'json' | 'html' | 'pdf') => {
+    sendEvent('library_panel_key', { key: `export_${format}` });
+    setMoreExportFailed(false);
+    exportOwn(format).catch(() => setMoreExportFailed(true));
+  };
+  const showReport = () => {
+    pressed('reports')();
+    reportRef.current?.scrollIntoView({ block: 'start' });
   };
 
   if (missing) {
@@ -789,11 +1095,41 @@ export function RunPanel(props: RunPanelProps) {
     );
   }
 
+  const compareInactive = !ownCohort && props.compareInactive;
+  const watchKey = row.sessionId && !online ? (
+    <button type="button" className={styles.primary} disabled aria-describedby={offlineId}>Watch</button>
+  ) : row.sessionId ? (
+    <a className={styles.primary} href={replayHref(row.sessionId, 'sim')} onClick={pressed('watch')}>Watch</a>
+  ) : copyEntry && onWatchCopy ? (
+    <button ref={watchRef} type="button" className={styles.primary} disabled={runLive} aria-describedby={runLive ? waitsId : undefined} onClick={watchCopy}>Watch</button>
+  ) : (
+    <button type="button" className={styles.primary} disabled aria-describedby={keptId}>Watch</button>
+  );
+  // The phone's More menu: every key but Watch, in the row's order, Delete set apart.
+  const moreEntries: MoreEntry[] = [
+    ...(row.sessionId ? [{ name: 'Reports', href: online ? replayHref(row.sessionId, 'reports') : undefined, onPick: pressed('reports'), disabled: !online, describedBy: offlineId }]
+      : own ? [{ name: 'Reports', label: 'Reports, shown in this panel', onPick: showReport }] : []),
+    { name: 'Compare', onPick: compare, disabled: !online || compareInactive, describedBy: offlineId ?? (compareInactive ? compareId : undefined) },
+    ...(own ? [{ name: 'Replay', onPick: () => void replay.run(), disabled: !online || replay.state.kind === 'running', describedBy: offlineId }] : []),
+    ...(own ? (['json', 'html', 'pdf'] as const).map(format => ({
+      name: format === 'json' ? 'Run file (.json)' : `Report (.${format})`, exportFile: true,
+      onPick: () => exportFromMore(format), disabled: !online || !fileReady, describedBy: offlineId,
+    })) : []),
+    ...(row.kind === 'browser' && copyEntry && onExportCopy ? [{ name: 'Export', onPick: () => onExportCopy(copyEntry) }] : []),
+    ...(row.kind !== 'browser' ? [{ name: 'Copy link', onPick: copyLink }] : []),
+    ...(row.kind !== 'example' ? [{
+      name: 'Delete', apart: true, onPick: () => setDeleting('asking'),
+      disabled: !online && row.kind !== 'browser', describedBy: row.kind !== 'browser' ? offlineId : undefined,
+    }] : []),
+  ];
+
   return (
     <section className={styles.panel} role="region" aria-labelledby={titleId} data-full-width={fullWidth ? 'true' : undefined}
       data-testid="library-run-panel" data-kind={row.kind}
       onKeyDown={event => {
-        if (event.key === 'Escape' && !asking && deleting === 'no') {
+        // A card pinned on a field closes first, by its own Escape.
+        const pinned = event.currentTarget.querySelector('[data-run-card-pinned]');
+        if (event.key === 'Escape' && !asking && deleting === 'no' && !(pinned && pinned.childElementCount > 0)) {
           event.stopPropagation();
           (props.onEscape ?? onClose)();
         }
@@ -809,46 +1145,49 @@ export function RunPanel(props: RunPanelProps) {
       </div>
       <p className={styles.facts}>{facts.join(' · ')}</p>
       {kept && <p className={styles.kept} id={keptId}>{kept}</p>}
-      <p className={styles.outcome}>{outcomeWords(row.outcome)}</p>
-      <div className={styles.keys}>
-        {row.sessionId && !online ? (
-          <button type="button" className={styles.primary} disabled aria-describedby={offlineId}>Watch</button>
-        ) : row.sessionId ? (
-          <a className={styles.primary} href={replayHref(row.sessionId, 'sim')} onClick={pressed('watch')}>Watch</a>
-        ) : copyEntry && onWatchCopy ? (
-          <button ref={watchRef} type="button" className={styles.primary} disabled={runLive} aria-describedby={runLive ? waitsId : undefined} onClick={watchCopy}>Watch</button>
-        ) : (
-          <button type="button" className={styles.primary} disabled aria-describedby={keptId}>Watch</button>
-        )}
-        {row.sessionId && !online ? (
-          <button type="button" className={styles.key} disabled aria-describedby={offlineId}>Reports</button>
-        ) : row.sessionId ? (
-          <a className={styles.key} href={replayHref(row.sessionId, 'reports')} onClick={pressed('reports')}>Reports</a>
-        ) : own ? (
-          <button type="button" className={styles.key} aria-label="Reports, shown in this panel"
-            onClick={() => { pressed('reports')(); reportRef.current?.scrollIntoView({ block: 'start' }); }}>Reports</button>
-        ) : null}
-        <button type="button" className={styles.key} aria-pressed={ownCohort ? leadersCompared : undefined}
-          disabled={!online || (!ownCohort && props.compareInactive)} aria-describedby={offlineId ?? (!ownCohort && props.compareInactive ? compareId : undefined)}
-          onClick={compare}>Compare</button>
-        {own && (
-          <button type="button" className={styles.key} disabled={!online || replay.state.kind === 'running'} aria-describedby={offlineId} onClick={() => void replay.run()}>
-            {replay.state.kind === 'running' ? 'Replaying…' : 'Replay'}
-          </button>
-        )}
-        {own && <ExportMenu onPick={exportOwn} ready={fileReady} offlineId={offlineId} />}
-        {row.kind === 'browser' && copyEntry && onExportCopy && (
-          <button type="button" className={styles.key} onClick={() => onExportCopy(copyEntry)}>Export</button>
-        )}
-        {row.kind !== 'browser' && <button type="button" className={styles.key} onClick={copyLink}>Copy link</button>}
-        {row.kind !== 'example' && (
-          <button ref={deleteKeyRef} type="button" className={styles.key} disabled={!online && row.kind !== 'browser'}
-            aria-describedby={row.kind !== 'browser' ? offlineId : undefined} onClick={() => setDeleting('asking')}>Delete</button>
-        )}
+      {ownCohort && bundleLeaders && (
+        <LeadersRanked leaders={ranked} chosen={chosen} single={phone} onChoose={chooseRanked} />
+      )}
+      <div className={styles.grids}>
+        {row.sessionId ? <SavedColonies sessionId={row.sessionId} alone={!(own && runIds[leader])} runKey={row.key} chosenNames={chosenNames} winner={winner} />
+          : copyState ? <Colonies state={copyState} runKey={row.key} /> : null}
+      </div>
+      <p className={styles.outcome} data-testid="library-run-outcome">{outcomeWords(row.outcome)}</p>
+      <div className={styles.keys} data-phone={phone ? 'true' : undefined}>
+        {watchKey}
+        {phone ? <MoreMenu entries={moreEntries} keyRef={moreKeyRef} /> : <>
+          {row.sessionId && !online ? (
+            <button type="button" className={styles.key} disabled aria-describedby={offlineId}>Reports</button>
+          ) : row.sessionId ? (
+            <a className={styles.key} href={replayHref(row.sessionId, 'reports')} onClick={pressed('reports')}>Reports</a>
+          ) : own ? (
+            <button type="button" className={styles.key} aria-label="Reports, shown in this panel" onClick={showReport}>Reports</button>
+          ) : null}
+          <button type="button" className={styles.key} aria-pressed={ownCohort ? leadersCompared : undefined}
+            disabled={!online || compareInactive} aria-describedby={offlineId ?? (compareInactive ? compareId : undefined)}
+            onClick={compare}>Compare</button>
+          {own && (
+            <button type="button" className={styles.key} disabled={!online || replay.state.kind === 'running'} aria-describedby={offlineId} onClick={() => void replay.run()}>
+              {replay.state.kind === 'running' ? 'Replaying…' : 'Replay'}
+            </button>
+          )}
+          {own && <ExportMenu onPick={exportOwn} ready={fileReady} offlineId={offlineId} />}
+          {row.kind === 'browser' && copyEntry && onExportCopy && (
+            <button type="button" className={styles.key} onClick={() => onExportCopy(copyEntry)}>Export</button>
+          )}
+          {row.kind !== 'browser' && <button type="button" className={styles.key} onClick={copyLink}>Copy link</button>}
+          {row.kind !== 'example' && <>
+            {/* Delete stands apart at the row's end. */}
+            <span className={styles.apart} aria-hidden="true" />
+            <button ref={deleteKeyRef} type="button" className={styles.key} disabled={!online && row.kind !== 'browser'}
+              aria-describedby={row.kind !== 'browser' ? offlineId : undefined} onClick={() => setDeleting('asking')}>Delete</button>
+          </>}
+        </>}
       </div>
       {!online && <p id={inactiveId} className={styles.note}>{inactiveKeysWords(asksServer)}</p>}
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
-      {online && !ownCohort && props.compareInactive && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
+      {online && compareInactive && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
+      {moreExportFailed && <p role="status" className={styles.note}>The file was not made. Try again.</p>}
       {ownCohort && leadersCompared && (
         <LeadersComparison runKey={row.key} onOpenLeader={runId => chooseLeader(Math.max(0, (row.runIds ?? []).indexOf(runId)))} />
       )}
@@ -870,13 +1209,6 @@ export function RunPanel(props: RunPanelProps) {
           ))}
         </div>
       )}
-      {own && runIds.length >= 3 && (
-        <LeadersList runKey={row.key} runIds={runIds} chosen={runIds[leader]} onChoose={runId => chooseLeader(Math.max(0, runIds.indexOf(runId)))} />
-      )}
-      <div className={styles.grids}>
-        {row.sessionId ? <SavedColonies sessionId={row.sessionId} alone={!(own && runIds[leader])} />
-          : copyState ? <Colonies state={copyState} /> : null}
-      </div>
       {own && runIds[leader] && (
         <div ref={reportRef}>
           <LeaderDetail key={runIds[leader]} runId={runIds[leader]!} onLoaded={onLoaded} onMissing={onMissing} />

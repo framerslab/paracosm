@@ -392,13 +392,14 @@ function buildWhere(filters: WhereFilters | undefined): { where: string; params:
   };
 }
 
-/** The leader-record list's order: scenario, turns, cost or date, then the newest first. */
+/** The leader-record list's order: scenario, turns, cost, run time or date, then the newest first. */
 function recordOrder(sortBy: RunSortKey | undefined, sortOrder: RunSortOrder | undefined): string {
   const dir = sortOrder === 'asc' ? 'ASC' : 'DESC';
   switch (sortBy) {
     case 'scenario': return `scenario_id ${dir}, created_at DESC, run_id DESC`;
     case 'turns': return `(turns IS NULL) ASC, turns ${dir}, created_at DESC, run_id DESC`;
     case 'cost': return `(cost_usd IS NULL) ASC, cost_usd ${dir}, created_at DESC, run_id DESC`;
+    case 'runtime': return `(duration_ms IS NULL) ASC, duration_ms ${dir}, created_at DESC, run_id DESC`;
     default: return `created_at ${dir}, run_id ${dir}`;
   }
 }
@@ -466,6 +467,8 @@ function groupOrder(sortBy: RunSortKey | undefined, sortOrder: RunSortOrder | un
     case 'leaders': return `leader_count ${dir}, ${ties}`;
     case 'turns': return `(turns IS NULL) ASC, turns ${dir}, ${ties}`;
     case 'cost': return `(cost_usd IS NULL) ASC, cost_usd ${dir}, ${ties}`;
+    // A run's time is its longest leader's; a run that records none comes last either way.
+    case 'runtime': return `(duration_ms IS NULL) ASC, duration_ms ${dir}, ${ties}`;
     case 'outcome': return `outcome_rank ${dir}, outcome_name ${dir}, outcome_turn ${dir}, ${ties}`;
     default: return `created_at ${dir}, group_key ${dir}`;
   }

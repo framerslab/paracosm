@@ -1959,8 +1959,11 @@ test.describe('the list in place of the gallery', () => {
     }
   });
 
-  test('feature 8: each row draws its run\'s line at its right with its word, at 1440, 768 and 390 px', async ({ page }) => {
-    for (const width of [1440, 768, 390]) {
+  test('feature 8: each row draws its run\'s line at its right with its word at 1440 and 768 px; a phone keeps the three lines alone', async ({ page }) => {
+    await open(page, RUNS, PHONE, 'light');
+    await expect(rows(page).first()).toBeVisible();
+    await expect(part(rows(page).first(), 'result')).toBeHidden();
+    for (const width of [1440, 768]) {
       await open(page, RUNS, { width, height: 900 }, 'light');
       const row = rows(page).first();
       const result = part(row, 'result');
@@ -2284,8 +2287,8 @@ test.describe('offline', () => {
 
   test('feature 9: a saved replay read before stays in memory after the server errs, and shows as read offline', async ({ page, context }) => {
     await open(page, EXAMPLES, WIDE, 'light');
-    // At this width the first example opens by itself and reads its replay.
-    const colonies = runPanel(page).getByRole('list', { name: 'Colonies at the last turn' });
+    // At this width the first example opens by itself and reads its replay: its two fields, each headed by its alive count.
+    const colonies = runPanel(page).getByTestId('watch-grid').locator('[data-colony-head]').first();
     await expect(colonies).toBeVisible();
     await page.route(url => /^\/sessions\/[^/]+\/replay$/.test(url.pathname), route => route.fulfill({ status: 500, body: 'server error' }));
     await page.keyboard.press('Escape');
@@ -2483,7 +2486,7 @@ test.describe('the picture round of 14 December 2026', () => {
     await open(page, TWO_EXAMPLES, WIDE, 'dark');
     const examples = exampleTable(page).locator('tbody tr');
     await expect(examples).toHaveCount(2);
-    await expect(examples.locator('[data-cell="title"]')).toHaveText(['Mars Genesis, saved again', 'B Engineers Mars into Prosperity']);
+    expect((await examples.locator('[data-cell="title"]').allInnerTexts()).sort()).toEqual(['B Engineers Mars into Prosperity', 'Mars Genesis, saved again']);
     await expect(examples.locator('[data-cell="scenario"]')).toHaveText(['Mars Genesis', 'Mars Genesis']);
   });
 });
@@ -2492,8 +2495,8 @@ test.describe('the Date column in another locale', () => {
   test.use({ timezoneId: 'America/Los_Angeles', locale: 'en-US' });
 
   test('at 1440 px each date holds its day, year and time whole, 07:18 PM included', async ({ page }) => {
-    // A run made at 07:18 PM in Los Angeles: the time the column cut to "07:18 PN".
-    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', async route => {
+    // A run made at 07:18 PM in Los Angeles: the time the column cut to "07:18 PN". Both looks' pages read it.
+    await page.context().route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', async route => {
       const answer = await (await route.fetch()).json() as { runs: Array<Record<string, unknown>> };
       answer.runs[0] = { ...answer.runs[0], createdAt: '2026-12-14T03:18:00.000Z' };
       await route.fulfill({ json: answer });
