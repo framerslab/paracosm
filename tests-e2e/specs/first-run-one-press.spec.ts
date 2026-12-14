@@ -413,41 +413,46 @@ firstRunTest('Done when 7: on the visitor’s own key, Run this what-if compiles
   expect(new URL(page.url()).searchParams.has('replay'), 'no saved run plays in its place').toBe(false);
   expect(compiles, 'one compile, sent by the page itself').toHaveLength(1);
   expect(compiles[0]?.apiKey, 'the compile runs on the visitor’s key').toBe(OWN_KEY);
+  expect(compiles[0]?.seedText, 'the compile reads the visitor’s what-if').toBe(WHAT_IF.trim());
   expect(setups.length, 'the run starts').toBeGreaterThan(0);
   for (const setup of setups) expect(setup.apiKey, 'the run runs on the visitor’s key').toBe(OWN_KEY);
 });
 
-firstRunTest('Done when 6: a what-if this browser kept for a day is forgotten when the home page comes back from the browser’s back-forward cache after the day, and an edit is left alone', async ({ page }) => {
+firstRunTest('Done when 6: a what-if this browser kept is forgotten when the home page comes back from the browser’s back-forward cache after its day, an edit is left alone, and another tab’s newer what-if stays kept', async ({ page }) => {
   test.setTimeout(60_000);
   const day = 24 * 60 * 60 * 1000;
-  await page.addInitScript(([key, text]) => {
-    if (!window.sessionStorage.getItem('kept-once')) {
-      window.sessionStorage.setItem('kept-once', '1');
-      window.localStorage.setItem(key, JSON.stringify({ text, at: Date.now() }));
-    }
-  }, [KEEP_KEY, WHAT_IF] as const);
+  const edited = `${WHAT_IF} And the tide turns.`;
+  const other = `${WHAT_IF} Told from the other shore.`;
+  // The page's clock runs as it would, and can be moved on a day.
+  await page.clock.install();
   await openHome(page, 1440, 'light');
   const field = whatIfBox(page);
-  await expect(field).toHaveValue(WHAT_IF);
-  /** Ages this browser's copy past its day and shows the page as the back-forward cache gives it back. */
-  const backAfterADay = () => page.evaluate(([key, age]) => {
-    const saved = JSON.parse(window.localStorage.getItem(key) ?? 'null') as { text: string; at: number } | null;
-    if (saved) window.localStorage.setItem(key, JSON.stringify({ text: saved.text, at: Date.now() - age }));
-    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
-  }, [KEEP_KEY, day + 1000] as const);
+  /** Keeps `text` as this browser's copy, sent now by the page's clock. */
+  const keep = (text: string) => page.evaluate(([key, value]) => window.localStorage.setItem(key, JSON.stringify({ text: value, at: Date.now() })), [KEEP_KEY, text] as const);
+  /** The text of this browser's copy, or null. */
+  const copy = () => page.evaluate(key => (JSON.parse(window.localStorage.getItem(key) ?? 'null') as { text?: string } | null)?.text ?? null, KEEP_KEY);
+  /** Shows the page as the back-forward cache gives it back. */
+  const restored = () => page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
 
-  // An edit the visitor made stays as it is.
-  await field.fill(`${WHAT_IF} And the tide turns.`);
-  await backAfterADay();
-  await expect(field).toHaveValue(`${WHAT_IF} And the tide turns.`);
-
-  // The kept what-if, untouched, is forgotten: the box empties and the copy is gone.
-  await page.evaluate(([key, text]) => window.localStorage.setItem(key, JSON.stringify({ text, at: Date.now() })), [KEEP_KEY, WHAT_IF] as const);
+  // An edit the visitor made stays as it is, and the copy past its day is forgotten.
+  await keep(WHAT_IF);
   await page.goto('/');
   await expect(field).toHaveValue(WHAT_IF);
-  await backAfterADay();
+  await field.fill(edited);
+  await page.clock.fastForward(day + 1000);
+  await restored();
+  await expect(field).toHaveValue(edited);
+  expect(await copy(), 'the copy past its day is forgotten').toBeNull();
+
+  // The kept what-if, untouched, empties after its day, even when another tab kept a newer one since; that one stays kept.
+  await keep(WHAT_IF);
+  await page.goto('/');
+  await expect(field).toHaveValue(WHAT_IF);
+  await page.clock.fastForward(day + 1000);
+  await keep(other);
+  await restored();
   await expect(field).toHaveValue('');
-  expect(await page.evaluate(key => window.localStorage.getItem(key), KEEP_KEY)).toBeNull();
+  expect(await copy(), 'another tab’s newer what-if stays kept').toBe(other);
 });
 
 // Done when 4.
