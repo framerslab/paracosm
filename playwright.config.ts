@@ -1,4 +1,16 @@
-import { defineConfig, devices } from '@playwright/test';
+import { defineConfig, devices, type PlaywrightTestConfig } from '@playwright/test';
+
+type FixtureServers = Extract<NonNullable<PlaywrightTestConfig['webServer']>, unknown[]>;
+
+/**
+ * The fixture servers a step starts: every one of them, or with
+ * E2E_ONLY_PORTS (ports with commas between) those alone, for a job that runs
+ * one spec against its own server and has built the dashboard already.
+ */
+function onlyServers(servers: FixtureServers): FixtureServers {
+  const ports = process.env.E2E_ONLY_PORTS?.split(',').map(port => port.trim()).filter(Boolean);
+  return ports?.length ? servers.filter(({ url }) => url !== undefined && ports.includes(new URL(url).port)) : servers;
+}
 
 /**
  * Playwright config for the Paracosm dashboard E2E suite.
@@ -49,16 +61,17 @@ export default defineConfig({
     // About, FAQ and Contact pages spec, and the site heads spec. So does the
     // first run spec, which sets each width it presses a run key at, the
     // example replay copy spec, which sets each width and look it walks, and
-    // the run playback motion spec, which sets each width and look it plays.
-    { name: 'chromium-tablet',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|chat-free-messages|chat-address|chat-keep|chat-links|chat-events|chat-ask-same|chat-large-run|chat-look|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page|first-run-one-press|example-replay-copy|run-playback-motion/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
+    // the run playback motion spec and the Watch trace and cards spec, which
+    // set each width and look they play.
+    { name: 'chromium-tablet',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|chat-free-messages|chat-address|chat-keep|chat-links|chat-events|chat-ask-same|chat-large-run|chat-look|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page|first-run-one-press|example-replay-copy|run-playback-motion|watch-trace-and-cards/, use: { ...devices['Desktop Chrome'], viewport: { width: 768, height: 1024 } } },
     // Pixel 5 ships with the Chromium engine in Playwright's device
     // catalogue. iPhone 13 would force the webkit channel, which we
     // don't bundle (only chromium is installed via test:e2e:install).
-    { name: 'chromium-mobile',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|chat-free-messages|chat-address|chat-keep|chat-links|chat-events|chat-ask-same|chat-large-run|chat-look|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page|first-run-one-press|example-replay-copy|run-playback-motion/, use: { ...devices['Pixel 5'] } },
+    { name: 'chromium-mobile',  testIgnore: /run-screen|chat-first-visit|chat-person-turns|chat-answer-events|chat-conversation|chat-questions|chat-free-messages|chat-address|chat-keep|chat-links|chat-events|chat-ask-same|chat-large-run|chat-look|ai-marks|digital-twin-events|run-status-events|run-per-visitor|dashboard-display|toolbox-log-and-share-link|forged-tool-view|viz-living-grid|sim-first-screen|first-screen-events|full-prompt|settings-key-field|sim-frame|mobile-responsive|phone-rows-and-grid-window|phone-rows-more|saved-run-replay|watch-reports-first-paint|loading-placeholders|library-runs-table|watch-replay-playback|run-view-toast-and-log-chip|viz-rows-type|landing-first-screen|landing-below-first-screen|landing-full-page|site-header|site-header-pictures|site-polish|builder-tabs|builder-compile|site-pages|site-heads|digital-twin-page|first-run-one-press|example-replay-copy|run-playback-motion|watch-trace-and-cards/, use: { ...devices['Pixel 5'] } },
   ],
   webServer: process.env.PARACOSM_E2E_BASE_URL
     ? undefined
-    : [
+    : onlyServers([
         {
           command: 'npm run dashboard:build && PORT=3456 npx tsx src/cli/serve.ts',
           url: 'http://127.0.0.1:3456',
@@ -292,6 +305,18 @@ export default defineConfig({
           stdout: 'pipe' as const,
           stderr: 'pipe' as const,
         }] : []),
+        // The hosted demo's example run, the same run with a rejected tool, and
+        // runs of 24 and 300 leaders made from it, for the spec of Watch's
+        // fields, trace and cards. Only that spec's step starts it
+        // (RUN_VIEW_FIXTURE=1).
+        ...(process.env.RUN_VIEW_FIXTURE ? [{
+          command: 'PORT=3507 npx tsx tests-e2e/support/run-view-server.ts',
+          url: 'http://127.0.0.1:3507/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        }] : []),
         // The Viz tab's two stored runs with each turn's event_start frame, as
         // a live run sends it, so the Viz tab draws the event row the live
         // replays draw above the living grid, for the spec that lays out the
@@ -372,5 +397,5 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
-      ],
+      ]),
 });
