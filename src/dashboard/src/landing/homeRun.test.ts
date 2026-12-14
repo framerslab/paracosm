@@ -69,6 +69,8 @@ describe('itemsOf', () => {
       const items = itemsOf(digest, index);
       assert.deepEqual(items.slice(0, 2).map(item => item.kind), ['crisis', 'crisis']);
       assert.equal(items.length, digest.frames[index - 1].trace.length + 2);
+      // After the two crises, the turn's trace in the order the run recorded it.
+      assert.deepEqual(items.slice(2).map(({ id: _id, turn: _turn, at: _at, ...item }) => item), digest.frames[index - 1].trace);
       assert.equal(new Set(items.map(item => item.id)).size, items.length);
       items.reduce((before, item) => {
         assert.ok(item.at >= before.at, 'each arrives after the one before it');

@@ -737,8 +737,9 @@
     window.cancelAnimationFrame(clock);
     if (on) {
       playKey.textContent = 'Pause';
-      // A turn shown whole has been read: Play goes on to the next soon.
-      elapsed = Math.min(elapsed, Math.max(0, view.holdOf(at) - GO_ON_MS));
+      // A turn shown whole (stepped to) has been read: Play goes on to the next soon. A turn
+      // paused part of the way through goes on from where it stood.
+      if (elapsed >= view.holdOf(at)) elapsed = Math.max(0, view.holdOf(at) - GO_ON_MS);
       clockedAt = 0;
       clock = window.requestAnimationFrame(tick);
     } else {

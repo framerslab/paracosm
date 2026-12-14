@@ -870,7 +870,12 @@ test('the replay plays by itself with Pause already in view on desktop, and can 
     expect(await figures(), 'the figures stand still after a Pause').toEqual(atPause);
     expect(await tiles(page), 'the tiles stand still after a Pause').toEqual(tilesAtPause);
     if (held < digest.turns + 1) {
+      // Play goes on from where Pause left the turn: its tiles never step back.
+      const moment = () => replay(page).locator('.lp-sides').evaluate(el => el.getAttribute('data-generation')!.split('.').map(Number));
+      const [turnAtPause, generationAtPause] = await moment();
       await playKey(page).click();
+      const [turnAfter, generationAfter] = await moment();
+      expect(turnAfter > turnAtPause || (turnAfter === turnAtPause && generationAfter >= generationAtPause), `from ${turnAtPause}.${generationAtPause} to ${turnAfter}.${generationAfter}`).toBe(true);
       await expect(playKey(page)).toHaveText('Pause');
       await expect.poll(() => frameOf(page), { timeout: 14_000 }).toBeGreaterThan(held);
       await playKey(page).click();
@@ -1279,6 +1284,7 @@ for (const look of LOOKS) {
       await expect(card(page)).toContainText('Dr. Yuki Tanaka');
       await expect(card(page)).toContainText(`Medical \u00b7 ${mood}`);
       await expect(card(page)).toContainText(said);
+      await expect(card(page), 'the tiles that grew from their mood, for a visitor who cannot point at one').toContainText(/\d+ tiles? on this field grew from their mood, \d+ of them this turn\.|No tile on this field grew from their mood now\./);
       const under = failures(await measureText(page, card(page)));
       expect(under.map(saidOf), `the card's words under their figures, ${look}`).toEqual([]);
       const box = (await card(page).boundingBox())!;
@@ -1480,6 +1486,63 @@ for (const width of [390, 768, 1024, 1280, 1440]) {
     }
   });
 }
+
+test('a card holds the field’s motion with the run, and the motion goes on from there when it closes', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await ready(page);
+    await turnStarts(page, 1);
+    const motion = () => replay(page).locator('.lp-stage').evaluate(stage => {
+      const all = stage.getAnimations({ subtree: true }).filter(animation => animation.playState !== 'finished');
+      return { running: all.filter(animation => animation.playState === 'running').length, paused: all.filter(animation => animation.playState === 'paused').length };
+    });
+    await expect.poll(async () => (await motion()).running, { message: 'people cross the field at turn 1' }).toBeGreaterThan(0);
+    await personOn(page, 0, 'Dr. Yuki Tanaka').hover();
+    await expect(card(page)).toBeVisible();
+    const held = await motion();
+    expect(held.running, 'nothing on the field moves while a card is read').toBe(0);
+    expect(held.paused).toBeGreaterThan(0);
+    await page.mouse.move(40, 500);
+    await expect(card(page)).toBeHidden();
+    await expect.poll(async () => (await motion()).running, { message: 'the motion goes on' }).toBeGreaterThan(0);
+  } finally {
+    await close();
+  }
+});
+
+test('a source’s link keeps the keyboard as new lines arrive in the trace', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await ready(page);
+    await turnStarts(page, 1);
+    const link = replay(page).locator('.lp-line-link').first();
+    await expect(link).toBeVisible({ timeout: 8_000 });
+    const href = await link.getAttribute('href');
+    const count = await replay(page).locator('.lp-line-item').count();
+    await link.focus();
+    await expect.poll(() => replay(page).locator('.lp-line-item').count(), { timeout: 8_000, message: 'another line arrives' }).toBeGreaterThan(count);
+    expect(await page.evaluate(() => {
+      const focused = document.activeElement as HTMLAnchorElement | null;
+      return focused?.matches('.lp-line-link') ? focused.getAttribute('href') : focused?.className ?? null;
+    }), 'the same source’s link').toBe(href);
+  } finally {
+    await close();
+  }
+});
+
+test('with scripts off the replay says so where the run would stand, and keeps no empty panel', async ({ browser }) => {
+  for (const viewport of VIEWPORTS) {
+    const { page, close } = await open(browser, 'dark', { viewport, javaScriptEnabled: false });
+    try {
+      await expect(replay(page).getByText('The replay plays with scripts on.')).toBeVisible();
+      for (const part of ['.lp-run-bar', '.lp-turn-panel', '.lp-trace', '.lp-more']) await expect(replay(page).locator(part), `${part} at ${viewport.width} px`).toBeHidden();
+      const box = (await replay(page).boundingBox())!;
+      expect(box.height, `${viewport.width} px: the replay holds its notice alone`).toBeLessThanOrEqual(120);
+    } finally {
+      await close();
+    }
+  }
+});
 
 test('the run waits while a card is read, and goes on when it closes', async ({ browser }) => {
   const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });

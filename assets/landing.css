@@ -2050,6 +2050,9 @@ button.lp-words-key:hover, .lp-words-key[data-lit] { text-decoration: underline;
 .lp-replay:is([data-state="empty"], [data-state="error"], [data-state="offline"]) :is(.lp-run-bar, .lp-leader-switch, .lp-turn-panel, .lp-tile-key, .lp-trace-title, .lp-trace-totals, .lp-trace-list, .lp-more) { display: none; }
 .lp-replay:is([data-state="empty"], [data-state="error"], [data-state="offline"]) .lp-run { height: auto; min-height: 0; flex-direction: column-reverse; }
 .lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); }
+/* With scripts off the run cannot load: its notice stands in its place, with no empty panel kept for it. */
+html:not(.js) .lp-replay :is(.lp-run-bar, .lp-leader-switch, .lp-turn-panel, .lp-tile-key, .lp-trace, .lp-more) { display: none; }
+html:not(.js) .lp-run { height: auto; min-height: 0; }
 
 /* The table of measures: one row a measure in the scenario's order, the
    same rows at every frame. Figures in JetBrains Mono, names in Inter, all
