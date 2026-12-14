@@ -20,6 +20,7 @@ import { PROVIDER_DEFAULTS } from '@framers/agentos';
 import { providerEnvVars } from '@framers/agentos/api/model';
 import type { LlmProvider } from '../types.js';
 import { normalizeCredential, type ProviderCredentialOptions, type ProviderRoutingOptions } from './credentials.js';
+import { withoutTrailingSlashes } from './local-check.js';
 
 /** What Paracosm knows about one provider. */
 export interface ProviderFacts {
@@ -117,7 +118,7 @@ export function isTextProvider(id: string): boolean {
 /** A set URL with surrounding space and trailing slashes removed; undefined for none. */
 function setUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim().replace(/\/+$/, '');
+  const trimmed = withoutTrailingSlashes(value.trim());
   return trimmed.length > 0 ? trimmed : undefined;
 }
 

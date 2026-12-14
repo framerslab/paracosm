@@ -19,10 +19,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROVIDER_DEFAULTS } from '@framers/agentos';
 import {
+  baseUrlFor,
   providerCallOptions,
   providerFacts,
   textProviderIds,
 } from '../../../src/engine/provider/providers.js';
+import { ollamaRoot } from '../../../src/engine/provider/local-check.js';
 import { resolveCompileRouting } from '../../../src/engine/compiler/index.js';
 import { resolveProviderWithFallback } from '../../../src/engine/provider/resolver.js';
 import { normalizeSimulationConfig, resolveSimulationRouting } from '../../../src/cli/sim-config.js';
@@ -146,4 +148,15 @@ test('no source file narrows a provider to a list of its own', () => {
     .filter(({ line }) => /\b(?:type\s+LlmProvider\s*=\s*['"]|provider\??\s*:\s*['"][a-z-]+['"]\s*\|)/.test(line))
     .map(({ at, line }) => `${at}: ${line.trim()}`));
   assert.deepEqual(narrowed, [], 'a provider is typed LlmProvider, AgentOS\'s own provider id');
+});
+
+test("an address loses its trailing slashes and Ollama's /v1 or /api, in time that grows with its length alone", () => {
+  assert.equal(ollamaRoot('http://gpu-box:11434/v1/'), 'http://gpu-box:11434');
+  assert.equal(ollamaRoot(' http://127.0.0.1:11434/api '), 'http://127.0.0.1:11434');
+  assert.equal(baseUrlFor('ollama', { baseUrl: 'http://127.0.0.1:11434///' }, {}), 'http://127.0.0.1:11434');
+  const long = `http://h${'/'.repeat(200_000)}x`;
+  const started = performance.now();
+  assert.equal(baseUrlFor('ollama', { baseUrl: long }, {}), long);
+  assert.equal(ollamaRoot(long), long);
+  assert.ok(performance.now() - started < 1000, 'a long run of slashes is read in linear time');
 });

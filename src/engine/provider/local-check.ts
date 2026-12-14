@@ -57,7 +57,22 @@ const CHECK_TIMEOUT_MS = 5000;
  * AgentOS's Ollama provider reads the address the same way.
  */
 export function ollamaRoot(baseUrl: string): string {
-  return baseUrl.trim().replace(/\/+$/, '').replace(/\/(v1|api)$/, '');
+  const url = withoutTrailingSlashes(baseUrl.trim());
+  for (const suffix of ['/v1', '/api']) {
+    if (url.endsWith(suffix)) return url.slice(0, -suffix.length);
+  }
+  return url;
+}
+
+/**
+ * `url` with every trailing `/` removed. A loop from the end, in linear
+ * time: a pattern such as `/\/+$/` tries each run of slashes from each
+ * of its positions, which grows with the square of a long run.
+ */
+export function withoutTrailingSlashes(url: string): string {
+  let end = url.length;
+  while (end > 0 && url.charCodeAt(end - 1) === 0x2f) end -= 1;
+  return url.slice(0, end);
 }
 
 /** True when the names Ollama lists hold `model`: `llama3.2` is `llama3.2:latest`. */
