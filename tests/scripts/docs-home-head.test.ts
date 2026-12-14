@@ -1,12 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { readFileSync } from 'node:fs';
+
 import {
   DOCS_HOME_DESCRIPTION,
+  DOCS_HOME_EXAMPLE,
   DOCS_HOME_HEADING,
   DOCS_HOME_TITLE,
   DOCS_HOME_URL,
   DOCS_PAGES,
+  quickstartExample,
   rewriteDocsPage,
 } from '../../scripts/docs-home-head.mjs';
 
@@ -60,4 +64,18 @@ test('a page without the markup TypeDoc writes stops the docs build', () => {
   const noHeading = typedocPage('paracosm - v0.9.1240', 'paracosm - v0.9.1240').replace(/<h1>[^<]*<\/h1>/, '');
   assert.throws(() => rewriteDocsPage(noHeading, 'modules.html'), /modules\.html: no page title h1/);
   assert.throws(() => rewriteDocsPage(typedocPage('x', 'y'), 'classes/Nope.html'), /classes\/Nope\.html: no words/);
+});
+
+test("the docs home sets the README's Quickstart example and the install line beside its heading, with a search field", () => {
+  const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf-8');
+  assert.equal(DOCS_HOME_EXAMPLE, quickstartExample(readme));
+  assert.match(DOCS_HOME_EXAMPLE, /^import \{ WorldModel \} from 'paracosm';/);
+  const html = rewriteDocsPage(typedocPage('paracosm - v0.9.1240', 'paracosm - v0.9.1240'), 'modules.html');
+  const example = html.match(/<pre class="pdh-code-body" tabindex="0"><code id="pdh-example" translate="no">([\s\S]*?)<\/code><\/pre>/)?.[1] ?? '';
+  const read = example.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  assert.equal(read, DOCS_HOME_EXAMPLE, 'the panel holds the README example, word for word');
+  assert.match(html, /<code id="pdh-install" translate="no">npm install paracosm<\/code>/);
+  assert.match(html, /<form class="pdh-home-search" role="search" hidden>[\s\S]*?aria-label="Search the API"[\s\S]*?aria-label="Search the docs"[\s\S]*?<\/form>/);
+  for (const name of ['Copy the install command', 'Copy the example']) assert.match(html, new RegExp(`aria-label="${name}" hidden>Copy</button>`));
+  assert.throws(() => quickstartExample('# Paracosm\n\n## Install\n'), /no TypeScript example under "## Quickstart"/);
 });

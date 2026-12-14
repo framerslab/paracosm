@@ -6,7 +6,10 @@
  * and a description of their own, a canonical link and share tags. On the
  * docs home (docs/api/modules.html, where /docs redirects) it puts a heading
  * and a lead a visitor sees in place of TypeDoc's page title, which the docs
- * theme hides. The README page (docs/api/index.html) shares the docs home's
+ * theme hides, with a search field under them and, beside them, the install
+ * line and the README's Quickstart example, each with a Copy key
+ * (docs/design/small-pages-2026-12-14/DECISIONS.md). The example is read from
+ * README.md when the docs are built, so the two never drift. The README page (docs/api/index.html) shares the docs home's
  * words, so its canonical link names the docs home.
  *
  * The step fails when a configured page is missing or its markup changes.
@@ -35,6 +38,21 @@ export const DOCS_HOME_LEAD =
   'Install it with <code>npm install paracosm</code>, run the twin with <code>twin.intervene()</code> and its control arm with <code>twin.simulate()</code>, ' +
   'then fork a run saved with snapshots at a past turn with <code>forkFromArtifact()</code> and check it with <code>replay()</code>. ' +
   '<code>paracosm dashboard</code> serves the same engine over HTTP.';
+
+/**
+ * The README's Quickstart example: the first TypeScript block under its
+ * "## Quickstart" heading, which runs as it stands with an OpenAI or
+ * Anthropic API key. A README without one stops the docs build.
+ */
+export function quickstartExample(readme) {
+  const at = readme.indexOf('\n## Quickstart');
+  const block = at === -1 ? null : readme.slice(at).match(/```typescript\n([\s\S]*?)```/);
+  if (!block) throw new Error('README.md: no TypeScript example under "## Quickstart" for the docs home');
+  return block[1].replace(/\s+$/, '');
+}
+
+/** The example the docs home shows, read from the README beside this script. */
+export const DOCS_HOME_EXAMPLE = quickstartExample(readFileSync(new URL('../README.md', import.meta.url), 'utf8'));
 
 const REFERENCE = 'Paracosm API reference';
 
@@ -100,6 +118,31 @@ function text(value) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+/**
+ * The docs home's header: the heading, its lead and a search field that
+ * opens the reference's search (assets/site-pages.js shows it and runs it),
+ * then the install line and the README's example, each with a Copy key the
+ * same script shows, and one line that says where the example comes from.
+ */
+function homeHeader(words) {
+  const glass = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
+  const arrow = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
+  const copy = (from, name) => `<button type="button" class="pdh-copy" data-copy-from="${from}" data-status="pdh-copy-status" aria-label="${name}" hidden>Copy</button>`;
+  return '<header class="pdh-home">' +
+    '<div class="pdh-home-words">' +
+    `<h1 class="pdh-home-title">${text(words.heading)}</h1>` +
+    `<p class="pdh-home-lead">${words.lead}</p>` +
+    `<form class="pdh-home-search" role="search" hidden>${glass}<input type="search" name="q" aria-label="Search the API" placeholder="Search the API" autocomplete="off" spellcheck="false"><button type="submit" class="pdh-home-go" aria-label="Search the docs">${arrow}</button></form>` +
+    '</div>' +
+    '<figure class="pdh-code" aria-label="Install Paracosm and run a what-if">' +
+    `<div class="pdh-code-install"><code id="pdh-install" translate="no">npm install paracosm</code>${copy('pdh-install', 'Copy the install command')}</div>` +
+    `<div class="pdh-code-example"><pre class="pdh-code-body" tabindex="0"><code id="pdh-example" translate="no">${text(DOCS_HOME_EXAMPLE)}</code></pre>${copy('pdh-example', 'Copy the example')}</div>` +
+    '<figcaption class="pdh-code-from">The Quickstart from the README. It needs Node.js 22 or newer and an OpenAI or Anthropic API key.</figcaption>' +
+    '<p class="pdh-copy-status" id="pdh-copy-status" role="status"></p>' +
+    '</figure>' +
+    '</header>';
+}
+
 /** The page's markup with its words, canonical link and share tags in place of TypeDoc's. */
 export function rewriteDocsPage(html, page) {
   const words = DOCS_PAGES[page];
@@ -128,7 +171,7 @@ export function rewriteDocsPage(html, page) {
   const headToReplace = GENERATED_HEAD.test(html) ? GENERATED_HEAD : DESCRIPTION;
   let out = html.replace(TITLE, `<title>${text(words.title)}</title>`).replace(headToReplace, head);
   if (words.heading) {
-    const header = `<header class="pdh-home"><h1 class="pdh-home-title">${text(words.heading)}</h1><p class="pdh-home-lead">${words.lead}</p></header>`;
+    const header = homeHeader(words);
     if (HOME_HEADER.test(out)) {
       out = out.replace(HOME_HEADER, header);
     } else {

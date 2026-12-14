@@ -20,12 +20,13 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
 import { LEGAL_UPDATED, OPERATOR, legalDateWords } from '../../src/server/legal-pages.js';
 import { FOOT_LINE, FOOT_LINKS } from '../../src/server/site-footer-links.js';
+import { savedRunFacts } from '../../src/server/saved-run.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const ORIGIN = 'https://paracosm.agentos.sh';
@@ -147,6 +148,15 @@ function between(html: string, open: string, close: string): string {
 }
 
 interface Question { question: string; answer: string }
+/** What an answer of the FAQ page shows of the product, beside its words. */
+const SHOWS = /<figure class="sp-shows[\s\S]*?<\/figure>/g;
+/** The question each group of the FAQ page opens on, moved to its head: the one whose answer shows the product. */
+const GROUP_LEADS: Record<string, string> = { 'Cost and access': 'What does a typical run cost?', 'How a run works': 'How does runtime tool forging work, and is it safe?' };
+/** A group's questions as the FAQ page orders them: its lead first, then the rest in the landing page's order. */
+function ledBy<T extends { question: string }>(label: string, questions: T[]): T[] {
+  const lead = questions.find((q) => q.question === GROUP_LEADS[label]);
+  return lead ? [lead, ...questions.filter((q) => q !== lead)] : questions;
+}
 interface Group { label: string; questions: Question[] }
 
 /** The landing page's "Questions people ask": each group's label and each question's words and answer's words, in page order. */
@@ -179,7 +189,8 @@ function faqPageQuestions(): Group[] {
     const questions: Question[] = [];
     for (const item of part.split(/(?=<h3\b)/).slice(1)) {
       const question = wordsOf(item.match(/<h3\b[^>]*>([\s\S]*?)<\/h3>/)?.[1] ?? '');
-      const answer = wordsOf(item.replace(/<h3\b[^>]*>[\s\S]*?<\/h3>/, ''));
+      // What an answer shows of the product (the saved run's figures, a tool it forged) is not its words.
+      const answer = wordsOf(item.replace(/<h3\b[^>]*>[\s\S]*?<\/h3>/, '').replace(SHOWS, ''));
       questions.push({ question, answer });
     }
     groups.push({ label, questions });
@@ -442,8 +453,9 @@ test('the FAQ page holds every question and answer of the landing page, each que
   assert.deepEqual(faq.map((group) => group.label), [landing[0].label, 'The project', ...landing.slice(1).map((group) => group.label)]);
   const fromLanding = faq.filter((group) => group.label !== 'The project');
   for (const [index, group] of landing.entries()) {
-    assert.deepEqual(fromLanding[index].questions.map((q) => q.question), group.questions.map((q) => q.question), `the questions of ${group.label}`);
-    for (const [at, question] of group.questions.entries()) {
+    const ordered = ledBy(group.label, group.questions);
+    assert.deepEqual(fromLanding[index].questions.map((q) => q.question), ordered.map((q) => q.question), `the questions of ${group.label}`);
+    for (const [at, question] of ordered.entries()) {
       assert.equal(fromLanding[index].questions[at].answer, question.answer, `the answer to "${question.question}"`);
     }
   }
@@ -455,8 +467,33 @@ test('the FAQ page holds every question and answer of the landing page, each que
   for (const id of [...page('/').matchAll(/<details class="lp-fold lp-q" id="([^"]+)"/g)].map((m) => m[1])) {
     assert.match(html, new RegExp(`<h3\\b[^>]*\\sid="${id}"`), `the question #${id} is a heading with its id`);
   }
-  // The page shows each answer, never folded away.
-  assert.ok(!between(html, '<main', '</main>').includes('<details'), 'no answer is folded on the FAQ page');
+  // No answer is folded in a <details>: the first of each group stands open, the others are hidden until found, and with scripts off every one is open.
+  const main = between(html, '<main', '</main>');
+  assert.ok(!main.includes('<details'), 'no answer is folded on the FAQ page');
+  for (const group of main.split(/(?=<section class="sp-group")/).slice(1)) {
+    const states = [...group.matchAll(/<div class="sp-answer" id="[^"]+"( hidden="until-found")?>/g)].map((m) => m[1] ? 'hidden' : 'open');
+    assert.deepEqual(states, states.map((_, at) => (at === 0 ? 'open' : 'hidden')), 'each group opens on its first answer');
+  }
+  assert.match(html, /<noscript><style>\.sp-answer\[hidden\] \{ display: block !important; content-visibility: visible !important; \}<\/style><\/noscript>/, 'with scripts off every answer is open');
+});
+
+test('the FAQ page opens its cost answer on the saved run\'s own figures and its forging answer on a tool the run forged', () => {
+  const digestPath = join(root, 'src', 'dashboard', 'dist', 'landing-replay.json');
+  if (!existsSync(digestPath)) return;
+  const run = savedRunFacts(JSON.parse(readFileSync(digestPath, 'utf-8')));
+  assert.ok(run, 'the build holds the saved run');
+  const html = page('/faq');
+  const cost = html.slice(html.indexOf('id="q-cost-answer"'), html.indexOf('id="q-free"'));
+  const figures = wordsOf(cost.match(/<figure class="sp-shows sp-run">[\s\S]*?<\/figure>/)?.[0] ?? '');
+  for (const words of [run.scenario, run.leaders[0], run.leaders[1], `${run.turns} turns`, `$${run.usd.toFixed(2)}`, `${run.llmCalls} model calls`]) {
+    assert.ok(figures.includes(words), `the cost answer's figures say "${words}"`);
+  }
+  const forge = html.slice(html.indexOf('id="q-forge-answer"'), html.indexOf('id="q-turn"'));
+  const card = forge.match(/<figure class="sp-shows sp-tool[\s\S]*?<\/figure>/)?.[0] ?? '';
+  assert.ok(run.tool, 'the saved run forged a tool');
+  assert.equal(wordsOf(card.match(/<p class="[^"]*sp-tool-name[^"]*"[^>]*>([\s\S]*?)<\/p>/)?.[1] ?? ''), run.tool.name);
+  assert.ok(wordsOf(card).includes(`${run.tool.passed ? 'Judge approved' : 'Rejected'} ${run.tool.score.toFixed(2)}`), 'the card gives the judge\'s verdict and confidence');
+  for (const field of [...run.tool.inputs, ...run.tool.outputs]) assert.ok(wordsOf(card).includes(field), `the card names ${field}`);
 });
 
 test('the FAQ page\'s answers about keys, data, license and the team say what the code and the README say', () => {
@@ -484,9 +521,15 @@ test('the FAQ page\'s answers about keys, data, license and the team say what th
   assert.ok(between(page('/faq'), '<main', '</main>').includes('<a href="/privacy">Privacy</a>'), 'the answer links the Privacy page');
 });
 
-test('the Contact page gives team@frame.dev as a mailto link and as text, the GitHub issues and the repository, and no form', () => {
+test('the Contact page gives team@frame.dev once, as a mailto link, the GitHub issues and the repository, and no form', () => {
   const main = between(page('/contact'), '<main', '</main>');
-  assert.match(main, /<a href="mailto:team@frame\.dev"[^>]*>team@frame\.dev<\/a>/);
+  assert.match(main, /<a class="sp-mail-address" href="mailto:team@frame\.dev"[^>]*>team@frame\.dev<\/a>/);
+  assert.equal(wordsOf(main).split('team@frame.dev').length - 1, 1, 'the address shows once');
+  for (const words of ['investment', 'partnerships', 'private deployment', 'custom scenarios', 'government work']) {
+    assert.ok(wordsOf(main).includes(words), `the Contact page names ${words}`);
+  }
+  assert.ok(main.includes('href="https://github.com/framerslab/paracosm/issues/new/choose"'), 'the issue forms');
+  assert.ok(main.includes('href="https://github.com/framerslab/agentos/issues/new/choose"'), "AgentOS's issues");
   assert.ok(main.includes('href="https://github.com/framerslab/paracosm/issues"'), 'the GitHub issues');
   assert.ok(main.includes('href="https://github.com/framerslab/paracosm"'), 'the repository');
   assert.ok(main.includes('href="https://github.com/framerslab/paracosm/blob/master/CONTRIBUTING.md"'), 'the contributing guide');

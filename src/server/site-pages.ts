@@ -24,6 +24,7 @@ import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_TAB_HREF, TWIN_TYPESC
 import type { TwinRecording } from './digital-twin-recording.js';
 import type { TwinClip } from './digital-twin-clip.js';
 import { siteFootHtml } from './site-footer-links.js';
+import { durationWords, type SavedRunFacts } from './saved-run.js';
 
 /** The site's address, which every canonical link names. */
 export const SITE_ORIGIN = 'https://paracosm.agentos.sh';
@@ -74,6 +75,8 @@ export interface SitePageContext {
   twinRecording: TwinRecording | null;
   /** The clip of the worked example the digital twin API page shows under its keys; absent or null when the build holds none. */
   twinClip?: TwinClip | null;
+  /** The saved run the home page plays, whose figures the FAQ and About pages show; absent or null when the build holds none. */
+  savedRun?: SavedRunFacts | null;
 }
 
 const REPO = 'https://github.com/framerslab/paracosm';
@@ -294,34 +297,92 @@ function band(id: string, heading: string, body: string): string {
 </section>`;
 }
 
+/**
+ * About's drawing of the saved run the home page plays: the colony both
+ * leaders start with, in neutral tiles with every person in it, and each
+ * leader's colony at the last turn in that leader's colour, every person
+ * alive drawn as a ring. The words are written here, so they read with
+ * scripts off; the page's script draws the tiles and the rings with the home
+ * page's module (assets/site-pages.js).
+ */
+function splitFigure(run: SavedRunFacts | null): string {
+  if (!run) return '';
+  const field = (which: 'start' | '0' | '1', name: string, when: string) => `<div class="sp-field sp-field-${which === 'start' ? 'start' : which === '0' ? 'a' : 'b'}" data-field="${which}">
+        <p class="sp-field-name" data-text="other">${name}</p>
+        <p class="sp-field-when" data-text="other">${when}</p>
+        <div class="sp-field-ground"><canvas class="lp-tiles"></canvas><div class="sp-people"></div></div>
+      </div>`;
+  const leader = (side: 0 | 1) => `<span class="lp-swatch lp-swatch-${side === 0 ? 'a' : 'b'}" aria-hidden="true"></span>${esc(run.leaders[side])}, ${run.end.alive[side]} alive`;
+  return `<figure class="sp-split" aria-labelledby="sp-split-words">
+      ${field('start', 'Same start', `Year ${run.start.year}, ${run.start.people} people`)}
+      <div class="sp-split-lines" aria-hidden="true"></div>
+      <div class="sp-split-ends">
+      ${field('0', leader(0), `Turn ${run.end.turn}, year ${run.end.year}`)}
+      ${field('1', leader(1), `Turn ${run.end.turn}, year ${run.end.year}`)}
+      </div>
+      <figcaption class="sp-field-key" id="sp-split-words" data-text="other">The run the <a href="/">home page</a> plays, ${esc(run.scenario)}: both leaders start from the same colony, and each timeline ends as drawn. A tile grew from a person's mood, brightest where it was born in the turn shown, and a ring is a person alive.</figcaption>
+    </figure>`;
+}
+
+/**
+ * The About page (DECISIONS.md of docs/design/small-pages-2026-12-14): the
+ * heading and lead beside the saved run drawn as one shared start and the two
+ * timelines it split into, then What it does, Who builds it, Open source and
+ * Try it, side by side from 1,100 px, every sentence and link of the page
+ * before it kept under its heading.
+ */
 function aboutMain(ctx: SitePageContext): string {
   const tryIt = ctx.hostedDemo
     ? `Run a what-if in the browser in the <a href="/sim">demo</a>, without an account. Replaying a saved run is free, and a free run uses the host's API keys; your own OpenAI or Anthropic key, entered in Settings, runs more.`
     : `Run a what-if in the browser in this server's <a href="/sim">dashboard</a>, on its own API keys.`;
+  const figure = splitFigure(ctx.savedRun ?? null);
+  const part = (id: string, heading: string, body: string) => `<div class="sp-about-part">
+      <h2 class="lp-h2" id="${id}" data-text="heading">${heading}</h2>
+      ${body}
+    </div>`;
   return `<section class="lp-sec sp-head" aria-labelledby="sp-title">
-  <div class="lp-sec-col">
-    <h1 class="sp-title" id="sp-title" data-text="heading">${WORDS.about.h1}</h1>
-    <p class="lp-sec-lead" data-text="body">Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. It is open-source TypeScript, on npm.</p>
+  <div class="lp-sec-col${figure ? ' sp-about-first' : ''}">
+    <div class="sp-about-words">
+      <h1 class="sp-title" id="sp-title" data-text="heading">${WORDS.about.h1}</h1>
+      <p class="lp-sec-lead" data-text="body">Paracosm simulates any what-if as divergent timelines from one shared start. Change who leads or an event at a past turn, and an AI event director writes each timeline's crises. It is open-source TypeScript, on npm.</p>
+    </div>
+    ${figure}
   </div>
 </section>
-${band('sp-what', 'What it does', `<div class="sp-text">
+<section class="lp-sec sp-about-parts" aria-label="About the project">
+  <div class="lp-sec-col sp-about-grid">
+    ${part('sp-what', 'What it does', `<div class="sp-text">
       <p data-text="body">Paracosm compiles a scenario draft, a prompt or a document into a runnable multi-agent world: departments, metrics, crisis templates and progression hooks in one typed <code>ScenarioPackage</code>. It runs that world as timelines from the same seed, roster and dice. The kernel is deterministic; a language model writes the events the scenario does not fix, the department reports and each leader's choices.</p>
       <p data-text="body">Change one thing between timelines, such as who leads, a leader's HEXACO personality or an event at a past turn, and compare where each one ends up. Snapshot any turn and fork it with a different actor, seed or event. A dashboard run takes 2 to 300 actors.</p>
       <p data-text="body">The npm package exports two scenarios, Mars Genesis and Lunar Outpost, and the repository's <code>scenarios/</code> folder holds six more.</p>
     </div>`)}
-${band('sp-who', 'Who builds it', `<div class="sp-text">
+    <div class="sp-about-pair">
+    ${part('sp-who', 'Who builds it', `<div class="sp-text">
       <p data-text="body">Paracosm is built by <a href="https://frame.dev">Frame.dev</a>, the team behind <a href="https://agentos.sh">AgentOS</a>, the agent runtime it runs on. AgentOS carries its agent orchestration, model calls, tool forging and memory.</p>
       <p data-text="body">To reach the team about investment, partnerships or private deployment, write to ${mail}.</p>
     </div>`)}
-${band('sp-open', 'Open source', `<div class="sp-text">
+    ${part('sp-open', 'Open source', `<div class="sp-text">
       <p data-text="body">Paracosm is open source under the <a href="${REPO}/blob/master/LICENSE">Apache-2.0</a> license. The source is on <a href="${REPO}">GitHub</a> and the package on <a href="${NPM}">npm</a>. A contribution comes in under the same license; <a href="${REPO}/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a> says how.</p>
     </div>`)}
-${band('sp-try', 'Try it', `<ul class="sp-list">
+    </div>
+    ${part('sp-try', 'Try it', `<ul class="sp-list">
       <li data-text="body">${tryIt}</li>
       <li data-text="body">Install the package with <code>npm install paracosm</code>. It needs Node.js 22 or newer and an OpenAI or Anthropic API key.</li>
       <li data-text="body">Serve the same dashboard on your machine with <code>npx paracosm dashboard</code>, at <code>http://localhost:3456</code>.</li>
     </ul>
-    <p class="sp-next" data-text="body">More answers are in the <a href="/faq">FAQ</a>, and every way to reach the team is on the <a href="/contact">Contact</a> page.</p>`)}`;
+    <div class="sp-try-keys">
+      <a class="lp-key sp-try-run" href="/sim"><span class="lp-key-label">Run a what-if</span></a>
+      <div class="lp-install sp-install">
+        <div class="lp-install-field" tabindex="-1">
+          <code class="lp-install-line" id="sp-install-line" tabindex="0" role="region" aria-label="Install command" translate="no">npm install paracosm</code>
+          <button type="button" class="lp-copy" data-copy="npm install paracosm" data-status="sp-install-status" aria-label="Copy the install command" hidden>Copy</button>
+        </div>
+        <p class="lp-copy-status" id="sp-install-status" role="status"></p>
+      </div>
+    </div>
+    <p class="sp-next" data-text="body">More answers are in the <a href="/faq">FAQ</a>, and every way to reach the team is on the <a href="/contact">Contact</a> page.</p>`)}
+  </div>
+</section>`;
 }
 
 /** A slug of a group's label, for its heading's id. */
@@ -329,48 +390,155 @@ function slug(label: string): string {
   return 'faq-' + label.toLowerCase().replace(/&amp;/g, 'and').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 }
 
+/** The question each group of the FAQ page opens on: the one whose answer shows the product. */
+const GROUP_LEADS: Readonly<Record<string, string>> = Object.freeze({ 'Cost and access': 'q-cost', 'How a run works': 'q-forge' });
+
+/** A department as a line reads it: `life-support` reads Life support. */
+function departmentWords(name: string): string {
+  const words = name.replace(/[-_]+/g, ' ').trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** A name in code, with a place to break after each of its underscores. */
+function codeWords(name: string): string {
+  return esc(name).replace(/_/g, '_<wbr>');
+}
+
+/** The cost answer's figures: the saved run the home page plays, as its digest records it. */
+function runFigure(run: SavedRunFacts | null): string {
+  if (!run) return '';
+  const figures: Array<[string, string]> = [
+    ['Scenario', esc(run.scenario)],
+    ['Leaders', `${esc(run.leaders[0])} and ${esc(run.leaders[1])}`],
+    ['Length', `${run.turns} turns`],
+    ['Cost', `$${run.usd.toFixed(2)}`],
+    ['Calls', `${run.llmCalls} model calls`],
+    ...(run.seconds ? [['Time', durationWords(run.seconds)] as [string, string]] : []),
+  ];
+  return `<figure class="sp-shows sp-run">
+        <figcaption class="sp-run-head" data-text="other">The saved run the <a href="/">home page</a> plays, as it ran</figcaption>
+        <dl class="sp-run-figures">${figures.map(([label, value]) => `<div><dt data-text="other">${label}</dt><dd data-text="other">${value}</dd></div>`).join('')}</dl>
+      </figure>`;
+}
+
+/** The forging answer's card: a tool the saved run forged, in the home page's card (`.lp-peek`), with the judge's verdict. */
+function toolFigure(run: SavedRunFacts | null): string {
+  const tool = run?.tool;
+  if (!tool) return '';
+  const fields = ([['Takes', tool.inputs], ['Gives', tool.outputs]] as const)
+    .filter(([, names]) => names.length > 0)
+    .map(([label, names]) => `<div><p class="lp-peek-about" data-text="other">${label}</p><ul>${names.map(name => `<li translate="no" data-text="other">${codeWords(name)}</li>`).join('')}</ul></div>`)
+    .join('');
+  return `<figure class="sp-shows sp-tool lp-peek">
+        <figcaption class="lp-peek-about" data-text="other">A tool the saved run forged: ${esc(departmentWords(tool.department))}, ${esc(tool.leader)}, turn ${tool.turn}</figcaption>
+        <p class="lp-peek-name lp-peek-tool sp-tool-name" translate="no" data-text="heading">${codeWords(tool.name)}</p>
+        <p class="lp-peek-judge" data-text="other"><span class="${tool.passed ? 'lp-judged' : 'lp-judged lp-refused-tool'}">${tool.passed ? 'Judge approved' : 'Rejected'}</span> <span class="lp-judged-score">${tool.score.toFixed(2)}</span></p>
+        ${tool.about ? `<p class="lp-peek-words" data-text="body">${esc(tool.about)}</p>` : ''}
+        ${fields ? `<div class="lp-peek-fields">${fields}</div>` : ''}
+      </figure>`;
+}
+
+/**
+ * The FAQ page (DECISIONS.md of docs/design/small-pages-2026-12-14): its
+ * search and its groups in a column at the left, its questions at the right.
+ * Each question is a heading whose key opens its answer in place, and the
+ * first answer of each group stands open; the others are hidden until a
+ * press, their address or a find in the page opens them, and with scripts
+ * off every answer is open. The cost answer leads its group with the saved
+ * run's figures, and the forging answer leads its group with a tool the run
+ * forged. The page's script (assets/site-pages.js) adds the search and the
+ * keys' presses.
+ */
 function faqMain(ctx: SitePageContext): string {
   const landing = landingFaq(ctx.landingHtml);
   const project = projectQuestions(ctx);
-  const groups = landing.length > 0 ? [landing[0], project, ...landing.slice(1)] : [project];
-  const bands = groups.map((group) => {
+  const groups = (landing.length > 0 ? [landing[0], project, ...landing.slice(1)] : [project]).map((group) => {
+    const at = group.questions.findIndex((q) => q.id === GROUP_LEADS[group.label]);
+    return at > 0 ? { ...group, questions: [group.questions[at], ...group.questions.filter((_, index) => index !== at)] } : group;
+  });
+  const run = ctx.savedRun ?? null;
+  const shows: Readonly<Record<string, string>> = { 'q-cost': runFigure(run), 'q-forge': toolFigure(run) };
+  const sections = groups.map((group) => {
     const id = slug(group.label);
-    const items = group.questions.map((q) => `<article class="sp-qa">
-      <h3 class="lp-h3 sp-q" id="${esc(q.id)}" data-text="heading">${q.question}</h3>
-      <div class="lp-fold-body sp-answer">${q.answer}</div>
-    </article>`).join('\n    ');
-    return band(id, group.label, items);
-  }).join('\n');
+    const items = group.questions.map((q, index) => `<div class="sp-qa">
+        <h3 class="sp-q" id="${esc(q.id)}" data-text="heading"><button type="button" class="sp-q-key" aria-expanded="${index === 0}" aria-controls="${esc(q.id)}-answer"><span>${q.question}</span><span class="sp-q-sign" aria-hidden="true"></span></button></h3>
+        <div class="sp-answer" id="${esc(q.id)}-answer"${index === 0 ? '' : ' hidden="until-found"'}><div class="lp-fold-body">${q.answer}${shows[q.id] ?? ''}</div></div>
+      </div>`).join('\n      ');
+    return `<section class="sp-group" aria-labelledby="${id}">
+      <h2 class="lp-h2" id="${id}" data-text="heading">${group.label}</h2>
+      ${items}
+    </section>`;
+  }).join('\n    ');
+  const nav = groups.map((group) => `<li><a href="#${slug(group.label)}" data-text="other">${group.label}</a></li>`).join('');
   return `<section class="lp-sec sp-head" aria-labelledby="sp-title">
   <div class="lp-sec-col">
     <h1 class="sp-title" id="sp-title" data-text="heading">${WORDS.faq.h1}</h1>
     <p class="lp-sec-lead" data-text="body">What a run costs, your own API keys, what the hosted demo keeps, the license, who builds Paracosm and how a run works. For anything this page does not answer, write to ${mail}.</p>
   </div>
 </section>
-${bands}`;
+<section class="lp-sec sp-faq-sec" aria-label="The questions">
+  <div class="lp-sec-col sp-faq">
+    <div class="sp-faq-side">
+      <div class="sp-faq-find" role="search" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>
+        <input type="search" id="sp-faq-search" aria-label="Search questions" placeholder="Search questions" autocomplete="off" spellcheck="false" aria-describedby="sp-faq-count">
+      </div>
+      <p class="sp-faq-count" id="sp-faq-count" role="status" data-text="other"></p>
+      <nav class="sp-faq-nav" aria-label="Groups"><ul>${nav}</ul></nav>
+    </div>
+    <div class="sp-faq-groups">
+    ${sections}
+    </div>
+  </div>
+</section>`;
 }
 
+/** A line drawing a row of the Contact page leads with, 24 px in the ink, which a screen reader skips. */
+function glyph(paths: string): string {
+  return `<svg class="sp-row-glyph" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${paths}</svg>`;
+}
+
+const GLYPHS = {
+  mail: '<rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3.5 6.5 12 13l8.5-6.5"/>',
+  bug: '<path d="M8 10a4 4 0 0 1 8 0v5a4 4 0 0 1-8 0z"/><path d="M12 10v9M4 13h4M16 13h4M5 8l3 2M19 8l-3 2M5 19l3-2M19 19l-3-2M10 6 8.5 4M14 6l1.5-2"/>',
+  shield: '<path d="M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z"/>',
+  branch: '<circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="7" r="2"/><path d="M6 7v10M18 9c0 5-12 3-12 8"/>',
+  chat: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01"/>',
+} as const;
+
+/**
+ * The Contact page (DECISIONS.md of docs/design/small-pages-2026-12-14): the
+ * address once, large, with its Copy key, which the page's script shows
+ * (assets/site-pages.js), then one row a way to reach the team: its line
+ * drawing, its heading, its words with their links, and a key at its end.
+ */
 function contactMain(): string {
-  const card = (id: string, heading: string, body: string) => `<section class="lp-card sp-card" aria-labelledby="${id}">
-      <h2 class="lp-h3" id="${id}" data-text="heading">${heading}</h2>
-      ${body}
-    </section>`;
+  const row = (id: string, drawing: string, heading: string, words: string, key: { href: string; words: string }) => `<li class="sp-row">
+        ${glyph(drawing)}
+        <h2 class="sp-row-head" id="${id}" data-text="heading">${heading}</h2>
+        <p data-text="body">${words}</p>
+        <a class="sp-row-key" href="${esc(key.href)}"${key.href.startsWith('mailto:') ? '' : ' target="_blank" rel="noopener"'} aria-describedby="${id}" data-text="body">${key.words}<span aria-hidden="true">&nbsp;&#8599;</span></a>
+      </li>`;
   return `<section class="lp-sec sp-head" aria-labelledby="sp-title">
   <div class="lp-sec-col">
     <h1 class="sp-title" id="sp-title" data-text="heading">${WORDS.contact.h1}</h1>
     <p class="lp-sec-lead" data-text="body">Write to the team behind Paracosm, report a bug or contribute.</p>
-    <p class="sp-mail" data-text="body"><a href="mailto:${TEAM}">${TEAM}</a></p>
+    <div class="sp-mail">
+      <a class="sp-mail-address" href="mailto:${TEAM}" data-text="heading">${TEAM}</a>
+      <button type="button" class="sp-action sp-copy" data-copy="${TEAM}" aria-label="Copy the address" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg><span class="sp-copy-word">Copy</span></button>
+      <p class="sp-copy-status" role="status" data-text="other"></p>
+    </div>
   </div>
 </section>
-<section class="lp-sec" aria-label="Ways to reach the team">
+<section class="lp-sec sp-reach" aria-label="Ways to reach the team">
   <div class="lp-sec-col">
-    <div class="lp-cards sp-cards">
-    ${card('sp-email', 'Email the team', `<p data-text="body">Write to ${mail} about investment, partnerships, private deployment, custom scenarios and government work. Questions about this site's data go there too.</p>`)}
-    ${card('sp-bug', 'Report a bug', `<p data-text="body">Search the <a href="${REPO}/issues">GitHub issues</a> first, then use the <a href="${REPO}/issues/new/choose">issue forms</a>. A bug in the AgentOS runtime belongs in <a href="https://github.com/framerslab/agentos/issues/new/choose">AgentOS's issues</a>.</p>`)}
-    ${card('sp-security', 'Report a security issue', `<p data-text="body">Report it privately, as the <a href="${REPO}/blob/master/.github/SECURITY.md">security policy</a> says, never in a public issue.</p>`)}
-    ${card('sp-contribute', 'Contribute', `<p data-text="body">The source is at <a href="${REPO}">github.com/framerslab/paracosm</a>. <a href="${REPO}/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a> has the setup, the rules and how a contribution is licensed.</p>`)}
-    ${card('sp-ask', 'Ask a question', `<p data-text="body">Questions about using Paracosm and general discussion go to <a href="https://wilds.ai/discord">Discord</a>.</p>`)}
-    </div>
+    <ul class="sp-rows">
+      ${row('sp-email', GLYPHS.mail, 'Email the team', `Write to the team about investment, partnerships, private deployment, custom scenarios and government work. Questions about this site's data go there too.`, { href: `mailto:${TEAM}`, words: 'Write an email' })}
+      ${row('sp-bug', GLYPHS.bug, 'Report a bug', `Search the <a href="${REPO}/issues">GitHub issues</a> first, then use the <a href="${REPO}/issues/new/choose">issue forms</a>. A bug in the AgentOS runtime belongs in <a href="https://github.com/framerslab/agentos/issues/new/choose">AgentOS's issues</a>.`, { href: `${REPO}/issues/new/choose`, words: 'Open an issue' })}
+      ${row('sp-security', GLYPHS.shield, 'Report a security issue', `Report it privately, as the <a href="${REPO}/blob/master/.github/SECURITY.md">security policy</a> says, never in a public issue.`, { href: `${REPO}/blob/master/.github/SECURITY.md`, words: 'Read the policy' })}
+      ${row('sp-contribute', GLYPHS.branch, 'Contribute', `The source is at <a href="${REPO}">github.com/framerslab/paracosm</a>. <a href="${REPO}/blob/master/CONTRIBUTING.md">CONTRIBUTING.md</a> has the setup, the rules and how a contribution is licensed.`, { href: `${REPO}/blob/master/CONTRIBUTING.md`, words: 'How to contribute' })}
+      ${row('sp-ask', GLYPHS.chat, 'Ask a question', `Questions about using Paracosm and general discussion go to <a href="https://wilds.ai/discord">Discord</a>.`, { href: 'https://wilds.ai/discord', words: 'Join Discord' })}
+    </ul>
   </div>
 </section>`;
 }
@@ -555,6 +723,9 @@ ${band('sp-tells', 'What a twin run tells you', `<div class="sp-text">
     <p class="sp-next" data-text="body">Run one in <a href="${esc(TWIN_TAB_HREF)}" data-lp-demo="twin_page_closing">the demo's Digital twin tab</a>, or read more in <a href="/faq">the FAQ</a> and <a href="${TWIN_ROUTE_DOCS}">the HTTP API docs</a>. The source is on <a href="${REPO}">GitHub</a> and the package on <a href="${NPM}">npm</a>.</p>`)}`;
 }
 
+/** The pages whose keys, search and drawings the site pages' script runs (assets/site-pages.js). */
+const SCRIPTED_PAGES: ReadonlySet<SitePage> = new Set<SitePage>(['about', 'faq', 'contact']);
+
 /** The whole page at a site page's address. */
 export function sitePageHtml(page: SitePage, ctx: SitePageContext): string {
   const words = WORDS[page];
@@ -611,7 +782,7 @@ ${siteLookScript(page)}
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <script type="application/ld+json">${schema}</script>
 ${linkedFrameAssets(ctx.version)}
-${page === 'digital-twin' ? `<script src="/brand/digital-twin-page.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}</head>
+${page === 'digital-twin' ? `<script src="/brand/digital-twin-page.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${SCRIPTED_PAGES.has(page) ? `<script src="/brand/site-pages.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${page === 'faq' ? `<noscript><style>.sp-answer[hidden] { display: block !important; content-visibility: visible !important; }</style></noscript>\n` : ''}</head>
 <body class="sp-body">
 ${siteSkipHtml('sp-title')}
 ${siteHeaderHtml({ page })}
@@ -656,7 +827,32 @@ ${mount}</script>`;
 
 let mailFrame: string | undefined;
 
-function standalonePage(page: 'not-found' | 'unsubscribe', title: string, body: string, version: string, head = ''): string {
+/**
+ * The glider's four shapes as Conway's B3/S23 steps it, one tile down and one
+ * right every four steps, each tile at its place from the step's corner and
+ * its strength: 4 born in the step on screen, 3 living on, then 2 and 1 for
+ * the tiles it left one and two steps before (DECISIONS.md of
+ * docs/design/small-pages-2026-12-14, "How the glider is drawn").
+ */
+const GLIDER: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>> = [
+  [[-1, 1, 1], [0, 0, 2], [0, 2, 3], [1, 0, 4], [1, 1, 2], [1, 2, 3], [2, 1, 3], [2, 2, 4]],
+  [[0, 0, 1], [0, 1, 4], [0, 2, 2], [1, 0, 2], [1, 1, 1], [1, 2, 3], [1, 3, 4], [2, 1, 3], [2, 2, 3]],
+  [[0, 1, 2], [0, 2, 4], [1, 0, 1], [1, 2, 2], [1, 3, 3], [2, 1, 3], [2, 2, 3], [2, 3, 4]],
+  [[0, 1, 1], [0, 2, 2], [1, 1, 4], [1, 2, 1], [1, 3, 3], [2, 1, 2], [2, 2, 3], [2, 3, 3], [3, 2, 4]],
+];
+
+/**
+ * The missing page's and the unsubscribe page's field: a glider crossing it,
+ * drawn by the page's own style so the unsubscribe page, whose link carries a
+ * token, loads nothing beyond itself. Under reduced motion it stands still on
+ * a shorter field.
+ */
+function gliderHtml(): string {
+  const phases = GLIDER.map(cells => `<div class="sp-glider-phase">${cells.map(([x, y, strength]) => `<i style="--x:${x};--y:${y}" data-s="${strength}"></i>`).join('')}</div>`).join('');
+  return `<div class="sp-glider" aria-hidden="true"><div class="sp-glider-move">${phases}</div></div>`;
+}
+
+function standalonePage(page: 'not-found' | 'unsubscribe', title: string, body: string, version: string, head = '', glider = false): string {
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -677,6 +873,7 @@ ${siteHeaderHtml({ page })}
 <div class="lp-sec-col">
 <h1 class="sp-title" data-text="heading">${esc(title)}</h1>
 <div class="sp-text">${body}</div>
+${glider ? gliderHtml() : ''}
 </div>
 </section>
 </main>
@@ -687,10 +884,11 @@ ${siteFooterHtml(page)}
 
 /** The shared frame and home action for a missing HTML document. */
 export function missingPageHtml(version: string): string {
-  return standalonePage('not-found', 'This page is not here', `<div class="sp-actions">
-<p data-text="body">Check the address or start again from the home page.</p>
+  return standalonePage('not-found', 'This page is not here', `<p data-text="body">Check the address or start again from the home page.</p>
+<div class="sp-keys">
 <a class="sp-action" data-read-exception="primary" href="/">Go to the home page</a>
-</div>`, version);
+<a class="sp-action sp-action-quiet" href="/sim?tab=sim"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M7 4.5v15l12-7.5z"/></svg>Watch a run</a>
+</div>`, version, '', true);
 }
 
 /**
@@ -709,5 +907,5 @@ export function scenarioPickPageHtml(title: string, text: string, version: strin
 
 /** The self-contained frame around a state of the native unsubscribe form. */
 export function unsubscribePageHtml(title: string, body: string): string {
-  return standalonePage('unsubscribe', title, body, '');
+  return standalonePage('unsubscribe', title, body, '', '', true);
 }
