@@ -35,6 +35,7 @@
  */
 import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { FIELD_CHANGED, changedShare, greysOf, intoTurn } from '../support/field-change.js';
 import { REJECTED_REASON, REJECTED_TOOL, RUN_LABELS } from '../support/run-view.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on a local server of their own.');
@@ -134,26 +135,6 @@ const coveredPoints = (target: Locator): Promise<string[]> => target.evaluate(el
   return covered;
 });
 
-/** Each shown field as grey levels, every fourth pixel each way: what two moments of a turn are compared by. */
-const fieldGreys = (page: Page): Promise<number[][]> => page.locator('#tabpanel-sim [data-testid="watch-grid-panel"] canvas').filter({ visible: true })
-  .evaluateAll(canvases => canvases.map(node => {
-    const canvas = node as HTMLCanvasElement;
-    const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
-    const greys: number[] = [];
-    for (let y = 0; y < canvas.height; y += 4) {
-      for (let x = 0; x < canvas.width; x += 4) {
-        const at = 4 * (y * canvas.width + x);
-        greys.push(Math.round(0.299 * data[at] + 0.587 * data[at + 1] + 0.114 * data[at + 2]));
-      }
-    }
-    return greys;
-  }));
-/** The share of a field's points whose grey moved by more than 8% between two readings: a tolerance, not equality. */
-const changedShare = (before: readonly number[], after: readonly number[]): number =>
-  before.filter((grey, at) => Math.abs(grey - after[at]) > 20).length / Math.max(1, before.length);
-/** A field changed between two moments: more than half a percent of it, about one tile at 1440 px. */
-const CHANGED = 0.005;
-
 /** Waits, to the frame, for playback to start, and answers the page's clock then: the turn on screen starts its hold. */
 async function playStarts(page: Page): Promise<number> {
   const started = await page.waitForFunction(() => {
@@ -163,36 +144,38 @@ async function playStarts(page: Page): Promise<number> {
   }, undefined, { polling: 'raf', timeout: 30_000 });
   return await started.jsonValue() as number;
 }
-/** Waits until `ms` into the hold that started at `start`, on the page's clock. */
-const intoTurn = (page: Page, start: number, ms: number) =>
-  page.waitForFunction(([at, wait]) => performance.now() >= at + wait, [start, ms] as const, { polling: 'raf' });
+/** Each field shown, as a visitor sees it: its tiles, its people, its marks and its names. */
+const shownFields = (page: Page): Locator => page.locator('#tabpanel-sim [data-testid="watch-grid-panel"] [data-testid^="living-colony-field-"]').filter({ visible: true });
 
 /**
  * The fields through a playing turn. At 0.5, 2 and 4 s into it every field
- * differs from the moment before, by more than CHANGED, and its tiles differ
- * between 1 and 2 s. Pictures of the three moments, and the shares that
- * changed, are kept beside the other pictures; the one at 2 s is also the
- * turn's picture while it plays (`playing`).
+ * differs from the moment before by more than FIELD_CHANGED, the home page's
+ * own check (support/field-change.ts), and its tiles differ between 1 and
+ * 2 s. Pictures of the three moments, and the shares that changed, are kept
+ * beside the other pictures; the one at 2 s is also the turn's picture while
+ * it plays (`playing`).
  */
 async function expectFieldMoves(page: Page, start: number, name: string, playing: string): Promise<void> {
   const readings: number[][][] = [];
   const tiles: string[][] = [];
   for (const at of [500, 1_000, 2_000, 4_000]) {
     await intoTurn(page, start, at);
-    const [greys, tileColours] = await Promise.all([fieldGreys(page), tilesOf(page)]);
-    tiles.push(tileColours);
+    tiles.push(await tilesOf(page));
     if (at === 1_000) continue;
+    const fields = shownFields(page);
+    const greys: number[][] = [];
+    for (let field = 0; field < await fields.count(); field += 1) greys.push(await greysOf(page, fields.nth(field)));
     readings.push(greys);
     const shot = `${PICTURES}/${name}-at-${at / 1000}s.png`;
     await page.screenshot({ path: shot });
     if (at === 2_000) copyFileSync(shot, `${PICTURES}/${playing}.png`);
   }
   const shares = readings[0].map((_, field) => [0, 1].map(step => changedShare(readings[step][field], readings[step + 1][field])));
-  writeFileSync(`${PICTURES}/${name}-changes.json`, JSON.stringify({ intervals: ['0.5 to 2 s', '2 to 4 s'], tolerance: 'a grey level moved by more than 8%', shares }, null, 2));
+  writeFileSync(`${PICTURES}/${name}-changes.json`, JSON.stringify({ intervals: ['0.5 to 2 s', '2 to 4 s'], tolerance: 'a grey level moved by more than 20 of 255', shares }, null, 2));
   expect(readings[0].length, 'every field shown is read').toBeGreaterThan(0);
   for (const [field, [early, late]] of shares.entries()) {
-    expect(early, `field ${field + 1} changes from 0.5 s to 2 s into the turn`).toBeGreaterThan(CHANGED);
-    expect(late, `field ${field + 1} changes from 2 s to 4 s into the turn`).toBeGreaterThan(CHANGED);
+    expect(early, `field ${field + 1} changes from 0.5 s to 2 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
+    expect(late, `field ${field + 1} changes from 2 s to 4 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
     expect(tiles[1][field], `field ${field + 1}'s tiles change within a second, from 1 s to 2 s`).not.toBe(tiles[2][field]);
   }
 }
