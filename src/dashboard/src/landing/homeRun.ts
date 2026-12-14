@@ -29,6 +29,14 @@ export { outcomeWords };
 
 /** How long a turn holds while the run plays: its sources and tools arrive in the first part, and the rest is for reading. */
 export const TURN_MS = 9_000;
+/**
+ * How long people take to cross the field to a new department, to arrive or to
+ * leave: the same share of a turn's hold as on Watch (moveDuration in
+ * gridPositions.ts), so the field moves for most of the turn and stands still
+ * for the rest of it. The tiles step a generation every twelfth of the hold,
+ * which is Watch's 0.5 s of its 6 s.
+ */
+export const MOVE_MS = Math.round(TURN_MS * 0.7);
 /** How long turn 0, the colony both leaders start with, holds. */
 export const START_MS = 1_800;
 /** One generation of tiles. */
@@ -276,31 +284,6 @@ export function paintTiles(
   ctx.globalAlpha = 1;
 }
 
-/** A field of the run standing still, as a static page draws it: its tiles, and where each person alive in it stands. */
-export interface StillField {
-  field: TileField;
-  people: Place[];
-}
-
-/**
- * The field a static page draws of the run (About's, beside its heading):
- * `'start'`, the colony both leaders start with, or a leader's colony (0 or
- * 1) as the last turn ends, on a field of `w` by `h` pixels, with the tiles
- * the home page draws at that moment and the place of every person alive.
- * `paintTiles` paints the tiles.
- */
-export function stillFieldOf(digest: LandingReplay, which: 'start' | SideIndex, w: number, h: number): StillField {
-  const { places, cols, rows } = placePeople(digest, w, h);
-  const side: SideIndex = which === 'start' ? 0 : which;
-  const turns = tileTurns(digest, side);
-  const field = tileFieldAt(which === 'start' ? turns.slice(0, 1) : turns, () => places, { w, h }, { cols, rows }, GENERATIONS_PER_TURN);
-  const people = which === 'start' ? digest.start.people : digest.frames[digest.frames.length - 1]?.sides[side].people ?? [];
-  return {
-    field,
-    people: people.filter(person => person[2] === 1).map(person => places.get(personKey(person))).filter((place): place is Place => Boolean(place)),
-  };
-}
-
 export function mountHomeRun(options: HomeRunOptions): HomeRun {
   const { root, digest, words } = options;
   const last = digest.turns + 1;
@@ -391,6 +374,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   }
 
   const views = SIDES.map(buildSide);
+  stage.style.setProperty('--lp-move-ms', `${MOVE_MS}ms`);
   const sides = el('div', 'lp-sides');
   sides.setAttribute('data-shown', '0');
   sides.append(...views.map(view => view.card));
@@ -505,9 +489,16 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     ].filter(Boolean).join(', ');
   }
 
+  /** The people who crossed to a new place this frame, by side: their names wait until they arrive. */
+  const crossing: [Set<number>, Set<number>] = [new Set(), new Set()];
+
   function drawPeople(index: number, side: SideIndex, still: boolean): void {
     const view = views[side];
     const here = new Set<number>();
+    const playing = !still && drawnFrame !== -1;
+    crossing[side].clear();
+    // People still fading out from the turn before go at once on a frame shown whole.
+    if (!playing) for (const gone of view.marks.querySelectorAll('.lp-leaving')) gone.remove();
     for (const { person, state } of standing(index, side)) {
       const place = placeOf(person);
       if (!place) continue;
@@ -519,10 +510,14 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
         mark.setAttribute('aria-haspopup', 'dialog');
         mark.tabIndex = -1;
         mark.setAttribute('data-person', String(person[0]));
-        // Someone new to the field grows in; on a still frame and on the first they are simply there.
-        if (!still && drawnFrame !== -1) mark.setAttribute('data-new', '1');
+        // Someone new to the field fades in as the others move; on a still frame and on the first they are simply there.
+        if (playing) mark.setAttribute('data-new', '1');
         view.people.set(person[0], mark);
         view.marks.append(mark);
+      } else {
+        mark.removeAttribute('data-new');
+        const [x, y] = ['--x', '--y'].map(name => parseFloat(mark!.style.getPropertyValue(name)));
+        if (playing && Math.hypot(x - place.x, y - place.y) > 1) crossing[side].add(person[0]);
       }
       mark.setAttribute('data-state', state);
       // A double ring says the person is named here.
@@ -533,8 +528,17 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     }
     for (const [number, mark] of view.people) {
       if (here.has(number)) continue;
-      mark.remove();
       view.people.delete(number);
+      if (!playing) {
+        mark.remove();
+        continue;
+      }
+      // Someone who has left the field fades out where they stood, as the others move; nothing can reach them.
+      mark.className = 'lp-mark lp-leaving';
+      mark.removeAttribute('data-person');
+      mark.setAttribute('aria-hidden', 'true');
+      mark.tabIndex = -1;
+      window.setTimeout(() => mark.remove(), MOVE_MS);
     }
   }
 
@@ -626,6 +630,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       const place = placeOf(person)!;
       const label = el('span', 'lp-named-name', digest.names[person[0]]);
       label.setAttribute('data-name', String(person[0]));
+      if (crossing[side].has(person[0])) label.setAttribute('data-after-move', '');
       view.names.append(label);
       const left = room.way === 1 ? place.x + NAME_GAP_PX : place.x - NAME_GAP_PX - label.offsetWidth;
       label.style.transform = `translate(${Math.round(left)}px, ${Math.round(place.y - label.offsetHeight / 2)}px)`;
@@ -792,7 +797,10 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       const newest = recorded.find(item => item.kind === kind);
       if (newest) first.push(newest);
     }
-    const focused = traceList.contains(document.activeElement) ? document.activeElement?.closest<HTMLElement>('.lp-line-item')?.dataset.item : undefined;
+    const active = traceList.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const focused = active?.closest<HTMLElement>('.lp-line-item')?.dataset.item;
+    // The same control of the same line takes the keyboard back: its source's link, else the line itself.
+    const control = active?.matches('.lp-line-link') ? '.lp-line-link' : '.lp-line-open';
     const lines: HTMLLIElement[] = [];
     if (index === 0) {
       const line = el('li', 'lp-start');
@@ -822,7 +830,10 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       for (const line of lines) if (line.dataset.item && !before.has(line.dataset.item)) line.setAttribute('data-new', '1');
     }
     keepLine(focused ?? lineStop);
-    if (focused) traceList.querySelector<HTMLElement>(`[data-item="${focused}"] .lp-line-open`)?.focus({ preventScroll: true });
+    if (focused) {
+      const line = traceList.querySelector<HTMLElement>(`[data-item="${focused}"]`);
+      (line?.querySelector<HTMLElement>(control) ?? line?.querySelector<HTMLElement>('.lp-line-open'))?.focus({ preventScroll: true });
+    }
     for (const view of views) for (const [id, mark] of view.items) mark.hidden = !recorded.some(item => item.id === id);
     views.forEach(keepStop);
   }
@@ -891,6 +902,20 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
 
   const line = (className: string, text: string): HTMLParagraphElement => el('p', className, text);
 
+  /** How many tiles on a person's field grew from their mood, and how many of those this turn. */
+  function tilesOfWords(side: SideIndex, person: ReplayPerson): string {
+    const field = tilesAt(side, shown.index, generationAt(shown.index, shown.elapsed, shown.still));
+    let grown = 0;
+    let fresh = 0;
+    field?.owner.forEach((owner, at) => {
+      if (!owner || owner.split(':')[0] !== String(person[0])) return;
+      grown += 1;
+      if (field.strength[at] === NEWEST_STRENGTH) fresh += 1;
+    });
+    if (grown === 0) return 'No tile on this field grew from their mood now.';
+    return `${grown} ${grown === 1 ? 'tile' : 'tiles'} on this field grew from their mood, ${fresh} of them this turn.`;
+  }
+
   /** A card's words for what it is opened on: null once nothing stands there. */
   function cardWords(target: Target): { name: string; parts: HTMLElement[] } | null {
     const { index } = shown;
@@ -905,6 +930,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       const parts = [line('lp-peek-about', about)];
       const said = index > 0 ? sideOf(index, target.side)?.words.find(([who]) => who === person[0])?.[1] : undefined;
       if (said && state !== 'lost') parts.push(line('lp-peek-words', `“${said}”`));
+      // What the tiles say of them, for a visitor who cannot point at a tile.
+      if (state !== 'lost') parts.push(line('lp-peek-about', tilesOfWords(target.side, person)));
       if (state === 'alone') parts.push(line('lp-peek-gap', `Alive here, dead in ${other}’s colony`));
       if (state === 'lost') parts.push(line('lp-peek-gap', `Alive in ${other}’s colony`));
       return { name: digest.names[person[0]], parts };
@@ -1054,7 +1081,35 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     light(target.kind === 'item' ? target.item.id : null);
     // A tile's card follows the pointer over a field that goes on playing; every other card is read with the run held.
     const holds = pinned || target.kind !== 'tile';
-    if (holds !== wasHeld) options.onHold(holds);
+    if (holds !== wasHeld) hold(holds);
+  }
+
+  /**
+   * Holds the run while a card is read, and its field with it: people part of
+   * the way across, arriving or leaving, stop where they are and go on from
+   * there when the card closes, as the run's clock does.
+   */
+  let heldMotion: Animation[] = [];
+  /**
+   * The field's motion: a person's move across it (a transition of the mark's
+   * own transform) and the fades and growth of what arrives and leaves. A
+   * mark's quick scale under the pointer or its lit line is not motion, and
+   * goes on, so the mark the card is about still grows.
+   */
+  const isMotion = (motion: Animation): boolean => {
+    const effect = motion.effect as KeyframeEffect | null;
+    if (motion instanceof CSSTransition) return motion.transitionProperty === 'transform' && !effect?.pseudoElement;
+    return motion instanceof CSSAnimation && /^lp-(fade|mark)-/.test(motion.animationName);
+  };
+  function hold(on: boolean): void {
+    if (on) {
+      heldMotion = stage.getAnimations({ subtree: true }).filter(motion => motion.playState === 'running' && isMotion(motion));
+      for (const motion of heldMotion) motion.pause();
+    } else {
+      for (const motion of heldMotion) if (motion.playState === 'paused') motion.play();
+      heldMotion = [];
+    }
+    options.onHold(on);
   }
 
   /** Closes the card. One that goes because the pointer left leaves the card the pointer is coming to on its way. */
@@ -1074,7 +1129,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       from.focus({ preventScroll: true });
       returning = false;
     }
-    if (pinned || target.kind !== 'tile') options.onHold(false);
+    if (pinned || target.kind !== 'tile') hold(false);
   }
 
   function pin(target: Target, from: HTMLElement | null): void {
@@ -1123,6 +1178,12 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     if (open && !open.pinned) leaving = window.setTimeout(() => closeCard(false, true), 140);
   };
 
+  const stay = (): void => {
+    window.clearTimeout(leaving);
+    window.clearTimeout(coming);
+    comingKey = '';
+  };
+
   root.addEventListener('pointermove', event => {
     if (event.pointerType === 'touch' || open?.pinned) return;
     // A page that moves under a resting pointer is no one pointing.
@@ -1130,12 +1191,13 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     pointer.x = event.clientX;
     pointer.y = event.clientY;
     const node = event.target as Element | null;
-    if (card.contains(node)) return window.clearTimeout(leaving);
+    // Back on the open card, or on what it was opened on: a card the pointer only passed on its way is not opened.
+    if (card.contains(node)) return stay();
     const found = targetOf(node);
     const target = found?.target ?? tileUnder(event);
     if (!target) return leaveSoon();
     const key = targetKey(target);
-    if (open?.key === key) return window.clearTimeout(leaving);
+    if (open?.key === key) return stay();
     if (comingKey === key) return;
     leaveSoon();
     // A mark opens at once; a line of words and a tile once the pointer rests on them.

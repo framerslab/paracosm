@@ -19,7 +19,8 @@
  *   turn's crises, four figures with their change, each leader's decision and
  *   the trace; at 390 px one colony at a time with a switch, its field on the
  *   first screen;
- * - its tiles change within 2 s of a first visit, it plays by itself, holds
+ * - its tiles change within 2 s of a first visit, and each field shown changes
+ *   from 0.5 to 2 s and from 2 to 4 s into a playing turn; it plays by itself, holds
  *   each turn for reading, pauses, and its run line, Previous turn and Next
  *   turn step it frame by frame to the verdict, and nothing on the page moves
  *   as it plays;
@@ -61,6 +62,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { failures, measureText, saidOf } from '../support/readability.js';
+import { FIELD_CHANGED, changedShare, greysOf, intoTurn } from '../support/field-change.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The landing page is read from the local servers this suite starts.');
 
@@ -868,7 +870,12 @@ test('the replay plays by itself with Pause already in view on desktop, and can 
     expect(await figures(), 'the figures stand still after a Pause').toEqual(atPause);
     expect(await tiles(page), 'the tiles stand still after a Pause').toEqual(tilesAtPause);
     if (held < digest.turns + 1) {
+      // Play goes on from where Pause left the turn: its tiles never step back.
+      const moment = () => replay(page).locator('.lp-sides').evaluate(el => el.getAttribute('data-generation')!.split('.').map(Number));
+      const [turnAtPause, generationAtPause] = await moment();
       await playKey(page).click();
+      const [turnAfter, generationAfter] = await moment();
+      expect(turnAfter > turnAtPause || (turnAfter === turnAtPause && generationAfter >= generationAtPause), `from ${turnAtPause}.${generationAtPause} to ${turnAfter}.${generationAfter}`).toBe(true);
       await expect(playKey(page)).toHaveText('Pause');
       await expect.poll(() => frameOf(page), { timeout: 14_000 }).toBeGreaterThan(held);
       await playKey(page).click();
@@ -1143,6 +1150,46 @@ for (const look of LOOKS) {
   });
 }
 
+/** Waits, to the frame, for the replay to reach a turn, and answers the page's clock then: the turn's hold starts. */
+async function turnStarts(page: Page, turn: number): Promise<number> {
+  const started = await page.waitForFunction(at => (document.querySelector('.lp-range') as HTMLInputElement | null)?.value === String(at) ? performance.now() : null,
+    turn, { polling: 'raf', timeout: 30_000 });
+  return await started.jsonValue() as number;
+}
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`each field shown changes from 0.5 to 2 s and from 2 to 4 s into a playing turn at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      test.setTimeout(60_000);
+      const { page, errors, close } = await open(browser, look, { viewport, reducedMotion: 'no-preference' });
+      try {
+        await ready(page);
+        await expect(playKey(page), 'the run plays by itself').toHaveText('Pause', { timeout: 10_000 });
+        const start = await turnStarts(page, 2);
+        const fields = replay(page).locator('.lp-colony').filter({ visible: true });
+        const count = await fields.count();
+        expect(count, 'both colonies, or one behind the switch on a phone').toBe(viewport.width < 768 ? 1 : 2);
+        const readings: number[][][] = [];
+        for (const at of [500, 2_000, 4_000]) {
+          await intoTurn(page, start, at);
+          const now: number[][] = [];
+          for (let field = 0; field < count; field++) now.push(await greysOf(page, fields.nth(field)));
+          readings.push(now);
+        }
+        expect(await frameOf(page), 'the three readings are of one turn').toBe(2);
+        for (let field = 0; field < count; field++) {
+          const [early, late] = [0, 1].map(step => changedShare(readings[step][field], readings[step + 1][field]));
+          expect(early, `field ${field + 1} changes from 0.5 to 2 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
+          expect(late, `field ${field + 1} changes from 2 to 4 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
+        }
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
 test('each of the four figures says its change since the turn before, and the better colony’s is marked', async ({ browser }) => {
   const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
   try {
@@ -1237,6 +1284,7 @@ for (const look of LOOKS) {
       await expect(card(page)).toContainText('Dr. Yuki Tanaka');
       await expect(card(page)).toContainText(`Medical \u00b7 ${mood}`);
       await expect(card(page)).toContainText(said);
+      await expect(card(page), 'the tiles that grew from their mood, for a visitor who cannot point at one').toContainText(/\d+ tiles? on this field grew from their mood, \d+ of them this turn\.|No tile on this field grew from their mood now\./);
       const under = failures(await measureText(page, card(page)));
       expect(under.map(saidOf), `the card's words under their figures, ${look}`).toEqual([]);
       const box = (await card(page).boundingBox())!;
@@ -1438,6 +1486,74 @@ for (const width of [390, 768, 1024, 1280, 1440]) {
     }
   });
 }
+
+test('a card holds the field’s motion with the run, and the motion goes on from there when it closes', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await ready(page);
+    await turnStarts(page, 1);
+    // The field's motion: people's moves and the fades of what arrives and leaves, not a mark's quick scale under the pointer.
+    const motion = () => replay(page).locator('.lp-stage').evaluate(stage => {
+      const all = stage.getAnimations({ subtree: true }).filter(animation => animation.playState !== 'finished').filter(animation => {
+        const effect = animation.effect as KeyframeEffect | null;
+        if (animation instanceof CSSTransition) return animation.transitionProperty === 'transform' && !effect?.pseudoElement;
+        return animation instanceof CSSAnimation && /^lp-(fade|mark)-/.test(animation.animationName);
+      });
+      return { running: all.filter(animation => animation.playState === 'running').length, paused: all.filter(animation => animation.playState === 'paused').length };
+    });
+    await expect.poll(async () => (await motion()).running, { message: 'people cross the field at turn 1' }).toBeGreaterThan(0);
+    await personOn(page, 0, 'Dr. Yuki Tanaka').hover();
+    await expect(card(page)).toBeVisible();
+    const held = await motion();
+    expect(held.running, 'nothing on the field moves while a card is read').toBe(0);
+    expect(held.paused).toBeGreaterThan(0);
+    // The mark the card is about still grows under the pointer.
+    await expect.poll(() => personOn(page, 0, 'Dr. Yuki Tanaka').evaluate(mark => getComputedStyle(mark, '::before').transform)).toMatch(/^matrix\(1\.3/);
+    await page.mouse.move(40, 500);
+    await expect(card(page)).toBeHidden();
+    await expect.poll(async () => (await motion()).running, { message: 'the motion goes on' }).toBeGreaterThan(0);
+  } finally {
+    await close();
+  }
+});
+
+test('a source’s link keeps the keyboard as new lines arrive in the trace', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await ready(page);
+    await turnStarts(page, 1);
+    const link = replay(page).locator('.lp-line-link').first();
+    await expect(link).toBeVisible({ timeout: 8_000 });
+    const href = await link.getAttribute('href');
+    const count = await replay(page).locator('.lp-line-item').count();
+    await link.focus();
+    await expect.poll(() => replay(page).locator('.lp-line-item').count(), { timeout: 8_000, message: 'another line arrives' }).toBeGreaterThan(count);
+    expect(await page.evaluate(() => {
+      const focused = document.activeElement as HTMLAnchorElement | null;
+      return focused?.matches('.lp-line-link') ? focused.getAttribute('href') : focused?.className ?? null;
+    }), 'the same source’s link').toBe(href);
+  } finally {
+    await close();
+  }
+});
+
+test('with scripts off the replay says so where the run would stand, and keeps no empty panel', async ({ browser }) => {
+  for (const viewport of VIEWPORTS) {
+    const { page, close } = await open(browser, 'dark', { viewport, javaScriptEnabled: false });
+    try {
+      // Playwright turns scripts off after the parser has read <noscript> as text, so the notice is read from the
+      // markup; a browser with scripts off draws it in the run's place, which the parts below leave free.
+      await expect(replay(page).locator('.lp-run > noscript')).toHaveCount(1);
+      expect(await replay(page).locator('.lp-run > noscript').textContent()).toContain('The replay plays with scripts on.');
+      expect(await page.evaluate(() => document.documentElement.classList.contains('js')), 'the page’s own script did not run').toBe(false);
+      for (const part of ['.lp-run-bar', '.lp-turn-panel', '.lp-trace', '.lp-more']) await expect(replay(page).locator(part), `${part} at ${viewport.width} px`).toBeHidden();
+      const box = (await replay(page).boundingBox())!;
+      expect(box.height, `${viewport.width} px: the replay holds its notice alone`).toBeLessThanOrEqual(120);
+    } finally {
+      await close();
+    }
+  }
+});
 
 test('the run waits while a card is read, and goes on when it closes', async ({ browser }) => {
   const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });

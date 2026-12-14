@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TURN_MS, itemsOf, placePeople, stillFieldOf, tileTurns } from './homeRun';
+import { TURN_MS, itemsOf, placePeople, tileTurns } from './homeRun';
 import { buildLandingReplay, type ReplayPerson, type SavedRun } from './replayDigest';
 
 const scenarios = fileURLToPath(new URL('../../../../scenarios/', import.meta.url));
@@ -69,6 +69,8 @@ describe('itemsOf', () => {
       const items = itemsOf(digest, index);
       assert.deepEqual(items.slice(0, 2).map(item => item.kind), ['crisis', 'crisis']);
       assert.equal(items.length, digest.frames[index - 1].trace.length + 2);
+      // After the two crises, the turn's trace in the order the run recorded it.
+      assert.deepEqual(items.slice(2).map(({ id: _id, turn: _turn, at: _at, ...item }) => item), digest.frames[index - 1].trace);
       assert.equal(new Set(items.map(item => item.id)).size, items.length);
       items.reduce((before, item) => {
         assert.ok(item.at >= before.at, 'each arrives after the one before it');
@@ -77,18 +79,5 @@ describe('itemsOf', () => {
       assert.ok(items.at(-1)!.at <= TURN_MS - 3_000, 'three seconds or more are left to read the turn');
     }
     assert.deepEqual(itemsOf(digest, 0), []);
-  });
-});
-
-describe('stillFieldOf', () => {
-  it('stands every person alive in the shared start and in each colony at the last turn, over tiles of their own', () => {
-    const last = digest.frames[digest.frames.length - 1];
-    for (const [which, people] of [['start', digest.start.people], [0, last.sides[0].people], [1, last.sides[1].people]] as const) {
-      const still = stillFieldOf(digest, which, 300, 180);
-      const alive = people.filter(person => person[2] === 1).length;
-      assert.equal(still.people.length, alive, `${which}: every person alive stands on the field`);
-      for (const place of still.people) assert.ok(place.x > 0 && place.x < 300 && place.y > 0 && place.y < 180, `${which}: inside the field`);
-      assert.ok(still.field.strength.some(strength => strength > 0), `${which}: the field has tiles`);
-    }
   });
 });

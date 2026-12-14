@@ -2050,6 +2050,9 @@ button.lp-words-key:hover, .lp-words-key[data-lit] { text-decoration: underline;
 .lp-replay:is([data-state="empty"], [data-state="error"], [data-state="offline"]) :is(.lp-run-bar, .lp-leader-switch, .lp-turn-panel, .lp-tile-key, .lp-trace-title, .lp-trace-totals, .lp-trace-list, .lp-more) { display: none; }
 .lp-replay:is([data-state="empty"], [data-state="error"], [data-state="offline"]) .lp-run { height: auto; min-height: 0; flex-direction: column-reverse; }
 .lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); }
+/* With scripts off the run cannot load: its notice stands in its place, with no empty panel kept for it. */
+html:not(.js) .lp-replay :is(.lp-run-bar, .lp-leader-switch, .lp-turn-panel, .lp-tile-key, .lp-trace, .lp-more) { display: none; }
+html:not(.js) .lp-run { height: auto; min-height: 0; }
 
 /* The table of measures: one row a measure in the scenario's order, the
    same rows at every frame. Figures in JetBrains Mono, names in Inter, all
@@ -2205,19 +2208,30 @@ td.lp-m-trend { padding-left: 8px; }
 .hero.hero-rest { min-height: 0; padding-top: 48px; }
 
 /* A run that plays: people who change department cross the field to their new
-   place, someone born grows in, and each tool, source and trace line arrives.
+   place over most of the turn (--lp-move-ms, 70% of its hold, as on Watch),
+   setting off at once and slowing as they near it; those born fade in and
+   those gone fade out over the same time, and a name waits for its person to
+   arrive. Each tool, source and trace line arrives as the run records it.
    Transforms and opacity only, and none of it on a frame stepped to, on Pause
    or under reduced motion. */
+.lp-stage { --lp-move-ms: 6300ms; --lp-move-ease: cubic-bezier(0.5, 1, 0.89, 1); }
+.lp-leaving { pointer-events: none; }
+.lp-stage:not([data-motion="play"]) .lp-leaving { display: none; }
 @media (prefers-reduced-motion: no-preference) {
   .lp-stage[data-motion="play"] { --lp-move: cubic-bezier(0.23, 1, 0.32, 1); }
-  .lp-stage[data-motion="play"] .lp-person { transition: transform 1100ms var(--lp-move); }
-  .lp-stage[data-motion="play"] .lp-person[data-new]::before { animation: lp-mark-in 640ms var(--lp-move) both; }
-  .lp-stage[data-motion="play"] :is(.lp-forge::before, .lp-report > .lp-page) { animation: lp-mark-in 420ms var(--lp-move) both; }
+  .lp-stage[data-motion="play"] .lp-person { transition: transform var(--lp-move-ms) var(--lp-move-ease); }
+  .lp-stage[data-motion="play"] .lp-person[data-new]::before { animation: lp-fade-in var(--lp-move-ms) var(--lp-move-ease) both; }
+  .lp-stage[data-motion="play"] .lp-leaving::before { animation: lp-fade-out var(--lp-move-ms) var(--lp-move-ease) both; }
+  .lp-stage[data-motion="play"] .lp-named-name[data-after-move] { animation: lp-fade-in 300ms ease-out var(--lp-move-ms) both; }
+  /* A pseudo-element cannot stand inside :is(), so the two marks take a rule each. */
+  .lp-stage[data-motion="play"] .lp-forge::before, .lp-stage[data-motion="play"] .lp-report > .lp-page { animation: lp-mark-in 420ms var(--lp-move) both; }
   .lp-mark::before, .lp-page { transition: transform 120ms ease-out; }
   .lp-replay[data-playing="true"] .lp-line-item[data-new] { animation: lp-line-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both; }
   .lp-replay[data-playing="true"] .lp-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lp-green) 30%, transparent); }
 }
 @keyframes lp-mark-in { from { opacity: 0; transform: scale(0.2); } }
+@keyframes lp-fade-in { from { opacity: 0; } }
+@keyframes lp-fade-out { to { opacity: 0; } }
 @keyframes lp-line-in { from { opacity: 0; transform: translateY(-6px); } }
 
 @media (prefers-reduced-motion: reduce) {
