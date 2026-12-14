@@ -23,6 +23,7 @@ Issue #594. The pictures in `pictures/` were drawn by an image model (gpt-6.3-as
 | 9 | The saved-run line and Latest are missing | Both stay |
 | 10 | The header is redrawn | The live header stays exactly as it is, and every block keeps the header's edges |
 | 11 | 24 leaders: colours alternate and no small field has a figure | Small fields share one neutral tile colour, the selected leader and a pinned second leader take amber and teal, each small field shows one chosen figure, and the grid sorts by it |
+| 12 | In the light look the fields are black panels set on cream (`b2-watch-light`) | The fields take `library-full-light`'s treatment on every screen: a lightly tinted paper ground, burnt gold tiles for leader 1 and deep teal for leader 2, darker for this turn's births and paler with age, rings in near-black |
 
 ## Kept from the May 2026 version
 Tiles that fill the field, sources and tools arriving one at a time, cards with the judge's reason, and the run's totals as figures.
