@@ -1,5 +1,6 @@
 import { useMemo, useRef } from 'react';
 import { useSessions } from '../../hooks/useSessions';
+import { buildReplayHref } from '../layout/LoadMenu.helpers';
 import { formatRoster } from '../layout/ReplayBanner';
 import styles from './LoadPriorRunsCTA.module.scss';
 
@@ -27,9 +28,8 @@ export function LoadPriorRunsCTA({ hideWhenUnavailable = true }: LoadPriorRunsCT
   if (status === 'unavailable' && hideWhenUnavailable) return null;
 
   const handleOpen = (id: string) => {
-    const url = new URL(window.location.href);
-    url.searchParams.set('replay', id);
-    url.searchParams.set('tab', 'sim');
+    // Another replay: the marks of a saved run played in place of a run stay behind.
+    const url = new URL(buildReplayHref(window.location.href, id));
     url.hash = '';
     window.location.assign(url.toString());
   };

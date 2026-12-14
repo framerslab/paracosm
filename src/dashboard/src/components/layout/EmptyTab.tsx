@@ -1,5 +1,6 @@
 import { useDashboardNavigation } from '../../App';
 import { createDashboardTabHref } from '../../tab-routing';
+import { forgetInstead } from '../quickstart/first-screen/insteadAddress';
 import { atLimitChoice } from '../quickstart/first-screen/launchFailure';
 import { useServerFacts } from '../quickstart/first-screen/useServerFacts';
 import { RUN_END } from '../quickstart/first-screen/words';
@@ -26,7 +27,8 @@ export function EmptyTab({ kind, missingReplay = false }: { kind: 'watch' | 'rep
   const base = typeof window === 'undefined' ? '' : window.location.href;
   const replay = choice.kind === 'own' && base ? buildReplayHref(base, choice.row.id) : undefined;
   const watch = kind === 'watch';
-  const clean = base && missingReplay ? new URL(base) : null;
+  // Leaving a replay that is not there leaves its saved-run marks with it.
+  const clean = base && missingReplay ? forgetInstead(new URL(base)) : null;
   clean?.searchParams.delete('replay');
   const runHref = base ? createDashboardTabHref(clean?.href ?? base, 'quickstart') : '/sim?tab=quickstart';
 

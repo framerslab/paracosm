@@ -16,7 +16,8 @@ import { useScenarioContext, useScenarioReady } from '../../App';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import { createSettingsKeyHref } from '../../tab-routing';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
-import { INSTEAD_WHAT_IF_PARAM, readInstead, savedRunInsteadWords } from '../quickstart/first-screen/onePress';
+import { forgetInstead } from '../quickstart/first-screen/insteadAddress';
+import { readInstead, savedRunInsteadWords } from '../quickstart/first-screen/onePress';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
 import styles from './ReplayBanner.module.scss';
@@ -126,8 +127,8 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
   }, [replaySessionId]);
 
   const leaveReplay = () => {
-    const url = new URL(window.location.href);
-    for (const name of ['replay', 'watchTurn', 'watchPlay', 'instead', 'asked', INSTEAD_WHAT_IF_PARAM]) url.searchParams.delete(name);
+    const url = forgetInstead(new URL(window.location.href));
+    for (const name of ['replay', 'watchTurn', 'watchPlay']) url.searchParams.delete(name);
     window.history.pushState({}, '', url.toString());
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
@@ -261,7 +262,7 @@ export function ReplayNotFoundBanner({ replaySessionId }: ReplayBannerProps) {
       <button
         type="button"
         onClick={() => {
-          const url = new URL(window.location.href);
+          const url = forgetInstead(new URL(window.location.href));
           url.searchParams.delete('replay');
           window.history.replaceState({}, '', url.toString());
           window.location.reload();

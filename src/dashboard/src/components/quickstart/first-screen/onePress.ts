@@ -26,6 +26,7 @@
  */
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { sendEvent } from '../../../analytics/send';
+import { INSTEAD_WHAT_IF_PARAM } from './insteadAddress';
 
 /** The address parameter a run key sets: `start=1`. */
 export const ONE_PRESS_PARAM = 'start';
@@ -33,8 +34,6 @@ export const ONE_PRESS_PARAM = 'start';
 const FALLBACK_SCENARIO = 'mars-genesis';
 /** The address value that marks a saved run played in place of a run: no free run was left. */
 export const INSTEAD_NO_FREE_RUN = 'no_free_run';
-/** The address parameter that marks a saved run played in place of the visitor's typed what-if: `whatif=1`. */
-export const INSTEAD_WHAT_IF_PARAM = 'whatif';
 
 /** What Watch shows from the press until the run draws. */
 export type OnePressStage =

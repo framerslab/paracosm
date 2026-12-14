@@ -362,10 +362,13 @@
   // says why it does not send and keeps focus, as does a what-if under the 200
   // characters the demo compiles, which says how many more it needs; a counter
   // shows near the limit, and Ctrl or Cmd and Enter sends as the key does.
-  // A sent what-if is kept in this browser's local storage for a day, and an
-  // empty field takes it back when the page opens again (the back key or a
-  // new visit), so a what-if that did not run (no free run left) is not lost.
-  // It never leaves the browser, and another browser's field stays empty.
+  // A sent what-if goes to /sim in the address, as the form always sent it;
+  // a copy of it is also kept in this browser's local storage for a day, and
+  // an empty field takes the copy back when the page opens again (the back
+  // key or a new visit), so a what-if that did not run (no free run left) is
+  // not lost. The copy is read in this browser alone, so another browser's
+  // field stays empty, and a page the browser gives back from its
+  // back-forward cache after the day lets the copy go unless it was edited.
   // assets/landing-replay.js counts a send from the form's submit event.
   (function () {
     var form = doc.querySelector('form.lp-own');
@@ -426,7 +429,9 @@
       } catch (error) { /* storage is optional, and a value it cannot read is no what-if */ }
       return '';
     }
-    if (!field.value) field.value = sentBefore();
+    /** The what-if the field holds from this browser's copy, restored or sent: '' once the visitor edits it. */
+    var fromCopy = field.value ? '' : sentBefore();
+    if (fromCopy) field.value = fromCopy;
 
     // The last text that fitted: what an input changed is read against it.
     if (!fits(field.value)) field.value = fitting('', field.value, '');
@@ -451,6 +456,7 @@
         field.setSelectionRange(before.length + put.length, before.length + put.length);
       }
       kept = field.value;
+      if (field.value !== fromCopy) fromCopy = '';
       note.textContent = cut ? 'Cut to fit. The field holds up to ' + figure(most) + ' characters, fewer for writing such as Chinese or Russian.' : '';
       field.removeAttribute('aria-invalid');
       counted();
@@ -466,10 +472,21 @@
       var length = field.value.trim().length;
       if (length >= least) {
         keepSent(field.value);
+        fromCopy = field.value;
         return;
       }
       event.preventDefault();
       refuse(length === 0 ? 'Write a what-if first' : 'Write ' + figure(least - length) + ' more characters to run this what-if.');
+    });
+    // A page the browser gives back from its back-forward cache runs none of
+    // the above again: the copy's day is read once more, and a field that
+    // still holds the copy unedited empties once the day is up.
+    window.addEventListener('pageshow', function (event) {
+      if (!event.persisted || !fromCopy || field.value !== fromCopy || sentBefore()) return;
+      field.value = kept = fromCopy = '';
+      note.textContent = '';
+      field.removeAttribute('aria-invalid');
+      counted();
     });
     counted();
   })();
