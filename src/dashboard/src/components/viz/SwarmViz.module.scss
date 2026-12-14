@@ -58,7 +58,7 @@ $read-size: 15px;
   flex: none;
   flex-direction: column;
   gap: 6px;
-  padding: 8px var(--page-inset);
+  padding: 6px var(--page-inset);
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
   border-block-end: 1px solid var(--edge-control);
   background: var(--bg-deep);
@@ -174,26 +174,18 @@ $read-size: 15px;
   font: 400 #{$read-size}/1.4 var(--sans);
 }
 
-// The fields: at least 60% of the tab, plus the room of their heads and figures.
+// The fields, each at least 61% of the tab's height (VizField.module.scss):
+// every box round them takes at least what they need, and the rest of the
+// tab's room when there is more.
 .stage {
-  --field-room: 104px;
-
   position: relative;
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  // On a short screen a field keeps 200 px, and the panel scrolls past it.
-  min-block-size: max(calc(60cqb + var(--field-room)), calc(200px + var(--field-room)));
-  padding: 8px var(--page-inset) 6px;
+  padding: 6px var(--page-inset) 4px;
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
 
-  > :not(.cardSlot, .notices) {
-    flex: 1 1 0;
-    min-block-size: 0;
-  }
-
-  // A phone's pair has its two names over the field, and a larger run its Leaders key.
-  &[data-one-field] { --field-room: 164px; }
+  > :not(.cardSlot, .notices) { flex: 1 0 auto; }
 }
 
 .fields {
@@ -201,18 +193,16 @@ $read-size: 15px;
   flex-direction: column;
   gap: 8px;
   min-inline-size: 0;
-  min-block-size: 0;
 }
 
 // The fields side by side; a field put away by full size or a phone's tab takes no room.
 .fieldRow {
   display: grid;
-  flex: 1 1 0;
+  flex: 1 0 auto;
   grid-auto-columns: minmax(0, 1fr);
   grid-auto-flow: column;
-  grid-template-rows: minmax(0, 1fr);
+  grid-template-rows: minmax(auto, 1fr);
   gap: 24px;
-  min-block-size: 0;
 }
 
 .leaderTabs {
@@ -376,8 +366,7 @@ $read-size: 15px;
 
 // On a phone the views stand as a menu and the keys are 44 px wide as well as tall.
 @media (width < 600px) {
-  .toolbar { padding-block: 6px; }
-  .stage { padding-block: 6px 4px; }
+  .stage { padding-block: 4px; }
   .fieldRow { gap: 0; }
   .cardSlot { inline-size: calc(100% - 2 * var(--page-inset)); }
 }

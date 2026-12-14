@@ -227,9 +227,10 @@
   position: relative;
   display: grid;
   grid-template-columns: var(--leader-list, 340px) minmax(0, 1fr);
+  // The fields set the row's least height; the list scrolls inside it.
+  grid-template-rows: minmax(auto, 1fr);
   gap: 16px;
-  block-size: 100%;
-  min-block-size: 0;
+  block-size: auto;
 
   .fields {
     min-block-size: 0;
@@ -397,5 +398,5 @@
     box-shadow: var(--shadow-md);
   }
 
-  > :last-child { flex: 1 1 0; min-block-size: 0; }
+  > :last-child { flex: 1 0 auto; }
 }

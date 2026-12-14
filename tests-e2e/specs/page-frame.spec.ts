@@ -298,7 +298,7 @@ for (const size of [WIDE, PHONE]) {
 const vizSearch = (page: Page) => page.locator('#tabpanel-viz').getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
 
 for (const size of [WIDE, PHONE]) {
-  test(`Visualization's search results, full legend and turn outcomes stand in the frame at ${size.width} px`, async ({ browser }) => {
+  test(`Visualization's search results, key line and turn story stand in the frame at ${size.width} px`, async ({ browser }) => {
     test.setTimeout(180_000);
     const id = await runId(browser);
     const page = await openPage(browser, size, 'dark', replayOf(id, 'viz'));
@@ -312,7 +312,8 @@ for (const size of [WIDE, PHONE]) {
         expect.soft(box.x + box.width, `${label} ends in the frame, ${header.left} to ${header.right} px`).toBeLessThanOrEqual(header.right + SLACK);
       };
       if (size === WIDE) {
-        // The search's results open under its field, in the frame.
+        // Find opens its field under the row; the search's results open under the field, in the frame.
+        await page.locator('#tabpanel-viz').getByRole('button', { name: 'Find a person', exact: true }).click();
         const search = vizSearch(page);
         await search.fill('a');
         const results = page.locator('#tabpanel-viz').getByRole('listbox');
@@ -326,29 +327,25 @@ for (const size of [WIDE, PHONE]) {
         await search.fill('');
         await expect(results).toHaveCount(0);
 
-        // The full legend opens under its key, its right edge on the key's.
-        const key = page.getByRole('button', { name: 'Show full legend', exact: true });
-        await key.click();
-        const legend = page.getByRole('dialog', { name: 'What you’re looking at' });
-        await expect(legend).toBeVisible();
-        const opener = (await key.boundingBox())!;
-        const popover = (await legend.boundingBox())!;
-        inFrame('the full legend', popover);
-        expect.soft(Math.abs(popover.x + popover.width - (opener.x + opener.width)), 'the full legend ends under its key').toBeLessThanOrEqual(SLACK);
-        await page.screenshot({ path: `${PICTURES}/visualization-legend-${size.width}-dark.png` });
+        // The key line under the timeline says what every mark is, in the frame.
+        const key = page.locator('#tabpanel-viz').getByTestId('tile-key');
+        await expect(key).toBeVisible();
+        inFrame('the key line', (await key.boundingBox())!);
+        await page.screenshot({ path: `${PICTURES}/visualization-key-${size.width}-dark.png` });
       } else {
-        // On a phone the turn's outcomes stand below the pair's grid, in a band
-        // across the window, their lines at the gutter: the frame's inset once.
-        const outcomes = page.getByRole('status', { name: 'Turn outcomes', exact: true });
-        await expect(outcomes).toBeVisible();
-        await outcomes.scrollIntoViewIfNeeded();
+        // On a phone the turn's story opens from More under the row, in a band
+        // across the window, its lines at the gutter: the frame's inset once.
+        await page.locator('#tabpanel-viz').getByRole('button', { name: /^Show more tools/ }).click();
+        await page.locator('#tabpanel-viz').getByRole('button', { name: 'Turn story', exact: true }).click();
+        const story = page.getByRole('region', { name: 'Turn story', exact: true });
+        await expect(story).toBeVisible();
         await settle(page, 'dark');
-        const lines = await frameOf(page, { scope: '#tabpanel-viz section[aria-label="Turn outcomes"]' });
-        keep(`visualization's turn outcomes, ${size.width} px, dark`, lines);
-        const words = frameWords(`Visualization's turn outcomes at ${size.width} px`, lines);
+        const lines = await frameOf(page, { scope: '#tabpanel-viz section[aria-label="Turn story"]' });
+        keep(`visualization's turn story, ${size.width} px, dark`, lines);
+        const words = frameWords(`Visualization's turn story at ${size.width} px`, lines);
         expect.soft(Math.abs(lines.content.left - header.left), words).toBeLessThanOrEqual(SLACK);
         expect.soft(lines.outside, words).toEqual([]);
-        await page.screenshot({ path: `${PICTURES}/visualization-outcomes-${size.width}-dark.png` });
+        await page.screenshot({ path: `${PICTURES}/visualization-story-${size.width}-dark.png` });
       }
     } finally {
       await page.context().close();

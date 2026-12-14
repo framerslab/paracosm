@@ -94,14 +94,16 @@
 
 .column { container-type: inline-size; }
 
-// The field takes the column's height; the grid's own sizes for the older
+// The field takes the column's height, and at least 61% of the tab's (the
+// tab is a size container, SwarmViz.module.scss), or 200 px on a short
+// screen, where the tab scrolls past it. The grid's own sizes for the older
 // layouts give way to it.
 .field {
   position: relative;
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  min-block-size: 0;
+  min-block-size: max(61cqb, 200px);
   background: var(--field-ground);
 
   > :global([data-testid^='living-colony-grid-']) {

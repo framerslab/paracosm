@@ -82,7 +82,6 @@ export function VizTimeline({
     kinds.set(event.kind, [...(kinds.get(event.kind) ?? []), event]);
     byTurn.set(event.turn, kinds);
   }
-  const onScreen = turns[currentTurn];
   // A long run names every few turns on its line, the turn on screen and the last always.
   const every = Math.max(1, Math.ceil(count / (compact ? 6 : 12)));
   return (
@@ -146,7 +145,7 @@ export function VizTimeline({
           onChange={event => onTurnChange(Number(event.target.value))}
           className={styles.scrub}
           aria-label="Scrub timeline"
-          aria-valuetext={`Turn ${currentTurn + 1} of ${turns.length}${onScreen !== undefined && time ? `, ${time}` : ''}`}
+          aria-valuetext={`Turn ${currentTurn + 1} of ${turns.length}`}
         />
       </div>
       <div className={styles.end}>

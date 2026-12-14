@@ -7,7 +7,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
-  padding: 6px var(--page-inset) 6px;
+  padding: 4px var(--page-inset);
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
   border-block-start: 1px solid var(--edge-control);
   background: var(--bg-deep);
@@ -68,18 +68,18 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
   min-inline-size: 0;
 }
 
 .number {
   display: grid;
   place-items: center;
-  min-inline-size: 28px;
-  block-size: 28px;
+  min-inline-size: 26px;
+  block-size: 26px;
   padding: 0 4px;
   border: 2px solid transparent;
-  border-radius: 14px;
+  border-radius: 13px;
   background: var(--bg-deep);
   color: var(--text-2);
   font: 500 var(--font-read)/1 var(--mono);
@@ -98,7 +98,7 @@
 // The line runs from the first turn's middle to the last's, under the numbers.
 .scrub {
   position: absolute;
-  inset-block-start: 26px;
+  inset-block-start: 22px;
   inset-inline-start: calc(50% / var(--turns));
   inline-size: calc(100% - 100% / var(--turns));
   block-size: 16px;
@@ -142,7 +142,7 @@
   display: flex;
   justify-content: center;
   gap: 4px;
-  min-block-size: 24px;
+  min-block-size: 22px;
   max-inline-size: 100%;
   overflow: hidden;
 }
@@ -214,15 +214,14 @@ span.mark { cursor: default; padding: 0; }
   padding-block: 4px;
 
   .keys { gap: 4px; }
-  .turn { gap: 10px; }
-  .number { min-inline-size: 26px; block-size: 26px; }
-  .scrub { inset-block-start: 24px; }
+  .turn { gap: 8px; }
+  .number { min-inline-size: 24px; block-size: 24px; }
   .marks { gap: 1px; min-block-size: 18px; }
   .mark { min-block-size: 18px; padding: 0; }
 }
 
 // A phone's scrubber is a 44 px target, its line still under the numbers.
 .timeline[data-compact] .scrub {
-  inset-block-start: 9px;
+  inset-block-start: 6px;
   block-size: 44px;
 }
