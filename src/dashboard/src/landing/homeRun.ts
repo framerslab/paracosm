@@ -29,6 +29,14 @@ export { outcomeWords };
 
 /** How long a turn holds while the run plays: its sources and tools arrive in the first part, and the rest is for reading. */
 export const TURN_MS = 9_000;
+/**
+ * How long people take to cross the field to a new department, to arrive or to
+ * leave: the same share of a turn's hold as on Watch (moveDuration in
+ * gridPositions.ts), so the field moves for most of the turn and stands still
+ * for the rest of it. The tiles step a generation every twelfth of the hold,
+ * which is Watch's 0.5 s of its 6 s.
+ */
+export const MOVE_MS = Math.round(TURN_MS * 0.7);
 /** How long turn 0, the colony both leaders start with, holds. */
 export const START_MS = 1_800;
 /** One generation of tiles. */
@@ -366,6 +374,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   }
 
   const views = SIDES.map(buildSide);
+  stage.style.setProperty('--lp-move-ms', `${MOVE_MS}ms`);
   const sides = el('div', 'lp-sides');
   sides.setAttribute('data-shown', '0');
   sides.append(...views.map(view => view.card));
@@ -480,9 +489,16 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     ].filter(Boolean).join(', ');
   }
 
+  /** The people who crossed to a new place this frame, by side: their names wait until they arrive. */
+  const crossing: [Set<number>, Set<number>] = [new Set(), new Set()];
+
   function drawPeople(index: number, side: SideIndex, still: boolean): void {
     const view = views[side];
     const here = new Set<number>();
+    const playing = !still && drawnFrame !== -1;
+    crossing[side].clear();
+    // People still fading out from the turn before go at once on a frame shown whole.
+    if (!playing) for (const gone of view.marks.querySelectorAll('.lp-leaving')) gone.remove();
     for (const { person, state } of standing(index, side)) {
       const place = placeOf(person);
       if (!place) continue;
@@ -494,10 +510,14 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
         mark.setAttribute('aria-haspopup', 'dialog');
         mark.tabIndex = -1;
         mark.setAttribute('data-person', String(person[0]));
-        // Someone new to the field grows in; on a still frame and on the first they are simply there.
-        if (!still && drawnFrame !== -1) mark.setAttribute('data-new', '1');
+        // Someone new to the field fades in as the others move; on a still frame and on the first they are simply there.
+        if (playing) mark.setAttribute('data-new', '1');
         view.people.set(person[0], mark);
         view.marks.append(mark);
+      } else {
+        mark.removeAttribute('data-new');
+        const [x, y] = ['--x', '--y'].map(name => parseFloat(mark!.style.getPropertyValue(name)));
+        if (playing && Math.hypot(x - place.x, y - place.y) > 1) crossing[side].add(person[0]);
       }
       mark.setAttribute('data-state', state);
       // A double ring says the person is named here.
@@ -508,8 +528,17 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     }
     for (const [number, mark] of view.people) {
       if (here.has(number)) continue;
-      mark.remove();
       view.people.delete(number);
+      if (!playing) {
+        mark.remove();
+        continue;
+      }
+      // Someone who has left the field fades out where they stood, as the others move; nothing can reach them.
+      mark.className = 'lp-mark lp-leaving';
+      mark.removeAttribute('data-person');
+      mark.setAttribute('aria-hidden', 'true');
+      mark.tabIndex = -1;
+      window.setTimeout(() => mark.remove(), MOVE_MS);
     }
   }
 
@@ -601,6 +630,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       const place = placeOf(person)!;
       const label = el('span', 'lp-named-name', digest.names[person[0]]);
       label.setAttribute('data-name', String(person[0]));
+      if (crossing[side].has(person[0])) label.setAttribute('data-after-move', '');
       view.names.append(label);
       const left = room.way === 1 ? place.x + NAME_GAP_PX : place.x - NAME_GAP_PX - label.offsetWidth;
       label.style.transform = `translate(${Math.round(left)}px, ${Math.round(place.y - label.offsetHeight / 2)}px)`;

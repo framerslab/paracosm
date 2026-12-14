@@ -19,7 +19,8 @@
  *   turn's crises, four figures with their change, each leader's decision and
  *   the trace; at 390 px one colony at a time with a switch, its field on the
  *   first screen;
- * - its tiles change within 2 s of a first visit, it plays by itself, holds
+ * - its tiles change within 2 s of a first visit, and each field shown changes
+ *   from 0.5 to 2 s and from 2 to 4 s into a playing turn; it plays by itself, holds
  *   each turn for reading, pauses, and its run line, Previous turn and Next
  *   turn step it frame by frame to the verdict, and nothing on the page moves
  *   as it plays;
@@ -61,6 +62,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { failures, measureText, saidOf } from '../support/readability.js';
+import { FIELD_CHANGED, changedShare, greysOf, intoTurn } from '../support/field-change.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The landing page is read from the local servers this suite starts.');
 
@@ -1141,6 +1143,46 @@ for (const look of LOOKS) {
       await close();
     }
   });
+}
+
+/** Waits, to the frame, for the replay to reach a turn, and answers the page's clock then: the turn's hold starts. */
+async function turnStarts(page: Page, turn: number): Promise<number> {
+  const started = await page.waitForFunction(at => (document.querySelector('.lp-range') as HTMLInputElement | null)?.value === String(at) ? performance.now() : null,
+    turn, { polling: 'raf', timeout: 30_000 });
+  return await started.jsonValue() as number;
+}
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`each field shown changes from 0.5 to 2 s and from 2 to 4 s into a playing turn at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+      test.setTimeout(60_000);
+      const { page, errors, close } = await open(browser, look, { viewport, reducedMotion: 'no-preference' });
+      try {
+        await ready(page);
+        await expect(playKey(page), 'the run plays by itself').toHaveText('Pause', { timeout: 10_000 });
+        const start = await turnStarts(page, 2);
+        const fields = replay(page).locator('.lp-colony').filter({ visible: true });
+        const count = await fields.count();
+        expect(count, 'both colonies, or one behind the switch on a phone').toBe(viewport.width < 768 ? 1 : 2);
+        const readings: number[][][] = [];
+        for (const at of [500, 2_000, 4_000]) {
+          await intoTurn(page, start, at);
+          const now: number[][] = [];
+          for (let field = 0; field < count; field++) now.push(await greysOf(page, fields.nth(field)));
+          readings.push(now);
+        }
+        expect(await frameOf(page), 'the three readings are of one turn').toBe(2);
+        for (let field = 0; field < count; field++) {
+          const [early, late] = [0, 1].map(step => changedShare(readings[step][field], readings[step + 1][field]));
+          expect(early, `field ${field + 1} changes from 0.5 to 2 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
+          expect(late, `field ${field + 1} changes from 2 to 4 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
+        }
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
 }
 
 test('each of the four figures says its change since the turn before, and the better colony’s is marked', async ({ browser }) => {

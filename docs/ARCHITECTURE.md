@@ -757,7 +757,9 @@ keeps the same pace. Visualization's own playback, for a run with no shared
 playhead, steps by the same constant. The landing page's saved-run replay
 holds a turn for 9 seconds (`TURN_MS` in
 [homeRun.ts](../src/dashboard/src/landing/homeRun.ts)), since its sources and
-tools arrive one at a time in the first part of the turn. A saved run
+tools arrive one at a time in the first part of the turn. It keeps Watch's
+motion as a share of that hold: people cross to a new place over 70% of it
+(`MOVE_MS`), and the tiles step a generation every twelfth of it. A saved run
 arrives whole: opened on Watch with no turn in its address (a shared link,
 the Library's Watch key, the landing page's saved run), the address becomes
 `watchTurn=1&watchPlay=1` as the page loads (`savedRunPlayHref` in
