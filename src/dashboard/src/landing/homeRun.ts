@@ -17,9 +17,8 @@
  *
  * @module paracosm/dashboard/landing/homeRun
  */
-import type { CellSnapshot } from '../components/viz/viz-types';
 import { GENERATIONS_PER_TURN, NEWEST_STRENGTH, tileFieldAt, tileGridFor, type TileField, type TileTurn } from '../components/viz/grid/golAges';
-import { computeGridPositions } from '../components/viz/grid/gridPositions';
+import { placeCrowd, standKey, type Stander } from '../components/viz/grid/crowd';
 import { outcomeWords } from '../components/shared/outcomeWords';
 import type { LandingReplay, ReplayMeasure, ReplayPerson, ReplaySide, ReplayTraceItem } from './replayDigest';
 
@@ -45,9 +44,7 @@ const COUNT_MS = 900;
 const TILE_OPACITY = [0, 0.18, 0.32, 0.5, 1] as const;
 /** The gap between two tiles, in pixels. */
 const TILE_GAP = 2;
-/** A name on the field: what a letter takes, the room round its words, and how far it stands from its person. */
-const NAME_LETTER_PX = 7.6;
-const NAME_PAD_PX = 10;
+/** How far a name stands from its person: the room crowd.ts keeps for it. */
 const NAME_GAP_PX = 12;
 /** How many of a turn's measures stand under each field. */
 const GAUGES = 4;
@@ -98,10 +95,12 @@ interface Layout {
   h: number;
   cols: number;
   rows: number;
+  /** The places people and marks take: the tiles, or parts of them on a field with fewer tiles than people. */
+  stands: { cols: number; rows: number };
   /** Where each person stands in each department they serve in, by `personKey`. */
   places: Map<string, Place>;
   /** The tiles set aside for each named person's name, beside them in their own row, and which way it reads. */
-  names: Map<string, { way: -1 | 1; tiles: number[] }>;
+  names: Map<string, { way: -1 | 1; tiles: readonly number[] }>;
   /** The field's tiles, by side, frame and generation. */
   fields: Map<string, TileField>;
 }
@@ -199,110 +198,34 @@ function sourceLink(url: string, className: string): HTMLAnchorElement {
 }
 
 /**
- * Where everyone stands, for a field of this size: each person at each
- * department has one tile of their own for the whole run, in both colonies,
- * so a person holds their place from turn to turn and the two fields compare.
- * The place wanted is the dashboard's own (the departments on a ring), spread
- * over the field's width; the nearest free tile is taken. A field with fewer
- * tiles than that gives one to two people who are never alive together.
- *
- * The people the page names are placed first, each with the tiles beside them
- * that their name needs, which nobody alive with them is given: a name covers
- * no other person. A person always comes before a name: where a field runs out
- * of tiles, the name gives its own up and is not shown.
+ * Where everyone stands, for a field of this size: Watch's rule (crowd.ts),
+ * which gives each person at each department one tile of their own for the
+ * whole run, in both colonies, so a person holds their place from turn to turn
+ * and the two fields compare. The people the page names have tiles beside them
+ * kept clear for their names. Someone dead in one colony and alive in the
+ * other is drawn in both, so they count in both.
  */
 export function placePeople(digest: LandingReplay, w: number, h: number): Omit<Layout, 'fields'> {
-  const { cols, rows } = tileGridFor(w, h);
-  const people: ReplayPerson[] = [];
-  /** The moments each person is drawn at each department: two people may share a tile when no moment holds both. */
-  const moments = new Map<string, Set<number>>();
-  // Someone dead in one colony and alive in the other is drawn in both, so they count in both.
-  const drawn = [digest.start.people, ...digest.frames.flatMap(({ sides }) => {
+  const standerOf = (person: ReplayPerson): Stander => ({
+    agentId: String(person[0]), name: digest.names[person[0]], department: digest.departments[person[1]],
+  });
+  const turns = digest.frames.map(({ sides }) => {
     const living = new Set(sides.flatMap(side => side.people.filter(person => person[2] === 1).map(person => person[0])));
     return sides.map(side => side.people.filter(person => living.has(person[0])));
-  })];
-  drawn.forEach((list, moment) => {
-    for (const person of list) {
-      const key = personKey(person);
-      const seen = moments.get(key);
-      if (seen) seen.add(moment);
-      else {
-        moments.set(key, new Set([moment]));
-        people.push(person);
-      }
-    }
   });
-  const wanted = computeGridPositions(
-    people.map(person => ({ agentId: personKey(person), department: digest.departments[person[1]] }) as CellSnapshot),
-    'departments', h, h,
-  );
-  /** Who stands on each tile over the run, and whose name each is set aside for. */
-  const holders: string[][] = Array.from({ length: cols * rows }, () => []);
-  const kept: string[][] = Array.from({ length: cols * rows }, () => []);
-  const meets = (key: string, other: string): boolean => [...moments.get(key)!].some(moment => moments.get(other)!.has(moment));
-  const places = new Map<string, Place>();
-  const names = new Map<string, { way: -1 | 1; tiles: number[] }>();
-  const wantedAt = (key: string): { x: number; y: number } => ({ x: (wanted.get(key)!.x / h) * cols - 0.5, y: (wanted.get(key)!.y / h) * rows - 0.5 });
-  const free = (key: string, at: number): boolean => ![...holders[at], ...kept[at]].some(other => meets(key, other));
-  const namedIds = [...new Set(people.filter(person => person[3] === 1).map(person => person[0]))].slice(0, cols * rows >= 120 ? Infinity : 3);
-  for (const person of people) {
-    if (!namedIds.includes(person[0])) continue;
-    const key = personKey(person);
-    const { x, y } = wantedAt(key);
-    const width = digest.names[person[0]].length * NAME_LETTER_PX + NAME_PAD_PX + NAME_GAP_PX;
-    const beside = Math.ceil((width - w / cols / 2) / (w / cols));
-    let best: { at: number; way: -1 | 1; tiles: number[] } | null = null;
-    let least = Infinity;
-    for (let at = 0; at < holders.length; at += 1) {
-      if (!free(key, at)) continue;
-      for (const way of [1, -1] as const) {
-        const col = at % cols;
-        if (col + way * beside < 0 || col + way * beside >= cols) continue;
-        const tiles = Array.from({ length: beside }, (_, step) => at + way * (step + 1));
-        if (!tiles.every(tile => free(key, tile))) continue;
-        const away = (col - x) ** 2 + (Math.floor(at / cols) - y) ** 2;
-        if (away < least) {
-          least = away;
-          best = { at, way, tiles };
-        }
-      }
-    }
-    if (!best) continue;
-    holders[best.at].push(key);
-    for (const tile of best.tiles) kept[tile].push(key);
-    names.set(key, { way: best.way, tiles: best.tiles });
-    places.set(key, { x: (best.at % cols + 0.5) * (w / cols), y: (Math.floor(best.at / cols) + 0.5) * (h / rows) });
+  const drawn = SIDES.map(side => [digest.start.people, ...turns.map(sides => sides[side])]);
+  const named = digest.start.people.filter(person => person[3] === 1).map(person => String(person[0]));
+  const grid = tileGridFor(w, h);
+  const crowd = placeCrowd(drawn.map(field => field.map(people => people.map(standerOf))), { w, h }, named, grid);
+  const places: Layout['places'] = new Map();
+  const names: Layout['names'] = new Map();
+  for (const person of drawn.flat(2)) {
+    const key = standKey(standerOf(person));
+    const name = crowd.names.get(key);
+    places.set(personKey(person), crowd.places.get(key)!);
+    if (name) names.set(personKey(person), name);
   }
-  for (const person of people) {
-    const key = personKey(person);
-    if (places.has(key)) continue;
-    const { x, y } = wantedAt(key);
-    let best = 0;
-    let least = Infinity;
-    for (let at = 0; at < holders.length; at += 1) {
-      // An empty tile first, then one only ever used while this person is off the field, then one a name
-      // would have to give up, and last one shared with somebody.
-      const taken = holders[at].some(other => meets(key, other)) ? 3
-        : kept[at].some(other => meets(key, other)) ? 2 : holders[at].length + kept[at].length > 0 ? 1 : 0;
-      const away = (at % cols - x) ** 2 + (Math.floor(at / cols) - y) ** 2 + taken * (cols + rows) ** 2;
-      if (away < least) {
-        least = away;
-        best = at;
-      }
-    }
-    const beside = holders[best].filter(other => meets(key, other)).length;
-    holders[best].push(key);
-    for (const name of kept[best].filter(other => meets(key, other))) {
-      names.delete(name);
-      for (const tile of kept) if (tile.includes(name)) tile.splice(tile.indexOf(name), 1);
-    }
-    const lean = ((person[0] * 37 + person[1] * 11) % 7 - 3) / 3;
-    places.set(key, {
-      x: (best % cols + 0.5 + (beside ? (beside % 2 ? 0.28 : -0.28) : lean * 0.12)) * (w / cols),
-      y: (Math.floor(best / cols) + 0.5 + (beside ? 0.28 : lean * 0.05)) * (h / rows),
-    });
-  }
-  return { w, h, cols, rows, places, names };
+  return { w, h, ...grid, stands: { cols: crowd.cols, rows: crowd.rows }, places, names };
 }
 
 /** A run's frames as the tile rule reads turns, for one side: turn 0 is the colony both start with. */
@@ -429,7 +352,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       // A per cent sits against its figure; a unit in words stands after it.
       if (unit) reading.append(el('span', 'lp-gauge-unit', unit === '%' ? '%' : ` ${unit}`));
       // The better of the two colonies' figures carries Watch's own mark for it.
-      const ahead = el('span', 'lp-gauge-ahead', '▴');
+      const ahead = el('span', 'lp-gauge-ahead');
       ahead.setAttribute('aria-hidden', 'true');
       reading.append(ahead);
       const change = el('dd', 'lp-gauge-change');
@@ -611,7 +534,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     for (const mark of view.items.values()) mark.remove();
     view.items.clear();
     if (!layout) return;
-    const { w, h, cols, rows } = layout;
+    const { w, h, stands: { cols, rows } } = layout;
     const taken = new Set<number>();
     const middles = new Map<string, { x: number; y: number; n: number }>();
     for (const { room } of namedOn(index, side)) room.tiles.forEach(tile => taken.add(tile));

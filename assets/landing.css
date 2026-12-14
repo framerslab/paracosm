@@ -1884,9 +1884,8 @@ button.lp-words-key:hover, .lp-words-key[data-lit] { text-decoration: underline;
 .lp-gauge-reading { white-space: nowrap; }
 .lp-gauge-value { font-size: var(--lp-read); line-height: 1.3; color: var(--lp-ink); }
 .lp-gauge[data-ahead] .lp-gauge-value { font-weight: 600; }
-.lp-gauge-ahead { visibility: hidden; margin-left: 3px; font: 600 var(--lp-small)/1 var(--sans); color: var(--lp-side-a); }
-.lp-side-b .lp-gauge-ahead { color: var(--lp-side-b); }
-.lp-gauge[data-ahead] .lp-gauge-ahead { visibility: visible; }
+.lp-gauge-ahead::before { content: '\25B4'; visibility: hidden; margin-left: 3px; font: 600 var(--lp-small)/1 var(--sans); color: var(--lp-amber); }
+.lp-gauge[data-ahead] .lp-gauge-ahead::before { visibility: visible; }
 .lp-gauge-change { grid-column: 1 / -1; min-height: 1.4em; font: var(--lp-type-note); color: var(--lp-quiet); white-space: nowrap; }
 @media (min-width: 900px) { .lp-gauges { grid-template-columns: repeat(4, auto); justify-content: space-between; } }
 @media (min-width: 900px) and (max-width: 1279.98px) { .lp-gauge { grid-template-columns: auto; } }
