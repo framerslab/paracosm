@@ -33,11 +33,36 @@
  * - the sitemap the server serves lists the five pages;
  * - no page error.
  *
+ * The design round of issue #449 (docs/design/small-pages-2026-12-14/DECISIONS.md),
+ * at 390 and 1,440 px:
+ * - Contact gives team@frame.dev once, with a Copy key that puts it on the
+ *   clipboard, then one row a way to reach the team, each with its words, its
+ *   links and a 44 px key;
+ * - the FAQ sets its search and its five groups in a column beside the
+ *   questions; each question is a heading that opens its answer in place, the
+ *   first of each group open, and its address opens it; the cost answer opens
+ *   its group with the saved run's own figures and the forging answer opens
+ *   its group with a tool the saved run forged and its judge's verdict; the
+ *   search keeps the questions that match and says how many; with scripts off
+ *   every answer is open;
+ * - the docs home keeps its heading and explanation beside the README's
+ *   Quickstart example and the install line, each with a Copy key; its search
+ *   field opens the reference's search with the words in it; its six modules
+ *   stand as rows of 44 px or more, in two columns at 1,440 px, beside the
+ *   reference's version; inner pages keep their side tree;
+ * - About draws the saved run: the shared start, neutral, with every person
+ *   alive, under the plain words "Same start", and each leader's timeline at
+ *   its last turn with every person alive, the leader's name and how many are
+ *   alive; every sentence of the live page stays under its heading;
+ * - the missing page and the unsubscribe page move a glider across a field,
+ *   which stands still on a shorter field under reduced motion, and the
+ *   missing page offers Watch a run beside Go to the home page.
+ *
  * It writes a picture of each page at each width and look, at 2x, into
  * test-pictures/site-pages/ for the pull request.
  */
-import { test, expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
-import { mkdirSync } from 'node:fs';
+import { test, expect, type APIRequestContext, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { failures, measureText, saidOf } from '../support/readability.js';
 import { expectFootHoldsLargeText, expectShortFoot, footNav, footOf } from '../support/site-foot.js';
 import { scaleText, SERVERS } from '../support/frame.js';
@@ -244,6 +269,7 @@ for (const viewport of VIEWPORTS) {
           }
 
           // The pull request's picture: the whole page where it is short, the first screen of the FAQ.
+          if (target.name === 'about') await page.locator('main .sp-split[data-drawn]').waitFor();
           mkdirSync(OUT, { recursive: true });
           await page.evaluate(() => window.scrollTo(0, 0));
           await page.screenshot({ path: `${OUT}/${target.name}-${viewport.width}-${look}.png`, fullPage: target.name !== 'faq' });
@@ -654,5 +680,452 @@ test('missing resources use a plain response and missing documents carry the fra
     expect(document.status()).toBe(404);
     expect(document.headers()['content-type']).toMatch(/^text\/html/);
     expect(await document.text()).toContain('Go to the home page');
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The design round of issue #449 (docs/design/small-pages-2026-12-14/DECISIONS.md).
+
+const REPO = 'https://github.com/framerslab/paracosm';
+
+/** A person as the saved run's digest holds them: [index in names, department, alive 1 or 0, named 1 or 0, mood]. */
+type DigestPerson = [number, number, 0 | 1, 0 | 1, number];
+
+/** What these pages read of the saved run's digest, the run the home page plays (GET /landing-replay.json). */
+interface SavedRun {
+  scenario: string;
+  turns: number;
+  startedAt?: string;
+  completedAt: string;
+  cost: { usd: number; llmCalls: number };
+  leaders: Array<{ name: string }>;
+  start: { year: number; people: DigestPerson[] };
+  frames: Array<{ turn: number; year: number; sides: Array<{ people: DigestPerson[]; tools: Array<{ name: string; department: string; passed: boolean; score: number; inputs: string[]; outputs: string[] }> }> }>;
+  verdict: { population: [number, number] };
+}
+
+async function savedRunOf(request: APIRequestContext): Promise<SavedRun> {
+  const res = await request.get(BASE + '/landing-replay.json');
+  expect(res.status(), 'the build holds the saved run the home page plays').toBe(200);
+  return await res.json() as SavedRun;
+}
+
+/** The README's Quickstart example, which the docs home shows. */
+const README_QUICKSTART = (() => {
+  const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf-8');
+  const section = readme.slice(readme.indexOf('\n## Quickstart'));
+  return (section.match(/```typescript\n([\s\S]*?)```/)?.[1] ?? '').trimEnd();
+})();
+
+/** A context that may read and write the clipboard. */
+async function openWithClipboard(browser: Browser, viewport: { width: number; height: number }, path: string) {
+  const context = await browser.newContext({ baseURL: BASE, viewport, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
+  const page = await context.newPage();
+  const errors: string[] = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto(path);
+  await ready(page);
+  return { page, errors, close: () => context.close() };
+}
+
+/** Whether two boxes share some of their height: they stand on one line. */
+const onOneLine = (a: { y: number; height: number }, b: { y: number; height: number }) =>
+  Math.min(a.y + a.height, b.y + b.height) > Math.max(a.y, b.y);
+
+for (const viewport of VIEWPORTS) {
+  test(`Contact gives the address once with a Copy key, and one row a way to reach the team at ${viewport.width} px`, async ({ browser }) => {
+    const { page, errors, close } = await openWithClipboard(browser, viewport, '/contact');
+    try {
+      const main = page.locator('main');
+      // The address shows once, a mail link, with its Copy key beside it.
+      expect(((await main.innerText()).match(/team@frame\.dev/g) ?? []).length, 'the address shows once').toBe(1);
+      const address = main.getByRole('link', { name: 'team@frame.dev', exact: true });
+      await expect(address).toHaveAttribute('href', 'mailto:team@frame.dev');
+      const copy = main.getByRole('button', { name: 'Copy the address', exact: true });
+      await expect(copy).toBeVisible();
+      const [addressBox, copyBox] = await Promise.all([address.boundingBox(), copy.boundingBox()]);
+      expect(copyBox!.height, 'Copy is a 44 px key').toBeGreaterThanOrEqual(44);
+      if (viewport.width >= 1440) expect(onOneLine(addressBox!, copyBox!), 'Copy stands beside the address').toBe(true);
+      await copy.click();
+      await expect(main.locator('.sp-copy-status')).toHaveText('Copied');
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('team@frame.dev');
+
+      // One row a way, each with its heading, its words and links, and a key.
+      expect((await main.locator('h2').allTextContents()).map(words => words.trim()))
+        .toEqual(['Email the team', 'Report a bug', 'Report a security issue', 'Contribute', 'Ask a question']);
+      await expect(main.locator('.sp-row')).toHaveCount(5);
+      for (const words of ['investment', 'partnerships', 'private deployment', 'custom scenarios', 'government work', "Questions about this site's data go there too.",
+        'Search the GitHub issues first, then use the issue forms.', 'A bug in the AgentOS runtime belongs in', 'never in a public issue',
+        'has the setup, the rules and how a contribution is licensed.', 'Questions about using Paracosm and general discussion go to Discord.']) {
+        await expect(main, `Contact says "${words}"`).toContainText(words);
+      }
+      for (const [name, href] of [
+        ['GitHub issues', `${REPO}/issues`],
+        ['issue forms', `${REPO}/issues/new/choose`],
+        ["AgentOS's issues", 'https://github.com/framerslab/agentos/issues/new/choose'],
+        ['security policy', `${REPO}/blob/master/.github/SECURITY.md`],
+        ['github.com/framerslab/paracosm', REPO],
+        ['CONTRIBUTING.md', `${REPO}/blob/master/CONTRIBUTING.md`],
+        ['Discord', 'https://wilds.ai/discord'],
+      ] as const) {
+        await expect(main.getByRole('link', { name, exact: true }), `the "${name}" link`).toHaveAttribute('href', href);
+      }
+      const keys = main.locator('.sp-row a.sp-row-key');
+      expect(await keys.evaluateAll(links => links.map(link => link.getAttribute('href')))).toEqual([
+        'mailto:team@frame.dev', `${REPO}/issues/new/choose`, `${REPO}/blob/master/.github/SECURITY.md`, `${REPO}/blob/master/CONTRIBUTING.md`, 'https://wilds.ai/discord',
+      ]);
+      for (const box of await keys.evaluateAll(links => links.map(link => link.getBoundingClientRect().height))) {
+        expect(box, 'each row key is a 44 px target').toBeGreaterThanOrEqual(44);
+      }
+      // From 1,440 px a row reads across: its heading, its words and its key on one line.
+      for (const row of await main.locator('.sp-row').all()) {
+        const [heading, words, key] = await Promise.all([row.locator('h2').boundingBox(), row.locator('p').first().boundingBox(), row.locator('a.sp-row-key').boundingBox()]);
+        if (viewport.width >= 1440) {
+          expect(onOneLine(heading!, words!), 'the heading and the words stand on one line').toBe(true);
+          expect(onOneLine(words!, key!), 'the words and the key stand on one line').toBe(true);
+        } else {
+          expect(words!.y, 'on a phone the words stand under the heading').toBeGreaterThanOrEqual(heading!.y + heading!.height - 1);
+        }
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+/** The FAQ's groups, in order, and the question each opens on. */
+const FAQ_GROUPS = ['Cost and access', 'The project', 'What it is', 'How a run works', 'Build with it'] as const;
+const FAQ_IDS = [
+  'q-cost', 'q-free', 'q-models', 'q-internet',
+  'q-who', 'q-license', 'q-keys', 'q-data', 'q-contribute', 'q-team',
+  'q-what', 'q-kinds', 'q-mirofish', 'q-verticals', 'q-more',
+  'q-forge', 'q-turn', 'q-dice', 'q-replay', 'q-hexaco', 'q-traits',
+  'q-scenario', 'q-compile', 'q-layers', 'q-twin', 'q-json',
+] as const;
+
+/** The ids of the questions the page shows now. */
+function shownQuestions(page: Page): Promise<string[]> {
+  return page.locator('main h3.sp-q').evaluateAll(headings => headings.filter(heading => heading.getClientRects().length > 0).map(heading => heading.id));
+}
+
+for (const viewport of VIEWPORTS) {
+  test(`the FAQ opens each group on an answer that shows the product, opens a question in place and by its address, and searches at ${viewport.width} px`, async ({ browser, request }) => {
+    test.setTimeout(120_000);
+    const run = await savedRunOf(request);
+    const { page, errors, close } = await open(browser, 'dark', { viewport });
+    try {
+      await page.goto('/faq');
+      await ready(page);
+      const main = page.locator('main');
+      expect((await main.locator('h2').allTextContents()).map(words => words.trim())).toEqual([...FAQ_GROUPS]);
+      // The groups stand in the column beside the questions, as links to their headings, on one row on a phone.
+      const nav = main.getByRole('navigation', { name: 'Groups', exact: true });
+      expect((await nav.getByRole('link').allTextContents()).map(words => words.trim())).toEqual([...FAQ_GROUPS]);
+      const tops = await nav.getByRole('link').evaluateAll(links => links.map(link => Math.round(link.getBoundingClientRect().top)));
+      if (viewport.width < 1100) expect(new Set(tops).size, 'on a phone the groups are one row').toBe(1);
+      else {
+        const [side, first] = await Promise.all([nav.boundingBox(), main.locator('h2').first().boundingBox()]);
+        expect(side!.x + side!.width, 'the groups stand left of the questions').toBeLessThanOrEqual(first!.x);
+      }
+      await nav.getByRole('link', { name: 'How a run works', exact: true }).click();
+      await expect(page).toHaveURL(/#faq-how-a-run-works$/);
+      await expect(main.getByRole('heading', { level: 2, name: 'How a run works', exact: true })).toBeInViewport();
+      await expect(nav.getByRole('link', { name: 'How a run works', exact: true })).toHaveAttribute('aria-current', 'location');
+
+      // Every question keeps its id; each is a heading whose key opens its answer, the first of each group open.
+      expect(await main.locator('h3.sp-q').evaluateAll(headings => headings.map(heading => heading.id))).toEqual([...FAQ_IDS]);
+      for (const group of await main.locator('.sp-group').all()) {
+        const keys = group.locator('h3.sp-q > button');
+        await expect(keys.first()).toHaveAttribute('aria-expanded', 'true');
+        await expect(group.locator('.sp-answer').first()).toBeVisible();
+        for (const key of (await keys.all()).slice(1)) await expect(key).toHaveAttribute('aria-expanded', 'false');
+      }
+
+      // The cost answer shows the saved run's own figures.
+      const cost = page.locator('#q-cost-answer');
+      await expect(cost).toBeVisible();
+      const figures = cost.locator('.sp-run');
+      await expect(figures).toBeVisible();
+      for (const words of [run.scenario, ...run.leaders.map(leader => leader.name), `${run.turns} turns`, `$${run.cost.usd.toFixed(2)}`, `${run.cost.llmCalls} model calls`]) {
+        await expect(figures, `the run's figures say "${words}"`).toContainText(words);
+      }
+      if (run.startedAt) {
+        const seconds = Math.round((Date.parse(run.completedAt) - Date.parse(run.startedAt)) / 1000);
+        await expect(figures).toContainText(`${Math.floor(seconds / 60)} min ${seconds % 60} s`);
+      }
+      // The forging answer shows a tool the saved run forged, with its judge's verdict.
+      const card = page.locator('#q-forge-answer .sp-tool');
+      await expect(card).toBeVisible();
+      const name = (await card.locator('.sp-tool-name').innerText()).replace(/\s+/g, '');
+      const tool = run.frames.flatMap(frame => frame.sides.flatMap(side => side.tools)).find(each => each.name === name);
+      expect(tool, `${name} is a tool the saved run forged`).toBeTruthy();
+      await expect(card).toContainText(tool!.passed ? 'Judge approved' : 'Rejected');
+      await expect(card).toContainText(tool!.score.toFixed(2));
+      for (const field of [...tool!.inputs, ...tool!.outputs]) await expect(card, `the card names ${field}`).toContainText(field);
+
+      // A press opens a question in place and a second closes it.
+      const models = page.locator('#q-models > button');
+      await models.click();
+      await expect(models).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('#q-models-answer')).toBeVisible();
+      await models.press('Enter');
+      await expect(models).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('#q-models-answer')).toBeHidden();
+
+      // A question's address opens it.
+      await page.goto('/faq#q-hexaco');
+      await ready(page);
+      await expect(page.locator('#q-hexaco > button')).toHaveAttribute('aria-expanded', 'true');
+      await expect(page.locator('#q-hexaco-answer')).toBeVisible();
+      await expect(page.locator('#q-hexaco')).toBeInViewport();
+
+      // The search keeps the questions that match, opens their answers and says how many.
+      const search = page.getByRole('searchbox', { name: 'Search questions', exact: true });
+      await search.fill('HEXACO');
+      await expect.poll(() => shownQuestions(page)).toContain('q-hexaco');
+      const shown = await shownQuestions(page);
+      expect(shown).not.toContain('q-license');
+      expect(shown.length).toBeLessThan(FAQ_IDS.length);
+      await expect(page.locator('#sp-faq-count')).toHaveText(`${shown.length} ${shown.length === 1 ? 'question matches' : 'questions match'}`);
+      for (const id of shown) await expect(page.locator(`#${id} > button`)).toHaveAttribute('aria-expanded', 'true');
+      await search.fill('no question says this');
+      await expect(page.locator('#sp-faq-count')).toHaveText('No question matches. Write to team@frame.dev.');
+      await search.fill('');
+      await expect.poll(() => shownQuestions(page)).toHaveLength(FAQ_IDS.length);
+      await expect(page.locator('#sp-faq-count')).toHaveText('');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+test('with scripts off every FAQ answer is open and the docs home shows its example', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: BASE, javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await page.goto('/faq');
+    const answers = page.locator('main .sp-answer');
+    await expect(answers).toHaveCount(FAQ_IDS.length);
+    expect(await answers.evaluateAll(all => all.filter(answer => answer.getClientRects().length === 0).map(answer => answer.id)), 'no answer is hidden').toEqual([]);
+    await page.goto('/docs/modules.html');
+    expect((await page.locator('.pdh-code-body').innerText()).trim()).toBe(README_QUICKSTART.trim());
+  } finally {
+    await context.close();
+  }
+});
+
+for (const viewport of VIEWPORTS) {
+  test(`the docs home sets its explanation and search beside the README's example, then its modules, and inner pages keep their side tree at ${viewport.width} px`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    expect(README_QUICKSTART, 'the README holds its Quickstart example').toContain("from 'paracosm'");
+    const { page, errors, close } = await openWithClipboard(browser, viewport, '/docs');
+    try {
+      await expect(page).toHaveURL(BASE + '/docs/modules.html');
+      const home = page.locator('.pdh-home');
+      const [title, lead] = [home.locator('h1.pdh-home-title'), home.locator('.pdh-home-lead')];
+      await expect(title).toBeVisible();
+      await expect(lead).toBeVisible();
+      await expect(lead).toContainText('twin.intervene()');
+
+      // The example from the README and the install line, each with a Copy key.
+      const code = home.locator('.pdh-code');
+      await expect(code).toBeVisible();
+      expect((await code.locator('.pdh-code-body').innerText()).trim()).toBe(README_QUICKSTART.trim());
+      await expect(code.locator('.pdh-code-install')).toContainText('npm install paracosm');
+      const [words, panel] = await Promise.all([title.boundingBox(), code.boundingBox()]);
+      if (viewport.width >= 1440) expect(panel!.x, 'the example stands right of the heading').toBeGreaterThanOrEqual(words!.x + words!.width - 1);
+      else expect(panel!.y, 'on a phone the example stands under the heading').toBeGreaterThan(words!.y);
+      await code.getByRole('button', { name: 'Copy the example', exact: true }).click();
+      await expect(code.locator('.pdh-copy-status')).toHaveText('Copied');
+      expect((await page.evaluate(() => navigator.clipboard.readText())).trim()).toBe(README_QUICKSTART.trim());
+      await code.getByRole('button', { name: 'Copy the install command', exact: true }).click();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('npm install paracosm');
+
+      // The search field opens the reference's search with its words.
+      const search = home.getByRole('searchbox', { name: 'Search the API', exact: true });
+      await expect(search).toBeVisible();
+      await search.fill('WorldModel');
+      await home.getByRole('button', { name: 'Search the docs', exact: true }).click();
+      await expect(page.locator('#tsd-search')).toHaveAttribute('open', '');
+      await expect(page.locator('#tsd-search-input')).toHaveValue('WorldModel');
+      await page.keyboard.press('Escape');
+      await expect(page.locator('#tsd-search')).not.toHaveAttribute('open', '');
+
+      // The six modules as rows of 44 px or more, two columns at 1,440 px, beside the reference's version.
+      await expect(page.locator('.pdh-version')).toHaveText(/^API reference v\d+\.\d+\.\d+$/);
+      await expect(page.locator('.pdh-version')).toBeVisible();
+      const modules = page.locator('.col-content .tsd-member-summary-name > a[href^="modules/"]');
+      expect((await modules.allTextContents()).map(name => name.trim()))
+        .toEqual(['paracosm', 'paracosm/compiler', 'paracosm/core', 'paracosm/digital-twin', 'paracosm/schema', 'paracosm/swarm']);
+      const boxes = await modules.evaluateAll(links => links.map((link) => {
+        const box = link.getBoundingClientRect();
+        return { left: Math.round(box.left), height: box.height };
+      }));
+      for (const box of boxes) expect(box.height, 'each module is a 44 px row').toBeGreaterThanOrEqual(44);
+      expect(new Set(boxes.map(box => box.left)).size, 'the modules stand in two columns at 1,440 px and one on a phone').toBe(viewport.width >= 1440 ? 2 : 1);
+      // The home gives the page to its own column; an inner page keeps its side tree.
+      if (viewport.width >= 1440) {
+        await expect(page.locator('.site-menu')).toBeHidden();
+        await page.goto('/docs/modules/paracosm.html');
+        await ready(page);
+        await expect(page.locator('.site-menu')).toBeVisible();
+        await expect(page.locator('.site-menu a[href$="modules.html"]').first()).toBeVisible();
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+      expect(errors).toEqual([]);
+    } finally {
+      await close();
+    }
+  });
+}
+
+/** Every sentence of the live About page, which stays under its heading. */
+const ABOUT_SENTENCES = [
+  'Paracosm simulates any what-if as divergent timelines from one shared start.',
+  "Change who leads or an event at a past turn, and an AI event director writes each timeline's crises.",
+  'It is open-source TypeScript, on npm.',
+  'Paracosm compiles a scenario draft, a prompt or a document into a runnable multi-agent world',
+  'It runs that world as timelines from the same seed, roster and dice.',
+  "The kernel is deterministic; a language model writes the events the scenario does not fix, the department reports and each leader's choices.",
+  "Change one thing between timelines, such as who leads, a leader's HEXACO personality or an event at a past turn, and compare where each one ends up.",
+  'Snapshot any turn and fork it with a different actor, seed or event.',
+  'A dashboard run takes 2 to 300 actors.',
+  "The npm package exports two scenarios, Mars Genesis and Lunar Outpost, and the repository's scenarios/ folder holds six more.",
+  'Paracosm is built by Frame.dev, the team behind AgentOS, the agent runtime it runs on.',
+  'AgentOS carries its agent orchestration, model calls, tool forging and memory.',
+  'To reach the team about investment, partnerships or private deployment, write to team@frame.dev.',
+  'Paracosm is open source under the Apache-2.0 license.',
+  'The source is on GitHub and the package on npm.',
+  'A contribution comes in under the same license; CONTRIBUTING.md says how.',
+  'Install the package with npm install paracosm. It needs Node.js 22 or newer and an OpenAI or Anthropic API key.',
+  'Serve the same dashboard on your machine with npx paracosm dashboard, at http://localhost:3456.',
+  'More answers are in the FAQ, and every way to reach the team is on the Contact page.',
+] as const;
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`About draws the saved run's shared start and both timelines, and keeps every sentence, at ${viewport.width} px in the ${look} look`, async ({ browser, request }) => {
+      test.setTimeout(90_000);
+      const run = await savedRunOf(request);
+      const { page, errors, close } = await open(browser, look, { viewport });
+      try {
+        await page.goto('/about');
+        await ready(page);
+        const figure = page.locator('main .sp-split');
+        await expect(figure).toHaveAttribute('data-drawn', '');
+        const start = figure.locator('.sp-field[data-field="start"]');
+        const ends = [0, 1].map(side => figure.locator(`.sp-field[data-field="${side}"]`));
+
+        // The shared start: every person, all alive, under plain words, in the neutral tiles of neither leader.
+        await expect(start.locator('.lp-person')).toHaveCount(run.start.people.filter(person => person[2] === 1).length);
+        const same = figure.getByText('Same start', { exact: true });
+        await expect(same).toBeVisible();
+        expect(await same.evaluate((el) => {
+          const cs = getComputedStyle(el);
+          return { ground: cs.backgroundColor, edge: cs.borderTopWidth };
+        }), '"Same start" is plain text').toEqual({ ground: 'rgba(0, 0, 0, 0)', edge: '0px' });
+        const tileOf = (field: Locator) => field.evaluate(el => getComputedStyle(el).getPropertyValue('--lp-tile').trim());
+        const [neutral, a, b] = await Promise.all([tileOf(start), tileOf(ends[0]), tileOf(ends[1])]);
+        expect(neutral, 'the shared start is drawn in neither leader\'s colour').not.toBe(a);
+        expect(neutral).not.toBe(b);
+        expect(a).not.toBe(b);
+
+        // Each timeline at its last turn: every person alive, the leader's name and how many are alive.
+        const last = run.frames[run.frames.length - 1];
+        for (const side of [0, 1] as const) {
+          const alive = last.sides[side].people.filter(person => person[2] === 1).length;
+          await expect(ends[side].locator('.lp-person')).toHaveCount(alive);
+          await expect(ends[side].locator('.sp-field-name')).toHaveText(`${run.leaders[side].name}, ${alive} alive`);
+        }
+        // Each field's tiles are painted.
+        for (const field of [start, ...ends]) {
+          expect(await field.locator('canvas').evaluate((el) => {
+            const canvas = el as HTMLCanvasElement;
+            const data = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+            let painted = 0;
+            for (let at = 3; at < data.length; at += 4) if (data[at] > 0) painted += 1;
+            return painted;
+          }), 'the field has tiles').toBeGreaterThan(0);
+        }
+        await expect(figure.locator('.sp-field-key')).toContainText('tile');
+
+        // At 1,440 px the lead stands at the left of the run; on a phone the shared start stands over the two timelines, side by side.
+        const [h1, startBox, aBox, bBox] = await Promise.all([page.locator('main h1').boundingBox(), start.boundingBox(), ends[0].boundingBox(), ends[1].boundingBox()]);
+        if (viewport.width >= 1440) expect(startBox!.x, 'the run stands right of the heading').toBeGreaterThan(h1!.x + h1!.width - 1);
+        else {
+          expect(aBox!.y, 'the timelines stand under the shared start').toBeGreaterThanOrEqual(startBox!.y + startBox!.height - 1);
+          expect(Math.abs(aBox!.y - bBox!.y), 'the two timelines stand side by side').toBeLessThanOrEqual(2);
+        }
+
+        // Every sentence and heading of the live page.
+        const main = page.locator('main');
+        expect((await main.locator('h2').allTextContents()).map(words => words.trim())).toEqual(['What it does', 'Who builds it', 'Open source', 'Try it']);
+        const said = (await main.innerText()).replace(/\s+/g, ' ');
+        for (const sentence of ABOUT_SENTENCES) expect(said, `About says "${sentence}"`).toContain(sentence);
+        await expect(main.getByRole('link', { name: 'Run a what-if', exact: true })).toHaveAttribute('href', '/sim');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+        mkdirSync(OUT, { recursive: true });
+        await page.screenshot({ path: `${OUT}/about-run-${viewport.width}-${look}.png` });
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('the missing page and the unsubscribe page move a glider, which stands still on a shorter field under reduced motion', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const heights: Record<string, number> = {};
+  for (const motion of ['no-preference', 'reduce'] as const) {
+    for (const viewport of VIEWPORTS) {
+      const context = await browser.newContext({ baseURL: BASE, viewport, reducedMotion: motion });
+      try {
+        const page = await context.newPage();
+        for (const path of ['/no-such-small-page', '/unsubscribe?t=aaaa']) {
+          await page.goto(path);
+          await ready(page);
+          const field = page.locator('main .sp-glider');
+          await expect(field).toBeVisible();
+          heights[`${motion} ${viewport.width} ${path}`] = (await field.boundingBox())!.height;
+          const cells = () => field.locator('i').evaluateAll(all => all
+            .filter(cell => getComputedStyle(cell).visibility !== 'hidden' && getComputedStyle(cell.parentElement!).visibility !== 'hidden')
+            .map((cell) => {
+              const box = cell.getBoundingClientRect();
+              return `${Math.round(box.left)},${Math.round(box.top)}`;
+            }).sort().join(' '));
+          const before = await cells();
+          expect(before, 'the glider has tiles').not.toBe('');
+          if (motion === 'no-preference') {
+            await expect.poll(cells, { timeout: 5_000, message: `the glider moves on ${path}` }).not.toBe(before);
+          } else {
+            expect(await field.evaluate(el => el.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length), 'nothing runs').toBe(0);
+            await page.waitForTimeout(1_200);
+            expect(await cells(), `the glider stands still on ${path}`).toBe(before);
+          }
+          if (path.startsWith('/no-such')) {
+            await expect(page.getByRole('link', { name: 'Go to the home page', exact: true })).toHaveAttribute('href', '/');
+            await expect(page.getByRole('link', { name: 'Watch a run', exact: true })).toHaveAttribute('href', '/sim?tab=sim');
+          }
+          expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+          if (motion === 'no-preference') {
+            mkdirSync(OUT, { recursive: true });
+            await page.screenshot({ path: `${OUT}/${path.startsWith('/no-such') ? 'missing' : 'unsubscribe'}-${viewport.width}-dark.png`, fullPage: true });
+          }
+        }
+      } finally {
+        await context.close();
+      }
+    }
+  }
+  for (const viewport of VIEWPORTS) {
+    for (const path of ['/no-such-small-page', '/unsubscribe?t=aaaa']) {
+      expect(heights[`reduce ${viewport.width} ${path}`], `the still field is shorter on ${path} at ${viewport.width} px`)
+        .toBeLessThan(heights[`no-preference ${viewport.width} ${path}`]);
+    }
   }
 });
