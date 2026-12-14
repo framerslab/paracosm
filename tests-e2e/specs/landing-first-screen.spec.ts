@@ -729,7 +729,7 @@ test('the header stays one row from 320 to 768 px, with more than one control', 
 });
 
 test('the replay waits for the whole Pause key on a phone and keeps the controls in place', async ({ browser }) => {
-  test.setTimeout(45_000);
+  test.setTimeout(100_000);
   const viewport = { width: 390, height: 844 };
   const { page, close } = await open(browser, 'dark', { viewport, reducedMotion: 'no-preference' });
   try {
@@ -740,8 +740,8 @@ test('the replay waits for the whole Pause key on a phone and keeps the controls
     expect(panel?.y, 'the top of the replay is on screen').toBeLessThan(viewport.height);
     expect(button?.y, 'the Pause key is below the fold').toBeGreaterThanOrEqual(viewport.height);
 
-    // Each turn lasts 2,500 ms. The replay stays on turn 0 for more than two intervals.
-    await page.waitForTimeout(5_250);
+    // Each turn lasts 6,000 ms, as Watch holds a turn at 1x. The replay stays on turn 0 for more than one interval.
+    await page.waitForTimeout(6_500);
     expect(await frameOf(page)).toBe(0);
     await expect(key).toHaveText('Play');
 
@@ -752,7 +752,7 @@ test('the replay waits for the whole Pause key on a phone and keeps the controls
     const controlsTop = () => controls.evaluate(el => el.getBoundingClientRect().top + window.scrollY);
     const initialTop = await controlsTop();
     for (let turn = 1; turn <= digest.turns + 1; turn++) {
-      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBe(turn);
+      await expect.poll(() => frameOf(page), { timeout: 10_000 }).toBe(turn);
       expect(await controlsTop(), `the controls stay in place at turn ${turn}`).toBe(initialTop);
       await expect(key).toBeInViewport({ ratio: 1 });
     }
@@ -880,7 +880,7 @@ for (const withObserver of [true, false]) {
 
       await key.evaluate(el => window.scrollTo({ top: window.scrollY + el.getBoundingClientRect().top - window.innerHeight / 2, behavior: 'instant' }));
       await expect(key).toHaveText('Pause');
-      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBeGreaterThan(0);
+      await expect.poll(() => frameOf(page), { timeout: 10_000 }).toBeGreaterThan(0);
     } finally {
       await close();
     }
@@ -897,13 +897,40 @@ test('the replay plays by itself with Pause already in view on desktop, and can 
     await playKey(page).click();
     await expect(playKey(page)).toHaveText('Play');
     const held = await frameOf(page);
+    // Pause holds the frame as it stands: its motion ends, and its figures stop counting at their own values.
+    const stage = replay(page).locator('.lp-stage');
+    await expect(stage).toHaveAttribute('data-motion', 'still');
+    const figures = () => stage.locator('td[data-from]').allTextContents();
+    const atPause = await figures();
     await page.waitForTimeout(3_500);
     expect(await frameOf(page), 'no frame follows a Pause').toBe(held);
+    expect(await figures(), 'the figures stand still after a Pause').toEqual(atPause);
     if (held < digest.turns + 1) {
       await playKey(page).click();
       await expect(playKey(page)).toHaveText('Pause');
-      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBeGreaterThan(held);
+      await expect.poll(() => frameOf(page), { timeout: 10_000 }).toBeGreaterThan(held);
       await playKey(page).click();
+    }
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
+test('reduced motion turned on while the replay plays settles the frame at once, and the frames after it come still at the same pace', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 1400 } });
+  try {
+    await ready(page);
+    await expect.poll(() => frameOf(page), { timeout: 12_000, message: 'the replay moves on from turn 0 by itself' }).toBeGreaterThanOrEqual(1);
+    const stage = replay(page).locator('.lp-stage');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    // The frame on screen stops moving where it stands.
+    await expect(stage).toHaveAttribute('data-motion', 'still', { timeout: 1_000 });
+    const held = await frameOf(page);
+    if (held < digest.turns + 1) {
+      // The replay plays on at its pace, and the next frame shows at once.
+      await expect.poll(() => frameOf(page), { timeout: 8_000 }).toBeGreaterThan(held);
+      await expect(stage).toHaveAttribute('data-motion', 'still', { timeout: 500 });
     }
     expect(errors).toEqual([]);
   } finally {
@@ -1173,7 +1200,7 @@ test('when the server holds the run, the replay’s links open Watch on the fram
     const scenario = replay(page).locator('.lp-prompt-link');
     await expect(openRun).toHaveAttribute('href', `${held}&watchTurn=end`);
     await expect(scenario).toHaveAttribute('href', `${held}&watchTurn=end`);
-    await expect(replay(page).getByRole('link', { name: 'Watch the whole run' })).toHaveAttribute('href', `${held}&watchTurn=1`);
+    await expect(replay(page).getByRole('link', { name: 'Watch the whole run' })).toHaveAttribute('href', `${held}&watchTurn=1&watchPlay=1`);
     await showFrame(page, 3);
     await expect(openRun).toHaveAttribute('href', `${held}&watchTurn=3`);
     await expect(scenario).toHaveAttribute('href', `${held}&watchTurn=3`);
@@ -1309,6 +1336,12 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     await page.evaluate(() => document.dispatchEvent(new Event('release-consent-digest')));
     await expect.poll(async () => (await forwarded(agent)).some(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 }).toBe(true);
     await playKey(page).click();
+    // Reduced motion turned on after the page loaded: the next replay events report it.
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await playKey(page).click();
+    await expect(playKey(page)).toHaveText('Pause');
+    await playKey(page).click();
+    await expect(playKey(page)).toHaveText('Play');
     await page.locator('.lp-install-field').hover();
     await page.getByRole('button', { name: 'Copy the install command' }).click();
     await expect(page.locator('.lp-copy-status')).not.toBeEmpty();
@@ -1329,6 +1362,8 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     const landing = events.filter(event => event.name?.startsWith('lp_'));
     for (const event of landing) expect(event.url, `${event.name} counts as the landing page`).toBe('https://paracosm.agentos.sh/');
     expect(landing).toContainEqual(pause);
+    expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_replay', props: { action: 'play', motion: 'reduced' } }));
+    expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_replay', props: { action: 'pause', motion: 'reduced' } }));
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_look', props: { to: 'light' } }));
     expect(landing).toContainEqual(expect.objectContaining({ name: 'lp_demo_open', props: { from: 'hero', state: 'unknown' } }));
     const copy = landing.find(event => event.name === 'lp_copy');

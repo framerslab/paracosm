@@ -44,13 +44,22 @@ test('a saved run in place of a run plays from turn 1 on Watch, and its address 
   const own = new URL(savedRunHref(ORIGIN, 'l', {}));
   assert.equal(own.pathname, '/sim');
   assert.deepEqual(Object.fromEntries(own.searchParams), { tab: 'sim', replay: 'l', watchTurn: '1', watchPlay: '1', instead: 'no_free_run' });
-  assert.deepEqual(readInstead(own.href), { asked: null });
+  assert.deepEqual(readInstead(own.href), { asked: null, whatIf: false });
   // The scenario asked for travels as its id: Watch names it only as the page holds it.
   const fallback = savedRunHref(ORIGIN, 'm', { asked: 'deep-ocean-station' });
   assert.equal(new URL(fallback).searchParams.get('asked'), 'deep-ocean-station');
-  assert.deepEqual(readInstead(fallback), { asked: 'deep-ocean-station' });
+  assert.deepEqual(readInstead(fallback), { asked: 'deep-ocean-station', whatIf: false });
   // Offered after a run that did not start: it plays from turn 1 and says nothing of a limit.
   assert.equal(readInstead(savedRunHref(ORIGIN, 'm')), null);
+});
+
+test('a saved run in place of a typed what-if says so in its address, and never the what-if', () => {
+  const href = savedRunHref(ORIGIN, 'm', { whatIf: true });
+  assert.deepEqual(Object.fromEntries(new URL(href).searchParams),
+    { tab: 'sim', replay: 'm', watchTurn: '1', watchPlay: '1', instead: 'no_free_run', whatif: '1' });
+  assert.deepEqual(readInstead(href), { asked: null, whatIf: true });
+  // A whatif mark alone, with no limit said, is no saved run in place of one.
+  assert.equal(readInstead(`${ORIGIN}/sim?tab=sim&replay=m&whatif=1`), null);
 });
 
 test('Watch’s line over the saved run says it is one, of which scenario, and when free runs return', () => {
@@ -59,4 +68,10 @@ test('Watch’s line over the saved run says it is one, of which scenario, and w
   assert.equal(savedRunInsteadWords({ scenario: 'Mars Genesis', asked: 'Deep Ocean Station' }),
     'No free run is left today, and Deep Ocean Station has no saved run, so this is a saved run of Mars Genesis.');
   assert.equal(savedRunInsteadWords({}), 'No free run is left today, so this is a saved run.');
+});
+
+test('Watch’s line over the saved run played in place of a typed what-if says the what-if did not run', () => {
+  assert.equal(savedRunInsteadWords({ scenario: 'Mars Genesis', resetTime: '4:00 PM PST', whatIf: true }),
+    'No free run is left today, so your what-if did not run. This is a saved run of Mars Genesis. Free runs return at 4:00 PM PST.');
+  assert.equal(savedRunInsteadWords({ whatIf: true }), 'No free run is left today, so your what-if did not run. This is a saved run.');
 });

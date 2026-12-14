@@ -64,7 +64,8 @@ async function replays(page: Page) {
   expect(response.ok()).toBe(true);
   const { sessions } = await response.json() as { sessions: { id: string }[] };
   expect(sessions.length).toBeGreaterThan(1);
-  return sessions.map(session => viz + '/sim?tab=sim&replay=' + encodeURIComponent(session.id));
+  // On Watch, the address that names the run's end: it opens on the verdict and holds it.
+  return sessions.map(session => viz + '/sim?tab=sim&watchTurn=end&replay=' + encodeURIComponent(session.id));
 }
 
 async function labelsBeforeHeadings(page: Page, tab: string) {
@@ -318,6 +319,9 @@ for (const width of [390, 1440]) {
           if (way === 'close') await confirmation.getByRole('button', { name: 'Close load confirmation' }).click();
           await expect(confirmation).toBeHidden();
         }
+        // The last load's read of the scenario may still be on its way when
+        // the test ends: its patch is no longer needed.
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
       });
 
       test('the recorded run cost breakdown dismisses three ways', async ({ page }) => {
@@ -349,7 +353,7 @@ for (const width of [390, 1440]) {
         const response = await page.request.get(SERVERS.replay + '/sessions');
         expect(response.ok()).toBe(true);
         const { sessions } = await response.json() as { sessions: { id: string }[] };
-        await page.goto(SERVERS.replay + '/sim?tab=sim&replay=' + encodeURIComponent(sessions[0].id));
+        await page.goto(SERVERS.replay + '/sim?tab=sim&watchTurn=end&replay=' + encodeURIComponent(sessions[0].id));
         const key = page.getByRole('button', { name: /^Open Forged Toolbox/ });
         const toolbox = page.getByRole('dialog', { name: /^Forged toolbox, \d+ tools?$/ });
         await dismissEachWay(page, key, toolbox, 'Close the toolbox');

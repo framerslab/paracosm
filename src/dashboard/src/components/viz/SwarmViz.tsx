@@ -1526,6 +1526,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             vizPanel
             snapshot={snapA}
             paused={paused}
+            turnHoldMs={TURN_STEP_MS / speed}
             previousSnapshot={prevSnapA}
             snapshotHistory={snapsA}
             actorName={leaderA?.name ?? 'Leader A'}
@@ -1573,6 +1574,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             vizPanel
             snapshot={snapB}
             paused={paused}
+            turnHoldMs={TURN_STEP_MS / speed}
             previousSnapshot={prevSnapB}
             snapshotHistory={snapsB}
             actorName={leaderB?.name ?? 'Leader B'}

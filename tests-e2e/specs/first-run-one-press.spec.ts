@@ -33,6 +33,12 @@
  *    no free run left a filled key that plays a saved run stands there.
  * 5. Library at 390 px: the example run is a link, and pressing it, or its row
  *    and Enter, opens the run.
+ * 6. A typed what-if and Run this what-if with no free run left, at 390 and
+ *    1,440 px in both looks: Watch plays the Mars Genesis saved run, and its
+ *    line says the visitor's what-if did not run, names the saved run and says
+ *    when free runs return. Back on the home page, by the back key or a new
+ *    visit, the box still holds the what-if; another browser's box is empty.
+ * 7. On the visitor's own key the same press compiles the what-if at once.
  *
  * Each case saves pictures into test-pictures/first-run-one-press/, which
  * CI uploads.
@@ -320,6 +326,134 @@ for (const [width, look] of [[390, 'dark'], [1440, 'light']] as const) {
     await picture(page, `whatif-turn-1-${width}-${look}`);
   });
 }
+
+// Done when 6 and 7.
+/** Where the home page keeps a sent what-if in this browser (assets/landing-sections.js). */
+const KEEP_KEY = 'paracosm:whatif-sent';
+/** The home page's what-if box. */
+const whatIfBox = (page: Page): Locator => page.getByLabel('Your what-if', { exact: true });
+
+for (const width of WIDTHS) {
+  for (const look of LOOKS) {
+    firstRunTest(`Done when 6: with no free run left, Run this what-if says on Watch that the what-if did not run, and the home page keeps it, at ${width} px in the ${look} look`, async ({ page }) => {
+      test.setTimeout(90_000);
+      expect(WHAT_IF.length).toBeGreaterThanOrEqual(MIN_WHAT_IF);
+      await noFreeRunLeft(page);
+      const examples = await examplesByScenario(page);
+      await openHome(page, width, look);
+      const compiles: string[] = [];
+      page.on('request', request => {
+        if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/quickstart/compile-from-seed') compiles.push(request.url());
+      });
+      const field = whatIfBox(page);
+      await field.scrollIntoViewIfNeeded();
+      await field.fill(WHAT_IF);
+      await page.getByRole('button', { name: 'Run this what-if', exact: true }).click();
+
+      // Watch plays the Mars Genesis saved run from turn 1, and its line says the what-if did not run.
+      await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'sim' && url.searchParams.get('replay') === examples.get('mars-genesis'));
+      const line = page.getByTestId('saved-run-instead');
+      await expect(line).toBeVisible();
+      await expect(line).toContainText('saved run of Mars Genesis');
+      await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Turn 1 of 6 on screen');
+      await picture(page, `saved-run-instead-whatif-${width}-${look}`);
+      await expect(line).toContainText('No free run is left today, so your what-if did not run. This is a saved run of Mars Genesis.');
+      await expect(line).toContainText(/Free runs return at \d/);
+      expect(compiles, 'the what-if is not compiled').toHaveLength(0);
+      expect(await setupDrawn(page), 'the Run tab’s setup screen never draws').toBeNull();
+
+      // Back on the home page, by the back key and by a new visit, the box still holds the what-if.
+      await page.goBack();
+      await expect(page).toHaveURL(url => url.pathname === '/');
+      await expect(whatIfBox(page)).toHaveValue(WHAT_IF);
+      await page.goto('/');
+      await expect(whatIfBox(page)).toHaveValue(WHAT_IF);
+      await whatIfBox(page).scrollIntoViewIfNeeded();
+      await picture(page, `home-keeps-whatif-${width}-${look}`);
+
+      // Another browser holds nothing of it.
+      const browser = page.context().browser();
+      if (!browser) throw new Error('the test runs in a browser');
+      const other = await browser.newContext({ baseURL: SERVER });
+      try {
+        const otherPage = await other.newPage();
+        await otherPage.goto('/');
+        await expect(whatIfBox(otherPage)).toHaveValue('');
+      } finally {
+        await other.close();
+      }
+    });
+  }
+}
+
+firstRunTest('Done when 7: on the visitor’s own key, Run this what-if compiles the what-if at once with no free run left', async ({ page }) => {
+  test.setTimeout(120_000);
+  await noFreeRunLeft(page);
+  await page.addInitScript(() => { window.sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-first-run-own-key"}'); });
+  const OWN_KEY = 'sk-first-run-own-key';
+  await openHome(page, 1440, 'light');
+  // The compile and the run each carry the visitor's key, so neither runs on the server's own.
+  const compiles: Array<Record<string, unknown>> = [];
+  const setups: Array<Record<string, unknown>> = [];
+  page.on('request', request => {
+    if (request.method() !== 'POST') return;
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/quickstart/compile-from-seed') compiles.push(request.postDataJSON() as Record<string, unknown>);
+    if (path === '/setup') setups.push(request.postDataJSON() as Record<string, unknown>);
+  });
+  const field = whatIfBox(page);
+  await field.scrollIntoViewIfNeeded();
+  await field.fill(WHAT_IF);
+  await page.getByRole('button', { name: 'Run this what-if', exact: true }).click();
+  const stage = page.locator('#tabpanel-sim').getByRole('status').filter({ hasText: 'Building the scenario from your what-if' });
+  await expect(stage).toBeVisible();
+  await expect(runLine(page)).toHaveAttribute('aria-valuetext', /^Turn 1 of \d+ on screen/, { timeout: 30_000 });
+  await expect(runName(page, 'Harbour Evacuation')).toBeVisible();
+  await expect(page.getByTestId('saved-run-instead')).toHaveCount(0);
+  expect(new URL(page.url()).searchParams.has('replay'), 'no saved run plays in its place').toBe(false);
+  expect(compiles, 'one compile, sent by the page itself').toHaveLength(1);
+  expect(compiles[0]?.apiKey, 'the compile runs on the visitor’s key').toBe(OWN_KEY);
+  expect(compiles[0]?.seedText, 'the compile reads the visitor’s what-if').toBe(WHAT_IF.trim());
+  expect(setups.length, 'the run starts').toBeGreaterThan(0);
+  for (const setup of setups) expect(setup.apiKey, 'the run runs on the visitor’s key').toBe(OWN_KEY);
+});
+
+firstRunTest('Done when 6: a what-if this browser kept is forgotten when the home page comes back from the browser’s back-forward cache after its day, an edit is left alone, and another tab’s newer what-if stays kept', async ({ page }) => {
+  test.setTimeout(60_000);
+  const day = 24 * 60 * 60 * 1000;
+  const edited = `${WHAT_IF} And the tide turns.`;
+  const other = `${WHAT_IF} Told from the other shore.`;
+  // The page's clock runs as it would, and can be moved on a day.
+  await page.clock.install();
+  await openHome(page, 1440, 'light');
+  const field = whatIfBox(page);
+  /** Keeps `text` as this browser's copy, sent now by the page's clock. */
+  const keep = (text: string) => page.evaluate(([key, value]) => window.localStorage.setItem(key, JSON.stringify({ text: value, at: Date.now() })), [KEEP_KEY, text] as const);
+  /** The text of this browser's copy, or null. */
+  const copy = () => page.evaluate(key => (JSON.parse(window.localStorage.getItem(key) ?? 'null') as { text?: string } | null)?.text ?? null, KEEP_KEY);
+  /** Shows the page as the back-forward cache gives it back. */
+  const restored = () => page.evaluate(() => { window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })); });
+
+  // An edit the visitor made stays as it is, and the copy past its day is forgotten.
+  await keep(WHAT_IF);
+  await page.goto('/');
+  await expect(field).toHaveValue(WHAT_IF);
+  await field.fill(edited);
+  await page.clock.fastForward(day + 1000);
+  await restored();
+  await expect(field).toHaveValue(edited);
+  expect(await copy(), 'the copy past its day is forgotten').toBeNull();
+
+  // The kept what-if, untouched, empties after its day, even when another tab kept a newer one since; that one stays kept.
+  await keep(WHAT_IF);
+  await page.goto('/');
+  await expect(field).toHaveValue(WHAT_IF);
+  await page.clock.fastForward(day + 1000);
+  await keep(other);
+  await restored();
+  await expect(field).toHaveValue('');
+  expect(await copy(), 'another tab’s newer what-if stays kept').toBe(other);
+});
 
 // Done when 4.
 for (const look of LOOKS) {

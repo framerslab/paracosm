@@ -510,7 +510,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `qs_how_open` | The header opens How it works | none | No |
 | `qs_no_run_left_view` | The Start band shows the daily limit | none | Yes |
 | `qs_no_run_left_action` | At that limit, a visitor picks the offered replay or Settings | `action`: `replay_last`, `add_key` | Yes |
-| `saved_run_shown_instead` | A home page run key, pressed with no free run left, plays a saved run on Watch in place of a run | `reason`: `no_free_run` | Yes |
+| `saved_run_shown_instead` | A home page run key or Run this what-if, pressed with no free run left, plays a saved run on Watch in place of a run (the what-if is not compiled) | `reason`: `no_free_run` | Yes |
 | `qs_pair_switch` | The narrow layout shows the other leader of a pair | `to`: `1`, `2` | No |
 | `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |
 | `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |
@@ -523,7 +523,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `library_run_delete` | A run is deleted from its panel | `kept`: `server`, `browser` | Yes |
 | `lp_demo_open` | The landing page's Run a what-if key, the header's Run key on the landing page, the replay's link to the demo, its Read the whole scenario link or a scenario row's Run this scenario key opens `/sim`, or Run this what-if sends the visitor's own what-if to Quickstart (the text is never in the event); on the digital twin API page, its Run a digital twin key or its closing line's link opens the Digital twin tab, counted under `/digital-twin` | `from`: `hero`, `header`, `closing`, `replay`, `replay_scenario`, `scenario`, `size`, `whatif`, `twin_page`, `twin_page_closing`. `state`: `run_left`, `no_run_left`, `unknown` | Yes |
 | `lp_copy` | A press of a copy key on the landing page, or on the digital twin API page, counted under `/digital-twin` | `what`: `install`, `example`, `fork`. `result`: `copied`, `refused` | Yes |
-| `lp_replay` | The landing page's saved-run replay starts by itself, is played, paused or stepped, reaches the verdict, or is played again | `action`: `auto_start`, `play`, `pause`, `step`, `end`, `again`. `motion`: `full`, `reduced` | Yes |
+| `lp_replay` | The landing page's saved-run replay starts by itself, is played, paused or stepped, reaches the verdict, or is played again | `action`: `auto_start`, `play`, `pause`, `step`, `end`, `again`. `motion`: `full`, `reduced`, the visitor's reduced-motion setting when the event is sent | Yes |
 | `lp_look` | The landing page's look switch | `to`: `light`, `dark` | No |
 | `lp_github_open` | The repository opens from the landing page: the header's GitHub key, Star on GitHub on the first screen, or the trust line's link | `from`: `header`, `hero`, `trust` | Yes |
 | `lp_social_open` | One of Frame.dev's social keys in the landing page's foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |

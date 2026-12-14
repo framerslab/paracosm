@@ -6,6 +6,7 @@
  * @module paracosm/cli/dashboard/components/layout/LoadMenu.helpers
  */
 import type { SessionsStatus, StoredSessionMeta } from '../../hooks/useSessions';
+import { forgetInstead } from '../quickstart/first-screen/insteadAddress';
 
 const MONTHS = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
@@ -46,9 +47,12 @@ export function cacheExpandedBody(
  * showed REPLAYING, but the page content was still the seed-input
  * form and nothing visibly happened. Forcing tab=sim lands the user
  * on the surface that actually renders the replay (SimView).
+ *
+ * The marks of a saved run played in place of a run (insteadAddress.ts)
+ * are dropped: they belong to that replay, not to the one this opens.
  */
 export function buildReplayHref(base: string, id: string): string {
-  const url = new URL(base);
+  const url = forgetInstead(new URL(base));
   url.searchParams.set('replay', id);
   url.searchParams.set('tab', 'sim');
   return url.toString();

@@ -16,6 +16,7 @@ import { useScenarioContext, useScenarioReady } from '../../App';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import { createSettingsKeyHref } from '../../tab-routing';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
+import { forgetInstead } from '../quickstart/first-screen/insteadAddress';
 import { readInstead, savedRunInsteadWords } from '../quickstart/first-screen/onePress';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
@@ -126,8 +127,8 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
   }, [replaySessionId]);
 
   const leaveReplay = () => {
-    const url = new URL(window.location.href);
-    for (const name of ['replay', 'watchTurn', 'watchPlay', 'instead', 'asked']) url.searchParams.delete(name);
+    const url = forgetInstead(new URL(window.location.href));
+    for (const name of ['replay', 'watchTurn', 'watchPlay']) url.searchParams.delete(name);
     window.history.pushState({}, '', url.toString());
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
@@ -164,7 +165,7 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
       return (
         <section className={watchStyles.runHead} aria-label="Run">
           <div className={watchStyles.savedRun}>
-            <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} />
+            <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} />
             {actions(watchStyles.runKey)}
           </div>
         </section>
@@ -225,12 +226,13 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
 
 /**
  * The line over a saved run a run key played in place of a run (onePress.ts):
- * that no free run is left, the run's scenario, the scenario asked for when
+ * that no free run is left, that the visitor's typed what-if did not run when
+ * the press carried one, the run's scenario, the scenario asked for when
  * it is another and is the one the page holds (the address names it by id,
  * so it shows no words of its own), when free runs return, and the link to
  * Settings' API key field.
  */
-function SavedRunInsteadLine({ scenario, asked }: { scenario?: string; asked: string | null }) {
+function SavedRunInsteadLine({ scenario, asked, whatIf }: { scenario?: string; asked: string | null; whatIf: boolean }) {
   const facts = useServerFactsIfProvided();
   const picked = useScenarioContext();
   const ready = useScenarioReady();
@@ -240,7 +242,7 @@ function SavedRunInsteadLine({ scenario, asked }: { scenario?: string; asked: st
   return (
     <p data-testid="saved-run-instead">
       <span role="status" aria-atomic="true">
-        {savedRunInsteadWords({ scenario, asked: askedName, resetTime })}
+        {savedRunInsteadWords({ scenario, asked: askedName, resetTime, whatIf })}
       </span>{' '}
       <a href={createSettingsKeyHref(window.location.href)}>{ADD_KEY_IN_SETTINGS}</a>
     </p>
@@ -260,7 +262,7 @@ export function ReplayNotFoundBanner({ replaySessionId }: ReplayBannerProps) {
       <button
         type="button"
         onClick={() => {
-          const url = new URL(window.location.href);
+          const url = forgetInstead(new URL(window.location.href));
           url.searchParams.delete('replay');
           window.history.replaceState({}, '', url.toString());
           window.location.reload();

@@ -480,6 +480,9 @@ test('the count endpoint does not forward Watch run actions or impressions', () 
     ['watch_end_seen', { kind: 'pair', reached: 'following' }],
     ['watch_copy', { result: 'copied' }],
     ['watch_report_open', { from: 'verdict' }],
+    ['replay_played', { source: 'library', speed: '1' }],
+    ['turn_reached', { turn: '2', seconds: '0_15' }],
+    ['verdict_seen', {}],
   ]) {
     assert.equal(countedEvent(JSON.stringify({ n, u: '/sim', p })), null);
   }
