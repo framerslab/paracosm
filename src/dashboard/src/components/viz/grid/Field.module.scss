@@ -127,7 +127,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 18px;
+  gap: 4px 12px;
   color: var(--text-2);
   font: 400 var(--font-read)/1.4 var(--sans);
 
@@ -154,6 +154,8 @@
   stroke: var(--text-1);
   stroke-width: 1.25;
 }
+
+.keyHigher { color: var(--amber); }
 
 .keyGap {
   fill: none;

@@ -674,6 +674,16 @@ generation, so a saved run, a live one, a jump and a reload draw the same
 tiles. The field says how the people feel and where they stand; it feeds
 nothing back into the run.
 
+**Where people stand.** Each person has one tile of their own among their
+department's people, for the whole run and in both colonies
+([crowd.ts](../src/dashboard/src/components/viz/grid/crowd.ts)), so a turn
+moves only those who changed department. Where people outnumber the tiles,
+each tile is shared out in parts. Three people are named on a field, the first
+of those the run's first roster features who are still alive, and only they
+have a double ring; the tiles their names need are kept clear. A person alive
+in one colony alone has a rust ring there, and a cross stands where they died
+in the other.
+
 **The trace.** [trace.ts](../src/dashboard/src/components/sim/trace.ts) reads
 every cited source (`specialist_done`), every forge with its judge's verdict
 (`forge_attempt`) and every decision (`decision_made`) as lines in the order

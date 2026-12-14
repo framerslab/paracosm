@@ -199,24 +199,6 @@ export function computeGridPositions(
   return positionDepartments(cells, width, height);
 }
 
-/** Kept clear between a run view's people and the field's edges: a ring and its disc. */
-const FIELD_MARGIN = 14;
-
-/**
- * Where a run view's people stand: by department, as computeGridPositions
- * places them, with the departments spread over the field's whole width and
- * height. Placed by its shorter side alone, a wide field kept its people, and
- * the tiles that grow from them, in its middle.
- */
-export function fieldPlaces(cells: CellSnapshot[], width: number, height: number): Map<string, GridPosition> {
-  const places = computeGridPositions(cells, 'departments', width, height);
-  const side = Math.min(width, height);
-  if (side <= 0) return places;
-  const spread = (at: number, length: number) =>
-    Math.max(FIELD_MARGIN, Math.min(length - FIELD_MARGIN, length / 2 + (at - length / 2) * (length / side)));
-  return new Map([...places].map(([id, { x, y }]) => [id, { x: spread(x, width), y: spread(y, height) }]));
-}
-
 /**
  * How long people take to move from their places at the turn before to their
  * places at this turn, in milliseconds: long enough to follow one person

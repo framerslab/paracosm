@@ -141,25 +141,31 @@
 
 .beside {
   position: absolute;
-  inset-block-start: 6px;
-  inset-inline-end: 6px;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
   display: grid;
   place-items: center;
-  inline-size: 26px;
-  block-size: 26px;
+  inline-size: 24px;
+  block-size: 24px;
   padding: 0;
-  border: 1px solid var(--edge-control);
+  border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: var(--bg-deep);
   color: var(--text-1);
-  opacity: 0;
   cursor: pointer;
 
   path { fill: none; stroke: currentcolor; stroke-width: 2; }
+  &:hover, &[aria-pressed='true'] { border-color: var(--edge-control); }
   &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
-  .cell:hover &, &:focus-visible, &[aria-pressed='true'], .choose:focus-visible + & { opacity: 1; }
-  @media (pointer: coarse) { opacity: 1; inline-size: 44px; block-size: 44px; inset: 0 0 auto auto; }
+  // A finger's target is 44 px, whatever the key draws at.
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -4px -4px -16px -16px;
+    }
+  }
 }
 
 .none { grid-column: 1 / -1; color: var(--text-2); font: 400 var(--font-read)/1.4 var(--sans); }

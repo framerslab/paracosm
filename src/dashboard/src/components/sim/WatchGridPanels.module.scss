@@ -352,6 +352,15 @@
       .people { margin-inline-start: auto; }
     }
 
+    // Two heads side by side: the leader's archetype takes the row, and the population stands in the figures.
+    &[data-colonies='2'] .panelHead .people {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
     .leaderKey { min-block-size: 0; }
     .stageCrisis { grid-row: 2; align-self: end; }
     .stageFigures { grid-row: 4; }

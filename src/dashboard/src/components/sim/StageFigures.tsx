@@ -12,7 +12,7 @@ import { FigureNumber, HigherMark } from './PairFigures';
 import styles from './WatchGridPanels.module.scss';
 
 /** How many figures stand under a field. */
-const ON_STAGE = 4;
+export const ON_STAGE = 4;
 
 /** A change as an arrow and its amount, which a screen reader hears as "down 15.25 points". */
 function ChangeWords({ change }: { change: string }) {

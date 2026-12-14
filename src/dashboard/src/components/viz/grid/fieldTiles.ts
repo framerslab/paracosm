@@ -14,7 +14,7 @@ import { TURN_STEP_MS } from '../../../hooks/useRunPlayhead';
 import type { TurnClock } from '../../sim/turnClock';
 import type { GridPosition, TurnSnapshot } from '../viz-types';
 import { GENERATIONS_PER_TURN, NEWEST_STRENGTH, tileFieldAt, type TileField } from './golAges';
-import { easeOut, fieldPlaces } from './gridPositions';
+import { easeOut } from './gridPositions';
 
 /** How strongly a tile draws over the field's ground, from 0 (empty) and its oldest step to a tile born this turn. */
 export const TILE_OPACITY = [0, 0.18, 0.32, 0.5, 1] as const;
@@ -39,6 +39,8 @@ export interface FieldPlay {
 export interface TileScene {
   /** The colony's turns in order; the last is the one on screen. */
   history: readonly TurnSnapshot[];
+  /** Each person's middle at a turn, by `agentId`. */
+  placesAt: (turn: TurnSnapshot) => Map<string, GridPosition>;
   size: { w: number; h: number };
   grid: { cols: number; rows: number };
   /** The tiles' colour and the ground they stand on. */
@@ -56,16 +58,6 @@ export interface TilePainter {
   field: TileField | null;
   /** Paints the tiles as they stand now over the whole canvas. */
   paint: (ctx: CanvasRenderingContext2D, scene: TileScene) => void;
-}
-
-/** Each person's place at a turn, worked out once for a turn and a size. */
-function placesAt(w: number, h: number): (turn: TurnSnapshot) => Map<string, GridPosition> {
-  const known = new WeakMap<TurnSnapshot, Map<string, GridPosition>>();
-  return turn => {
-    let at = known.get(turn);
-    if (!at) known.set(turn, at = fieldPlaces(turn.cells, w, h));
-    return at;
-  };
 }
 
 /**
@@ -103,7 +95,6 @@ export function createTilePainter(): TilePainter {
   let history: readonly TurnSnapshot[] | null = null;
   let key = '';
   let generation = -1;
-  let places = placesAt(0, 0);
   let before: TileField | null = null;
   /** The clock's reading as the step on screen began: a pause stops the ease with it. */
   let since = 0;
@@ -117,15 +108,19 @@ export function createTilePainter(): TilePainter {
       const held = scene.still || !scene.waiting && !clock.hasRun();
       const now = held ? GENERATIONS_PER_TURN : Math.min(MOST_GENERATIONS, Math.floor(elapsed / GENERATION_MS));
       const sized = `${w}x${h}/${cols}x${rows}`;
-      if (sized !== key) places = placesAt(w, h);
       if (scene.history !== history || sized !== key || now !== generation || !painter.field) {
-        // Only a step of the turn on screen eases: a change of turn, size or run draws at once.
-        before = !held && scene.history === history && sized === key && now === generation + 1 ? painter.field : null;
-        since = elapsed;
+        // Only a step of the turn on screen eases: a change of turn, size or run draws at once. A later turn that
+        // comes in while this one stands leaves it as it is, a pause in the middle of a step included.
+        const stands = !held && history !== null && sized === key
+          && history.length === scene.history.length && history.at(-1)?.turn === scene.history.at(-1)?.turn;
+        if (!stands || now !== generation) {
+          before = stands && now === generation + 1 ? painter.field : null;
+          since = elapsed;
+        }
         history = scene.history;
         key = sized;
         generation = now;
-        painter.field = tileFieldAt(scene.history, places, scene.size, grid, now);
+        painter.field = tileFieldAt(scene.history, scene.placesAt, scene.size, grid, now);
       }
       const field = painter.field;
       const share = before ? easeOut(Math.min(1, (elapsed - since) / CHANGE_MS)) : 1;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MOVE_MS, SHOWN_FADE, computeGridPositions, easeOut, fadesBetween, fieldPlaces, moveDuration, peopleMotion, placesBetween, reachableCells } from './gridPositions.js';
+import { MOVE_MS, SHOWN_FADE, computeGridPositions, easeOut, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells } from './gridPositions.js';
 import { RUN_SPEEDS, TURN_STEP_MS } from '../../../hooks/useRunPlayhead.js';
 import type { CellSnapshot, ClusterMode } from '../viz-types.js';
 
@@ -167,17 +167,4 @@ test('a person faded below half while a move draws is not reached by a press or 
   assert.equal(reachableCells(drawn, fadesBetween(motion, 0.9)).some(c => c.agentId === 'dies'), false);
   assert.deepEqual(reachableCells(after, undefined).map(c => c.agentId), ['a', 'dies', 'born'], 'with no move every person is reached');
   assert.equal(SHOWN_FADE, 0.5);
-});
-
-test("fieldPlaces: a run view's departments spread over a wide field's whole width, inside its edges", () => {
-  const cells = Array.from({ length: 36 }, (_, i) => cell(`p${i}`, ['medical', 'engineering', 'agriculture', 'science', 'psychology', 'administration'][i % 6]));
-  const reach = (places: Map<string, { x: number; y: number }>) => {
-    const xs = [...places.values()].map(place => place.x);
-    return Math.max(...xs) - Math.min(...xs);
-  };
-  const wide = fieldPlaces(cells, 640, 250);
-  assert.ok(reach(wide) > 1.8 * reach(computeGridPositions(cells, 'departments', 640, 250)));
-  for (const { x, y } of wide.values()) assert.ok(x >= 14 && x <= 626 && y >= 14 && y <= 236, `${x}, ${y} stands inside`);
-  assert.deepEqual(fieldPlaces(cells, 400, 400).get('p3'), computeGridPositions(cells, 'departments', 400, 400).get('p3'));
-  assert.equal(fieldPlaces(cells, 0, 0).size, cells.length);
 });

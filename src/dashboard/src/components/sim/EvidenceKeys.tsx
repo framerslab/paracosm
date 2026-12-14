@@ -35,7 +35,7 @@ export function EvidenceKeys({ citationRegistry, toolRegistry, onReferences }: E
     <OneRowScroller label="evidence keys" className={styles.keys} rowClassName={styles.keysRow}>
       {references > 0 && <EvidenceKey label="References" count={references}
         ariaLabel={`Open References list (${references} sources)`} onClick={onReferences} />}
-      {tools > 0 && <EvidenceKey label="Forged toolbox" count={tools}
+      {tools > 0 && <EvidenceKey label={tools < 1000 ? 'Forged toolbox' : 'Toolbox'} count={tools}
         ariaLabel={`Open Forged Toolbox (${tools} tools)`} onClick={event => openToolbox(event.currentTarget, 'sim')} />}
     </OneRowScroller>
   );

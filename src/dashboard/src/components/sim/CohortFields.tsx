@@ -16,7 +16,7 @@ import { formatHeaderMetric } from '../layout/StatsBar.helpers';
 import { AiWritten } from '../shared/AiWritten';
 import { drawTileField, GENERATION_MS } from '../viz/grid/fieldTiles';
 import { GENERATIONS_PER_TURN, tileFieldAt } from '../viz/grid/golAges';
-import { fieldPlaces } from '../viz/grid/gridPositions';
+import { createFieldCrowd } from '../viz/grid/fieldCrowd';
 import { REDUCED_MOTION_QUERY, useMediaQuery } from '../viz/grid/useMediaQuery';
 import type { TurnSnapshot } from '../viz/viz-types';
 import { figureLabel } from './pair-figures';
@@ -70,6 +70,8 @@ interface CellProps {
   name: string;
   authored: boolean;
   history: readonly TurnSnapshot[];
+  /** Every turn the leader has recorded, which lays the colony's people out. */
+  recorded: readonly TurnSnapshot[];
   beat: Beat;
   figure: string;
   figureName: string;
@@ -83,7 +85,7 @@ interface CellProps {
   onStop: (slot: number) => void;
 }
 
-const CohortField = memo(function CohortField({ slot, name, authored, history, beat, figure, figureName, tone, stop, scroller, look, onChoose, onBeside, onStop }: CellProps) {
+const CohortField = memo(function CohortField({ slot, name, authored, history, recorded, beat, figure, figureName, tone, stop, scroller, look, onChoose, onBeside, onStop }: CellProps) {
   const cell = useRef<HTMLLIElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [near, setNear] = useState(false);
@@ -100,10 +102,11 @@ const CohortField = memo(function CohortField({ slot, name, authored, history, b
     return () => observer.disconnect();
   }, [scroller]);
 
+  const crowd = useMemo(() => near ? createFieldCrowd([recorded])[0] : null, [near, recorded]);
   useLayoutEffect(() => {
     const layer = canvas.current;
     const ctx = layer?.getContext('2d');
-    if (!near || !layer || !ctx) return;
+    if (!crowd || !layer || !ctx) return;
     const [w, h] = [layer.clientWidth, layer.clientHeight];
     if (w === 0 || h === 0) return;
     const density = Math.min(2, window.devicePixelRatio || 1);
@@ -114,19 +117,19 @@ const CohortField = memo(function CohortField({ slot, name, authored, history, b
     ctx.setTransform(density, 0, 0, density, 0, 0);
     const style = getComputedStyle(layer);
     const size = { w, h };
-    const field = tileFieldAt(history, turn => fieldPlaces(turn.cells, w, h), size,
-      { cols: Math.max(6, Math.round(w / SMALL_TILE)), rows: Math.max(4, Math.round(h / SMALL_TILE)) }, generation);
+    const grid = { cols: Math.max(6, Math.round(w / SMALL_TILE)), rows: Math.max(4, Math.round(h / SMALL_TILE)) };
+    const field = tileFieldAt(history, turn => crowd.placesAt(turn, size, grid), size, grid, generation);
     drawTileField(ctx, field, size, { tile: style.getPropertyValue('--field-tile').trim(), ground: style.getPropertyValue('--field-ground').trim() });
     // The people as points: too small a field for rings.
-    const people = history.at(-1)?.cells.filter(person => person.alive) ?? [];
-    const places = fieldPlaces(people, w, h);
+    const shown = history.at(-1);
+    const places = shown && crowd.placesAt(shown, size, grid);
     ctx.fillStyle = style.getPropertyValue('--field-ink').trim();
-    for (const { x, y } of places.values()) {
+    for (const { x, y } of shown?.cells.flatMap(person => person.alive ? places?.get(person.agentId) ?? [] : []) ?? []) {
       ctx.beginPath();
       ctx.arc(x, y, 1.4, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [near, history, generation, tone, look]);
+  }, [crowd, history, generation, tone, look]);
 
   return (
     <li ref={cell} className={styles.cell} data-tone={tone} aria-label={`Living swarm grid for actor ${slot + 1}: ${name}`}>
@@ -249,7 +252,7 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
         </div>
         <ul ref={list} className={styles.list} data-testid="watch-grid-track" onKeyDown={move}>
           {shown.map(one => <CohortField key={one.actor} slot={one.slot} name={one.name} authored={one.authored}
-            history={historyOf(snapshots[one.actor])} beat={beat}
+            history={historyOf(snapshots[one.actor])} recorded={snapshots[one.actor] ?? NO_TURNS} beat={beat}
             figure={metric ? one.value === undefined ? 'n/a' : `${formatHeaderMetric(one.value, metric)}` : ''}
             figureName={metric ? figureLabel(metric) : ''}
             tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at} scroller={list} look={look}

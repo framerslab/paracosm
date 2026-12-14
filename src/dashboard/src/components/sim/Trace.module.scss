@@ -36,9 +36,9 @@
 .title { font: 600 var(--font-read-body)/1.4 var(--sans); }
 
 .lines {
-  // The lines take what the pinned card over them leaves, and always a line or two.
+  // The lines take what the pinned card over them leaves: a long card takes the whole column.
   flex: 1 1 0;
-  min-block-size: 110px;
+  min-block-size: 0;
   margin: 0;
   padding: 0;
   position: relative;
@@ -178,6 +178,7 @@
   &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 }
 
+.linkEnd { white-space: nowrap; }
 .empty { color: var(--text-2); }
 .more { padding-block: var(--frame-gap); border-block-start: 1px solid var(--edge-control); }
 
@@ -214,10 +215,17 @@
   overscroll-behavior: contain;
   border: 1px solid var(--amber);
   border-radius: var(--radius-md);
-  background: var(--bg-card);
   overflow-wrap: anywhere;
   scrollbar-width: thin;
   scrollbar-color: var(--edge-control) transparent;
+
+  // A card longer than the column darkens at the edge it goes on past.
+  background:
+    linear-gradient(var(--bg-card) 40%, transparent) top / 100% 32px no-repeat local,
+    linear-gradient(transparent, var(--bg-card) 60%) bottom / 100% 32px no-repeat local,
+    linear-gradient(color-mix(in srgb, var(--text-1) 34%, transparent), transparent) top / 100% 12px no-repeat scroll,
+    linear-gradient(transparent, color-mix(in srgb, var(--text-1) 34%, transparent)) bottom / 100% 12px no-repeat scroll,
+    var(--bg-card);
 
   h3 { font: 600 var(--font-read-body)/1.4 var(--sans); }
   h4 { font: 600 var(--font-read)/1.4 var(--sans); }
@@ -315,6 +323,8 @@
     }
 
     .lineWords { display: block; }
+    // A name on the strip's one line is cut at its end, not wrapped at its underscores.
+    wbr { display: none; }
 
     .lineKey {
       display: flex;

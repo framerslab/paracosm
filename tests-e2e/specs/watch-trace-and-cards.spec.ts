@@ -87,7 +87,15 @@ const marks = (page: Page, place: 1 | 2): Locator => field(page, place).locator(
 const toolLine = (page: Page, name: string): Locator => lines(page).filter({ has: page.getByText(name, { exact: true }) });
 const pinned = (page: Page): Locator => page.locator('#tabpanel-sim').getByRole('dialog').filter({ visible: true });
 const card = (page: Page): Locator => page.getByTestId('field-card');
-const picture = (page: Page, name: string) => page.screenshot({ path: `${PICTURES}/${name}.png` });
+/** Where each living person's ring stands on a field, by their id. */
+const ringsOf = (page: Page, place: 1 | 2): Promise<Record<string, { x: number; y: number }>> => field(page, place).locator('[data-person]')
+  .evaluateAll(people => Object.fromEntries(people.map(person => [(person as HTMLElement).dataset.person!,
+    { x: Number((person as HTMLElement).dataset.ringX), y: Number((person as HTMLElement).dataset.ringY) }])));
+/** A capture once a card or the verdict has finished coming in. */
+const picture = async (page: Page, name: string) => {
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${PICTURES}/${name}.png` });
+};
 
 /**
  * What each shown field's tiles look like now: the colour drawn near each
@@ -145,6 +153,7 @@ for (const look of LOOKS) {
       expect(first[0], "Aria Chen's tiles change within a second").not.toBe(second[0]);
       expect(first[1], "Dietrich Voss's tiles change within a second").not.toBe(second[1]);
       await picture(page, `playing-turn-2-1440-${look}`);
+      await pause(page);
 
       await test.step('both fields are wholly above the fold, inside the header, with nothing over them', async () => {
         const [a, b, header, foot] = await Promise.all([
@@ -186,8 +195,34 @@ for (const look of LOOKS) {
 
       await test.step('a line under the fields says what a tile is', async () => {
         await expect(page.getByTestId('tile-key')).toBeInViewport();
-        await expect(page.getByTestId('tile-key')).toContainText('Born this turn');
-        await expect(page.getByTestId('tile-key')).toContainText('Featured');
+        for (const words of ['Game of Life tiles grow from moods, strongest when new', 'Person', 'Featured', 'Tool', 'Source', 'Higher figure']) {
+          await expect(page.getByTestId('tile-key')).toContainText(words);
+        }
+        await expect(page.getByTestId('tile-key'), 'no tool of this run was rejected').not.toContainText('Rejected tool');
+      });
+
+      await test.step('everyone has a place of their own, the same in both colonies, and only named people are ringed twice', async () => {
+        const places = await Promise.all([ringsOf(page, 1), ringsOf(page, 2)]);
+        for (const rings of places) {
+          const at = Object.values(rings);
+          for (const [i, one] of at.entries()) {
+            for (const other of at.slice(i + 1)) expect(Math.hypot(one.x - other.x, one.y - other.y)).toBeGreaterThanOrEqual(20);
+          }
+        }
+        for (const id of ['col-dr-yuki-tanaka', 'col-erik-lindqvist', 'col-amara-osei']) expect(places[0][id]).toEqual(places[1][id]);
+        for (const place of [1, 2] as const) {
+          await expect(field(page, place).locator('[data-person][data-featured="true"]')).toHaveText(['Dr. Yuki Tanaka', 'Erik Lindqvist', 'Amara Osei']);
+          await expect(field(page, place).locator('[data-person][data-standing="true"]')).toHaveText(['Dr. Yuki Tanaka', 'Erik Lindqvist', 'Amara Osei']);
+        }
+      });
+
+      await test.step('a saved run says nothing of a verdict that was there from the start, and the turn in full repeats no title or figure', async () => {
+        await expect(page.getByText(/^The verdict is in/)).toHaveCount(0);
+        const repeated = page.getByRole('article').getByRole('heading', { name: 'Perchlorate Spike Suspected in Stored Water', exact: true });
+        expect((await repeated.boundingBox())!.width).toBeLessThanOrEqual(1);
+        const rows = page.getByRole('list', { name: 'Aria Chen’s figures at turn 2' }).getByRole('listitem');
+        expect((await rows.nth(0).boundingBox())!.width).toBeLessThanOrEqual(1);
+        expect((await rows.nth(4).boundingBox())!.width).toBeGreaterThan(100);
       });
     } finally {
       await page.context().close();
@@ -584,6 +619,7 @@ for (const look of LOOKS) {
         await expect(cell).toHaveAttribute('data-tone', 'b');
         await expect(lines(page).filter({ hasText: 'Dietrich Voss' }).first()).toBeAttached();
         await page.mouse.move(2, 2);
+        await page.locator('#tabpanel-sim [data-watch-body]').evaluate(body => { body.scrollTop = 0; });
         await picture(page, `leaders-24-beside-1440-${look}`);
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(WIDE.width);
       });

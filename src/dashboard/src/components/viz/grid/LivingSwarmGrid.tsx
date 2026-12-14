@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import type { TurnSnapshot, ClusterMode, CellSnapshot } from '../viz-types.js';
 import styles from './LivingSwarmGrid.module.scss';
-import { computeGridPositions, easeOut, fieldPlaces, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
+import { computeGridPositions, easeOut, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
 import { drawGlyphs } from './GlyphLayer.js';
 import { drawFlares } from './FlareLayer.js';
 import { drawHud } from './HudLayer.js';
@@ -37,6 +37,7 @@ import { FeaturedSpotlight } from './FeaturedSpotlight.js';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels.js';
 import { nearestPointOnLabel, placeNameLabels, type NameLabelPlace } from './nameLabelLayout.js';
 import { createTilePainter, type FieldPlay } from './fieldTiles.js';
+import type { ColonyCrowd } from './fieldCrowd.js';
 import { useTurnClock } from '../../sim/turnClock.js';
 import { FieldMarks } from './FieldMarks.js';
 import { FieldCard } from './FieldCard.js';
@@ -60,6 +61,8 @@ export interface RunFieldCard {
  */
 export interface RunField {
   play: FieldPlay;
+  /** Where the colony's people stand, turn by turn. */
+  crowd: ColonyCrowd;
   marks: readonly FieldMark[];
   /** Whose sources and tools the marks are, for their group's name. */
   marksName: string;
@@ -114,6 +117,8 @@ interface LivingSwarmGridProps {
    *  turn. Highlighted in DIVERGENCE mode + tinted in all other modes
    *  when non-empty. */
   divergedIds?: Set<string>;
+  /** On a run view, the people who died here and live in the other colony: a cross stands where they stood. */
+  lostIds?: Set<string>;
   /** agentId currently hovered on the SIBLING panel. Shown as a
    *  sympathetic ring on this side so the same colonist is easy to
    *  compare across panels. */
@@ -251,6 +256,15 @@ function ecologyReadings(snapshot: TurnSnapshot): string {
   return parts.map(p => `, ${p}`).join('');
 }
 
+/** The person a cross stands for under a pointer: dead here, alive in the other colony. */
+function lostAt(snapshot: TurnSnapshot, lost: ReadonlySet<string> | undefined, places: ReadonlyMap<string, { x: number; y: number }>, x: number, y: number): CellSnapshot | null {
+  if (!lost?.size) return null;
+  return snapshot.cells.find(cell => {
+    const at = !cell.alive && lost.has(cell.agentId) ? places.get(cell.agentId) : undefined;
+    return at !== undefined && Math.hypot(at.x - x, at.y - y) <= MARK_SIZE / 2;
+  }) ?? null;
+}
+
 /** A department as a card writes it: "food-systems" reads "Food systems". */
 function departmentWords(id: string): string {
   const words = id.replace(/[_-]+/g, ' ');
@@ -296,6 +310,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     forgeAttempts,
     reuseCalls,
     divergedIds,
+    lostIds,
     siblingHoveredId,
     onHoverChange,
     searchQuery = '',
@@ -316,6 +331,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     run,
   } = props;
   const runs = run !== undefined;
+  const crowd = run?.crowd;
   const isFocused = focusedSide === side;
   const hasHeader = header !== undefined;
   const domNames = nameLabels === 'featured';
@@ -525,8 +541,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
 
   const positions = useMemo(() => {
     if (!snapshot || size.w === 0) return new Map<string, { x: number; y: number }>();
-    return runs ? fieldPlaces(snapshot.cells, size.w, size.h) : computeGridPositions(snapshot.cells, modeClusterMode, size.w, size.h);
-  }, [snapshot, modeClusterMode, size.w, size.h, runs]);
+    return crowd ? crowd.placesAt(snapshot, size) : computeGridPositions(snapshot.cells, modeClusterMode, size.w, size.h);
+  }, [snapshot, modeClusterMode, size, crowd]);
 
   // Between two turns each person moves from their place at the turn before
   // to their place at this turn, the newly born fade in and the dead fade out,
@@ -549,7 +565,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         && (shownPlaces === null ? mayMoveIn : shownPlaces.turn === previous.turn);
       setShownPlaces({ turn: snapshot.turn, layout });
       setMotion(step && previous && !paused && !resting && !reducedMotion
-        ? peopleMotion(previous.cells, snapshot.cells, runs ? fieldPlaces(previous.cells, size.w, size.h)
+        ? peopleMotion(previous.cells, snapshot.cells, crowd ? crowd.placesAt(previous, size)
           : computeGridPositions(previous.cells, modeClusterMode, size.w, size.h), performance.now(), moveDuration(turnHoldMs))
         : null);
     }
@@ -643,9 +659,10 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   const runMarks = run?.marks;
   const markPlaces = useMemo(() => {
     if (!runMarks || !snapshot || size.w === 0 || size.h === 0) return new Map<string, { x: number; y: number }>();
-    const people = snapshot.cells.filter(cell => cell.alive).flatMap(cell => positions.get(cell.agentId) ?? []);
-    return placeMarks(runMarks, deptCentersOverlay, people, size, tileGridFor(size.w, size.h));
-  }, [runMarks, snapshot, positions, deptCentersOverlay, size]);
+    const people = snapshot.cells.filter(cell => cell.alive || lostIds?.has(cell.agentId)).flatMap(cell => positions.get(cell.agentId) ?? []);
+    // Clear of the names as well as the people.
+    return placeMarks(runMarks, deptCentersOverlay, [...people, ...(crowd?.namesAt(snapshot, size).kept ?? [])], size, tileGridFor(size.w, size.h));
+  }, [runMarks, snapshot, positions, deptCentersOverlay, size, crowd, lostIds]);
 
   const namePlaces = useMemo(() => {
     const none = new Map<string, NameLabelPlace>();
@@ -656,16 +673,17 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       return { x: pos.x, y: pos.y, r: c.featured ? 12 : 6 };
     });
     for (const mark of markPlaces.values()) rings.push({ x: mark.x, y: mark.y, r: MARK_SIZE / 2 + 2 });
+    const ways = crowd?.namesAt(snapshot, size).ways;
     const items = alive
       .filter(c => c.featured && nameSizes.has(c.agentId))
       .slice(0, maxAlwaysOnNames)
       .map(c => {
         const pos = positions.get(c.agentId)!;
         const s = nameSizes.get(c.agentId)!;
-        return { id: c.agentId, x: pos.x, y: pos.y, w: s.w, h: s.h };
+        return { id: c.agentId, x: pos.x, y: pos.y, w: s.w, h: s.h, way: ways?.get(c.agentId) };
       });
     return placeNameLabels(items, { w: size.w, h: size.h }, rings);
-  }, [domNames, snapshot, positions, nameSizes, size.w, size.h, maxAlwaysOnNames, markPlaces]);
+  }, [domNames, snapshot, positions, nameSizes, size, maxAlwaysOnNames, markPlaces, crowd]);
 
   // Mode-driven glyph intensity. Forge dims glyphs slightly so forge
   // flare pulses dominate visually; ecology hides them so the metrics
@@ -744,7 +762,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     const runInk = run && cs?.getPropertyValue('--field-ink').trim();
     const resolvedSide = runInk || resolveCssColor(sideColor, containerRef.current);
     const runRings: RingLook | undefined = run && cs ? {
-      ...RUN_RING, ground: cs.getPropertyValue('--field-ground').trim(), gap: cs.getPropertyValue('--problem').trim(),
+      ...RUN_RING, ground: cs.getPropertyValue('--field-ground').trim(), gap: cs.getPropertyValue('--problem').trim(), lost: lostIds,
     } : undefined;
     const watchTextSize = parseFloat(cs?.getPropertyValue('--watch-grid-label-size') ?? '');
     const watchLabels = Number.isFinite(watchTextSize);
@@ -900,7 +918,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           reducedMotion,
         );
     if (run && cs) tiles.paint(ctx, {
-      history: snapshotHistory?.length ? snapshotHistory : [snapshot], size, grid: tileGridFor(size.w, size.h),
+      history: snapshotHistory?.length ? snapshotHistory : [snapshot], placesAt: turn => run.crowd.placesAt(turn, size),
+      size, grid: tileGridFor(size.w, size.h),
       color: cs.getPropertyValue('--field-tile').trim(), ground: cs.getPropertyValue('--field-ground').trim(),
       clock: tileClock, waiting: run.play.waiting, still: reducedMotion,
     });
@@ -1117,6 +1136,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     glyphIntensity,
     hovered,
     divergedIds,
+    lostIds,
+    crowd,
     siblingHoveredId,
     reducedMotion,
     searchQuery,
@@ -1150,7 +1171,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       setCursor({ x, y });
-      const hit = hitTestGlyph(reachable, drawnPlaces, x, y, run ? RUN_HIT_SLOP : undefined);
+      const hit = hitTestGlyph(reachable, drawnPlaces, x, y, run ? RUN_HIT_SLOP : undefined)
+        ?? (run ? lostAt(snapshot, lostIds, drawnPlaces, x, y) : null);
       if (hit) {
         setHovered(prev =>
           prev && prev.cell.agentId === hit.agentId ? prev : { cell: hit, x, y },
@@ -1213,7 +1235,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, snapshotHistory, positions, drawnPlaces, reachable, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile, runs],
+    [snapshot, snapshotHistory, positions, drawnPlaces, reachable, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile, runs, lostIds],
   );
   const onMouseLeave = useCallback(() => {
     setHovered(null);
@@ -1416,7 +1438,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const at = drawnPlaces.get(cell.agentId);
       return at ? {
         at, kind: 'person',
-        title: cell.name, line: `${departmentWords(cell.department)} · ${cell.mood}`, words: run.wordsOf(cell.agentId),
+        title: cell.name, words: cell.alive ? run.wordsOf(cell.agentId) : undefined,
+        line: `${departmentWords(cell.department)} · ${!cell.alive ? 'dead only here' : divergedIds?.has(cell.agentId) ? `${cell.mood} · alive only here` : cell.mood}`,
       } : null;
     }
     if (hoveredTile?.born !== undefined) {
@@ -1529,7 +1552,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   key={cell.agentId}
                   type="button"
                   className={styles.person}
-                  aria-label={maxAlwaysOnNames === undefined ? undefined : `${cell.name}, ${cell.department}, ${cell.mood}`}
+                  aria-label={maxAlwaysOnNames === undefined ? undefined : `${cell.name}, ${cell.department}, ${cell.mood}${runs && divergedIds?.has(cell.agentId) ? ', alive only here' : ''}`}
                   data-person={cell.agentId}
                   data-featured={cell.featured ? 'true' : 'false'}
                   data-standing={standing ? 'true' : 'false'}

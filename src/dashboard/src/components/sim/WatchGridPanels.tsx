@@ -35,6 +35,7 @@ import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { LivingSwarmGrid, type RunField } from '../viz/grid/LivingSwarmGrid';
+import type { ColonyCrowd } from '../viz/grid/fieldCrowd';
 import { TileKey } from '../viz/grid/TileKey';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { aliveOnlyHere, colonyHistory, latestTurn } from './watch-grid.helpers';
@@ -100,6 +101,10 @@ export function WatchGridPanels({
   stage?: WatchStage;
   /** The run view's field for the colony at a place; without it the panel draws Visualization's tiles. */
   fieldOf?: (place: number) => RunField;
+  /** With `fieldOf`: each colony's people, and who is named. */
+  crowd?: readonly ColonyCrowd[];
+  /** With `fieldOf`: the judge turned down one of the run's tools, for the key. */
+  anyRejected?: boolean;
   /** The leaders' places in launch order, for their numbers: a larger run's stage holds one or two of them. */
   slots?: readonly number[];
   layout?: 'report';
@@ -119,11 +124,18 @@ export function WatchGridPanels({
   // The colonies' turns up to the one on screen, the same lists until the run or the turn changes.
   const [first, second] = [snapshotMap[actorIds[0]], snapshotMap[actorIds[1]]];
   const colonies = Math.min(actorIds.length, 2);
-  const histories = useMemo(() => [first, second].slice(0, colonies).map(recorded => colonyHistory(recorded ?? [], turn, start)),
-    [first, second, colonies, turn, start]);
+  const histories = useMemo(() => [first, second].slice(0, colonies).map((recorded, index) => {
+    const history = colonyHistory(recorded ?? [], turn, start);
+    return crowd?.[index] ? history.map(crowd[index].marked) : history;
+  }), [first, second, colonies, turn, start, crowd]);
   const gaps = useMemo(() => [
     aliveOnlyHere(histories[0]?.at(-1), histories[1]?.at(-1)), aliveOnlyHere(histories[1]?.at(-1), histories[0]?.at(-1)),
   ], [histories]);
+  // The key says it where any turn of the run has one: it stays as it is from turn to turn.
+  const anyGap = useMemo(() => (first ?? []).some(one => {
+    const other = second?.find(candidate => candidate.turn === one.turn);
+    return aliveOnlyHere(one, other).size > 0 || aliveOnlyHere(other, one).size > 0;
+  }), [first, second]);
 
   // One leader alone shows once its roster has arrived; a pair stands from its starting colony on.
   if (!stage && actorIds.length !== 2 && !actorIds.some(id => (snapshotMap[id]?.length ?? 0) > 0)) return null;
@@ -222,6 +234,7 @@ export function WatchGridPanels({
                 sideColor={color}
                 side={side}
                 divergedIds={fieldOf && gaps[index]}
+                lostIds={fieldOf && gaps[1 - index]}
                 run={fieldOf?.(index)}
                 mode="living"
                 leaderHexaco={hexacoOf(leader)}
@@ -251,7 +264,7 @@ export function WatchGridPanels({
           </div>
         );
       })}
-      {fieldOf ? <TileKey className={styles.legend} gap={gaps.some(people => people.size > 0)}
+      {fieldOf ? <TileKey className={styles.legend} gap={anyGap} lost={anyGap} rejected={anyRejected} higher={colonies > 1 && stage !== undefined}
         featured={histories.some(history => history.at(-1)?.cells.some(cell => cell.alive && cell.featured))} /> : <p className={styles.legend} data-type-role="quiet">
         <span><span aria-hidden="true">▦</span> Department</span>
         <span><span aria-hidden="true">○</span> Person</span>

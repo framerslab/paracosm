@@ -36,10 +36,12 @@ export function Verdict({ tool }: { tool: Pick<ToolLine, 'approved' | 'confidenc
 
 /** A source's address as a link to a new tab. */
 export function SourceLink({ url, tabIndex }: { url: string; tabIndex?: number }) {
+  const host = sourceHost(url);
   return (
     <a className={styles.link} href={url} target="_blank" rel="noopener noreferrer" tabIndex={tabIndex}
       onClick={() => sendEvent('source_opened', {})}>
-      {sourceHost(url)}<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span>
+      {/* A long address wraps, and its arrow keeps the address's last letters beside it. */}
+      {host.slice(0, -4)}<span className={styles.linkEnd}>{host.slice(-4)}<span aria-hidden="true"> ↗</span></span><span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
 }

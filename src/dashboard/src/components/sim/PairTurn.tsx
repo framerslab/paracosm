@@ -3,6 +3,7 @@ import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { sendEvent } from '../../analytics/send';
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
 import { Badge, outcomeLabel } from '../shared/Badge';
+import { outcomeWords } from '../shared/outcomeWords';
 import { describeBarCheck } from './EventCard';
 import { figureLabel } from './pair-figures';
 import { hasChoice, type PairDecision, type PairTurnData } from './pair-turn';
@@ -28,7 +29,12 @@ function Disclosure({ label, fold, children }: { label: string; fold: 'crisis' |
   );
 }
 
-function Crisis({ info, noun }: { info: Record<string, unknown>; noun: string }) {
+function Crisis({ info, noun, titled }: {
+  info: Record<string, unknown>;
+  noun: string;
+  /** The stage over it shows the title: here it only names the crisis for a screen reader. */
+  titled: boolean;
+}) {
   const heading = useId();
   const title = String(info.title || '');
   const description = String(info.description || info.turnSummary || '');
@@ -37,7 +43,7 @@ function Crisis({ info, noun }: { info: Record<string, unknown>; noun: string })
   const body = useId();
   return (
     <article className={styles.watchCrisis} aria-labelledby={heading}>
-      <h3 id={heading} data-type-role="event-title"><AiWritten authored={isAiWritten(info, 'title')}>{title}</AiWritten></h3>
+      <h3 id={heading} className={titled ? 'sr-only' : undefined} data-type-role="event-title"><AiWritten authored={isAiWritten(info, 'title')}>{title}</AiWritten></h3>
       {typeof info.category === 'string' && <p className={styles.watchKind} data-type-role="quiet" data-testid="watch-crisis-kind">{info.category.charAt(0).toUpperCase() + info.category.slice(1)}</p>}
       {description && <>
         <AiWritten as="p" className={open ? styles.watchProse : styles.watchSummary} authored={authored}>
@@ -101,6 +107,7 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
           <p data-type-role="decision"><AiWritten authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten></p>
           {outcome && <div className={styles.watchStamp}>
             <Badge outcome={outcome} neutral />
+            {outcomeWords(outcome) && <span data-type-role="quiet">{outcomeWords(outcome)}</span>}
             {!firstStamp && <button type="button" className={styles.watchKey} aria-label="What the stamps mean" aria-controls={explanation}
               aria-expanded={explain} onClick={() => setExplain(!explain)}>?</button>}
           </div>}
@@ -217,14 +224,16 @@ export function PairTurn({ data, turn, maxTurns, noun, place, stage, figures, me
   return (
     <section className={styles.watchTurn} aria-label={label} data-watch-place={place + 1}>
       {stage ? stage(words) : words.heading}
-      <TurnInFull key={`${turn}:${data.leaders.map(leader => leader.name).join('|')}`} {...{ data, turn, noun, plural, metrics, reportHref, openReport, firstEvidence, stopped, motion, figures }} />
+      <TurnInFull key={`${turn}:${data.leaders.map(leader => leader.name).join('|')}`} {...{ data, turn, noun, plural, metrics, reportHref, openReport, firstEvidence, stopped, motion, figures }} staged={stage !== undefined} />
     </section>
   );
 }
 
 /** The turn's crises, decisions and figures in full, under the stage. */
-function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, openReport, firstEvidence, stopped, motion }: {
+function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, openReport, firstEvidence, stopped, motion, staged }: {
   data: PairTurnData;
+  /** The stage stands over it, with each colony's first crisis by name. */
+  staged: boolean;
   turn: number;
   noun: string;
   plural: string;
@@ -237,6 +246,7 @@ function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, op
   motion: boolean;
 }) {
   const [moving] = useState(motion);
+  const onStage = (place: number) => data.crises.map(crisis => crisis.sides[place]?.crisis).find(Boolean);
   let showStampHelp = firstEvidence;
   let showBarHelp = firstEvidence;
   const choices = (sides: (typeof data.crises)[number]['sides']) => data.leaders.map(({ name, info }, index) => {
@@ -266,8 +276,8 @@ function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, op
             <div className={styles.watchEvents}>
               {a && b && <p className={styles.watchMatch}>{shared ? `Same ${noun} for both colonies` : `Different ${plural} this turn`}</p>}
               <div className={styles.watchColumns}>
-                {shared && a ? <div className={styles.watchShared}><Crisis info={a} noun={noun} /></div> :
-                  [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} />}</div>)}
+                {shared && a ? <div className={styles.watchShared}><Crisis info={a} noun={noun} titled={staged && a === onStage(0)} /></div> :
+                  [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} titled={staged && info === onStage(i)} />}</div>)}
               </div>
             </div>
             <div className={styles.watchColumns}>{choices(sides)}</div>

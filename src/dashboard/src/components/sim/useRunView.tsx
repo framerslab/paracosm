@@ -16,6 +16,7 @@ import { createWatchPinHref, watchPinFromHref } from '../../tab-routing';
 import { TalkWithLink } from '../chat/TalkWithLink';
 import { ClickPopover } from '../viz/grid/ClickPopover';
 import type { FieldMark } from '../viz/grid/fieldMarks';
+import { createFieldCrowd, type ColonyCrowd } from '../viz/grid/fieldCrowd';
 import type { RunField, RunFieldCard } from '../viz/grid/LivingSwarmGrid';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import type { CellSnapshot, TurnSnapshot } from '../viz/viz-types';
@@ -40,6 +41,10 @@ export interface RunView {
   pinLine: (id: string, opener: HTMLElement, byKeyboard: boolean) => void;
   /** One colony's field: its marks, its cards and its tiles' pace. */
   fieldOf: (place: number) => RunField;
+  /** Where each colony's people stand, and who is named. */
+  crowd: readonly ColonyCrowd[];
+  /** The judge turned down one of the run's tools. */
+  anyRejected: boolean;
   /** The pinned card, for the trace's head. */
   card: ReactNode;
 }
@@ -79,7 +84,7 @@ function quotesOf(state: GameState): Map<string, Map<number, Map<string, string>
   return quotes;
 }
 
-export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, names }: {
+export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names }: {
   /** The run, listing the leaders on screen. */
   state: GameState;
   /** Those leaders' places in launch order: 0 and 1 for a pair. */
@@ -92,6 +97,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   paused: boolean;
   /** Each leader's rosters, for a pinned person. */
   snapshots: Record<string, TurnSnapshot[]>;
+  /** The colony both leaders start with, where the run recorded it. */
+  start?: TurnSnapshot;
   names: readonly string[];
 }): RunView {
   // Only a pair on the page reads its events: a run of 300 leaders holds tens of thousands.
@@ -184,7 +191,15 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
     return (atEnd ? [...(turns?.values() ?? [])].at(-1) : turns?.get(turn))?.get(agentId);
   };
 
+  // The whole run's rosters lay its people out, so nobody moves as a later turn comes on screen.
+  const [first, second] = [snapshots[state.actorIds[0]], snapshots[state.actorIds[1]]];
+  const colonies = Math.min(2, state.actorIds.length);
+  const crowd = useMemo(() => createFieldCrowd([first, second].slice(0, colonies)
+    .map((turns = []) => start && !turns.some(one => one.turn === start.turn) ? [start, ...turns] : turns)), [first, second, colonies, start]);
+  const anyRejected = useMemo(() => all.some(one => one.kind === 'tool' && !one.approved), [all]);
+
   const fieldOf = (place: number): RunField => ({
+    crowd: crowd[place],
     play: { running: !paused, waiting: playhead.waitingToPlay, speed: playhead.speed },
     marks: marks[place] ?? [],
     marksName: `${names[place] ?? ''}’s sources and tools this turn`,
@@ -225,5 +240,5 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   const watch = phone && card ? document.getElementById('tabpanel-sim') : null;
   if (watch) card = createPortal(card, watch);
 
-  return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), lit, point, pinLine, fieldOf, card };
+  return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), lit, point, pinLine, fieldOf, crowd, anyRejected, card };
 }

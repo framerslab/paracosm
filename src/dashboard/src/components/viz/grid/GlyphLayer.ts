@@ -16,13 +16,17 @@ export interface RingLook {
   featured: number;
   /** The colour of the disc under each ring: the field's ground. */
   ground: string;
-  /** The colour of a person alive here and dead in the other colony. */
+  /** The colour of a person alive here and dead in the other colony, and of the cross of one who died here alone. */
   gap: string;
+  /** The people who died here and live in the other colony. */
+  lost?: ReadonlySet<string>;
 }
 
 /** How far a ring's disc reaches past it, and a featured person's outer ring. */
 const DISC_PAST = 2.5;
 const HALO_PAST = 4;
+/** Half the width of a cross. */
+const CROSS_ARM = 5;
 
 /** Outlined colonist markers. Primary hit-test target. Featured
  *  colonists get an outer halo that sinusoidally pulses with `timeMs`
@@ -86,6 +90,24 @@ export function drawGlyphs(
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, (c.featured ? rings.featured + HALO_PAST : rings.person) + DISC_PAST, 0, Math.PI * 2);
       ctx.fill();
+    }
+    // Someone who died here and lives in the other colony: a cross where they stood.
+    ctx.lineCap = 'round';
+    for (const c of cells) {
+      const pos = positions.get(c.agentId);
+      if (c.alive || !pos || !rings.lost?.has(c.agentId)) continue;
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, CROSS_ARM + 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = rings.gap;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(pos.x - CROSS_ARM, pos.y - CROSS_ARM);
+      ctx.lineTo(pos.x + CROSS_ARM, pos.y + CROSS_ARM);
+      ctx.moveTo(pos.x + CROSS_ARM, pos.y - CROSS_ARM);
+      ctx.lineTo(pos.x - CROSS_ARM, pos.y + CROSS_ARM);
+      ctx.stroke();
     }
     for (const c of cells) {
       const pos = positions.get(c.agentId);
