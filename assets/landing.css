@@ -1391,7 +1391,7 @@ html:not(.js) .rv {
      the people and marks that stand on it. Watch's fields take the same
      (src/dashboard/src/theme/tokens.css). */
   --lp-field-ground-a: #14100a;
-  --lp-field-ground-b: #0b1211;
+  --lp-field-ground-b: #0a1414;
   --lp-field-tile-a: #e8b44a;
   --lp-field-tile-b: #4ca8a8;
   --lp-field-ink: #f5f0e4;
@@ -1428,9 +1428,9 @@ html.light {
   --lp-side-b: #186060;
   --lp-green: #305a10;
   --lp-field-ground-a: #faf1dc;
-  --lp-field-ground-b: #ebf3ea;
-  --lp-field-tile-a: #b56d00;
-  --lp-field-tile-b: #0a7a6a;
+  --lp-field-ground-b: #e8f0e6;
+  --lp-field-tile-a: #b06a06;
+  --lp-field-tile-b: #0e7466;
   --lp-field-ink: #1a1208;
   --lp-field-loss: #8e2c0c;
 }

@@ -133,6 +133,11 @@ function siteOf(url: string): string {
   }
 }
 
+/** Which way each arrow key points. */
+const ARROWS: Readonly<Record<string, readonly [number, number] | undefined>> = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+};
+
 const easeOut = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
@@ -792,7 +797,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   traceList.addEventListener('keydown', event => {
     const lines = Array.from(traceList.querySelectorAll<HTMLElement>('.lp-line-item'));
     const at = lines.findIndex(line => line.contains(event.target as Node));
-    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: lines.length - 1 }[event.key];
+    const places: Record<string, number | undefined> = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: lines.length - 1 };
+    const to = places[event.key];
     if (at === -1 || to === undefined) return;
     event.preventDefault();
     const next = lines[Math.max(0, Math.min(lines.length - 1, to))];
@@ -1076,7 +1082,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   // The arrow keys move between a field's marks, to the nearest that way.
   for (const view of views) {
     view.marks.addEventListener('keydown', event => {
-      const way = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+      const way = ARROWS[event.key];
       const from = (event.target as Element).closest<HTMLButtonElement>('.lp-mark');
       if (!way || !from) return;
       event.preventDefault();
