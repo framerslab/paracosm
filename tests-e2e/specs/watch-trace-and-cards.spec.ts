@@ -75,7 +75,8 @@ async function openRun(browser: Browser, { run = 'example', size = WIDE, look = 
   const stored = sessions.find(session => session.scenarioName === RUN_LABELS[run]);
   expect(stored, `the server stores "${RUN_LABELS[run]}"`).toBeDefined();
   await page.goto(`/sim?replay=${encodeURIComponent(stored!.id)}&tab=sim${at ? `&${at}` : ''}`);
-  await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible({ timeout: 30_000 });
+  // A run of one leader has no run line: it plays no turns of its own.
+  if (run !== 'single') await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible({ timeout: 30_000 });
   return page;
 }
 
@@ -529,6 +530,22 @@ test('a pinned decision says what came of it and why the leader took it', async 
     await expect(pinned(page)).toContainText('Risky choice, it failed.');
     await expect(pinned(page)).toContainText('I’m choosing the bold option');
     await picture(page, 'decision-pinned-1440-dark');
+  } finally {
+    await page.context().close();
+  }
+});
+
+test("a run of one leader, as a fork is, keeps its colony's field and the keys to its references and tools", async ({ browser }) => {
+  const page = await openRun(browser, { run: 'single', at: '' });
+  try {
+    const watch = page.locator('#tabpanel-sim');
+    await expect(watch.locator('[data-testid^="living-colony-field-"]').filter({ visible: true })).toHaveCount(1, { timeout: 30_000 });
+    const evidence = watch.getByRole('region', { name: 'Simulation evidence' });
+    await evidence.getByRole('button', { name: /^Open References list \(\d+ sources\)$/ }).click();
+    await expect(page.getByRole('dialog', { name: /^References/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(evidence.getByRole('button', { name: /^Open Forged Toolbox \(\d+ tools\)$/ })).toBeVisible();
+    await picture(page, 'one-leader-1440-dark');
   } finally {
     await page.context().close();
   }

@@ -12,6 +12,8 @@ on:
       - src/dashboard/src/components/viz/grid/**
       - tests-e2e/specs/watch-trace-and-cards.spec.ts
       - tests-e2e/support/run-view*.ts
+      - tests-e2e/support/field-change.ts
+      - tests-e2e/fixtures/example-run.jsonl.gz
 
 permissions:
   contents: read

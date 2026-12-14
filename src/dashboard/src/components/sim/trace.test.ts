@@ -49,6 +49,9 @@ describe('traceLines', () => {
     assert.deepEqual(tool.inputFields, ['perchlorate_mg_per_l', 'daily_water_liters', 'exposure_days', 'sensitive_population_fraction']);
     assert.deepEqual(tool.outputFields, ['risk_score', 'tier']);
     assert.equal(spokenLine(tool), 'Tool, Aria Chen, Medical: perchlorate_water_risk_score. Judge approved 0.98.');
+    // Its forge_attempt event names its attempt in the tool's record.
+    assert.match(tool.eventId, /^\d+-forge_attempt$/);
+    assert.ok(tools.every(line => line.eventId !== ''));
   });
 
   it('says what came of each decision and why the leader took it', () => {
@@ -65,11 +68,24 @@ describe('traceLines', () => {
     assert.equal(new Set(said).size, said.length);
   });
 
+  it('keeps a cited address that is no web address as words, with no link', () => {
+    const at = events.findIndex(event => event.type === 'specialist_done' && Array.isArray(event.data?.citationList) && (event.data?.citationList as unknown[]).length > 0);
+    const report = events[at];
+    const [first, ...rest] = report.data!.citationList as Array<{ text: string; url: string }>;
+    const changed = [...events];
+    changed[at] = { ...report, data: { ...report.data, citationList: [{ ...first, url: 'javascript:alert(1)' }, ...rest] } };
+    const read = traceLines(computeGameState(changed, true)).filter((line): line is SourceLine => line.kind === 'source');
+    const kept = read.find(line => line.text === first.text || line.also.includes(first.text));
+    assert.ok(kept, 'the claim is still a line');
+    assert.ok(read.every(line => line.url === '' || /^https?:\/\//.test(line.url)), 'no line links to anything but the web');
+  });
+
   it('reads the new tools of a run recorded before forges were events of their own', () => {
     const older = events.filter(event => event.type !== 'forge_attempt');
     const read = traceLines(computeGameState(older, true)).filter((line): line is ToolLine => line.kind === 'tool');
     assert.ok(read.length > 0);
     assert.ok(read.every(line => tools.some(tool => tool.name === line.name && tool.turn === line.turn && tool.place === line.place)));
+    assert.ok(read.every(line => line.eventId === ''), 'a report names no attempt');
   });
 
   it('counts the run for its head', () => {

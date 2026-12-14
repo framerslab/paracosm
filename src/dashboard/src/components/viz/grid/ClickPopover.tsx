@@ -97,9 +97,12 @@ export function ClickPopover(props: ClickPopoverProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  // Once for each person opened by a key, not on each new payload: a page that draws again while the card is
+  // open (a trace line coming in) would take focus back from a key in the card.
+  const focusFor = payload?.focus ? payload.cell.agentId : null;
   useEffect(() => {
-    if (payload?.focus) closeRef.current?.focus({ preventScroll: true });
-  }, [payload]);
+    if (focusFor !== null) closeRef.current?.focus({ preventScroll: true });
+  }, [focusFor]);
 
   // In the Viz panel a drilldown can open from a spotlight below the grid,
   // with the grid scrolled above the view at any screen height: the header,

@@ -34,6 +34,8 @@ export interface FieldPlay {
   /** The turn opens before playback starts (an address that asks to play): its first generation stands. */
   waiting: boolean;
   speed: number;
+  /** Counts each time the turn on screen is played again from its start: its tiles start again too. */
+  round?: number;
 }
 
 export interface TileScene {

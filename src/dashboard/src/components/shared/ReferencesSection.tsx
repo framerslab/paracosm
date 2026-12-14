@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { CitationRegistry } from '../../hooks/useCitationRegistry';
+import { webAddress } from './webAddress';
 import styles from './ReferencesSection.module.scss';
 
 interface ReferencesSectionProps {
@@ -23,8 +24,8 @@ function renderEntry(entry: Entry) {
     <li key={entry.n} id={`cite-${entry.n}`} className={styles.item}>
       <span className={styles.itemNumber}>[{entry.n}]</span>
       <span>
-        {entry.url ? (
-          <a href={entry.url} target="_blank" rel="noopener noreferrer" className={styles.itemLink}>
+        {webAddress(entry.url) ? (
+          <a href={webAddress(entry.url)} target="_blank" rel="noopener noreferrer" className={styles.itemLink}>
             {entry.text}
           </a>
         ) : (

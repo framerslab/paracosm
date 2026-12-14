@@ -12,7 +12,9 @@
  */
 import type { GameState, ProcessedEvent } from '../../hooks/useGameState';
 import { isAiWrittenPassage } from '../shared/authorship';
+import { webAddress } from '../shared/webAddress';
 
+/** What a line of the trace is: a source a department's report cited, a tool it forged, or a leader's decision. */
 export type TraceKind = 'source' | 'tool' | 'decision';
 
 interface TraceLineBase {
@@ -54,6 +56,8 @@ export interface ToolLine extends TraceLineBase {
   reason: string;
   inputFields: string[];
   outputFields: string[];
+  /** The id of the forge_attempt event it was read from, which names its attempt in the tool's record; '' for a run recorded before those. */
+  eventId: string;
 }
 
 /** A leader's decision for one of the turn's events. */
@@ -69,6 +73,7 @@ export interface DecisionLine extends TraceLineBase {
   outcome: string;
 }
 
+/** One line of the trace, narrowed on `kind`: a cited source, a forged tool or a decision. */
 export type TraceLine = SourceLine | ToolLine | DecisionLine;
 
 const textOf = (value: unknown): string => typeof value === 'string' ? value.trim() : '';
@@ -78,7 +83,7 @@ const orderOf = (event: ProcessedEvent): number => Number.parseInt(event.id, 10)
 /** The words of a claim, without the full stop some reports end it with, for telling two apart. */
 const claimKey = (text: string): string => text.replace(/[.\s]+$/, '').toLowerCase();
 
-interface ForgeRecord { name: string; department: string; eventIndex: number; order: number; turn: number; data: Record<string, unknown> }
+interface ForgeRecord { name: string; department: string; eventIndex: number; order: number; turn: number; data: Record<string, unknown>; eventId: string }
 
 /** A leader's forges: its forge_attempt events, and for a run recorded before those, each report's new tools. */
 function forgesOf(events: readonly ProcessedEvent[]): ForgeRecord[] {
@@ -90,7 +95,7 @@ function forgesOf(events: readonly ProcessedEvent[]): ForgeRecord[] {
     if (event.type !== 'forge_attempt' || typeof event.turn !== 'number' || !name) continue;
     const department = textOf(event.data.department);
     streamed.add(keyOf(event.turn, department, name));
-    forges.push({ name, department, eventIndex: Number(event.data.eventIndex ?? 0), order: orderOf(event), turn: event.turn, data: event.data });
+    forges.push({ name, department, eventIndex: Number(event.data.eventIndex ?? 0), order: orderOf(event), turn: event.turn, data: event.data, eventId: event.id });
   }
   for (const event of events) {
     if (event.type !== 'specialist_done' || typeof event.turn !== 'number' || !Array.isArray(event.data.forgedTools)) continue;
@@ -100,7 +105,7 @@ function forgesOf(events: readonly ProcessedEvent[]): ForgeRecord[] {
       if (!tool || !name || name === 'unnamed' || tool.isNew !== true || streamed.has(keyOf(event.turn, department, name))) continue;
       streamed.add(keyOf(event.turn, department, name));
       // Forged while the report was written: just before the report's own place in the stream.
-      forges.push({ name, department, eventIndex: Number(event.data.eventIndex ?? 0), order: orderOf(event) - 0.5, turn: event.turn, data: tool });
+      forges.push({ name, department, eventIndex: Number(event.data.eventIndex ?? 0), order: orderOf(event) - 0.5, turn: event.turn, data: tool, eventId: '' });
     }
   }
   return forges;
@@ -141,7 +146,7 @@ export function traceLines(state: GameState, slots?: readonly number[]): TraceLi
     const base = (kind: TraceKind, turn: number) => `${kind}:${slot + 1}:${turn}`;
 
     const attempts = new Map<string, number>();
-    for (const { name, department, eventIndex, order, turn, data } of forgesOf(events).sort((a, b) => a.order - b.order)) {
+    for (const { name, department, eventIndex, order, turn, data, eventId } of forgesOf(events).sort((a, b) => a.order - b.order)) {
       const same = `${turn}|${eventIndex}|${department}|${name}`;
       const attempt = (attempts.get(same) ?? 0) + 1;
       attempts.set(same, attempt);
@@ -152,7 +157,7 @@ export function traceLines(state: GameState, slots?: readonly number[]): TraceLi
         approved: data.approved !== false,
         confidence: typeof data.confidence === 'number' && Number.isFinite(data.confidence) ? data.confidence : null,
         reason: textOf(data.errorReason),
-        inputFields: fieldsOf(data.inputFields), outputFields: fieldsOf(data.outputFields),
+        inputFields: fieldsOf(data.inputFields), outputFields: fieldsOf(data.outputFields), eventId,
       });
     }
 
@@ -162,7 +167,8 @@ export function traceLines(state: GameState, slots?: readonly number[]): TraceLi
       if (event.type !== 'specialist_done' || typeof event.turn !== 'number' || !Array.isArray(event.data.citationList)) continue;
       const department = textOf(event.data.department);
       (event.data.citationList as Array<{ text?: unknown; url?: unknown } | null>).forEach((citation, index) => {
-        const url = textOf(citation?.url);
+        // An address that is no web address is kept as words: the line names it and links nowhere.
+        const url = webAddress(citation?.url);
         const text = textOf(citation?.text) || url;
         // A brief the run was built from is cited as "Seed document" with no address: it is no source to open.
         if (!text || !url && text === 'Seed document') return;

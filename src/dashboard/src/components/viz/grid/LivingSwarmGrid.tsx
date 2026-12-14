@@ -370,7 +370,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   const rosterKey = useRef<HTMLButtonElement | null>(null);
   /** The run view's tiles, their clock (which starts again with each turn's roster), and the mark a pointer or focus is on. */
   const [tiles] = useState(createTilePainter);
-  const tileClock = useTurnClock(String(snapshot?.turn ?? 0), run?.play.running === true && !reducedMotion, run?.play.speed ?? 1);
+  const tileClock = useTurnClock(`${snapshot?.turn ?? 0}:${run?.play.round ?? 0}`, run?.play.running === true && !reducedMotion, run?.play.speed ?? 1);
   const [pointed, setPointed] = useState<string | null>(null);
   /** Opens a person's card: pinned by the holder on a run view, or floating here. */
   const openPerson = (payload: ClickPopoverPayload, opener: HTMLElement | null = null) => {

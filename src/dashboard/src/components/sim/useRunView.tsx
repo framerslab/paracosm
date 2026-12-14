@@ -23,6 +23,7 @@ import type { CellSnapshot, TurnSnapshot } from '../viz/viz-types';
 import { departmentName, sourceHost, traceLines, verdictWords, type SourceLine, type TraceLine } from './trace';
 import { TraceCard } from './TraceCard';
 import { useArrivals, useTurnClock } from './turnClock';
+import { colonyHistory } from './watch-grid.helpers';
 import styles from './Trace.module.scss';
 
 /** The kinds of card a pointer has opened this visit: each is counted once. */
@@ -105,7 +106,9 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   const all = useMemo(() => run === null ? [] : traceLines(state, slots), [state, slots, run]);
   const atEnd = playhead.selected === 'end';
   const replaying = playhead.mode === 'replay' && !atEnd;
-  const clock = useTurnClock(`${run ?? ''}:${playhead.selected ?? 0}`, replaying, playhead.speed);
+  // Each Play turn from a card plays its turn afresh, its lines and its tiles from the start, though the turn stays the one on screen.
+  const [round, setRound] = useState(0);
+  const clock = useTurnClock(`${run ?? ''}:${playhead.selected ?? 0}:${round}`, replaying, playhead.speed);
   const [before, ofTurn] = useMemo(() => {
     const until = all.filter(line => atEnd || line.turn <= turn);
     const first = until.findIndex(line => line.turn === turn);
@@ -149,10 +152,12 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   const who = pinned ? personOf(pinned.id) : null;
   const whoPlace = who ? slots.indexOf(who.slot) : -1;
   const colony = whoPlace < 0 ? undefined : snapshots[state.actorIds[whoPlace]];
-  const history = useMemo(() => (colony ?? []).filter(snapshot => atEnd || snapshot.turn <= turn), [colony, turn, atEnd]);
+  // The roster the field draws, the colony the run started with included before the leader's own first one comes.
+  const history = useMemo(() => colonyHistory(colony ?? [], atEnd ? undefined : turn, start), [colony, turn, atEnd, start]);
   const cell = who ? history.at(-1)?.cells.find(one => one.agentId === who.agentId) : undefined;
   // A person a later turn took off the roster, or an address naming nothing this run has, holds no card once the run is in.
-  const gone = pinned !== null && !line && !cell && (who ? history.length > 0 : state.isComplete);
+  // A person is looked for once the leader's own rosters have come, so an address's pin waits for them.
+  const gone = pinned !== null && !line && !cell && (who ? (colony?.length ?? 0) > 0 : state.isComplete);
   useEffect(() => {
     if (gone) unpin();
   }, [gone, unpin]);
@@ -200,7 +205,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
 
   const fieldOf = (place: number): RunField => ({
     crowd: crowd[place],
-    play: { running: !paused, waiting: playhead.waitingToPlay, speed: playhead.speed },
+    play: { running: !paused, waiting: playhead.waitingToPlay, speed: playhead.speed, round },
     marks: marks[place] ?? [],
     marksName: `${names[place] ?? ''}’s sources and tools this turn`,
     lit, cardOf,
@@ -222,6 +227,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
       report={line.kind === 'tool' ? all.filter((one): one is SourceLine => one.kind === 'source' && one.place === line.place &&
         one.turn === line.turn && one.departments.includes(line.department)) : []}
       play={replays && playhead.turns.includes(line.turn) && <button type="button" className={styles.key} onClick={() => {
+        setRound(count => count + 1);
         playhead.playFrom(line.turn);
         unpin(false);
       }}>Play turn {line.turn}</button>} />;

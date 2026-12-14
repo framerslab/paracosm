@@ -6,6 +6,7 @@ export const RUN_LABELS = {
   rejected: 'Mars Genesis · a rejected tool',
   leaders24: 'Mars Genesis · 24 leaders',
   leaders300: 'Mars Genesis · 300 leaders',
+  single: 'Mars Genesis · one leader',
 } as const;
 
 /** The tool the judge turns down in the second run, and the reason its record holds. */
