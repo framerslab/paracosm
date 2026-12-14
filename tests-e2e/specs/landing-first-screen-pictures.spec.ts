@@ -44,6 +44,46 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await context.close();
     });
 
+    // The run on the first screen as a visitor meets it: turn 2 as it ends, a
+    // moment of the run playing, and a person's and a tool's card open.
+    if (phase === 'after') {
+      test(`the run on the first screen at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+        const context = await browser.newContext({ viewport, deviceScaleFactor: 2, baseURL: 'http://127.0.0.1:3456' });
+        await context.addInitScript((chosen) => {
+          try { localStorage.setItem('paracosm-theme', chosen); } catch { /* the default look */ }
+        }, look);
+        const page = await context.newPage();
+        const shoot = (name: string) => page.screenshot({ path: `test-pictures/landing-first-screen/${phase}/${viewport.width}-${look}-${name}.png` });
+        await page.goto('/');
+        await page.evaluate(() => document.fonts.ready);
+        const replay = page.locator('#lp-replay');
+        await expect(replay).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+        await page.waitForTimeout(700);
+        await shoot('playing-start');
+        await expect(replay.locator('.lp-range')).toHaveValue('2', { timeout: 20_000 });
+        await page.waitForTimeout(4_000);
+        await shoot('playing-turn2');
+        await replay.locator('.lp-range').focus();
+        await page.keyboard.press('Home');
+        await page.keyboard.press('ArrowRight');
+        await page.keyboard.press('ArrowRight');
+        await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+        await page.waitForTimeout(300);
+        await shoot('turn2');
+        await replay.locator('.lp-side-a .lp-person[aria-label^="Dr. Yuki Tanaka"]').hover();
+        await page.waitForTimeout(400);
+        await shoot('person');
+        await replay.locator('.lp-side-a .lp-forge').first().click();
+        await page.waitForTimeout(400);
+        await shoot('tool');
+        await page.keyboard.press('Escape');
+        await replay.locator('.lp-line-item[data-kind="report"] .lp-line-open').first().click();
+        await page.waitForTimeout(400);
+        await shoot('source');
+        await context.close();
+      });
+    }
+
     // The replay's panel at turn 0, at turn 3 and at the verdict, stepped on
     // the run line with motion on, as a visitor who stops the replay sees it.
     test(`the replay's panel at turn 0, turn 3 and the verdict at ${viewport.width} px in the ${look} look`, async ({ browser }) => {

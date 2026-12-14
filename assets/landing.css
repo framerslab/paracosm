@@ -1748,8 +1748,8 @@ html.light { color-scheme: light; }
 @media (min-width: 1100px) { .lp-run-scenario { display: inline; } .lp-run-turn { display: inline-block; min-width: 258px; } }
 
 /* One colony at a time on a phone, named by the switch. */
-.lp-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 6px; border-bottom: 1px solid var(--lp-rule); min-height: 44px; }
-.lp-switch-key {
+.lp-leader-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 6px; border-bottom: 1px solid var(--lp-rule); min-height: 44px; }
+.lp-leader-key {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1766,9 +1766,9 @@ html.light { color-scheme: light; }
   cursor: pointer;
   touch-action: manipulation;
 }
-.lp-switch-key[aria-pressed="true"] { color: var(--lp-ink); font-weight: 600; border-bottom-color: var(--lp-amber); }
-.lp-switch-key:hover { color: var(--lp-ink); }
-@media (max-width: 359.98px) { .lp-switch-key { font-size: 16px; gap: 5px; } }
+.lp-leader-key[aria-pressed="true"] { color: var(--lp-ink); font-weight: 600; border-bottom-color: var(--lp-amber); }
+.lp-leader-key:hover { color: var(--lp-ink); }
+@media (max-width: 359.98px) { .lp-leader-key { font-size: 16px; gap: 5px; } }
 
 .lp-turn-panel { margin-top: 8px; }
 .lp-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
@@ -1778,7 +1778,7 @@ html.light { color-scheme: light; }
   .lp-stage { min-height: 580px; }
 }
 @media (min-width: 600px) {
-  .lp-switch { display: none; }
+  .lp-leader-switch { display: none; }
   .lp-sides { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .lp-stage { min-height: 560px; }
 }
@@ -1807,9 +1807,9 @@ html.light { color-scheme: light; }
 
 /* A colony's field: the tiles on a canvas, and the people, tools and reports
    on it as keys, each on the ground's own colour so no tile hides it. */
-.lp-field { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); position: relative; height: 300px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
-.lp-field-b { --lp-tile: var(--lp-field-tile-b); --lp-field-ground: var(--lp-field-ground-b); }
-@media (min-width: 600px) { .lp-field { height: 340px; } }
+.lp-colony { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); position: relative; height: 300px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
+.lp-colony-b { --lp-tile: var(--lp-field-tile-b); --lp-field-ground: var(--lp-field-ground-b); }
+@media (min-width: 600px) { .lp-colony { height: 340px; } }
 .lp-tiles, .lp-ties { position: absolute; inset: 0; width: 100%; height: 100%; }
 .lp-ties line { stroke: var(--lp-field-ink); stroke-width: 1.5; }
 .lp-ties, .lp-names { pointer-events: none; }
@@ -1964,8 +1964,8 @@ html.light { color-scheme: light; }
 .lp-line-what { grid-area: what; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .lp-line-tail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 0 4px; font: var(--lp-type-note); color: var(--lp-ink); }
 .lp-line-more { color: var(--lp-quiet); }
-.lp-line-link, .lp-card-link { color: var(--lp-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; white-space: nowrap; }
-.lp-line-link:hover, .lp-card-link:hover { text-decoration-thickness: 2px; }
+.lp-line-link, .lp-peek-link { color: var(--lp-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; white-space: nowrap; }
+.lp-line-link:hover, .lp-peek-link:hover { text-decoration-thickness: 2px; }
 .lp-judged::before { content: '\2713\00a0'; }
 .lp-judged.lp-refused-tool { color: var(--lp-field-loss); font-weight: 600; }
 .lp-judged.lp-refused-tool::before { content: '\2715\00a0'; }
@@ -1989,7 +1989,7 @@ html.light { color-scheme: light; }
   .lp-run > * { flex: none; }
   .lp-run > .lp-turn-panel { flex: 1 1 auto; min-height: 0; }
   .lp-stage, .lp-sides { height: 100%; min-height: 0; }
-  .lp-field { flex: 1 1 auto; height: auto; min-height: 200px; }
+  .lp-colony { flex: 1 1 auto; height: auto; min-height: 200px; }
   .lp-act { min-height: 28px; flex-wrap: nowrap; }
   .lp-decision { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .lp-splits { flex-wrap: nowrap; }
@@ -1998,7 +1998,7 @@ html.light { color-scheme: light; }
 @media (min-width: 1250px) { .lp-run { --lp-above: 222px; } }
 
 /* What a press, a hover or focus opens: a card beside a person, a tile, a tool or a source. */
-.lp-card {
+.lp-peek {
   position: absolute;
   top: 0;
   left: 0;
@@ -2020,20 +2020,20 @@ html.light { color-scheme: light; }
   scrollbar-width: thin;
   text-align: left;
 }
-.lp-card[hidden] { display: none; }
-.lp-card-name { font: var(--lp-type-heading); color: var(--lp-ink); }
-.lp-card-tool { font-family: var(--mono); }
-.lp-card[data-pinned] .lp-card-name { padding-right: 36px; }
-.lp-card-about { font: var(--lp-type-note); color: var(--lp-quiet); }
-.lp-card-words { font: 400 var(--lp-read)/1.45 var(--sans); color: var(--lp-ink); }
-.lp-card-gap { font: var(--lp-type-note); color: var(--lp-field-loss); }
-.lp-card-judge { display: flex; gap: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
-.lp-card-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font: var(--lp-type-note); }
-.lp-card-fields dt { color: var(--lp-quiet); }
-.lp-card-fields dd { font: var(--lp-type-data); color: var(--lp-ink); }
-.lp-card-sources { display: grid; gap: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
-.lp-card-close { position: absolute; top: 0; right: 0; width: 44px; height: 44px; background: none; border: 0; border-radius: 6px; color: var(--lp-ink); font: 400 24px/1 var(--sans); cursor: pointer; }
-.lp-card-close:hover { background: var(--lp-ground); }
+.lp-peek[hidden] { display: none; }
+.lp-peek-name { font: var(--lp-type-heading); color: var(--lp-ink); }
+.lp-peek-tool { font-family: var(--mono); }
+.lp-peek[data-pinned] .lp-peek-name { padding-right: 36px; }
+.lp-peek-about { font: var(--lp-type-note); color: var(--lp-quiet); }
+.lp-peek-words { font: 400 var(--lp-read)/1.45 var(--sans); color: var(--lp-ink); }
+.lp-peek-gap { font: var(--lp-type-note); color: var(--lp-field-loss); }
+.lp-peek-judge { display: flex; gap: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
+.lp-peek-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font: var(--lp-type-note); }
+.lp-peek-fields dt { color: var(--lp-quiet); }
+.lp-peek-fields dd { font: var(--lp-type-data); color: var(--lp-ink); }
+.lp-peek-sources { display: grid; gap: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
+.lp-peek-close { position: absolute; top: 0; right: 0; width: 44px; height: 44px; background: none; border: 0; border-radius: 6px; color: var(--lp-ink); font: 400 24px/1 var(--sans); cursor: pointer; }
+.lp-peek-close:hover { background: var(--lp-ground); }
 
 /* Under the run: every measure, both leaders' trait scores and what the run started from. */
 .lp-more { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; align-items: start; }
@@ -2064,7 +2064,7 @@ html.light { color-scheme: light; }
 .lp-prompt-row { display: flex; }
 
 /* A run that did not load, or a copy that ships without one: its words stand where the run would. */
-.lp-replay:is([data-state="empty"], [data-state="error"], [data-state="offline"]) :is(.lp-run-bar, .lp-switch, .lp-turn-panel, .lp-tile-key, .lp-trace-title, .lp-trace-totals, .lp-trace-list, .lp-more) { display: none; }
+.lp-replay:is([data-state="empty"], [data-state="error"], [data-state="offline"]) :is(.lp-run-bar, .lp-leader-switch, .lp-turn-panel, .lp-tile-key, .lp-trace-title, .lp-trace-totals, .lp-trace-list, .lp-more) { display: none; }
 .lp-replay:is([data-state="empty"], [data-state="error"], [data-state="offline"]) .lp-run { height: auto; min-height: 0; flex-direction: column-reverse; }
 .lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); }
 

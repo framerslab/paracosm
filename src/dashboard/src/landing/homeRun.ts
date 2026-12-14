@@ -271,7 +271,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   const items = Array.from({ length: last }, (_, index) => itemsOf(digest, index));
 
   const stage = root.querySelector<HTMLElement>('.lp-stage')!;
-  const switchRow = root.querySelector<HTMLElement>('.lp-switch')!;
+  const switchRow = root.querySelector<HTMLElement>('.lp-leader-switch')!;
   const trace = root.querySelector<HTMLElement>('.lp-trace')!;
   const traceList = root.querySelector<HTMLElement>('.lp-trace-list')!;
   const traceTotals = root.querySelector<HTMLElement>('.lp-trace-totals')!;
@@ -319,7 +319,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     const figures = el('p', 'lp-figures');
     head.append(name, figures);
     const event = el('p', 'lp-event');
-    const field = el('div', `lp-field lp-field-${letter}`);
+    const field = el('div', `lp-colony lp-colony-${letter}`);
     field.setAttribute('role', 'group');
     const canvas = el('canvas', 'lp-tiles');
     canvas.setAttribute('aria-hidden', 'true');
@@ -358,7 +358,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
 
   // On a phone one colony shows at a time; the switch names both.
   const switchKeys = SIDES.map(side => {
-    const key = el('button', 'lp-switch-key');
+    const key = el('button', 'lp-leader-key');
     key.type = 'button';
     key.append(swatch(side), el('span', '', `${side + 1} ${leaderOf(side).name}`));
     key.addEventListener('click', () => showSide(side));
@@ -813,7 +813,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
 
   // --------------------------------------------------------------- the cards
 
-  const card = el('div', 'lp-card');
+  const card = el('div', 'lp-peek');
   card.hidden = true;
   root.append(card);
   let open: { target: Target; from: HTMLElement | null; pinned: boolean; key: string } | null = null;
@@ -841,11 +841,11 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       const mood = digest.moods[person[4]];
       const about = state === 'lost' ? `${departmentName(digest.departments[person[1]])} · died here`
         : [departmentName(digest.departments[person[1]]), mood].filter(Boolean).join(' · ');
-      const parts = [line('lp-card-about', about)];
+      const parts = [line('lp-peek-about', about)];
       const said = index > 0 ? sideOf(index, target.side)?.words.find(([who]) => who === person[0])?.[1] : undefined;
-      if (said && state !== 'lost') parts.push(line('lp-card-words', `“${said}”`));
-      if (state === 'alone') parts.push(line('lp-card-gap', `Alive here, dead in ${other}’s colony`));
-      if (state === 'lost') parts.push(line('lp-card-gap', `Alive in ${other}’s colony`));
+      if (said && state !== 'lost') parts.push(line('lp-peek-words', `“${said}”`));
+      if (state === 'alone') parts.push(line('lp-peek-gap', `Alive here, dead in ${other}’s colony`));
+      if (state === 'lost') parts.push(line('lp-peek-gap', `Alive in ${other}’s colony`));
       return { name: digest.names[person[0]], parts };
     }
     if (target.kind === 'tile') {
@@ -857,8 +857,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       return {
         name: digest.names[person],
         parts: [
-          line('lp-card-about', departmentName(digest.departments[department])),
-          line('lp-card-words', `This tile grew from their mood. ${field.strength[target.at] === NEWEST_STRENGTH ? 'It was born this turn.' : `It is ${age} turn${age === 1 ? '' : 's'} old.`}`),
+          line('lp-peek-about', departmentName(digest.departments[department])),
+          line('lp-peek-words', `This tile grew from their mood. ${field.strength[target.at] === NEWEST_STRENGTH ? 'It was born this turn.' : `It is ${age} turn${age === 1 ? '' : 's'} old.`}`),
         ],
       };
     }
@@ -866,12 +866,12 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     const where = `${leaderOf(item.side).name} · turn ${item.turn}`;
     const tool = toolOf(item);
     if (tool) {
-      const verdict = el('p', 'lp-card-judge');
+      const verdict = el('p', 'lp-peek-judge');
       verdict.append(...judged(tool.passed, tool.score));
-      const parts: HTMLElement[] = [line('lp-card-about', `${departmentOf(item)} · ${where}`), verdict];
-      if (tool.reason) parts.push(line('lp-card-words', tool.reason));
-      if (tool.about) parts.push(line('lp-card-words', tool.about));
-      const fields = el('dl', 'lp-card-fields');
+      const parts: HTMLElement[] = [line('lp-peek-about', `${departmentOf(item)} · ${where}`), verdict];
+      if (tool.reason) parts.push(line('lp-peek-words', tool.reason));
+      if (tool.about) parts.push(line('lp-peek-words', tool.about));
+      const fields = el('dl', 'lp-peek-fields');
       for (const [name, list] of [['Takes', tool.inputs], ['Gives', tool.outputs]] as const) {
         if (list.length) fields.append(el('dt', '', name), el('dd', '', list.join(', ')));
       }
@@ -879,19 +879,19 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       return { name: tool.name, parts };
     }
     if (item.kind === 'report') {
-      const list = el('ul', 'lp-card-sources');
+      const list = el('ul', 'lp-peek-sources');
       for (const source of reportSources(item)) {
         const entry = el('li');
         entry.append(el('span', '', `${source.text} `));
-        if (source.url) entry.append(sourceLink(source.url, 'lp-card-link'));
+        if (source.url) entry.append(sourceLink(source.url, 'lp-peek-link'));
         list.append(entry);
       }
-      return { name: citedWords(item), parts: [line('lp-card-about', where), list] };
+      return { name: citedWords(item), parts: [line('lp-peek-about', where), list] };
     }
     const now = digest.frames[item.turn - 1].sides[item.side];
     return item.kind === 'decision'
-      ? { name: `${leaderOf(item.side).name} decided`, parts: [line('lp-card-about', `${OUTCOMES[now.outcome] ?? ''} · turn ${item.turn}`), line('lp-card-words', now.decision)] }
-      : { name: now.event, parts: [line('lp-card-about', `${where} · ${now.emergent ? 'written by the event director' : 'from the scenario'}`)] };
+      ? { name: `${leaderOf(item.side).name} decided`, parts: [line('lp-peek-about', `${OUTCOMES[now.outcome] ?? ''} · turn ${item.turn}`), line('lp-peek-words', now.decision)] }
+      : { name: now.event, parts: [line('lp-peek-about', `${where} · ${now.emergent ? 'written by the event director' : 'from the scenario'}`)] };
   }
 
   /** Marks what a card is about, on the field and in the trace alike. */
@@ -935,14 +935,14 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     if (!said || !anchor) return closeCard(false);
     const wasHeld = open !== null && (open.pinned || open.target.kind !== 'tile');
     open = { target, from, pinned, key };
-    const name = el('p', target.kind === 'item' && target.item.kind === 'tool' ? 'lp-card-name lp-card-tool' : 'lp-card-name', said.name);
-    name.id = 'lp-card-name';
+    const name = el('p', target.kind === 'item' && target.item.kind === 'tool' ? 'lp-peek-name lp-peek-tool' : 'lp-peek-name', said.name);
+    name.id = 'lp-peek-name';
     card.replaceChildren(name, ...said.parts);
     card.toggleAttribute('data-pinned', pinned);
     if (pinned) {
       card.setAttribute('role', 'dialog');
-      card.setAttribute('aria-labelledby', 'lp-card-name');
-      const close = el('button', 'lp-card-close');
+      card.setAttribute('aria-labelledby', 'lp-peek-name');
+      const close = el('button', 'lp-peek-close');
       close.type = 'button';
       close.setAttribute('aria-label', 'Close');
       close.append(el('span', '', '×'));
@@ -982,7 +982,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     openCard(target, from, true);
     if (!open) return;
     // The card's links and its close key come next from the keyboard.
-    if (target.kind !== 'tile') card.querySelector<HTMLElement>('.lp-card-close')?.focus({ preventScroll: true });
+    if (target.kind !== 'tile') card.querySelector<HTMLElement>('.lp-peek-close')?.focus({ preventScroll: true });
     if (target.kind === 'person') options.onOpen('person');
     else if (target.kind === 'item' && target.item.kind === 'tool') options.onOpen('tool');
     else if (target.kind === 'item' && target.item.kind === 'report') options.onOpen('source');
@@ -1004,7 +1004,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
 
   /** The lit tile under a pointer on the field, where no mark stands. */
   function tileUnder(event: MouseEvent): Target | null {
-    const field = (event.target as Element | null)?.closest<HTMLElement>('.lp-field');
+    const field = (event.target as Element | null)?.closest<HTMLElement>('.lp-colony');
     if (!field || !layout) return null;
     const side = views[0].field === field ? 0 : 1;
     const box = field.getBoundingClientRect();
