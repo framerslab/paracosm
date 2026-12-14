@@ -93,6 +93,9 @@ test('pictures of the provider row and the key group', async ({ page }) => {
   test.skip(!name, 'Set SETTINGS_PROVIDER_PICTURES to capture the pictures.');
   await openSettings(page);
   const select = providerSelect(page);
+  // Anthropic is listed once the list is in: on the base it is written in
+  // the page, on the head it comes with the server's list, Ollama with it.
+  await expect(select.locator('option[value="anthropic"]')).toHaveCount(1);
   if (await select.locator('option[value="ollama"]').count() > 0) {
     await select.selectOption('ollama');
     await page.locator('#provider-model-input').fill('qwen2.5:14b');

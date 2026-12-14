@@ -4158,7 +4158,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               scenario,
               seedText: briefFor(scenario.id, req, compiledScenarioMeta.get(scenario.id)?.seedText) ?? null,
               config: null,
-              provenance: resolveRunProvenance({ ...calls, models: calls.runModels, costPreset }, env),
+              // The run's routing alone: `calls.model` is the draft's and the
+              // leaders' model, not every role's.
+              provenance: resolveRunProvenance({
+                provider: calls.provider,
+                ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
+                ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
+                ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
+                models: calls.runModels,
+                costPreset,
+              }, env),
               runKey,
               ownKeyAddress: ownKeys ? IpRateLimiter.getIp(req, clientIpHeader) : null,
               ownKeys,
