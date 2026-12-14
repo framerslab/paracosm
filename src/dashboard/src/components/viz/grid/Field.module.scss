@@ -135,8 +135,10 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    white-space: nowrap;
+    min-inline-size: 0;
   }
+
+  svg { flex: none; }
 }
 
 .keyTile { fill: var(--text-1); }
@@ -145,6 +147,12 @@
   fill: none;
   stroke: var(--text-1);
   stroke-width: 2;
+}
+
+.keyOuter {
+  fill: none;
+  stroke: var(--text-1);
+  stroke-width: 1.25;
 }
 
 .keyGap {

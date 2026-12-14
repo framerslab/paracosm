@@ -653,7 +653,7 @@ test('the department donut in the colony\'s stats card says its count at the Viz
   expect(await count.evaluate(el => parseFloat(getComputedStyle(el).fontSize)), 'the count of the colony\'s living members').toBeGreaterThanOrEqual(READ_SIZE);
 });
 
-test('the Viz panel\'s 15 px words stay in the Viz panel: the Run tab\'s track of one panel a leader keeps its own sizes', async ({ page, request }) => {
+test('the Viz panel\'s words stay in the Viz panel: Watch\'s small fields of a larger run read at Watch\'s own size', async ({ page, request }) => {
   test.setTimeout(180_000);
   const id = await cohortRunId(request);
   await page.addInitScript(() => {
@@ -676,19 +676,20 @@ test('the Viz panel\'s 15 px words stay in the Viz panel: the Run tab\'s track o
   const name = track.getByText(ARIA, { exact: true }).first();
   await expect(name).toBeVisible({ timeout: 60_000 });
   await picture(page, 'run-tab-track-1440-dark', track);
-  // The dashboard's own size for a leader's name, read where the name stands.
+  // Watch's own size for a leader's name (--font-read), read where the name stands.
   const { size, own } = await name.evaluate((el) => {
     const probe = document.createElement('span');
-    probe.style.fontSize = 'var(--font-sm)';
+    probe.style.fontSize = 'var(--font-read)';
     el.parentElement!.appendChild(probe);
     const own = parseFloat(getComputedStyle(probe).fontSize);
     probe.remove();
     return { size: parseFloat(getComputedStyle(el).fontSize), own };
   });
-  expect(size, 'a leader\'s name on the Run tab keeps the dashboard\'s own size').toBe(own);
+  expect(size, 'a leader\'s name on Watch keeps Watch\'s own size').toBe(own);
+  // The small fields draw tiles and people alone: their names and figures are the page's own text.
+  await expect.poll(() => track.locator('canvas').count(), { message: 'the fields in view are drawn', timeout: 30_000 }).toBeGreaterThan(0);
   const trackSizes = () => page.evaluate(() => [...(window as unknown as { trackTextSizes: Set<number> }).trackTextSizes]);
-  await expect.poll(async () => (await trackSizes()).length, { message: 'the track\'s grids paint their labels', timeout: 30_000 }).toBeGreaterThan(0);
-  expect((await trackSizes()).filter(s => s >= READ_SIZE), 'the track\'s grids paint their labels at the Run tab\'s own sizes, not the Viz panel\'s').toEqual([]);
+  expect(await trackSizes(), 'a small field paints no words').toEqual([]);
 });
 
 test('the light phone replay shows the toolbar ground at full brightness', async ({ page, request }) => {

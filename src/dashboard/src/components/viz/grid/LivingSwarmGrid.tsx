@@ -465,9 +465,14 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   // of 1 let a turn change seed the Conway grid from positions clamped
   // outside a 1 by 1 canvas and mark the turn seeded, and the panel came
   // back with no tiles.
-  useEffect(() => {
+  //
+  // The first size is read as the panel mounts: Watch draws each turn's page
+  // afresh, and a press that comes before the observer's first report would
+  // find nobody on the field.
+  useLayoutEffect(() => {
     const el = canvasWrapRef.current;
     if (!el) return;
+    if (el.clientWidth > 0 && el.clientHeight > 0) setSize({ w: el.clientWidth, h: el.clientHeight });
     const ro = new ResizeObserver(entries => {
       for (const e of entries) {
         const w = Math.max(0, Math.round(e.contentRect.width));

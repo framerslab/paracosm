@@ -1483,6 +1483,7 @@ function AppContent() {
   }, [gameState, cohortWatch]);
   const cohortPlayhead = useRunPlayhead(cohortWatch ? pairPlaybackIdentity(sse.runKey, replayOnScreen, sse.loadedRuns) : null,
     cohortTurns, false, gameState.isComplete, false);
+  const watchPlayhead = pairWatch ? playhead : cohortPlayhead;
   const pairReturn = pairEndReady && isPairVerdict(ownVerdict);
   function seePairVerdict() {
     playhead.select('end');
@@ -1769,7 +1770,7 @@ function AppContent() {
                 <section
                   id="tabpanel-sim"
                   aria-label={TAB_NAMES.sim}
-                  data-pair-typography={pairWatch || showRunHead || undefined}
+                  data-pair-typography={pairWatch || cohortWatch || showRunHead || undefined}
                   // tabIndex={-1}: panel contains its own focusable
                   // descendants (buttons, inputs, etc.), so per ARIA APG
                   // we don't insert an extra Tab stop on the panel
@@ -1781,7 +1782,7 @@ function AppContent() {
                   {replaySessionId && sse.status !== 'replay_not_found' &&
                     <ReplayBanner watch replaySessionId={replaySessionId}
                       // On a phone a playing run gets the screen (#581): the saved-run line is one row while its turns play.
-                      compact={phoneHead && pairWatch && playhead.mode === 'replay' && typeof playhead.selected === 'number'} />}
+                      compact={phoneHead && (pairWatch || cohortWatch) && watchPlayhead.mode === 'replay' && typeof watchPlayhead.selected === 'number'} />}
                   {showRunHead &&
                     <PairRunHead facts={sse.runFacts} scenario={scenario.labels.name} turns={turns}
                       status={runState} warning={offline || (sse.isAborted && !readerStopped)}
@@ -1806,7 +1807,7 @@ function AppContent() {
                     retryFeed={sse.reconnect}
                     runStarting={runStarting}
                     openReportTurn={openReportTurn}
-                    playhead={pairWatch ? playhead : cohortPlayhead}
+                    playhead={watchPlayhead}
                     pairTurns={pairWatch ? pairTurns : cohortTurns}
                     stoppedPair={stoppedPair}
                     verdict={pairWatch ? ownVerdict : sse.verdict}

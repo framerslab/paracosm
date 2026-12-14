@@ -58,6 +58,12 @@
   block-size: 520px;
   padding-block-start: var(--frame-gap);
   border-block-start: var(--frame-rule-width) solid var(--edge-control);
+
+  // A phone's lines scroll in a box of their own (Trace.module.scss).
+  @media (width < 600px) {
+    grid-template-rows: auto;
+    block-size: auto;
+  }
 }
 
 .outcome:focus-visible,

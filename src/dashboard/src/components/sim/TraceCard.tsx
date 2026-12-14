@@ -1,8 +1,9 @@
 /**
  * The pinned card of a line of the trace: a forged tool with its inputs, its
  * outputs, what the judge made of it and the sources its report cited; a
- * source with its claim and its address; or a decision. It stands at the head
- * of the trace, and closes by Escape, a press outside it and its close key.
+ * source with its claim and its address; or a decision with what came of it
+ * and the leader's reason. It stands at the head of the trace, and closes by
+ * Escape, a press outside it and its close key.
  *
  * @module paracosm/dashboard/sim/TraceCard
  */
@@ -12,6 +13,7 @@ import { useToolContext } from '../../hooks/useToolRegistry';
 import { useForgeView } from '../forge/ForgeViewProvider';
 import { OutcomeGlyph } from '../forge/OutcomeGlyph';
 import { AiWritten } from '../shared/AiWritten';
+import { outcomeWords } from '../shared/outcomeWords';
 import { usePinnedClose } from '../viz/grid/usePinnedClose';
 import { departmentName, sourceHost, type SourceLine, type ToolLine, type TraceLine } from './trace';
 import styles from './Trace.module.scss';
@@ -103,7 +105,11 @@ export function TraceCard({ line, report, focus, onClose, play, talk }: {
         {line.also.map(claim => <p key={claim}>{claim}</p>)}
         {line.url && <p><SourceLink url={line.url} /></p>}
       </>}
-      {line.kind === 'decision' && <AiWritten as="p" authored={line.authored} className={styles.claim}>{line.decision}</AiWritten>}
+      {line.kind === 'decision' && <>
+        <AiWritten as="p" authored={line.authored} className={styles.claim}>{line.decision}</AiWritten>
+        {outcomeWords(line.outcome) && <p>{outcomeWords(line.outcome)}</p>}
+        {line.rationale && <AiWritten as="p" authored={line.rationaleAuthored}>{line.rationale}</AiWritten>}
+      </>}
       {(play || talk || line.kind === 'tool') && <div className={styles.cardKeys}>
         {line.kind === 'tool' && registry.getEntryFor(line.slot, line.name) && (
           <button type="button" className={styles.key}

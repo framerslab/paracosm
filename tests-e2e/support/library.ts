@@ -57,6 +57,8 @@ export async function pressWatch(page: Page, answer: 'Replace' | 'Keep it' = 'Re
  * server has let go of.
  */
 export async function keepOnlyInBrowser(page: Page): Promise<void> {
+  // The copy is written once the page has read the server's example runs, which can be after the run reads Complete.
+  await page.waitForFunction(() => JSON.parse(window.localStorage.getItem('paracosm-local-history-v2') ?? '[]').length > 0);
   await page.evaluate(() => {
     const key = 'paracosm-local-history-v2';
     const ring = JSON.parse(window.localStorage.getItem(key) ?? '[]') as Array<Record<string, unknown>>;

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { computeGameState } from '../../hooks/useGameState';
 import type { SimEvent } from '../../hooks/useSSE';
-import { arrivalAt, arrivedBy, sourceHost, spokenLine, traceLines, traceTotals, verdictWords, type SourceLine, type ToolLine } from './trace';
+import { arrivalAt, arrivedBy, sourceHost, spokenLine, traceLines, traceTotals, verdictWords, type SourceLine, type DecisionLine, type ToolLine } from './trace';
 
 /** The hosted demo's example run, as the end-to-end spec plays it. */
 const events = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
@@ -49,6 +49,12 @@ describe('traceLines', () => {
     assert.deepEqual(tool.inputFields, ['perchlorate_mg_per_l', 'daily_water_liters', 'exposure_days', 'sensitive_population_fraction']);
     assert.deepEqual(tool.outputFields, ['risk_score', 'tier']);
     assert.equal(spokenLine(tool), 'Tool, Aria Chen, Medical: perchlorate_water_risk_score. Judge approved 0.98.');
+  });
+
+  it('says what came of each decision and why the leader took it', () => {
+    const decisions = lines.filter((line): line is DecisionLine => line.kind === 'decision');
+    assert.deepEqual(decisions.filter(line => line.turn === 2).map(line => [line.place, line.outcome]).sort(), [[0, 'risky_failure'], [1, 'conservative_failure']]);
+    assert.ok(decisions.every(line => line.rationale.length > 0 && line.outcome !== ''));
   });
 
   it('keeps every claim an address was cited for, without saying one twice', () => {

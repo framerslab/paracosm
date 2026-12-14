@@ -27,7 +27,7 @@
 .head [role='region'] {
   inline-size: 100%;
 
-  button { min-block-size: 32px; padding: 3px 9px; font: 600 var(--font-read)/1.4 var(--sans); letter-spacing: 0; white-space: nowrap; }
+  button { min-block-size: 32px; padding: 3px 7px; font: 600 var(--font-read)/1.4 var(--sans); letter-spacing: 0; white-space: nowrap; }
   @media (width < 900px) { button { min-block-size: 44px; min-inline-size: 44px; } }
 
   button > span + span { padding: 0; background: none; color: var(--text-2); font: 400 var(--font-read)/1.4 var(--sans); }

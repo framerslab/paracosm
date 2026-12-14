@@ -187,6 +187,7 @@ for (const look of LOOKS) {
       await test.step('a line under the fields says what a tile is', async () => {
         await expect(page.getByTestId('tile-key')).toBeInViewport();
         await expect(page.getByTestId('tile-key')).toContainText('Born this turn');
+        await expect(page.getByTestId('tile-key')).toContainText('Featured');
       });
     } finally {
       await page.context().close();
@@ -418,6 +419,21 @@ test("a rejected tool says so with the judge's reason, in the trace and on its c
     await expect(pinned(page)).toContainText('Rejected');
     await expect(pinned(page)).toContainText(REJECTED_REASON);
     await picture(page, 'rejected-tool-1440-dark');
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('a pinned decision says what came of it and why the leader took it', async ({ browser }) => {
+  const page = await openRun(browser, { at: 'watchTurn=2' });
+  try {
+    await onTurn(page, 2);
+    const decision = lines(page).and(page.locator('[data-trace-turn="2"][data-trace-kind="decision"]')).filter({ hasText: 'Aria Chen' });
+    await decision.getByRole('button').first().click();
+    await expect(pinned(page)).toContainText('Run the full cycle and re-calibrate on the fly.');
+    await expect(pinned(page)).toContainText('Risky choice, it failed.');
+    await expect(pinned(page)).toContainText('I’m choosing the bold option');
+    await picture(page, 'decision-pinned-1440-dark');
   } finally {
     await page.context().close();
   }

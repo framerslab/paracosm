@@ -66,9 +66,19 @@
   min-height: 0;
 }
 
-[data-testid='watch-grid'] ~ .turnRows,
-[data-testid='watch-grid-track'] ~ .turnRows {
+[data-testid='watch-grid'] ~ .turnRows {
   min-height: var(--turn-rows-min-height);
+}
+
+// Under a run's stage the body scrolls: every turn's rows take most of its
+// height and scroll inside themselves, and nothing there gives way to the stage.
+.scrollableBody[data-watch-body] {
+  > * { flex-shrink: 0; }
+
+  .turnRows {
+    flex: none;
+    block-size: max(420px, 80cqb);
+  }
 }
 
 // LeaderColumn / leaderColumnScroll / leaderColumnGenerating* / deptsRow
@@ -739,4 +749,10 @@
   grid-template-rows: minmax(0, 1fr);
   block-size: 420px;
   padding: var(--frame-side-padding) var(--page-inset);
+
+  // A phone's lines scroll in a box of their own (Trace.module.scss).
+  @media (width < 600px) {
+    grid-template-rows: auto;
+    block-size: auto;
+  }
 }

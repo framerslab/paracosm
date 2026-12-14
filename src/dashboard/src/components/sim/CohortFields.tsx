@@ -194,13 +194,14 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
     <div className={styles.cohort} data-beside={slots.length > 1 || undefined}>
       <section className={styles.fields} aria-label={`${state.actorIds.length} leaders`}>
         <div className={styles.tools}>
-          {metric && <label className={styles.show} htmlFor={`${id}-figure`}>Show
+          {metric && <span className={styles.show}>
+            <label htmlFor={`${id}-figure`}>Show</label>
             <select id={`${id}-figure`} value={metric.id} onChange={event => setMetricId(event.target.value)}>
               {metrics.map(one => <option key={one.id} value={one.id}>{figureLabel(one)}</option>)}
             </select>
-          </label>}
+          </span>}
           <button type="button" className={styles.order} onClick={() => setHighestFirst(!highestFirst)}>
-            {highestFirst ? 'Highest first' : 'Lowest first'}<span aria-hidden="true">{highestFirst ? ' ↓' : ' ↑'}</span>
+            <span className={styles.orderWords}>{highestFirst ? 'Highest first' : 'Lowest first'}</span><span aria-hidden="true">{highestFirst ? ' ↓' : ' ↑'}</span>
           </button>
           {state.actorIds.length > FIND_FROM && <input type="search" className={styles.find} value={find} placeholder="Find a leader"
             aria-label="Find a leader" onChange={event => setFind(event.target.value)} />}

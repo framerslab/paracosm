@@ -9,8 +9,10 @@ import { TILE_OPACITY } from './fieldTiles';
 import { MarkGlyph } from './FieldMarks';
 import styles from './Field.module.scss';
 
-export function TileKey({ className, gap = false }: {
+export function TileKey({ className, gap = false, featured = false }: {
   className?: string;
+  /** Some people on these fields are featured: their ring is double. */
+  featured?: boolean;
   /** A person on a field is alive there and dead in the other colony. */
   gap?: boolean;
 }) {
@@ -26,9 +28,15 @@ export function TileKey({ className, gap = false }: {
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle className={styles.keyRing} cx="8" cy="8" r="5" /></svg>
         Person
       </span>
+      {featured && <span>
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <circle className={styles.keyRing} cx="10" cy="10" r="5" /><circle className={styles.keyOuter} cx="10" cy="10" r="8.5" />
+        </svg>
+        Featured
+      </span>}
       {gap && <span>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle className={styles.keyGap} cx="8" cy="8" r="5" /></svg>
-        Dead in the other colony
+        Alive only here
       </span>}
       <span><MarkGlyph kind="tool" size={18} />Tool</span>
       <span><MarkGlyph kind="source" size={18} />Source</span>

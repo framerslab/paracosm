@@ -188,7 +188,8 @@ export function WatchGridPanels({
             <span data-type-role="label">{(slots?.[index] ?? index) + 1}</span>
             {onLeader ? <button type="button" className={styles.leaderKey} data-type-role="leader-name"
               onClick={() => onLeader(id)}>{named}</button> : <span data-type-role="leader-name">{named}</span>}
-            {leader?.archetype && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
+            {/* A colony that lags says its own turn in the archetype's place. */}
+            {leader?.archetype && !(stage && shown && ownTurn) && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
               <span className={styles.archetype} data-type-role={stage ? 'quiet' : 'label'} title={leader.archetype}>{leader.archetype}</span>
             </AiWritten>}
             {shown && ownTurn && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn} · ${shown.time}${year}`}</span>}
@@ -248,7 +249,8 @@ export function WatchGridPanels({
           </div>
         );
       })}
-      {fieldOf ? <TileKey className={styles.legend} gap={gaps.some(people => people.size > 0)} /> : <p className={styles.legend} data-type-role="quiet">
+      {fieldOf ? <TileKey className={styles.legend} gap={gaps.some(people => people.size > 0)}
+        featured={histories.some(history => history.at(-1)?.cells.some(cell => cell.alive && cell.featured))} /> : <p className={styles.legend} data-type-role="quiet">
         <span><span aria-hidden="true">▦</span> Department</span>
         <span><span aria-hidden="true">○</span> Person</span>
         <span><span aria-hidden="true">◎</span> Featured person</span>

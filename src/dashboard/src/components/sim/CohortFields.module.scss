@@ -47,6 +47,21 @@
 .order { flex: none; cursor: pointer; white-space: nowrap; }
 .find { flex: 1 1 8ch; min-inline-size: 0; }
 
+// A phone's row keeps room for a leader's name: the order key is its arrow, its words still read aloud.
+@media (width < 600px) {
+  .tools { select, .order, .find { min-block-size: 44px; } }
+  .order { position: relative; min-inline-size: 44px; }
+
+  .orderWords {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
 // A strip that scrolls sideways under a wide screen, and a grid that scrolls
 // down inside itself on one.
 .list {
@@ -155,7 +170,17 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 4px 12px;
 
-  > div, > div + div { padding-inline-start: 0; border: 0; }
+  > div, > div + div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    padding-inline-start: 0;
+    border: 0;
+  }
+
+  // A figure and its change on one line, so the field over them keeps the height.
+  dt { flex-basis: 100%; }
 }
 
 @media (width >= 1100px) {

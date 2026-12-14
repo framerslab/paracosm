@@ -62,6 +62,11 @@ export interface DecisionLine extends TraceLineBase {
   decision: string;
   /** The decision is a model's own words. */
   authored: boolean;
+  /** Why the leader took it, as the run recorded it; '' for none. */
+  rationale: string;
+  rationaleAuthored: boolean;
+  /** The engine's class for what came of it, such as "risky_success"; '' until the run says. */
+  outcome: string;
 }
 
 export type TraceLine = SourceLine | ToolLine | DecisionLine;
@@ -102,8 +107,9 @@ function forgesOf(events: readonly ProcessedEvent[]): ForgeRecord[] {
 }
 
 /** The decision each of a leader's events led to: its own event, or the outcome a run recorded it on. */
-function decisionsOf(state: GameState, leader: string): Array<{ event: ProcessedEvent; decision: string; source: Record<string, unknown> }> {
+function decisionsOf(state: GameState, leader: string): Array<{ event: ProcessedEvent; decision: string; source: Record<string, unknown>; outcome: string }> {
   const actor = state.actors[leader];
+  const outcomes = new Map<string, string>();
   const found = new Map<string, { event: ProcessedEvent; decision: string; source: Record<string, unknown> }>();
   const keyOf = (event: ProcessedEvent) => `${event.turn}|${Number(event.data.eventIndex ?? 0)}`;
   for (const event of actor?.decisionEvents?.values() ?? []) {
@@ -111,10 +117,12 @@ function decisionsOf(state: GameState, leader: string): Array<{ event: Processed
     if (typeof event.turn === 'number' && decision) found.set(keyOf(event), { event, decision, source: event.data });
   }
   for (const event of actor?.events ?? []) {
-    const decision = event.type === 'outcome' ? textOf(event.data._decision) : '';
+    if (event.type !== 'outcome') continue;
+    outcomes.set(keyOf(event), textOf(event.data.outcome));
+    const decision = textOf(event.data._decision);
     if (typeof event.turn === 'number' && decision && !found.has(keyOf(event))) found.set(keyOf(event), { event, decision, source: event.data });
   }
-  return [...found.values()];
+  return [...found].map(([key, one]) => ({ ...one, outcome: outcomes.get(key) ?? '' }));
 }
 
 /**
@@ -179,11 +187,13 @@ export function traceLines(state: GameState, slots?: readonly number[]): TraceLi
       });
     }
 
-    for (const { event, decision, source } of decisionsOf(state, leader)) {
+    for (const { event, decision, source, outcome } of decisionsOf(state, leader)) {
+      const rationale = textOf(source.rationale) || textOf(source._rationale);
       lines.push({
         kind: 'decision', id: `${base('decision', event.turn!)}:${Number(event.data.eventIndex ?? 0)}`,
         order: orderOf(event), turn: event.turn!, place, slot, leader, decision,
         authored: isAiWrittenPassage(source, 'decision', decision),
+        rationale, rationaleAuthored: isAiWrittenPassage(source, 'rationale', rationale), outcome,
       });
     }
   });
