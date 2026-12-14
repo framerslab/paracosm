@@ -2910,7 +2910,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .lp-sec .sp-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-width: 0; }
 .sp-split-ends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .sp-field { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); min-width: 0; }
-.sp-field-start { --lp-tile: var(--lp-quiet); --lp-field-ground: var(--lp-panel); }
+.sp-field-start { --lp-tile: var(--lp-edge); --lp-field-ground: var(--lp-panel); }
 .sp-field-b { --lp-tile: var(--lp-field-tile-b); --lp-field-ground: var(--lp-field-ground-b); }
 .lp-sec .sp-field-name { display: flex; align-items: center; gap: 8px; font: 600 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
 .lp-sec .sp-field-when { font: var(--lp-type-data); color: var(--lp-ink); }
@@ -2944,7 +2944,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 }
 .sp-try-keys { display: grid; gap: 12px; margin-top: 20px; max-width: 420px; }
 .sp-main .sp-try-keys .sp-action { width: auto; min-height: 56px; justify-content: center; font-size: var(--lp-read); }
-.sp-try-keys .lp-install { width: 100%; margin-inline: 0; }
+.sp-try-keys .lp-install { grid-area: auto; width: 100%; margin-inline: 0; }
+.sp-try-keys .lp-install-line { flex: 1 1 auto; min-width: 0; overflow-x: auto; font: 400 var(--lp-read)/1.4 var(--mono); }
 .sp-try-keys .lp-install-field { min-height: 52px; }
 
 /* The Contact page (docs/design/small-pages-2026-12-14): the address once,
@@ -3088,11 +3089,11 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-answer .lp-fold-body { padding: 0 0 22px; }
 /* What the cost and forging answers show: the saved run's own figures, and
    a tool it forged in the home page's card, standing in the answer. */
-.lp-sec .sp-run { display: grid; gap: 12px; max-width: 720px; padding: 16px; border: 1px solid var(--lp-edge); border-radius: 6px; background: var(--lp-panel); }
-.lp-sec .sp-run-head { font: var(--lp-type-note); color: var(--lp-ink); }
-.lp-sec .sp-run-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 24px; margin: 0; }
-.sp-run-figures dt { font: var(--lp-type-note); color: var(--lp-quiet); }
-.sp-run-figures dd { margin: 0; font: var(--lp-type-data-strong); color: var(--lp-ink); overflow-wrap: anywhere; }
+.lp-sec .sp-facts { display: grid; gap: 12px; max-width: 720px; padding: 16px; border: 1px solid var(--lp-edge); border-radius: 6px; background: var(--lp-panel); }
+.lp-sec .sp-facts-head { font: var(--lp-type-note); color: var(--lp-ink); }
+.lp-sec .sp-facts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 24px; margin: 0; }
+.sp-facts-list dt { font: var(--lp-type-note); color: var(--lp-quiet); }
+.sp-facts-list dd { margin: 0; font: var(--lp-type-data-strong); color: var(--lp-ink); overflow-wrap: anywhere; }
 .lp-sec .sp-tool.lp-peek { position: static; z-index: auto; width: auto; max-width: 720px; max-height: none; overflow: visible; box-shadow: none; padding: 16px; gap: 8px; }
 .lp-sec .sp-tool .lp-peek-fields ul { list-style: none; padding: 0; display: grid; gap: 2px; }
 
@@ -3119,7 +3120,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 @media (min-width: 600px) { .sp-glider { --sp-tile: 24px; } }
 .sp-glider-move {
   position: absolute;
-  top: calc(var(--sp-tile) * -4);
+  top: calc(var(--sp-tile) * -3);
   left: calc(50% - var(--sp-tile) * (var(--sp-rows) + 4) / 2);
   width: calc(var(--sp-tile) * 4);
   height: calc(var(--sp-tile) * 4);
@@ -3138,11 +3139,13 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-glider i[data-s="2"] { opacity: 0.32; }
 .sp-glider i[data-s="1"] { opacity: 0.18; }
 @media (prefers-reduced-motion: no-preference) {
-  .sp-glider-move { animation: sp-glide calc(var(--sp-step) * 4 * (var(--sp-rows) + 5)) steps(15, end) infinite; }
-  .sp-glider-phase { animation: sp-glider-step calc(var(--sp-step) * 4) linear infinite; }
-  .sp-glider-phase:nth-child(2) { animation-delay: var(--sp-step); }
-  .sp-glider-phase:nth-child(3) { animation-delay: calc(var(--sp-step) * 2); }
-  .sp-glider-phase:nth-child(4) { animation-delay: calc(var(--sp-step) * 3); }
+  /* The page opens four strides in, with the glider whole on the field. */
+  .sp-glider { --sp-in: calc(var(--sp-step) * 16); }
+  .sp-glider-move { animation: sp-glide calc(var(--sp-step) * 4 * (var(--sp-rows) + 5)) steps(15, end) calc(-1 * var(--sp-in)) infinite; }
+  .sp-glider-phase { animation: sp-glider-step calc(var(--sp-step) * 4) linear calc(-1 * var(--sp-in)) infinite; }
+  .sp-glider-phase:nth-child(2) { animation-delay: calc(var(--sp-step) - var(--sp-in)); }
+  .sp-glider-phase:nth-child(3) { animation-delay: calc(var(--sp-step) * 2 - var(--sp-in)); }
+  .sp-glider-phase:nth-child(4) { animation-delay: calc(var(--sp-step) * 3 - var(--sp-in)); }
 }
 @keyframes sp-glide {
   from { transform: translate(0, 0); }

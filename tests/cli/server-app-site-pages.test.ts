@@ -484,7 +484,7 @@ test('the FAQ page opens its cost answer on the saved run\'s own figures and its
   assert.ok(run, 'the build holds the saved run');
   const html = page('/faq');
   const cost = html.slice(html.indexOf('id="q-cost-answer"'), html.indexOf('id="q-free"'));
-  const figures = wordsOf(cost.match(/<figure class="sp-shows sp-run">[\s\S]*?<\/figure>/)?.[0] ?? '');
+  const figures = wordsOf(cost.match(/<figure class="sp-shows sp-facts">[\s\S]*?<\/figure>/)?.[0] ?? '');
   for (const words of [run.scenario, run.leaders[0], run.leaders[1], `${run.turns} turns`, `$${run.usd.toFixed(2)}`, `${run.llmCalls} model calls`]) {
     assert.ok(figures.includes(words), `the cost answer's figures say "${words}"`);
   }

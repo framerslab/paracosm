@@ -421,9 +421,9 @@ function runFigure(run: SavedRunFacts | null): string {
     ['Calls', `${run.llmCalls} model calls`],
     ...(run.seconds ? [['Time', durationWords(run.seconds)] as [string, string]] : []),
   ];
-  return `<figure class="sp-shows sp-run">
-        <figcaption class="sp-run-head" data-text="other">The saved run the <a href="/">home page</a> plays, as it ran</figcaption>
-        <dl class="sp-run-figures">${figures.map(([label, value]) => `<div><dt data-text="other">${label}</dt><dd data-text="other">${value}</dd></div>`).join('')}</dl>
+  return `<figure class="sp-shows sp-facts">
+        <figcaption class="sp-facts-head" data-text="other">The saved run the <a href="/">home page</a> plays, as it ran</figcaption>
+        <dl class="sp-facts-list">${figures.map(([label, value]) => `<div><dt data-text="other">${label}</dt><dd data-text="other">${value}</dd></div>`).join('')}</dl>
       </figure>`;
 }
 

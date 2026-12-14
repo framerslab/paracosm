@@ -846,7 +846,7 @@ for (const viewport of VIEWPORTS) {
       // The cost answer shows the saved run's own figures.
       const cost = page.locator('#q-cost-answer');
       await expect(cost).toBeVisible();
-      const figures = cost.locator('.sp-run');
+      const figures = cost.locator('.sp-facts');
       await expect(figures).toBeVisible();
       for (const words of [run.scenario, ...run.leaders.map(leader => leader.name), `${run.turns} turns`, `$${run.cost.usd.toFixed(2)}`, `${run.cost.llmCalls} model calls`]) {
         await expect(figures, `the run's figures say "${words}"`).toContainText(words);
@@ -859,11 +859,12 @@ for (const viewport of VIEWPORTS) {
       const card = page.locator('#q-forge-answer .sp-tool');
       await expect(card).toBeVisible();
       const name = (await card.locator('.sp-tool-name').innerText()).replace(/\s+/g, '');
-      const tool = run.frames.flatMap(frame => frame.sides.flatMap(side => side.tools)).find(each => each.name === name);
-      expect(tool, `${name} is a tool the saved run forged`).toBeTruthy();
-      await expect(card).toContainText(tool!.passed ? 'Judge approved' : 'Rejected');
-      await expect(card).toContainText(tool!.score.toFixed(2));
-      for (const field of [...tool!.inputs, ...tool!.outputs]) await expect(card, `the card names ${field}`).toContainText(field);
+      // A run may forge a tool of one name more than once; the card shows one of them, with its own verdict and fields.
+      const said = (await card.textContent()) ?? '';
+      const tool = run.frames.flatMap(frame => frame.sides.flatMap(side => side.tools)).find(each => each.name === name
+        && said.includes(`${each.passed ? 'Judge approved' : 'Rejected'} ${each.score.toFixed(2)}`)
+        && [...each.inputs, ...each.outputs].every(field => said.includes(field)));
+      expect(tool, `${name} is a tool the saved run forged, with the verdict and fields the card shows`).toBeTruthy();
 
       // A press opens a question in place and a second closes it.
       const models = page.locator('#q-models > button');
@@ -1083,7 +1084,10 @@ test('the missing page and the unsubscribe page move a glider, which stands stil
   const heights: Record<string, number> = {};
   for (const motion of ['no-preference', 'reduce'] as const) {
     for (const viewport of VIEWPORTS) {
-      const context = await browser.newContext({ baseURL: BASE, viewport, reducedMotion: motion });
+      const context = await browser.newContext({ baseURL: BASE, viewport, reducedMotion: motion, colorScheme: 'dark' });
+      await context.addInitScript(() => {
+        try { localStorage.setItem('paracosm-theme', 'dark'); } catch { /* storage refused: the look follows the system */ }
+      });
       try {
         const page = await context.newPage();
         for (const path of ['/no-such-small-page', '/unsubscribe?t=aaaa']) {
