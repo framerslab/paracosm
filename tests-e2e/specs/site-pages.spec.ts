@@ -719,7 +719,10 @@ const README_QUICKSTART = (() => {
 
 /** A context that may read and write the clipboard. */
 async function openWithClipboard(browser: Browser, viewport: { width: number; height: number }, path: string) {
-  const context = await browser.newContext({ baseURL: BASE, viewport, reducedMotion: 'reduce', permissions: ['clipboard-read', 'clipboard-write'] });
+  const context = await browser.newContext({ baseURL: BASE, viewport, reducedMotion: 'reduce', colorScheme: 'dark', permissions: ['clipboard-read', 'clipboard-write'] });
+  await context.addInitScript(() => {
+    try { localStorage.setItem('paracosm-theme', 'dark'); } catch { /* storage refused: the look follows the system */ }
+  });
   const page = await context.newPage();
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -865,6 +868,10 @@ for (const viewport of VIEWPORTS) {
         && said.includes(`${each.passed ? 'Judge approved' : 'Rejected'} ${each.score.toFixed(2)}`)
         && [...each.inputs, ...each.outputs].every(field => said.includes(field)));
       expect(tool, `${name} is a tool the saved run forged, with the verdict and fields the card shows`).toBeTruthy();
+      // The pull request's picture: the forging answer, which opens its group, with its card.
+      await page.locator('#faq-how-a-run-works').scrollIntoViewIfNeeded();
+      mkdirSync(OUT, { recursive: true });
+      await page.screenshot({ path: `${OUT}/faq-forge-${viewport.width}-dark.png` });
 
       // A press opens a question in place and a second closes it.
       const models = page.locator('#q-models > button');
@@ -968,6 +975,10 @@ for (const viewport of VIEWPORTS) {
       }));
       for (const box of boxes) expect(box.height, 'each module is a 44 px row').toBeGreaterThanOrEqual(44);
       expect(new Set(boxes.map(box => box.left)).size, 'the modules stand in two columns at 1,440 px and one on a phone').toBe(viewport.width >= 1440 ? 2 : 1);
+      // The pull request's picture: the docs home's first screen.
+      mkdirSync(OUT, { recursive: true });
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await page.screenshot({ path: `${OUT}/docs-${viewport.width}-dark.png` });
       // The home gives the page to its own column; an inner page keeps its side tree.
       if (viewport.width >= 1440) {
         await expect(page.locator('.site-menu')).toBeHidden();
