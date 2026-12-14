@@ -271,7 +271,7 @@ test('the foot is one short list of links, the same on the landing page and the 
     'Digital twin API /digital-twin',
     'GitHub https://github.com/framerslab/paracosm',
     'npm https://www.npmjs.com/package/paracosm',
-    'Blog /blog',
+    'Blog https://agentos.sh/blog/',
     'About /about',
     'FAQ /faq',
     'Contact /contact',
@@ -290,11 +290,11 @@ test('the foot is one short list of links, the same on the landing page and the 
     assert.match(list[list.length - 1].attributes, /^ type="button" data-consent-open hidden$/, `${path}: the Analytics choices control`);
 
     const foot = between(page(path), FOOT_OPEN, '</footer>');
-    // What left the foot: its group headings, in-page anchors, the team's address, HTTP API, Cookbook, Wilds.ai and Blog.
+    // What left the foot: its group headings, in-page anchors, the team's address, HTTP API, Cookbook and Wilds.ai.
     assert.doesNotMatch(foot, /<h[1-6]\b/, `${path}: the foot has no headings`);
     assert.doesNotMatch(foot, /href="\/?#/, `${path}: the foot has no in-page anchor`);
     assert.doesNotMatch(foot, /mailto:/, `${path}: the foot has no email address`);
-    for (const gone of ['HTTP_API.md', 'COOKBOOK.md', 'https://wilds.ai"', 'agentos.sh/blog']) {
+    for (const gone of ['HTTP_API.md', 'COOKBOOK.md', 'https://wilds.ai"', 'paracosm.agentos.sh/blog', 'href="/blog"']) {
       assert.ok(!foot.includes(gone), `${path}: the foot no longer links ${gone}`);
     }
     // One line names Paracosm, its licence, Frame.dev and AgentOS, the last two as links.

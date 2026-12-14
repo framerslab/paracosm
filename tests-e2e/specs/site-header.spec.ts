@@ -64,8 +64,8 @@ const NPM = 'https://www.npmjs.com/package/paracosm';
  */
 const IN_THE_HEADER = [
   '/', '/sim', '/sim?tab=sim', '/sim?tab=reports', '/sim?tab=studio', '/sim?tab=viz', '/sim?tab=chat',
-  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs', '/blog',
-  'https://agentos.sh', GITHUB, NPM,
+  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs',
+  'https://agentos.sh/blog', 'https://agentos.sh', GITHUB, NPM,
 ];
 const IN_THE_DOCS_FOOT = ['https://agentos.sh', 'https://wilds.ai/discord'];
 
@@ -272,6 +272,56 @@ test('the row holds its seven keys in order at 1,440 px, then More, the GitHub m
         expect(errors, 'no page error').toEqual([]);
       } finally {
         await context.close();
+      }
+    }
+  }
+});
+
+/** The AgentOS blog, where Paracosm's posts are: the header's Blog key opens it in this tab. */
+const AGENTOS_BLOG = 'https://agentos.sh/blog/';
+
+test('Blog opens the AgentOS blog in this tab, from the row at 1,440 px and from More at 390 px, in both looks', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const pages = PAGES.filter(site => ['/', '/sim', '/about', '/docs'].includes(site.path));
+  for (const look of LOOKS) {
+    for (const site of pages) {
+      for (const width of [1440, 390]) {
+        await test.step(`${site.name}, ${width} px, ${look}`, async () => {
+          const { page, errors, context } = await open(browser, look, site, width);
+          try {
+            // The test answers for agentos.sh, so the press is checked without the network.
+            await context.route(`${AGENTOS_BLOG}**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>AgentOS blog</title><h1>Blog</h1>' }));
+            const bar = page.locator(site.bar);
+            const rowKey = bar.locator('.sh-keys a.sh-key[data-fold-key="blog"]');
+            await expect(rowKey, 'one Blog key in the row').toHaveCount(1);
+            await expect(rowKey).toHaveAttribute('href', AGENTOS_BLOG);
+            expect(await rowKey.getAttribute('target'), 'the row\'s Blog opens in this tab').toBeNull();
+            expect(await rowKey.getAttribute('aria-current'), 'no Paracosm page marks Blog').toBeNull();
+            let blog = rowKey;
+            if (width === 1440) {
+              await expect(rowKey, 'Blog stands in the row at 1,440 px').toBeVisible();
+            } else {
+              await expect(rowKey, 'the row folds Blog into More at 390 px').toBeHidden();
+              await bar.locator('.sh-more').click();
+              const menu = bar.getByRole('menu', { name: 'Sections' });
+              await expect(menu).toBeVisible();
+              blog = menu.locator(`a[href="${AGENTOS_BLOG}"]`);
+              await expect(blog, 'More holds Blog once').toHaveCount(1);
+              await expect(blog.locator('.sh-item-name')).toHaveText('Blog');
+              expect(await blog.getAttribute('target'), 'More\'s Blog opens in this tab').toBeNull();
+              expect(await blog.getAttribute('aria-current'), 'no Paracosm page marks Blog').toBeNull();
+            }
+            // Reached and opened by the keyboard, as before: focus it and press Enter.
+            await blog.focus();
+            await Promise.all([page.waitForURL(AGENTOS_BLOG), page.keyboard.press('Enter')]);
+            expect(page.url()).toBe(AGENTOS_BLOG);
+            expect(context.pages(), 'no new tab').toHaveLength(1);
+            await expect(page.getByRole('heading', { name: 'Blog' })).toBeVisible();
+            expect(errors, 'no page error').toEqual([]);
+          } finally {
+            await context.close();
+          }
+        });
       }
     }
   }
