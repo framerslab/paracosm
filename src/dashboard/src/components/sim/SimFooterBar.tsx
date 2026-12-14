@@ -20,6 +20,7 @@ interface SimFooterBarProps {
   /**
    * The bar folds away while it stays mounted (a phone while a run plays,
    * SimView): its keys are out of the way, and a dialog it opened stays open.
+   * It stands while one of its dialogs is open and while focus is in it.
    */
   folded?: boolean;
 }
@@ -43,7 +44,18 @@ export function SimFooterBar({ citationRegistry, toolRegistry, layoutToggle, fol
   const provenance = useRunExportProvenance();
   const [open, setOpen] = useState<null | 'refs'>(null);
   const close = useCallback(() => setOpen(null), []);
-  const { openToolbox } = useForgeView();
+  const { openToolbox, current } = useForgeView();
+  // The bar does not fold away under the person (#581): from the press that opens one of its dialogs until
+  // focus has come back to its key, and while focus is in the bar, it stands. Then it folds as asked.
+  const [dialogHere, setDialogHere] = useState(false);
+  const [focusInside, setFocusInside] = useState(false);
+  const dialogOpen = open !== null || current.toolbox || current.trace !== null;
+  useEffect(() => {
+    if (!dialogHere || dialogOpen) return;
+    // The dialog closed: its key gets focus back in this commit's effects, and the bar's focus holds it from there.
+    const timer = setTimeout(() => setDialogHere(false), 0);
+    return () => clearTimeout(timer);
+  }, [dialogHere, dialogOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -63,14 +75,18 @@ export function SimFooterBar({ citationRegistry, toolRegistry, layoutToggle, fol
 
   return (
     <>
-      <div role="region" aria-label="Simulation evidence" className={styles.bar} hidden={folded}>
+      <div role="region" aria-label="Simulation evidence" className={styles.bar} hidden={folded && !dialogHere && !focusInside}
+        onFocus={() => setFocusInside(true)}
+        onBlur={event => {
+          if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setFocusInside(false);
+        }}>
         <OneRowScroller label="evidence keys" className={styles.keys} rowClassName={styles.keysRow}>
           <span className={styles.label}>Evidence</span>
           {refsCount > 0 && (
             <FooterCta
               label="References"
               count={refsCount}
-              onClick={() => setOpen('refs')}
+              onClick={() => { setDialogHere(true); setOpen('refs'); }}
               ariaLabel={`Open References list (${refsCount} sources)`}
             />
           )}
@@ -78,7 +94,7 @@ export function SimFooterBar({ citationRegistry, toolRegistry, layoutToggle, fol
             <FooterCta
               label="Forged Toolbox"
               count={toolsCount}
-              onClick={(e) => openToolbox(e.currentTarget, 'sim')}
+              onClick={(e) => { setDialogHere(true); openToolbox(e.currentTarget, 'sim'); }}
               ariaLabel={`Open Forged Toolbox (${toolsCount} tools)`}
             />
           )}

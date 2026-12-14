@@ -68,9 +68,9 @@ export function WatchGridPanels({
   /** The turn comes by playback after the turn before it: each colony's people move in from their places then. */
   motion?: boolean;
   /**
-   * A phone while the run plays (#581): each colony's card head keeps only its
-   * people line (the leader's tab and the turn's heading say the rest) and its
-   * map is at least 420 px tall.
+   * A phone while the run plays (#581): each drawn colony's card head keeps only
+   * its people line (the leader's tab and the turn's heading say the rest) and
+   * its map is at least 420 px tall.
    */
   runGetsScreen?: boolean;
   /** How long a turn holds at the playback's speed, in milliseconds: each colony's move ends inside it. */
@@ -168,9 +168,12 @@ export function WatchGridPanels({
         const figures = `${people} ${people === 1 ? 'person' : 'people'} in ${bands} ${bands === 1 ? 'department' : 'departments'}`;
         const named = <AiWritten authored={leader?.aiAuthorship?.fields.includes('name') === true}>{name}</AiWritten>;
         const year = shown && startTime !== undefined ? ` · Year ${shown.time - startTime}` : '';
-        const header = phone && runGetsScreen ? (
+        // A colony that could not be drawn keeps its full head and no tall field, so its line and Try again
+        // stand under the head (#581).
+        const mapGetsScreen = phone && runGetsScreen && shown !== undefined;
+        const header = mapGetsScreen ? (
           <div className={styles.panelHead}>
-            {shown && <span data-type-role="quiet">{figures}</span>}
+            <span data-type-role="quiet">{figures}</span>
           </div>
         ) : (
           <div className={styles.panelHead}>
@@ -189,7 +192,8 @@ export function WatchGridPanels({
           <div key={id} className={styles.column} data-place={index + 1}
             id={`${gridId}-panel-${index}`} role={phone && onSelectPlace ? 'tabpanel' : undefined}
             aria-labelledby={phone && onSelectPlace ? `${gridId}-tab-${index}` : undefined}>
-            <div className={styles.panel} data-testid="watch-grid-panel" data-place={index + 1}>
+            <div className={styles.panel} data-testid="watch-grid-panel" data-place={index + 1}
+              data-map-gets-screen={mapGetsScreen || undefined}>
               <LivingSwarmGrid
                 snapshot={shown}
                 paused={paused || shown?.turn === 0}

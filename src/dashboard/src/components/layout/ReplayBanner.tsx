@@ -107,6 +107,27 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
     }
   }, [presentation]);
 
+  // The run line's element that has focus, kept while focus stays in the line. The compact row and the full
+  // line trade the sentence's opener and Minimize as the run plays, pauses, reaches its verdict or the window
+  // widens: when the element that had focus is one of those, focus goes on to Leave and not to the page (#581).
+  const leaveKey = useRef<HTMLButtonElement>(null);
+  const focused = useRef<Element | null>(null);
+  const noteFocus = (event: React.FocusEvent) => { focused.current = event.target; };
+  const noteBlur = (event: React.FocusEvent) => {
+    const left = event.target;
+    // An element taken out of the page while it has focus is not left by the person: that is the case kept.
+    queueMicrotask(() => {
+      if (left.isConnected && focused.current === left && !left.contains(document.activeElement)) focused.current = null;
+    });
+  };
+  useLayoutEffect(() => {
+    const was = focused.current;
+    if (!was || was.isConnected) return;
+    focused.current = null;
+    const now = document.activeElement;
+    if (now === null || now === document.body) leaveKey.current?.focus({ preventScroll: true });
+  }, [compact]);
+
   const changePresentation = (next: typeof presentation) => {
     moveFocus.current = true;
     setPresentation(next);
@@ -173,41 +194,29 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
       : <p role="status" aria-atomic="true">
         Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
       </p>;
-    if (compact) {
-      // One row while the run plays on a phone: the line opens its full sentence, Leave and Close stand beside it.
-      return (
-        <section className={watchStyles.runHead} aria-label="Run">
-          <div className={styles.compactRow}>
-            <button type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
-              onClick={() => setSentenceOpen(open => !open)}>
-              {meta?.scenarioName ? `Saved run of ${meta.scenarioName}` : 'Saved run'}
-            </button>
-            <div className={styles.actions}>
-              <button type="button" className={watchStyles.runKey} aria-label={leaveLabel} onClick={leaveReplay}>Leave</button>
-              <button type="button" className={styles.bannerKey} aria-label="Close replay banner"
-                onClick={() => changePresentation('closed')}>×</button>
-            </div>
-          </div>
-          <div id={sentenceId} className={styles.compactSentence} hidden={!sentenceOpen}>{sentence}</div>
-        </section>
-      );
-    }
-    if (instead) {
-      return (
-        <section className={watchStyles.runHead} aria-label="Run">
-          <div className={watchStyles.savedRun}>
-            {sentence}
-            {actions(watchStyles.runKey)}
-          </div>
-        </section>
-      );
-    }
+    const ofScenario = meta?.scenarioName ? ` of ${meta.scenarioName}` : '';
+    // The compact line leads with why when the saved run plays in place of a run, as the full sentence does.
+    const line = instead ? `No free run left: a saved run${ofScenario}` : `Saved run${ofScenario}`;
+    // One section for both looks. On a phone while the run plays (`compact`) the line and its keys stand on one
+    // row and the full sentence opens from the line; otherwise the sentence stands beside its keys. Leave and
+    // Close keep their elements across the change, so a key that has focus keeps it, and keeps its action.
     return (
-      <section className={watchStyles.runHead} aria-label="Run">
-        <div className={watchStyles.savedRun}>
-          {sentence}
-          {actions(watchStyles.runKey)}
+      <section className={watchStyles.runHead} aria-label="Run" onFocus={noteFocus} onBlur={noteBlur}>
+        <div className={compact ? styles.compactRow : watchStyles.savedRun}>
+          {compact
+            ? <button type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
+              onClick={() => setSentenceOpen(open => !open)}>{line}</button>
+            : sentence}
+          <div className={styles.actions}>
+            <button key="leave" ref={leaveKey} type="button" className={watchStyles.runKey}
+              aria-label={compact ? leaveLabel : undefined} onClick={leaveReplay}>{compact ? 'Leave' : leaveLabel}</button>
+            {!compact && <button key="minimize" ref={presentationKey} type="button" className={styles.bannerKey}
+              aria-label="Minimize replay banner" onClick={() => changePresentation('minimized')}>−</button>}
+            <button key="close" type="button" className={styles.bannerKey} aria-label="Close replay banner"
+              onClick={() => changePresentation('closed')}>×</button>
+          </div>
         </div>
+        {compact && <div id={sentenceId} className={styles.compactSentence} hidden={!sentenceOpen}>{sentence}</div>}
       </section>
     );
   }

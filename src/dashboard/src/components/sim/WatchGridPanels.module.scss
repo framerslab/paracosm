@@ -171,10 +171,11 @@
   flex: 1 0 auto;
 }
 
-// A phone while the run plays (data-run-gets-screen): the colony's map takes
-// the screen the folded bands give back, at least 420 px tall.
+// A phone while the run plays (data-map-gets-screen on a drawn colony's card):
+// the colony's map takes the screen the folded bands give back, at least 420 px
+// tall. A colony that could not be drawn keeps its field as it is.
 @media (width < 600px) {
-  .pair[data-run-gets-screen] .panel div[data-testid^='living-colony-field-'] {
+  .pair[data-run-gets-screen] .panel[data-map-gets-screen] div[data-testid^='living-colony-field-'] {
     min-block-size: 420px;
   }
 }
