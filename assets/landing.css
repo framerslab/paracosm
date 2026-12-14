@@ -1684,8 +1684,6 @@ html.light { color-scheme: light; }
 .lp-figures,
 .lp-trace-totals,
 .lp-tag,
-.lp-outcome,
-.lp-line-outcome,
 .lp-line-tool,
 .lp-judged-score,
 .lp-gauge-value,
@@ -1767,7 +1765,7 @@ html.light { color-scheme: light; }
 .lp-side { min-width: 0; display: flex; flex-direction: column; }
 @media (max-width: 599.98px) {
   .lp-sides[data-shown="0"] .lp-side-b, .lp-sides[data-shown="1"] .lp-side-a { display: none; }
-  .lp-stage { min-height: 530px; }
+  .lp-stage { min-height: 500px; }
 }
 @media (min-width: 600px) {
   .lp-leader-switch { display: none; }
@@ -1789,26 +1787,25 @@ html.light { color-scheme: light; }
 }
 .lp-side .lp-event {
   flex: none;
-  min-height: 50px;
+  height: 50px;
   font: var(--lp-type-event);
   line-height: 25px;
   color: var(--lp-ink);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
 }
+/* The crisis and the decision are cut to the lines they have; a press on one
+   opens the whole. On a phone and in a narrow column they have two each. */
+.lp-words-key { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: left; }
+button.lp-words-key { cursor: pointer; touch-action: manipulation; }
+.lp-words-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+button.lp-words-key:hover, .lp-words-key[data-lit] { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 
 /* A colony's field: the tiles on a canvas, and the people, tools and reports
    on it as keys, each on the ground's own colour so no tile hides it. */
 .lp-colony { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); position: relative; height: 280px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
 .lp-colony-b { --lp-tile: var(--lp-field-tile-b); --lp-field-ground: var(--lp-field-ground-b); }
 @media (min-width: 600px) { .lp-colony { height: 340px; } }
-.lp-tiles, .lp-ties { position: absolute; inset: 0; width: 100%; height: 100%; }
-.lp-ties line { stroke: var(--lp-field-ink); stroke-width: 1.5; }
-.lp-ties, .lp-names { pointer-events: none; }
-.lp-names { position: absolute; inset: 0; }
+.lp-tiles { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lp-names { position: absolute; inset: 0; pointer-events: none; }
 .lp-named-name {
   position: absolute;
   top: 0;
@@ -1897,28 +1894,18 @@ html.light { color-scheme: light; }
 @media (min-width: 900px) { .lp-gauges { grid-template-columns: repeat(4, auto); justify-content: space-between; } }
 @media (min-width: 900px) and (max-width: 1279.98px) { .lp-gauge { grid-template-columns: auto; } }
 
-/* The leader's decision after its outcome, or at the verdict the measures the
-   colony ends furthest ahead on: over the field, and under the figures on a
-   phone, where the field comes first. */
-.lp-act {
-  flex: none;
-  min-height: calc(3 * 1.55 * 18px);
-  font: var(--lp-type-body);
-  color: var(--lp-ink);
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  overflow: hidden;
-}
+/* What came of the leader's decision, and the decision; at the verdict, the
+   measures the colony ends furthest ahead on. Over the field, and under the
+   figures on a phone, where the field comes first. */
+.lp-act { flex: none; height: 56px; font: var(--lp-type-body); color: var(--lp-ink); }
 @media (max-width: 599.98px) { .lp-act { order: 5; margin-top: 2px; } }
-.lp-outcome { margin-right: 4px; color: var(--lp-ink); font: var(--lp-type-data-strong); letter-spacing: 0.04em; }
+.lp-outcome { margin-right: 2px; }
 .lp-splits { display: inline; font-variant-numeric: tabular-nums; }
 .lp-split { display: inline; font-weight: 600; }
 .lp-split + .lp-split::before { content: ', '; font-weight: 400; }
 
 /* What is drawn, in one line. */
-.lp-tile-key { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 6px !important; font: var(--lp-type-note); color: var(--lp-quiet); }
+.lp-tile-key { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 6px !important; font: var(--lp-type-note); color: var(--lp-quiet); }
 .lp-tile-key > span + span { display: inline-flex; align-items: center; gap: 6px; }
 .lp-tile-key-tiles { display: inline-flex; gap: 3px; margin-right: 8px; vertical-align: -1px; }
 .lp-tile-key-tiles i { width: 12px; height: 12px; background: var(--lp-field-tile-a); }
@@ -1991,10 +1978,9 @@ html.light { color-scheme: light; }
   .lp-run > .lp-turn-panel { flex: 1 1 auto; min-height: 0; }
   .lp-stage, .lp-sides { height: 100%; min-height: 0; }
   .lp-colony { flex: 1 1 auto; height: auto; min-height: 200px; }
-  /* The crisis and the decision take three lines between them at every turn. */
-  .lp-side .lp-event { min-height: 25px; }
-  .lp-act { height: 57px; min-height: 0; -webkit-line-clamp: 2; line-clamp: 2; }
-  .lp-side[data-long] .lp-act { height: 32px; -webkit-line-clamp: 1; line-clamp: 1; }
+  .lp-side .lp-event { height: 25px; }
+  .lp-act { height: 28px; }
+  .lp-words-cut { display: block; white-space: nowrap; text-overflow: ellipsis; }
 }
 /* The lead takes one line from here. */
 @media (min-width: 1250px) { .lp-run { --lp-above: 226px; } }
@@ -2023,7 +2009,6 @@ html.light { color-scheme: light; }
   text-align: left;
 }
 .lp-peek[hidden] { display: none; }
-.lp-peek[data-wide] { width: min(440px, 100%); }
 .lp-peek-name { font: var(--lp-type-heading); color: var(--lp-ink); }
 .lp-peek-tool { font-family: var(--mono); }
 .lp-peek[data-pinned] .lp-peek-name { padding-right: 36px; }
@@ -2031,9 +2016,9 @@ html.light { color-scheme: light; }
 .lp-peek-words { font: 400 var(--lp-read)/1.45 var(--sans); color: var(--lp-ink); }
 .lp-peek-gap { font: var(--lp-type-note); color: var(--lp-field-loss); }
 .lp-peek-judge { display: flex; gap: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
-.lp-peek-fields { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font: var(--lp-type-note); }
-.lp-peek-fields dt { color: var(--lp-quiet); }
-.lp-peek-fields dd { font: var(--lp-type-data); color: var(--lp-ink); }
+/* What a tool takes beside what it gives, one name a line. */
+.lp-peek-fields { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.lp-peek-fields li { font: var(--lp-type-data); color: var(--lp-ink); }
 .lp-peek-sources { display: grid; gap: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
 .lp-peek-close { position: absolute; top: 0; right: 0; width: 44px; height: 44px; background: none; border: 0; border-radius: 6px; color: var(--lp-ink); font: 400 24px/1 var(--sans); cursor: pointer; }
 .lp-peek-close:hover { background: var(--lp-ground); }
@@ -2041,7 +2026,7 @@ html.light { color-scheme: light; }
 /* Under the run: every measure, both leaders' trait scores and what the run started from. */
 .lp-more { margin-top: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 32px; align-items: start; }
 @media (min-width: 800px) { .lp-more { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .lp-about-run { grid-column: 1 / -1; } }
-@media (min-width: 1100px) { .lp-more { grid-template-columns: minmax(0, 4.3fr) minmax(0, 2.9fr) minmax(0, 4.8fr); } .lp-about-run { grid-column: auto; } }
+@media (min-width: 1100px) { .lp-more { grid-template-columns: minmax(0, 4.2fr) minmax(0, 3.1fr) minmax(0, 4.7fr); } .lp-about-run { grid-column: auto; } }
 .lp-about-run { min-width: 0; }
 /* What the run started from: the scenario file's own words, or the brief in
    quotation marks. The text keeps two lines at every width;
@@ -2091,7 +2076,7 @@ html.light { color-scheme: light; }
 /* Every row is one height whatever its cells hold, so no frame moves the page. */
 .lp-measures tr { height: 27px; }
 .lp-measures th, .lp-measures td { padding: 0 4px; vertical-align: middle; border-bottom: 1px solid var(--lp-rule); }
-.lp-traits thead th:first-child { width: 52%; }
+.lp-traits thead th:first-child { width: 54%; }
 @media (max-width: 399.98px) { .lp-measures th, .lp-measures td { padding: 0 2px; } }
 .lp-measures thead th { font: var(--lp-type-note); color: var(--lp-quiet); text-align: right; white-space: nowrap; }
 .lp-measures thead th:first-child, .lp-measures thead .lp-m-start { text-align: left; }
@@ -2135,7 +2120,7 @@ td.lp-m-trend { padding-left: 8px; }
 /* The line of turns: a range input, whose thumb the turn on screen stands in
    for. The input lies over the turns' own names, and each name stands where
    the input's thumb would for that turn. */
-.lp-line { position: relative; height: 40px; min-width: 0; --lp-line-from: 24px; --lp-line-to: 36px; }
+.lp-line { position: relative; height: 40px; min-width: 0; --lp-line-from: 28px; --lp-line-to: 37px; }
 @media (min-width: 600px) { .lp-line { height: 44px; } }
 .lp-range {
   position: absolute;
@@ -2168,6 +2153,12 @@ td.lp-m-trend { padding-left: 8px; }
   background: var(--lp-ground);
   text-align: center;
   white-space: nowrap;
+}
+/* Under 360 px the last name is shorter, so the turns keep their room. */
+@media (max-width: 359.98px) {
+  .lp-ticks li { min-width: 0; padding-inline: 3px; }
+  .lp-ticks li[data-short] { font-size: 0; }
+  .lp-ticks li[data-short]::after { content: attr(data-short); font-size: var(--lp-small); }
 }
 .lp-ticks li.lp-passed { color: var(--lp-ink); }
 .lp-ticks li.lp-now { background: var(--lp-amber); color: var(--lp-key-label); }
@@ -2275,8 +2266,8 @@ td.lp-m-trend { padding-left: 8px; }
   font-weight: var(--tl-plain);
   line-height: 1.55;
 }
-/* An outcome, such as RISKY WIN. */
-.lp-outcome { font-family: var(--tl-data); font-size: var(--tl-small); font-weight: var(--tl-strong); }
+/* An outcome in words: Risky choice, it worked. */
+.lp-outcome { font-family: var(--tl-words); font-size: var(--tl-small); font-weight: var(--tl-strong); }
 /* The replay's label, SCENARIO or PROMPT, which names what the run started from, and a turn's tag. */
 .lp-tag, .lp-label {
   font-family: var(--tl-data);

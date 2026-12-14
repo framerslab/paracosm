@@ -28,6 +28,23 @@ describe('placePeople', () => {
     }
   });
 
+  it('sets tiles aside for a name that nobody alive with that person stands on', () => {
+    for (const [w, h, most] of [[588, 345, 5], [358, 280, 3]]) {
+      const { places, names, cols, rows } = placePeople(digest, w, h);
+      assert.ok(names.size >= most, `${w} by ${h}: room for ${names.size} names`);
+      for (const people of [digest.start.people, ...digest.frames.flatMap(frame => frame.sides.map(side => side.people))]) {
+        const living = people.filter(person => person[2] === 1);
+        const standing = new Map(living.map(person => {
+          const spot = places.get(key(person))!;
+          return [Math.floor(spot.y / h * rows) * cols + Math.floor(spot.x / w * cols), digest.names[person[0]]];
+        }));
+        for (const person of living) {
+          for (const tile of names.get(key(person))?.tiles ?? []) assert.equal(standing.get(tile), undefined, `${w} by ${h}: ${digest.names[person[0]]}'s name`);
+        }
+      }
+    }
+  });
+
   it('keeps a person who serves in one department in one place', () => {
     const first = placePeople(digest, 588, 320).places;
     const again = placePeople(digest, 588, 320).places;

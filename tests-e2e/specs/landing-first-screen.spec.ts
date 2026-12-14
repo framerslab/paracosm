@@ -37,7 +37,7 @@
  *   verdict links to the whole run when the server holds it;
  * - what the run started from stands under the run, with no tag above it: the scenario file's own words, or the brief in
  *   quotation marks, in the replay's own type, cut at a word within two
- *   lines at 1,440 px and three at 390 px, read whole by a screen reader,
+ *   lines, read whole by a screen reader,
  *   and the page under it stands where it stands whatever the text's length; its link
  *   opens the run's scenario in the demo and counts as the landing page's;
  * - under reduced motion the replay rests on the verdict, its turns change in
@@ -942,10 +942,11 @@ for (const viewport of VIEWPORTS) {
           const decision = side.locator('.lp-decision');
           await expect(decision).toHaveText(want.decision);
           await expect(decision, `turn ${turn}: the whole decision for ${digest.leaders[index].name} in its title`).toHaveAttribute('title', want.decision);
-          expect(await linesOf(side.locator('.lp-act')), `turn ${turn}: ${digest.leaders[index].name}’s outcome and decision keep their lines`).toBeLessThanOrEqual(viewport.width === 390 ? 3 : 2);
+          expect(await linesOf(side.locator('.lp-act')), `turn ${turn}: ${digest.leaders[index].name}’s outcome and decision keep their lines`).toBe(viewport.width === 390 ? 2 : 1);
           expect(await linesOf(side.locator('.lp-event')), `turn ${turn}: the event takes two lines at most`).toBeLessThanOrEqual(2);
           await expect(side.locator('.lp-outcome')).toHaveText({
-            risky_success: 'RISKY WIN', risky_failure: 'RISKY LOSS', conservative_success: 'SAFE WIN', conservative_failure: 'SAFE LOSS',
+            risky_success: 'Risky choice, it worked.', risky_failure: 'Risky choice, it failed.',
+            conservative_success: 'Cautious choice, it worked.', conservative_failure: 'Cautious choice, it failed.',
           }[want.outcome] ?? '');
         }
         expect(await alivePeople(page), `turn ${turn}: each colony's people alive`).toEqual(frame.sides.map(side => alive(side.people)));
@@ -1248,6 +1249,14 @@ for (const look of LOOKS) {
       await forge.click();
       const pinned = replay(page).getByRole('dialog', { name: RISK_TOOL });
       await expect(pinned).toBeVisible();
+      // The card keeps to its own colony's field: the other colony, the figures and the mark itself stay in sight.
+      const [over, own, figures, pressed] = await Promise.all([pinned, colony(page, 0), colony(page, 0).locator('.lp-gauges'), forge].map(async part => (await part.boundingBox())!));
+      expect(over.x).toBeGreaterThanOrEqual(own.x - 1);
+      expect(over.x + over.width, 'the card stays in its own colony’s half').toBeLessThanOrEqual(own.x + own.width + 1);
+      expect(over.y + over.height, 'the card covers no figure').toBeLessThanOrEqual(figures.y + 1);
+      expect(pressed.width).toBeGreaterThan(0);
+      // What the tool takes and gives stand one name a line, whole.
+      expect(await pinned.locator('.lp-peek-fields li').evaluateAll(names => names.filter(name => name.getClientRects().length !== 1 || name.getBoundingClientRect().height > 24).map(name => name.textContent))).toEqual([]);
       for (const field of [...tool.inputs, ...tool.outputs]) await expect(pinned).toContainText(field);
       await expect(pinned).toContainText('Judge approved');
       await expect(pinned).toContainText(tool.score.toFixed(2));
@@ -1263,6 +1272,13 @@ for (const look of LOOKS) {
       await forge.click();
       await replay(page).locator('.lp-replay-title').click();
       await expect(pinned, 'a press outside closes it').toBeHidden();
+
+      // A decision is cut to one line over the field; a press opens the whole.
+      await colony(page, 1).locator('.lp-act button').click();
+      const decided = replay(page).getByRole('dialog', { name: `${digest.leaders[1].name} decided` });
+      await expect(decided).toContainText(digest.frames[1].sides[1].decision);
+      await page.keyboard.press('Escape');
+      await expect(decided).toBeHidden();
 
       // A source: every source its department cited, each with its link.
       const report = digest.frames[1].trace.find((item): item is Extract<TraceItem, { kind: 'report' }> => item.kind === 'report' && item.side === 0)!;
@@ -1372,6 +1388,51 @@ test('on a phone one colony shows at a time, and a tap opens a person, a tool an
     await close();
   }
 });
+
+test('the key has a word for every mark the fields draw', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    const key = replay(page).locator('.lp-tile-key');
+    for (const word of ['Person', 'Featured', 'Alive only here', 'Dead only here', 'Tool', 'Source']) await expect(key.getByText(word, { exact: true })).toBeVisible();
+    expect(await linesOf(key), 'the key takes one line at 1,440 px').toBe(1);
+  } finally {
+    await close();
+  }
+});
+
+for (const width of [390, 768, 1024, 1280, 1440]) {
+  test(`a name on a field covers no person, tool or source at ${width} px`, async ({ browser }) => {
+    const { page, close } = await open(browser, 'dark', { viewport: { width, height: width < 600 ? 844 : 900 }, reducedMotion: 'reduce' });
+    try {
+      await ready(page);
+      await fontsSettled(page);
+      let shown = 0;
+      for (let index = 0; index <= digest.turns + 1; index++) {
+        await showFrame(page, index);
+        const found = await replay(page).locator('.lp-colony').evaluateAll(fields => fields.flatMap(field => {
+          if (!field.clientWidth) return [];
+          const box = field.getBoundingClientRect();
+          const marks = Array.from(field.querySelectorAll<HTMLElement>('.lp-mark:not([hidden])'), mark => {
+            const at = mark.getBoundingClientRect();
+            return { name: mark.getAttribute('aria-label')!, x: at.x + at.width / 2, y: at.y + at.height / 2, r: mark.matches('.lp-person') ? 6 : 9 };
+          });
+          return Array.from(field.querySelectorAll('.lp-named-name'), label => {
+            const at = label.getBoundingClientRect();
+            const over = marks.filter(mark => mark.x + mark.r > at.left && mark.x - mark.r < at.right && mark.y + mark.r > at.top && mark.y - mark.r < at.bottom);
+            const outside = at.left < box.left - 0.5 || at.right > box.right + 0.5;
+            return { name: label.textContent, over: over.map(mark => mark.name), outside };
+          });
+        }));
+        shown += found.length;
+        expect(found.filter(label => label.over.length || label.outside), `frame ${index}`).toEqual([]);
+      }
+      expect(shown, 'some names are shown').toBeGreaterThan(digest.turns);
+    } finally {
+      await close();
+    }
+  });
+}
 
 test('the run waits while a card is read, and goes on when it closes', async ({ browser }) => {
   const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
@@ -1655,6 +1716,7 @@ test('the key, Copy, the replay and the look switch send their fixed events as t
     await ready(page);
     await expect(playKey(page)).toHaveText('Pause');
     await expect(page.getByRole('region', { name: 'Analytics choices' })).toBeHidden();
+    await expect(page.locator('.lp-first .lp-key-line'), 'the hosted demo’s key says what a run costs and how long it takes').toHaveText(/^A free run, about \d*½? minutes$/);
     expect(await forwarded(agent)).toEqual([]);
     await page.evaluate(() => document.dispatchEvent(new Event('release-consent-digest')));
     await expect.poll(async () => (await forwarded(agent)).some(event => event.name === 'lp_replay' && event.props?.action === 'auto_start'), { timeout: 12_000 }).toBe(true);

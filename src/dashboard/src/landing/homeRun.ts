@@ -20,8 +20,13 @@
 import type { CellSnapshot } from '../components/viz/viz-types';
 import { GENERATIONS_PER_TURN, NEWEST_STRENGTH, tileFieldAt, tileGridFor, type TileField, type TileTurn } from '../components/viz/grid/golAges';
 import { computeGridPositions } from '../components/viz/grid/gridPositions';
-import { nearestPointOnLabel, placeNameLabels } from '../components/viz/grid/nameLabelLayout';
+import { outcomeWords } from '../components/shared/outcomeWords';
 import type { LandingReplay, ReplayMeasure, ReplayPerson, ReplaySide, ReplayTraceItem } from './replayDigest';
+
+// A static page that loads this module draws a field of its own with these and `paintTiles`.
+export { GENERATIONS_PER_TURN, tileFieldAt, tileGridFor };
+// The page's script says an outcome in the same words.
+export { outcomeWords };
 
 /** How long a turn holds while the run plays: its sources and tools arrive in the first part, and the rest is for reading. */
 export const TURN_MS = 9_000;
@@ -40,15 +45,12 @@ const COUNT_MS = 900;
 const TILE_OPACITY = [0, 0.18, 0.32, 0.5, 1] as const;
 /** The gap between two tiles, in pixels. */
 const TILE_GAP = 2;
+/** A name on the field: what a letter takes, the room round its words, and how far it stands from its person. */
+const NAME_LETTER_PX = 7.6;
+const NAME_PAD_PX = 10;
+const NAME_GAP_PX = 12;
 /** How many of a turn's measures stand under each field. */
 const GAUGES = 4;
-
-const OUTCOMES: Record<string, string> = {
-  risky_success: 'RISKY WIN',
-  risky_failure: 'RISKY LOSS',
-  conservative_success: 'SAFE WIN',
-  conservative_failure: 'SAFE LOSS',
-};
 
 type SideIndex = 0 | 1;
 const SIDES: readonly SideIndex[] = [0, 1];
@@ -98,6 +100,8 @@ interface Layout {
   rows: number;
   /** Where each person stands in each department they serve in, by `personKey`. */
   places: Map<string, Place>;
+  /** The tiles set aside for each named person's name, beside them in their own row, and which way it reads. */
+  names: Map<string, { way: -1 | 1; tiles: number[] }>;
   /** The field's tiles, by side, frame and generation. */
   fields: Map<string, TileField>;
 }
@@ -112,8 +116,6 @@ type Target =
   | { kind: 'person'; side: SideIndex; person: number }
   | { kind: 'item'; item: RunItem }
   | { kind: 'tile'; side: SideIndex; at: number };
-
-const SVG = 'http://www.w3.org/2000/svg';
 
 /** A person at one department: they stand elsewhere once they change it. */
 const personKey = (person: ReplayPerson): string => `${person[0]}:${person[1]}`;
@@ -187,6 +189,10 @@ function sourceLink(url: string, className: string): HTMLAnchorElement {
  * The place wanted is the dashboard's own (the departments on a ring), spread
  * over the field's width; the nearest free tile is taken. A field with fewer
  * tiles than that gives one to two people who are never alive together.
+ *
+ * The people the page names are placed first, each with the tiles beside them
+ * that their name needs, which nobody alive with them is given: a name covers
+ * no other person. A small field sets tiles aside for fewer names.
  */
 export function placePeople(digest: LandingReplay, w: number, h: number): Omit<Layout, 'fields'> {
   const { cols, rows } = tileGridFor(w, h);
@@ -212,11 +218,41 @@ export function placePeople(digest: LandingReplay, w: number, h: number): Omit<L
   const holders: string[][] = Array.from({ length: cols * rows }, () => []);
   const meets = (key: string, other: string): boolean => [...moments.get(key)!].some(moment => moments.get(other)!.has(moment));
   const places = new Map<string, Place>();
+  const names = new Map<string, { way: -1 | 1; tiles: number[] }>();
+  const wantedAt = (key: string): { x: number; y: number } => ({ x: (wanted.get(key)!.x / h) * cols - 0.5, y: (wanted.get(key)!.y / h) * rows - 0.5 });
+  const free = (key: string, at: number): boolean => !holders[at].some(other => meets(key, other));
+  const namedIds = [...new Set(people.filter(person => person[3] === 1).map(person => person[0]))].slice(0, cols * rows >= 120 ? Infinity : 3);
+  for (const person of people) {
+    if (!namedIds.includes(person[0])) continue;
+    const key = personKey(person);
+    const { x, y } = wantedAt(key);
+    const width = digest.names[person[0]].length * NAME_LETTER_PX + NAME_PAD_PX + NAME_GAP_PX;
+    const beside = Math.ceil((width - w / cols / 2) / (w / cols));
+    let best: { at: number; way: -1 | 1; tiles: number[] } | null = null;
+    let least = Infinity;
+    for (let at = 0; at < holders.length; at += 1) {
+      if (!free(key, at)) continue;
+      for (const way of [1, -1] as const) {
+        const col = at % cols;
+        if (col + way * beside < 0 || col + way * beside >= cols) continue;
+        const tiles = Array.from({ length: beside }, (_, step) => at + way * (step + 1));
+        if (!tiles.every(tile => free(key, tile))) continue;
+        const away = (col - x) ** 2 + (Math.floor(at / cols) - y) ** 2;
+        if (away < least) {
+          least = away;
+          best = { at, way, tiles };
+        }
+      }
+    }
+    if (!best) continue;
+    for (const tile of [best.at, ...best.tiles]) holders[tile].push(key);
+    names.set(key, { way: best.way, tiles: best.tiles });
+    places.set(key, { x: (best.at % cols + 0.5) * (w / cols), y: (Math.floor(best.at / cols) + 0.5) * (h / rows) });
+  }
   for (const person of people) {
     const key = personKey(person);
-    const want = wanted.get(key)!;
-    const x = (want.x / h) * cols - 0.5;
-    const y = (want.y / h) * rows - 0.5;
+    if (places.has(key)) continue;
+    const { x, y } = wantedAt(key);
     let best = 0;
     let least = Infinity;
     for (let at = 0; at < holders.length; at += 1) {
@@ -236,7 +272,7 @@ export function placePeople(digest: LandingReplay, w: number, h: number): Omit<L
       y: (Math.floor(best / cols) + 0.5 + (beside ? 0.28 : lean * 0.05)) * (h / rows),
     });
   }
-  return { w, h, cols, rows, places };
+  return { w, h, cols, rows, places, names };
 }
 
 /** A run's frames as the tile rule reads turns, for one side: turn 0 is the colony both start with. */
@@ -321,7 +357,6 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     event: HTMLElement;
     field: HTMLElement;
     canvas: HTMLCanvasElement;
-    ties: SVGSVGElement;
     names: HTMLElement;
     marks: HTMLElement;
     people: Map<number, HTMLButtonElement>;
@@ -349,13 +384,10 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     field.setAttribute('role', 'group');
     const canvas = el('canvas', 'lp-tiles');
     canvas.setAttribute('aria-hidden', 'true');
-    const ties = document.createElementNS(SVG, 'svg');
-    ties.setAttribute('class', 'lp-ties');
-    ties.setAttribute('aria-hidden', 'true');
     const marks = el('div', 'lp-marks');
     const names = el('div', 'lp-names');
     names.setAttribute('aria-hidden', 'true');
-    field.append(canvas, ties, marks, names);
+    field.append(canvas, marks, names);
     const list = el('dl', 'lp-gauges');
     const gaugeViews = gauges.map(measure => {
       const box = el('div', 'lp-gauge');
@@ -373,7 +405,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     });
     const act = el('div', 'lp-act');
     card.append(head, event, act, field, list);
-    return { card, figures, event, field, canvas, ties, names, marks, people: new Map(), items: new Map(), gauges: gaugeViews, act, stop: null };
+    return { card, figures, event, field, canvas, names, marks, people: new Map(), items: new Map(), gauges: gaugeViews, act, stop: null };
   }
 
   const views = SIDES.map(buildSide);
@@ -419,7 +451,6 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       view.canvas.width = Math.round(w * ratio);
       view.canvas.height = Math.round(h * ratio);
       view.canvas.getContext('2d')?.setTransform(ratio, 0, 0, ratio, 0, 0);
-      view.ties.setAttribute('viewBox', `0 0 ${w} ${h}`);
     }
     closeCard(false);
     draw(true);
@@ -548,8 +579,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     const { w, h, cols, rows } = layout;
     const taken = new Set<number>();
     const middles = new Map<string, { x: number; y: number; n: number }>();
-    const people = standing(index, side);
-    for (const { person } of people) {
+    for (const { room } of namedOn(index, side)) room.tiles.forEach(tile => taken.add(tile));
+    for (const { person } of standing(index, side)) {
       const place = placeOf(person);
       if (!place) continue;
       const col = Math.floor((place.x / w) * cols);
@@ -592,45 +623,29 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     }
   }
 
-  /** The named people's names, each beside its person and over nobody else where there is room. */
+  /** Each person a name is shown for on a side, with the tiles set aside for it. */
+  function namedOn(index: number, side: SideIndex) {
+    if (!layout) return [];
+    const { names } = layout;
+    return standing(index, side).flatMap(({ person, state }) => {
+      const room = state === 'lost' ? undefined : names.get(personKey(person));
+      return room ? [{ person, room }] : [];
+    });
+  }
+
+  /** The named people's names, each beside its person on the tiles set aside for it: over nobody, and over no mark. */
   function drawNames(index: number, side: SideIndex): void {
     const view = views[side];
     view.names.replaceChildren();
-    view.ties.replaceChildren();
-    if (!layout || view.field.clientWidth === 0) return;
-    const { w, h } = layout;
-    const people = standing(index, side);
-    const named = people.filter(({ person, state }) => person[3] === 1 && state !== 'lost').slice(0, w < 480 ? 3 : 5);
-    const labels = named.map(({ person }) => {
+    if (view.field.clientWidth === 0) return;
+    for (const { person, room } of namedOn(index, side)) {
+      const place = placeOf(person)!;
       const label = el('span', 'lp-named-name', digest.names[person[0]]);
       label.setAttribute('data-name', String(person[0]));
       view.names.append(label);
-      return { label, person, place: placeOf(person)! };
-    });
-    // A name is as tall as the gap between two rows of people, so it stands under or over its own and covers nobody.
-    const rings = people.map(({ person }) => ({ ...(placeOf(person) ?? { x: -99, y: -99 }), r: person[3] === 1 ? 8 : 6 }));
-    for (const mark of view.items.values()) {
-      rings.push({ x: parseFloat(mark.style.getPropertyValue('--x')), y: parseFloat(mark.style.getPropertyValue('--y')), r: 9 });
+      const left = room.way === 1 ? place.x + NAME_GAP_PX : place.x - NAME_GAP_PX - label.offsetWidth;
+      label.style.transform = `translate(${Math.round(left)}px, ${Math.round(place.y - label.offsetHeight / 2)}px)`;
     }
-    const sizes = labels.map(({ label, person, place }) => ({ id: String(person[0]), x: place.x, y: place.y, w: label.offsetWidth, h: label.offsetHeight }));
-    const spots = placeNameLabels(sizes, { w, h }, rings, { gap: 9, pad: 2, margin: 2 });
-    labels.forEach(({ label, place }, order) => {
-      const spot = spots.get(sizes[order].id);
-      if (!spot) {
-        label.remove();
-        return;
-      }
-      label.style.transform = `translate(${Math.round(spot.left)}px, ${Math.round(spot.top)}px)`;
-      const near = nearestPointOnLabel(spot, sizes[order], place);
-      if (near.distance <= 18) return;
-      const tie = document.createElementNS(SVG, 'line');
-      const back = 8 / near.distance;
-      tie.setAttribute('x1', (place.x + (near.x - place.x) * back).toFixed(1));
-      tie.setAttribute('y1', (place.y + (near.y - place.y) * back).toFixed(1));
-      tie.setAttribute('x2', near.x.toFixed(1));
-      tie.setAttribute('y2', near.y.toFixed(1));
-      view.ties.append(tie);
-    });
   }
 
   /** The marks a person can reach on a side now. */
@@ -653,17 +668,31 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     const text = index === 0 ? `Starts with the same ${alive} people`
       : index === last ? `${digest.verdict.winnerCode === (side === 0 ? 'A' : 'B') ? 'Wins, and ends' : 'Ends'} with ${alive} people`
         : now!.event;
-    view.event.textContent = text;
+    const turnItems = items[index] ?? [];
+    /** A line of the turn's words, cut to its room: a press, or a pointer that rests on it, opens the whole. */
+    const wordsKey = (kind: 'crisis' | 'decision', ...parts: Array<Node | string>): HTMLElement => {
+      const item = turnItems.find(candidate => candidate.kind === kind && candidate.side === side);
+      const key = el(item ? 'button' : 'span', 'lp-words-key');
+      const cutTo = el('span', 'lp-words-cut');
+      cutTo.append(...parts);
+      key.append(cutTo);
+      if (item && key instanceof HTMLButtonElement) {
+        key.type = 'button';
+        // From the keyboard the same words open from the trace, which is one stop.
+        key.tabIndex = -1;
+        key.setAttribute('data-item', item.id);
+        key.setAttribute('aria-haspopup', 'dialog');
+      }
+      return key;
+    };
+    view.event.replaceChildren(wordsKey('crisis', text));
     view.event.title = text;
-    // The crisis and the decision share three lines: a crisis of two leaves the decision one, a crisis of one leaves it two.
-    view.card.toggleAttribute('data-long', view.event.scrollHeight > parseFloat(getComputedStyle(view.event).lineHeight) * 1.5);
     view.field.setAttribute('aria-label', `${leaderOf(side).name}’s colony, ${index === 0 ? 'at the start' : index === last ? 'at the end' : `turn ${index}`}: ${alive} people alive. Arrow keys move between people, tools and sources, and Enter opens one.`);
 
     view.act.replaceChildren();
     if (index === last) {
       const ahead = options.splits.filter(split => split.ahead === side);
       if (ahead.length) {
-        view.act.append(el('span', 'lp-splits-line', 'Furthest ahead on'));
         const list = el('ul', 'lp-splits');
         for (const split of ahead) {
           const unit = split.measure.format === 'percent' ? '%' : split.measure.unit ? ` ${split.measure.unit}` : '';
@@ -671,15 +700,15 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
           const [own, other] = side === 0 ? [split.a, split.b] : [split.b, split.a];
           list.append(el('li', 'lp-split', `${split.measure.label} ${words.cellText(own, split.measure)} vs ${words.cellText(other, split.measure)}${unit}`));
         }
-        view.act.append(' ', list);
+        view.act.append(wordsKey('decision', 'Furthest ahead on ', list));
       }
     } else if (now && index > 0) {
       const decision = el('span', 'lp-decision', now.decision);
       decision.setAttribute('data-text', 'body');
       decision.title = now.decision;
-      view.act.append(el('span', 'lp-outcome', OUTCOMES[now.outcome] ?? ''), ' ', decision);
+      view.act.append(wordsKey('decision', el('span', 'lp-outcome', outcomeWords(now.outcome)), ' ', decision));
     } else {
-      view.act.append(el('span', 'lp-decision', 'From turn 1 on, each decision changes this colony alone.'));
+      view.act.append(wordsKey('decision', 'From turn 1 on, each decision changes this colony alone.'));
     }
   }
 
@@ -736,7 +765,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       if (cited.length > 1) tail.append(el('span', 'lp-line-more', `${cited.length - 1} more`));
     } else if (item.kind === 'decision') {
       what.textContent = frame.sides[item.side].decision;
-      tail.append(el('span', 'lp-line-outcome', OUTCOMES[frame.sides[item.side].outcome] ?? ''));
+      tail.append(el('span', 'lp-line-outcome', outcomeWords(frame.sides[item.side].outcome)));
     } else {
       what.textContent = frame.sides[item.side].event;
       tail.append(el('span', 'lp-tag', frame.sides[item.side].emergent ? 'Event director' : 'Scenario'));
@@ -845,6 +874,16 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   });
 
   const toolCount = digest.frames.reduce((sum, frame) => sum + frame.sides[0].tools.length + frame.sides[1].tools.length, 0);
+  // A run with a tool the judge rejected has one more mark to explain.
+  if (digest.frames.some(frame => frame.sides.some(side => side.tools.some(tool => !tool.passed)))) {
+    const entry = el('span');
+    const mark = el('i', 'lp-mark lp-forge');
+    mark.setAttribute('data-rejected', '1');
+    mark.setAttribute('aria-hidden', 'true');
+    entry.append(mark, 'Rejected tool');
+    root.querySelector('.lp-tile-key')?.append(' ', entry);
+  }
+
   traceTotals.append(`${toolCount} tools forged · ${digest.sources.length} sources cited`, el('span', 'lp-trace-size', ` · ${digest.turns} turns · 2 leaders`));
 
   // --------------------------------------------------------------- the cards
@@ -907,12 +946,14 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       const parts: HTMLElement[] = [line('lp-peek-about', `${departmentOf(item)} · ${where}`), verdict];
       if (tool.reason) parts.push(line('lp-peek-words', tool.reason));
       if (tool.about) parts.push(line('lp-peek-words', tool.about));
-      const fields = el('dl', 'lp-peek-fields');
+      const fields = el('div', 'lp-peek-fields');
       for (const [name, list] of [['Takes', tool.inputs], ['Gives', tool.outputs]] as const) {
         if (!list.length) continue;
-        const named = el('dd');
-        list.forEach((field, order) => named.append(order > 0 ? ', ' : '', codeName(field)));
-        fields.append(el('dt', '', name), named);
+        const column = el('div');
+        const named = el('ul');
+        named.append(...list.map(field => el('li', '', field)));
+        column.append(line('lp-peek-about', name), named);
+        fields.append(column);
       }
       if (fields.children.length) parts.push(fields);
       return { name: tool.name, parts };
@@ -929,7 +970,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     }
     const now = digest.frames[item.turn - 1].sides[item.side];
     return item.kind === 'decision'
-      ? { name: `${leaderOf(item.side).name} decided`, parts: [line('lp-peek-about', `${OUTCOMES[now.outcome] ?? ''} · turn ${item.turn}`), line('lp-peek-words', now.decision)] }
+      ? { name: `${leaderOf(item.side).name} decided`, parts: [line('lp-peek-about', `${outcomeWords(now.outcome)} Turn ${item.turn}`), line('lp-peek-words', now.decision)] }
       : { name: now.event, parts: [line('lp-peek-about', `${where} · ${now.emergent ? 'written by the event director' : 'from the scenario'}`)] };
   }
 
@@ -940,33 +981,48 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   }
 
   /**
-   * Stands the card beside what it was opened on, inside the replay, so the
-   * mark and the run's own words stay in sight. A trace line's card stands
-   * over the line and over the other colony, whose field its mark is not on.
-   * Where neither side has room, as on a phone, it stands over or under what
-   * it was opened on.
+   * Stands the card on its own colony's field, so it never covers the other
+   * colony, the figures or the words over the field: beside what it was opened
+   * on where the column has room, else over it or under it, else at the end of
+   * the field further from it. A trace line's card stands by the mark the line
+   * lights. A card that the window would cut there (a short window scrolled to
+   * the trace), and every card on a phone, stands over or under what it was
+   * opened on.
    */
   function placeCard(target: Target, from: HTMLElement | null, anchor: DOMRect): void {
     const frame = root.getBoundingClientRect();
     const header = document.querySelector('.sh-bar')?.getBoundingClientRect().bottom ?? 0;
+    const side = target.kind === 'item' ? target.item.side : target.side;
+    const column = views[side].card.getBoundingClientRect();
+    const field = views[side].field.getBoundingClientRect();
+    const columns = frame.width >= 552 && column.width > 0;
+    const room = columns ? column.width : frame.width;
+    card.style.width = `${Math.min(target.kind === 'item' ? 588 : 360, room)}px`;
+    card.style.maxHeight = columns ? `${Math.round(Math.max(field.height, 200))}px` : '';
     const { offsetWidth: w, offsetHeight: h } = card;
-    const wide = frame.width >= 700;
-    const onLine = target.kind === 'item' && Boolean(from?.closest('.lp-trace'));
-    const right = anchor.right + 10 + w <= frame.right;
-    if (wide && !onLine && (right || anchor.left - 10 - w >= frame.left)) {
-      const ceiling = Math.max(header + 4, frame.top);
-      const floor = Math.max(ceiling, Math.min(window.innerHeight - 4, Math.max(frame.bottom, anchor.bottom)) - h);
-      const level = Math.max(ceiling, Math.min(floor, anchor.top + anchor.height / 2 - h / 2));
-      card.style.transform = `translate(${Math.round((right ? anchor.right + 10 : anchor.left - 10 - w) - frame.left)}px, ${Math.round(level - frame.top)}px)`;
-      return;
+    const put = (left: number, top: number): void => {
+      card.style.transform = `translate(${Math.round(left - frame.left)}px, ${Math.round(top - frame.top)}px)`;
+    };
+    if (columns) {
+      const mark = target.kind === 'item' ? views[side].items.get(target.item.id) : undefined;
+      const at = mark && !mark.hidden ? mark.getBoundingClientRect() : anchor;
+      const middle = at.top + at.height / 2;
+      const level = Math.max(field.top, Math.min(field.bottom - h, middle - h / 2));
+      const across = Math.max(column.left, Math.min(column.right - w, at.left + at.width / 2 - w / 2));
+      const spots: Array<[fits: boolean, left: number, top: number]> = [
+        [at.right + 10 + w <= column.right, at.right + 10, level],
+        [at.left - 10 - w >= column.left, at.left - 10 - w, level],
+        [at.top - 8 - h >= field.top, across, at.top - 8 - h],
+        [at.bottom + 8 >= field.top && at.bottom + 8 + h <= field.bottom, across, at.bottom + 8],
+        [true, across, middle < field.top + field.height / 2 ? Math.max(field.top, field.bottom - h) : field.top],
+      ];
+      const [, left, top] = spots.find(([fits]) => fits)!;
+      if (top >= header && top + h <= window.innerHeight) return put(left, top);
     }
-    const middle = anchor.left + Math.min(anchor.width, w) / 2;
-    const beside = wide && target.kind === 'item' ? (target.item.side === 0 ? frame.width - w : 0) : middle - frame.left - w / 2;
-    const left = Math.max(0, Math.min(frame.width - w, beside));
+    const left = Math.max(frame.left, Math.min(frame.right - w, anchor.left + Math.min(anchor.width, w) / 2 - w / 2));
     const over = anchor.top - h - 8;
     const under = anchor.bottom + 8;
-    const top = over >= Math.max(header, 0) + 4 || under + h > window.innerHeight ? Math.max(over, header + 4) : under;
-    card.style.transform = `translate(${Math.round(left)}px, ${Math.round(top - frame.top)}px)`;
+    put(left, over >= header + 4 || under + h > window.innerHeight ? Math.max(over, header + 4) : under);
   }
 
   /** The box a card stands beside: the mark, the line, or a tile's own square. */
@@ -991,7 +1047,6 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     const isTool = target.kind === 'item' && target.item.kind === 'tool';
     const name = el('p', isTool ? 'lp-peek-name lp-peek-tool' : 'lp-peek-name');
     name.append(isTool ? codeName(said.name) : said.name);
-    card.toggleAttribute('data-wide', target.kind === 'item');
     name.id = 'lp-peek-name';
     card.replaceChildren(name, ...said.parts);
     card.toggleAttribute('data-pinned', pinned);
@@ -1097,9 +1152,9 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     if (open?.key === key) return window.clearTimeout(leaving);
     if (comingKey === key) return;
     leaveSoon();
-    // A mark opens at once; a trace line and a tile once the pointer rests on them.
+    // A mark opens at once; a line of words and a tile once the pointer rests on them.
     comingKey = key;
-    coming = window.setTimeout(() => openCard(target, found?.from ?? null, false), target.kind === 'tile' ? 260 : found!.from.closest('.lp-trace') ? 160 : 40);
+    coming = window.setTimeout(() => openCard(target, found?.from ?? null, false), target.kind === 'tile' ? 260 : found!.from.matches('.lp-mark') ? 40 : 160);
   });
   root.addEventListener('pointerleave', leaveSoon);
   root.addEventListener('focusin', event => {

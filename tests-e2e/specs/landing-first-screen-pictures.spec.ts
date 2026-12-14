@@ -15,6 +15,27 @@ test.skip(!phase, 'The CI pictures job runs these captures.');
 
 test.use({ deviceScaleFactor: 2 });
 
+// The widths between a phone and the design's 1,440 px, and one past it: turn 2 as it ends.
+for (const viewport of [{ width: 320, height: 640 }, { width: 600, height: 900 }, { width: 768, height: 1024 }, { width: 1024, height: 768 }, { width: 1280, height: 720 }, { width: 1920, height: 1080 }]) {
+  test(`the run at ${viewport.width} by ${viewport.height} px`, async ({ browser }) => {
+    test.skip(phase !== 'after', 'The page before the change has no such run.');
+    const context = await browser.newContext({ viewport, deviceScaleFactor: 1, reducedMotion: 'reduce', baseURL: 'http://127.0.0.1:3456' });
+    const page = await context.newPage();
+    await page.goto('/');
+    await page.evaluate(() => document.fonts.ready);
+    const replay = page.locator('#lp-replay');
+    await expect(replay).toHaveAttribute('data-state', 'ready', { timeout: 15_000 });
+    await replay.locator('.lp-range').focus();
+    await page.keyboard.press('Home');
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowRight');
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.waitForTimeout(400);
+    await page.locator('.lp-first').screenshot({ path: `test-pictures/landing-first-screen/${phase}/width-${viewport.width}.png` });
+    await context.close();
+  });
+}
+
 for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
   for (const look of ['dark', 'light'] as const) {
     test(`the first screen at ${viewport.width} px in the ${look} look`, async ({ browser }) => {

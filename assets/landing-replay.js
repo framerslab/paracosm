@@ -225,12 +225,6 @@
   }
   /** How long Play waits on a turn already shown whole before it goes on to the next. */
   var GO_ON_MS = 1200;
-  var OUTCOMES = {
-    risky_success: 'RISKY WIN',
-    risky_failure: 'RISKY LOSS',
-    conservative_success: 'SAFE WIN',
-    conservative_failure: 'SAFE LOSS',
-  };
   /** The HEXACO traits in the order the dashboard lists them. */
   var TRAITS = [
     ['honestyHumility', 'Honesty-Humility'],
@@ -246,6 +240,8 @@
 
   var run = null;
   var view = null;
+  /** The module's words for an outcome (src/dashboard/src/components/shared/outcomeWords.ts). */
+  var outcomeWords = null;
   var ranges = [];
   var promptWatched = false;
   var at = 0;
@@ -561,7 +557,7 @@
     var sides = run.frames[index - 1].sides;
     var words = 'Turn ' + index + '. ';
     for (var i = 0; i < 2; i++) {
-      words += run.leaders[i].name + ': ' + sides[i].decision + ' ' + (OUTCOMES[sides[i].outcome] || '') + '. ';
+      words += run.leaders[i].name + ': ' + sides[i].decision + ' ' + outcomeWords(sides[i].outcome) + ' ';
     }
     return words.trim();
   }
@@ -841,6 +837,7 @@
     ranges = [];
     frame.setAttribute('data-state', 'ready');
     problem.hidden = true;
+    outcomeWords = module.outcomeWords;
     view = module.mountHomeRun({
       root: frame.querySelector('.lp-run'),
       digest: run,
@@ -858,6 +855,7 @@
     ticks.replaceChildren();
     for (var i = 0; i <= last(); i++) {
       var mark = el('li', '', i === 0 ? 'Start' : i === last() ? 'Verdict' : String(i));
+      if (i === last()) mark.setAttribute('data-short', 'End');
       mark.style.setProperty('--at', String(i / last()));
       ticks.appendChild(mark);
     }

@@ -1244,7 +1244,7 @@ const ROLES: Record<string, { selectors: string[]; face: 'Inter' | 'JetBrains Mo
   'an event or crisis': { selectors: ['.lp-event'], face: 'Inter', size: '18px', weight: '600' },
   'a decision': { selectors: ['.lp-decision'], face: 'Inter', size: '18px', weight: '400' },
   'a body line': { selectors: ['.lp-start-line', '.lp-verdict'], face: 'Inter', size: '18px', weight: '400' },
-  'an outcome': { selectors: ['.lp-outcome'], face: 'JetBrains Mono', size: '15px', weight: '600' },
+  'an outcome': { selectors: ['.lp-outcome'], face: 'Inter', size: '15px', weight: '600' },
   'a label': { selectors: ['.lp-tag', '.lp-ticks li'], face: 'JetBrains Mono', size: '15px', weight: '400' },
   'a figure': { selectors: ['.lp-replay-figures', '.lp-figures', '.lp-dept', '.lp-named-dept', '.lp-tool'], face: 'JetBrains Mono', size: '15px', weight: '400' },
   'a note': { selectors: ['.lp-replay-note'], face: 'Inter', size: '15px', weight: '400' },
