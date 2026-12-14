@@ -136,7 +136,7 @@ function homeHeader(words) {
     '</div>' +
     '<figure class="pdh-code" aria-label="Install Paracosm and run a what-if">' +
     `<div class="pdh-code-install"><code id="pdh-install" translate="no">npm install paracosm</code>${copy('pdh-install', 'Copy the install command')}</div>` +
-    `<div class="pdh-code-example"><pre class="pdh-code-body" tabindex="0"><code id="pdh-example" translate="no">${text(DOCS_HOME_EXAMPLE)}</code></pre>${copy('pdh-example', 'Copy the example')}</div>` +
+    `<div class="pdh-code-example"><div class="pdh-code-head"><span class="pdh-code-name">Quickstart</span>${copy('pdh-example', 'Copy the example')}</div><pre class="pdh-code-body" tabindex="0"><code id="pdh-example" translate="no">${text(DOCS_HOME_EXAMPLE)}</code></pre></div>` +
     '<figcaption class="pdh-code-from">The Quickstart from the README. It needs Node.js 22 or newer and an OpenAI or Anthropic API key.</figcaption>' +
     '<p class="pdh-copy-status" id="pdh-copy-status" role="status"></p>' +
     '</figure>' +
