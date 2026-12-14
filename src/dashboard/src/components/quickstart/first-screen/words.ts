@@ -425,7 +425,7 @@ export function howItWorksLines(o: { turns?: number; settlement?: string; batch?
     'On each turn an AI leader reads the event and its departments’ reports, picks a bold or a safe option and writes why. Its rule is to take the bold option when that option’s chance reaches the leader’s bar, a number set by its personality. It breaks the rule only for a fact the odds leave out, and names that fact.',
     'RISKY or SAFE says which option it took. WIN or LOSS says whether it paid off.',
     `${after} a verdict names the winner or a tie, says why, and scores each ${settlement} 0${NBSP}to${NBSP}10 for survival, prosperity, morale and innovation.`,
-    `With two leaders, picking a winner is optional and changes nothing in the run. Watch plays the run one turn every 6${NBSP}seconds: each colony’s people move to their new places and its figures count to their new values. Pause holds a turn, the speed key plays from 0.5x to${NBSP}4x, and the verdict comes after the last turn.`,
+    `With two leaders, picking a winner is optional and changes nothing in the run. Watch plays the run one turn every 6${NBSP}seconds: each colony’s people move to their new places and its figures count to their new values, and the trace beside them lists each source, forged tool and decision as it comes. Press any of them, or a person, for the whole card. Pause holds a turn, the speed key plays from 0.5x to${NBSP}4x, and the verdict comes after the last turn.`,
     `With 3${NBSP}or more leaders, each runs the scenario on its own${atATime}. The report ranks them in quarters on morale, population and deaths, with no single winner.`,
   ];
 }
