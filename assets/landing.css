@@ -2914,6 +2914,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-field-b { --lp-tile: var(--lp-field-tile-b); --lp-field-ground: var(--lp-field-ground-b); }
 .lp-sec .sp-field-name { font: 600 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
 .sp-field-name .lp-swatch { margin-right: 8px; vertical-align: -1px; }
+/* A narrow field's name wraps before its count, never inside it. */
+.sp-field-name .sp-alive { white-space: nowrap; }
 .lp-sec .sp-field-when { font: var(--lp-type-data); color: var(--lp-ink); }
 .sp-field-ground { position: relative; height: 220px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
 .sp-field-start .sp-field-ground { height: 240px; }

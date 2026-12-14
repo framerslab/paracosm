@@ -318,7 +318,7 @@ function splitFigure(run: SavedRunFacts | null): string {
         <p class="sp-field-when" data-text="other">${when}</p>
         <div class="sp-field-ground"><canvas class="lp-tiles"></canvas><div class="sp-people"></div></div>
       </div>`;
-  const leader = (side: 0 | 1) => `<span class="lp-swatch lp-swatch-${side === 0 ? 'a' : 'b'}" aria-hidden="true"></span>${esc(run.leaders[side])}, ${run.end.alive[side]} alive`;
+  const leader = (side: 0 | 1) => `<span class="lp-swatch lp-swatch-${side === 0 ? 'a' : 'b'}" aria-hidden="true"></span>${esc(run.leaders[side])}, <span class="sp-alive">${run.end.alive[side]} alive</span>`;
   return `<figure class="sp-split" aria-labelledby="sp-split-words">
       ${field('start', 'Same start', `Year ${run.start.year}, ${run.start.people} people`)}
       <div class="sp-split-lines" aria-hidden="true"></div>
