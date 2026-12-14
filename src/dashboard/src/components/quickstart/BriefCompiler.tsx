@@ -464,7 +464,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     if (!takeOnePress()) return;
     if (payer === 'host' && noFreeRunLeft(facts)) {
       const answer = facts.rateLimit.answer;
-      void playSavedRunInstead({ id: null }, atLimitReset(answer ? formatResetTime(answer.resetAt) || undefined : undefined));
+      void playSavedRunInstead({ id: null, whatIf: true }, atLimitReset(answer ? formatResetTime(answer.resetAt) || undefined : undefined));
       return;
     }
     if (payer !== 'host' && !pressedInThisTab()) {
