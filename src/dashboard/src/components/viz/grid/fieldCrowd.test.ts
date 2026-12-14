@@ -27,6 +27,15 @@ describe('createFieldCrowd', () => {
     assert.equal(colony.marked(colony.marked(first)), colony.marked(first));
   });
 
+  it("names a turn's own featured people where the first ones of note are not on its roster", () => {
+    // A starting colony of other people, as a run may record it, then a crew whose first two are featured.
+    const start = turnOf(0, roster(12, n => ({ agentId: `start-${n}`, featured: n < 5 })));
+    const crew = turnOf(1, roster(9, n => ({ featured: n < 2 })));
+    const [colony] = createFieldCrowd([[start, crew]]);
+    assert.deepEqual(colony.marked(crew).cells.filter(one => one.featured).map(one => one.agentId), ['col-0', 'col-1']);
+    assert.deepEqual([...colony.namesAt(crew, SIZE).ways.keys()], ['col-0', 'col-1']);
+  });
+
   it('keeps a side clear for each standing name', () => {
     const first = turnOf(1, roster(38, n => ({ featured: n < 5 })));
     const [colony] = createFieldCrowd([[first]]);

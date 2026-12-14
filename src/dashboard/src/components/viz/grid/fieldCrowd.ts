@@ -4,8 +4,10 @@
  * beside them.
  *
  * A name stands for the run's first people of note: those the first roster
- * that features anyone does, in its order, the next one taking the place of one who died. Only
- * they carry the double ring, so it always means a person named there.
+ * that features anyone does, in its order, for as long as they live. Where
+ * fewer of them are alive than there are names, the turn's own featured
+ * people take the free places, in the turn's order. Only the named carry the
+ * double ring, so it always means a person named there.
  *
  * @module paracosm/dashboard/viz/grid/fieldCrowd
  */
@@ -52,6 +54,16 @@ export function createFieldCrowd(colonies: ReadonlyArray<readonly TurnSnapshot[]
   const inLine = colonies.map(turns => turns.map(turn => turn.cells.filter(cell => cell.featured && cell.alive))
     .find(featured => featured.length > 0)?.slice(0, NAMES_KEPT).map(cell => cell.agentId) ?? []);
   const drawn = colonies.map((turns, index) => turns.map(turn => drawnAt(turn, colonies.filter((_, other) => other !== index))));
+  /** Who is named at a turn: the first people of note alive in it, then its own featured people. */
+  const namedAt = (index: number, turn: TurnSnapshot): string[] => {
+    const living = turn.cells.filter(cell => cell.alive);
+    const alive = new Set(living.map(cell => cell.agentId));
+    const kept = inLine[index].filter(id => alive.has(id));
+    const own = living.filter(cell => cell.featured && !kept.includes(cell.agentId)).map(cell => cell.agentId);
+    return [...kept, ...own].slice(0, NAMES_STANDING);
+  };
+  // Everyone named at some turn, in the order they first are: the layout keeps their names' room.
+  const namedOver = colonies.map((turns, index) => [...new Set([...inLine[index], ...turns.flatMap(turn => namedAt(index, turn))])]);
 
   /** One layout for the colonies that share people, or one for each. */
   const layouts = new Map<string, CrowdPlaces>();
@@ -59,7 +71,7 @@ export function createFieldCrowd(colonies: ReadonlyArray<readonly TurnSnapshot[]
     const key = `${shared ? 'all' : index}:${keyOf(size, grid)}`;
     let layout = layouts.get(key);
     if (!layout) {
-      layout = shared ? placeCrowd(drawn, size, [...new Set(inLine.flat())], grid) : placeCrowd([drawn[index]], size, inLine[index], grid);
+      layout = shared ? placeCrowd(drawn, size, [...new Set(namedOver.flat())], grid) : placeCrowd([drawn[index]], size, namedOver[index], grid);
       layouts.set(key, layout);
     }
     return layout;
@@ -95,8 +107,7 @@ export function createFieldCrowd(colonies: ReadonlyArray<readonly TurnSnapshot[]
     const marked: ColonyCrowd['marked'] = turn => {
       const known = marks.get(turn);
       if (known) return known;
-      const living = new Set(turn.cells.filter(cell => cell.alive).map(cell => cell.agentId));
-      const named = new Set(inLine[index].filter(id => living.has(id)).slice(0, NAMES_STANDING));
+      const named = new Set(namedAt(index, turn));
       const next = { ...turn, cells: turn.cells.map(cell => cell.featured === named.has(cell.agentId) ? cell : { ...cell, featured: named.has(cell.agentId) }) };
       marks.set(turn, next);
       // A turn that is marked already stays as it is.
