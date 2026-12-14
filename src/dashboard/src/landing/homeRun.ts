@@ -276,6 +276,31 @@ export function paintTiles(
   ctx.globalAlpha = 1;
 }
 
+/** A field of the run standing still, as a static page draws it: its tiles, and where each person alive in it stands. */
+export interface StillField {
+  field: TileField;
+  people: Place[];
+}
+
+/**
+ * The field a static page draws of the run (About's, beside its heading):
+ * `'start'`, the colony both leaders start with, or a leader's colony (0 or
+ * 1) as the last turn ends, on a field of `w` by `h` pixels, with the tiles
+ * the home page draws at that moment and the place of every person alive.
+ * `paintTiles` paints the tiles.
+ */
+export function stillFieldOf(digest: LandingReplay, which: 'start' | SideIndex, w: number, h: number): StillField {
+  const { places, cols, rows } = placePeople(digest, w, h);
+  const side: SideIndex = which === 'start' ? 0 : which;
+  const turns = tileTurns(digest, side);
+  const field = tileFieldAt(which === 'start' ? turns.slice(0, 1) : turns, () => places, { w, h }, { cols, rows }, GENERATIONS_PER_TURN);
+  const people = which === 'start' ? digest.start.people : digest.frames[digest.frames.length - 1]?.sides[side].people ?? [];
+  return {
+    field,
+    people: people.filter(person => person[2] === 1).map(person => places.get(personKey(person))).filter((place): place is Place => Boolean(place)),
+  };
+}
+
 export function mountHomeRun(options: HomeRunOptions): HomeRun {
   const { root, digest, words } = options;
   const last = digest.turns + 1;

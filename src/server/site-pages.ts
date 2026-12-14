@@ -371,7 +371,7 @@ function aboutMain(ctx: SitePageContext): string {
       <li data-text="body">Serve the same dashboard on your machine with <code>npx paracosm dashboard</code>, at <code>http://localhost:3456</code>.</li>
     </ul>
     <div class="sp-try-keys">
-      <a class="lp-key sp-try-run" href="/sim"><span class="lp-key-label">Run a what-if</span></a>
+      <a class="sp-action sp-action-quiet sp-try-run" href="/sim">Run a what-if</a>
       <div class="lp-install sp-install">
         <div class="lp-install-field" tabindex="-1">
           <code class="lp-install-line" id="sp-install-line" tabindex="0" role="region" aria-label="Install command" translate="no">npm install paracosm</code>

@@ -173,6 +173,8 @@ export interface LandingReplay {
   turns: number;
   /** How many events the saved run holds. */
   events: number;
+  /** When the run started: the earliest start its leaders' artifacts record; '' where they record none. */
+  startedAt: string;
   /** When the run finished, as the stream's complete event stamped it. */
   completedAt: string;
   cost: { usd: number; llmCalls: number; tokens: number };
@@ -675,13 +677,15 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
   const eventSplit = frames.find(frame => frame.sides[0].event !== frame.sides[1].event);
   const end = frames[frames.length - 1].sides;
 
-  const seeds = run.events
+  const metadatas = run.events
     .filter(event => event.event === 'result' && isFields(event.data))
     .map(event => {
       const artifact = (event.data as Fields).artifact;
-      const metadata = isFields(artifact) ? artifact.metadata : null;
-      return isFields(metadata) ? figure(metadata.seed) : 0;
+      return isFields(artifact) && isFields(artifact.metadata) ? artifact.metadata : null;
     });
+  const seeds = metadatas.map(metadata => (metadata ? figure(metadata.seed) : 0));
+  // The earliest start the leaders' artifacts record, which the FAQ page counts the run's time from.
+  const starts = metadatas.map(metadata => (metadata ? text(metadata.startedAt) : '')).filter(at => Number.isFinite(Date.parse(at))).sort();
   const complete = streamEvent(run, 'complete');
 
   return {
@@ -691,6 +695,7 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
     seed: seeds[0] ?? 0,
     turns,
     events: run.eventCount ?? run.events.length,
+    startedAt: starts[0] ?? '',
     completedAt: complete ? text(complete.timestamp) : '',
     // The run's cost: each leader's running total at the end of its last turn.
     cost: spentBy(turns),
