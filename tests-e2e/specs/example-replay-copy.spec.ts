@@ -212,7 +212,8 @@ for (const width of WIDTHS) {
       await openHome(page, width, look);
       await runKey(page, 'lunar-outpost').click();
       await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'sim' && url.searchParams.get('replay') === examples.get('lunar-outpost'));
-      await expect(page.getByTestId('saved-run-instead')).toBeVisible();
+      // On a phone the sentence is folded into the one-row line while the run plays, so its words are read, not its place.
+      await expect(page.getByTestId('saved-run-instead')).toContainText('No free run is left today');
       await runEnded(page);
 
       await openTab(page, 'library');

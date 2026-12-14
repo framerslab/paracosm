@@ -431,7 +431,8 @@ for (const look of LOOKS) {
     test.setTimeout(240_000);
     await page.setViewportSize(sizeOf(1440));
     await useLook(page, look);
-    await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim'));
+    // The run's end holds it there: a run that plays folds the Evidence bar on a phone (#581).
+    await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim') + '&watchTurn=end');
     await lookShown(page, look);
     await replayComplete(page, 60_000);
     const region = page.getByRole('region', { name: 'Simulation evidence' });
@@ -737,7 +738,8 @@ test('below 900 px every key of the Viz toolbar, its More panel and the Sim evid
     }
   }
   await page.setViewportSize(sizeOf(1440));
-  await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim'));
+  // The run's end holds it there: a run that plays folds the Evidence bar on a phone (#581).
+  await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim') + '&watchTurn=end');
   await replayComplete(page, 60_000);
   for (const size of BELOW_900) {
     await test.step(`the evidence row at ${size.width} x ${size.height}`, async () => {

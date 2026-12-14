@@ -11,7 +11,7 @@
  * neutral background and AA-compliant token colors for muted text.
  */
 import * as React from 'react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../App';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import { createSettingsKeyHref } from '../../tab-routing';
@@ -28,6 +28,11 @@ void React; // dashboard SSR tests run without the automatic JSX runtime
 interface ReplayBannerProps {
   replaySessionId: string;
   watch?: boolean;
+  /**
+   * On Watch, a phone while the run plays (#581): the line is one row, "Saved
+   * run of <scenario>" with its keys, and its full sentence opens from it.
+   */
+  compact?: boolean;
 }
 
 function formatTimestamp(ts: number): string {
@@ -76,7 +81,10 @@ export function ReplayBanner(props: ReplayBannerProps) {
   return <ReplayBannerContent key={props.replaySessionId} {...props} />;
 }
 
-function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerProps) {
+function ReplayBannerContent({ replaySessionId, watch = false, compact = false }: ReplayBannerProps) {
+  // The compact row's full sentence, opened from the row.
+  const [sentenceOpen, setSentenceOpen] = useState(false);
+  const sentenceId = useId();
   const storageKey = `paracosm:replay-banner:${replaySessionId}`;
   // A saved run a run key played in place of a run, as the address says, read once.
   const [instead] = useState(() => (typeof window === 'undefined' ? null : readInstead(window.location.href)));
@@ -99,6 +107,27 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
       presentationKey.current?.focus();
     }
   }, [presentation]);
+
+  // The run line's element that has focus, kept while focus stays in the line. The compact row and the full
+  // line trade the sentence's opener and Minimize as the run plays, pauses, reaches its verdict or the window
+  // widens: when the element that had focus is one of those, focus goes on to Leave and not to the page (#581).
+  const leaveKey = useRef<HTMLButtonElement>(null);
+  const focused = useRef<Element | null>(null);
+  const noteFocus = (event: React.FocusEvent) => { focused.current = event.target; };
+  const noteBlur = (event: React.FocusEvent) => {
+    const left = event.target;
+    // An element taken out of the page while it has focus is not left by the person: that is the case kept.
+    queueMicrotask(() => {
+      if (left.isConnected && focused.current === left && !left.contains(document.activeElement)) focused.current = null;
+    });
+  };
+  useLayoutEffect(() => {
+    const was = focused.current;
+    if (!was || was.isConnected) return;
+    focused.current = null;
+    const now = document.activeElement;
+    if (now === null || now === document.body) leaveKey.current?.focus({ preventScroll: true });
+  }, [compact]);
 
   const changePresentation = (next: typeof presentation) => {
     moveFocus.current = true;
@@ -161,24 +190,37 @@ function ReplayBannerContent({ replaySessionId, watch = false }: ReplayBannerPro
       ? `${meta.leaderA} and ${meta.leaderB}` : formatRoster(meta);
     const label = roster && meta?.scenarioName
       ? `${roster} on ${meta.scenarioName}` : meta?.title ?? meta?.scenarioName ?? roster;
-    if (instead) {
-      return (
-        <section className={watchStyles.runHead} aria-label="Run">
-          <div className={watchStyles.savedRun}>
-            <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} />
-            {actions(watchStyles.runKey)}
-          </div>
-        </section>
-      );
-    }
+    const sentence = instead
+      ? <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} />
+      : <p role="status" aria-atomic="true">
+        Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
+      </p>;
+    const ofScenario = meta?.scenarioName ? ` of ${meta.scenarioName}` : '';
+    // The compact line leads with what a saved run played in place of a run has to say, as a phone cuts its end:
+    // that the typed what-if did not run when the press carried one, else that no free run is left.
+    const line = !instead ? `Saved run${ofScenario}`
+      : `${instead.whatIf ? 'Your what-if did not run' : 'No free run left'}: a saved run${ofScenario}`;
+    // One section for both looks. On a phone while the run plays (`compact`) the line and its keys stand on one
+    // row and the full sentence opens from the line; otherwise the sentence stands beside its keys. Leave and
+    // Close keep their elements across the change, so a key that has focus keeps it, and keeps its action.
     return (
-      <section className={watchStyles.runHead} aria-label="Run">
-        <div className={watchStyles.savedRun}>
-          <p role="status" aria-atomic="true">
-            Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
-          </p>
-          {actions(watchStyles.runKey)}
+      <section className={watchStyles.runHead} aria-label="Run" onFocus={noteFocus} onBlur={noteBlur}>
+        <div className={compact ? styles.compactRow : watchStyles.savedRun}>
+          {compact
+            // The compact line takes focus when the banner opens from its Replay chip, as Minimize does in the full line.
+            ? <button ref={presentationKey} type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
+              onClick={() => setSentenceOpen(open => !open)}>{line}</button>
+            : sentence}
+          <div className={styles.actions}>
+            <button key="leave" ref={leaveKey} type="button" className={watchStyles.runKey}
+              aria-label={compact ? leaveLabel : undefined} onClick={leaveReplay}>{compact ? 'Leave' : leaveLabel}</button>
+            {!compact && <button key="minimize" ref={presentationKey} type="button" className={styles.bannerKey}
+              aria-label="Minimize replay banner" onClick={() => changePresentation('minimized')}>−</button>}
+            <button key="close" type="button" className={styles.bannerKey} aria-label="Close replay banner"
+              onClick={() => changePresentation('closed')}>×</button>
+          </div>
         </div>
+        {compact && <div id={sentenceId} className={styles.compactSentence} hidden={!sentenceOpen}>{sentence}</div>}
       </section>
     );
   }
