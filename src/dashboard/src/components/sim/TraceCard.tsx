@@ -21,7 +21,7 @@ export function Verdict({ tool }: { tool: Pick<ToolLine, 'approved' | 'confidenc
   return (
     <span className={styles.verdict} data-verdict={tool.approved ? 'approved' : 'rejected'}>
       <OutcomeGlyph kind={tool.approved ? 'passed' : 'rejected'} size={20} />
-      {tool.approved ? 'Judge approved' : 'Rejected'}
+      <span className={styles.verdictWord}>{tool.approved ? 'Judge approved' : 'Rejected'}</span>
       {tool.confidence !== null && <span className={styles.confidence}>{tool.confidence.toFixed(2)}</span>}
     </span>
   );

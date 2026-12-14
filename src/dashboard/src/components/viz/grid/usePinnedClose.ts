@@ -1,6 +1,9 @@
 import { useEffect, type RefObject } from 'react';
 import { pressReachesControl } from '../../../hooks/useFocusTrap.js';
 
+/** How far a finger may move and still tap. */
+const TAP_PX = 10;
+
 /**
  * Closes an open card by Escape and by a press outside it. `onClose` gets
  * whether focus goes back to the key that opened the card: not when the press
@@ -15,7 +18,7 @@ export function usePinnedClose(open: boolean, card: RefObject<HTMLElement | null
       event.preventDefault();
       onClose();
     };
-    const outside = (event: MouseEvent) => {
+    const outside = (event: Event) => {
       const target = event.target;
       if (!(target instanceof Node) || card.current?.contains(target)) return;
       if (target instanceof Element && target.closest('[aria-modal="true"]')) return;
@@ -24,10 +27,21 @@ export function usePinnedClose(open: boolean, card: RefObject<HTMLElement | null
       onClose(restoreOpener);
     };
     document.addEventListener('keydown', onKey);
+    // A finger's tap: some phones send no mouse events for a tap on a part of the page that takes none. A swipe is no tap.
+    let down: { x: number; y: number } | null = null;
+    const onDown = (event: PointerEvent) => { down = event.pointerType === 'touch' ? { x: event.clientX, y: event.clientY } : null; };
+    const onUp = (event: PointerEvent) => {
+      if (down && Math.hypot(event.clientX - down.x, event.clientY - down.y) < TAP_PX) outside(event);
+      down = null;
+    };
     document.addEventListener('mousedown', outside);
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('pointerup', onUp);
     return () => {
       document.removeEventListener('keydown', onKey);
       document.removeEventListener('mousedown', outside);
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('pointerup', onUp);
     };
   }, [open, card, onClose]);
 }

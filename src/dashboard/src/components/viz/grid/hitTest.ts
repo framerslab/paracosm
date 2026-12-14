@@ -2,7 +2,8 @@ import type { CellSnapshot, GridPosition } from '../viz-types.js';
 
 /**
  * Hit-test a colonist glyph at (x, y) in overlay-canvas pixel space.
- * Iterates in reverse so featured/later-drawn glyphs win overlap ties.
+ * The nearest glyph in reach answers; iterates in reverse so the later-drawn
+ * of two as near wins.
  */
 export function hitTestGlyph(
   cells: readonly CellSnapshot[],
@@ -18,6 +19,9 @@ export function hitTestGlyph(
   // consistent feedback that 'hovering shows no tooltip' — the
   // actual issue was the hit target being too tight relative to
   // the discrete Conway tiles rendered around it.
+  // People stand closer than that to each other: the nearest one answers, the later drawn of two as near.
+  let nearest: CellSnapshot | null = null;
+  let least = Infinity;
   for (let i = cells.length - 1; i >= 0; i--) {
     const c = cells[i];
     if (!c.alive) continue;
@@ -26,7 +30,10 @@ export function hitTestGlyph(
     const r = (c.featured ? 5 : 3) + slop;
     const dx = x - pos.x;
     const dy = y - pos.y;
-    if (dx * dx + dy * dy <= r * r) return c;
+    const distance = dx * dx + dy * dy;
+    if (distance > r * r || distance >= least) continue;
+    least = distance;
+    nearest = c;
   }
-  return null;
+  return nearest;
 }

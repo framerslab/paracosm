@@ -8,6 +8,7 @@
  * @module paracosm/dashboard/sim/useRunView
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { sendEvent } from '../../analytics/send';
 import type { GameState } from '../../hooks/useGameState';
 import type { RunPlayhead } from '../../hooks/useRunPlayhead';
@@ -16,6 +17,7 @@ import { TalkWithLink } from '../chat/TalkWithLink';
 import { ClickPopover } from '../viz/grid/ClickPopover';
 import type { FieldMark } from '../viz/grid/fieldMarks';
 import type { RunField, RunFieldCard } from '../viz/grid/LivingSwarmGrid';
+import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import type { CellSnapshot, TurnSnapshot } from '../viz/viz-types';
 import { departmentName, sourceHost, traceLines, verdictWords, type SourceLine, type TraceLine } from './trace';
 import { TraceCard } from './TraceCard';
@@ -207,6 +209,11 @@ export function useRunView({ state, run, playhead, turn, paused, snapshots, name
         </TalkWithLink>} />
     </div>;
   }
+
+  // On a phone the card is a sheet at the window's foot: it stands in Watch itself, outside the part that scrolls.
+  const phone = useMediaQuery('(width < 600px)');
+  const watch = phone && card ? document.getElementById('tabpanel-sim') : null;
+  if (watch) card = createPortal(card, watch);
 
   return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), lit, point, pinLine, fieldOf, card };
 }

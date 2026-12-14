@@ -254,6 +254,8 @@
   overflow-wrap: anywhere;
 }
 
+.traceSlot { min-inline-size: 0; }
+
 .stageMore { color: var(--text-2); font-weight: 400; }
 .stageDecision > :first-child { margin-inline-end: 8px; }
 
@@ -281,6 +283,24 @@
   inline-size: 48px;
   block-size: 16px;
   background: var(--bg-card);
+}
+
+@media (width < 600px) {
+  .stageFigures {
+    > div + div { padding-inline-start: 8px; }
+    dt { white-space: normal; }
+  }
+
+  // The newest line's strip stays in view over the play bar while the run plays.
+  .pair[data-run-gets-screen] .traceSlot {
+    position: sticky;
+    z-index: 5;
+    inset-block-end: 0;
+    margin-inline: calc(-1 * var(--page-inset));
+    padding-inline: var(--page-inset);
+    border-block-start: 1px solid var(--edge-control);
+    background: var(--bg-deep);
+  }
 }
 
 @media (width >= 600px) {

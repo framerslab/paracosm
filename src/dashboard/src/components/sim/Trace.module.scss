@@ -253,6 +253,59 @@
   margin-block-start: 4px;
 }
 
+// A phone: the trace stands in the page under the field, its lines in a box of
+// their own. While the run plays it is one strip over the play bar with the
+// newest line alone, and a pinned card is a sheet at the foot of the window.
+@media (width < 600px) {
+  .lines { max-block-size: 60dvh; }
+
+  .card {
+    position: fixed;
+    z-index: var(--z-drawer);
+    inset-inline: 0;
+    inset-block-end: 0;
+    max-block-size: 64dvh;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+    border-width: 2px 0 0;
+    border-radius: 0;
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.4);
+  }
+
+  .trace[data-compact] {
+    gap: 0;
+
+    .title, .empty, .leader, .turn, .department, .verdictWord, .reason, .link { display: none; }
+    .head:not(:has([role='region']:not([hidden]))) { display: none; }
+
+    .line {
+      align-items: center;
+      min-block-size: 44px;
+      padding-block: 0;
+      border: 0;
+    }
+
+    .lineWords { display: block; }
+
+    .lineKey {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-block-size: 44px;
+      white-space: nowrap;
+    }
+
+    .tool, .words, .decision {
+      display: block;
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .verdict { flex: none; margin: 0; }
+  }
+}
+
 @media (pointer: coarse) {
   .close { inline-size: 44px; block-size: 44px; }
   .key, .talk { min-block-size: 44px; }
@@ -262,6 +315,15 @@
 @media (prefers-reduced-motion: no-preference) {
   .line[data-arrives] { animation: line-in 420ms cubic-bezier(0.23, 1, 0.32, 1); }
   .card { animation: card-pin 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+
+@media (width < 600px) and (prefers-reduced-motion: no-preference) {
+  .card { animation: card-sheet 260ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+
+@keyframes card-sheet {
+  from { transform: translateY(100%); }
+  to { transform: none; }
 }
 
 @keyframes line-in {

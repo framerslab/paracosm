@@ -155,14 +155,20 @@ function stageWords({ data, heading, title, maxTurns, noun, plural, stopped }: {
       <span className={styles.watchPhoneHeading}>{heading}{title}</span>
     </h2>,
     crises: data.leaders.map((_, place) => {
-      const own = data.crises.flatMap(crisis => crisis.sides[place]?.crisis ?? []);
+      const own = data.crises.flatMap((crisis): Array<Record<string, unknown>> => {
+        const came = crisis.sides[place]?.crisis;
+        return came ? [came] : [];
+      });
       if (own.length === 0) return <p key={place} className={gridStyles.stageCrisis} data-type-role="quiet">{stopped ? `No ${noun} came.` : `The ${noun} is on its way.`}</p>;
       return <p key={place} className={gridStyles.stageCrisis} data-type-role="event-title" title={String(own[0].title || '')}>
         <AiWritten authored={isAiWritten(own[0], 'title')}>{String(own[0].title || '')}</AiWritten>{more(own.length - 1)}
       </p>;
     }),
     decisions: data.leaders.map((_, place) => {
-      const choices = data.crises.flatMap(crisis => hasChoice(crisis.sides[place]?.choice) ? crisis.sides[place]!.choice! : []);
+      const choices = data.crises.flatMap((crisis): Array<Record<string, unknown>> => {
+        const made = crisis.sides[place]?.choice;
+        return made && hasChoice(made) ? [made] : [];
+      });
       const waits = data.crises.some(crisis => crisis.sides[place] && !crisis.sides[place]?.choice && !crisis.sides[place]?.outcome);
       const first = choices[0];
       if (!first) return <p key={place} className={gridStyles.stageDecision}><span data-type-role="quiet">Decision</span><span>{waits && !stopped ? 'Deciding…' : stopped ? 'The run stopped first.' : 'None came back.'}</span></p>;

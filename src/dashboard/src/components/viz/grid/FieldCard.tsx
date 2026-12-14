@@ -28,13 +28,13 @@ export function FieldCard({ at, size, title, line, children, id }: {
   const left = Math.max(MARGIN, Math.min(at.x - width / 2, size.w - width - MARGIN));
   // Over what it describes in the field's lower half, and under it in the upper one.
   const over = at.y > size.h / 2;
-  const style = {
+  const style: Record<string, string> = {
     '--card-left': `${left}px`, '--card-width': `${width}px`,
     ...(over ? { '--card-bottom': `${Math.max(MARGIN, size.h - at.y + CLEAR)}px` } : { '--card-top': `${at.y + CLEAR}px` }),
     '--card-room': `${Math.max(96, (over ? at.y : size.h - at.y) - CLEAR - MARGIN)}px`,
-  } as CSSProperties;
+  };
   return (
-    <div role="tooltip" id={id} data-testid="field-card" className={styles.card} data-over={over || undefined} style={style}>
+    <div role="tooltip" id={id} data-testid="field-card" className={styles.card} data-over={over || undefined} style={style as CSSProperties}>
       <p className={styles.cardTitle}>{title}</p>
       {line && <p className={styles.cardLine}>{line}</p>}
       {children && <p className={styles.cardWords}>{children}</p>}

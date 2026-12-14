@@ -286,7 +286,7 @@
     align-items: center;
     justify-content: center;
     gap: var(--frame-gap);
-    min-block-size: var(--play-height);
+    min-block-size: var(--frame-target-size);
   }
 }
 
