@@ -29,6 +29,7 @@ Words used throughout:
 - [Is that true of every scenario, or only of Mars?](#is-that-true-of-every-scenario-or-only-of-mars)
 - [Which numbers have a source, and which are the simulation's own?](#which-numbers-have-a-source-and-which-are-the-simulations-own)
 - [What does a run cost, and what is free?](#what-does-a-run-cost-and-what-is-free)
+- [Does Paracosm need an internet connection?](#does-paracosm-need-an-internet-connection)
 - [Does the same seed give the same run?](#does-the-same-seed-give-the-same-run)
 
 ## What decides what happens in a run, the dice or the model?
@@ -313,6 +314,18 @@ Paid, because they call the model: a new run, a rerun of a seed, and a fork, whi
 Measured on the hosted demo: the Mars pair of 10 November 2026 (6 turns, 30 people, 3 departments, GPT-5.4 mini for the departments and the tool judge, GPT-5.4 nano for the rest) cost $0.6243 in 58 model calls for Aria Chen and $0.8191 in 65 calls for Dietrich Voss, $1.44 for the pair ([issue #234](https://github.com/framerslab/paracosm/issues/234)). The Mars pairs of 11 November 2026 (the same setup, the commander on GPT-5.4 nano) cost $0.6420 and $0.6380, of which the commander $0.0292 and $0.0265; the same pair with the commander on GPT-5.4 mini cost $0.7043, of which the commander $0.0889 ([issue #252](https://github.com/framerslab/paracosm/issues/252)). The verdict is one more call, on GPT-5.4 mini, outside those two figures ([`pair-runner.ts`, lines 195 to 216](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/cli/pair-runner.ts#L195-L216)). A 6-turn hosted Atlas Lab pair cost $0.7397 on 1 November 2026 ([`sim-config.ts`, lines 525 to 540](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/cli/sim-config.ts#L525-L540)). When you bring no API key of your own, the hosted demo runs GPT-5.4 mini for the commander, the departments, the tool judge and the verdict, and GPT-5.4 nano for the Event Director and agent reactions ([`economics-profile.ts`, lines 34 to 40](https://github.com/framerslab/paracosm/blob/9d6627b83c2f67ced6c1a8179eb2addaa848366f/src/runtime/economics/economics-profile.ts#L34-L40); [`sim-config.ts`, lines 324 to 341](https://github.com/framerslab/paracosm/blob/9d6627b83c2f67ced6c1a8179eb2addaa848366f/src/cli/sim-config.ts#L324-L341)).
 
 The README's cost table gives estimates for 100 people and 5 departments on the default models. Each saved run's `cost` field reports its spend in US dollars and its number of model calls; it leaves the token counts empty ([`orchestrator/index.ts`, lines 2014 to 2020](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/runtime/orchestrator/index.ts#L2014-L2020)).
+
+## Does Paracosm need an internet connection?
+
+No, with a local model and live search off. Run with `provider: 'ollama'` (or `--provider ollama` on the command line, or **Ollama (this computer)** under Provider in the dashboard's Settings) and the name of a model you have pulled, and every model call goes to [Ollama](https://ollama.com) on your computer: at `baseUrl`, else `OLLAMA_BASE_URL`, else `http://localhost:11434`. No key is needed, no call falls back to a hosted provider even with `OPENAI_API_KEY` set, and the run costs $0.00. The README's [Run it offline with Ollama](../README.md#run-it-offline-with-ollama) has the steps.
+
+Three things can still reach the network, and each turns off:
+
+- Live search in a run: off by default (`liveSearch`, `--live`, Live Search in Settings).
+- Seed research in a compile: it runs only when a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`). Compile with `webSearch: false` or `--no-web-search`.
+- A seed read from a URL (`seedUrl`, `--seed-url`): pass the text with `seedText` instead.
+
+The dashboard on your computer serves its own fonts and loads no analytics. On OpenAI, Anthropic or another hosted provider every model call goes over the network.
 
 ## Does the same seed give the same run?
 
