@@ -315,15 +315,6 @@
   }
 }
 
-// .topHeader / .topHeaderLabel / .topHeaderHint were the discover-
-// SimLayoutToggle strip rendered above the leadersRow + StatsBar +
-// turn grid. The strip stacked extra chrome above actual run content
-// and read as repetitive (the SimFooterBar already carries the same
-// toggle, pinned to the bottom of the panel where it's always
-// visible). Removed wholesale; if a future surface needs to advertise
-// the layout choice up top it should live inside the leadersRow band
-// rather than as its own row.
-
 .watchTurn {
   display: flex;
   flex-direction: column;
