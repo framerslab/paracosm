@@ -751,6 +751,73 @@ test('turn 0 uses the Mars Genesis roster before either commander assigns depart
   assert.throws(() => buildLandingReplay(withoutStart, scenarioFiles), /has no starting colony/);
 });
 
+test('the digest carries what each turn rested on: its tools with their fields, its reports with their sources, and the decisions, in the recorded order', () => {
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
+  type Recorded = { type: string; leader: string; data: { turn: number; name?: string; department?: string; inputFields?: string[]; outputFields?: string[]; citationList?: Array<{ text: string; url: string }> } };
+  const recorded = pinnedRun.events.filter(event => event.event === 'sim').map(event => event.data as Recorded);
+  for (const frame of replay.frames) {
+    const want = recorded.filter(event => event.data.turn === frame.turn && ['forge_attempt', 'specialist_done', 'decision_made'].includes(event.type));
+    assert.deepEqual(
+      frame.trace.map(item => [item.kind, replay.leaders[item.side].name]),
+      want.map(event => [event.type === 'forge_attempt' ? 'tool' : event.type === 'specialist_done' ? 'report' : 'decision', event.leader]),
+      `turn ${frame.turn}: the order the run recorded`,
+    );
+    frame.trace.forEach((item, order) => {
+      const { data } = want[order];
+      if (item.kind === 'tool') {
+        const tool = frame.sides[item.side].tools[item.tool];
+        assert.equal(tool.name, data.name);
+        assert.deepEqual([tool.inputs, tool.outputs], [data.inputFields, data.outputFields]);
+        assert.ok(tool.about, `${tool.name} says what it does`);
+        assert.equal(tool.reason, '', 'a tool that passed has no reason against it');
+      }
+      if (item.kind === 'report') {
+        assert.equal(replay.departments[item.department], data.department);
+        const cited = item.sources.map(index => replay.sources[index]);
+        assert.deepEqual(new Set(cited.map(source => `${source.text}|${source.url}`)), new Set(data.citationList!.map(source => `${source.text}|${source.url}`)));
+        assert.ok(cited.every(source => /^https?:/.test(source.url)), 'every source has an address to open');
+      }
+    });
+  }
+  // Turn 2 of the first leader: the medical department's tool, as the run recorded it.
+  const tool = replay.frames[1].sides[0].tools.find(candidate => candidate.name === 'perchlorate_water_risk_score');
+  assert.equal(tool?.score, 0.98);
+  assert.equal(tool?.department, 'medical');
+});
+
+test('the digest says each person’s mood at each turn, and what the people it names said of the turn’s event', () => {
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
+  assert.ok(replay.start.people.every(person => person[4] === -1), 'the starting roster records no mood');
+  for (const frame of replay.frames) {
+    for (const side of frame.sides) {
+      assert.ok(side.people.every(person => replay.moods[person[4]]), `turn ${frame.turn}: everyone has a mood`);
+      assert.ok(side.words.length >= 8, `turn ${frame.turn}: the people who spoke are quoted`);
+      assert.ok(side.words.every(([, words]) => words && !words.startsWith('Event "')), 'their words alone');
+    }
+  }
+  const yuki = replay.names.indexOf('Dr. Yuki Tanaka');
+  const turn2 = replay.frames[1].sides[0];
+  assert.equal(replay.moods[turn2.people.find(person => person[0] === yuki)![4]], 'anxious');
+  assert.match(turn2.words.find(([who]) => who === yuki)![1], /^Perchlorate in the water loop/);
+});
+
+test('a tool the judge rejected keeps the judge’s reason, and an address a page cannot open is left out', () => {
+  const changed: SavedRun = {
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => {
+      if (event.event !== 'sim') return event;
+      const sim = event.data as { type: string; data: Record<string, unknown> };
+      if (sim.type === 'forge_attempt') return { ...event, data: { ...sim, data: { ...sim.data, approved: false, confidence: 0.41, errorReason: 'It returns a field its schema does not declare.' } } };
+      if (sim.type === 'specialist_done') return { ...event, data: { ...sim, data: { ...sim.data, citationList: [{ text: 'A note', url: 'javascript:alert(1)' }, { text: 'A paper', url: 'https://example.org/paper' }] } } };
+      return event;
+    }),
+  };
+  const replay = buildLandingReplay(changed, scenarioFiles);
+  const tools = replay.frames.flatMap(frame => frame.sides.flatMap(side => side.tools));
+  assert.ok(tools.length > 0 && tools.every(tool => !tool.passed && tool.reason === 'It returns a field its schema does not declare.'));
+  assert.deepEqual(replay.sources, [{ text: 'A note', url: '' }, { text: 'A paper', url: 'https://example.org/paper' }]);
+});
+
 test('each timeline keeps the birth name recorded for a shared agent id', () => {
   const replay = buildLandingReplay(pinnedRun, scenarioFiles);
   const snapshots = pinnedRun.events

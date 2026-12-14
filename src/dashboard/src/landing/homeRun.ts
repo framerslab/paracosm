@@ -744,7 +744,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     if (key === drawnTrace) return;
     drawnTrace = key;
     const first = [recorded.find(item => item.kind === 'report'), recorded.find(item => item.kind === 'tool')].filter((item): item is RunItem => Boolean(item));
-    const focused = document.activeElement?.closest<HTMLElement>('.lp-line-item')?.dataset.item;
+    const focused = traceList.contains(document.activeElement) ? document.activeElement?.closest<HTMLElement>('.lp-line-item')?.dataset.item : undefined;
     const lines: HTMLLIElement[] = [];
     if (index === 0) {
       const line = el('li', 'lp-start');
@@ -773,10 +773,40 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     if (!shown.still && before.size) {
       for (const line of lines) if (line.dataset.item && !before.has(line.dataset.item)) line.setAttribute('data-new', '1');
     }
+    keepLine(focused ?? lineStop);
     if (focused) traceList.querySelector<HTMLElement>(`[data-item="${focused}"] .lp-line-open`)?.focus({ preventScroll: true });
     for (const view of views) for (const [id, mark] of view.items) mark.hidden = !recorded.some(item => item.id === id);
     views.forEach(keepStop);
   }
+
+  /** The trace is one Tab stop: the line last reached, with its link after it. The arrow keys move between lines. */
+  let lineStop = '';
+  function keepLine(id: string): void {
+    const lines = Array.from(traceList.querySelectorAll<HTMLElement>('.lp-line-item'));
+    const stop = lines.find(line => line.dataset.item === id) ?? lines[0];
+    lineStop = stop?.dataset.item ?? '';
+    for (const line of lines) {
+      for (const key of line.querySelectorAll<HTMLElement>('button, a')) key.tabIndex = line === stop ? 0 : -1;
+    }
+  }
+  traceList.addEventListener('keydown', event => {
+    const lines = Array.from(traceList.querySelectorAll<HTMLElement>('.lp-line-item'));
+    const at = lines.findIndex(line => line.contains(event.target as Node));
+    const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: lines.length - 1 }[event.key];
+    if (at === -1 || to === undefined) return;
+    event.preventDefault();
+    const next = lines[Math.max(0, Math.min(lines.length - 1, to))];
+    keepLine(next.dataset.item!);
+    next.querySelector<HTMLElement>('.lp-line-open')!.focus({ preventScroll: true });
+    // The panel scrolls to the line; the page stays where it is.
+    const top = next.offsetTop - traceList.offsetTop;
+    if (top < traceList.scrollTop) traceList.scrollTop = top;
+    else if (top + next.offsetHeight > traceList.scrollTop + traceList.clientHeight) traceList.scrollTop = top + next.offsetHeight - traceList.clientHeight;
+  });
+  traceList.addEventListener('focusin', event => {
+    const line = (event.target as Element).closest<HTMLElement>('.lp-line-item');
+    if (line && line.dataset.item !== lineStop) keepLine(line.dataset.item!);
+  });
 
   const toolCount = digest.frames.reduce((sum, frame) => sum + frame.sides[0].tools.length + frame.sides[1].tools.length, 0);
   traceTotals.textContent = `${toolCount} tools forged · ${digest.sources.length} sources cited · ${digest.turns} turns · 2 leaders`;
