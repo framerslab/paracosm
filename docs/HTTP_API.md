@@ -510,7 +510,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `qs_how_open` | The header opens How it works | none | No |
 | `qs_no_run_left_view` | The Start band shows the daily limit | none | Yes |
 | `qs_no_run_left_action` | At that limit, a visitor picks the offered replay or Settings | `action`: `replay_last`, `add_key` | Yes |
-| `saved_run_shown_instead` | A home page run key, pressed with no free run left, plays a saved run on Watch in place of a run | `reason`: `no_free_run` | Yes |
+| `saved_run_shown_instead` | A home page run key or Run this what-if, pressed with no free run left, plays a saved run on Watch in place of a run (the what-if is not compiled) | `reason`: `no_free_run` | Yes |
 | `qs_pair_switch` | The narrow layout shows the other leader of a pair | `to`: `1`, `2` | No |
 | `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |
 | `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |

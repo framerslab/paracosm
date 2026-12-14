@@ -368,7 +368,8 @@
   // key or a new visit), so a what-if that did not run (no free run left) is
   // not lost. The copy is read in this browser alone, so another browser's
   // field stays empty, and a page the browser gives back from its
-  // back-forward cache after the day lets the copy go unless it was edited.
+  // back-forward cache after that copy's day empties the field unless the
+  // visitor edited it.
   // assets/landing-replay.js counts a send from the form's submit event.
   (function () {
     var form = doc.querySelector('form.lp-own');
@@ -415,22 +416,31 @@
 
     var KEEP_KEY = 'paracosm:whatif-sent';
     var KEEP_MS = 24 * 60 * 60 * 1000;
-    /** Keeps a sent what-if in this browser, with the time it was sent. */
-    function keepSent(text) {
-      try { window.localStorage.setItem(KEEP_KEY, JSON.stringify({ text: text, at: Date.now() })); } catch (error) { /* storage is optional */ }
+    /** Keeps a sent what-if in this browser, with `at`, the time it was sent. */
+    function keepSent(text, at) {
+      try { window.localStorage.setItem(KEEP_KEY, JSON.stringify({ text: text, at: at })); } catch (error) { /* storage is optional */ }
     }
-    /** The what-if sent from this browser within the last day, or '' (an older one is forgotten). */
+    /**
+     * The what-if sent from this browser within the last day, with the time
+     * it was sent, or null. An older copy is forgotten, unless another tab
+     * has written a newer one since it was read.
+     */
     function sentBefore() {
       try {
-        var saved = JSON.parse(window.localStorage.getItem(KEEP_KEY) || 'null');
+        var raw = window.localStorage.getItem(KEEP_KEY);
+        var saved = JSON.parse(raw || 'null');
         var age = saved ? Date.now() - Number(saved.at) : NaN;
-        if (saved && typeof saved.text === 'string' && age >= 0 && age < KEEP_MS) return saved.text;
-        if (saved) window.localStorage.removeItem(KEEP_KEY);
+        if (saved && typeof saved.text === 'string' && age >= 0 && age < KEEP_MS) return { text: saved.text, at: Number(saved.at) };
+        if (raw !== null && window.localStorage.getItem(KEEP_KEY) === raw) window.localStorage.removeItem(KEEP_KEY);
       } catch (error) { /* storage is optional, and a value it cannot read is no what-if */ }
-      return '';
+      return null;
     }
-    /** The what-if the field holds from this browser's copy, restored or sent: '' once the visitor edits it. */
-    var fromCopy = field.value ? '' : sentBefore();
+    // The what-if the field holds from this browser's copy, restored or
+    // sent ('' once the visitor edits it), and the time it was sent: its day
+    // is counted from then, whatever another tab keeps later.
+    var restored = field.value ? null : sentBefore();
+    var fromCopy = restored ? restored.text : '';
+    var fromCopyAt = restored ? restored.at : 0;
     if (fromCopy) field.value = fromCopy;
 
     // The last text that fitted: what an input changed is read against it.
@@ -471,18 +481,23 @@
     form.addEventListener('submit', function (event) {
       var length = field.value.trim().length;
       if (length >= least) {
-        keepSent(field.value);
+        fromCopyAt = Date.now();
         fromCopy = field.value;
+        keepSent(fromCopy, fromCopyAt);
         return;
       }
       event.preventDefault();
       refuse(length === 0 ? 'Write a what-if first' : 'Write ' + figure(least - length) + ' more characters to run this what-if.');
     });
     // A page the browser gives back from its back-forward cache runs none of
-    // the above again: the copy's day is read once more, and a field that
-    // still holds the copy unedited empties once the day is up.
+    // the above again: a stored copy past its day is forgotten, and a field
+    // that still holds its copy unedited empties once that copy's own day is
+    // up (counted from when it was sent, so storage that refused the copy, or
+    // another tab's newer what-if, changes nothing here).
     window.addEventListener('pageshow', function (event) {
-      if (!event.persisted || !fromCopy || field.value !== fromCopy || sentBefore()) return;
+      if (!event.persisted) return;
+      sentBefore();
+      if (!fromCopy || field.value !== fromCopy || Date.now() - fromCopyAt < KEEP_MS) return;
       field.value = kept = fromCopy = '';
       note.textContent = '';
       field.removeAttribute('aria-invalid');
