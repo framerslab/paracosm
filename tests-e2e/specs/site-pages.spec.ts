@@ -890,7 +890,7 @@ for (const viewport of VIEWPORTS) {
       expect(shown.length).toBeLessThan(FAQ_IDS.length);
       await expect(page.locator('#sp-faq-count')).toHaveText(`${shown.length} ${shown.length === 1 ? 'question matches' : 'questions match'}`);
       for (const id of shown) await expect(page.locator(`#${id} > button`)).toHaveAttribute('aria-expanded', 'true');
-      await search.fill('no question says this');
+      await search.fill('zzqxv');
       await expect(page.locator('#sp-faq-count')).toHaveText('No question matches. Write to team@frame.dev.');
       await search.fill('');
       await expect.poll(() => shownQuestions(page)).toHaveLength(FAQ_IDS.length);
@@ -912,7 +912,7 @@ test('with scripts off every FAQ answer is open and the docs home shows its exam
     await expect(answers).toHaveCount(FAQ_IDS.length);
     expect(await answers.evaluateAll(all => all.filter(answer => answer.getClientRects().length === 0).map(answer => answer.id)), 'no answer is hidden').toEqual([]);
     await page.goto('/docs/modules.html');
-    expect((await page.locator('.pdh-code-body').innerText()).trim()).toBe(README_QUICKSTART.trim());
+    expect((await page.locator('.pdh-code-body code').innerText()).trim()).toBe(README_QUICKSTART.trim());
   } finally {
     await context.close();
   }
@@ -934,7 +934,7 @@ for (const viewport of VIEWPORTS) {
       // The example from the README and the install line, each with a Copy key.
       const code = home.locator('.pdh-code');
       await expect(code).toBeVisible();
-      expect((await code.locator('.pdh-code-body').innerText()).trim()).toBe(README_QUICKSTART.trim());
+      expect((await code.locator('.pdh-code-body code').innerText()).trim()).toBe(README_QUICKSTART.trim());
       await expect(code.locator('.pdh-code-install')).toContainText('npm install paracosm');
       const [words, panel] = await Promise.all([title.boundingBox(), code.boundingBox()]);
       if (viewport.width >= 1440) expect(panel!.x, 'the example stands right of the heading').toBeGreaterThanOrEqual(words!.x + words!.width - 1);
