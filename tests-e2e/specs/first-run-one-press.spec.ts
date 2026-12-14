@@ -328,6 +328,8 @@ for (const [width, look] of [[390, 'dark'], [1440, 'light']] as const) {
 }
 
 // Done when 6 and 7.
+/** Where the home page keeps a sent what-if in this browser (assets/landing-sections.js). */
+const KEEP_KEY = 'paracosm:whatif-sent';
 /** The home page's what-if box. */
 const whatIfBox = (page: Page): Locator => page.getByLabel('Your what-if', { exact: true });
 
@@ -388,10 +390,16 @@ firstRunTest('Done when 7: on the visitor’s own key, Run this what-if compiles
   test.setTimeout(120_000);
   await noFreeRunLeft(page);
   await page.addInitScript(() => { window.sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-first-run-own-key"}'); });
+  const OWN_KEY = 'sk-first-run-own-key';
   await openHome(page, 1440, 'light');
-  const compiles: string[] = [];
+  // The compile and the run each carry the visitor's key, so neither runs on the server's own.
+  const compiles: Array<Record<string, unknown>> = [];
+  const setups: Array<Record<string, unknown>> = [];
   page.on('request', request => {
-    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/quickstart/compile-from-seed') compiles.push(request.url());
+    if (request.method() !== 'POST') return;
+    const path = new URL(request.url()).pathname;
+    if (path === '/api/quickstart/compile-from-seed') compiles.push(request.postDataJSON() as Record<string, unknown>);
+    if (path === '/setup') setups.push(request.postDataJSON() as Record<string, unknown>);
   });
   const field = whatIfBox(page);
   await field.scrollIntoViewIfNeeded();
@@ -404,6 +412,42 @@ firstRunTest('Done when 7: on the visitor’s own key, Run this what-if compiles
   await expect(page.getByTestId('saved-run-instead')).toHaveCount(0);
   expect(new URL(page.url()).searchParams.has('replay'), 'no saved run plays in its place').toBe(false);
   expect(compiles, 'one compile, sent by the page itself').toHaveLength(1);
+  expect(compiles[0]?.apiKey, 'the compile runs on the visitor’s key').toBe(OWN_KEY);
+  expect(setups.length, 'the run starts').toBeGreaterThan(0);
+  for (const setup of setups) expect(setup.apiKey, 'the run runs on the visitor’s key').toBe(OWN_KEY);
+});
+
+firstRunTest('Done when 6: a what-if this browser kept for a day is forgotten when the home page comes back from the browser’s back-forward cache after the day, and an edit is left alone', async ({ page }) => {
+  test.setTimeout(60_000);
+  const day = 24 * 60 * 60 * 1000;
+  await page.addInitScript(([key, text]) => {
+    if (!window.sessionStorage.getItem('kept-once')) {
+      window.sessionStorage.setItem('kept-once', '1');
+      window.localStorage.setItem(key, JSON.stringify({ text, at: Date.now() }));
+    }
+  }, [KEEP_KEY, WHAT_IF] as const);
+  await openHome(page, 1440, 'light');
+  const field = whatIfBox(page);
+  await expect(field).toHaveValue(WHAT_IF);
+  /** Ages this browser's copy past its day and shows the page as the back-forward cache gives it back. */
+  const backAfterADay = () => page.evaluate(([key, age]) => {
+    const saved = JSON.parse(window.localStorage.getItem(key) ?? 'null') as { text: string; at: number } | null;
+    if (saved) window.localStorage.setItem(key, JSON.stringify({ text: saved.text, at: Date.now() - age }));
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  }, [KEEP_KEY, day + 1000] as const);
+
+  // An edit the visitor made stays as it is.
+  await field.fill(`${WHAT_IF} And the tide turns.`);
+  await backAfterADay();
+  await expect(field).toHaveValue(`${WHAT_IF} And the tide turns.`);
+
+  // The kept what-if, untouched, is forgotten: the box empties and the copy is gone.
+  await page.evaluate(([key, text]) => window.localStorage.setItem(key, JSON.stringify({ text, at: Date.now() })), [KEEP_KEY, WHAT_IF] as const);
+  await page.goto('/');
+  await expect(field).toHaveValue(WHAT_IF);
+  await backAfterADay();
+  await expect(field).toHaveValue('');
+  expect(await page.evaluate(key => window.localStorage.getItem(key), KEEP_KEY)).toBeNull();
 });
 
 // Done when 4.
