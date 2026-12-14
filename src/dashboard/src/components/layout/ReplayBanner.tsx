@@ -16,6 +16,7 @@ import { useScenarioContext, useScenarioReady } from '../../App';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import { createSettingsKeyHref } from '../../tab-routing';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
+import { forgetInstead } from '../quickstart/first-screen/insteadAddress';
 import { readInstead, savedRunInsteadWords } from '../quickstart/first-screen/onePress';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
@@ -155,8 +156,8 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
   }, [replaySessionId]);
 
   const leaveReplay = () => {
-    const url = new URL(window.location.href);
-    for (const name of ['replay', 'watchTurn', 'watchPlay', 'instead', 'asked']) url.searchParams.delete(name);
+    const url = forgetInstead(new URL(window.location.href));
+    for (const name of ['replay', 'watchTurn', 'watchPlay']) url.searchParams.delete(name);
     window.history.pushState({}, '', url.toString());
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
@@ -190,13 +191,15 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
     const label = roster && meta?.scenarioName
       ? `${roster} on ${meta.scenarioName}` : meta?.title ?? meta?.scenarioName ?? roster;
     const sentence = instead
-      ? <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} />
+      ? <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} />
       : <p role="status" aria-atomic="true">
         Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
       </p>;
     const ofScenario = meta?.scenarioName ? ` of ${meta.scenarioName}` : '';
-    // The compact line leads with why when the saved run plays in place of a run, as the full sentence does.
-    const line = instead ? `No free run left: a saved run${ofScenario}` : `Saved run${ofScenario}`;
+    // The compact line leads with what a saved run played in place of a run has to say, as a phone cuts its end:
+    // that the typed what-if did not run when the press carried one, else that no free run is left.
+    const line = !instead ? `Saved run${ofScenario}`
+      : `${instead.whatIf ? 'Your what-if did not run' : 'No free run left'}: a saved run${ofScenario}`;
     // One section for both looks. On a phone while the run plays (`compact`) the line and its keys stand on one
     // row and the full sentence opens from the line; otherwise the sentence stands beside its keys. Leave and
     // Close keep their elements across the change, so a key that has focus keeps it, and keeps its action.
@@ -265,12 +268,13 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
 
 /**
  * The line over a saved run a run key played in place of a run (onePress.ts):
- * that no free run is left, the run's scenario, the scenario asked for when
+ * that no free run is left, that the visitor's typed what-if did not run when
+ * the press carried one, the run's scenario, the scenario asked for when
  * it is another and is the one the page holds (the address names it by id,
  * so it shows no words of its own), when free runs return, and the link to
  * Settings' API key field.
  */
-function SavedRunInsteadLine({ scenario, asked }: { scenario?: string; asked: string | null }) {
+function SavedRunInsteadLine({ scenario, asked, whatIf }: { scenario?: string; asked: string | null; whatIf: boolean }) {
   const facts = useServerFactsIfProvided();
   const picked = useScenarioContext();
   const ready = useScenarioReady();
@@ -280,7 +284,7 @@ function SavedRunInsteadLine({ scenario, asked }: { scenario?: string; asked: st
   return (
     <p data-testid="saved-run-instead">
       <span role="status" aria-atomic="true">
-        {savedRunInsteadWords({ scenario, asked: askedName, resetTime })}
+        {savedRunInsteadWords({ scenario, asked: askedName, resetTime, whatIf })}
       </span>{' '}
       <a href={createSettingsKeyHref(window.location.href)}>{ADD_KEY_IN_SETTINGS}</a>
     </p>
@@ -300,7 +304,7 @@ export function ReplayNotFoundBanner({ replaySessionId }: ReplayBannerProps) {
       <button
         type="button"
         onClick={() => {
-          const url = new URL(window.location.href);
+          const url = forgetInstead(new URL(window.location.href));
           url.searchParams.delete('replay');
           window.history.replaceState({}, '', url.toString());
           window.location.reload();
