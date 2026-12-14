@@ -1,8 +1,14 @@
 // Migrated from inline `style={{}}`. Hover state moved from
 // onMouseEnter/Leave to CSS :hover.
 
-// Folded while a run plays on a phone (the `folded` prop): the class's display gives way to `hidden`.
-.bar[hidden] {
+// The evidence keys in the trace's head (EvidenceKeys.tsx): folded on a phone
+// while the run plays, the class's display gives way to `hidden`.
+.inTrace {
+  display: flex;
+  min-width: 0;
+}
+
+.inTrace[hidden] {
   display: none;
 }
 

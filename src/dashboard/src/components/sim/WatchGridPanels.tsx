@@ -13,11 +13,15 @@
  *   a panel's grid when the panel first comes into view.
  *
  * Each panel is the Viz tab's own grid, playing in its LIVING mode on the
- * selected recorded turn for a pair, with the figures strip over it. The
- * Viz tab keeps the modes, the turn scrubber, the search and the forge
- * flares. Under reduced motion the grid itself draws each turn as one still
- * frame. The pair uses the recorded starting colony until each leader's
- * own first snapshot arrives.
+ * selected recorded turn for a pair. On Watch it draws the run view's field
+ * (`fieldOf`): tiles that age turn by turn, the turn's sources and tools as
+ * marks and a card on everything a person points at. While a turn is on
+ * screen the two colonies, each with its crisis, four figures and its
+ * decision, and the trace beside them are one stage (`stage`) that takes the
+ * height the page has and ends above the fold. The Viz tab keeps the modes,
+ * the turn scrubber, the search and the forge flares. Under reduced motion
+ * the grid itself draws each turn as one still frame. The pair uses the
+ * recorded starting colony until each leader's own first snapshot arrives.
  *
  * @module paracosm/dashboard/sim/WatchGridPanels
  */
@@ -32,9 +36,10 @@ import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { CohortSwarmGrid } from '../viz/CohortSwarmGrid';
 import { DEFAULT_GRID_SETTINGS } from '../viz/grid/GridSettingsDrawer';
-import { LivingSwarmGrid } from '../viz/grid/LivingSwarmGrid';
+import { LivingSwarmGrid, type RunField } from '../viz/grid/LivingSwarmGrid';
+import { TileKey } from '../viz/grid/TileKey';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
-import { alignToNewest, colonyHistory, latestTurn } from './watch-grid.helpers';
+import { aliveOnlyHere, alignToNewest, colonyHistory, latestTurn } from './watch-grid.helpers';
 import styles from './WatchGridPanels.module.scss';
 
 /** The two sides of a pair: the grid's first colour and its second. */
@@ -57,9 +62,23 @@ function hexacoOf(leader: LeaderInfo | null | undefined) {
   };
 }
 
+/** What a turn on screen puts round the fields, each list by the leaders' places. */
+export interface WatchStage {
+  /** The turn's heading: over the trace on a wide screen, over the fields on a narrower one. */
+  heading: ReactNode;
+  /** Each colony's crisis, over its field. */
+  crises: readonly ReactNode[];
+  /** Each colony's four figures, under its field. */
+  figures: readonly ReactNode[];
+  /** Each leader's decision, under its figures. */
+  decisions: readonly ReactNode[];
+  /** The trace, beside the fields. */
+  trace: ReactNode;
+}
+
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, heading, decisions, layout, motion = false, runGetsScreen = false, turnHoldMs,
+  onLeader, onRetry, stage, fieldOf, layout, motion = false, runGetsScreen = false, turnHoldMs,
 }: {
   state: GameState;
   place?: number;
@@ -80,8 +99,9 @@ export function WatchGridPanels({
   final?: boolean;
   onLeader?: (id: string) => void;
   onRetry?: () => void;
-  heading?: ReactNode;
-  decisions?: readonly ReactNode[];
+  stage?: WatchStage;
+  /** The run view's field for the colony at a place; without it the panel draws Visualization's tiles. */
+  fieldOf?: (place: number) => RunField;
   layout?: 'report';
 }) {
   const scenario = useScenarioContext();
@@ -96,6 +116,13 @@ export function WatchGridPanels({
     () => startingColony ? startingColonySnapshot(startingColony) : undefined,
     [startingColony],
   );
+
+  // The colonies' turns up to the one on screen, the same lists until the run or the turn changes.
+  const histories = useMemo(() => actorIds.slice(0, 2).map(id => colonyHistory(snapshotMap[id] ?? [], turn, start)),
+    [actorIds, snapshotMap, turn, start]);
+  const gaps = useMemo(() => [
+    aliveOnlyHere(histories[0]?.at(-1), histories[1]?.at(-1)), aliveOnlyHere(histories[1]?.at(-1), histories[0]?.at(-1)),
+  ], [histories]);
 
   // Nothing until a roster has arrived.
   if (actorIds.length !== 2 && !actorIds.some(id => (snapshotMap[id]?.length ?? 0) > 0)) return null;
@@ -119,7 +146,6 @@ export function WatchGridPanels({
     );
   }
 
-  const histories = actorIds.map(id => colonyHistory(snapshotMap[id] ?? [], turn, start));
   const newest = Math.max(...actorIds.map(id => latestTurn(snapshotMap[id])));
   const chooseViz = (event: MouseEvent<HTMLAnchorElement>, index: number) => {
     if (event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -130,7 +156,7 @@ export function WatchGridPanels({
 
   return (
     <div className={styles.pair} data-watch-place={layout === 'report' ? undefined : place + 1} data-layout={layout} data-final={final}
-      data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
+      data-stage={stage ? '' : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
       {onSelectPlace && <OneRowScroller label="leaders" role="tablist" ariaLabel="Shown colony" className={styles.placeSwitch} rowClassName={styles.placeRow}>
         {actorIds.map((id, index) => {
           const leader = state.actors[id]?.leader;
@@ -149,7 +175,7 @@ export function WatchGridPanels({
           </button>;
         })}
       </OneRowScroller>}
-      {heading && <div className={styles.heading}>{heading}</div>}
+      {stage && <div className={styles.heading}>{stage.heading}</div>}
       {PAIR_SIDES.map(({ side, color }, index) => {
         const id = actorIds[index];
         if (!id) return null;
@@ -171,25 +197,28 @@ export function WatchGridPanels({
         // A colony that could not be drawn keeps its full head and no tall field, so its line and Try again
         // stand under the head (#581).
         const mapGetsScreen = phone && runGetsScreen && shown !== undefined;
+        // On the stage the turn's heading says the turn: a colony says its own only where it lags.
+        const ownTurn = !stage || phone || shown?.turn !== turn;
         const header = mapGetsScreen ? (
           <div className={styles.panelHead}>
             <span data-type-role="quiet">{figures}</span>
           </div>
-        ) : (
+        ) : (<>
           <div className={styles.panelHead}>
             <span data-type-role="label">{index + 1}</span>
             {onLeader ? <button type="button" className={styles.leaderKey} data-type-role="leader-name"
               onClick={() => onLeader(id)}>{named}</button> : <span data-type-role="leader-name">{named}</span>}
             {leader?.archetype && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
-              <span data-type-role="label">{leader.archetype}</span>
+              <span className={styles.archetype} data-type-role="label" title={leader.archetype}>{leader.archetype}</span>
             </AiWritten>}
-            {shown && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn} · ${shown.time}${year}`}</span>}
-            {shown && <span data-type-role="quiet">{figures}</span>}
+            {shown && ownTurn && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn} · ${shown.time}${year}`}</span>}
+            {shown && <span className={styles.people} data-type-role="quiet">{figures}</span>}
           </div>
-        );
+          {stage && !phone && stage.crises[index]}
+        </>);
         const href = createDashboardTabHref(createWatchPlaceHref(window.location.href, index), 'viz');
         return (
-          <div key={id} className={styles.column} data-place={index + 1}
+          <div key={stage ? `${id}:${turn}` : id} className={styles.column} data-place={index + 1}
             id={`${gridId}-panel-${index}`} role={phone && onSelectPlace ? 'tabpanel' : undefined}
             aria-labelledby={phone && onSelectPlace ? `${gridId}-tab-${index}` : undefined}>
             <div className={styles.panel} data-testid="watch-grid-panel" data-place={index + 1}
@@ -209,32 +238,42 @@ export function WatchGridPanels({
                 leaderUnit={leader?.unit ?? ''}
                 sideColor={color}
                 side={side}
+                divergedIds={fieldOf && gaps[index]}
+                run={fieldOf?.(index)}
                 mode="living"
                 leaderHexaco={hexacoOf(leader)}
                 startTime={startTime}
               />
             </div>
-            {shown && !start && final !== true && shown === snapshotMap[id]?.[0] && <p data-type-role="quiet">The starting colony was not recorded.</p>}
-            {shown && shown.turn < newest && shown.turn > 0 && <p data-type-role="quiet">
-              Turn {shown.turn} on screen. Turn {newest} is the newest.
-            </p>}
-            {!shown && (failed ? <p className={styles.failed} data-type-role="quiet">
-              <BrokenLinkMark /><span>This colony could not be drawn.</span>
-            </p>
-              : <p data-type-role="quiet">The colony shows when turn 1 arrives.</p>)}
-            {decisions?.[index]}
-            {layout !== 'report' && <OneRowScroller label="colony actions" rowClassName={styles.panelActions}>
-              {failed && onRetry && <button type="button" onClick={onRetry}>Try again</button>}
-              <a href={href} onClick={event => chooseViz(event, index)}>See this colony in Viz</a>
-            </OneRowScroller>}
+            {stage?.figures[index]}
+            <div className={styles.below}>
+              {stage?.decisions[index]}
+              {shown && !start && final !== true && shown === snapshotMap[id]?.[0] && <p data-type-role="quiet">The starting colony was not recorded.</p>}
+              {/* On the stage the run line over it says both. */}
+              {(!stage || phone) && shown && shown.turn < newest && shown.turn > 0 && <p data-type-role="quiet">
+                Turn {shown.turn} on screen. Turn {newest} is the newest.
+              </p>}
+              {!shown && (failed ? <p className={styles.failed} data-type-role="quiet">
+                <BrokenLinkMark /><span>This colony could not be drawn.</span>
+              </p>
+                : <p data-type-role="quiet">The colony shows when turn 1 arrives.</p>)}
+              {layout !== 'report' && <OneRowScroller label="colony actions" className={styles.actions} rowClassName={styles.panelActions}>
+                {failed && onRetry && <button type="button" onClick={onRetry}>Try again</button>}
+                <a href={href} title="See this colony in Viz" onClick={event => chooseViz(event, index)}>
+                  <svg className={styles.vizGlyph} width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M11 2h5v5M16 2l-6 6M7 16H2v-5M2 16l6-6" /></svg>
+                  <span className={styles.vizWords}>See this colony in Viz</span>
+                </a>
+              </OneRowScroller>}
+            </div>
           </div>
         );
       })}
-      <p className={styles.legend} data-type-role="quiet">
+      {fieldOf ? <TileKey className={styles.legend} gap={gaps.some(people => people.size > 0)} /> : <p className={styles.legend} data-type-role="quiet">
         <span><span aria-hidden="true">▦</span> Department</span>
         <span><span aria-hidden="true">○</span> Person</span>
         <span><span aria-hidden="true">◎</span> Featured person</span>
-      </p>
+      </p>}
+      {stage && <div className={styles.traceSlot}>{stage.trace}</div>}
     </div>
   );
 }

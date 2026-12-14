@@ -38,6 +38,13 @@
   // One vertical scrollbar and never a sideways one inside the page: a row
   // that scrolls sideways is a one-row scroller with its own arrow keys.
   overflow-x: hidden;
+
+  // A pair's turn takes the height there is under the play bar: its stage is
+  // sized by this body's own height (`cqb`, WatchGridPanels.module.scss).
+  &[data-watch-body] {
+    container: watch-body / size;
+    flex-basis: 0;
+  }
 }
 
 .leadersRow {
@@ -309,24 +316,38 @@
 // rather than as its own row.
 
 .watchTurn {
-  --watch-prose-width: 47ch;
-  --watch-fade-duration: 160ms;
   display: flex;
   flex-direction: column;
   flex: none;
-  gap: var(--frame-gap);
+  gap: var(--frame-side-padding);
   min-width: 0;
   // The page frame (assets/site-header.css): a turn's panels start and end
   // where the header's row does, as the verdict's do.
-  padding: var(--frame-side-padding) var(--page-inset);
+  padding: 0 var(--page-inset) var(--frame-side-padding);
   font: 400 var(--font-read)/1.4 var(--sans);
   color: var(--text-1);
   background: var(--bg-deep);
 }
 
+// The turn in full, under the stage: its crises, its decisions and every figure.
+.watchRest {
+  --watch-prose-width: 47ch;
+  --watch-fade-duration: 160ms;
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-side-padding);
+  min-inline-size: 0;
+  padding-block-start: var(--frame-side-padding);
+  border-block-start: var(--frame-rule-width) solid var(--edge-control);
+}
+
 .watchHeading {
-  font: 600 var(--font-read-body)/1.55 var(--sans);
-  order: -3;
+  font: 600 var(--font-read-body)/1.4 var(--sans);
+}
+
+// Over the trace the heading keeps to the turn and its year.
+@media (min-width: 1100px) {
+  .watchHeadingEnd { display: none; }
 }
 
 .watchColumns {
@@ -422,26 +443,17 @@
   min-block-size: var(--frame-target-size);
 }
 
-@media (min-width: 600px) {
-  .watchCrisisGroup[data-first='true'] {
-    display: contents;
-
-    > :global([data-type-role='section-heading']) { order: -2; }
-    .watchEvents { order: -1; }
-  }
-}
-
 .watchFigures { min-inline-size: 0; }
 
 @media (min-width: 1440px) {
-  .watchTurn {
+  .watchRest {
     --watch-figures-width: calc(10 * var(--frame-glyph-size));
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--watch-figures-width);
     align-items: start;
     column-gap: var(--frame-side-padding);
 
-    > :not(.watchFigures), .watchCrisisGroup[data-first='true'] > * { grid-column: 1; }
+    > :not(.watchFigures) { grid-column: 1; }
     > .watchFigures {
       grid-column: 2;
       grid-row: 1 / span 4;
@@ -450,7 +462,7 @@
 }
 
 @media (width < 600px) {
-  .watchTurn {
+  .watchRest {
     --watch-prose-width: 40ch;
   }
   .watchWideHeading {
@@ -482,7 +494,7 @@
   // A turn that comes by playback: its crisis cards slide in with a strong
   // ease-out and its decisions follow, all well inside the turn's hold. A
   // turn jumped to by its mark keeps the short fade above.
-  .watchTurn[data-watch-motion='play'] {
+  .watchRest[data-watch-motion='play'] {
     --watch-slide-duration: 480ms;
     --watch-slide-stagger: 140ms;
     --watch-slide-distance: calc(1.5 * var(--frame-gap));
@@ -649,6 +661,20 @@
   > :last-child { justify-self: end; }
 
   p { font: 400 var(--font-read-body)/1.55 var(--sans); }
+
+  // Wide enough for the whole sentence beside its keys: one row, so the fields
+  // under it get the height. The keys keep their place at the row's end as the
+  // sentence grows.
+  @media (min-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+
+    p { font: 400 var(--font-read)/1.4 var(--sans); }
+  }
+}
+
+.runHead:has(> .savedRun) {
+  @media (min-width: 1100px) { padding-block: calc(var(--frame-gap) / 2); }
 }
 
 // The Watch turn and verdict read the same role scale at every width.
@@ -690,4 +716,13 @@
   flex: none;
   inline-size: 100%;
   margin-inline: auto;
+}
+
+// The trace over every turn at once, at a height of its own with its lines scrolling inside it.
+.watchTraceBlock {
+  display: grid;
+  flex: none;
+  grid-template-rows: minmax(0, 1fr);
+  block-size: 420px;
+  padding: var(--frame-side-padding) var(--page-inset);
 }

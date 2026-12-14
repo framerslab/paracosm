@@ -157,7 +157,7 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
 
   const leaveReplay = () => {
     const url = forgetInstead(new URL(window.location.href));
-    for (const name of ['replay', 'watchTurn', 'watchPlay']) url.searchParams.delete(name);
+    for (const name of ['replay', 'watchTurn', 'watchPlay', 'watchPin']) url.searchParams.delete(name);
     window.history.pushState({}, '', url.toString());
     window.dispatchEvent(new PopStateEvent('popstate'));
   };

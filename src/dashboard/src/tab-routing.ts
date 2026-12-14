@@ -328,6 +328,19 @@ export function createWatchPlaceHref(href: string, place: number): string {
   return url.toString();
 }
 
+/** The card an address opens pinned on Watch (`watchPin`): a line of the trace or a person, by its id; null for none. */
+export function watchPinFromHref(href: string): string | null {
+  return new URL(href).searchParams.get('watchPin') || null;
+}
+
+/** The address with a pinned card, or without one for null. */
+export function createWatchPinHref(href: string, pin: string | null): string {
+  const url = new URL(href);
+  if (pin === null) url.searchParams.delete('watchPin');
+  else url.searchParams.set('watchPin', pin);
+  return url.toString();
+}
+
 /** The address of the Reports tab opened at one turn: `tab=reports` with the `turn-N` hash its section carries. */
 export function createReportTurnHref(href: string, turn: number): string {
   const url = new URL(createDashboardTabHref(href, 'reports'));
@@ -366,8 +379,8 @@ export function savedRunPlayHref(href: string): string | null {
 }
 
 /**
- * The address without Watch's turn and its ask to play (`watchTurn`,
- * `watchPlay`). The run's playhead rewrites them as the run plays, whatever
+ * The address without Watch's turn, its ask to play and its pinned card
+ * (`watchTurn`, `watchPlay`, `watchPin`). The run's playhead rewrites them as the run plays, whatever
  * tab is open, so two addresses that differ only there are one address to
  * the other tabs: Chat tells the address another run's panel left from one
  * the visitor brought by comparing them this way.
@@ -376,6 +389,7 @@ export function withoutWatchTurn(href: string): string {
   const url = new URL(href);
   url.searchParams.delete('watchTurn');
   url.searchParams.delete('watchPlay');
+  url.searchParams.delete('watchPin');
   return url.toString();
 }
 

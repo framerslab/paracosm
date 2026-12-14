@@ -46,3 +46,15 @@ export function colonyHistory(
   }
   return turn === 0 && past.length === 0 && recorded.length > 0 ? recorded.slice(0, 1) : past;
 }
+
+/**
+ * The people alive in this colony and dead in the other one at the same turn:
+ * the marks where the two fields differ. A person the other colony never had
+ * (a child born in one alone) is no gap, and two colonies on different turns
+ * have none yet.
+ */
+export function aliveOnlyHere(here: TurnSnapshot | undefined, there: TurnSnapshot | undefined): Set<string> {
+  if (!here || !there || here.turn !== there.turn) return new Set();
+  const dead = new Set(there.cells.filter(cell => !cell.alive).map(cell => cell.agentId));
+  return new Set(here.cells.filter(cell => cell.alive && dead.has(cell.agentId)).map(cell => cell.agentId));
+}

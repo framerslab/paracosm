@@ -72,7 +72,7 @@ function useCountedReading(reading: FigureSide, metric: PairFigureRow['metric'],
 }
 
 /** One leader's figure in the figure column, counted in as its turn comes by playback. */
-function FigureNumber({ reading, metric, count, turn, entered }: {
+export function FigureNumber({ reading, metric, count, turn, entered }: {
   reading: FigureSide;
   metric: PairFigureRow['metric'];
   count: boolean;
@@ -83,7 +83,8 @@ function FigureNumber({ reading, metric, count, turn, entered }: {
   return <span data-type-role="figure">{columnValue(shown, metric)}</span>;
 }
 
-function higherMark() {
+/** The mark of the higher of two leaders' figures. */
+export function HigherMark() {
   return <> <span className={styles.higher} aria-hidden="true">▴</span><span className="sr-only">higher</span></>;
 }
 
@@ -283,13 +284,13 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
                   <span className={styles.label} data-type-role="quiet">{label}</span>{' '}
                   {reading.loading ? <span className={styles.loading} aria-label="Loading figure" /> :
                     <span className={styles.value}><FigureNumber reading={reading} metric={metric} count={countsNow} turn={turn} entered={entered} />
-                      {higher === side && higherMark()}
+                      {higher === side && <HigherMark />}
                     </span>}
                   {change && <span className={styles.change} data-type-role="quiet">{change}</span>}
                   {phone && !reading.loading && <>
                     <span className={styles.other} data-type-role="quiet">
                       <AiWritten authored={authored[other]}>{names[other]}</AiWritten>: {valueWithLag(sides[other], metric, turn)}
-                      {higher === other && higherMark()}
+                      {higher === other && <HigherMark />}
                     </span>
                     <Chart row={row} names={names} authored={authored} shown={side} />
                   </>}

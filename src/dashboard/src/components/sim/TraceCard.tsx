@@ -1,0 +1,114 @@
+/**
+ * The pinned card of a line of the trace: a forged tool with its inputs, its
+ * outputs, what the judge made of it and the sources its report cited; a
+ * source with its claim and its address; or a decision. It stands at the head
+ * of the trace, and closes by Escape, a press outside it and its close key.
+ *
+ * @module paracosm/dashboard/sim/TraceCard
+ */
+import { useEffect, useRef, type ReactNode } from 'react';
+import { sendEvent } from '../../analytics/send';
+import { useToolContext } from '../../hooks/useToolRegistry';
+import { useForgeView } from '../forge/ForgeViewProvider';
+import { OutcomeGlyph } from '../forge/OutcomeGlyph';
+import { AiWritten } from '../shared/AiWritten';
+import { usePinnedClose } from '../viz/grid/usePinnedClose';
+import { departmentName, sourceHost, type SourceLine, type ToolLine, type TraceLine } from './trace';
+import styles from './Trace.module.scss';
+
+/** What the judge made of a tool, with its glyph: "Judge approved 0.98", or "Rejected 0.41". */
+export function Verdict({ tool }: { tool: Pick<ToolLine, 'approved' | 'confidence'> }) {
+  return (
+    <span className={styles.verdict} data-verdict={tool.approved ? 'approved' : 'rejected'}>
+      <OutcomeGlyph kind={tool.approved ? 'passed' : 'rejected'} size={20} />
+      {tool.approved ? 'Judge approved' : 'Rejected'}
+      {tool.confidence !== null && <span className={styles.confidence}>{tool.confidence.toFixed(2)}</span>}
+    </span>
+  );
+}
+
+/** A source's address as a link to a new tab. */
+export function SourceLink({ url, tabIndex }: { url: string; tabIndex?: number }) {
+  return (
+    <a className={styles.link} href={url} target="_blank" rel="noopener noreferrer" tabIndex={tabIndex}
+      onClick={() => sendEvent('source_opened', {})}>
+      {sourceHost(url)}<span aria-hidden="true"> ↗</span><span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
+}
+
+function Fields({ title, names, none }: { title: string; names: readonly string[]; none: string }) {
+  return (
+    <div className={styles.fields}>
+      <h4>{title}</h4>
+      {names.length > 0 ? <ul>{names.map(name => <li key={name}><code>{name}</code></li>)}</ul> : <p>{none}</p>}
+    </div>
+  );
+}
+
+export function TraceCard({ line, report, focus, onClose, play, talk }: {
+  line: TraceLine;
+  /** For a tool: the sources its department cited in the same turn. */
+  report: readonly SourceLine[];
+  /** The card was pinned from the keyboard: focus goes to its close key. */
+  focus: boolean;
+  onClose: (restoreOpener?: boolean) => void;
+  /** Plays the turn the line came from; absent on the turn that is playing. */
+  play?: ReactNode;
+  talk?: ReactNode;
+}) {
+  const card = useRef<HTMLDivElement>(null);
+  const close = useRef<HTMLButtonElement>(null);
+  const registry = useToolContext();
+  const { openTrace } = useForgeView();
+  usePinnedClose(true, card, onClose);
+  useEffect(() => {
+    if (focus) close.current?.focus({ preventScroll: true });
+  }, [focus, line.id]);
+
+  const title = line.kind === 'tool' ? line.name : line.kind === 'source' ? 'Source' : 'Decision';
+  const name = line.kind === 'tool' ? `${line.name}, forged tool`
+    : line.kind === 'source' ? `${line.text}, source` : `${line.leader}’s decision in turn ${line.turn}`;
+  return (
+    <div ref={card} role="dialog" aria-label={name} className={styles.card} data-kind={line.kind}>
+      <div className={styles.cardHead}>
+        <h3 translate={line.kind === 'tool' ? 'no' : undefined}>{title}</h3>
+        <button ref={close} type="button" className={styles.close} aria-label={line.kind === 'tool' ? 'Close the tool’s card' : line.kind === 'source' ? 'Close the source’s card' : 'Close the decision’s card'}
+          onClick={() => onClose()}>×</button>
+      </div>
+      <p className={styles.cardFrom}>
+        {line.leader}{line.kind === 'tool' && `, ${departmentName(line.department)}`}
+        {line.kind === 'source' && line.departments.length > 0 && `, ${line.departments.map(departmentName).join(' and ')}`}, turn {line.turn}
+      </p>
+      {line.kind === 'tool' && <>
+        <Verdict tool={line} />
+        {!line.approved && <p>{line.reason || 'The judge’s reason was not recorded.'}</p>}
+        {line.description && <AiWritten as="p" authored>{line.description}</AiWritten>}
+        <div className={styles.fieldRow}>
+          <Fields title="Inputs" names={line.inputFields} none="It declares none." />
+          <Fields title="Outputs" names={line.outputFields} none="It declares none." />
+        </div>
+        {report.length > 0 && <div className={styles.report}>
+          <h4>Sources of the same report</h4>
+          <ul>{report.map(source => <li key={source.id}>{source.text}{source.url && <> <SourceLink url={source.url} /></>}</li>)}</ul>
+        </div>}
+      </>}
+      {line.kind === 'source' && <>
+        <p className={styles.claim}>{line.text}</p>
+        {line.also.map(claim => <p key={claim}>{claim}</p>)}
+        {line.url && <p><SourceLink url={line.url} /></p>}
+      </>}
+      {line.kind === 'decision' && <AiWritten as="p" authored={line.authored} className={styles.claim}>{line.decision}</AiWritten>}
+      {(play || talk || line.kind === 'tool') && <div className={styles.cardKeys}>
+        {line.kind === 'tool' && registry.getEntryFor(line.place, line.name) && (
+          <button type="button" className={styles.key}
+            onClick={event => openTrace({ actorIndex: line.place, toolName: line.name }, event.currentTarget, 'inspect')}>
+            See how it was forged
+          </button>
+        )}
+        {play}
+        {talk}
+      </div>}
+    </div>
+  );
+}

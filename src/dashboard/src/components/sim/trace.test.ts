@@ -1,0 +1,102 @@
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { computeGameState } from '../../hooks/useGameState';
+import type { SimEvent } from '../../hooks/useSSE';
+import { arrivalAt, arrivedBy, sourceHost, spokenLine, traceLines, traceTotals, verdictWords, type SourceLine, type ToolLine } from './trace';
+
+/** The hosted demo's example run, as the end-to-end spec plays it. */
+const events = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
+  .toString('utf8').trim().split('\n').flatMap((line): SimEvent[] => {
+    const [event, data] = JSON.parse(line) as [string, SimEvent & Record<string, unknown>];
+    if (event === 'sim') return [data];
+    return event === 'status' ? [{ type: 'status', leader: '', data } as unknown as SimEvent] : [];
+  });
+const lines = traceLines(computeGameState(events, true));
+const tools = lines.filter((line): line is ToolLine => line.kind === 'tool');
+
+describe('traceLines', () => {
+  it('lists every forge, every decision and each source once a turn for a leader', () => {
+    assert.equal(tools.length, 21);
+    assert.equal(lines.filter(line => line.kind === 'decision').length, 12);
+    const sources = lines.filter((line): line is SourceLine => line.kind === 'source');
+    const keys = sources.map(line => `${line.place}|${line.turn}|${line.url}`);
+    assert.equal(new Set(keys).size, keys.length);
+    assert.deepEqual([1, 2, 3, 4, 5, 6].map(turn => sources.filter(line => line.turn === turn).length), [14, 7, 10, 11, 9, 9]);
+  });
+
+  it('stands turn by turn, and within a turn in the order the run recorded', () => {
+    for (let i = 1; i < lines.length; i += 1) {
+      const [a, b] = [lines[i - 1], lines[i]];
+      assert.ok(a.turn < b.turn || a.turn === b.turn && a.order <= b.order, `${a.id} stands before ${b.id}`);
+    }
+    const turn2 = lines.filter(line => line.turn === 2);
+    assert.equal(turn2[0].kind, 'tool');
+    assert.equal(turn2.at(-1)?.kind, 'decision');
+  });
+
+  it('names each line once, the same each time the run is read', () => {
+    assert.equal(new Set(lines.map(line => line.id)).size, lines.length);
+    assert.deepEqual(traceLines(computeGameState(events, false)).map(line => line.id), lines.map(line => line.id));
+  });
+
+  it("carries a tool's fields and its judge's verdict", () => {
+    const tool = tools.find(line => line.turn === 2 && line.place === 0 && line.name === 'perchlorate_water_risk_score');
+    assert.ok(tool);
+    assert.equal(tool.department, 'medical');
+    assert.equal(verdictWords(tool), 'Judge approved 0.98');
+    assert.deepEqual(tool.inputFields, ['perchlorate_mg_per_l', 'daily_water_liters', 'exposure_days', 'sensitive_population_fraction']);
+    assert.deepEqual(tool.outputFields, ['risk_score', 'tier']);
+    assert.equal(spokenLine(tool), 'Tool, Aria Chen, Medical: perchlorate_water_risk_score. Judge approved 0.98.');
+  });
+
+  it('keeps every claim an address was cited for, without saying one twice', () => {
+    const eclss = lines.find((line): line is SourceLine => line.kind === 'source' && line.turn === 2 && line.place === 0 && line.url.includes('eclss'));
+    assert.ok(eclss);
+    assert.ok(eclss.also.length >= 1);
+    const said = [eclss.text, ...eclss.also].map(claim => claim.replace(/\.$/, ''));
+    assert.equal(new Set(said).size, said.length);
+  });
+
+  it('reads the new tools of a run recorded before forges were events of their own', () => {
+    const older = events.filter(event => event.type !== 'forge_attempt');
+    const read = traceLines(computeGameState(older, true)).filter((line): line is ToolLine => line.kind === 'tool');
+    assert.ok(read.length > 0);
+    assert.ok(read.every(line => tools.some(tool => tool.name === line.name && tool.turn === line.turn && tool.place === line.place)));
+  });
+
+  it('counts the run for its head', () => {
+    const totals = traceTotals(lines);
+    assert.equal(totals.tools, 21);
+    assert.equal(totals.rejected, 0);
+    assert.ok(totals.sources > 10);
+  });
+
+  it('is empty for a run that cited and forged nothing', () => {
+    assert.deepEqual(traceLines(computeGameState([], false)), []);
+  });
+});
+
+describe('a turn’s arrivals', () => {
+  it('spreads its lines over the hold, one after another, and leaves a beat after the last', () => {
+    const hold = 6_000;
+    const times = Array.from({ length: 15 }, (_, index) => arrivalAt(index, 15, hold));
+    for (let i = 1; i < times.length; i += 1) assert.ok(times[i] - times[i - 1] >= 250, `line ${i} comes ${times[i] - times[i - 1]} ms after the one before`);
+    assert.ok(times[0] < 500);
+    assert.ok(hold - times[14] >= 1_000);
+    assert.equal(arrivedBy(0, 15, hold), 0);
+    assert.equal(arrivedBy(times[6], 15, hold), 7);
+    assert.equal(arrivedBy(hold, 15, hold), 15);
+    assert.equal(arrivedBy(hold, 0, hold), 0);
+    assert.equal(arrivedBy(hold, 1, hold), 1);
+  });
+});
+
+describe('sourceHost', () => {
+  it('prints the host, and a DOI with its number', () => {
+    assert.equal(sourceHost('https://www.nasa.gov/humans-in-space/eclss/'), 'nasa.gov');
+    assert.equal(sourceHost('https://doi.org/10.1126/science.1172339'), 'doi.org/10.1126/science.1172339');
+    assert.equal(sourceHost('not an address'), 'not an address');
+  });
+});

@@ -40,6 +40,8 @@ export interface RunPlayhead {
   step: (direction: -1 | 1) => void;
   toggle: () => void;
   restart: () => void;
+  /** Plays from a turn that has arrived. */
+  playFrom: (turn: number) => void;
   latest: () => void;
   setSpeed: (speed: RunSpeed) => void;
   /**
@@ -48,6 +50,8 @@ export interface RunPlayhead {
    * playback key before the ask was answered is the visitor's own start.
    */
   startedByAddress: boolean;
+  /** The address asked to play (`watchPlay=1`) and the whole run is not in yet: the turn is held until it is. */
+  waitingToPlay: boolean;
 }
 
 /**
@@ -197,8 +201,10 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
       }
     },
     restart: () => { if (first !== null) move(first, 'replay', 'following'); },
+    playFrom: turn => { if (positions.includes(turn)) move(turn, 'replay', 'following'); },
     latest: () => move(null, 'follow', 'latest'),
     setSpeed: speed => setCursor(latest => latest.identity === identity ? { ...latest, speed } : latest),
     startedByAddress: current.fromAddress,
+    waitingToPlay: current.autoplay,
   };
 }

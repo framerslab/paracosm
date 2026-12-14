@@ -9,6 +9,21 @@ interface DrawGlyphsOptions {
   timeMs?: number;
 }
 
+/** How the run view draws its people over the tiles. */
+export interface RingLook {
+  /** The radius of a person's ring and of a featured one's, in pixels. */
+  person: number;
+  featured: number;
+  /** The colour of the disc under each ring: the field's ground. */
+  ground: string;
+  /** The colour of a person alive here and dead in the other colony. */
+  gap: string;
+}
+
+/** How far a ring's disc reaches past it, and a featured person's outer ring. */
+const DISC_PAST = 3;
+const HALO_PAST = 4;
+
 /** Outlined colonist markers. Primary hit-test target. Featured
  *  colonists get an outer halo that sinusoidally pulses with `timeMs`
  *  so the eye tracks them without losing positional stability.
@@ -42,6 +57,9 @@ export function drawGlyphs(
   // How strongly each person who is arriving or leaving between two turns is
   // drawn, 0 unseen to 1 whole; everyone else is drawn whole.
   fades?: ReadonlyMap<string, number>,
+  // The run view's rings: larger, at full strength and over tiles, each on a
+  // disc of the field's ground. Omitted, the rings draw as Visualization's do.
+  rings?: RingLook,
 ): void {
   void ({} as DrawGlyphsOptions);
   ctx.save();
@@ -57,6 +75,39 @@ export function drawGlyphs(
     const hay = `${c.name} ${c.department} ${c.role} ${c.mood}`.toLowerCase();
     return tokens.every(t => hay.includes(t));
   };
+  if (rings) {
+    // Every disc first, so no person's disc cuts into a neighbour's ring.
+    ctx.fillStyle = rings.ground;
+    for (const c of cells) {
+      const pos = positions.get(c.agentId);
+      const fade = fades?.get(c.agentId) ?? 1;
+      if (!c.alive || !pos || fade <= 0) continue;
+      ctx.globalAlpha = fade;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, (c.featured ? rings.featured + HALO_PAST : rings.person) + DISC_PAST, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const c of cells) {
+      const pos = positions.get(c.agentId);
+      const fade = fades?.get(c.agentId) ?? 1;
+      if (!c.alive || !pos || fade <= 0) continue;
+      const gap = divergedIds?.has(c.agentId) ?? false;
+      const r = c.featured ? rings.featured : rings.person;
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = gap ? rings.gap : sideColor;
+      ctx.lineWidth = gap ? 3 : 2;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      if (!c.featured) continue;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r + HALO_PAST, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
   for (const c of cells) {
     if (!c.alive) continue;
     const pos = positions.get(c.agentId);

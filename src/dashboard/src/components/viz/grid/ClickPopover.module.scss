@@ -152,3 +152,82 @@
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
+
+// Pinned at the head of Watch's trace (the `docked` prop): in the flow, at the
+// column's width, in the page's own faces and ink.
+.popover.docked {
+  position: static;
+  inline-size: 100%;
+  max-block-size: none;
+  overflow: visible;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  .headerRow {
+    align-items: flex-start;
+    gap: var(--frame-gap);
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+
+  .headerName {
+    color: var(--text-1);
+    font: 600 var(--font-read-body)/1.4 var(--sans);
+    letter-spacing: 0;
+  }
+
+  .headerSubline {
+    color: var(--text-2);
+    font: 400 var(--font-read)/1.4 var(--sans);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .closeBtn {
+    border-color: var(--edge-control);
+    border-radius: var(--radius-md);
+    color: var(--text-1);
+    font-size: var(--font-read-body);
+
+    &:hover { background: var(--bg-panel); }
+  }
+
+  .section, .sectionLast {
+    padding: var(--frame-gap) 0 0;
+    border: 0;
+  }
+
+  .statsGrid {
+    grid-template-columns: max-content 1fr max-content 1fr;
+    font-size: var(--font-read);
+  }
+
+  .statKey, .sectionLabel { color: var(--text-2); }
+
+  .sectionLabel {
+    margin-block-end: 2px;
+    font: 600 var(--font-read)/1.4 var(--sans);
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  .memoryItem {
+    margin: 0;
+    padding: 2px 0;
+    border: 0;
+    color: var(--text-1);
+    font: 400 var(--font-read)/1.4 var(--sans);
+  }
+}
+
+.moodLine { color: var(--text-2); }
+
+.words {
+  margin-block-start: 4px;
+  font: 400 var(--font-read-body)/1.5 var(--sans);
+}

@@ -41,6 +41,13 @@ const EVENTS = Object.freeze({
   }, false),
   verdict_seen: rule(true, {}, false),
   watch_turn_pick: rule(false, {}, false),
+  // Watch's fields and trace: a line of the trace opened as a card, by a press
+  // or from the keyboard; the first card of each kind a pointer or focus opens
+  // on a field in a visit; a card pinned from a field; and a source's link.
+  trace_item_opened: rule(true, { kind: ['source', 'tool', 'decision'], how: ['press', 'key'] }, false),
+  grid_item_hovered: rule(false, { kind: ['person', 'tile', 'source', 'tool'] }, false),
+  grid_item_pinned: rule(true, { kind: ['person', 'source', 'tool'] }, false),
+  source_opened: rule(true, {}, false),
   watch_fold: rule(false, { fold: ['crisis', 'reasoning', 'judge'] }, false),
   watch_copy: rule(false, { result: ['copied', 'refused'] }, false),
   watch_report_open: rule(true, { from: ['verdict'] }, false),

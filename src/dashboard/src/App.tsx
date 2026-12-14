@@ -1666,6 +1666,7 @@ function AppContent() {
             onCopy={handleCopySummary}
             onShareViz={currentSessionId ? handleShareViz : undefined}
             runExists={runExists}
+            canRunAgain={gameState.isComplete && !gameState.isRunning}
           />
           {/* In the page's flow under the tabs, so it covers none of the top bar's keys. */}
           {shareLink.shared && (

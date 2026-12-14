@@ -569,6 +569,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # Watch on the hosted demo's example run: both colony fields above the fold
+      # with tiles that change as a turn plays, every source, forged tool and
+      # decision in the trace, and a card on everything a person points at, at
+      # 1440 and 390 px, with a rejected tool and under reduced motion.
+      - name: Watch trace and cards end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          RUN_VIEW_FIXTURE: '1'
+        run: npx playwright test tests-e2e/specs/watch-trace-and-cards.spec.ts --project=chromium-desktop
+
+      # The playing turn, the person's, tool's, source's and tile's cards, the
+      # pinned card, a rejected tool, the phone's sheet and the verdict's trace.
+      - name: Upload the Watch trace and cards pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: watch-trace-and-cards-pictures
+          path: test-pictures/watch-trace-and-cards/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Toolbox log key and share link end-to-end test
         run: npx playwright test tests-e2e/specs/toolbox-log-and-share-link.spec.ts --project=chromium-desktop
 

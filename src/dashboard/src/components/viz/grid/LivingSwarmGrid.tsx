@@ -36,8 +36,44 @@ import { RosterDrawer } from './RosterDrawer.js';
 import { FeaturedSpotlight } from './FeaturedSpotlight.js';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels.js';
 import { nearestPointOnLabel, placeNameLabels, type NameLabelPlace } from './nameLabelLayout.js';
+import { FieldTiles, type FieldPlay } from './FieldTiles.js';
+import { FieldMarks } from './FieldMarks.js';
+import { FieldCard } from './FieldCard.js';
+import { MARK_SIZE, placeMarks, type FieldMark } from './fieldMarks.js';
+import { NEWEST_STRENGTH, tileGridFor, type TileField } from './golAges.js';
+import type { RingLook } from './GlyphLayer.js';
 
 interface HexacoShape { O: number; C: number; E: number; A: number; Em: number; HH: number }
+
+/** What a person points at or pins on a run view's field, by its id: a mark's line in the trace, or a person. */
+export interface RunFieldCard {
+  title: ReactNode;
+  line: ReactNode;
+  words?: ReactNode;
+}
+
+/**
+ * A run view's field: tiles that age turn by turn on a canvas of their own,
+ * the turn's sources and tools as marks, and a compact card on everything a
+ * person points at. A press pins a card, which the holder draws.
+ */
+export interface RunField {
+  play: FieldPlay;
+  marks: readonly FieldMark[];
+  /** Whose sources and tools the marks are, for their group's name. */
+  marksName: string;
+  /** The marks lit by the trace or by a pinned card. */
+  lit: ReadonlySet<string>;
+  /** A mark's card. */
+  cardOf: (id: string) => RunFieldCard | undefined;
+  /** A person's own words in the turn on screen. */
+  wordsOf: (agentId: string) => string | undefined;
+  onPointMark: (id: string | null) => void;
+  onPinMark: (id: string, opener: HTMLElement, byKeyboard: boolean) => void;
+  onPinPerson: (cell: CellSnapshot, opener: HTMLElement | null, byKeyboard: boolean) => void;
+  /** A card opened for a pointer or focus, told once a visit by the holder. */
+  onCard?: (kind: 'person' | 'tile' | 'source' | 'tool') => void;
+}
 
 interface LivingSwarmGridProps {
   /** Use the Viz panel's layout and keep its floating notices outside the field. */
@@ -162,6 +198,33 @@ interface LivingSwarmGridProps {
    * (moveDuration). Omitted, a move takes MOVE_MS.
    */
   turnHoldMs?: number;
+  /**
+   * The run view's field (Watch): see {@link RunField}. It needs `nameLabels`,
+   * and takes the place of the side colour's own tile layer and popover.
+   */
+  run?: RunField;
+}
+
+/** The run view's rings: large enough to read over a tile at full strength. */
+const RUN_RING = { person: 5, featured: 7 } as const;
+/** How far past a ring a pointer still is on its person: less than elsewhere, so the tiles between people answer too. */
+const RUN_HIT_SLOP = 7;
+
+/** The run view's lit tile under a pointer, with the person it grew from as they were when last on the roster. */
+function runTileAt(
+  field: TileField | null, x: number, y: number, size: { w: number; h: number },
+  snapshot: TurnSnapshot, history: readonly TurnSnapshot[] | undefined,
+): { col: number; row: number; kind: 'life'; nearest: CellSnapshot | null; born: number } | null {
+  if (!field || size.w === 0 || size.h === 0) return null;
+  const col = Math.floor((x / size.w) * field.cols);
+  const row = Math.floor((y / size.h) * field.rows);
+  if (col < 0 || col >= field.cols || row < 0 || row >= field.rows) return null;
+  const at = row * field.cols + col;
+  if (field.strength[at] === 0) return null;
+  const owner = field.owner[at];
+  const person = [...(history ?? []), snapshot].findLast(turn => turn.cells.some(cell => cell.agentId === owner))
+    ?.cells.find(cell => cell.agentId === owner) ?? null;
+  return { col, row, kind: 'life', nearest: person, born: field.bornTurn[at] };
 }
 
 /** The live tile strength of a playing panel, by look; see the note where the tiles draw. */
@@ -185,6 +248,12 @@ function ecologyReadings(snapshot: TurnSnapshot): string {
   if (typeof snapshot.powerKw === 'number') parts.push(`power ${Math.round(snapshot.powerKw)} kW`);
   if (typeof snapshot.pressurizedVolumeM3 === 'number') parts.push(`pressurized volume ${Math.round(snapshot.pressurizedVolumeM3)} cubic metres`);
   return parts.map(p => `, ${p}`).join('');
+}
+
+/** A department as a card writes it: "food-systems" reads "Food systems". */
+function departmentWords(id: string): string {
+  const words = id.replace(/[_-]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 function resolveCssColor(color: string, element: HTMLElement | null): string {
@@ -243,6 +312,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     paused = false,
     enterMotion = false,
     turnHoldMs,
+    run,
   } = props;
   const isFocused = focusedSide === side;
   const hasHeader = header !== undefined;
@@ -280,6 +350,21 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     target?.focus({ preventScroll: true });
   }, []);
   const rosterKey = useRef<HTMLButtonElement | null>(null);
+  /** The run view's tiles as last drawn, and the mark a pointer or focus is on. */
+  const runTiles = useRef<TileField | null>(null);
+  const [pointed, setPointed] = useState<string | null>(null);
+  /** Opens a person's card: pinned by the holder on a run view, or floating here. */
+  const openPerson = (payload: ClickPopoverPayload, opener: HTMLElement | null = null) => {
+    if (!run) {
+      setPopover(payload);
+      return;
+    }
+    setHovered(null);
+    setHoveredTile(null);
+    run.onPinPerson(payload.cell, opener ?? peopleRef.current?.querySelector<HTMLButtonElement>(`[data-person="${CSS.escape(payload.cell.agentId)}"]`) ?? null, payload.focus === true);
+  };
+  const openPersonNow = useRef(openPerson);
+  openPersonNow.current = openPerson;
   const [rosterOpen, setRosterOpen] = useState(false);
   // Conway tile hover: populated when the cursor is over a live GoL
   // cell or a birth/death marker but NOT over a colonist glyph. Drives
@@ -292,6 +377,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     y: number;
     kind: 'life' | 'birth' | 'death';
     nearest: CellSnapshot | null;
+    /** A run view's tile: the turn it was born in. */
+    born?: number;
   } | null>(null);
   /**
    * Mount-time staged reveal. Uses a CSS-driven cover-div approach
@@ -543,6 +630,14 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     };
   }, [domNames, snapshot, size.w, size.h]);
 
+  // A run view's marks stand among their departments' people, each where it stays as more come.
+  const runMarks = run?.marks;
+  const markPlaces = useMemo(() => {
+    if (!runMarks || !snapshot || size.w === 0 || size.h === 0) return new Map<string, { x: number; y: number }>();
+    const people = snapshot.cells.filter(cell => cell.alive).flatMap(cell => positions.get(cell.agentId) ?? []);
+    return placeMarks(runMarks, deptCentersOverlay, people, size, tileGridFor(size.w, size.h));
+  }, [runMarks, snapshot, positions, deptCentersOverlay, size]);
+
   const namePlaces = useMemo(() => {
     const none = new Map<string, NameLabelPlace>();
     if (!domNames || !snapshot || size.w === 0 || size.h === 0) return none;
@@ -551,6 +646,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const pos = positions.get(c.agentId)!;
       return { x: pos.x, y: pos.y, r: c.featured ? 12 : 6 };
     });
+    for (const mark of markPlaces.values()) rings.push({ x: mark.x, y: mark.y, r: MARK_SIZE / 2 + 2 });
     const items = alive
       .filter(c => c.featured && nameSizes.has(c.agentId))
       .slice(0, maxAlwaysOnNames)
@@ -560,7 +656,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         return { id: c.agentId, x: pos.x, y: pos.y, w: s.w, h: s.h };
       });
     return placeNameLabels(items, { w: size.w, h: size.h }, rings);
-  }, [domNames, snapshot, positions, nameSizes, size.w, size.h, maxAlwaysOnNames]);
+  }, [domNames, snapshot, positions, nameSizes, size.w, size.h, maxAlwaysOnNames, markPlaces]);
 
   // Mode-driven glyph intensity. Forge dims glyphs slightly so forge
   // flare pulses dominate visually; ecology hides them so the metrics
@@ -634,8 +730,13 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     };
     const visibleFlares = gridState.flares.filter(flareMatchesFilter);
 
-    const resolvedSide = resolveCssColor(sideColor, containerRef.current);
     const cs = containerRef.current ? getComputedStyle(containerRef.current) : null;
+    // A run view's people draw in the field's ink over its tiles; elsewhere they take their side's colour.
+    const runInk = run && cs?.getPropertyValue('--field-ink').trim();
+    const resolvedSide = runInk || resolveCssColor(sideColor, containerRef.current);
+    const runRings: RingLook | undefined = run && cs ? {
+      ...RUN_RING, ground: cs.getPropertyValue('--field-ground').trim(), gap: cs.getPropertyValue('--problem').trim(),
+    } : undefined;
     const watchTextSize = parseFloat(cs?.getPropertyValue('--watch-grid-label-size') ?? '');
     const watchLabels = Number.isFinite(watchTextSize);
     const textSize = watchLabels ? watchTextSize
@@ -789,7 +890,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           GOL_REVEAL_MS,
           reducedMotion,
         );
-    drawGol(ctx, gol, size.w, size.h, resolvedSide, golAlpha);
+    if (!run) drawGol(ctx, gol, size.w, size.h, resolvedSide, golAlpha);
     if (resting) {
       // A resting panel's cells are the colour of its rings, so each ring
       // gets a clear disc of the field under it and never stands on a cell.
@@ -855,6 +956,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         textSize,
         maxAlwaysOnNames ?? (watchLabels ? 3 : undefined),
         drawnFades,
+        runRings,
       );
     // Mode-specific overlays. Each runs AFTER the base layers so its
     // own visual signature rides on top of the RD backdrop, and
@@ -917,7 +1019,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         ctx.lineWidth = 2;
         ctx.globalAlpha = 1;
         ctx.beginPath();
-        ctx.arc(pos.x, pos.y, 10, 0, Math.PI * 2);
+        ctx.arc(pos.x, pos.y, run ? 16 : 10, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -1019,6 +1121,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     drawnCells,
     drawnPlaces,
     drawnFades,
+    run !== undefined,
   ]);
 
   const onMouseMove = useCallback(
@@ -1028,7 +1131,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       setCursor({ x, y });
-      const hit = hitTestGlyph(reachable, drawnPlaces, x, y);
+      const hit = hitTestGlyph(reachable, drawnPlaces, x, y, run ? RUN_HIT_SLOP : undefined);
       if (hit) {
         setHovered(prev =>
           prev && prev.cell.agentId === hit.agentId ? prev : { cell: hit, x, y },
@@ -1045,7 +1148,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       // hovering a visible tile surfaces what it represents.
       const cols = DEFAULT_GOL_CONFIG.cols;
       const rows = DEFAULT_GOL_CONFIG.rows;
-      const targetTile =
+      const targetTile = run ? runTileAt(runTiles.current, x, y, size, snapshot, snapshotHistory) :
         eventFilter === 'death' || eventFilter === 'birth'
           ? (() => {
               const col = Math.floor((x / Math.max(1, size.w)) * cols);
@@ -1091,7 +1194,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, drawnPlaces, reachable, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile],
+    [snapshot, snapshotHistory, positions, drawnPlaces, reachable, hovered, onHoverChange, eventFilter, size.w, size.h, hoveredTile, run !== undefined],
   );
   const onMouseLeave = useCallback(() => {
     setHovered(null);
@@ -1128,9 +1231,9 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
       if (openNearest(x, y)) return;
-      const hit = hitTestGlyph(reachable, drawnPlaces, x, y);
+      const hit = hitTestGlyph(reachable, drawnPlaces, x, y, run && !watchPhone ? RUN_HIT_SLOP : undefined);
       if (hit) {
-        setPopover({ cell: hit, x, y });
+        openPersonNow.current({ cell: hit, x, y });
         setHovered(null);
         setHoveredTile(null);
         relationshipFlareRef.current = { id: hit.agentId, intensity: 1 };
@@ -1142,12 +1245,12 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       // Gives users a way to "drill into" a tile without needing a
       // nearby glyph under the cursor.
       if (hoveredTile?.nearest) {
-        setPopover({ cell: hoveredTile.nearest, x, y });
+        openPersonNow.current({ cell: hoveredTile.nearest, x, y });
         setHovered(null);
         setHoveredTile(null);
       }
     },
-    [snapshot, positions, drawnPlaces, reachable, hoveredTile, openNearest],
+    [snapshot, positions, drawnPlaces, reachable, hoveredTile, openNearest, run !== undefined, watchPhone],
   );
 
   // Touch: first tap on a glyph shows the hover tooltip, second tap on
@@ -1281,6 +1384,50 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     />
   );
 
+  const runCard = ((): (RunFieldCard & { at: { x: number; y: number }; kind: 'person' | 'tile' | 'source' | 'tool' }) | null => {
+    if (!run || !snapshot || nearest.length > 0) return null;
+    if (pointed) {
+      const at = markPlaces.get(pointed);
+      const card = run.cardOf(pointed);
+      const mark = run.marks.find(one => one.id === pointed);
+      return at && card && mark ? { ...card, at, kind: mark.kind } : null;
+    }
+    if (hovered) {
+      const { cell } = hovered;
+      const at = drawnPlaces.get(cell.agentId);
+      return at ? {
+        at, kind: 'person',
+        title: cell.name, line: `${departmentWords(cell.department)} · ${cell.mood}`, words: run.wordsOf(cell.agentId),
+      } : null;
+    }
+    if (hoveredTile?.born !== undefined) {
+      const age = snapshot.turn - hoveredTile.born;
+      const { nearest: person } = hoveredTile;
+      return {
+        at: hoveredTile, kind: 'tile',
+        title: age <= 0 ? 'Tile born this turn' : `Tile born ${age} ${age === 1 ? 'turn' : 'turns'} ago, in turn ${hoveredTile.born}`,
+        line: person ? `Grew from ${person.name}, ${departmentWords(person.department).toLowerCase()}, ${person.mood}` : undefined,
+      };
+    }
+    return null;
+  })();
+  const cardKind = runCard?.kind;
+  const tellCard = useRef(run?.onCard);
+  tellCard.current = run?.onCard;
+  useEffect(() => {
+    if (!cardKind) return;
+    tellCard.current?.(cardKind);
+    // Escape puts the card away with the pointer still on what it describes.
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setPointed(null);
+      setHovered(null);
+      setHoveredTile(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [cardKind]);
+
   return (
     <div
       ref={containerRef}
@@ -1302,6 +1449,15 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           '--wrap-glow': wrapGlow,
         } as CSSProperties}
       >
+        {run && snapshot && (
+          <FieldTiles
+            history={snapshotHistory?.length ? snapshotHistory : [snapshot]}
+            size={size}
+            play={run.play}
+            still={reducedMotion}
+            drawn={runTiles}
+          />
+        )}
         <canvas
           ref={overlayCanvasRef}
           role="img"
@@ -1377,7 +1533,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
                   onClick={event => {
                     ringOpener.current = event.currentTarget;
                     if (event.detail > 0 && openNearest(pos.x, pos.y)) return;
-                    setPopover({ cell, x: pos.x, y: pos.y });
+                    openPerson({ cell, x: pos.x, y: pos.y, focus: run !== undefined && event.detail === 0 }, event.currentTarget);
                     setHoveredTile(null);
                   }}
                   onFocus={() => {
@@ -1393,6 +1549,25 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
               );
             })}
           </div>
+        )}
+        {run && snapshot && (
+          <FieldMarks
+            marks={run.marks}
+            places={markPlaces}
+            name={run.marksName}
+            lit={run.lit}
+            onPoint={id => {
+              setPointed(id);
+              run.onPointMark(id);
+            }}
+            onPin={(id, opener, byKeyboard) => {
+              setPointed(null);
+              run.onPinMark(id, opener, byKeyboard);
+            }}
+          />
+        )}
+        {run && snapshot && runCard && (
+          <FieldCard at={runCard.at} size={size} title={runCard.title} line={runCard.line}>{runCard.words}</FieldCard>
         )}
         {!domNames && (
           <button
@@ -1653,7 +1828,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
             const point = positions.get(cell.agentId);
             if (!point) return;
             setNearest([]);
-            setPopover({ cell, ...point });
+            openPerson({ cell, ...point }, ringOpener.current);
           }}>{cell.name} · {cell.department} · {cell.mood}</button>)}
         </div>}
         <ClickPopover

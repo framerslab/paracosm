@@ -18,11 +18,15 @@ import { TurnGrid } from './TurnGrid';
 import { MultiActorTurnGrid } from './MultiActorTurnGrid';
 import { WatchGridPanels } from './WatchGridPanels';
 import { isAiWritten } from '../shared/AiWritten';
-import { PairTurn } from './PairTurn';
+import { PairTurn, type TurnWords } from './PairTurn';
 import { hasChoice, pairTurnAt } from './pair-turn';
 import { createDashboardTabHref, createReportTurnHref, createWatchPlaceHref, watchPlaceFromHref } from '../../tab-routing';
 import { SimFooterBar } from './SimFooterBar';
-import { RerunPanel } from './RerunPanel';
+import { ReferencesDialog, TraceEvidence } from './EvidenceKeys';
+import { StageFigures } from './StageFigures';
+import { TracePanel } from './TracePanel';
+import { useRunView } from './useRunView';
+import { useVizSnapshots } from '../viz/useVizSnapshots';
 import { VerdictPanel } from './VerdictCard';
 import { PairVerdict } from './PairVerdict';
 import { fictionNoteOf } from './fiction-notes';
@@ -196,9 +200,9 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const atEnd = pair && playhead.selected === 'end';
   const turn = typeof playhead.selected === 'number' ? playhead.selected : playhead.newest ?? 1;
   const paused = playhead.mode === 'hold' || atEnd || (stoppedPair && playhead.mode !== 'replay');
-  // On a phone a playing run gets the screen (#581): while a pair's turns play, the RE-RUN band and the
-  // Evidence bar fold away and each colony's card shows its map at full height. Paused on a turn, at the
-  // verdict and from 600 px they stand as they are.
+  // On a phone a playing run gets the screen (#581): while a pair's turns play, the trace shows its newest
+  // line alone, its keys fold away and each colony's card shows its map at full height. Paused on a turn, at
+  // the verdict and from 600 px they stand as they are.
   const phone = useMediaQuery('(width < 600px)');
   const runGetsScreen = phone && pair && playhead.mode === 'replay' && typeof playhead.selected === 'number';
   // What was on screen at the last render: a turn that follows the turn before it while the run plays (by
@@ -239,6 +243,16 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       setFirstEvidence({ run: shownRun, turn });
     }
   }, [pair, shownRun, firstEvidence, turn, data.crises]);
+  // What the fields and the trace share: the lines as they come, the marks, and the pinned card.
+  const snapshots = useVizSnapshots(useMemo(() => pair ? state : { ...state, actorIds: [] }, [state, pair]));
+  const leaderNames = useMemo(() => state.actorIds.map(id => state.actors[id]?.leader?.name ?? id), [state]);
+  const runView = useRunView({
+    state, run: pair && state.actorIds.length > 0 ? shownRun ?? '' : null, playhead,
+    turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, names: leaderNames,
+  });
+  const [referencesOpen, setReferencesOpen] = useState(false);
+  const closeReferences = useCallback(() => setReferencesOpen(false), []);
+  const openReferences = useCallback(() => setReferencesOpen(true), []);
   const reportHref = typeof window === 'undefined' ? `/sim?tab=reports#turn-${turn}` : createReportTurnHref(window.location.href, turn);
 
   // Build turn-event text for the shared stats bar
@@ -299,11 +313,20 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const verdictPanel = !pair && state.isComplete && verdict?.winner
     ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
     : null;
-  const grid = (heading?: ReactNode, decisions?: ReactNode[]) => <WatchGridPanels
+  const trace = <TracePanel lines={runView.lines} arriving={runView.arriving} turn={playhead.selected === null ? 0 : turn}
+    lit={runView.lit} onPoint={runView.point} onPin={runView.pinLine} card={runView.card}
+    compact={runGetsScreen} over={state.isComplete || stoppedPair}
+    evidence={<TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
+      referencesOpen={referencesOpen} folded={runGetsScreen} />} />;
+  const grid = (words?: TurnWords) => <WatchGridPanels
     state={state} place={place} onSelectPlace={selectPlace} turn={playhead.selected === null ? 0 : turn} paused={paused}
     motion={!paused && turnFollows} runGetsScreen={runGetsScreen} turnHoldMs={TURN_STEP_MS / playhead.speed}
     final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
-    heading={heading} decisions={decisions} onRetry={retryColony}
+    fieldOf={runView.fieldOf} stage={words && {
+      ...words, trace,
+      figures: names.map((name, side) => <StageFigures key={`${shownRun}:${turn}`} rows={figureRows} place={side === 0 ? 0 : 1} name={name}
+        turn={figureTurn} count={motion} paused={paused} />),
+    }} onRetry={retryColony}
     onLeader={id => {
       sendEvent('watch_leader_open', { from: 'name' });
       setDrillInActor(id);
@@ -346,6 +369,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     arrived={pairTurns.length}
     lastFigures={lastFigures}
     grid={pending ? undefined : grid()}
+    trace={pending ? undefined : trace}
     figures={pending ? undefined : figures}
     pending={pending}
     reveal={playhead.mode !== 'hold' && verdictFollows}
@@ -361,6 +385,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       {!showingStack && verdictPending && pairVerdict(true)}
       {showingStack ? <>
         {grid()}
+        <div className={styles.watchTraceBlock}>{trace}</div>
         <button type="button" id="watch-back-to-one" className={styles.watchKey} onClick={atEnd ? focusVerdict : focusTurn}>
           Back to one turn at a time
         </button>
@@ -372,7 +397,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         </div>
         <div className={`${styles.turnRows} ${styles.watchHistory}`}><TurnGrid state={state} /></div>
       </> : (!atEnd || !verdict) && <PairTurn
-        key={`${shownRun}:${turn}`}
+        key={shownRun}
         turn={turn} maxTurns={state.maxTurns} data={data} place={place}
         noun={scenario.labels.eventNounSingular ?? 'crisis'}
         metrics={headerMetrics ?? []}
@@ -385,7 +410,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           event.preventDefault();
           openReportTurn(reportHref);
         } : undefined}
-        grid={atEnd ? undefined : grid}
+        stage={atEnd ? undefined : grid}
         figures={atEnd ? undefined : <div className={styles.watchFigures}>{figures}</div>}
       />}
       {!showingStack && !atEnd && readerStopped && <button type="button" className={styles.watchKey} onClick={() => {
@@ -566,25 +591,24 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       {pair && <RunPlayBar key={shownRun ?? 'none'} playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
         stopped={stoppedPair} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn}
         focusVerdict={focusVerdict} onPlay={() => setStack(null)} />}
-      <div className={styles.scrollableBody}>
+      <div className={styles.scrollableBody} data-watch-body={pair || undefined}>
         {[verdictPanel, pair ? pairBody : cohortBody]}
       </div>
-      <SimFooterBar
-        folded={runGetsScreen}
+      {/* A pair's evidence keys stand in its trace, and Run again in the header's run actions menu: nothing covers
+          the foot of a pair's screen. */}
+      {!pair && <SimFooterBar
         citationRegistry={citationRegistry}
         toolRegistry={toolRegistry}
-        layoutToggle={pair ? undefined : (
+        onReferences={openReferences}
+        layoutToggle={
           <SimLayoutToggle
             layout={layout}
             actorCount={state.actorIds.length}
             onChange={setLayoutWithOverride}
           />
-        )}
-      />
-
-      {/* Re-run-with-seed+1 epilogue. Extracted to its own file in F4
-          batch 2 to satisfy audit finding F8 (modular concerns). */}
-      <RerunPanel enabled={state.isComplete && !state.isRunning && !(atEnd && verdict) && !runGetsScreen} />
+        }
+      />}
+      {referencesOpen && <ReferencesDialog registry={citationRegistry} onClose={closeReferences} />}
 
       {/* Drill-in surface for constellation / actor-table clicks. For
           5+ actor runs a dock beside the page with no focus trap; for

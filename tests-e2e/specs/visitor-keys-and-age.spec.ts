@@ -263,7 +263,12 @@ function expectNoVisitorKey(requests: Request[]): void {
   expect(matchingPaths).toEqual([]);
 }
 
-const againButton = (page: Page) => page.getByRole('button', { name: /Run again with seed/ });
+/** Run again, in the header's run actions menu once a run is over: opens the menu when it is closed. */
+async function againItem(page: Page) {
+  const menu = page.getByRole('button', { name: 'Open run actions menu' });
+  if (await menu.isVisible()) await menu.click();
+  return page.getByRole('menuitem', { name: /Run again with seed/ });
+}
 const chatRegion = (page: Page) => page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
 
 async function enterVisitorKey(page: Page): Promise<void> {
@@ -296,7 +301,7 @@ test('network HTTP keeps the visitor key in Settings through Start, Run again an
   // Make a finished Mars Genesis run without a visitor key, using the real
   // scenario and /setup. That supplies both Run again and the Chat roster.
   await pressStart(page);
-  await expect(againButton(page)).toBeEnabled();
+  await expect(await againItem(page)).toBeEnabled();
   await enterVisitorKey(page);
   await saveLastLaunch(page);
   const settingsRefusal = keyGroup(page).getByText(REFUSAL, { exact: true });
@@ -307,8 +312,9 @@ test('network HTTP keeps the visitor key in Settings through Start, Run again an
   await expect.soft(chatRegion(page).getByText(REFUSAL, { exact: true })).toBeVisible();
 
   await openTab(page, 'sim');
-  await againButton(page).click();
-  await expect.soft(againButton(page).locator('..').getByText(REFUSAL, { exact: true })).toBeVisible();
+  const again = await againItem(page);
+  await again.click();
+  await expect.soft(again.locator('..').getByText(REFUSAL, { exact: true })).toBeVisible();
 
   await pressStart(page);
   await expect.soft(page.getByTestId('start-band').getByText(REFUSAL, { exact: true })).toBeVisible();
@@ -328,13 +334,14 @@ test('loopback HTTP still sends the visitor key on Start, Run again and chat', a
   await expect(keyGroup(page).getByText(REFUSAL, { exact: true })).toHaveCount(0);
 
   await pressStart(page);
-  await expect(againButton(page)).toBeEnabled();
+  const again = await againItem(page);
+  await expect(again).toBeEnabled();
   const rerun = page.waitForResponse(response => new URL(response.url()).pathname === '/setup');
   const loaded = page.waitForEvent('load');
-  await againButton(page).click();
+  await again.click();
   expect((await rerun).ok()).toBe(true);
   await loaded;
-  await expect(againButton(page)).toBeEnabled();
+  await expect(await againItem(page)).toBeEnabled();
 
   await typeChat(page);
   await chatRegion(page).getByRole('button', { name: 'Send', exact: true }).click();
