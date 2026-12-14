@@ -186,7 +186,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
     // Inherit the user's Settings-tab choices (API keys, provider,
     // model picks, economics profile) so the CTA respects what the
     // user configured and bypasses the hosted-demo rate limit when
-    // their own keys are available. Mirrors how RerunPanel composes
+    // their own keys are available. Mirrors how RunAgainItem composes
     // the next-run body — the same /setup endpoint reads the same
     // field names (apiKey, anthropicKey, provider, models, economics).
     const readSettings = () => {
