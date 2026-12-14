@@ -199,9 +199,13 @@ export function placePeople(digest: LandingReplay, w: number, h: number): Omit<L
   const people: ReplayPerson[] = [];
   /** The moments each person is drawn at each department: two people may share a tile when no moment holds both. */
   const moments = new Map<string, Set<number>>();
-  [digest.start.people, ...digest.frames.flatMap(frame => frame.sides.map(side => side.people))].forEach((list, moment) => {
+  // Someone dead in one colony and alive in the other is drawn in both, so they count in both.
+  const drawn = [digest.start.people, ...digest.frames.flatMap(({ sides }) => {
+    const living = new Set(sides.flatMap(side => side.people.filter(person => person[2] === 1).map(person => person[0])));
+    return sides.map(side => side.people.filter(person => living.has(person[0])));
+  })];
+  drawn.forEach((list, moment) => {
     for (const person of list) {
-      if (person[2] !== 1) continue;
       const key = personKey(person);
       const seen = moments.get(key);
       if (seen) seen.add(moment);
