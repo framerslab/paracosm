@@ -14,6 +14,13 @@ import styles from './WatchGridPanels.module.scss';
 /** How many figures stand under a field. */
 const ON_STAGE = 4;
 
+/** A change as an arrow and its amount, which a screen reader hears as "down 15.25 points". */
+function ChangeWords({ change }: { change: string }) {
+  const [, way, amount] = /^(up|down) (.+)$/.exec(change) ?? [];
+  if (!way) return <>{change}</>;
+  return <><span aria-hidden="true">{way === 'up' ? '↑' : '↓'} </span><span className="sr-only">{way} </span>{amount}</>;
+}
+
 export function StageFigures({ rows, place, name, turn, count, paused }: {
   rows: readonly PairFigureRow[];
   place: 0 | 1;
@@ -39,10 +46,10 @@ export function StageFigures({ rows, place, name, turn, count, paused }: {
             <dt data-type-role="quiet">{label}</dt>
             <dd>
               {reading.loading ? <span className={styles.figureWaits} aria-label="Loading figure" />
-                : <FigureNumber reading={reading} metric={metric} count={counting && !stilled} turn={turn} entered={entered} />}
+                : <FigureNumber reading={reading} metric={metric} count={counting && !stilled} turn={turn} entered={entered} unitClassName={styles.figureUnit} />}
               {higher === place && <HigherMark />}
             </dd>
-            <dd data-type-role="quiet">{change || (figureSent(reading) ? '' : 'not sent')}</dd>
+            <dd data-type-role="quiet">{change ? <ChangeWords change={change} /> : figureSent(reading) ? '' : 'not sent'}</dd>
           </div>
         );
       })}

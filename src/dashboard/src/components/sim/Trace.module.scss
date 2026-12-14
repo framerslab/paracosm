@@ -22,6 +22,14 @@
   min-inline-size: 0;
 }
 
+// The keys in the trace's head read in the page's own face, side by side.
+.head [role='region'] {
+  inline-size: 100%;
+
+  button { min-block-size: 32px; padding: 3px 9px; font: 600 var(--font-read)/1.4 var(--sans); letter-spacing: 0; white-space: nowrap; }
+  button > span + span { padding: 0; background: none; color: var(--text-2); font: 400 var(--font-read)/1.4 var(--sans); }
+}
+
 .title { font: 600 var(--font-read-body)/1.4 var(--sans); }
 
 .lines {

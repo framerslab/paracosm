@@ -209,7 +209,7 @@ export function WatchGridPanels({
             {onLeader ? <button type="button" className={styles.leaderKey} data-type-role="leader-name"
               onClick={() => onLeader(id)}>{named}</button> : <span data-type-role="leader-name">{named}</span>}
             {leader?.archetype && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
-              <span className={styles.archetype} data-type-role="label" title={leader.archetype}>{leader.archetype}</span>
+              <span className={styles.archetype} data-type-role={stage ? 'quiet' : 'label'} title={leader.archetype}>{leader.archetype}</span>
             </AiWritten>}
             {shown && ownTurn && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn} · ${shown.time}${year}`}</span>}
             {shown && <span className={styles.people} data-type-role="quiet">{figures}</span>}

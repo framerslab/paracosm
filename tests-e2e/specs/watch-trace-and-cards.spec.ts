@@ -69,10 +69,6 @@ async function openRun(browser: Browser, { run = 'example', size = WIDE, look = 
   const { sessions } = await answer.json() as { sessions: Array<{ id: string; scenarioName?: string }> };
   const stored = sessions.find(session => session.scenarioName === RUN_LABELS[run]);
   expect(stored, `the server stores "${RUN_LABELS[run]}"`).toBeDefined();
-  // The consent bar is another spec's: answered before the run is on screen, it covers none of it.
-  await page.goto('/sim?tab=about');
-  const reject = page.getByRole('button', { name: 'Reject all', exact: true });
-  if (await reject.isVisible()) await reject.click();
   await page.goto(`/sim?replay=${encodeURIComponent(stored!.id)}&tab=sim${at ? `&${at}` : ''}`);
   await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible({ timeout: 30_000 });
   return page;
@@ -154,8 +150,9 @@ for (const look of LOOKS) {
 
       await test.step('each colony shows its crisis, four figures with their change and its decision', async () => {
         const stage = page.getByTestId('watch-grid');
-        await expect(stage.getByText('Perchlorate in the Water Loop: Quiet Poison, Slow Fallout', { exact: true })).toBeInViewport();
-        await expect(stage.getByText('Perchlorate Spike Suspected in Stored Water', { exact: true })).toBeInViewport();
+        const colony = (place: number) => stage.locator(`[data-testid="watch-grid-panel"][data-place="${place}"]`);
+        await expect(colony(1).getByText('Perchlorate in the Water Loop: Quiet Poison, Slow Fallout', { exact: true })).toBeInViewport();
+        await expect(colony(2).getByText('Perchlorate Spike Suspected in Stored Water', { exact: true })).toBeInViewport();
         await expect(stage.getByText('Run the full cycle and re-calibrate on the fly.', { exact: true })).toBeInViewport();
         for (const [place, morale, change] of [[1, '83%', 'down 15.25'], [2, '88%', 'down 9.33']] as const) {
           const figures = page.getByTestId('watch-stage-figures').nth(place - 1);

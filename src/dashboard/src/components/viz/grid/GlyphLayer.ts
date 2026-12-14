@@ -21,7 +21,7 @@ export interface RingLook {
 }
 
 /** How far a ring's disc reaches past it, and a featured person's outer ring. */
-const DISC_PAST = 3;
+const DISC_PAST = 2.5;
 const HALO_PAST = 4;
 
 /** Outlined colonist markers. Primary hit-test target. Featured

@@ -72,15 +72,19 @@ function useCountedReading(reading: FigureSide, metric: PairFigureRow['metric'],
 }
 
 /** One leader's figure in the figure column, counted in as its turn comes by playback. */
-export function FigureNumber({ reading, metric, count, turn, entered }: {
+export function FigureNumber({ reading, metric, count, turn, entered, unitClassName }: {
   reading: FigureSide;
   metric: PairFigureRow['metric'];
   count: boolean;
   turn: number;
   entered: number;
+  /** Sets the unit apart from its number, in a class of its own. */
+  unitClassName?: string;
 }) {
   const shown = useCountedReading(reading, metric, count, turn, entered);
-  return <span data-type-role="figure">{columnValue(shown, metric)}</span>;
+  const value = columnValue(shown, metric);
+  const unitAt = unitClassName ? value.indexOf(' ') : -1;
+  return <span data-type-role="figure">{unitAt < 0 ? value : <>{value.slice(0, unitAt)}<span className={unitClassName}>{value.slice(unitAt)}</span></>}</span>;
 }
 
 /** The mark of the higher of two leaders' figures. */

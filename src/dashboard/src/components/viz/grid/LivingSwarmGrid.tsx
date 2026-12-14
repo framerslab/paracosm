@@ -206,7 +206,7 @@ interface LivingSwarmGridProps {
 }
 
 /** The run view's rings: large enough to read over a tile at full strength. */
-const RUN_RING = { person: 5, featured: 7 } as const;
+const RUN_RING = { person: 5, featured: 5 } as const;
 /** How far past a ring a pointer still is on its person: less than elsewhere, so the tiles between people answer too. */
 const RUN_HIT_SLOP = 7;
 
@@ -1019,7 +1019,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         ctx.lineWidth = 2;
         ctx.globalAlpha = 1;
         ctx.beginPath();
-        ctx.arc(pos.x, pos.y, run ? 16 : 10, 0, Math.PI * 2);
+        ctx.arc(pos.x, pos.y, run ? 14 : 10, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }

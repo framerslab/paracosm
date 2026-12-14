@@ -269,13 +269,19 @@
     min-inline-size: 0;
 
     & + div {
-      padding-inline-start: 12px;
+      padding-inline-start: 7px;
       border-inline-start: 1px solid color-mix(in srgb, var(--edge-control) 55%, transparent);
     }
   }
 
   dd { margin: 0; }
-  dt { white-space: nowrap; }
+  dt, dd { white-space: nowrap; }
+}
+
+// A figure's unit reads quieter than its number, in the page's own face.
+.figureUnit {
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
 }
 
 .figureWaits {
@@ -288,7 +294,7 @@
 @media (width < 600px) {
   .stageFigures {
     > div + div { padding-inline-start: 8px; }
-    dt { white-space: normal; }
+    dt, dd { white-space: normal; }
   }
 
   // The newest line's strip stays in view over the play bar while the run plays.
@@ -431,5 +437,5 @@
 }
 
 @media (width >= 1440px) {
-  .pair[data-stage] { --trace-width: 336px; }
+  .pair[data-stage] { --trace-width: 316px; }
 }
