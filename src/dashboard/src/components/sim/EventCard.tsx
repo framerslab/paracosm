@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
 import type { DecisionBarCheck, ProcessedEvent } from '../../hooks/useGameState';
 import { getActorColorVar } from '../../hooks/useGameState';
 import { useScenarioContext } from '../../App';
-import { Badge } from '../shared/Badge';
+import { outcomeWords } from '../shared/outcomeWords';
 import { Tooltip } from '../shared/Tooltip';
 import { CitationPills } from '../shared/CitationPills';
 import { useForgeView } from '../forge/ForgeViewProvider';
@@ -474,7 +474,8 @@ export function EventCard({ event, actorIndex, actorSlot, neutral = false }: Eve
                 {toolCount} tools &middot; {citeCount} citations
               </span>
             </span>
-            <Badge outcome={outcome} neutral={neutral} />
+            {/* What came of it, in the sentence Watch's turn and the home page say it in. */}
+            <span className={styles.outcomeWords}>{outcomeWords(outcome) || outcome.replace(/_/g, ' ')}</span>
           </div>
           {/* Decision text */}
           <AiWritten as="div" className={styles.outcomeText} authored={isAiWrittenPassage(dd, "decision", decision)}>{decision}</AiWritten>

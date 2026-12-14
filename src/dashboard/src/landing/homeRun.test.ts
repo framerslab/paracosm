@@ -2,8 +2,12 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TURN_MS, itemsOf, placePeople, tileTurns } from './homeRun';
+import { TURN_MS, itemsOf, namedOnSide, placePeople, tileTurns } from './homeRun';
 import { buildLandingReplay, type ReplayPerson, type SavedRun } from './replayDigest';
+import { computeGameState } from '../hooks/useGameState';
+import type { SimEvent } from '../hooks/useSSE';
+import { buildVizSnapshots } from '../components/viz/useVizSnapshots';
+import { createFieldCrowd } from '../components/viz/grid/fieldCrowd';
 
 const scenarios = fileURLToPath(new URL('../../../../scenarios/', import.meta.url));
 const digest = buildLandingReplay(
@@ -11,6 +15,30 @@ const digest = buildLandingReplay(
   readdirSync(scenarios).filter(name => name.endsWith('.json')).map(name => JSON.parse(readFileSync(scenarios + name, 'utf-8')) as unknown),
 );
 const key = (person: ReplayPerson) => `${person[0]}:${person[1]}`;
+
+/** The same saved run as Watch reads it: its events as the page's state takes them. */
+const saved = JSON.parse(readFileSync(new URL('./pinned-run.json', import.meta.url), 'utf-8')) as SavedRun;
+const watchEvents = saved.events.flatMap((entry): SimEvent[] => entry.event === 'sim' ? [entry.data as SimEvent]
+  : entry.event === 'status' ? [{ type: 'status', leader: '', data: entry.data as Record<string, unknown> } as SimEvent] : []);
+
+describe('the people a field names', () => {
+  it('names the same people on the home page and on Watch at every turn of the saved run, three at most', () => {
+    const state = computeGameState(watchEvents, true);
+    const snapshots = buildVizSnapshots(state);
+    const colonies = state.actorIds.slice(0, 2).map(id => snapshots[id]);
+    const crowd = createFieldCrowd(colonies);
+    for (const side of [0, 1] as const) {
+      for (const turn of colonies[side]) {
+        const index = digest.frames.findIndex(frame => frame.turn === turn.turn) + 1;
+        assert.ok(index > 0, `the home page plays turn ${turn.turn}`);
+        const onWatch = crowd[side].marked(turn).cells.filter(cell => cell.featured).map(cell => cell.name);
+        const onHome = namedOnSide(digest, index, side).map(person => digest.names[person]);
+        assert.deepEqual(onHome, onWatch, `leader ${side + 1}, turn ${turn.turn}`);
+        assert.ok(onWatch.length > 0 && onWatch.length <= 3, `leader ${side + 1}, turn ${turn.turn}: ${onWatch.join(', ')}`);
+      }
+    }
+  });
+});
 
 describe('placePeople', () => {
   it('stands every living person of a turn inside the field, no two of them on each other', () => {

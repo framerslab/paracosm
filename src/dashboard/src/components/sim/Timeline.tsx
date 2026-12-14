@@ -1,4 +1,5 @@
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
+import { outcomeWords } from '../shared/outcomeWords';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameState, ActorSideState } from '../../hooks/useGameState';
 import { getActorColorVar } from '../../hooks/useGameState';
@@ -67,34 +68,20 @@ function extractTurns(sideState: ActorSideState, isComplete: boolean): TurnEntry
   return turns;
 }
 
+/** A decision's outcome in the sentence Watch's turn and the home page say it in, and the colour of its mark. */
 function outcomeLabel(outcome?: string): { label: string; color: string } {
   if (!outcome) return { label: '', color: 'var(--text-3)' };
-  const isSuccess = outcome.includes('success');
-  const isRisky = outcome.includes('risky');
-  const label = isRisky ? (isSuccess ? 'RISKY WIN' : 'RISKY LOSS') : (isSuccess ? 'SAFE WIN' : 'SAFE LOSS');
-  const color = isSuccess ? 'var(--green)' : 'var(--rust)';
-  return { label, color };
+  const color = outcome.includes('success') ? 'var(--green)' : 'var(--rust)';
+  return { label: outcomeWords(outcome) || outcome.replace(/_/g, ' '), color };
 }
 
+/** The outcome in its sentence, after a mark in the colour of how it went. */
 function outcomeBadge(outcome?: string) {
   if (!outcome) return null;
-  const { color } = outcomeLabel(outcome);
-  const isSuccess = outcome.includes('success');
-  const short = outcome.includes('risky') ? (isSuccess ? 'RS' : 'RF') : (isSuccess ? 'CS' : 'CF');
+  const { label, color } = outcomeLabel(outcome);
   return (
-    <span
-      className={styles.outcomeBadge}
-      style={{
-        '--status-color': color,
-        // Was rgba(...,.15) tint background which dropped rust-on-tint
-        // contrast to 4.21:1 (failed WCAG AA 4.5:1 for the 9px badge).
-        // Transparent background lets the rust text sit on the parent
-        // dark surface directly (~6.5:1), and the colored border still
-        // signals the outcome state.
-        '--status-bg': 'transparent',
-      } as CSSProperties}
-    >
-      {short}
+    <span className={styles.outcomeBadge} style={{ '--status-color': color } as CSSProperties}>
+      {label}
     </span>
   );
 }

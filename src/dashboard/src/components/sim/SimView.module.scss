@@ -400,15 +400,12 @@
   color: var(--text-2);
 }
 
-.watchChoiceRow, .watchStamp {
+.watchChoiceRow {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--frame-gap);
-}
-
-.watchChoiceRow {
   justify-content: space-between;
+  gap: var(--frame-gap);
 }
 
 .watchKey {
