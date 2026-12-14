@@ -392,7 +392,7 @@ export function ScenarioEditor({ onAdminWrite }: ScenarioEditorProps) {
             <input
               value={compileProvider}
               onChange={e => setCompileProvider(e.target.value)}
-              placeholder="anthropic or openai (optional)"
+              placeholder="anthropic, openai, ollama or another AgentOS provider (optional)"
               className={styles.input}
             />
           </div>
