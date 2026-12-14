@@ -942,7 +942,8 @@ for (const viewport of VIEWPORTS) {
           const decision = side.locator('.lp-decision');
           await expect(decision).toHaveText(want.decision);
           await expect(decision, `turn ${turn}: the whole decision for ${digest.leaders[index].name} in its title`).toHaveAttribute('title', want.decision);
-          expect(await linesOf(side.locator('.lp-act')), `turn ${turn}: ${digest.leaders[index].name}’s outcome and decision keep their lines`).toBe(viewport.width === 390 ? 2 : 1);
+          // On a phone the other colony waits behind the switch.
+          if (viewport.width === 1440 || index === 0) expect(await linesOf(side.locator('.lp-act')), `turn ${turn}: ${digest.leaders[index].name}’s outcome and decision keep their lines`).toBe(viewport.width === 390 ? 2 : 1);
           expect(await linesOf(side.locator('.lp-event')), `turn ${turn}: the event takes two lines at most`).toBeLessThanOrEqual(2);
           await expect(side.locator('.lp-outcome')).toHaveText({
             risky_success: 'Risky choice, it worked.', risky_failure: 'Risky choice, it failed.',
@@ -1252,7 +1253,7 @@ for (const look of LOOKS) {
       // The card keeps to its own colony's field: the other colony, the figures and the mark itself stay in sight.
       const [over, own, figures, pressed] = await Promise.all([pinned, colony(page, 0), colony(page, 0).locator('.lp-gauges'), forge].map(async part => (await part.boundingBox())!));
       expect(over.x).toBeGreaterThanOrEqual(own.x - 1);
-      expect(over.x + over.width, 'the card stays in its own colony’s half').toBeLessThanOrEqual(own.x + own.width + 1);
+      expect(over.x + over.width, `the card stays in its own colony’s half: ${JSON.stringify({ over, own, figures, pressed, scroll: await page.evaluate(() => [scrollX, scrollY, innerWidth, innerHeight]) })}`).toBeLessThanOrEqual(own.x + own.width + 1);
       expect(over.y + over.height, 'the card covers no figure').toBeLessThanOrEqual(figures.y + 1);
       expect(pressed.width).toBeGreaterThan(0);
       // What the tool takes and gives stand one name a line, whole.

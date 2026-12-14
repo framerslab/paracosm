@@ -1694,7 +1694,8 @@ html.light { color-scheme: light; }
 .lp-replay-figures { color: var(--lp-quiet); }
 /* The spend and the tokens grow a digit as the run plays: the line keeps room for its longest. */
 .lp-status { min-height: calc(2 * 1.4em); color: var(--lp-quiet); }
-@media (min-width: 1280px) { .lp-status { min-height: 0; white-space: nowrap; } }
+@media (min-width: 600px) { .lp-status { min-height: 0; } }
+@media (min-width: 1100px) and (max-width: 1279.98px) { .lp-status { min-height: calc(2 * 1.4em); } }
 .lp-dot {
   display: inline-block;
   width: 9px;
@@ -1707,8 +1708,8 @@ html.light { color-scheme: light; }
 .lp-status-word { margin-right: 8px; color: var(--lp-ink); font-weight: 600; }
 .lp-replay-note { font: var(--lp-type-note); color: var(--lp-quiet); }
 
-/* The bar: the run's name and turn, the three keys, and the line of turns. On
-   a phone the keys stand left of the name and the line takes its own row. */
+/* The bar: the run's name and turn, the three keys, and the line of turns. Under
+   900 px the keys stand left of the name and the line takes its own row. */
 .lp-run-at {
   position: absolute;
   top: 0;
@@ -1722,11 +1723,11 @@ html.light { color-scheme: light; }
 .lp-run-at .lp-replay-title { line-height: 1.25; }
 .lp-run-at .lp-run-turn { line-height: 1.25; }
 .lp-run-scenario, .lp-run-year { display: none; }
-@media (max-width: 359.98px) { .lp-run-at .lp-replay-title { display: none; } }
+@media (max-width: 359.98px) { .lp-run-date { display: none; } }
 .lp-controls[data-off] { visibility: hidden; }
 .lp-steps { display: flex; gap: 6px; }
 .lp-steps .lp-play { min-width: 78px; padding: 0 10px; }
-@media (min-width: 600px) {
+@media (min-width: 900px) {
   .lp-run-bar { display: flex; align-items: center; gap: 20px; }
   .lp-run-at { position: static; display: block; height: auto; white-space: nowrap; }
   .lp-run-turn { margin-left: 8px; }
@@ -1737,7 +1738,7 @@ html.light { color-scheme: light; }
 }
 @media (min-width: 1100px) { .lp-run-scenario { display: inline; } .lp-run-turn { display: inline-block; min-width: 258px; } }
 
-/* One colony at a time on a phone, named by the switch. */
+/* One colony at a time under 768 px, named by the switch. */
 .lp-leader-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 6px; border-bottom: 1px solid var(--lp-rule); min-height: 44px; }
 .lp-leader-key {
   display: flex;
@@ -1763,11 +1764,11 @@ html.light { color-scheme: light; }
 .lp-turn-panel { margin-top: 8px; }
 .lp-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
 .lp-side { min-width: 0; display: flex; flex-direction: column; }
-@media (max-width: 599.98px) {
+@media (max-width: 767.98px) {
   .lp-sides[data-shown="0"] .lp-side-b, .lp-sides[data-shown="1"] .lp-side-a { display: none; }
   .lp-stage { min-height: 500px; }
 }
-@media (min-width: 600px) {
+@media (min-width: 768px) {
   .lp-leader-switch { display: none; }
   .lp-sides { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .lp-stage { min-height: 560px; }
@@ -1780,7 +1781,7 @@ html.light { color-scheme: light; }
 .lp-archetype { font-weight: 400; }
 .lp-figures { color: var(--lp-quiet); }
 /* On a phone the switch names the leader: the archetype and the count of the living stand under the field. */
-@media (max-width: 599.98px) {
+@media (max-width: 767.98px) {
   .lp-side-head { order: 3; margin-top: 4px; column-gap: 6px; }
   .lp-side-head .lp-swatch, .lp-name-words { display: none; }
   .lp-side-head .lp-archetype { font-size: var(--lp-small); }
@@ -1898,7 +1899,7 @@ button.lp-words-key:hover, .lp-words-key[data-lit] { text-decoration: underline;
    measures the colony ends furthest ahead on. Over the field, and under the
    figures on a phone, where the field comes first. */
 .lp-act { flex: none; height: 56px; font: var(--lp-type-body); color: var(--lp-ink); }
-@media (max-width: 599.98px) { .lp-act { order: 5; margin-top: 2px; } }
+@media (max-width: 767.98px) { .lp-act { order: 5; margin-top: 2px; } }
 .lp-outcome { margin-right: 2px; }
 .lp-splits { display: inline; font-variant-numeric: tabular-nums; }
 .lp-split { display: inline; font-weight: 600; }

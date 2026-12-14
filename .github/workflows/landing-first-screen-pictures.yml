@@ -99,6 +99,14 @@ jobs:
         run: |
           npx playwright install --with-deps chromium
           npx playwright test tests-e2e/specs/landing-first-screen.spec.ts --project=chromium-desktop --retries=0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: first-screen-spec-failures
+          path: |
+            test-results/**/*.png
+            test-results/**/error-context.md
+          retention-days: 3
 
   # The head's whole page, at each width and look, is no taller than the
   # base's: the page below the first screen prints less and keeps every fact.

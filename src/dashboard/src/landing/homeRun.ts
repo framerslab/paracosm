@@ -192,7 +192,8 @@ function sourceLink(url: string, className: string): HTMLAnchorElement {
  *
  * The people the page names are placed first, each with the tiles beside them
  * that their name needs, which nobody alive with them is given: a name covers
- * no other person. A small field sets tiles aside for fewer names.
+ * no other person. A person always comes before a name: where a field runs out
+ * of tiles, the name gives its own up and is not shown.
  */
 export function placePeople(digest: LandingReplay, w: number, h: number): Omit<Layout, 'fields'> {
   const { cols, rows } = tileGridFor(w, h);
@@ -219,12 +220,14 @@ export function placePeople(digest: LandingReplay, w: number, h: number): Omit<L
     people.map(person => ({ agentId: personKey(person), department: digest.departments[person[1]] }) as CellSnapshot),
     'departments', h, h,
   );
+  /** Who stands on each tile over the run, and whose name each is set aside for. */
   const holders: string[][] = Array.from({ length: cols * rows }, () => []);
+  const kept: string[][] = Array.from({ length: cols * rows }, () => []);
   const meets = (key: string, other: string): boolean => [...moments.get(key)!].some(moment => moments.get(other)!.has(moment));
   const places = new Map<string, Place>();
   const names = new Map<string, { way: -1 | 1; tiles: number[] }>();
   const wantedAt = (key: string): { x: number; y: number } => ({ x: (wanted.get(key)!.x / h) * cols - 0.5, y: (wanted.get(key)!.y / h) * rows - 0.5 });
-  const free = (key: string, at: number): boolean => !holders[at].some(other => meets(key, other));
+  const free = (key: string, at: number): boolean => ![...holders[at], ...kept[at]].some(other => meets(key, other));
   const namedIds = [...new Set(people.filter(person => person[3] === 1).map(person => person[0]))].slice(0, cols * rows >= 120 ? Infinity : 3);
   for (const person of people) {
     if (!namedIds.includes(person[0])) continue;
@@ -249,7 +252,8 @@ export function placePeople(digest: LandingReplay, w: number, h: number): Omit<L
       }
     }
     if (!best) continue;
-    for (const tile of [best.at, ...best.tiles]) holders[tile].push(key);
+    holders[best.at].push(key);
+    for (const tile of best.tiles) kept[tile].push(key);
     names.set(key, { way: best.way, tiles: best.tiles });
     places.set(key, { x: (best.at % cols + 0.5) * (w / cols), y: (Math.floor(best.at / cols) + 0.5) * (h / rows) });
   }
@@ -260,8 +264,10 @@ export function placePeople(digest: LandingReplay, w: number, h: number): Omit<L
     let best = 0;
     let least = Infinity;
     for (let at = 0; at < holders.length; at += 1) {
-      // A free tile first, then one whose holders are never on the field with this person, and only then a shared one.
-      const taken = holders[at].length === 0 ? 0 : holders[at].some(other => meets(key, other)) ? 2 : 1;
+      // An empty tile first, then one only ever used while this person is off the field, then one a name
+      // would have to give up, and last one shared with somebody.
+      const taken = holders[at].some(other => meets(key, other)) ? 3
+        : kept[at].some(other => meets(key, other)) ? 2 : holders[at].length + kept[at].length > 0 ? 1 : 0;
       const away = (at % cols - x) ** 2 + (Math.floor(at / cols) - y) ** 2 + taken * (cols + rows) ** 2;
       if (away < least) {
         least = away;
@@ -270,6 +276,10 @@ export function placePeople(digest: LandingReplay, w: number, h: number): Omit<L
     }
     const beside = holders[best].filter(other => meets(key, other)).length;
     holders[best].push(key);
+    for (const name of kept[best].filter(other => meets(key, other))) {
+      names.delete(name);
+      for (const tile of kept) if (tile.includes(name)) tile.splice(tile.indexOf(name), 1);
+    }
     const lean = ((person[0] * 37 + person[1] * 11) % 7 - 3) / 3;
     places.set(key, {
       x: (best % cols + 0.5 + (beside ? (beside % 2 ? 0.28 : -0.28) : lean * 0.12)) * (w / cols),
@@ -999,7 +1009,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     const side = target.kind === 'item' ? target.item.side : target.side;
     const column = views[side].card.getBoundingClientRect();
     const field = views[side].field.getBoundingClientRect();
-    const columns = frame.width >= 552 && column.width > 0;
+    const columns = views.every(view => view.card.getClientRects().length > 0);
     const room = columns ? column.width : frame.width;
     card.style.width = `${Math.min(target.kind === 'item' ? 588 : 360, room)}px`;
     card.style.maxHeight = columns ? `${Math.round(Math.max(field.height, 200))}px` : '';

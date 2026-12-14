@@ -689,11 +689,12 @@
   /** What the run bar says of a frame: the scenario where there is room, the turn and its year. */
   function showTurn(index) {
     var current = run.frames[Math.min(index, run.turns) - 1];
+    var date = el('span', 'lp-run-date', ', ');
+    date.append(el('span', 'lp-run-year', 'year '), String(current ? current.year : run.start.year));
     turnLine.replaceChildren(
       el('span', 'lp-run-scenario', run.scenario + ' · '),
-      (index === 0 ? 'The start' : index === last() ? 'The verdict' : 'Turn ' + index + ' of ' + run.turns) + ', ',
-      el('span', 'lp-run-year', 'year '),
-      String(current ? current.year : run.start.year));
+      index === 0 ? 'The start' : index === last() ? 'The verdict' : 'Turn ' + index + ' of ' + run.turns,
+      date);
   }
 
   /** Draws the moment the clock is at. A still moment is the frame as it ends. */

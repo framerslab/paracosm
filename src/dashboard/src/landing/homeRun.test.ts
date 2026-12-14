@@ -29,7 +29,7 @@ describe('placePeople', () => {
   });
 
   it('sets tiles aside for a name that nobody alive with that person stands on', () => {
-    for (const [w, h, most] of [[588, 345, 5], [358, 280, 3]]) {
+    for (const [w, h, most] of [[588, 345, 5], [476, 340, 2], [348, 340, 1], [358, 280, 1]]) {
       const { places, names, cols, rows } = placePeople(digest, w, h);
       assert.ok(names.size >= most, `${w} by ${h}: room for ${names.size} names`);
       for (const people of [digest.start.people, ...digest.frames.flatMap(frame => frame.sides.map(side => side.people))]) {
