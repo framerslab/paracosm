@@ -217,10 +217,13 @@
 
   var reducedQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
   var reduced = Boolean(reducedQuery && reducedQuery.matches);
-  var motion = reduced ? 'reduced' : 'full';
   /** Reduced motion as the visitor has it now: it can be turned on or off while the replay plays. */
   function reducedNow() {
     return Boolean(reducedQuery && reducedQuery.matches);
+  }
+  /** The motion setting a replay event reports: the visitor's as the event is sent. */
+  function motionNow() {
+    return reducedNow() ? 'reduced' : 'full';
   }
   /**
    * How long a frame holds while the replay plays: 6 s, as Watch holds a turn
@@ -1115,7 +1118,7 @@
     draw(at + 1, false, true);
     if (at >= last()) {
       setPlaying(false);
-      send('lp_replay', { action: 'end', motion: motion }, true);
+      send('lp_replay', { action: 'end', motion: motionNow() }, true);
       return;
     }
     timer = setTimeout(tick, FRAME_MS);
@@ -1130,7 +1133,7 @@
 
   function step(to) {
     selectFrame(to);
-    send('lp_replay', { action: 'step', motion: motion }, true);
+    send('lp_replay', { action: 'step', motion: motionNow() }, true);
   }
 
   function watchForPause(begin) {
@@ -1191,7 +1194,7 @@
       if (playing) {
         setPlaying(false);
         stillFrame();
-        send('lp_replay', { action: 'pause', motion: motion }, true);
+        send('lp_replay', { action: 'pause', motion: motionNow() }, true);
         return;
       }
       var again = at === last();
@@ -1199,7 +1202,7 @@
       preparePlayback();
       started = true;
       setPlaying(true);
-      send('lp_replay', { action: again ? 'again' : 'play', motion: motion }, true);
+      send('lp_replay', { action: again ? 'again' : 'play', motion: motionNow() }, true);
     });
     previousKey.addEventListener('click', function () { step(at - 1); });
     nextKey.addEventListener('click', function () { step(at + 1); });
@@ -1207,7 +1210,7 @@
       selectFrame(Number(range.value));
     });
     range.addEventListener('change', function () {
-      send('lp_replay', { action: 'step', motion: motion }, true);
+      send('lp_replay', { action: 'step', motion: motionNow() }, true);
     });
 
     draw(reduced ? last() : 0, false);
@@ -1221,7 +1224,7 @@
       started = true;
       setPlaying(true);
       var countStart = function () {
-        send('lp_replay', { action: 'auto_start', motion: motion }, true);
+        send('lp_replay', { action: 'auto_start', motion: motionNow() }, true);
       };
       // The bar's script loads after this one, and on a slow network it can
       // run after the replay starts: its configuration is on the page from

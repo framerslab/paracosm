@@ -12,7 +12,7 @@ import { ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
 import { useRunPlayhead } from './hooks/useRunPlayhead';
 import { usePlaybackEvents } from './hooks/usePlaybackEvents';
 import { pairPlaybackIdentity, restoreAsk } from './hooks/playbackEvents';
-import { runningTurnLine } from './components/sim/run-line';
+import { runningTurnLine } from './components/sim/runLine';
 import { useGameState } from './hooks/useGameState';
 import { useGamePersistence } from './hooks/useGamePersistence';
 import { useLocalHistory } from './hooks/useLocalHistory';

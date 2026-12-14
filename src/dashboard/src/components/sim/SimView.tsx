@@ -563,7 +563,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
   return (
     <div className={[styles.root, reveal].filter(Boolean).join(' ')} data-watch-pair={pair || undefined}>
-      {pair && <RunPlayBar playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
+      {pair && <RunPlayBar key={shownRun ?? 'none'} playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
         stopped={stoppedPair} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn}
         focusVerdict={focusVerdict} onPlay={() => setStack(null)} />}
       <div className={styles.scrollableBody}>
