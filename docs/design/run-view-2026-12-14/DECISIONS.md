@@ -1,0 +1,28 @@
+# The run view: decisions (14 December 2026)
+
+Issue #594. The pictures in `pictures/` were drawn by an image model (gpt-6.3-astra) from the live screens and the May 2026 recording. They set the direction; the build uses the product's own components and data.
+
+## Picked
+- **Watch: `b1-watch-dark`** (light: `b2-watch-light`). Two colony fields take the screen's height under the play bar; the trace is a column at the right that scrolls inside itself. A cold reading of the three layouts beside the live screen picked it: the trace stays visible beside both fields, and a person's card opens on the field.
+- **From `c1-watch-dark`:** the decision line under each field, and the pinned tool card (inputs, outputs, judge, confidence, source). The card opens at the head of the trace column, never between the two fields.
+- **Home: `a2-home-dark`**, with the sentence that says what Paracosm is kept on the first screen.
+- **Phone: `a3-watch-phone`**, with fewer boxes: the turn line and the play keys are one control.
+- **Many leaders: `c2-watch-24`**, changed as below.
+
+## What the pictures get wrong, and what the build does
+| # | Fault | The build |
+|---|---|---|
+| 1 | Nothing says what a tile is | A tile is a Game of Life cell that grew from a person's mood and department. Full strength: born this turn. Each older age is dimmer, in three steps. A one-line key under the fields says so, and hovering a tile names the person and department it grew from |
+| 2 | Full-strength tiles beat the people | Only this turn's tiles are at full strength. People stand over the tiles on a ground-coloured disc, with rings and names at 4.5:1 or more against any tile |
+| 3 | The two fields do not show where they differ | The gap marks of today's Watch stay: a person alive in one colony and dead in the other is marked, and the better figure keeps its mark |
+| 4 | The figures lost their change | Each figure shows its change since the last turn ("down 15.25 points") |
+| 5 | No tool is rejected | A rejected tool has a rust mark, the word Rejected and the judge's reason, in the trace and on its card. A fixture with a rejection is in the spec |
+| 6 | Fewer people drawn than the population | Every living person is drawn |
+| 7 | The trace has no order | Every line carries its turn and stands in the order the run recorded it, newest first while playing. Pointing at a line lights its mark on the field, and pointing at a mark lights its line |
+| 8 | Too many outlines | The fields have no frame beyond their tiles; the columns are parted by space and one hairline. The crisis title and the decision are the heaviest words after the leader's name |
+| 9 | The saved-run line and Latest are missing | Both stay |
+| 10 | The header is redrawn | The live header stays exactly as it is, and every block keeps the header's edges |
+| 11 | 24 leaders: colours alternate and no small field has a figure | Small fields share one neutral tile colour, the selected leader and a pinned second leader take amber and teal, each small field shows one chosen figure, and the grid sorts by it |
+
+## Kept from the May 2026 version
+Tiles that fill the field, sources and tools arriving one at a time, cards with the judge's reason, and the run's totals as figures.
