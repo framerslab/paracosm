@@ -1,5 +1,4 @@
-// Migrated from inline `style={{}}`. Hover state moved from
-// onMouseEnter/Leave to CSS :hover.
+// The evidence keys of Watch's trace and the References dialog (EvidenceKeys.tsx).
 
 // The evidence keys in the trace's head (EvidenceKeys.tsx): folded on a phone
 // while the run plays, the class's display gives way to `hidden`.
@@ -12,32 +11,8 @@
   display: none;
 }
 
-.bar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  // A band across the window; its keys and hint in the page frame (assets/site-header.css).
-  padding: 6px var(--page-inset);
-  background: var(--bg-panel);
-  border-top: 1px solid var(--border);
-  flex-shrink: 0;
-  flex-wrap: wrap;
-  row-gap: 6px;
-}
-
-// Every word of the bar reads at the Watch's word size (--font-read, 15 px)
-// in --text-2 or --text-1: 7:1 or more on the bar's ground in both looks.
-.label {
-  font-size: var(--font-read);
-  font-family: var(--mono);
-  font-weight: 800;
-  color: var(--text-2);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
 // The keys' row: one row at every width (OneRowScroller). It keeps the
-// keys' own widths and gives the hint the rest of the bar's line.
+// keys' own widths.
 .keys {
   flex: 0 1 auto;
 }
@@ -47,51 +22,13 @@
   align-items: center;
 }
 
-.hint {
-  margin-left: auto;
-  font-size: var(--font-read);
-  font-family: var(--mono);
-  color: var(--text-2);
-  font-style: italic;
-}
-
-// Narrow viewports: the hint is not a key, so when the bar's line has no
-// room for it, it takes a line of its own below the keys' row and reads as
-// a one-liner over the rerun panel instead of stacking word-per-line.
-@media (max-width: 600px) {
-  .bar {
-    gap: 6px;
-  }
-
-  .keysRow { gap: 6px; }
-
-  .hint {
-    flex: 1 0 100%;
-    line-height: 1.4;
-  }
-}
-
-// Phone: the keys' names say what they open, so the "Evidence" label gives
-// way to them; the region keeps the name "Simulation evidence".
-@media (max-width: 480px) {
-  .label { display: none; }
-}
-
-// Below 900 px each key in the row is 44 px wide and 44 px tall, the layout
-// switch's included.
+// Below 900 px each key in the row is 44 px wide and 44 px tall.
 @media (max-width: 899.98px) {
   .keysRow {
     align-items: stretch;
 
     button { min-width: 44px; min-height: 44px; }
   }
-}
-
-// Phone — the hint is helpful but expendable when every pixel matters.
-// The [N] pills it references are still tappable, and dropping the
-// line keeps the footer compact above the rerun panel.
-@media (max-width: 380px) {
-  .hint { display: none; }
 }
 
 .cta {

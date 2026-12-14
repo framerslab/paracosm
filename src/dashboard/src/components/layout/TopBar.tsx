@@ -200,6 +200,7 @@ export function TopBar({
         aria-expanded={overflowOpen}
         aria-label={overflowOpen ? 'Close run actions' : 'Open run actions menu'}
         id="run-actions-key"
+        data-run-over={canRunAgain || undefined}
         title="Run actions"
         className={styles.iconButton}
       >

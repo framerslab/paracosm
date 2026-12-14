@@ -122,7 +122,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
         // Not `disabled`: the menu's arrow keys still reach it, and its words say what it waits for.
         aria-disabled={launching || !scenarioReady || undefined}
       >
-        {launching ? 'Launching…' : scenarioReady ? 'Run again with seed+1' : 'Run again: loading the scenario…'}
+        {launching ? 'Launching…' : scenarioReady ? 'Run again with seed+1' : 'Loading scenario…'}
         <span className={wordsClassName}>Spin up a new run with the same leaders + scenario, seed bumped by one.</span>
       </button>
       {notice && <p className={wordsClassName} role="alert">{notice}</p>}

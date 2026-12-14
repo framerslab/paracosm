@@ -1,0 +1,221 @@
+/**
+ * A run of 3 to 300 leaders on Watch: every colony as a small field beside the
+ * one a reader has chosen. The small fields share one neutral colour; the
+ * chosen leader's takes the amber and a second one set beside it the teal, as
+ * their large fields do. Each shows one figure, and the grid sorts by it.
+ *
+ * Every leader has its place in the grid, and only the fields in view are
+ * drawn. The grid is one Tab stop with its own arrow keys.
+ *
+ * @module paracosm/dashboard/sim/CohortFields
+ */
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import type { GameState } from '../../hooks/useGameState';
+import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
+import { formatHeaderMetric } from '../layout/StatsBar.helpers';
+import { AiWritten } from '../shared/AiWritten';
+import { drawTileField, GENERATION_MS } from '../viz/grid/fieldTiles';
+import { GENERATIONS_PER_TURN, tileFieldAt } from '../viz/grid/golAges';
+import { fieldPlaces } from '../viz/grid/gridPositions';
+import { REDUCED_MOTION_QUERY, useMediaQuery } from '../viz/grid/useMediaQuery';
+import type { TurnSnapshot } from '../viz/viz-types';
+import { figureLabel } from './pair-figures';
+import { useTurnClock } from './turnClock';
+import styles from './CohortFields.module.scss';
+
+/** The side of a small field's tile, in pixels, and how often the small fields step at 1x. */
+const SMALL_TILE = 12;
+const STEP_MS = 2 * GENERATION_MS;
+/** A run of more leaders than this has a field to find one by name. */
+const FIND_FROM = 12;
+
+/** One leader's reading of a figure at a turn, or at its latest turn before it. */
+function readingAt(state: GameState, id: string, metric: string, turn: number): number | undefined {
+  const done = state.actors[id]?.events.findLast(event => event.type === 'turn_done' && event.turn !== undefined && event.turn <= turn);
+  const value = (done?.data.metrics as Record<string, unknown> | undefined)?.[metric];
+  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+}
+
+interface CellProps {
+  slot: number;
+  name: string;
+  authored: boolean;
+  history: readonly TurnSnapshot[];
+  generation: number;
+  figure: string;
+  figureName: string;
+  /** Chosen, set beside the chosen one, or neither. */
+  tone: 'a' | 'b' | 'n';
+  stop: boolean;
+  scroller: RefObject<HTMLElement | null>;
+  look: number;
+  onChoose: (slot: number) => void;
+  onBeside: (slot: number) => void;
+  onStop: (slot: number) => void;
+}
+
+const CohortField = memo(function CohortField({ slot, name, authored, history, generation, figure, figureName, tone, stop, scroller, look, onChoose, onBeside, onStop }: CellProps) {
+  const cell = useRef<HTMLLIElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const [near, setNear] = useState(false);
+  useEffect(() => {
+    if (!cell.current) return;
+    if (typeof IntersectionObserver === 'undefined') {
+      setNear(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => { for (const entry of entries) setNear(entry.isIntersecting); },
+      { root: scroller.current, rootMargin: '120px' });
+    observer.observe(cell.current);
+    return () => observer.disconnect();
+  }, [scroller]);
+
+  useLayoutEffect(() => {
+    const layer = canvas.current;
+    const ctx = layer?.getContext('2d');
+    if (!near || !layer || !ctx) return;
+    const [w, h] = [layer.clientWidth, layer.clientHeight];
+    if (w === 0 || h === 0) return;
+    const density = Math.min(2, window.devicePixelRatio || 1);
+    if (layer.width !== Math.round(w * density) || layer.height !== Math.round(h * density)) {
+      layer.width = Math.round(w * density);
+      layer.height = Math.round(h * density);
+    }
+    ctx.setTransform(density, 0, 0, density, 0, 0);
+    const style = getComputedStyle(layer);
+    const size = { w, h };
+    const field = tileFieldAt(history, turn => fieldPlaces(turn.cells, w, h), size,
+      { cols: Math.max(6, Math.round(w / SMALL_TILE)), rows: Math.max(4, Math.round(h / SMALL_TILE)) }, generation);
+    drawTileField(ctx, field, size, { tile: style.getPropertyValue('--field-tile').trim(), ground: style.getPropertyValue('--field-ground').trim() });
+    // The people as points: too small a field for rings.
+    const people = history.at(-1)?.cells.filter(person => person.alive) ?? [];
+    const places = fieldPlaces(people, w, h);
+    ctx.fillStyle = style.getPropertyValue('--field-ink').trim();
+    for (const { x, y } of places.values()) {
+      ctx.beginPath();
+      ctx.arc(x, y, 1.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, [near, history, generation, tone, look]);
+
+  return (
+    <li ref={cell} className={styles.cell} data-tone={tone} aria-label={`Living swarm grid for actor ${slot + 1}: ${name}`}>
+      <button type="button" className={styles.choose} data-cohort-key={slot} tabIndex={stop ? 0 : -1} aria-pressed={tone === 'a'}
+        onFocus={() => onStop(slot)} onClick={() => onChoose(slot)}>
+        <span className={styles.field}>{near && <canvas ref={canvas} aria-hidden="true" />}</span>
+        <span className={styles.name}><AiWritten authored={authored}>{name}</AiWritten></span>
+        <span className={styles.figure}><span className="sr-only">{figureName} </span>{figure}</span>
+      </button>
+      {tone !== 'a' && near && <button type="button" className={styles.beside} tabIndex={stop ? 0 : -1} aria-pressed={tone === 'b'}
+        title={tone === 'b' ? 'Take away' : 'Set beside the chosen leader'} aria-label={tone === 'b' ? `Take ${name} away` : `Set ${name} beside the chosen leader`}
+        onClick={() => onBeside(slot)}>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d={tone === 'b' ? 'M2 7h10' : 'M2 7h10M7 2v10'} /></svg>
+      </button>}
+    </li>
+  );
+});
+
+export function CohortFields({ state, snapshots, turn, slots, metrics, running, speed, onChoose, onBeside, children }: {
+  state: GameState;
+  snapshots: Record<string, TurnSnapshot[]>;
+  turn: number;
+  /** The chosen leader's place in launch order, then the second one's when there is one. */
+  slots: readonly number[];
+  /** The figures the run's scenario names. */
+  metrics: readonly ScenarioHeaderMetric[];
+  running: boolean;
+  speed: number;
+  onChoose: (slot: number) => void;
+  /** Sets a leader beside the chosen one, or takes the one that is there away. */
+  onBeside: (slot: number) => void;
+  /** The chosen leaders' own stage. */
+  children: ReactNode;
+}) {
+  const id = useId();
+  const list = useRef<HTMLUListElement>(null);
+  const reduced = useMediaQuery(REDUCED_MOTION_QUERY);
+  const [metricId, setMetricId] = useState<string>();
+  const [highestFirst, setHighestFirst] = useState(true);
+  const [find, setFind] = useState('');
+  const [stop, setStop] = useState<number | null>(null);
+  const metric = metrics.find(one => one.id === metricId) ?? metrics.find(one => one.id === 'morale') ?? metrics[0];
+
+  // Every small field steps on one beat: the turn as it ends where nothing plays.
+  const clock = useTurnClock(`fields:${turn}`, running && !reduced, speed);
+  const [, beat] = useState(0);
+  useEffect(() => {
+    if (!clock.running) return;
+    const timer = window.setInterval(() => { if (!document.hidden) beat(n => n + 1); }, STEP_MS / clock.speed);
+    return () => window.clearInterval(timer);
+  }, [clock]);
+  const generation = clock.hasRun() && !reduced ? Math.floor(clock.elapsed() / GENERATION_MS) : GENERATIONS_PER_TURN;
+
+  const [look, setLook] = useState(0);
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return;
+    const observer = new MutationObserver(() => setLook(n => n + 1));
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => observer.disconnect();
+  }, []);
+
+  const histories = useMemo(() => new Map(state.actorIds.map(actor =>
+    [actor, (snapshots[actor] ?? []).filter(snapshot => snapshot.turn <= turn)] as const)), [state.actorIds, snapshots, turn]);
+  const readings = useMemo(() => state.actorIds.map((actor, slot) => ({
+    actor, slot,
+    name: state.actors[actor]?.leader?.name ?? actor,
+    authored: state.actors[actor]?.leader?.aiAuthorship?.fields.includes('name') === true,
+    value: metric ? readingAt(state, actor, metric.id, turn) : undefined,
+  })), [state, metric, turn]);
+  const shown = useMemo(() => {
+    const wanted = find.trim().toLowerCase();
+    const sign = highestFirst ? -1 : 1;
+    return readings.filter(one => !wanted || one.name.toLowerCase().includes(wanted)).sort((a, b) => {
+      if (a.value === undefined || b.value === undefined) return Number(a.value === undefined) - Number(b.value === undefined) || a.slot - b.slot;
+      return sign * (a.value - b.value) || a.slot - b.slot;
+    });
+  }, [readings, find, highestFirst]);
+  const at = shown.some(one => one.slot === stop) ? stop : shown.some(one => one.slot === slots[0]) ? slots[0] : shown[0]?.slot;
+
+  function move(event: KeyboardEvent<HTMLUListElement>) {
+    const keys = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-cohort-key]') ?? []);
+    const from = keys.findIndex(key => key.contains(document.activeElement));
+    if (from < 0) return;
+    const top = keys[0].getBoundingClientRect().top;
+    const across = Math.max(1, keys.findIndex(key => Math.abs(key.getBoundingClientRect().top - top) > 4));
+    const to = event.key === 'ArrowRight' ? from + 1 : event.key === 'ArrowLeft' ? from - 1
+      : event.key === 'ArrowDown' ? from + across : event.key === 'ArrowUp' ? from - across
+        : event.key === 'Home' ? 0 : event.key === 'End' ? keys.length - 1 : NaN;
+    if (Number.isNaN(to)) return;
+    event.preventDefault();
+    keys[Math.max(0, Math.min(keys.length - 1, to))].focus();
+  }
+
+  return (
+    <div className={styles.cohort} data-beside={slots.length > 1 || undefined}>
+      <section className={styles.fields} aria-label={`${state.actorIds.length} leaders`}>
+        <div className={styles.tools}>
+          {metric && <label className={styles.show} htmlFor={`${id}-figure`}>Show
+            <select id={`${id}-figure`} value={metric.id} onChange={event => setMetricId(event.target.value)}>
+              {metrics.map(one => <option key={one.id} value={one.id}>{figureLabel(one)}</option>)}
+            </select>
+          </label>}
+          <button type="button" className={styles.order} onClick={() => setHighestFirst(!highestFirst)}>
+            {highestFirst ? 'Highest first' : 'Lowest first'}<span aria-hidden="true">{highestFirst ? ' ↓' : ' ↑'}</span>
+          </button>
+          {state.actorIds.length > FIND_FROM && <input type="search" className={styles.find} value={find} placeholder="Find a leader"
+            aria-label="Find a leader" onChange={event => setFind(event.target.value)} />}
+        </div>
+        <ul ref={list} className={styles.list} data-testid="watch-grid-track" onKeyDown={move}>
+          {shown.map(one => <CohortField key={one.actor} slot={one.slot} name={one.name} authored={one.authored}
+            history={histories.get(one.actor) ?? []} generation={generation}
+            figure={metric ? one.value === undefined ? 'n/a' : `${formatHeaderMetric(one.value, metric)}` : ''}
+            figureName={metric ? figureLabel(metric) : ''}
+            tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at} scroller={list} look={look}
+            onChoose={onChoose} onBeside={onBeside} onStop={setStop} />)}
+          {shown.length === 0 && <li className={styles.none}>No leader of this run has that name.</li>}
+        </ul>
+      </section>
+      {children}
+    </div>
+  );
+}

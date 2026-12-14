@@ -128,15 +128,6 @@
   span[aria-hidden='true'] { color: var(--text-1); }
 }
 
-// From 3 leaders: the track keeps to the tab's width and scrolls its
-// panels sideways inside itself.
-.track {
-  flex: 0 0 auto;
-  min-width: 0;
-  max-width: 100%;
-  background: var(--bg-deep);
-}
-
 .placeSwitch {
   background: var(--bg-deep);
   border-block-end: var(--frame-rule-width) solid var(--edge-control);
@@ -353,7 +344,7 @@
       flex-wrap: nowrap;
       grid-row: 1;
       align-items: baseline;
-      gap: 6px;
+      gap: 5px;
       padding-inline: 0;
 
       > * { flex: none; }
@@ -441,4 +432,19 @@
 
 @media (width >= 1440px) {
   .pair[data-stage] { --trace-width: 304px; }
+}
+
+// One colony on the stage: the chosen leader of a larger run.
+@media (width >= 600px) {
+  .pair[data-stage][data-colonies='1'] { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (width >= 1100px) {
+  .pair[data-stage][data-colonies='1'] {
+    grid-template-columns: minmax(0, 1fr) var(--trace-width);
+
+    .heading { grid-column: 2; }
+    .traceSlot { grid-column: 2; }
+    .legend { grid-column: 1; }
+  }
 }

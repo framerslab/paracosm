@@ -3,6 +3,7 @@ import { openTab } from '../support/frame.js';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { mars, settingsBody } from '../../tests/cli/helpers/run-server.js';
 import { pressStart } from '../support/start-run.js';
+import { againItem } from '../support/run-again.js';
 
 const RUN_SERVER = 'http://127.0.0.1:3470';
 const CONSENT_SERVER = 'http://127.0.0.1:3464';
@@ -91,7 +92,7 @@ test('Run again sends the tab keys and keeps them out of the launch this device 
     bodies.push(route.request().postDataJSON() as Record<string, unknown>);
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ redirect: '/sim' }) });
   });
-  // A finished run, so the Run again row shows.
+  // A finished run, so the run actions menu offers Run again.
   await page.route('**/events', route => route.fulfill({
     status: 200,
     headers: { 'Content-Type': 'text/event-stream' },
@@ -104,9 +105,9 @@ test('Run again sends the tab keys and keeps them out of the launch this device 
   await page.evaluate(({ launchSlot, launch }) => { localStorage.setItem(launchSlot, launch); },
     { launchSlot: LAST_LAUNCH, launch: JSON.stringify({ ...settingsBody(mars), seed: 7 }) });
 
-  const runAgain = page.getByText('Spin up a new run').locator('..').getByRole('button');
   const watchUrl = `${RUN_SERVER}/sim?tab=sim`;
   await page.goto(watchUrl);
+  const runAgain = await againItem(page);
   await expect(runAgain).toBeEnabled();
   // The redirect returns to the same URL. Wait for the new document and
   // the replayed completion event before reading its storage.
@@ -114,7 +115,7 @@ test('Run again sends the tab keys and keeps them out of the launch this device 
     page.waitForEvent('framenavigated', frame => frame === page.mainFrame() && frame.url() === watchUrl),
     runAgain.click(),
   ]);
-  await expect(runAgain).toBeEnabled();
+  await expect(await againItem(page)).toBeEnabled();
 
   expect(bodies).toHaveLength(1);
   expect(bodies[0]).toMatchObject({ seed: 8, apiKey: MARKER, serperKey: SEARCH_MARKER });
@@ -132,7 +133,7 @@ test('Run again sends the tab keys and keeps them out of the launch this device 
   await keyGroup(page).getByRole('button', { name: 'Forget my keys', exact: true }).click();
   await expect(keyGroup(page).getByRole('status')).toHaveText('Keys forgotten. Your held run and chat agents have been cleared.');
   await page.goto(`${RUN_SERVER}/sim?tab=sim`);
-  await expect(runAgain).toBeEnabled();
+  await expect(await againItem(page)).toBeEnabled();
   await runAgain.click();
   await expect.poll(() => bodies.length).toBe(2);
   expect(bodies[1]).toMatchObject({ seed: 9 });
@@ -263,12 +264,6 @@ function expectNoVisitorKey(requests: Request[]): void {
   expect(matchingPaths).toEqual([]);
 }
 
-/** Run again, in the header's run actions menu once a run is over: opens the menu when it is closed. */
-async function againItem(page: Page) {
-  const menu = page.getByRole('button', { name: 'Open run actions menu' });
-  if (await menu.isVisible()) await menu.click();
-  return page.getByRole('menuitem', { name: /Run again with seed/ });
-}
 const chatRegion = (page: Page) => page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
 
 async function enterVisitorKey(page: Page): Promise<void> {

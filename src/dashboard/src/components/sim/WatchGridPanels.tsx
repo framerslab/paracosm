@@ -6,11 +6,11 @@
  * from the same people. Once the run sends its first roster the colonies
  * are each leader's own, and this is where they show:
  *
- * - A pair: two panels, the first leader's in the grid's amber (`--vis`)
- *   and the second's in its teal (`--eng`), side by side from a tablet up
- *   and stacked on a phone.
- * - 3 to 300 leaders: the track of one compact panel a leader, which mounts
- *   a panel's grid when the panel first comes into view.
+ * The first leader's panel draws in the run view's amber and the second's in
+ * its teal, side by side from a tablet up and one at a time on a phone. A run
+ * of 3 to 300 leaders stands every colony as a small field beside this
+ * (CohortFields.tsx), and this holds the chosen leader's, and a second one's
+ * set beside it.
  *
  * Each panel is the Viz tab's own grid, playing in its LIVING mode on the
  * selected recorded turn for a pair. On Watch it draws the run view's field
@@ -34,12 +34,10 @@ import type { GameState, LeaderInfo } from '../../hooks/useGameState';
 import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
-import { CohortSwarmGrid } from '../viz/CohortSwarmGrid';
-import { DEFAULT_GRID_SETTINGS } from '../viz/grid/GridSettingsDrawer';
 import { LivingSwarmGrid, type RunField } from '../viz/grid/LivingSwarmGrid';
 import { TileKey } from '../viz/grid/TileKey';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
-import { aliveOnlyHere, alignToNewest, colonyHistory, latestTurn } from './watch-grid.helpers';
+import { aliveOnlyHere, colonyHistory, latestTurn } from './watch-grid.helpers';
 import styles from './WatchGridPanels.module.scss';
 
 /** The two sides of a pair: the grid's first colour and its second. */
@@ -78,7 +76,7 @@ export interface WatchStage {
 
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, stage, fieldOf, layout, motion = false, runGetsScreen = false, turnHoldMs,
+  onLeader, onRetry, stage, fieldOf, slots, layout, motion = false, runGetsScreen = false, turnHoldMs,
 }: {
   state: GameState;
   place?: number;
@@ -102,6 +100,8 @@ export function WatchGridPanels({
   stage?: WatchStage;
   /** The run view's field for the colony at a place; without it the panel draws Visualization's tiles. */
   fieldOf?: (place: number) => RunField;
+  /** The leaders' places in launch order, for their numbers: a larger run's stage holds one or two of them. */
+  slots?: readonly number[];
   layout?: 'report';
 }) {
   const scenario = useScenarioContext();
@@ -110,7 +110,6 @@ export function WatchGridPanels({
   const phone = useMediaQuery('(width < 600px)');
   const snapshotMap = useVizSnapshots(state);
   const { actorIds } = state;
-  const cohort = useMemo(() => alignToNewest(actorIds, snapshotMap), [actorIds, snapshotMap]);
   const startTime = startingColony?.time ?? scenario.setup?.defaultStartTime;
   const start = useMemo(
     () => startingColony ? startingColonySnapshot(startingColony) : undefined,
@@ -124,27 +123,8 @@ export function WatchGridPanels({
     aliveOnlyHere(histories[0]?.at(-1), histories[1]?.at(-1)), aliveOnlyHere(histories[1]?.at(-1), histories[0]?.at(-1)),
   ], [histories]);
 
-  // Nothing until a roster has arrived.
-  if (actorIds.length !== 2 && !actorIds.some(id => (snapshotMap[id]?.length ?? 0) > 0)) return null;
-
-  if (actorIds.length >= 3) {
-    return (
-      <div className={styles.track} data-testid="watch-grid-track">
-        <CohortSwarmGrid
-          state={state}
-          snapshotMap={cohort.aligned}
-          currentTurn={cohort.newest}
-          gridMode="living"
-          palette={0}
-          gridSettings={DEFAULT_GRID_SETTINGS}
-          searchQuery=""
-          chronicleFilter="all"
-          chronicleHover={null}
-          startTime={startTime}
-        />
-      </div>
-    );
-  }
+  // One leader alone shows once its roster has arrived; a pair stands from its starting colony on.
+  if (!stage && actorIds.length !== 2 && !actorIds.some(id => (snapshotMap[id]?.length ?? 0) > 0)) return null;
 
   const newest = Math.max(...actorIds.map(id => latestTurn(snapshotMap[id])));
   const chooseViz = (event: MouseEvent<HTMLAnchorElement>, index: number) => {
@@ -156,7 +136,7 @@ export function WatchGridPanels({
 
   return (
     <div className={styles.pair} data-watch-place={layout === 'report' ? undefined : place + 1} data-layout={layout} data-final={final}
-      data-stage={stage ? '' : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
+      data-stage={stage ? '' : undefined} data-colonies={stage ? actorIds.length : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
       {onSelectPlace && <OneRowScroller label="leaders" role="tablist" ariaLabel="Shown colony" className={styles.placeSwitch} rowClassName={styles.placeRow}>
         {actorIds.map((id, index) => {
           const leader = state.actors[id]?.leader;
@@ -170,7 +150,7 @@ export function WatchGridPanels({
               onSelectPlace(next);
               document.getElementById(`${gridId}-tab-${next}`)?.focus();
             }}>
-            <span className={styles.placeFigure} data-type-role="label">{index + 1}</span>{' '}
+            <span className={styles.placeFigure} data-type-role="label">{(slots?.[index] ?? index) + 1}</span>{' '}
             <span data-type-role="leader-name"><AiWritten authored={leader?.aiAuthorship?.fields.includes('name') === true}>{leader?.name ?? id}</AiWritten></span>
           </button>;
         })}
@@ -198,14 +178,14 @@ export function WatchGridPanels({
         // stand under the head (#581).
         const mapGetsScreen = phone && runGetsScreen && shown !== undefined;
         // On the stage the turn's heading says the turn: a colony says its own only where it lags.
-        const ownTurn = !stage || phone || shown?.turn !== turn;
+        const ownTurn = !stage || shown?.turn !== turn;
         const header = mapGetsScreen ? (
           <div className={styles.panelHead}>
             <span data-type-role="quiet">{figures}</span>
           </div>
         ) : (<>
           <div className={styles.panelHead}>
-            <span data-type-role="label">{index + 1}</span>
+            <span data-type-role="label">{(slots?.[index] ?? index) + 1}</span>
             {onLeader ? <button type="button" className={styles.leaderKey} data-type-role="leader-name"
               onClick={() => onLeader(id)}>{named}</button> : <span data-type-role="leader-name">{named}</span>}
             {leader?.archetype && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
@@ -225,7 +205,7 @@ export function WatchGridPanels({
               data-map-gets-screen={mapGetsScreen || undefined}>
               <LivingSwarmGrid
                 snapshot={shown}
-                paused={paused || shown?.turn === 0}
+                paused={paused || !fieldOf && shown?.turn === 0}
                 enterMotion={motion}
                 turnHoldMs={turnHoldMs}
                 previousSnapshot={snaps.at(-2)}

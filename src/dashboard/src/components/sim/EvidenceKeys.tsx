@@ -1,8 +1,7 @@
 /**
  * The run's evidence in full: a key to every reference its departments cited
- * and one to every tool they forged, each with its count. On Watch they stand
- * in the trace's head; a run of 3 or more leaders keeps them in the bar at the
- * foot (SimFooterBar.tsx).
+ * and one to every tool they forged, each with its count. They stand in the
+ * head of Watch's trace.
  *
  * References opens in its own dialog, which the Watch page holds so that a
  * turn that comes on while it is open does not close it. The forged toolbox is
@@ -10,7 +9,7 @@
  *
  * @module paracosm/dashboard/sim/EvidenceKeys
  */
-import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type MouseEvent } from 'react';
 import { downloadJson } from '../../download';
 import type { CitationRegistry } from '../../hooks/useCitationRegistry';
 import type { ToolRegistry } from '../../hooks/useToolRegistry';
@@ -19,31 +18,25 @@ import { useForgeView } from '../forge/ForgeViewProvider';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { ReferencesList } from '../shared/ReferencesSection';
 import { useRunExportProvenance } from '../shared/RunReportDownloads';
-import styles from './SimFooterBar.module.scss';
+import styles from './EvidenceKeys.module.scss';
 
 interface EvidenceKeysProps {
   citationRegistry: CitationRegistry;
   toolRegistry: ToolRegistry;
   onReferences: () => void;
-  /** More of the bar's keys, after these two. */
-  children?: ReactNode;
-  /** The word before the keys, where the bar has room for it. */
-  label?: ReactNode;
 }
 
 /** The two keys on one row at every width. */
-export function EvidenceKeys({ citationRegistry, toolRegistry, onReferences, children, label }: EvidenceKeysProps) {
+export function EvidenceKeys({ citationRegistry, toolRegistry, onReferences }: EvidenceKeysProps) {
   const { openToolbox } = useForgeView();
   const references = citationRegistry.list.length;
   const tools = toolRegistry.list.length;
   return (
     <OneRowScroller label="evidence keys" className={styles.keys} rowClassName={styles.keysRow}>
-      {label}
       {references > 0 && <EvidenceKey label="References" count={references}
         ariaLabel={`Open References list (${references} sources)`} onClick={onReferences} />}
       {tools > 0 && <EvidenceKey label="Forged toolbox" count={tools}
         ariaLabel={`Open Forged Toolbox (${tools} tools)`} onClick={event => openToolbox(event.currentTarget, 'sim')} />}
-      {children}
     </OneRowScroller>
   );
 }
@@ -63,7 +56,7 @@ function EvidenceKey({ label, count, onClick, ariaLabel }: { label: string; coun
  * they stand while one of their dialogs is open, until focus has come back to
  * its key, and while focus is on them (#581).
  */
-export function TraceEvidence({ folded = false, referencesOpen, ...keys }: Omit<EvidenceKeysProps, 'children' | 'label'> & { folded?: boolean; referencesOpen: boolean }) {
+export function TraceEvidence({ folded = false, referencesOpen, ...keys }: EvidenceKeysProps & { folded?: boolean; referencesOpen: boolean }) {
   const { current } = useForgeView();
   const [focusInside, setFocusInside] = useState(false);
   const [dialogHere, setDialogHere] = useState(false);

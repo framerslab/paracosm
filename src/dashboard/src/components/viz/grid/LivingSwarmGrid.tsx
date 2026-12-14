@@ -36,7 +36,8 @@ import { RosterDrawer } from './RosterDrawer.js';
 import { FeaturedSpotlight } from './FeaturedSpotlight.js';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels.js';
 import { nearestPointOnLabel, placeNameLabels, type NameLabelPlace } from './nameLabelLayout.js';
-import { FieldTiles, type FieldPlay } from './FieldTiles.js';
+import { createTilePainter, type FieldPlay } from './fieldTiles.js';
+import { useTurnClock } from '../../sim/turnClock.js';
 import { FieldMarks } from './FieldMarks.js';
 import { FieldCard } from './FieldCard.js';
 import { MARK_SIZE, placeMarks, type FieldMark } from './fieldMarks.js';
@@ -351,8 +352,9 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     target?.focus({ preventScroll: true });
   }, []);
   const rosterKey = useRef<HTMLButtonElement | null>(null);
-  /** The run view's tiles as last drawn, and the mark a pointer or focus is on. */
-  const runTiles = useRef<TileField | null>(null);
+  /** The run view's tiles, their clock (which starts again with each turn's roster), and the mark a pointer or focus is on. */
+  const [tiles] = useState(createTilePainter);
+  const tileClock = useTurnClock(String(snapshot?.turn ?? 0), run?.play.running === true && !reducedMotion, run?.play.speed ?? 1);
   const [pointed, setPointed] = useState<string | null>(null);
   /** Opens a person's card: pinned by the holder on a run view, or floating here. */
   const openPerson = (payload: ClickPopoverPayload, opener: HTMLElement | null = null) => {
@@ -586,11 +588,11 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
   // the look's tokens each time it draws.
   const [lookTick, setLookTick] = useState(0);
   useEffect(() => {
-    if ((!resting && !paused) || typeof MutationObserver === 'undefined') return;
+    if ((!resting && !paused && !reducedMotion) || typeof MutationObserver === 'undefined') return;
     const observer = new MutationObserver(() => setLookTick(tick => tick + 1));
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return () => observer.disconnect();
-  }, [resting, paused]);
+  }, [resting, paused, reducedMotion]);
 
   // The people's names as text over the field (`nameLabels`): each name's
   // own size is read from the page once it is laid out, again when the
@@ -892,7 +894,12 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           GOL_REVEAL_MS,
           reducedMotion,
         );
-    if (!run) drawGol(ctx, gol, size.w, size.h, resolvedSide, golAlpha);
+    if (run && cs) tiles.paint(ctx, {
+      history: snapshotHistory?.length ? snapshotHistory : [snapshot], size, grid: tileGridFor(size.w, size.h),
+      color: cs.getPropertyValue('--field-tile').trim(), ground: cs.getPropertyValue('--field-ground').trim(),
+      clock: tileClock, waiting: run.play.waiting, still: reducedMotion,
+    });
+    else drawGol(ctx, gol, size.w, size.h, resolvedSide, golAlpha);
     if (resting) {
       // A resting panel's cells are the colour of its rings, so each ring
       // gets a clear disc of the field under it and never stands on a cell.
@@ -1125,6 +1132,10 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     drawnPlaces,
     drawnFades,
     runs,
+    tiles,
+    tileClock,
+    run?.play.waiting,
+    snapshotHistory,
   ]);
 
   const onMouseMove = useCallback(
@@ -1151,7 +1162,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       // hovering a visible tile surfaces what it represents.
       const cols = DEFAULT_GOL_CONFIG.cols;
       const rows = DEFAULT_GOL_CONFIG.rows;
-      const targetTile = run ? runTileAt(runTiles.current, x, y, size, snapshot, snapshotHistory) :
+      const targetTile = run ? runTileAt(tiles.field, x, y, size, snapshot, snapshotHistory) :
         eventFilter === 'death' || eventFilter === 'birth'
           ? (() => {
               const col = Math.floor((x / Math.max(1, size.w)) * cols);
@@ -1452,15 +1463,6 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           '--wrap-glow': wrapGlow,
         } as CSSProperties}
       >
-        {run && snapshot && (
-          <FieldTiles
-            history={snapshotHistory?.length ? snapshotHistory : [snapshot]}
-            size={size}
-            play={run.play}
-            still={reducedMotion}
-            drawn={runTiles}
-          />
-        )}
         <canvas
           ref={overlayCanvasRef}
           role="img"

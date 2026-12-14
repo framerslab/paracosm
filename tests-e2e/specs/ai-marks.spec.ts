@@ -777,7 +777,8 @@ test('Watch, the event log and the Reports verdict each expose ownership on the 
   await readLastTurn(page);
   const decision = page.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first();
   await expectMark(decision);
-  const card = decision.locator('xpath=ancestor::article[1]');
+  // The decision in full, under the stage's own line of it.
+  const card = page.getByRole('article', { name: /’s decision$/ }).filter({ hasText: 'Keep a reserve of water.', visible: true }).first();
   await expectMark(card.getByText('The next harvest needs a cushion.', { exact: true }));
 
   await page.getByRole('slider', { name: 'Run line' }).press('End');
@@ -917,7 +918,8 @@ test('a run saved before field-level source marks its model passages and leaves 
   await readLastTurn(page);
   const decision = page.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first();
   await expectMark(decision);
-  const card = decision.locator('xpath=ancestor::article[1]');
+  // The decision in full, under the stage's own line of it.
+  const card = page.getByRole('article', { name: /’s decision$/ }).filter({ hasText: 'Keep a reserve of water.', visible: true }).first();
   await expectMark(card.getByText('The next harvest needs a cushion.', { exact: true }));
   await expectUnmarked(page.getByText('No decision came back for this crisis.', { exact: true }).filter({ visible: true }));
 

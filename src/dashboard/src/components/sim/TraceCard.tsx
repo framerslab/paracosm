@@ -105,9 +105,9 @@ export function TraceCard({ line, report, focus, onClose, play, talk }: {
       </>}
       {line.kind === 'decision' && <AiWritten as="p" authored={line.authored} className={styles.claim}>{line.decision}</AiWritten>}
       {(play || talk || line.kind === 'tool') && <div className={styles.cardKeys}>
-        {line.kind === 'tool' && registry.getEntryFor(line.place, line.name) && (
+        {line.kind === 'tool' && registry.getEntryFor(line.slot, line.name) && (
           <button type="button" className={styles.key}
-            onClick={event => openTrace({ actorIndex: line.place, toolName: line.name }, event.currentTarget, 'inspect')}>
+            onClick={event => openTrace({ actorIndex: line.slot, toolName: line.name }, event.currentTarget, 'inspect')}>
             See how it was forged
           </button>
         )}

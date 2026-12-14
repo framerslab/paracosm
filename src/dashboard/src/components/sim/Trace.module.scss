@@ -3,6 +3,7 @@
 // lines scroll inside it.
 
 .trace {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--frame-gap);
@@ -27,6 +28,8 @@
   inline-size: 100%;
 
   button { min-block-size: 32px; padding: 3px 9px; font: 600 var(--font-read)/1.4 var(--sans); letter-spacing: 0; white-space: nowrap; }
+  @media (width < 900px) { button { min-block-size: 44px; min-inline-size: 44px; } }
+
   button > span + span { padding: 0; background: none; color: var(--text-2); font: 400 var(--font-read)/1.4 var(--sans); }
 }
 
@@ -38,6 +41,7 @@
   min-block-size: 110px;
   margin: 0;
   padding: 0;
+  position: relative;
   overflow: hidden auto;
   overscroll-behavior: contain;
   list-style: none;
@@ -198,11 +202,14 @@
 // The pinned card: the trace's own ground, edged in the accent.
 .card {
   flex: 0 1 auto;
+  position: relative;
   display: grid;
   align-content: start;
   gap: 6px;
   min-block-size: 0;
   padding: 10px 12px 12px;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
   overflow: hidden auto;
   overscroll-behavior: contain;
   border: 1px solid var(--amber);
@@ -253,8 +260,10 @@
 
 .fieldRow {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 1fr);
   gap: 4px 12px;
+
+  @media (width < 600px) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 
 .fields code { font: 400 var(--font-read)/1.45 var(--mono); }

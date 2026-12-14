@@ -217,7 +217,7 @@ export function PairTurn({ data, turn, maxTurns, noun, place, stage, figures, me
   return (
     <section className={styles.watchTurn} aria-label={label} data-watch-place={place + 1}>
       {stage ? stage(words) : words.heading}
-      <TurnInFull key={turn} {...{ data, turn, noun, plural, metrics, reportHref, openReport, firstEvidence, stopped, motion, figures }} />
+      <TurnInFull key={`${turn}:${data.leaders.map(leader => leader.name).join('|')}`} {...{ data, turn, noun, plural, metrics, reportHref, openReport, firstEvidence, stopped, motion, figures }} />
     </section>
   );
 }

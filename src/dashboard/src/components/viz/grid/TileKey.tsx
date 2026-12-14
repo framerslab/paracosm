@@ -5,7 +5,7 @@
  *
  * @module paracosm/dashboard/viz/grid/TileKey
  */
-import { TILE_OPACITY } from './FieldTiles';
+import { TILE_OPACITY } from './fieldTiles';
 import { MarkGlyph } from './FieldMarks';
 import styles from './Field.module.scss';
 

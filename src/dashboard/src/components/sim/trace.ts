@@ -24,8 +24,9 @@ interface TraceLineBase {
   /** Its place in the run's stream: newer lines have higher ones. */
   order: number;
   turn: number;
-  /** The leader's place in launch order, from 0, and name. */
+  /** The leader's place among those on screen, from 0, its place in launch order, and its name. */
   place: number;
+  slot: number;
   leader: string;
 }
 
@@ -120,12 +121,16 @@ function decisionsOf(state: GameState, leader: string): Array<{ event: Processed
  * Every line of a run, oldest first: turn by turn, and within a turn in the
  * order the run recorded them. Two leaders run side by side, so one can be a
  * turn ahead of the other in the stream itself.
+ *
+ * @param slots Each listed leader's place in launch order, for a run of which
+ *   `state` lists some leaders alone; their own order when omitted.
  */
-export function traceLines(state: GameState): TraceLine[] {
+export function traceLines(state: GameState, slots?: readonly number[]): TraceLine[] {
   const lines: TraceLine[] = [];
   state.actorIds.forEach((leader, place) => {
     const events = state.actors[leader]?.events ?? [];
-    const base = (kind: TraceKind, turn: number) => `${kind}:${place + 1}:${turn}`;
+    const slot = slots?.[place] ?? place;
+    const base = (kind: TraceKind, turn: number) => `${kind}:${slot + 1}:${turn}`;
 
     const attempts = new Map<string, number>();
     for (const { name, department, eventIndex, order, turn, data } of forgesOf(events).sort((a, b) => a.order - b.order)) {
@@ -134,7 +139,7 @@ export function traceLines(state: GameState): TraceLine[] {
       attempts.set(same, attempt);
       lines.push({
         kind: 'tool', id: `${base('tool', turn)}:${eventIndex}:${department}:${name}${attempt > 1 ? `:${attempt}` : ''}`,
-        order, turn, place, leader, name, department,
+        order, turn, place, slot, leader, name, department,
         description: textOf(data.description),
         approved: data.approved !== false,
         confidence: typeof data.confidence === 'number' && Number.isFinite(data.confidence) ? data.confidence : null,
@@ -166,7 +171,7 @@ export function traceLines(state: GameState): TraceLine[] {
         const line: SourceLine = {
           kind: 'source', id: `${base('source', turn)}:${nth}`,
           // A report's sources stand together, in the order it cited them, after the report's own place.
-          order: orderOf(event) + (index + 1) / 1000, turn, place, leader,
+          order: orderOf(event) + (index + 1) / 1000, turn, place, slot, leader,
           text, url, departments: department ? [department] : [], also: [],
         };
         cited.set(key, line);
@@ -177,7 +182,7 @@ export function traceLines(state: GameState): TraceLine[] {
     for (const { event, decision, source } of decisionsOf(state, leader)) {
       lines.push({
         kind: 'decision', id: `${base('decision', event.turn!)}:${Number(event.data.eventIndex ?? 0)}`,
-        order: orderOf(event), turn: event.turn!, place, leader, decision,
+        order: orderOf(event), turn: event.turn!, place, slot, leader, decision,
         authored: isAiWrittenPassage(source, 'decision', decision),
       });
     }

@@ -313,6 +313,9 @@
     --field-ground-b: #0a1414;
     --field-tile-a: #e8b44a;
     --field-tile-b: #4ca8a8;
+    /* A colony of a larger run that is not chosen: one neutral tile for all. */
+    --field-ground-n: #12100d;
+    --field-tile-n: #a89878;
     --field-ink: #f5f0e4;
 
     /* === FORGED TOOL VIEW ===
@@ -499,6 +502,8 @@
     --field-ground-b: #e8f0e6;
     --field-tile-a: #b06a06;
     --field-tile-b: #0e7466;
+    --field-ground-n: #f6eedd;
+    --field-tile-n: #8a7a5c;
     --field-ink: #1a1208;
     --color-success: var(--green);
     --color-warning: var(--amber);

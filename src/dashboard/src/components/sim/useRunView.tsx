@@ -46,12 +46,18 @@ export interface RunView {
 
 /** What a pin's id names: "tool:1:2:0:medical:…" names a tool. */
 const kindOf = (id: string): string => id.slice(0, id.indexOf(':'));
-const personPin = (place: number, agentId: string) => `person:${place + 1}:${agentId}`;
+const personPin = (slot: number, agentId: string) => `person:${slot + 1}:${agentId}`;
 
-/** A person a pin names: the colony's place and the person's id. */
-function personOf(pin: string): { place: number; agentId: string } | null {
+/** A person a pin names: the colony's place in launch order and the person's id. */
+function personOf(pin: string): { slot: number; agentId: string } | null {
   const match = /^person:(\d+):(.+)$/.exec(pin);
-  return match ? { place: Number(match[1]) - 1, agentId: match[2] } : null;
+  return match ? { slot: Number(match[1]) - 1, agentId: match[2] } : null;
+}
+
+/** The leader a pin belongs to, by its place in launch order; null for no pin. */
+export function slotOfPin(pin: string | null): number | null {
+  const match = pin && /^[a-z]+:(\d+):/.exec(pin);
+  return match ? Number(match[1]) - 1 : null;
 }
 
 /** What each person said, by leader, turn and person: the quotes of the run's agent_reactions events. */
@@ -73,8 +79,11 @@ function quotesOf(state: GameState): Map<string, Map<number, Map<string, string>
   return quotes;
 }
 
-export function useRunView({ state, run, playhead, turn, paused, snapshots, names }: {
+export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, names }: {
+  /** The run, listing the leaders on screen. */
   state: GameState;
+  /** Those leaders' places in launch order: 0 and 1 for a pair. */
+  slots: readonly number[];
   /** The shown run, which tells one run's pins from the next's; null until one is on the page. */
   run: string | null;
   playhead: RunPlayhead;
@@ -86,7 +95,7 @@ export function useRunView({ state, run, playhead, turn, paused, snapshots, name
   names: readonly string[];
 }): RunView {
   // Only a pair on the page reads its events: a run of 300 leaders holds tens of thousands.
-  const all = useMemo(() => run === null ? [] : traceLines(state), [state, run]);
+  const all = useMemo(() => run === null ? [] : traceLines(state, slots), [state, slots, run]);
   const atEnd = playhead.selected === 'end';
   const replaying = playhead.mode === 'replay' && !atEnd;
   const clock = useTurnClock(`${run ?? ''}:${playhead.selected ?? 0}`, replaying, playhead.speed);
@@ -131,7 +140,8 @@ export function useRunView({ state, run, playhead, turn, paused, snapshots, name
 
   const line = pinned ? all.find(one => one.id === pinned.id) : undefined;
   const who = pinned ? personOf(pinned.id) : null;
-  const colony = who ? snapshots[state.actorIds[who.place]] : undefined;
+  const whoPlace = who ? slots.indexOf(who.slot) : -1;
+  const colony = whoPlace < 0 ? undefined : snapshots[state.actorIds[whoPlace]];
   const history = useMemo(() => (colony ?? []).filter(snapshot => atEnd || snapshot.turn <= turn), [colony, turn, atEnd]);
   const cell = who ? history.at(-1)?.cells.find(one => one.agentId === who.agentId) : undefined;
   // A person a later turn took off the roster, or an address naming nothing this run has, holds no card once the run is in.
@@ -182,7 +192,7 @@ export function useRunView({ state, run, playhead, turn, paused, snapshots, name
     wordsOf: agentId => wordsOf(place, agentId),
     onPointMark: point,
     onPinMark: pinMark,
-    onPinPerson: (person: CellSnapshot, from, byKeyboard) => pinMark(personPin(place, person.agentId), from, byKeyboard),
+    onPinPerson: (person: CellSnapshot, from, byKeyboard) => pinMark(personPin(slots[place] ?? place, person.agentId), from, byKeyboard),
     onCard: kind => {
       if (hoveredKinds.has(kind)) return;
       hoveredKinds.add(kind);
@@ -203,8 +213,8 @@ export function useRunView({ state, run, playhead, turn, paused, snapshots, name
   } else if (who && cell && pinned) {
     card = <div className={styles.card} data-kind="person">
       <ClickPopover docked payload={{ cell, x: 0, y: 0, focus: pinned.focus }} containerW={0} containerH={0}
-        sideColor="var(--text-1)" snapshots={history} words={wordsOf(who.place, who.agentId)} onClose={unpin}
-        actions={<TalkWithLink agentId={who.agentId} name={cell.name} colony={who.place} from="watch" className={styles.talk}>
+        sideColor="var(--text-1)" snapshots={history} words={wordsOf(whoPlace, who.agentId)} onClose={unpin}
+        actions={<TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from="watch" className={styles.talk}>
           Talk with {cell.name}
         </TalkWithLink>} />
     </div>;

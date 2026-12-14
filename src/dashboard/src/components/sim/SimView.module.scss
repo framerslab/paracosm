@@ -15,13 +15,10 @@
   // scrollable region never produces a scrollbar.
   min-height: 0;
   // No overflow on the root itself — scrolling lives inside
-  // .scrollableBody. SimFooterBar + RerunPanel sit outside the scroll
-  // body so the layout-toggle row + rerun controls stay pinned at the
-  // bottom of the SIM panel.
+  // .scrollableBody. The run bar alone sits outside it.
 }
 
-// Scrollable body — wraps everything in SimView except the always-
-// visible footer (SimFooterBar) and rerun controls (RerunPanel). Used
+// Scrollable body — wraps everything in SimView except the run bar. Used
 // by both the digital-twin path (single DigitalTwinPanel child) and
 // the parallel-actor path (constellation OR side-by-side content +
 // Timeline). `display: flex; flex-direction: column` so TurnGrid /
@@ -44,6 +41,8 @@
   &[data-watch-body] {
     container: watch-body / size;
     flex-basis: 0;
+    // Words for a screen reader are placed out of the flow: held here, they never lengthen the page itself.
+    position: relative;
   }
 }
 
@@ -719,6 +718,18 @@
   flex: none;
   inline-size: 100%;
   margin-inline: auto;
+}
+
+// How every leader's turns show under a larger run's stage: side by side or as a constellation.
+.layoutRow {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--frame-gap) var(--frame-side-padding);
+  padding: var(--frame-gap) var(--page-inset);
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
 }
 
 // The trace over every turn at once, at a height of its own with its lines scrolling inside it.

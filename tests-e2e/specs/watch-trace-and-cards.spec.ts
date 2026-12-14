@@ -24,6 +24,10 @@
  *   card.
  * - References, the forged toolbox and Run again keep their keys.
  * - At 390 px the same works by touch, and the pinned card is a sheet.
+ * - At 24 and 300 leaders every colony has a small neutral field that shows one
+ *   figure, the grid sorts by it and draws only the fields in view, and the
+ *   chosen leader's field, trace and cards work as a pair's do, with a second
+ *   leader set beside it.
  * - Under reduced motion no tile, person or line moves and the trace fills.
  *
  * No timer is faked: the clock is the browser's own. Each journey saves its
@@ -85,9 +89,26 @@ const pinned = (page: Page): Locator => page.locator('#tabpanel-sim').getByRole(
 const card = (page: Page): Locator => page.getByTestId('field-card');
 const picture = (page: Page, name: string) => page.screenshot({ path: `${PICTURES}/${name}.png` });
 
-/** What each field's tiles look like now: the tile layer's own pixels. */
-const tilesOf = (page: Page): Promise<string[]> => page.locator('#tabpanel-sim canvas[data-layer="tiles"]')
-  .evaluateAll(layers => layers.map(layer => (layer as HTMLCanvasElement).toDataURL()));
+/**
+ * What each shown field's tiles look like now: the colour drawn near each
+ * tile's corner, where no ring, mark or name of a person usually stands. The
+ * tiles are near 36 px, laid over the whole field (tileGridFor in golAges.ts).
+ */
+const tilesOf = (page: Page): Promise<string[]> => page.locator('#tabpanel-sim [data-testid="watch-grid-panel"] canvas').filter({ visible: true })
+  .evaluateAll(canvases => canvases.map(node => {
+    const canvas = node as HTMLCanvasElement;
+    const [cols, rows] = [Math.max(6, Math.round(canvas.clientWidth / 36)), Math.max(4, Math.round(canvas.clientHeight / 36))];
+    const [cw, ch] = [canvas.width / cols, canvas.height / rows];
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height).data;
+    const colours: string[] = [];
+    for (let row = 0; row < rows; row++) {
+      for (let col = 0; col < cols; col++) {
+        const at = 4 * (Math.floor((row + 0.14) * ch) * canvas.width + Math.floor((col + 0.14) * cw));
+        colours.push(`${pixels[at]},${pixels[at + 1]},${pixels[at + 2]}`);
+      }
+    }
+    return colours.join(' ');
+  }));
 
 /** The points of a field that something outside its own panel covers, out of a grid of 12 by 12. */
 const coveredPoints = (target: Locator): Promise<string[]> => target.evaluate(element => {
@@ -116,7 +137,7 @@ for (const look of LOOKS) {
     const page = await openRun(browser, { look });
     try {
       await onTurn(page, 2);
-      await expect(page.locator('#tabpanel-sim canvas[data-layer="tiles"]')).toHaveCount(2);
+      await expect(page.locator('#tabpanel-sim [data-testid="watch-grid-panel"] canvas')).toHaveCount(2);
       await page.waitForTimeout(1_200);
       const first = await tilesOf(page);
       await page.waitForTimeout(1_000);
@@ -341,6 +362,8 @@ for (const look of LOOKS) {
         await expect(pinned(page)).toHaveAccessibleName(/source$/);
         await expect(pinned(page).getByRole('link').first()).toHaveAttribute('href', /^https:\/\//);
         await picture(page, `source-pinned-1440-${look}`);
+        expect(await page.evaluate(() => document.scrollingElement!.scrollHeight - document.scrollingElement!.clientHeight),
+          'the page itself has nothing past its foot to scroll to').toBe(0);
       });
     } finally {
       await page.context().close();
@@ -477,6 +500,126 @@ test('under reduced motion nothing moves and the trace still fills', async ({ br
     await onTurn(page, 3);
     await page.waitForTimeout(500);
     expect((await tilesOf(page))[0], 'the next turn draws its own tiles').not.toBe(tiles[0]);
+  } finally {
+    await page.context().close();
+  }
+});
+
+/** The small fields of a larger run, each colony's own place in the grid. */
+const smallFields = (page: Page): Locator => page.getByTestId('watch-grid-track').locator('[aria-label^="Living swarm grid for actor "]');
+/** The figures the small fields show, in the grid's order. */
+const shownFigures = (page: Page): Promise<number[]> => page.getByTestId('watch-grid-track').locator('[data-cohort-key]')
+  .evaluateAll(keys => keys.map(key => Number(/([\d.]+)%?$/.exec(key.textContent ?? '')?.[1])));
+
+for (const look of LOOKS) {
+  test(`24 leaders stand as small neutral fields beside the chosen one, at 1440 px in ${look}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await openRun(browser, { run: 'leaders24', look, at: '' });
+    try {
+      await expect(smallFields(page)).toHaveCount(24, { timeout: 30_000 });
+      await expect(line(page)).toHaveAttribute('aria-valuetext', 'Turn 3 of 3 on screen');
+      await page.waitForTimeout(1_500);
+      await picture(page, `leaders-24-1440-${look}`);
+
+      await test.step('the grid, the chosen field and the trace end above the fold, inside the header', async () => {
+        for (const part of [page.getByTestId('watch-grid-track'), field(page, 1), trace(page)]) {
+          const box = (await part.boundingBox())!;
+          expect(box.y + box.height).toBeLessThanOrEqual(WIDE.height);
+          expect(box.x).toBeGreaterThanOrEqual(120 - 1);
+          expect(box.x + box.width).toBeLessThanOrEqual(1320 + 1);
+        }
+      });
+
+      await test.step('the chosen field changes within a second, and each small one shows a figure the grid sorts by', async () => {
+        const before = await tilesOf(page);
+        await page.waitForTimeout(1_000);
+        expect((await tilesOf(page))[0]).not.toBe(before[0]);
+        const high = await shownFigures(page);
+        expect(high).toHaveLength(24);
+        expect(high, 'the highest morale stands first').toEqual([...high].sort((a, b) => b - a));
+        await page.getByRole('button', { name: /^Highest first/ }).click();
+        const low = await shownFigures(page);
+        expect(low, 'the lowest morale stands first').toEqual([...low].sort((a, b) => a - b));
+        await page.getByLabel('Show', { exact: true }).selectOption({ label: 'Population' });
+        const people = await shownFigures(page);
+        expect(people).toEqual([...people].sort((a, b) => a - b));
+      });
+
+      await test.step('a press on a small field opens that leader, with its own trace and cards', async () => {
+        await page.getByTestId('watch-grid-track').getByRole('button', { name: /^Leader 12\b/ }).click();
+        const panel = page.locator('#tabpanel-sim [data-testid="watch-grid-panel"][data-place="1"]');
+        await expect(panel.getByRole('button', { name: 'Leader 12', exact: true })).toBeVisible();
+        await expect(lines(page).first()).toContainText('Leader 12');
+        await expect(lines(page).filter({ hasText: 'Aria Chen' })).toHaveCount(0);
+        const mark = marks(page, 1).and(page.locator('[data-kind="tool"]')).first();
+        await mark.hover();
+        await expect(card(page)).toContainText(/Judge approved/);
+        await mark.click();
+        await expect(pinned(page)).toContainText('Inputs');
+        expect(new URL(page.url()).searchParams.get('watchPin')).toMatch(/^tool:12:/);
+        await page.keyboard.press('Escape');
+      });
+
+      await test.step('a second leader stands beside the first, in the teal', async () => {
+        const cell = smallFields(page).filter({ hasText: 'Dietrich Voss' });
+        await cell.hover();
+        await cell.getByRole('button', { name: 'Set Dietrich Voss beside the chosen leader' }).click();
+        await expect(page.locator('#tabpanel-sim [data-testid="watch-grid-panel"]')).toHaveCount(2);
+        await expect(cell).toHaveAttribute('data-tone', 'b');
+        await expect(lines(page).filter({ hasText: 'Dietrich Voss' }).first()).toBeAttached();
+        await page.mouse.move(2, 2);
+        await picture(page, `leaders-24-beside-1440-${look}`);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(WIDE.width);
+      });
+
+      await test.step('the run plays from its first turn', async () => {
+        await page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Play', exact: true }).click();
+        await expect(line(page)).toHaveAttribute('aria-valuetext', 'Turn 1 of 3 on screen');
+        await expect(line(page)).toHaveAttribute('aria-valuetext', 'Turn 2 of 3 on screen', { timeout: 10_000 });
+        await expect(page).not.toHaveURL(/[?&]watch(Turn|Play)=/);
+      });
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+test('at 390 px the 24 fields are a strip over the chosen one, and a touch chooses another', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await openRun(browser, { run: 'leaders24', size: PHONE, touch: true, at: '' });
+  try {
+    await expect(smallFields(page)).toHaveCount(24, { timeout: 30_000 });
+    await page.waitForTimeout(1_000);
+    await picture(page, 'leaders-24-390-dark');
+    await page.getByTestId('watch-grid-track').locator('[data-cohort-key]').nth(1).tap();
+    await expect(page.getByTestId('watch-grid-track').locator('[data-cohort-key]').nth(1)).toHaveAttribute('aria-pressed', 'true');
+    const mark = marks(page, 1).first();
+    await mark.scrollIntoViewIfNeeded();
+    await mark.tap();
+    await expect(pinned(page)).toBeVisible();
+    await pinned(page).getByRole('button', { name: /^Close/ }).tap();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('300 leaders each have a place, only the fields in view are drawn, and one is found by name', async ({ browser }) => {
+  test.setTimeout(180_000);
+  const page = await openRun(browser, { run: 'leaders300', at: '' });
+  try {
+    await expect(smallFields(page)).toHaveCount(300, { timeout: 120_000 });
+    await page.waitForTimeout(2_000);
+    const drawn = () => page.getByTestId('watch-grid-track').locator('canvas').count();
+    expect(await drawn(), 'a window of the 300 fields is drawn').toBeLessThan(60);
+    await picture(page, 'leaders-300-1440-dark');
+    await smallFields(page).last().scrollIntoViewIfNeeded();
+    await expect.poll(() => smallFields(page).last().locator('canvas').count()).toBe(1);
+    expect(await drawn(), 'the fields left behind are put away').toBeLessThan(60);
+    await page.getByRole('searchbox', { name: 'Find a leader' }).fill('Leader 217');
+    await expect(smallFields(page)).toHaveCount(1);
+    await page.getByTestId('watch-grid-track').getByRole('button', { name: /^Leader 217\b/ }).click();
+    await expect(lines(page).first()).toContainText('Leader 217');
   } finally {
     await page.context().close();
   }

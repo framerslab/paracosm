@@ -171,6 +171,7 @@ import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../
 import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
+import { againItem } from '../support/run-again.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -3392,9 +3393,9 @@ screenTest('an Atlas Lab pair shows its verdict and notices after Run again', as
     await secondAddress(context, info, 2);
     const documentStart = () => page.evaluate(() => performance.timeOrigin);
     const beforeRerun = await documentStart();
-    // The verdict's actions are for reading this run. Run again is available on its turns.
+    // The verdict's actions are for reading this run. Run again is in the header's run actions menu.
     await page.getByRole('button', { name: 'Watch it again', exact: true }).click();
-    const again = page.getByText('Spin up a new run').locator('..').getByRole('button');
+    const again = await againItem(page);
     await expect(again).toBeEnabled();
     await expect(again).toHaveText(/Run again/);
     // Run again opens its run through a page load, as Start does.
