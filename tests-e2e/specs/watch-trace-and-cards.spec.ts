@@ -1,0 +1,485 @@
+/**
+ * Watch shows a run at work: the two colonies' Game of Life fields, a trace of
+ * every source, forged tool and decision, and a card on everything a person
+ * points at (issue #594, "Done when" 2 to 6).
+ *
+ * The page talks to the real server over HTTP
+ * (tests-e2e/support/run-view-server.ts). Its first run is the hosted demo's
+ * example: Mars Genesis, Aria Chen against Dietrich Voss, six turns and 21
+ * forged tools, as its public replay streams it. Its second is the same run
+ * with one tool the judge turned down. Each is opened by its own address,
+ * which plays it through the server's replay route.
+ *
+ * - At 1440 px in both looks both fields stand wholly above the fold, inside
+ *   the header's edges, with nothing over them, and their tiles differ between
+ *   two readings a second apart while the run plays.
+ * - Turn 2's trace lists its tools with the judge's verdict and its sources
+ *   with a link, newest first, with no press. The lines come one by one
+ *   through the turn's hold.
+ * - A line lights its mark on the field, and a mark lights its line.
+ * - Hover and focus open a compact card beside a person, a tile, a tool's mark
+ *   and a source's. A press pins the card at the trace's head; Escape, a press
+ *   outside and its close key close it, and the address opens it again.
+ * - A rejected tool says so, with the judge's reason, in the trace and on its
+ *   card.
+ * - References, the forged toolbox and Run again keep their keys.
+ * - At 390 px the same works by touch, and the pinned card is a sheet.
+ * - Under reduced motion no tile, person or line moves and the trace fills.
+ *
+ * No timer is faked: the clock is the browser's own. Each journey saves its
+ * pictures into test-pictures/watch-trace-and-cards/, which CI uploads.
+ */
+import { mkdirSync } from 'node:fs';
+import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { REJECTED_REASON, REJECTED_TOOL, RUN_LABELS } from '../support/run-view.js';
+
+test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on a local server of their own.');
+test.skip(process.env.RUN_VIEW_FIXTURE !== '1', "Set RUN_VIEW_FIXTURE=1 to start the stored runs' server (playwright.config.ts).");
+
+const SERVER = 'http://127.0.0.1:3507';
+const PICTURES = 'test-pictures/watch-trace-and-cards';
+const TURNS = 6;
+const WIDE = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const LOOKS = ['dark', 'light'] as const;
+type Look = typeof LOOKS[number];
+
+test.use({ baseURL: SERVER });
+test.beforeAll(() => { mkdirSync(PICTURES, { recursive: true }); });
+
+interface Opened {
+  run?: keyof typeof RUN_LABELS;
+  size?: { width: number; height: number };
+  look?: Look;
+  reduced?: boolean;
+  touch?: boolean;
+  /** The rest of the address: the turn it opens on, and whether it plays from it. */
+  at?: string;
+}
+
+async function openRun(browser: Browser, { run = 'example', size = WIDE, look = 'dark', reduced = false, touch = false, at = 'watchTurn=2&watchPlay=1' }: Opened = {}): Promise<Page> {
+  const context = await browser.newContext({
+    baseURL: SERVER, viewport: size, deviceScaleFactor: 2, locale: 'en-US', timezoneId: 'UTC',
+    reducedMotion: reduced ? 'reduce' : 'no-preference', hasTouch: touch, isMobile: touch,
+  });
+  await context.addInitScript(theme => { window.localStorage.setItem('paracosm-theme', theme); }, look);
+  const page = await context.newPage();
+  const answer = await page.request.get('/sessions');
+  expect(answer.ok()).toBe(true);
+  const { sessions } = await answer.json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+  const stored = sessions.find(session => session.scenarioName === RUN_LABELS[run]);
+  expect(stored, `the server stores "${RUN_LABELS[run]}"`).toBeDefined();
+  // The consent bar is another spec's: answered before the run is on screen, it covers none of it.
+  await page.goto('/sim?tab=about');
+  const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+  if (await reject.isVisible()) await reject.click();
+  await page.goto(`/sim?replay=${encodeURIComponent(stored!.id)}&tab=sim${at ? `&${at}` : ''}`);
+  await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible({ timeout: 30_000 });
+  return page;
+}
+
+const line = (page: Page) => page.getByRole('slider', { name: 'Run line' });
+const onTurn = (page: Page, turn: number) => expect(line(page)).toHaveAttribute('aria-valuetext', `Turn ${turn} of ${TURNS} on screen`, { timeout: 20_000 });
+const field = (page: Page, place: 1 | 2): Locator => page.locator(`#tabpanel-sim [data-testid="watch-grid-panel"][data-place="${place}"] [data-testid^="living-colony-field-"]`);
+const trace = (page: Page): Locator => page.locator('#tabpanel-sim').getByRole('region', { name: 'Trace', exact: true });
+const lines = (page: Page): Locator => trace(page).locator('[data-trace-line]');
+const marks = (page: Page, place: 1 | 2): Locator => field(page, place).locator('button[data-trace-mark]');
+const toolLine = (page: Page, name: string): Locator => lines(page).filter({ has: page.getByText(name, { exact: true }) });
+const pinned = (page: Page): Locator => page.locator('#tabpanel-sim').getByRole('dialog').filter({ visible: true });
+const card = (page: Page): Locator => page.getByTestId('field-card');
+const picture = (page: Page, name: string) => page.screenshot({ path: `${PICTURES}/${name}.png` });
+
+/** What each field's tiles look like now: the tile layer's own pixels. */
+const tilesOf = (page: Page): Promise<string[]> => page.locator('#tabpanel-sim canvas[data-layer="tiles"]')
+  .evaluateAll(layers => layers.map(layer => (layer as HTMLCanvasElement).toDataURL()));
+
+/** The points of a field that something outside its own panel covers, out of a grid of 12 by 12. */
+const coveredPoints = (target: Locator): Promise<string[]> => target.evaluate(element => {
+  const box = element.getBoundingClientRect();
+  const panel = element.closest('[data-testid="watch-grid-panel"]');
+  const covered: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    for (let j = 0; j < 12; j++) {
+      const x = box.left + box.width * (i + 0.5) / 12;
+      const y = box.top + box.height * (j + 0.5) / 12;
+      const top = document.elementFromPoint(x, y);
+      if (!panel?.contains(top)) covered.push(`${Math.round(x)},${Math.round(y)}: ${top?.tagName ?? 'nothing'} ${top?.getAttribute('class') ?? ''}`);
+    }
+  }
+  return covered;
+});
+
+async function pause(page: Page): Promise<void> {
+  await page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+}
+
+for (const look of LOOKS) {
+  test(`both fields stand above the fold and their tiles change while the example run plays, at 1440 px in ${look}`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    const page = await openRun(browser, { look });
+    try {
+      await onTurn(page, 2);
+      await expect(page.locator('#tabpanel-sim canvas[data-layer="tiles"]')).toHaveCount(2);
+      await page.waitForTimeout(1_200);
+      const first = await tilesOf(page);
+      await page.waitForTimeout(1_000);
+      const second = await tilesOf(page);
+      expect(first[0], "Aria Chen's tiles change within a second").not.toBe(second[0]);
+      expect(first[1], "Dietrich Voss's tiles change within a second").not.toBe(second[1]);
+      await picture(page, `playing-turn-2-1440-${look}`);
+
+      await test.step('both fields are wholly above the fold, inside the header, with nothing over them', async () => {
+        const [a, b, header, foot] = await Promise.all([
+          field(page, 1).boundingBox(), field(page, 2).boundingBox(),
+          page.locator('.sh-row, .sh-bar > *').first().boundingBox(),
+          page.getByRole('status', { name: /^Simulation status/ }).boundingBox(),
+        ]);
+        const fold = Math.min(WIDE.height, foot?.y ?? WIDE.height);
+        for (const [name, box] of [['first', a!], ['second', b!]] as const) {
+          expect(box.y, `the ${name} field starts on screen`).toBeGreaterThanOrEqual(header!.y + header!.height);
+          expect(box.y + box.height, `the ${name} field ends above the fold`).toBeLessThanOrEqual(fold);
+          expect(box.height, `the ${name} field takes the screen's height`).toBeGreaterThanOrEqual(340);
+          expect(box.width, `the ${name} field keeps its width`).toBeGreaterThanOrEqual(400);
+        }
+        expect(Math.abs(a!.y - b!.y), 'the fields stand side by side').toBeLessThanOrEqual(1);
+        expect(a!.x, 'the first field starts at the header row').toBeGreaterThanOrEqual(120 - 1);
+        const column = (await trace(page).boundingBox())!;
+        expect(column.x + column.width, 'the trace ends at the header row').toBeLessThanOrEqual(1320 + 1);
+        expect(column.y + column.height, 'the trace ends above the fold').toBeLessThanOrEqual(fold);
+        expect(await coveredPoints(field(page, 1)), 'nothing stands over the first field').toEqual([]);
+        expect(await coveredPoints(field(page, 2)), 'nothing stands over the second field').toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(WIDE.width);
+      });
+
+      await test.step('each colony shows its crisis, four figures with their change and its decision', async () => {
+        const stage = page.getByTestId('watch-grid');
+        await expect(stage.getByText('Perchlorate in the Water Loop: Quiet Poison, Slow Fallout', { exact: true })).toBeInViewport();
+        await expect(stage.getByText('Perchlorate Spike Suspected in Stored Water', { exact: true })).toBeInViewport();
+        await expect(stage.getByText('Run the full cycle and re-calibrate on the fly.', { exact: true })).toBeInViewport();
+        for (const [place, morale, change] of [[1, '83%', 'down 15.25'], [2, '88%', 'down 9.33']] as const) {
+          const figures = page.getByTestId('watch-stage-figures').nth(place - 1);
+          await expect(figures.locator('[data-stage-figure]')).toHaveCount(4);
+          await expect(figures.locator('[data-stage-figure="morale"]')).toContainText(morale);
+          await expect(figures.locator('[data-stage-figure="morale"]')).toContainText(change);
+          await expect(figures).toBeInViewport({ ratio: 0.99 });
+        }
+      });
+
+      await test.step('a line under the fields says what a tile is', async () => {
+        await expect(page.getByTestId('tile-key')).toBeInViewport();
+        await expect(page.getByTestId('tile-key')).toContainText('Born this turn');
+      });
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+test('turn 2 fills the trace by itself, one line after another, newest first', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await openRun(browser);
+  try {
+    await onTurn(page, 2);
+    const ofTurn = trace(page).locator('[data-trace-line][data-trace-turn="2"]');
+    // The count read every 200 ms through the turn's hold of six seconds.
+    const counts: number[] = [];
+    const started = Date.now();
+    while (Date.now() - started < 5_000) {
+      counts.push(await ofTurn.count());
+      await page.waitForTimeout(200);
+    }
+    const steps = counts.filter((count, i) => i > 0 && count > counts[i - 1]).length;
+    expect(counts[0], `the turn opens with few of its lines: ${counts.join(', ')}`).toBeLessThan(6);
+    expect(steps, `its lines come over the hold: ${counts.join(', ')}`).toBeGreaterThanOrEqual(5);
+    expect(counts.every((count, i) => i === 0 || count >= counts[i - 1]), `no line leaves: ${counts.join(', ')}`).toBe(true);
+
+    await pause(page);
+    const tool = toolLine(page, 'perchlorate_water_risk_score').and(page.locator('[data-trace-leader="1"]'));
+    await expect(tool).toBeVisible();
+    await expect(tool).toContainText('Judge approved');
+    await expect(tool).toContainText('0.98');
+    await expect(tool).toContainText('Turn 2');
+    const source = ofTurn.and(page.locator('[data-trace-kind="source"]')).first();
+    await expect(source.getByRole('link')).toHaveAttribute('href', /^https:\/\//);
+    await expect(source.getByRole('link')).toHaveAttribute('target', '_blank');
+    await expect(ofTurn.and(page.locator('[data-trace-kind="decision"]'))).toHaveCount(2);
+    // Six tools, seven sources (each leader's once a turn) and two decisions.
+    await expect(ofTurn).toHaveCount(15);
+    const turns = await lines(page).evaluateAll(all => all.map(one => Number(one.getAttribute('data-trace-turn'))));
+    expect(turns, 'the newest turn stands first').toEqual([...turns].sort((a, b) => b - a));
+    const order = await ofTurn.evaluateAll(all => all.map(one => Number(one.getAttribute('data-trace-order'))));
+    expect(order, 'newest first, in the order the run recorded them').toEqual([...order].sort((a, b) => b - a));
+    await picture(page, 'trace-turn-2-1440-dark');
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('a line lights its mark on the field, and a mark lights its line', async ({ browser }) => {
+  const page = await openRun(browser, { at: 'watchTurn=2' });
+  try {
+    await onTurn(page, 2);
+    const tool = toolLine(page, 'perchlorate_water_risk_score').and(page.locator('[data-trace-leader="1"]'));
+    const id = await tool.getAttribute('data-trace-line');
+    const mark = field(page, 1).locator(`button[data-trace-mark="${id}"]`);
+    await expect(mark).toBeVisible();
+    await expect(mark).not.toHaveAttribute('data-lit', 'true');
+    await tool.hover();
+    await expect(mark).toHaveAttribute('data-lit', 'true');
+    await picture(page, 'line-lights-mark-1440-dark');
+    await mark.hover();
+    await expect(tool).toHaveAttribute('data-lit', 'true');
+    await expect(tool).toBeInViewport();
+    await page.mouse.move(2, 2);
+    await expect(mark).not.toHaveAttribute('data-lit', 'true');
+    // Six marks of tools for the turn, and one for each source: a mark for every such line of the turn.
+    const marked = await marks(page, 1).count() + await marks(page, 2).count();
+    expect(marked).toBe(await trace(page).locator('[data-trace-turn="2"]:not([data-trace-kind="decision"])').count());
+  } finally {
+    await page.context().close();
+  }
+});
+
+for (const look of LOOKS) {
+  test(`hover and focus open a compact card, and a press pins it at the head of the trace, at 1440 px in ${look}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await openRun(browser, { look, at: 'watchTurn=2' });
+    try {
+      await onTurn(page, 2);
+      const yuki = field(page, 1).locator('[data-person="col-dr-yuki-tanaka"]');
+      const ring = async () => {
+        const box = (await field(page, 1).boundingBox())!;
+        return { x: box.x + Number(await yuki.getAttribute('data-ring-x')), y: box.y + Number(await yuki.getAttribute('data-ring-y')) };
+      };
+
+      await test.step('hovering Dr. Yuki Tanaka shows the department, mood and words', async () => {
+        const at = await ring();
+        await page.mouse.move(at.x, at.y);
+        await expect(card(page)).toBeVisible();
+        await expect(card(page)).toContainText('Dr. Yuki Tanaka');
+        await expect(card(page)).toContainText(/medical/i);
+        await expect(card(page)).toContainText(/anxious/i);
+        await expect(card(page)).toContainText('Perchlorate in the water loop is a slow-burn risk, not a headline.');
+        await picture(page, `person-card-1440-${look}`);
+        await page.mouse.move(2, 2);
+        await expect(card(page)).toHaveCount(0);
+      });
+
+      await test.step('a press pins the card at the head of the trace, and Escape closes it', async () => {
+        const at = await ring();
+        await page.mouse.click(at.x, at.y);
+        await expect(pinned(page)).toHaveAccessibleName('Dr. Yuki Tanaka drilldown');
+        await expect(pinned(page)).toContainText('slow-burn risk');
+        const [box, column] = [(await pinned(page).boundingBox())!, (await trace(page).boundingBox())!];
+        expect(box.x, 'the card stands in the trace column').toBeGreaterThanOrEqual(column.x - 1);
+        expect(box.y - column.y, 'the card stands at the head of the trace').toBeLessThan(120);
+        expect(new URL(page.url()).searchParams.get('watchPin')).toBe('person:1:col-dr-yuki-tanaka');
+        await page.keyboard.press('Escape');
+        await expect(pinned(page)).toHaveCount(0);
+        expect(new URL(page.url()).searchParams.get('watchPin')).toBeNull();
+      });
+
+      const tool = toolLine(page, 'perchlorate_water_risk_score').and(page.locator('[data-trace-leader="1"]'));
+      const id = (await tool.getAttribute('data-trace-line'))!;
+      const mark = field(page, 1).locator(`button[data-trace-mark="${id}"]`);
+
+      await test.step("focus on a tool's mark opens its card, the arrow keys move between marks, and Enter pins", async () => {
+        const group = field(page, 1).getByRole('group', { name: /sources and tools/i });
+        await group.locator('button[tabindex="0"]').focus();
+        await expect(card(page)).toBeVisible();
+        const before = await page.evaluate(() => document.activeElement?.getAttribute('data-trace-mark'));
+        await page.keyboard.press('ArrowRight');
+        expect(await page.evaluate(() => document.activeElement?.getAttribute('data-trace-mark'))).not.toBe(before);
+        await mark.focus();
+        await expect(card(page)).toContainText('perchlorate_water_risk_score');
+        await expect(card(page)).toContainText('0.98');
+        await page.keyboard.press('Enter');
+        await expect(pinned(page)).toHaveAccessibleName('perchlorate_water_risk_score, forged tool');
+      });
+
+      await test.step('the pinned tool shows its inputs, outputs, verdict, confidence and its report’s sources', async () => {
+        for (const words of ['perchlorate_mg_per_l', 'daily_water_liters', 'exposure_days', 'sensitive_population_fraction', 'risk_score', 'tier', 'Judge approved', '0.98']) {
+          await expect(pinned(page)).toContainText(words);
+        }
+        await expect(pinned(page).getByRole('link').first()).toHaveAttribute('href', /^https:\/\//);
+        await expect(mark, 'a pinned mark stays lit').toHaveAttribute('data-lit', 'true');
+        await picture(page, `tool-pinned-1440-${look}`);
+        await page.keyboard.press('Escape');
+        await expect(pinned(page)).toHaveCount(0);
+        await expect(mark, 'Escape gives focus back to the mark').toBeFocused();
+      });
+
+      await test.step('a press outside and the close key close a pinned card too', async () => {
+        await mark.click();
+        await expect(pinned(page)).toBeVisible();
+        await page.getByTestId('tile-key').click({ position: { x: 2, y: 2 } });
+        await expect(pinned(page)).toHaveCount(0);
+        await mark.click();
+        await pinned(page).getByRole('button', { name: /^Close/ }).click();
+        await expect(pinned(page)).toHaveCount(0);
+      });
+
+      await test.step('a tile names the person and the department it grew from', async () => {
+        const box = (await field(page, 2).boundingBox())!;
+        let named = false;
+        // The tiles of a held turn stand still: read across the field until one answers.
+        for (let i = 0; i < 60 && !named; i++) {
+          await page.mouse.move(box.x + box.width * ((i % 12) + 0.5) / 12, box.y + box.height * (Math.floor(i / 12) * 2 + 1.2) / 11);
+          named = await card(page).filter({ hasText: /grew from/i }).count() > 0;
+        }
+        expect(named, 'some tile says whom it grew from').toBe(true);
+        await expect(card(page)).toContainText(/turn/i);
+        await picture(page, `tile-card-1440-${look}`);
+        await page.mouse.move(2, 2);
+      });
+
+      await test.step("a source's mark and line open the source", async () => {
+        const source = trace(page).locator('[data-trace-turn="2"][data-trace-kind="source"][data-trace-leader="1"]').first();
+        const sourceId = await source.getAttribute('data-trace-line');
+        await field(page, 1).locator(`button[data-trace-mark="${sourceId}"]`).hover();
+        await expect(card(page)).toContainText('Source');
+        await source.getByRole('button').first().click();
+        await expect(pinned(page)).toHaveAccessibleName(/source$/);
+        await expect(pinned(page).getByRole('link').first()).toHaveAttribute('href', /^https:\/\//);
+        await picture(page, `source-pinned-1440-${look}`);
+      });
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+test("a pinned card's address opens on it, and its turn can be played again", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await openRun(browser, { at: 'watchTurn=2' });
+  try {
+    await onTurn(page, 2);
+    await toolLine(page, 'perchlorate_water_risk_score').and(page.locator('[data-trace-leader="1"]')).getByRole('button').first().click();
+    await expect(pinned(page)).toBeVisible();
+    const address = page.url();
+    expect(new URL(address).searchParams.get('watchPin')).toMatch(/^tool:1:2:/);
+    await page.goto(address);
+    await onTurn(page, 2);
+    await expect(pinned(page)).toHaveAccessibleName('perchlorate_water_risk_score, forged tool');
+    await page.keyboard.press('Escape');
+
+    // After the verdict the trace stays, and a tool leads back to its turn.
+    await page.locator('[data-run-mark="end"]').click();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', 'Verdict');
+    await expect(trace(page)).toBeVisible();
+    await picture(page, 'verdict-trace-1440-dark');
+    const again = trace(page).locator('[data-trace-turn="5"][data-trace-kind="tool"]').first();
+    await again.scrollIntoViewIfNeeded();
+    await again.getByRole('button').first().click();
+    await pinned(page).getByRole('button', { name: 'Play turn 5', exact: true }).click();
+    await onTurn(page, 5);
+    await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
+  } finally {
+    await page.context().close();
+  }
+});
+
+test("a rejected tool says so with the judge's reason, in the trace and on its card", async ({ browser }) => {
+  const page = await openRun(browser, { run: 'rejected', at: 'watchTurn=2' });
+  try {
+    await onTurn(page, 2);
+    const rejected = toolLine(page, REJECTED_TOOL);
+    await expect(rejected).toHaveAttribute('data-trace-verdict', 'rejected');
+    await expect(rejected).toContainText('Rejected');
+    await expect(rejected).toContainText('0.41');
+    await expect(rejected).toContainText(REJECTED_REASON.slice(0, 40));
+    const id = await rejected.getAttribute('data-trace-line');
+    const mark = field(page, 2).locator(`button[data-trace-mark="${id}"]`);
+    await expect(mark).toHaveAttribute('data-verdict', 'rejected');
+    await rejected.scrollIntoViewIfNeeded();
+    await mark.click();
+    await expect(pinned(page)).toContainText('Rejected');
+    await expect(pinned(page)).toContainText(REJECTED_REASON);
+    await picture(page, 'rejected-tool-1440-dark');
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('the references, the forged toolbox and Run again keep their keys', async ({ browser }) => {
+  const page = await openRun(browser, { at: 'watchTurn=2' });
+  try {
+    await onTurn(page, 2);
+    const evidence = trace(page).getByRole('region', { name: 'Simulation evidence' });
+    await evidence.getByRole('button', { name: /^Open References list \(\d+ sources\)$/ }).click();
+    await expect(page.getByRole('dialog', { name: /^References/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await evidence.getByRole('button', { name: /^Open Forged Toolbox \(\d+ tools\)$/ }).click();
+    await expect(page.getByRole('dialog', { name: /^Forged toolbox/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'Open run actions menu' }).click();
+    await expect(page.getByRole('menuitem', { name: /^Run again with seed\+1/ })).toBeVisible();
+  } finally {
+    await page.context().close();
+  }
+});
+
+for (const look of LOOKS) {
+  test(`at 390 px the field, the newest line and a pinned sheet work by touch, in ${look}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await openRun(browser, { size: PHONE, look, touch: true });
+    try {
+      await onTurn(page, 2);
+      await page.waitForTimeout(2_000);
+      const [first, newest] = [await tilesOf(page), trace(page).locator('[data-trace-line]').filter({ visible: true }).first()];
+      await expect(newest).toBeInViewport();
+      await page.waitForTimeout(1_000);
+      expect((await tilesOf(page))[0], 'the tiles change within a second').not.toBe(first[0]);
+      await picture(page, `playing-turn-2-390-${look}`);
+      await pause(page);
+
+      const yuki = field(page, 1).locator('[data-person="col-dr-yuki-tanaka"]');
+      const box = (await field(page, 1).boundingBox())!;
+      await page.touchscreen.tap(box.x + Number(await yuki.getAttribute('data-ring-x')), box.y + Number(await yuki.getAttribute('data-ring-y')));
+      await expect(pinned(page)).toContainText('Dr. Yuki Tanaka');
+      await expect(pinned(page)).toContainText(/anxious/i);
+      const sheet = (await pinned(page).boundingBox())!;
+      expect(sheet.width, 'the sheet takes the width').toBeGreaterThanOrEqual(PHONE.width - 2);
+      expect(sheet.y + sheet.height, 'the sheet stands at the foot').toBeGreaterThanOrEqual(PHONE.height - 2);
+      await picture(page, `person-sheet-390-${look}`);
+      await pinned(page).getByRole('button', { name: /^Close/ }).tap();
+      await expect(pinned(page)).toHaveCount(0);
+
+      const mark = marks(page, 1).and(page.locator('[data-kind="tool"]')).first();
+      await mark.tap();
+      await expect(pinned(page)).toContainText('Judge approved');
+      await expect(pinned(page)).toContainText('Inputs');
+      await picture(page, `tool-sheet-390-${look}`);
+      await page.touchscreen.tap(PHONE.width / 2, 120);
+      await expect(pinned(page)).toHaveCount(0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+test('under reduced motion nothing moves and the trace still fills', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await openRun(browser, { reduced: true });
+  try {
+    await onTurn(page, 2);
+    const ofTurn = trace(page).locator('[data-trace-line][data-trace-turn="2"]');
+    await page.waitForTimeout(1_000);
+    const [tiles, few] = [await tilesOf(page), await ofTurn.count()];
+    const moving = () => page.locator('#tabpanel-sim').evaluate(root => root.getAnimations({ subtree: true })
+      .filter(animation => animation.playState === 'running').length);
+    expect(await moving(), 'no animation runs on Watch').toBe(0);
+    await page.waitForTimeout(2_500);
+    expect(await tilesOf(page), 'the tiles stand still through the turn').toEqual(tiles);
+    expect(await ofTurn.count(), 'lines keep coming').toBeGreaterThan(few);
+    expect(await moving(), 'no line slides in').toBe(0);
+    await picture(page, 'reduced-motion-1440-dark');
+    await onTurn(page, 3);
+    await page.waitForTimeout(500);
+    expect((await tilesOf(page))[0], 'the next turn draws its own tiles').not.toBe(tiles[0]);
+  } finally {
+    await page.context().close();
+  }
+});
