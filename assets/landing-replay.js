@@ -21,8 +21,12 @@
  * tallest frame's height at the current width, its table taking the
  * difference across its rows, so no frame leaves an empty band and nothing
  * under the panel moves. It plays once by itself when it can be paused with
- * the key fully in view and stops at the verdict. Under reduced motion it
- * rests on the verdict until a press. The replay's links into the demo open
+ * the key fully in view and stops at the verdict. Played, each frame holds
+ * 6 s, Watch's pace at 1x, and comes in as Watch's turns do: crises slide in,
+ * people born, dead or moved since the turn before show the change, gap marks
+ * and trend lines draw in, and figures count from the turn before's values;
+ * a frame stepped to shows at once. Under reduced motion it rests on the
+ * verdict until a press, and nothing moves. The replay's links into the demo open
  * Watch on the frame shown.
  *
  * The replay's head says what the run started from, as the digest holds it:
@@ -211,10 +215,24 @@
   var runHref = (openLink && openLink.getAttribute('href')) || '/sim';
   var runHeld = /[?&]replay=/.test(runHref);
 
-  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  var motion = reduced ? 'reduced' : 'full';
-  /** About 20 s for the run's eight frames. */
-  var FRAME_MS = 2500;
+  var reducedQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+  var reduced = Boolean(reducedQuery && reducedQuery.matches);
+  /** Reduced motion as the visitor has it now: it can be turned on or off while the replay plays. */
+  function reducedNow() {
+    return Boolean(reducedQuery && reducedQuery.matches);
+  }
+  /** The motion setting a replay event reports: the visitor's as the event is sent. */
+  function motionNow() {
+    return reducedNow() ? 'reduced' : 'full';
+  }
+  /**
+   * How long a frame holds while the replay plays: 6 s, as Watch holds a turn
+   * at 1x (TURN_STEP_MS in src/dashboard/src/hooks/useRunPlayhead.ts), long
+   * enough to read a turn's crises and figures after they have moved in.
+   */
+  var FRAME_MS = 6000;
+  /** How long a figure takes to count from the turn before's value to this turn's: well inside a frame. */
+  var COUNT_MS = 900;
   var OUTCOMES = {
     risky_success: 'RISKY WIN',
     risky_failure: 'RISKY LOSS',
@@ -245,6 +263,8 @@
   var playing = false;
   var started = false;
   var stepped = false;
+  /** The count of the frame on screen, so a frame drawn after it stops it. */
+  var counting = 0;
 
   function el(tag, className, text) {
     var node = doc.createElement(tag);
@@ -278,8 +298,15 @@
     return mark;
   }
 
-  /** The grid of one colony: one row a department, one cell a person. */
-  function grid(people, side, label) {
+  /**
+   * The grid of one colony: one row a department, one cell a person. Given
+   * the colony's people at the turn before, each cell says how its person
+   * changed since (`data-change`: born, died or moved department), which a
+   * frame played in shows as motion.
+   */
+  function grid(people, side, label, before) {
+    var was = {};
+    (before || []).forEach(function (person) { was[person[0]] = person; });
     var box = el('div', 'lp-grid');
     box.setAttribute('role', 'img');
     box.setAttribute('aria-label', label);
@@ -297,6 +324,10 @@
         var cell = el('span', 'lp-cell lp-cell-' + side);
         cell.setAttribute('data-alive', String(person[2]));
         if (person[3] === 1) cell.setAttribute('data-named', '1');
+        var earlier = before ? was[person[0]] : null;
+        var change = !before ? '' : !earlier ? (person[2] === 1 ? 'born' : '')
+          : earlier[2] === 1 && person[2] === 0 ? 'died' : earlier[1] !== person[1] && person[2] === 1 ? 'moved' : '';
+        if (change) cell.setAttribute('data-change', change);
         cells.appendChild(cell);
       });
       line.appendChild(cells);
@@ -493,6 +524,13 @@
         [a, b].forEach(function (value, side) {
           var cell = el('td', 'lp-m-value', cellText(value, measure));
           if (ahead === side) cell.setAttribute('data-ahead', '1');
+          // A turn's value counts in from the turn before's when the frame is played in.
+          var from = index < last() ? valueAt(m, turn - 1, side) : null;
+          if (typeof value === 'number' && typeof from === 'number' && from !== value) {
+            cell.setAttribute('data-from', String(from));
+            cell.setAttribute('data-to', String(value));
+            cell.setAttribute('data-measure-index', String(m));
+          }
           row.appendChild(cell);
         });
         var gap = el('td', 'lp-m-gap');
@@ -647,10 +685,10 @@
   }
 
   /** A colony's people at a frame: the grid and the count of the living, the born and the dead. */
-  function colony(side, people, label) {
+  function colony(side, people, label, before) {
     var box = el('div', 'lp-side-grid');
     var aliveNow = aliveOf(people);
-    box.appendChild(grid(people, side === 0 ? 'a' : 'b', label + ', ' + aliveNow + ' people alive'));
+    box.appendChild(grid(people, side === 0 ? 'a' : 'b', label + ', ' + aliveNow + ' people alive', before));
     var born = people.length - run.start.people.length;
     var died = people.length - aliveNow;
     box.appendChild(el('p', 'lp-figures', aliveNow + ' alive · ' + born + ' born · ' + died + ' died'));
@@ -666,7 +704,7 @@
     return name;
   }
 
-  function drawSide(index, side, turn) {
+  function drawSide(index, side, turn, before) {
     var leader = run.leaders[index];
     var card = el('article', 'lp-side lp-side-' + (index === 0 ? 'a' : 'b'));
     card.appendChild(leaderName(index));
@@ -682,14 +720,17 @@
     mark.appendChild(el('span', 'lp-outcome', OUTCOMES[side.outcome] || ''));
     mark.appendChild(toolLine(side.tools));
     card.appendChild(mark);
-    card.appendChild(colony(index, side.people, 'Turn ' + turn + ': ' + leader.name + '’s colony'));
+    card.appendChild(colony(index, side.people, 'Turn ' + turn + ': ' + leader.name + '’s colony', before));
     return card;
   }
 
   function drawTurn(current) {
     var story = el('div', 'lp-story lp-sides');
-    story.appendChild(drawSide(0, current.sides[0], current.turn));
-    story.appendChild(drawSide(1, current.sides[1], current.turn));
+    // Each colony's people at the turn before: turn 1 follows the people both start with.
+    var earlier = current.turn > 1 ? run.frames[current.turn - 2] : null;
+    var before = function (index) { return earlier ? earlier.sides[index].people : run.start.people; };
+    story.appendChild(drawSide(0, current.sides[0], current.turn, before(0)));
+    story.appendChild(drawSide(1, current.sides[1], current.turn, before(1)));
     return frameBox('turn', story, current.turn);
   }
 
@@ -762,7 +803,7 @@
     if (runHeld) {
       var row = el('p', 'lp-watch-row');
       var watch = el('a', 'lp-watch', 'Watch the whole run');
-      watch.href = watchHref(1);
+      watch.href = watchHref(1, true);
       watch.setAttribute('data-lp-demo', 'replay');
       row.appendChild(watch);
       story.appendChild(row);
@@ -816,23 +857,91 @@
     return (index === last() ? 'VERDICT' : 'T' + index) + ' · Y' + year + ' · ' + money(cost.usd) + ' · ' + thousands(cost.tokens);
   }
 
-  /** The run's address in the demo opened on Watch at a turn, `end` for the verdict, or as written for turn 0. */
-  function watchHref(place) {
+  /**
+   * The run's address in the demo opened on Watch at a turn, `end` for the
+   * verdict, or as written for turn 0 (Watch plays a saved run from turn 1 at
+   * an address that names no turn). With `play`, Watch plays from the turn
+   * named (`watchPlay=1`).
+   */
+  function watchHref(place, play) {
     if (!runHeld) return runHref;
     try {
       var url = new URL(runHref, location.href);
       if (place === null) url.searchParams.delete('watchTurn');
       else url.searchParams.set('watchTurn', String(place));
+      if (play) url.searchParams.set('watchPlay', '1');
       return url.pathname + url.search + url.hash;
     } catch (error) {
       return runHref;
     }
   }
 
-  function drawContent(index) {
+  /**
+   * Puts frame `index` on the stage. A frame played in (`moving`) moves as it
+   * comes, as Watch's turns do: its crises slide in, its people born since
+   * the turn before grow in, the dead fade to their outline and those who
+   * changed department slide into their row, its gap marks and trend lines
+   * draw in, and each figure counts from the turn before's value to its own.
+   * A frame stepped to, and every frame under reduced motion, shows at once.
+   */
+  function drawContent(index, moving) {
     closeTools(false);
-    stage.replaceChildren(turnContents[index]);
+    counting++;
+    var motionOn = Boolean(moving) && !reducedNow();
+    stage.setAttribute('data-motion', motionOn ? 'play' : 'still');
+    var content = turnContents[index];
+    var cells = content.querySelectorAll('td[data-from]');
+    for (var i = 0; i < cells.length; i++) {
+      cells[i].textContent = cellText(Number(cells[i].getAttribute('data-to')), measures()[Number(cells[i].getAttribute('data-measure-index'))]);
+    }
+    stage.replaceChildren(content);
     statusFigures.textContent = statusWords(index);
+    if (motionOn && cells.length) countIn(cells, counting);
+  }
+
+  /**
+   * Ends the motion of the frame on screen where it stands, as Pause does on
+   * Watch: its figures stop counting at their own values and nothing slides,
+   * grows or fades on.
+   */
+  function stillFrame() {
+    counting++;
+    stage.setAttribute('data-motion', 'still');
+    var list = measures();
+    var cells = stage.querySelectorAll('td[data-from]');
+    for (var i = 0; i < cells.length; i++) {
+      cells[i].textContent = cellText(Number(cells[i].getAttribute('data-to')), list[Number(cells[i].getAttribute('data-measure-index'))]);
+    }
+  }
+
+  // Reduced motion turned on while the replay plays: the frame on screen settles at once where it
+  // stands, and the frames after it show at once at the same pace.
+  if (reducedQuery) {
+    var onReducedChange = function () {
+      if (reducedQuery.matches) stillFrame();
+    };
+    if (reducedQuery.addEventListener) reducedQuery.addEventListener('change', onReducedChange);
+    else if (reducedQuery.addListener) reducedQuery.addListener(onReducedChange);
+  }
+
+  /** Counts each figure of the frame on screen from the turn before's value to its own, easing out. */
+  function countIn(cells, token) {
+    var list = measures();
+    var begin = null;
+    var stepCount = function (now) {
+      if (token !== counting) return;
+      if (begin === null) begin = now;
+      var progress = Math.min(1, (now - begin) / COUNT_MS);
+      var eased = 1 - Math.pow(1 - progress, 3);
+      for (var i = 0; i < cells.length; i++) {
+        var from = Number(cells[i].getAttribute('data-from'));
+        var to = Number(cells[i].getAttribute('data-to'));
+        var measure = list[Number(cells[i].getAttribute('data-measure-index'))];
+        cells[i].textContent = cellText(progress === 1 ? to : from + (to - from) * eased, measure);
+      }
+      if (progress < 1) window.requestAnimationFrame(stepCount);
+    };
+    window.requestAnimationFrame(stepCount);
   }
 
   /** The words the head shows for a run's input: a brief in quotation marks, a scenario's own words as they stand. */
@@ -973,9 +1082,9 @@
     if (doc.fonts && doc.fonts.status === 'loading') doc.fonts.ready.then(reserveTurnHeight);
   }
 
-  function draw(index, announce) {
+  function draw(index, announce, moving) {
     at = Math.max(0, Math.min(last(), index));
-    drawContent(at);
+    drawContent(at, moving);
     var atVerdict = at === last();
     range.value = String(at);
     range.setAttribute('aria-valuetext', atVerdict ? 'Verdict' : 'Turn ' + at + ' of ' + run.turns);
@@ -1006,10 +1115,10 @@
 
   function tick() {
     if (!playing) return;
-    draw(at + 1, false);
+    draw(at + 1, false, true);
     if (at >= last()) {
       setPlaying(false);
-      send('lp_replay', { action: 'end', motion: motion }, true);
+      send('lp_replay', { action: 'end', motion: motionNow() }, true);
       return;
     }
     timer = setTimeout(tick, FRAME_MS);
@@ -1024,7 +1133,7 @@
 
   function step(to) {
     selectFrame(to);
-    send('lp_replay', { action: 'step', motion: motion }, true);
+    send('lp_replay', { action: 'step', motion: motionNow() }, true);
   }
 
   function watchForPause(begin) {
@@ -1084,7 +1193,8 @@
     playKey.addEventListener('click', function () {
       if (playing) {
         setPlaying(false);
-        send('lp_replay', { action: 'pause', motion: motion }, true);
+        stillFrame();
+        send('lp_replay', { action: 'pause', motion: motionNow() }, true);
         return;
       }
       var again = at === last();
@@ -1092,7 +1202,7 @@
       preparePlayback();
       started = true;
       setPlaying(true);
-      send('lp_replay', { action: again ? 'again' : 'play', motion: motion }, true);
+      send('lp_replay', { action: again ? 'again' : 'play', motion: motionNow() }, true);
     });
     previousKey.addEventListener('click', function () { step(at - 1); });
     nextKey.addEventListener('click', function () { step(at + 1); });
@@ -1100,7 +1210,7 @@
       selectFrame(Number(range.value));
     });
     range.addEventListener('change', function () {
-      send('lp_replay', { action: 'step', motion: motion }, true);
+      send('lp_replay', { action: 'step', motion: motionNow() }, true);
     });
 
     draw(reduced ? last() : 0, false);
@@ -1114,7 +1224,7 @@
       started = true;
       setPlaying(true);
       var countStart = function () {
-        send('lp_replay', { action: 'auto_start', motion: motion }, true);
+        send('lp_replay', { action: 'auto_start', motion: motionNow() }, true);
       };
       // The bar's script loads after this one, and on a slow network it can
       // run after the replay starts: its configuration is on the page from

@@ -74,7 +74,8 @@ interface View {
 const WATCH: View = {
   name: 'watch',
   server: SIX_TURN_SERVER,
-  path: '/sim?replay=ID&tab=sim',
+  // The address that names the run's end opens Watch on its verdict, as the content below reads it.
+  path: '/sim?replay=ID&tab=sim&watchTurn=end',
   panel: '#tabpanel-sim',
   content: {
     'run-bar': '#tabpanel-sim [data-run-bar]',

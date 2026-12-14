@@ -120,7 +120,7 @@ test("a name in the other colony's column opens Chat in that colony", async ({ b
 
 test("on Watch a person's name beside their words opens Chat with them chosen", async ({ browser, request }, info) => {
   const saved = await savedRun(request);
-  const { context, page } = await open(browser, info, 1440, 900, 'light', `/sim?replay=${encodeURIComponent(saved)}&tab=sim`);
+  const { context, page } = await open(browser, info, 1440, 900, 'light', `/sim?replay=${encodeURIComponent(saved)}&tab=sim&watchTurn=end`);
   try {
     // A pair's Watch shows one turn at a time; read all at once, each turn stands with its event cards.
     await page.getByRole('button', { name: /^Read all \d+ turns at once$/ }).first().click({ timeout: 30_000 });

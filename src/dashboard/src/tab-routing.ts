@@ -350,6 +350,35 @@ export function watchPlayFromHref(href: string): boolean {
   return new URL(href).searchParams.get('watchPlay') === '1';
 }
 
+/**
+ * A saved run's address on Watch that names no turn (a shared link, the
+ * Library's Watch key, the home page's saved run) as the address that opens
+ * it on turn 1 and asks to play from there (`watchTurn=1&watchPlay=1`), so the
+ * run plays from its start; null for any other address. A link that names a
+ * turn opens on that turn and holds it.
+ */
+export function savedRunPlayHref(href: string): string | null {
+  const url = new URL(href);
+  if (!url.searchParams.get('replay') || url.searchParams.has('watchTurn') || getDashboardTabFromHref(href) !== 'sim') return null;
+  url.searchParams.set('watchTurn', '1');
+  url.searchParams.set('watchPlay', '1');
+  return url.toString();
+}
+
+/**
+ * The address without Watch's turn and its ask to play (`watchTurn`,
+ * `watchPlay`). The run's playhead rewrites them as the run plays, whatever
+ * tab is open, so two addresses that differ only there are one address to
+ * the other tabs: Chat tells the address another run's panel left from one
+ * the visitor brought by comparing them this way.
+ */
+export function withoutWatchTurn(href: string): string {
+  const url = new URL(href);
+  url.searchParams.delete('watchTurn');
+  url.searchParams.delete('watchPlay');
+  return url.toString();
+}
+
 /** Changes only the Watch position. */
 export function createWatchTurnHref(href: string, turn: WatchTurn | null): string {
   const url = new URL(href);
