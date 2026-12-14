@@ -12,7 +12,8 @@
  * - A turn takes GENERATIONS_PER_TURN generations. At each one the field
  *   steps once by Conway's B3/S23, with no wrap at its edges, and the next
  *   few of the turn's living people plant the pattern of their mood at their
- *   place (the patterns `seedFromColonists` plants). People planted all at
+ *   place (the patterns `seedFromColonists` plants) on the cells that are
+ *   empty, so a tile that already lives keeps its age. People planted all at
  *   once overfill the field, which then dies within a few generations. A
  *   turn still on screen after its last generation, as a live run's is while
  *   the next one is worked out, keeps stepping and its people plant again in
@@ -187,6 +188,8 @@ export function tileFieldAt<Turn extends TileTurn>(
       const from = (g % GENERATIONS_PER_TURN) * each;
       for (let who = from; who < Math.min(from + each, people.length); who += 1) {
         for (const at of patterns[who]) {
+          // A tile that already lives keeps its birth turn and its person: planting on it is no birth.
+          if (living.born[at] !== 0) continue;
           living.born[at] = stamp;
           living.owner[at] = people[who].agentId;
         }

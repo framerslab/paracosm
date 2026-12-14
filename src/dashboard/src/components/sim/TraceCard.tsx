@@ -14,6 +14,7 @@ import { useForgeView } from '../forge/ForgeViewProvider';
 import { OutcomeGlyph } from '../forge/OutcomeGlyph';
 import { AiWritten } from '../shared/AiWritten';
 import { outcomeWords } from '../shared/outcomeWords';
+import { webAddress } from '../shared/webAddress';
 import { usePinnedClose } from '../viz/grid/usePinnedClose';
 import { departmentName, sourceHost, type SourceLine, type ToolLine, type TraceLine } from './trace';
 import styles from './Trace.module.scss';
@@ -36,6 +37,8 @@ export function Verdict({ tool }: { tool: Pick<ToolLine, 'approved' | 'confidenc
 
 /** A source's address as a link to a new tab. */
 export function SourceLink({ url, tabIndex }: { url: string; tabIndex?: number }) {
+  // Only a web address is a link.
+  if (!webAddress(url)) return null;
   const host = sourceHost(url);
   return (
     <a className={styles.link} href={url} target="_blank" rel="noopener noreferrer" tabIndex={tabIndex}
@@ -44,6 +47,12 @@ export function SourceLink({ url, tabIndex }: { url: string; tabIndex?: number }
       {host.slice(0, -4)}<span className={styles.linkEnd}>{host.slice(-4)}<span aria-hidden="true"> ↗</span></span><span className="sr-only"> (opens in a new tab)</span>
     </a>
   );
+}
+
+/** The attempt of a tool's record that a line is: its forge_attempt event's own. The latest when the record cannot tell. */
+function attemptOf(attempts: ReadonlyArray<{ attempt: number; eventId: string }> | undefined, line: ToolLine): { attempt?: number } {
+  const found = line.eventId ? attempts?.find(one => one.eventId === line.eventId) : undefined;
+  return found ? { attempt: found.attempt } : {};
 }
 
 function Fields({ title, names, none }: { title: string; names: readonly string[]; none: string }) {
@@ -115,7 +124,7 @@ export function TraceCard({ line, report, focus, onClose, play, talk }: {
       {(play || talk || line.kind === 'tool') && <div className={styles.cardKeys}>
         {line.kind === 'tool' && registry.getEntryFor(line.slot, line.name) && (
           <button type="button" className={styles.key}
-            onClick={event => openTrace({ actorIndex: line.slot, toolName: line.name }, event.currentTarget, 'inspect')}>
+            onClick={event => openTrace({ actorIndex: line.slot, toolName: line.name, ...attemptOf(registry.getEntryFor(line.slot, line.name)?.attempts, line) }, event.currentTarget, 'inspect')}>
             See how it was forged
           </button>
         )}

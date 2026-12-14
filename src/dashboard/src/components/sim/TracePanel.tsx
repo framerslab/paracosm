@@ -102,8 +102,11 @@ export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, e
   const [spoken, setSpoken] = useState<{ last: string | undefined; text: string }>({ last: newestFirst[0]?.id, text: '' });
   const newest = newestFirst[0];
   if (newest && newest.id !== spoken.last) {
+    // The lines above the last one said came since. With none said yet (a live run's trace begins), it is the turn's
+    // lines that have come; the line said last gone from the list is a jump, which says nothing.
     const known = newestFirst.findIndex(line => line.id === spoken.last);
-    const fresh = known > 0 ? newestFirst.slice(0, known).reverse() : [newest];
+    const fresh = known > 0 ? newestFirst.slice(0, known).reverse()
+      : spoken.last === undefined ? newestFirst.filter(line => line.turn === turn).reverse() : [];
     setSpoken({ last: newest.id, text: arriving ? fresh.map(spokenLine).join(' ') : '' });
   }
 

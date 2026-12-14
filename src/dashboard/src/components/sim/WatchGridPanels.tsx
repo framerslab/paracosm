@@ -77,7 +77,7 @@ export interface WatchStage {
 
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, stage, fieldOf, slots, layout, motion = false, runGetsScreen = false, turnHoldMs,
+  onLeader, onRetry, stage, fieldOf, crowd, anyRejected = false, slots, layout, vizLinks = true, motion = false, runGetsScreen = false, turnHoldMs,
 }: {
   state: GameState;
   place?: number;
@@ -108,6 +108,8 @@ export function WatchGridPanels({
   /** The leaders' places in launch order, for their numbers: a larger run's stage holds one or two of them. */
   slots?: readonly number[];
   layout?: 'report';
+  /** Each colony links to itself in Visualization. A run of 3 or more leaders cannot open Visualization on one of them, so it has no such link. */
+  vizLinks?: boolean;
 }) {
   const scenario = useScenarioContext();
   const navigate = useDashboardNavigation();
@@ -253,12 +255,12 @@ export function WatchGridPanels({
                 <BrokenLinkMark /><span>This colony could not be drawn.</span>
               </p>
                 : <p data-type-role="quiet">The colony shows when turn 1 arrives.</p>)}
-              {layout !== 'report' && <OneRowScroller label="colony actions" className={styles.actions} rowClassName={styles.panelActions}>
+              {layout !== 'report' && (vizLinks || failed && onRetry) && <OneRowScroller label="colony actions" className={styles.actions} rowClassName={styles.panelActions}>
                 {failed && onRetry && <button type="button" onClick={onRetry}>Try again</button>}
-                <a href={href} title="See this colony in Viz" onClick={event => chooseViz(event, index)}>
+                {vizLinks && <a href={href} title="See this colony in Viz" onClick={event => chooseViz(event, index)}>
                   <svg className={styles.vizGlyph} width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M11 2h5v5M16 2l-6 6M7 16H2v-5M2 16l6-6" /></svg>
                   <span className={styles.vizWords}>See this colony in Viz</span>
-                </a>
+                </a>}
               </OneRowScroller>}
             </div>
           </div>

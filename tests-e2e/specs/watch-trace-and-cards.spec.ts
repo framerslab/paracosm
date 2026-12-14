@@ -33,8 +33,9 @@
  * No timer is faked: the clock is the browser's own. Each journey saves its
  * pictures into test-pictures/watch-trace-and-cards/, which CI uploads.
  */
-import { mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
+import { FIELD_CHANGED, changedShare, greysOf, intoTurn } from '../support/field-change.js';
 import { REJECTED_REASON, REJECTED_TOOL, RUN_LABELS } from '../support/run-view.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on a local server of their own.');
@@ -74,7 +75,8 @@ async function openRun(browser: Browser, { run = 'example', size = WIDE, look = 
   const stored = sessions.find(session => session.scenarioName === RUN_LABELS[run]);
   expect(stored, `the server stores "${RUN_LABELS[run]}"`).toBeDefined();
   await page.goto(`/sim?replay=${encodeURIComponent(stored!.id)}&tab=sim${at ? `&${at}` : ''}`);
-  await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible({ timeout: 30_000 });
+  // A run of one leader has no run line: it plays no turns of its own.
+  if (run !== 'single') await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible({ timeout: 30_000 });
   return page;
 }
 
@@ -134,6 +136,58 @@ const coveredPoints = (target: Locator): Promise<string[]> => target.evaluate(el
   return covered;
 });
 
+/** Waits, to the frame, for playback to start, and answers the page's clock then: the turn on screen starts its hold. */
+async function playStarts(page: Page): Promise<number> {
+  const started = await page.waitForFunction(() => {
+    const keys = document.querySelectorAll('[data-watch-play-keys] button');
+    const playing = [...keys].some(key => key.getAttribute('aria-label') === 'Pause' || key.textContent?.trim() === 'Pause');
+    return playing ? performance.now() : null;
+  }, undefined, { polling: 'raf', timeout: 30_000 });
+  return await started.jsonValue() as number;
+}
+/** Each field shown, as a visitor sees it: its tiles, its people, its marks and its names. */
+const shownFields = (page: Page): Locator => page.locator('#tabpanel-sim [data-testid="watch-grid-panel"] [data-testid^="living-colony-field-"]').filter({ visible: true });
+
+/**
+ * The fields through a playing turn. At 0.5, 2 and 4 s into it every field
+ * differs from the moment before by more than FIELD_CHANGED, the home page's
+ * own check (support/field-change.ts), and its tiles differ between 1 and
+ * 2 s. Pictures of the three moments, and the shares that changed, are kept
+ * beside the other pictures; the one at 2 s is also the turn's picture while
+ * it plays (`playing`).
+ */
+async function expectFieldMoves(page: Page, start: number, name: string, playing: string): Promise<void> {
+  const readings: number[][][] = [];
+  const tiles: string[][] = [];
+  for (const at of [500, 1_000, 2_000, 4_000]) {
+    await intoTurn(page, start, at);
+    tiles.push(await tilesOf(page));
+    if (at === 1_000) continue;
+    const fields = shownFields(page);
+    const greys: number[][] = [];
+    for (let field = 0; field < await fields.count(); field += 1) greys.push(await greysOf(page, fields.nth(field)));
+    readings.push(greys);
+    const shot = `${PICTURES}/${name}-at-${at / 1000}s.png`;
+    await page.screenshot({ path: shot });
+    if (at === 2_000) copyFileSync(shot, `${PICTURES}/${playing}.png`);
+  }
+  const shares = readings[0].map((_, field) => [0, 1].map(step => changedShare(readings[step][field], readings[step + 1][field])));
+  writeFileSync(`${PICTURES}/${name}-changes.json`, JSON.stringify({ intervals: ['0.5 to 2 s', '2 to 4 s'], tolerance: 'a grey level moved by more than 20 of 255', shares }, null, 2));
+  expect(readings[0].length, 'every field shown is read').toBeGreaterThan(0);
+  for (const [field, [early, late]] of shares.entries()) {
+    expect(early, `field ${field + 1} changes from 0.5 s to 2 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
+    expect(late, `field ${field + 1} changes from 2 s to 4 s into the turn`).toBeGreaterThan(FIELD_CHANGED);
+    expect(tiles[1][field], `field ${field + 1}'s tiles change within a second, from 1 s to 2 s`).not.toBe(tiles[2][field]);
+  }
+}
+
+/** Holds turn 2: Pause, and the turn's own mark where the turn changed while the field was read. */
+async function holdTurnTwo(page: Page): Promise<void> {
+  await pause(page);
+  if (await line(page).getAttribute('aria-valuetext') !== `Turn 2 of ${TURNS} on screen`) await line(page).locator('[data-run-mark="2"]').click();
+  await onTurn(page, 2);
+}
+
 async function pause(page: Page): Promise<void> {
   await page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Pause', exact: true }).click();
   await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
@@ -144,16 +198,13 @@ for (const look of LOOKS) {
     test.setTimeout(90_000);
     const page = await openRun(browser, { look });
     try {
+      const start = await playStarts(page);
       await onTurn(page, 2);
       await expect(page.locator('#tabpanel-sim [data-testid="watch-grid-panel"] canvas')).toHaveCount(2);
-      await page.waitForTimeout(1_200);
-      const first = await tilesOf(page);
-      await page.waitForTimeout(1_000);
-      const second = await tilesOf(page);
-      expect(first[0], "Aria Chen's tiles change within a second").not.toBe(second[0]);
-      expect(first[1], "Dietrich Voss's tiles change within a second").not.toBe(second[1]);
-      await picture(page, `playing-turn-2-1440-${look}`);
-      await pause(page);
+      await test.step('both fields change through the turn: at 0.5, 2 and 4 s each differs from the last, and the tiles within a second', async () => {
+        await expectFieldMoves(page, start, `field-turn-2-1440-${look}`, `playing-turn-2-1440-${look}`);
+      });
+      await holdTurnTwo(page);
 
       await test.step('both fields are wholly above the fold, inside the header, with nothing over them', async () => {
         const [a, b, header, foot] = await Promise.all([
@@ -183,7 +234,8 @@ for (const look of LOOKS) {
         const colony = (place: number) => stage.locator(`[data-testid="watch-grid-panel"][data-place="${place}"]`);
         await expect(colony(1).getByText('Perchlorate in the Water Loop: Quiet Poison, Slow Fallout', { exact: true })).toBeInViewport();
         await expect(colony(2).getByText('Perchlorate Spike Suspected in Stored Water', { exact: true })).toBeInViewport();
-        await expect(stage.getByText('Run the full cycle and re-calibrate on the fly.', { exact: true })).toBeInViewport();
+        // The field's own decision line; the trace beside it lists the decision too, after it.
+        await expect(stage.getByText('Run the full cycle and re-calibrate on the fly.', { exact: true }).first()).toBeInViewport();
         for (const [place, morale, change] of [[1, '83%', 'down 15.25'], [2, '88%', 'down 9.33']] as const) {
           const figures = page.getByTestId('watch-stage-figures').nth(place - 1);
           await expect(figures.locator('[data-stage-figure]')).toHaveCount(4);
@@ -238,22 +290,31 @@ test('turn 2 fills the trace by itself, one line after another, newest first', a
     const ofTurn = trace(page).locator('[data-trace-line][data-trace-turn="2"]');
     // The count read every 200 ms through the turn's hold of six seconds.
     const counts: number[] = [];
+    // What a screen reader hears as the lines come: the polite log beside the trace, read at each count.
+    const spoken = trace(page).getByRole('log');
+    await expect(spoken).toHaveAttribute('aria-live', 'polite');
+    const heard: string[] = [];
     const started = Date.now();
     while (Date.now() - started < 5_000) {
       counts.push(await ofTurn.count());
+      const words = (await spoken.textContent() ?? '').trim();
+      if (words && words !== heard.at(-1)) heard.push(words);
       await page.waitForTimeout(200);
     }
     const steps = counts.filter((count, i) => i > 0 && count > counts[i - 1]).length;
     expect(counts[0], `the turn opens with few of its lines: ${counts.join(', ')}`).toBeLessThan(6);
     expect(steps, `its lines come over the hold: ${counts.join(', ')}`).toBeGreaterThanOrEqual(5);
     expect(counts.every((count, i) => i === 0 || count >= counts[i - 1]), `no line leaves: ${counts.join(', ')}`).toBe(true);
+    expect(heard.length, `each arrival is said as it comes: ${heard.join(' | ')}`).toBeGreaterThanOrEqual(4);
+    const tool = 'Tool, Aria Chen, Medical: perchlorate_water_risk_score. Judge approved 0.98.';
+    expect(heard.filter(words => words.includes(tool)).length, 'a line is said once').toBeLessThanOrEqual(1);
 
     await pause(page);
-    const tool = toolLine(page, 'perchlorate_water_risk_score').and(page.locator('[data-trace-leader="1"]'));
-    await expect(tool).toBeVisible();
-    await expect(tool).toContainText('Judge approved');
-    await expect(tool).toContainText('0.98');
-    await expect(tool).toContainText('Turn 2');
+    const toolRow = toolLine(page, 'perchlorate_water_risk_score').and(page.locator('[data-trace-leader="1"]'));
+    await expect(toolRow).toBeVisible();
+    await expect(toolRow).toContainText('Judge approved');
+    await expect(toolRow).toContainText('0.98');
+    await expect(toolRow).toContainText('Turn 2');
     const source = ofTurn.and(page.locator('[data-trace-kind="source"]')).first();
     await expect(source.getByRole('link')).toHaveAttribute('href', /^https:\/\//);
     await expect(source.getByRole('link')).toHaveAttribute('target', '_blank');
@@ -474,6 +535,22 @@ test('a pinned decision says what came of it and why the leader took it', async 
   }
 });
 
+test("a run of one leader, as a fork is, keeps its colony's field and the keys to its references and tools", async ({ browser }) => {
+  const page = await openRun(browser, { run: 'single', at: '' });
+  try {
+    const watch = page.locator('#tabpanel-sim');
+    await expect(watch.locator('[data-testid^="living-colony-field-"]').filter({ visible: true })).toHaveCount(1, { timeout: 30_000 });
+    const evidence = watch.getByRole('region', { name: 'Simulation evidence' });
+    await evidence.getByRole('button', { name: /^Open References list \(\d+ sources\)$/ }).click();
+    await expect(page.getByRole('dialog', { name: /^References/ })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(evidence.getByRole('button', { name: /^Open Forged Toolbox \(\d+ tools\)$/ })).toBeVisible();
+    await picture(page, 'one-leader-1440-dark');
+  } finally {
+    await page.context().close();
+  }
+});
+
 test('the references, the forged toolbox and Run again keep their keys', async ({ browser }) => {
   const page = await openRun(browser, { at: 'watchTurn=2' });
   try {
@@ -497,14 +574,13 @@ for (const look of LOOKS) {
     test.setTimeout(120_000);
     const page = await openRun(browser, { size: PHONE, look, touch: true });
     try {
+      const start = await playStarts(page);
       await onTurn(page, 2);
-      await page.waitForTimeout(2_000);
-      const [first, newest] = [await tilesOf(page), trace(page).locator('[data-trace-line]').filter({ visible: true }).first()];
-      await expect(newest).toBeInViewport();
-      await page.waitForTimeout(1_000);
-      expect((await tilesOf(page))[0], 'the tiles change within a second').not.toBe(first[0]);
-      await picture(page, `playing-turn-2-390-${look}`);
-      await pause(page);
+      await test.step('the field changes through the turn: at 0.5, 2 and 4 s each differs from the last, and the tiles within a second', async () => {
+        await expectFieldMoves(page, start, `field-turn-2-390-${look}`, `playing-turn-2-390-${look}`);
+      });
+      await expect(trace(page).locator('[data-trace-line]').filter({ visible: true }).first(), 'the newest line stands over the play bar').toBeInViewport();
+      await holdTurnTwo(page);
 
       const yuki = field(page, 1).locator('[data-person="col-dr-yuki-tanaka"]');
       const box = (await field(page, 1).boundingBox())!;

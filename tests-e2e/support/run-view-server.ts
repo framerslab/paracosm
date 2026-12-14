@@ -15,7 +15,9 @@
  *   first forge of turn 2, with its reason;
  * - a run of 24 leaders over three turns and one of 300 over two: the two
  *   recorded colonies in turn, under each leader's own name, with a morale of
- *   its own so a sort has an order.
+ *   its own so a sort has an order;
+ * - a run of one leader over three turns, as a fork is: the first leader's
+ *   colony alone.
  *
  * Each run is saved under its label as the scenario name, so a test finds its
  * id in the server's own GET /sessions; /sim?replay=<id> plays it.
@@ -103,19 +105,20 @@ mkdirSync(runsDir, { recursive: true });
 
 const sessionStore = openSessionStore(join(appDir, 'data', 'sessions.db'));
 const startTs = Date.parse('2026-11-18T18:10:00.000Z');
-for (const [label, frames] of [
-  [RUN_LABELS.example, recorded],
-  [RUN_LABELS.rejected, withRejectedTool()],
-  [RUN_LABELS.leaders24, cohort(24, 3)],
-  [RUN_LABELS.leaders300, cohort(300, 2)],
+for (const [label, frames, turnCount] of [
+  [RUN_LABELS.example, recorded, 6],
+  [RUN_LABELS.rejected, withRejectedTool(), 6],
+  [RUN_LABELS.leaders24, cohort(24, 3), 3],
+  [RUN_LABELS.leaders300, cohort(300, 2), 2],
+  [RUN_LABELS.single, cohort(1, 3), 3],
 ] as const) {
   const events: TimestampedEvent[] = frames.map(([event, data], i) => ({ ts: startTs + i * 250, sse: frame(event, data) }));
   const { id } = await sessionStore.saveSession(events, {
     scenarioId: marsScenario.id,
     scenarioName: label,
     leaderA: LEADERS[0],
-    leaderB: LEADERS[1],
-    turnCount: 6,
+    ...(label === RUN_LABELS.single ? {} : { leaderB: LEADERS[1] }),
+    turnCount,
   }, { pinned: true });
   await sessionStore.updateTitle(id, label);
 }

@@ -341,7 +341,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     state={watched} slots={slots} place={watched.actorIds.length > 1 ? place : 0} onSelectPlace={watched.actorIds.length > 1 ? selectPlace : undefined} turn={playhead.selected === null ? 0 : turn} paused={paused}
     motion={!paused && turnFollows} runGetsScreen={runGetsScreen} turnHoldMs={TURN_STEP_MS / playhead.speed}
     final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
-    fieldOf={runView.fieldOf} crowd={runView.crowd} anyRejected={runView.anyRejected} stage={words && {
+    fieldOf={runView.fieldOf} crowd={runView.crowd} anyRejected={runView.anyRejected} vizLinks={!cohort} stage={words && {
       ...words, trace,
       figures: names.slice(0, Math.max(1, watched.actorIds.length)).map((name, side) => <StageFigures key={`${shownRun}:${turn}:${slots[side]}`} rows={figureRows} place={side === 0 ? 0 : 1} name={name}
         turn={figureTurn} count={motion} paused={paused} />),
@@ -604,6 +604,14 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           </div>
         </div>
       )}
+
+      {/* A run of one leader, as a fork is, has no stage: its colony's field stands here, with the keys to the
+          run's references and forged toolbox over it. */}
+      {!cohort && columnsVisible && <div className={styles.oneLeader}>
+        <TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
+          referencesOpen={referencesOpen} />
+        <WatchGridPanels state={state} />
+      </div>}
 
       {/* Turn-aligned grid. The pair-mode `TurnGrid` carries the diff
           classification (different-event / different-outcome) which is

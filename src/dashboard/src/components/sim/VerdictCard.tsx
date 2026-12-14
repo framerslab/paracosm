@@ -431,7 +431,7 @@ export function VerdictCard({ verdict: raw }: VerdictCardProps) {
 
   // Escape key closes the modal when open. Matches the dismissal
   // behavior of every other dashboard modal (CostBreakdown,
-  // ShortcutsOverlay, SimFooterBar pops, ToolDetailModal).
+  // ShortcutsOverlay, ReferencesDialog, ToolDetailModal).
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };

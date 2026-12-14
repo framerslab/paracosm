@@ -95,6 +95,20 @@ describe('tileFieldAt', () => {
     }
   });
 
+  it('keeps a living tile\'s birth turn and person when someone plants on it again', () => {
+    // One person in a calm mood plants a block, a still life, at the same place each turn.
+    const still = (turn: number) => ({ turn, cells: [{ agentId: 'calm', alive: true, mood: 'positive' }] });
+    const place = new Map([['calm', { x: size.w / 2, y: size.h / 2 }]]);
+    const field = tileFieldAt([still(1), still(2), still(3)], () => place, size, grid, GENERATIONS_PER_TURN);
+    const lit = [...field.strength.keys()].filter(tile => field.strength[tile] > 0);
+    assert.equal(lit.length, 4, 'one block of four tiles');
+    for (const tile of lit) {
+      assert.equal(field.bornTurn[tile], 1, 'born in the turn it was first planted');
+      assert.equal(field.strength[tile], NEWEST_STRENGTH - 2, 'two turns old at turn 3');
+      assert.equal(field.owner[tile], 'calm');
+    }
+  });
+
   it('draws an empty field for a run with no turns or a field with no size', () => {
     assert.equal(lit(tileFieldAt([], places, size, grid, 3)), 0);
     assert.equal(lit(tileFieldAt([...runs.values()][0], places, { w: 0, h: 0 }, grid, 3)), 0);
