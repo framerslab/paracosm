@@ -1390,13 +1390,16 @@ test('on a phone one colony shows at a time, and a tap opens a person, a tool an
   }
 });
 
-test('the key has a word for every mark the fields draw', async ({ browser }) => {
+test('the key has a word for every mark the fields draw, and the totals count each tool and each source once', async ({ browser }) => {
   const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
   try {
     await ready(page);
     const key = replay(page).locator('.lp-tile-key');
     for (const word of ['Person', 'Featured', 'Alive only here', 'Dead only here', 'Tool', 'Source']) await expect(key.getByText(word, { exact: true })).toBeVisible();
     expect(await linesOf(key), 'the key takes one line at 1,440 px').toBe(1);
+    const tools = new Set(digest.frames.flatMap(frame => frame.sides.flatMap((side, index) => side.tools.map(tool => `${index}|${tool.name}`)))).size;
+    const sources = new Set(digest.sources.map(source => source.url)).size;
+    await expect(replay(page).locator('.lp-trace-totals')).toHaveText(`${tools} tools forged · ${sources} sources cited · ${digest.turns} turns · 2 leaders`);
   } finally {
     await close();
   }
@@ -1423,7 +1426,8 @@ for (const width of [390, 768, 1024, 1280, 1440]) {
             const over = marks.filter(mark => mark.x + mark.r > at.left && mark.x - mark.r < at.right && mark.y + mark.r > at.top && mark.y - mark.r < at.bottom);
             const outside = at.left < box.left - 0.5 || at.right > box.right + 0.5;
             return { name: label.textContent, over: over.map(mark => mark.name), outside };
-          });
+          }).concat(field.querySelectorAll('.lp-person[data-named]').length === field.querySelectorAll('.lp-named-name').length ? []
+            : [{ name: 'a double ring with no name beside it', over: [], outside: true }]);
         }));
         shown += found.length;
         expect(found.filter(label => label.over.length || label.outside), `frame ${index}`).toEqual([]);
@@ -1491,6 +1495,7 @@ test('a tool the judge rejected says so in the trace and on its card, with the r
     const name = changed.frames[1].sides[0].tools[0].name;
     const line = replay(page).locator('.lp-line-item[data-rejected]');
     await expect(line).toHaveCount(1);
+    await expect(replay(page).locator('.lp-tile-key').getByText('Rejected tool', { exact: true }), 'the key names its mark').toBeVisible();
     await expect(line).toContainText(name);
     await expect(line).toContainText('Rejected');
     await expect(line).toContainText('0.41');

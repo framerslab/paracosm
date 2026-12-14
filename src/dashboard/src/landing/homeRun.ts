@@ -169,6 +169,22 @@ function swatch(side: SideIndex): HTMLSpanElement {
   return mark;
 }
 
+/** The page a source is drawn as, on the field and in the key: the same drawing Watch's fields use. */
+function pageGlyph(): SVGSVGElement {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('class', 'lp-page');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  for (const [name, d] of [['plate', 'M4.5 2.5h10.5l4.5 4.5v14.5h-15z'], ['lines', 'M8 10.5h8M8 14h8M8 17.5h5']]) {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('class', `lp-page-${name}`);
+    path.setAttribute('d', d);
+    svg.append(path);
+  }
+  return svg;
+}
+
 /** A link to a source's own page. */
 function sourceLink(url: string, className: string): HTMLAnchorElement {
   const link = el('a', className, siteOf(url));
@@ -412,6 +428,10 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       reading.append(value);
       // A per cent sits against its figure; a unit in words stands after it.
       if (unit) reading.append(el('span', 'lp-gauge-unit', unit === '%' ? '%' : ` ${unit}`));
+      // The better of the two colonies' figures carries Watch's own mark for it.
+      const ahead = el('span', 'lp-gauge-ahead', '▴');
+      ahead.setAttribute('aria-hidden', 'true');
+      reading.append(ahead);
       const change = el('dd', 'lp-gauge-change');
       box.append(el('dt', 'lp-gauge-name', measure.label), reading, change);
       list.append(box);
@@ -557,7 +577,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
         view.marks.append(mark);
       }
       mark.setAttribute('data-state', state);
-      mark.toggleAttribute('data-named', person[3] === 1);
+      // A double ring says the person is named here.
+      mark.toggleAttribute('data-named', state !== 'lost' && Boolean(layout?.names.has(personKey(person))));
       mark.setAttribute('aria-label', personName(index, side, person[0]));
       mark.style.setProperty('--x', `${place.x.toFixed(1)}px`);
       mark.style.setProperty('--y', `${place.y.toFixed(1)}px`);
@@ -630,6 +651,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       mark.setAttribute('data-item', item.id);
       if (item.kind === 'tool' && !toolOf(item)!.passed) mark.setAttribute('data-rejected', '1');
       mark.setAttribute('aria-label', itemName(item));
+      if (item.kind === 'report') mark.append(pageGlyph());
       mark.style.setProperty('--x', `${((best % cols + 0.5) * w / cols).toFixed(1)}px`);
       mark.style.setProperty('--y', `${((Math.floor(best / cols) + 0.5) * h / rows).toFixed(1)}px`);
       view.items.set(item.id, mark);
@@ -887,7 +909,9 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     if (line && line.dataset.item !== lineStop) keepLine(line.dataset.item!);
   });
 
-  const toolCount = digest.frames.reduce((sum, frame) => sum + frame.sides[0].tools.length + frame.sides[1].tools.length, 0);
+  // Watch counts the same: a leader's tool by its name however often a department forges it, and a source by its address.
+  const toolCount = new Set(digest.frames.flatMap(frame => frame.sides.flatMap((side, index) => side.tools.map(tool => `${index}|${tool.name}`)))).size;
+  const sourceCount = new Set(digest.sources.map(source => source.url || source.text)).size;
   // A run with a tool the judge rejected has one more mark to explain.
   if (digest.frames.some(frame => frame.sides.some(side => side.tools.some(tool => !tool.passed)))) {
     const entry = el('span');
@@ -895,10 +919,10 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     mark.setAttribute('data-rejected', '1');
     mark.setAttribute('aria-hidden', 'true');
     entry.append(mark, 'Rejected tool');
-    root.querySelector('.lp-tile-key')?.append(' ', entry);
+    root.querySelector('.lp-key-source')?.before(entry, ' ');
   }
 
-  traceTotals.append(`${toolCount} tools forged · ${digest.sources.length} sources cited`, el('span', 'lp-trace-size', ` · ${digest.turns} turns · 2 leaders`));
+  traceTotals.append(`${toolCount} tools forged · ${sourceCount} sources cited`, el('span', 'lp-trace-size', ` · ${digest.turns} turns · 2 leaders`));
 
   // --------------------------------------------------------------- the cards
 
