@@ -8,11 +8,11 @@ const READ_SIZE = 15;
 /** Hints are scenario-templated. `{people}` = plural population noun,
  *  `{person}` = singular, both lower-case. Resolved at render time. */
 const MODES: { key: GridMode; label: string; hint: string }[] = [
-  { key: 'living', label: 'LIVING', hint: 'Full field + {person} seeds + all events' },
-  { key: 'mood', label: 'MOOD', hint: '{Person} mood cloud emphasized; births / deaths' },
-  { key: 'forge', label: 'FORGE', hint: 'Field dimmed; tool forge attempts + reuse arcs between departments' },
-  { key: 'ecology', label: 'ECOLOGY', hint: 'Glyphs hidden; food, water, power and volume tint a quadrant each' },
-  { key: 'divergence', label: 'DIVERGENCE', hint: 'Only {people} alive here but dead on the other side' },
+  { key: 'living', label: 'Living', hint: 'Full field + {person} seeds + all events' },
+  { key: 'mood', label: 'Mood', hint: 'Each {person} ringed in the colour of their mood' },
+  { key: 'forge', label: 'Forge', hint: 'Field dimmed; every tool forged so far, and a line where a department used one again' },
+  { key: 'ecology', label: 'Ecology', hint: 'Glyphs hidden; food, water, power and volume tint a quadrant each' },
+  { key: 'divergence', label: 'Divergence', hint: 'Who is alive in one colony and dead in the other' },
 ];
 
 function interpolate(
@@ -69,7 +69,7 @@ export function GridModePills({
     const chosen = MODES.find(m => m.key === mode);
     const chosenCount = counts?.[mode];
     const chosenWord = `${chosen?.label ?? ''}${typeof chosenCount === 'number' && chosenCount > 0 ? ` · ${chosenCount}` : ''}`;
-    const wordWidth = `calc(${chosenWord.length} * (1ch + 0.08em) + 44px)`;
+    const wordWidth = `calc(${chosenWord.length} * 1ch + 44px)`;
     return (
       <select
         aria-label="Grid viz mode"
@@ -82,14 +82,12 @@ export function GridModePills({
           minWidth: wordWidth,
           padding: '8px 10px',
           fontSize: 16,  // iOS Safari zoom-on-focus threshold
-          fontFamily: 'var(--mono)',
-          fontWeight: 800,
-          letterSpacing: '0.08em',
-          textTransform: 'uppercase',
-          background: 'var(--bg-card)',
+          fontFamily: 'var(--sans)',
+          fontWeight: 600,
+          background: 'var(--bg-deep)',
           color: 'var(--text-1)',
-          border: '1px solid var(--border)',
-          borderRadius: 6,
+          border: '1px solid var(--edge-control)',
+          borderRadius: 'var(--radius-md)',
           cursor: 'pointer',
           minHeight: 44,  // WCAG 2.5.5 target size
         }}
@@ -114,10 +112,10 @@ export function GridModePills({
       style={{
         display: 'flex',
         gap: 0,
-        padding: '4px 6px',
-        background: 'var(--bg-panel)',
-        border: '1px solid var(--border)',
-        borderRadius: 6,
+        padding: 0,
+        background: 'var(--bg-deep)',
+        border: '1px solid var(--edge-control)',
+        borderRadius: 'var(--radius-md)',
         // Five labels (LIVING/MOOD/FORGE/ECOLOGY/DIVERGENCE) at
         // whitespace-nowrap don't shrink below their text width, so
         // they overflow on phone viewports and visually slide under
@@ -149,24 +147,19 @@ export function GridModePills({
               // overflow-x:auto absorbs the leftover width on phone
               // viewports rather than squishing pills into letter-stacks.
               flex: '1 0 auto',
-              padding: '5px 8px',
+              minHeight: 42,
+              padding: '4px 14px',
               // 15 px, the size nothing in the Viz rows goes under.
               fontSize: READ_SIZE,
-              fontFamily: 'var(--mono)',
-              fontWeight: 800,
-              letterSpacing: '0.1em',
-              border: '1px solid var(--border)',
-              borderLeft: i === 0 ? '1px solid var(--border)' : 'none',
-              borderRadius:
-                i === 0
-                  ? '3px 0 0 3px'
-                  : i === MODES.length - 1
-                  ? '0 3px 3px 0'
-                  : 0,
-              background: active ? 'var(--amber)' : 'var(--bg-card)',
-              color: active ? 'var(--bg-deep)' : 'var(--text-3)',
+              fontFamily: 'var(--sans)',
+              fontWeight: 600,
+              border: 'none',
+              borderLeft: i === 0 ? 'none' : '1px solid var(--edge-control)',
+              borderRadius: 0,
+              // The view on screen in the ink, the colour no leader takes.
+              background: active ? 'var(--text-1)' : 'transparent',
+              color: active ? 'var(--bg-deep)' : 'var(--text-1)',
               cursor: 'pointer',
-              textTransform: 'uppercase',
               transition: 'background 120ms, color 120ms',
               display: 'flex',
               alignItems: 'center',
@@ -179,13 +172,11 @@ export function GridModePills({
             {typeof count === 'number' && count > 0 && (
               <span
                 style={{
-                  padding: '0 4px',
-                  borderRadius: 2,
-                  background: active ? 'rgba(10, 8, 6, 0.25)' : 'var(--bg-deep)',
-                  color: active ? 'var(--bg-deep)' : 'var(--amber)',
+                  padding: '0 2px',
+                  color: active ? 'var(--bg-deep)' : 'var(--text-2)',
                   fontSize: READ_SIZE,
-                  fontWeight: 700,
-                  letterSpacing: '0.05em',
+                  fontWeight: 600,
+                  fontFamily: 'var(--mono)',
                   minWidth: 14,
                   textAlign: 'center',
                 }}

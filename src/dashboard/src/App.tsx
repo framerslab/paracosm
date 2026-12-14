@@ -1841,7 +1841,7 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch ? playhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} />
+                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch || cohortWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch || cohortWatch ? watchPlayhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} />
                 </section>
               )}
 

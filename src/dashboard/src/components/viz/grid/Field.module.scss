@@ -162,3 +162,56 @@
   stroke: var(--problem);
   stroke-width: 3;
 }
+
+// Visualization's views (SwarmViz.tsx): what the view counts, the mood rings,
+// and the line from a tool to the department that used it again.
+.keyNote {
+  color: var(--text-1);
+  font-weight: 600;
+}
+
+.keyMood {
+  fill: none;
+  stroke: var(--text-2);
+  stroke-width: 3;
+}
+
+.keySwatch {
+  fill: none;
+  stroke: var(--swatch);
+  stroke-width: 3;
+}
+
+.keyReuseCase,
+.reuseCase {
+  fill: none;
+  stroke: var(--field-ground, var(--bg-deep));
+  stroke-width: 6;
+  stroke-linejoin: round;
+}
+
+.keyReuseCase { stroke: var(--bg-deep); }
+
+.keyReuse,
+.reuse {
+  fill: none;
+  stroke: var(--text-1);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.reuse { stroke: var(--field-ink); }
+
+.reuseEnd {
+  fill: var(--field-ground, var(--bg-deep));
+  stroke: var(--field-ink);
+  stroke-width: 2;
+}
+
+.reuses {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
+}

@@ -338,7 +338,7 @@ test.describe('the decided screen', () => {
         const details = tab(page).getByRole('dialog', { name: `${ARIA}: mood, ages, departments` });
         await expect(details).toBeVisible();
         await expect(details).toContainText(/Mood mix/i);
-        await expect(details).toContainText(/Age/);
+        await expect(details).toContainText(/age/i);
         await expect(details.getByLabel('Department breakdown')).toBeVisible();
         await page.screenshot({ path: `${PICTURES}/field-key-1440-${look}.png` });
         await page.keyboard.press('Escape');

@@ -7,6 +7,12 @@
  * Every leader has its place in the grid, and only the fields in view are
  * drawn. The grid is one Tab stop with its own arrow keys.
  *
+ * Visualization sets the same leaders as a ranked list (`look="list"`): a row
+ * a leader, with its rank, its name, a bar and its figure, in a column that
+ * scrolls inside itself beside the two chosen leaders' fields. On a phone the
+ * list folds behind a Leaders key (`folds`), and a leader picked from it folds
+ * it again.
+ *
  * @module paracosm/dashboard/sim/CohortFields
  */
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
@@ -148,7 +154,41 @@ const CohortField = memo(function CohortField({ slot, name, authored, history, r
   );
 });
 
-export function CohortFields({ state, snapshots, turn, slots, metrics, running, speed, onChoose, onBeside, children }: {
+/** One leader's row of Visualization's ranked list. */
+const LeaderRow = memo(function LeaderRow({ slot, rank, name, authored, figure, figureName, share, tone, stop, onChoose, onBeside, onStop }: {
+  slot: number;
+  rank: number;
+  name: string;
+  authored: boolean;
+  figure: string;
+  figureName: string;
+  /** The figure's share of the largest one shown, from 0 to 1, for its bar. */
+  share: number;
+  tone: 'a' | 'b' | 'n';
+  stop: boolean;
+  onChoose: (slot: number) => void;
+  onBeside: (slot: number) => void;
+  onStop: (slot: number) => void;
+}) {
+  return (
+    <li className={styles.row} data-leader={slot + 1} data-tone={tone} aria-label={`Leader ${slot + 1}: ${name}`}>
+      <span className={styles.rank} aria-hidden="true">{rank}</span>
+      <button type="button" className={styles.rowChoose} data-cohort-key={slot} tabIndex={stop ? 0 : -1} aria-pressed={tone === 'a'}
+        onFocus={() => onStop(slot)} onClick={() => onChoose(slot)}>
+        <span className={styles.name}><AiWritten authored={authored}>{name}</AiWritten></span>
+        <span className={styles.bar} aria-hidden="true"><span style={{ inlineSize: `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%` }} /></span>
+        <span className={styles.figure}><span className="sr-only">{figureName} </span><span data-figure-value="">{figure}</span></span>
+      </button>
+      {tone !== 'a' && <button type="button" className={styles.rowBeside} tabIndex={stop ? 0 : -1} aria-pressed={tone === 'b'}
+        title={tone === 'b' ? 'Take away' : 'Set beside the chosen leader'} aria-label={tone === 'b' ? `Take ${name} away` : `Set ${name} beside the chosen leader`}
+        onClick={() => onBeside(slot)}>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d={tone === 'b' ? 'M2 7h10' : 'M2 7h10M7 2v10'} /></svg>
+      </button>}
+    </li>
+  );
+});
+
+export function CohortFields({ state, snapshots, turn, slots, metrics, running, speed, onChoose, onBeside, children, look = 'fields', folds = false }: {
   state: GameState;
   snapshots: Record<string, TurnSnapshot[]>;
   turn: number;
@@ -163,7 +203,12 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
   onBeside: (slot: number) => void;
   /** The chosen leaders' own stage. */
   children: ReactNode;
+  /** Small fields (Watch), or a ranked list of rows (Visualization). */
+  look?: 'fields' | 'list';
+  /** The list folds behind a Leaders key, as on a phone. */
+  folds?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const id = useId();
   const list = useRef<HTMLUListElement>(null);
   const reduced = useMediaQuery(REDUCED_MOTION_QUERY);
@@ -186,10 +231,10 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
     return () => window.clearInterval(timer);
   }, [beat, clock, reduced]);
 
-  const [look, setLook] = useState(0);
+  const [lookTick, setLookTick] = useState(0);
   useEffect(() => {
     if (typeof MutationObserver === 'undefined') return;
-    const observer = new MutationObserver(() => setLook(n => n + 1));
+    const observer = new MutationObserver(() => setLookTick(n => n + 1));
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return () => observer.disconnect();
   }, []);
@@ -219,6 +264,8 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
     });
   }, [readings, find, highestFirst]);
   const at = shown.some(one => one.slot === stop) ? stop : shown.some(one => one.slot === slots[0]) ? slots[0] : shown[0]?.slot;
+  const largest = Math.max(0, ...shown.map(one => Math.abs(one.value ?? 0)));
+  const chosenName = readings.find(one => one.slot === slots[0])?.name ?? '';
 
   function move(event: KeyboardEvent<HTMLUListElement>) {
     const keys = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-cohort-key]') ?? []);
@@ -235,8 +282,13 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
   }
 
   return (
-    <div className={styles.cohort} data-beside={slots.length > 1 || undefined}>
-      <section className={styles.fields} aria-label={`${state.actorIds.length} leaders`}>
+    <div className={styles.cohort} data-beside={slots.length > 1 || undefined} data-look={look} data-folds={folds || undefined}>
+      {folds && <button type="button" className={styles.fold} aria-expanded={open} aria-controls={`${id}-leaders`} onClick={() => setOpen(!open)}>
+        <span>Leaders</span>
+        <span className={styles.foldChosen}>{state.actorIds.length} · {chosenName}</span>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d={open ? 'M3 9l4-4 4 4' : 'M3 5l4 4 4-4'} /></svg>
+      </button>}
+      <section id={`${id}-leaders`} className={styles.fields} aria-label={`${state.actorIds.length} leaders`} hidden={folds && !open}>
         <div className={styles.tools}>
           {metric && <span className={styles.show}>
             <label htmlFor={`${id}-figure`}>Show</label>
@@ -250,15 +302,22 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
           {state.actorIds.length > FIND_FROM && <input type="search" className={styles.find} value={find} placeholder="Find a leader"
             aria-label="Find a leader" onChange={event => setFind(event.target.value)} />}
         </div>
-        <ul ref={list} className={styles.list} data-testid="watch-grid-track" onKeyDown={move}>
+        {look === 'list' ? <ul ref={list} className={styles.rows} data-testid="leader-list" onKeyDown={move}>
+          {shown.map((one, index) => <LeaderRow key={one.actor} slot={one.slot} rank={index + 1} name={one.name} authored={one.authored}
+            figure={metric ? one.value === undefined ? 'n/a' : `${formatHeaderMetric(one.value, metric)}` : ''}
+            figureName={metric ? figureLabel(metric) : ''} share={largest > 0 ? Math.abs(one.value ?? 0) / largest : 0}
+            tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at}
+            onChoose={slot => { onChoose(slot); setOpen(false); }} onBeside={onBeside} onStop={setStop} />)}
+          {shown.length === 0 && <li className={styles.none}>No leader of this run has that name.</li>}
+        </ul> : <ul ref={list} className={styles.list} data-testid="watch-grid-track" onKeyDown={move}>
           {shown.map(one => <CohortField key={one.actor} slot={one.slot} name={one.name} authored={one.authored}
             history={historyOf(snapshots[one.actor])} recorded={snapshots[one.actor] ?? NO_TURNS} beat={beat}
             figure={metric ? one.value === undefined ? 'n/a' : `${formatHeaderMetric(one.value, metric)}` : ''}
             figureName={metric ? figureLabel(metric) : ''}
-            tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at} scroller={list} look={look}
+            tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at} scroller={list} look={lookTick}
             onChoose={onChoose} onBeside={onBeside} onStop={setStop} />)}
           {shown.length === 0 && <li className={styles.none}>No leader of this run has that name.</li>}
-        </ul>
+        </ul>}
       </section>
       {children}
     </div>

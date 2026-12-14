@@ -9,10 +9,11 @@ import styles from './GridSettingsDrawer.module.scss';
 
 /**
  * The Viz settings a visitor can change. Each one is read: dept labels by
- * the HUD, the crosshair by the canvas, alerts by the toast effects and
- * sound by the sound cues. Animation speed, dept rings, family lines, star
- * dust and ghost trails drew layers removed on 20 April 2026 and are gone
- * with them.
+ * the field, alerts by the toast effects and sound by the sound cues. The
+ * crosshair is drawn only by a grid with no run view's field; the Viz tab's
+ * fields say what is under the pointer in their cards, so the drawer has no
+ * switch for it. Animation speed, dept rings, family lines, star dust and
+ * ghost trails drew layers removed on 20 April 2026 and are gone with them.
  */
 export interface GridSettings {
   /**
@@ -108,11 +109,6 @@ export function GridSettingsDrawer({ open, settings, onChange, onClose }: Drawer
         <Row label="Dept labels">
           <Pill active={settings.deptLabels} onClick={() => toggle('deptLabels', true)} label="on" />
           <Pill active={!settings.deptLabels} onClick={() => toggle('deptLabels', false)} label="off" />
-        </Row>
-
-        <Row label="Crosshair">
-          <Pill active={settings.crosshair} onClick={() => toggle('crosshair', true)} label="on" />
-          <Pill active={!settings.crosshair} onClick={() => toggle('crosshair', false)} label="off" />
         </Row>
 
         <Row label="Alert toasts">

@@ -1,27 +1,24 @@
 import type { RunFacts } from '../../hooks/useSSE';
 import { watchPlaceFromHref } from '../../tab-routing';
-import { colonyHistory } from '../sim/watch-grid.helpers';
+import { aliveOnlyHere, colonyHistory } from '../sim/watch-grid.helpers';
 import { RUN_SPEEDS, TURN_STEP_MS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
 import { useRunExportProvenance } from '../shared/RunReportDownloads';
 import { markRunPng } from '../../exports/media-metadata';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { downloadBlob, downloadJson } from '../../download';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState.js';
 import styles from './SwarmViz.module.scss';
 import { useScenarioContext, useDashboardNavigation } from '../../App';
 import { leaderUnit } from '../../hooks/useScenarioLabels.helpers';
-import { useToast } from '../shared/Toast';
 import { startingColonySnapshot, useVizSnapshots } from './useVizSnapshots.js';
-import { CohortSwarmGrid } from './CohortSwarmGrid.js';
-import { TurnBanner, turnHeadline } from './TurnBanner.js';
-import { VizControls } from './VizControls.js';
+import { TurnBanner } from './TurnBanner.js';
 import { KeyLegend, type KeyHint } from './KeyLegend.js';
-import { LivingSwarmGrid } from './grid/LivingSwarmGrid.js';
-import { GridModePills, gridModeHint, type GridMode } from './grid/GridModePills.js';
+import { LivingSwarmGrid, type RunField, type RunFieldLink } from './grid/LivingSwarmGrid.js';
+import { GridModePills, type GridMode } from './grid/GridModePills.js';
 import { GridHelpOverlay } from './grid/GridHelpOverlay.js';
-import { useMediaQuery, NARROW_QUERY, PHONE_QUERY, TOUCH_KEYS_QUERY } from './grid/useMediaQuery.js';
+import { useMediaQuery, TOUCH_KEYS_QUERY } from './grid/useMediaQuery.js';
 import { TimelineSparkline } from './grid/TimelineSparkline.js';
-import { EventChronicle, type ChronicleFilter, type ChronicleEvent } from './grid/EventChronicle.js';
+import { CHRONICLE_FILTERS, chronicleOf, type ChronicleFilter, type ChronicleEvent } from './grid/EventChronicle.js';
 import { TurnProgress } from './grid/TurnProgress.js';
 import { ColonistSearch, type SearchMatch } from './grid/ColonistSearch.js';
 import {
@@ -39,14 +36,22 @@ import { ExportMenu } from './grid/ExportMenu.js';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { useScenarioLabels } from '../../hooks/useScenarioLabels.js';
 import { HighlightStrip } from './HighlightStrip';
-import { VizLegendBar } from './VizLegendBar';
 import { DivergenceDetail } from './DivergenceDetail';
 import { computeTurnHighlight, snapToHighlight } from './viz-highlights';
 import { computeCellDiff, type DiffCell } from './viz-diff';
-import { DEPARTMENT_COLORS, DEFAULT_DEPT_COLOR } from './viz-types';
+import { TileKey, type MoodSwatch } from './grid/TileKey';
+import type { FieldMark } from './grid/fieldMarks';
+import { CohortFields } from '../sim/CohortFields';
+import { useRunView } from '../sim/useRunView';
+import { departmentName, verdictWords, type ToolLine } from '../sim/trace';
+import { VizField } from './VizField';
+import { EventKey, SPEEDS, VizTimeline } from './VizTimeline';
+import {
+  computeDivergence,
+  type CellSnapshot,
+  type TurnSnapshot,
+} from './viz-types.js';
 
-/** Tiny keyboard-shortcut chip for the footer legend. Kept local since
- *  it's only used in the viz tab footer. */
 /**
  * Aggregate alive cells of a TurnSnapshot into per-department DiffCell
  * entries — one row per department label, with the agent count and the
@@ -77,12 +82,6 @@ function aggregateByDept(snap: TurnSnapshot | undefined): DiffCell[] {
   return out;
 }
 
-import {
-  computeDivergence,
-  type CellSnapshot,
-  type TurnSnapshot,
-} from './viz-types.js';
-
 interface HexacoShape { O: number; C: number; E: number; A: number; Em: number; HH: number }
 
 interface SwarmVizProps {
@@ -101,27 +100,38 @@ function hasEcologyReadings(snap: TurnSnapshot | undefined): boolean {
   return [snap.foodReserve, snap.waterLitersPerDay, snap.powerKw, snap.pressurizedVolumeM3].some(v => typeof v === 'number');
 }
 
+/** A leader's six scores as the grid reads them; a score the run did not send reads as the middle. */
+function hexacoOf(leader: LeaderInfo | null | undefined): HexacoShape | undefined {
+  const h = leader?.hexaco;
+  if (!h) return undefined;
+  return {
+    O: h.O ?? h.openness ?? 0.5,
+    C: h.C ?? h.conscientiousness ?? 0.5,
+    E: h.E ?? h.extraversion ?? 0.5,
+    A: h.A ?? h.agreeableness ?? 0.5,
+    Em: h.Em ?? h.emotionality ?? 0.5,
+    HH: h.HH ?? h.honestyHumility ?? 0.5,
+  };
+}
+
+/** The moods Mood's key names, in the order the colony's mood mix reads them. */
+const MOOD_ORDER = ['positive', 'hopeful', 'neutral', 'anxious', 'negative', 'defiant', 'resigned'];
+
 /** A control Space presses: the tab's playback shortcut leaves Space to it. */
 const PRESSABLE = 'button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"]';
 
+/** The tab's own panel: a phone's pinned card is a sheet at its foot. */
+const TAB_PANEL = 'tabpanel-viz';
+
 /**
- * The Viz panel as a picture holds it, for the PNG export and the timelapse.
- *
- * Undo the body's scroll offset when placing its canvases. On compact
- * layouts the whole body scrolls, including playback. On desktop only the
- * content area scrolls, so extend the picture only if a canvas needs room.
+ * The Viz panel as a picture holds it, for the PNG export and the timelapse:
+ * the panel's box, each canvas placed where it stands in it, the part the
+ * panel's scroll has moved up included.
  */
 function panelLaidOut(root: HTMLElement, body: HTMLElement | null) {
   const view = root.getBoundingClientRect();
-  const desktop = body?.classList.contains(styles.content);
-  const beyondView = body && !desktop ? Math.max(0, body.scrollHeight - body.clientHeight) : 0;
   const scrolled = body ? body.scrollTop : 0;
-  const height = body && desktop
-    ? Array.from(body.querySelectorAll('canvas')).reduce((bottom, canvas) => {
-        const rect = canvas.getBoundingClientRect();
-        return rect.height > 0 ? Math.max(bottom, rect.bottom - view.top + scrolled) : bottom;
-      }, view.height)
-    : view.height + beyondView;
+  const height = view.height + (body ? Math.max(0, body.scrollHeight - body.clientHeight) : 0);
   return {
     width: view.width,
     height,
@@ -136,50 +146,48 @@ function panelLaidOut(root: HTMLElement, body: HTMLElement | null) {
 }
 
 /**
- * VIZ tab composition root. Uses the shared pair playhead and owns grid mode, palette,
- * chronicle filter, focused-side, and timelapse recording. Delegates
- * everything visual to LivingSwarmGrid (canvas + HUD + popovers) and
- * the strip widgets (TurnBanner, TimelineSparkline, EventChronicle).
+ * The Visualization tab (issue #449): the fields take the screen.
+ *
+ * One row of views, Find, the events menu and the tab's keys stands over the
+ * fields; each field has its leader's line above it and four figures under
+ * it; the timeline, the key line and the keyboard list stand under them. The
+ * fields are the run view's own (useRunView.ts): its tiles, rings, marks,
+ * cards and key line. A run of three or more leaders sets its ranked list
+ * beside the chosen leader's field and a second one set beside it
+ * (CohortFields.tsx). The turn's story, the comparison of the two colonies,
+ * the divergence panel and the tools stand one press away.
+ *
+ * Playback is the pair's shared playhead (or a larger run's), so a turn
+ * chosen here is the turn Watch shows; a run with neither plays on its own.
  */
 export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, startingColony, onNavigateToChat }: SwarmVizProps) {
   const provenance = useRunExportProvenance();
   const snapshotMap = useVizSnapshots(state);
   const start = useMemo(() => startingColony && startingColonySnapshot(startingColony), [startingColony]);
+  const isCohort = state.actorIds.length > 2;
+  const oneField = useMediaQuery('(width < 600px)');
+
+  // The leaders on screen by their place in launch order: the pair's two, or a larger run's chosen one and the one set beside it.
+  const [chosenSlots, setChosenSlots] = useState<readonly number[]>([0, 1]);
+  const slots = useMemo(() => {
+    if (!isCohort) return state.actorIds.length > 1 ? [0, 1] : [0];
+    const there = chosenSlots.filter(slot => slot < state.actorIds.length);
+    const shown = there.length > 0 ? there : [0];
+    return oneField ? shown.slice(0, 1) : shown;
+  }, [isCohort, chosenSlots, state.actorIds.length, oneField]);
+  const chooseLeader = useCallback((slot: number) => setChosenSlots(now => [slot, ...now.slice(1).filter(other => other !== slot)]), []);
+  const setBeside = useCallback((slot: number) => setChosenSlots(now => now[1] === slot ? now.slice(0, 1) : [now[0] ?? 0, slot]), []);
+  const firstLeaderId = state.actorIds[slots[0]];
+  const secondLeaderId = slots[1] === undefined ? undefined : state.actorIds[slots[1]];
+  const shownIds = useMemo(() => [firstLeaderId, secondLeaderId].filter((id): id is string => Boolean(id)), [firstLeaderId, secondLeaderId]);
+
   const selected = typeof playhead?.selected === 'number' ? playhead.selected : playhead?.newest ?? 0;
-  // Cohort-aware focus-pair: SwarmViz's living-swarm grid is built for
-  // exactly two side-by-side panels (side='a' + side='b' on each
-  // LivingSwarmGrid prop). For cohort runs the user picks which two
-  // actors land on those panels via the focus-pair selector below;
-  // the rest of the cohort stays accessible by rotating the picker.
-  // Default + back-compat for pair runs: actorIds[0]/[1].
-  const defaultAId = state.actorIds[0];
-  const defaultBId = state.actorIds[1];
-  const [pickedAId, setPickedAId] = useState<string | undefined>(defaultAId);
-  const [pickedBId, setPickedBId] = useState<string | undefined>(defaultBId);
-  useEffect(() => {
-    if (pickedAId && !state.actorIds.includes(pickedAId)) setPickedAId(defaultAId);
-    if (pickedBId && !state.actorIds.includes(pickedBId)) setPickedBId(defaultBId);
-  }, [state.actorIds, pickedAId, pickedBId, defaultAId, defaultBId]);
-  const firstLeaderId = pickedAId ?? defaultAId;
-  const secondLeaderId = pickedBId ?? defaultBId;
   const recordedA = (firstLeaderId ? snapshotMap[firstLeaderId] : undefined) ?? [];
   const recordedB = (secondLeaderId ? snapshotMap[secondLeaderId] : undefined) ?? [];
   const snapsA = start ? [start, ...recordedA] : recordedA;
   const snapsB = start ? [start, ...recordedB] : recordedB;
   const sideStateA = firstLeaderId ? state.actors[firstLeaderId] : null;
   const sideStateB = secondLeaderId ? state.actors[secondLeaderId] : null;
-  const isCohort = state.actorIds.length > 2;
-  // View mode: 'pair' renders the existing two-panel A/B layout with
-  // the cohort focus-pair picker. 'cohort' replaces that with a
-  // horizontally-scrolling CohortSwarmGrid showing every actor's
-  // living-swarm panel lazy-mounted side-by-side. Pair runs always
-  // stay in 'pair'; cohort runs default to 'cohort' so users land
-  // on the all-actor view first and opt into pair drill-in via the
-  // toggle.
-  const [vizMode, setVizMode] = useState<'pair' | 'cohort'>(isCohort ? 'cohort' : 'pair');
-  useEffect(() => {
-    setVizMode(isCohort ? 'cohort' : 'pair');
-  }, [isCohort]);
   const maxTurn = playhead?.turns.length ?? Math.max(snapsA.length, snapsB.length);
   const [localTurn, setCurrentTurn] = useState(0);
   const [localPlaying, setPlaying] = useState(false);
@@ -198,9 +206,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     else if (!playhead) setLocalSpeed(next);
   };
 
-  // Grid mode (new living-colony grid). Shared across both leaders so
-  // tabs toggle in lockstep. Persisted to localStorage so the user's
-  // last-picked mode survives a page reload.
+  // The view, shared by both fields and kept on the device.
   const [gridMode, setGridModeState] = useState<GridMode>(() => {
     try {
       const raw = localStorage.getItem('paracosm:gridMode');
@@ -215,7 +221,6 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     try { localStorage.setItem('paracosm:gridMode', m); } catch { /* silent */ }
   }, []);
 
-  const { toast } = useToast();
   const timerRef = useRef<number>(0);
   const prevMaxTurnRef = useRef(0);
 
@@ -253,8 +258,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     });
   }, [currentTurn, maxTurn, playhead, playing, stoppedPair]);
 
-  // Viz exposes indices to its existing controls. Shared playback uses the
-  // recorded turn number, even when one side skipped a snapshot.
+  // Viz exposes indices to its controls. Shared playback uses the recorded
+  // turn number, even when one side skipped a snapshot.
   const handleTurnChange = useCallback((index: number) => {
     if (playhead) {
       const turn = playhead.turns[index];
@@ -271,15 +276,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     if (currentTurn < maxTurn - 1) handleTurnChange(currentTurn + 1);
   }, [currentTurn, handleTurnChange, maxTurn]);
 
-  // Cross-tab nav: switch to Reports and scroll to the given turn's
-  // detail section. Fired by the chronicle strip on shift+click so
-  // users can jump from "I saw this event happened" to "show me the
-  // full breakdown of that turn" without manually changing tabs.
+  // Shift and a press on a turn's mark opens the turn in Reports.
   const navigateTab = useDashboardNavigation();
   const handleJumpToReports = useCallback((turn: number) => {
     navigateTab('reports');
-    // Let the Reports tab render before attempting to scroll — the
-    // section element doesn't exist until ReportView mounts.
     requestAnimationFrame(() => {
       const el = document.getElementById(`turn-${turn}`);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -297,21 +297,15 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   const [hoveredA, setHoveredA] = useState<string | null>(null);
   const [hoveredB, setHoveredB] = useState<string | null>(null);
   const [hoveredTurn, setHoveredTurn] = useState<number | null>(null);
-  // Event-kind filter shared between EventChronicle (strip above the
-  // viz panels) and each LivingSwarmGrid (main canvas). Prior to
-  // lifting this to SwarmViz, clicking BIRTHS / DEATHS / FORGES /
-  // CRISES only hid entries in the chronicle strip — the canvas
-  // flares continued to fire for every event regardless. Controlled
-  // pattern keeps a single source of truth for both widgets.
+  // The events menu's choice, shared by the timeline's marks and the fields' flares.
   const [chronicleFilter, setChronicleFilter] = useState<ChronicleFilter>('all');
-  // Hovered chronicle event — propagated to LivingSwarmGrid so the
-  // matching side's panel flashes the event's category color while
-  // the cursor is on the pill. Makes the chronicle row feel connected
-  // to the main canvas instead of a detached dot strip.
+  // A timeline mark under a pointer: its colony's field shows its kind.
   const [hoveredChronicleEvent, setHoveredChronicleEvent] = useState<
     { kind: ChronicleEvent['kind']; side: 'a' | 'b'; turn: number } | null
   >(null);
   const [searchQuery, setSearchQuery] = useState('');
+  const [findOpen, setFindOpen] = useState(false);
+  const [storyOpen, setStoryOpen] = useState(false);
   // Latest crisis event that hasn't been dismissed — drives the toast
   // banner. Keyed by turn + category so the same crisis is announced
   // once per turn across both leaders.
@@ -324,17 +318,11 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     expiresAt: number;
   } | null>(null);
 
-  // gridSettings is declared here BEFORE any effect that reads it in a
-  // dependency array. Previously it was declared further below, which
-  // caused a TDZ "Cannot access before initialization" error in the
-  // minified bundle because React dep-arrays evaluate inline during
-  // render (unlike the effect bodies themselves).
+  // gridSettings is declared BEFORE any effect that reads it in a
+  // dependency array: dependency arrays evaluate inline during render.
   const [gridSettings, setGridSettingsState] = useState<GridSettings>(() => {
     // Schema version tagged into localStorage so default-changes
-    // propagate to users with older stored settings. Bumping when a
-    // default flips (v2 turned `deptLabels` off, v3 a switch since removed) forces a
-    // clean reset for existing localStorage entries instead of letting
-    // the stored value override the new default. Keys of switches since
+    // propagate to users with older stored settings. Keys of switches since
     // removed are dropped on read (storedGridSettings), with no reset.
     const SETTINGS_VERSION = 3;
     try {
@@ -344,7 +332,6 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
         if (parsed.__v === SETTINGS_VERSION) {
           return storedGridSettings(parsed);
         }
-        // Stale schema — drop the stored blob and use defaults.
         localStorage.removeItem('paracosm:gridSettings');
       }
     } catch {
@@ -361,17 +348,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     }
   }, []);
 
-  // Scan both event streams for the most recent un-toasted crisis.
-  // Dedup across component remounts (e.g. user navigates to About tab
-  // and back) via sessionStorage — keeping the Set in a local ref would
-  // reset on every remount and the user would see the same crisis toast
-  // replay each time they return to the Sim tab.
-  //
-  // Gated on `state.isRunning` so completed / historical runs don't
-  // fire toasts on mount. User feedback that transient notifications
-  // popping on Viz tab open "makes no sense" — a finished sim's past
-  // crises aren't fresh news; the user is inspecting historical data,
-  // not monitoring a live run.
+  // The newest crisis not yet told, while a run is live: a finished run's
+  // past crises are not news. Told once a session (sessionStorage).
   useEffect(() => {
     if (!gridSettings.alerts) return;
     if (isReplay || !state.isRunning) return;
@@ -388,9 +366,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     };
     const writeSeen = (s: Set<string>) => {
       try {
-        // Cap at 200 entries to bound session storage growth.
-        const arr = [...s].slice(-200);
-        sessionStorage.setItem(storageKey, JSON.stringify(arr));
+        sessionStorage.setItem(storageKey, JSON.stringify([...s].slice(-200)));
       } catch {
         /* silent */
       }
@@ -399,10 +375,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     type Evt = { type: string; turn?: number; data?: Record<string, unknown> };
     const findLatest = () => {
       let best: { key: string; side: 'a' | 'b'; turn: number; category: string; title: string } | null = null;
-      const slots: Array<{ side: 'a' | 'b'; actorName: string }> = [];
-      if (firstLeaderId) slots.push({ side: 'a', actorName: firstLeaderId });
-      if (secondLeaderId) slots.push({ side: 'b', actorName: secondLeaderId });
-      for (const { side, actorName } of slots) {
+      const shown: Array<{ side: 'a' | 'b'; actorName: string }> = [];
+      if (firstLeaderId) shown.push({ side: 'a', actorName: firstLeaderId });
+      if (secondLeaderId) shown.push({ side: 'b', actorName: secondLeaderId });
+      for (const { side, actorName } of shown) {
         const sideState = state.actors[actorName];
         if (!sideState) continue;
         const events = sideState.events as Evt[];
@@ -431,9 +407,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       if (prev && prev.key === latest.key) return prev;
       return { ...latest, expiresAt: performance.now() + 5500 };
     });
-  }, [state.actorIds, state.actors, gridSettings.alerts, isReplay, state.isRunning]);
+  }, [state.actorIds, state.actors, gridSettings.alerts, isReplay, state.isRunning, firstLeaderId, secondLeaderId]);
 
-  // Dismiss crisis toast after timeout.
   useEffect(() => {
     if (!crisisToast) return;
     const remaining = crisisToast.expiresAt - performance.now();
@@ -445,9 +420,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     return () => clearTimeout(id);
   }, [crisisToast]);
 
-  // Threshold alerts: fire when morale or food crosses a critical
-  // boundary for either leader. Dedup per (side, turn, kind) so the
-  // same alert isn't repeated after a render.
+  // Threshold alerts: morale or food crossing a critical line for either
+  // shown leader, while a run is live. Told once a session.
   type AlertKind = 'morale-crash' | 'food-low';
   const [alertToast, setAlertToast] = useState<{
     key: string;
@@ -457,10 +431,6 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     message: string;
     expiresAt: number;
   } | null>(null);
-  // Seen-alert dedup: backed by sessionStorage so the same morale/food
-  // alert doesn't replay every time the user navigates away and back.
-  // useRef alone resets on remount — tab switches within the SPA would
-  // surface every historical threshold crossing as a fresh toast.
   const alertStorageKey = 'paracosm:seenThresholdAlerts';
   const readSeenAlerts = useCallback((): Set<string> => {
     try {
@@ -480,16 +450,9 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   }, []);
   useEffect(() => {
     if (!gridSettings.alerts) return;
-    // Same reasoning as the crisis toast above: historical threshold
-    // crossings from a completed sim aren't fresh news. Only surface
-    // alerts while the sim is actively running so the user isn't
-    // spammed on tab open with past morale crashes and food drops.
     if (isReplay || !state.isRunning) return;
     const seen = readSeenAlerts();
-    const fire = (key: string, toast: Omit<
-      NonNullable<typeof alertToast>,
-      'key' | 'expiresAt'
-    >) => {
+    const fire = (key: string, toast: Omit<NonNullable<typeof alertToast>, 'key' | 'expiresAt'>) => {
       if (seen.has(key)) return;
       seen.add(key);
       setAlertToast({ key, ...toast, expiresAt: performance.now() + 5500 });
@@ -532,87 +495,31 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     return () => clearTimeout(id);
   }, [alertToast]);
 
-  // Palette cycler — cycles through warm amber (default), cool cyan,
-  // monochrome. Persists to localStorage.
-  type PaletteKey = 'amber' | 'cool' | 'mono';
-  const [palette, setPaletteState] = useState<PaletteKey>(() => {
-    try {
-      const raw = localStorage.getItem('paracosm:gridPalette');
-      if (raw === 'cool' || raw === 'mono' || raw === 'amber') return raw;
-    } catch {
-      /* silent */
-    }
-    return 'amber';
-  });
-  const setPalette = useCallback((p: PaletteKey) => {
-    setPaletteState(p);
-    try {
-      localStorage.setItem('paracosm:gridPalette', p);
-    } catch {
-      /* silent */
-    }
-  }, []);
-  const cyclePalette = useCallback(() => {
-    setPalette(palette === 'amber' ? 'cool' : palette === 'cool' ? 'mono' : 'amber');
-  }, [palette, setPalette]);
-
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [summaryOpen, setSummaryOpen] = useState(false);
   const summaryOpener = useRef<HTMLElement | null>(null);
-  // Overflow reveal: collapses palette / STATS / Export / Settings
-  // behind a single "⋯" toggle so the top strip defaults to
-  // {mode pills + more + help}. Expanded state is not persisted —
-  // the default collapsed state is the intended look; opening it
-  // is a short-lived "I need a tool" gesture.
+  // More: the tools a visitor reaches for now and then, one press away.
   const [overflowOpen, setOverflowOpen] = useState(false);
-  // A forge mark of the event strip opens its tool's trace, and FORGE mode's
-  // key the forged toolbox, each over this tab's living grid.
   const forgeView = useForgeView();
   const toolRegistry = useToolContext();
-  const openForgeMark = useCallback((toolName: string, side: 'a' | 'b', eventId?: string, opener?: HTMLElement): boolean => {
-    const actorName = side === 'a' ? firstLeaderId : secondLeaderId;
-    const actorIndex = actorName ? state.actorIds.indexOf(actorName) : -1;
-    const entry = actorIndex >= 0 ? toolRegistry.getEntryFor(actorIndex, toolName) : undefined;
-    if (!entry) return false;
-    // A turn alone cannot tell two attempts of one turn apart: the mark's own
-    // frame names its attempt, and the trace opens at the latest when none matches.
-    const attempt = entry.attempts.find(a => a.eventId === eventId)?.attempt;
-    forgeView.openTrace({ actorIndex, toolName, attempt }, opener, 'viz');
-    return true;
-  }, [firstLeaderId, secondLeaderId, state.actorIds, toolRegistry, forgeView]);
   const [focusedSide, setFocusedSide] = useState<'a' | 'b' | null>(null);
   const addressedPlace = playhead ? watchPlaceFromHref(window.location.href) : 0;
   useEffect(() => {
-    setFocusedSide(addressedPlace === 1 ? 'b' : null);
-  }, [addressedPlace]);
+    setFocusedSide(addressedPlace === 1 && !isCohort ? 'b' : null);
+  }, [addressedPlace, isCohort]);
   const toggleFocus = useCallback((side: 'a' | 'b') => {
     setFocusedSide(prev => (prev === side ? null : side));
   }, []);
-  // Note: gridSettings is hoisted above (near crisisToast) so effects
-  // that depend on it can register without triggering a TDZ in minified
-  // production bundles.
 
-  // useSoundCues depends on forgeFeeds which is memoized further down
-  // in the hook block; the hook body is called later but its argument
-  // object is evaluated inline here. The call is now hoisted AFTER
-  // forgeFeeds below to avoid TDZ in minified bundles.
-
-  // Snap + leader derivations hoisted here (pre-callback) so any hook
-  // that captures them in its dependency array — handleExportJson,
-  // searchMatchesMemo, useSoundCues — doesn't hit a TDZ in minified
-  // production bundles. Deps evaluate inline during render, so every
-  // variable referenced by any hook's deps array MUST appear above the
-  // hook. React component scope is one giant `let` block after
-  // minification, so forward refs are runtime errors not parse errors.
+  // The turn on screen, by its number: the shared playhead's, or the local playback's.
+  const turnOnScreen = playhead ? recordedTurn ?? 0 : (snapsA[currentTurn] ?? snapsA.at(-1) ?? snapsB[currentTurn] ?? snapsB.at(-1))?.turn ?? 0;
   const snapA = playhead ? colonyHistory(snapsA, recordedTurn ?? 0).at(-1) : snapsA[currentTurn] ?? snapsA.at(-1);
   const snapB = playhead ? colonyHistory(snapsB, recordedTurn ?? 0).at(-1) : snapsB[currentTurn] ?? snapsB.at(-1);
   const snapATurn = snapA?.turn ?? 0;
   const snapBTurn = snapB?.turn ?? 0;
   const defaultPreset = scenario.presets.find(p => p.id === 'default');
   // Server populates `leaders` (engine field name) post-rename; legacy
-  // `actors` alias stays on older fixtures. Read leaders first so the
-  // VIZ panel labels carry the loaded scenario's commander names during
-  // the launch window before SSE status fires.
+  // `actors` alias stays on older fixtures.
   const presetLeaders = defaultPreset?.leaders ?? defaultPreset?.actors;
   const presetA: LeaderInfo | null = presetLeaders?.[0]
     ? { name: presetLeaders[0].name, archetype: presetLeaders[0].archetype, unit: leaderUnit(scenario, 0), hexaco: presetLeaders[0].hexaco, instructions: presetLeaders[0].instructions, quote: '' }
@@ -620,13 +527,14 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   const presetB: LeaderInfo | null = presetLeaders?.[1]
     ? { name: presetLeaders[1].name, archetype: presetLeaders[1].archetype, unit: leaderUnit(scenario, 1), hexaco: presetLeaders[1].hexaco, instructions: presetLeaders[1].instructions, quote: '' }
     : null;
-  const leaderA = sideStateA?.leader ?? presetA;
-  const leaderB = sideStateB?.leader ?? presetB;
+  const leaderA = sideStateA?.leader ?? (isCohort ? null : presetA);
+  const leaderB = sideStateB?.leader ?? (isCohort ? null : presetB);
+  const nameA = leaderA?.name ?? firstLeaderId ?? 'Leader A';
+  const nameB = leaderB?.name ?? secondLeaderId ?? 'Leader B';
 
-  // Timelapse recording state. Uses MediaRecorder on a composite
-  // canvas stream so the user can capture a short webm of the viz.
+  // Timelapse recording: MediaRecorder on a composite canvas stream.
   const vizRootRef = useRef<HTMLDivElement | null>(null);
-  // The panel's one scroll on a phone and on a short screen (styles.body).
+  // The panel's one scroll, which holds everything under the row.
   const vizBodyRef = useRef<HTMLDivElement | null>(null);
   const [recording, setRecording] = useState(false);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -684,18 +592,13 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       if (!cctx) return;
       cctx.fillStyle = getComputedStyle(r).getPropertyValue('--bg-deep').trim() || '#0a0806';
       cctx.fillRect(0, 0, c.width, c.height);
-      const whole = panelLaidOut(r, vizBodyRef.current);
-      // One scale for both axes, the panel centred in the frame. The frame's
-      // size is set as the recording starts (640 x 360 at least); the panel
-      // can be narrower than it, and its size can change under the recording
-      // (a turn's words, the More panel), so the grids keep their proportions
-      // and the frame's spare room stays the background's.
-      const scale = Math.min(c.width / Math.max(1, whole.width), c.height / Math.max(1, whole.height));
-      const left = (c.width - whole.width * scale) / 2;
-      const top = (c.height - whole.height * scale) / 2;
-      const allCanvases = Array.from(r.querySelectorAll('canvas')) as HTMLCanvasElement[];
-      for (const cv of allCanvases) {
-        const at = whole.place(cv);
+      const laid = panelLaidOut(r, vizBodyRef.current);
+      // One scale for both axes, the panel centred in the frame.
+      const scale = Math.min(c.width / Math.max(1, laid.width), c.height / Math.max(1, laid.height));
+      const left = (c.width - laid.width * scale) / 2;
+      const top = (c.height - laid.height * scale) / 2;
+      for (const cv of Array.from(r.querySelectorAll('canvas')) as HTMLCanvasElement[]) {
+        const at = laid.place(cv);
         if (!at) continue;
         cctx.drawImage(cv, left + at.x * scale, top + at.y * scale, at.width * scale, at.height * scale);
       }
@@ -734,8 +637,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     const payload = {
       provenance,
       exportedAt: new Date().toISOString(),
-      leaderA: { name: leaderA?.name ?? 'Leader A', archetype: leaderA?.archetype ?? '' },
-      leaderB: { name: leaderB?.name ?? 'Leader B', archetype: leaderB?.archetype ?? '' },
+      leaderA: { name: nameA, archetype: leaderA?.archetype ?? '' },
+      leaderB: { name: nameB, archetype: leaderB?.archetype ?? '' },
       currentTurn,
       snapshots: { a: snapsA, b: snapsB },
       events: { a: sideStateA?.events ?? [], b: sideStateB?.events ?? [] },
@@ -744,8 +647,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       JSON.stringify(payload, null, 2),
       `paracosm-replay-${new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)}.json`,
     );
-  }, [provenance, currentTurn, leaderA, leaderB, snapsA, snapsB, sideStateA, sideStateB]);
-
+  }, [provenance, currentTurn, nameA, nameB, leaderA, leaderB, snapsA, snapsB, sideStateA, sideStateB]);
 
   const handleExportPng = useCallback(() => {
     const root = vizRootRef.current;
@@ -778,19 +680,17 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       'image/png',
     );
   }, [currentTurn, provenance]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       const tag = target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      // A dialog over the tab keeps its own keys, the forge view's trace and
-      // toolbox among them; Escape still closes the help, and from inside the
-      // help, which holds focus while open, ? closes it as it says.
+      // A dialog over the tab keeps its own keys; Escape still closes the
+      // help, and from inside the help, which holds focus while open, ? closes it.
       const dialog = target?.closest('[role="dialog"]');
       const helpKey = e.key === '?' || (e.shiftKey && e.key === '/');
       if (e.key !== 'Escape' && dialog && !(helpKey && dialog.hasAttribute('data-viz-help'))) return;
-      // While the help is open the panel behind it keeps still, wherever
-      // focus has gone: only Escape and ? reach the tab, to close it.
       if (helpOpen && e.key !== 'Escape' && !helpKey) return;
       // Space presses the control that holds focus, as it does on any page.
       if ((e.key === ' ' || e.key === 'Spacebar') && target?.closest(PRESSABLE)) return;
@@ -807,6 +707,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
         setHelpOpen(!helpOpen);
       }
       else if (e.key === 'Escape' && helpOpen) { e.preventDefault(); setHelpOpen(false); }
+      // / opens Find; its field takes focus as it opens (ColonistSearch's own key).
+      else if (e.key === '/' && !findOpen) { e.preventDefault(); setFindOpen(true); }
       else if (e.key === '1') { e.preventDefault(); setGridMode('living'); }
       else if (e.key === '2') { e.preventDefault(); setGridMode('mood'); }
       else if (e.key === '3') { e.preventDefault(); setGridMode('forge'); }
@@ -815,25 +717,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handleStepBack, handleStepForward, handlePlayPause, helpOpen, playhead, setGridMode, sharedPlayback]);
+  }, [handleStepBack, handleStepForward, handlePlayPause, helpOpen, findOpen, playhead, setGridMode, sharedPlayback]);
 
-  // Per-side snapshot resolution with lag tolerance. Two leaders run in
-  // parallel via Promise.all, but one side can lag by 10-30 seconds
-  // mid-turn (LLM calls are not perfectly synchronized). When the
-  // playhead auto-advances to max(snapsA.length, snapsB.length) - 1,
-  // the lagging side's `snaps[currentTurn]` is undefined and the grid
-  // renders the empty "No snapshot yet" state even though that leader
-  // has plenty of earlier snapshots to show. Fall back to the most
-  // recent snapshot that side has so both columns always render real
-  // colony data. The lag indicator below the header (turn N, lagging)
-  // tells the viewer when the two sides are not at the same playhead.
-  // snap + leader derivations now live above the export callbacks so
-  // their deps arrays can reference leaderA/leaderB without TDZ.
-
-  // Memoize search matches: recomputes only when the query or either
-  // snapshot changes. Previously re-ran on every parent re-render,
-  // which fires roughly per animation frame via child tickClock bumps.
-  const searchMatchesMemo = useMemo<SearchMatch[]>(() => {
+  // Find's matches, by the shown colonies' living people.
+  const searchMatches = useMemo<SearchMatch[]>(() => {
     const tokens = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
     if (tokens.length === 0) return [];
     const cellMatches = (c: CellSnapshot): boolean => {
@@ -841,39 +728,16 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       return tokens.every(t => hay.includes(t));
     };
     return [
-      ...(snapA?.cells ?? [])
-        .filter(c => c.alive && cellMatches(c))
-        .map(cell => ({
-          cell,
-          side: 'a' as const,
-          actorName: leaderA?.name ?? 'Leader A',
-          sideColor: '#e8b44a',
-        })),
-      ...(snapB?.cells ?? [])
-        .filter(c => c.alive && cellMatches(c))
-        .map(cell => ({
-          cell,
-          side: 'b' as const,
-          actorName: leaderB?.name ?? 'Leader B',
-          sideColor: '#4ecdc4',
-        })),
+      ...(snapA?.cells ?? []).filter(c => c.alive && cellMatches(c)).map(cell => ({ cell, side: 'a' as const, actorName: nameA, sideColor: '#e8b44a' })),
+      ...(snapB?.cells ?? []).filter(c => c.alive && cellMatches(c)).map(cell => ({ cell, side: 'b' as const, actorName: nameB, sideColor: '#4ecdc4' })),
     ];
-  }, [searchQuery, snapA, snapB, leaderA, leaderB]);
+  }, [searchQuery, snapA, snapB, nameA, nameB]);
 
   const divergenceData = useMemo(() => computeDivergence(snapA, snapB), [snapA, snapB]);
 
   /**
-   * HEXACO lookup is built from agent_reactions events, which carry a
-   * full trait vector per colonist per turn. CellSnapshot does not
-   * include hexaco, so we scan events on each side and capture the
-   * latest HEXACO seen for each name/agentId.
-   */
-  /**
-   * Per-side forge attempt + reuse ledger. Derived from the raw event
-   * stream so the forge automaton mode sees every birth, rejection,
-   * and cross-dept reuse call as particles / tracers / orbits.
-   * Idempotent via the forge state's seenForgeKeys set, so this can
-   * rebuild on each render without duplicate particles.
+   * Each shown leader's forges and the later uses of a tool, from the raw
+   * event stream: the forge view's flares, the sound cues and the stats.
    */
   const forgeFeeds = useMemo(() => {
     type Attempt = { turn: number; eventIndex: number; department: string; name: string; approved: boolean; confidence?: number };
@@ -882,10 +746,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       a: { attempts: [], reuses: [] },
       b: { attempts: [], reuses: [] },
     };
-    const slots: Array<{ side: 'a' | 'b'; actorName: string }> = [];
-    if (firstLeaderId) slots.push({ side: 'a', actorName: firstLeaderId });
-    if (secondLeaderId) slots.push({ side: 'b', actorName: secondLeaderId });
-    for (const { side, actorName } of slots) {
+    const shown: Array<{ side: 'a' | 'b'; actorName: string }> = [];
+    if (firstLeaderId) shown.push({ side: 'a', actorName: firstLeaderId });
+    if (secondLeaderId) shown.push({ side: 'b', actorName: secondLeaderId });
+    for (const { side, actorName } of shown) {
       const sideState = state.actors[actorName];
       if (!sideState) continue;
       const firstByName = new Map<string, string>();
@@ -921,29 +785,17 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             : undefined;
           const thisTurn = Number(evt.turn ?? d.turn ?? 0);
           if (firstDept && firstTurn !== undefined && firstTurn < thisTurn) {
-            feed[side].reuses.push({
-              turn: thisTurn,
-              originDept: firstDept,
-              callingDept: dept,
-              name,
-            });
+            feed[side].reuses.push({ turn: thisTurn, originDept: firstDept, callingDept: dept, name });
           } else if (firstDept && firstDept !== dept) {
-            // Cross-dept mention on same turn counts as reuse too.
-            feed[side].reuses.push({
-              turn: thisTurn,
-              originDept: firstDept,
-              callingDept: dept,
-              name,
-            });
+            // A department using another's tool in the same turn counts as a use again too.
+            feed[side].reuses.push({ turn: thisTurn, originDept: firstDept, callingDept: dept, name });
           }
         }
       }
     }
     return feed;
-  }, [state]);
+  }, [state, firstLeaderId, secondLeaderId]);
 
-  // Now that forgeFeeds exists, wire up sound cues. The hook internally
-  // guards on `enabled` so it's cheap when sound is off.
   useSoundCues({
     enabled: gridSettings.sound,
     snapshotA: snapsA[snapsA.length - 1],
@@ -956,7 +808,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
 
   const hexacoById = useMemo(() => {
     const m = new Map<string, HexacoShape>();
-    for (const actorName of state.actorIds) {
+    for (const actorName of shownIds) {
       const sideState = state.actors[actorName];
       if (!sideState) continue;
       for (const evt of sideState.events) {
@@ -971,7 +823,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       }
     }
     return m;
-  }, [state]);
+  }, [state, shownIds]);
 
   /** A leader's place among the run's colonies, as Chat's address counts them; `fallback` where the leader is not known. */
   const placeOf = (leaderId: string | null | undefined, fallback: number): number => {
@@ -983,41 +835,66 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     onNavigateToChat?.(name, agentId, colony);
   }, [onNavigateToChat]);
 
-  // Media-query hooks MUST be called unconditionally before any
-  // early return. A previous iteration had them below the
-  // `maxTurn === 0` guard — that broke the Rules of Hooks whenever
-  // the user switched from a running sim (hooks fire) to the empty
-  // state (hooks don't fire), producing React error #310.
-  const narrow = useMediaQuery(NARROW_QUERY);
-  const short = useMediaQuery('(max-height: 500px)');
-  const splitPlayback = !narrow && !short;
-  const phone = useMediaQuery(PHONE_QUERY);
-  // Below 900 px the toolbar's diff and help keys stand in its More panel.
+  // Media-query hooks run on every render, the empty state's included.
   const touchKeys = useMediaQuery(TOUCH_KEYS_QUERY);
-  // On a phone the turn lines stand below the living grid, inside the grid's
-  // own scroll window, in the pair view and the cohort view alike: this is
-  // where TurnBanner draws them.
-  const [turnLinesSlot, setTurnLinesSlot] = useState<HTMLElement | null>(null);
 
-  // Highlight + legend + diff-overlay hooks. Same Rules-of-Hooks
-  // constraint as the media-query hooks above: must run on every render
-  // including the maxTurn === 0 empty-state branch, otherwise React
-  // throws #310 on the transition between empty-state and populated.
-  // Highlight strip: pure derivation from the current snapshot pair.
-  // Each snapshot counts its own turn's births and deaths;
-  // computeTurnHighlight picks the largest divergence and returns one
-  // templated sentence in the actors' names and the scenario's nouns.
-  // Recomputes on turn change. Nothing async, no LLM.
-  const highlightNameA = leaderA?.name ?? 'Leader A';
-  const highlightNameB = leaderB?.name ?? 'Leader B';
+  // The run view's field, lines and cards for the leaders on screen. A run of 3 or more leaders reads its own two alone.
+  const watched = useMemo(() => isCohort ? { ...state, actorIds: shownIds } : state, [isCohort, state, shownIds]);
+  const localHead = useMemo(() => ({
+    mode: localPlaying ? 'replay' : 'hold', selected: turnOnScreen, newest: null, speed: localSpeed, waitingToPlay: false,
+    turns: snapsA.map(snap => snap.turn), paused: !localPlaying,
+    playFrom: (turn: number) => {
+      const index = snapsA.findIndex(snap => snap.turn === turn);
+      if (index >= 0) setCurrentTurn(index);
+      setPlaying(true);
+    },
+  }) as unknown as RunPlayhead, [localPlaying, turnOnScreen, localSpeed, snapsA]);
+  const leaderNames = useMemo(() => [nameA, nameB].slice(0, shownIds.length), [nameA, nameB, shownIds.length]);
+  const runView = useRunView({
+    state: watched, slots, run: state.actorIds.length > 0 ? 'viz' : null, playhead: playhead ?? localHead,
+    turn: turnOnScreen, paused: !playing || Boolean(paused), snapshots: snapshotMap, start, names: leaderNames,
+    sheetIn: TAB_PANEL, traits: hexacoById, from: 'viz',
+  });
+
+  // Each shown colony's turns up to the one on screen, its people marked as the run view names them.
+  const histories = useMemo(() => [recordedA, recordedB].slice(0, shownIds.length).map((recorded, index) => {
+    const history = colonyHistory(recorded, playhead ? recordedTurn ?? 0 : turnOnScreen, start);
+    const crowd = runView.crowd[index];
+    return crowd ? history.map(crowd.marked) : history;
+  }), [recordedA, recordedB, shownIds.length, playhead, recordedTurn, turnOnScreen, start, runView.crowd]);
+
+  // Forge: every tool forged up to the turn on screen, and a line from a tool to each department that used it again.
+  const forgeMarks = useMemo(() => [0, 1].map(place => runView.lines
+    .filter((line): line is ToolLine => line.kind === 'tool' && line.place === place)
+    .map((line): FieldMark => ({
+      id: line.id, kind: 'tool', department: line.department, rejected: !line.approved,
+      label: `Tool ${line.name}, ${departmentName(line.department)}, ${verdictWords(line)}, turn ${line.turn}`,
+    }))), [runView.lines]);
+  const forgeLinks = useMemo(() => (['a', 'b'] as const).map((side, place): RunFieldLink[] => {
+    const firstMark = new Map<string, string>();
+    for (const line of runView.lines) {
+      if (line.kind === 'tool' && line.place === place && !firstMark.has(line.name)) firstMark.set(line.name, line.id);
+    }
+    const links = new Map<string, RunFieldLink>();
+    for (const reuse of forgeFeeds[side].reuses) {
+      const from = firstMark.get(reuse.name);
+      if (!from || reuse.turn > turnOnScreen || !reuse.callingDept) continue;
+      const id = `${from}>${reuse.callingDept.toLowerCase()}`;
+      links.set(id, { id, from, department: reuse.callingDept });
+    }
+    return [...links.values()];
+  }), [runView.lines, forgeFeeds, turnOnScreen]);
+  const fieldFor = (index: number): RunField | undefined => {
+    if (!runView.crowd[index]) return undefined;
+    const base = runView.fieldOf(index);
+    return gridMode === 'forge' ? { ...base, marks: forgeMarks[index] ?? [], links: forgeLinks[index] ?? [] } : base;
+  };
+
+  // The turn story's sentence: the larger divergence between the two colonies this turn.
   const highlight = useMemo(() => {
-    // Shared playback can stand on a turn a colony has no snapshot for
-    // yet. The highlight then compares the newest turn both colonies have
-    // at or before it, so a lagging colony's older turn is never told as
-    // the selected turn's.
-    const selected = recordedTurn ?? 0;
+    const selectedTurn = recordedTurn ?? 0;
     const turnsB = new Set(snapsB.map(snap => snap.turn));
-    const sharedA = sharedPlayback ? snapsA.findLast(snap => snap.turn <= selected && turnsB.has(snap.turn)) : undefined;
+    const sharedA = sharedPlayback ? snapsA.findLast(snap => snap.turn <= selectedTurn && turnsB.has(snap.turn)) : undefined;
     const sharedTurn = sharedA?.turn;
     const sharedB = sharedTurn === undefined ? undefined : snapsB.find(snap => snap.turn === sharedTurn);
     const a = sharedPlayback
@@ -1030,38 +907,22 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     return {
       turn,
       text: computeTurnHighlight(a, b, turn, {
-        nameA: highlightNameA,
-        nameB: highlightNameB,
+        nameA,
+        nameB,
         person: scenarioLabels.person,
         people: scenarioLabels.people,
         places: scenarioLabels.places,
       }),
     };
-  }, [sharedPlayback, recordedTurn, snapsA, snapsB, currentTurn, highlightNameA, highlightNameB, scenarioLabels.person, scenarioLabels.people, scenarioLabels.places]);
+  }, [sharedPlayback, recordedTurn, snapsA, snapsB, currentTurn, nameA, nameB, scenarioLabels.person, scenarioLabels.people, scenarioLabels.places]);
 
-  // Department list for the legend popover. Colors come from the shared
-  // DEPARTMENT_COLORS table so the swatch in the legend matches the
-  // tile color rendered on the grid. Memoized on scenario.id so we
-  // don't rebuild the array every render.
-  const legendDepartments = useMemo(
-    () =>
-      scenario.departments.map((d) => ({
-        id: d.id,
-        label: d.label,
-        color: DEPARTMENT_COLORS[d.id] ?? DEFAULT_DEPT_COLOR,
-      })),
-    [scenario.departments],
-  );
-
-  // Department label lookup for the divergence-detail chips.
+  // Department label lookup for the divergence panel's chips.
   const departmentLabels = useMemo<Record<string, string>>(
     () => Object.fromEntries(scenario.departments.map((d) => [d.id, d.label])),
     [scenario.departments],
   );
 
-  // Diff overlay state: persisted so the toggle survives page reloads.
-  // Default off — first-time viewers shouldn't be hit by the divergence
-  // panel before they've understood the highlight strip + legend.
+  // Diff: kept on the device; off on a first visit.
   const [diffOverlayOn, setDiffOverlayOn] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
     try {
@@ -1079,13 +940,11 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     }
   }, []);
 
-  // D hotkey toggle. Skipped while typing in inputs / textareas / contenteditable
-  // so the user's search query doesn't get interrupted, and, like the tab's
-  // other keys, while the help or another dialog is over the tab.
+  // D toggles Diff, except while typing or with a dialog over the tab.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
-      if (target && target.matches('input, textarea, [contenteditable=true]')) return;
+      if (target && target.matches('input, textarea, select, [contenteditable=true]')) return;
       if (helpOpen || target?.closest('[role="dialog"]')) return;
       if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
@@ -1096,12 +955,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     return () => window.removeEventListener('keydown', onKey);
   }, [diffOverlayOn, helpOpen, setDiffOverlay]);
 
-  // Per-department diff at the current turn. Computed only when the
-  // overlay is on — useMemo dependency on diffOverlayOn means the heavy
-  // work is skipped entirely when the user has the toggle off.
   const cellDiff = useMemo<Map<string, import('./viz-diff').CellDiff> | null>(() => {
     if (!diffOverlayOn) return null;
-    // Under shared playback, the colonies the grids draw.
     const aCells = aggregateByDept(sharedPlayback ? snapA : snapsA[currentTurn]);
     const bCells = aggregateByDept(sharedPlayback ? snapB : snapsB[currentTurn]);
     return computeCellDiff(aCells, bCells);
@@ -1112,14 +967,28 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   const legendHints = useMemo<KeyHint[]>(() => [
     { k: '?', v: 'help' },
     { k: '1-5', v: 'mode' },
-    { k: '\u2190 \u2192', v: 'scrub turn' },
+    { k: '← →', v: 'scrub turn' },
     { k: 'space', v: 'play / pause' },
     { k: 'click', v: `${scenarioLabels.person} drilldown` },
     { k: 'esc', v: 'close popover' },
   ], [scenarioLabels.person]);
 
+  // The shown colonies' events, all of them for the menu's counts and the chosen kind for the timeline.
+  const chronicle = useMemo(() => chronicleOf(sideStateA?.events ?? [], sideStateB?.events ?? []), [sideStateA, sideStateB]);
+  const shownEvents = useMemo(() => chronicleFilter === 'all' ? chronicle : chronicle.filter(event => event.kind === chronicleFilter), [chronicle, chronicleFilter]);
+  const onMark = useCallback((turn: number, kind: ChronicleEvent['kind'], event: MouseEvent<HTMLButtonElement>) => {
+    if (event.shiftKey) {
+      event.preventDefault();
+      handleJumpToReports(turn);
+      return;
+    }
+    const index = playhead ? playhead.turns.indexOf(turn) : snapsA.findIndex(snap => snap.turn === turn);
+    if (index >= 0) handleTurnChange(index);
+    // A turn's tools stand each with its own mark and card in the Forge view.
+    if (kind === 'forge') setGridMode('forge');
+  }, [handleJumpToReports, playhead, snapsA, handleTurnChange, setGridMode]);
+
   // Keep the same Viz content mounted while the first snapshots arrive.
-  // The threshold region must already exist when its first alert is added.
   const waitingForReplay = isReplay && snapsA.length === 0 && snapsB.length === 0;
   const emptyState = (
     <div className={styles.empty} role={state.isRunning || waitingForReplay ? 'status' : undefined}>
@@ -1135,38 +1004,21 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   const waitingForFirstTurn = start && state.isRunning && recordedA.length === 0 && recordedB.length === 0;
   const showAlert = !isReplay && hasSnapshots && alertToast;
 
-  // Leader metadata is now resolved above so
-  // dependency arrays in searchMatchesMemo / useSoundCues don't hit TDZ.
   const diffLine = snapA && snapB
     ? `A vs B: ${snapB.population - snapA.population >= 0 ? '+' : ''}${snapB.population - snapA.population} pop, ${snapB.morale - snapA.morale >= 0 ? '+' : ''}${Math.round((snapB.morale - snapA.morale) * 100)}% morale${typeof snapA.foodReserve === 'number' && typeof snapB.foodReserve === 'number' ? `, ${snapB.foodReserve - snapA.foodReserve > 0 ? '+' : ''}${(snapB.foodReserve - snapA.foodReserve).toFixed(1)}mo food` : ''}`
     : '';
 
-  // Phone: force single-panel view. Side-by-side at 380-400px makes
-  // each panel too small to read glyphs and the Conway field; stacked
-  // vertically it doubles scroll length. A/B toggle above gives the
-  // user deliberate control without giving up deliberate design.
-  const effectiveFocusedSide: 'a' | 'b' | null = phone ? (focusedSide ?? 'a') : focusedSide;
-  const prevSnapA = playhead ? snapsA.findLast(snap => snap.turn < (snapA?.turn ?? 0)) : currentTurn > 0
-    ? (snapsA[currentTurn - 1] ?? snapsA[snapsA.length - 2])
-    : undefined;
-  const prevSnapB = playhead ? snapsB.findLast(snap => snap.turn < (snapB?.turn ?? 0)) : currentTurn > 0
-    ? (snapsB[currentTurn - 1] ?? snapsB[snapsB.length - 2])
-    : undefined;
-  // Search matches are recomputed only when the query or snapshots
-  // change, not on every parent re-render (was triggering on every
-  // tickClock bump ~30x/sec before this memo).
-  const searchMatches: SearchMatch[] = searchMatchesMemo;
+  // A phone shows one field: the pair's tab picks it, a larger run's list picks its leader.
+  const effectiveFocusedSide: 'a' | 'b' | null = oneField ? (isCohort ? 'a' : focusedSide ?? 'a') : focusedSide;
 
-  // The diff and help keys: in the toolbar's row from 900 px, in its More
-  // panel below 900 px, where the row's keys are 44 px wide and tall.
   const diffKey = (
     <button
       type="button"
       onClick={() => setDiffOverlay(!diffOverlayOn)}
       aria-label={diffOverlayOn ? 'Hide A-vs-B diff overlay (D)' : 'Show A-vs-B diff overlay (D)'}
       aria-pressed={diffOverlayOn}
-      title="Highlight where Leader A and Leader B diverged this turn (press D)"
-      className={styles.helpBtn}
+      title="Where the two colonies differ this turn, department by department (press D)"
+      className={styles.rowKey}
     >
       Diff {diffOverlayOn ? 'on' : 'off'}
     </button>
@@ -1177,213 +1029,197 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       onClick={event => showHelp(event.currentTarget)}
       aria-label="Open help overlay (shortcut: ?)"
       title="What do these colors / symbols / modes mean? (press ?)"
-      className={styles.helpBtn}
+      className={styles.rowKey}
     >
       ? Help
     </button>
   );
-  const eventRow = (
-    <EventChronicle
-      eventsA={sideStateA?.events ?? []}
-      eventsB={sideStateB?.events ?? []}
-      currentTurn={currentTurn}
-      onJumpToTurn={handleTurnChange}
-      hoveredTurn={hoveredTurn}
-      onHoverTurnChange={setHoveredTurn}
-      filter={chronicleFilter}
-      onFilterChange={setChronicleFilter}
-      onHoverEventChange={setHoveredChronicleEvent}
-      onJumpToReports={handleJumpToReports}
-      onForgeSelect={openForgeMark}
-    />
+  const storyKey = (
+    <button
+      type="button"
+      onClick={() => setStoryOpen(open => !open)}
+      aria-expanded={storyOpen}
+      aria-controls="viz-turn-story"
+      className={styles.rowKey}
+    >
+      Turn story
+    </button>
   );
-  // On the stacked layout the grid precedes the outcomes and comparisons.
-  const linesBelowGrid = narrow;
+  const speedMenu = (
+    <select aria-label="Playback speed" value={speed} onChange={event => setSpeed(Number(event.target.value))} className={styles.rowSelect}>
+      {SPEEDS.map(s => <option key={s} value={s}>{s}x</option>)}
+    </select>
+  );
   const latestKey = maxTurn > 1 && currentTurn < maxTurn - 1 && (
-    <div className={styles.jumpLatestAnchor}>
-      <button
-        type="button"
-        onClick={() => playhead ? playhead.latest() : handleTurnChange(maxTurn - 1)}
-        aria-label={`Jump to latest turn (T${maxTurn})`}
-        className={styles.jumpLatest}
-      >
-        {'\u2193'} Latest · T{maxTurn}
-        <span className={styles.jumpLatestBehind}>
-          ({maxTurn - 1 - currentTurn} turn{maxTurn - 1 - currentTurn === 1 ? '' : 's'} behind)
-        </span>
-      </button>
+    <button
+      type="button"
+      onClick={() => playhead ? playhead.latest() : handleTurnChange(maxTurn - 1)}
+      aria-label={`Jump to latest turn (T${maxTurn})`}
+      className={styles.jumpLatest}
+    >
+      Latest · T{maxTurn}
+      <span className={styles.jumpLatestBehind}>
+        ({maxTurn - 1 - currentTurn} turn{maxTurn - 1 - currentTurn === 1 ? '' : 's'} behind)
+      </span>
+    </button>
+  );
+
+  // What the key line says: the run view's marks, and what the view on screen adds.
+  const anyFeatured = histories.some(history => history.at(-1)?.cells.some(cell => cell.alive && cell.featured));
+  const divergedCount = (divergenceData.aliveOnlyA?.size ?? 0) + (divergenceData.aliveOnlyB?.size ?? 0);
+  const marksGaps = gridMode === 'living' || gridMode === 'mood' || gridMode === 'divergence';
+  const gapsShown = marksGaps && shownIds.length > 1 && divergedCount > 0;
+  const moodSwatches: MoodSwatch[] | undefined = gridMode === 'mood' ? MOOD_ORDER
+    .filter(mood => histories.some(history => history.at(-1)?.cells.some(cell => cell.alive && (cell.mood || 'neutral') === mood)))
+    .map(mood => ({ mood, color: `var(--mood-${mood})` })) : undefined;
+  const keyNote = gridMode === 'divergence'
+    ? `${divergedCount} ${divergedCount === 1 ? 'person is' : 'people are'} alive in one colony and not in the other.`
+    : gridMode === 'ecology'
+      ? 'Each quarter of a field is tinted by one reading: food, water, power and volume, stronger as it runs low.'
+      : undefined;
+
+  const sides = (['a', 'b'] as const).slice(0, shownIds.length);
+  const fields = (
+    <div className={styles.fields} data-fields={sides.length}>
+      {oneField && !isCohort && sides.length > 1 && (
+        <div role="tablist" aria-label="Leader panel selector" className={styles.leaderTabs}>
+          {sides.map(side => {
+            const active = effectiveFocusedSide === side;
+            return (
+              <button key={side} type="button" role="tab" aria-selected={active} onClick={() => setFocusedSide(side)}
+                className={styles.leaderTab} data-side={side}>
+                {side === 'a' ? nameA : nameB}
+              </button>
+            );
+          })}
+        </div>
+      )}
+      <div className={styles.fieldRow}>
+        {sides.map((side, index) => {
+          const id = shownIds[index];
+          const leader = index === 0 ? leaderA : leaderB;
+          const name = index === 0 ? nameA : nameB;
+          const history = histories[index] ?? [];
+          const shown = history.at(-1);
+          const other = histories[1 - index]?.at(-1);
+          const hidden = effectiveFocusedSide !== null && effectiveFocusedSide !== side;
+          const forge = index === 0 ? forgeFeeds.a : forgeFeeds.b;
+          return (
+            <VizField key={`${side}:${id}`} number={(slots[index] ?? index) + 1} name={name}
+              nameAuthored={leader?.aiAuthorship?.fields.includes('name') === true}
+              archetype={leader?.archetype ?? ''} archetypeAuthored={leader?.aiAuthorship?.fields.includes('archetype') === true}
+              shown={shown} before={history.at(-2)} turns={Math.max(state.maxTurns, maxTurn - (start && !playhead ? 1 : 0), shown?.turn ?? 0)}
+              side={side} hidden={hidden}>
+              <LivingSwarmGrid
+                // A grid a leader: a card open on one colony never stands over another's people.
+                key={`${side}:${id}`}
+                vizPanel
+                header={null}
+                nameLabels="featured"
+                maxAlwaysOnNames={3}
+                run={fieldFor(index)}
+                snapshot={shown}
+                paused={Boolean(paused)}
+                turnHoldMs={TURN_STEP_MS / speed}
+                previousSnapshot={history.at(-2)}
+                snapshotHistory={history}
+                actorName={name}
+                actorArchetype={leader?.archetype ?? ''}
+                leaderUnit={leader?.unit ?? ''}
+                sideColor={side === 'a' ? 'var(--vis)' : 'var(--eng)'}
+                side={side}
+                lagTurns={index === 0 ? (snapATurn < snapBTurn ? snapBTurn - snapATurn : 0) : (snapBTurn < snapATurn ? snapATurn - snapBTurn : 0)}
+                mode={gridMode}
+                hexacoById={hexacoById}
+                leaderHexaco={hexacoOf(leader)}
+                forgeAttempts={forge.attempts}
+                reuseCalls={forge.reuses}
+                divergedIds={marksGaps ? (index === 0 ? divergenceData.aliveOnlyA : divergenceData.aliveOnlyB) : undefined}
+                lostIds={marksGaps ? aliveOnlyHere(other, shown) : undefined}
+                siblingHoveredId={index === 0 ? hoveredB : hoveredA}
+                onHoverChange={index === 0 ? setHoveredA : setHoveredB}
+                searchQuery={searchQuery}
+                settings={gridSettings}
+                startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
+                focusedSide={effectiveFocusedSide}
+                onToggleFocus={oneField || shownIds.length < 2 ? undefined : toggleFocus}
+                // The colony the grid draws: the leader's own place among the run's.
+                onOpenChat={(person, agentId) => handleOpenChat(person, agentId, placeOf(id, index))}
+                eventFilter={chronicleFilter}
+                chronicleHover={hoveredChronicleEvent}
+              />
+            </VizField>
+          );
+        })}
+      </div>
     </div>
   );
-  const comparison = (
-    <>
-      <TimelineSparkline
-        snapsA={snapsA}
-        snapsB={snapsB}
-        currentTurn={currentTurn}
-        onJumpToTurn={handleTurnChange}
-        hoveredTurn={hoveredTurn}
-        onHoverTurnChange={setHoveredTurn}
-      />
-      {vizMode === 'pair' && diffLine && <div className={styles.diffLine}>{diffLine}</div>}
-    </>
-  );
-  // The banner names the turn and its time only on a turn with a title; on a
-  // phone the play controls leave the time to it only then.
-  const timeInBanner = turnHeadline(state, currentTurn) !== '';
+
+  // The figures a larger run's list can rank its leaders by: the scenario's own.
+  const leaderMetrics = scenario.ui.headerMetrics;
 
   return (
-      <div
-        ref={vizRootRef}
-        className={`viz-content ${styles.root}`}
-        // ? opens this tab's own help (the key listener above), so the
-        // page's shortcuts overlay leaves the key to it: ShortcutsOverlay.tsx.
-        data-own-help-key={hasSnapshots ? '?' : undefined}
-      >
-        <div ref={splitPlayback ? undefined : vizBodyRef} className={styles.body} data-viz-layout="">
-        <div ref={splitPlayback ? vizBodyRef : undefined} className={styles.content}>
-        {waitingForFirstTurn && <p className={styles.diffLine} role="status">Awaiting first turn snapshot.</p>}
-        {hasSnapshots ? (
-        <div className={isReplay && vizMode === 'pair' ? styles.replayPair : styles.firstSight}>
-        {isCohort && (
-          <div className={styles.cohortViewBar} role="region" aria-label="Cohort view controls">
-            <div className={styles.cohortViewModeToggle} role="tablist" aria-label="Swarm grid view mode">
-              <button
-                type="button"
-                role="tab"
-                aria-selected={vizMode === 'cohort'}
-                onClick={() => setVizMode('cohort')}
-                className={[
-                  styles.cohortViewModeButton,
-                  vizMode === 'cohort' ? styles.cohortViewModeButtonActive : '',
-                ].filter(Boolean).join(' ')}
-                title="Show every actor's living-swarm panel side-by-side with horizontal scroll"
-              >
-                All {state.actorIds.length} actors
-              </button>
-              <button
-                type="button"
-                role="tab"
-                aria-selected={vizMode === 'pair'}
-                onClick={() => setVizMode('pair')}
-                className={[
-                  styles.cohortViewModeButton,
-                  vizMode === 'pair' ? styles.cohortViewModeButtonActive : '',
-                ].filter(Boolean).join(' ')}
-                title="Focus on a 2-actor head-to-head with the original pair-mode diff overlay + sympathy hover"
-              >
-                Focus pair
-              </button>
-            </div>
-            {vizMode === 'pair' && (
-              <div className={styles.cohortPairPicker}>
-                <select
-                  aria-label="Left panel actor"
-                  className={styles.cohortPairPickerSelect}
-                  value={firstLeaderId ?? ''}
-                  onChange={(e) => setPickedAId(e.target.value || undefined)}
-                >
-                  {state.actorIds.map((id) => (
-                    <option key={id} value={id} disabled={id === secondLeaderId}>
-                      {state.actors[id]?.leader?.name ?? id}
-                    </option>
-                  ))}
-                </select>
-                <span className={styles.cohortPairPickerVs}>vs</span>
-                <select
-                  aria-label="Right panel actor"
-                  className={styles.cohortPairPickerSelect}
-                  value={secondLeaderId ?? ''}
-                  onChange={(e) => setPickedBId(e.target.value || undefined)}
-                >
-                  {state.actorIds.map((id) => (
-                    <option key={id} value={id} disabled={id === firstLeaderId}>
-                      {state.actors[id]?.leader?.name ?? id}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-        )}
-        <TurnBanner
-          state={state}
-          currentTurn={currentTurn}
-          linesTarget={linesBelowGrid ? turnLinesSlot : null}
-          cohortGridShown={vizMode === 'cohort'}
-        />
-        <HighlightStrip text={highlight.text} turn={highlight.turn} />
-        <VizLegendBar departments={legendDepartments} />
-        {diffOverlayOn && cellDiff && (
-          <DivergenceDetail diff={cellDiff} departmentLabels={departmentLabels} />
-        )}
-        <div className={styles.toolbarStrip}>
-          {/* One row at every width (OneRowScroller). Below 900 px the diff
-              and help keys stand in the More panel, so the mode menu or the
-              mode tabs keep their whole words beside FORGE mode's toolbox key;
-              a row still wider than the window scrolls sideways with its
-              Previous and Next keys. */}
-          <OneRowScroller label="toolbar keys" rowClassName={styles.toolbarTopRow}>
-            <div className={styles.modePillsWrap}>
+    <div
+      ref={vizRootRef}
+      className={`viz-content ${styles.root}`}
+      // ? opens this tab's own help (the key listener above), so the
+      // page's shortcuts overlay leaves the key to it: ShortcutsOverlay.tsx.
+      data-own-help-key={hasSnapshots ? '?' : undefined}
+    >
+      {hasSnapshots ? <>
+        <div className={styles.toolbar}>
+          {/* One row at every width (OneRowScroller). Below 900 px Diff, Help
+              and Turn story stand in More; a row still wider than the window
+              scrolls sideways with its Previous and Next keys. */}
+          <OneRowScroller label="toolbar keys" rowClassName={styles.row}>
+            <div className={styles.views}>
               <GridModePills
                 mode={gridMode}
                 onChange={setGridMode}
                 counts={{
-                  forge:
-                    forgeFeeds.a.attempts.filter(a => a.approved).length +
-                    forgeFeeds.b.attempts.filter(a => a.approved).length,
-                  divergence:
-                    (divergenceData.aliveOnlyA?.size ?? 0) +
-                    (divergenceData.aliveOnlyB?.size ?? 0),
+                  forge: forgeFeeds.a.attempts.filter(a => a.approved).length + forgeFeeds.b.attempts.filter(a => a.approved).length,
+                  divergence: divergedCount,
                 }}
                 labels={scenarioLabels}
               />
             </div>
             {gridMode === 'forge' && (
-              <button
-                type="button"
-                aria-haspopup="dialog"
-                onClick={(e) => forgeView.openToolbox(e.currentTarget, 'viz')}
-                className={styles.forgeToolboxKey}
-              >
+              <button type="button" aria-haspopup="dialog" onClick={(e) => forgeView.openToolbox(e.currentTarget, 'viz')} className={styles.rowKey}>
                 {vizToolboxKey(toolRegistry.list.length)}
               </button>
             )}
+            <button type="button" onClick={() => setFindOpen(open => !open)} aria-label="Find a person" aria-expanded={findOpen}
+              aria-controls="viz-find" title={`Find a ${scenarioLabels.person} by name, department, role or mood (press /)`} className={`${styles.rowKey} ${styles.iconKey}`}>
+              <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><circle cx="7.5" cy="7.5" r="5" /><path d="M11.5 11.5l4.5 4.5" /></svg>
+            </button>
+            <select aria-label="Events shown" value={chronicleFilter} onChange={event => setChronicleFilter(event.target.value as ChronicleFilter)} className={styles.rowSelect}>
+              {CHRONICLE_FILTERS.map(filter => {
+                const n = filter.key === 'all' ? chronicle.length : chronicle.filter(event => event.kind === filter.key).length;
+                return <option key={filter.key} value={filter.key}>{filter.label} · {n}</option>;
+              })}
+            </select>
+            {!touchKeys && storyKey}
             <button
               type="button"
               onClick={() => setOverflowOpen(o => !o)}
               aria-label={overflowOpen
                 ? (touchKeys ? 'Hide more tools' : 'Hide advanced tools')
-                : (touchKeys ? 'Show more tools (diff, help, palette, stats, export, settings)' : 'Show advanced tools (palette, stats, export, settings)')}
+                : (touchKeys ? 'Show more tools (turn story, diff, help, speed, stats, export, settings)' : 'Show advanced tools (stats, export, settings)')}
               aria-expanded={overflowOpen}
-              title={overflowOpen ? 'Hide tools' : touchKeys ? 'Diff · Help · Palette · Stats · Export · Settings' : 'Palette · Stats · Export · Settings'}
-              className={[styles.overflowToggle, overflowOpen ? styles.overflowToggleOpen : ''].filter(Boolean).join(' ')}
+              title={overflowOpen ? 'Hide tools' : touchKeys ? 'Turn story · Diff · Help · Speed · Stats · Export · Settings' : 'Stats · Export · Settings'}
+              className={[styles.rowKey, styles.iconKey, overflowOpen ? styles.rowKeyOpen : ''].filter(Boolean).join(' ')}
             >
-              {'\u22ef'}
+              {'⋯'}
             </button>
             {!touchKeys && diffKey}
             {!touchKeys && helpKey}
           </OneRowScroller>
           {overflowOpen && (
             <OneRowScroller label="Viz tools" role="toolbar" ariaLabel="Viz tools" rowClassName={styles.toolsRow}>
+              {touchKeys && storyKey}
               {touchKeys && diffKey}
               {touchKeys && helpKey}
-              <button
-                type="button"
-                onClick={cyclePalette}
-                aria-label={`Palette: ${palette}. Click to cycle.`}
-                title={`Palette: ${palette.toUpperCase()} (click to cycle)`}
-                className={styles.paletteBtn}
-                style={{
-                  '--palette-bg':
-                    palette === 'amber'
-                      ? 'linear-gradient(135deg, #e8b44a 0 40%, #c44a1e 100%)'
-                      : palette === 'cool'
-                      ? 'linear-gradient(135deg, #4ecdc4 0 40%, #9b6bd8 100%)'
-                      : 'linear-gradient(135deg, #f5f0e4 0 40%, #6b5f50 100%)',
-                } as CSSProperties}
-              >
-                {palette}
-              </button>
+              {oneField && speedMenu}
               <button
                 type="button"
                 onClick={event => {
@@ -1392,9 +1228,9 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
                 }}
                 aria-label="Open run summary"
                 title="Run summary (cumulative totals)"
-                className={styles.toolBtn}
+                className={styles.rowKey}
               >
-                STATS
+                Stats
               </button>
               <ExportMenu
                 recording={recording}
@@ -1408,318 +1244,145 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
                 aria-label="Open grid settings"
                 aria-expanded={settingsOpen}
                 title="Viz settings"
-                className={[styles.settingsBtn, settingsOpen ? styles.settingsBtnOpen : ''].filter(Boolean).join(' ')}
+                className={[styles.rowKey, settingsOpen ? styles.rowKeyOpen : ''].filter(Boolean).join(' ')}
               >
-                {'\u2699'}
+                {'⚙'}
               </button>
             </OneRowScroller>
           )}
-          <div className={styles.modeHint}>
-            {gridModeHint(gridMode, scenarioLabels)}
-          </div>
+        </div>
+        <div ref={vizBodyRef} className={styles.body} data-viz-layout="">
+          {findOpen && (
+            <div id="viz-find" className={styles.band}>
+              <ColonistSearch value={searchQuery} onChange={setSearchQuery} matches={searchMatches} autoFocus
+                onPick={m => setSearchQuery(m.cell.name)} />
+            </div>
+          )}
+          {storyOpen && (
+            <section id="viz-turn-story" role="region" aria-label="Turn story" className={styles.story}>
+              <TurnBanner state={state} currentTurn={currentTurn} linesTarget={null} cohortGridShown={false} />
+              <HighlightStrip text={highlight.text} turn={highlight.turn} />
+              <TimelineSparkline
+                snapsA={snapsA}
+                snapsB={snapsB}
+                currentTurn={currentTurn}
+                onJumpToTurn={handleTurnChange}
+                hoveredTurn={hoveredTurn}
+                onHoverTurnChange={setHoveredTurn}
+              />
+              {!isCohort && diffLine && <p className={styles.diffLine}>{diffLine}</p>}
+            </section>
+          )}
+          {diffOverlayOn && cellDiff && (
+            <div className={styles.band}><DivergenceDetail diff={cellDiff} departmentLabels={departmentLabels} /></div>
+          )}
           {gridMode === 'ecology' && !state.actorIds.some(id => {
-            // Every actor of the run, the pair view's two and the all-actor
-            // view's rest, at the turn on screen.
             const snaps = snapshotMap[id] ?? [];
             return hasEcologyReadings(snaps[currentTurn] ?? snaps[snaps.length - 1]);
           }) && (
-            <div role="status" className={styles.ecologyNone}>
-              <span>ECOLOGY draws food, water, power and pressurized volume. This run holds none of them.</span>
-              <button type="button" onClick={() => setGridMode('living')} className={styles.ecologyBack}>
-                Back to LIVING
+            <div role="status" className={`${styles.band} ${styles.ecologyNone}`}>
+              <span>Ecology draws food, water, power and pressurized volume. This run holds none of them.</span>
+              <button type="button" onClick={() => setGridMode('living')} className={styles.rowKey}>
+                Back to Living
               </button>
             </div>
           )}
-        </div>
-        <ColonistSearch
-          value={searchQuery}
-          onChange={setSearchQuery}
-          matches={searchMatches}
-          onPick={m => {
-            // Narrow the query to exactly this colonist so the bright
-            // ring lands on a single glyph. Click the glyph for full
-            // drilldown / chat.
-            setSearchQuery(m.cell.name);
-          }}
-        />
-        <TurnProgress
-          eventsA={(sideStateA?.events ?? []) as Array<{ type: string; turn?: number; data?: Record<string, unknown> }>}
-          eventsB={(sideStateB?.events ?? []) as Array<{ type: string; turn?: number; data?: Record<string, unknown> }>}
-          totalDepartments={scenario.departments.length}
-        />
-        {!narrow && eventRow}
-        {vizMode === 'pair' && phone && (
-          <div
-            role="tablist"
-            aria-label="Leader panel selector"
-            className={styles.phoneTabRow}
-          >
-            {(['a', 'b'] as const).map(s => {
-              const label = s === 'a' ? (leaderA?.name ?? 'Leader A') : (leaderB?.name ?? 'Leader B');
-              const color = s === 'a' ? 'var(--vis)' : 'var(--eng)';
-              const active = effectiveFocusedSide === s;
-              return (
-                <button
-                  key={s}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setFocusedSide(s)}
-                  className={[styles.phoneTab, active ? styles.phoneTabActive : ''].filter(Boolean).join(' ')}
-                  style={active ? ({ '--tab-color': color } as CSSProperties) : undefined}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {vizMode === 'cohort' && (
-          // Wider than a phone this box lays out as if absent. On a phone it
-          // is the cohort grid's scroll window: the grid keeps the window's
-          // height and the turn's lines stand below it, a scroll away.
-          <div
-            className={[
-              styles.cohortWindow,
-              linesBelowGrid ? styles.cohortWindowLinesBelow : '',
-            ].filter(Boolean).join(' ')}
-          >
-          <CohortSwarmGrid
-            vizPanel
-            className={linesBelowGrid ? styles.cohortTrackLinesBelow : undefined}
-            state={state}
-            snapshotMap={snapshotMap}
-            currentTurn={currentTurn}
-            gridMode={gridMode}
-            palette={palette === 'cool' ? 1 : palette === 'mono' ? 2 : 0}
-            gridSettings={gridSettings}
-            hexacoById={hexacoById}
-            searchQuery={searchQuery}
-            chronicleFilter={chronicleFilter}
-            chronicleHover={hoveredChronicleEvent}
-            startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
-            onOpenChat={handleOpenChat}
+          <TurnProgress
+            eventsA={(sideStateA?.events ?? []) as Array<{ type: string; turn?: number; data?: Record<string, unknown> }>}
+            eventsB={(sideStateB?.events ?? []) as Array<{ type: string; turn?: number; data?: Record<string, unknown> }>}
+            totalDepartments={scenario.departments.length}
           />
-          {linesBelowGrid && (
-            <section ref={setTurnLinesSlot} role="status" aria-label="Turn outcomes" className={styles.turnLinesSlot} />
-          )}
-          </div>
-        )}
-        {vizMode === 'pair' && (
-        <div
-          className={[
-            'leaders-row',
-            styles.leadersRow,
-            narrow ? styles.leadersRowNarrow : '',
-            linesBelowGrid ? styles.leadersRowLinesBelow : '',
-          ].filter(Boolean).join(' ')}
-        >
-          <div
-            className={[
-              styles.sideWrap,
-              effectiveFocusedSide === 'b' ? styles.sideWrapHidden : '',
-            ].filter(Boolean).join(' ')}
-          >
-          <LivingSwarmGrid
-            // A grid a leader: a person card open on one colony never stands over another's people.
-            key={`a:${firstLeaderId ?? ''}`}
-            vizPanel
-            snapshot={snapA}
-            paused={paused}
-            turnHoldMs={TURN_STEP_MS / speed}
-            previousSnapshot={prevSnapA}
-            snapshotHistory={snapsA}
-            actorName={leaderA?.name ?? 'Leader A'}
-            actorArchetype={leaderA?.archetype ?? ''}
-            leaderUnit={leaderA?.unit ?? ''}
-            sideColor="var(--vis)"
-            side="a"
-            lagTurns={snapATurn < snapBTurn ? snapBTurn - snapATurn : 0}
-            mode={gridMode}
-            hexacoById={hexacoById}
-            leaderHexaco={leaderA?.hexaco ? {
-              O: leaderA.hexaco.O ?? leaderA.hexaco.openness ?? 0.5,
-              C: leaderA.hexaco.C ?? leaderA.hexaco.conscientiousness ?? 0.5,
-              E: leaderA.hexaco.E ?? leaderA.hexaco.extraversion ?? 0.5,
-              A: leaderA.hexaco.A ?? leaderA.hexaco.agreeableness ?? 0.5,
-              Em: leaderA.hexaco.Em ?? leaderA.hexaco.emotionality ?? 0.5,
-              HH: leaderA.hexaco.HH ?? leaderA.hexaco.honestyHumility ?? 0.5,
-            } : undefined}
-            forgeAttempts={forgeFeeds.a.attempts}
-            reuseCalls={forgeFeeds.a.reuses}
-            divergedIds={divergenceData.aliveOnlyA}
-            siblingHoveredId={hoveredB}
-            onHoverChange={setHoveredA}
-            searchQuery={searchQuery}
-            palette={palette === 'cool' ? 1 : palette === 'mono' ? 2 : 0}
-            settings={gridSettings}
-            startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
-            focusedSide={effectiveFocusedSide}
-            onToggleFocus={phone ? undefined : toggleFocus}
-            // The colony the grid draws: with a pair picked out of more, the picked leader's own place among the run's.
-            onOpenChat={(name, agentId) => handleOpenChat(name, agentId, placeOf(firstLeaderId, 0))}
-            eventFilter={chronicleFilter}
-            chronicleHover={hoveredChronicleEvent}
-          />
-          </div>
-          <div
-            className={[
-              styles.sideWrap,
-              effectiveFocusedSide === 'a' ? styles.sideWrapHidden : '',
-            ].filter(Boolean).join(' ')}
-          >
-          <LivingSwarmGrid
-            // A grid a leader: a person card open on one colony never stands over another's people.
-            key={`b:${secondLeaderId ?? ''}`}
-            vizPanel
-            snapshot={snapB}
-            paused={paused}
-            turnHoldMs={TURN_STEP_MS / speed}
-            previousSnapshot={prevSnapB}
-            snapshotHistory={snapsB}
-            actorName={leaderB?.name ?? 'Leader B'}
-            actorArchetype={leaderB?.archetype ?? ''}
-            leaderUnit={leaderB?.unit ?? ''}
-            sideColor="var(--eng)"
-            side="b"
-            lagTurns={snapBTurn < snapATurn ? snapATurn - snapBTurn : 0}
-            mode={gridMode}
-            hexacoById={hexacoById}
-            leaderHexaco={leaderB?.hexaco ? {
-              O: leaderB.hexaco.O ?? leaderB.hexaco.openness ?? 0.5,
-              C: leaderB.hexaco.C ?? leaderB.hexaco.conscientiousness ?? 0.5,
-              E: leaderB.hexaco.E ?? leaderB.hexaco.extraversion ?? 0.5,
-              A: leaderB.hexaco.A ?? leaderB.hexaco.agreeableness ?? 0.5,
-              Em: leaderB.hexaco.Em ?? leaderB.hexaco.emotionality ?? 0.5,
-              HH: leaderB.hexaco.HH ?? leaderB.hexaco.honestyHumility ?? 0.5,
-            } : undefined}
-            forgeAttempts={forgeFeeds.b.attempts}
-            reuseCalls={forgeFeeds.b.reuses}
-            divergedIds={divergenceData.aliveOnlyB}
-            siblingHoveredId={hoveredA}
-            onHoverChange={setHoveredB}
-            searchQuery={searchQuery}
-            palette={palette === 'cool' ? 1 : palette === 'mono' ? 2 : 0}
-            settings={gridSettings}
-            startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
-            focusedSide={effectiveFocusedSide}
-            onToggleFocus={phone ? undefined : toggleFocus}
-            onOpenChat={(name, agentId) => handleOpenChat(name, agentId, placeOf(secondLeaderId, 1))}
-            eventFilter={chronicleFilter}
-            chronicleHover={hoveredChronicleEvent}
-          />
-          </div>
-          {/* A status region of its own: the outcomes stand outside the
-              banner's, and a screen reader reads them as the turn changes. */}
-          {linesBelowGrid && (
-            <section ref={setTurnLinesSlot} role="status" aria-label="Turn outcomes" className={styles.turnLinesSlot} />
-          )}
-        </div>
-        )}
-        </div>
-        ) : emptyState}
-        {hasSnapshots && narrow && eventRow}
-        {/* Live notices come before the comparison on every layout. On
-            desktop the comparison follows the fields, which keeps both whole
-            fields above playback. */}
-        <div className={styles.transientRow} data-live-notices={hasSnapshots ? '' : undefined}>
-          <div className={styles.notices}>
-            <div
-              role="status"
-              aria-label="Viz threshold alerts"
-              aria-live="assertive"
-              aria-atomic="true"
-              className={showAlert ? styles.alertRegion : styles.srOnly}
-            >
-              {showAlert && (
+          {waitingForFirstTurn && <p className={styles.diffLine} role="status">Awaiting first turn snapshot.</p>}
+          <div className={styles.stage} data-one-field={oneField || undefined} data-many={isCohort || undefined}>
+            {isCohort ? (
+              <CohortFields look="list" folds={oneField} state={state} snapshots={snapshotMap} turn={turnOnScreen} slots={slots}
+                metrics={leaderMetrics} running={playing} speed={speed} onChoose={chooseLeader} onBeside={setBeside}>
+                {fields}
+              </CohortFields>
+            ) : fields}
+            {runView.card && <div className={styles.cardSlot}>{runView.card}</div>}
+            {/* Live notices stand over the top of the fields. */}
+            <div className={styles.notices} data-live-notices="">
+              <div
+                role="status"
+                aria-label="Viz threshold alerts"
+                aria-live="assertive"
+                aria-atomic="true"
+                className={showAlert ? styles.alertRegion : styles.srOnly}
+              >
+                {showAlert && (
+                  <div
+                    key={showAlert.key}
+                    onClick={() => setAlertToast(null)}
+                    className={styles.toast}
+                    style={{
+                      '--side-color': showAlert.side === 'a' ? 'var(--vis)' : 'var(--eng)',
+                      '--left-accent': showAlert.kind === 'morale-crash' ? 'var(--rust)' : 'var(--amber)',
+                    } as CSSProperties}
+                    title={`${showAlert.message} (click to dismiss)`}
+                  >
+                    <div className={styles.toastKicker} style={{ '--kicker-color': showAlert.kind === 'morale-crash' ? 'var(--rust)' : 'var(--amber)' } as CSSProperties}>
+                      <span>{showAlert.kind === 'morale-crash' ? '▼ Alert' : '⚠ Alert'}</span>
+                      <span className={styles.toastKickerMeta}>{showAlert.side.toUpperCase()} · T{showAlert.turn}</span>
+                    </div>
+                    <div className={styles.toastBody}>{showAlert.message}</div>
+                  </div>
+                )}
+              </div>
+              {!isReplay && crisisToast && (
                 <div
-                  key={showAlert.key}
-                  onClick={() => setAlertToast(null)}
+                  key={crisisToast.key}
+                  role="status"
+                  aria-live="polite"
+                  onClick={() => setCrisisToast(null)}
                   className={styles.toast}
                   style={{
-                    '--side-color': showAlert.side === 'a' ? 'var(--vis)' : 'var(--eng)',
-                    '--left-accent': showAlert.kind === 'morale-crash' ? 'var(--rust)' : 'var(--amber)',
+                    '--side-color': crisisToast.side === 'a' ? 'var(--vis)' : 'var(--eng)',
+                    '--left-accent': 'var(--rust)',
                   } as CSSProperties}
-                  title={`${showAlert.message} (click to dismiss)`}
+                  title={`${crisisToast.title || `${crisisToast.category} crisis unfolding`} (click to dismiss)`}
                 >
-                  <div
-                    className={styles.toastKicker}
-                    style={{
-                      '--kicker-color': showAlert.kind === 'morale-crash' ? 'var(--rust)' : 'var(--amber)',
-                    } as CSSProperties}
-                  >
-                    <span>{showAlert.kind === 'morale-crash' ? '\u25BC Alert' : '\u26A0 Alert'}</span>
-                    <span className={styles.toastKickerMeta}>
-                      {showAlert.side.toUpperCase()} · T{showAlert.turn}
-                    </span>
+                  <div className={styles.toastKicker}>
+                    <span>⚡ Crisis</span>
+                    <span className={styles.toastKickerMeta}>{crisisToast.side.toUpperCase()} · T{crisisToast.turn} · {crisisToast.category}</span>
                   </div>
-                  <div className={styles.toastBody}>{showAlert.message}</div>
+                  <div className={styles.toastBodyMd}>{crisisToast.title || `${crisisToast.category} crisis unfolding`}</div>
                 </div>
               )}
             </div>
-            {hasSnapshots && !isReplay && crisisToast && (
-              <div
-                key={crisisToast.key}
-                role="status"
-                aria-live="polite"
-                onClick={() => setCrisisToast(null)}
-                className={styles.toast}
-                style={{
-                  '--side-color': crisisToast.side === 'a' ? 'var(--vis)' : 'var(--eng)',
-                  '--left-accent': 'var(--rust)',
-                } as CSSProperties}
-                title={`${crisisToast.title || `${crisisToast.category} crisis unfolding`} (click to dismiss)`}
-              >
-                <div className={styles.toastKicker}>
-                  <span>⚡ Crisis</span>
-                  <span className={styles.toastKickerMeta}>
-                    {crisisToast.side.toUpperCase()} · T{crisisToast.turn} · {crisisToast.category}
-                  </span>
-                </div>
-                <div className={styles.toastBodyMd}>
-                  {crisisToast.title || `${crisisToast.category} crisis unfolding`}
-                </div>
-              </div>
-            )}
           </div>
-          {hasSnapshots && narrow && comparison}
-          {/* On a phone the Latest key stands in the flow above the play
-              controls. Wider than 768 px it sits in the play row. */}
-          {hasSnapshots && narrow && latestKey}
+          <VizTimeline
+            currentTurn={currentTurn}
+            turns={playhead ? playhead.turns : snapsA.map(snap => snap.turn)}
+            time={snapA?.time ?? snapB?.time}
+            playing={playing}
+            speed={speed}
+            onTurnChange={handleTurnChange}
+            onPlayPause={handlePlayPause}
+            onStepBack={handleStepBack}
+            onStepForward={handleStepForward}
+            onSpeedChange={setSpeed}
+            events={shownEvents}
+            onMark={onMark}
+            onMarkHover={setHoveredChronicleEvent}
+            latest={latestKey || undefined}
+            compact={oneField}
+          />
+          <div className={styles.keyRow}>
+            <TileKey featured={anyFeatured} gap={gapsShown} lost={gapsShown} rejected={runView.anyRejected}
+              sources={gridMode !== 'forge'} moods={moodSwatches} reuse={gridMode === 'forge'} note={keyNote} />
+            {oneField && <EventKey />}
+          </div>
+          <KeyLegend hints={legendHints} onShowAll={showHelp} />
+          {/* Turn changes told to a screen reader, without a visual change. */}
+          <div aria-live="polite" aria-atomic="true" className={styles.srOnly}>
+            {snapA && snapB
+              ? `Turn ${Math.max(snapA.turn, snapB.turn)}. ${nameA} ${scenarioLabels.place}: ${snapA.cells.filter(c => c.alive).length} alive, ${snapA.births} born, ${snapA.deaths} died, morale ${Math.round(snapA.morale * 100)}%. ${nameB} ${scenarioLabels.place}: ${snapB.cells.filter(c => c.alive).length} alive, ${snapB.births} born, ${snapB.deaths} died, morale ${Math.round(snapB.morale * 100)}%.`
+              : ''}
+          </div>
         </div>
-        {hasSnapshots && !narrow && comparison}
-        </div>
-        {hasSnapshots && <>
-        <VizControls
-          currentTurn={currentTurn}
-          maxTurn={maxTurn}
-          time={snapA?.time ?? snapB?.time ?? 0}
-          timeInBanner={timeInBanner}
-          playing={playing}
-          speed={speed}
-          onTurnChange={handleTurnChange}
-          onPlayPause={handlePlayPause}
-          onStepBack={handleStepBack}
-          onStepForward={handleStepForward}
-          onSpeedChange={setSpeed}
-          latest={narrow ? undefined : latestKey}
-        />
-        <KeyLegend hints={legendHints} onShowAll={showHelp} />
-        {/* Off-screen aria-live region announces turn deltas to
-            screen readers without visual change. Only updates when
-            the turn index changes. */}
-        <div
-          aria-live="polite"
-          aria-atomic="true"
-          className={styles.srOnly}
-        >
-          {snapA && snapB
-            ? `Turn ${Math.max(snapA.turn, snapB.turn)}. ${leaderA?.name ?? 'A'} ${scenarioLabels.place}: ${snapA.cells.filter(c => c.alive).length} alive, ${snapA.births} born, ${snapA.deaths} died, morale ${Math.round(snapA.morale * 100)}%. ${leaderB?.name ?? 'B'} ${scenarioLabels.place}: ${snapB.cells.filter(c => c.alive).length} alive, ${snapB.births} born, ${snapB.deaths} died, morale ${Math.round(snapB.morale * 100)}%.`
-            : ''}
-        </div>
-        </>}
-        </div>
-        {hasSnapshots && <>
+      </> : emptyState}
+      {hasSnapshots && <>
         <GridHelpOverlay open={helpOpen} opener={helpOpener.current} onClose={() => setHelpOpen(false)} />
         <GridSettingsDrawer
           open={settingsOpen}
@@ -1733,35 +1396,25 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
           onClose={() => setSummaryOpen(false)}
           snapsA={snapsA}
           snapsB={snapsB}
-          actorNameA={leaderA?.name ?? 'Leader A'}
-          actorNameB={leaderB?.name ?? 'Leader B'}
+          actorNameA={nameA}
+          actorNameB={nameB}
           forgeApprovedA={forgeFeeds.a.attempts.filter(x => x.approved).length}
           forgeApprovedB={forgeFeeds.b.attempts.filter(x => x.approved).length}
           reuseCountA={forgeFeeds.a.reuses.length}
           reuseCountB={forgeFeeds.b.reuses.length}
-          divergedCount={
-            (divergenceData.aliveOnlyA?.size ?? 0) + (divergenceData.aliveOnlyB?.size ?? 0)
-          }
+          divergedCount={divergedCount}
         />
         <style>{`
           @keyframes paracosm-toast-in {
             0% { opacity: 0; transform: translateY(-8px); }
             100% { opacity: 1; transform: translateY(0); }
           }
-          @keyframes paracosm-jump-pulse {
-            0%, 100% { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), 0 0 0 0 rgba(232, 180, 74, 0.4); }
-            50%      { box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5), 0 0 0 8px rgba(232, 180, 74, 0); }
-          }
           @keyframes paracosm-rec-pulse {
             0%, 100% { filter: brightness(1); }
             50%      { filter: brightness(1.2); }
           }
-          @keyframes paracosm-spotlight-in {
-            0%   { opacity: 0; transform: translateY(-6px); }
-            100% { opacity: 1; transform: translateY(0); }
-          }
         `}</style>
-        </>}
-      </div>
-    );
+      </>}
+    </div>
+  );
 }

@@ -4,7 +4,7 @@ import styles from './LivingSwarmGrid.module.scss';
 import { computeGridPositions, easeMove, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
 import { drawGlyphs } from './GlyphLayer.js';
 import { drawFlares } from './FlareLayer.js';
-import { drawHud } from './HudLayer.js';
+import { drawDeptLabels, drawHud } from './HudLayer.js';
 import {
   drawForgeHeatmap,
   drawEcologyResourceMap,
@@ -44,6 +44,7 @@ import { FieldCard } from './FieldCard.js';
 import { MARK_SIZE, placeMarks, type FieldMark } from './fieldMarks.js';
 import { NEWEST_STRENGTH, tileGridFor, type TileField } from './golAges.js';
 import type { RingLook } from './GlyphLayer.js';
+import fieldStyles from './Field.module.scss';
 
 interface HexacoShape { O: number; C: number; E: number; A: number; Em: number; HH: number }
 
@@ -52,6 +53,15 @@ export interface RunFieldCard {
   title: ReactNode;
   line: ReactNode;
   words?: ReactNode;
+}
+
+/** A line on Visualization's Forge view from a tool's mark to the department that used the tool again on a later turn. */
+export interface RunFieldLink {
+  id: string;
+  /** The tool's mark. */
+  from: string;
+  /** The department that used it again. */
+  department: string;
 }
 
 /**
@@ -77,6 +87,8 @@ export interface RunField {
   onPinPerson: (cell: CellSnapshot, opener: HTMLElement | null, byKeyboard: boolean) => void;
   /** A card opened for a pointer or focus, told once a visit by the holder. */
   onCard?: (kind: 'person' | 'tile' | 'source' | 'tool') => void;
+  /** Visualization's Forge view: lines from tools to the departments that used them again. */
+  links?: readonly RunFieldLink[];
 }
 
 interface LivingSwarmGridProps {
@@ -763,6 +775,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     const resolvedSide = runInk || resolveCssColor(sideColor, containerRef.current);
     const runRings: RingLook | undefined = run && cs ? {
       ...RUN_RING, ground: cs.getPropertyValue('--field-ground').trim(), gap: cs.getPropertyValue('--problem').trim(), lost: lostIds,
+      // Visualization's Mood view rings each person in their mood's colour (tokens.css).
+      mood: mode === 'mood' ? (name: string) => cs.getPropertyValue(`--mood-${name}`).trim() || undefined : undefined,
     } : undefined;
     const watchTextSize = parseFloat(cs?.getPropertyValue('--watch-grid-label-size') ?? '');
     const watchLabels = Number.isFinite(watchTextSize);
@@ -924,6 +938,14 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       clock: tileClock, waiting: run.play.waiting, still: reducedMotion,
     });
     else drawGol(ctx, gol, size.w, size.h, resolvedSide, golAlpha);
+    // Visualization's Forge view dims the tiles under its tools.
+    if (run && cs && mode === 'forge') {
+      ctx.save();
+      ctx.globalAlpha = 0.6;
+      ctx.fillStyle = cs.getPropertyValue('--field-ground').trim();
+      ctx.fillRect(0, 0, size.w, size.h);
+      ctx.restore();
+    }
     if (resting) {
       // A resting panel's cells are the colour of its rings, so each ring
       // gets a clear disc of the field under it and never stands on a cell.
@@ -991,6 +1013,10 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
         drawnFades,
         runRings,
       );
+    // On a run view's field with a head of its own, the Dept labels switch draws the departments' names alone.
+    if (hasHeader && settings.deptLabels) {
+      drawDeptLabels(ctx, snapshot.cells, positions, { textSize, labelBg, ink: runInk || labelInk || resolvedSide });
+    }
     // Mode-specific overlays. Each runs AFTER the base layers so its
     // own visual signature rides on top of the RD backdrop, and
     // BEFORE the HUD so the corner readouts stay readable.
@@ -1476,8 +1502,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       // A resting panel is no leader's side: the Run tab keeps one mounted
       // while another tab shows the leaders' own panels.
       data-testid={`living-colony-grid-${resting ? 'rest' : side}`}
-      role={hasHeader ? undefined : 'region'}
-      aria-label={hasHeader ? undefined : `${actorName} ${scenarioLabels.place} viz`}
+      role={hasHeader && !vizPanel ? undefined : 'region'}
+      aria-label={hasHeader && !vizPanel ? undefined : `${actorName} ${scenarioLabels.place} viz`}
       className={[styles.region, narrow ? styles.narrow : '', vizPanel ? styles.vizPanel : '', resting ? styles.resting : ''].filter(Boolean).join(' ')}
     >
       {hasHeader ? header : snapshot && <GridMetricsStrip snapshot={snapshot} sideColor={sideColor} />}
@@ -1495,7 +1521,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           ref={overlayCanvasRef}
           role="img"
           aria-label={
-            hasHeader
+            hasHeader && !vizPanel
               ? actorName
               : snapshot
                 ? `${actorName} ${scenarioLabels.place}, turn ${snapshot.turn}. ${snapshot.cells.filter(c => c.alive).length} alive, morale ${Math.round(snapshot.morale * 100)}%${ecologyReadings(snapshot)}. ${snapshot.births} births, ${snapshot.deaths} deaths this turn. Click a ${scenarioLabels.person} glyph for drilldown.`
@@ -1599,10 +1625,26 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
             }}
           />
         )}
+        {run?.links && run.links.length > 0 && snapshot && size.w > 0 && (
+          <svg className={fieldStyles.reuses} width={size.w} height={size.h} aria-hidden="true" focusable="false">
+            {run.links.map(link => {
+              const from = markPlaces.get(link.from);
+              const to = deptCentersOverlay.get(link.department.toLowerCase());
+              if (!from || !to) return null;
+              // Across, then down: the line keeps to the field's rows and columns.
+              const d = `M${from.x} ${from.y}H${to.x}V${to.y}`;
+              return <g key={link.id} data-reuse-line={link.id}>
+                <path className={fieldStyles.reuseCase} d={d} />
+                <path className={fieldStyles.reuse} d={d} />
+                <circle className={fieldStyles.reuseEnd} cx={to.x} cy={to.y} r={5} />
+              </g>;
+            })}
+          </svg>
+        )}
         {run && snapshot && runCard && (
           <FieldCard at={runCard.at} size={size} title={runCard.title} line={runCard.line}>{runCard.words}</FieldCard>
         )}
-        {!domNames && (
+        {(!domNames || vizPanel) && (
           <button
             type="button"
             ref={rosterKey}
@@ -1636,7 +1678,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           </button>
         )}
         {!vizPanel && spotlight}
-        {!domNames && <RosterDrawer
+        {(!domNames || vizPanel) && <RosterDrawer
           open={rosterOpen}
           cells={snapshot?.cells ?? []}
           actorName={actorName}
@@ -1659,6 +1701,12 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
           onSelect={c => {
             const pos = positions.get(c.agentId);
             if (!pos) return;
+            // On a run view's field the person's card is pinned by its holder.
+            if (run) {
+              setRosterOpen(false);
+              openPerson({ cell: c, x: pos.x, y: pos.y, focus: true }, rosterKey.current);
+              return;
+            }
             // The drilldown takes over from the roster: the roster closes, the drilldown takes focus,
             // and closing it returns focus to the roster key.
             ringOpener.current = rosterKey.current;
