@@ -7,7 +7,7 @@ import { resolve, dirname, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, DEFAULT_MODELS, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
+import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, resolveSimulationModels, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
 import { runPairSimulations, runForkSimulation, runBatchSimulations, type BroadcastFn, type RunnerOptions } from '../cli/pair-runner.js';
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
@@ -1088,7 +1088,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     : undefined;
   const defaultBatchConcurrency = resolveEconomicsProfile({
     provider: DEMO_PROVIDER,
-    baseModels: DEFAULT_MODELS[DEMO_PROVIDER],
+    baseModels: resolveSimulationModels(DEMO_PROVIDER),
     batchConcurrency: hostedBatchConcurrency,
   }).batch.maxConcurrency;
   const allowedOrigins = serverMode === 'hosted_demo' ? readAllowedOrigins(env) : new Set<string>();
