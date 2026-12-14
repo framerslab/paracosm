@@ -1035,7 +1035,8 @@ for (const width of [320, 390, 768, 1440]) {
               const ahead = apart.filter(split => aheadOf(split.a, split.b, split.measure) === side);
               await expect(colony(page, side).locator('.lp-splits li')).toHaveText(ahead.map(split => {
                 const unit = split.measure.format === 'percent' ? '%' : split.measure.unit ? ` ${split.measure.unit}` : '';
-                return `${split.measure.label} ${cellOf(split.a, split.measure)} vs ${cellOf(split.b, split.measure)}${unit}`;
+                const [own, other] = side === 0 ? [split.a, split.b] : [split.b, split.a];
+                return `${split.measure.label} ${cellOf(own, split.measure)} vs ${cellOf(other, split.measure)}${unit}`;
               }));
             }
           }
@@ -1238,7 +1239,7 @@ for (const look of LOOKS) {
       expect(under.map(saidOf), `the card's words under their figures, ${look}`).toEqual([]);
       const box = (await card(page).boundingBox())!;
       expect(box.x >= 0 && box.x + box.width <= 1440 && box.y >= 0 && box.y + box.height <= 900, 'the card stands whole on the screen').toBe(true);
-      await page.mouse.move(720, 890);
+      await page.mouse.move(40, 500);
       await expect(card(page), 'it goes as the pointer leaves').toBeHidden();
 
       // A tool, pressed: what it takes, what it gives, the judge's answer and its confidence.
@@ -1251,7 +1252,7 @@ for (const look of LOOKS) {
       await expect(pinned).toContainText('Judge approved');
       await expect(pinned).toContainText(tool.score.toFixed(2));
       await expect(pinned).toContainText(tool.about);
-      await page.mouse.move(720, 890);
+      await page.mouse.move(40, 500);
       await expect(pinned, 'a pinned card stays').toBeVisible();
       await page.keyboard.press('Escape');
       await expect(pinned).toBeHidden();
@@ -1275,12 +1276,12 @@ for (const look of LOOKS) {
       const line = replay(page).locator('.lp-line-item').filter({ hasText: digest.leaders[0].name }).filter({ hasText: RISK_TOOL });
       await forge.hover();
       await expect(line).toHaveAttribute('data-lit', '1');
-      await page.mouse.move(720, 890);
+      await page.mouse.move(40, 500);
       await expect(line).not.toHaveAttribute('data-lit', '1');
       await line.locator('.lp-line-open').scrollIntoViewIfNeeded();
       await line.locator('.lp-line-open').hover();
       await expect(forge).toHaveAttribute('data-lit', '1');
-      await page.mouse.move(720, 890);
+      await page.mouse.move(40, 500);
 
       // A tile born this turn says whose mood it grew from.
       const tile = await colony(page, 0).locator('.lp-colony').evaluate(field => {
@@ -1385,7 +1386,7 @@ test('the run waits while a card is read, and goes on when it closes', async ({ 
     await page.waitForTimeout(2_200);
     expect(await moment(), 'the tiles wait while the card is open').toBe(held);
     await expect(playKey(page), 'the run is still playing').toHaveText('Pause');
-    await page.mouse.move(720, 890);
+    await page.mouse.move(40, 500);
     await expect(card(page)).toBeHidden();
     await expect.poll(moment, { timeout: 3_000 }).not.toBe(held);
   } finally {

@@ -1432,7 +1432,7 @@ html.light {
   --lp-field-tile-a: #b06a06;
   --lp-field-tile-b: #0e7466;
   --lp-field-ink: #1a1208;
-  --lp-field-loss: #8e2c0c;
+  --lp-field-loss: #7d2508;
 }
 html { color-scheme: dark; scroll-padding-top: 72px; }
 html.light { color-scheme: light; }
@@ -1452,7 +1452,7 @@ html.light { color-scheme: light; }
 .lp-first {
   background: var(--lp-ground);
   color: var(--lp-ink);
-  padding: 14px var(--lp-pad) 12px;
+  padding: 14px var(--lp-pad) 6px;
   text-align: left;
 }
 .lp-first p, .lp-first ul, .lp-first ol, .lp-first dl, .lp-first dd { margin: 0; }
@@ -1483,6 +1483,8 @@ html.light { color-scheme: light; }
 .lp-replay { grid-area: replay; }
 .lp-trust { grid-area: trust; }
 .lp-first .lp-install { margin-top: 8px; }
+.lp-first .lp-key, .lp-first .lp-install-field { min-height: 56px; }
+.lp-first .lp-key { padding-block: 5px; }
 /* From 600 px the two keys share a row and the install line stands under
    them; from 800 px the row holds the three. */
 @media (min-width: 600px) {
@@ -1497,7 +1499,7 @@ html.light { color-scheme: light; }
       "replay replay replay"
       "trust trust trust";
   }
-  .lp-install { width: var(--lp-install-width); margin-inline: 0; }
+  .lp-first .lp-install { width: var(--lp-install-width); margin-inline: 0; }
 }
 @media (min-width: 800px) {
   .lp-col {
@@ -1651,34 +1653,22 @@ html.light { color-scheme: light; }
 }
 .lp-copy-status.lp-refused::before { content: "\26A0\00a0"; color: var(--lp-amber); }
 
-/* The trust line: five facts, joined by dots from 600 px. At a phone each
-   takes a line, but the licence and Built on AgentOS, which share one, so
-   the five take the room the four did. */
+/* The trust line: five facts in one sentence, joined by dots. Its lines stand
+   far enough apart on a phone for a finger to take one link. */
 .lp-trust {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-top: 10px !important;
-  font: 400 var(--lp-small)/1.6 var(--sans);
+  margin-top: 8px !important;
+  font: 400 var(--lp-small)/32px var(--sans);
   color: var(--lp-quiet);
 }
-.lp-trust li { flex: 0 0 100%; }
-.lp-trust li.lp-trust-join { flex: 0 0 auto; }
-.lp-trust li.lp-trust-join + li.lp-trust-join::before { content: "\00a0\00b7\00a0"; }
+.lp-trust li { display: inline; }
+.lp-trust li + li::before { content: "\00a0\00b7\00a0"; }
+@media (min-width: 1100px) { .lp-trust { line-height: 1.6; } }
 /* The lead's link to the digital twin API page, in the ink with the site's underline. */
 .lp-first .lp-lead a { color: var(--lp-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .lp-first .lp-lead a:hover { text-decoration-thickness: 2px; }
-.lp-trust a { color: var(--lp-quiet); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; }
+.lp-trust a { color: var(--lp-quiet); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .lp-trust a:hover { color: var(--lp-ink); text-decoration-thickness: 2px; }
 .lp-trust a:active { background: var(--lp-panel); }
-@media (min-width: 600px) {
-  .lp-trust { display: block; }
-  .lp-trust li { display: inline; }
-  .lp-trust li + li::before { content: "\00a0\00b7\00a0"; }
-  .lp-trust a { display: inline; min-height: 0; }
-}
 
 /* The saved run. `.lp-run` is the part on the first screen: the bar, the two
    colonies, the key to what is drawn, and the trace. `.lp-more` under it holds
@@ -1704,7 +1694,9 @@ html.light { color-scheme: light; }
   font-variant-numeric: tabular-nums;
 }
 .lp-replay-figures { color: var(--lp-quiet); }
-.lp-status { color: var(--lp-quiet); }
+/* The spend and the tokens grow a digit as the run plays: the line keeps room for its longest. */
+.lp-status { min-height: calc(2 * 1.4em); color: var(--lp-quiet); }
+@media (min-width: 1280px) { .lp-status { min-height: 0; white-space: nowrap; } }
 .lp-dot {
   display: inline-block;
   width: 9px;
@@ -1775,7 +1767,7 @@ html.light { color-scheme: light; }
 .lp-side { min-width: 0; display: flex; flex-direction: column; }
 @media (max-width: 599.98px) {
   .lp-sides[data-shown="0"] .lp-side-b, .lp-sides[data-shown="1"] .lp-side-a { display: none; }
-  .lp-stage { min-height: 580px; }
+  .lp-stage { min-height: 530px; }
 }
 @media (min-width: 600px) {
   .lp-leader-switch { display: none; }
@@ -1791,11 +1783,13 @@ html.light { color-scheme: light; }
 .lp-figures { color: var(--lp-quiet); }
 /* On a phone the switch names the leader: the archetype and the count of the living stand under the field. */
 @media (max-width: 599.98px) {
-  .lp-side-head { order: 3; margin-top: 6px; }
+  .lp-side-head { order: 3; margin-top: 4px; column-gap: 6px; }
   .lp-side-head .lp-swatch, .lp-name-words { display: none; }
+  .lp-side .lp-name { font-size: var(--lp-small); }
 }
 .lp-event {
-  min-height: calc(2 * 1.35em);
+  flex: none;
+  min-height: calc(2 * 1.35 * 18px);
   font: var(--lp-type-event);
   color: var(--lp-ink);
   display: -webkit-box;
@@ -1807,7 +1801,7 @@ html.light { color-scheme: light; }
 
 /* A colony's field: the tiles on a canvas, and the people, tools and reports
    on it as keys, each on the ground's own colour so no tile hides it. */
-.lp-colony { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); position: relative; height: 300px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
+.lp-colony { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); position: relative; height: 284px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
 .lp-colony-b { --lp-tile: var(--lp-field-tile-b); --lp-field-ground: var(--lp-field-ground-b); }
 @media (min-width: 600px) { .lp-colony { height: 340px; } }
 .lp-tiles, .lp-ties { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -1822,6 +1816,7 @@ html.light { color-scheme: light; }
   background: var(--lp-field-ground);
   color: var(--lp-field-ink);
   font: var(--lp-type-note);
+  line-height: 18px;
   white-space: nowrap;
 }
 .lp-mark {
@@ -1889,7 +1884,7 @@ html.light { color-scheme: light; }
 
 /* Four figures under each field, each with its change since the turn before;
    the better of the two colonies' is underlined in its colour. */
-.lp-gauges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin-top: 8px !important; order: 4; }
+.lp-gauges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin-top: 6px !important; order: 4; }
 .lp-gauge { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
 .lp-gauge-name, .lp-gauge-unit { font: var(--lp-type-note); color: var(--lp-quiet); }
 .lp-gauge-reading { white-space: nowrap; }
@@ -1901,26 +1896,30 @@ html.light { color-scheme: light; }
 @media (min-width: 900px) { .lp-gauges { grid-template-columns: repeat(4, auto); justify-content: space-between; } }
 @media (min-width: 900px) and (max-width: 1279.98px) { .lp-gauge { grid-template-columns: auto; } }
 
-/* The leader's decision, or at the verdict the measures the colony ends furthest ahead on. */
-.lp-act { order: 5; margin-top: 4px; min-height: calc(21px + 2 * 1.55 * 18px); display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; }
-.lp-outcome { flex: none; color: var(--lp-ink); font: var(--lp-type-data-strong); letter-spacing: 0.04em; }
-.lp-decision {
+/* The leader's decision after its outcome, or at the verdict the measures the
+   colony ends furthest ahead on: over the field, and under the figures on a
+   phone, where the field comes first. */
+.lp-act {
+  flex: none;
+  min-height: calc(3 * 1.55 * 18px);
   font: var(--lp-type-body);
   color: var(--lp-ink);
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
   overflow: hidden;
 }
-.lp-splits-line { font: var(--lp-type-body); color: var(--lp-ink); }
-.lp-splits { display: flex; flex-wrap: wrap; gap: 0 14px; font: var(--lp-type-body); color: var(--lp-ink); font-variant-numeric: tabular-nums; }
-.lp-split { font-weight: 600; white-space: nowrap; }
+@media (max-width: 599.98px) { .lp-act { order: 5; margin-top: 2px; } }
+.lp-outcome { margin-right: 4px; color: var(--lp-ink); font: var(--lp-type-data-strong); letter-spacing: 0.04em; }
+.lp-splits { display: inline; font-variant-numeric: tabular-nums; }
+.lp-split { display: inline; font-weight: 600; }
+.lp-split + .lp-split::before { content: ', '; font-weight: 400; }
 
 /* What is drawn, in one line. */
 .lp-tile-key { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; margin-top: 6px !important; font: var(--lp-type-note); color: var(--lp-quiet); }
-.lp-tile-key > span { display: inline-flex; align-items: center; gap: 6px; }
-.lp-tile-key-tiles { display: inline-flex; gap: 3px; }
+.lp-tile-key > span + span { display: inline-flex; align-items: center; gap: 6px; }
+.lp-tile-key-tiles { display: inline-flex; gap: 3px; margin-right: 8px; vertical-align: -1px; }
 .lp-tile-key-tiles i { width: 12px; height: 12px; background: var(--lp-field-tile-a); }
 .lp-tile-key-tiles i:nth-child(2) { opacity: 0.5; }
 .lp-tile-key-tiles i:nth-child(3) { opacity: 0.32; }
@@ -1934,10 +1933,11 @@ html.light { color-scheme: light; }
 .lp-trace-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
 .lp-trace-title { font: var(--lp-type-heading); color: var(--lp-ink); }
 .lp-trace-totals { color: var(--lp-quiet); }
+@media (max-width: 799.98px) { .lp-trace-totals { order: 2; flex: 0 0 100%; } .lp-trace-size { display: none; } }
 .lp-open-row { margin-left: auto !important; }
 /* The link keeps a 44 px target in a shorter row. */
 .lp-trace-head .lp-open { margin-block: -5px; }
-.lp-trace-list { height: 232px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: auto; scrollbar-width: thin; scrollbar-color: var(--lp-edge) transparent; }
+.lp-trace-list { height: 196px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: auto; scrollbar-width: thin; scrollbar-color: var(--lp-edge) transparent; }
 .lp-line-item { border-top: 1px solid var(--lp-rule); padding: 4px 0; }
 .lp-line-open {
   display: grid;
@@ -1985,17 +1985,18 @@ html.light { color-scheme: light; }
 
 /* From 1,100 px the run takes what the words above it leave of the window. */
 @media (min-width: 1100px) {
-  .lp-run { --lp-above: 244px; height: calc(100vh - var(--lp-above)); height: calc(100svh - var(--lp-above)); min-height: 616px; max-height: 1080px; }
+  .lp-run { --lp-above: 251px; height: calc(100vh - var(--lp-above)); height: calc(100svh - var(--lp-above)); min-height: 616px; max-height: 1080px; }
   .lp-run > * { flex: none; }
   .lp-run > .lp-turn-panel { flex: 1 1 auto; min-height: 0; }
   .lp-stage, .lp-sides { height: 100%; min-height: 0; }
   .lp-colony { flex: 1 1 auto; height: auto; min-height: 200px; }
-  .lp-act { min-height: 28px; flex-wrap: nowrap; }
-  .lp-decision { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .lp-splits { flex-wrap: nowrap; }
+  /* The crisis and the decision take three lines between them at every turn. */
+  .lp-event { min-height: 24px; }
+  .lp-act { height: 56px; min-height: 0; -webkit-line-clamp: 2; line-clamp: 2; }
+  .lp-side[data-long] .lp-act { height: 32px; -webkit-line-clamp: 1; line-clamp: 1; }
 }
 /* The lead takes one line from here. */
-@media (min-width: 1250px) { .lp-run { --lp-above: 222px; } }
+@media (min-width: 1250px) { .lp-run { --lp-above: 224px; } }
 
 /* What a press, a hover or focus opens: a card beside a person, a tile, a tool or a source. */
 .lp-peek {
@@ -2021,6 +2022,7 @@ html.light { color-scheme: light; }
   text-align: left;
 }
 .lp-peek[hidden] { display: none; }
+.lp-peek[data-wide] { width: min(440px, 100%); }
 .lp-peek-name { font: var(--lp-type-heading); color: var(--lp-ink); }
 .lp-peek-tool { font-family: var(--mono); }
 .lp-peek[data-pinned] .lp-peek-name { padding-right: 36px; }
@@ -2036,9 +2038,9 @@ html.light { color-scheme: light; }
 .lp-peek-close:hover { background: var(--lp-ground); }
 
 /* Under the run: every measure, both leaders' trait scores and what the run started from. */
-.lp-more { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; align-items: start; }
+.lp-more { margin-top: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px 32px; align-items: start; }
 @media (min-width: 800px) { .lp-more { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .lp-about-run { grid-column: 1 / -1; } }
-@media (min-width: 1100px) { .lp-more { grid-template-columns: minmax(0, 5fr) minmax(0, 3.4fr) minmax(0, 4fr); } .lp-about-run { grid-column: auto; } }
+@media (min-width: 1100px) { .lp-more { grid-template-columns: minmax(0, 4.3fr) minmax(0, 2.9fr) minmax(0, 4.8fr); } .lp-about-run { grid-column: auto; } }
 .lp-about-run { min-width: 0; }
 /* What the run started from: the scenario file's own words, or the brief in
    quotation marks. The text's lines are reserved, three on a phone and two
@@ -2086,9 +2088,11 @@ html.light { color-scheme: light; }
 .lp-col-a, .lp-col-b { width: 17%; }
 .lp-col-gap { width: 19%; }
 .lp-col-trend { width: 17%; }
-.lp-measures th, .lp-measures td { padding: 2px 4px; vertical-align: middle; border-bottom: 1px solid var(--lp-rule); }
-.lp-traits .lp-m-name { width: 48%; }
-@media (max-width: 399.98px) { .lp-measures th, .lp-measures td { padding: 4px 2px; } }
+/* Every row is one height whatever its cells hold, so no frame moves the page. */
+.lp-measures tr { height: 27px; }
+.lp-measures th, .lp-measures td { padding: 0 4px; vertical-align: middle; border-bottom: 1px solid var(--lp-rule); }
+.lp-traits thead th:first-child { width: 52%; }
+@media (max-width: 399.98px) { .lp-measures th, .lp-measures td { padding: 0 2px; } }
 .lp-measures thead th { font: var(--lp-type-note); color: var(--lp-quiet); text-align: right; white-space: nowrap; }
 .lp-measures thead th:first-child, .lp-measures thead .lp-m-start { text-align: left; }
 .lp-measures tbody th { font: var(--lp-type-note); color: var(--lp-ink); text-align: left; overflow-wrap: anywhere; }
@@ -2097,7 +2101,7 @@ html.light { color-scheme: light; }
 .lp-m-value.lp-m-start { text-align: left; }
 .lp-m-value[data-ahead="1"] { font-weight: 600; }
 td.lp-m-gap { text-align: right; white-space: nowrap; }
-td.lp-m-gap .lp-swatch { width: 8px; height: 8px; margin-right: 5px; vertical-align: 1px; }
+td.lp-m-gap .lp-swatch { width: 8px; height: 8px; margin-right: 5px; }
 @media (max-width: 399.98px) { td.lp-m-gap .lp-swatch { display: none; } }
 td.lp-m-trend { padding-left: 8px; }
 .lp-m-leader .lp-swatch { margin-right: 6px; vertical-align: -1px; }
@@ -2166,7 +2170,7 @@ td.lp-m-trend { padding-left: 8px; }
   white-space: nowrap;
 }
 .lp-ticks li.lp-passed { color: var(--lp-ink); }
-.lp-ticks li.lp-now { background: var(--lp-amber); color: var(--lp-ground); }
+.lp-ticks li.lp-now { background: var(--lp-amber); color: var(--lp-key-label); }
 .lp-line:hover .lp-ticks li.lp-now { box-shadow: 0 0 0 1px var(--lp-ink); }
 
 .lp-open,

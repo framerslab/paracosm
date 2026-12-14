@@ -559,7 +559,7 @@ test('the landing page title fits in 60 characters and leads with the digital tw
 });
 
 test('the served landing page leads with the digital twin API and keeps what differs between timelines', () => {
-  const lead = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run each future from the same start, so you can see where they part and why.";
+  const lead = "Paracosm is an open-source digital twin API. AI agents run each future from the same start, so you can see where they part and why.";
   assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
