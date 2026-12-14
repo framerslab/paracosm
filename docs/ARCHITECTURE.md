@@ -799,8 +799,10 @@ seconds, long enough to read a turn's crisis titles and figures after they
 have moved in) divided by the chosen speed (0.5x, 1x, 2x or 4x), and on
 Watch it leaves the all-turns view for one turn at a time. Reduced motion
 keeps the same pace. Visualization's own playback, for a run with no shared
-playhead, steps by the same constant, and so does the landing page's
-saved-run replay (`FRAME_MS` in `assets/landing-replay.js`). A saved run
+playhead, steps by the same constant. The landing page's saved-run replay
+holds a turn for 9 seconds (`TURN_MS` in
+[homeRun.ts](../src/dashboard/src/landing/homeRun.ts)), since its sources and
+tools arrive one at a time in the first part of the turn. A saved run
 arrives whole: opened on Watch with no turn in its address (a shared link,
 the Library's Watch key, the landing page's saved run), the address becomes
 `watchTurn=1&watchPlay=1` as the page loads (`savedRunPlayHref` in
@@ -809,6 +811,23 @@ frames are in; an address that names a turn opens on that turn and holds it.
 A live run shows each turn as it arrives; while the next one runs Watch holds
 the newest turn and the run's head says "Turn N is running." After the last turn the verdict comes in as the run's reveal,
 and the play key reads Watch it again, which plays from turn 1.
+
+The landing page's first screen draws that run from a digest, with no
+framework. The dashboard's build writes both of its parts: the digest
+(`landing-replay.json`, from
+[replayDigest.ts](../src/dashboard/src/landing/replayDigest.ts)), with each
+turn's tools, cited sources and decisions in the recorded order, and the
+module that draws it (`assets/landing-run.js`, from `homeRun.ts`).
+`assets/landing-replay.js` loads both and holds the clock, the keys and the
+tables. A turn's field is a pure function of the run's turns, the people's
+places and the generation
+([golAges.ts](../src/dashboard/src/components/viz/grid/golAges.ts)): Conway's
+B3/S23 for twelve generations a turn, seeded by each living person planting
+the starter pattern of their mood (`GameOfLifeLayer.ts`) at their place among
+their department, a few people at each generation. A tile keeps the turn it
+was born in, which sets its strength, and the person it grew from, whom its
+card names. The tiles a turn ends with stay under the next three turns',
+fainter each turn.
 
 Between two turns that come by playback, Watch moves rather than swaps:
 each colony's people move from their places at the turn before to their

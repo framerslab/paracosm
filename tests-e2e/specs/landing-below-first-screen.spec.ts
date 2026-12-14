@@ -184,7 +184,7 @@ const ROLES: Record<string, { selectors: string[]; face: 'inter' | 'jetbrains mo
   event: { selectors: ['.lp-event'], face: 'inter', size: '18px', weight: '600' },
   decision: { selectors: ['.lp-decision'], face: 'inter', size: '18px', weight: '400' },
   line: { selectors: ['.lp-verdict', '.lp-scn-summary', '.lp-use-text'], face: 'inter', size: '18px', weight: '400' },
-  outcome: { selectors: ['.lp-outcome'], face: 'jetbrains mono', size: '15px', weight: '600' },
+  outcome: { selectors: ['.lp-outcome'], face: 'inter', size: '15px', weight: '600' },
   label: { selectors: ['.lp-tag', '.lp-label'], face: 'jetbrains mono', size: '15px', weight: '400' },
   figure: { selectors: ['.lp-replay-figures', '.lp-figures', '.lp-scn-size', '.lp-use-line'], face: 'jetbrains mono', size: '15px', weight: '400' },
   heading: { selectors: ['.lp-h2'], face: 'inter', weight: '600' },

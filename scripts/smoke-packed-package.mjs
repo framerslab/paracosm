@@ -71,6 +71,7 @@ const REQUIRED_FILES = [
   'assets/site-header.js',
   'assets/site-header.css',
   'dist/dashboard/dist/landing-replay.json',
+  'dist/dashboard/dist/assets/landing-run.js',
   // The example run Chat lists and talks with when a visitor has no run on screen.
   'dist/dashboard/dist/chat-example-run.json',
   'assets/fonts/fonts.css',
@@ -116,6 +117,8 @@ const PAGES = [
   ['/faq', 'text/html', '<figure class="sp-shows sp-run">'],
   ['/brand/site-pages.js', 'application/javascript', 'sp-faq'],
   ['/landing-replay.json', 'application/json', '"leaders"'],
+  // The module that draws that run's fields, built with the dashboard.
+  ['/assets/landing-run.js', 'text/javascript', 'mountHomeRun'],
   // Chat's example run: the record the page reads when it opens with no run.
   ['/chat-example-run.json', 'application/json', '"systems_snapshot"'],
   ['/sim', 'text/html', '<div id="root">'],
