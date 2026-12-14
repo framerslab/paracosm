@@ -16,7 +16,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function hashString(s: string): number {
+export function hashString(s: string): number {
   let h = 2166136261 >>> 0;
   for (let i = 0; i < s.length; i++) {
     h ^= s.charCodeAt(i);
