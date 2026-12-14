@@ -812,6 +812,7 @@ function compareRows(a: LibraryRow, b: LibraryRow, by: RunSortKey, order: RunSor
     case 'leaders': return dir * (a.leaderCount - b.leaderCount) || ties;
     case 'turns': return figures(a.turns, b.turns);
     case 'cost': return figures(a.costUSD, b.costUSD);
+    case 'runtime': return figures(a.durationMs, b.durationMs);
     case 'outcome': {
       const name = (outcome: LibraryRow['outcome']) => ('name' in outcome ? outcome.name : '');
       const turn = (outcome: LibraryRow['outcome']) => ('turn' in outcome ? outcome.turn : 0);

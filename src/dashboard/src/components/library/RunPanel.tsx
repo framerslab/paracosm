@@ -733,7 +733,7 @@ interface MoreEntry {
  * from its key, opens on its first line, moves by the arrow keys, and closes
  * by Escape, a press outside or a pick, giving focus back to its key.
  */
-function MoreMenu({ entries, keyRef }: { entries: readonly MoreEntry[]; keyRef: React.RefObject<HTMLButtonElement> }) {
+function MoreMenu({ entries, keyRef }: { entries: readonly MoreEntry[]; keyRef: React.RefObject<HTMLButtonElement | null> }) {
   const [open, setOpen] = React.useState(false);
   const [place, setPlace] = React.useState<React.CSSProperties>({});
   const menuId = React.useId();
