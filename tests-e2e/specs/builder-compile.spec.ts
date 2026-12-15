@@ -567,6 +567,62 @@ test('provider fallbacks and compiler searches populate ordered kept sources', a
   }
 });
 
+/**
+ * The server skips the web search of a brief on a model on this computer and
+ * says so in its first status, so the page names no search it does not make.
+ * The compile is answered here, since this server is the hosted demo, which
+ * takes no local model. `BRIEF_SEARCH_PICTURES` (`before` on a base build,
+ * whose words are the old ones, or `after`) also keeps a picture of each view.
+ */
+test('a brief that is not searched for says so from its first status', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const side = process.env.BRIEF_SEARCH_PICTURES;
+  const sources = side === 'before' ? 'Ground it in sources' : 'No web search for this brief';
+  for (const look of ['light', 'dark'] as const) {
+    for (const width of [390, 1440]) {
+      await test.step(`${width}px in ${look}`, async () => {
+        const context = await browser.newContext({
+          baseURL: SERVER, viewport: { width, height: width === 1440 ? 900 : 844 }, reducedMotion: 'reduce',
+        });
+        try {
+          await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
+          const page = await context.newPage();
+          const job = { jobId: 'a-brief-on-a-local-model', status: 'pending' };
+          await page.route(`**${COMPILE}`, route => route.fulfill({ status: 202, json: job }));
+          await page.route(`**${COMPILE}/status`, route => route.fulfill({ json: {
+            ...job,
+            elapsedMs: 2_000,
+            steps: [
+              { sequence: 1, step: 'grounding', status: 'skipped' },
+              { sequence: 2, step: 'draft', status: 'generating' },
+            ],
+            searches: [], sources: [], milestones: [],
+          } }));
+          await page.goto('/sim');
+          await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+          const part = page.locator(builderRegion);
+          await part.getByRole('textbox', { name: 'Brief', exact: true }).fill(brief);
+          await part.getByRole('button', { name: 'Compile', exact: true }).click();
+          const progress = part.getByRole('region', { name: 'Compile progress' });
+          await expect(progress.getByText(/step 1 of 3/)).toBeVisible({ timeout: 15_000 });
+          await expect(progress.getByRole('listitem')).toHaveText(['Draft the world', sources, 'Write the departments and the events']);
+          await expect(progress.getByRole('listitem').first()).toHaveAttribute('aria-current', 'step');
+          if (side) {
+            await progress.scrollIntoViewIfNeeded();
+            await part.screenshot({ path: `test-pictures/brief-no-search/${side}-${width}-${look}.png` });
+          }
+          if (side !== 'before') {
+            expect(await measureReadability(page, builderRegion)).toEqual([]);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+          }
+        } finally {
+          await context.close();
+        }
+      });
+    }
+  }
+});
+
 test('all three sources can compile, read, load and then run the exact world', async ({ browser }, info) => {
   test.setTimeout(90_000);
   const context = await browser.newContext({
