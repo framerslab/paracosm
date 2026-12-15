@@ -26,6 +26,7 @@ import { ReferencesDialog, TraceEvidence } from './EvidenceKeys';
 import { ON_STAGE, StageFigures } from './StageFigures';
 import { TracePanel } from './TracePanel';
 import { slotOfPin, useRunView } from './useRunView';
+import { useWatchFocus } from './watchFocus';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { VerdictPanel } from './VerdictCard';
 import { PairVerdict } from './PairVerdict';
@@ -269,6 +270,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     state: watched, slots, run: pair && state.actorIds.length > 0 || cohort ? shownRun ?? '' : null, playhead,
     turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, start: startSnapshot, names: leaderNames,
   });
+  // The focus view: the fields fill the screen with the play bar alone at their foot (#615).
+  const focus = useWatchFocus(pair || cohort);
   const [referencesOpen, setReferencesOpen] = useState(false);
   const closeReferences = useCallback(() => setReferencesOpen(false), []);
   const openReferences = useCallback(() => setReferencesOpen(true), []);
@@ -636,15 +639,26 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     </Fragment>
   );
 
+  // In focus the fields stand alone: no trace, figures or decisions. A card pinned from a field stands over them.
+  const focusBody = (
+    <div key="focus" className={styles.focusBody}>
+      {grid()}
+      <div className={styles.focusCard}>{runView.card}</div>
+    </div>
+  );
+
   return (
-    <div className={[styles.root, reveal].filter(Boolean).join(' ')} data-watch-pair={pair || undefined}>
+    <div className={[styles.root, reveal].filter(Boolean).join(' ')} data-watch-pair={pair || undefined} data-watch-root=""
+      data-watch-focus={focus.on || undefined}>
+      <p className="sr-only" role="status">{focus.on ? 'Focus view. Press Escape to leave.' : ''}</p>
       {(pair || cohort) && <RunPlayBar key={shownRun ?? 'none'} playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
         stopped={pair ? stoppedPair : state.isComplete || cohortStopped} interrupted={pair ? stoppedPair : cohortStopped} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn}
-        focusVerdict={focusVerdict} onPlay={() => setStack(null)} announces={liveRun} />}
+        focusVerdict={focusVerdict} onPlay={() => setStack(null)} announces={liveRun}
+        focus={{ on: focus.on, toggle: () => focus.on ? focus.close('key') : focus.open('key') }} />}
       {/* The evidence keys stand in the trace, and Run again in the header's run actions menu: nothing covers the
           foot of the screen. */}
       <div className={styles.scrollableBody} data-watch-body={pair || cohort || undefined} data-one-leader={oneLeader || undefined}>
-        {pair ? pairBody : cohortBody}
+        {focus.on ? focusBody : pair ? pairBody : cohortBody}
       </div>
       {referencesOpen && <ReferencesDialog registry={citationRegistry} onClose={closeReferences} />}
 

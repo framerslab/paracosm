@@ -757,3 +757,49 @@
     block-size: auto;
   }
 }
+
+// Watch's focus view (watchFocus.ts, #615): the fields fill the screen, the
+// play bar alone at their foot. The rest of the tab stands aside, still mounted
+// (a pinned card's sheet on a phone stays); App.module.scss sets the page's
+// header, lines and foot aside.
+:global(html[data-watch-focus] #tabpanel-sim) > :not([data-watch-root]):not([data-trace-sheet]) { display: none; }
+
+.root[data-watch-focus] > .scrollableBody { overflow: hidden; }
+
+.focusBody {
+  // The place switch over a phone's one colony, and the gap under it.
+  --focus-switch: calc(var(--frame-target-size) + var(--frame-rule-width) + var(--frame-gap));
+
+  position: relative;
+  padding-inline: var(--page-inset);
+
+  @media (width >= 600px) { --focus-switch: 0px; }
+}
+
+// Specific enough to stand over a phone's playing map (WatchGridPanels.module.scss): the focus view's map is taller.
+:global(#tabpanel-sim) .focusBody {
+  [data-testid='watch-grid'] { --watch-colony-height: calc(100cqb - var(--focus-switch)); }
+
+  // The panel takes the height exactly, and its field what the colony's head leaves, one row or two.
+  [data-testid='watch-grid-panel'] { block-size: var(--watch-colony-height); }
+  [data-testid='watch-grid-panel'] > [data-testid^='living-colony-grid-'] { flex: 1 1 0; min-block-size: 0; }
+  [data-testid='watch-grid'] [data-testid^='living-colony-field-'] { min-block-size: 0; }
+
+  // The colony's own lines under its field and the key give their room to the fields.
+  [data-testid='watch-grid'] > [data-place] > :not([data-testid='watch-grid-panel']),
+  [data-testid='tile-key'] { display: none; }
+}
+
+// A card pinned from a field, over the fields' end, where the trace's head stood. A phone's is a sheet (Trace.module.scss).
+.focusCard {
+  position: absolute;
+  z-index: 3;
+  inset-block-start: var(--frame-gap);
+  inset-inline-end: var(--page-inset);
+  inline-size: min(380px, 40%);
+  max-block-size: calc(100cqb - 2 * var(--frame-gap));
+  overflow-y: auto;
+  background: var(--bg-deep);
+
+  &:empty { display: none; }
+}

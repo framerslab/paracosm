@@ -254,7 +254,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   // On a phone the card is a sheet at the window's foot: it stands in Watch itself, outside the part that scrolls.
   const phone = useMediaQuery('(width < 600px)');
   const watch = phone && card ? document.getElementById(sheetIn) : null;
-  if (watch) card = createPortal(card, watch);
+  // Marked, so the focus view, which sets everything else in the tab aside, keeps it.
+  if (watch) card = createPortal(<div data-trace-sheet="">{card}</div>, watch);
 
   return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), lit, point, pinLine, fieldOf, crowd, anyRejected, card };
 }

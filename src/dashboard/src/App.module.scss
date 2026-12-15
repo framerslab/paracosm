@@ -108,3 +108,11 @@
 
   &:hover { background: #c44a1e; }
 }
+
+// Watch's focus view (components/sim/watchFocus.ts, #615): the run alone on the
+// screen. The header, the lines under it, the foot and the run's status line
+// stand aside, still mounted, so leaving the view finds them as they were.
+:global(html[data-watch-focus]) {
+  .shell > :not(.page),
+  .page > :not(main) { display: none; }
+}

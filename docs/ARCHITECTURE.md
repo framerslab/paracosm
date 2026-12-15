@@ -719,6 +719,22 @@ At the end, [PairVerdict](../src/dashboard/src/components/sim/PairVerdict.tsx)
 uses the recorded verdict and opens the same run in Reports. The shared
 playhead still selects any arrived turn from the verdict's replay bar.
 
+The play bar's Focus key, the F key or `watchFocus=1` in the address open
+Watch's focus view ([watchFocus](../src/dashboard/src/components/sim/watchFocus.ts)):
+the fields fill the screen and the play bar stands alone at their foot, with
+Exit focus beside the speed. The header, the saved-run line, the verdict line,
+the trace, the figures, the foot and the run's status line stand aside, still
+mounted (`data-watch-focus` on the document element, read by `App.module.scss`
+and `SimView.module.scss`). A press asks the browser for its full screen where
+it has one; an iPhone gives a page none, and the address opens the view without
+a press, so both fill the window. Leaving the browser's full screen leaves the
+view. The bar fades after 3 s with no pointer move, touch or key and comes back
+at one; it stays while it holds focus and under reduced motion. Exit focus,
+Escape (once no card or menu is open) and F leave it at the same turn and
+speed. The dashboard counts `watch_focus_opened` (by the key, the shortcut or
+the address) and `watch_focus_closed` (by the key, the shortcut, Escape or the
+browser's full screen).
+
 **Start and scenario details.** Start launches the selected scenario. On a scenario of Yours, the prompt's reader has a Details key that opens its details (`ScenarioDetailDrawer` with `showRun={false}`), where a compiled scenario can be renamed or deleted with the admin token, and a rename shows on Run at once. A scenario of Yours with no brief and no premise shows, in the prompt's place, a key that says its file states no premise and opens its details. The header's How it works key opens `HowItWorksCard` on any tab.
 
 **The two tabs, checked in CI.** [`tests-e2e/specs/builder-tabs.spec.ts`](../tests-e2e/specs/builder-tabs.spec.ts) drives the row and both panels on the first screen's server and on the twin's server as the hosted demo runs it (port 3482). It sweeps every row of keys from 320 px, reads every word, placeholder, inactive key and edge of the row and the Digital twin tab at six widths in both looks, and checks the faces and weights. On the pull request that built them, the job also builds its base and head, serves each from the twin's server (ports 3483 and 3484) and draws four views at four layouts in both looks, before and after, into the run's `sim-first-screen-pictures` artifact; its last step holds them to the copies under `docs/design/sim-first-screen/builder-p14a/` once that folder holds a picture.

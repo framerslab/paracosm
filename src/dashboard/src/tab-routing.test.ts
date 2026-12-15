@@ -11,6 +11,8 @@ import {
   createWatchTurnHref,
   savedRunPlayHref,
   watchPlayFromHref,
+  watchFocusFromHref,
+  createWatchFocusHref,
   watchTurnFromHref,
   getDashboardTabFromHref,
   getRunSectionFromHref,
@@ -255,4 +257,14 @@ test('what Edit this scenario asks of Studio stays on Studio', () => {
   const asked = 'https://x.test/sim?tab=studio&edit=mars-genesis&from=watch&played=none&replay=run-1';
   assert.equal(createDashboardTabHref(asked, 'sim'), 'https://x.test/sim?tab=sim&replay=run-1');
   assert.equal(new URL(createDashboardTabHref(asked, 'studio')).searchParams.get('edit'), 'mars-genesis');
+});
+
+test('the focus view is one key of the address, kept beside the run and its turn', () => {
+  const at = 'https://paracosm.agentos.sh/sim?tab=sim&replay=abc&watchTurn=3';
+  assert.equal(watchFocusFromHref(at), false);
+  const focused = createWatchFocusHref(at, true);
+  assert.equal(focused, 'https://paracosm.agentos.sh/sim?tab=sim&replay=abc&watchTurn=3&watchFocus=1');
+  assert.equal(watchFocusFromHref(focused), true);
+  assert.equal(createWatchFocusHref(focused, false), at);
+  assert.equal(watchFocusFromHref(at.replace('watchTurn=3', 'watchFocus=yes')), false);
 });

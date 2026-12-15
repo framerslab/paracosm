@@ -320,3 +320,50 @@
 @container (max-width: 49em) {
   .word { display: none; }
 }
+
+// Watch's focus view (watchFocus.ts): the bar's key to it, and the bar at the
+// fields' foot that fades after a while with no move and comes back at any.
+// While the speed menu is open the bar stands over the page: a menu that opens up
+// from a bar at the foot of the screen lies over the fields, whose people and
+// marks stand on layers of their own.
+.bar[data-menu] { z-index: var(--z-popover); }
+
+// A column of its own after the speed, made only where the key stands.
+.focusKey { grid-area: 1 / 7; }
+
+// Six keys on one row from 320 px: under 360 px they stand with no gap between them.
+@media (max-width: 359px) {
+  .keys { gap: 0; }
+}
+
+.focusGlyph {
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.75;
+  stroke-linecap: square;
+}
+
+.bar[data-focus] {
+  // One slim row: the keys' own height, and the line beside them.
+  --play-height: var(--frame-target-size);
+  --play-padding: 0 var(--frame-gap);
+
+  order: 1;
+  transition: opacity 240ms ease-out;
+
+  // The bar never fades while it holds focus.
+  &[data-idle]:not(:focus-within) { opacity: 0; }
+}
+
+// At the foot of the screen the speed menu opens upward, at every width.
+.bar[data-focus] .speedMenu { inset-block: auto 100%; }
+
+@media (min-width: 1024px) {
+  .bar[data-focus] { margin-block: var(--frame-gap) 0; }
+}
+
+// Under reduced motion the bar stays.
+@media (prefers-reduced-motion: reduce) {
+  .bar[data-focus] { transition: none; }
+  .bar[data-focus][data-idle]:not(:focus-within) { opacity: 1; }
+}
