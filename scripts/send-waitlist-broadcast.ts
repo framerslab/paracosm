@@ -1,13 +1,21 @@
 #!/usr/bin/env -S npx tsx
 /**
- * Broadcast a "you're in" email to every row in the waitlist DB.
+ * Broadcast a "you're in" email to the confirmed signups in the waitlist DB.
  *
  * Usage (run from the paracosm working directory or with APP_DIR set; a
  * deploy leaves no script executable, so name tsx):
  *
- *   npx tsx scripts/send-waitlist-broadcast.ts                 # send to everyone
- *   npx tsx scripts/send-waitlist-broadcast.ts --dry-run       # list recipients, send nothing
- *   npx tsx scripts/send-waitlist-broadcast.ts --only=a@x.co   # restrict to one or more emails (comma-separated)
+ *   npx tsx scripts/send-waitlist-broadcast.ts                 # send to every confirmed signup
+ *   npx tsx scripts/send-waitlist-broadcast.ts --dry-run       # print counts, send nothing
+ *   npx tsx scripts/send-waitlist-broadcast.ts --only=a@x.co   # restrict to one or more confirmed emails (comma-separated)
+ *
+ * Only a signup whose owner confirmed the address (`confirmed_at` set by
+ * the store's `confirmByToken`) gets the email; an address someone typed
+ * into the form and never confirmed gets nothing and is never printed.
+ * When no signup in the store is confirmed, the script refuses to run,
+ * dry run included, and exits 1. A dry run prints counts only: signups,
+ * confirmed, selected, suppressed and how many would be sent, and no
+ * address.
  *
  * Env requirements:
  *   - RESEND_API_KEY (required for actual sends; dry-run skips this)
@@ -103,12 +111,20 @@ async function main(): Promise<void> {
 
   const store = createWaitlistStore({ dbPath });
   const all = await store.listAll();
+  // Only an address whose owner confirmed it gets the email.
+  const confirmed = all.filter((e) => e.confirmedAt);
+  if (confirmed.length === 0) {
+    process.stderr.write(
+      `none of the ${all.length} signups in ${dbPath} is confirmed: the broadcast mails confirmed addresses only. Refusing to run.\n`,
+    );
+    process.exit(1);
+  }
   const targets = only
-    ? all.filter((e) => only.includes(e.email.toLowerCase()))
-    : all;
+    ? confirmed.filter((e) => only.includes(e.email.toLowerCase()))
+    : confirmed;
 
   process.stdout.write(`[broadcast] db=${dbPath} from=${from} dryRun=${dryRun}\n`);
-  process.stdout.write(`[broadcast] ${targets.length}/${all.length} recipients selected\n`);
+  process.stdout.write(`[broadcast] ${confirmed.length} of ${all.length} signups confirmed, ${targets.length} selected\n`);
 
   if (targets.length === 0) {
     process.stdout.write('[broadcast] no recipients — exiting\n');
@@ -120,13 +136,10 @@ async function main(): Promise<void> {
   let suppressed = 0;
   for (const entry of targets) {
     if (dryRun) {
-      // A dry run writes nothing: it reads the suppression list only if one exists.
-      if (await isSuppressedReadOnly(mailDb, entry.email)) {
-        suppressed += 1;
-        continue;
-      }
-      process.stdout.write(`[dry-run] would send to ${entry.email} (${entry.userType})\n`);
-      sent += 1;
+      // A dry run writes nothing and prints no address: it reads the
+      // suppression list only if one exists, and counts.
+      if (await isSuppressedReadOnly(mailDb, entry.email)) suppressed += 1;
+      else sent += 1;
       continue;
     }
     const result = await sendOptionalEmail({
@@ -152,6 +165,10 @@ async function main(): Promise<void> {
     await sleep(200);
   }
 
+  if (dryRun) {
+    process.stdout.write(`[dry-run] would send ${sent}, suppressed ${suppressed}; nothing sent\n`);
+    return;
+  }
   process.stdout.write(`[broadcast] done: sent=${sent} failed=${failed} suppressed=${suppressed}\n`);
   if (failed > 0) process.exit(1);
 }

@@ -27,15 +27,8 @@ export function GridMetricsStrip({
     return m;
   }, {});
   const moodOrder = ['positive', 'hopeful', 'neutral', 'anxious', 'negative', 'defiant', 'resigned'];
-  const moodColors: Record<string, string> = {
-    positive: 'var(--green)',
-    hopeful: '#9acd60',
-    neutral: 'var(--text-4)',
-    anxious: 'var(--amber)',
-    negative: 'var(--rust)',
-    defiant: '#c44a1e',
-    resigned: 'var(--text-3)',
-  };
+  // Each mood in its own colour (tokens.css --mood-*), the one the Mood view rings it in.
+  const moodColors: Record<string, string> = Object.fromEntries(moodOrder.map(mood => [mood, `var(--mood-${mood})`]));
   const totalMood = alive.length || 1;
   const ageBuckets = [0, 0, 0, 0];
   for (const c of alive) {

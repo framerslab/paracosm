@@ -2689,6 +2689,38 @@ test.describe('pictures for review', () => {
       await other.screenshot({ path: `test-pictures/library-runs-table/after-many-leaders-1440-${look}.png` });
     });
 
+    test(`the Library under the saved-run line: the list with its run open and the table's foot, 1440 and 390 px, ${look}`, async ({ page, request }) => {
+      // A saved run on screen: Watch's line stands under the header on every tab, the Library's included.
+      const replayOf = async (server: string) => {
+        const { examples } = await (await request.get(`${server}/sessions/examples`)).json() as { examples: Array<{ id: string }> };
+        return `&replay=${encodeURIComponent(examples[0]!.id)}`;
+      };
+      const line = page.getByRole('region', { name: 'Run', exact: true });
+      const under = async (label: string) => {
+        const [head, title] = [(await line.boundingBox())!, (await panel(page).getByRole('heading', { name: 'Library', level: 2 }).boundingBox())!];
+        expect(title.y, `${label}: the Library starts under the saved-run line`).toBeGreaterThanOrEqual(head.y + head.height - 1);
+      };
+      await serveFile(page, 'fixture-run-1-leader-1');
+      for (const size of [WIDE, PHONE]) {
+        await open(page, RUNS, size, look, await replayOf(RUNS));
+        await expect(line).toBeVisible();
+        await expect(rows(page).first()).toBeVisible();
+        if (size === WIDE) await expect(runPanel(page).getByTestId('library-run-leader')).toBeVisible();
+        await under(`the list, ${size.width} px`);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.waitForTimeout(500);
+        await page.screenshot({ path: `test-pictures/library-runs-table/saved-run-list-${size.width}-${look}.png` });
+        await open(page, MANY, size, look, `&view=table&page=7${await replayOf(MANY)}`);
+        await expect(line).toBeVisible();
+        await expect(rows(page)).toHaveCount(24);
+        await under(`the table, ${size.width} px`);
+        await pager(page).scrollIntoViewIfNeeded();
+        await expect(pager(page).getByText(size === WIDE ? 'Page 7 of 52' : '7 of 52', { exact: true })).toBeVisible();
+        await page.waitForTimeout(300);
+        await page.screenshot({ path: `test-pictures/library-runs-table/saved-run-table-foot-${size.width}-${look}.png` });
+      }
+    });
+
     test(`the foot of 1,248 runs at 390 px, the pager under the list, ${look}`, async ({ page }) => {
       await open(page, MANY, PHONE, look, '&view=table&page=7');
       await expect(rows(page)).toHaveCount(24);

@@ -96,23 +96,6 @@
   font-family: var(--sans);
 }
 
-.swatchWrap {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.swatch {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
-  // --swatch-color set inline.
-  background: var(--swatch-color, var(--text-3));
-  border: 1px solid var(--border);
-  vertical-align: middle;
-}
-
 .footer {
   font-size: 15px;
   color: var(--text-4);

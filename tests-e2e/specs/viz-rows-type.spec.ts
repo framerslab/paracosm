@@ -4,61 +4,47 @@
  * keys at 15 px.
  *
  * The living grid is never covered or hidden, so on a phone it shows whole
- * at first sight of the Viz panel; on a screen too short for the controls
- * and the grid together the panel scrolls as one, so every control and the
- * turn's outcomes stay in reach. Every row of keys and every legend stays
- * one row at every width from 320 px: fewer parts first, with the rest one
- * key away, then a More panel, then a row that scrolls sideways. No word is
- * made smaller and no phone key narrower than 44 px to make a row fit.
+ * at first sight of the Viz panel; on a screen too short for the rows and the
+ * grid together the panel scrolls as one, so every control stays in reach.
+ * Every row of keys and every legend stays one row at every width from
+ * 320 px: fewer parts first, with the rest one key away, then a More panel,
+ * then a row that scrolls sideways. No word is made smaller and no phone key
+ * narrower than 44 px to make a row fit.
  *
- * - At 390 x 844, on every turn of the stored pair run with the turn's words
- *   open and folded, the whole grid is in view before any scroll: inside the
- *   window and every box around it, at its drawn size, with nothing drawn
- *   over it. The live replays showed 0 to 35 px of their 244 px grid there,
- *   in a 135 to 201 px window that began 473 to 538 px down, under the
- *   colony's stats card.
- * - At 390 x 339 (a phone with its browser's bars, or on its side) the grid
- *   keeps a usable window: scrolled to it, at least 120 px of it shows, and
- *   it fills the Viz panel's view. The mouse wheel over the panel brings the
- *   turn's outcomes into view, where they read with nothing over them, and
- *   at the panel's end the play controls and the legend are in view.
+ * - At 390 x 844, 600 x 844 and 768 x 1024, on every turn of the stored pair
+ *   run, the whole grid is in view before any scroll: inside the window and
+ *   every box around it, at its drawn size, with nothing drawn over it.
+ * - At 390 x 339 (a phone with its browser's bars) and 844 x 339 (a phone on
+ *   its side) the grid keeps a usable window: scrolled to it, at least
+ *   120 px of it shows, and it fills the Viz panel's view. At the panel's end
+ *   the timeline and the keyboard legend are in view.
  * - At 320, 390, 600 and 1440 the keyboard legend is one row inside the
  *   window. Where it shows fewer than its six keys, one key opens the help
  *   overlay, whose Keyboard section lists them all. From the keyboard the
  *   key moves focus into the overlay, so the arrow keys leave the turn
  *   behind it alone, and Escape brings focus back to the key.
- * - At 844 x 339 (a phone on its side with its browser's bars) the grids
- *   stand side by side under the same controls: the grid keeps the same
- *   usable window, and the turn's outcomes, the play controls and the
- *   legend scroll into view.
  * - At 320, 390, 600 and 1440 every word on the Viz toolbar's keys, in
- *   LIVING and FORGE, on its More panel's keys, on the play controls and in
- *   the legend computes to 15 px or more; each of those rows is one row
+ *   Living and Forge, on its More panel's keys, on the timeline and in the
+ *   keyboard legend computes to 15 px or more; each of those rows is one row
  *   inside the window; and below 900 px every key in them is 44 px tall and
  *   wide. On a turn before the last the Latest key covers no control of the
- *   play controls; on a phone it stands in the flow above them, 44 px tall
- *   and wide, inside the window, its words at 15 px.
+ *   timeline; on a phone it is 44 px tall and wide, inside the window, its
+ *   words at 15 px.
  * - The PNG export of the Viz panel holds every living grid whole. Where the
  *   panel scrolls as one (390 x 339, 844 x 339) a grid stands outside the
  *   panel's view, and the picture is as tall as the panel laid out in full,
  *   each grid drawn where it stands in it; at 1440 the picture is the
  *   panel's own view, at twice its size. The timelapse's frames keep the
- *   panel's proportions: what they draw is as wide for its height as in the
- *   PNG export, as the recording starts and after the panel's height
- *   changes under it.
+ *   panel's proportions.
  * - On the Viz tab one press of ? opens one overlay, the tab's help, and a
  *   second press closes it; on a tab without a help of its own ? opens the
  *   page's Keyboard shortcuts overlay.
- * - At 600, 768 and 1440 the Viz legend row (the marks and the key to the
- *   full legend) is one row: every mark it shows is whole and on one line,
- *   its key's words are on one line, and below 900 px the key is 44 px
- *   tall. The full legend names every mark, so a mark the row leaves out
- *   is one key away.
- * - On a phone 560 px tall, taller than the short screen, a spotlight
- *   tapped with its grid scrolled above the view opens its drilldown with
- *   the name and the Close key in view.
- * - Wider than 768 px the department donut in the colony's stats card says
- *   its count at 15 px or more.
+ * - The department donut in each field's own key says its count at 15 px or
+ *   more; the words the field writes on its canvas read at 15 px or more; the
+ *   figures under the fields have room before their values; the names on the
+ *   densest colony do not overlap.
+ * - A live crisis reads whole over the top of the fields, and the field keeps
+ *   its size as the notice goes and as Latest comes and goes.
  * - The 15 px floor and the Viz layout stay inside the Viz panel: on the
  *   Run tab the track of one panel a leader keeps the dashboard's own size
  *   for a leader's name, and its grids paint their words below 15 px.
@@ -66,15 +52,12 @@
  * The stored runs are tests-e2e/support/viz-replay-server.ts's, served with
  * VIZ_REPLAY_EVENT_STARTS=1 on a port of their own: the hosted demo's six
  * recorded turns of Aria Chen against Dietrich Voss, with their long
- * headlines, and each turn's event_start frame as a live run sends it, so
- * the Viz tab draws the event row the live replays draw. That gives the
- * grid as many rows above it as the live replays had; the other stored runs
- * draw no event row.
+ * headlines, and each turn's event_start frame as a live run sends it.
  *
- * Pictures at 390 x 844, 390 x 339, 844 x 339, 320, 600 and 1440 in both looks, of
- * the Viz legend row at 600, 768 and 1440, of the drilldown at 390 x 560 and of the
- * Run tab's track go to test-pictures/viz-rows-type/, which CI uploads. Each is taken before its
- * checks, so a failing run leaves them too.
+ * Pictures at 390 x 844, 390 x 339, 844 x 339, 320, 600 and 1440 in both
+ * looks, and of the Run tab's track, go to test-pictures/viz-rows-type/,
+ * which CI uploads. Each is taken before its checks, so a failing run leaves
+ * them too.
  */
 import { readFileSync } from 'node:fs';
 import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
@@ -95,8 +78,6 @@ const ARIA = 'Aria Chen';
 const PHONE = { width: 390, height: 844 };
 const TABLETS = [{ width: 600, height: 844 }, { width: 768, height: 1024 }];
 const SHORT = { width: 390, height: 339 };
-/** A phone taller than the short screen's 500 px, short enough that the panel scrolls past a grid. */
-const TALL_ENOUGH = { width: 390, height: 560 };
 /** A phone on its side with its browser's bars: as wide as the rows' 844 x 390, as short as the short screen. */
 const SIDE = { width: 844, height: 339 };
 /** Below this width a key is a phone's: 44 px tall and wide or more. */
@@ -185,17 +166,8 @@ async function cohortRunId(request: APIRequestContext): Promise<string> {
 /** Aria Chen's living grid on one turn. */
 const viz = (page: Page) => page.locator('.viz-content');
 const gridOf = (page: Page, turn: number) => viz(page).getByRole('img', { name: new RegExp(`^${ARIA} colony, turn ${turn}\\.`) });
-const foldKey = (page: Page) => page.getByRole('button', { name: 'Collapse per-actor outcomes', exact: true });
-const openKey = (page: Page) => page.getByRole('button', { name: 'Expand per-actor outcomes', exact: true });
 const stepBack = (page: Page) => page.getByRole('button', { name: 'Previous turn', exact: true });
 const stepOn = (page: Page) => page.getByRole('button', { name: 'Next turn', exact: true });
-const eventRow = (page: Page) => page.locator('[aria-label="Event filter"]');
-/** The turn's outcomes below the grid on a phone, and their first commander's line. */
-const outcomes = (page: Page) => page.getByRole('status', { name: 'Turn outcomes' });
-const ariaLine = (page: Page) => outcomes(page).locator('div').filter({ hasText: new RegExp(`^A: ${ARIA}`) }).first();
-/** The first commander's line wherever the turn's words stand: below the grid on a phone, in the turn banner wider. */
-const ariaLineAnywhere = (page: Page) => page.getByRole('status', { name: /^(Turn outcomes|Current turn narrative)$/ })
-  .locator('div').filter({ hasText: new RegExp(`^A: ${ARIA}`) }).first();
 /** The key back to the run's last turn, shown on an earlier turn. */
 const latestKey = (page: Page) => page.getByRole('button', { name: /^Jump to latest turn/ });
 /** The Viz toolbar's row: the row that holds its More key. */
@@ -203,8 +175,21 @@ const moreKey = (page: Page) => page.getByRole('button', { name: /^(Show|Hide) (
 const vizToolbar = (page: Page) => moreKey(page).locator('xpath=..');
 /** The More panel's row of tools. */
 const morePanel = (page: Page) => page.getByRole('toolbar', { name: 'Viz tools' });
-/** The play controls: the row that holds the Previous turn key. */
-const playRow = (page: Page) => stepBack(page).locator('xpath=..');
+/** The timeline: the play keys, the turn line with its scrubber and marks, the speed and Latest, one row. */
+const playRow = (page: Page) => page.getByTestId('viz-timeline');
+/**
+ * On a phone the key line and the keyboard legend fold behind More's Key
+ * key, under the timeline: opens them there. Wider, they always stand.
+ */
+async function showKey(page: Page): Promise<void> {
+  const chip = page.locator('.viz-content kbd').first();
+  if (await chip.isVisible().catch(() => false)) return;
+  const key = viz(page).getByRole('button', { name: 'Key', exact: true });
+  if (!await key.isVisible()) await moreKey(page).click();
+  if ((await key.getAttribute('aria-expanded')) !== 'true') await key.click();
+  await expect(chip).toBeVisible();
+}
+
 /** The keyboard legend: the row that holds its first key chip. */
 const legend = (page: Page) => page.locator('.viz-content kbd').first().locator('xpath=../..');
 const helpDialog = (page: Page) => page.getByRole('dialog', { name: 'Grid viz help' });
@@ -237,12 +222,12 @@ test('a keyed Viz replay shows its recorded usage', async ({ page, request }) =>
   await openRun(page, await pairRun(request, true), 'dark', sizeAt(1440), true);
 });
 
-/** Opens or folds the turn's words. */
-async function setWords(page: Page, words: 'open' | 'folded'): Promise<void> {
-  const press = words === 'open' ? openKey(page) : foldKey(page);
-  const shown = words === 'open' ? foldKey(page) : openKey(page);
-  if (await press.isVisible()) await press.click();
-  await expect(shown).toBeVisible();
+/** Opens the Turn story panel under the row: its key stands in the row from 900 px, in More below. */
+async function openStory(page: Page): Promise<void> {
+  const key = page.getByRole('button', { name: 'Turn story', exact: true });
+  if (!(await key.isVisible())) await moreKey(page).click();
+  await key.click();
+  await expect(page.getByRole('region', { name: 'Turn story' })).toBeVisible();
   await painted(page);
 }
 
@@ -333,60 +318,46 @@ async function readGrid(page: Page): Promise<GridRead | null> {
 for (const look of LOOKS) {
   for (const size of [PHONE, ...TABLETS]) {
     const dimensions = `${size.width}x${size.height}`;
-    test(`at ${size.width} x ${size.height} the whole living grid is in view before any scroll on every turn, with the turn's words open and folded, in the ${look} look`, async ({ page, request }) => {
+    test(`at ${size.width} x ${size.height} the whole living grid is in view before any scroll on every turn, in the ${look} look`, async ({ page, request }) => {
       test.setTimeout(240_000);
       const run = await pairRun(request);
       await openRun(page, run, look, size);
-      await expect(eventRow(page), 'the run draws the event row the live replays draw above the grid').toBeVisible();
 
-      const reads: Array<{ turn: number; words: 'open' | 'folded'; read: GridRead | null }> = [];
+      const reads: Array<{ turn: number; read: GridRead | null }> = [];
       for (let turn = run.turns; turn >= 1; turn -= 1) {
         if (turn < run.turns) {
           await stepBack(page).click();
           await expect(gridOf(page, turn)).toBeAttached();
         }
-        for (const words of ['open', 'folded'] as const) {
-          await setWords(page, words);
-          await scrollBack(page);
-          await painted(page);
-          if (turn === run.turns) await picture(page, `${dimensions}-${look}-first-sight-words-${words}`);
-          reads.push({ turn, words, read: await readGrid(page) });
-          if (size === PHONE) {
-            const widths = await gridOf(page, turn).evaluate(canvas => {
-              const field = canvas.parentElement!;
-              const content = canvas.closest('.viz-content')!;
-              // The panel's padding: the grid's region's own, and the page
-              // frame's gutter on the rows that hold it (assets/site-header.css).
-              let padding = 0;
-              for (let box = field.parentElement; box && box !== content; box = box.parentElement) {
-                const style = getComputedStyle(box);
-                padding += parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
-              }
-              return {
-                field: field.getBoundingClientRect().width,
-                available: content.clientWidth - padding,
-              };
-            });
-            expect.soft(Math.abs(widths.field - widths.available), `T${turn}, words ${words}: the grid fills the phone panel within its padding`).toBeLessThanOrEqual(1);
-          }
+        await scrollBack(page);
+        await painted(page);
+        if (turn === run.turns) await picture(page, `${dimensions}-${look}-first-sight`);
+        reads.push({ turn, read: await readGrid(page) });
+        if (size === PHONE) {
+          const widths = await gridOf(page, turn).evaluate(canvas => {
+            const field = canvas.parentElement!;
+            const content = canvas.closest('.viz-content')!;
+            // The panel's padding: the boxes between the field and the panel, the page frame's gutter among them.
+            let padding = 0;
+            for (let box = field.parentElement; box && box !== content; box = box.parentElement) {
+              const style = getComputedStyle(box);
+              padding += parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+            }
+            return {
+              field: field.getBoundingClientRect().width,
+              available: content.clientWidth - padding,
+            };
+          });
+          expect.soft(Math.abs(widths.field - widths.available), `T${turn}: the field fills the phone panel within its padding`).toBeLessThanOrEqual(1);
         }
       }
 
-      // A picture of the turn whose grid starts lowest, with its words open.
-      const lowest = reads.reduce((a, b) => ((b.read?.top ?? 0) > (a.read?.top ?? 0) ? b : a));
-      for (let turn = 1; turn < lowest.turn; turn += 1) await stepOn(page).click();
-      await expect(gridOf(page, lowest.turn)).toBeAttached();
-      await setWords(page, 'open');
-      await scrollBack(page);
-      await painted(page);
-      await picture(page, `${dimensions}-${look}-first-sight-lowest-grid`);
-
       test.info().annotations.push({
         type: `the grid at first sight, ${dimensions}`,
-        description: reads.map(({ turn, words, read }) => `T${turn} words ${words}: ${read ? `${read.shownHeight.toFixed(1)} of ${read.height.toFixed(1)} px shown, from ${read.top.toFixed(1)} px` : 'no grid'}`).join('; '),
+        description: reads.map(({ turn, read }) => `T${turn}: ${read ? `${read.shownHeight.toFixed(1)} of ${read.height.toFixed(1)} px shown, from ${read.top.toFixed(1)} px` : 'no grid'}`).join('; '),
       });
-      for (const { turn, words, read } of reads) {
-        const where = `T${turn}, words ${words}`;
+      for (const { turn, read } of reads) {
+        const where = `T${turn}`;
         expect.soft(read, `${where}: the living grid is drawn`).not.toBeNull();
         if (!read) continue;
         expect.soft(read.height, `${where}: the grid keeps its drawn size (${read.height.toFixed(1)} px tall)`).toBeGreaterThanOrEqual(GRID_AT_LEAST);
@@ -452,11 +423,10 @@ async function wheelUntil(page: Page, done: () => Promise<boolean>): Promise<boo
 }
 
 for (const look of LOOKS) {
-  test(`at 390 x 339 the living grid keeps a usable window, and the turn's outcomes, the play controls and the legend scroll into view, in the ${look} look`, async ({ page, request }) => {
+  test(`at 390 x 339 the living grid keeps a usable window, and the timeline and the legend scroll into view, in the ${look} look`, async ({ page, request }) => {
     test.setTimeout(180_000);
     const run = await pairRun(request);
     await openRun(page, run, look, SHORT);
-    await setWords(page, 'open');
     await scrollBack(page);
     await painted(page);
     await picture(page, `390x339-${look}-first-sight`);
@@ -467,14 +437,11 @@ for (const look of LOOKS) {
     await picture(page, `390x339-${look}-grid-scrolled-to`);
     const grid = await readGrid(page);
 
-    // The outcomes: the mouse wheel over the panel brings them into view.
+    // The keyboard legend is at the panel's end, before the page footer: the mouse wheel over the panel brings it into view.
     await scrollBack(page);
     await painted(page);
-    const outcomesReached = await wheelUntil(page, () => inView(ariaLine(page)));
-    await picture(page, `390x339-${look}-outcomes-scrolled-to`);
-    const line = await ariaLine(page).textContent().catch(() => null);
-
-    // The keyboard legend is at the panel's end, before the page footer.
+    await showKey(page);
+    await scrollBack(page);
     await wheelUntil(page, () => inView(legend(page)));
     await painted(page);
     await picture(page, `390x339-${look}-panel-end`);
@@ -488,9 +455,7 @@ for (const look of LOOKS) {
       expect.soft(grid.shownHeight, `the grid fills the Viz panel's ${grid.panelHeight.toFixed(1)} px view (${grid.shownHeight.toFixed(1)} px of it in view)`).toBeGreaterThanOrEqual(Math.min(grid.height, grid.panelHeight) - 0.5);
       expect.soft(grid.over, 'nothing is drawn over the grid').toEqual([]);
     }
-    expect.soft(outcomesReached, 'the mouse wheel over the Viz panel brings the turn\'s outcomes into view, with nothing over them').toBe(true);
-    expect.soft(line ?? '', 'the outcomes name the turn\'s first commander').toMatch(new RegExp(`^A: ${ARIA}`));
-    expect.soft(playInView, 'at the Viz panel\'s end the play controls are in view').toBe(true);
+    expect.soft(playInView, 'at the Viz panel\'s end the timeline is in view').toBe(true);
     expect.soft(legendInView, 'at the Viz panel\'s end the keyboard legend is in view').toBe(true);
   });
 }
@@ -499,11 +464,10 @@ for (const look of LOOKS) {
 // grids side by side and the turn's words stand in the turn banner; the
 // controls above the grids are as tall as on the short screen.
 for (const look of LOOKS) {
-  test(`on a phone on its side (844 x 339) the living grid keeps a usable window, and the turn's outcomes, the play controls and the legend scroll into view, in the ${look} look`, async ({ page, request }) => {
+  test(`on a phone on its side (844 x 339) the living grid keeps a usable window, and the timeline and the legend scroll into view, in the ${look} look`, async ({ page, request }) => {
     test.setTimeout(180_000);
     const run = await pairRun(request);
     await openRun(page, run, look, SIDE);
-    await setWords(page, 'open');
     await scrollBack(page);
     await painted(page);
     await picture(page, `844x339-${look}-first-sight`);
@@ -514,13 +478,11 @@ for (const look of LOOKS) {
     await picture(page, `844x339-${look}-grid-scrolled-to`);
     const grid = await readGrid(page);
 
-    // The outcomes: the mouse wheel over the panel brings them into view.
+    // The panel's end: the timeline and the legend.
     await scrollBack(page);
     await painted(page);
-    const outcomesReached = await wheelUntil(page, () => inView(ariaLineAnywhere(page)));
-    const line = await ariaLineAnywhere(page).textContent().catch(() => null);
-
-    // The panel's end: the play controls and the legend.
+    await showKey(page);
+    await scrollBack(page);
     await wheelUntil(page, () => inView(legend(page)));
     await painted(page);
     await picture(page, `844x339-${look}-panel-end`);
@@ -534,9 +496,7 @@ for (const look of LOOKS) {
       expect.soft(grid.shownHeight, `the grid fills the Viz panel's ${grid.panelHeight.toFixed(1)} px view (${grid.shownHeight.toFixed(1)} px of it in view)`).toBeGreaterThanOrEqual(Math.min(grid.height, grid.panelHeight) - 0.5);
       expect.soft(grid.over, 'nothing is drawn over the grid').toEqual([]);
     }
-    expect.soft(outcomesReached, 'the mouse wheel over the Viz panel brings the turn\'s outcomes into view, with nothing over them').toBe(true);
-    expect.soft(line ?? '', 'the outcomes name the turn\'s first commander').toMatch(new RegExp(`^A: ${ARIA}`));
-    expect.soft(playInView, 'at the Viz panel\'s end the play controls are in view').toBe(true);
+    expect.soft(playInView, 'at the Viz panel\'s end the timeline is in view').toBe(true);
     expect.soft(legendInView, 'at the Viz panel\'s end the keyboard legend is in view').toBe(true);
   });
 }
@@ -548,7 +508,6 @@ for (const look of LOOKS) {
     const run = await pairRun(request);
     for (const size of [...TABLETS, SHORT, sizeAt(1440)]) {
       await openRun(page, run, look, size);
-      await setWords(page, 'open');
       await scrollBack(page);
       if (size === SHORT) {
         await gridOf(page, run.turns).evaluate(el => el.scrollIntoView({ block: 'start', inline: 'nearest' }));
@@ -580,41 +539,9 @@ for (const look of LOOKS) {
       await openRun(page, run, look, size);
       const crisis = await page.evaluate(() => (window as unknown as { notices: { crisis: boolean } }).notices.crisis);
       expect.soft(crisis, `${size.width}x${size.height}: recorded crises stay in the turn narrative`).toBe(false);
+      await openStory(page);
       await expect(viz(page).getByRole('status', { name: 'Current turn narrative' })).toBeVisible();
     }
-  });
-
-  test(`a spotlight opens its drilldown with the header in view at 390 x 339 and at 390 x 560 with the grid scrolled above, in the ${look} look`, async ({ page, request }) => {
-    test.setTimeout(180_000);
-    const run = await pairRun(request);
-    await openRun(page, run, look, SHORT);
-    const spotlight = viz(page).getByRole('button', { name: /^Spotlight:/ }).last();
-    await spotlight.evaluate(el => el.scrollIntoView({ block: 'end', inline: 'nearest' }));
-    await spotlight.click();
-    const dialog = viz(page).getByRole('dialog', { name: /drilldown$/ });
-    const header = dialog.getByRole('button', { name: 'Close drilldown' }).locator('xpath=..');
-    await expect(header).toBeVisible();
-    expect(await inView(header), 'the drilldown name and Close key are inside the short window').toBe(true);
-
-    // A phone taller than the short screen: the panel scrolls on its own, and
-    // the first spotlight stands at the top of its view with the whole of
-    // Aria Chen's grid above it.
-    await openRun(page, run, look, TALL_ENOUGH);
-    const first = viz(page).getByRole('button', { name: /^Spotlight:/ }).first();
-    await first.evaluate(el => el.scrollIntoView({ block: 'start', inline: 'nearest' }));
-    await painted(page);
-    // The test's own ground: Aria Chen's grid, where the drilldown opens, is above the panel's view.
-    const above = await gridOf(page, run.turns).evaluate((el) => {
-      const view = el.closest('[data-viz-layout]')!.getBoundingClientRect();
-      return el.getBoundingClientRect().bottom <= view.top + 1;
-    });
-    expect(above, 'Aria Chen\'s grid stands above the panel\'s view').toBe(true);
-    await first.click();
-    const opened = viz(page).getByRole('dialog', { name: /drilldown$/ });
-    const top = opened.getByRole('button', { name: 'Close drilldown' }).locator('xpath=..');
-    await expect(top).toBeVisible();
-    await picture(page, `drilldown-${TALL_ENOUGH.width}x${TALL_ENOUGH.height}-${look}`);
-    expect(await inView(top), `at ${TALL_ENOUGH.width} x ${TALL_ENOUGH.height} the drilldown name and Close key are in view`).toBe(true);
   });
 }
 
@@ -636,6 +563,8 @@ test('the living grid draws its labels at the Viz text size', async ({ page, req
     };
   });
   await openRun(page, run, 'dark', PHONE);
+  // The run view's field names its people as text over it; Ecology writes its quarters' readings on the canvas.
+  await page.getByRole('combobox', { name: 'Grid viz mode' }).selectOption('ecology');
   const sizes = () => gridOf(page, run.turns).evaluate(canvas => {
     const drawn = (window as unknown as { gridTextSizes: WeakMap<Element, Set<number>> }).gridTextSizes;
     return [...(drawn.get(canvas) ?? [])];
@@ -644,10 +573,11 @@ test('the living grid draws its labels at the Viz text size', async ({ page, req
   expect((await sizes()).filter(size => size < READ_SIZE)).toEqual([]);
 });
 
-test('the department donut in the colony\'s stats card says its count at the Viz text size', async ({ page, request }) => {
+test('the department donut in the field\'s own key says its count at the Viz text size', async ({ page, request }) => {
   const run = await pairRun(request);
-  // Wider than 768 px the stats card carries the donut.
+  // Wider than 768 px the colony's mood mix, ages and departments carry the donut.
   await openRun(page, run, 'dark', sizeAt(1440));
+  await viz(page).getByRole('button', { name: 'Mood, ages, departments', exact: true }).first().click();
   const count = viz(page).getByRole('img', { name: /^Department breakdown:/ }).first().locator('text');
   await expect(count).toHaveText(/^\d+$/);
   expect(await count.evaluate(el => parseFloat(getComputedStyle(el).fontSize)), 'the count of the colony\'s living members').toBeGreaterThanOrEqual(READ_SIZE);
@@ -696,15 +626,12 @@ test('the light phone replay shows the toolbar ground at full brightness', async
   const run = await pairRun(request);
   await openRun(page, run, 'light', PHONE);
   await painted(page);
-  const hint = viz(page).getByText('Full field + colonist seeds + all events', { exact: true });
-  const { x, y, ground } = await hint.evaluate(el => {
-    const strip = el.parentElement!;
+  // A point of the row's own ground: inside its padding, left of its first key.
+  const { x, y, ground } = await moreKey(page).evaluate(key => {
+    let strip: Element = key;
+    while (strip.parentElement && !strip.parentElement.classList.contains('viz-content')) strip = strip.parentElement;
     const rect = strip.getBoundingClientRect();
-    return {
-      x: Math.floor(rect.left + 3),
-      y: Math.floor(el.getBoundingClientRect().top + el.clientHeight / 2),
-      ground: getComputedStyle(strip).backgroundColor,
-    };
+    return { x: Math.floor(rect.left + 3), y: Math.floor(rect.top + 3), ground: getComputedStyle(strip).backgroundColor };
   });
   const pixel = await page.screenshot({ clip: { x, y, width: 1, height: 1 }, animations: 'disabled', scale: 'css' });
   const colours = await page.evaluate(async ({ png, ground }) => {
@@ -811,6 +738,7 @@ for (const look of LOOKS) {
       await test.step(`${width}`, async () => {
         await page.setViewportSize(sizeAt(width));
         await painted(page);
+        await showKey(page);
         const row = legend(page);
         await expect(row).toBeAttached();
         await row.evaluate((el) => { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
@@ -833,7 +761,7 @@ for (const look of LOOKS) {
             // From the keyboard: focus moves into the help overlay, so the
             // arrow keys leave the turn behind it alone, and Escape closes it
             // and brings focus back to the key.
-            const scrub = playRow(page).getByRole('slider', { name: 'Scrub timeline' });
+            const scrub = page.getByRole('slider', { name: 'Scrub timeline' });
             const turnBefore = await scrub.getAttribute('aria-valuetext');
             await all.focus();
             await page.keyboard.press('Enter');
@@ -878,102 +806,6 @@ for (const look of LOOKS) {
   });
 }
 
-// ── The Viz legend row ───────────────────────────────────────────────────
-
-/** The Viz legend row: the grid's marks and the key to the full legend. */
-const marksRow = (page: Page) => viz(page).locator('[aria-label="Visualization legend"]');
-
-/** The marks row as it is drawn: each run of its words, where it stands and how the row's boxes clip it. */
-interface MarksRead {
-  /** Each run of words outside the full legend, with its lines on the page and whether the row's clip shows it. */
-  words: Array<{ text: string; name: boolean; key: boolean; lines: number; top: number; bottom: number; shown: 'whole' | 'cut' | 'out' }>;
-  /** The key to the full legend. */
-  key: { width: number; height: number } | null;
-}
-
-async function readMarks(row: Locator): Promise<MarksRead> {
-  return row.evaluate((el) => {
-    const key = el.querySelector(':scope > button');
-    const words: MarksRead['words'] = [];
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const text = (n.textContent ?? '').replace(/\s+/g, ' ').trim();
-      const parent = n.parentElement;
-      if (!text || !parent || parent.closest('[role="dialog"]')) continue;
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      const rects = Array.from(range.getClientRects()).filter(r => r.width > 0 && r.height > 0);
-      if (rects.length === 0) continue;
-      // The box the words are clipped to: every box from them to the row that clips.
-      let top = -Infinity;
-      let bottom = Infinity;
-      let left = -Infinity;
-      let right = Infinity;
-      for (let box: Element | null = parent; box; box = box === el ? null : box.parentElement) {
-        const cs = getComputedStyle(box);
-        if (cs.overflowX === 'visible' && cs.overflowY === 'visible') continue;
-        const b = box.getBoundingClientRect();
-        top = Math.max(top, b.top + box.clientTop);
-        bottom = Math.min(bottom, b.top + box.clientTop + box.clientHeight);
-        left = Math.max(left, b.left + box.clientLeft);
-        right = Math.min(right, b.left + box.clientLeft + box.clientWidth);
-      }
-      const inside = rects.filter(r => r.bottom > top + 0.5 && r.top < bottom - 0.5 && r.right > left + 0.5 && r.left < right - 0.5);
-      const whole = inside.length === rects.length && rects.every(r => r.top >= top - 0.5 && r.bottom <= bottom + 0.5 && r.left >= left - 0.5 && r.right <= right + 0.5);
-      // Lines: the distinct tops of the words' boxes.
-      const tops = [...new Set(rects.map(r => Math.round(r.top)))];
-      words.push({
-        text: text.slice(0, 32),
-        name: !parent.closest('[aria-hidden="true"]') && !(key && key.contains(parent)),
-        key: !!key && key.contains(parent),
-        lines: tops.length,
-        top: Math.min(...rects.map(r => r.top)),
-        bottom: Math.max(...rects.map(r => r.bottom)),
-        shown: whole ? 'whole' : inside.length > 0 ? 'cut' : 'out',
-      });
-    }
-    const k = key?.getBoundingClientRect();
-    return { words, key: k ? { width: k.width, height: k.height } : null };
-  });
-}
-
-test('the Viz legend row is one row at 600, 768 and 1440, with every mark one key away in the full legend', async ({ page, request }) => {
-  test.setTimeout(180_000);
-  const run = await pairRun(request);
-  for (const size of [...TABLETS, sizeAt(1440)]) {
-    const where = `${size.width} x ${size.height}`;
-    await openRun(page, run, 'dark', size);
-    await scrollBack(page);
-    await painted(page);
-    const row = marksRow(page);
-    await expect(row).toBeVisible();
-    await picture(page, `marks-row-${size.width}-dark`, row);
-    const read = await readMarks(row);
-    const shown = read.words.filter(w => w.shown !== 'out');
-    expect.soft(read.words.filter(w => w.shown === 'cut').map(w => w.text), `${where}: no mark is cut by the row's edge`).toEqual([]);
-    expect.soft(shown.filter(w => w.lines > 1).map(w => `"${w.text}" on ${w.lines} lines`), `${where}: every name and the key's words stand on one line`).toEqual([]);
-    const oneLine = shown.length > 0 && Math.max(...shown.map(w => w.top)) < Math.min(...shown.map(w => w.bottom));
-    expect.soft(oneLine, `${where}: the marks and the key stand on one line: ${shown.map(w => `"${w.text}" at ${Math.round(w.top)}`).join(', ')}`).toBe(true);
-    expect.soft(shown.filter(w => w.name).length, `${where}: the row shows at least one mark`).toBeGreaterThan(0);
-    expect.soft(shown.some(w => w.key), `${where}: the key to the full legend shows`).toBe(true);
-    if (size.width < PHONE_BELOW) {
-      expect.soft(read.key?.height ?? 0, `${where}: the key to the full legend is ${PHONE_TARGET} px tall`).toBeGreaterThanOrEqual(PHONE_TARGET - 0.5);
-    }
-    expect.soft(await pageScroll(page), `${where}: the page does not scroll sideways`).toBeLessThanOrEqual(0);
-
-    // The full legend names every mark, the ones the row leaves out too.
-    const names = [...new Set(read.words.filter(w => w.name).map(w => w.text))];
-    await row.getByRole('button', { name: 'Show full legend' }).click();
-    const full = page.getByRole('dialog', { name: /looking at$/ });
-    await expect(full).toBeVisible();
-    for (const name of names) {
-      await expect.soft(full.getByText(name, { exact: true }), `${where}: the full legend names "${name}"`).toBeVisible();
-    }
-    await page.keyboard.press('Escape');
-    await expect(full).toBeHidden();
-  }
-});
-
 // ── The words of the Viz rows ────────────────────────────────────────────
 
 /** Chooses a grid mode: the mode menu on a phone, the mode's tab wider. */
@@ -1003,13 +835,10 @@ for (const look of LOOKS) {
           await scrollBack(page);
           await chooseMode(page, mode);
           const where = `${width}, ${look}, ${mode}`;
-          if (mode === 'living') {
-            const hint = viz(page).getByText('Full field + colonist seeds + all events', { exact: true });
-            await expect.soft(hint, `${where}: the mode description is 15 px`).toHaveCSS('font-size', '15px');
-          }
           // The toolbar, with the arrow keys it shows when it scrolls.
           const toolbar = vizToolbar(page).locator('xpath=..');
-          await moreKey(page).click();
+          // More may still be open from the key on a phone (showKey): open it only when it is shut.
+          if (!await morePanel(page).isVisible()) await moreKey(page).click();
           await expect(morePanel(page)).toBeVisible();
           await painted(page);
           await picture(page, `${width}-${look}-toolbar-${mode}-more-open`, toolbar, 200);
@@ -1024,6 +853,7 @@ for (const look of LOOKS) {
         await chooseMode(page, 'living');
 
         // The play controls and the legend, scrolled into view.
+        await showKey(page);
         await playRow(page).evaluate((el) => { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
         await legend(page).evaluate((el) => { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
         await painted(page);
@@ -1401,14 +1231,6 @@ test('the live Viz region exists before a morale alert and announces its words o
 });
 
 const wideDesktop = { width: 1440, height: 900 };
-/**
- * A desktop window under 1,248 px, where the page frame (1,200 px between
- * two 24 px gutters, assets/site-header.css) narrows with the window: from
- * 1,248 px up the living field keeps its width, so a resize that should
- * change the field's size goes to this width at most.
- */
-const FRAME_NARROWS = 1140;
-const comparisonChart = (page: Page) => viz(page).getByRole('img', { name: /^Timeline sparkline/ });
 const crisisCard = (page: Page) => viz(page).getByRole('status').filter({ hasText: /^⚡ Crisis/ });
 
 for (const look of LOOKS) {
@@ -1417,7 +1239,6 @@ for (const look of LOOKS) {
     const run = await pairRun(request);
     for (const size of [wideDesktop, { width: 1100, height: 900 }, PHONE]) {
       await openRun(page, run, look, size);
-      await setWords(page, 'open');
       await scrollBack(page);
       await painted(page);
       await page.screenshot({
@@ -1428,33 +1249,33 @@ for (const look of LOOKS) {
     }
   });
 
-  test(`play controls and stat pairs read at 1440 x 900 with the turn text open in the ${look} look`, async ({ page, request }) => {
+  test(`the timeline, both fields and their figures read at 1440 x 900 in the ${look} look`, async ({ page, request }) => {
     const run = await pairRun(request);
     await openRun(page, run, look, wideDesktop);
-    await setWords(page, 'open');
     await scrollBack(page);
     await painted(page);
-    expect.soft(await inView(playRow(page)), 'the full play row is in view before any scroll').toBe(true);
+    expect.soft(await inView(playRow(page)), 'the whole timeline is in view before any scroll').toBe(true);
     expect.soft(await inView(gridOf(page, run.turns)), 'the first canvas is also fully in view').toBe(true);
     const other = viz(page).getByRole('img', { name: new RegExp(`^Dietrich Voss colony, turn ${run.turns}\\.`) });
     expect.soft(await inView(other), 'the second canvas is also fully in view').toBe(true);
 
-    const food = viz(page).getByText('FOOD', { exact: true });
-    await expect(food).toHaveCount(2);
-    for (const label of ['FOOD', 'MORALE', 'DEATHS', 'MOOD MIX', 'PAIRED', 'EARTH', 'NATIVE']) {
-      const gaps = await food.locator('xpath=../../..').getByText(label, { exact: true }).evaluateAll(labels => labels.map(key => {
+    // Each figure under a field: its label, then its value with room before it.
+    const figures = viz(page).getByTestId('viz-field-figures');
+    await expect(figures).toHaveCount(2);
+    for (const label of ['Morale', 'Food', 'Deaths', 'Population']) {
+      const gaps = await figures.locator('dt').filter({ hasText: new RegExp(`^${label}$`) }).evaluateAll(labels => labels.map(key => {
         const value = key.nextElementSibling!.getBoundingClientRect();
         const box = key.getBoundingClientRect();
         return value.top >= box.bottom ? value.top - box.bottom : value.left - box.right;
       }));
-      expect(gaps, `${label} is present in both stats cards`).toHaveLength(2);
+      expect(gaps, `${label} stands under both fields`).toHaveLength(2);
       for (const gap of gaps) expect.soft(gap, `${label} has space before its value`).toBeGreaterThanOrEqual(4);
     }
   });
 }
 
 for (const look of LOOKS) {
-  test(`both fields and playback fit at 1100 x 900 with two-line turn text in ${look}`, async ({ page, request }) => {
+  test(`the turn story's two lines stand whole at 1100 x 900 in ${look}`, async ({ page, request }) => {
     const run = await pairRun(request);
     await page.route(`**/sessions/${run.id}/replay**`, async route => {
       const response = await route.fetch();
@@ -1478,9 +1299,8 @@ for (const look of LOOKS) {
     });
 
     await openRun(page, run, look, { width: 1100, height: 900 });
-    await setWords(page, 'open');
     await scrollBack(page);
-    await painted(page);
+    await openStory(page);
     const narrative = viz(page).getByRole('status', { name: 'Current turn narrative' });
     const outcomes = narrative.locator(':scope > div').filter({ hasText: /^[AB]:/ });
     await expect(outcomes).toHaveCount(2);
@@ -1491,10 +1311,7 @@ for (const look of LOOKS) {
     expect(lines).toEqual([2, 2]);
 
     await picture(page, `1100x900-${look}-two-line-turn-text`);
-    expect.soft(await inView(playRow(page)), 'the whole play row is in view').toBe(true);
-    expect.soft(await inView(gridOf(page, run.turns)), 'the first field is in view').toBe(true);
-    const other = viz(page).getByRole('img', { name: new RegExp(`^Dietrich Voss colony, turn ${run.turns}\\.`) });
-    expect.soft(await inView(other), 'the second field is in view').toBe(true);
+    expect.soft(await inView(narrative), 'the turn story is in view under the row').toBe(true);
   });
 }
 
@@ -1530,26 +1347,10 @@ async function openLive(page: Page, request: APIRequestContext, run: { id: strin
   await expect(status.getByText(/^\d+ calls$/)).toHaveCount(0);
 }
 
-for (const size of [PHONE, wideDesktop]) {
-  test(`a live crisis appears before the comparison chart at ${size.width} x ${size.height}`, async ({ page, request }) => {
-    await openLive(page, request, await pairRun(request), size);
-    const crisis = crisisCard(page);
-    const chart = comparisonChart(page);
-    await expect(crisis).toBeVisible();
-    await expect(chart).toBeVisible();
-    const chartBox = (await chart.boundingBox())!;
-    const notice = (await crisis.boundingBox())!;
-    expect(notice.y + notice.height).toBeLessThanOrEqual(chartBox.y);
-  });
-}
-
-// Wider than 768 px playback stays in view while the fields scroll. The
-// Latest key that a step back brings up must show beside it, not below the
-// scroll area.
-test('the Latest key shows with playback at 1440 x 900 with the turn text open', async ({ page, request }) => {
+// The Latest key that a step back brings up shows in the timeline, beside the play keys.
+test('the Latest key shows in the timeline at 1440 x 900', async ({ page, request }) => {
   const run = await pairRun(request);
   await openRun(page, run, 'dark', wideDesktop);
-  await setWords(page, 'open');
   await scrollBack(page);
   await painted(page);
   await stepBack(page).click();
@@ -1558,14 +1359,14 @@ test('the Latest key shows with playback at 1440 x 900 with the turn text open',
   expect.soft(await inView(latestKey(page)), 'the Latest key is in view before any scroll').toBe(true);
   expect.soft(await inView(playRow(page)), 'the play row is in view').toBe(true);
   expect.soft(await inView(gridOf(page, run.turns - 1)), 'the first field is still whole in view').toBe(true);
-  expectReadable(await expectOneRow(page, playRow(page), '1440 x 900, the play row with the Latest key', wideDesktop.width), '1440 x 900, the play row with the Latest key');
+  expectReadable(await expectOneRow(page, playRow(page), '1440 x 900, the timeline with the Latest key', wideDesktop.width), '1440 x 900, the timeline with the Latest key');
   await latestKey(page).click();
   await expect(latestKey(page)).toHaveCount(0);
 });
 
-// Wider than 768 px a notice stands in the row kept for it. The stored run's
-// last crisis must read whole there: no scroll inside the row, no part of
-// the card past its edge, and no line of it cut.
+// A live notice stands over the top of the fields. The stored run's last
+// crisis must read whole there: no scroll inside its stack, no part of the
+// card past its edge, and no line of it cut.
 for (const width of [1100, 1440]) {
   test(`a live crisis reads whole in its reserved row at ${width} x 900`, async ({ page, request }) => {
     await openLive(page, request, await pairRun(request), { width, height: 900 });
@@ -1595,146 +1396,41 @@ for (const width of [1100, 1440]) {
   });
 }
 
-interface PaintedName { text: string; left: number; top: number; right: number; bottom: number; size: number }
-
-async function observeGridPaint(page: Page) {
-  await page.addInitScript(() => {
-    const frames = new WeakMap<HTMLCanvasElement, { tiles: string[]; names: PaintedName[]; centers: Array<[number, number]> }>();
-    Object.assign(window, { vizPaintedFrames: frames });
-    const clearRect = CanvasRenderingContext2D.prototype.clearRect;
-    const fillRect = CanvasRenderingContext2D.prototype.fillRect;
-    const fillText = CanvasRenderingContext2D.prototype.fillText;
-    CanvasRenderingContext2D.prototype.clearRect = function (x, y, width, height) {
-      if (this.canvas.closest('.viz-content')) frames.set(this.canvas, { tiles: [], names: [], centers: [] });
-      clearRect.call(this, x, y, width, height);
-    };
-    CanvasRenderingContext2D.prototype.fillRect = function (x, y, width, height) {
-      // Conway tiles are filled squares. The HUD bars and name plates are rectangular.
-      const frame = frames.get(this.canvas);
-      if (frame && width === height && width > 5) {
-        const dpr = this.getTransform().a;
-        const column = Math.floor((x + width / 2) * dpr * 12 / this.canvas.width);
-        const row = Math.floor((y + height / 2) * dpr * 6 / this.canvas.height);
-        frame.tiles.push(`${column},${row}`);
-        frame.centers.push([(x + width / 2) * dpr / this.canvas.width, (y + height / 2) * dpr / this.canvas.height]);
-      }
-      fillRect.call(this, x, y, width, height);
-    };
-    CanvasRenderingContext2D.prototype.fillText = function (value, x, y, maxWidth) {
-      const frame = frames.get(this.canvas);
-      if (frame && this.textAlign === 'center' && this.textBaseline === 'top') {
-        const size = Number(/([0-9.]+)px/.exec(this.font)?.[1]);
-        const width = this.measureText(value).width;
-        // The name's plate as GlyphLayer fills it behind the text: 3 px past
-        // each side of the text and 1 px above it.
-        frame.names.push({ text: value, left: x - width / 2 - 3, top: y - 1, right: x + width / 2 + 3, bottom: y + size, size });
-      }
-      if (maxWidth === undefined) fillText.call(this, value, x, y);
-      else fillText.call(this, value, x, y, maxWidth);
-    };
-  });
-}
-
-function gridPaint(grid: Locator) {
-  return grid.evaluate(node => {
-    const canvas = node as HTMLCanvasElement;
-    const { width, height } = canvas.getBoundingClientRect();
-    const frames = (window as unknown as {
-      vizPaintedFrames: WeakMap<HTMLCanvasElement, { tiles: string[]; names: PaintedName[]; centers: Array<[number, number]> }>;
-    }).vizPaintedFrames;
-    return { width, height, ...frames.get(canvas) };
-  });
-}
-
 for (const width of [1100, 1440]) {
-  test(`the living grid keeps its size and tiles through transient controls at ${width}`, async ({ page, request }) => {
+  test(`the living grid keeps its size through transient controls at ${width}`, async ({ page, request }) => {
     test.setTimeout(90_000);
     await page.emulateMedia({ reducedMotion: 'reduce' });
-    await observeGridPaint(page);
     const run = await pairRun(request);
     await openLive(page, request, run, { width, height: 900 });
     const grid = gridOf(page, run.turns);
-    const spotlight = grid.locator('xpath=../..').getByRole('button', { name: /^Spotlight:/ }).first();
     const notice = crisisCard(page);
-    await expect(spotlight).toBeVisible();
     await expect(notice).toBeVisible();
-    await expect.poll(async () => (await gridPaint(grid)).tiles?.length ?? 0).toBeGreaterThan(0);
-    const initial = await gridPaint(grid);
-    const sameField = async (when: string) => {
-      await painted(page);
-      const { width, height, tiles } = await gridPaint(grid);
-      expect.soft({ width, height, tiles }, when).toEqual({
-        width: initial.width, height: initial.height, tiles: initial.tiles,
-      });
-    };
+    const size = async () => grid.evaluate(canvas => { const r = canvas.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; });
+    const initial = await size();
+    expect(initial[1], 'the field is drawn').toBeGreaterThan(GRID_AT_LEAST);
 
     await notice.click();
     await expect(notice).toHaveCount(0);
-    await sameField('after the live crisis is dismissed');
-    await expect(spotlight).toHaveCount(0, { timeout: 10_000 });
-    await sameField('after the spotlight expires');
+    await painted(page);
+    expect.soft(await size(), 'after the live crisis is dismissed').toEqual(initial);
 
     await stepBack(page).click();
     await expect(latestKey(page)).toBeVisible();
     await painted(page);
-    const earlier = await gridPaint(gridOf(page, run.turns - 1));
-    expect.soft([earlier.width, earlier.height], 'with the Latest key in view').toEqual([initial.width, initial.height]);
+    expect.soft(await gridOf(page, run.turns - 1).evaluate(canvas => { const r = canvas.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }), 'with the Latest key in view').toEqual(initial);
     await latestKey(page).click();
     await expect(latestKey(page)).toHaveCount(0);
-    await sameField('after Latest returns to the original turn');
-
-    // Force a real canvas resize while the same turn stays selected. Tile
-    // indices stay the same even though their actual pixel positions change.
-    await page.setViewportSize({ width: Math.min(width - 180, FRAME_NARROWS), height: 900 });
-    await expect.poll(async () => (await gridPaint(grid)).width).not.toBe(initial.width);
     await painted(page);
-    expect.soft((await gridPaint(grid)).tiles, 'the same Conway tiles after a resize').toEqual(initial.tiles);
+    expect.soft(await size(), 'after Latest returns to the original turn').toEqual(initial);
   });
 }
-
-// A resize keeps the Conway tiles. Hovering a tile names the colonist whose
-// seed drew it, so the same tile names the same colonist after the resize.
-test('a Conway tile names the same colonist after the field is resized', async ({ page, request }) => {
-  test.setTimeout(90_000);
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await observeGridPaint(page);
-  const run = await pairRun(request);
-  await openRun(page, run, 'dark', wideDesktop);
-  await scrollBack(page);
-  const grid = gridOf(page, run.turns);
-  await expect.poll(async () => (await gridPaint(grid)).centers?.length ?? 0).toBeGreaterThan(0);
-  await painted(page);
-  const { width: before, centers } = await gridPaint(grid);
-  const step = Math.max(1, Math.floor(centers!.length / 24));
-  const sample = centers!.filter((_, index) => index % step === 0).slice(0, 24);
-  const tip = viz(page).getByText('\u25FC CONWAY CELL', { exact: true }).locator('xpath=..');
-  const readTiles = async () => {
-    const box = (await grid.boundingBox())!;
-    const read: string[] = [];
-    for (const [x, y] of sample) {
-      await page.mouse.move(box.x + x * box.width, box.y + y * box.height);
-      await painted(page);
-      // The tile and the colonist it names; empty where a glyph took the hover.
-      read.push(await tip.isVisible() ? (await tip.innerText()).split('\n').slice(1, 3).join(' | ') : '');
-    }
-    await page.mouse.move(0, 0);
-    return read;
-  };
-  const first = await readTiles();
-  await page.setViewportSize({ width: Math.min(wideDesktop.width - 180, FRAME_NARROWS), height: wideDesktop.height });
-  await expect.poll(async () => (await gridPaint(grid)).width).not.toBe(before);
-  await painted(page);
-  const second = await readTiles();
-  const pairs = first.map((name, index) => [name, second[index]]).filter(([a, b]) => a && b);
-  expect(pairs.length, 'tiles read before and after the resize').toBeGreaterThanOrEqual(5);
-  for (const [a, b] of pairs) expect.soft(b, 'the same tile after the resize').toBe(a);
-});
 
 test('the trait radar fits all six 15 px axes in the drilldown', async ({ page, request }) => {
   const run = await pairRun(request);
   await openRun(page, run, 'dark', wideDesktop);
-  const spotlight = gridOf(page, run.turns).locator('xpath=../..').getByRole('button', { name: /^Spotlight:/ }).first();
-  await spotlight.click();
+  // A press on a person named on the field pins their card over the fields.
+  const person = gridOf(page, run.turns).locator('xpath=ancestor::*[starts-with(@data-testid, "living-colony-grid-")][1]').locator('[data-person][data-featured="true"]').first();
+  await person.click();
   const drilldown = viz(page).getByRole('dialog', { name: /drilldown$/ });
   await expect(drilldown).toBeVisible();
   const radar = drilldown.getByRole('img', { name: 'HEXACO profile radar' });
@@ -1757,29 +1453,32 @@ test('the trait radar fits all six 15 px axes in the drilldown', async ({ page, 
   }
 });
 
-test('painted names do not overlap in the densest stored Viz colony', async ({ page, request }) => {
+test('the names on the densest stored Viz colony do not overlap and read at 15 px', async ({ page, request }) => {
   const run = await pairRun(request);
   const snapshots = simFrames(await storedStream(request, run.id))
     .filter(frame => frame.type === 'systems_snapshot')
     .map(({ leader, data }) => ({
       leader, turn: Number(data.turn),
       names: (data.agents as Array<{ name: string; alive: boolean; featured: boolean }>)
-        .filter(agent => agent.alive && agent.featured).map(agent => agent.name.split(/\s+/)[0]),
+        .filter(agent => agent.alive && agent.featured).map(agent => agent.name),
     }));
   const densest = snapshots.reduce((a, b) => b.names.length > a.names.length ? b : a);
   expect(densest.names.length).toBeGreaterThan(1);
-  await observeGridPaint(page);
   await openRun(page, run, 'dark', { width: 769, height: 900 });
   for (let turn = run.turns; turn > densest.turn; turn -= 1) await stepBack(page).click();
   const grid = viz(page).getByRole('img', { name: new RegExp(`^${densest.leader} colony, turn ${densest.turn}\\.`) });
   await expect(grid).toBeAttached();
   await painted(page);
-  const { names } = await gridPaint(grid);
-  const drawn = names!.filter(name => densest.names.includes(name.text));
-  expect(drawn.length, 'the name pass still paints multiple names').toBeGreaterThan(1);
-  const collisions = drawn.flatMap((a, index) => drawn.slice(index + 1)
+  // The run view's field names its featured people as text over it, each label placed clear of the others.
+  const names = await grid.locator('xpath=ancestor::*[starts-with(@data-testid, "living-colony-grid-")][1]')
+    .locator('[data-person][data-standing="true"]').evaluateAll(labels => labels.map(label => {
+      const r = label.getBoundingClientRect();
+      return { text: (label.textContent ?? '').trim(), left: r.left, top: r.top, right: r.right, bottom: r.bottom, size: parseFloat(getComputedStyle(label).fontSize) };
+    }));
+  expect(names.length, 'the field names more than one person').toBeGreaterThan(1);
+  const collisions = names.flatMap((a, index) => names.slice(index + 1)
     .filter(b => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
     .map(b => `${a.text} / ${b.text}`));
   expect(collisions, `${densest.leader}, turn ${densest.turn}`).toEqual([]);
-  expect(drawn.every(name => name.size >= 15)).toBe(true);
+  expect(names.every(name => name.size >= 15), 'every name reads at 15 px or more').toBe(true);
 });
