@@ -334,6 +334,10 @@
       white-space: nowrap;
     }
 
+    // The kind word keeps its width: the line's words give way and end in an ellipsis. A head free to shrink let
+    // "Source" and "Decision" run on over the words.
+    .lineHead { flex: none; }
+
     .tool, .words, .decision {
       display: block;
       flex: 0 1 auto;
