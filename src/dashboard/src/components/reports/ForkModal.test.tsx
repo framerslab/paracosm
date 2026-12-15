@@ -25,12 +25,13 @@ const runLeaders = [
 ];
 
 function render(leaders: typeof runLeaders) {
+  // React's server output marks where one text part meets the next; the page reads them as one line.
   return renderToString(
     <ScenarioContext.Provider value={compiled}>
       <ForkModal parentArtifact={{ metadata: { seed: 42 } } as unknown as RunArtifact} atTurn={1} maxTurns={6}
         costPreset="economy" provider="openai" runLeaders={leaders} onConfirm={() => undefined} onClose={() => undefined} />
     </ScenarioContext.Provider>,
-  );
+  ).replaceAll('<!-- -->', '');
 }
 
 test('ForkModal: a run of a scenario with no presets offers its own leaders, and Fork is on', () => {
