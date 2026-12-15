@@ -764,14 +764,35 @@ function writeJsonError(res: ServerResponse, error: unknown, fallbackStatus = 40
   res.end(JSON.stringify({ error: publicErrorWords(error) }));
 }
 
-/** Resolves when the response can take more, or when it has closed. */
-function waitForDrain(res: ServerResponse): Promise<void> {
-  return new Promise(resolveDrain => {
+/**
+ * Writes one frame of a stream. Returns nothing while the response has room,
+ * so frames written in one turn still go out together; otherwise a promise
+ * that resolves once this frame has gone to the socket, the response drains,
+ * or it closes.
+ *
+ * The frame's own write callback is what makes a full response go on, not
+ * 'drain' alone: from Node 24.22.0 and 26.9.0, until nodejs/node#66782, a
+ * chunked response counts its backpressure in bytes while the socket counts a
+ * string in UTF-16 code units, so after frames with characters outside ASCII
+ * the response can hold nothing and still never emit 'drain'
+ * (https://github.com/nodejs/node/issues/66781).
+ */
+function writeFrame(res: ServerResponse, frame: string): Promise<void> | undefined {
+  let flushed = false;
+  let wake: (() => void) | null = null;
+  const room = res.write(frame, () => {
+    flushed = true;
+    wake?.();
+  });
+  if (room || flushed) return undefined;
+  return new Promise(resolveWritten => {
     const done = () => {
+      wake = null;
       res.off('drain', done);
       res.off('close', done);
-      resolveDrain();
+      resolveWritten();
     };
+    wake = done;
     res.on('drain', done);
     res.on('close', done);
   });
@@ -5907,14 +5928,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             prevTs = ev.ts;
           }
           try {
-            // A frame the reader has not taken yet waits for 'drain', so
-            // a reader that does not read holds a buffer's worth of the
-            // session, never the whole of it.
+            // A response with no room waits until its frame has gone to
+            // the reader's socket, so a reader that does not read holds a
+            // buffer's worth of the session, never the whole of it.
             const frame = publicResultFrame(ev.sse);
             const visible = hideBrief ? withoutBrief(frame) : frame;
             const outgoing = first ? withRunProvenance(visible, provenance) : visible;
             first = false;
-            if (!res.write(outgoing)) await waitForDrain(res);
+            const written = writeFrame(res, outgoing);
+            if (written) await written;
           } catch {
             return;
           }
