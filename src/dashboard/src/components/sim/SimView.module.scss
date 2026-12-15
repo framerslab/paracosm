@@ -739,7 +739,9 @@
   padding: var(--frame-side-padding) var(--page-inset);
 }
 
-.scrollableBody:has(> .oneLeader) > * { flex-shrink: 0; }
+// SimView marks the body itself. A :has() asked of the body would be checked again on each change inside it, and a
+// run of 300 leaders changes it thousands of times as it plays in.
+.scrollableBody[data-one-leader] > * { flex-shrink: 0; }
 
 // The trace over every turn at once, at a height of its own with its lines scrolling inside it.
 .watchTraceBlock {
