@@ -8,14 +8,18 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
-/** The foot's links, in order, with where each leads. One that leaves the site opens in a new tab. */
+/**
+ * The foot's links, in order, with where each leads. GitHub and npm open in a
+ * new tab; Blog opens the AgentOS blog, where Paracosm's posts are, in this
+ * tab, as the header's Blog key does.
+ */
 export const FOOT_LINKS = [
   { label: 'Demo', href: '/sim', external: false },
   { label: 'Docs', href: '/docs', external: false },
   { label: 'Digital twin API', href: '/digital-twin', external: false },
   { label: 'GitHub', href: 'https://github.com/framerslab/paracosm', external: true },
   { label: 'npm', href: 'https://www.npmjs.com/package/paracosm', external: true },
-  { label: 'Blog', href: '/blog', external: false },
+  { label: 'Blog', href: 'https://agentos.sh/blog/', external: false },
   { label: 'About', href: '/about', external: false },
   { label: 'FAQ', href: '/faq', external: false },
   { label: 'Contact', href: '/contact', external: false },
@@ -107,7 +111,7 @@ export async function expectShortFoot(
       expect(await link.getAttribute('target'), `${label} opens in this tab, ${said}`).toBeNull();
     }
   }
-  // The foot holds none of the links it lost: in-page anchors, the team's address, HTTP API, Cookbook, Wilds.ai and Blog.
+  // The foot holds none of the links it lost: in-page anchors, the team's address, HTTP API, Cookbook and Wilds.ai.
   expect(await foot.locator('a[href*="#"]').count(), `no in-page anchor in the foot, ${said}`).toBe(0);
   expect(await foot.locator('a[href^="mailto:"]').count(), `no email address in the foot, ${said}`).toBe(0);
   for (const gone of ['HTTP API', 'Cookbook', 'Wilds.ai', 'How it works', 'World models', 'Features']) {
