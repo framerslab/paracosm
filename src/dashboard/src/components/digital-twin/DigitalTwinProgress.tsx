@@ -204,7 +204,10 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
         </div>
         <div ref={scrollRef} onScroll={onScroll} className={styles.eventLogScroll}>
           {events.length === 0 ? (
-            <div className={styles.eventEmpty}>Waiting for the first server event…</div>
+            <div className={styles.eventEmpty}>
+              {/* The run opens once its scenario is ready: on a dashboard on this computer the first run on a model writes it. */}
+              {leaderId ? 'Waiting for the first server event…' : 'Preparing the scenario. The first run on a model writes it before Turn 1, which takes minutes on a local model.'}
+            </div>
           ) : (
             events.map((event) => (
               <div key={event.id} className={styles.eventRow}>
