@@ -3048,7 +3048,10 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
   .sp-arms-wide { display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 1fr); gap: 12px; align-items: start; }
   .sp-start { grid-row: 1 / span 2; align-self: stretch; }
   .sp-arm-row { grid-column: 2; display: grid; gap: 8px; min-width: 0; }
-  .sp-arm-row .sp-turns { grid-template-columns: repeat(var(--sp-turns), minmax(0, 200px)); }
+  /* The turns share the panel's width, and a turn's measures stand in as many
+     columns as it holds, so at 2 turns both arms take about one screen. */
+  .sp-arm-row .sp-turns { grid-template-columns: repeat(var(--sp-turns), minmax(0, 1fr)); }
+  .sp-arm-row .sp-measures { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 8px 16px; }
 }
 .sp-legal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
 .sp-clause { min-width: 0; }
