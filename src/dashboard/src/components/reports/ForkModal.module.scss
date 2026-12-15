@@ -11,7 +11,7 @@
   cursor: pointer;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled='true']) {
     background: var(--teal-glow);
     color: var(--amber);
     border-color: var(--amber);
@@ -20,7 +20,7 @@
     outline: 2px solid var(--amber);
     outline-offset: 2px;
   }
-  &:disabled {
+  &[aria-disabled='true'] {
     opacity: 0.35;
     cursor: not-allowed;
   }

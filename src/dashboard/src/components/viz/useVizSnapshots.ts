@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import type { StartingColony } from '../../../../runtime/orchestrator/snapshot-agents.js';
 import type { GameState } from '../../hooks/useGameState';
 import type { TurnSnapshot, CellSnapshot } from './viz-types';
@@ -20,7 +20,39 @@ import type { TurnSnapshot, CellSnapshot } from './viz-types';
  * map.
  */
 export function useVizSnapshots(state: GameState): Record<string, TurnSnapshot[]> {
-  return useMemo(() => buildVizSnapshots(state), [state]);
+  const [read] = useState(createSnapshotReader);
+  return useMemo(() => read(state), [read, state]);
+}
+
+/**
+ * A reader of a run's snapshots that keeps each leader's list, the same one,
+ * until that leader records something more. The state is computed afresh with
+ * every event a run sends, so a run of 300 leaders would otherwise read, and
+ * draw, all 300 again each time one of them moves.
+ */
+export function createSnapshotReader(): (state: GameState) => Record<string, TurnSnapshot[]> {
+  let kept = new Map<string, { marks: readonly unknown[]; list: TurnSnapshot[] }>();
+  let all: Record<string, TurnSnapshot[]> = {};
+  return state => {
+    const next: typeof kept = new Map();
+    let same = state.actorIds.length === kept.size;
+    for (const id of state.actorIds) {
+      const actor = state.actors[id];
+      if (!actor) continue;
+      const { events, agentSnapshots } = actor;
+      // A run's events only grow, and each keeps the record it arrived with.
+      const marks = [events.length, events[0]?.data, events.at(-1)?.data, agentSnapshots.length, agentSnapshots.at(-1)];
+      const known = kept.get(id);
+      if (known && marks.every((mark, i) => mark === known.marks[i])) next.set(id, known);
+      else {
+        same = false;
+        next.set(id, { marks, list: buildVizSnapshots({ ...state, actorIds: [id] })[id] });
+      }
+    }
+    kept = next;
+    if (!same) all = Object.fromEntries(Array.from(next, ([id, { list }]) => [id, list] as const));
+    return all;
+  };
 }
 
 /**

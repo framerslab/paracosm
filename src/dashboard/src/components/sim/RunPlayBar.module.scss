@@ -24,6 +24,14 @@
   font: 400 var(--font-read)/1.4 var(--sans);
 }
 
+// A wide screen's bar takes its keys' height and no more: the fields under it get the rest.
+@media (min-width: 1100px) {
+  .bar {
+    --play-padding: calc(var(--frame-gap) / 2) var(--frame-gap);
+    --play-height: calc(var(--frame-target-size) + var(--frame-gap));
+  }
+}
+
 .controls {
   display: grid;
   grid-template-columns: max-content max-content max-content minmax(0, 1fr) max-content max-content;
@@ -278,7 +286,7 @@
     align-items: center;
     justify-content: center;
     gap: var(--frame-gap);
-    min-block-size: var(--play-height);
+    min-block-size: var(--frame-target-size);
   }
 }
 

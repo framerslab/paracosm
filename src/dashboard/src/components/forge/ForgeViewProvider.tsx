@@ -310,8 +310,12 @@ export function ForgeViewProvider({ state, runKey, sessionId, showToolLog, child
   // The open trace in its entry's address: the tool's number, read at each
   // render from the tool held by actor and name, an earlier attempt, and the
   // open stations. The toolbox's parameters stay as they are.
+  //
+  // A Back pressed as the trace opens can land before this runs, with the page
+  // already on the entry under the dialog's own: that one keeps its address.
   useEffect(() => {
     if (!target || !entry || !entryRef.current) return;
+    if ((window.history.state as { forgeView?: unknown } | null)?.forgeView !== true) return;
     const href = window.location.href;
     const trace = {
       actorIndex: entry.actorIndex,

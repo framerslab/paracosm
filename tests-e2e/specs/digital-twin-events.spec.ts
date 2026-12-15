@@ -30,6 +30,7 @@ import { test, expect, type Page, type Route } from '@playwright/test';
 import { openTab } from '../support/frame.js';
 import { TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, twinRows } from '../support/digital-twin-run.js';
 import { noRunOnPage, pressStart } from '../support/start-run.js';
+import { finishedRun } from '../support/run-again.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stub engine runs on a local server of its own.');
 test.use({ baseURL: 'http://127.0.0.1:3457' });
@@ -46,7 +47,6 @@ const running = (page: Page) => page.getByRole('heading', { name: /Digital Twin 
 const result = (page: Page) => page.getByRole('heading', { name: 'Digital Twin · Intervention Result' });
 const playback = (page: Page, position: number) => page.getByRole('heading', { name: `Playback · ${position} / ${ROWS} events` });
 const dismiss = (page: Page) => page.getByRole('button', { name: 'Clear · run another' });
-const finishedRun = (page: Page) => page.getByText('Spin up a new run');
 const pairRunning = (page: Page) => page.getByRole('status', { name: /^Simulation status: Running\./ });
 /** What the Run tab says above Start when the server refuses the run. */
 const RUN_DID_NOT_START = 'The run did not start. Press Start again.';

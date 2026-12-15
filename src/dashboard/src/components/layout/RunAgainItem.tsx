@@ -1,14 +1,15 @@
 /**
- * Re-run-with-seed+1 epilogue bar. Shows at the bottom of SimView
- * after a run completes, offering a one-click restart of the last
- * launch config with the seed bumped by one so the outcome shifts
- * deterministically without sending the user back to Settings.
+ * Run again with seed+1, in the header's run actions menu once a run is over:
+ * a one-press restart of the last launch config with the seed bumped by one,
+ * so the outcome shifts deterministically without sending the visitor back to
+ * Settings.
  *
- * Reads the last-launch config + per-provider key overrides through
- * {@link useLastLaunchConfig} helpers so the localStorage contract
- * lives in one place (audit F22).
+ * Reads the last-launch config and the per-provider key overrides through the
+ * useLastLaunchConfig helpers, so the localStorage contract lives in one
+ * place. What keeps a press from starting a run is said under the item, with
+ * the menu still open.
  *
- * @module paracosm/cli/dashboard/components/sim/RerunPanel
+ * @module paracosm/dashboard/layout/RunAgainItem
  */
 import { useCallback, useState } from 'react';
 import { useRunStart, useScenarioContext, useScenarioReady } from '../../App';
@@ -24,36 +25,29 @@ import {
 import { resolveSetupRedirectHref } from '../../tab-routing';
 import { emitLaunched, markRunLaunchHandoff } from '../../scenario-sync';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
-import styles from './RerunPanel.module.scss';
 
-interface RerunPanelProps {
-  /** Gate: only visible when the sim has completed. Defaults to true
-   *  so consumers can conditionally render the whole component. */
-  enabled?: boolean;
-}
-
-export function RerunPanel({ enabled = true }: RerunPanelProps) {
+export function RunAgainItem({ className, wordsClassName }: { className: string; wordsClassName: string }) {
   const [launching, setLaunching] = useState(false);
-  const [transportNotice, setTransportNotice] = useState<string>();
+  const [notice, setNotice] = useState<string>();
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
   const runStart = useRunStart();
 
   const handleClick = useCallback(async () => {
     if (launching || !scenarioReady) return;
-    setTransportNotice(undefined);
+    setNotice(undefined);
     setLaunching(true);
     try {
       const prev = readLastLaunchConfig(window.localStorage);
       if (!prev || !isLastLaunchFor(prev, scenario.id)) {
-        alert(`No previous launch config found for ${scenario.labels.name}. Run once from Settings first.`);
+        setNotice(`No previous launch config found for ${scenario.labels.name}. Run once from Settings first.`);
         return;
       }
       const overrides = readTabKeyOverrides();
       const next = buildNextRunConfig(prev, overrides);
       const transportError = visitorKeyTransportError(next);
       if (transportError) {
-        setTransportNotice(transportError);
+        setNotice(transportError);
         return;
       }
       const res = await fetch('/setup', {
@@ -70,13 +64,13 @@ export function RerunPanel({ enabled = true }: RerunPanelProps) {
         runKey?: string;
       };
       if (res.status === 429) {
-        alert(data.error || 'Rate limit hit. Add an API key in Settings to bypass.');
+        setNotice(data.error || 'Rate limit hit. Add an API key in Settings to bypass.');
         return;
       }
       if (!res.ok) {
         // Non-429 4xx/5xx — surface the server's error or a generic one
         // so the user isn't left with a dead button click.
-        alert(data.error || `Re-run failed: server responded with HTTP ${res.status}.`);
+        setNotice(data.error || `Re-run failed: server responded with HTTP ${res.status}.`);
         return;
       }
       if (data.redirect) {
@@ -109,31 +103,29 @@ export function RerunPanel({ enabled = true }: RerunPanelProps) {
         markRunLaunchHandoff(data.runKey);
         window.location.href = resolveSetupRedirectHref(window.location.href, data.redirect);
       } else {
-        alert('Re-run failed: server did not return a redirect. Check the server logs.');
+        setNotice('Re-run failed: server did not return a redirect. Check the server logs.');
       }
     } catch (err) {
-      alert(`Re-run failed: ${err}`);
+      setNotice(`Re-run failed: ${err}`);
     } finally {
       setLaunching(false);
     }
   }, [launching, scenarioReady, scenario.id, scenario.labels.name, runStart]);
 
-  if (!enabled) return null;
-
   return (
-    <div className={styles.panel}>
-      <span className={styles.label}>Re-run</span>
-      <span className={styles.copy} role={transportNotice ? 'alert' : undefined}>
-        {transportNotice ?? 'Spin up a new run with the same leaders + scenario, seed bumped by one.'}
-      </span>
+    <>
       <button
         type="button"
-        className={styles.button}
-        onClick={handleClick}
-        disabled={launching || !scenarioReady}
+        role="menuitem"
+        className={className}
+        onClick={() => { void handleClick(); }}
+        // Not `disabled`: the menu's arrow keys still reach it, and its words say what it waits for.
+        aria-disabled={launching || !scenarioReady || undefined}
       >
-        {launching ? 'Launching…' : scenarioReady ? 'Run again with seed+1 ›' : 'Loading scenario…'}
+        {launching ? 'Launching…' : scenarioReady ? 'Run again with seed+1' : 'Loading scenario…'}
+        <span className={wordsClassName}>Spin up a new run with the same leaders + scenario, seed bumped by one.</span>
       </button>
-    </div>
+      {notice && <p className={wordsClassName} role="alert">{notice}</p>}
+    </>
   );
 }

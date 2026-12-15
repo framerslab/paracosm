@@ -32,15 +32,15 @@
  * - No figure in the figure column wraps inside a word at 390 or 1440 px.
  * - On a phone a key of the saved-run line that has focus keeps it, and its
  *   action, as the line changes; a saved run played in place of a run says so
- *   on the one-row line; a dialog the Evidence bar opened hands focus back to
+ *   on the one-row line; a dialog the trace's keys opened hands focus back to
  *   its key; a colony that could not be drawn keeps its head and no tall field.
  * - On a phone the run gets the screen while it plays: at 390 px in both
  *   looks, one second into turn 2, the colony map is at least 420 px tall on
- *   screen, the RE-RUN band and the Evidence bar are folded away, and the
+ *   screen, the trace's References and toolbox keys are folded away, and the
  *   saved-run line is one line whose full sentence opens from it. Paused on
- *   turn 3 the bands and the sentence are back; at the verdict the sentence
- *   and the Evidence bar show and the verdict view keeps no RE-RUN band, as
- *   before. At 1440 px the bands and the sentence show while the run plays.
+ *   turn 3 and at the verdict the keys and the sentence are back. At 1440 px
+ *   they show while the run plays. Run again stands in the header's run
+ *   actions menu, and no band covers the foot of the screen.
  *
  * No timer is faked: the clock is the browser's own, so the pace the tests
  * read is the pace a visitor gets. Each journey saves its pictures into
@@ -63,8 +63,19 @@ const MOVED_PX = 8;
 
 test.use({ baseURL: SERVER });
 
-/** The RE-RUN band's words. */
+/** What Run again does, as the header's run actions menu says it. */
 const RERUN_WORDS = 'Spin up a new run with the same leaders + scenario, seed bumped by one.';
+
+/** Run again stands in the run actions menu with its words, and nowhere else on the page. */
+async function expectRunAgainInMenu(page: Page): Promise<void> {
+  const words = page.getByText(RERUN_WORDS, { exact: true });
+  await expect(words).toHaveCount(0);
+  await page.getByRole('button', { name: 'Open run actions menu' }).click();
+  await expect(page.getByRole('menuitem', { name: /^Run again with seed\+1/ })).toBeVisible();
+  await expect(words).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(words).toHaveCount(0);
+}
 
 /** What the run line reads on a turn. */
 const lineAt = (turn: number): string => `Turn ${turn} of ${TURNS} on screen`;
@@ -288,8 +299,8 @@ for (const { size, look } of [
       });
 
       if (size.width === 1440) {
-        await test.step('at 1440 px the RE-RUN band, the Evidence bar and the saved-run sentence show while the run plays', async () => {
-          await expect(page.getByText(RERUN_WORDS, { exact: true })).toBeVisible();
+        await test.step('at 1440 px Run again, the trace\'s keys and the saved-run sentence are there while the run plays', async () => {
+          await expectRunAgainInMenu(page);
           await expect(page.getByRole('region', { name: 'Simulation evidence', exact: true })).toBeVisible();
           await expect(page.getByRole('region', { name: 'Run', exact: true }).getByText(/^Watching a saved run/)).toBeVisible();
         });
@@ -341,16 +352,14 @@ for (const look of ['light', 'dark'] as const) {
       const line = page.getByRole('slider', { name: 'Run line' });
       const runHead = page.getByRole('region', { name: 'Run', exact: true });
       const sentence = runHead.getByText(/^Watching a saved run/);
-      const rerun = page.getByText(RERUN_WORDS, { exact: true });
       const evidence = page.getByRole('region', { name: 'Simulation evidence', exact: true });
 
-      await test.step('one second into turn 2 the map is at least 420 px tall on screen, with no RE-RUN band or Evidence bar', async () => {
+      await test.step('one second into turn 2 the map is at least 420 px tall on screen, with the trace\'s keys folded away', async () => {
         await expect.poll(async () => firstAt(await samplesOf(page), lineAt(2)), { message: 'turn 2 comes by 8 s', timeout: 30_000 }).toBeDefined();
         const turnTwo = firstAt(await samplesOf(page), lineAt(2))!;
         await page.waitForFunction(at => performance.now() >= at + 1_000, turnTwo);
         await picture('phone-turn-2-at-1s');
         expect(await mapOnScreen(page), 'the colony map is at least 420 px tall on screen').toBeGreaterThanOrEqual(420);
-        await expect(rerun).toBeHidden();
         await expect(evidence).toBeHidden();
       });
 
@@ -369,21 +378,20 @@ for (const look of ['light', 'dark'] as const) {
         await expect(sentence).toBeHidden();
       });
 
-      await test.step('paused on turn 3 the RE-RUN band, the Evidence bar and the full sentence are back', async () => {
+      await test.step('paused on turn 3 the trace\'s keys and the full sentence are back, and Run again is in the menu', async () => {
         await page.locator('[data-run-mark="3"]').click();
         await expect(line).toHaveAttribute('aria-valuetext', lineAt(3));
-        await expect(rerun).toBeVisible();
         await expect(evidence).toBeVisible();
+        await expectRunAgainInMenu(page);
         await expect(sentence).toBeVisible();
         await picture('phone-paused-turn-3');
       });
 
-      await test.step('at the verdict the full sentence and the Evidence bar show, and the verdict view keeps no RE-RUN band', async () => {
+      await test.step('at the verdict the full sentence and the trace\'s keys show', async () => {
         await page.locator('[data-run-mark="end"]').click();
         await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
         await expect(sentence).toBeVisible();
         await expect(evidence).toBeVisible();
-        await expect(rerun).toBeHidden();
         await picture('phone-verdict');
       });
     } finally {
@@ -461,7 +469,7 @@ test('a saved run played in place of a run says so on the one-row line of a phon
   }
 });
 
-test('a dialog the Evidence bar opened hands focus back to its key when the window narrows to a phone while the run plays', async ({ browser }) => {
+test('a dialog the trace opened hands focus back to its key when the window narrows to a phone while the run plays', async ({ browser }) => {
   test.setTimeout(90_000);
   const page = await openFromLibrary(browser, { width: 1440, height: 900 }, 'light', false);
   try {
@@ -477,7 +485,7 @@ test('a dialog the Evidence bar opened hands focus back to its key when the wind
     await expect(toolbox).toHaveCount(0);
     await expect(toolboxKey).toBeFocused();
     await expect(toolboxKey).toBeVisible();
-    // The run still plays, so on a phone its Evidence bar folds away once focus has left it.
+    // The run still plays, so on a phone the trace's keys fold away once focus has left them.
     await expect(keys.getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
     await page.getByRole('slider', { name: 'Run line' }).focus();
     await expect(evidence).toBeHidden();
@@ -506,7 +514,7 @@ test("on a phone a colony that could not be drawn keeps its leader's head and no
     await other.click();
     const panel = sim.locator('[data-testid="watch-grid-panel"][data-place="2"]');
     await expect(sim.getByText('This colony could not be drawn.', { exact: true })).toBeVisible();
-    // The run plays, and has the screen: the Evidence bar is folded away.
+    // The run plays, and has the screen: the trace's keys are folded away.
     await expect(evidence).toBeHidden();
     await expect(panel.getByRole('button', { name: DIETRICH.name })).toBeVisible();
     expect(await panel.locator('[data-testid^="living-colony-field-"]').evaluate(field => getComputedStyle(field).minHeight),

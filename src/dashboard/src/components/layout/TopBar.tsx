@@ -7,6 +7,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { GITHUB_EVENT, SECTION_EVENT, mountSiteHeader, siteHeaderHtml, type SiteHeaderHandle } from '../../../../../assets/site-header.js';
 import '../../../../../assets/site-header.css';
 import { sendEvent } from '../../analytics/send';
+import { RunAgainItem } from './RunAgainItem';
 import styles from './TopBar.module.scss';
 
 interface TopBarProps {
@@ -49,6 +50,8 @@ interface TopBarProps {
    */
   onShareViz?: () => void;
   runExists: boolean;
+  /** The run on screen is over: the menu offers to run it again with the next seed. */
+  canRunAgain?: boolean;
 }
 
 /** The visible header control that opens run actions, for restoring focus. */
@@ -66,7 +69,7 @@ export function runActionsAnchor(): HTMLElement | null {
  */
 export function TopBar({
   activeTab, onTabChange, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
-  onWatchStop, onRunDetails, onEditScenario, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists,
+  onWatchStop, onRunDetails, onEditScenario, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists, canRunAgain = false,
 }: TopBarProps) {
   const { setTheme } = useTheme();
   const host = useRef<HTMLDivElement>(null);
@@ -197,6 +200,7 @@ export function TopBar({
         aria-expanded={overflowOpen}
         aria-label={overflowOpen ? 'Close run actions' : 'Open run actions menu'}
         id="run-actions-key"
+        data-run-over={canRunAgain || undefined}
         title="Run actions"
         className={styles.iconButton}
       >
@@ -222,6 +226,7 @@ export function TopBar({
               Run details
             </button>
           )}
+          {canRunAgain && <RunAgainItem className={styles.overflowItem} wordsClassName={styles.overflowWords} />}
           {onEditScenario && (
             <button role="menuitem" type="button" className={styles.overflowItem}
               onClick={() => { setOverflowOpen(false); onEditScenario(); }}>

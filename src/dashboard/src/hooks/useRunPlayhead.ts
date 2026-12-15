@@ -40,6 +40,8 @@ export interface RunPlayhead {
   step: (direction: -1 | 1) => void;
   toggle: () => void;
   restart: () => void;
+  /** Plays from a turn that has arrived. */
+  playFrom: (turn: number) => void;
   latest: () => void;
   setSpeed: (speed: RunSpeed) => void;
   /**
@@ -48,6 +50,8 @@ export interface RunPlayhead {
    * playback key before the ask was answered is the visitor's own start.
    */
   startedByAddress: boolean;
+  /** The address asked to play (`watchPlay=1`) and the whole run is not in yet: the turn is held until it is. */
+  waitingToPlay: boolean;
 }
 
 /**
@@ -83,10 +87,13 @@ function restorePlay(): boolean {
  * @param endReady The run's end (its verdict) can be shown after its last turn.
  * @param runIn The whole run is in: its end is ready, or it stopped and every turn it played has arrived. An
  *   address that asks to play (`watchPlay=1`) starts playback then.
+ * @param addressed The address keeps the turn, and an address that names one opens on it. A run of 3 or more
+ *   leaders keeps its turn in the page alone.
  */
-export function useRunPlayhead(identity: string | null, arrivedTurns: readonly number[], endReady: boolean, runIn = endReady): RunPlayhead {
-  const [started, setStarted] = useState(identity !== null);
-  const [cursor, setCursor] = useState(() => fresh(identity, identity ? restore(identity) : null, identity ? restorePlay() : false));
+export function useRunPlayhead(identity: string | null, arrivedTurns: readonly number[], endReady: boolean, runIn = endReady, addressed = true): RunPlayhead {
+  const [started, setStarted] = useState(identity !== null || !addressed);
+  const opens = identity !== null && addressed;
+  const [cursor, setCursor] = useState(() => fresh(identity, opens ? restore(identity) : null, opens ? restorePlay() : false));
   if (cursor.identity !== identity) {
     setCursor(fresh(identity, !started && identity ? restore(identity) : null, !started && identity ? restorePlay() : false));
     if (!started && identity) setStarted(true);
@@ -108,13 +115,13 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
   const previous = positions[index - 1];
 
   useEffect(() => {
-    if (!identity || waitingForAddress) return;
+    if (!identity || !addressed || waitingForAddress) return;
     const url = createWatchTurnHref(window.location.href, selected);
     window.history.replaceState({
       ...window.history.state,
       watchPlayback: { identity, mode: current.mode },
     }, '', url);
-  }, [identity, selected, current.mode, waitingForAddress]);
+  }, [identity, selected, current.mode, waitingForAddress, addressed]);
 
   // An address that asks to play (`watchPlay=1`) holds its turn until the whole run is in, then plays from it,
   // and the ask leaves the address: a reload from then on holds the turn it reached. A press of a playback key
@@ -197,8 +204,10 @@ export function useRunPlayhead(identity: string | null, arrivedTurns: readonly n
       }
     },
     restart: () => { if (first !== null) move(first, 'replay', 'following'); },
+    playFrom: turn => { if (positions.includes(turn)) move(turn, 'replay', 'following'); },
     latest: () => move(null, 'follow', 'latest'),
     setSpeed: speed => setCursor(latest => latest.identity === identity ? { ...latest, speed } : latest),
     startedByAddress: current.fromAddress,
+    waitingToPlay: current.autoplay,
   };
 }

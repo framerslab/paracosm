@@ -157,7 +157,7 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
 
   const leaveReplay = () => {
     const url = forgetInstead(new URL(window.location.href));
-    for (const name of ['replay', 'watchTurn', 'watchPlay']) url.searchParams.delete(name);
+    for (const name of ['replay', 'watchTurn', 'watchPlay', 'watchPin']) url.searchParams.delete(name);
     window.history.pushState({}, '', url.toString());
     window.dispatchEvent(new PopStateEvent('popstate'));
   };
@@ -204,7 +204,7 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
     // row and the full sentence opens from the line; otherwise the sentence stands beside its keys. Leave and
     // Close keep their elements across the change, so a key that has focus keeps it, and keeps its action.
     return (
-      <section className={watchStyles.runHead} aria-label="Run" onFocus={noteFocus} onBlur={noteBlur}>
+      <section className={watchStyles.runHead} data-compact={compact || undefined} aria-label="Run" onFocus={noteFocus} onBlur={noteBlur}>
         <div className={compact ? styles.compactRow : watchStyles.savedRun}>
           {compact
             // The compact line takes focus when the banner opens from its Replay chip, as Minimize does in the full line.

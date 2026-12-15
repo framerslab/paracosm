@@ -10,6 +10,10 @@ interface RunPlayBarProps {
   arrivedTurns: readonly number[];
   maxTurns: number;
   stopped: boolean;
+  /** The run stopped before its end: its last turn's mark says so. False for a run that is over with no end of its own to open. */
+  interrupted?: boolean;
+  /** The run is live, so a reader holding a turn is told when its end comes. A saved run's end was there from the start. */
+  announces?: boolean;
   /** The run sent a verdict: its end holds one. */
   verdict?: boolean;
   turnTitle: (turn: number) => { label: string; authored: boolean };
@@ -28,7 +32,7 @@ const INTERACTIVE = [
 ].join(',');
 
 /** The pair's arrived turns and the controls for reading them. */
-export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict = false, turnTitle, focusTurn, focusVerdict, onPlay }: RunPlayBarProps) {
+export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrupted: cutShort = stopped, verdict = false, announces = false, turnTitle, focusTurn, focusVerdict, onPlay }: RunPlayBarProps) {
   const { selected, newest, endReady, endSeen, mode, speed, hasBack, hasForward } = playhead;
   const atEnd = selected === 'end';
   const total = Math.max(maxTurns, newest ?? 1);
@@ -41,7 +45,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
   // At the verdict the key plays the run again from turn 1.
   const playLabel = atEnd ? 'Watch it again' : playing ? 'Pause' : 'Play';
   const valueText = atEnd ? 'Verdict' : onScreen === 0 ? 'Waiting for turn 1'
-    : `Turn ${onScreen} of ${total} on screen${stopped && onScreen === newest ? '. The run stopped here.' : ''}`;
+    : `Turn ${onScreen} of ${total} on screen${cutShort && onScreen === newest ? '. The run stopped here.' : ''}`;
   const buttonLabel = newest !== null && selected !== newest && !endReady ? `Turn ${newest} is in` : 'Latest';
   // A screen reader hears each turn once, as it comes on screen, with its crisis when its title is in by then;
   // a title or a run length that arrives later changes nothing it has said.
@@ -214,7 +218,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
   return (
     <div className={styles.bar} ref={bar} data-run-bar="">
       {/* A run that plays (a saved run from turn 1, Watch it again) reaches its verdict by itself as the reveal: the note is for a reader who holds a turn. */}
-      {endReady && !endSeen && newest !== null && mode !== 'replay' && <p className={styles.announcement} role="status">
+      {announces && endReady && !endSeen && newest !== null && mode !== 'replay' && <p className={styles.announcement} role="status">
         {verdict
           ? `The verdict is in. Press Latest to see it, or keep going and it follows turn ${newest}.`
           : `The run is over. Press Latest to see its end, or keep going and it follows turn ${newest}.`}
@@ -239,7 +243,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, verdict 
           {marks.map(position => {
             const end = position === 'end';
             const arrived = end ? endReady : received.has(position);
-            const interrupted = stopped && position === newest;
+            const interrupted = cutShort && position === newest;
             const { label, authored } = end ? { label: 'Verdict', authored: false } : turnTitle(position);
             return <span key={position}
               className={styles.mark}

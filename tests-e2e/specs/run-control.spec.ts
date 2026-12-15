@@ -21,6 +21,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { openTab } from '../support/frame.js';
 import { openRunTab, pressStart, startKey } from '../support/start-run.js';
+import { againItem } from '../support/run-again.js';
 
 // Each browser context holds its own pick, so the tests need no order.
 test.describe.configure({ mode: 'parallel' });
@@ -362,7 +363,7 @@ test.describe('Run controls @run', () => {
     });
     const release = await holdScenario(page);
     await page.goto('/sim?tab=sim');
-    const runAgain = page.getByText('Spin up a new run').locator('..').getByRole('button');
+    const runAgain = await againItem(page);
 
     await expect(runAgain).toBeDisabled();
     await expect(runAgain).toHaveText(/Loading scenario/);

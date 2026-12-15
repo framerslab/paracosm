@@ -24,6 +24,8 @@ export interface NameLabelInput {
   y: number;
   w: number;
   h: number;
+  /** The side kept clear for this name, 1 right and -1 left: it stands there. Omitted, the side away from the field's middle comes first. */
+  way?: 1 | -1;
 }
 
 /** A ring the names keep clear of where they can. */
@@ -101,6 +103,7 @@ export function placeNameLabels(
     const row = h + pad;
     const rows = Math.ceil(bounds.h / row);
     const near: Box[] = [
+      ...(item.way ? [inside(item.way === 1 ? x + gap : x - gap - w, y - h / 2, w, h)] : []),
       inside(outward, y - h / 2, w, h),
       inside(x - w / 2, y + gap, w, h),
       inside(x - w / 2, y - gap - h, w, h),

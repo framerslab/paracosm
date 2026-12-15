@@ -18,11 +18,15 @@ import { TurnGrid } from './TurnGrid';
 import { MultiActorTurnGrid } from './MultiActorTurnGrid';
 import { WatchGridPanels } from './WatchGridPanels';
 import { isAiWritten } from '../shared/AiWritten';
-import { PairTurn } from './PairTurn';
+import { PairTurn, type TurnWords } from './PairTurn';
 import { hasChoice, pairTurnAt } from './pair-turn';
-import { createDashboardTabHref, createReportTurnHref, createWatchPlaceHref, watchPlaceFromHref } from '../../tab-routing';
-import { SimFooterBar } from './SimFooterBar';
-import { RerunPanel } from './RerunPanel';
+import { createDashboardTabHref, createReportTurnHref, createWatchPlaceHref, watchPinFromHref, watchPlaceFromHref } from '../../tab-routing';
+import { CohortFields } from './CohortFields';
+import { ReferencesDialog, TraceEvidence } from './EvidenceKeys';
+import { ON_STAGE, StageFigures } from './StageFigures';
+import { TracePanel } from './TracePanel';
+import { slotOfPin, useRunView } from './useRunView';
+import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { VerdictPanel } from './VerdictCard';
 import { PairVerdict } from './PairVerdict';
 import { fictionNoteOf } from './fiction-notes';
@@ -74,6 +78,8 @@ interface SimViewProps {
    *  again included. */
   shownRun?: string;
   retryColony?: () => void;
+  /** The run on the page is live here: not a saved one, nor a file. */
+  liveRun?: boolean;
   /** App-level launching flag — survives tab navigation so users can
    *  switch to viz/chat/etc. and come back to a still-loading sim. */
   launching?: boolean;
@@ -113,7 +119,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss, askedTurn = null }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss, askedTurn = null }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -179,8 +185,23 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const closeDrillIn = useCallback(() => setDrillInActor(null), []);
   const drillInIndex = drillInActor ? state.actorIds.indexOf(drillInActor) : 0;
 
-  const firstId = state.actorIds[0];
-  const secondId = state.actorIds[1];
+  // A run of 3 or more leaders watches one of them, the first until another is chosen or a pinned card's address
+  // names one, and a second one set beside it. A pair watches both.
+  const cohort = !pair && state.actorIds.length >= 3;
+  const [chosenSlots, setChosenSlots] = useState<readonly number[]>(() =>
+    [typeof window === 'undefined' ? 0 : slotOfPin(watchPinFromHref(window.location.href)) ?? 0]);
+  const slots = useMemo(() => {
+    if (!cohort) return [0, 1];
+    const there = chosenSlots.filter(slot => slot < state.actorIds.length);
+    return there.length > 0 ? there : [0];
+  }, [cohort, chosenSlots, state.actorIds.length]);
+  const chooseLeader = useCallback((slot: number) => setChosenSlots(now => [slot, ...now.slice(1).filter(other => other !== slot)]), []);
+  const setBeside = useCallback((slot: number) => setChosenSlots(now => now[1] === slot ? now.slice(0, 1) : [now[0] ?? 0, slot]), []);
+  /** The run as the stage, its figures and its trace read it: the leaders on screen alone. */
+  const watched = useMemo(() => cohort ? { ...state, actorIds: slots.map(slot => state.actorIds[slot]) } : state, [cohort, state, slots]);
+
+  const firstId = watched.actorIds[0];
+  const secondId = watched.actorIds[1];
   const sideA = firstId ? state.actors[firstId] : null;
   const sideB = secondId ? state.actors[secondId] : null;
   const hasEvents = Object.values(state.actors).some(s => s.events.length > 0);
@@ -196,11 +217,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const atEnd = pair && playhead.selected === 'end';
   const turn = typeof playhead.selected === 'number' ? playhead.selected : playhead.newest ?? 1;
   const paused = playhead.mode === 'hold' || atEnd || (stoppedPair && playhead.mode !== 'replay');
-  // On a phone a playing run gets the screen (#581): while a pair's turns play, the RE-RUN band and the
-  // Evidence bar fold away and each colony's card shows its map at full height. Paused on a turn, at the
-  // verdict and from 600 px they stand as they are.
+  // On a phone a playing run gets the screen (#581): while a pair's turns play, the trace shows its newest
+  // line alone, its keys fold away and each colony's card shows its map at full height. Paused on a turn, at
+  // the verdict and from 600 px they stand as they are.
   const phone = useMediaQuery('(width < 600px)');
-  const runGetsScreen = phone && pair && playhead.mode === 'replay' && typeof playhead.selected === 'number';
+  const runGetsScreen = phone && (pair || cohort) && playhead.mode === 'replay' && typeof playhead.selected === 'number';
   // What was on screen at the last render: a turn that follows the turn before it while the run plays (by
   // playback or as a live turn arrives) moves in, and so does the verdict after a turn; a page that opens on a
   // turn, a turn jumped to by its mark and a held turn do not (#581).
@@ -226,12 +247,12 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     const title = typeof event?.data.title === 'string' ? `: ${event.data.title}` : '';
     return { label: `Turn ${number}${when}${title}`, authored: isAiWritten(event?.data, 'title') };
   };
-  const headerMetrics = useRecordedHeaderMetrics(pair ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
+  const headerMetrics = useRecordedHeaderMetrics(pair || cohort ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
   const figureTurn = playhead.selected === null ? 0 : turn;
-  const figureRows = useMemo(() => pair ? pairFigureRows(state, figureTurn, headerMetrics, runFacts?.startingColony) : [],
-    [pair, state, figureTurn, headerMetrics, runFacts?.startingColony]);
+  const figureRows = useMemo(() => pair || cohort ? pairFigureRows(watched, figureTurn, headerMetrics, runFacts?.startingColony) : [],
+    [pair, cohort, watched, figureTurn, headerMetrics, runFacts?.startingColony]);
   const [figureSelection, setFigureSelection] = useState<{ run: string | null | undefined; id: string }>();
-  const data = useMemo(() => pairTurnAt(state, turn), [state, turn]);
+  const data = useMemo(() => pairTurnAt(watched, turn), [watched, turn]);
   const [firstEvidence, setFirstEvidence] = useState<{ run: string | undefined; turn: number } | null>(null);
   useEffect(() => {
     if (!pair || firstEvidence?.run === shownRun && firstEvidence?.turn !== undefined) return;
@@ -239,6 +260,18 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       setFirstEvidence({ run: shownRun, turn });
     }
   }, [pair, shownRun, firstEvidence, turn, data.crises]);
+  // What the fields and the trace share: the lines as they come, the marks, and the pinned card.
+  const snapshots = useVizSnapshots(useMemo(() => pair || cohort ? state : { ...state, actorIds: [] }, [state, pair, cohort]));
+  const startingColony = runFacts?.startingColony;
+  const startSnapshot = useMemo(() => startingColony && startingColonySnapshot(startingColony), [startingColony]);
+  const leaderNames = useMemo(() => watched.actorIds.map(id => watched.actors[id]?.leader?.name ?? id), [watched]);
+  const runView = useRunView({
+    state: watched, slots, run: pair && state.actorIds.length > 0 || cohort ? shownRun ?? '' : null, playhead,
+    turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, start: startSnapshot, names: leaderNames,
+  });
+  const [referencesOpen, setReferencesOpen] = useState(false);
+  const closeReferences = useCallback(() => setReferencesOpen(false), []);
+  const openReferences = useCallback(() => setReferencesOpen(true), []);
   const reportHref = typeof window === 'undefined' ? `/sim?tab=reports#turn-${turn}` : createReportTurnHref(window.location.href, turn);
 
   // Build turn-event text for the shared stats bar
@@ -295,15 +328,26 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   if (start === 'empty' && !replayRequested) return <EmptyTab kind="watch" />;
 
   const columnsVisible = hasRoster;
+  // A run of one leader, as a fork is: its colony's field stands in the body, which marks itself so its rows keep their height.
+  const oneLeader = !pair && !cohort && columnsVisible;
 
   const verdictPanel = !pair && state.isComplete && verdict?.winner
     ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
     : null;
-  const grid = (heading?: ReactNode, decisions?: ReactNode[]) => <WatchGridPanels
-    state={state} place={place} onSelectPlace={selectPlace} turn={playhead.selected === null ? 0 : turn} paused={paused}
+  const trace = <TracePanel lines={runView.lines} arriving={runView.arriving} turn={playhead.selected === null ? 0 : turn}
+    lit={runView.lit} onPoint={runView.point} onPin={runView.pinLine} card={runView.card}
+    compact={runGetsScreen} over={state.isComplete || stoppedPair}
+    evidence={<TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
+      referencesOpen={referencesOpen} folded={runGetsScreen} />} />;
+  const grid = (words?: TurnWords) => <WatchGridPanels
+    state={watched} slots={slots} place={watched.actorIds.length > 1 ? place : 0} onSelectPlace={watched.actorIds.length > 1 ? selectPlace : undefined} turn={playhead.selected === null ? 0 : turn} paused={paused}
     motion={!paused && turnFollows} runGetsScreen={runGetsScreen} turnHoldMs={TURN_STEP_MS / playhead.speed}
     final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
-    heading={heading} decisions={decisions} onRetry={retryColony}
+    fieldOf={runView.fieldOf} crowd={runView.crowd} anyRejected={runView.anyRejected} vizLinks={!cohort} stage={words && {
+      ...words, trace,
+      figures: names.slice(0, Math.max(1, watched.actorIds.length)).map((name, side) => <StageFigures key={`${shownRun}:${turn}:${slots[side]}`} rows={figureRows} place={side === 0 ? 0 : 1} name={name}
+        turn={figureTurn} count={motion} paused={paused} />),
+    }} onRetry={retryColony}
     onLeader={id => {
       sendEvent('watch_leader_open', { from: 'name' });
       setDrillInActor(id);
@@ -313,8 +357,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     return typeof name === 'string' && name.trim() ? name : fallback || placeName;
   };
   const names = [
-    nameFor(verdict?.leaderA, sideA?.leader?.name ?? firstId, 'Leader 1'),
-    nameFor(verdict?.leaderB, sideB?.leader?.name ?? secondId, 'Leader 2'),
+    nameFor(pair ? verdict?.leaderA : undefined, sideA?.leader?.name ?? firstId, 'Leader 1'),
+    nameFor(pair ? verdict?.leaderB : undefined, sideB?.leader?.name ?? secondId, 'Leader 2'),
   ] as const;
   const authoredNames = [
     sideA?.leader?.aiAuthorship?.fields.includes('name') === true,
@@ -328,7 +372,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // A turn that comes by playback moves: its people, its figures and its crises (#581). A turn jumped to by its
   // mark, a held turn and the verdict opened at once do not.
   const motion = !paused && turnFollows;
-  const figures = <PairFigures rows={figureRows} names={names} authored={authoredNames} turn={figureTurn} count={motion} paused={paused}
+  const figures = <PairFigures rows={figureRows} names={names} authored={authoredNames} turn={figureTurn} count={motion} paused={paused} onStage={atEnd ? 0 : ON_STAGE}
     place={place} chosen={figureSelection?.run === shownRun ? figureSelection?.id : undefined}
     choose={id => setFigureSelection({ run: shownRun, id })}
     reportHref={createDashboardTabHref(window.location.href, 'reports')}
@@ -346,6 +390,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     arrived={pairTurns.length}
     lastFigures={lastFigures}
     grid={pending ? undefined : grid()}
+    trace={pending ? undefined : trace}
     figures={pending ? undefined : figures}
     pending={pending}
     reveal={playhead.mode !== 'hold' && verdictFollows}
@@ -361,6 +406,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       {!showingStack && verdictPending && pairVerdict(true)}
       {showingStack ? <>
         {grid()}
+        <div className={styles.watchTraceBlock}>{trace}</div>
         <button type="button" id="watch-back-to-one" className={styles.watchKey} onClick={atEnd ? focusVerdict : focusTurn}>
           Back to one turn at a time
         </button>
@@ -372,7 +418,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         </div>
         <div className={`${styles.turnRows} ${styles.watchHistory}`}><TurnGrid state={state} /></div>
       </> : (!atEnd || !verdict) && <PairTurn
-        key={`${shownRun}:${turn}`}
+        // The verdict stands beside it under the run's own key.
+        key={`turns:${shownRun}`}
         turn={turn} maxTurns={state.maxTurns} data={data} place={place}
         noun={scenario.labels.eventNounSingular ?? 'crisis'}
         metrics={headerMetrics ?? []}
@@ -385,7 +432,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           event.preventDefault();
           openReportTurn(reportHref);
         } : undefined}
-        grid={atEnd ? undefined : grid}
+        stage={atEnd ? undefined : grid}
         figures={atEnd ? undefined : <div className={styles.watchFigures}>{figures}</div>}
       />}
       {!showingStack && !atEnd && readerStopped && <button type="button" className={styles.watchKey} onClick={() => {
@@ -397,8 +444,33 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     </Fragment>
   );
 
+  const cohortStopped = state.isAborted;
   const cohortBody = (
     <Fragment key="cohort">
+      {cohort && <PairTurn
+        key={`turns:${shownRun}`}
+        turn={turn} maxTurns={state.maxTurns} data={data} place={watched.actorIds.length > 1 ? place : 0}
+        noun={scenario.labels.eventNounSingular ?? 'crisis'}
+        metrics={headerMetrics ?? []}
+        reportHref={reportHref}
+        firstEvidence={false}
+        stopped={cohortStopped}
+        motion={motion}
+        openReport={openReportTurn ? event => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          openReportTurn(reportHref);
+        } : undefined}
+        stage={words => <CohortFields state={state} snapshots={snapshots} turn={figureTurn} slots={slots}
+          metrics={figureRows.map(row => row.metric)} running={!paused} speed={playhead.speed} onChoose={chooseLeader} onBeside={setBeside}>
+          {grid(words)}
+        </CohortFields>}
+      />}
+      {verdictPanel}
+      <div className={styles.layoutRow}>
+        <SimLayoutToggle layout={layout} actorCount={state.actorIds.length} onChange={setLayoutWithOverride} />
+        <p>Click any inline [N] pill to jump to its source.</p>
+      </div>
       {layout === 'constellation' ? (
         <>
           <ConstellationView
@@ -535,6 +607,14 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         </div>
       )}
 
+      {/* A run of one leader, as a fork is, has no stage: its colony's field stands here, with the keys to the
+          run's references and forged toolbox over it. */}
+      {oneLeader && <div className={styles.oneLeader}>
+        <TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
+          referencesOpen={referencesOpen} />
+        <WatchGridPanels state={state} />
+      </div>}
+
       {/* Turn-aligned grid. The pair-mode `TurnGrid` carries the diff
           classification (different-event / different-outcome) which is
           only meaningful for two columns, so we keep it for actorIds=2.
@@ -545,11 +625,6 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
           `columnsVisible` so the grid doesn't render in the empty /
           launching state. Side-by-side layout only — constellation
           mode handles its own surface above. */}
-      {/* The living grid, each leader's own colony once the run has sent a
-          roster: a pair's two panels, or from 3 leaders the track of one
-          panel a leader, in either layout. It stands above the turn rows,
-          which keep a readable height under it. */}
-      {columnsVisible && <WatchGridPanels state={state} />}
       {columnsVisible && layout === 'side-by-side' && state.actorIds.length >= 3 && (
         <div className={styles.turnRows}>
           <MultiActorTurnGrid state={state} />
@@ -563,28 +638,15 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
   return (
     <div className={[styles.root, reveal].filter(Boolean).join(' ')} data-watch-pair={pair || undefined}>
-      {pair && <RunPlayBar key={shownRun ?? 'none'} playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
-        stopped={stoppedPair} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn}
-        focusVerdict={focusVerdict} onPlay={() => setStack(null)} />}
-      <div className={styles.scrollableBody}>
-        {[verdictPanel, pair ? pairBody : cohortBody]}
+      {(pair || cohort) && <RunPlayBar key={shownRun ?? 'none'} playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
+        stopped={pair ? stoppedPair : state.isComplete || cohortStopped} interrupted={pair ? stoppedPair : cohortStopped} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn}
+        focusVerdict={focusVerdict} onPlay={() => setStack(null)} announces={liveRun} />}
+      {/* The evidence keys stand in the trace, and Run again in the header's run actions menu: nothing covers the
+          foot of the screen. */}
+      <div className={styles.scrollableBody} data-watch-body={pair || cohort || undefined} data-one-leader={oneLeader || undefined}>
+        {pair ? pairBody : cohortBody}
       </div>
-      <SimFooterBar
-        folded={runGetsScreen}
-        citationRegistry={citationRegistry}
-        toolRegistry={toolRegistry}
-        layoutToggle={pair ? undefined : (
-          <SimLayoutToggle
-            layout={layout}
-            actorCount={state.actorIds.length}
-            onChange={setLayoutWithOverride}
-          />
-        )}
-      />
-
-      {/* Re-run-with-seed+1 epilogue. Extracted to its own file in F4
-          batch 2 to satisfy audit finding F8 (modular concerns). */}
-      <RerunPanel enabled={state.isComplete && !state.isRunning && !(atEnd && verdict) && !runGetsScreen} />
+      {referencesOpen && <ReferencesDialog registry={citationRegistry} onClose={closeReferences} />}
 
       {/* Drill-in surface for constellation / actor-table clicks. For
           5+ actor runs a dock beside the page with no focus trap; for

@@ -72,18 +72,23 @@ function useCountedReading(reading: FigureSide, metric: PairFigureRow['metric'],
 }
 
 /** One leader's figure in the figure column, counted in as its turn comes by playback. */
-function FigureNumber({ reading, metric, count, turn, entered }: {
+export function FigureNumber({ reading, metric, count, turn, entered, unitClassName }: {
   reading: FigureSide;
   metric: PairFigureRow['metric'];
   count: boolean;
   turn: number;
   entered: number;
+  /** Sets the unit apart from its number, in a class of its own. */
+  unitClassName?: string;
 }) {
   const shown = useCountedReading(reading, metric, count, turn, entered);
-  return <span data-type-role="figure">{columnValue(shown, metric)}</span>;
+  const value = columnValue(shown, metric);
+  const unitAt = unitClassName ? value.indexOf(' ') : -1;
+  return <span data-type-role="figure">{unitAt < 0 ? value : <>{value.slice(0, unitAt)}<span className={unitClassName}>{value.slice(unitAt)}</span></>}</span>;
 }
 
-function higherMark() {
+/** The mark of the higher of two leaders' figures. */
+export function HigherMark() {
   return <> <span className={styles.higher} aria-hidden="true">▴</span><span className="sr-only">higher</span></>;
 }
 
@@ -196,7 +201,7 @@ function defaultFigure(rows: PairFigureRow[]): PairFigureRow | undefined {
   return rows.reduce<PairFigureRow | undefined>((selected, row) => !selected || gap(row) > gap(selected) ? row : selected, undefined);
 }
 
-export function PairFigures({ rows, names, authored, turn, place, chosen, choose, reportHref, onReport, count = false, paused = false }: {
+export function PairFigures({ rows, names, authored, turn, place, chosen, choose, reportHref, onReport, count = false, paused = false, onStage = 0 }: {
   rows: PairFigureRow[];
   names: PairNames;
   authored: AuthoredNames;
@@ -210,6 +215,11 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
   count?: boolean;
   /** Playback is paused now. Pause ends the turn's count for good (see `stilled`). */
   paused?: boolean;
+  /**
+   * How many of the figures stand under the fields as well (StageFigures.tsx): the page does not show those twice,
+   * and they stay in each leader's list for a screen reader, which reads every figure there.
+   */
+  onStage?: number;
 }) {
   const id = useId();
   const phone = useMediaQuery('(width < 600px)');
@@ -272,24 +282,26 @@ export function PairFigures({ rows, names, authored, turn, place, chosen, choose
       <div className={styles.values}>
         {places.map(side => (!phone || side === shown) && (
           <ul role="list" key={side} className={styles.list} aria-label={`${names[side]}’s figures at turn ${turn}`}>
-            {displayed.map(row => {
+            {displayed.map((row, index) => {
               const { label, metric, sides, higher } = row;
               const reading = sides[side];
               const other = side === 0 ? 1 : 0;
               const change = figureChange(reading, metric, turn);
               const missing = !figureSent(reading) || phone && !figureSent(sides[other]);
+              // A phone's row holds the other leader's figure and the line of both, which the stage does not.
+              const repeats = !phone && index < onStage && sides.every(one => figureSent(one) && !one.loading);
               return (
-                <li className={styles.reading} key={metric.id} data-figure={metric.id}>
+                <li className={repeats ? 'sr-only' : styles.reading} key={metric.id} data-figure={metric.id}>
                   <span className={styles.label} data-type-role="quiet">{label}</span>{' '}
                   {reading.loading ? <span className={styles.loading} aria-label="Loading figure" /> :
                     <span className={styles.value}><FigureNumber reading={reading} metric={metric} count={countsNow} turn={turn} entered={entered} />
-                      {higher === side && higherMark()}
+                      {higher === side && <HigherMark />}
                     </span>}
                   {change && <span className={styles.change} data-type-role="quiet">{change}</span>}
                   {phone && !reading.loading && <>
                     <span className={styles.other} data-type-role="quiet">
                       <AiWritten authored={authored[other]}>{names[other]}</AiWritten>: {valueWithLag(sides[other], metric, turn)}
-                      {higher === other && higherMark()}
+                      {higher === other && <HigherMark />}
                     </span>
                     <Chart row={row} names={names} authored={authored} shown={side} />
                   </>}
