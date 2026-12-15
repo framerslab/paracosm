@@ -431,7 +431,7 @@ test('feature 13: on Watch at 390 px a saved run keeps the screen, the foot fold
     try {
       await page.goto(SERVERS.replay + '/sim?tab=library');
       await (await savedPair(page)).click();
-      await expect(replayStatus(page)).toBeVisible();
+      await expect(savedRunLine(page)).toBeVisible();
       await expectFoldedFoot(page, 390, `Watch at 390 px, ${look}`);
       await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
       await page.screenshot({ path: `test-pictures/sim-frame/foot-watch-390-${look}-folded.png` });
