@@ -120,8 +120,8 @@ test('Ollama chosen in Settings and never launched: the Digital twin tab and Stu
   expect(posted[twin]).toMatchObject(chosen);
   expect(posted[twin].apiKey).toBeUndefined();
 
-  await page.goto('/sim?tab=studio&make=scenario');
-  await page.getByRole('button', { name: /^Template/ }).click();
+  await page.goto('/sim?tab=studio');
+  await page.getByRole('option', { name: /^Template/ }).click();
   const keys = page.getByRole('group', { name: 'Save and run', exact: true });
   await expect(keys).toBeVisible();
   await expect(page.getByText('on your own key')).toHaveCount(0);
