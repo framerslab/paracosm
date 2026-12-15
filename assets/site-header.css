@@ -536,7 +536,8 @@ footer.ft {
 
 /* The row: the links, then the social keys at its right end where they fit.
    Past the foot's width it scrolls inside itself, with no scrollbar, and the
-   side that hides keys fades; a focus ring is drawn inside its key, so the
+   side that hides keys fades, except while the focus is in the row, so no
+   fade covers the focused link. A focus ring is drawn inside its key, so the
    row does not cut it. */
 .ft .ft-row {
   display: flex;
@@ -569,6 +570,10 @@ footer.ft {
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
   mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
 }
+.ft .ft-row .ft-scroll:focus-within {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
 .ft .ft-links { flex: none; display: block; font-size: inherit; }
 .ft .ft-list {
   display: flex;
@@ -599,6 +604,13 @@ footer.ft {
   text-underline-offset: 3px;
   white-space: nowrap;
   cursor: pointer;
+}
+/* A label wider than the row shows between its arrow keys (enlarged text on a
+   phone) wraps inside its own target, so the row can show the whole of it. */
+.ft .ft-list :is(a, button) {
+  max-width: calc(100vw - 2 * var(--ft-pad) - 96px);
+  white-space: normal;
+  text-align: center;
 }
 .ft .ft-list :is(a, button):hover, .ft .ft-fold:hover { color: var(--sh-ink); text-decoration-thickness: 2px; }
 .ft .ft-list button[hidden] { display: none; }
@@ -685,9 +697,10 @@ footer.ft {
    (enlarged text). */
 .ft .ft-copy .ft-keep { display: inline-block; max-width: 100%; }
 
-/* Hide foot and Show links: shown only where the page's script runs. */
+/* Hide foot and Show links: shown only where the page's script runs, and
+   never on paper. */
 .ft .ft-fold { display: none; flex: none; margin-left: auto; }
-html[data-foot] .ft .ft-fold { display: inline-flex; }
+@media screen { html[data-foot] .ft .ft-fold { display: inline-flex; } }
 html[data-foot="open"] .ft .ft-fold-show,
 html[data-foot="folded"] .ft .ft-fold-hide { display: none; }
 
@@ -705,26 +718,39 @@ html[data-foot="folded"] .ft .ft-fold-hide { display: none; }
 .ft .ft-credit .tsd-generator { margin: 0; font: inherit; color: inherit; }
 
 /* Folded: one 44 px line at the foot's right end, Analytics choices (where
-   the page offers them) then Show links. */
-html[data-foot="folded"] .ft .ft-inner {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0 24px;
-}
-html[data-foot="folded"] .ft :is(.ft-step, .ft-social, .ft-copy, .ft-credit),
-html[data-foot="folded"] .ft .ft-list > li:not(.ft-choices) { display: none; }
-/* With no Analytics choices to show, the folded foot holds no navigation, so
-   no empty Footer landmark stands in the page. */
-html[data-foot="folded"] .ft .ft-links:not(:has(.ft-choices > :not([hidden]))) { display: none; }
-html[data-foot="folded"] .ft :is(.ft-row, .ft-scroll, .ft-base) { flex: none; }
-html[data-foot="folded"] .ft .ft-scroll {
-  overflow: visible;
-  -webkit-mask-image: none;
-  mask-image: none;
+   the page offers them) then Show links. On screen only: a printed page
+   carries the whole foot. */
+@media screen {
+  html[data-foot="folded"] .ft .ft-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0 24px;
+  }
+  html[data-foot="folded"] .ft :is(.ft-step, .ft-social, .ft-copy, .ft-credit),
+  html[data-foot="folded"] .ft .ft-list > li:not(.ft-choices) { display: none; }
+  /* With no Analytics choices to show, the folded foot holds no navigation, so
+     no empty Footer landmark stands in the page. */
+  html[data-foot="folded"] .ft .ft-links:not(:has(.ft-choices > :not([hidden]))) { display: none; }
+  html[data-foot="folded"] .ft :is(.ft-row, .ft-scroll, .ft-base) { flex: none; }
+  html[data-foot="folded"] .ft .ft-scroll {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
 }
 
+/* On paper, where nothing scrolls or is pressed, the links take as many lines
+   as they need. */
 @media print {
-  .ft :is(.ft-step, .ft-fold) { display: none; }
+  footer.ft { margin-bottom: 0; }
+  .ft :is(.ft-step, .ft-list button) { display: none; }
+  .ft .ft-links { flex: 0 1 auto; }
+  .ft :is(.ft-scroll, .ft-list) { flex-wrap: wrap; }
+  .ft .ft-row .ft-scroll {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
 }

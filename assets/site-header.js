@@ -263,6 +263,9 @@ function moreHolds(page, current) {
  * src/dashboard/src/theme/look.ts. The foot's fold is the root's `data-foot`:
  * `folded` where this browser kept the fold (FOOT_KEY), `open` otherwise and
  * where the browser refuses its storage (footStartsFolded, mountSiteFoot).
+ * Where the page's module did not load or did not finish, no key could open a
+ * folded foot, so once the page is read the fold is taken off and the foot
+ * stands open with no fold key, as with scripts off.
  */
 export function siteLookScript(page) {
   const docs = page === 'docs';
@@ -274,6 +277,7 @@ export function siteLookScript(page) {
     (docs ? 'r.dataset.theme=s;' : '') +
     "r.classList.toggle('light',s==='light');r.style.colorScheme=s;" +
     "r.dataset.foot=f==='folded'?'folded':'open';" +
+    "document.addEventListener('DOMContentLoaded',function(){if(!document.querySelector('footer.ft[data-mounted]'))r.removeAttribute('data-foot')});" +
     "var m=document.querySelector('meta[name=\"theme-color\"]');if(m)m.setAttribute('content',s==='light'?'#f0e6d2':'#0a0806');" +
     '})();</script>';
 }
@@ -976,10 +980,13 @@ export function mountSiteFoot(foot) {
   // A page whose head set no fold opens its foot.
   if (root.dataset.foot !== 'folded' && root.dataset.foot !== 'open') root.dataset.foot = 'open';
   const folded = () => root.dataset.foot === 'folded';
+  /** The row's links and keys on screen, in order. */
+  const rowKeys = () => Array.from(scroller.querySelectorAll('a[href], button')).filter((el) => el.getClientRects().length > 0);
 
   /** Earlier and Later, and the row's fades, by where the row stands. */
   function stepState() {
     if (!row || !scroller) return;
+    const held = steps.find((key) => key === doc.activeElement);
     // The row scrolls only while its links are wider than the whole row: the
     // room it has without the arrow keys, whose own width would otherwise
     // keep them shown once the links fit again.
@@ -991,11 +998,13 @@ export function mountSiteFoot(foot) {
     }
     scroller.setAttribute('data-fade-start', overflows && scroller.scrollLeft > 1 ? 'true' : 'false');
     scroller.setAttribute('data-fade-end', overflows && scroller.scrollLeft < end - 1 ? 'true' : 'false');
-    // A focused arrow key the row's end disables hands focus to the other one, never to the page.
-    const active = doc.activeElement;
-    if (steps.includes(active) && active.disabled) {
-      const other = steps.find((key) => key !== active && !key.disabled && !key.hidden);
-      if (other) other.focus();
+    // A focused arrow key hands its focus on, never to the page: to the other
+    // one at the row's end, and to the link or key beside it once the row fits.
+    if (held && (held.hidden || held.disabled)) {
+      const keys = rowKeys();
+      const beside = Number(held.getAttribute('data-step')) < 0 ? keys[0] : keys[keys.length - 1];
+      const next = steps.find((key) => key !== held && !key.disabled && !key.hidden) || beside;
+      if (next) next.focus();
     }
   }
 
@@ -1049,7 +1058,7 @@ export function mountSiteFoot(foot) {
     // row scrolls to the one they reach.
     listen(scroller, 'keydown', (event) => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      const keys = Array.from(scroller.querySelectorAll('a[href], button')).filter((el) => el.getClientRects().length > 0);
+      const keys = rowKeys();
       const at = keys.indexOf(doc.activeElement);
       if (at === -1) return;
       const next = keys[at + (event.key === 'ArrowRight' ? 1 : -1)];
@@ -1111,9 +1120,12 @@ export function mountSiteFoot(foot) {
 
   showFold();
   clearBar();
+  // The keys work from here on, so the head's script leaves the fold in place (siteLookScript).
+  foot.dataset.mounted = '';
 
   return {
     destroy() {
+      delete foot.dataset.mounted;
       win.cancelAnimationFrame(frame);
       for (const undo of cleanups.splice(0)) undo();
     },
