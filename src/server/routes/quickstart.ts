@@ -546,6 +546,14 @@ export async function handleFetchSeed(
  */
 export const MAX_PENDING_COMPILES = 4;
 const JOB_TTL_MS = 10 * 60 * 1000;
+/**
+ * How long a compile on a model on this machine may be pending: 12 hours,
+ * the time the dashboard waits for it (`LOCAL_WAIT_MS` in BriefCompiler).
+ * Each request to the model has a limit of its own, but a compile makes a
+ * dozen and more of them one after another, and reading a seed's page is
+ * no model request.
+ */
+const LOCAL_JOB_TTL_MS = 12 * 60 * 60 * 1000;
 const COMPILE_RETRY_AFTER_SECONDS = 60;
 
 type JobStatus = 'pending' | 'done' | 'error';
@@ -618,7 +626,7 @@ interface CompileJob {
   scenario?: ScenarioPackage;
   error?: string;
   startedAt: number;
-  /** How long the job may be pending: 10 minutes, and no limit of its own on a model on this machine. */
+  /** How long the job may be pending: 10 minutes, and 12 hours on a model on this machine. */
   pendingMs: number;
   /** Set when the compile itself resolves; grounding after it has ten minutes of its own. */
   compiledAt?: number;
@@ -662,7 +670,7 @@ function isPending(job: CompileJob, now: number): boolean {
   if (now - (job.compiledAt ?? job.startedAt) <= job.pendingMs) return true;
   job.trace?.step('compile', 'failed');
   job.status = 'error';
-  job.error = 'The compile did not finish in 10 minutes. Try again.';
+  job.error = `The compile did not finish in ${job.pendingMs === LOCAL_JOB_TTL_MS ? '12 hours' : '10 minutes'}. Try again.`;
   job.resolvedAt = now;
   return false;
 }
@@ -802,8 +810,10 @@ export async function handleCompileFromSeed(
   const startedAt = Date.now();
   const trace = readBeforeLoad ? createCompileTrace(startedAt) : undefined;
   // Known before the compile starts, so it is said first: the page never
-  // names a search this compile does not make.
-  if (groundingAsked && !withGrounding) trace?.step('grounding', 'skipped');
+  // names a search this compile does not make. Every readable job on a model
+  // on this machine says it, `ground` or not, since a request of either kind
+  // joins the same job (the signature holds the grounding it runs, none).
+  if (!searchesByDefault(calls.provider)) trace?.step('grounding', 'skipped');
   const job: CompileJob = {
     jobId,
     signature,
@@ -811,10 +821,8 @@ export async function handleCompileFromSeed(
     readBeforeLoad,
     status: 'pending',
     startedAt,
-    // A model on this machine can take longer than 10 minutes over a brief.
-    // Each of its requests has its own limit (`localCallLimits`), so the
-    // compile always ends, and nobody else waits on this computer for it.
-    pendingMs: providerFacts(calls.provider).local ? Number.POSITIVE_INFINITY : JOB_TTL_MS,
+    // A model on this machine can take hours over a brief.
+    pendingMs: providerFacts(calls.provider).local ? LOCAL_JOB_TTL_MS : JOB_TTL_MS,
     trace,
   };
   compileJobs.set(jobId, job);

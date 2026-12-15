@@ -389,7 +389,8 @@ export async function runPairSimulations(
     }
   }
 
-  broadcast('complete', { timestamp: new Date().toISOString() });
+  // A stop while the verdict was written ends the pair as a stopped one.
+  broadcast('complete', { timestamp: new Date().toISOString(), ...(signal?.aborted ? { aborted: true } : {}) });
 }
 
 /**
@@ -729,10 +730,11 @@ export async function runBatchSimulations(
     }
   }
 
+  // A stop while the ranking was written ends the batch as a stopped one.
   broadcast('complete', {
     timestamp: new Date().toISOString(),
     batch: true,
-    ...(allAborted ? { aborted: true } : {}),
+    ...(allAborted || signal?.aborted ? { aborted: true } : {}),
   });
 }
 
@@ -927,6 +929,11 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
       console.log(`  ${verdict.summary}\n`);
     }
   } catch (verdictErr) {
+    // Stopped while the verdict was written: no verdict, and no failure.
+    if (opts.signal?.aborted) {
+      console.log('  Verdict not written: the run was stopped');
+      return;
+    }
     console.log('  Verdict generation failed:', verdictErr);
     broadcast('verdict_skipped', {
       mode: 'pair',
@@ -1051,6 +1058,11 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
       console.log(`  ${cohortVerdict.summary}\n`);
     }
   } catch (verdictErr) {
+    // Stopped while the ranking was written: no verdict, and no failure.
+    if (opts.signal?.aborted) {
+      console.log('  Cohort verdict not written: the batch was stopped');
+      return;
+    }
     const detail = verdictErr instanceof Error ? verdictErr.message : String(verdictErr);
     console.log('  Cohort verdict generation failed:', verdictErr);
     // Surface the failure to the dashboard so the user isn't left

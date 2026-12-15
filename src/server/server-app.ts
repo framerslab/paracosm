@@ -4357,6 +4357,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const compileProviderId = typeof requestedProvider === 'string' && requestedProvider.trim()
           ? requestedProvider.trim()
           : undefined;
+        // Only `true` turns a compile's search on, and only `false` turns it
+        // off: a request that sends anything else is refused, before the
+        // stream opens, rather than read by its truthiness.
+        if (webSearch !== undefined && webSearch !== null && typeof webSearch !== 'boolean') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'webSearch is true or false.' }));
+          return;
+        }
         if (compileProviderId !== undefined && !isTextProvider(compileProviderId)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: new UnknownProviderError(compileProviderId).message }));
@@ -4401,7 +4409,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // A compile on a model on this machine searches the web only when
         // the request turns search on. Worked out once, so the checks and
         // the day's count below read what the compile itself runs with.
-        let compileWebSearch = webSearch ?? searchesByDefault(provider);
+        let compileWebSearch: boolean = webSearch ?? searchesByDefault(provider);
         if (serverMode === 'hosted_demo' &&
             (!hasProviderCredentials(compileCredentials) || compileUsesHostSearch(body, compileWebSearch, env)) &&
             fromAnotherSite(req, allowedOrigins)) {

@@ -1134,6 +1134,24 @@ async function runWithResearch(
   // navigated away and the server pulled the plug after the grace
   // period" — not a failure of the sim, just an intentional cancel.
   let externallyAborted = false;
+  // The last turn that emitted its turn_done.
+  let lastDoneTurn = firstTurn - 1;
+  /**
+   * Ends a run its signal stopped: one sim_aborted event, with the reason
+   * the server stopped it with and the turns that finished. Called at the
+   * top of a turn, after a turn's events when the stop came while they ran,
+   * and after the last turn.
+   */
+  const endStopped = (turn: number, time: number) => {
+    externallyAborted = true;
+    emit('sim_aborted', {
+      turn, time,
+      reason: typeof opts.signal?.reason === 'string' ? opts.signal.reason : 'client_disconnected',
+      completedTurns: lastDoneTurn,
+      metrics: kernel.getState().metrics,
+      toolsForged: forgedToolNames(forgedLedger, allForges).length,
+    });
+  };
 
   for (let turn = firstTurn; turn <= maxTurns; turn++) {
     const time = timeSchedule[turn - 1] ?? (timeSchedule[timeSchedule.length - 1] + (turn - timeSchedule.length) * 5);
@@ -1148,14 +1166,7 @@ async function runWithResearch(
     // skip. Partial results already in the event buffer stay intact so
     // the user sees what was reached.
     if (opts.signal?.aborted && !externallyAborted) {
-      externallyAborted = true;
-      emit('sim_aborted', {
-        turn, time,
-        reason: typeof opts.signal.reason === 'string' ? opts.signal.reason : 'client_disconnected',
-        completedTurns: turn - 1,
-        metrics: kernel.getState().metrics,
-        toolsForged: forgedToolNames(forgedLedger, allForges).length,
-      });
+      endStopped(turn, time);
       break;
     }
 
@@ -1907,7 +1918,7 @@ async function runWithResearch(
       console.log(`  [outcome] ${outcome}${twinContext ? '' : ` (${event.category})`} effects: ${JSON.stringify(systemDeltas)}${movedPolitics ? ` politics: ${JSON.stringify(politicsDeltas)}` : ''}`);
       emit('outcome', { turn, time, outcome, category: event.category, emergent: !milestone, systemDeltas, ...(movedPolitics ? { politicsDeltas } : {}), eventIndex: ei, ...(barCheck ? { barCheck } : {}) });
       } catch (err) {
-        // A stop ended the call: the next turn's gate ends the run.
+        // A stop ended the call: the run ends below, after this loop.
         if (opts.signal?.aborted) break;
         // Classify event-loop errors. Provider-side failures (auth,
         // quota, rate_limit, network) route through reportProviderError
@@ -1927,6 +1938,13 @@ async function runWithResearch(
         // Continue to next event; don't kill the turn on transient errors
       }
     } // end inner event loop
+
+    // Stopped while this turn's events ran: the turn did not finish, and
+    // the run ends here, the last turn included, with the turns that did.
+    if (opts.signal?.aborted && !externallyAborted) {
+      endStopped(turn, time);
+      break;
+    }
 
     // ── Post-events: drift, reactions, memory, artifacts ──────────────
     const prevTime = turn === 1 ? startTime : timeSchedule[turn - 2] ?? startTime;
@@ -2026,6 +2044,7 @@ async function runWithResearch(
           }),
           emptyDecision(sc.departments.map(d => d.id as Department)),
         );
+    lastDoneTurn = turn;
     artifacts.push({
       turn, time, crisis: turnEventTitles.join(' / '),
       departmentReports: turnDeptReports.slice(),
@@ -2129,6 +2148,12 @@ async function runWithResearch(
         });
       }
     }
+  }
+
+  // Stopped after the last turn's events (while its people reacted, or its
+  // turn closed): the run still says it was stopped.
+  if (opts.signal?.aborted && !externallyAborted) {
+    endStopped(lastDoneTurn, timeSchedule[lastDoneTurn - 1] ?? startTime);
   }
 
   const final = kernel.export();
