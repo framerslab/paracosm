@@ -3,6 +3,7 @@ import { sendEvent, sendRunEvent } from '../../analytics/send';
 import { lastLaunchModelRoute, readLastLaunchConfig, readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { CompileRequestError, compileScenarioWithPolling, type CompileScenarioResult, type CompileStatus } from './compile-poll';
+import { compileStages } from './compile-stages';
 import { formatResetTime } from './first-screen/launchFailure';
 import { readReplacedBrief, readSimulationBrief, writeReplacedBrief, writeSimulationBrief } from './builder-draft';
 import { WarningGlyph } from './first-screen/marks';
@@ -15,6 +16,7 @@ import {
   takeOnePress,
   takeOnePressConfirm,
   useOnePressStage,
+  carryOnePressWait,
 } from './first-screen/onePress';
 import type { Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
@@ -48,6 +50,14 @@ const MIN = 200;
 const MAX = 50_000;
 const MB = 1024 * 1024;
 const RESUME_MS = 10 * 60 * 1000;
+/**
+ * How long the page waits for a brief on a model on this computer, and
+ * picks its job up again: 12 hours, as long as the server keeps it pending
+ * (`LOCAL_JOB_TTL_MS` in quickstart.ts).
+ */
+const LOCAL_WAIT_MS = 12 * 60 * 60 * 1000;
+/** A wait in words: '12 hours', '5 minutes'. */
+const waitWords = (ms: number) => ms >= 3_600_000 ? `${ms / 3_600_000} hours` : `${ms / 60_000} minutes`;
 /** What a compile that did not start says on Watch: the brief is too short, or is not ready to send. */
 const COMPILE_NOT_STARTED = `A what-if needs at least ${MIN} characters to build a scenario from it.`;
 /** What a compile refused at the day's limit says on Watch. */
@@ -130,7 +140,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const [since, setSince] = useState<number>();
   const [elapsed, setElapsed] = useState(0);
   const [limitRefusal, setLimitRefusal] = useState<number>();
-  const job = useRef<{ id: string; at: number } | null>(null);
+  /** The job the server acknowledged, when, and how long it may be picked up again. */
+  const job = useRef<{ id: string; at: number; keptMs: number } | null>(null);
   const waiting = useRef<AbortController | null>(null);
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const sectionRef = useRef<HTMLElement>(null);
@@ -349,7 +360,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   async function compile(): Promise<string | null> {
     if (held || waiting.current || !validateSeedText(brief).ok) return COMPILE_NOT_STARTED;
     const saved = job.current;
-    const resume = saved && Date.now() - saved.at < RESUME_MS ? saved : null;
+    const resume = saved && Date.now() - saved.at < saved.keptMs ? saved : null;
     if (limited && !resume) return COMPILE_LIMIT;
     const keys = sessionProviderKeys(readTabKeyOverrides());
     const transport = visitorKeyTransportError(keys);
@@ -364,16 +375,21 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     setSince(resume?.at ?? now);
     onBusy(true);
     if (!resume) sendEvent('mk_compile', { how: link ? 'url' : pdf ? 'pdf' : 'brief', key: payer });
+    // A last launch on a model on this machine compiles the brief there too,
+    // and the page waits for it, and keeps its job, for as long as the server
+    // does. A job picked up again keeps the wait it started with.
+    const modelRoute = lastLaunchModelRoute(readLastLaunchConfig(window.localStorage));
+    const keptMs = resume?.keptMs ?? (modelRoute.provider ? LOCAL_WAIT_MS : RESUME_MS);
+    const waitMs = keptMs === LOCAL_WAIT_MS ? LOCAL_WAIT_MS : 5 * 60 * 1000;
     try {
-      // A last launch on a model on this machine compiles the brief there too.
-      const modelRoute = lastLaunchModelRoute(readLastLaunchConfig(window.localStorage));
       const compiled = await compileScenarioWithPolling({
         seedText: brief.trim(), sourceUrl: link, domainHint: field.trim() || undefined,
         readBeforeLoad: true, ground: true, ...keys, ...modelRoute,
       }, {
         resumeJobId: resume?.id,
+        timeoutMs: waitMs,
         signal: controller.signal,
-        onJobId: jobId => { job.current = { id: jobId, at: now }; },
+        onJobId: jobId => { job.current = { id: jobId, at: now, keptMs }; },
         onStatus: setStatus,
       });
       job.current = null;
@@ -396,7 +412,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
           : `The compile failed: ${error.message} Press Compile to try again.`;
         setProblem(words);
       } else if (error instanceof Error && error.message.startsWith('Compile is taking longer')) {
-        words = 'The compile is taking longer than 5 minutes. The server keeps working; press Compile again in a minute to pick up its result.';
+        words = `The compile is taking longer than ${waitWords(waitMs)}. The server keeps working; press Compile again in a minute to pick up its result.`;
         setProblem(words);
         sendEvent('mk_compiled', { result: 'timeout' });
         return words;
@@ -429,6 +445,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
       writeSimulationBrief({ brief: '', prompt: readSimulationBrief().prompt });
       const current = new URL(window.location.href);
       current.searchParams.delete('prompt');
+      carryOnePressWait();
       window.location.replace(current.href);
       return true;
     } catch {
@@ -447,7 +464,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const pressStage = useOnePressStage();
   const factsRead = facts.rateLimit.status !== 'loading' && (payer === 'own' || facts.adminConfig.status !== 'loading');
   const compileForKey = () => {
-    setOnePressStage({ kind: 'compiling' });
+    // Watch shows the words being built from: the draft as it stands now, which the visitor may have edited.
+    setOnePressStage({ kind: 'compiling', whatIf: brief.trim() || null });
     // Asked for before the compile starts: its result can draw before the compile's own answer is read.
     autoLoad.current = true;
     void compile().then((stopped) => {
@@ -485,7 +503,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
 
   const selected = SOURCES.indexOf(source);
   const deficit = Math.max(0, MIN - length);
-  const resumeAvailable = job.current !== null && Date.now() - job.current.at < RESUME_MS;
+  const resumeAvailable = job.current !== null && Date.now() - job.current.at < job.current.keptMs;
   const domain = link ? validateSeedUrl(link) : null;
   const compileDisabled = held || !online || !validateSeedText(brief).ok || (limited && !resumeAvailable);
   return (
@@ -554,7 +572,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
                   waiting.current?.abort();
                   // Only a job the server acknowledged can be picked up again.
                   const kept = job.current;
-                  const minutes = kept ? Math.ceil((RESUME_MS - (Date.now() - kept.at)) / 60_000) : 0;
+                  const minutes = kept ? Math.ceil((kept.keptMs - (Date.now() - kept.at)) / 60_000) : 0;
                   setNotice(minutes > 0
                     ? `Press Compile again within ${minutes} ${minutes === 1 ? 'minute' : 'minutes'} to pick up its result.`
                     : 'The compile was not confirmed. Press Compile to start it again.');
@@ -630,23 +648,14 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
 });
 
 function CompileProgress({ status, elapsed }: { status: CompileStatus; elapsed: number }) {
-  const steps = [
-    { hooks: ['draft'], label: 'Draft the world' },
-    { hooks: ['seed', 'grounding'], label: 'Ground it in sources' },
-    { hooks: ['milestones'], label: 'Write the departments and the events' },
-  ];
+  const { stages, current } = compileStages(status);
   const clock = [Math.floor(elapsed / 60), elapsed % 60].map(value => String(value).padStart(2, '0')).join(':');
-  const recent = status.steps?.at(-1);
-  const step = recent ? steps.findIndex(item => item.hooks.includes(recent.step)) : -1;
   return <section className={styles.progress} aria-label="Compile progress">
     <h3 className={styles.subheading} data-text="heading">Compiling your brief</h3>
-    <p className={styles.data}>compiling · <time>{clock}</time>{step >= 0 ? ` · step ${step + 1} of ${steps.length}` : ''}</p>
-    <span className="sr-only" role="status">{step >= 0 ? steps[step]?.label : 'Compiling your brief'}</span>
+    <p className={styles.data}>compiling · <time>{clock}</time>{current >= 0 ? ` · step ${current + 1} of ${stages.length}` : ''}</p>
+    <span className="sr-only" role="status">{stages[current]?.label ?? 'Compiling your brief'}</span>
     <ol className={styles.steps}>
-      {steps.map(item => {
-        const last = status.steps?.filter(mark => item.hooks.includes(mark.step)).at(-1);
-        return <li key={item.label} data-state={last?.status} aria-current={last?.status === 'generating' ? 'step' : undefined}>{item.label}</li>;
-      })}
+      {stages.map(stage => <li key={stage.id} data-state={stage.state} aria-current={stage.state === 'generating' ? 'step' : undefined}>{stage.label}</li>)}
     </ol>
     <ScenarioSources status={status} />
     {status.milestones?.length ? <ul className={styles.log} aria-label="Written milestones">

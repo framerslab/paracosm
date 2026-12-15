@@ -973,3 +973,73 @@ test('a compile that finishes near its deadline keeps its scenario while groundi
     _resetCompileJobsForTest();
   }
 });
+
+test('a brief on a model on this machine stays pending for 12 hours, not 10 minutes, compiles on the model it names and never says it searches', async t => {
+  _resetCompileJobsForTest();
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  try {
+    const compiled = deferred<ScenarioPackage>();
+    const asked: Array<Record<string, unknown>> = [];
+    const deps = fakeDeps({
+      compileVisitor: 'fixture-visitor',
+      localModelRoutes: true,
+      compileFn: (_seed, options) => { asked.push(options as Record<string, unknown>); return compiled.promise; },
+    });
+    const req = {} as IncomingMessage;
+    const start = fakeRes();
+    await handleCompileFromSeed(req, start.res, {
+      seedText: VALID_SEED, readBeforeLoad: true, ground: true, provider: 'ollama', model: 'qwen2.5:7b',
+    }, deps);
+    assert.equal(start.get().status, 202);
+    const poll = { jobId: start.get().body.jobId, readBeforeLoad: true };
+    const read = async () => {
+      const answer = fakeRes();
+      await handleCompileFromSeedStatus(req, answer.res, poll, deps);
+      return answer.get().body;
+    };
+
+    now += 11 * 60 * 60 * 1000;
+    assert.equal((await read()).status, 'pending', 'eleven hours in, the compile goes on');
+    assert.deepEqual((await read()).steps.filter((s: { step: string }) => s.step === 'grounding').map((s: { status: string }) => s.status), ['skipped']);
+    assert.deepEqual(
+      asked.map(({ draftProvider, draftModel, provider, model }) => ({ draftProvider, draftModel, provider, model })),
+      [{ draftProvider: 'ollama', draftModel: 'qwen2.5:7b', provider: 'ollama', model: 'qwen2.5:7b' }],
+      'the draft and the hooks after it run on the model the request names',
+    );
+    compiled.resolve(ASYNC_TEST_SCENARIO);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal((await read()).status, 'done');
+    // Finished, it is kept for as long as the page picks it up: 12 hours from its start.
+    now += 50 * 60 * 1000;
+    assert.equal((await read()).status, 'done', 'fifty minutes after it finished, eleven hours and fifty minutes after it started');
+    now += 11 * 60 * 1000;
+    const gone = fakeRes();
+    await handleCompileFromSeedStatus(req, gone.res, poll, deps);
+    assert.equal(gone.get().status, 404, 'after 12 hours it is gone');
+
+    // A second brief whose compile does not end: past 12 hours it ends, and
+    // holds no place among the compiles the server runs at once.
+    const stuck = fakeRes();
+    await handleCompileFromSeed(req, stuck.res, { seedText: `${VALID_SEED} Again.`, readBeforeLoad: true, provider: 'ollama', model: 'qwen2.5:7b' }, {
+      ...deps, compileFn: () => new Promise(() => {}),
+    });
+    const stuckPoll = { jobId: stuck.get().body.jobId, readBeforeLoad: true };
+    const readStuck = async () => {
+      const answer = fakeRes();
+      await handleCompileFromSeedStatus(req, answer.res, stuckPoll, deps);
+      return answer.get().body;
+    };
+    assert.deepEqual(
+      (await readStuck()).steps.map((s: { step: string; status: string }) => [s.step, s.status]),
+      [['grounding', 'skipped']],
+      'a brief sent without `ground` says too that it searches nothing: a request with `ground` joins the same job',
+    );
+    now += 12 * 60 * 60 * 1000 + 1;
+    const ended = await readStuck();
+    assert.deepEqual({ status: ended.status, error: ended.error }, { status: 'error', error: 'The compile did not finish in 12 hours. Try again.' });
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});

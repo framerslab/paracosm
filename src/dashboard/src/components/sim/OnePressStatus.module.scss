@@ -30,3 +30,28 @@
     outline-offset: var(--watch-run-focus, 2px);
   }
 }
+
+// The time the wait has taken, under what is happening. Its figures keep their
+// width, so the line does not move as it counts.
+.clock {
+  padding-block-start: var(--frame-gap);
+  font-variant-numeric: tabular-nums;
+}
+
+// The visitor's own words while their scenario is built: under the stage on a
+// phone, beside it from the width of two columns.
+.whatIf {
+  min-inline-size: 0;
+  padding-inline-start: var(--frame-gap);
+  border-inline-start: var(--frame-rule-width) solid var(--edge-control);
+
+  h3, p { margin: 0; }
+  h3 { font: 600 var(--font-read)/1.4 var(--sans); }
+
+  p {
+    margin-block-start: var(--frame-gap);
+    font: 400 var(--font-read-body)/1.5 var(--sans);
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+}

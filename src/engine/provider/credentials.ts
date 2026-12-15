@@ -31,6 +31,13 @@ export interface ProviderCredentialOptions {
    * hosted demo never reads it from a request.
    */
   baseUrl?: string;
+  /**
+   * The longest one request to a model on this machine may take, in
+   * milliseconds, its wait in the model server's queue included. Default
+   * `PARACOSM_REQUEST_TIMEOUT_MS`, else one hour. A call to a hosted
+   * provider does not read it.
+   */
+  requestTimeoutMs?: number;
 }
 
 /** Search-provider credentials accepted by setup/run paths. */

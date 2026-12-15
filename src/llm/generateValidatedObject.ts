@@ -14,7 +14,7 @@ import {
   ObjectGenerationError,
 } from '@framers/agentos';
 import type { ZodType, z } from 'zod';
-import { baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../engine/provider/providers.js';
+import { baseUrlFor, fallbackChainFor, localCallLimits, providerFacts, staysOnProvider, type ModelCallLimits } from '../engine/provider/providers.js';
 
 export interface ValidatedObjectOptions<T extends ZodType> {
   provider: string;
@@ -40,6 +40,8 @@ export interface ValidatedObjectOptions<T extends ZodType> {
    * hosted provider, AgentOS's own reading of its variable.
    */
   baseUrl?: string;
+  /** How long a request to a model on this machine may take, and the signal that stops it (`localCallLimits`). */
+  limits?: ModelCallLimits;
   /**
    * Ordered provider fallback chain. Defaults to disabled for explicit-key
    * calls, under `stayOnProvider`, and for every provider but OpenAI and
@@ -117,6 +119,7 @@ export async function generateValidatedObject<T extends ZodType>(
       ...(opts.effort ? { effort: opts.effort } : {}),
       ...(apiKey ? { apiKey } : {}),
       ...(baseUrl ? { baseUrl } : {}),
+      ...localCallLimits(opts.provider, opts.limits),
       // A call to an address the caller named stays there.
       fallbackProviders: opts.fallbackProviders ?? fallbackChainFor(opts.provider, apiKey, staysOnProvider(opts.stayOnProvider, opts.baseUrl)),
     });
