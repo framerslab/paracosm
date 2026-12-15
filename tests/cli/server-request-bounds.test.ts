@@ -131,18 +131,38 @@ test('a session replay to a reader that does not read holds a bounded amount of 
   });
 });
 
-test('a session replay whose frames carry characters outside ASCII plays to its end', async () => {
-  // 200 frames of 1,000 three-byte characters (U+4E16): each frame is about
-  // 3 KB on the wire and about 1,000 UTF-16 code units. The frames a response
-  // takes in one turn before it pushes back pass 64 KiB in bytes while the
-  // socket counts them under its own 64 KiB, so the socket never drains on its
-  // own and the replay goes on only if the server waits on something it does.
-  await withServer({ sessionStore: largeSessionStore(200, 1000, '\u4e16') }, async ({ base }) => {
-    const res = await fetch(`${base}/sessions/big/replay`, { signal: AbortSignal.timeout(20_000) });
-    assert.equal(res.status, 200);
-    const text = await res.text();
-    assert.equal(text.split('event: sim\n').length - 1, 200, 'every frame of the session is replayed');
-    assert.ok(text.endsWith('event: replay_done\ndata: {}\n\n'), 'the replay ends with replay_done');
+test('a session replay whose frames carry characters outside ASCII plays to its end for a reader slower than the server', async () => {
+  // 8,000 frames of 1,000 three-byte characters (U+4E16), about 24 MB: each
+  // frame is about 3 KB on the wire and about 1,000 UTF-16 code units. The
+  // reader waits a second before it reads, as a busy browser does, so the
+  // socket's buffers fill and a write the server hands it completes later.
+  // The frames a response takes in one turn before it pushes back pass
+  // 64 KiB in bytes while the socket counts them under its own 64 KiB, so the
+  // socket never drains on its own: the replay goes on only if the server
+  // waits on something that does happen when the write completes.
+  await withServer({ sessionStore: largeSessionStore(8000, 1000, '\u4e16') }, async ({ port }) => {
+    const socket = connect(port, '127.0.0.1');
+    await once(socket, 'connect');
+    socket.pause();
+    socket.write('GET /sessions/big/replay HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n');
+    const chunks: Buffer[] = [];
+    socket.on('data', (chunk: Buffer) => { chunks.push(chunk); });
+    const ended = once(socket, 'end');
+    try {
+      await sleep(1000);
+      socket.resume();
+      let timer: NodeJS.Timeout | undefined;
+      const timedOut = new Promise<'timed out'>(resolve => { timer = setTimeout(() => resolve('timed out'), 30_000); });
+      const outcome = await Promise.race([ended.then(() => 'ended' as const), timedOut]);
+      clearTimeout(timer);
+      assert.equal(outcome, 'ended', 'the replay ends within 30 s');
+      const text = Buffer.concat(chunks).toString('utf8');
+      assert.match(text, /^HTTP\/1\.1 200 /);
+      assert.equal(text.split('event: sim\n').length - 1, 8000, 'every frame of the session is replayed');
+      assert.ok(text.includes('event: replay_done\ndata: {}\n\n'), 'the replay ends with replay_done');
+    } finally {
+      socket.destroy();
+    }
   });
 });
 
