@@ -30,6 +30,7 @@
  * names the run: the page's run line holds turn 0, each turn and the
  * verdict, 8 to 10 frames.
  */
+import { peopleOfNote } from '../components/viz/grid/crowd';
 
 /** One event of a saved run's replay stream, as the server sent it. */
 export interface SavedRunEvent {
@@ -506,7 +507,17 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
       throw new Error(`${named} has different starting people in ${leader.name}’s timeline.`);
     }
   }
-  const namedIds = new Set(startingPeople.filter(agent => agent.featured).slice(0, REPLAY_NAMED).map(agent => agent.id));
+  // The people of note by Watch's own rule (crowd.ts, `peopleOfNote`): each leader's first roster that features
+  // anyone, the starting colony only where none does. The home page names one list for both colonies, so a run
+  // whose leaders' lists differ cannot be shown as Watch shows it.
+  const ofNote = leaders.map(leader => peopleOfNote([
+    ...Array.from({ length: turns }, (_, at) => agentsOf(needed('systems_snapshot', leader.name, at + 1))),
+    startingPeople,
+  ].map(roster => roster.map(agent => ({ agentId: agent.id, featured: agent.featured, alive: agent.alive })))));
+  if (ofNote.some(list => list.join('|') !== ofNote[0].join('|'))) {
+    throw new Error(`${named} has different people of note in its leaders’ timelines.`);
+  }
+  const namedIds = new Set(ofNote[0].slice(0, REPLAY_NAMED));
   const personOf = (agent: Agent, alive: boolean): ReplayPerson => [
     indexOf(agent.id, agent.name),
     departmentOf(agent.department),

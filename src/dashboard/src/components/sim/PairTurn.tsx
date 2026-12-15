@@ -2,7 +2,7 @@ import { useId, useState, type MouseEvent, type ReactNode } from 'react';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { sendEvent } from '../../analytics/send';
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
-import { outcomeWords } from '../shared/outcomeWords';
+import { outcomeSaid } from '../shared/outcomeWords';
 import { describeBarCheck } from './EventCard';
 import { figureLabel } from './pair-figures';
 import { hasChoice, type PairDecision, type PairTurnData } from './pair-turn';
@@ -102,7 +102,7 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstBar, re
       {replied ? <>
         <p data-type-role="decision"><AiWritten authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten></p>
         {/* What came of it, in a sentence the home page says the same way. */}
-        {outcome && <p data-type-role="body" data-watch-outcome={outcome}>{outcomeWords(outcome) || outcome.replace(/_/g, ' ')}</p>}
+        {outcome && <p data-type-role="body" data-watch-outcome={outcome}>{outcomeSaid(outcome)}</p>}
         {check && <div className={styles.watchChoiceRow}>
           <p className={styles.watchKind}>
             {check.bar < 57 ? 'Bold leader.' : check.bar > 57 ? 'Careful leader.' : 'Balanced leader.'}{' '}
@@ -275,7 +275,7 @@ function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, op
               if (!leader || !hasChoice(choice)) return null;
               const outcome = sides[i]?.outcome?.outcome;
               return <p className={styles.watchCompact} data-watch-other={i + 1} key={i}>
-                <span data-type-role="leader-name"><AiWritten authored={leader.info?.aiAuthorship?.fields.includes('name') === true}>{leader.name}</AiWritten></span>: {typeof outcome === 'string' && outcomeWords(outcome) && `${outcomeWords(outcome)} `}
+                <span data-type-role="leader-name"><AiWritten authored={leader.info?.aiAuthorship?.fields.includes('name') === true}>{leader.name}</AiWritten></span>: {typeof outcome === 'string' && outcome !== '' && `${outcomeSaid(outcome)} `}
                 <AiWritten authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten>
               </p>;
             })}

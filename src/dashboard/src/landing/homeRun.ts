@@ -251,6 +251,16 @@ export function namedOnSide(digest: LandingReplay, index: number, side: SideInde
   return namedAt(peopleOfNoteIn(digest).map(String), people.filter(person => person[2] === 1).map(person => String(person[0]))).map(Number);
 }
 
+/**
+ * Where a named person's name stands: on the tiles set aside for it, or, on a
+ * field too small to set room aside for every person of note, on the side of
+ * the person with more of the field. A person named in place of one who died
+ * is then named here as on Watch.
+ */
+export function nameRoom(layout: Pick<Layout, 'w' | 'names'>, person: ReplayPerson, place: Place): { way: -1 | 1; tiles: readonly number[] } {
+  return layout.names.get(personKey(person)) ?? { way: place.x < layout.w / 2 ? 1 : -1, tiles: [] };
+}
+
 /** A run's frames as the tile rule reads turns, for one side: turn 0 is the colony both start with. */
 export function tileTurns(digest: LandingReplay, side: SideIndex): TileTurn[] {
   const turnOf = (turn: number, people: readonly ReplayPerson[]): TileTurn => ({
@@ -537,7 +547,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       }
       mark.setAttribute('data-state', state);
       // A double ring says the person is named here.
-      mark.toggleAttribute('data-named', state !== 'lost' && namedNow.has(person[0]) && Boolean(layout?.names.has(personKey(person))));
+      mark.toggleAttribute('data-named', state !== 'lost' && namedNow.has(person[0]));
       mark.setAttribute('aria-label', personName(index, side, person[0]));
       mark.style.setProperty('--x', `${place.x.toFixed(1)}px`);
       mark.style.setProperty('--y', `${place.y.toFixed(1)}px`);
@@ -629,12 +639,12 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
 
   /** Each person a name is shown for on a side, with the tiles set aside for it. */
   function namedOn(index: number, side: SideIndex) {
-    if (!layout) return [];
-    const { names } = layout;
+    const shown = layout;
+    if (!shown) return [];
     const named = new Set(namedOnSide(digest, index, side));
     return standing(index, side).flatMap(({ person, state }) => {
-      const room = state === 'lost' || !named.has(person[0]) ? undefined : names.get(personKey(person));
-      return room ? [{ person, room }] : [];
+      const place = state === 'lost' || !named.has(person[0]) ? null : placeOf(person);
+      return place ? [{ person, room: nameRoom(shown, person, place) }] : [];
     });
   }
 

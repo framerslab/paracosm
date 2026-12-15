@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TURN_MS, itemsOf, namedOnSide, placePeople, tileTurns } from './homeRun';
+import { TURN_MS, itemsOf, nameRoom, namedOnSide, peopleOfNoteIn, placePeople, tileTurns } from './homeRun';
 import { buildLandingReplay, type ReplayPerson, type SavedRun } from './replayDigest';
 import { computeGameState } from '../hooks/useGameState';
 import type { SimEvent } from '../hooks/useSSE';
@@ -10,9 +10,10 @@ import { buildVizSnapshots } from '../components/viz/useVizSnapshots';
 import { createFieldCrowd } from '../components/viz/grid/fieldCrowd';
 
 const scenarios = fileURLToPath(new URL('../../../../scenarios/', import.meta.url));
+const scenarioFiles = readdirSync(scenarios).filter(name => name.endsWith('.json')).map(name => JSON.parse(readFileSync(scenarios + name, 'utf-8')) as unknown);
 const digest = buildLandingReplay(
   JSON.parse(readFileSync(new URL('./pinned-run.json', import.meta.url), 'utf-8')) as SavedRun,
-  readdirSync(scenarios).filter(name => name.endsWith('.json')).map(name => JSON.parse(readFileSync(scenarios + name, 'utf-8')) as unknown),
+  scenarioFiles,
 );
 const key = (person: ReplayPerson) => `${person[0]}:${person[1]}`;
 
@@ -37,6 +38,30 @@ describe('the people a field names', () => {
         assert.ok(onWatch.length > 0 && onWatch.length <= 3, `leader ${side + 1}, turn ${turn.turn}: ${onWatch.join(', ')}`);
       }
     }
+  });
+});
+
+describe('the people of note', () => {
+  it("refuses a run whose leaders have different people of note: the home page's one list could not name them as Watch does", () => {
+    const changed = structuredClone(saved);
+    const first = changed.events.map(entry => entry.data as { type?: string; leader?: string; data?: { turn?: number; agents?: Array<{ agentId: string; featured?: boolean }> } })
+      .find(data => data?.type === 'systems_snapshot' && data.leader === 'Dietrich Voss' && data.data?.turn === 1);
+    assert.ok(first?.data?.agents?.some(agent => agent.agentId === 'col-dr-yuki-tanaka' && agent.featured), 'Dietrich Voss features Dr. Yuki Tanaka at turn 1');
+    for (const agent of first.data.agents) if (agent.agentId === 'col-dr-yuki-tanaka') agent.featured = false;
+    assert.throws(() => buildLandingReplay(changed, scenarioFiles), /has different people of note in its leaders’ timelines/);
+  });
+
+  it('names a person named in place of one who died on a field too small to set room aside for them, on the side with more of the field', () => {
+    const { names, places, w } = placePeople(digest, 358, 280);
+    const ofNote = peopleOfNoteIn(digest);
+    const without = digest.start.people.filter(person => ofNote.includes(person[0]) && !names.has(key(person)));
+    assert.ok(without.length > 0, 'the small field sets room aside for fewer than all five people of note');
+    for (const person of without) {
+      const place = places.get(key(person))!;
+      assert.deepEqual(nameRoom({ w, names }, person, place), { way: place.x < w / 2 ? 1 : -1, tiles: [] }, digest.names[person[0]]);
+    }
+    const kept = digest.start.people.find(person => names.has(key(person)))!;
+    assert.equal(nameRoom({ w, names }, kept, places.get(key(kept))!), names.get(key(kept)));
   });
 });
 

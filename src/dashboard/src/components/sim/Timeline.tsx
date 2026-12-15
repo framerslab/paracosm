@@ -1,5 +1,5 @@
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
-import { outcomeWords } from '../shared/outcomeWords';
+import { outcomeSaid } from '../shared/outcomeWords';
 import { useEffect, useRef, type CSSProperties } from 'react';
 import type { GameState, ActorSideState } from '../../hooks/useGameState';
 import { getActorColorVar } from '../../hooks/useGameState';
@@ -72,7 +72,7 @@ function extractTurns(sideState: ActorSideState, isComplete: boolean): TurnEntry
 function outcomeLabel(outcome?: string): { label: string; color: string } {
   if (!outcome) return { label: '', color: 'var(--text-3)' };
   const color = outcome.includes('success') ? 'var(--green)' : 'var(--rust)';
-  return { label: outcomeWords(outcome) || outcome.replace(/_/g, ' '), color };
+  return { label: outcomeSaid(outcome), color };
 }
 
 /** The outcome in its sentence, after a mark in the colour of how it went. */
