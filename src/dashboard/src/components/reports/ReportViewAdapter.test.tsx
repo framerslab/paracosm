@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import * as React from 'react';
 import { renderToString } from 'react-dom/server';
 import { ReportViewAdapter } from './ReportViewAdapter.js';
 import { recordedValue, undeclaredMetric } from '../sim/pair-figures.js';
