@@ -16,15 +16,15 @@ const MAX_HOLD = 90;
 /** The focus coordinates are percentages of the recorded viewport. */
 export const COMPONENTS = [
   {
-    id: 'write', name: 'Write your own what-if',
-    caption: 'Write a brief and compile it into a scenario you can run.',
-    spans: ['write', 'compile', 'read'], focus: { x: 12, y: 35, zoom: 1.08 }, frames: 334,
+    id: 'choose', name: 'Choose a scenario',
+    caption: 'Pick a ready-made scenario and read who leads each side.',
+    spans: ['choose', 'leaders'], focus: { x: 8, y: 64, zoom: 1.07 }, frames: 334,
   },
   {
-    id: 'run', name: 'Run with its leaders',
-    caption: 'Mars Genesis gives each colony a leader. See who leads before you start.',
-    replayCaption: 'Mars Genesis gives each colony a leader. Read their profiles before opening the replay.',
-    spans: ['leaders', 'start'], focus: { x: 8, y: 64, zoom: 1.07 }, frames: 334,
+    id: 'write', name: 'Write your own what-if',
+    caption: 'Or describe your own what-if. One press builds the scenario and runs it.',
+    replayCaption: 'Or describe your own what-if. On a day with no free run, a saved run plays.',
+    spans: ['write', 'compile', 'read'], focus: { x: 12, y: 35, zoom: 1.08 }, frames: 334,
   },
   {
     id: 'watch', name: 'Watch the run play',
@@ -96,9 +96,7 @@ function planComponent(record, spec, from) {
   if (holdFrames < MIN_HOLD || holdFrames > MAX_HOLD) {
     throw new Error(`${spec.id}: the recorded action leaves ${(holdFrames / FPS).toFixed(2)}s for the closing hold`);
   }
-  const caption = spec.id === 'write' && record.compileRefused
-    ? 'Compile turns an editable brief into a scenario you can inspect before running.'
-    : (record.mode === 'replay' && spec.replayCaption) || spec.caption;
+  const caption = (record.mode === 'replay' && spec.replayCaption) || spec.caption;
   return { ...spec, frames, from, caption, openFrames: OPEN_FRAMES, holdFrames, pieces };
 }
 

@@ -19,8 +19,8 @@ test('the entry point can start without a duplicate module binding', () => {
 function calmMarsRecording(durations = {}) {
   let at = 1000;
   const spans = [
+    ['choose', 3100], ['leaders', 4300],
     ['write', 2400], ['compile', 96000, 'wait'], ['read', 1900],
-    ['leaders', 5300], ['start', 2100],
     ['watch-live', 176000, 'wait'], ['watch', 3800], ['grid', 1300],
     ['reports', 6800], ['replay', 2400], ['fork', 4500],
   ];
@@ -41,7 +41,7 @@ test('the Mars recording has a readable full cut and a two-component loop', () =
   assert.equal(full.titleFrames, 2 * FPS);
   assert.equal(full.endFrames, 3 * FPS);
   assert.deepEqual(full.chapters.map(({ text }) => text), [
-    'Write your own what-if', 'Run with its leaders', 'Watch the run play',
+    'Choose a scenario', 'Write your own what-if', 'Watch the run play',
     'Reports and the verdict', 'Fork and replay',
   ]);
   assert.deepEqual(hero.chapters.map(({ text }) => text), ['Watch the run play', 'Reports and the verdict']);
@@ -99,7 +99,7 @@ test('the media checker requires a caption across the entire Mars component', (t
   const checker = fileURLToPath(new URL('./check-demo.mjs', import.meta.url));
   const result = spawnSync(process.execPath, [checker, '--dist', dist], { encoding: 'utf8' });
   assert.equal(result.status, 1);
-  assert.match(result.stdout, /full: caption must cover the whole component Write your own what-if/);
+  assert.match(result.stdout, /full: caption must cover the whole component Choose a scenario/);
 });
 
 test('the render command preserves the recording when output contains input', (t) => {

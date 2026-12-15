@@ -2,7 +2,8 @@
  * Records the five demo components in order. Page setup between them is left
  * out of the edit. Each component keeps consecutive show and wait spans so its
  * actions can play at normal speed while compile and turn waits are compressed.
- * If a new run is unavailable, the recorder opens the saved Mars run.
+ * The what-if's run is the day's one free run. If it is unavailable, the
+ * recorder goes on with the saved Mars run.
  *
  * Usage:
  *   node record-demo.mjs [--host https://paracosm.agentos.sh] [--out output/demo]
@@ -34,6 +35,8 @@ if (!Number.isFinite(RUN_CAP_MS) || RUN_CAP_MS < 0) {
   throw new Error('DEMO_RUN_CAP_MS must be a finite, nonnegative number');
 }
 
+/** The scenario chosen on Run in the first component. The recorder does not start it. */
+const CHOSEN = 'Lunar Outpost';
 /** The what-if typed into the landing page. Over 200 characters, the size the demo compiles. */
 const DRAFT = 'What if a port city of 400,000 closes its harbour for a week after a chemical spill? '
   + 'The mayor must choose: close it fully, reopen one terminal for food and fuel, or send ships to a rival port. '
@@ -69,7 +72,7 @@ page.setDefaultTimeout(30_000);
 page.on('pageerror', (error) => log('page error:', String(error).slice(0, 200)));
 
 const segments = [];
-const shown = { mode: null, startPressed: false, forkLeaderSelected: false, compileRefused: false, replayHref: null, scenario: null, problems: [] };
+const shown = { mode: null, refused: false, forkLeaderSelected: false, replayHref: null, problems: [] };
 
 /** Runs one step of the demo, marking its span; a failure is logged and the step is left out. */
 async function step(id, kind, fn) {
@@ -166,7 +169,7 @@ const syncMs = now();
 await page.evaluate(() => { document.body.style.background = '#ff00ff'; });
 await hold(500);
 
-// ── 1. Landing page ──────────────────────────────────────────────────────
+// The saved run the home page links, for a day with no free run.
 await step('load-landing', 'cut', async () => {
   await page.goto(`${HOST}/`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.getByRole('heading', { level: 1 }).first().waitFor({ state: 'visible', timeout: 30_000 });
@@ -179,115 +182,78 @@ await step('load-landing', 'cut', async () => {
   await hold(600);
 });
 
-await step('carry-brief', 'cut', async () => {
-  const field = page.getByRole('textbox', { name: 'Your what-if' });
-  await bringIntoView(field);
-  await field.fill(DRAFT);
-  await press(page.getByRole('button', { name: 'Run this what-if', exact: true }));
-});
+// ── 1. Choose a scenario on Run ──────────────────────────────────────────
+const heading = (name) => page.getByRole('heading', { level: 1, name, exact: true });
+const leaders = page.getByRole('region', { name: 'Leaders', exact: true });
 
-// ── 2. Run ───────────────────────────────────────────────────────────────
 await step('load-run', 'cut', async () => {
-  await page.waitForURL(/\/sim/, { timeout: 30_000 });
+  await page.goto(`${HOST}/sim?tab=quickstart`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   await page.getByRole('tablist', { name: 'Run sections', exact: true }).waitFor({ state: 'visible', timeout: 45_000 });
   await dismissConsent();
-  await page.getByRole('button', { name: 'Write your own', exact: true }).waitFor({ state: 'visible', timeout: 45_000 });
+  await leaders.waitFor({ state: 'visible' });
+  await toTop();
   await hold(800);
 });
 
-const builder = page.getByRole('region', { name: 'Make or choose a scenario', exact: true });
-const brief = builder.getByRole('textbox', { name: 'Brief', exact: true });
-const compiled = builder.getByRole('region', { name: 'Compiled scenario', exact: true });
-const compile = builder.getByRole('button', { name: 'Compile', exact: true });
-const heading = (name) => page.getByRole('heading', { level: 1, name, exact: true });
-const start = page.getByRole('button', { name: /^Start(?: |$)/ });
-
-await step('open-write', 'cut', async () => {
-  if (!(await visible(brief))) await press(page.getByRole('button', { name: 'Write your own', exact: true }));
-  await brief.waitFor({ state: 'visible' });
-  await bringIntoView(brief);
+const chooseAt = now();
+await step('choose', 'show', async () => {
+  await press(page.getByRole('button', { name: /^Scenario: / }));
+  const option = page.getByRole('listbox', { name: 'Scenarios', exact: true }).getByRole('option', { name: CHOSEN, exact: true });
+  await option.waitFor({ state: 'visible' });
+  await hold(900);
+  await press(option);
+  await heading(CHOSEN).waitFor({ state: 'visible', timeout: 45_000 });
 });
 
-const writeAt = now();
+await step('leaders', 'show', async () => {
+  await bringIntoView(leaders);
+  await hold(900);
+  const other = leaders.getByRole('tab', { name: /^Show /, selected: false });
+  if (await other.first().isVisible()) await press(other);
+  await holdUntil(chooseAt + 6850);
+});
+
+await hold(400);
+
+// ── 2. Write a what-if on the home page and run it with one press ─────────
+const line = page.getByRole('slider', { name: 'Run line', exact: true }).first();
+
+await step('open-what-if', 'cut', async () => {
+  await page.goto(`${HOST}/`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await dismissConsent();
+  const field = page.getByRole('textbox', { name: 'Your what-if' });
+  await bringIntoView(field);
+  await field.fill(DRAFT);
+  await field.press('Control+End');
+  await hold(400);
+});
+
 await step('write', 'show', async () => {
-  if ((await brief.inputValue()).trim() !== DRAFT) throw new Error('the landing brief did not carry over to Run');
-  await brief.press('Control+End');
   await page.keyboard.type(FINISH_BRIEF, { delay: 15 });
   await hold(400);
-  await press(compile);
+  await press(page.getByRole('button', { name: 'Run this what-if', exact: true }));
 });
 
-const compiledOk = await step('compile', 'wait', async () => {
-  const progress = builder.getByRole('region', { name: 'Compile progress', exact: true });
-  const result = compiled.getByRole('heading', { name: /^Compiled: / });
+// The press opens Watch. It builds the scenario there and starts the run; with
+// no free run left it plays a saved run, and a run that could not start says why.
+await step('compile', 'wait', async () => {
+  const failed = page.locator('[data-testid="one-press-status"][data-stage="failed"]');
   const timeout = 315_000;
-  await Promise.race([
-    result.waitFor({ state: 'visible', timeout }).catch(() => {}),
-    builder.getByRole('alert').waitFor({ state: 'visible', timeout }).catch(() => {}),
+  const outcome = await Promise.race([
+    line.waitFor({ state: 'visible', timeout }).then(() => 'run', () => 'timeout'),
+    failed.waitFor({ state: 'visible', timeout }).then(() => 'failed', () => 'timeout'),
   ]);
+  log(`after Run this what-if: ${outcome}`);
+  if (outcome === 'run') shown.mode = new URL(page.url()).searchParams.has('replay') ? 'replay' : 'live';
+  else shown.refused = true;
   await hold(250);
-  shown.compileRefused = !(await result.isVisible());
-  // Keep a readable result or an honest view of the brief when compilation is unavailable.
-  return shown.compileRefused ? await progress.isVisible() || await brief.isVisible() : true;
 });
 
 await step('read', 'show', async () => {
-  if (!compiledOk) return false;
-  if (!shown.compileRefused) await bringIntoView(compiled.getByRole('heading', { name: /^Compiled: / }));
   await hold(2550);
-  await holdUntil(writeAt + 6850);
 });
 
 await hold(400);
-
-await step('ready-run', 'cut', async () => {
-  const clear = page.getByRole('button', { name: 'Clear your draft', exact: true });
-  if (await visible(clear)) await press(clear);
-  const picker = page.getByRole('button', { name: /^Scenario: / });
-  await press(picker);
-  const mars = page.getByRole('listbox', { name: 'Scenarios', exact: true }).getByRole('option', { name: 'Mars Genesis', exact: true });
-  await press(mars);
-  await heading('Mars Genesis').waitFor({ state: 'visible', timeout: 45_000 });
-  shown.scenario = 'Mars Genesis';
-  await toTop();
-  await bringIntoView(page.getByRole('region', { name: 'Leaders', exact: true }));
-});
-
-await hold(300);
-const runAt = now();
-await step('leaders', 'show', async () => {
-  const leaders = page.getByRole('region', { name: 'Leaders', exact: true });
-  await leaders.waitFor({ state: 'visible' });
-  await hold(2450);
-  const other = leaders.getByRole('tab', { name: /^Show /, selected: false });
-  if (await other.first().isVisible()) await press(other);
-  await hold(1150);
-});
-
-await step('start', 'show', async () => {
-  await bringIntoView(start);
-  if ((await start.first().getAttribute('aria-disabled')) !== 'true' && await start.first().isEnabled()) {
-    await press(start);
-    shown.startPressed = true;
-  }
-  await holdUntil(runAt + 6850);
-});
-
-await hold(400);
-
-// A new run when the host takes one, else the saved run it offers.
-await step('run-begins', 'wait', async () => {
-  if (!shown.startPressed) return false;
-  const status = page.getByRole('status', { name: /^Simulation status: (Running|Complete)\b/ });
-  const refused = page.getByText(/did not start|is in use|busy|free runs left today: 0|no free runs/i);
-  const outcome = await Promise.race([
-    status.first().waitFor({ state: 'visible', timeout: 120_000 }).then(() => 'live'),
-    refused.first().waitFor({ state: 'visible', timeout: 120_000 }).then(() => 'refused'),
-  ]).catch(() => 'timeout');
-  log(`after Start: ${outcome}`);
-  if (outcome !== 'live') return false;
-  shown.mode = 'live';
-});
 
 async function loadReplay() {
   await openDemoReplay(page, shown.replayHref);
@@ -297,7 +263,7 @@ async function loadReplay() {
 }
 
 await step('open-replay', 'cut', async () => {
-  if (shown.mode === 'live') return false;
+  if (shown.mode !== null) return false;
   await loadReplay();
 });
 
@@ -311,7 +277,6 @@ await step('watch-live', 'wait', async () => {
 
 async function recordWatch(started = now()) {
   await step('watch', 'show', async () => {
-    const line = page.getByRole('slider', { name: 'Run line', exact: true }).first();
     await line.waitFor({ state: 'visible', timeout: 15_000 });
     const pause = page.getByRole('button', { name: 'Pause', exact: true });
     if (await pause.first().isVisible()) await press(pause);
@@ -382,7 +347,6 @@ await step('reports', 'show', async () => {
 await hold(400);
 
 // ── 5. Replay a turn and open its fork ────────────────────────────────────
-const line = page.getByRole('slider', { name: 'Run line', exact: true }).first();
 await step('return-to-watch', 'cut', async () => {
   await openTab('Watch');
   await line.waitFor({ state: 'visible' });
@@ -407,10 +371,10 @@ await step('fork', 'show', async () => {
   await press(fork);
   const dialog = page.getByRole('dialog', { name: /^Fork at / });
   const leader = dialog.getByRole('combobox', { name: 'Override leader', exact: true });
-  const option = leader.getByRole('option', { name: /^Dietrich Voss\b/ });
   await leader.focus();
   await hold(600);
-  await leader.selectOption({ label: (await option.innerText()).trim() });
+  // The dialog opens on the first leader. Each run brings its own, so take the second.
+  await leader.selectOption({ index: 1 });
   if (!(await dialog.getByRole('button', { name: 'Fork', exact: true }).isEnabled())) {
     throw new Error('the fork with the selected leader is held');
   }

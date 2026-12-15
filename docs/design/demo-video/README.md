@@ -25,13 +25,13 @@ Both cuts are H.264 at 1280 by 720 with no audio track.
 
 ## What it shows, in order
 
-1. **Write your own what-if**. Open a brief and compile it into a scenario.
-2. **Run with its leaders**. Read the Mars Genesis leader profiles before starting the simulation.
+1. **Choose a scenario**. Pick a ready-made scenario on Run and read its leaders' profiles.
+2. **Write your own what-if**. Type one on the home page and press Run this what-if once. Watch builds the scenario and starts the run.
 3. **Watch the run play**. Step through decisions and see the colonies at the selected turn.
 4. **Reports and the verdict**. Compare the leaders and read the explanation of the outcome.
 5. **Fork and replay**. Revisit a turn and choose a different leader for a fork.
 
-When a new run is unavailable, the recorder opens the saved Mars run. The hero loop pairs Watch and Reports. The full cut has a two-second title and a three-second end card.
+The what-if's run is the one Watch, Reports and the fork show. When no free run is left, the saved Mars run takes its place. The hero loop pairs Watch and Reports. The full cut has a two-second title and a three-second end card.
 
 ## How it is made
 
