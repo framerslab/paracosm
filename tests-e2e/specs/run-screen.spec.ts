@@ -108,10 +108,11 @@ async function capture(page: Page, side: 'before' | 'after', name: string) {
     .toEqual([viewport.width * 2, viewport.height * 2]);
 }
 
+// An element that never comes fails here in 10 s, not at the test's end with the run still going.
 const tones = (element: Locator) => element.evaluate(node => {
   const { color, backgroundColor, borderBlockEndColor, borderBlockStartColor } = getComputedStyle(node);
   return { color, backgroundColor, borderBlockEndColor, borderBlockStartColor };
-});
+}, undefined, { timeout: 10_000 });
 
 async function expectInkOutsideCanvas(watch: Locator) {
   const offenders = await watch.evaluate(root => {
@@ -173,7 +174,8 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
           const decisions = watch.getByRole('article', { name: /’s decision$/ });
           for (const ci of [0, 2]) {
             expect(await tones(decisions.nth(ci))).toEqual(await tones(decisions.nth(ci + 1)));
-            expect(await tones(decisions.nth(ci).getByRole('img'))).toEqual(await tones(decisions.nth(ci + 1).getByRole('img')));
+            // What came of each decision, said in its sentence, reads in the same tones on both sides.
+            expect(await tones(decisions.nth(ci).locator('[data-watch-outcome]'))).toEqual(await tones(decisions.nth(ci + 1).locator('[data-watch-outcome]')));
           }
         }
         await page.mouse.move(0, 0);
