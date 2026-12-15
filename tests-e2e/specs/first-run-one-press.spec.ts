@@ -214,6 +214,9 @@ for (const width of WIDTHS) {
       const took = await pressUntilTurnOne(page, key);
       expect(took, 'turn 1 shows on Watch within 5 seconds of the press').toBeLessThanOrEqual(FIRST_TURN_MS);
       await expect(runName(page, 'Lunar Outpost')).toBeVisible();
+      const watch = page.locator('#tabpanel-sim');
+      await expect(watch.getByText('Lunar Arrival', { exact: true }).filter({ visible: true }).first()).toBeVisible();
+      await expect(watch.getByText('Deciding…', { exact: true }).filter({ visible: true }).first()).toBeVisible();
       await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('tab') === 'sim' && !url.searchParams.has('start'));
       expect(await setupDrawn(page), 'the Run tab’s setup screen never draws between the press and the run').toBeNull();
       await picture(page, `watch-turn-1-lunar-outpost-${width}-${look}`);
