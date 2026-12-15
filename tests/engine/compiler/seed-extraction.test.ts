@@ -61,9 +61,9 @@ test('a compile from a seed ends when the model answers the extraction with an e
   assert.ok(scenario.knowledge, 'the scenario has a knowledge bundle, with no fact from the seed');
 });
 
-test('facts a model could not read are asked for again by the next compile of the same seed', async () => {
+for (const [what, reading] of [['nothing', '{}'], ['topics with no fact', '{"topics":["Power"],"facts":[],"searchQueries":[],"crisisCategories":[]}']] as const) test(`a reading with ${what} is asked for again by the next compile of the same seed`, async () => {
   const cacheDir = mkdtempSync(join(tmpdir(), 'paracosm-seed-cache-'));
-  const answers = ['{}', JSON.stringify(loadCompilerFixture('extraction-orchard.json'))];
+  const answers = [reading, JSON.stringify(loadCompilerFixture('extraction-orchard.json'))];
   let asked = 0;
   // Only the extraction is answered; every hook takes its fallback.
   const generateText = async (prompt: unknown): Promise<string> => (JSON.stringify(prompt).includes('extract domain knowledge') ? answers[asked++] ?? '{}' : 'no hook');
@@ -71,8 +71,8 @@ test('facts a model could not read are asked for again by the next compile of th
     const compile = () => compileScenario(templateScenario('seed-read-twice'), { seedText: SEED, webSearch: false, cache: true, cacheDir, generateText });
     await compile();
     const second = await compile();
-    assert.equal(asked, 2, 'the empty reading was not kept');
-    assert.ok(Object.keys(second.knowledge.topics).length > 0, 'the second compile has the facts');
+    assert.equal(asked, 2, 'the reading with no fact was not kept');
+    assert.ok(Object.values(second.knowledge.topics).some(topic => topic.canonicalFacts.length > 0), 'the second compile has the facts');
     await compile();
     assert.equal(asked, 2, 'a reading with facts is kept');
   } finally {

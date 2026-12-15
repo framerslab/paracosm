@@ -20,6 +20,11 @@
  * - Ollama stopped, or without the model, is a 503 that says what to do; no
  *   run opens.
  * - Stopping a run on Ollama ends the request it waits on.
+ * - A run stopped while its scenario compiles, or followed by a newer run of
+ *   its visitor's, never opens, and a server with no room for it says so
+ *   before anything is compiled.
+ * - No Quickstart route sends a hosted provider's key to an address a request
+ *   names, and a request that names OpenAI or Anthropic runs on that one.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -33,7 +38,7 @@ import type { StubRequest } from '../runtime/helpers/stub-openai-transport.js';
 import { startStubOllama, type OllamaExchange, type StubOllama } from '../runtime/helpers/stub-ollama-server.js';
 import { newStepLog, stepReply } from '../runtime/helpers/stub-ollama-steps.js';
 import { describeCalls, modelCalls, setHostKeys, withProviderWire, type WireCall } from './helpers/provider-wire.js';
-import { readReplay, startServer, waitFor, type RunServer } from './helpers/run-server.js';
+import { atlasLab, heldRun, readReplay, settingsBody, startServer, waitFor, type Runner, type RunServer } from './helpers/run-server.js';
 
 const MODEL = 'qwen2.5:7b';
 const TWIN = '/api/quickstart/simulate-intervention';
@@ -83,7 +88,7 @@ interface LocalTwin {
  */
 async function localTwin(
   body: (twin: LocalTwin) => Promise<void>,
-  options: { models?: string[]; beforeReply?: (request: OllamaExchange) => Promise<void> | void } = {},
+  options: { models?: string[]; beforeReply?: (request: OllamaExchange) => Promise<void> | void; runner?: Runner; maxRuns?: number } = {},
 ): Promise<void> {
   const scenarioDir = mkdtempSync(join(tmpdir(), 'paracosm-local-twin-'));
   const appDir = mkdtempSync(join(tmpdir(), 'paracosm-local-twin-app-'));
@@ -96,7 +101,7 @@ async function localTwin(
   const stub = await startStubOllama({ models: options.models ?? [MODEL], reply, beforeReply: options.beforeReply });
   const agents = recordingChatAgents();
   const start = (env: Record<string, string> = {}) => startServer({
-    appDir, scenarioDir, env, extra: { getDigitalTwinWorld: undefined, chatAgent: agents.chatAgent },
+    appDir, scenarioDir, env, runner: options.runner, maxRuns: options.maxRuns, extra: { getDigitalTwinWorld: undefined, chatAgent: agents.chatAgent },
   });
   const asStub = (call: WireCall): StubRequest => ({
     url: call.url, path: call.path, model: call.model ?? '', system: call.system, lastUser: call.lastUser, text: call.text, body: {},
@@ -256,6 +261,87 @@ test('the answer of a twin run on Ollama starts while its scenario compiles, and
       }
       return undefined;
     },
+  });
+});
+
+test('a twin whose scenario still compiles never opens once it is stopped or a newer run has started', async () => {
+  const held = heldRun();
+  let letGo: () => void = () => {};
+  const compiling = new Promise<void>(resolve => { letGo = resolve; });
+  await localTwin(async ({ api, stub, onOllama }) => {
+    const openedKeys = async (visitor: Parameters<typeof readReplay>[0]) => (await readReplay(visitor))
+      .filter(frame => frame.event === 'active_scenario').map(frame => [frame.data.kind, frame.data.runKey]);
+    const stopper = api.cookied();
+    const first = await stopper.post(TWIN, { ...TWIN_BODY, ...onOllama, runKey: 'twin-stopped-early' });
+    await waitFor(() => chats(stub).some(isCompile), 'the compile to start', 10_000);
+    const stopped = await (await stopper.post('/clear', { runKey: 'twin-stopped-early', stop: true })).json();
+    assert.deepEqual(stopped, { cleared: true, runKey: 'twin-stopped-early' });
+    // The compile is still held: the answer does not wait for it.
+    assert.equal((await first.json() as { code?: string }).code, 'run_left');
+
+    const runner = api.cookied();
+    const second = await runner.post(TWIN, { ...TWIN_BODY, ...onOllama, runKey: 'twin-overtaken' });
+    assert.equal((await runner.post('/setup', settingsBody(atlasLab))).status, 200);
+    assert.equal((await second.json() as { code?: string }).code, 'run_left');
+
+    letGo();
+    // A third twin runs in the world those two were waiting for.
+    const third = await api.cookied().post(TWIN, { ...TWIN_BODY, ...onOllama });
+    assert.ok((await third.json() as { artifact?: unknown }).artifact);
+    assert.deepEqual(await openedKeys(stopper), [], 'the stopped twin opened nothing');
+    assert.deepEqual((await openedKeys(runner)).map(([kind]) => kind), ['pair'], 'the newer run is still its visitor’s run');
+    held.runs[0].release();
+  }, { runner: held.runner, beforeReply: request => (isCompile(request) ? compiling : undefined) });
+});
+
+test('a server with no room for a twin run says so before it compiles anything', async () => {
+  const held = heldRun();
+  await localTwin(async ({ api, stub, onOllama }) => {
+    assert.equal((await api.cookied().post('/setup', settingsBody(atlasLab))).status, 200);
+    await waitFor(() => held.runs[0], 'the other run');
+    const refused = await api.cookied().post(TWIN, { ...TWIN_BODY, ...onOllama });
+    assert.equal(refused.status, 503);
+    assert.ok(Number(refused.headers.get('Retry-After')) > 0, 'with a time to try again');
+    assert.equal((await refused.json() as { maxRuns?: number }).maxRuns, 1);
+    assert.deepEqual(chats(stub), []);
+    held.runs[0].release();
+  }, { runner: held.runner, maxRuns: 1 });
+});
+
+const BRIEF = 'A research station on a frozen moon loses its supply ship and must ration power, air and food. '.repeat(3);
+const ROUTES: ReadonlyArray<readonly [path: string, body: Record<string, unknown>]> = [
+  [TWIN, TWIN_BODY],
+  ['/api/quickstart/generate-actors', { scenarioId: 'mars-genesis', count: 2 }],
+  ['/api/quickstart/compile-from-seed', { seedText: BRIEF, readBeforeLoad: true }],
+];
+
+test('no Quickstart route sends a hosted provider’s key to an address the request names', async () => {
+  const before = process.env.GROQ_API_KEY;
+  process.env.GROQ_API_KEY = 'groq-not-a-real-key-for-a-test';
+  try {
+    await localTwin(async ({ api, stub, hosted, blocked }) => {
+      for (const [path, body] of ROUTES) {
+        const refused = await api.cookied().post(path, { ...body, provider: 'groq', model: 'llama-3.3-70b', baseUrl: stub.url });
+        assert.equal(refused.status, 400, path);
+        assert.match(String((await refused.json() as { error?: string }).error), /groq is a hosted provider, so this server sends its calls to no address a request names/, path);
+      }
+      assert.deepEqual(stub.seen, [], 'the address was sent nothing');
+      assert.deepEqual([...hosted(), ...blocked()], []);
+    });
+  } finally {
+    if (before === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = before;
+  }
+});
+
+test('a request that holds both keys and names Anthropic runs there, never on OpenAI', async () => {
+  await localTwin(async ({ api, hosted }) => {
+    const keys = { apiKey: 'sk-visitor-not-real', anthropicKey: 'visitor-anthropic-key-not-real' };
+    for (const [path, body] of ROUTES.slice(0, 2)) {
+      const from = hosted().length;
+      await (await api.cookied().post(path, { ...body, ...keys, provider: 'anthropic' })).text();
+      assert.deepEqual([...new Set(hosted().slice(from).map(call => call.provider))], ['anthropic'], path);
+    }
   });
 });
 

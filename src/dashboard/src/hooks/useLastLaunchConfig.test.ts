@@ -186,6 +186,14 @@ test('modelCallFields: a request on a model on this machine names it and carries
   assert.deepEqual(modelCallFields(keys, storage), { provider: 'ollama', model: 'qwen2.5:7b' });
 });
 
+test('modelCallFields: a request on OpenAI or Anthropic names the one Settings names, beside the keys', () => {
+  const keys = { apiKey: 'sk-test', anthropicKey: 'test-anthropic-key' };
+  const storage = fakeStorage();
+  writeModelChoice(storage, { provider: 'anthropic' });
+  assert.deepEqual(modelCallFields(keys, storage), { ...keys, provider: 'anthropic' });
+  assert.deepEqual(settingsModelRoute(storage), {}, 'it is no model on this machine');
+});
+
 test('a saved choice that is not one reads as none', () => {
   for (const raw of ['not json', '[]', '{}', '{"provider":4}', '{"provider":"  "}']) {
     assert.equal(readModelChoice(fakeStorage({ [MODEL_CHOICE_KEY]: raw })), null, raw);
