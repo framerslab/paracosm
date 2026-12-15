@@ -29,19 +29,28 @@ import { runSimulation, type RunOptions } from './orchestrator/index.js';
 import type { ActorInput } from '../engine/types.js';
 import { runBatch, type BatchConfig, type BatchManifest } from './batch.js';
 import { compileScenario } from '../engine/compiler/index.js';
+import { isTextProvider } from '../engine/provider/providers.js';
 import type { CompileOptions } from '../engine/compiler/types.js';
 import type { KeyPersonnel } from '../engine/core/agent-generator.js';
 import type { LlmProvider, ScenarioPackage, SimulationModelConfig } from '../engine/types.js';
-import type { CostPreset } from '../cli/sim-config.js';
+import { modelsWithDefault, type CostPreset } from '../cli/sim-config.js';
 
 /** Options passed to `createParacosmClient`. Every field is optional and composes with env-var reads. */
 export interface ParacosmClientOptions {
   /**
-   * Default provider for `runSimulation` / `runBatch`. Env fallback:
-   * `PARACOSM_PROVIDER=openai` or `=anthropic`. Per-call `opts.provider`
-   * still wins.
+   * Default provider for `runSimulation` / `runBatch`, by AgentOS's id.
+   * Env fallback: `PARACOSM_PROVIDER` (`openai`, `anthropic`, `ollama` or
+   * any other text provider the installed AgentOS registers). Per-call
+   * `opts.provider` still wins.
    */
   provider?: LlmProvider;
+  /**
+   * The address of a model on this machine, for every run and compile of
+   * the client. Env fallback: `PARACOSM_BASE_URL`; for Ollama, else
+   * `OLLAMA_BASE_URL`, else http://localhost:11434. Per-call `baseUrl`
+   * still wins.
+   */
+  baseUrl?: string;
   /**
    * Default cost preset. Env fallback: `PARACOSM_COST_PRESET=quality`
    * or `=economy`.
@@ -102,7 +111,6 @@ export interface ParacosmClient {
   ) => Promise<ScenarioPackage>;
 }
 
-const VALID_PROVIDERS: readonly LlmProvider[] = ['openai', 'anthropic'] as const;
 const VALID_PRESETS: readonly CostPreset[] = ['quality', 'economy'] as const;
 
 function envString(key: string): string | undefined {
@@ -118,12 +126,10 @@ function readEnvClientOptions(): ParacosmClientOptions {
   const rawProvider = envString('PARACOSM_PROVIDER');
   const rawCompilerProvider = envString('PARACOSM_COMPILER_PROVIDER');
   const rawPreset = envString('PARACOSM_COST_PRESET');
-  const provider = rawProvider && (VALID_PROVIDERS as readonly string[]).includes(rawProvider)
-    ? (rawProvider as LlmProvider)
-    : undefined;
-  const compilerProvider = rawCompilerProvider && (VALID_PROVIDERS as readonly string[]).includes(rawCompilerProvider)
-    ? (rawCompilerProvider as LlmProvider)
-    : undefined;
+  // A provider is one of AgentOS's text providers: the installed AgentOS
+  // says which, so one it adds in a later version is read here too.
+  const provider = rawProvider && isTextProvider(rawProvider) ? rawProvider : undefined;
+  const compilerProvider = rawCompilerProvider && isTextProvider(rawCompilerProvider) ? rawCompilerProvider : undefined;
   const costPreset = rawPreset && (VALID_PRESETS as readonly string[]).includes(rawPreset)
     ? (rawPreset as CostPreset)
     : undefined;
@@ -142,6 +148,7 @@ function readEnvClientOptions(): ParacosmClientOptions {
 
   return {
     provider,
+    baseUrl: envString('PARACOSM_BASE_URL'),
     compilerProvider,
     costPreset,
     models: Object.keys(models).length > 0 ? models : undefined,
@@ -199,30 +206,42 @@ export function createParacosmClient(options: ParacosmClientOptions = {}): Parac
     ?? fromEnv.compilerProvider
     ?? provider;
   const compilerModel = options.compilerModel ?? fromEnv.compilerModel;
+  const baseUrl = options.baseUrl ?? fromEnv.baseUrl;
+  const withBaseUrl = <T extends { baseUrl?: string }>(opts: T): T =>
+    opts.baseUrl || !baseUrl ? opts : { ...opts, baseUrl };
 
   const hasClientModels = Object.keys(mergedModels).length > 0;
+  /**
+   * A call's role models: the client's pins, then the call's shared model
+   * over every role, then the roles the call names. A call with neither
+   * keeps the client's pins; with no pins either, the preset decides.
+   */
+  const callModels = (
+    shared: string | undefined,
+    own: Partial<SimulationModelConfig> | undefined,
+  ): Partial<SimulationModelConfig> | undefined => {
+    if (!hasClientModels && !shared && !own) return undefined;
+    return { ...mergedModels, ...modelsWithDefault(shared, own) };
+  };
 
   return {
     runSimulation: (leader, keyPersonnel, opts = {}) => runSimulation(leader, keyPersonnel, {
-      ...opts,
+      ...withBaseUrl(opts),
       provider: opts.provider ?? provider,
       costPreset: opts.costPreset ?? costPreset,
       // Per-role merge so caller's override only stomps the role(s)
-      // they specified, not the whole client pin.
-      models: hasClientModels || opts.models
-        ? { ...mergedModels, ...opts.models }
-        : undefined,
+      // they specified, not the whole client pin; a shared `model` on the
+      // call covers every role the call does not name.
+      models: callModels(opts.model, opts.models),
     }),
     runBatch: (config) => runBatch({
-      ...config,
+      ...withBaseUrl(config),
       provider: config.provider ?? provider,
       costPreset: config.costPreset ?? costPreset,
-      models: hasClientModels || config.models
-        ? { ...mergedModels, ...config.models }
-        : undefined,
+      models: callModels(config.model, config.models),
     }),
     compileScenario: (scenarioJson, opts = {}) => compileScenario(scenarioJson, {
-      ...opts,
+      ...withBaseUrl(opts),
       provider: opts.provider ?? compilerProvider,
       model: opts.model ?? compilerModel,
     }),

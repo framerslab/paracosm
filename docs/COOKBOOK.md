@@ -1157,6 +1157,89 @@ The current state ships a working ai-agent leader end-to-end through the API. UI
 
 ---
 
+## Running offline on a local model: Ollama
+
+Every step of this page also runs on a model on your own computer, with no API key and no internet connection: pass `provider: 'ollama'` and the name of a model you have pulled. The compile, the leaders, every turn, the chat, the verdict and the run's title go to Ollama, nothing falls back to a hosted provider, and the run costs $0.00.
+
+### Input
+
+```bash
+ollama pull qwen2.5:14b
+OLLAMA_CONTEXT_LENGTH=32768 ollama serve   # or start the desktop app; see "Which models" below
+```
+
+Code, from a brief to two finished runs:
+
+```typescript
+import { run } from 'paracosm';
+
+const artifact = await run('A research station on a frozen moon loses its supply ship', {
+  provider: 'ollama', model: 'qwen2.5:14b', maxTurns: 6,
+});
+console.log(artifact.cost); // { totalUSD: 0, llmCalls: ... }
+```
+
+The same steps one by one, with a scenario JSON compiled on the local model and a fork:
+
+```typescript
+import { compileScenario, WorldModel } from 'paracosm';
+import worldJson from './scenarios/submarine.json' with { type: 'json' };
+
+const local = { provider: 'ollama', model: 'qwen2.5:14b' } as const;
+const scenario = await compileScenario(worldJson, local);
+const wm = WorldModel.fromScenario(scenario);
+const parent = await wm.simulate({ actor, ...local, maxTurns: 6, seed: 42, captureSnapshots: true });
+const branch = await wm.forkFromArtifact(parent, 3);
+const child = await branch.simulate({ actor: otherActor, ...local, maxTurns: 6, seed: 42 });
+```
+
+A compile on Ollama from a brief or a URL searches the web for the brief's facts only when you turn search on (`webSearch: true` on `run()`, `runMany()` and `compileScenario()`, `--web-search` on the command line) and a search key is set: by default the brief's search queries stay on your computer.
+
+In the dashboard, once a run from Settings has run on Ollama, Quickstart compiles a brief and writes leaders on that run's provider, model and address too, and a chat with a person of a saved run on Ollama runs on that run's model at the server's own Ollama address (`OLLAMA_BASE_URL`). A saved run whose calls went to another address is refused with what to set.
+
+`baseUrl` points the calls at an Ollama on another address (a GPU box on the LAN); without it Paracosm reads `OLLAMA_BASE_URL`, else uses `http://localhost:11434`. A client from `createParacosmClient()` takes the call's own `baseUrl` first, then the client's `baseUrl` option, then `PARACOSM_BASE_URL`.
+
+The command line:
+
+```bash
+paracosm run 6 --provider ollama --model qwen2.5:14b
+paracosm run 6 --provider ollama --model qwen2.5:14b --base-url http://gpu-box:11434
+paracosm compile scenarios/submarine.json --provider ollama --model qwen2.5:14b
+paracosm dashboard   # Settings > Provider > Ollama (this computer), then the model and the address
+```
+
+### Output
+
+A run on a local model is a `RunArtifact` like any other: it saves to `output/` (or `PARACOSM_OUTPUT_DIR`), loads in the dashboard's Library and replays without a model. Its `cost.totalUSD` is `0`, and the cost on each streamed event (`_cost`) carries `localModel: true`, which the dashboard's status line shows as **$0.00 local model**.
+
+Before the first model call the compile and the run each check that Ollama answers and holds every model they name, and stop with one of these, saving nothing. (A compile given a `generateText` of your own makes no such check: your function makes the calls.)
+
+```text
+Can't reach Ollama at http://localhost:11434. Start it with `ollama serve`.
+The server at http://localhost:11434 does not answer as Ollama does (GET /api/tags: HTTP 401). Check the address.
+Model qwen2.5:14b isn't on this machine. Run `ollama pull qwen2.5:14b`.
+```
+
+Each is a `LocalModelUnavailableError` (exported from `paracosm`), with `code` `PARACOSM_LOCAL_MODEL_UNREACHABLE`, `PARACOSM_LOCAL_MODEL_UNEXPECTED` or `PARACOSM_LOCAL_MODEL_MISSING`. A fork of a run on Ollama runs where the run ran. The run's file records its provider and a digest of its address (`scenarioExtensions.modelRouting`; the address itself stays out of a file that can be shared). The dashboard's server forks it on that provider and the run's own models (`provenance.models`), whatever Settings launched last, at the server's own address for Ollama (`OLLAMA_BASE_URL`, else `http://localhost:11434`), and only when that address has the same digest. A run started at another address typed in Settings is refused with `This run ran on ollama at another address than this server's (...). Set OLLAMA_BASE_URL to the address the run used, then fork it again.`
+
+### What just happened
+
+Paracosm sends every call to AgentOS with the provider, the model and the address, no key and an empty fallback chain, so a call that fails on Ollama stays on Ollama even with `OPENAI_API_KEY` set. AgentOS's Ollama provider calls Ollama's own API: `GET /` to check it runs, `GET /api/tags` for the models pulled, `POST /api/chat` for each call. The wire, request by request, is in [`tests/runtime/local-model-offline.test.ts`](../tests/runtime/local-model-offline.test.ts): CI starts a stub Ollama on a loopback port, refuses every other connection the process tries (the global `fetch`, `http`, `https` and the sockets under them), and runs a two-turn compile and simulation with fake hosted keys in the environment. The run must finish with every model request at the stub, nothing refused and a cost of 0. [`tests/cli/local-model-cli.test.ts`](../tests/cli/local-model-cli.test.ts) does the same through `paracosm run` and `paracosm compile`.
+
+### Which models
+
+*Untested:* we have not yet measured which local models finish a six-turn run cleanly, and this table will hold the measurements when they exist. Until then:
+
+| Size | Examples | Expect |
+|---|---|---|
+| 7 to 8B | `qwen2.5:7b`, `llama3.1:8b` | The smallest worth trying. More schema retries and fallbacks: thinner department reports, fewer forged tools. |
+| 14B | `qwen2.5:14b` | A reasonable first pick on a 16 GB machine. |
+| 32 to 70B | `qwen2.5:32b`, `llama3.3:70b` | Closest to the hosted tiers; needs the memory to match. |
+
+Every structured call is validated with Zod and retried with the error. After the last retry a step of a run takes its fallback (the top candidates as heads at turn 0, an empty report, the safe option), so a weak model still finishes the run; the scenario draft and the leaders `run()` writes before any run have no fallback, and stop the call with the schema's error. Ollama gives a model 4k tokens of context on a machine with less than 24 GiB of VRAM ([Ollama: context length](https://docs.ollama.com/context-length)), which cuts the department prompts short: raise it with `OLLAMA_CONTEXT_LENGTH` and check the `CONTEXT` column of `ollama ps`.
+
+---
+
 ## Cost summary
 
 The full `cookbook-e2e.ts` run on 2026-04-25 against OpenAI economy preset:

@@ -158,7 +158,11 @@ A hook that fails either check is generated again, with one `[compile]` line tha
 
 What this holds after a deploy that changes the runner's rules or what its context holds: a compile restores every cached hook that passes both checks with no model call, and calls the model once for each hook that does not. A server restores its saved scenarios at boot with every saved hook that passes both checks; each one that does not keeps the compiler's fallback, and raising `COMPILE_SCHEMA_VERSION` compiles every saved scenario again at the next boot, on the keys that compile may use. The checks read the text and take no path through it. The second reads code only: a name in a string, a template's text, a regular expression or a comment is not counted. It does count a name the hook never reaches, or one the hook declares for itself, so such a hook is generated again though it would have run. It reads a member where its name is written, after a dot or in brackets as a string (`Symbol['for']`). A built-in the hook reaches without writing its name, through a key it computes for example, is not found: that hook is restored and throws at the call that reaches the built-in. A restored hook is not run through its smoke test, so a hook that fails for any other reason (a key the state does not hold, say) is restored as it is and fails where it did before.
 
-Compilation costs ~$0.10 and is cached to disk. The compiler accepts `--seed-text` and `--seed-url` for domain research, and `--no-web-search` to skip web enrichment. `compileFromSeed` (`WorldModel.fromPrompt`, the Quickstart) is the prompt-only wrapper: a model drafts this same JSON contract from a prompt or a document, and the draft is normalized, checked and compiled.
+Compilation costs ~$0.10 and is cached to disk. The compiler accepts `--seed-text` and `--seed-url` for domain research, and `--no-web-search` to skip web enrichment (on Ollama web enrichment is off unless `--web-search` or `webSearch: true` turns it on). `compileFromSeed` (`WorldModel.fromPrompt`, the Quickstart) is the prompt-only wrapper: a model drafts this same JSON contract from a prompt or a document, and the draft is normalized, checked and compiled.
+
+#### Providers
+
+Every model call, in the compile and in the run, goes through AgentOS with the provider, the model and the address of its compile or run. `LlmProvider` is AgentOS's own provider id, so `provider` takes any text provider AgentOS supports (`textProviderIds()` in [`providers.ts`](../src/engine/provider/providers.ts) lists the ones the installed AgentOS registers), and a provider a later AgentOS adds works with no change here. Facts about a provider (its key and address variables, its default models) come from AgentOS's registry; one small table keyed by AgentOS's ids holds the rest (Ollama runs on this machine and costs nothing; OpenAI and Anthropic fall back to each other), with key optional, cost unknown and no fallback for an id it does not name. Ollama runs offline: `ollama pull qwen2.5:14b`, then `run(prompt, { provider: 'ollama', model: 'qwen2.5:14b' })` or `paracosm run 4 --provider ollama --model qwen2.5:14b`. Its calls go to `baseUrl`, else `OLLAMA_BASE_URL`, else `http://localhost:11434`, with no key and an empty fallback chain, after a check ([`local-check.ts`](../src/engine/provider/local-check.ts)) that Ollama answers and holds each model; the run's cost is 0. A run on such a provider records it in its file (`scenarioExtensions.modelRouting`) and its first frame, with a digest of its address, so a fork and a chat on a saved copy run on the same model at the same address. Steps: [Run it offline with Ollama](../README.md#run-it-offline-with-ollama).
 
 #### What a scenario compiled from a prompt declares
 
@@ -1155,7 +1159,7 @@ src/
 │   ├── physics/     physics modules registry
 │   ├── traits/      HEXACO + AI-agent trait registries
 │   ├── presets/     actor presets
-│   ├── provider/    provider key resolution + credentials
+│   ├── provider/    provider facts from AgentOS, key resolution, credentials, the local model check
 │   ├── digital-twin/  public-API alias barrel for WorldModel as DigitalTwin
 │   ├── data-driven-hooks/
 │   └── registries/  effects, events, metrics

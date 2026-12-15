@@ -14,6 +14,7 @@ import type { ScenarioClientPayload } from '../../../hooks/useScenario.js';
 import { actorForLaunch } from '../../../run-payload.js';
 import {
   isLastLaunchFor,
+  lastLaunchAddress,
   readTabKeyOverrides,
   readLastLaunchConfig,
   type KeyOverrides,
@@ -328,7 +329,7 @@ export function effectiveBatch(facts: ServerFacts, settings: LaunchSettings): nu
 /**
  * The run Start launches, worked out once. Its body is what the launch has
  * always posted, with the run's own turns: the visitor's provider keys and
- * search keys, the provider, models and economics of their last launch, the
+ * search keys, the provider, models, model address and economics of their last launch, the
  * scenario's written leaders when they fill the run, the scenario's seed,
  * snapshots on, and the scenario's id.
  */
@@ -353,6 +354,9 @@ export function effectiveLaunch(
   const economics = launchEconomics(last?.economics);
   if (lastProvider) body.provider = lastProvider;
   if (isRecord(lastModels)) body.models = lastModels;
+  // A last launch on a model on this machine went to the address it named.
+  const address = lastLaunchAddress(last);
+  if (address) body.baseUrl = address;
   if (economics) body.economics = economics;
   const written = writtenLeaders(scenario);
   if (written.length >= size) {

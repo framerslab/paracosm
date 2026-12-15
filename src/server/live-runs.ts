@@ -31,7 +31,7 @@ import { basename, join } from 'node:path';
 import { publicResultFrame, readRunProvenance, recordedRunProvenance, withoutBrief, withRunProvenance } from './services/run-record.js';
 import { makeRunProvenance, scenarioSourceDigestOf, type RunProvenance } from '../engine/schema/index.js';
 import type { BroadcastFn } from '../cli/pair-runner.js';
-import type { NormalizedSimulationConfig } from '../cli/sim-config.js';
+import type { LocalModelRouting, NormalizedSimulationConfig } from '../cli/sim-config.js';
 import type { StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import type { LlmProvider, ScenarioPackage } from '../engine/types.js';
 
@@ -286,6 +286,13 @@ export interface OpenRunInput {
   seedText: string | null;
   config: NormalizedSimulationConfig | null;
   provenance?: RunProvenance;
+  /**
+   * The provider, role models and address digest of a run on a model on this
+   * machine (`localModelRouting` in src/cli/sim-config.ts). Its first frame
+   * carries them, so a saved copy of the run is answered on that model and
+   * nowhere else. Absent for a run on OpenAI or Anthropic.
+   */
+  modelRouting?: LocalModelRouting;
   /** A fork's parent run and turn. */
   forkedFrom?: { parentRunId: string; atTurn: number } | null;
   /** The run's key; minted when absent. */
@@ -725,6 +732,7 @@ export class LiveRunRegistry {
       forkedFrom: input.forkedFrom ?? null,
       kind: input.kind,
       provenance: run.provenance,
+      ...(input.modelRouting ? { modelRouting: input.modelRouting } : {}),
       payer: input.payer,
       leaders: input.config?.actors.length,
       turns: input.config?.turns,

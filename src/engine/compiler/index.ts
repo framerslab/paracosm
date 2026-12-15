@@ -27,11 +27,9 @@ import type { ScenarioPackage, ScenarioHooks, LlmProvider } from '../types.js';
 import type { CompileOptions, GenerateTextFn } from './types.js';
 import { CompileStoppedError } from './types.js';
 import { resolveProviderWithFallback } from '../provider/resolver.js';
-import {
-  apiKeyForProvider,
-  fallbackProvidersFor,
-  resolveProviderFromCredentials,
-} from '../provider/credentials.js';
+import { resolveProviderFromCredentials } from '../provider/credentials.js';
+import { apiKeyFor, assertTextProvider, ownEntry, providerCallOptions, providerFacts, type ProviderCall } from '../provider/providers.js';
+import { checkLocalModels } from '../provider/local-check.js';
 import {
   COMPILE_SCHEMA_VERSION,
   cachedHooksModel,
@@ -64,35 +62,100 @@ export type { SeedIngestionOptions } from './seed-ingestion.js';
 /**
  * Build a default generateText function using AgentOS. Accepts both the
  * legacy string form (no cache) and the cache-aware `{ system, prompt }`
- * form used by the schema/code/prose wrappers.
+ * form used by the schema/code/prose wrappers. Every call carries the
+ * compile's provider, key, address and fallback chain (`call`): no fallback
+ * to another provider on an explicit key, for a provider that does not fall
+ * back (a local model among them), or when the compile stays on its
+ * provider (`stayOnProvider`, the hosted demo).
  */
-async function buildDefaultGenerateText(provider: LlmProvider, model: string, apiKey?: string, stayOnProvider?: boolean): Promise<GenerateTextFn> {
+async function buildDefaultGenerateText(call: ProviderCall, model: string): Promise<GenerateTextFn> {
   const { generateText } = await import('@framers/agentos');
-  // No fallback to another provider on an explicit key, or when the compile
-  // stays on its provider (`stayOnProvider`, the hosted demo).
-  const fallbackProviders = fallbackProvidersFor(apiKey, stayOnProvider);
   return async (promptOrOptions) => {
     if (typeof promptOrOptions === 'string') {
-      const r = await generateText({
-        provider,
-        model,
-        prompt: promptOrOptions,
-        apiKey,
-        fallbackProviders,
-      });
+      const r = await generateText({ ...call, model, prompt: promptOrOptions });
       return r.text;
     }
     const r = await generateText({
-      provider,
+      ...call,
       model,
       system: promptOrOptions.system,
       prompt: promptOrOptions.prompt,
       maxTokens: promptOrOptions.maxTokens,
-      apiKey,
-      fallbackProviders,
     });
     return r.text;
   };
+}
+
+/**
+ * The model a compile on `provider` writes its hooks with when none is
+ * named: Paracosm's pick for the two providers it has tuned the compile on,
+ * else AgentOS's default text model for the provider.
+ */
+const TUNED_COMPILE_MODELS: Readonly<Partial<Record<LlmProvider, string>>> = {
+  openai: 'gpt-5.4-mini',
+  anthropic: 'claude-sonnet-5-5',
+};
+
+/** The model a compile on `provider` uses when it names none. */
+export function defaultCompileModel(provider: LlmProvider): string | undefined {
+  return ownEntry(TUNED_COMPILE_MODELS, provider) ?? providerFacts(provider).defaultModel;
+}
+
+/** Where a compile's model calls go. */
+export interface CompileRouting {
+  /** The provider the compile runs on. */
+  provider: LlmProvider;
+  /** The provider the options asked for. */
+  requested: LlmProvider;
+  /** True when the compile moved to another provider for want of a key. */
+  fellBack: boolean;
+  /** The model the hooks are written with. */
+  model: string;
+  /** The provider, key, address and fallback chain each call carries. */
+  call: ProviderCall;
+}
+
+/**
+ * Resolve the provider, model, key and address a compile calls, before any
+ * call. A lone OpenAI or Anthropic key picks between those two; a requested
+ * provider other than those two is kept. A provider that needs a key and
+ * has none in the options or the environment moves to OpenAI or Anthropic
+ * when it is one of those two and the other has a key (with that
+ * provider's default model), else throws `ProviderKeyMissingError`. A
+ * provider that needs no key (Ollama) is never moved.
+ *
+ * @param env - The environment keys and addresses are read from. Default `process.env`.
+ * @param silent - Leave out the warning line a move to another provider prints.
+ * @throws UnknownProviderError when the provider is none the installed AgentOS registers.
+ * @throws ProviderKeyMissingError when no provider the compile may use has a key.
+ * @throws Error when the provider has no default model and the options name none.
+ */
+export function resolveCompileRouting(
+  options: Pick<CompileOptions, 'provider' | 'model' | 'apiKey' | 'anthropicKey' | 'baseUrl' | 'stayOnProvider' | 'generateText'>,
+  env: NodeJS.ProcessEnv | undefined = typeof process !== 'undefined' ? process.env : undefined,
+  silent = false,
+): CompileRouting {
+  const requested = resolveProviderFromCredentials(options.provider, options, 'openai');
+  // A compile with a text function of its own names its provider as a label;
+  // any other must name one the installed AgentOS registers.
+  if (!options.generateText) assertTextProvider(requested);
+  const resolved = options.generateText
+    ? { provider: requested, fellBack: false, requested }
+    : resolveProviderWithFallback(requested, { apiKey: apiKeyFor(requested, options), stayOnProvider: options.stayOnProvider, env, silent });
+  const provider = resolved.provider;
+  // When fallback kicked in, the caller's model (if any) was chosen for
+  // the requested provider and will not work on the fallback: the
+  // fallback provider's default model is used instead.
+  const model = resolved.fellBack
+    ? defaultCompileModel(provider)
+    : (options.model ?? defaultCompileModel(provider));
+  if (!model) {
+    throw new Error(`Name a model for provider '${provider}': AgentOS has no default text model for it. Pass { model } on the compile options.`);
+  }
+  // The address the caller named is the requested provider's: a compile
+  // that moved to another provider sends nothing to it.
+  const callOptions = resolved.fellBack ? { ...options, baseUrl: undefined } : options;
+  return { provider, requested: resolved.requested, fellBack: resolved.fellBack, model, call: providerCallOptions(provider, callOptions, env) };
 }
 
 /**
@@ -276,7 +339,6 @@ export async function compileScenario(
     // Default to OpenAI since OPENAI_API_KEY is the more commonly set
     // one, and runSimulation already defaults to openai. Swap with
     // provider: 'anthropic' + model: 'claude-sonnet-5-5' when desired.
-    provider: requestedProviderRaw,
     model: requestedModel,
     cache = true,
     cacheDir = '.paracosm/cache',
@@ -297,6 +359,8 @@ export async function compileScenario(
 
   let model: string;
   let genText: GenerateTextFn;
+  // The provider the compile's calls go to; undefined for a restore, which calls none.
+  let routedProvider: string | undefined;
   if (restoring) {
     model = restoring.model;
     genText = callsNoModel;
@@ -306,32 +370,23 @@ export async function compileScenario(
     // silent retry-forever failure mode (seen on the landing-page example
     // when ANTHROPIC_API_KEY was not set) into either a clean fallback
     // or a loud ProviderKeyMissingError at the top of the run.
-    const requestedProvider = resolveProviderFromCredentials(requestedProviderRaw, options, 'openai');
-    const requestedProviderApiKey = apiKeyForProvider(requestedProvider, options);
-    const resolved = options.generateText
-      ? { provider: requestedProvider, fellBack: false, requested: requestedProvider }
-      : resolveProviderWithFallback(requestedProvider, { apiKey: requestedProviderApiKey, stayOnProvider: options.stayOnProvider });
-    const provider = resolved.provider;
-    // When fallback kicked in, the caller's model (if any) was chosen for
-    // the requested provider and will not work on the fallback. Force the
-    // fallback provider's default model in that case and log the swap.
-    const fallbackDefaultModel = provider === 'openai' ? 'gpt-5.4-mini' : 'claude-sonnet-5-5';
-    model = resolved.fellBack
-      ? fallbackDefaultModel
-      : (requestedModel ?? fallbackDefaultModel);
-    if (resolved.fellBack && requestedModel && requestedModel !== model) {
+    const routing = resolveCompileRouting(options);
+    model = routing.model;
+    routedProvider = routing.provider;
+    if (routing.fellBack && requestedModel && requestedModel !== model) {
       console.warn(
-        `[paracosm] Requested model '${requestedModel}' was for provider '${resolved.requested}'; ` +
-        `using '${model}' on the fallback provider '${provider}'.`,
+        `[paracosm] Requested model '${requestedModel}' was for provider '${routing.requested}'; ` +
+        `using '${model}' on the fallback provider '${routing.provider}'.`,
       );
     }
+    // A model on this machine is checked before the first call: a stopped
+    // server or a model not pulled ends the compile here, with the message
+    // that says what to do.
+    if (!options.generateText) {
+      await checkLocalModels(routing.provider, routing.call.baseUrl, [model]);
+    }
 
-    genText = options.generateText ?? await buildDefaultGenerateText(
-      provider,
-      model,
-      apiKeyForProvider(provider, options),
-      options.stayOnProvider,
-    );
+    genText = options.generateText ?? await buildDefaultGenerateText(routing.call, model);
   }
   const hooks: ScenarioHooks = {};
   // The source of each hook restored or generated here (never a fallback's),
@@ -477,10 +532,15 @@ export async function compileScenario(
   // A stopped compile reads no seed.
   if (options.signal?.aborted) throw new CompileStoppedError();
   if (!restoring && (options.seedUrl || options.seedText)) {
+    // A compile on a model on this machine searches the web only when its
+    // caller turns search on: the brief's search queries are the brief's
+    // words, and nothing leaves the machine by default. Elsewhere the
+    // default stays on.
+    const seedWebSearch = options.webSearch ?? (routedProvider !== undefined && providerFacts(routedProvider).local ? false : undefined);
     const sig = seedSignature({
       seedText: options.seedText,
       seedUrl: options.seedUrl,
-      webSearch: options.webSearch,
+      webSearch: seedWebSearch,
       maxSearches: options.maxSearches,
     });
 
@@ -497,7 +557,7 @@ export async function compileScenario(
       onProgress?.('seed-ingestion', 'generating');
       const ingestOpts = {
         generateText: genText,
-        webSearch: options.webSearch ?? true,
+        webSearch: seedWebSearch ?? true,
         maxSearches: options.maxSearches ?? 5,
         serperKey: options.serperKey,
         firecrawlKey: options.firecrawlKey,

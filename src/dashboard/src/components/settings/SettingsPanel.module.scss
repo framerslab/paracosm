@@ -451,3 +451,32 @@
 @media (prefers-reduced-motion: reduce) {
   .keyGroup .leaderAddBtn { transition: none; }
 }
+
+/* The model and address of a provider other than OpenAI and Anthropic, read
+   as the key group reads: labels and hints at the readable size in the
+   body's colour, fields at the control's height. */
+.providerFields {
+  margin-top: 12px;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  label {
+    display: block;
+    margin-bottom: 4px;
+    font: 600 var(--font-read)/1.4 var(--sans);
+    color: var(--text-1);
+  }
+
+  .fieldHint {
+    font: 400 var(--font-read)/1.45 var(--sans);
+    color: var(--text-1);
+    margin-top: 4px;
+  }
+
+  .input {
+    border-color: var(--edge-control);
+    color: var(--text-1);
+    font: 400 var(--font-read-body)/1.4 var(--sans);
+    min-block-size: var(--frame-target-size);
+  }
+}
