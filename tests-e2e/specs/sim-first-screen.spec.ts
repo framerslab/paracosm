@@ -169,7 +169,7 @@ import { test, expect, type Browser, type BrowserContext, type Locator, type Pag
 import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { spacingFaults } from '../support/readability.js';
-import { FOOT_LINE, FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
+import { FOOT_LINE, FOOT_LINKS, expectFootHoldsLargeText, expectShortFoot, openFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
 import { againItem } from '../support/run-again.js';
 
@@ -5310,6 +5310,8 @@ screenTest('feature 13: the notes and the foot', async ({ page }) => {
 
         // The foot ends the page and scrolls with it: the one short foot of every page of the site,
         // with the same links in the same order, and the page's Analytics choices as its last item.
+        // It starts folded until this browser opens it (Show links); it stays open from then on.
+        await openFoot(page);
         await expect(foot).toHaveRole('contentinfo');
         await expect(foot.getByTestId('foot-adults')).toHaveCount(0);
         await expect(foot).not.toContainText(NOTE_ADULTS);
@@ -5337,7 +5339,7 @@ screenTest('feature 13: the notes and the foot', async ({ page }) => {
     }
   }
 
-  // Feature 13, QA steps 6, 7 and 14: the foot's links stand in two columns under 900 px and on one line from it.
+  // Feature 13, QA steps 6, 7 and 14: the foot's links stand on one row at every width, scrolling sideways where the row is wider than the foot.
   for (const look of LOOKS) {
     for (const width of [320, 360, 390, 430, 480, 600, 768, 1100, 1440]) {
       await test.step(`the foot at ${width} in the ${look} look`, async () => {
@@ -5749,14 +5751,15 @@ screenTest('200 per cent text: the scenario line, Start, the scenario dropdown a
     await picture(page, 'run-scenario-dropdown-200-per-cent-320-light');
   });
 
-  // Feature 13, QA step 10: the notes wrap; the foot's links stand one under
-  // another, each whole on its own line, with no word cut.
+  // Feature 13, QA step 10: the notes wrap; the foot's links stay one row
+  // that scrolls sideways, each whole on one line, with no word cut.
   for (const look of LOOKS) {
     await test.step(`the notes and the foot, 320 in the ${look} look`, async () => {
       const root = await openReadyAt(page, '/sim', DOUBLE, look);
       const foot = page.getByTestId('page-foot');
       const nav = foot.getByRole('navigation', { name: 'Footer', exact: true });
-      // At 100 per cent text the links stand in two columns.
+      await openFoot(page);
+      // At 100 per cent text the links stand on one row.
       await expect(nav.getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
       await expectShortFoot(page, 320, `the Run tab at 320 px in the ${look} look`, { choices: true });
 
@@ -5770,17 +5773,11 @@ screenTest('200 per cent text: the scenario line, Start, the scenario dropdown a
       await doubleFootText(page);
       await foot.scrollIntoViewIfNeeded();
       expect.soft(await nav.getByRole('link').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize)), 'the foot reads at twice its size').toBe(30);
-      // At twice the size a label no longer fits half the row, so the links take one column.
+      // At twice the size the row stays one row that scrolls inside itself, every link whole on one line.
       const controls = await Promise.all((await nav.locator('a, button:not([hidden])').all()).map((control) => box(control)));
       expect.soft(controls.length, 'every link and Analytics choices shows').toBe(FOOT_LINKS.length + 1);
-      for (const [i, control] of controls.entries()) {
-        expect.soft(Math.abs(control.x - controls[0].x), 'the links share one left edge').toBeLessThanOrEqual(1);
-        if (i > 0) expect.soft(control.y, 'each link stands under the one before it').toBeGreaterThanOrEqual(controls[i - 1].y + controls[i - 1].height - 1);
-        expect.soft(control.height).toBeGreaterThanOrEqual(44);
-      }
-      for (const link of await nav.getByRole('link').all()) {
-        expect.soft(await lineCount(link), 'each link reads on one line').toBe(1);
-      }
+      for (const control of controls) expect.soft(control.height).toBeGreaterThanOrEqual(44);
+      await expectFootHoldsLargeText(page, `the Run tab at 320 px in the ${look} look`);
       const footFaults = await spacingFaults(foot);
       expect.soft(footFaults.cut, 'no word of the foot is cut').toEqual([]);
       expect.soft(footFaults.overlaps, 'no word of the foot stands over another').toEqual([]);
@@ -5939,6 +5936,7 @@ screenTest('feature 13: the foot ends the Run tab while a pasted scenario is wri
     const foot = page.locator(FOOT);
     await expect(foot).toBeVisible();
     await expect(foot).toHaveRole('contentinfo');
+    await openFoot(page);
     await expect(foot.getByRole('navigation', { name: 'Footer', exact: true }).getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
     await expect(foot.getByRole('button', { name: 'Analytics choices', exact: true })).toBeVisible();
     await expect(foot.locator('.ft-copy')).toHaveText(FOOT_LINE);
