@@ -643,8 +643,10 @@ for (const width of [320, 390]) {
       const until = Date.now() + 90_000;
       while (gaps.size < 3 && Date.now() < until) {
         const read = await newest.evaluate(line => {
-          // Only a line on the strip as it is measured is a reading: each new line takes the last one's place, and one that has left the page has no boxes; once the run is over the whole list stands in the strip's place.
-          if (!line.closest('[data-compact]')) return null;
+          // Only a line on the page and on the strip as it is measured is a reading: each new line takes the last one's place,
+          // the verdict takes the whole strip away with its turn (a line gone with it still has the strip above it, and no
+          // boxes), and once the run is over the whole list stands in the strip's place.
+          if (!line.isConnected || !line.closest('[data-compact]')) return null;
           const key = line.querySelector('[data-trace-key]');
           const word = key?.firstElementChild?.firstElementChild;
           // The line's words: the first part after the head that shows (a source's text, a tool's name, a decision).
