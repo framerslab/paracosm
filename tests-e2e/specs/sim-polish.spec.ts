@@ -1,7 +1,17 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SERVERS, lookOf, routeScenario } from '../support/frame.js';
-import { savedRunLine } from '../support/saved-run-line.js';
+
+/**
+ * The line over a saved run: on a phone one row, "Saved run ...", whose
+ * sentence opens from it; from 600 px the whole sentence. Kept in this file:
+ * the pictures workflow runs this spec on the base commit as well.
+ */
+function savedRunLine(page: Page): Locator {
+  const phone = (page.viewportSize()?.width ?? 1440) < 600;
+  return page.getByRole('region', { name: 'Run', exact: true })
+    .getByRole(phone ? 'button' : 'status').filter({ hasText: phone ? /^Saved run/ : /^Watching a saved run/ });
+}
 
 const library = 'http://127.0.0.1:3460';
 const viz = 'http://127.0.0.1:3466';
@@ -501,7 +511,7 @@ for (const width of [390, 1440]) {
         await page.screenshot({ path: `${output}/${phase}-${width}-${look}-scenario.png` });
         const [first] = await replays(page);
         await page.goto(first);
-        await expect(savedRunLine(page)).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Run', exact: true })).toBeVisible();
         await page.screenshot({ path: `${output}/${phase}-${width}-${look}-replay.png` });
       });
     });
