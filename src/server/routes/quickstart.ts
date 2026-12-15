@@ -60,6 +60,12 @@ export interface OpenedRun {
   finish: () => void;
 }
 
+/** A digital-twin request that has not opened its run yet. */
+export interface WaitingTwin {
+  left: AbortSignal;
+  done: () => void;
+}
+
 /** The most JSON a Digital Twin subject's free-form profile may hold. */
 const MAX_SUBJECT_PROFILE_CHARS = 8000;
 
@@ -343,7 +349,12 @@ function localModelCalls(
   if (!deps.localModelRoutes) {
     return baseUrl ? { status: 400, headers: {}, body: { error: QUICKSTART_ADDRESS_REFUSAL } } : undefined;
   }
-  if (!named || hasKeyField(named)) return undefined;
+  if (!named) {
+    // Read as naming none, the request would run on a hosted provider.
+    return baseUrl
+      ? { status: 400, headers: {}, body: { error: 'Name the provider (provider) the model address (baseUrl) is for.' } }
+      : undefined;
+  }
   if (!isTextProvider(named)) {
     return { status: 400, headers: {}, body: { error: `Unknown provider '${named}'.` } };
   }
@@ -354,6 +365,7 @@ function localModelCalls(
         + (facts.urlEnv ? ` Set ${facts.urlEnv} in its environment instead.` : ''),
     } };
   }
+  if (hasKeyField(named)) return undefined;
   const model = data.model?.trim() || quickstartModel(named);
   return {
     provider: named,
@@ -484,11 +496,12 @@ export interface QuickstartDeps {
    */
   checkRoom?: (calls: QuickstartModelCalls) => void;
   /**
-   * Notes a digital-twin request that waits for its scenario, which opens no
-   * run until then. `left` fires when its visitor stops it or starts another
-   * run meanwhile; `done` ends the note.
+   * Notes a digital-twin request from its start until it opens its run: the
+   * check of its model and the compile of its scenario come first. `left`
+   * fires when its visitor stops it or starts another run meanwhile; `done`
+   * ends the note.
    */
-  waitForWorld?: (runKey: string | undefined) => { left: AbortSignal; done: () => void };
+  waitToOpen?: (runKey: string | undefined) => WaitingTwin;
   /**
    * True when a run has already opened with this key. Pages tell runs apart
    * by key and read each key off the stream, so a request naming a used key
@@ -1194,8 +1207,6 @@ export async function handleSimulateIntervention(
     return;
   }
 
-  const { subject, intervention, leader, scenarioId, runKey: requestedRunKey, options = {} } = parsed.data;
-
   // Routed before the world is prepared (a world no request has compiled
   // is compiled on this routing) and before the day's run is charged.
   const calls = modelCallsFor(deps, parsed.data);
@@ -1203,6 +1214,23 @@ export async function handleSimulateIntervention(
     writeRefusal(res, calls);
     return;
   }
+  const waiting = deps.waitToOpen?.(parsed.data.runKey);
+  try {
+    await runTwin(res, parsed.data, calls, deps, waiting);
+  } finally {
+    waiting?.done();
+  }
+}
+
+/** Opens and runs the digital twin a request asked for, and writes its answer: see {@link handleSimulateIntervention}. */
+async function runTwin(
+  res: ServerResponse,
+  request: z.infer<typeof SimulateInterventionSchema>,
+  calls: QuickstartModelCalls,
+  deps: QuickstartDeps,
+  waiting: WaitingTwin | undefined,
+): Promise<void> {
+  const { subject, intervention, leader, scenarioId, runKey: requestedRunKey, options = {} } = request;
   // The server's limits hold a run its keys pay for; a run on the visitor's
   // own key takes none of them, as a /setup run on one does not.
   const hostLimits = calls.hostPaid ? deps.hostLimits : undefined;
@@ -1219,6 +1247,10 @@ export async function handleSimulateIntervention(
   // request naming a key a run has had would have that run taken for its own.
   const keyUsed = (): boolean => requestedRunKey !== undefined && deps.isRunKeyUsed?.(requestedRunKey) === true;
   const KEY_USED = { error: 'That run key has already opened a run.' };
+  // Its visitor may stop this run or start another before it opens, while its
+  // model is checked or its scenario compiles, which can take minutes: then it
+  // opens none, since it would replace theirs.
+  const LEFT = { error: 'This run was stopped, or another one started, before its scenario was ready.', code: 'run_left' };
 
   const named = scenarioId ? deps.getScenarioById(scenarioId) : undefined;
   if (scenarioId && !named) {
@@ -1231,6 +1263,10 @@ export async function handleSimulateIntervention(
     } catch (err) {
       if (!(err instanceof LocalModelUnavailableError)) throw err;
       answer(503, { error: err.message, code: 'local_model_unavailable' });
+      return;
+    }
+    if (waiting?.left.aborted) {
+      answer(409, LEFT);
       return;
     }
     if (keyUsed()) {
@@ -1257,17 +1293,15 @@ export async function handleSimulateIntervention(
       answer(503, { error: 'Digital-twin scenario provider not configured on server.' });
       return;
     }
-    // A compile can take minutes, and its visitor may stop this run or start
-    // another meanwhile: then it opens none, since it would replace theirs.
-    // The compile goes on, for the next run in this world.
-    const waiting = deps.waitForWorld?.(requestedRunKey);
+    // A run that is left while its scenario compiles answers at once; the
+    // compile goes on, for the next run in this world.
     try {
       const left = new Promise<'left'>(resolve => {
         waiting?.left.addEventListener('abort', () => resolve('left'), { once: true });
       });
       const prepared = await Promise.race([deps.getDigitalTwinWorld(calls), left]);
       if (prepared === 'left') {
-        answer(409, { error: 'This run was stopped, or another one started, before its scenario was ready.', code: 'run_left' });
+        answer(409, LEFT);
         return;
       }
       world = prepared;
@@ -1275,8 +1309,6 @@ export async function handleSimulateIntervention(
       console.error('[simulate-intervention] getDigitalTwinWorld failed:', err);
       answer(502, { error: 'Failed to prepare digital-twin scenario.' });
       return;
-    } finally {
-      waiting?.done();
     }
     if (!world) {
       answer(503, { error: 'Digital-twin scenario unavailable. Provide scenarioId or check server config.' });
@@ -1312,6 +1344,8 @@ export async function handleSimulateIntervention(
   let run: OpenedRun | null = null;
   try {
     run = deps.openRun ? await deps.openRun(world.scenario, requestedRunKey, calls, costPreset) : null;
+    // From here a stop finds the run itself.
+    waiting?.done();
   } catch (err) {
     hostLimits?.run.refund();
     if (err instanceof RunCapacityError) {

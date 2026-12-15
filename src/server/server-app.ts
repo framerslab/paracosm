@@ -2236,7 +2236,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const MAX_DIGITAL_TWIN_COMPILES = 4;
   /** The most worlds a dashboard on this computer keeps, one for each provider and model; the oldest leaves first. */
   const MAX_DIGITAL_TWIN_WORLDS = 8;
-  /** The Digital Twin requests waiting for a world: each opens no run before it, so a stop or a newer run is noted here. */
+  /** The Digital Twin requests that have opened no run yet, oldest first: a stop or a newer run of their visitor's is noted here. */
   const waitingTwins = new Set<{ visitorId: string; runKey: string | undefined; leave: AbortController }>();
   /** Ends the wait of a visitor's Digital Twin requests, the one `runKey` names or all of them; true when there was one. */
   const leaveWaitingTwins = (visitorId: string, runKey?: string): boolean => {
@@ -4216,6 +4216,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           compiledScenarioMeta.set(sc.id, persistResult?.meta ?? { compiledAt: new Date().toISOString(), seedText: seed });
           return sc;
         };
+        // This request's entry in waitingTwins, when it is a Digital Twin's.
+        let ownTwin: object | undefined;
         const quickstartDeps: QuickstartDeps = {
           compileVisitor: quickstartVisitor === ANONYMOUS_VISITOR ? undefined : quickstartVisitor,
           storeReadableCompile: (scenario, seedText) => installCompiledScenario(scenario, seedText, true),
@@ -4320,6 +4322,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               ownKeyAddress: ownKeys?.apiKey || ownKeys?.anthropicKey ? IpRateLimiter.getIp(req, clientIpHeader) : null,
               ownKeys,
             });
+            // The visitor's twins posted before this one would replace it once
+            // their scenario is ready; one posted after it is theirs to keep.
+            for (const twin of waitingTwins) {
+              if (twin === ownTwin) break;
+              if (twin.visitorId === run.visitorId && run.visitorId !== ANONYMOUS_VISITOR) twin.leave.abort();
+            }
             return {
               runKey: run.key,
               visitorId: run.visitorId,
@@ -4330,8 +4338,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           },
           isRunKeyUsed: (runKey) => liveRuns.isKeyUsed(runKey),
           checkRoom: () => liveRuns.checkCapacity(quickstartVisitor),
-          waitForWorld: (runKey) => {
+          waitToOpen: (runKey) => {
             const twin = { visitorId: runVisitorFor(req).visitorId, runKey, leave: new AbortController() };
+            ownTwin = twin;
             waitingTwins.add(twin);
             return { left: twin.leave.signal, done: () => { waitingTwins.delete(twin); } };
           },

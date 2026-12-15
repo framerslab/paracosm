@@ -348,6 +348,10 @@ test('no Quickstart route sends a hosted provider’s key to an address the requ
           path,
         );
       }
+      for (const [path, body] of ROUTES) {
+        const unnamed = await api.cookied().post(path, { ...body, baseUrl: stub.url });
+        assert.equal(unnamed.status, 400, `${path} with an address and no provider`);
+      }
       assert.deepEqual(stub.seen, [], 'the address was sent nothing');
       assert.deepEqual([...hosted(), ...blocked()], []);
     });
