@@ -244,6 +244,8 @@ for (const newerBundle of [false, true]) {
   });
 }
 
+/** Names one attempt of a test: each is another visitor, and an id one of them deleted stays theirs a while. */
+const attemptOf = (info: { repeatEachIndex: number; retry: number }) => `${info.repeatEachIndex}-${info.retry}`;
 /** A compile request of the page: POST /compile. */
 const isCompile = (request: { url(): string; method(): string }) => new URL(request.url()).pathname === '/compile' && request.method() === 'POST';
 const preparedLine = (page: Page) => page.getByText('Prepared. Run opens it on the Run tab.');
@@ -275,8 +277,8 @@ async function runPrepares(page: Page, id: string): Promise<Record<string, any>>
 
 test('a preparation another tab made of the same file with another brief is never taken for this tab\'s own', async ({ page, context }, testInfo) => {
   test.setTimeout(120_000);
-  const id = `two-tabs-${testInfo.retry}`;
-  await openTitled(page, `Two Tabs ${testInfo.retry}`, id);
+  const id = `two-tabs-${attemptOf(testInfo)}`;
+  await openTitled(page, `Two Tabs ${attemptOf(testInfo)}`, id);
   await openGround(page);
   await briefField(page).fill('The harbour floods every spring.');
   expect((await runPrepares(page, id)).seedText).toBe('The harbour floods every spring.');
@@ -314,8 +316,8 @@ test('a preparation another tab made of the same file with another brief is neve
 
 test('a file edited while Run checks the server is neither saved nor prepared in two versions', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
-  const id = `edited-meanwhile-${testInfo.retry}`;
-  await openTitled(page, `Edited Meanwhile ${testInfo.retry}`, id);
+  const id = `edited-meanwhile-${attemptOf(testInfo)}`;
+  await openTitled(page, `Edited Meanwhile ${attemptOf(testInfo)}`, id);
   const asked: string[] = [];
   page.on('request', (request) => {
     if (request.method() === 'POST' && ['/scenario/store', '/compile'].includes(new URL(request.url()).pathname)) asked.push(new URL(request.url()).pathname);
@@ -349,7 +351,7 @@ test('a file edited while Run checks the server is neither saved nor prepared in
 
 test('the preparation that used the day\'s last search on the visitor\'s own key is still the one prepared', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
-  const id = `last-search-${testInfo.retry}`;
+  const id = `last-search-${attemptOf(testInfo)}`;
   // The hosted demo's limits, as it says them: one search left until this preparation runs, then none until tomorrow.
   let remaining = 1;
   await page.addInitScript(() => sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-test"}'));
@@ -366,7 +368,7 @@ test('the preparation that used the day\'s last search on the visitor\'s own key
     if (remaining === 0 && inStudio) studioToldNone = true;
   });
   page.on('request', (request) => { if (isCompile(request)) remaining = 0; });
-  await openTitled(page, `Last Search ${testInfo.retry}`, id);
+  await openTitled(page, `Last Search ${attemptOf(testInfo)}`, id);
   await openGround(page);
   await briefField(page).fill('The harbour floods every spring.');
   await ground(page).getByRole('checkbox', { name: 'Search the web' }).check();

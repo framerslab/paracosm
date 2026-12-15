@@ -393,7 +393,7 @@ test.describe('Admin token field @admin', () => {
 
   test("Run on a draft saved to disk never opens an older runnable save of the visitor's own that has its id", async ({ page }, testInfo) => {
     // An id of each attempt's own: the older save is kept for the visitor of one attempt.
-    const id = `e2e-shadowed-station-${testInfo.retry}`;
+    const id = `e2e-shadowed-station-${testInfo.repeatEachIndex}-${testInfo.retry}`;
     const name = 'E2E Shadowed Draft';
     await saveTokenInSettings(page, TOKEN);
     const older = await page.request.post(`${ADMIN_BASE}/scenario/store`, { data: { scenario: runnableStation(id, 'E2E Older Save') } });
