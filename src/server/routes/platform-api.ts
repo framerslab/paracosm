@@ -426,12 +426,13 @@ export async function handlePlatformApiRoute(
         return true;
       }
       const loaded = await loadRecordArtifact(record, options.runsDir);
+      const [linked] = await withSavedSessionLinks([record], options.savedSessionIds);
       if (!loaded.ok) {
+        // The record is held though its file is not: the answer carries the record, so a reader shows what it holds.
         res.writeHead(loaded.status, { 'Content-Type': 'application/json', ...options.corsHeaders });
-        res.end(JSON.stringify(loaded.body));
+        res.end(JSON.stringify({ ...loaded.body, record: publicRunRecord(linked) }));
         return true;
       }
-      const [linked] = await withSavedSessionLinks([record], options.savedSessionIds);
       const verdict = linked.sessionId ? await options.savedVerdict?.(linked.sessionId, linked.actorName) : undefined;
       res.writeHead(200, { 'Content-Type': 'application/json', ...options.corsHeaders });
       res.end(JSON.stringify({

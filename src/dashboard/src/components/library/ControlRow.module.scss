@@ -54,12 +54,18 @@
   .row[data-phone='true'] & { max-width: none; }
 }
 
+// The search field's magnifier: the Visualization row's, 18 px, its strokes in the quiet tone.
 .glyph {
   position: absolute;
   left: 0.75rem;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
   color: var(--forge-quiet);
-  font-size: 18px;
   pointer-events: none;
+
+  circle, path { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; }
 }
 
 .field {

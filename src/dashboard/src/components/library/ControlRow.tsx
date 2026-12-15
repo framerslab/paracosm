@@ -185,7 +185,10 @@ function Search({ q, onSearch, phone, inputRef }: Pick<ControlRowProps, 'q' | 'o
   }, [value, q, online, onSearch]);
   return (
     <div className={styles.search}>
-      <span className={styles.glyph} aria-hidden="true">⌕</span>
+      {/* The Visualization row's magnifier, 18 px, drawn in the quiet tone. */}
+      <svg className={styles.glyph} width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false" data-search-glyph>
+        <circle cx="7.5" cy="7.5" r="5" /><path d="M11.5 11.5l4.5 4.5" />
+      </svg>
       <input
         ref={inputRef as React.Ref<HTMLInputElement>}
         type="text"

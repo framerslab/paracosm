@@ -204,7 +204,7 @@ test('GET /api/v1/runs/:runId returns 404 for unknown runId', async () => {
   assert.match(captured.body, /not_found/);
 });
 
-test('GET /api/v1/runs/:runId returns 410 when artifactPath is missing on the record', async () => {
+test('GET /api/v1/runs/:runId returns 410 with the record when artifactPath is missing on the record', async () => {
   const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
   await store.insertRun(makeRun({ runId: 'r-no-path' }));
   const captured: CapturedResponse = { statusCode: 0, body: '', headers: {} };
@@ -215,6 +215,10 @@ test('GET /api/v1/runs/:runId returns 410 when artifactPath is missing on the re
   );
   assert.equal(captured.statusCode, 410);
   assert.match(captured.body, /artifact_unavailable/);
+  // The record is held though its file is not: the answer carries it, its file's path left out.
+  const body = JSON.parse(captured.body) as { record?: { runId?: string; artifactPath?: string } };
+  assert.equal(body.record?.runId, 'r-no-path');
+  assert.equal('artifactPath' in (body.record ?? {}), false);
 });
 
 test('GET /api/v1/runs/:runId returns 410 when artifact file is unreadable', async () => {

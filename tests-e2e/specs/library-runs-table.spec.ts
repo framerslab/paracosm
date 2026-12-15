@@ -678,13 +678,46 @@ test.describe('one table, and a run open in a panel beside it', () => {
   });
 
   test('feature 9, QA 10: a run whose replay was let go says so, Watch waits, and Reports reads in the panel', async ({ page }) => {
+    await serveFile(page, 'fixture-run-1-leader-1');
     await open(page, RUNS, WIDE, 'dark');
     await rows(page).first().click();
     await expect(runPanel(page).getByText('The server keeps the last 10 replays for a browser, and this run’s replay was let go. Its record and report are here.')).toBeVisible();
     await expect(runPanel(page).getByRole('button', { name: 'Watch', exact: true })).toBeDisabled();
     await expect(runPanel(page).getByRole('button', { name: 'Reports, shown in this panel' })).toBeVisible();
   });
+
+  test('feature 9: the run open by itself, its record held and its file not, shows its record and no load error; a read that fails says so', async ({ page }) => {
+    // The spec's sixteen runs keep their records and no files, as a server that let a run's file go answers 410.
+    await open(page, RUNS, WIDE, 'light');
+    const run = runPanel(page);
+    await expect(run.getByTestId('library-run-file-not-kept')).toHaveText('This leader\u2019s file and report are not kept on this server.');
+    await expect(run.getByTestId('library-run-leader-line')).toContainText('Aria Chen');
+    await expect(run.getByText('The server keeps the last 10 replays for a browser, and this run\u2019s replay was let go.', { exact: true })).toBeVisible();
+    await expect(run.getByText(/did not load/)).toHaveCount(0);
+    await expect(run.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+    // A first visit's example opens whole, with no load error either.
+    const first = await pageFor(page, 'light');
+    await open(first, EXAMPLES, WIDE, 'light');
+    await expect(runPanel(first).getByTestId('watch-grid-panel').first()).toBeVisible();
+    await expect(runPanel(first).getByText(/did not load/)).toHaveCount(0);
+    // A read that fails is the one that says the file did not load, with Retry.
+    await page.route(url => url.pathname === '/api/v1/runs/fixture-run-2-leader-1', route => route.fulfill({ status: 500, body: '{}' }));
+    await rows(page).nth(1).click();
+    await expect(run.getByText('This run\u2019s file did not load.')).toBeVisible();
+    await expect(run.getByRole('button', { name: 'Retry' })).toBeVisible();
+  });
 });
+
+/** Answers a leader's file read with the fixture's run (the spec's sixteen runs keep records and no files), and counts the reads. */
+async function serveFile(page: Page, runId: string, actorName = 'Aria Chen'): Promise<() => number> {
+  const artifact = JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+  let reads = 0;
+  await page.route(url => url.pathname === `/api/v1/runs/${runId}`, route => {
+    reads += 1;
+    return route.fulfill({ json: { record: { runId, actorName, createdAt: '2026-12-08T09:14:00.000Z', scenarioId: 'mars-genesis' }, artifact } });
+  });
+  return () => reads;
+}
 
 /** A run kept in this browser, as the history ring stores it, with the fields a test names. */
 async function keepEntry(page: Page, entry: Record<string, unknown>): Promise<void> {
@@ -2109,17 +2142,6 @@ test.describe('offline', () => {
     for (const name of ['Replay', 'Export']) await expect(runPanel(page).getByRole('button', { name, exact: true })).toBeDisabled();
   });
 
-  /** Answers a leader's file read with the fixture's run, and counts the reads. */
-  async function serveFile(page: Page, runId: string): Promise<() => number> {
-    const artifact = JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8')) as Record<string, unknown>;
-    let reads = 0;
-    await page.route(url => url.pathname === `/api/v1/runs/${runId}`, route => {
-      reads += 1;
-      return route.fulfill({ json: { record: { runId, actorName: 'Aria Chen', createdAt: '2026-12-08T09:14:00.000Z', scenarioId: 'mars-genesis' }, artifact } });
-    });
-    return () => reads;
-  }
-
   test('feature 9: a run shown as it was read before is read again back online, and stays shown while it is', async ({ page, context }) => {
     const reads = await serveFile(page, 'fixture-run-1-leader-1');
     await open(page, RUNS, WIDE, 'light');
@@ -2388,6 +2410,20 @@ test.describe('offline', () => {
 });
 
 test.describe('the picture round of 14 December 2026', () => {
+  test('the search field\'s magnifier is the Visualization row\'s, 18 px, centred in the field at 1440 and 390 px', async ({ page }) => {
+    for (const size of [WIDE, PHONE]) {
+      await open(page, RUNS, size, 'light');
+      const glyph = panel(page).locator('[data-search-glyph]');
+      await expect(glyph).toBeVisible();
+      const box = (await glyph.boundingBox())!;
+      expect(box.width, `${size.width} px`).toBeGreaterThanOrEqual(18);
+      expect(box.height, `${size.width} px`).toBeGreaterThanOrEqual(18);
+      const field = (await panel(page).getByRole('searchbox', { name: /^Search runs/ }).boundingBox())!;
+      expect(box.x, `${size.width} px`).toBeGreaterThanOrEqual(field.x);
+      expect(Math.abs(box.y + box.height / 2 - (field.y + field.height / 2)), `${size.width} px`).toBeLessThanOrEqual(2);
+    }
+  });
+
   test('the table view: a run deleted while chosen leaves the other one chosen, and Compare waits for a second', async ({ page }) => {
     // The server says the run is deleted; the list it reads again still holds it, as a run another tab kept would be.
     await page.route(url => url.pathname.startsWith('/api/v1/runs/by-key/'), route => route.request().method() === 'DELETE'
@@ -2598,15 +2634,18 @@ test.describe('pictures for review', () => {
   for (const look of ['light', 'dark'] as const) {
     for (const size of [WIDE, PHONE]) {
       test(`the list, the open run and the first visit, ${size.width} px, ${look}`, async ({ page }) => {
+        // The runs drawn open hold their files, as a run the server keeps whole does.
+        await serveFile(page, 'fixture-run-1-leader-1');
+        await serveFile(page, 'fixture-run-2-leader-1');
         await open(page, RUNS, size, look);
         await expect(rows(page).first()).toBeVisible();
-        if (size === WIDE) await expect(runPanel(page)).toBeVisible();
+        if (size === WIDE) await expect(runPanel(page).getByTestId('library-run-leader')).toBeVisible();
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await page.waitForTimeout(500);
         await page.screenshot({ path: `test-pictures/library-runs-table/after-runs-${size.width}-${look}.png` });
         // A run of the visitor's pressed open: beside the list at 1,440 px, the tab's width at 390.
         await rows(page).nth(1).click();
-        await expect(runPanel(page)).toBeVisible();
+        await expect(runPanel(page).getByTestId('library-run-leader')).toBeVisible();
         await page.waitForTimeout(500);
         await page.screenshot({ path: `test-pictures/library-runs-table/after-panel-${size.width}-${look}.png` });
         await open(page, EXAMPLES, size, look);
@@ -2639,11 +2678,25 @@ test.describe('pictures for review', () => {
       await rows(page).nth(1).getByRole('checkbox').check();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.screenshot({ path: `test-pictures/library-runs-table/after-table-1440-${look}.png` });
+      // The table's foot: the pager with its numbered keys, its jump and the page line.
+      await pager(page).scrollIntoViewIfNeeded();
+      await expect(pager(page).getByText('Page 7 of 52', { exact: true })).toBeVisible();
+      await page.screenshot({ path: `test-pictures/library-runs-table/after-table-foot-1440-${look}.png` });
       const other = await pageFor(page, look);
+      await serveFile(other, 'fixture-run-3-leader-1', 'Sarah Lindgren');
       await open(other, RUNS, WIDE, look, '&runId=fixture-run-3');
       await expect(other.getByTestId('library-run-panel').getByRole('region', { name: /^Leaders, ranked by/ })).toBeVisible();
       await other.waitForTimeout(500);
       await other.screenshot({ path: `test-pictures/library-runs-table/after-many-leaders-1440-${look}.png` });
+    });
+
+    test(`the foot of 1,248 runs at 390 px, the pager under the list, ${look}`, async ({ page }) => {
+      await open(page, MANY, PHONE, look, '&view=table&page=7');
+      await expect(rows(page)).toHaveCount(24);
+      await pager(page).scrollIntoViewIfNeeded();
+      await expect(pager(page).getByText('7 of 52', { exact: true })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      await page.screenshot({ path: `test-pictures/library-runs-table/after-table-foot-390-${look}.png` });
     });
   }
 });

@@ -64,6 +64,10 @@ export const RUN_FILE_STALLED = 'This run is taking longer than usual to load.';
 export const KEPT_ON_SERVER = 'Kept on this server, for this browser.';
 export const KEPT_IN_BROWSER = 'Kept in this browser only. Export it to keep a file.';
 export const REPLAY_LET_GO = `The server keeps the last ${SAVED_REPLAYS_A_BROWSER} replays for a browser, and this run’s replay was let go. Its record and report are here.`;
+/** The same, for a run whose file the server does not keep either: its record is here, its report is not. */
+export const REPLAY_AND_FILE_LET_GO = `The server keeps the last ${SAVED_REPLAYS_A_BROWSER} replays for a browser, and this run’s replay was let go.`;
+/** What a leader's part of the panel says when the server holds its record and not its file: no load failed, and Retry would not bring it. */
+export const FILE_NOT_KEPT = 'This leader’s file and report are not kept on this server.';
 /** Why Watch waits while a run is running. */
 export const WATCH_WAITS = 'Watch opens once the run on screen ends.';
 /** The question Watch asks before a kept run replaces a finished run on screen. */
@@ -746,12 +750,17 @@ function useBackOnline(refresh: () => void): boolean {
 }
 
 /** A visitor's own run's leader: its record, its file's report and its swarm. */
-function LeaderDetail({ runId, onLoaded, onMissing }: {
+function LeaderDetail({ runId, onLoaded, onMissing, onFileGone }: {
   runId: string;
   onLoaded: (loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
   onMissing: () => void;
+  /** Whether the server holds the leader's record and not its file. */
+  onFileGone?: (gone: boolean) => void;
 }) {
   const { record, artifact, verdict, loading, error, status, retry, refresh } = useRunArtifact(runId);
+  // The server answered that it keeps the record and not the file: that is no failed read.
+  const gone = status === 'unavailable' || status === 'unreadable';
+  React.useEffect(() => { onFileGone?.(gone); }, [gone, onFileGone]);
   const online = useBackOnline(refresh);
   const reveal = useReveal('library-run-leader', Boolean(artifact && record));
   React.useEffect(() => {
@@ -769,6 +778,14 @@ function LeaderDetail({ runId, onLoaded, onMissing }: {
   }, [artifact]);
   if (!online && !artifact) return <p className={styles.note} role="status">{OFFLINE_RUN}</p>;
   if (loading && !artifact) return <p className={styles.note} role="status">Loading the run…</p>;
+  if (gone) {
+    return (
+      <div className={reveal} data-testid="library-run-leader">
+        {record && <p className={styles.leaderLine} data-testid="library-run-leader-line"><LeaderLine record={record} /></p>}
+        <p className={styles.note} data-testid="library-run-file-not-kept">{FILE_NOT_KEPT}</p>
+      </div>
+    );
+  }
   if (error && status !== 'ok' && status !== 'not_found') return <LoadProblem message={RUN_FILE_FAILED} onRetry={retry} />;
   if (!artifact || !record) return null;
   return (
@@ -1026,6 +1043,8 @@ export function RunPanel(props: RunPanelProps) {
   const copyEntry = row.kind === 'browser' ? keptCopy : own && !row.sessionId ? keptCopy : undefined;
   const copyState = React.useMemo(() => (row.kind === 'browser' && keptCopy ? computeGameState(keptCopy.events, true) : null), [row.kind, keptCopy]);
   const [fileReady, setFileReady] = React.useState(false);
+  // The shown leader's record is held and its file is not: the line on where the run is kept promises no report.
+  const [fileGone, setFileGone] = React.useState(false);
   const onLoaded = React.useCallback((value: NonNullable<typeof loaded.current>) => {
     loaded.current = value;
     setFileReady(true);
@@ -1086,7 +1105,7 @@ export function RunPanel(props: RunPanelProps) {
   const kept = row.kind === 'example' ? null
     : row.kind === 'browser' ? KEPT_IN_BROWSER
       : row.sessionId ? KEPT_ON_SERVER
-        : copyEntry ? KEPT_IN_BROWSER : REPLAY_LET_GO;
+        : copyEntry ? KEPT_IN_BROWSER : fileGone ? REPLAY_AND_FILE_LET_GO : REPLAY_LET_GO;
 
   const copyLink = () => {
     sendEvent('library_panel_key', { key: 'copy_link' });
@@ -1308,7 +1327,7 @@ export function RunPanel(props: RunPanelProps) {
       )}
       {own && runIds[leader] && (
         <div ref={reportRef}>
-          <LeaderDetail key={runIds[leader]} runId={runIds[leader]!} onLoaded={onLoaded} onMissing={onMissing} />
+          <LeaderDetail key={runIds[leader]} runId={runIds[leader]!} onLoaded={onLoaded} onMissing={onMissing} onFileGone={setFileGone} />
         </div>
       )}
       {deleting !== 'no' && (
