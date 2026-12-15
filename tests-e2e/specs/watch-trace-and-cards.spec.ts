@@ -24,11 +24,20 @@
  *   card.
  * - References, the forged toolbox and Run again keep their keys.
  * - At 390 px the same works by touch, and the pinned card is a sheet.
+ * - On a phone the playing run's trace is a strip of one line at a time. Each
+ *   line is timed on the page and stands 1.5 s or more at 1x, a turn shows at
+ *   most three, and the strip's key pauses the run and opens them all.
+ * - At 390 px one line stands between the header and a saved run's field, and
+ *   it names the result; the whole sentence opens from it in place.
  * - At 24 and 300 leaders every colony has a small neutral field that shows one
  *   figure, the grid sorts by it and draws only the fields in view, and the
  *   chosen leader's field, trace and cards work as a pair's do, with a second
  *   leader set beside it.
  * - Under reduced motion no tile, person or line moves and the trace fills.
+ * - The focus view (#615): the play bar's Focus key, F or the address open it,
+ *   and the fields fill the screen with the bar alone at their foot; the bar
+ *   fades with no move and comes back at one; 2x and 4x hold a turn for a half
+ *   and a quarter of 1x; Escape and F leave it at the same turn and speed.
  *
  * No timer is faked: the clock is the browser's own. Each journey saves its
  * pictures into test-pictures/watch-trace-and-cards/, which CI uploads.
@@ -37,6 +46,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { FIELD_CHANGED, changedShare, greysOf, intoTurn } from '../support/field-change.js';
 import { REJECTED_REASON, REJECTED_TOOL, RUN_LABELS } from '../support/run-view.js';
+import { savedRunLine } from '../support/saved-run-line.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on a local server of their own.');
 test.skip(process.env.RUN_VIEW_FIXTURE !== '1', "Set RUN_VIEW_FIXTURE=1 to start the stored runs' server (playwright.config.ts).");
@@ -44,6 +54,8 @@ test.skip(process.env.RUN_VIEW_FIXTURE !== '1', "Set RUN_VIEW_FIXTURE=1 to start
 const SERVER = 'http://127.0.0.1:3507';
 const PICTURES = 'test-pictures/watch-trace-and-cards';
 const TURNS = 6;
+/** How long a turn holds at 1x (TURN_STEP_MS in useRunPlayhead.ts). */
+const TURN_HOLD_MS = 6_000;
 const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
 const LOOKS = ['dark', 'light'] as const;
@@ -668,8 +680,10 @@ for (const width of [320, 390]) {
       const until = Date.now() + 90_000;
       while (gaps.size < 3 && Date.now() < until) {
         const read = await newest.evaluate(line => {
-          // Only a line on the strip as it is measured is a reading: each new line takes the last one's place, and one that has left the page has no boxes; once the run is over the whole list stands in the strip's place.
-          if (!line.closest('[data-compact]')) return null;
+          // Only a line on the page and on the strip as it is measured is a reading: each new line takes the last one's place,
+          // the verdict takes the whole strip away with its turn (a line gone with it still has the strip above it, and no
+          // boxes), and once the run is over the whole list stands in the strip's place.
+          if (!line.isConnected || !line.closest('[data-compact]')) return null;
           const key = line.querySelector('[data-trace-key]');
           const word = key?.firstElementChild?.firstElementChild;
           // The line's words: the first part after the head that shows (a source's text, a tool's name, a decision).
@@ -696,6 +710,448 @@ for (const width of [320, 390]) {
     }
   });
 }
+
+/** One line's stand on the strip, timed by the page's own frames, with the turn that was on screen. */
+interface Stood { id: string; kind: string; ofTurn: number; onScreen: number; from: number }
+/** What the trace's log said, each time its words changed, with the turn that was on screen. */
+interface Heard { onScreen: number; words: string }
+
+/** Reads the strip at every frame from now on: which line stands on it and since when, and what its log says meanwhile. */
+async function timeStrip(page: Page): Promise<() => Promise<{ stood: Array<Stood & { ms: number }>; heard: Heard[] }>> {
+  await page.evaluate(() => {
+    const stood: Stood[] = [];
+    const heard: Heard[] = [];
+    (window as unknown as { strip: unknown }).strip = { stood, heard };
+    const read = () => {
+      const strip = document.querySelector('#watch-trace[data-compact]');
+      const line = strip?.querySelector('[data-trace-line]');
+      const onScreen = Number(/^Turn (\d+)/.exec(document.querySelector('#tabpanel-sim [role="slider"]')?.getAttribute('aria-valuetext') ?? '')?.[1] ?? 0);
+      const id = line?.getAttribute('data-trace-line') ?? '';
+      const last = stood.at(-1);
+      if (!last || last.id !== id || last.onScreen !== onScreen) {
+        stood.push({ id, kind: line?.getAttribute('data-trace-kind') ?? '', ofTurn: Number(line?.getAttribute('data-trace-turn') ?? 0), onScreen, from: performance.now() });
+      }
+      const words = strip?.querySelector('[role="log"]')?.textContent?.trim();
+      if (words && words !== heard.at(-1)?.words) heard.push({ onScreen, words });
+      requestAnimationFrame(read);
+    };
+    read();
+  });
+  return async () => {
+    const { stood, heard } = await page.evaluate(() => (window as unknown as { strip: { stood: Stood[]; heard: Heard[] } }).strip);
+    // The last reading still stands: it has no end yet.
+    return { stood: stood.slice(0, -1).map((one, i) => ({ ...one, ms: Math.round(stood[i + 1].from - one.from) })), heard };
+  };
+}
+
+for (const [name, speed, reduced, least] of [
+  ['1x', '1x', false, 1_500], ['1x under reduced motion', '1x', true, 1_500], ['2x', '2x', false, 750],
+] as const) {
+  test(`on a phone every line on the strip stands long enough to read, a turn's decisions and one tool first, at ${name}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    // At 1x it plays from turn 2 by itself; another pace is chosen on turn 1, held, and then played.
+    const page = await openRun(browser, { size: PHONE, touch: true, reduced, at: speed === '1x' ? 'watchTurn=2&watchPlay=1' : 'watchTurn=1' });
+    try {
+      const stripSoFar = await timeStrip(page);
+      if (speed !== '1x') {
+        const keys = page.locator('[data-watch-play-keys]');
+        await keys.getByRole('button', { name: /^Speed,/ }).click();
+        await page.getByRole('menu', { name: 'Pace of the turns that have arrived' }).getByRole('menuitemradio', { name: speed, exact: true }).click();
+        await expect(keys.getByRole('button', { name: `Speed, ${speed}`, exact: true })).toBeVisible();
+        await keys.getByRole('button', { name: 'Play', exact: true }).click();
+      }
+      await playStarts(page);
+      await onTurn(page, 5);
+      const { stood, heard } = await stripSoFar();
+      const said = stood.map(one => `turn ${one.onScreen}: ${one.kind || 'no strip'} of turn ${one.ofTurn} for ${one.ms} ms`).join('\n');
+      for (const turn of [2, 3, 4]) {
+        const lines = stood.filter(one => one.onScreen === turn && one.id !== '');
+        // Each of these turns has two decisions and two tools or more: one tool and both decisions fill the strip.
+        expect(lines.map(one => one.kind).sort(), `turn ${turn}'s lines\n${said}`).toEqual(['decision', 'decision', 'tool']);
+        expect(lines.map(one => one.ofTurn), `only turn ${turn}'s own lines stand while it plays\n${said}`).toEqual([turn, turn, turn]);
+        for (const one of lines) expect(one.ms, `a ${one.kind} of turn ${turn} stands long enough\n${said}`).toBeGreaterThanOrEqual(least);
+        // The log is the whole trace's: it says the turn's lines as they come, the ones the strip leaves out too, each once.
+        const words = heard.filter(one => one.onScreen === turn).map(one => one.words);
+        expect(words.filter(one => one.includes('Source, ')).length, `sources are said in turn ${turn}: ${words.join(' | ')}`).toBeGreaterThan(0);
+        expect(words.length, `more lines are said than the strip shows in turn ${turn}: ${words.join(' | ')}`).toBeGreaterThan(3);
+        expect(new Set(words).size, `nothing is said twice in turn ${turn}: ${words.join(' | ')}`).toBe(words.length);
+      }
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+for (const look of LOOKS) {
+  test(`on a phone the strip's key pauses the run and opens the whole trace, at 390 px in ${look}`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    const page = await openRun(browser, { size: PHONE, look, touch: true });
+    try {
+      await playStarts(page);
+      await onTurn(page, 2);
+      const all = trace(page).getByRole('button', { name: 'All 15 lines of turn 2. Pauses the run.', exact: true });
+      await expect(all).toHaveText('All 15');
+      await expect(all).toBeInViewport({ ratio: 0.99 });
+      await expect(lines(page)).toHaveCount(1);
+      await picture(page, `strip-390-${look}`);
+      const bar = page.getByRole('slider', { name: 'Run line' });
+      const barAt = (await bar.boundingBox())!.y;
+      await all.tap();
+      await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+      await onTurn(page, 2);
+      await expect(all).toHaveCount(0);
+      await expect(trace(page)).toBeFocused();
+      const ofTurn = trace(page).locator('[data-trace-line][data-trace-turn="2"]');
+      await expect(ofTurn).toHaveCount(15);
+      for (const [kind, count] of [['tool', 6], ['source', 7], ['decision', 2]] as const) await expect(ofTurn.and(page.locator(`[data-trace-kind="${kind}"]`))).toHaveCount(count);
+      await expect(ofTurn.first(), 'the trace comes on screen').toBeInViewport({ ratio: 0.99 });
+      expect(Math.abs((await bar.boundingBox())!.y - barAt), 'the play bar keeps its place at the foot of the screen').toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+      await picture(page, `strip-all-390-${look}`);
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test(`at 390 px one line stands between the header and a saved run's field, and names the result, in ${look}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await openRun(browser, { size: PHONE, look, touch: true, at: 'watchTurn=3' });
+    try {
+      const run = page.getByRole('region', { name: 'Run', exact: true });
+      const sentence = run.getByText(/^Watching a saved run: Aria Chen and Dietrich Voss on Mars Genesis, saved .+\. No model is called\.$/);
+      const verdictLine = page.getByRole('status', { name: 'Simulation verdict' });
+      const header = async () => { const box = (await page.locator('#root').getByRole('banner').boundingBox())!; return box.y + box.height; };
+      const oneRow = async (where: string) => {
+        const box = (await run.boundingBox())!;
+        expect(Math.abs(box.y - await header()), `${where}: the line stands right under the header`).toBeLessThanOrEqual(1);
+        expect(box.height, `${where}: the line is one row`).toBeLessThanOrEqual(56);
+        await expect(verdictLine, `${where}: no second line`).toHaveCount(0);
+      };
+      /** How far down the screen a box starts, of the screen's height. */
+      const startsAt = async (target: Locator) => (await target.boundingBox())!.y / PHONE.height;
+      const colony = page.locator('#tabpanel-sim [data-testid="watch-grid-panel"][data-place="1"]');
+
+      await test.step('on Watch, held on a turn before the end, the line names the run and not its result', async () => {
+        await onTurn(page, 3);
+        await expect(savedRunLine(page)).toHaveText('Saved run of Mars Genesis');
+        await expect(sentence).toBeHidden();
+        await oneRow('Watch on turn 3');
+        await picture(page, `one-line-watch-turn-3-390-${look}`);
+        // The colony's panel: its head (the leader's name and how many people it holds) stands over its map.
+        expect(await startsAt(colony), 'the colony starts in the first 30% of the screen').toBeLessThanOrEqual(0.3);
+      });
+
+      await test.step('on Watch at the verdict the line names the result', async () => {
+        await line(page).locator('[data-run-mark="end"]').click();
+        await expect(savedRunLine(page)).toHaveText('Saved run: Dietrich Voss wins');
+        await oneRow('Watch at the verdict');
+        await picture(page, `one-line-watch-verdict-390-${look}`);
+      });
+
+      await test.step('on Visualization the one line names the result, uncut, and the field starts in the first 30%', async () => {
+        const address = new URL(page.url());
+        address.searchParams.set('tab', 'viz');
+        await page.goto(address.href);
+        const viz = page.locator('#tabpanel-viz [data-testid^="living-colony-grid-"]').filter({ visible: true }).first();
+        await expect(viz).toBeVisible({ timeout: 30_000 });
+        await expect(savedRunLine(page)).toHaveText('Saved run: Dietrich Voss wins', { timeout: 30_000 });
+        expect(await savedRunLine(page).evaluate(key => key.scrollWidth - key.clientWidth), 'the result is not cut').toBeLessThanOrEqual(0);
+        await oneRow('Visualization');
+        await picture(page, `one-line-viz-390-${look}`);
+        expect(await startsAt(viz), 'the field starts in the first 30% of the screen').toBeLessThanOrEqual(0.3);
+      });
+
+      await test.step('a press, or Enter, opens the whole sentence and the result in place, and a screen reader hears both with the line', async () => {
+        const row = savedRunLine(page);
+        await expect(row).toHaveAccessibleDescription(/^Watching a saved run: .+ No model is called\.\s*The verdict is in: Dietrich Voss wins\.\s*See it on Watch\s*\.$/);
+        await row.tap();
+        await expect(row).toHaveAttribute('aria-expanded', 'true');
+        await expect(sentence).toBeVisible();
+        // The visible words; a status region says the same once for a screen reader.
+        await expect(run.locator('p').filter({ hasText: 'The verdict is in: Dietrich Voss wins.' })).toBeVisible();
+        await expect(run.getByRole('status').filter({ hasText: /^The verdict is in: Dietrich Voss wins\.$/ })).toBeAttached();
+        await picture(page, `one-line-viz-open-390-${look}`);
+        await row.press('Enter');
+        await expect(sentence).toBeHidden();
+        await row.press('Enter');
+        await run.getByRole('button', { name: 'See it on Watch', exact: true }).tap();
+        await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
+        expect(new URL(page.url()).searchParams.get('tab')).toBe('sim');
+      });
+
+      await test.step('with the saved-run line closed, Visualization still says the result and opens it on Watch', async () => {
+        const address = new URL(page.url());
+        address.searchParams.set('tab', 'viz');
+        await page.goto(address.href);
+        await expect(savedRunLine(page)).toHaveText('Saved run: Dietrich Voss wins', { timeout: 30_000 });
+        await run.getByRole('button', { name: 'Close replay banner', exact: true }).tap();
+        await expect(run).toHaveCount(0);
+        const kept = page.locator('#root p').filter({ hasText: 'The verdict is in: Dietrich Voss wins.' });
+        await expect(kept).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Leave the replay', exact: true })).toBeVisible();
+        await kept.getByRole('button', { name: 'See it on Watch', exact: true }).tap();
+        await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
+      });
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+const playKeys = (page: Page): Locator => page.locator('[data-watch-play-keys]');
+const header = (page: Page): Locator => page.locator('#root').getByRole('banner');
+
+/** What the focus view sets aside, each hidden. */
+async function frameAside(page: Page): Promise<void> {
+  await expect(header(page), 'the header stands aside').toBeHidden();
+  await expect(page.getByRole('region', { name: 'Run', exact: true }), 'the saved-run line stands aside').toBeHidden();
+  await expect(trace(page), 'the trace stands aside').toHaveCount(0);
+  await expect(page.getByRole('contentinfo'), 'the foot stands aside').toBeHidden();
+  await expect(page.getByRole('status', { name: /^Simulation status/ }), 'the run status line stands aside').toBeHidden();
+  await expect(page.getByTestId('watch-stage-figures'), 'the figures stand aside').toHaveCount(0);
+  expect(new URL(page.url()).searchParams.get('watchFocus'), 'the address keeps the view').toBe('1');
+}
+
+/** The play bar's keys, each on the same row. */
+async function keysOnOneRow(page: Page, names: readonly (string | RegExp)[]): Promise<void> {
+  const tops: number[] = [];
+  for (const name of names) {
+    const key = playKeys(page).getByRole('button', { name, exact: typeof name === 'string' });
+    await expect(key).toBeInViewport({ ratio: 0.99 });
+    const box = (await key.boundingBox())!;
+    tops.push(box.y + box.height / 2);
+  }
+  expect(Math.max(...tops) - Math.min(...tops), 'the keys stand on one row').toBeLessThanOrEqual(2);
+}
+
+for (const look of LOOKS) {
+  test(`Focus fills the screen with the two fields and the play bar alone, at 1440 px in ${look}`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    const page = await openRun(browser, { look });
+    try {
+      await playStarts(page);
+      await playKeys(page).getByRole('button', { name: 'Focus', exact: true }).click();
+      await frameAside(page);
+      for (const place of [1, 2] as const) {
+        const box = (await field(page, place).boundingBox())!;
+        expect(box.height / WIDE.height, `field ${place} takes at least 85% of the window's height`).toBeGreaterThanOrEqual(0.85);
+        expect(box.y, `field ${place} starts on screen`).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height, `field ${place} ends above the bar`).toBeLessThanOrEqual((await line(page).boundingBox())!.y);
+      }
+      await keysOnOneRow(page, ['Back', 'Pause', 'Forward', /^Speed,/, 'Exit focus']);
+      await expect(line(page)).toBeInViewport();
+      await expect(page.getByRole('status').filter({ hasText: 'Focus view. Press Escape to leave.' })).toBeAttached();
+      await page.mouse.move(700, 400);
+      await picture(page, `focus-1440-${look}`);
+
+      await page.keyboard.press('f');
+      await expect(header(page), 'F brings the header back').toBeVisible();
+      await expect(trace(page)).toBeVisible();
+      await expect(playKeys(page).getByRole('button', { name: 'Focus', exact: true })).toBeVisible();
+      expect(new URL(page.url()).searchParams.has('watchFocus')).toBe(false);
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+test('Focus on a phone gives the chosen colony the screen, with the switch over it and the keys on one row, at 390 px', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const page = await openRun(browser, { size: PHONE, touch: true });
+  try {
+    await playStarts(page);
+    await playKeys(page).getByRole('button', { name: 'Focus', exact: true }).tap();
+    await frameAside(page);
+    const box = (await field(page, 1).boundingBox())!;
+    expect(box.height / PHONE.height, 'the field takes at least 75% of the window\'s height').toBeGreaterThanOrEqual(0.75);
+    await expect(page.locator('#tabpanel-sim').getByRole('tablist', { name: 'Shown colony' })).toBeInViewport();
+    await keysOnOneRow(page, ['Back', 'Pause', 'Forward', /^Speed,/, 'Exit focus']);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+    await picture(page, 'focus-390-dark');
+    await playKeys(page).getByRole('button', { name: 'Exit focus', exact: true }).tap();
+    await expect(header(page)).toBeVisible();
+  } finally {
+    await page.context().close();
+  }
+});
+
+for (const [size, name] of [[PHONE, '390 px'], [WIDE, '1440 px in focus']] as const) {
+  test(`the speed menu stands over the fields, and a press on 2x sets the pace, at ${name}`, async ({ browser }) => {
+    test.setTimeout(60_000);
+    const page = await openRun(browser, { size, touch: size === PHONE });
+    try {
+      await playStarts(page);
+      if (size === WIDE) await playKeys(page).getByRole('button', { name: 'Focus', exact: true }).click();
+      await playKeys(page).getByRole('button', { name: /^Speed,/ }).click();
+      const two = page.getByRole('menu', { name: 'Pace of the turns that have arrived' }).getByRole('menuitemradio', { name: '2x', exact: true });
+      await expect(two).toBeInViewport({ ratio: 0.99 });
+      // What a press at the middle of 2x reaches: the item itself, never a person or a mark on the field under the menu.
+      expect(await two.evaluate(item => {
+        const box = item.getBoundingClientRect();
+        return item.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+      }), 'nothing on the field stands over the menu').toBe(true);
+      await two.click({ timeout: 10_000 });
+      await expect(playKeys(page).getByRole('button', { name: 'Speed, 2x', exact: true })).toBeVisible();
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+test('at the verdict the focus view keeps both fields whole, side by side, at 1440 px', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const page = await openRun(browser, { at: 'watchTurn=end' });
+  try {
+    await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
+    await page.keyboard.press('f');
+    await frameAside(page);
+    const [a, b] = [(await field(page, 1).boundingBox())!, (await field(page, 2).boundingBox())!];
+    expect(Math.abs(a.y - b.y), 'the fields stand side by side').toBeLessThanOrEqual(1);
+    expect(b.x, 'the second field stands beside the first').toBeGreaterThanOrEqual(a.x + a.width);
+    for (const box of [a, b]) {
+      expect(box.height / WIDE.height, 'each takes at least 85% of the window\'s height').toBeGreaterThanOrEqual(0.85);
+      expect(box.y + box.height, 'each ends above the bar').toBeLessThanOrEqual((await line(page).boundingBox())!.y);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#watch-verdict-outcome'), 'the verdict is back').toBeVisible();
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('leaving focus brings the reader back to where they were reading, and F from a key that stood aside lands on Exit focus', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const page = await openRun(browser, { at: 'watchTurn=2' });
+  try {
+    const body = page.locator('#tabpanel-sim [data-watch-body]');
+    await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    const place = await body.evaluate(element => element.scrollTop);
+    expect(place, 'Watch scrolls at 1440 px').toBeGreaterThan(50);
+    const look = header(page).getByRole('button', { name: /^Switch to the (light|dark) look$/ });
+    await look.focus();
+    await page.keyboard.press('f');
+    await frameAside(page);
+    await expect(playKeys(page).getByRole('button', { name: 'Exit focus', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(header(page)).toBeVisible();
+    await expect.poll(() => body.evaluate(element => element.scrollTop), { message: 'the same place on the page' }).toBe(place);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('in focus 2x and 4x hold a turn for a half and a quarter of 1x, and Escape leaves at the same turn and speed', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const page = await openRun(browser, { at: 'watchTurn=1' });
+  try {
+    await playKeys(page).getByRole('button', { name: 'Focus', exact: true }).click();
+    await frameAside(page);
+    // The page's own clock at each change of the turn on screen.
+    await page.evaluate(() => {
+      const changes: Array<{ at: number; text: string }> = [];
+      (window as unknown as { turnChanges: typeof changes }).turnChanges = changes;
+      const slider = document.querySelector('#tabpanel-sim [role="slider"]')!;
+      new MutationObserver(() => changes.push({ at: performance.now(), text: slider.getAttribute('aria-valuetext') ?? '' }))
+        .observe(slider, { attributes: true, attributeFilter: ['aria-valuetext'] });
+    });
+    const changes = () => page.evaluate(() => (window as unknown as { turnChanges: Array<{ at: number; text: string }> }).turnChanges);
+    const choose = async (speed: string) => {
+      await playKeys(page).getByRole('button', { name: /^Speed,/ }).click();
+      await page.getByRole('menu', { name: 'Pace of the turns that have arrived' }).getByRole('menuitemradio', { name: speed, exact: true }).click({ timeout: 10_000 });
+      await expect(playKeys(page).getByRole('button', { name: `Speed, ${speed}`, exact: true })).toBeVisible();
+    };
+    await choose('2x');
+    await playKeys(page).getByRole('button', { name: 'Play', exact: true }).click();
+    await onTurn(page, 3);
+    const atTwo = await changes();
+    const half = atTwo.at(-1)!.at - atTwo.find(one => one.text.startsWith('Turn 2 '))!.at;
+    expect(half, `at 2x turn 2 holds half of 1x's ${TURN_HOLD_MS} ms`).toBeGreaterThan(TURN_HOLD_MS / 2 * 0.8);
+    expect(half).toBeLessThan(TURN_HOLD_MS / 2 * 1.25);
+    await choose('4x');
+    await onTurn(page, 5);
+    const atFour = await changes();
+    const quarter = atFour.at(-1)!.at - atFour.find(one => one.text.startsWith('Turn 4 '))!.at;
+    expect(quarter, `at 4x turn 4 holds a quarter of 1x's ${TURN_HOLD_MS} ms`).toBeGreaterThan(TURN_HOLD_MS / 4 * 0.8);
+    expect(quarter).toBeLessThan(TURN_HOLD_MS / 4 * 1.3);
+    await playKeys(page).getByRole('button', { name: 'Pause', exact: true }).click();
+    const held = await line(page).getAttribute('aria-valuetext');
+    await page.keyboard.press('Escape');
+    await expect(header(page), 'Escape brings the header back').toBeVisible();
+    await expect(line(page)).toHaveAttribute('aria-valuetext', held!);
+    await expect(playKeys(page).getByRole('button', { name: 'Speed, 4x', exact: true })).toBeVisible();
+    expect(new URL(page.url()).searchParams.has('watchFocus')).toBe(false);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('a tap where the faded bar stands brings it back and presses none of its keys, and the next tap does', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const page = await openRun(browser, { size: PHONE, touch: true, at: 'watchTurn=2&watchFocus=1' });
+  try {
+    await frameAside(page);
+    const bar = page.locator('[data-run-bar]');
+    const opacity = () => bar.evaluate(element => Number(getComputedStyle(element).opacity));
+    const exit = playKeys(page).getByRole('button', { name: 'Exit focus', exact: true });
+    const key = (await exit.boundingBox())!;
+    const tap = () => page.touchscreen.tap(key.x + key.width / 2, key.y + key.height / 2);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect.poll(opacity, { message: 'the bar fades after 3 s with no touch', timeout: 10_000 }).toBe(0);
+    await tap();
+    await expect.poll(opacity, { message: 'the tap brings the bar back' }).toBe(1);
+    await page.waitForTimeout(700);
+    await expect(header(page), 'the tap that woke the bar left nothing').toBeHidden();
+    await onTurn(page, 2);
+    await tap();
+    await expect(header(page), 'the next tap presses Exit focus').toBeVisible();
+  } finally {
+    await page.context().close();
+  }
+});
+
+for (const reduced of [false, true]) {
+  test(`in focus the bar ${reduced ? 'stays under reduced motion' : 'fades after 3 s with no move, and a move brings it back'}`, async ({ browser }) => {
+    test.setTimeout(60_000);
+    const page = await openRun(browser, { reduced });
+    try {
+      await playKeys(page).getByRole('button', { name: 'Focus', exact: true }).click();
+      await frameAside(page);
+      // Focus held in the bar keeps it: the reader here has moved on.
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const bar = page.locator('[data-run-bar]');
+      const opacity = () => bar.evaluate(element => Number(getComputedStyle(element).opacity));
+      expect(await opacity()).toBe(1);
+      await page.waitForTimeout(3_600);
+      if (reduced) {
+        expect(await opacity(), 'under reduced motion the bar stays').toBe(1);
+      } else {
+        await expect.poll(opacity, { message: 'the bar fades after 3 s with no move' }).toBe(0);
+        await page.screenshot({ path: `${PICTURES}/focus-faded-1440-dark.png` });
+        await page.mouse.move(600, 300);
+        await page.mouse.move(640, 320);
+        await expect.poll(opacity, { message: 'a move brings the bar back' }).toBe(1);
+      }
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+test('an address with watchFocus=1 opens Watch in focus, and Escape leaves it', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const page = await openRun(browser, { at: 'watchTurn=2&watchFocus=1' });
+  try {
+    await expect(playKeys(page).getByRole('button', { name: 'Exit focus', exact: true })).toBeVisible();
+    await frameAside(page);
+    await onTurn(page, 2);
+    await page.keyboard.press('Escape');
+    await expect(header(page)).toBeVisible();
+    await expect(trace(page)).toBeVisible();
+    await onTurn(page, 2);
+  } finally {
+    await page.context().close();
+  }
+});
 
 test('under reduced motion nothing moves and the trace still fills', async ({ browser }) => {
   test.setTimeout(90_000);

@@ -23,7 +23,7 @@ import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import type { CellSnapshot, TurnSnapshot } from '../viz/viz-types';
 import { departmentName, sourceHost, traceLines, verdictWords, type SourceLine, type TraceLine } from './trace';
 import { TraceCard } from './TraceCard';
-import { useArrivals, useTurnClock } from './turnClock';
+import { useArrivals, useStripLine, useTurnClock } from './turnClock';
 import { colonyHistory } from './watch-grid.helpers';
 import styles from './Trace.module.scss';
 
@@ -37,6 +37,10 @@ export interface RunView {
   lines: readonly TraceLine[];
   /** The turn on screen plays, so new lines are arriving. */
   arriving: boolean;
+  /** How many lines the turn on screen has in all, those still to come included. */
+  ofTurn: number;
+  /** The line a phone's strip shows while the turn plays; undefined without the strip, and on a turn with no lines. */
+  stripLine: TraceLine | undefined;
   lit: ReadonlySet<string>;
   point: (id: string | null) => void;
   /** Pins a line's card from the trace. */
@@ -89,7 +93,7 @@ function quotesOf(state: GameState): Map<string, Map<number, Map<string, string>
 /** A person's six trait scores, by id or name, as the drilldown reads them. */
 type TraitsById = Map<string, { O: number; C: number; E: number; A: number; Em: number; HH: number }>;
 
-export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names, sheetIn = 'tabpanel-sim', traits, from = 'watch', embedded = false }: {
+export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names, strip = false, sheetIn = 'tabpanel-sim', traits, from = 'watch', embedded = false }: {
   /** The run, listing the leaders on screen. */
   state: GameState;
   /** Those leaders' places in launch order: 0 and 1 for a pair. */
@@ -105,6 +109,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   /** The colony both leaders start with, where the run recorded it. */
   start?: TurnSnapshot;
   names: readonly string[];
+  /** The trace is a phone's strip, which shows one line at a time. */
+  strip?: boolean;
   /** The tab whose foot holds the pinned card as a sheet on a phone: Watch's, or Visualization's. */
   sheetIn?: string;
   /** Each person's trait scores, for the pinned person's card. */
@@ -133,6 +139,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   }, [all, turn, atEnd]);
   const arrived = useArrivals(ofTurn.length, clock, !atEnd && (replaying || playhead.waitingToPlay));
   const lines = useMemo(() => [...before, ...ofTurn.slice(0, arrived)], [before, ofTurn, arrived]);
+  const stripLine = useStripLine(ofTurn, clock, strip, slots.join(','));
 
   const [pointed, point] = useState<string | null>(null);
   const [pinned, setPinned] = useState<Pin | null>(() => {
@@ -187,7 +194,9 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
 
   const lit = useMemo(() => new Set([pointed, line?.id].filter((id): id is string => Boolean(id))), [pointed, line?.id]);
 
-  const marks = useMemo(() => state.actorIds.slice(0, 2).map((_, place): FieldMark[] => lines
+  // A line the strip shows before its turn to arrive has its mark on the field too, so pointing at it lights one.
+  const marked = useMemo(() => stripLine && !lines.includes(stripLine) ? [...lines, stripLine] : lines, [lines, stripLine]);
+  const marks = useMemo(() => state.actorIds.slice(0, 2).map((_, place): FieldMark[] => marked
     .filter(one => one.kind !== 'decision' && one.place === place && one.turn === (atEnd ? lines.at(-1)?.turn : turn))
     .map(one => one.kind === 'tool' ? {
       id: one.id, kind: 'tool', department: one.department, rejected: !one.approved,
@@ -195,7 +204,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
     } : {
       id: one.id, kind: 'source', department: (one as SourceLine).departments[0] ?? '', rejected: false,
       label: `Source, ${(one as SourceLine).departments.map(departmentName).join(' and ') || 'no department'}: ${(one as SourceLine).text}`,
-    })), [state.actorIds, lines, turn, atEnd]);
+    })), [state.actorIds, marked, lines, turn, atEnd]);
   const cardOf = useCallback((id: string): RunFieldCard | undefined => {
     const one = all.find(candidate => candidate.id === id);
     if (one?.kind === 'tool') return {
@@ -262,7 +271,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   // On a phone the card is a sheet at the window's foot: it stands in Watch itself, outside the part that scrolls.
   const phone = useMediaQuery('(width < 600px)');
   const watch = phone && card && !embedded ? document.getElementById(sheetIn) : null;
-  if (watch) card = createPortal(card, watch);
+  // Marked, so the focus view, which sets everything else in the tab aside, keeps it.
+  if (watch) card = createPortal(<div data-trace-sheet="">{card}</div>, watch);
 
-  return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), lit, point, pinLine, fieldOf, crowd, anyRejected, card };
+  return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), ofTurn: ofTurn.length, stripLine, lit, point, pinLine, fieldOf, crowd, anyRejected, card };
 }

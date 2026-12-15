@@ -414,7 +414,8 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
         buttons.map(button => button.getBoundingClientRect().toJSON() as DOMRect),
       );
       if (width < 768) {
-        expect(keys).toHaveLength(5);
+        // Back, Pause or Play, Forward, Latest, the speed and Focus, on one row from 320 px.
+        expect(keys).toHaveLength(6);
         expect(new Set(keys.map(box => box.y)).size).toBe(1);
         for (const box of keys) {
           expect(box.width).toBeGreaterThanOrEqual(44);

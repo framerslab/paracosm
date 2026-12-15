@@ -378,19 +378,29 @@ for (const look of ['light', 'dark'] as const) {
         await expect(sentence).toBeHidden();
       });
 
-      await test.step('paused on turn 3 the trace\'s keys and the full sentence are back, and Run again is in the menu', async () => {
+      await test.step('paused on turn 3 the trace\'s keys are back, the saved-run line stays one row, and Run again is in the menu', async () => {
         await page.locator('[data-run-mark="3"]').click();
         await expect(line).toHaveAttribute('aria-valuetext', lineAt(3));
         await expect(evidence).toBeVisible();
         await expectRunAgainInMenu(page);
+        const opener = runHead.getByRole('button', { name: /^Saved run of/ });
+        await expect(opener).toBeVisible();
+        await expect(sentence).toBeHidden();
+        await opener.click();
         await expect(sentence).toBeVisible();
+        await opener.click();
         await picture('phone-paused-turn-3');
       });
 
-      await test.step('at the verdict the full sentence and the trace\'s keys show', async () => {
+      await test.step('at the verdict the saved-run line names the winner, its full sentence opens from it, and the trace\'s keys show', async () => {
         await page.locator('[data-run-mark="end"]').click();
         await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
+        const opener = runHead.getByRole('button', { name: /^Saved run: .+ wins$/ });
+        await expect(opener).toBeVisible();
+        await opener.click();
         await expect(sentence).toBeVisible();
+        await expect(runHead.getByText(/^The verdict is in: .+ wins\.$/)).toBeVisible();
+        await opener.click();
         await expect(evidence).toBeVisible();
         await picture('phone-verdict');
       });

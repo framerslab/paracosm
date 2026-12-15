@@ -719,6 +719,23 @@ At the end, [PairVerdict](../src/dashboard/src/components/sim/PairVerdict.tsx)
 uses the recorded verdict and opens the same run in Reports. The shared
 playhead still selects any arrived turn from the verdict's replay bar.
 
+The play bar's Focus key, the F key or `watchFocus=1` in the address open
+Watch's focus view ([watchFocus](../src/dashboard/src/components/sim/watchFocus.ts)):
+the fields fill the screen and the play bar stands alone at their foot, with
+Exit focus beside the speed. The header, the saved-run line, the verdict line,
+the trace, the figures, the foot and the run's status line stand aside, still
+mounted (`data-watch-focus` on the document element, read by `App.module.scss`
+and `SimView.module.scss`). A press asks the browser for its full screen where
+it has one; an iPhone gives a page none, and the address opens the view without
+a press, so both fill the window. Leaving the browser's full screen leaves the
+view. The bar fades after 3 s with no pointer move, touch or key and comes back
+at one; a tap that brings it back presses none of its keys. It stays while it
+holds focus and under reduced motion. Exit focus,
+Escape (once no card or menu is open) and F leave it at the same turn and
+speed, with the page scrolled where it was. The dashboard counts `watch_focus_opened` (by the key, the shortcut or
+the address) and `watch_focus_closed` (by the key, the shortcut, Escape or the
+browser's full screen).
+
 **Start and scenario details.** Start launches the selected scenario. On a scenario of Yours, the prompt's reader has a Details key that opens its details (`ScenarioDetailDrawer` with `showRun={false}`), where a compiled scenario can be renamed or deleted with the admin token, and a rename shows on Run at once. A scenario of Yours with no brief and no premise shows, in the prompt's place, a key that says its file states no premise and opens its details. The header's How it works key opens `HowItWorksCard` on any tab.
 
 **The two tabs, checked in CI.** [`tests-e2e/specs/builder-tabs.spec.ts`](../tests-e2e/specs/builder-tabs.spec.ts) drives the row and both panels on the first screen's server and on the twin's server as the hosted demo runs it (port 3482). It sweeps every row of keys from 320 px, reads every word, placeholder, inactive key and edge of the row and the Digital twin tab at six widths in both looks, and checks the faces and weights. On the pull request that built them, the job also builds its base and head, serves each from the twin's server (ports 3483 and 3484) and draws four views at four layouts in both looks, before and after, into the run's `sim-first-screen-pictures` artifact; its last step holds them to the copies under `docs/design/sim-first-screen/builder-p14a/` once that folder holds a picture.
@@ -854,14 +871,22 @@ and the verdict opened at once show without motion, and under
 reader hears each turn once, as it comes on screen, from the run line's live
 region, and each line of the trace as it comes. On a phone (under 600 px) a
 playing run gets the screen: while its turns play, the trace is one strip over
-the play bar with its newest line, its keys fold away, the saved-run
-line is one row ("Saved run of <scenario>", or "No free run left: a saved run
-of <scenario>" when it plays in place of a run, or "Your what-if did not run:
-a saved run of <scenario>" when it plays in place of a typed what-if, opening
-its full sentence) and each drawn colony's card keeps only its people line
-over a map at least 420 px tall (`runGetsScreen` in `SimView.tsx`); paused on
-a turn and at the verdict they stand as they are, and a pinned card is a sheet
-at the foot of the window. The trace's keys stand while a dialog they opened is
+the play bar, its keys fold away, and each drawn colony's card keeps only its
+people line over a map at least 420 px tall (`runGetsScreen` in
+`SimView.tsx`); paused on a turn and at the verdict they stand as they are, and
+a pinned card is a sheet at the foot of the window. The strip shows one line at
+a time, each for 2 s at 1x and three a turn at most: the turn's decisions and
+one forged tool first, then more tools, then sources (`stripPicks` in
+`trace.ts`, `useStripLine` in `turnClock.ts`). Its key, "All 15", pauses the run
+and opens the whole trace. A screen reader hears every line as it comes, the
+ones the strip leaves out too. Under 600 px the line over a saved run is one row
+on every tab ("Saved run of <scenario>", or "No free run left: a saved run of
+<scenario>" when it plays in place of a run, or "Your what-if did not run: a
+saved run of <scenario>" when it plays in place of a typed what-if), and its
+full sentence opens from it in place. Once a pair's result can be told, the row
+names it in the scenario's place ("Saved run: Aria Chen wins"), on Watch at the
+verdict and on the other tabs but Reports, so the verdict's own line does not
+stand under it (`ReplayBanner.tsx`). The trace's keys stand while a dialog they opened is
 open and while focus is on them, and a key of the saved-run line that has focus
 keeps it as the line changes. The dashboard counts `replay_played`,
 `turn_reached` and `verdict_seen` (src/analytics/first-screen-events.ts).

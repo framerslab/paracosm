@@ -4,6 +4,7 @@ import { ENTRY_SCRIPT, SERVERS, holdScript, lookOf, openTab, routeScenario, scal
 import { keepOnlyInBrowser, keptRows, libraryHeading, openRun, runPanel } from '../support/library.js';
 import { FIGURES, measureText, spacingFaults } from '../support/readability.js';
 import { FOOT_KEY, FOOT_LINKS, expectFoldedFoot, expectFootHoldsLargeText, expectShortFoot, foldKey, openFoot } from '../support/site-foot.js';
+import { savedRunLine } from '../support/saved-run-line.js';
 import { mkdirSync } from 'node:fs';
 
 const LOOKS = ['light', 'dark'] as const;
@@ -430,7 +431,7 @@ test('feature 13: on Watch at 390 px a saved run keeps the screen, the foot fold
     try {
       await page.goto(SERVERS.replay + '/sim?tab=library');
       await (await savedPair(page)).click();
-      await expect(replayStatus(page)).toBeVisible();
+      await expect(savedRunLine(page)).toBeVisible();
       await expectFoldedFoot(page, 390, `Watch at 390 px, ${look}`);
       await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
       await page.screenshot({ path: `test-pictures/sim-frame/foot-watch-390-${look}-folded.png` });
@@ -1110,7 +1111,7 @@ test('feature 2: Watch your last run again', async ({ page }) => {
     expect(new URL(href, page.url()).searchParams.get('replay')).toBeTruthy();
     launchPaths.length = 0;
     await replay.click();
-    await expect(replayStatus(page)).toBeVisible();
+    await expect(savedRunLine(page)).toBeVisible();
     await expect(page.getByTestId('watch-grid-panel')).toHaveCount(2);
     expect(launchPaths).toEqual([]);
   }
@@ -1234,7 +1235,7 @@ test('legal L8: the run screen’s event label reads 4.5 to 1', async ({ page })
         await page.setViewportSize({ width, height: 844 });
         await page.emulateMedia({ colorScheme: look, reducedMotion: 'reduce' });
         await page.goto(new URL(href!, page.url()).href);
-        await expect(replayStatus(page)).toBeVisible();
+        await expect(savedRunLine(page)).toBeVisible();
         const labels = page.getByTestId('watch-crisis-kind').filter({ visible: true });
         await expect(labels.first()).toBeVisible();
         for (const label of await labels.all()) {

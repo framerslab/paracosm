@@ -11,6 +11,9 @@
   min-block-size: 0;
   color: var(--text-1);
   font: 400 var(--font-read)/1.4 var(--sans);
+
+  // The strip's key brings a reader here.
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 4px; }
 }
 
 .head {
@@ -206,6 +209,24 @@
   &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 }
 
+// The strip's key to the whole trace, underlined as the saved-run line over the field is.
+.all {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: var(--focus-ring-width);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-panel); }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: -2px; }
+}
+
 // The pinned card: the trace's own ground, edged in the accent.
 .card {
   flex: 0 1 auto;
@@ -292,8 +313,8 @@
 }
 
 // A phone: the trace stands in the page under the field, its lines in a box of
-// their own. While the run plays it is one strip over the play bar with the
-// newest line alone, and a pinned card is a sheet at the foot of the window.
+// their own. While the run plays it is one strip over the play bar with
+// one line at a time and a key to the rest, and a pinned card is a sheet at the foot of the window.
 @media (width < 600px) {
   .lines {
     flex: none;
@@ -316,7 +337,12 @@
   }
 
   .trace[data-compact] {
-    gap: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 10px;
+
+    .head { grid-column: 1 / -1; }
 
     .title, .empty, .leader, .turn, .department, .verdictWord, .reason, .link { display: none; }
     .head:not(:has([role='region']:not([hidden]))) { display: none; }

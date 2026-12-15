@@ -154,9 +154,9 @@
   padding: 4px var(--page-inset);
 }
 
-// On Watch, a phone while the run plays (the `compact` prop): the line and its
-// keys stand on one row, the scenario's name giving way with an ellipsis, and
-// the full sentence opens under the row from the line.
+// On a phone (the `compact` prop): the line and its keys stand on one row, the
+// line's end giving way with an ellipsis, and the full sentence opens under the
+// row from the line.
 .compactRow {
   display: flex;
   align-items: center;
@@ -187,7 +187,29 @@
 }
 
 .compactSentence {
-  padding-block-start: var(--frame-gap);
+  padding-block: var(--frame-gap);
+
+  p { font: 400 var(--font-read-body)/1.55 var(--sans); }
+}
+
+// The result beside the keys of a line the visitor minimized or closed.
+.chipResult {
+  flex: 1 1 auto;
+  align-self: center;
+  min-inline-size: 0;
+  margin: 0;
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.seeResult {
+  min-block-size: var(--frame-target-size);
+  color: var(--text-1);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-panel); }
+  &:focus-visible { outline: 2px solid var(--text-1); outline-offset: 2px; }
 }
 
 .compactSentence[hidden] {

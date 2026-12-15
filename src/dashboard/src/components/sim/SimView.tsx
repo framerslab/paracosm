@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Fragment, useRef, useEffect, useState, useMemo, useCallback } from 'react';
+import { Fragment, useRef, useEffect, useLayoutEffect, useState, useMemo, useCallback } from 'react';
 import type { GameState } from '../../hooks/useGameState';
 import type { RunFacts } from '../../hooks/useSSE';
 import { TURN_STEP_MS, type RunPlayhead } from '../../hooks/useRunPlayhead';
@@ -26,6 +26,7 @@ import { ReferencesDialog, TraceEvidence } from './EvidenceKeys';
 import { ON_STAGE, StageFigures } from './StageFigures';
 import { TracePanel } from './TracePanel';
 import { slotOfPin, useRunView } from './useRunView';
+import { useWatchFocus } from './watchFocus';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { VerdictPanel } from './VerdictCard';
 import { PairVerdict } from './PairVerdict';
@@ -217,8 +218,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const atEnd = pair && playhead.selected === 'end';
   const turn = typeof playhead.selected === 'number' ? playhead.selected : playhead.newest ?? 1;
   const paused = playhead.mode === 'hold' || atEnd || (stoppedPair && playhead.mode !== 'replay');
-  // On a phone a playing run gets the screen (#581): while a pair's turns play, the trace shows its newest
-  // line alone, its keys fold away and each colony's card shows its map at full height. Paused on a turn, at
+  // On a phone a playing run gets the screen (#581): while a pair's turns play, the trace shows one
+  // line at a time, its keys fold away and each colony's card shows its map at full height. Paused on a turn, at
   // the verdict and from 600 px they stand as they are.
   const phone = useMediaQuery('(width < 600px)');
   const runGetsScreen = phone && (pair || cohort) && playhead.mode === 'replay' && typeof playhead.selected === 'number';
@@ -271,8 +272,30 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const leaderNames = useMemo(() => watched.actorIds.map(id => watched.actors[id]?.leader?.name ?? id), [watched]);
   const runView = useRunView({
     state: watched, slots, run: pair && state.actorIds.length > 0 || cohort ? shownRun ?? '' : null, playhead,
-    turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, start: startSnapshot, names: leaderNames,
+    turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, start: startSnapshot, names: leaderNames, strip: runGetsScreen,
   });
+  // The focus view: the fields fill the screen with the play bar alone at their foot (#615).
+  const body = useRef<HTMLDivElement>(null);
+  const readFrom = useRef(0);
+  const keepPlace = useCallback(() => { readFrom.current = body.current?.scrollTop ?? 0; }, []);
+  const focus = useWatchFocus(pair || cohort, keepPlace);
+  // Leaving the view brings the reader back to where they were reading.
+  const wasFocused = useRef(focus.on);
+  useLayoutEffect(() => {
+    if (wasFocused.current && !focus.on && body.current) body.current.scrollTop = readFrom.current;
+    wasFocused.current = focus.on;
+  }, [focus.on]);
+  // The strip's key holds the turn, which gives the trace its whole list, and takes the reader to it.
+  const openTrace = () => {
+    playhead.toggle();
+    requestAnimationFrame(() => {
+      const whole = document.getElementById('watch-trace');
+      whole?.focus({ preventScroll: true });
+      // Watch's own body scrolls to it; the page keeps its place, the play bar at the foot of the screen.
+      const body = whole?.closest<HTMLElement>('[data-watch-body]');
+      if (whole && body) body.scrollTop += whole.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    });
+  };
   const [referencesOpen, setReferencesOpen] = useState(false);
   const closeReferences = useCallback(() => setReferencesOpen(false), []);
   const openReferences = useCallback(() => setReferencesOpen(true), []);
@@ -343,14 +366,15 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
     : null;
   const trace = <TracePanel lines={runView.lines} arriving={runView.arriving} turn={playhead.selected === null ? 0 : turn}
-    lit={runView.lit} onPoint={runView.point} onPin={runView.pinLine} card={runView.card}
-    compact={runGetsScreen} over={state.isComplete || stoppedPair}
+    lit={runView.lit} onPoint={runView.point} onPin={runView.pinLine} card={runView.card} ofTurn={runView.ofTurn}
+    strip={runGetsScreen ? { line: runView.stripLine, count: runView.ofTurn, onAll: openTrace } : undefined} over={state.isComplete || stoppedPair}
     evidence={<TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
       referencesOpen={referencesOpen} folded={runGetsScreen} />} />;
-  const grid = (words?: TurnWords) => <WatchGridPanels
+  const grid = (words?: TurnWords, focused = false) => <WatchGridPanels
     state={watched} slots={slots} place={watched.actorIds.length > 1 ? place : 0} onSelectPlace={watched.actorIds.length > 1 ? selectPlace : undefined} turn={playhead.selected === null ? 0 : turn} paused={paused}
     motion={!paused && turnFollows} runGetsScreen={runGetsScreen} turnHoldMs={TURN_STEP_MS / playhead.speed}
-    final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
+    // At the verdict the fields stand one over the other beside the verdict; in focus they stay side by side.
+    final={!focused && atEnd && !showingStack} startingColony={runFacts?.startingColony}
     fieldOf={runView.fieldOf} crowd={runView.crowd} anyRejected={runView.anyRejected} vizLinks={!cohort} stage={words && {
       ...words, trace,
       figures: names.slice(0, Math.max(1, watched.actorIds.length)).map((name, side) => <StageFigures key={`${shownRun}:${turn}:${slots[side]}`} rows={figureRows} place={side === 0 ? 0 : 1} name={name}
@@ -644,15 +668,26 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     </Fragment>
   );
 
+  // In focus the fields stand alone: no trace, figures or decisions. A card pinned from a field stands over them.
+  const focusBody = (
+    <div key="focus" className={styles.focusBody}>
+      {grid(undefined, true)}
+      <div className={styles.focusCard}>{runView.card}</div>
+    </div>
+  );
+
   return (
-    <div className={[styles.root, reveal].filter(Boolean).join(' ')} data-watch-pair={pair || undefined}>
+    <div className={[styles.root, reveal].filter(Boolean).join(' ')} data-watch-pair={pair || undefined} data-watch-root=""
+      data-watch-focus={focus.on || undefined}>
+      <p className="sr-only" role="status">{focus.on ? 'Focus view. Press Escape to leave.' : ''}</p>
       {(pair || cohort) && <RunPlayBar key={shownRun ?? 'none'} playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
         stopped={pair ? stoppedPair : state.isComplete || cohortStopped} interrupted={pair ? stoppedPair : cohortStopped} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn}
-        focusVerdict={focusVerdict} onPlay={() => setStack(null)} announces={liveRun} />}
+        focusVerdict={focusVerdict} onPlay={() => setStack(null)} announces={liveRun}
+        focus={{ on: focus.on, toggle: () => focus.on ? focus.close('key') : focus.open('key') }} />}
       {/* The evidence keys stand in the trace, and Run again in the header's run actions menu: nothing covers the
           foot of the screen. */}
-      <div className={styles.scrollableBody} data-watch-body={pair || cohort || undefined} data-one-leader={oneLeader || undefined}>
-        {pair ? pairBody : cohortBody}
+      <div ref={body} className={styles.scrollableBody} data-watch-body={pair || cohort || undefined} data-one-leader={oneLeader || undefined}>
+        {focus.on ? focusBody : pair ? pairBody : cohortBody}
       </div>
       {referencesOpen && <ReferencesDialog registry={citationRegistry} onClose={closeReferences} />}
 

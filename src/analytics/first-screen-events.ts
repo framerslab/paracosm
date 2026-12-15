@@ -29,6 +29,8 @@ const EVENTS = Object.freeze({
   watch_end_seen: rule(true, { kind: ['pair', 'ranking', 'skipped', 'too_large', 'stopped'], reached: ['following', 'latest', 'key'] }, false),
   watch_play: rule(false, { key: ['back', 'play', 'pause', 'forward', 'latest', 'speed_half', 'speed_1', 'speed_2', 'speed_4'] }, false),
   watch_leader_open: rule(true, { from: ['panel', 'name'] }, false),
+  watch_focus_opened: rule(false, { how: ['key', 'shortcut', 'address'] }, false),
+  watch_focus_closed: rule(false, { how: ['key', 'shortcut', 'escape', 'fullscreen'] }, false),
   // A run playing on Watch, turn by turn: playback starts (by itself, from the
   // Library's Watch key, a shared link or the home page's saved run; from the
   // play key; or again from the verdict) at its speed; each turn it reaches,

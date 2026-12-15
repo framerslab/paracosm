@@ -18,6 +18,7 @@ import { createSettingsKeyHref } from '../../tab-routing';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
 import { forgetInstead } from '../quickstart/first-screen/insteadAddress';
 import { readInstead, savedRunInsteadWords } from '../quickstart/first-screen/onePress';
+import type { PairResultWords } from './VerdictBanner';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
 import styles from './ReplayBanner.module.scss';
@@ -29,10 +30,18 @@ interface ReplayBannerProps {
   replaySessionId: string;
   watch?: boolean;
   /**
-   * On Watch, a phone while the run plays (#581): the line is one row, "Saved
-   * run of <scenario>" with its keys, and its full sentence opens from it.
+   * On a phone the line is one row, "Saved run of <scenario>" with its keys
+   * (#581, #594), and its full sentence opens from it in place.
    */
   compact?: boolean;
+  /**
+   * The run's result, which the one-row line names ("Saved run: Aria Chen
+   * wins") and its opened part says in full, with a key to it on Watch when
+   * `onSeeOnWatch` is set. The line stands in for the verdict's own line, so
+   * a line the visitor minimized or closed still says the result beside its
+   * keys, and a screen reader hears it as it comes.
+   */
+  result?: PairResultWords & { onSeeOnWatch?: () => void } | null;
 }
 
 function formatTimestamp(ts: number): string {
@@ -81,7 +90,7 @@ export function ReplayBanner(props: ReplayBannerProps) {
   return <ReplayBannerContent key={props.replaySessionId} {...props} />;
 }
 
-function ReplayBannerContent({ replaySessionId, watch = false, compact = false }: ReplayBannerProps) {
+function ReplayBannerContent({ replaySessionId, watch = false, compact = false, result = null }: ReplayBannerProps) {
   // The compact row's full sentence, opened from the row.
   const [sentenceOpen, setSentenceOpen] = useState(false);
   const sentenceId = useId();
@@ -109,8 +118,7 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
   }, [presentation]);
 
   // The run line's element that has focus, kept while focus stays in the line. The compact row and the full
-  // line trade the sentence's opener and Minimize as the run plays, pauses, reaches its verdict or the window
-  // widens: when the element that had focus is one of those, focus goes on to Leave and not to the page (#581).
+  // line trade the sentence's opener and Minimize as the window widens past a phone or narrows: when the element that had focus is one of those, focus goes on to Leave and not to the page (#581).
   const leaveKey = useRef<HTMLButtonElement>(null);
   const focused = useRef<Element | null>(null);
   const noteFocus = (event: React.FocusEvent) => { focused.current = event.target; };
@@ -155,6 +163,12 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
     return () => { cancelled = true; };
   }, [replaySessionId]);
 
+  // The result is said once, as it comes: the region stands empty until then. Watch says its own verdict.
+  const resultNow = result?.onSeeOnWatch ? result.sentence : '';
+  const [said, setSaid] = useState('');
+  useEffect(() => { setSaid(resultNow); }, [resultNow]);
+  const spoken = <span className="sr-only" role="status">{said}</span>;
+
   const leaveReplay = () => {
     const url = forgetInstead(new URL(window.location.href));
     for (const name of ['replay', 'watchTurn', 'watchPlay', 'watchPin']) url.searchParams.delete(name);
@@ -165,6 +179,11 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
   if (presentation !== 'open') {
     return (
       <div className={styles.chipRow}>
+        {spoken}
+        {result?.onSeeOnWatch && <p className={styles.chipResult}>
+          {result.sentence}{' '}
+          <button type="button" className={styles.seeResult} onClick={result.onSeeOnWatch}>See it on Watch</button>.
+        </p>}
         {presentation === 'minimized' && (
           <button ref={presentationKey} type="button" className={styles.chip}
             aria-label="Show replay banner" onClick={() => changePresentation('open')}>Replay</button>
@@ -197,18 +216,23 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
       </p>;
     const ofScenario = meta?.scenarioName ? ` of ${meta.scenarioName}` : '';
     // The compact line leads with what a saved run played in place of a run has to say, as a phone cuts its end:
-    // that the typed what-if did not run when the press carried one, else that no free run is left.
-    const line = !instead ? `Saved run${ofScenario}`
-      : `${instead.whatIf ? 'Your what-if did not run' : 'No free run left'}: a saved run${ofScenario}`;
-    // One section for both looks. On a phone while the run plays (`compact`) the line and its keys stand on one
+    // that the typed what-if did not run when the press carried one, else that no free run is left. Once the run's
+    // result can be told, its words take the scenario's place: a phone's row has room for one of the two.
+    const why = instead && (instead.whatIf ? 'Your what-if did not run' : 'No free run left');
+    const line = why ? `${why}: a saved run${result ? `, ${result.short}` : ofScenario}`
+      : result ? `Saved run: ${result.short}` : `Saved run${ofScenario}`;
+    // One section for both looks. On a phone (`compact`) the line and its keys stand on one
     // row and the full sentence opens from the line; otherwise the sentence stands beside its keys. Leave and
     // Close keep their elements across the change, so a key that has focus keeps it, and keeps its action.
     return (
       <section className={watchStyles.runHead} data-compact={compact || undefined} aria-label="Run" onFocus={noteFocus} onBlur={noteBlur}>
+        {spoken}
         <div className={compact ? styles.compactRow : watchStyles.savedRun}>
           {compact
             // The compact line takes focus when the banner opens from its Replay chip, as Minimize does in the full line.
             ? <button ref={presentationKey} type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
+              // Folded, the sentence is still read with the line; open, it is read where it stands.
+              aria-describedby={sentenceOpen ? undefined : sentenceId}
               onClick={() => setSentenceOpen(open => !open)}>{line}</button>
             : sentence}
           <div className={styles.actions}>
@@ -220,7 +244,13 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false }
               onClick={() => changePresentation('closed')}>×</button>
           </div>
         </div>
-        {compact && <div id={sentenceId} className={styles.compactSentence} hidden={!sentenceOpen}>{sentence}</div>}
+        {compact && <div id={sentenceId} className={styles.compactSentence} hidden={!sentenceOpen}>
+          {sentence}
+          {result && <p>
+            {result.sentence}
+            {result.onSeeOnWatch && <>{' '}<button type="button" className={styles.seeResult} onClick={result.onSeeOnWatch}>See it on Watch</button>.</>}
+          </p>}
+        </div>}
       </section>
     );
   }

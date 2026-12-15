@@ -358,6 +358,19 @@ export function watchTurnFromHref(href: string): WatchTurn | null {
   return value && /^(?:[1-9][0-9]?|100)$/.test(value) ? Number(value) : null;
 }
 
+/** Whether the address opens Watch in its focus view (`watchFocus=1`), the run alone on the screen. */
+export function watchFocusFromHref(href: string): boolean {
+  return new URL(href).searchParams.get('watchFocus') === '1';
+}
+
+/** The address with Watch's focus view on (`watchFocus=1`) or off. */
+export function createWatchFocusHref(href: string, on: boolean): string {
+  const url = new URL(href);
+  if (on) url.searchParams.set('watchFocus', '1');
+  else url.searchParams.delete('watchFocus');
+  return url.toString();
+}
+
 /** Whether the address asks Watch to play from its turn (`watchPlay=1`) once the run is in. */
 export function watchPlayFromHref(href: string): boolean {
   return new URL(href).searchParams.get('watchPlay') === '1';
