@@ -273,16 +273,20 @@ test('run() passes its signal on: a stop ends the compile of a brief, and the le
           controller.abort('stopped_by_user');
           return new Promise(() => {});
         },
+        // The draft and the brief's extraction from the compiler's fixtures; every other step as the stub writes it.
         reply: request => /scenario architect/.test(request.system)
-          ? JSON.stringify(JSON.parse(readFileSync(new URL('../fixtures/compiler/draft-orchard-with-tables.json', import.meta.url), 'utf-8')))
-          : stepReply(request, newStepLog()),
+          ? readFileSync(new URL('../fixtures/compiler/draft-orchard-with-tables.json', import.meta.url), 'utf-8')
+          : /You are analyzing a document/.test(request.text)
+            ? readFileSync(new URL('../fixtures/compiler/extraction-orchard.json', import.meta.url), 'utf-8')
+            : stepReply(request, newStepLog()),
       });
       try {
         const started = run('A station on a frozen moon rations its power. '.repeat(6), {
           provider: 'ollama', model: MODEL, baseUrl: stub.url, maxTurns: 1, signal: controller.signal, cacheDir,
         });
-        await assert.rejects(endsPromptly(started, `run() stopped at its ${step}`));
-        assert.ok(controller.signal.aborted, `run() reached its ${step}`);
+        const outcome = await endsPromptly(started.then(() => 'it resolved', (err: unknown) => err), `run() stopped at its ${step}`);
+        assert.ok(controller.signal.aborted, `run() reached its ${step}; it ended first with: ${outcome instanceof Error ? outcome.stack : String(outcome)}`);
+        assert.ok(outcome instanceof Error, `run() rejects once stopped (it answered: ${String(outcome)})`);
       } finally {
         await stub.close();
         rmSync(cacheDir, { recursive: true, force: true });
