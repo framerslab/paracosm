@@ -92,8 +92,8 @@ export class RunCapacityError extends Error {
 /**
  * What started a run: a pair of leaders from /setup, a batch of three or more
  * (Quickstart), a fork of a finished run, or a Digital Twin intervention
- * (`POST /api/quickstart/simulate-intervention`), whose engine takes no
- * abort signal. The run's `active_scenario` event carries it.
+ * (`POST /api/quickstart/simulate-intervention`), whose engine takes an
+ * abort signal only on a model on this machine. The run's `active_scenario` event carries it.
  */
 export type RunKind = 'pair' | 'batch' | 'fork' | 'intervention';
 const RUN_KINDS: readonly RunKind[] = ['pair', 'batch', 'fork', 'intervention'];
@@ -611,7 +611,8 @@ export class LiveRunRegistry {
    * and a run their Clear stopped whose runner is still settling, which their
    * next run alone counts as settled (the dashboard's Run while a run is in
    * flight clears it first). A Digital Twin run counts until its engine
-   * returns: the engine takes no signal, so replacing it stops nothing.
+   * returns: on a hosted provider the engine takes no signal, so replacing it
+   * stops nothing.
    */
   checkCapacity(visitorId: string, ownKeyAddress: string | null = null): void {
     const current = this.current(visitorId);

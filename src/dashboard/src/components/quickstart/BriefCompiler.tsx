@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { sendEvent, sendRunEvent } from '../../analytics/send';
-import { readTabKeyOverrides, settingsModelRoute } from '../../hooks/useLastLaunchConfig';
+import { modelCallFields, readTabKeyOverrides, settingsModelRoute } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { CompileRequestError, compileScenarioWithPolling, type CompileScenarioResult, type CompileStatus } from './compile-poll';
 import { compileStages } from './compile-stages';
@@ -362,8 +362,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     const saved = job.current;
     const resume = saved && Date.now() - saved.at < saved.keptMs ? saved : null;
     if (limited && !resume) return COMPILE_LIMIT;
-    const keys = sessionProviderKeys(readTabKeyOverrides());
-    const transport = visitorKeyTransportError(keys);
+    const callFields = modelCallFields(sessionProviderKeys(readTabKeyOverrides()), window.localStorage);
+    const transport = visitorKeyTransportError(callFields);
     if (transport) { setProblem(transport); return transport; }
     const controller = new AbortController();
     waiting.current = controller;
@@ -378,13 +378,12 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     // With a model on this machine chosen in Settings, the brief compiles there,
     // and the page waits for it, and keeps its job, for as long as the server
     // does. A job picked up again keeps the wait it started with.
-    const modelRoute = settingsModelRoute(window.localStorage);
-    const keptMs = resume?.keptMs ?? (modelRoute.provider ? LOCAL_WAIT_MS : RESUME_MS);
+    const keptMs = resume?.keptMs ?? (settingsModelRoute(window.localStorage).provider ? LOCAL_WAIT_MS : RESUME_MS);
     const waitMs = keptMs === LOCAL_WAIT_MS ? LOCAL_WAIT_MS : 5 * 60 * 1000;
     try {
       const compiled = await compileScenarioWithPolling({
         seedText: brief.trim(), sourceUrl: link, domainHint: field.trim() || undefined,
-        readBeforeLoad: true, ground: true, ...keys, ...modelRoute,
+        readBeforeLoad: true, ground: true, ...callFields,
       }, {
         resumeJobId: resume?.id,
         timeoutMs: waitMs,

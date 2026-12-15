@@ -2230,6 +2230,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const digitalTwinWorldKey = (calls: QuickstartModelCalls): string => (serverMode === 'hosted_demo' ? 'hosted' : `${calls.provider} ${calls.model}`);
   const digitalTwinCompiles = new Map<string, Promise<WorldModel | null>>();
   const MAX_DIGITAL_TWIN_COMPILES = 4;
+  /** The most worlds a dashboard on this computer keeps, one for each provider and model; the oldest leaves first. */
+  const MAX_DIGITAL_TWIN_WORLDS = 8;
+  /** The Digital Twin requests waiting for a world: each opens no run before it, so a stop or a newer run is noted here. */
+  const waitingTwins = new Set<{ visitorId: string; runKey: string | undefined; leave: AbortController }>();
+  /** Ends the wait of a visitor's Digital Twin requests, the one `runKey` names or all of them; true when there was one. */
+  const leaveWaitingTwins = (visitorId: string, runKey?: string): boolean => {
+    const leaving = [...waitingTwins].filter(twin => twin.visitorId === visitorId && (runKey === undefined || twin.runKey === runKey));
+    for (const twin of leaving) twin.leave.abort();
+    return leaving.length > 0;
+  };
   const compileDigitalTwinWorld = async (calls: QuickstartModelCalls): Promise<WorldModel | null> => {
     const worldKey = digitalTwinWorldKey(calls);
     const scenarioPath = resolve(scenarioDir, 't2d-glp1-protocol.json');
@@ -2255,6 +2265,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // Two compiles on different keys may both end: the first one's world is kept.
       const world = digitalTwinWorlds.get(worldKey) ?? WorldModel.fromScenario(compiled);
       digitalTwinWorlds.set(worldKey, world);
+      for (const oldest of digitalTwinWorlds.keys()) {
+        if (digitalTwinWorlds.size <= MAX_DIGITAL_TWIN_WORLDS) break;
+        digitalTwinWorlds.delete(oldest);
+      }
       console.log(`  [digital-twin] Compiled + cached ${compiled.id} (${compiled.labels?.name ?? 'unnamed'})`);
       return world;
     } catch (err) {
@@ -2276,7 +2290,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     const inFlight = digitalTwinCompiles.get(payer);
     if (inFlight) return inFlight;
     // Each key could otherwise start a compile of its own with no bound.
-    if (hostedDemo && digitalTwinCompiles.size >= MAX_DIGITAL_TWIN_COMPILES) {
+    if (digitalTwinCompiles.size >= MAX_DIGITAL_TWIN_COMPILES) {
+      // On this computer the world another choice leaves is not this one's: its compile waits its turn.
+      if (!hostedDemo) return Promise.race(digitalTwinCompiles.values()).then(() => getDigitalTwinWorld(calls));
       return Promise.all([...digitalTwinCompiles.values()]).then(() => digitalTwinWorlds.get(worldKey) ?? null);
     }
     const compile = compileDigitalTwinWorld(calls);
@@ -4195,9 +4211,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // or not the limiter is on), never with a fallback to another
           // provider; a host-paid request on a host with no OpenAI key is
           // refused.
-          modelCalls: (credentials) => {
-            const routing = hostedModelRouting({ hostedDemo: serverMode === 'hosted_demo', env, credentials });
-            if (!routing) return defaultModelCalls({ defaultProvider: 'openai', defaultModel: 'gpt-5.4-mini' }, credentials);
+          modelCalls: (credentials, requestedProvider) => {
+            const routing = hostedModelRouting({ hostedDemo: serverMode === 'hosted_demo', env, credentials, requestedProvider });
+            if (!routing) return defaultModelCalls({ defaultProvider: 'openai', defaultModel: 'gpt-5.4-mini' }, credentials, requestedProvider);
             if (routing.payer === 'refused') {
               console.log('  [demo-mode] Quickstart request refused: a host-paid request needs the host OpenAI key');
               return { status: routing.status, headers: {}, body: { error: routing.error } };
@@ -4279,6 +4295,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             };
           },
           isRunKeyUsed: (runKey) => liveRuns.isKeyUsed(runKey),
+          checkRoom: () => liveRuns.checkCapacity(quickstartVisitor),
+          waitForWorld: (runKey) => {
+            const twin = { visitorId: runVisitorFor(req).visitorId, runKey, leave: new AbortController() };
+            waitingTwins.add(twin);
+            return { left: twin.leave.signal, done: () => { waitingTwins.delete(twin); } };
+          },
           hostLimits: quickstartHostLimits(req),
         };
         // compile-from-seed is the first call in a new Quickstart launch
@@ -4788,6 +4810,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const named = typeof body.runKey === 'string' && body.runKey.length > 0 ? body.runKey : null;
       if (body.stop === true && named === null) {
         answer(400, { error: 'Stop requires a run key' });
+        return;
+      }
+      // A Digital Twin request whose scenario still compiles has opened no
+      // run: ending its wait is what stops it.
+      if (leaveWaitingTwins(visitorId, named ?? undefined) && named !== null) {
+        answer(200, { cleared: true, runKey: named });
         return;
       }
       if (named !== null && named !== own?.key) {
@@ -7169,6 +7197,8 @@ if (bar) mountSiteHeader(bar);
           ? { parentRunId: config.forkFrom.parentArtifact.metadata.runId, atTurn: config.forkFrom.atTurn }
           : null,
       });
+      // A twin of theirs whose scenario still compiles is older than this run, and would replace it.
+      if (visitorId !== ANONYMOUS_VISITOR) leaveWaitingTwins(visitorId);
       const filledOrderCount = hooks?.filledOrderCount ?? 0;
       if (filledOrderCount > 0) console.log(`[orders] filled empty instructions for ${filledOrderCount} leader(s)`);
       // The run writes to its own buffer and viewers. Once its visitor has

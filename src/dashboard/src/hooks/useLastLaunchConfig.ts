@@ -203,14 +203,18 @@ export function settingsModelRoute(storage: StorageLike): ReturnType<typeof last
 /**
  * What a request that makes model calls says of where they go: the provider,
  * model and address Settings names, with no key, when that is neither OpenAI
- * nor Anthropic; else the visitor's own keys, which route the call.
+ * nor Anthropic; else the visitor's own keys, and the one of the two Settings
+ * names, which decides when both have a key.
  */
 export function modelCallFields(
   keys: { apiKey?: string; anthropicKey?: string },
   storage: StorageLike | null,
 ): { apiKey?: string; anthropicKey?: string; provider?: string; model?: string; baseUrl?: string } {
-  const route = storage ? settingsModelRoute(storage) : {};
-  return route.provider ? route : keys;
+  const launch = storage ? readRoutedLaunch(storage) : null;
+  const route = lastLaunchModelRoute(launch);
+  if (route.provider) return route;
+  const named = launch?.provider;
+  return typeof named === 'string' && hasKeyField(named) ? { ...keys, provider: named } : keys;
 }
 
 /** The provider a run's file records: one on neither OpenAI nor Anthropic (a model on this machine). */

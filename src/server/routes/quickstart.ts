@@ -36,6 +36,7 @@ import {
   type ProviderCredentialOptions,
 } from '../../engine/provider/credentials.js';
 import { baseUrlFor, isTextProvider, providerFacts, searchesByDefault } from '../../engine/provider/providers.js';
+import { resolveProviderWithFallback } from '../../engine/provider/resolver.js';
 import { checkLocalModels, LocalModelUnavailableError } from '../../engine/provider/local-check.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
@@ -284,24 +285,41 @@ export interface QuickstartModelCalls {
  * the request's own key and that key's provider when it brought one (with
  * `defaultModel` when that provider is `defaultProvider`, else
  * {@link QUICKSTART_MODELS}), else on `defaultProvider` and `defaultModel`
- * with the server's keys.
+ * with the server's keys. `requested` is the one of OpenAI and Anthropic the
+ * request names: it decides between two keys, and which of the server's keys
+ * pays, where the server holds that one.
  */
 export function defaultModelCalls(
   deps: Pick<QuickstartDeps, 'defaultProvider' | 'defaultModel'>,
   credentials: ProviderCredentialOptions,
+  requested?: LlmProvider,
 ): QuickstartModelCalls {
   const apiKey = normalizeCredential(credentials.apiKey);
   const anthropicKey = normalizeCredential(credentials.anthropicKey);
   const defaultProvider = deps.defaultProvider as LlmProvider;
-  if (!apiKey && !anthropicKey) return { provider: defaultProvider, model: deps.defaultModel, hostPaid: true };
-  const provider = resolveProviderFromCredentials(defaultProvider, { apiKey, anthropicKey }, 'openai');
+  const modelOf = (provider: LlmProvider): string => (provider === defaultProvider ? deps.defaultModel : quickstartModel(provider));
+  if (!apiKey && !anthropicKey) {
+    const provider = requested ? onServerKeys(requested) : defaultProvider;
+    return { provider, model: modelOf(provider), hostPaid: true };
+  }
+  const provider = resolveProviderFromCredentials(requested ?? defaultProvider, { apiKey, anthropicKey }, 'openai');
   return {
     provider,
-    model: provider === defaultProvider ? deps.defaultModel : quickstartModel(provider),
+    model: modelOf(provider),
     ...(apiKey ? { apiKey } : {}),
     ...(anthropicKey ? { anthropicKey } : {}),
     hostPaid: false,
   };
+}
+
+/** `requested` where the server holds its key, else the one of OpenAI and Anthropic it does hold, as a /setup run picks it. */
+function onServerKeys(requested: LlmProvider): LlmProvider {
+  try {
+    return resolveProviderWithFallback(requested, { silent: true }).provider;
+  } catch {
+    // The server holds neither key: the first call says which to set.
+    return requested;
+  }
 }
 
 /**
@@ -311,7 +329,10 @@ export function defaultModelCalls(
  * fallback, so nothing the request carries goes to a hosted provider.
  * Undefined for a request that names none, or OpenAI or Anthropic, which
  * its keys route as before. Off this computer the provider and model are
- * read as naming none, and an address is refused, as /setup refuses it.
+ * read as naming none, and an address is refused, as /setup refuses it. So is
+ * an address for a hosted provider: its call would carry the key this
+ * server's environment holds for it, which only goes where the provider's own
+ * address variable says.
  */
 function localModelCalls(
   deps: Pick<QuickstartDeps, 'localModelRoutes'>,
@@ -325,6 +346,13 @@ function localModelCalls(
   if (!named || hasKeyField(named)) return undefined;
   if (!isTextProvider(named)) {
     return { status: 400, headers: {}, body: { error: `Unknown provider '${named}'.` } };
+  }
+  const facts = providerFacts(named);
+  if (baseUrl && !facts.local) {
+    return { status: 400, headers: {}, body: {
+      error: `${named} is a hosted provider, so this server sends its calls to no address a request names.`
+        + (facts.urlEnv ? ` Set ${facts.urlEnv} in its environment instead.` : ''),
+    } };
   }
   const model = data.model?.trim() || quickstartModel(named);
   return {
@@ -346,7 +374,9 @@ function modelCallsFor(
   const local = localModelCalls(deps, data);
   if (local) return local;
   const credentials = { apiKey: data.apiKey, anthropicKey: data.anthropicKey };
-  return deps.modelCalls ? deps.modelCalls(credentials) : defaultModelCalls(deps, credentials);
+  const named = data.provider?.trim();
+  const requested = hasKeyField(named) ? named : undefined;
+  return deps.modelCalls ? deps.modelCalls(credentials, requested) : defaultModelCalls(deps, credentials, requested);
 }
 
 function isRefusal(value: QuickstartModelCalls | QuickstartRefusal): value is QuickstartRefusal {
@@ -384,12 +414,13 @@ export interface QuickstartDeps {
   defaultProvider: string;
   defaultModel: string;
   /**
-   * Routes one request's model calls from the provider keys it brought. The
+   * Routes one request's model calls from the provider keys it brought, and
+   * the one of OpenAI and Anthropic it names (`requested`). The
    * server gives its hosted policy here (hosted-model-policy.ts), which
    * refuses a host-paid request it cannot pay on OpenAI. Absent:
    * {@link defaultModelCalls}.
    */
-  modelCalls?: (credentials: ProviderCredentialOptions) => QuickstartModelCalls | QuickstartRefusal;
+  modelCalls?: (credentials: ProviderCredentialOptions, requested?: LlmProvider) => QuickstartModelCalls | QuickstartRefusal;
   /**
    * True on a dashboard on this computer: a compile or leader request may
    * name a provider other than OpenAI and Anthropic, its model and its
@@ -446,6 +477,18 @@ export interface QuickstartDeps {
   openRun?: (
     scenario: ScenarioPackage, runKey: string | undefined, calls: QuickstartModelCalls, costPreset: CostPreset,
   ) => OpenedRun | Promise<OpenedRun>;
+  /**
+   * Throws RunCapacityError when the server has no room for the run `calls`
+   * route. Asked before the answer of a run on a model on this machine
+   * starts, while the refusal can still have its status.
+   */
+  checkRoom?: (calls: QuickstartModelCalls) => void;
+  /**
+   * Notes a digital-twin request that waits for its scenario, which opens no
+   * run until then. `left` fires when its visitor stops it or starts another
+   * run meanwhile; `done` ends the note.
+   */
+  waitForWorld?: (runKey: string | undefined) => { left: AbortSignal; done: () => void };
   /**
    * True when a run has already opened with this key. Pages tell runs apart
    * by key and read each key off the stream, so a request naming a used key
@@ -1194,6 +1237,13 @@ export async function handleSimulateIntervention(
       answer(409, KEY_USED);
       return;
     }
+    try {
+      deps.checkRoom?.(calls);
+    } catch (err) {
+      if (!(err instanceof RunCapacityError)) throw err;
+      answer(503, err.body(), { 'Retry-After': String(RUN_CAPACITY_RETRY_AFTER_SECONDS) });
+      return;
+    }
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.flushHeaders();
     beat = setInterval(() => { if (!res.destroyed) res.write(' '); }, TWIN_ANSWER_BEAT_MS);
@@ -1207,20 +1257,33 @@ export async function handleSimulateIntervention(
       answer(503, { error: 'Digital-twin scenario provider not configured on server.' });
       return;
     }
+    // A compile can take minutes, and its visitor may stop this run or start
+    // another meanwhile: then it opens none, since it would replace theirs.
+    // The compile goes on, for the next run in this world.
+    const waiting = deps.waitForWorld?.(requestedRunKey);
     try {
-      world = await deps.getDigitalTwinWorld(calls);
+      const left = new Promise<'left'>(resolve => {
+        waiting?.left.addEventListener('abort', () => resolve('left'), { once: true });
+      });
+      const prepared = await Promise.race([deps.getDigitalTwinWorld(calls), left]);
+      if (prepared === 'left') {
+        answer(409, { error: 'This run was stopped, or another one started, before its scenario was ready.', code: 'run_left' });
+        return;
+      }
+      world = prepared;
     } catch (err) {
       console.error('[simulate-intervention] getDigitalTwinWorld failed:', err);
       answer(502, { error: 'Failed to prepare digital-twin scenario.' });
       return;
+    } finally {
+      waiting?.done();
     }
     if (!world) {
       answer(503, { error: 'Digital-twin scenario unavailable. Provide scenarioId or check server config.' });
       return;
     }
   }
-  // The page left while the scenario compiled, which can take minutes on this
-  // machine: a run opened now would replace whatever its visitor runs since.
+  // The page itself is gone: nobody waits for this run.
   if (onThisMachine && res.destroyed) {
     clearInterval(beat);
     return;

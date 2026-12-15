@@ -574,9 +574,9 @@ export async function compileScenario(
     let seedBundle: Awaited<ReturnType<typeof ingestSeed>> | null = null;
     if (cache) {
       const cached = readSeedBundleCache(json, sig, cacheDir);
-      if (cached && typeof cached === 'object') {
+      if (holdsFacts(cached)) {
         onProgress?.('seed-ingestion', 'cached');
-        seedBundle = cached as Awaited<ReturnType<typeof ingestSeed>>;
+        seedBundle = cached;
       }
     }
 
@@ -616,9 +616,7 @@ export async function compileScenario(
       }
       // A seed read to its end after a stop is not kept either.
       if (options.signal?.aborted) throw new CompileStoppedError();
-      // A reading with no facts (a model that answered `{}`) is not kept: the
-      // cache does not know the model, and the next compile may read more.
-      if (cache && Object.keys(seedBundle.topics).length > 0) writeSeedBundleCache(json, sig, seedBundle, cacheDir);
+      if (cache && holdsFacts(seedBundle)) writeSeedBundleCache(json, sig, seedBundle, cacheDir);
       onProgress?.('seed-ingestion', 'done');
     }
 
@@ -706,6 +704,16 @@ export async function compileScenario(
   } as ScenarioPackage;
   recordHookSources(hooks, { schemaVersion: COMPILE_SCHEMA_VERSION, model, hooks: sources });
   return scenario;
+}
+
+/**
+ * Whether a brief's reading holds a fact, from the brief or from the web. One
+ * with none (a model that answered `{}`, or topic names alone) is never kept:
+ * the cache does not name the model, and the next compile may read more.
+ */
+function holdsFacts(bundle: unknown): bundle is Awaited<ReturnType<typeof ingestSeed>> {
+  const topics = (bundle as { topics?: Record<string, { canonicalFacts?: unknown[] }> } | null)?.topics;
+  return !!topics && Object.values(topics).some(topic => (topic?.canonicalFacts?.length ?? 0) > 0);
 }
 
 /** Merge two knowledge bundles, combining topics and category mappings. */
