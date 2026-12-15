@@ -10,6 +10,7 @@ import { useBranchesContext } from '../branches/BranchesContext';
 import { useDashboardNavigation, useRunStart, useScenarioContext, useScenarioReady } from '../../App';
 import { useScenarioLabels } from '../../hooks/useScenarioLabels';
 import { useScenarioById } from '../../hooks/useScenario';
+import { turnTime } from '../shared/turnTime';
 import { ForkModal, type ForkConfirmPayload } from './ForkModal';
 import { canForkAtTurn, forkFinalTurn, forkParentForPost, forkRunLimits } from './ForkModal.helpers';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
@@ -649,7 +650,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         )}
         {stripCells.length > 0 && (
           <section id="strip">
-            <RunStrip turns={stripCells} leaderAName={nameA} leaderBName={nameB} onJumpToTurn={jumpToTurn} />
+            <RunStrip turns={stripCells} leaderAName={nameA} leaderBName={nameB} onJumpToTurn={jumpToTurn} timeUnit={runLabels?.timeUnitNoun} />
           </section>
         )}
       {costOpen && state.cost && state.cost.llmCalls > 0 && (
@@ -678,7 +679,9 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       {!isNActor && turns.map(([turnNum, sides]) => {
         const a = sides.a;
         const b = sides.b;
-        const time = a.time || b.time || '?';
+        const time = a.time || b.time || undefined;
+        // The turn's time in the run's own unit: "Week 3", "Year 2043"; nothing where it is the turn's own number.
+        const when = turnTime(turnNum, time, runLabels?.timeUnitNoun);
         const eventCount = Math.max(
           ...[...a.events.values()].map(e => e.totalEvents),
           ...[...b.events.values()].map(e => e.totalEvents),
@@ -698,7 +701,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           >
             <div className={styles.turnHeader}>
               <span className={styles.turnTitle} data-report-heading>
-                Turn {turnNum} &mdash; Y{time}
+                Turn {turnNum}{when && <> &mdash; {when}</>}
                 {eventCount > 1 && (
                   <span className={styles.turnEventCount}>{eventCount} events</span>
                 )}
@@ -750,7 +753,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           if (title) titles.push(title);
         }
         const diverged = new Set(titles).size > 1;
-        const time = firstTime ?? '?';
+        const when = turnTime(turnNum, firstTime, runLabels?.timeUnitNoun);
         return (
           <section
             key={turnNum}
@@ -760,7 +763,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           >
             <div className={styles.turnHeader}>
               <span className={styles.turnTitle} data-report-heading>
-                Turn {turnNum} &mdash; Y{time}
+                Turn {turnNum}{when && <> &mdash; {when}</>}
                 {maxEventCount > 1 && (
                   <span className={styles.turnEventCount}>{maxEventCount} events</span>
                 )}
