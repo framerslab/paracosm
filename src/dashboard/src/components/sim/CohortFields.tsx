@@ -239,11 +239,11 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
   folds?: boolean | LeadersFold;
 }) {
   const [ownOpen, setOwnOpen] = useState(false);
-  const ownId = useId();
+  const id = useId();
   const outside = typeof folds === 'object' ? folds : null;
   const open = outside ? outside.open : ownOpen;
   const setOpen = outside ? outside.onOpenChange : setOwnOpen;
-  const listId = outside ? outside.id : `${ownId}-leaders`;
+  const listId = outside ? outside.id : `${id}-leaders`;
   const list = useRef<HTMLUListElement>(null);
   const reduced = useMediaQuery(REDUCED_MOTION_QUERY);
   const [metricId, setMetricId] = useState<string>();
