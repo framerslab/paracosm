@@ -4,7 +4,7 @@
 
 A scenario is the JSON file a run plays. This page names each of its parts: the name the form in Studio gives it, its path in the file, its rule and Mars Genesis's own value (`scenarios/mars.json`). The rules are the scenario source schema's (`ScenarioSourceSchema`, `src/engine/schema/scenario-source.ts`), which Studio's check, `POST /scenario/store` and `POST /compile` all read, and a test holds this page to that schema: it fails when the page names a part the schema lacks, or leaves out one it has.
 
-A path writes a list's entries as `[]` and a table's entries, named by their id, as `<id>`. A part with no name in the form is edited in the JSON.
+A path writes a list's entries as `[]` and a table's entries, named by their id, as `<id>`. A part with no name in the form is edited in the JSON. A length in characters counts one for each Unicode code point, as JSON Schema counts it: an emoji is one character.
 
 The schema as a JSON Schema file, for your own editor: [`/schema/scenario-source.json`](https://paracosm.agentos.sh/schema/scenario-source.json).
 

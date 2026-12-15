@@ -20,6 +20,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 
 import {
@@ -419,4 +420,43 @@ test("a scenario's source digest is the same for the same file however it is spa
   const otherValue = JSON.parse('{"id":"proto-check","labels":{"name":"Proto","__proto__":{"x":2}}}');
   assert.notEqual(await scenarioSourceDigest(withKey), await scenarioSourceDigest(plain));
   assert.notEqual(await scenarioSourceDigest(withKey), await scenarioSourceDigest(otherValue));
+});
+
+test('text is counted in characters as the JSON Schema file counts them: an emoji is one character, not two', () => {
+  // U+1F680 is one character, and two UTF-16 units a string's length counts.
+  const rocket = '\u{1F680}';
+  const titled = (name: string) => {
+    const scenario = template();
+    scenario.labels.name = name;
+    return scenario;
+  };
+  assertProblem(titled(rocket), 'labels.name', 'at least 2 characters');
+  assert.deepEqual(problemsOf(titled(rocket.repeat(2))), [], 'two emoji are two characters');
+  assert.deepEqual(problemsOf(titled(rocket.repeat(80))), [], 'eighty emoji are the most a title holds');
+  assertProblem(titled(rocket.repeat(81)), 'labels.name', '80 characters at most');
+
+  // The bounds Zod would count in UTF-16 units are counted the same way.
+  const summed = template();
+  summed.labels.summary = rocket.repeat(400);
+  assert.deepEqual(problemsOf(summed), [], 'four hundred emoji are the most a summary holds');
+  summed.labels.summary = rocket.repeat(401);
+  assertProblem(summed, 'labels.summary', '400 characters at most');
+});
+
+test('the digest is the same where the page has no Web Crypto, as on a server opened over plain http by its address', async () => {
+  // Lengths of canonical JSON at SHA-256's padding edges (55, 56, 63, 64, 119 and 120 bytes), text past one byte a character, and a whole file.
+  const values: unknown[] = [template(), '', 'Ünïcødé \u{1F680}', 'x'.repeat(53), 'x'.repeat(54), 'x'.repeat(61), 'x'.repeat(62), 'x'.repeat(117), 'x'.repeat(118), 'y'.repeat(5000)];
+  const webCrypto = await Promise.all(values.map(value => scenarioSourceDigest(value)));
+  Object.defineProperty(globalThis.crypto, 'subtle', { value: undefined, configurable: true });
+  try {
+    assert.equal(globalThis.crypto.subtle, undefined);
+    for (const [i, value] of values.entries()) {
+      const expected = `sha256:${createHash('sha256').update(canonicalScenarioJson(value)).digest('hex')}`;
+      assert.equal(await scenarioSourceDigest(value), expected, `value ${i}`);
+      assert.equal(webCrypto[i], expected, `value ${i} with Web Crypto`);
+    }
+  } finally {
+    delete (globalThis.crypto as { subtle?: unknown }).subtle;
+  }
+  assert.ok(globalThis.crypto.subtle, 'Web Crypto is back');
 });

@@ -112,16 +112,33 @@ const TEXT = 'text';
 const TRAIT_RULE = 'from 0 to 1';
 
 /**
- * Text of `min` to `max` characters; empty text reads as a part not given.
- * The bounds are checked in code, for their words, and named beside it for
- * the JSON Schema file.
+ * How many characters `value` holds, counted as JSON Schema's `minLength`
+ * and `maxLength` count them: one a Unicode code point, so an emoji is one
+ * character, where a string's `length` counts it as two.
+ */
+function characters(value: string): number {
+  return Array.from(value).length;
+}
+
+/**
+ * Text of `min` to `max` characters ({@link characters}); empty text reads
+ * as a part not given. The bounds are checked in code, for their words, and
+ * named beside it for the JSON Schema file, which counts the same way.
  */
 function text(min: number, max: number, needed: string = NEEDED) {
   return z.string(kind(TEXT, needed)).superRefine((value, ctx) => {
-    if (value.length === 0) ctx.addIssue({ code: 'custom', message: needed, input: value });
-    else if (value.length < min) ctx.addIssue({ code: 'custom', message: `at least ${min} characters`, input: value });
-    else if (value.length > max) ctx.addIssue({ code: 'custom', message: `${max.toLocaleString('en-US')} characters at most`, input: value });
+    const length = characters(value);
+    if (length === 0) ctx.addIssue({ code: 'custom', message: needed, input: value });
+    else if (length < min) ctx.addIssue({ code: 'custom', message: `at least ${min} characters`, input: value });
+    else if (length > max) ctx.addIssue({ code: 'custom', message: `${max.toLocaleString('en-US')} characters at most`, input: value });
   }).meta({ minLength: min, maxLength: max });
+}
+
+/** Text of `max` characters at most, counted as {@link text} counts them; empty text passes. */
+function textAtMost(max: number, base: z.ZodString = z.string(kind(TEXT))) {
+  return base.superRefine((value, ctx) => {
+    if (characters(value) > max) ctx.addIssue({ code: 'custom', message: `${max.toLocaleString('en-US')} characters at most`, input: value });
+  }).meta({ maxLength: max });
 }
 
 const NEEDS_START = 'each measure needs a starting value';
@@ -137,7 +154,7 @@ function worldField(initial: z.ZodType) {
   return z.looseObject({
     id: z.string(kind(TEXT)).optional(),
     label: text(1, 80, 'each measure needs a name'),
-    unit: z.string(kind(TEXT)).max(16, '16 characters at most').optional(),
+    unit: textAtMost(16).optional(),
     type: z.enum(['number', 'string', 'boolean'], { error: 'number, string or boolean' }).optional(),
     initial,
     min: z.number(kind(NUMBER)).optional(),
@@ -299,8 +316,8 @@ const ScenarioSourceShape = z.looseObject({
   labels: z.looseObject({
     name: text(2, 80),
     shortName: text(1, 24).optional(),
-    summary: z.string(kind(TEXT)).max(400, '400 characters at most').optional(),
-    tagline: z.string(kind(TEXT)).max(2000, '2,000 characters at most').optional(),
+    summary: textAtMost(400).optional(),
+    tagline: textAtMost(2000).optional(),
     fictionNote: z.string(kind(TEXT)).optional(),
     populationNoun: text(2, 32).optional(),
     settlementNoun: text(2, 32).optional(),
@@ -315,7 +332,7 @@ const ScenarioSourceShape = z.looseObject({
   // A scenario written on Run's Write your own carries its theme as a line
   // of text (`DraftScenarioSchema`), which the compiler keeps; a file
   // written by hand carries its colours.
-  theme: z.union([ThemeColoursSchema, z.string().max(2000, '2,000 characters at most')], { error: 'a JSON object of colours, or a line of text' }).optional(),
+  theme: z.union([ThemeColoursSchema, textAtMost(2000, z.string())], { error: 'a JSON object of colours, or a line of text' }).optional(),
   setup: z.looseObject({
     defaultTurns: z.number(kind(WHOLE))
       .int('a whole number')
@@ -336,7 +353,8 @@ const ScenarioSourceShape = z.looseObject({
     configurableSections: z.array(z.string(kind(TEXT)), kind('a list of words')).optional(),
   }, kind('a JSON object of settings')),
   world: z.looseObject({
-    metrics: NumberTableSchema,
+    // The count of measures is checked with the ties (scenarioSourceTies), for its words; the file names it too.
+    metrics: NumberTableSchema.meta({ minProperties: SCENARIO_SOURCE_LIMITS.minMeasures, maxProperties: SCENARIO_SOURCE_LIMITS.maxMeasures }),
     capacities: NumberTableSchema.optional(),
     statuses: StatusTableSchema.optional(),
     politics: AnyTableSchema.optional(),
@@ -674,7 +692,74 @@ export function canonicalScenarioJson(value: unknown): string {
 
 /** The one part of the Web Crypto API the digest uses, typed here so no DOM library is needed. */
 interface WebDigest {
-  subtle: { digest(algorithm: 'SHA-256', data: Uint8Array): Promise<ArrayBuffer> };
+  subtle?: { digest(algorithm: 'SHA-256', data: Uint8Array): Promise<ArrayBuffer> };
+}
+
+/** SHA-256's round constants (FIPS 180-4, 4.2.2). */
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+/** A 32-bit word turned right by `by` bits. */
+const turn = (word: number, by: number): number => (word >>> by) | (word << (32 - by));
+
+/**
+ * SHA-256 of `bytes` in plain code (FIPS 180-4), for a page that has no
+ * Web Crypto: a browser gives `crypto.subtle` only to a secure context, so
+ * a server opened over plain http by an address other than this computer's
+ * has none. It gives the bytes Web Crypto gives.
+ */
+function sha256(bytes: Uint8Array): Uint8Array {
+  const blocks = Math.ceil((bytes.length + 9) / 64);
+  const padded = new Uint8Array(blocks * 64);
+  padded.set(bytes);
+  padded[bytes.length] = 0x80;
+  const view = new DataView(padded.buffer);
+  const bits = bytes.length * 8;
+  view.setUint32(padded.length - 8, Math.floor(bits / 0x100000000));
+  view.setUint32(padded.length - 4, bits >>> 0);
+  const hash = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+  const w = new Uint32Array(64);
+  for (let block = 0; block < blocks; block += 1) {
+    for (let i = 0; i < 16; i += 1) w[i] = view.getUint32(block * 64 + i * 4);
+    for (let i = 16; i < 64; i += 1) {
+      const s0 = turn(w[i - 15], 7) ^ turn(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = turn(w[i - 2], 17) ^ turn(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = w[i - 16] + s0 + w[i - 7] + s1;
+    }
+    let [a, b, c, d, e, f, g, h] = hash;
+    for (let i = 0; i < 64; i += 1) {
+      const t1 = (h + (turn(e, 6) ^ turn(e, 11) ^ turn(e, 25)) + ((e & f) ^ (~e & g)) + SHA256_K[i] + w[i]) | 0;
+      const t2 = ((turn(a, 2) ^ turn(a, 13) ^ turn(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g;
+      g = f;
+      f = e;
+      e = (d + t1) | 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (t1 + t2) | 0;
+    }
+    hash[0] += a;
+    hash[1] += b;
+    hash[2] += c;
+    hash[3] += d;
+    hash[4] += e;
+    hash[5] += f;
+    hash[6] += g;
+    hash[7] += h;
+  }
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  hash.forEach((word, i) => outView.setUint32(i * 4, word));
+  return out;
 }
 
 /**
@@ -682,12 +767,13 @@ interface WebDigest {
  * {@link canonicalScenarioJson}. Two files that hold the same scenario
  * share it whatever their spacing; a changed value, a changed key or a
  * changed order changes it. Computed with the Web Crypto API, which Node
- * and the browser share.
+ * and the browser share, and where a page has none (a server opened over
+ * plain http by its address) with the same hash in plain code.
  */
 export async function scenarioSourceDigest(source: unknown): Promise<string> {
   const bytes = new TextEncoder().encode(canonicalScenarioJson(source));
-  const { subtle } = (globalThis as unknown as { crypto: WebDigest }).crypto;
-  const hash = new Uint8Array(await subtle.digest('SHA-256', bytes));
+  const subtle = (globalThis as unknown as { crypto?: WebDigest }).crypto?.subtle;
+  const hash = subtle ? new Uint8Array(await subtle.digest('SHA-256', bytes)) : sha256(bytes);
   return `sha256:${Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 

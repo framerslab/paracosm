@@ -20,7 +20,7 @@ import { buildScenarioCompileRequest } from '../../settings/scenarioCompileReque
 import { hasSessionProviderKey, sessionProviderKeys } from '../../settings/sessionProviderKeys.js';
 import { freeId, idOfText, readKept } from './creatorStore.js';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, clearAdminToken, dropUnsendableAdminToken, readAdminToken } from '../../../admin-token.js';
-import { NO_GROUNDING, dayUsed, groundKey, linkLimitWords, type Grounding } from './grounding.js';
+import { NO_GROUNDING, dayUsed, groundKey, groundMatches, linkLimitWords, type Grounding } from './grounding.js';
 import { sizeWords, SCENARIO_MAX_BYTES } from './scenarioCheck.js';
 import { emitScenarioUpdated } from '../../../scenario-sync.js';
 import {
@@ -63,6 +63,8 @@ export interface ServerHolds {
   preparedId?: string;
   /** What that preparation was grounded in besides the file (`groundKey`); absent for nothing. */
   preparedGround?: string;
+  /** Which preparation of its id the server named it (`revision`): a later one under the id, another tab's, has another. */
+  preparedRevision?: string;
 }
 
 /** A preparation at work: each part's state, and how many are written. */
@@ -156,6 +158,8 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const [mostSearches, setMostSearches] = React.useState<number | null>(null);
   /** What the known preparation was grounded in (`groundKey`); empty for nothing. */
   const [preparedGround, setPreparedGround] = React.useState(initial?.preparedDigest ? initial.preparedGround ?? '' : '');
+  /** Which preparation of the id the known one is, as the server named it (`revision`). */
+  const [preparedRevision, setPreparedRevision] = React.useState<string | undefined>(initial?.preparedDigest ? initial.preparedRevision : undefined);
   const groundingNow = React.useRef(grounding);
   groundingNow.current = grounding;
   const [free, setFree] = React.useState<SaveAndRun['free']>(null);
@@ -173,8 +177,8 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     initial?.saved ? idOfText(initial.saved.text) ?? id : initial?.preparedDigest ? id : undefined,
   );
   // What the handlers read at the moment they run.
-  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround });
-  now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround };
+  const now = React.useRef({ text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround, preparedRevision });
+  now.current = { text, scenario, id, title, problems, saved, preparedDigest, preparedAt, preparedId, preparedGround, preparedRevision };
   /** What the server holds now, with the parts `over` changes; a part given as undefined is let go. */
   const holdsNow = (over: ServerHolds = {}): ServerHolds => ({
     saved: now.current.saved ?? undefined,
@@ -182,14 +186,32 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     preparedAt: now.current.preparedAt ?? undefined,
     preparedId: now.current.preparedId ?? undefined,
     preparedGround: now.current.preparedGround || undefined,
+    preparedRevision: now.current.preparedRevision,
     ...over,
   });
+  /** What the record holds of what a preparation was made from: its version, its grounding and its revision. */
+  const NO_MADE_FROM: ServerHolds = { preparedDigest: undefined, preparedGround: undefined, preparedRevision: undefined };
   /** Lets go of the preparation this browser recorded. */
-  const NO_PREPARATION: ServerHolds = { preparedDigest: undefined, preparedAt: undefined, preparedId: undefined, preparedGround: undefined };
+  const NO_PREPARATION: ServerHolds = { ...NO_MADE_FROM, preparedAt: undefined, preparedId: undefined };
   // The creator's own handlers as the latest render gave them: a key in a
   // note is pressed long after the render that wrote the note.
   const calls = React.useRef({ setId, sharedId, changeId, onKept });
   calls.current = { setId, sharedId, changeId, onKept };
+  /**
+   * Lets go of what this page recorded of a preparation: all of it, or
+   * (`keepLink`) what it was made from alone, where the server still holds
+   * a preparation of the id, which the link opens.
+   */
+  const forgetPreparation = (keepLink: boolean): void => {
+    setPreparedDigest(null);
+    setPreparedGround('');
+    setPreparedRevision(undefined);
+    if (!keepLink) {
+      setPreparedAt(null);
+      setPreparedId(null);
+    }
+    calls.current.onKept(holdsNow(keepLink ? NO_MADE_FROM : NO_PREPARATION));
+  };
 
   // Leaving the creator ends what Run has under way, as Stop does: a
   // preparation nobody waits for opens no Run tab over another screen.
@@ -223,44 +245,73 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     // Read once, when the scenario opens.
   }, []);
 
-  // Whether the server holds a preparation of the id in hand, and from when:
-  // the link opens that id. A restart drops a preparation, and then the link
-  // opens nothing and Run prepares again; a browser that lost its own record
-  // learns here of a preparation the server still holds.
+  /**
+   * Whether the server holds a preparation of `id`, from when and which:
+   * the link opens that id. A restart drops a preparation, and then the
+   * link opens nothing and Run prepares again; a browser that lost its own
+   * record learns here of a preparation the server still holds; and a
+   * preparation of the id made since in another tab of this browser (its
+   * revision is another) is not the one this page recorded, so what it was
+   * made from is that tab's record's word, or not known here.
+   */
+  const reconcile = React.useRef<(id: string, signal: AbortSignal) => Promise<void>>(async () => undefined);
+  reconcile.current = async (scenarioId, signal) => {
+    const asked = preparations.current;
+    const mine = await readMine(signal);
+    if (!mine || !mine.visitor || signal.aborted) return;
+    // A preparation made here since the list was asked for is newer than the list.
+    if (asked !== preparations.current) return;
+    const row = mine.rows.find(entry => entry.id === scenarioId);
+    if (row?.prepared) {
+      const at = row.preparedAt ? Date.parse(row.preparedAt) : NaN;
+      if (now.current.preparedId === scenarioId && now.current.preparedDigest !== null && row.revision !== now.current.preparedRevision) {
+        const theirs = row.revision === undefined ? undefined
+          : Object.values(readKept()).find(entry => entry.preparedId === scenarioId && entry.preparedRevision === row.revision && entry.preparedDigest !== undefined);
+        setPreparedDigest(theirs?.preparedDigest ?? null);
+        setPreparedGround(theirs?.preparedGround ?? '');
+        setPreparedRevision(theirs ? row.revision : undefined);
+        calls.current.onKept(holdsNow({
+          preparedDigest: theirs?.preparedDigest,
+          preparedGround: theirs?.preparedGround,
+          preparedRevision: theirs ? row.revision : undefined,
+          preparedId: scenarioId,
+          ...(Number.isFinite(at) ? { preparedAt: at } : {}),
+        }));
+      }
+      setPreparedId(scenarioId);
+      if (Number.isFinite(at)) setPreparedAt(at);
+      return;
+    }
+    // The server holds none under this id: a record of one under it is let go. A record
+    // under another id (the Id field was changed since) is that id's, and stays.
+    if (now.current.preparedId === scenarioId) forgetPreparation(false);
+  };
   React.useEffect(() => {
     if (!id) return undefined;
     const controller = new AbortController();
     // Read once the id has stood still a moment: an id that follows a title being typed changes on each key.
-    const timer = window.setTimeout(() => {
-      const asked = preparations.current;
-      void readMine(controller.signal).then((mine) => {
-        if (!mine || !mine.visitor || controller.signal.aborted) return;
-        // A preparation made here since the list was asked for is newer than the list.
-        if (asked !== preparations.current) return;
-        const row = mine.rows.find(entry => entry.id === id);
-        if (row?.prepared) {
-          const at = row.preparedAt ? Date.parse(row.preparedAt) : NaN;
-          setPreparedId(id);
-          if (Number.isFinite(at)) setPreparedAt(at);
-          return;
-        }
-        // The server holds none under this id: a record of one under it is let go. A record
-        // under another id (the Id field was changed since) is that id's, and stays.
-        if (now.current.preparedId === id) {
-          setPreparedDigest(null);
-          setPreparedAt(null);
-          setPreparedId(null);
-          setPreparedGround('');
-          calls.current.onKept(holdsNow(NO_PREPARATION));
-        }
-      });
-    }, 600);
+    const timer = window.setTimeout(() => { void reconcile.current(id, controller.signal); }, 600);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
     // Read once a scenario id: the handlers keep it in step after that.
   }, [id]);
+  // Back on this tab the server is asked again: another tab may have prepared the id since.
+  React.useEffect(() => {
+    let controller: AbortController | null = null;
+    const shown = () => {
+      if (document.visibilityState !== 'visible' || !now.current.id) return;
+      controller?.abort();
+      controller = new AbortController();
+      void reconcile.current(now.current.id, controller.signal);
+    };
+    document.addEventListener('visibilitychange', shown);
+    return () => {
+      document.removeEventListener('visibilitychange', shown);
+      controller?.abort();
+    };
+  }, []);
 
   React.useEffect(() => {
     const on = () => setOnline(true);
@@ -324,10 +375,12 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const ownKey = hasSessionProviderKey(readTabKeyOverrides());
   const payer: PreparePayer = ownKey ? 'own' : hosted === true ? 'host' : 'server';
   // On the visitor's own key past the day's count the host's search does not run, so until the
-  // count comes back a preparation made without the search is the one these fields ask for.
-  const groundOf = (held: Grounding): string => groundKey(ownKey && mostSearches !== null && dayUsed(free) ? { ...held, webSearch: false } : held);
-  const groundOfNow = React.useRef(groundOf);
-  groundOfNow.current = groundOf;
+  // count comes back a preparation made without the search is one these fields ask for too. One
+  // made with the search always is, the one that spent the day's last search included.
+  const searchOff = ownKey && mostSearches !== null && dayUsed(free);
+  const matches = (made: string, held: Grounding): boolean => groundMatches(made, held, searchOff);
+  const matchesNow = React.useRef(matches);
+  matchesNow.current = matches;
 
   const sayOutcome = (outcome: Exclude<SaveOutcome, { kind: 'saved' }>, retry: () => void): CreatorNote => {
     const { id: scenarioId, text: current } = now.current;
@@ -361,10 +414,14 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
 
   // The save as the latest render holds it, for a key pressed after the render that offered it.
   const saveLatest = React.useRef<(over?: boolean) => Promise<boolean>>(async () => false);
-  const save = React.useCallback(async (over = false): Promise<boolean> => {
-    const at = now.current;
+  /**
+   * Saves `at`, the scenario as one render held it: Run saves the version
+   * of its press, which it also prepares, whatever is typed meanwhile.
+   */
+  const saveVersion = React.useCallback(async (at: typeof now.current, over = false): Promise<boolean> => {
     if (at.problems > 0 || at.scenario === undefined || savingNow.current) return false;
-    if (at.saved && at.saved.text === at.text) return true;
+    const held = now.current.saved;
+    if (held && held.text === at.text) return true;
     savingNow.current = true;
     setSaving(true);
     setNote(prev => (prev?.of === 'save' ? null : prev));
@@ -410,6 +467,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     }
     // The handlers read `now` and `calls`, so the callback never changes.
   }, []);
+  const save = React.useCallback((over = false): Promise<boolean> => saveVersion(now.current, over), [saveVersion]);
   saveLatest.current = save;
 
   const stop = React.useCallback(() => {
@@ -421,118 +479,170 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     // One press at a time: the claim is made before the first wait, so a second press finds it.
     if (at.problems > 0 || at.scenario === undefined || running.current) return;
     running.current = true;
-    try {
-      const key: PreparePayer = hasSessionProviderKey(readTabKeyOverrides()) ? 'own' : hosted === true ? 'host' : 'server';
-      const groundedIn = groundingNow.current;
-      const ground = groundOfNow.current(groundedIn);
-      setNote(null);
-      const scenarioId = at.id;
-      // No digest can be computed on a page over plain http: the version is then prepared each time.
-      const versionDigest = await scenarioSourceDigest(at.scenario).catch(() => '');
-      if (!alive.current) return;
-      let result: 'opened' | 'prepared' = 'opened';
-      // The digest this browser kept says the version was prepared. The server holds a preparation
-      // in memory, so it is asked: when it no longer opens the scenario, the version is prepared again.
-      // A version prepared with another brief, link or search is prepared again with the one in hand.
-      const known = versionDigest !== '' && now.current.preparedDigest === versionDigest && now.current.preparedGround === ground;
-      // A version every visitor's catalog holds (a built-in's own file, one an administrator saved to
-      // disk) runs as it stands: its id takes no visitor's save or preparation.
-      let chosen = !known && ground === '' && await catalogHolds(scenarioId, versionDigest) && await chooseScenario(scenarioId);
-      if (!alive.current) return;
-      if (!chosen) {
-        if (!(await save()) || !alive.current) return;
-        chosen = known && await chooseScenario(scenarioId);
-        if (!alive.current) return;
-      }
-      if (!chosen) {
-        if (known) {
-          setPreparedDigest(null);
-          setPreparedAt(null);
-          setPreparedId(null);
-          setPreparedGround('');
-          calls.current.onKept(holdsNow(NO_PREPARATION));
-        }
-        const controller = new AbortController();
-        stopper.current = controller;
-        const parts: Record<string, PartState> = Object.fromEntries(PREPARED_PARTS.map(part => [part.hook, 'waiting' as PartState]));
-        setPreparing({ parts: { ...parts }, done: 0 });
-        const request = {
-          ...buildScenarioCompileRequest({ scenario: at.scenario as Record<string, unknown>, ...groundedIn }),
-          ...sessionProviderKeys(readTabKeyOverrides()),
-        };
-        const outcome = await prepareScenario(request, (hook, state) => {
-          if (!Object.hasOwn(parts, hook) || !alive.current) return;
-          parts[hook] = state;
-          setPreparing({ parts: { ...parts }, done: Object.values(parts).filter(value => value === 'done' || value === 'kept from last time').length });
-        }, controller.signal);
-        stopper.current = null;
-        // The creator was left while it prepared: nothing is said and no tab opens.
-        if (!alive.current) return;
-        setPreparing(null);
-        readFacts();
-        if (outcome.kind !== 'prepared') {
-          const failedPart = outcome.kind === 'failed' && outcome.part ? PREPARED_PARTS.find(part => part.hook === outcome.part)?.name : undefined;
-          const say = (words: string, action?: CreatorNote['action']) => setNote({ of: 'run', text: words, action });
-          if (outcome.kind === 'stopped') say('Stopped. Run starts it again.');
-          else if (outcome.kind === 'no_visitor') {
-            setCookies(false);
-            say('This browser keeps no cookie, so a save would not be yours alone. Download keeps your work.');
-          } else if (outcome.kind === 'limit') {
-            // The answer's own figures, or the last ones read.
-            const day = outcome.limit !== undefined && outcome.resetAt !== undefined ? { limit: outcome.limit, resetAt: outcome.resetAt } : free;
-            if (key === 'own' && groundedIn.seedUrl.trim()) {
-              say(linkLimitWords(day?.limit, day ? resetWords(day.resetAt) : undefined));
-              sendEvent('studio_run', { result: 'refused_limit', key });
-              return;
-            }
-            const count = day ? `Today's ${day.limit} free preparations from this address are used. They reset at ${resetWords(day.resetAt)}.` : "Today's free preparations from this address are used.";
-            say(`${count} Add your own key in Settings to run now.`, { label: 'Open Settings', href: '/sim?tab=settings' });
-          } else if (outcome.kind === 'failed') say(`Preparing stopped${failedPart ? ` at ${failedPart}` : ''}. ${outcome.message} Press Run to try again.`);
-          else if (outcome.kind === 'refused') say(`Preparing was refused (HTTP ${outcome.status}). Press Run again in a moment; your scenario is saved.`);
-          else say('Preparing stopped: the server did not answer. Press Run to try again.');
-          sendEvent('studio_run', { result: outcome.kind === 'limit' ? 'refused_limit' : 'failed', key });
-          return;
-        }
-        const preparedNow = Date.now();
-        preparations.current += 1;
-        heldAs.current = scenarioId;
-        setPreparedDigest(versionDigest);
-        // What it was made with: where the server ran no search, the preparation holds none.
-        const made = groundKey(outcome.searchSkipped ? { ...groundedIn, webSearch: false } : groundedIn);
-        setPreparedGround(made);
-        setPreparedAt(preparedNow);
-        setPreparedId(scenarioId);
-        calls.current.onKept(holdsNow({ preparedDigest: versionDigest, preparedAt: preparedNow, preparedId: scenarioId, preparedGround: made || undefined }));
-        result = 'prepared';
-        // A scenario changed while it was prepared stays on screen: the Run tab would open the
-        // version of the press, and the change in hand would be left behind it.
-        if (now.current.text !== at.text) {
-          setNote({ of: 'run', text: 'The scenario changed while Run prepared it, so the Run tab did not open. Press Run to prepare this version.' });
-          sendEvent('studio_run', { result: 'failed', key });
-          return;
-        }
-        // So does one whose brief, link or search changed meanwhile.
-        if (groundKey(groundingNow.current) !== groundKey(groundedIn)) {
-          setNote({ of: 'run', text: 'Ground it changed while Run prepared the scenario, so the Run tab did not open. Press Run to prepare it with what Ground it holds now.' });
-          sendEvent('studio_run', { result: 'failed', key });
-          return;
-        }
-        chosen = await chooseScenario(scenarioId);
-        if (!alive.current) return;
-      }
-      if (!chosen) {
-        setNote({ of: 'run', text: 'Prepared, but the Run tab did not open it. Press Run again.' });
-        sendEvent('studio_run', { result: 'failed', key });
-        return;
+    const key: PreparePayer = hasSessionProviderKey(readTabKeyOverrides()) ? 'own' : hosted === true ? 'host' : 'server';
+    const groundedIn = groundingNow.current;
+    const scenarioId = at.id;
+    /** True once the file or Ground it changed since the press: Run saves, prepares and opens the version of the press alone. */
+    const moved = (): boolean => now.current.text !== at.text || groundKey(groundingNow.current) !== groundKey(groundedIn);
+    const failed = (words: string): void => {
+      setNote({ of: 'run', text: words });
+      sendEvent('studio_run', { result: 'failed', key });
+    };
+    /**
+     * Makes the id the visitor's chosen scenario and opens the Run tab at its
+     * link, unless `changed` says the version in hand is no longer the one
+     * Run checked. False when the server refused the pick.
+     */
+    const openRun = async (result: 'opened' | 'prepared', changed: () => boolean = moved): Promise<boolean> => {
+      const chosen = await chooseScenario(scenarioId);
+      if (!chosen || !alive.current) return chosen;
+      if (changed()) {
+        failed('The scenario changed while Run opened it, so the Run tab did not open. Press Run again.');
+        return true;
       }
       sendEvent('studio_run', { result, key });
       noteStudioRun(scenarioId);
       window.location.assign(`/sim/scenario/${encodeURIComponent(scenarioId)}`);
+      return true;
+    };
+    /** Opens a published version as it stands, at the press of the key Run offered for it. */
+    const openPublished = async (): Promise<void> => {
+      if (running.current) return;
+      setNote(null);
+      if (now.current.text !== at.text) {
+        setNote({ of: 'run', text: 'The scenario changed since Run checked it. Press Run again.' });
+        return;
+      }
+      running.current = true;
+      try {
+        if (!(await openRun('opened', () => now.current.text !== at.text)) && alive.current) failed('The Run tab did not open it. Press Run again.');
+      } finally {
+        running.current = false;
+      }
+    };
+    try {
+      setNote(null);
+      // A digest that cannot be computed reads as none, and that version is prepared each time.
+      const versionDigest = await scenarioSourceDigest(at.scenario).catch(() => '');
+      if (!alive.current) return;
+      // The digest this browser kept says the version was prepared, with what Ground it holds now (a
+      // version prepared with another brief, link or search is prepared again). The server holds a
+      // preparation in memory, and another tab of this browser may have prepared the id again since,
+      // with another brief: the visitor's own list says which preparation of the id it holds now.
+      let known = versionDigest !== '' && now.current.preparedDigest === versionDigest && matchesNow.current(now.current.preparedGround, groundedIn);
+      if (known) {
+        const mine = await readMine();
+        if (!alive.current) return;
+        const row = mine?.rows.find(entry => entry.id === scenarioId);
+        if (!row?.prepared || row.revision !== now.current.preparedRevision) {
+          known = false;
+          // A list that loaded says the recorded preparation is gone, or is another now.
+          if (mine) forgetPreparation(row?.prepared === true);
+        }
+      }
+      // A version every visitor's catalog holds (a built-in's own file, a runnable one an administrator
+      // saved to disk) runs as it stands: its id takes no visitor's save or preparation.
+      const published = !known && await catalogHolds(scenarioId, versionDigest);
+      if (!alive.current) return;
+      if (moved()) {
+        failed('The scenario changed while Run checked it, so nothing was saved or prepared. Press Run again.');
+        return;
+      }
+      if (published) {
+        if (groundKey(groundedIn) === '') {
+          if (!(await openRun('opened')) && alive.current) failed('The Run tab did not open it. Press Run again.');
+          return;
+        }
+        // Ground it holds a brief or a link, which a published version does not read: Run says so, and opens it at a press.
+        setNote({
+          of: 'run',
+          text: `This version is the one this server publishes as ${scenarioId}, and it runs as published, without what Ground it holds. To prepare it with Ground it, give it an id of its own.`,
+          action: { label: 'Run as published', run: () => { void openPublished(); } },
+          second: { label: 'Change the id', run: () => { setNote(null); calls.current.changeId(); } },
+        });
+        return;
+      }
+      // The version of the press is saved, and it is the one prepared.
+      if (!(await saveVersion(at)) || !alive.current) return;
+      if (known) {
+        if (await openRun('opened')) return;
+        if (!alive.current) return;
+        // The server opens it no longer (a restart dropped it): the version is prepared again.
+        forgetPreparation(false);
+      }
+      if (moved()) {
+        failed('The scenario changed while Run saved it, so it was not prepared. Press Run again.');
+        return;
+      }
+      const controller = new AbortController();
+      stopper.current = controller;
+      const parts: Record<string, PartState> = Object.fromEntries(PREPARED_PARTS.map(part => [part.hook, 'waiting' as PartState]));
+      setPreparing({ parts: { ...parts }, done: 0 });
+      const request = {
+        ...buildScenarioCompileRequest({ scenario: at.scenario as Record<string, unknown>, ...groundedIn }),
+        ...sessionProviderKeys(readTabKeyOverrides()),
+      };
+      const outcome = await prepareScenario(request, (hook, state) => {
+        if (!Object.hasOwn(parts, hook) || !alive.current) return;
+        parts[hook] = state;
+        setPreparing({ parts: { ...parts }, done: Object.values(parts).filter(value => value === 'done' || value === 'kept from last time').length });
+      }, controller.signal);
+      stopper.current = null;
+      // The creator was left while it prepared: nothing is said and no tab opens.
+      if (!alive.current) return;
+      setPreparing(null);
+      readFacts();
+      if (outcome.kind !== 'prepared') {
+        const failedPart = outcome.kind === 'failed' && outcome.part ? PREPARED_PARTS.find(part => part.hook === outcome.part)?.name : undefined;
+        const say = (words: string, action?: CreatorNote['action']) => setNote({ of: 'run', text: words, action });
+        if (outcome.kind === 'stopped') say('Stopped. Run starts it again.');
+        else if (outcome.kind === 'no_visitor') {
+          setCookies(false);
+          say('This browser keeps no cookie, so a save would not be yours alone. Download keeps your work.');
+        } else if (outcome.kind === 'limit') {
+          // The answer's own figures, or the last ones read.
+          const day = outcome.limit !== undefined && outcome.resetAt !== undefined ? { limit: outcome.limit, resetAt: outcome.resetAt } : free;
+          if (key === 'own' && groundedIn.seedUrl.trim()) {
+            say(linkLimitWords(day?.limit, day ? resetWords(day.resetAt) : undefined));
+            sendEvent('studio_run', { result: 'refused_limit', key });
+            return;
+          }
+          const count = day ? `Today's ${day.limit} free preparations from this address are used. They reset at ${resetWords(day.resetAt)}.` : "Today's free preparations from this address are used.";
+          say(`${count} Add your own key in Settings to run now.`, { label: 'Open Settings', href: '/sim?tab=settings' });
+        } else if (outcome.kind === 'failed') say(`Preparing stopped${failedPart ? ` at ${failedPart}` : ''}. ${outcome.message} Press Run to try again.`);
+        else if (outcome.kind === 'refused') say(`Preparing was refused (HTTP ${outcome.status}). Press Run again in a moment; your scenario is saved.`);
+        else say('Preparing stopped: the server did not answer. Press Run to try again.');
+        sendEvent('studio_run', { result: outcome.kind === 'limit' ? 'refused_limit' : 'failed', key });
+        return;
+      }
+      const preparedNow = Date.now();
+      preparations.current += 1;
+      heldAs.current = scenarioId;
+      setPreparedDigest(versionDigest);
+      // What it was made with: where the server ran no search, the preparation holds none.
+      const made = groundKey(outcome.searchSkipped ? { ...groundedIn, webSearch: false } : groundedIn);
+      setPreparedGround(made);
+      setPreparedAt(preparedNow);
+      setPreparedId(scenarioId);
+      setPreparedRevision(outcome.revision);
+      calls.current.onKept(holdsNow({ preparedDigest: versionDigest, preparedAt: preparedNow, preparedId: scenarioId, preparedGround: made || undefined, preparedRevision: outcome.revision }));
+      // A scenario changed while it was prepared stays on screen: the Run tab would open the
+      // version of the press, and the change in hand would be left behind it.
+      if (now.current.text !== at.text) {
+        failed('The scenario changed while Run prepared it, so the Run tab did not open. Press Run to prepare this version.');
+        return;
+      }
+      // So does one whose brief, link or search changed meanwhile.
+      if (groundKey(groundingNow.current) !== groundKey(groundedIn)) {
+        failed('Ground it changed while Run prepared the scenario, so the Run tab did not open. Press Run to prepare it with what Ground it holds now.');
+        return;
+      }
+      if (!(await openRun('prepared')) && alive.current) failed('Prepared, but the Run tab did not open it. Press Run again.');
     } finally {
       running.current = false;
     }
     // The handlers read `now`, so the callback follows the server's facts alone.
-  }, [save, hosted, free, readFacts]);
+  }, [saveVersion, hosted, free, readFacts]);
 
   const saveToDisk = React.useCallback(async () => {
     const at = now.current;
@@ -551,10 +661,22 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
         headers: { 'Content-Type': 'application/json', ...(sent ? { [ADMIN_TOKEN_HEADER]: sent } : {}) },
         body: JSON.stringify({ scenario: at.scenario, saveToDisk: true }),
       });
-      const data = await res.json().catch(() => ({})) as { savedToDisk?: boolean; switchable?: boolean; id?: string; error?: string };
+      const data = await res.json().catch(() => ({})) as { savedToDisk?: boolean; switchable?: boolean; preparable?: boolean; id?: string; error?: string };
       if (data.savedToDisk) {
         // The catalog changed: Settings' list, and the page's own scenario when it is this one, read it again.
         emitScenarioUpdated(window);
+        // A draft saved under an id that names a scenario every visitor sees: the catalog keeps that
+        // scenario, and no preparation of the draft lands under its id. It is prepared under one of its own.
+        if (!data.switchable && data.preparable === false && data.id) {
+          const savedAs = data.id;
+          const use = freeId(`${savedAs}-copy`, new Set([savedAs, ...Object.keys(readKept())]));
+          setNote({
+            of: 'save',
+            text: `Saved "${savedAs}" draft JSON to disk at scenarios/${savedAs}.json. "${savedAs}" names a scenario every visitor of this server sees, so Run cannot prepare this draft under it. Give it an id of its own to prepare it.`,
+            action: { label: `Use ${use}`, run: () => { setNote(null); calls.current.setId(use); } },
+          });
+          return;
+        }
         setNote({
           of: 'save',
           ok: true,
@@ -586,12 +708,12 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     letGo,
     saving,
     preparing,
-    prepared: digest !== null && digest === preparedDigest && preparedGround === groundOf(grounding),
+    prepared: digest !== null && digest === preparedDigest && matches(preparedGround, grounding),
     // The link opens the id a preparation was made under: one known for another id is no link of this one.
     preparedAt: linkAt,
     // It is behind when the saved file is another version, or Ground it holds what the preparation was not made with.
     linkStale: linkAt !== null && preparedDigest !== null
-      && ((savedDigest !== null && savedDigest !== preparedDigest) || preparedGround !== groundOf(grounding)),
+      && ((savedDigest !== null && savedDigest !== preparedDigest) || !matches(preparedGround, grounding)),
     payer,
     // Past its reset the day's count is whole again, whether or not the server was asked since.
     free: free !== null && free.remaining === 0 && !dayUsed(free) ? { ...free, remaining: free.limit } : free,

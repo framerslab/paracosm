@@ -34,6 +34,20 @@ export function groundKey(grounding: Grounding): string {
 /** What the record of a preparation says of one grounded where this browser cannot see: it matches nothing Ground it holds here. */
 export const GROUNDED_ELSEWHERE = 'grounded elsewhere';
 
+/**
+ * True when the preparation recorded as `made` (its {@link groundKey}) is the
+ * one Ground it asks for now. One made with what the fields hold always is,
+ * whatever the day's count says since: the last search of the day is
+ * spent by the very preparation it grounds. One made without the search
+ * the fields ask for (the server ran none: the day's count was used) is
+ * too, while that search is still not to be had (`searchOff`); once it is,
+ * Run prepares the version again with it.
+ */
+export function groundMatches(made: string, held: Grounding, searchOff: boolean): boolean {
+  if (made === groundKey(held)) return true;
+  return searchOff && made === groundKey({ ...held, webSearch: false });
+}
+
 /** True while the day's count is used: it says none is left, and its reset is still to come. */
 export function dayUsed(free: { remaining: number; resetAt: number } | null, now: number = Date.now()): boolean {
   return free !== null && free.remaining === 0 && now < free.resetAt;

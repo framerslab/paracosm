@@ -1,7 +1,7 @@
 /** Ground it: what a preparation is grounded in, the Searches field and the panel's sentences. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { GROUNDED_ELSEWHERE, NO_GROUNDING, dayUsed, groundKey, groundLine, isUngrounded, linkLimitWords, mostSearchesWords, readGrounding, searchesTyped } from './grounding.js';
+import { GROUNDED_ELSEWHERE, NO_GROUNDING, dayUsed, groundKey, groundLine, groundMatches, isUngrounded, linkLimitWords, mostSearchesWords, readGrounding, searchesTyped } from './grounding.js';
 
 const brief = { ...NO_GROUNDING, seedText: 'A harbour town floods every spring.' };
 
@@ -56,4 +56,22 @@ test('the panel says what its fields will not do as they stand', () => {
 test('past the day\'s link reads, Run names the count, the time they come back and the way on', () => {
   assert.equal(linkLimitWords(5, '4:00 PM PST'), "Today's 5 preparations that read a link through this server are used. Put the page's text in Brief, or try again after 4:00 PM PST.");
   assert.equal(linkLimitWords(undefined, undefined), "Today's preparations that read a link through this server are used. Put the page's text in Brief, or try again tomorrow.");
+});
+
+test('a preparation that spent the last search of the day still matches the fields that asked for it; one made without the search matches only while the search is not to be had', () => {
+  const searched = { ...brief, webSearch: true, maxSearches: '3' };
+  const madeWithSearch = groundKey(searched);
+  const madeWithout = groundKey({ ...searched, webSearch: false });
+  // The final slot was used by this very preparation: the count now reads zero, and it is still the one asked for.
+  assert.equal(groundMatches(madeWithSearch, searched, true), true);
+  assert.equal(groundMatches(madeWithSearch, searched, false), true);
+  // The server skipped the search: the result stands while searches are used up, and is prepared again once they reset.
+  assert.equal(groundMatches(madeWithout, searched, true), true);
+  assert.equal(groundMatches(madeWithout, searched, false), false);
+  // Another brief or a grounding read elsewhere never matches.
+  assert.equal(groundMatches(madeWithSearch, { ...searched, seedText: 'A harbour town floods every autumn.' }, true), false);
+  assert.equal(groundMatches(GROUNDED_ELSEWHERE, searched, true), false);
+  // Nothing in Ground it matches a preparation made from the file alone, searches or not.
+  assert.equal(groundMatches('', NO_GROUNDING, true), true);
+  assert.equal(groundMatches('', { ...NO_GROUNDING, webSearch: true }, false), true);
 });

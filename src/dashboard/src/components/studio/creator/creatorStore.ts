@@ -36,6 +36,8 @@ export interface KeptScenario {
   preparedId?: string;
   /** What that preparation was grounded in besides the file (`groundKey`); absent for nothing. */
   preparedGround?: string;
+  /** Which preparation of its id the server named it (`revision`); absent for one kept before revisions were named. */
+  preparedRevision?: string;
   /** The id of the scenario it was made a copy of; absent for one made any other way. */
   copyOf?: string;
   /** What Ground it holds for it: its brief, its link and its search; absent while it holds nothing. */
