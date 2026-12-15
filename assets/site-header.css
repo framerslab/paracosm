@@ -612,8 +612,11 @@ footer.ft {
 .ft .ft-social a:hover { background: color-mix(in srgb, var(--sh-ink) 12%, transparent); }
 .ft .ft-mark { display: block; width: 20px; height: 20px; }
 
-/* Earlier and Later, at the row's ends while it scrolls (mountSiteFoot). */
+/* Earlier and Later, at the row's ends while it scrolls (mountSiteFoot):
+   44 px targets whose drawn edge stands 3 px inside, clear of the rule over
+   the foot and of the closing line under the row. */
 .ft .ft-step {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;
@@ -622,11 +625,19 @@ footer.ft {
   height: 44px;
   margin: 0;
   padding: 0;
-  background: var(--sh-panel);
+  background: none;
   color: var(--sh-ink);
-  border: 1px solid var(--sh-edge);
+  border: 0;
   border-radius: 4px;
   cursor: pointer;
+}
+.ft .ft-step::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid var(--sh-edge);
+  border-radius: 4px;
+  pointer-events: none;
 }
 .ft .ft-step[hidden] { display: none; }
 /* Waiting at the row's end: the edge stays, the glyph takes the edge's
