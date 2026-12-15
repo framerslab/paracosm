@@ -18,7 +18,7 @@
  */
 import type { RunRecord } from './run-record.js';
 import type { RunArtifact } from '../../engine/schema/index.js';
-import { extractSummaryTrajectory } from './run-summary-trajectory.js';
+import { extractSummaryTrajectory, summaryMetric } from './run-summary-trajectory.js';
 
 export function enrichRunRecordFromArtifact(base: RunRecord, artifact: RunArtifact): RunRecord {
   const ext = artifact.scenarioExtensions as
@@ -62,7 +62,12 @@ export function enrichRunRecordFromArtifact(base: RunRecord, artifact: RunArtifa
   // Sample 8 trajectory points for the Compare view's cell sparkline so
   // the SmallMultiplesGrid can render without fetching the full artifact.
   const summary = extractSummaryTrajectory(artifact, 8);
-  if (summary.length > 0) enriched.summaryTrajectory = summary;
+  if (summary.length > 0) {
+    enriched.summaryTrajectory = summary;
+    // What the line draws, so the Library names it.
+    const metric = summaryMetric(artifact);
+    if (metric) enriched.summaryMetric = metric;
+  }
 
   // A turn loop writes one trajectory point a completed turn
   // (build-artifact.ts), so the count of points is the turns this leader

@@ -1,5 +1,5 @@
 import type { LlmProvider } from '../engine/types.js';
-import { providerFacts } from '../engine/provider/providers.js';
+import { searchesByDefault } from '../engine/provider/providers.js';
 
 export interface CompileCliOptions {
   scenarioPath?: string;
@@ -101,6 +101,6 @@ export function parseCompileCliOptions(argv: readonly string[]): CompileCliOptio
   if (providerGiven && !modelGiven) delete options.model;
   // A compile on a model on this machine sends the seed's search queries
   // nowhere unless asked to.
-  if (!webSearchGiven && providerFacts(options.provider).local) options.webSearch = false;
+  if (!webSearchGiven) options.webSearch = searchesByDefault(options.provider);
   return options;
 }

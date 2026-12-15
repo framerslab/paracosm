@@ -383,13 +383,14 @@ export async function runPairSimulations(
         });
         return;
       }
-      await judgePair({ credentials: simConfig, verdictModel, turns, scenario, broadcast, a, b });
+      await judgePair({ credentials: simConfig, verdictModel, turns, scenario, broadcast, signal, a, b });
     } catch (outerErr) {
       console.log('  Verdict outer failure:', outerErr);
     }
   }
 
-  broadcast('complete', { timestamp: new Date().toISOString() });
+  // A stop while the verdict was written ends the pair as a stopped one.
+  broadcast('complete', { timestamp: new Date().toISOString(), ...(signal?.aborted ? { aborted: true } : {}) });
 }
 
 /**
@@ -707,7 +708,7 @@ export async function runBatchSimulations(
     }
 
     if (verdictModel && cleanRuns.length >= 2 && cleanRuns.length <= MAX_COHORT_VERDICT_N) {
-      await judgeCohort({ credentials: simConfig, verdictModel, turns, scenario, broadcast, runs: cleanRuns });
+      await judgeCohort({ credentials: simConfig, verdictModel, turns, scenario, broadcast, signal, runs: cleanRuns });
     } else if (verdictModel && cleanRuns.length > MAX_COHORT_VERDICT_N) {
       console.log(`  [batch] Cohort verdict skipped: ${cleanRuns.length} actors exceeds MAX_COHORT_VERDICT_N=${MAX_COHORT_VERDICT_N}`);
       broadcast('verdict_skipped', {
@@ -729,10 +730,11 @@ export async function runBatchSimulations(
     }
   }
 
+  // A stop while the ranking was written ends the batch as a stopped one.
   broadcast('complete', {
     timestamp: new Date().toISOString(),
     batch: true,
-    ...(allAborted ? { aborted: true } : {}),
+    ...(allAborted || signal?.aborted ? { aborted: true } : {}),
   });
 }
 
@@ -754,6 +756,8 @@ export interface VerdictCallOptions {
   /** The scenario the runs played; its labels and scores frame the verdict. */
   scenario: ScenarioPackage;
   broadcast: BroadcastFn;
+  /** The run's stop signal: it ends a verdict a model on this machine is still writing. */
+  signal?: AbortSignal;
   /**
    * Replaces the provider call (tests). Production callers omit it and
    * generateValidatedObject uses AgentOS.
@@ -878,6 +882,7 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
       model: verdictModel,
       apiKey: apiKeyForProvider(credentials.provider || 'openai', credentials),
       ...(credentials.baseUrl ? { baseUrl: credentials.baseUrl } : {}),
+      limits: { signal: opts.signal },
       stayOnProvider: credentials.stayOnProvider,
       _generateObjectImpl: generateObjectImpl,
       schema: VerdictSchema,
@@ -924,6 +929,11 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
       console.log(`  ${verdict.summary}\n`);
     }
   } catch (verdictErr) {
+    // Stopped while the verdict was written: no verdict, and no failure.
+    if (opts.signal?.aborted) {
+      console.log('  Verdict not written: the run was stopped');
+      return;
+    }
     console.log('  Verdict generation failed:', verdictErr);
     broadcast('verdict_skipped', {
       mode: 'pair',
@@ -992,6 +1002,7 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
       model: verdictModel,
       apiKey: apiKeyForProvider(credentials.provider || 'openai', credentials),
       ...(credentials.baseUrl ? { baseUrl: credentials.baseUrl } : {}),
+      limits: { signal: opts.signal },
       stayOnProvider: credentials.stayOnProvider,
       _generateObjectImpl: generateObjectImpl,
       schema: CohortVerdictSchema,
@@ -1047,6 +1058,11 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
       console.log(`  ${cohortVerdict.summary}\n`);
     }
   } catch (verdictErr) {
+    // Stopped while the ranking was written: no verdict, and no failure.
+    if (opts.signal?.aborted) {
+      console.log('  Cohort verdict not written: the batch was stopped');
+      return;
+    }
     const detail = verdictErr instanceof Error ? verdictErr.message : String(verdictErr);
     console.log('  Cohort verdict generation failed:', verdictErr);
     // Surface the failure to the dashboard so the user isn't left

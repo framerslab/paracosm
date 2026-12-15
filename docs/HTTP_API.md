@@ -13,7 +13,7 @@ For the SDK (`WorldModel.simulate()`, `WorldModel.batch()`, `WorldModel.interven
 - Routes are CORS-permissive (`Access-Control-Allow-Origin: *`) for local dashboard development.
 - A local server (neither `PARACOSM_HOSTED_DEMO` nor `PARACOSM_PLATFORM_API` set) answers **403 `cross_site_refused`** to any request, the CORS preflight included, sent to a name it does not answer: its `Host` must be a loopback name (`localhost`, `127.0.0.1`, `[::1]`), an IP address, the name `HOST` gives or a name `PARACOSM_ALLOWED_HOSTS` lists (an internationalized name in its ASCII form, `xn--...`), on any port, whatever `Origin` says. It also answers 403 to any request but the preflight whose `Origin` is not a loopback address (any port) or the host the request was sent to, `Origin: null` included. Requests with no `Origin` (same-origin reads, curl, scripts) to such a name pass.
 - `paracosm dashboard` listens on `127.0.0.1` on a local server; set `HOST` (for example `HOST=0.0.0.0` in a container or for a LAN demo) to listen elsewhere. The hosted demo and the platform API mode listen on every interface unless `HOST` is set. To reach a local server by a name while it listens on an address, list the name in `PARACOSM_ALLOWED_HOSTS` (empty by default; comma-separated names, no port). Behind a proxy, also have the proxy pass the browser's `Host` header unchanged, name and port (nginx: `proxy_set_header Host $http_host;`); a `Host` without the page's port works only for a page on its scheme's default port.
-- On the hosted demo, every model call a request makes runs on the caller's own provider key when the request brings one (`apiKey` for OpenAI, `anthropicKey` for Anthropic in a body; `X-API-Key` and `X-Anthropic-Key` on `/simulate`), on the provider that key belongs to (with both keys, on the `provider` the request names; `compile-from-seed`, `generate-actors` and `simulate-intervention` take no `provider` and run such a request on OpenAI). A request with no key of its own runs on the host's keys, always on OpenAI, whatever `provider` it names. No call of either kind falls back to another provider or to another provider's key. A key the server reads as no key (blank, or a masked value such as `sk-...`) is no key, and the dashboard's Settings reads it the same way: such a value leaves its provider and model choices locked and is not posted. This holds for a `/setup` run (its commander, departments, director, reactions, tool review and verdict, and the title of its saved session), `/simulate`, `/compile`, `/chat`, `compile-from-seed` (its draft and its compile), `generate-actors` and `simulate-intervention`. A host-paid `/setup`, `/simulate` or `simulate-intervention` runs on the demo's OpenAI models (the set `applyDemoCaps` gives a `/setup`), whatever `models` or `costPreset` the request names; a host-paid `/compile` compiles on `gpt-5.4-nano`; a host-paid draft and actor call run on `gpt-5.4-mini`. When the host holds no OpenAI key (`OPENAI_API_KEY`), whatever other key it holds, each of these requests with no key of its own answers **503** with the reason, before any of the day's limits counts it and, for `simulate-intervention`, before its world is prepared. A `simulate-intervention` that names no `scenarioId` runs in the Digital Twin's world, which the server compiles from `scenarios/t2d-glp1-protocol.json` and keeps: a kept world is served to every caller, and serving it makes no model call. A request that finds no kept world compiles it as one more of its model calls: on the caller's own key and that key's provider (`gpt-5.4-mini` on OpenAI, `claude-sonnet-5-5` on Anthropic), else on the host's OpenAI key on `gpt-5.4-mini`, with no fallback to another provider. A compile in flight serves only the requests the same key pays for; a request another key pays for compiles on its own key. A compile that fails is not kept: its request answers **503**, or runs in the world another request's compile has left meanwhile, and the next request compiles again. At most 4 compiles of the world run at once, whoever pays: a request past them starts none, waits for them to end and runs in the world they leave, or answers **503** when they leave none. A request that compiles the world, or waits for a compile, answers after that compile and its own run; behind a gateway with a response deadline such a request can be cut, and then the compile goes on, the world it leaves is kept, and the next request runs in it at once. When the hosted server starts it compiles the world on the host's OpenAI key; a host with no OpenAI key compiles nothing at its start and logs one line saying so. A `/chat` with no key of its own on a run started with the caller's own key (a `/setup` run or a Digital Twin run) runs on that run's key and provider; a `/chat` with no key of its own on a host-paid run is host-paid; a `/chat` that brings a key runs on that key, whoever paid for the run. When a finished run is saved, its title comes from one model call, made with the run's own key when the run had one. A local server and the npm package's dashboard keep the routing a request and the environment give them: there the Digital Twin's world is compiled on the server's keys, at its start or for the first request that finds none, whatever key a request brings.
+- On the hosted demo, every model call a request makes runs on the caller's own provider key when the request brings one (`apiKey` for OpenAI, `anthropicKey` for Anthropic in a body; `X-API-Key` and `X-Anthropic-Key` on `/simulate`), on the provider that key belongs to (with both keys, on the `provider` the request names; `compile-from-seed` and `generate-actors` read a `provider` there as naming none and `simulate-intervention` takes none, so each runs such a request on OpenAI). A request with no key of its own runs on the host's keys, always on OpenAI, whatever `provider` it names. No call of either kind falls back to another provider or to another provider's key. A key the server reads as no key (blank, or a masked value such as `sk-...`) is no key, and the dashboard's Settings reads it the same way: such a value leaves its provider and model choices locked and is not posted. This holds for a `/setup` run (its commander, departments, director, reactions, tool review and verdict, and the title of its saved session), `/simulate`, `/compile`, `/chat`, `compile-from-seed` (its draft and its compile), `generate-actors` and `simulate-intervention`. A host-paid `/setup`, `/simulate` or `simulate-intervention` runs on the demo's OpenAI models (the set `applyDemoCaps` gives a `/setup`), whatever `models` or `costPreset` the request names; a host-paid `/compile` compiles on `gpt-5.4-nano`; a host-paid draft and actor call run on `gpt-5.4-mini`. When the host holds no OpenAI key (`OPENAI_API_KEY`), whatever other key it holds, each of these requests with no key of its own answers **503** with the reason, before any of the day's limits counts it and, for `simulate-intervention`, before its world is prepared. A `simulate-intervention` that names no `scenarioId` runs in the Digital Twin's world, which the server compiles from `scenarios/t2d-glp1-protocol.json` and keeps: a kept world is served to every caller, and serving it makes no model call. A request that finds no kept world compiles it as one more of its model calls: on the caller's own key and that key's provider (`gpt-5.4-mini` on OpenAI, `claude-sonnet-5-5` on Anthropic), else on the host's OpenAI key on `gpt-5.4-mini`, with no fallback to another provider. A compile in flight serves only the requests the same key pays for; a request another key pays for compiles on its own key. A compile that fails is not kept: its request answers **503**, or runs in the world another request's compile has left meanwhile, and the next request compiles again. At most 4 compiles of the world run at once, whoever pays: a request past them starts none, waits for them to end and runs in the world they leave, or answers **503** when they leave none. A request that compiles the world, or waits for a compile, answers after that compile and its own run; behind a gateway with a response deadline such a request can be cut, and then the compile goes on, the world it leaves is kept, and the next request runs in it at once. When the hosted server starts it compiles the world on the host's OpenAI key; a host with no OpenAI key compiles nothing at its start and logs one line saying so. A `/chat` with no key of its own on a run started with the caller's own key (a `/setup` run or a Digital Twin run) runs on that run's key and provider; a `/chat` with no key of its own on a host-paid run is host-paid; a `/chat` that brings a key runs on that key, whoever paid for the run. When a finished run is saved, its title comes from one model call, made with the run's own key when the run had one. A local server and the npm package's dashboard keep the routing a request and the environment give them: there the Digital Twin's world is compiled on the server's keys, at its start or for the first request that finds none, whatever key a request brings.
 - On the hosted demo, a `POST /simulate` (where enabled) that names `options.seedUrl` answers **400** (send the seed as `options.seedText`), before the day's run limit counts it, and the compile behind every `/simulate` runs without web search: the host's scraping and search keys would read the seed, and the request's model keys do not pay for them. A Quickstart request on the caller's own key takes none of the host's limits on `generate-actors` and `simulate-intervention` (the Quickstart and run limits of the day, the two-leader cap, the turn cap): `generate-actors` writes the 2 to 300 leaders its `count` asks for. On any server, a model that answers `generate-actors` with fewer leaders than it was asked for is asked again for the missing ones, at most twice more; when it still falls short, or one of those later calls fails (a refusal of the caller's own key there answers the **401** that follows), the route answers **502** `{ "error": "The model wrote 6 of the 24 leaders asked for. Start again, or ask for fewer leaders.", "code": "leader_shortfall", "asked": 24, "got": 6 }` and returns no leaders, so no smaller run starts. The dashboard shows `error` as written. When the provider refuses the caller's own key, `generate-actors` answers **401** `{ "error": "key_refused" }` with fixed words and none of the provider's. A host-paid `generate-actors` writes at most 2 leaders and a host-paid `simulate-intervention` runs at most the demo's turns, with the daily limiter on or off. A `compile-from-seed` counts against the day's compiles whoever pays for its model, since its research reads the web on the host's search keys.
 - On the hosted demo, a `POST` from a page on another site answers **403 `cross_site_refused`** on `/setup`, `/chat` and `/simulate` (where enabled) without the caller's own provider key; on `/compile` without one or with a `seedText` or `seedUrl` the host's search or scraping keys would read; and on every `/api/quickstart/*` route and `/scenario/switch` always. An `Origin` that `PARACOSM_ALLOWED_ORIGINS` lists counts as the demo's own first; when it lists origins, a request whose `Origin` is any other origin (not `null`) is another site's, whatever `Sec-Fetch-Site` says. Otherwise `Sec-Fetch-Site: cross-site` or `same-site` names another site, and `same-origin` or `none` passes. With no known `Sec-Fetch-Site`, `Origin` must be absent or an HTTP(S) URL whose host and port match `Host`; `Origin: null` is refused. Requests with neither header (curl, scripts) are answered as before. `PARACOSM_ALLOWED_ORIGINS` is hosted-demo-only and empty by default: comma-separated origins (`https://host` or `https://host:port`, also `http:`), with no path, trailing slash, user part or explicit default port, an internationalized name in its ASCII form (`xn--...`). Invalid entries are dropped. The deploy lists the demo's own public origin so its pages pass even when a proxy rewrites `Host`.
 - In `platform_api` mode every `/api/v1/*` route except `GET /api/v1/demo/status` takes the admin credential, however the request target that names it is written: `ADMIN_WRITE=true`, `ADMIN_TOKEN` set, and a matching `X-Admin-Token` header (403 without `ADMIN_WRITE`, 503 without `ADMIN_TOKEN`, 401 without a matching header).
@@ -106,6 +106,7 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | DELETE | `/scenarios/mine?id=` | Delete this visitor's own draft and Studio preparation of an id |
 | POST   | `/api/quickstart/compile-from-seed` | Start or resume compilation from a brief |
 | POST   | `/api/quickstart/compile-from-seed/status` | Read a job's status and result |
+| POST   | `/api/quickstart/generate-actors` | Write the leaders of a run of one scenario |
 | POST   | `/api/quickstart/simulate-intervention` | Run a subject under an intervention and return its `RunArtifact` |
 | GET    | `/rate-limit` | The day's run allowance, the hour's chat messages and, on the hosted demo, the compile allowance and host model settings |
 | POST   | `/chat` | Ask one person of a run a question: the caller's live run, the example run or a saved run |
@@ -142,7 +143,7 @@ List runs newest-first with optional filters.
 | `q` | string | Full-text match on actor name, archetype and scenario id |
 | `createdFrom` | ISO 8601 instant | Runs made at or after it. With `group=run`, a run counts by its first leader record |
 | `createdBefore` | ISO 8601 instant | Runs made before it, the instant itself left out |
-| `sortBy` | `date` \| `scenario` \| `turns` \| `cost` (and with `group=run`, `leaders` \| `outcome`) | Default `date`; any other value reads as `date` |
+| `sortBy` | `date` \| `scenario` \| `turns` \| `cost` \| `runtime` (and with `group=run`, `leaders` \| `outcome`) | Default `date`; any other value reads as `date`. `runtime` is the run's time, its longest leader's with `group=run`; a run that records none comes last either way |
 | `sortOrder` | `desc` \| `asc` | Default `desc` |
 | `group` | `run` | One row a run instead of one row a leader record (below) |
 | `limit` | number | Default 50, clamped to `[1, 500]` |
@@ -171,7 +172,8 @@ Without `group`, each row is one leader record, as below.
       "actorName": "Maya Patel",
       "actorArchetype": "industrialist",
       "bundleId": "8b1e...",
-      "summaryTrajectory": [0.42, 0.46, 0.51, 0.48, 0.44, 0.39, 0.36, 0.33]
+      "summaryTrajectory": [0.42, 0.46, 0.51, 0.48, 0.44, 0.39, 0.36, 0.33],
+      "summaryMetric": "morale"
     }
   ],
   "total": 132,
@@ -196,6 +198,8 @@ Without `group`, each row is one leader record, as below.
       "durationMs": 248976,
       "outcome": { "kind": "verdict", "name": "Dietrich Voss" },
       "trajectory": [30, 34, 39, 44, 49, 55],
+      "trajectoryMetric": "population",
+      "trajectoryLeader": "Dietrich Voss",
       "sessionId": "694fff92-...",
       "launchKey": "c2f4...",
       "mode": "turn-loop"
@@ -212,7 +216,7 @@ Without `group`, each row is one leader record, as below.
 }
 ```
 
-`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
+`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), `trajectoryLeader` names the leader whose record it was read from, `trajectoryMetric` names the metric it draws (`population` for every run the engine makes; absent for a record kept before the metric was), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
 
 Note: `artifactPath` is stripped from the public projection of every record, including bundle members. Artifacts in run answers, `/simulate`, `/api/quickstart/simulate-intervention`, `/results` and SSE `result` frames (including saved-session and held-run replay) omit `scenarioExtensions.outputPath`. Use `GET /api/v1/runs/:runId` to load the artifact JSON.
 
@@ -257,8 +261,10 @@ Single run record plus the full RunArtifact loaded from disk.
 
 - `404 not_found` — `runId` not in the run-history store
 - `410 artifact_unavailable` — record exists but `artifactPath` was never preserved (legacy run)
-- `410 artifact_unreadable` — file was preserved but is missing or unreadable on disk
+- `410 artifact_unreadable` — file was preserved but is missing or unreadable on disk. `missing: true` beside it says the file is not there (the server removes run files after `OUTPUT_RETENTION_DAYS`, 30 by default, and keeps their records); without it a read failed, or the file holds no JSON, and another request may answer
 - `410 artifact_outside_runs_dir` — the record's artifact path resolves outside the server's runs directory (`PARACOSM_OUTPUT_DIR`, else `<cwd>/output`, links resolved); the file is not read. A record imported before imports wrote their own copy can carry such a path.
+
+A `410` from `GET` also carries the run's `record`, as a `200` does, so a reader shows what the record holds without its file.
 
 The runs directory is resolved from the environment the server was started with. The server's own runs (`/setup` and `/simulate`) write their output files there, as imports do, so every record the server stores points into it. A digital-twin run through `/api/quickstart/simulate-intervention` returns its artifact without writing an output file. Like any run, its stream frames are held in `<APP_DIR>/.live-runs/<key>.json` until the run is dropped. Those frames do not carry the subject or the intervention as data. Text a model wrote in them (a decision, a report, an event) can name either, since the run's prompts include both. The run's prompts carry the fields the route keeps: the subject's `id`, `name`, `profile`, `signals` and `markers`, and the intervention's `id`, `name`, `description`, `duration` and `adherenceProfile`. The route drops any other field, `personality`, `conditions`, `category`, `mechanism` and `targetBehaviors` among them. The server's log lines for the run leave out its decisions' text, its events' titles and categories, the replies a schema refused, and the names its models give effects and tools.
 
@@ -518,7 +524,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `mk_tab` | A visitor chooses the other tab of the Run screen's row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |
 | `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |
 | `library_view` | Library is drawn, by a tab press or by an address that opens on it | `from`: `tab`, `link` | No |
-| `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `table`, `gallery`, `link` | Yes |
+| `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `list`, `table`, `link` (`gallery`, the view the list replaced, stays readable in counts already sent) | Yes |
 | `library_panel_key` | A key of the open run's panel takes a press | `key`: `watch`, `reports`, `compare`, `export_json`, `export_html`, `export_pdf`, `copy_link` | No |
 | `library_run_check` | The panel's Replay check answers | `result`: `same`, `differs`, `failed`, `refused` (the run's file lacks what a replay needs) | Yes |
 | `library_run_delete` | A run is deleted from its panel | `kept`: `server`, `browser` | Yes |
@@ -682,6 +688,8 @@ A request that is not answered says why in `code`, beside `error`:
 | 400 | `bad_conversation` | `conversation` is not 1 to 64 letters, digits, hyphens or underscores |
 | 400 | `bad_leader` | `leader` is no leader of the run |
 | 400 | `no_run` | The request named no run and the server holds no live run of the caller's |
+| 400 | `run_address_differs` | Off the hosted demo, `run` names a saved run on a model on someone's own computer whose calls went to another address than this server's. `error` names this server's address and the variable to set (`OLLAMA_BASE_URL`); no agent is made |
+| 400 | `run_provider_unknown` | Off the hosted demo, `run` names a saved run on a provider the installed AgentOS does not register |
 | 403 | `not_your_run` | `runKey` is not the key of the run the request would read |
 | 413 | `too_long` | `message` is over 4,096 bytes, or `history` is over 32 entries or 32,768 bytes |
 | 404 | `no_example_run` | `run` is `"example"` and this copy's build ships no record |
@@ -992,7 +1000,7 @@ The refusal comes before the stream starts, before the compiler runs and before 
 
 The id is checked again when the compile finishes. If something took it while the compile ran, the stream ends with an `error` event that carries the same message, and the catalog is unchanged.
 
-The Quickstart compile (`POST /api/quickstart/compile-from-seed`) picks the scenario's id itself. When that id is taken, the scenario lands under the next free id (`<id>-2`, then `<id>-3`), with the id cut short where it must be so the whole is at most 64 characters, the longest id the Quickstart routes take, and the status answer's `scenarioId` and `scenario.id` report the id it landed under. A finished compile whose scenario left the catalog to make room answers its status with `status: "error"` and no scenario, and the same seed sent again starts a new compile. A request with the same seed joins a pending or finished compile only when it runs on the same provider and the same keys (the caller's own, or the host's); otherwise it starts a compile of its own. At most 4 such compiles are pending at once (503 with `Retry-After: 60` above it), and one pending for 10 minutes ends with `status: "error"` and is never installed.
+The Quickstart compile (`POST /api/quickstart/compile-from-seed`) picks the scenario's id itself. When that id is taken, the scenario lands under the next free id (`<id>-2`, then `<id>-3`), with the id cut short where it must be so the whole is at most 64 characters, the longest id the Quickstart routes take, and the status answer's `scenarioId` and `scenario.id` report the id it landed under. A finished compile whose scenario left the catalog to make room answers its status with `status: "error"` and no scenario, and the same seed sent again starts a new compile. A request with the same seed joins a pending or finished compile only when it runs on the same provider and the same keys (the caller's own, or the host's); otherwise it starts a compile of its own. At most 4 such compiles are pending at once (503 with `Retry-After: 60` above it), and one pending for 10 minutes ends with `status: "error"` and is never installed. That 10 minutes holds on a hosted provider. A compile on Ollama may be pending for 12 hours, and each of its requests to the model has a limit of its own (`PARACOSM_REQUEST_TIMEOUT_MS`, one hour by default); the four pending at once are counted whatever their provider, and a finished one is kept until 12 hours after it started, so the page can pick it up for as long as it waits.
 
 **Request body**
 
@@ -1000,16 +1008,27 @@ The Quickstart compile (`POST /api/quickstart/compile-from-seed`) picks the scen
 { "scenario": { "id": "deep-ocean-station", "...": "..." }, "seedText": "optional grounding text", "webSearch": true }
 ```
 
-Optional fields: `provider`, `model`, `seedText`, `seedUrl`, `webSearch` (default `true`), `maxSearches`, `apiKey`, `anthropicKey`, `studio` (a Studio preparation, as above).
+Optional fields:
+
+- `provider`: any text provider AgentOS supports, by its id (`openai`, `anthropic`, `ollama`). Absent, the provider of the request's key, else of the server's. The hosted demo runs OpenAI and Anthropic only.
+- `model`: the model on that provider, else the provider's default.
+- `baseUrl`: the address of a model on this computer (`http://localhost:11434`). Only a dashboard on your own computer takes one; absent, Ollama is reached at the server's `OLLAMA_BASE_URL`, else `http://localhost:11434`.
+- `seedText`, `seedUrl`: the brief the scenario is grounded in.
+- `webSearch`: whether a compile with a seed searches the web for its facts. The default follows the provider the compile runs on: `true` on a hosted provider, `false` on Ollama, where only `"webSearch": true` sends the seed's search queries out.
+- `maxSearches`: the most searches (5 by default).
+- `apiKey`, `anthropicKey`: the caller's own provider keys. Ollama gets neither.
+- `studio`: a Studio preparation, as above.
 
 **200 response**
 
-A `text/event-stream`: `status`, one `progress` event per hook, a `compile_validation_fallback` event for each hook that fell back, `compile_metrics`, then `complete` (`{ "id", "version", "departments", "hooks" }`, `"searchSkipped": true` where the web search asked for was left out, as it is for a compile on the caller's own model key past the day's count, and for a Studio preparation its `revision`, which `GET /scenarios/mine` names too) or `error` (`{ "error" }`).
+A `text/event-stream`: `status`, one `progress` event per hook, a `compile_validation_fallback` event for each hook that fell back, `compile_metrics`, then `complete` (`{ "id", "version", "departments", "hooks" }`, `"searchSkipped": true` where the web search asked for was left out, as it is for a compile on the caller's own model key past the day's count, and for a Studio preparation its `revision`, which `GET /scenarios/mine` names too) or `error` (`{ "error" }`). A compile on Ollama that cannot start ends with an `error` event whose message says what to do: start Ollama, or pull the model.
 
 **Status codes**
 
 - `200`: the stream above
 - `400 scenario JSON object required`: no `scenario` object in the body
+- `400 Unknown provider '<id>'.`: `provider` is no text provider the installed AgentOS registers; the message lists the ones it does
+- `400 This server takes no model address (baseUrl) from a request.`: `baseUrl` sent to a server that is not a dashboard on your own computer
 - `413 A scenario sent to /compile is at most 256 KiB of JSON.`: the `scenario` is over 256 KiB (262,144 bytes) of JSON; refused before the 409 check, the stream and the day's compiles
 - `403 no_visitor`: a Studio preparation from a request with no visitor cookie
 - `403 cross_site_refused`: on the hosted demo, a request from a page on another site with no key of its own, or with a seed the host's search or scraping keys would read
@@ -1024,8 +1043,16 @@ A `text/event-stream`: `status`, one `progress` event per hook, a `compile_valid
 Send `POST /api/quickstart/compile-from-seed` with `seedText` (200 to
 50,000 characters), optional `domainHint` (up to 80 characters), optional
 `sourceUrl` (a public HTTP(S) URL up to 2,048 characters) and
-`readBeforeLoad: true`. Set `ground: true` to request grounding. A new or
-pending matching job answers **202** with `{jobId, status: "pending"}`.
+`readBeforeLoad: true`. Set `ground: true` to request grounding, a web search
+for the compiled scenario's subject. On a dashboard on your own computer,
+`provider` (any text provider AgentOS supports but OpenAI and Anthropic, which
+the request's keys choose), `model` and `baseUrl` run the compile on that
+model, with none of the request's keys and no fallback. Elsewhere `provider`
+and `model` are ignored and a `baseUrl` answers **400**. On Ollama the compile
+sends no web search; with `ground: true` its first step is then
+`{"step": "grounding", "status": "skipped"}`.
+
+A new or pending matching job answers **202** with `{jobId, status: "pending"}`.
 A matching completed job can answer **200** with the result and
 `cached: true`.
 
@@ -1036,7 +1063,9 @@ ordered `steps`, `searches`, kept `sources` (title, link and domain),
 `milestones` and elapsed job time. A done answer includes `scenario` and
 `scenarioId`. An unknown or expired id, a different visitor, or a poll
 without the job's read mode answers **404**. A poll that finds a failed job
-returns its `error` alongside its status.
+returns its `error` alongside its status; on Ollama that can be the message
+that says to start it or to pull the model. A `provider` the installed AgentOS
+does not register answers **400** on the first request.
 
 A readable job and its deduplication belong to the submitting visitor.
 Compile leaves the current scenario and run in place. To select the result,
@@ -1054,7 +1083,40 @@ and compiling spends no run. Link reads and grounding have a separate
 daily limit of 20. At most four brief compiles can wait at once. A new job
 above that cap answers **503** with `capacity`, `retryAfter` and a
 `Retry-After` header. The dashboard polls every two seconds for up to five
-minutes and can resume the same job within its ten-minute window.
+minutes and can resume the same job within its ten-minute window. For a brief
+on a model on your own computer it waits until the job ends.
+
+---
+
+## `POST /api/quickstart/generate-actors`
+
+Writes the leaders of a run of one scenario, as the Run tab does before it starts one.
+
+**Request body**
+
+```json
+{ "scenarioId": "mars-genesis", "count": 2, "provider": "ollama", "model": "qwen2.5:14b", "baseUrl": "http://localhost:11434" }
+```
+
+- `scenarioId` (required): a scenario on this server, 3 to 64 characters.
+- `count` (optional, 2 to 300, default 3): how many leaders to write.
+- `provider`, `model`, `baseUrl` (optional): a model on your own computer, taken as `compile-from-seed` takes them above.
+- `apiKey`, `anthropicKey` (optional): the caller's own provider keys, routed as [Base URL and gating](#base-url-and-gating) says. Ollama gets neither.
+
+**200 response**: `{ "actors": [...] }`, each with its `name`, `archetype`, `unit`, `hexaco` scores and `instructions`.
+
+**Status codes**
+
+- `400 Invalid payload`: the body failed the schema; `issues` lists up to 3
+- `400 Unknown provider '<id>'.`: `provider` is no text provider the installed AgentOS registers
+- `400 This server takes no model address (baseUrl) from a request.`: `baseUrl` sent to a server that is not a dashboard on your own computer
+- `401 key_refused`: the provider refused the caller's own key
+- `404 Scenario '<id>' not found.`: `scenarioId` names no scenario on this server
+- `429`: on the hosted demo, a host-paid request from an address past its limit for the day
+- `500 Actor generation failed: <message>`: the model call failed
+- `502` with `code: "leader_shortfall"`: the model wrote fewer leaders than asked for, with `asked` and `got` ([Base URL and gating](#base-url-and-gating))
+- `503` with `code: "local_model_unavailable"`: Ollama is not running, something else answers at its address, or the model is not pulled. `error` says which and what to do; no prompt was sent
+- `503` with no `code`: on the hosted demo, the host holds no OpenAI key and the request brings none
 
 ---
 

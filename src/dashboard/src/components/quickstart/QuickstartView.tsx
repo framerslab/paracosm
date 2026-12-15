@@ -3,6 +3,7 @@
  *
  * @module paracosm/dashboard/quickstart/QuickstartView
  */
+import { carryOnePressWait } from './first-screen/onePress';
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { InterventionDemoCardProps } from '../digital-twin/InterventionDemoCard';
 import { CompareModal } from '../compare/CompareModal';
@@ -94,6 +95,8 @@ function handOffLaunch(redirect: string, runKey: unknown, body: Record<string, u
   // the run key to show that run's verdict and notices when it finishes.
   try { window.localStorage.setItem('paracosm:launchPending', '1'); } catch { /* private mode */ }
   markRunLaunchHandoff(runKey, Boolean(normalizeCredential(body.apiKey) || normalizeCredential(body.anthropicKey)));
+  // A run key's launch keeps counting on the run's page.
+  carryOnePressWait();
   window.location.href = resolveSetupRedirectHref(window.location.href, redirect);
 }
 

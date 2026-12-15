@@ -19,9 +19,21 @@
  */
 import { extractJson, ObjectGenerationError } from '@framers/agentos';
 import type { ZodType, ZodError, z } from 'zod';
+import type { LocalCallLimits } from '../engine/provider/providers.js';
 
 export interface SessionLike {
   send: (prompt: string) => Promise<{ text: string; usage?: any }>;
+}
+
+/**
+ * `session` with `limits` on each of its sends, for a session on a model on
+ * this machine; the session itself when there are none (a hosted provider).
+ */
+export function withCallLimits(
+  session: { send: (prompt: string, limits?: LocalCallLimits) => Promise<{ text: string; usage?: any }> },
+  limits: LocalCallLimits | undefined,
+): SessionLike {
+  return limits ? { send: prompt => session.send(prompt, limits) } : session;
 }
 
 export interface SendAndValidateOptions<T extends ZodType> {

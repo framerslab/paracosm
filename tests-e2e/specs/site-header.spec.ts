@@ -1271,13 +1271,15 @@ test('on the home page the header mark draws once as the page loads, within 900 
 });
 
 test('the docs keep their search on their own first row', async ({ browser }) => {
-  const { page, context } = await open(browser, 'dark', PAGES[2], 1440);
+  // The docs home sets its search under its heading (site-pages.spec.ts); every other page of the reference keeps this row.
+  const article = PAGES.find(site => site.path === '/docs/index.html')!;
+  const { page, context } = await open(browser, 'dark', article, 1440);
   try {
     await expect(page.locator('.pdh-hamburger')).toHaveCount(0);
     const first = page.locator('.pdh-first');
     await expect(first).toContainText(/API reference v\d+\.\d+\.\d+/);
     await expect(first.getByRole('button', { name: 'Search the docs' })).toBeVisible();
-    const [bar, tools] = await Promise.all([page.locator(PAGES[2].bar).boundingBox(), first.boundingBox()]);
+    const [bar, tools] = await Promise.all([page.locator(article.bar).boundingBox(), first.boundingBox()]);
     expect(tools!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height - 1);
   } finally {
     await context.close();

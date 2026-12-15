@@ -20,6 +20,11 @@
     padding: 0 0 1rem;
     border-left: 0;
   }
+
+  // The panel scrolls, so what it holds keeps its own height: the row of keys
+  // scrolls sideways, which would otherwise let it shrink under the lines
+  // around it and leave its keys behind them.
+  > * { flex-shrink: 0; }
 }
 
 .head {
@@ -35,9 +40,9 @@
   font-family: var(--sans);
   letter-spacing: 0;
   text-transform: none;
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 1.25;
 
   &:focus-visible {
     outline: 2px solid var(--amber);
@@ -79,12 +84,17 @@
 .facts,
 .outcome {
   margin: 0;
-  font-size: var(--font-read);
-  line-height: 1.4;
+  font-size: var(--font-read-body);
+  line-height: 1.45;
   font-variant-numeric: tabular-nums;
 }
 
-.outcome { font-weight: 600; }
+// The verdict under the fields: the heaviest words after the title.
+.outcome {
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.3;
+}
 
 // One row of keys at every width.
 .keys {
@@ -103,7 +113,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 0 1rem;
+  // Seven keys stand in one row of the panel at 1,440 px.
+  padding: 0 0.75rem;
   border-radius: 6px;
   font: 600 var(--font-read)/1 var(--sans);
   text-decoration: none;
@@ -324,20 +335,19 @@
 }
 
 .find {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: var(--font-read);
-  color: var(--forge-quiet);
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
 
-  input {
-    min-height: 44px;
-    padding: 0 0.75rem;
-    border: 1px solid var(--edge-control);
-    border-radius: 6px;
-    background: var(--bg-input);
-    color: var(--text-1);
-    font: 400 var(--font-read)/1.4 var(--sans);
+  &::placeholder { color: var(--forge-quiet); opacity: 1; }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 1px;
   }
 }
 
@@ -379,6 +389,16 @@
 
 .report {
   margin-top: 1rem;
+}
+
+// The leader's record, which Reports brings into sight and gives focus to.
+.reportFocus {
+  border-radius: 6px;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
 }
 
 // The question before a kept run replaces the run on screen.
@@ -480,4 +500,189 @@
   flex-direction: column;
   gap: 0.75rem;
   min-width: 0;
+}
+
+// Delete stands apart at the end of the row of keys.
+// It gives up its width before a key is cut at the row's edge.
+.apart {
+  flex: 1 1 1rem;
+}
+
+// On a phone: Watch and More, each half of the row.
+.keys[data-phone='true'] {
+  > .primary,
+  > .moreBox { flex: 1 1 0; }
+
+  .moreBox .key { width: 100%; }
+}
+
+.caret {
+  margin-left: 0.35rem;
+  color: var(--forge-quiet);
+}
+
+.moreBox {
+  position: relative;
+  min-width: 0;
+}
+
+// The More menu, over the whole window, placed from its key.
+.more {
+  position: fixed;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: 0.25rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  background: var(--bg-deep);
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  font-family: var(--sans);
+}
+
+.menuLine {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 0.75rem;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.3 var(--sans);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover:not(:disabled),
+  &:focus-visible { background: var(--bg-card); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--forge-quiet);
+  }
+}
+
+.menuGroup {
+  display: flex;
+  flex-direction: column;
+}
+
+.menuGroupName {
+  padding: 0.5rem 0.75rem 0.125rem;
+  font: 400 var(--font-read)/1.4 var(--sans);
+  color: var(--forge-quiet);
+}
+
+.menuRule {
+  height: 0;
+  margin: 0.25rem 0.5rem;
+  border-top: 1px solid var(--edge-control);
+}
+
+// A card pinned on a person or a mark of the fields.
+.pinned:empty { display: none; }
+
+// A run of three leaders and more: its leaders ranked, two chosen.
+.ranked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.rankedHead {
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--forge-quiet);
+}
+
+.rankedScroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border-top: 1px solid var(--edge-control);
+  border-bottom: 1px solid var(--edge-control);
+}
+
+.rankedList {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    position: absolute;
+    left: 0;
+    right: 0;
+  }
+}
+
+.rankedKey {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  height: 100%;
+  padding: 0 0.75rem;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.3 var(--sans);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+
+  // The first chosen leader in amber, the second in teal: each told by its word too.
+  &[data-tone='a'] { box-shadow: inset 4px 0 0 var(--vis); }
+  &[data-tone='b'] { box-shadow: inset 4px 0 0 var(--eng); }
+  &[data-tone='a'] .swatch { background: var(--vis); }
+  &[data-tone='b'] .swatch { background: var(--eng); }
+}
+
+.rank {
+  flex: 0 0 2.5rem;
+  color: var(--forge-quiet);
+}
+
+.rankedName {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+
+  .quiet { font-weight: 400; }
+}
+
+.toneWord {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-1);
+}
+
+.swatch {
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
+}
+
+.figure {
+  flex: 0 0 auto;
+  color: var(--text-1);
 }

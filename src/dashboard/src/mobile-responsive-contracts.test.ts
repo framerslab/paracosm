@@ -6,17 +6,19 @@ function read(path: string): string {
   return readFileSync(new URL(path, import.meta.url), 'utf8');
 }
 
-test('mobile contracts: RunTable turns each run into a three-line row under 600 px of the tab', () => {
+test('mobile contracts: RunTable draws each run as three lines in the list, the layout of a phone and of the list beside an open run', () => {
   const component = read('./components/library/RunTable.tsx');
   const styles = read('./components/library/RunTable.module.scss');
-  const tab = read('./components/library/LibraryTab.module.scss');
+  const tab = read('./components/library/LibraryTab.tsx');
+  const tabStyles = read('./components/library/LibraryTab.module.scss');
 
   assert.ok(component.includes('className={styles.wrapper}') || component.includes('[styles.wrapper'), 'RunTable has its wrapper');
-  assert.match(tab, /container:\s*library\s*\/\s*inline-size/, 'the tab is the size container the table follows');
+  assert.match(tabStyles, /container:\s*library\s*\/\s*inline-size/, 'the tab is the size container the list follows');
   assert.match(styles, /@container library \(max-width:\s*599px\)/, 'RunTable has the phone width, under 600 px of the tab');
-  assert.match(styles, /\.wrapper\[data-compact='true'\]/, 'beside an open run the list takes the phone rows');
-  assert.match(styles, /display:\s*flex/, 'a phone row lays its cells out as lines');
-  assert.match(styles, /min-height:\s*88px/, 'a phone row is 88 px tall');
+  assert.match(styles, /\.table\[data-layout='list'\]/, 'the list draws its runs as rows of lines');
+  assert.match(styles, /grid-template-areas:/, 'a run lays its words out as three lines');
+  assert.match(styles, /min-height:\s*96px/, 'a run of the list is 96 px tall at least');
+  assert.match(tab, /view === 'table' && !beside && !phone \? 'table' : 'list'/, 'a phone and the list beside an open run take the list layout');
 });
 
 test('mobile contracts: viz drawers become phone-safe panels', () => {

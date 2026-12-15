@@ -51,7 +51,7 @@ async function get(store: ReturnType<typeof createSqliteRunHistoryStore>, url: s
 /** A pair run: two leader records under one bundle, as /setup writes them. */
 async function pair(store: ReturnType<typeof createSqliteRunHistoryStore>, key: string, at: string, more: {
   scenarioId?: string; costs?: [number, number]; turns?: number; durations?: [number, number]; winner?: string;
-  endState?: RunRecord['endState']; names?: [string, string]; trajectory?: number[];
+  endState?: RunRecord['endState']; names?: [string, string]; trajectory?: number[]; metric?: string;
 } = {}): Promise<void> {
   const names = more.names ?? ['Aria Chen', 'Dietrich Voss'];
   for (const [index, name] of names.entries()) {
@@ -68,6 +68,7 @@ async function pair(store: ReturnType<typeof createSqliteRunHistoryStore>, key: 
       turns: more.turns ?? 6,
       endState: more.endState ?? 'completed',
       summaryTrajectory: more.trajectory,
+      summaryMetric: more.metric,
     }));
   }
   if (more.winner !== undefined) await store.recordWinner!(`launch-${key}`, more.winner);
@@ -163,6 +164,45 @@ test('group=run sorts by each of its six columns both ways; another column reads
   assert.equal(unknown.json.sortBy, 'date');
   assert.equal(unknown.json.sortOrder, 'desc');
   assert.deepEqual((unknown.json.runs as RunGroupRow[]).map(row => row.runKey), ['mars-8', 'mars-7', 'lunar-6', 'ocean-4', 'mars-fail']);
+});
+
+test("group=run sorts by run time both ways, a run's time its longest leader's, and a run that records none, or a time of zero, last", async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'quick', '2026-12-08T09:14:00.000Z', { durations: [200_000, 240_000] });
+  await pair(store, 'slow', '2026-12-07T21:40:00.000Z', { durations: [390_000, 396_000] });
+  await pair(store, 'middle', '2026-12-06T16:02:00.000Z', { durations: [300_000, 120_000] });
+  await store.insertRun(record({ runId: 'untimed', createdAt: '2026-12-09T08:00:00.000Z', actorName: 'Aria Chen', turns: 6, endState: 'completed' }));
+  // A time of zero reads "Not recorded" in the Library, so it sorts with the runs that record none.
+  await pair(store, 'zero', '2026-12-05T08:00:00.000Z', { durations: [0, 0] });
+  const order = async (query: string) => ((await get(store, `/api/v1/runs?group=run&${query}`)).json.runs as RunGroupRow[]).map(row => row.runKey);
+  assert.deepEqual(await order('sortBy=runtime&sortOrder=desc'), ['slow', 'middle', 'quick', 'untimed', 'zero']);
+  assert.deepEqual(await order('sortBy=runtime&sortOrder=asc'), ['quick', 'middle', 'slow', 'untimed', 'zero']);
+  const answer = await get(store, '/api/v1/runs?group=run&sortBy=runtime&sortOrder=asc');
+  assert.equal(answer.json.sortBy, 'runtime');
+  assert.equal((answer.json.runs as RunGroupRow[])[0]!.durationMs, 240_000);
+});
+
+test("group=run names the leader whose record its line was read from, the winner's where it is kept, else the first leader's", async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'won', '2026-12-08T09:14:00.000Z', { trajectory: [30, 34], winner: 'Dietrich Voss' });
+  // The verdict names Dietrich Voss, whose record the run does not keep: the line is Aria Chen's, and says so.
+  await store.insertRun(record({ runId: 'kept-0', createdAt: '2026-12-07T09:14:00.000Z', bundleId: 'kept', runKey: 'launch-kept', actorName: 'Aria Chen', summaryTrajectory: [30, 31] }));
+  await store.recordWinner!('launch-kept', 'Dietrich Voss');
+  await pair(store, 'lineless', '2026-12-06T09:14:00.000Z', { winner: 'Aria Chen' });
+  const runs = (await get(store, '/api/v1/runs?group=run')).json.runs as RunGroupRow[];
+  assert.deepEqual(runs.map(row => [row.runKey, row.trajectoryLeader]), [['won', 'Dietrich Voss'], ['kept', 'Aria Chen'], ['lineless', undefined]]);
+});
+
+test('group=run names the metric its line draws, as the leader record keeps it, and names none for a record kept before it', async () => {
+  const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  await pair(store, 'colony', '2026-12-08T09:14:00.000Z', { trajectory: [30, 34, 39], metric: 'population' });
+  await pair(store, 'forecast', '2026-12-07T09:14:00.000Z', { trajectory: [0.5, 0.6], metric: 'morale' });
+  await pair(store, 'older', '2026-12-06T09:14:00.000Z', { trajectory: [30, 31] });
+  const runs = (await get(store, '/api/v1/runs?group=run')).json.runs as RunGroupRow[];
+  assert.deepEqual(runs.map(row => [row.runKey, row.trajectoryMetric]), [['colony', 'population'], ['forecast', 'morale'], ['older', undefined]]);
+  // The leader records keep it too, as the bundle's members read it.
+  const records = (await get(store, '/api/v1/runs')).json.runs as RunRecord[];
+  assert.equal(records.find(one => one.runId === 'forecast-0')?.summaryMetric, 'morale');
 });
 
 test('a range of instants holds the runs whose first leader record falls in it, and the totals follow it', async () => {

@@ -68,6 +68,49 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # The first screen's spec and the type check on their own, while this pull
+  # request is a draft: CI runs both again in their own places.
+  spec:
+    name: First screen spec alone
+    if: github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - run: |
+          npm ci
+          npm ci --prefix src/dashboard
+      - name: Type check the dashboard
+        if: ${{ !cancelled() }}
+        run: npm run typecheck:dashboard
+      - name: The tile rule, the run's people and the digest
+        if: ${{ !cancelled() }}
+        run: |
+          npm run dashboard:build
+          node --import tsx --import ./scripts/test-css-stub.mjs --test src/dashboard/src/components/viz/grid/golAges.test.ts src/dashboard/src/landing/homeRun.test.ts tests/cli/server-app-landing.test.ts tests/analytics/first-screen-events.test.ts
+      - name: The first screen
+        if: ${{ !cancelled() }}
+        env:
+          # This server and the hosted one, which starts its own analytics sink.
+          E2E_ONLY_PORTS: '3456,3464'
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test tests-e2e/specs/landing-first-screen.spec.ts --project=chromium-desktop --retries=0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: first-screen-spec-failures
+          path: |
+            test-results/**/*.png
+            test-results/**/error-context.md
+          retention-days: 3
+
   # The head's whole page, at each width and look, is no taller than the
   # base's: the page below the first screen prints less and keeps every fact.
   height:

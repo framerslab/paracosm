@@ -69,6 +69,7 @@ export interface MeasureWords {
   aheadOf(a: number | null, b: number | null, measure: ReplayMeasure): -1 | SideIndex;
 }
 
+/** What the page's script hands the module: the replay's region, the run it plays, its words, and what to call as a visitor reads. */
 export interface HomeRunOptions {
   /** The replay's region on the page. */
   root: HTMLElement;
@@ -86,6 +87,7 @@ export interface HomeRunOptions {
   onOpen(kind: 'person' | 'tool' | 'source' | 'link'): void;
 }
 
+/** The replay on the page, which the page's script moves by its own clock. */
 export interface HomeRun {
   /**
    * Draws frame `index` (0 the start, then each turn, then the verdict),
@@ -309,6 +311,38 @@ export function paintTiles(
   ctx.globalAlpha = 1;
 }
 
+/** A field of the run standing still, as a static page draws it: its tiles, and where each person alive in it stands. */
+export interface StillField {
+  field: TileField;
+  people: Place[];
+}
+
+/**
+ * The field a static page draws of the run (About's, beside its heading):
+ * `'start'`, the colony both leaders start with, or a leader's colony (0 or
+ * 1) as the last turn ends, on a field of `w` by `h` pixels, with the tiles
+ * the home page draws at that moment and the place of every person alive.
+ * `paintTiles` paints the tiles.
+ */
+export function stillFieldOf(digest: LandingReplay, which: 'start' | SideIndex, w: number, h: number): StillField {
+  const { places, cols, rows } = placePeople(digest, w, h);
+  const side: SideIndex = which === 'start' ? 0 : which;
+  const turns = tileTurns(digest, side);
+  const field = tileFieldAt(which === 'start' ? turns.slice(0, 1) : turns, () => places, { w, h }, { cols, rows }, GENERATIONS_PER_TURN);
+  const people = which === 'start' ? digest.start.people : digest.frames[digest.frames.length - 1]?.sides[side].people ?? [];
+  return {
+    field,
+    people: people.filter(person => person[2] === 1).map(person => places.get(personKey(person))).filter((place): place is Place => Boolean(place)),
+  };
+}
+
+/**
+ * Builds the saved run in the page's replay region and returns what draws it.
+ * Called once a page, with a `root` that holds the stage (`.lp-stage`), the
+ * phone's switch of leaders (`.lp-leader-switch`) and the trace (`.lp-trace`,
+ * its lines in `.lp-trace-list`). It keeps no clock: the caller draws each
+ * frame, and waits while `onHold(true)` says a card is being read.
+ */
 export function mountHomeRun(options: HomeRunOptions): HomeRun {
   const { root, digest, words } = options;
   const last = digest.turns + 1;
@@ -1098,7 +1132,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       close.setAttribute('aria-label', 'Close');
       close.append(el('span', '', '×'));
       close.addEventListener('click', () => closeCard(true));
-      card.append(close);
+      // It stands before the card's links, so Tab goes on from it into them.
+      name.after(close);
     } else {
       card.removeAttribute('role');
       card.removeAttribute('aria-labelledby');

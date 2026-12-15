@@ -39,6 +39,25 @@
 
 .pager[data-phone='true'] .key { padding: 0 0.5rem; }
 
+// The keys, and the jump with the page line: two parts of one row, or, on a
+// list too narrow for that row, two lines, the keys over the jump.
+// Neither part shrinks, so a row too wide for the list overflows it, which
+// is what the pager measures to step down.
+.line {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.line + .line { flex: 1 0 auto; }
+
+.pager[data-fit='twoLines'] {
+  flex-direction: column;
+  align-items: stretch;
+}
+
 .numbers {
   display: flex;
   gap: 0.25rem;

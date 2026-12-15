@@ -594,6 +594,8 @@ footer.ft {
   text-underline-offset: 3px;
 }
 .ft .ft-copy a:hover { text-decoration-thickness: 2px; }
+/* "Built on AgentOS" never parts at its line's end. */
+.ft .ft-copy .ft-keep { white-space: nowrap; }
 .ft .ft-social { display: flex; gap: 8px; }
 .ft .ft-social a {
   display: inline-flex;

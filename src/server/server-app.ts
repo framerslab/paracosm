@@ -37,7 +37,7 @@ import {
   VISITOR_KEY_TRANSPORT_REFUSAL,
 } from '../engine/provider/credentials.js';
 import { hostedModelRouting, hostedRunModels } from './hosted-model-policy.js';
-import { addressDigest, baseUrlFor, isTextProvider, providerChoices, providerFacts, UnknownProviderError } from '../engine/provider/providers.js';
+import { addressDigest, baseUrlFor, isTextProvider, providerChoices, providerFacts, searchesByDefault, UnknownProviderError } from '../engine/provider/providers.js';
 import {
   describeCustomScenarioSource,
   type CustomScenarioEntry,
@@ -129,6 +129,7 @@ import { buildTwinRecording } from './digital-twin-recording.js';
 import { readTwinClip, TWIN_CLIP_FILES } from './digital-twin-clip.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { blogRedirect } from './blog-redirects.js';
+import { readSavedRun } from './saved-run.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -175,10 +176,38 @@ function hostedScenarioFacts(sc: ScenarioPackage): HostedScenarioFacts {
 
 function projectHeaderMetrics(sc: ScenarioPackage) {
   return sc.ui?.headerMetrics?.map(metric => {
-    const field = sc.world?.metrics?.[metric.id];
+    // A header metric can be a capacity: its ceiling tells a percent held as 65 of 100 from one held as 0.65.
+    const field = sc.world?.metrics?.[metric.id] ?? sc.world?.capacities?.[metric.id];
     return {
       ...metric,
       label: field?.label,
+      unit: field?.unit,
+      max: field?.max,
+      initial: typeof field?.initial === 'number' ? field.initial : undefined,
+    };
+  });
+}
+
+/**
+ * Every measure a turn of the scenario records, with its label, unit and how
+ * it reads: the header metrics as {@link projectHeaderMetrics} sends them,
+ * then the rest of the world's metrics and capacities, which the kernel
+ * keeps in one bag. A saved run's report names its measures by these.
+ */
+function projectMeasures(sc: ScenarioPackage) {
+  const header = new Map((projectHeaderMetrics(sc) ?? []).map(metric => [metric.id, metric]));
+  const fields = { ...sc.world?.metrics, ...sc.world?.capacities };
+  const scores = new Map((Array.isArray(sc.metrics) ? sc.metrics : []).filter(score => typeof score?.id === 'string').map(score => {
+    const [bag, key] = (score.source ?? '').split('.');
+    return [key && (bag === 'metrics' || bag === 'capacities') ? key : score.id, score] as const;
+  }));
+  return [...new Set([...header.keys(), ...Object.keys(fields), ...scores.keys()])].map(id => {
+    const field = fields[id];
+    const score = scores.get(id);
+    return header.get(id) ?? {
+      id,
+      format: score?.format ?? (field?.unit === 'frac' ? 'percent' as const : 'number' as const),
+      label: field?.label ?? score?.label,
       unit: field?.unit,
       max: field?.max,
       initial: typeof field?.initial === 'number' ? field.initial : undefined,
@@ -204,6 +233,7 @@ function projectScenarioForClient(sc: ScenarioPackage) {
     ui: {
       ...sc.ui,
       headerMetrics: projectHeaderMetrics(sc),
+      measures: projectMeasures(sc),
     },
     policies: {
       // Compiled scenarios can express policies either as
@@ -425,11 +455,16 @@ function refuseUnencryptedKeys(req: IncomingMessage, res: ServerResponse, namedP
   return true;
 }
 
-/** Uses the compiler's seed test, including truthy values that are not strings. */
-function compileUsesHostSearch(body: Record<string, unknown>, env: NodeJS.ProcessEnv): boolean {
+/**
+ * Whether a compile reads the web on the server's search or scraping keys.
+ * Uses the compiler's seed test, including truthy values that are not
+ * strings. `webSearch` is the value the compile runs with, its default
+ * already worked out for the provider it runs on.
+ */
+function compileUsesHostSearch(body: Record<string, unknown>, webSearch: unknown, env: NodeJS.ProcessEnv): boolean {
   const seeded = Boolean(body.seedText || body.seedUrl);
   const scrapes = Boolean(body.seedUrl) && normalizeCredential(env.FIRECRAWL_API_KEY) !== undefined;
-  return seeded && ((body.webSearch ?? true) !== false || scrapes);
+  return seeded && (webSearch !== false || scrapes);
 }
 
 /**
@@ -729,14 +764,35 @@ function writeJsonError(res: ServerResponse, error: unknown, fallbackStatus = 40
   res.end(JSON.stringify({ error: publicErrorWords(error) }));
 }
 
-/** Resolves when the response can take more, or when it has closed. */
-function waitForDrain(res: ServerResponse): Promise<void> {
-  return new Promise(resolveDrain => {
+/**
+ * Writes one frame of a stream. Returns nothing while the response has room,
+ * so frames written in one turn still go out together; otherwise a promise
+ * that resolves once this frame has gone to the socket, the response drains,
+ * or it closes.
+ *
+ * The frame's own write callback is what makes a full response go on, not
+ * 'drain' alone: from Node 24.22.0 and 26.9.0, until nodejs/node#66782, a
+ * chunked response counts its backpressure in bytes while the socket counts a
+ * string in UTF-16 code units, so after frames with characters outside ASCII
+ * the response can hold nothing and still never emit 'drain'
+ * (https://github.com/nodejs/node/issues/66781).
+ */
+function writeFrame(res: ServerResponse, frame: string): Promise<void> | undefined {
+  let flushed = false;
+  let wake: (() => void) | null = null;
+  const room = res.write(frame, () => {
+    flushed = true;
+    wake?.();
+  });
+  if (room || flushed) return undefined;
+  return new Promise(resolveWritten => {
     const done = () => {
+      wake = null;
       res.off('drain', done);
       res.off('close', done);
-      resolveDrain();
+      resolveWritten();
     };
+    wake = done;
     res.on('drain', done);
     res.on('close', done);
   });
@@ -803,7 +859,7 @@ export interface CreateMarsServerOptions {
    * absent on a host-paid run, which then uses the environment's key. A
    * call on the run's own key carries `fallbackProviders: []`.
    */
-  generateText?: (args: { provider: string; model: string; prompt: string; apiKey?: string; baseUrl?: string; fallbackProviders?: [] }) => Promise<{ text: string }>;
+  generateText?: (args: { provider: string; model: string; prompt: string; apiKey?: string; baseUrl?: string; requestTimeout?: number; fallbackProviders?: [] }) => Promise<{ text: string }>;
   compileScenario?: (scenarioJson: Record<string, unknown>, options: Record<string, unknown>) => Promise<ScenarioPackage>;
   /**
    * The compile behind POST /api/quickstart/compile-from-seed; defaults to
@@ -4391,6 +4447,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const compileProviderId = typeof requestedProvider === 'string' && requestedProvider.trim()
           ? requestedProvider.trim()
           : undefined;
+        // Only `true` turns a compile's search on, and only `false` turns it
+        // off: a request that sends anything else is refused, before the
+        // stream opens, rather than read by its truthiness.
+        if (webSearch !== undefined && webSearch !== null && typeof webSearch !== 'boolean') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'webSearch is true or false.' }));
+          return;
+        }
         if (compileProviderId !== undefined && !isTextProvider(compileProviderId)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: new UnknownProviderError(compileProviderId).message }));
@@ -4416,12 +4480,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           apiKey: normalizeCredential(apiKey),
           anthropicKey: normalizeCredential(anthropicKey),
         };
-        if (serverMode === 'hosted_demo' &&
-            (!hasProviderCredentials(compileCredentials) || compileUsesHostSearch(body, env)) &&
-            fromAnotherSite(req, allowedOrigins)) {
-          writeCrossSiteRefusal(res);
-          return;
-        }
         // The hosted demo's model policy (hosted-model-policy.ts), checked
         // before the compile limit counts the request: a host-paid compile
         // on OpenAI, a compile on the caller's key on that key's provider,
@@ -4432,6 +4490,22 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           credentials: compileCredentials,
           requestedProvider: compileProviderId,
         });
+        // The provider the compile runs on, which on the hosted demo is not
+        // always the one the request names.
+        const envDefaultProvider = env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY ? 'anthropic' : 'openai';
+        const provider = compileRouting && compileRouting.payer !== 'refused'
+          ? compileRouting.provider
+          : resolveProviderFromCredentials(compileProviderId, compileCredentials, envDefaultProvider);
+        // A compile on a model on this machine searches the web only when
+        // the request turns search on. Worked out once, so the checks and
+        // the day's count below read what the compile itself runs with.
+        let compileWebSearch: boolean = webSearch ?? searchesByDefault(provider);
+        if (serverMode === 'hosted_demo' &&
+            (!hasProviderCredentials(compileCredentials) || compileUsesHostSearch(body, compileWebSearch, env)) &&
+            fromAnotherSite(req, allowedOrigins)) {
+          writeCrossSiteRefusal(res);
+          return;
+        }
         if (compileRouting?.payer === 'refused') {
           console.log('  [demo-mode] /compile refused: a host-paid compile needs the host OpenAI key');
           writeHostedRefusal(res, compileRouting);
@@ -4503,7 +4577,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // past the limit it is refused.
         // Whether the compile reads a brief or a link besides the file: its maker's list says so.
         const compileGrounded = [seedText, seedUrl].some(seed => typeof seed === 'string' && seed.trim() !== '');
-        let compileWebSearch = webSearch ?? true;
         // True once the search asked for is left out: the answer says so, and the page does not take the result for a searched one.
         let searchSkipped = false;
         let compileMaxSearches = maxSearches;
@@ -4543,10 +4616,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           }
         }
 
-        const envDefaultProvider = env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY ? 'anthropic' : 'openai';
-        const provider = compileRouting
-          ? compileRouting.provider
-          : resolveProviderFromCredentials(compileProviderId, compileCredentials, envDefaultProvider);
         // Force the cheapest class only when the host is billing
         // (hosted-demo mode + no session key). Local dev and BYO-key
         // paths honor the requested model.
@@ -5882,14 +5951,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             prevTs = ev.ts;
           }
           try {
-            // A frame the reader has not taken yet waits for 'drain', so
-            // a reader that does not read holds a buffer's worth of the
-            // session, never the whole of it.
+            // A response with no room waits until its frame has gone to
+            // the reader's socket, so a reader that does not read holds a
+            // buffer's worth of the session, never the whole of it.
             const frame = publicResultFrame(ev.sse);
             const visible = hideBrief ? withoutBrief(frame) : frame;
             const outgoing = first ? withRunProvenance(visible, provenance) : visible;
             first = false;
-            if (!res.write(outgoing)) await waitForDrain(res);
+            const written = writeFrame(res, outgoing);
+            if (written) await written;
           } catch {
             return;
           }
@@ -6688,6 +6758,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         twinRecording: sitePage === 'digital-twin' ? buildTwinRecording() : null,
         // The worked example's clip under the page's keys, from assets/demo/.
         twinClip: sitePage === 'digital-twin' ? readTwinClip(resolve(__dirname, '..', '..', 'assets', 'demo'), { hosted: serverMode === 'hosted_demo' }) : null,
+        // The saved run the home page plays, whose figures the FAQ and About pages show.
+        savedRun: sitePage === 'faq' || sitePage === 'about' ? readSavedRun(distDir) : null,
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, SITE_PAGE_PATHS[sitePage])) : markup);
@@ -6776,13 +6848,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   <button type="button" class="pdh-search" aria-label="Search the docs"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Search</span></button>
 </div>`;
             if (home) {
+              // The docs home sets its own search under its heading and the
+              // reference's version beside its modules (scripts/docs-home-head.mjs,
+              // docs/design/small-pages-2026-12-14), so it takes no first row.
               html = html.replace(/<header class="pdh-home">([\s\S]*?)<\/header>/, (_header, content: string) =>
-                `<div class="pdh-home" id="sh-page" tabindex="-1">${content}${tools}</div>`);
+                `<div class="pdh-home" id="sh-page" tabindex="-1">${content}</div>`);
+              html = html.replace(/(<summary class="tsd-accordion-summary" data-key="section-Modules">[\s\S]*?<\/summary>)/, (summary: string) =>
+                `${summary}<p class="pdh-version">API reference v${PARACOSM_VERSION}</p>`);
             }
             // TypeDoc toolbar + page title hidden via CSS (kept in DOM so JS doesn't crash)
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',
-              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">
+              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">${home ? `<script src="/brand/site-pages.js?v=${PARACOSM_VERSION}" defer></script>` : ''}
 ${siteLookScript('docs')}
 <style>
 @media(max-width:1100px){
@@ -6805,7 +6882,8 @@ if (bar) mountSiteHeader(bar);
             const docsBehavior = `<script>
 (function(){
   var search = document.getElementById('tsd-search');
-  var trigger = document.querySelector('.pdh-search');
+  // The key that opens the search: the first row's Search, or the docs home's search field.
+  var trigger = document.querySelector('.pdh-search') || document.querySelector('.pdh-home-search input');
   if (search && trigger) {
     var close = document.createElement('button');
     close.type = 'button';
@@ -6820,7 +6898,9 @@ if (bar) mountSiteHeader(bar);
           event.clientY < box.top || event.clientY > box.bottom) search.close();
     });
     search.addEventListener('close', function () { trigger.focus(); });
-    trigger.addEventListener('click', function () { document.getElementById('tsd-search-trigger')?.click(); });
+    if (trigger.classList.contains('pdh-search')) {
+      trigger.addEventListener('click', function () { document.getElementById('tsd-search-trigger')?.click(); });
+    }
   }
   // a11y: typedoc renders <details><summary><a>...</a></summary></details>
   // for module accordion entries in the left nav. axe flags this as

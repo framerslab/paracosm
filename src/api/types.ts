@@ -62,6 +62,12 @@ export interface RunOptions {
    * `OLLAMA_BASE_URL`, else http://localhost:11434.
    */
   baseUrl?: string;
+  /**
+   * The longest one request to a model on this machine may take, in
+   * milliseconds, its wait in the model server's queue included. Default
+   * `PARACOSM_REQUEST_TIMEOUT_MS`, else one hour.
+   */
+  requestTimeoutMs?: number;
   /** The key of the provider named, when it needs one; else its key variable (`OPENAI_API_KEY`). A local model takes none. */
   apiKey?: string;
   /** Cost preset. Default 'quality'. */

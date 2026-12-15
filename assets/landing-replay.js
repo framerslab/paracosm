@@ -933,7 +933,7 @@
     problem.appendChild(line);
     var again = el('button', 'lp-retry', 'Try again');
     again.type = 'button';
-    again.addEventListener('click', load);
+    again.addEventListener('click', function () { load(true); });
     var row = el('p', 'lp-problem-row');
     if (kind === 'offline') {
       again.hidden = true;
@@ -944,12 +944,18 @@
     problem.appendChild(row);
   }
 
-  function load() {
+  /** Whether a saved run holds what the module reads: one a browser kept from an earlier version may not. */
+  function isWhole(digest) {
+    return Array.isArray(digest.moods) && digest.frames.every(function (turn) { return Array.isArray(turn.trace); });
+  }
+
+  /** Loads the saved run and the module that draws it; `fresh` asks the server past the browser's kept copy. */
+  function load(fresh) {
     frame.setAttribute('data-state', 'loading');
     // The module is asked for beside the digest; a copy that ships without the run needs neither.
     var module = import(RUN_MODULE);
     module.catch(function () {});
-    window.fetch('/landing-replay.json', { credentials: 'same-origin' })
+    window.fetch('/landing-replay.json', { credentials: 'same-origin', cache: fresh ? 'reload' : 'default' })
       .then(function (response) {
         if (response.status === 404) return 'empty';
         if (!response.ok) throw new Error('status ' + response.status);
@@ -958,6 +964,7 @@
       .then(function (digest) {
         if (digest === 'empty') return showProblem('empty');
         if (!digest || !digest.frames || !digest.leaders || digest.leaders.length !== 2) throw new Error('not a pair');
+        if (!fresh && !isWhole(digest)) return load(true);
         return module.then(function (loaded) { setup(digest, loaded); });
       })
       .catch(function () {
@@ -965,5 +972,5 @@
       });
   }
 
-  load();
+  load(false);
 })();

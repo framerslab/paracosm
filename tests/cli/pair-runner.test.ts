@@ -866,3 +866,28 @@ test('a pair whose runs record no turn is asked for no deciding turn, and none i
   assert.equal(Object.hasOwn(verdict.data, 'decidingTurn'), false);
   assert.equal(verdict.data.winnerName, 'Priya Kapoor');
 });
+
+test('a verdict a stop ended says nothing failed: no verdict_skipped for the pair or the cohort', async () => {
+  const [a, b] = atlasRuns();
+  for (const judge of ['pair', 'cohort'] as const) {
+    const controller = new AbortController();
+    const { events, broadcast } = captureBroadcast();
+    // The model is stopped while it writes, as a run's Stop ends a request to a model on this machine.
+    const impl = (async () => {
+      controller.abort('stopped_by_user');
+      throw new DOMException('This operation was aborted', 'AbortError');
+    }) as any;
+    const common = { credentials, verdictModel: 'stub', turns: 6, scenario: atlasLab, broadcast, signal: controller.signal, generateObjectImpl: impl };
+    if (judge === 'pair') await judgePair({ ...common, a, b });
+    else await judgeCohort({ ...common, runs: [a, b] });
+    assert.deepEqual(events.map(e => e.event), [], `${judge}: nothing is broadcast for a verdict the stop ended`);
+  }
+
+  // A verdict that fails with no stop is still reported.
+  const { events, broadcast } = captureBroadcast();
+  await judgePair({
+    credentials, verdictModel: 'stub', turns: 6, scenario: atlasLab, broadcast, a, b,
+    generateObjectImpl: (async () => { throw new Error('the model is down'); }) as any,
+  });
+  assert.deepEqual(events.map(e => [e.event, e.data.reason]), [['verdict_skipped', 'generation_failed']]);
+});

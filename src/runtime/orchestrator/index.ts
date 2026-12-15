@@ -27,7 +27,7 @@ import {
   emptyDecision,
   oneLine,
 } from '../util/parsers.js';
-import { sendAndValidate } from '../../llm/sendAndValidate.js';
+import { sendAndValidate, withCallLimits } from '../../llm/sendAndValidate.js';
 import { departmentReportSchemaFor } from '../validators/department.js';
 import { sendDepartmentReport, validationFallbackData } from './department-report.js';
 import { CommanderDecisionSchema } from '../validators/commander.js';
@@ -85,7 +85,7 @@ import {
   type StartingResources,
 } from '../../cli/sim-config.js';
 import { hasKeyField, type RuntimeCredentialOptions } from '../../engine/provider/credentials.js';
-import { addressDigest, providerFacts } from '../../engine/provider/providers.js';
+import { addressDigest, localCallLimits, providerFacts, type ModelCallLimits } from '../../engine/provider/providers.js';
 import { checkLocalModels } from '../../engine/provider/local-check.js';
 import { applyCustomEventToCrisis, buildTimeSchedule } from '../util/runtime-helpers.js';
 import { classifyProviderError, shouldAbortRun, type ClassifiedProviderError } from '../util/provider-errors.js';
@@ -496,7 +496,9 @@ export interface RunOptions extends RuntimeCredentialOptions {
   /**
    * Cancellation signal. When `.aborted` flips to true, the turn loop
    * short-circuits at the next turn boundary, emits a `sim_aborted`
-   * event, and returns the partial result accumulated so far.
+   * event, and returns the partial result accumulated so far. A request to
+   * a model on this machine ends at once; one to a hosted provider runs to
+   * its answer.
    *
    * Server wires this to an AbortController that fires after a grace
    * period of zero connected SSE clients, so a user who closes the tab
@@ -597,6 +599,10 @@ async function runWithResearch(
   const leaderHexaco: HexacoProfile = leader.hexaco ?? traitsToHexaco(normalized.traitProfile.traits);
   const timePerTurn = opts.timePerTurn ?? opts.scenario?.setup?.defaultTimePerTurn ?? 1;
   const { provider, apiKey: providerApiKey, models: modelConfig, call } = routing;
+  // On a model on this machine a request may take minutes, so each carries
+  // how long it may take and the run's stop signal.
+  const callLimits: ModelCallLimits = { requestTimeoutMs: opts.requestTimeoutMs, signal: opts.signal };
+  const localLimits = localCallLimits(provider, callLimits);
   // The provider, key, address and fallback chain every agent call of the
   // run passes AgentOS: no fallback on the run's own key, when the run
   // stays on its provider, or for a provider that does not fall back (a
@@ -689,6 +695,8 @@ async function runWithResearch(
    */
   const reportProviderError = (err: unknown, site: string): ClassifiedProviderError => {
     const classified = classifyProviderError(err);
+    // A request a stop ended is the run's own doing, not the provider's.
+    if (opts.signal?.aborted) return classified;
     // Count every classified error, not just terminal ones, so
     // rate-limit pressure and transient network errors show up in
     // /retry-stats.providerErrors across runs.
@@ -859,6 +867,7 @@ async function runWithResearch(
     providerApiKey,
     opts.stayOnProvider,
     call.baseUrl,
+    callLimits,
   );
   const callForgedTool = createCallForgedTool(forgedExecutables);
   const toolRegs: Record<string, string[]> = {};
@@ -926,6 +935,7 @@ async function runWithResearch(
     maxTokens: 3000,
   });
   const cmdSess = commander.session(`${sid}-cmd`);
+  const cmdCalls = withCallLimits(cmdSess, localLimits);
 
   // Bootstrap the commander with a HEXACO-derived personality cue. This
   // is the FIRST LLM call in the run, so if the user's key is invalid
@@ -940,7 +950,7 @@ async function runWithResearch(
   if (!opts.signal?.aborted) {
     try {
       trackUsage(
-        await cmdSess.send(buildCommanderBootstrap(buildPersonalityCue(leaderHexaco), sc.labels)),
+        await cmdCalls.send(buildCommanderBootstrap(buildPersonalityCue(leaderHexaco), sc.labels)),
         'commander',
       );
     } catch (err) {
@@ -968,10 +978,13 @@ async function runWithResearch(
       // Heads only for the departments the run keeps: the hosted demo
       // keeps three, and heads in the other two ran nothing.
       activeDepartments: opts.activeDepartments,
-      sendToCommander: (prompt) => cmdSess.send(prompt),
+      sendToCommander: (prompt) => cmdCalls.send(prompt),
       trackUsage,
       recordSchemaAttempt,
       emit,
+    }).catch((err: unknown) => {
+      // A stop ended the call: the turn loop's first gate ends the run.
+      if (!opts.signal?.aborted) throw err;
     });
   }
 
@@ -1078,7 +1091,7 @@ async function runWithResearch(
       maxTokens: 5000,
     });
     deptAgents.set(dept, a);
-    deptSess.set(dept, a.session(`${sid}-${dept}`));
+    deptSess.set(dept, withCallLimits(a.session(`${sid}-${dept}`), localLimits));
   }
   console.log(`  Promoted ${promoted.length} department heads. Agents created.\n`);
 
@@ -1121,6 +1134,24 @@ async function runWithResearch(
   // navigated away and the server pulled the plug after the grace
   // period" — not a failure of the sim, just an intentional cancel.
   let externallyAborted = false;
+  // The last turn that emitted its turn_done.
+  let lastDoneTurn = firstTurn - 1;
+  /**
+   * Ends a run its signal stopped: one sim_aborted event, with the reason
+   * the server stopped it with and the turns that finished. Called at the
+   * top of a turn, after a turn's events when the stop came while they ran,
+   * and after the last turn.
+   */
+  const endStopped = (turn: number, time: number) => {
+    externallyAborted = true;
+    emit('sim_aborted', {
+      turn, time,
+      reason: typeof opts.signal?.reason === 'string' ? opts.signal.reason : 'client_disconnected',
+      completedTurns: lastDoneTurn,
+      metrics: kernel.getState().metrics,
+      toolsForged: forgedToolNames(forgedLedger, allForges).length,
+    });
+  };
 
   for (let turn = firstTurn; turn <= maxTurns; turn++) {
     const time = timeSchedule[turn - 1] ?? (timeSchedule[timeSchedule.length - 1] + (turn - timeSchedule.length) * 5);
@@ -1135,14 +1166,7 @@ async function runWithResearch(
     // skip. Partial results already in the event buffer stay intact so
     // the user sees what was reached.
     if (opts.signal?.aborted && !externallyAborted) {
-      externallyAborted = true;
-      emit('sim_aborted', {
-        turn, time,
-        reason: typeof opts.signal.reason === 'string' ? opts.signal.reason : 'client_disconnected',
-        completedTurns: turn - 1,
-        metrics: kernel.getState().metrics,
-        toolsForged: forgedToolNames(forgedLedger, allForges).length,
-      });
+      endStopped(turn, time);
       break;
     }
 
@@ -1273,7 +1297,15 @@ async function runWithResearch(
         providerApiKey,
         opts.stayOnProvider,
         call.baseUrl,
+        callLimits,
       );
+      // Stopped while the director wrote: the canned event it fell back to is
+      // no event of this run. Back to the gate at the top of this turn, which
+      // ends the run with the turns it finished.
+      if (localLimits && opts.signal?.aborted) {
+        turn -= 1;
+        continue;
+      }
       turnEvents = batch.events;
       batchPacing = batch.pacing;
       }
@@ -1767,7 +1799,7 @@ async function runWithResearch(
       emit('decision_pending', { turn, time, eventIndex: ei });
       if (twinContext) twinSent = true;
       const cmdResult = await sendAndValidate({
-        session: cmdSess,
+        session: cmdCalls,
         prompt: cmdPrompt,
         schema: CommanderDecisionSchema,
         schemaName: 'CommanderDecision',
@@ -1886,6 +1918,8 @@ async function runWithResearch(
       console.log(`  [outcome] ${outcome}${twinContext ? '' : ` (${event.category})`} effects: ${JSON.stringify(systemDeltas)}${movedPolitics ? ` politics: ${JSON.stringify(politicsDeltas)}` : ''}`);
       emit('outcome', { turn, time, outcome, category: event.category, emergent: !milestone, systemDeltas, ...(movedPolitics ? { politicsDeltas } : {}), eventIndex: ei, ...(barCheck ? { barCheck } : {}) });
       } catch (err) {
+        // A stop ended the call: the run ends below, after this loop.
+        if (opts.signal?.aborted) break;
         // Classify event-loop errors. Provider-side failures (auth,
         // quota, rate_limit, network) route through reportProviderError
         // so the abort gate fires on terminal kinds (auth/quota) and
@@ -1904,6 +1938,13 @@ async function runWithResearch(
         // Continue to next event; don't kill the turn on transient errors
       }
     } // end inner event loop
+
+    // Stopped while this turn's events ran: the turn did not finish, and
+    // the run ends here, the last turn included, with the turns that did.
+    if (opts.signal?.aborted && !externallyAborted) {
+      endStopped(turn, time);
+      break;
+    }
 
     // ── Post-events: drift, reactions, memory, artifacts ──────────────
     const prevTime = turn === 1 ? startTime : timeSchedule[turn - 2] ?? startTime;
@@ -1969,6 +2010,7 @@ async function runWithResearch(
       apiKey: providerApiKey,
       stayOnProvider: opts.stayOnProvider,
       ...(call.baseUrl ? { baseUrl: call.baseUrl } : {}),
+      limits: callLimits,
       modelConfig,
       execution: opts.execution,
       trackUsage,
@@ -2002,6 +2044,7 @@ async function runWithResearch(
           }),
           emptyDecision(sc.departments.map(d => d.id as Department)),
         );
+    lastDoneTurn = turn;
     artifacts.push({
       turn, time, crisis: turnEventTitles.join(' / '),
       departmentReports: turnDeptReports.slice(),
@@ -2105,6 +2148,12 @@ async function runWithResearch(
         });
       }
     }
+  }
+
+  // Stopped after the last turn's events (while its people reacted, or its
+  // turn closed): the run still says it was stopped.
+  if (opts.signal?.aborted && !externallyAborted) {
+    endStopped(lastDoneTurn, timeSchedule[lastDoneTurn - 1] ?? startTime);
   }
 
   const final = kernel.export();

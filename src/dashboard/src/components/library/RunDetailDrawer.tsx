@@ -166,11 +166,12 @@ export function RunDetailDrawer(props: RunDetailDrawerProps): JSX.Element {
               <strong>{
                 status === 'not_found' ? 'Run not found' :
                 status === 'unavailable' ? 'Artifact path not preserved' :
+                status === 'missing' ? 'Artifact file not kept' :
                 status === 'unreadable' ? 'Artifact file unreadable' :
                 'Error'
               }</strong>
               <p>{error}</p>
-              {status === 'error' && <LoadProblem live={false} message={DRAWER_FAILED} onRetry={retry} />}
+              {(status === 'error' || status === 'unreadable') && <LoadProblem live={false} message={DRAWER_FAILED} onRetry={retry} />}
             </div>
           )}
           {artifact && record && (
