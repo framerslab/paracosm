@@ -973,3 +973,44 @@ test('a compile that finishes near its deadline keeps its scenario while groundi
     _resetCompileJobsForTest();
   }
 });
+
+test('a brief on a model on this machine stays pending past ten minutes and compiles on the model it names', async t => {
+  _resetCompileJobsForTest();
+  let now = 1_800_000_000_000;
+  t.mock.method(Date, 'now', () => now);
+  try {
+    const compiled = deferred<ScenarioPackage>();
+    const asked: Array<Record<string, unknown>> = [];
+    const deps = fakeDeps({
+      compileVisitor: 'fixture-visitor',
+      localModelRoutes: true,
+      compileFn: (_seed, options) => { asked.push(options as Record<string, unknown>); return compiled.promise; },
+    });
+    const req = {} as IncomingMessage;
+    const start = fakeRes();
+    await handleCompileFromSeed(req, start.res, {
+      seedText: VALID_SEED, readBeforeLoad: true, ground: true, provider: 'ollama', model: 'qwen2.5:7b',
+    }, deps);
+    assert.equal(start.get().status, 202);
+    const poll = { jobId: start.get().body.jobId, readBeforeLoad: true };
+    const read = async () => {
+      const answer = fakeRes();
+      await handleCompileFromSeedStatus(req, answer.res, poll, deps);
+      return answer.get().body;
+    };
+
+    now += 3 * 60 * 60 * 1000;
+    assert.equal((await read()).status, 'pending', 'three hours in, the compile goes on');
+    assert.deepEqual(
+      asked.map(({ draftProvider, draftModel, provider, model }) => ({ draftProvider, draftModel, provider, model })),
+      [{ draftProvider: 'ollama', draftModel: 'qwen2.5:7b', provider: 'ollama', model: 'qwen2.5:7b' }],
+      'the draft and the hooks after it run on the model the request names',
+    );
+    compiled.resolve(ASYNC_TEST_SCENARIO);
+    await new Promise(resolve => setTimeout(resolve, 0));
+    await new Promise(resolve => setTimeout(resolve, 0));
+    assert.equal((await read()).status, 'done');
+  } finally {
+    _resetCompileJobsForTest();
+  }
+});
