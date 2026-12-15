@@ -608,8 +608,8 @@ test('a brief that is not searched for says so from its first status', async ({ 
           await expect(progress.getByRole('listitem')).toHaveText(['Draft the world', sources, 'Write the departments and the events']);
           await expect(progress.getByRole('listitem').first()).toHaveAttribute('aria-current', 'step');
           if (side) {
-            await progress.scrollIntoViewIfNeeded();
-            await part.screenshot({ path: `test-pictures/brief-no-search/${side}-${width}-${look}.png` });
+            await progress.evaluate(element => element.scrollIntoView({ block: 'center' }));
+            await page.screenshot({ path: `test-pictures/brief-no-search/${side}-${width}-${look}.png` });
           }
           if (side !== 'before') {
             expect(await measureReadability(page, builderRegion)).toEqual([]);
