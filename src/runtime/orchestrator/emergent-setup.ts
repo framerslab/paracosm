@@ -34,7 +34,7 @@ import {
 // sites continue to import from this module without churn.
 export { validateForgeShape, inferSchemaFromTestCases };
 import { DEFAULT_EXECUTION, type SimulationExecutionConfig } from '../../cli/sim-config.js';
-import { baseUrlFor, fallbackChainFor, providerFacts } from '../../engine/provider/providers.js';
+import { baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../../engine/provider/providers.js';
 import { refusedWordIn } from '../../engine/compiler/own-context.js';
 import {
   searchCredential,
@@ -170,7 +170,7 @@ export function createEmergentEngine(
     provider,
     ...(callKey ? { apiKey: callKey } : {}),
     ...(callUrl ? { baseUrl: callUrl } : {}),
-    fallbackProviders: fallbackChainFor(provider, callKey, stayOnProvider),
+    fallbackProviders: fallbackChainFor(provider, callKey, staysOnProvider(stayOnProvider, baseUrl)),
   };
   const llmCb = async (model: string, prompt: string) => {
     try {

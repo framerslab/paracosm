@@ -27,6 +27,9 @@ import {
 } from '../../../src/engine/provider/providers.js';
 import { classifyProviderError } from '../../../src/runtime/util/provider-errors.js';
 import { compileRouting } from '../../../src/api/run.js';
+import { generateValidatedObject } from '../../../src/llm/generateValidatedObject.js';
+import { generateSessionTitle } from '../../../src/server/session-title.js';
+import { z } from 'zod';
 import { resolveProviderFromCredentials } from '../../../src/engine/provider/credentials.js';
 import { ollamaRoot } from '../../../src/engine/provider/local-check.js';
 import { resolveCompileRouting } from '../../../src/engine/compiler/index.js';
@@ -215,4 +218,27 @@ test("run() compiles on the provider it names, with the key in that provider's o
   assert.deepEqual(compileRouting({ provider: 'groq', apiKey: 'gsk-own' }), { provider: 'groq', apiKey: 'gsk-own' });
   assert.deepEqual(compileRouting({ apiKey: 'sk-ant-own' }).provider, 'anthropic', 'with no provider named, the documented default');
   assert.deepEqual(compileRouting({ provider: 'ollama', model: 'qwen2.5:14b', baseUrl: 'http://127.0.0.1:11434' }), { provider: 'ollama', model: 'qwen2.5:14b', baseUrl: 'http://127.0.0.1:11434' });
+});
+
+test('a structured call, a seed draft and a run title sent to an address the caller named pass no fallback chain', async () => {
+  const address = 'http://127.0.0.1:1234/v1';
+  let sent: { fallbackProviders?: unknown; baseUrl?: unknown } = {};
+  await generateValidatedObject({
+    provider: 'openai',
+    model: 'local-model',
+    baseUrl: address,
+    schema: z.object({ ok: z.boolean() }),
+    prompt: 'Answer ok.',
+    _generateObjectImpl: (async (options: typeof sent) => {
+      sent = options;
+      return { object: { ok: true }, text: '{"ok":true}', usage: {}, finishReason: 'stop', provider: 'openai', model: 'local-model' };
+    }) as never,
+  });
+  assert.deepEqual(sent.fallbackProviders, [], 'a failure at the address never moves the prompt to a hosted provider');
+  assert.equal(sent.baseUrl, address);
+
+  let titled: { fallbackProviders?: unknown; baseUrl?: unknown } = {};
+  await generateSessionTitle([], 'openai', async (args) => { titled = args; return { text: 'A station holds' }; }, 'local-model', undefined, false, address);
+  assert.deepEqual(titled.fallbackProviders, []);
+  assert.equal(titled.baseUrl, address);
 });

@@ -23,7 +23,7 @@ import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, writtenLeaderCount } from
 import { compileScenario as compileScenarioReal, defaultCompileModel } from '../engine/compiler/index.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { lunarScenario, BUILTIN_SCENARIO_SOURCES, SCENARIO_KNOWLEDGE_BUNDLES } from '../engine/scenarios/index.js';
-import type { LlmProvider, ScenarioPackage } from '../engine/types.js';
+import type { ScenarioPackage } from '../engine/types.js';
 import { clipOrderText, MAX_ORDER_CHARS } from '../engine/presets/fill-instructions.js';
 import {
   apiKeyForProvider,
@@ -2703,8 +2703,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const titleProvider = resolveProviderFromCredentials(run.config?.provider, titleCredentials, 'openai');
       const titleApiKey = apiKeyForProvider(titleProvider, titleCredentials);
       // A run on a provider other than OpenAI and Anthropic (a model on this
-      // machine) is titled with its own model at its own address.
-      const titleOnRunModel = run.config && run.config.provider === titleProvider && !hasKeyField(titleProvider);
+      // machine), or at an address of its own (an OpenAI-compatible server
+      // on this machine), is titled with its own model at its own address.
+      const titleOnRunModel = run.config && run.config.provider === titleProvider && (!hasKeyField(titleProvider) || !!run.config.baseUrl);
       const titleModel = titleOnRunModel ? run.config!.models.agentReactions ?? run.config!.models.commander : undefined;
       const titleBaseUrl = titleOnRunModel ? run.config!.baseUrl : undefined;
       const store = sessionStore; // non-null inside this closure
@@ -4340,11 +4341,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           res.end(JSON.stringify({ error: REQUEST_ADDRESS_REFUSAL }));
           return;
         }
-        // A provider is one the installed AgentOS registers, checked before
-        // the stream opens so the caller reads a plain refusal.
-        if (typeof requestedProvider === 'string' && requestedProvider.trim() && !isTextProvider(requestedProvider.trim())) {
+        // A provider is one the installed AgentOS registers, read once here
+        // (its surrounding space removed) and checked before the stream
+        // opens, so the caller reads a plain refusal and every later step
+        // reads the same value.
+        const compileProviderId = typeof requestedProvider === 'string' && requestedProvider.trim()
+          ? requestedProvider.trim()
+          : undefined;
+        if (compileProviderId !== undefined && !isTextProvider(compileProviderId)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify({ error: new UnknownProviderError(requestedProvider.trim()).message }));
+          res.end(JSON.stringify({ error: new UnknownProviderError(compileProviderId).message }));
           return;
         }
         // `"studio": true` makes a Studio preparation: its maker is recorded,
@@ -4381,7 +4387,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           hostedDemo: serverMode === 'hosted_demo',
           env,
           credentials: compileCredentials,
-          requestedProvider: typeof requestedProvider === 'string' ? requestedProvider as LlmProvider : undefined,
+          requestedProvider: compileProviderId,
         });
         if (compileRouting?.payer === 'refused') {
           console.log('  [demo-mode] /compile refused: a host-paid compile needs the host OpenAI key');
@@ -4492,7 +4498,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const envDefaultProvider = env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY ? 'anthropic' : 'openai';
         const provider = compileRouting
           ? compileRouting.provider
-          : resolveProviderFromCredentials(requestedProvider, compileCredentials, envDefaultProvider);
+          : resolveProviderFromCredentials(compileProviderId, compileCredentials, envDefaultProvider);
         // Force the cheapest class only when the host is billing
         // (hosted-demo mode + no session key). Local dev and BYO-key
         // paths honor the requested model.
@@ -5125,10 +5131,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const anonymousOnNamedRun = namedSource !== undefined && chatVisitor === ANONYMOUS_VISITOR;
         const conversationKey = anonymousOnNamedRun ? randomUUID() : conversationId ?? undefined;
         // A chat on the run's own provider, when that is neither OpenAI nor
-        // Anthropic (a model on this machine), speaks with the run's own
-        // model at the run's own address: the machine may hold no other.
+        // Anthropic (a model on this machine) or the run has an address of
+        // its own (an OpenAI-compatible server on this machine), speaks with
+        // the run's own model at the run's own address: the machine may hold
+        // no other, and the chat goes nowhere the run did not.
         const runConfig = chatRouting ? null : chatRun?.config ?? null;
-        const runModelChat = runConfig && runConfig.provider === provider && !hasKeyField(provider)
+        const runModelChat = runConfig && runConfig.provider === provider && (!hasKeyField(provider) || !!runConfig.baseUrl)
           ? {
             model: runConfig.models.agentReactions ?? runConfig.models.commander,
             ...(runConfig.baseUrl ? { baseUrl: runConfig.baseUrl } : {}),
@@ -5938,12 +5946,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         // A fork of a run on a model on this machine runs where its parent
-        // ran, on the parent's provider and models, whatever Settings
-        // launched last. On the hosted demo the run goes to its own
-        // providers, below.
+        // ran: on the parent's provider and its recorded models, whatever
+        // the request names, at this server's own address for that provider
+        // (OLLAMA_BASE_URL, else its default port). An address in the
+        // request is the last launch's, maybe another run's, so it is not
+        // taken; a fork that cannot reach the parent's model there stops at
+        // the local check with the message that says so. On the hosted demo
+        // the run goes to its own providers, below.
         const parentRouting = serverMode === 'hosted_demo' ? undefined : forkParentRouting(requestedSetup.forkFrom);
-        const routedSetup: SimulationSetupPayload = parentRouting && requestedSetup.provider !== parentRouting.provider
-          ? { ...requestedSetup, provider: parentRouting.provider, models: parentRouting.models, baseUrl: undefined }
+        const routedSetup: SimulationSetupPayload = parentRouting
+          ? { ...requestedSetup, provider: parentRouting.provider, models: parentRouting.models ?? requestedSetup.models, baseUrl: undefined }
           : requestedSetup;
         const setup: SimulationSetupPayload = serverMode === 'hosted_demo' && routedSetup.provider !== undefined && !hasKeyField(routedSetup.provider)
           ? { ...routedSetup, provider: undefined }

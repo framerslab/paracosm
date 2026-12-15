@@ -14,7 +14,7 @@
  */
 import type { TimestampedEvent } from './stores/session.js';
 import type { LlmProvider } from '../engine/types.js';
-import { baseUrlFor, fallbackChainFor, providerFacts } from '../engine/provider/providers.js';
+import { baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../engine/provider/providers.js';
 
 /** Model id used for title generation per provider family. */
 export interface TitleModelConfig {
@@ -260,7 +260,7 @@ export async function generateSessionTitle(
     // provider that does not fall back (a model on this machine), the call
     // stays on that provider: AgentOS's default fallback chain would retry
     // another provider on the environment's key.
-    const fallbackProviders = fallbackChainFor(provider, callKey, stayOnProvider);
+    const fallbackProviders = fallbackChainFor(provider, callKey, staysOnProvider(stayOnProvider, baseUrl));
     const { text } = await runGenerateText({
       provider,
       model,

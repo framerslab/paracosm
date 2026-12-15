@@ -12,7 +12,6 @@ import { useScenarioLabels } from '../../hooks/useScenarioLabels';
 import { ForkModal, type ForkConfirmPayload } from './ForkModal';
 import { canForkAtTurn, forkFinalTurn, forkParentForPost, forkRunLimits } from './ForkModal.helpers';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
-import { safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import { forkModelRouting, recordedRunProvider } from '../../hooks/useLastLaunchConfig';
 import forkStyles from './ForkModal.module.scss';
 import { Badge } from '../shared/Badge';
@@ -353,7 +352,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
             turns: parentTurns,
             seed,
             // A run on a model on this computer forks there too.
-            ...forkModelRouting(safeLocalStorage(), pageScenario.id, payload.parentArtifact),
+            ...forkModelRouting(payload.parentArtifact),
             captureSnapshots: true,
             customEvents: payload.customEvents,
             forkFrom: {
@@ -386,7 +385,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         });
       }
     },
-    [branchesDispatch, navigate, runStart, pageScenario.id],
+    [branchesDispatch, navigate, runStart],
   );
   // Actor pair selection. For 2-actor runs the picker is hidden and the
   // canonical actorIds[0]/[1] pair is used. For 3+ actor runs the user

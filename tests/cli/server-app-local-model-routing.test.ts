@@ -5,9 +5,8 @@
  *
  * - A fork of a run whose file records a provider other than OpenAI and
  *   Anthropic (`scenarioExtensions.modelRouting`) runs on that provider and
- *   the parent's own models, whatever provider the request names (the one
- *   Settings launched last); a request on the parent's provider keeps its
- *   own models and address.
+ *   the parent's own models, at the server's own address for it, whatever
+ *   provider, models and address the request names (the last launch's).
  * - A server that is not a dashboard on this computer refuses a model
  *   address (`baseUrl`) in a /setup or /compile request with 400.
  * - /compile refuses a provider the installed AgentOS does not register
@@ -72,15 +71,26 @@ test('a fork of a run on Ollama runs on Ollama and the parent’s models, whatev
   });
 });
 
-test('a fork on the parent’s own provider keeps the request’s models and address', async () => {
+test('a fork on the parent’s own provider takes the parent’s models and the server’s own address, not the last launch’s', async () => {
   await withVisitors(async ({ cookied, forkLaunches }) => {
+    // The request carries what Settings launched last: another model, at another address.
     const models = { commander: 'llama3.1:8b', departments: 'llama3.1:8b', judge: 'llama3.1:8b', director: 'llama3.1:8b', agentReactions: 'llama3.1:8b' };
-    const res = await cookied().post('/setup', forkBody('ollama', { provider: 'ollama', baseUrl: 'http://127.0.0.1:11500', models }));
+    const res = await cookied().post('/setup', forkBody('ollama', { provider: 'ollama', baseUrl: 'http://192.168.1.20:11434', models }));
     assert.equal(res.status, 200);
     const launched = await waitFor(() => forkLaunches[0], 'the fork');
     assert.equal(launched.config.provider, 'ollama');
-    assert.equal(launched.config.baseUrl, 'http://127.0.0.1:11500');
-    assert.equal(launched.config.models.departments, 'llama3.1:8b');
+    assert.equal(launched.config.baseUrl, undefined, "the fork runs at the server's own address for Ollama");
+    assert.equal(launched.config.models.departments, 'qwen2.5:14b', "the fork runs on the parent's models");
+  });
+});
+
+test('a fork that names the parent’s provider and no models runs on the parent’s models, not the provider’s defaults', async () => {
+  await withVisitors(async ({ cookied, forkLaunches }) => {
+    const res = await cookied().post('/setup', forkBody('ollama', { provider: 'ollama' }));
+    assert.equal(res.status, 200);
+    const launched = await waitFor(() => forkLaunches[0], 'the fork');
+    assert.equal(launched.config.models.commander, 'qwen2.5:14b');
+    assert.equal(launched.config.models.agentReactions, 'qwen2.5:7b');
   });
 });
 

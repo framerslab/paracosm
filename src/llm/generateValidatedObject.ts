@@ -14,7 +14,7 @@ import {
   ObjectGenerationError,
 } from '@framers/agentos';
 import type { ZodType, z } from 'zod';
-import { baseUrlFor, fallbackChainFor, providerFacts } from '../engine/provider/providers.js';
+import { baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../engine/provider/providers.js';
 
 export interface ValidatedObjectOptions<T extends ZodType> {
   provider: string;
@@ -117,7 +117,8 @@ export async function generateValidatedObject<T extends ZodType>(
       ...(opts.effort ? { effort: opts.effort } : {}),
       ...(apiKey ? { apiKey } : {}),
       ...(baseUrl ? { baseUrl } : {}),
-      fallbackProviders: opts.fallbackProviders ?? fallbackChainFor(opts.provider, apiKey, opts.stayOnProvider),
+      // A call to an address the caller named stays there.
+      fallbackProviders: opts.fallbackProviders ?? fallbackChainFor(opts.provider, apiKey, staysOnProvider(opts.stayOnProvider, opts.baseUrl)),
     });
     opts.onUsage?.({ usage: result.usage });
     const metadata = result as { model?: unknown; modelId?: unknown };

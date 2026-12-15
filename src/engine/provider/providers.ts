@@ -195,6 +195,16 @@ export function apiKeyFor(provider: LlmProvider, credentials: ProviderCredential
  * OpenAI-compatible server on this machine) and a hosted-demo call never
  * move to another provider.
  */
+/**
+ * True when a call stays on its provider: it says so (`stayOnProvider`, the
+ * hosted demo), or it goes to an address the caller named (an
+ * OpenAI-compatible server on this machine), whose prompt must never move to
+ * a hosted provider when that address fails.
+ */
+export function staysOnProvider(stayOnProvider: boolean | undefined, callerBaseUrl: string | undefined): boolean {
+  return stayOnProvider === true || setUrl(callerBaseUrl) !== undefined;
+}
+
 export function fallbackChainFor(provider: LlmProvider, apiKey: string | undefined, stayOnProvider?: boolean): [] | undefined {
   return providerFacts(provider).fallsBack && !apiKey && !stayOnProvider ? undefined : [];
 }
@@ -221,7 +231,7 @@ export function providerCallOptions(
   const baseUrl = baseUrlFor(provider, options, env);
   // A call to an address the caller named stays there: a failure never
   // moves its prompt to a hosted provider.
-  const fallbackProviders = fallbackChainFor(provider, apiKey, options.stayOnProvider || setUrl(options.baseUrl) !== undefined);
+  const fallbackProviders = fallbackChainFor(provider, apiKey, staysOnProvider(options.stayOnProvider, options.baseUrl));
   return {
     provider,
     ...(apiKey ? { apiKey } : {}),

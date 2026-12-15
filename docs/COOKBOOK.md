@@ -1193,7 +1193,7 @@ const branch = await wm.forkFromArtifact(parent, 3);
 const child = await branch.simulate({ actor: otherActor, ...local, maxTurns: 6, seed: 42 });
 ```
 
-`baseUrl` points the calls at an Ollama on another address (a GPU box on the LAN); without it Paracosm reads `OLLAMA_BASE_URL`, else uses `http://localhost:11434`. A client from `createParacosmClient()` passes `PARACOSM_BASE_URL`, when set, as the `baseUrl` of each of its calls.
+`baseUrl` points the calls at an Ollama on another address (a GPU box on the LAN); without it Paracosm reads `OLLAMA_BASE_URL`, else uses `http://localhost:11434`. A client from `createParacosmClient()` takes the call's own `baseUrl` first, then the client's `baseUrl` option, then `PARACOSM_BASE_URL`.
 
 The command line:
 
@@ -1216,7 +1216,7 @@ The server at http://localhost:11434 does not answer as Ollama does (GET /api/ta
 Model qwen2.5:14b isn't on this machine. Run `ollama pull qwen2.5:14b`.
 ```
 
-Each is a `LocalModelUnavailableError` (exported from `paracosm`), with `code` `PARACOSM_LOCAL_MODEL_UNREACHABLE`, `PARACOSM_LOCAL_MODEL_UNEXPECTED` or `PARACOSM_LOCAL_MODEL_MISSING`. A fork of a run on Ollama runs on Ollama too: the run's file records its provider (`scenarioExtensions.modelRouting`, the address left out), and the dashboard's server forks it there whatever Settings launched last.
+Each is a `LocalModelUnavailableError` (exported from `paracosm`), with `code` `PARACOSM_LOCAL_MODEL_UNREACHABLE`, `PARACOSM_LOCAL_MODEL_UNEXPECTED` or `PARACOSM_LOCAL_MODEL_MISSING`. A fork of a run on Ollama runs on Ollama too: the run's file records its provider (`scenarioExtensions.modelRouting`, the address left out), and the dashboard's server forks it on that provider and the run's own models (`provenance.models`), whatever Settings launched last, at the server's own address for Ollama (`OLLAMA_BASE_URL`, else `http://localhost:11434`). A run started at another address typed in Settings forks there only when `OLLAMA_BASE_URL` names it; otherwise the fork stops at the local check with the message that says so.
 
 ### What just happened
 
@@ -1232,7 +1232,7 @@ Paracosm sends every call to AgentOS with the provider, the model and the addres
 | 14B | `qwen2.5:14b` | A reasonable first pick on a 16 GB machine. |
 | 32 to 70B | `qwen2.5:32b`, `llama3.3:70b` | Closest to the hosted tiers; needs the memory to match. |
 
-Every structured call is validated with Zod and retried with the error. After the last retry a step of the turn loop takes its fallback, so a weak model still finishes the run; the scenario draft and the leaders `run()` writes have no fallback, and stop the call with the schema's error. Ollama gives a model 4k tokens of context on a machine with less than 24 GiB of VRAM ([Ollama: context length](https://docs.ollama.com/context-length)), which cuts the department prompts short: raise it with `OLLAMA_CONTEXT_LENGTH` and check the `CONTEXT` column of `ollama ps`.
+Every structured call is validated with Zod and retried with the error. After the last retry a step of a run takes its fallback (the top candidates as heads at turn 0, an empty report, the safe option), so a weak model still finishes the run; the scenario draft and the leaders `run()` writes before any run have no fallback, and stop the call with the schema's error. Ollama gives a model 4k tokens of context on a machine with less than 24 GiB of VRAM ([Ollama: context length](https://docs.ollama.com/context-length)), which cuts the department prompts short: raise it with `OLLAMA_CONTEXT_LENGTH` and check the `CONTEXT` column of `ollama ps`.
 
 ---
 

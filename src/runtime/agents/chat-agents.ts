@@ -21,7 +21,7 @@ import {
   credentialFingerprint,
   resolveProviderFromCredentials,
 } from '../../engine/provider/credentials.js';
-import { apiKeyFor, baseUrlFor, fallbackChainFor, providerFacts } from '../../engine/provider/providers.js';
+import { apiKeyFor, baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../../engine/provider/providers.js';
 
 // ============================================================================
 // Types
@@ -244,7 +244,7 @@ export function chatAgentPoolKey(colonist: ColonistProfile, opts: ChatAgentOptio
     opts.model ?? '',
     baseUrlFor(provider, opts) ?? '',
     credentialFingerprint(providerApiKey),
-    fallbackChainFor(provider, providerApiKey, opts.stayOnProvider) ? 'stays' : 'may-fall-back',
+    fallbackChainFor(provider, providerApiKey, staysOnProvider(opts.stayOnProvider, opts.baseUrl)) ? 'stays' : 'may-fall-back',
     opts.runKey ?? '',
     opts.leader ?? '',
     opts.runEnded ? (opts.runStopped ? 'stopped' : 'ended') : 'running',
@@ -368,7 +368,7 @@ export async function getOrCreateChatAgent(
     apiKey: providerApiKey,
     ...(providerBaseUrl ? { baseUrl: providerBaseUrl } : {}),
     ...(provider === 'anthropic' ? { effort: 'low' } : {}),
-    fallbackProviders: fallbackChainFor(provider, providerApiKey, opts.stayOnProvider),
+    fallbackProviders: fallbackChainFor(provider, providerApiKey, staysOnProvider(opts.stayOnProvider, opts.baseUrl)),
     name: colonist.name,
     instructions,
     personality,
