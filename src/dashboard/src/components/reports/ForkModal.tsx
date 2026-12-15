@@ -46,8 +46,8 @@ export interface ForkModalProps {
   limitsMessage?: string;
   /** Current session cost preset (from Settings). */
   costPreset: 'quality' | 'economy';
-  /** Current session provider (from Settings). */
-  provider: 'openai' | 'anthropic';
+  /** Current session provider (from Settings), by AgentOS's id. */
+  provider: string;
   /** Session-custom leaders (optional; from SettingsPanel state). */
   sessionCustomLeaders?: ActorInput[];
   /** Called with the validated payload when the user confirms. */

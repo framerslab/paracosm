@@ -34,6 +34,12 @@ export interface CompileFromSeedPayload {
   apiKey?: string;
   /** The visitor's own Anthropic key from Settings: the draft and its compile run on it. */
   anthropicKey?: string;
+  /** A provider other than OpenAI and Anthropic (a model on this machine) the last launch ran on: the draft and its compile run on it. */
+  provider?: string;
+  /** That launch's model. */
+  model?: string;
+  /** That launch's model address, when it named one. */
+  baseUrl?: string;
 }
 
 export interface CompileScenarioResult {

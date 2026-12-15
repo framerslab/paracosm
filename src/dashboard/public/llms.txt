@@ -28,6 +28,8 @@ Paracosm is built by [Framers Lab, Inc.](https://frame.dev) on top of [AgentOS](
 npm install paracosm
 ```
 
+Runs on every text provider AgentOS supports, by its id. Offline with no key on Ollama: `ollama pull qwen2.5:14b`, then `run(prompt, { provider: 'ollama', model: 'qwen2.5:14b' })` or `paracosm run 4 --provider ollama --model qwen2.5:14b`. Steps: https://github.com/framerslab/paracosm#run-it-offline-with-ollama
+
 ## Core Capabilities
 
 - **Agent Swarms**: Multi-agent worlds with up to thousands of LLM-driven actors, each carrying HEXACO personality vectors, role-aware memory, and observable mood/health/career state.

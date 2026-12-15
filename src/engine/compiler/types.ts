@@ -115,7 +115,12 @@ export interface CompileOptions extends RuntimeCredentialOptions {
    * page, and for tests. A rejection is a page that cannot be read.
    */
   readSeedUrl?: (url: string) => Promise<string>;
-  /** Enable live web search during seed ingestion. Requires search API keys. Default: true. */
+  /**
+   * Enable live web search during seed ingestion. Requires search API keys.
+   * Default: true, except on a model on this machine (`provider: 'ollama'`),
+   * where it is off unless set to true, so the brief's search queries never
+   * leave the machine without being asked to.
+   */
   webSearch?: boolean;
   /** Max web searches during seed ingestion. Default: 5. */
   maxSearches?: number;

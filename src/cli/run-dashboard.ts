@@ -9,7 +9,7 @@
 import { loadDotEnvFromCwd } from './dotenv.js';
 import { createMarsServer } from '../server/server-app.js';
 import { resolveServerMode } from '../server/server-mode.js';
-import { countMissingOrders, normalizeSimulationConfig } from './sim-config.js';
+import { countMissingOrders, modelsWithDefault, normalizeSimulationConfig } from './sim-config.js';
 import { parseCliRunOptions } from './cli-run-options.js';
 import { resolveActors, parseActorsFlag } from './actors-resolver.js';
 import type { ActorInput } from '../engine/types.js';
@@ -94,7 +94,8 @@ export async function runDashboard(argv: readonly string[]): Promise<number> {
     startTime: cliOptions.startTime,
     liveSearch: cliOptions.liveSearch,
     provider: cliOptions.provider,
-    models: cliOptions.models,
+    models: modelsWithDefault(cliOptions.model, cliOptions.models),
+    ...(cliOptions.baseUrl ? { baseUrl: cliOptions.baseUrl } : {}),
   });
 
   await server.startWithConfig(simConfig, { filledOrderCount: countMissingOrders(actors) });

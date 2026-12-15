@@ -13,7 +13,12 @@ export interface BatchConfig {
   turns: number;
   seed: number;
   startTime?: number;
+  /** The provider of every run, by AgentOS's id (`'ollama'` for a model on this machine). */
   provider?: LlmProvider;
+  /** Every role of every run on this model, under the roles `models` names. */
+  model?: string;
+  /** The address of a model on this machine; see `RunOptions.baseUrl`. */
+  baseUrl?: string;
   models?: Partial<SimulationModelConfig>;
   /**
    * Cost-vs-quality preset forwarded to each simulation in the batch.
@@ -95,6 +100,8 @@ export async function runBatch(config: BatchConfig): Promise<BatchManifest> {
         seed: config.seed,
         startTime: config.startTime,
         provider: config.provider,
+        ...(config.model ? { model: config.model } : {}),
+        ...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
         models: config.models,
         costPreset: config.costPreset,
         scenario,

@@ -879,6 +879,14 @@ for (const look of LOOKS) {
           expect(control[i].top).toBeGreaterThan(treated[i].top);
         }
         expect(new Set(treated.map(c => Math.round(c.top))).size, `the ${turns} turns stand in one row`).toBe(1);
+        const panel = (await wide.boundingBox())!;
+        const last = treated[turns - 1];
+        expect(Math.abs(panel.x + panel.width - (last.left + last.width)), `the ${turns} turns fill the figure's width`).toBeLessThanOrEqual(2);
+        if (turns === 2) {
+          const columns = await rows.nth(0).locator('.sp-turn').first().locator('.sp-measure')
+            .evaluateAll(cells => new Set(cells.map(c => Math.round(c.getBoundingClientRect().left))).size);
+          expect(columns, 'at 2 turns a turn sets its measures in columns').toBeGreaterThanOrEqual(2);
+        }
         expect(await wide.getByRole('group', { name: 'Turn 1' }).count()).toBe(2);
         expect(failures(await measureText(page, figure)).map(saidOf), `figure words under their floors at ${turns} turns`).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
@@ -1097,9 +1105,10 @@ test('the words "digital twin API" in the home page\'s lead open /digital-twin',
 test('the FAQ\'s digital twin answer links the page, and the llms files list it with its line', async ({ browser, request }) => {
   const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
   try {
-    await page.goto('/faq');
+    // The question's address opens its answer (site-pages.spec.ts).
+    await page.goto('/faq#q-twin');
     await ready(page);
-    const answer = page.locator('article.sp-qa').filter({ has: page.locator('h3#q-twin') });
+    const answer = page.locator('.sp-qa').filter({ has: page.locator('h3#q-twin') });
     await expect(answer.getByRole('link', { name: 'digital twin API page', exact: true })).toHaveAttribute('href', '/digital-twin');
     expect(errors).toEqual([]);
   } finally {

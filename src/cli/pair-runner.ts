@@ -2,6 +2,7 @@ import { withoutOutputPath } from '../server/services/run-record.js';
 import { DEFAULT_KEY_PERSONNEL, type NormalizedSimulationConfig } from './sim-config.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { apiKeyForProvider } from '../engine/provider/credentials.js';
+import type { LlmProvider } from '../engine/types.js';
 import { generateValidatedObject, type ValidatedObjectOptions } from '../llm/generateValidatedObject.js';
 import type { ZodType } from 'zod';
 import type { ActorConfig } from '../runtime/orchestrator/index.js';
@@ -193,13 +194,18 @@ export function leaderTag(
   return `leader-${index}`;
 }
 
+/**
+ * The verdict's model: Paracosm's pick by verdict mode on OpenAI and
+ * Anthropic; on any other provider the run's own judge model, the model
+ * the machine or the account is known to hold.
+ */
 function resolveVerdictModel(
-  provider: 'openai' | 'anthropic',
+  provider: LlmProvider,
   economics: ResolvedEconomicsProfile,
 ): string | null {
+  if (economics.verdict.mode === 'skip') return null;
+  if (provider !== 'openai' && provider !== 'anthropic') return economics.models.judge;
   switch (economics.verdict.mode) {
-    case 'skip':
-      return null;
     case 'cheap':
       return provider === 'anthropic'
         ? 'claude-haiku-5-5'
@@ -314,6 +320,7 @@ export async function runPairSimulations(
       apiKey: simConfig.apiKey,
       anthropicKey: simConfig.anthropicKey,
       stayOnProvider: simConfig.stayOnProvider,
+      ...(simConfig.baseUrl ? { baseUrl: simConfig.baseUrl } : {}),
       serperKey: simConfig.serperKey,
       firecrawlKey: simConfig.firecrawlKey,
       tavilyKey: simConfig.tavilyKey,
@@ -482,6 +489,7 @@ export async function runForkSimulation(
       apiKey: simConfig.apiKey,
       anthropicKey: simConfig.anthropicKey,
       stayOnProvider: simConfig.stayOnProvider,
+      ...(simConfig.baseUrl ? { baseUrl: simConfig.baseUrl } : {}),
       serperKey: simConfig.serperKey,
       firecrawlKey: simConfig.firecrawlKey,
       tavilyKey: simConfig.tavilyKey,
@@ -612,6 +620,7 @@ export async function runBatchSimulations(
       apiKey: simConfig.apiKey,
       anthropicKey: simConfig.anthropicKey,
       stayOnProvider: simConfig.stayOnProvider,
+      ...(simConfig.baseUrl ? { baseUrl: simConfig.baseUrl } : {}),
       serperKey: simConfig.serperKey,
       firecrawlKey: simConfig.firecrawlKey,
       tavilyKey: simConfig.tavilyKey,
@@ -739,7 +748,7 @@ export interface JudgedRun {
 /** What a verdict call needs besides the runs it judges. */
 export interface VerdictCallOptions {
   /** Provider, keys and whether the call stays on the provider; the run's normalized config satisfies it. */
-  credentials: Pick<NormalizedSimulationConfig, 'provider' | 'apiKey' | 'anthropicKey' | 'stayOnProvider'>;
+  credentials: Pick<NormalizedSimulationConfig, 'provider' | 'apiKey' | 'anthropicKey' | 'stayOnProvider' | 'baseUrl'>;
   verdictModel: string;
   turns: number;
   /** The scenario the runs played; its labels and scores frame the verdict. */
@@ -868,6 +877,7 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
       provider: credentials.provider || 'openai',
       model: verdictModel,
       apiKey: apiKeyForProvider(credentials.provider || 'openai', credentials),
+      ...(credentials.baseUrl ? { baseUrl: credentials.baseUrl } : {}),
       stayOnProvider: credentials.stayOnProvider,
       _generateObjectImpl: generateObjectImpl,
       schema: VerdictSchema,
@@ -981,6 +991,7 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
       provider: credentials.provider || 'openai',
       model: verdictModel,
       apiKey: apiKeyForProvider(credentials.provider || 'openai', credentials),
+      ...(credentials.baseUrl ? { baseUrl: credentials.baseUrl } : {}),
       stayOnProvider: credentials.stayOnProvider,
       _generateObjectImpl: generateObjectImpl,
       schema: CohortVerdictSchema,

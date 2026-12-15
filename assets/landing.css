@@ -2887,18 +2887,9 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-main { overflow-wrap: anywhere; }
 .sp-main .lp-h2::before { content: none; }
 .sp-text { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 16px; }
-@media (max-width: 767.98px) {
-  .sp-main .lp-cards { grid-template-columns: minmax(0, 1fr); }
-}
-.sp-text p, .sp-list li, .sp-next, .sp-card p { max-width: 72ch; font: var(--lp-type-body); color: var(--lp-ink); }
+.sp-text p, .sp-list li, .sp-next { max-width: 72ch; font: var(--lp-type-body); color: var(--lp-ink); }
 .lp-sec .sp-list { display: grid; gap: 12px; margin-top: 16px; padding-left: 1.2em; }
 .lp-sec .sp-next { margin-top: 24px; }
-.lp-sec .sp-mail { margin-top: 20px; font: 600 var(--tl-heading)/1.3 var(--sans); color: var(--lp-ink); overflow-wrap: anywhere; }
-.lp-h2 + .sp-qa { margin-top: 12px; }
-.sp-qa { padding-top: 16px; border-bottom: 1px solid var(--lp-rule); }
-.sp-q { scroll-margin-top: 72px; }
-.sp-answer { padding-top: 8px; }
-.sp-card { gap: 12px; }
 
 .sp-main .sp-action {
   display: inline-flex;
@@ -2920,6 +2911,298 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-actions p { min-width: 0; }
 .sp-actions > :is(form, a) { flex-shrink: 0; max-width: 65%; }
 .sp-actions button { max-width: 100%; overflow-wrap: anywhere; }
+
+/* The About page (docs/design/small-pages-2026-12-14): the heading and lead
+   at the left of the saved run from 1,100 px, the run over the lead on a
+   phone's page under it; the run is the shared start, in neutral tiles,
+   and the two timelines it split into at their last turn, side by side on a
+   phone and one over the other beside the start from 1,100 px. Then the
+   page's four parts side by side from 1,100 px, parted by hairlines. */
+.sp-about-first { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
+@media (min-width: 1100px) { .sp-about-first { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: center; } }
+.sp-about-words { min-width: 0; }
+.lp-sec .sp-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-width: 0; }
+.sp-split-ends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.sp-field { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); min-width: 0; }
+.sp-field-start { --lp-tile: var(--lp-edge); --lp-field-ground: var(--lp-panel); }
+.sp-field-b { --lp-tile: var(--lp-field-tile-b); --lp-field-ground: var(--lp-field-ground-b); }
+.lp-sec .sp-field-name { font: 600 var(--lp-small)/1.4 var(--sans); color: var(--lp-ink); }
+.sp-field-name .lp-swatch { margin-right: 8px; vertical-align: -1px; }
+/* A narrow field's name wraps before its count, never inside it. */
+.sp-field-name .sp-alive { white-space: nowrap; }
+.lp-sec .sp-field-when { font: var(--lp-type-data); color: var(--lp-ink); }
+.sp-field-ground { position: relative; height: 220px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
+.sp-field-start .sp-field-ground { height: 240px; }
+.sp-field-ground canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.sp-people { position: absolute; inset: 0; pointer-events: none; }
+.sp-people .lp-mark { cursor: default; }
+/* The split: a line down from the shared start that parts into one line to each timeline. */
+.sp-split-lines { position: relative; height: 28px; margin: 0 25%; border: 2px solid var(--lp-edge); border-bottom: 0; }
+.sp-split-lines::before { content: ""; position: absolute; left: 50%; top: -14px; height: 14px; border-left: 2px solid var(--lp-edge); }
+.lp-sec .sp-field-key { margin-top: 12px; font: var(--lp-type-note); color: var(--lp-ink); }
+@media (min-width: 1100px) {
+  .lp-sec .sp-split { grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center; }
+  .sp-split-ends { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .sp-field-start .sp-field-ground { height: 220px; }
+  .sp-field-ground { height: 150px; }
+  .sp-split-lines { height: 190px; margin: 0; border: 2px solid var(--lp-edge); border-left: 0; }
+  .sp-split-lines::before { left: -1px; top: calc(50% - 1px); width: 50%; height: 0; border-left: 0; border-top: 2px solid var(--lp-edge); }
+  .sp-split .sp-field-key { grid-column: 1 / -1; }
+}
+.lp-sec.sp-about-parts { padding-top: 48px; }
+.sp-about-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
+.sp-about-pair { display: grid; gap: 40px; min-width: 0; }
+.sp-about-part { min-width: 0; }
+@media (min-width: 1100px) {
+  .sp-about-grid { grid-template-columns: minmax(0, 5fr) minmax(0, 4fr) minmax(0, 4fr); gap: 0; }
+  .sp-about-grid > * { padding: 0 32px; border-left: 1px solid var(--lp-rule); }
+  .sp-about-grid > :first-child { padding-left: 0; border-left: 0; }
+  .sp-about-grid > :last-child { padding-right: 0; }
+}
+.sp-try-keys { display: grid; gap: 12px; margin-top: 20px; max-width: 420px; }
+.sp-main .sp-try-keys .sp-action { width: auto; min-height: 56px; justify-content: center; font-size: var(--lp-read); }
+.sp-try-keys .lp-install { grid-area: auto; width: 100%; margin-inline: 0; }
+.sp-try-keys .lp-install-line { flex: 1 1 auto; min-width: 0; overflow-x: auto; font: 400 var(--lp-read)/1.4 var(--mono); }
+.sp-try-keys .lp-install-field { min-height: 52px; }
+
+/* The Contact page (docs/design/small-pages-2026-12-14): the address once,
+   large, with its Copy key beside it from 600 px and under it on a phone,
+   then one row a way to reach the team. From 1,100 px a row reads across:
+   its line drawing, its heading, its words and its key; on a phone the words
+   and the key stand under the heading. */
+.sp-mail { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 28px; }
+.lp-sec .sp-mail-address {
+  min-width: 0;
+  font: 600 clamp(34px, 6vw, 84px)/1.1 var(--sans);
+  letter-spacing: -0.01em;
+  color: var(--lp-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.lp-sec .sp-mail-address:hover { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 6px; }
+/* Copy is an outlined key in the ink: a filled key's label reads under the
+   7:1 the page holds its words to. */
+.sp-main .sp-copy { gap: 10px; min-height: 56px; padding: 8px 20px; background: var(--lp-ground); color: var(--lp-ink); border-color: var(--lp-ink); font: 600 var(--lp-read)/1.2 var(--sans); }
+.sp-main .sp-copy[hidden] { display: none; }
+.sp-main .sp-copy:hover { text-decoration: none; background: var(--lp-panel); }
+.sp-copy svg { flex: none; }
+.lp-sec .sp-copy-status { flex-basis: 100%; min-height: 1.4em; font: var(--lp-type-note); color: var(--lp-ink); }
+.lp-sec .sp-copy-status.sp-refused { color: var(--lp-ink); }
+.lp-sec.sp-reach { border-top: 0; padding-top: 0; }
+.lp-sec .sp-rows { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--lp-rule); }
+.sp-row {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  grid-template-areas: "glyph head" ". words" ". key";
+  align-items: center;
+  gap: 8px 16px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--lp-rule);
+}
+.sp-row-glyph { grid-area: glyph; display: block; width: 28px; height: 28px; color: var(--lp-ink); }
+.lp-sec .sp-row-head { grid-area: head; font: 600 22px/1.3 var(--sans); color: var(--lp-ink); }
+.lp-sec .sp-row p { grid-area: words; max-width: 64ch; font: var(--lp-type-body); color: var(--lp-ink); }
+.lp-sec .sp-row-key {
+  grid-area: key;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font: 600 var(--lp-read)/1.3 var(--sans);
+  white-space: nowrap;
+}
+@media (min-width: 1100px) {
+  .sp-row {
+    grid-template-columns: 32px 320px minmax(0, 1fr) 210px;
+    grid-template-areas: "glyph head words key";
+    gap: 0 24px;
+    padding: 24px 0;
+  }
+  .sp-row-glyph { width: 32px; height: 32px; }
+  .lp-sec .sp-row-head { font-size: 24px; }
+  .lp-sec .sp-row-key { justify-self: end; }
+}
+
+/* The FAQ page (docs/design/small-pages-2026-12-14): its search and its
+   groups in a column at the left from 1,100 px, held in view as the page
+   scrolls, and one row over the questions on a phone. Each question is a
+   heading whose key opens its answer in place; the answers the page hides
+   are hidden until found, so a find in the page opens them. */
+.lp-sec.sp-faq-sec { border-top: 0; padding-top: 8px; }
+.sp-faq { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.sp-faq-side { min-width: 0; }
+@media (min-width: 1100px) {
+  .sp-faq { grid-template-columns: minmax(240px, 3fr) minmax(0, 9fr); gap: 56px; align-items: start; }
+  .sp-faq-side { position: sticky; top: 88px; }
+}
+.sp-faq-find { position: relative; display: flex; align-items: center; }
+.sp-faq-find[hidden] { display: none; }
+.sp-faq-find svg { position: absolute; left: 14px; color: var(--lp-ink); pointer-events: none; }
+.sp-faq-find input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 14px 0 44px;
+  border: 1px solid var(--lp-edge);
+  border-radius: 4px;
+  background: var(--lp-ground);
+  color: var(--lp-ink);
+  font: 400 var(--lp-read)/1.4 var(--sans);
+}
+.sp-faq-find input::placeholder { color: var(--lp-quiet); opacity: 1; }
+.sp-faq-find input:focus { outline: 2px solid var(--lp-amber); outline-offset: 2px; border-color: var(--lp-ink); }
+.lp-sec .sp-faq-count { margin-top: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
+.lp-sec .sp-faq-count:empty { margin-top: 0; }
+.lp-sec .sp-faq-nav ul { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 2px; }
+.sp-faq-nav li[hidden] { display: none; }
+.lp-sec .sp-faq-nav a {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 4px 14px;
+  border-left: 3px solid transparent;
+  font: 600 var(--lp-read)/1.3 var(--sans);
+  color: var(--lp-ink);
+  text-decoration: none;
+}
+.lp-sec .sp-faq-nav a:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.lp-sec .sp-faq-nav a[aria-current] { border-left-color: var(--lp-amber); }
+.sp-faq-step { display: none; }
+@media (max-width: 1099.98px) {
+  .sp-faq-nav { display: flex; align-items: center; gap: 4px; margin-top: 16px; }
+  .lp-sec .sp-faq-nav ul { flex: 1 1 auto; min-width: 0; margin-top: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+  .sp-faq-step:not([hidden]) {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    background: var(--lp-ground);
+    color: var(--lp-ink);
+    border: 1px solid var(--lp-edge);
+    border-radius: 4px;
+    cursor: pointer;
+  }
+  .sp-faq-step:disabled { color: var(--lp-quiet); border-color: var(--lp-rule); cursor: default; }
+  .sp-faq-nav li { flex: none; }
+  .lp-sec .sp-faq-nav a { padding: 4px 10px; border-left: 0; border-bottom: 3px solid transparent; font-size: var(--lp-small); white-space: nowrap; }
+  .lp-sec .sp-faq-nav a[aria-current] { border-bottom-color: var(--lp-amber); }
+}
+.sp-faq-groups { display: grid; gap: 48px; min-width: 0; }
+.sp-group { min-width: 0; }
+.sp-group[hidden], .sp-qa[hidden] { display: none; }
+.lp-sec .sp-group > .lp-h2 { padding-bottom: 12px; border-bottom: 1px solid var(--lp-edge); scroll-margin-top: 80px; }
+.sp-qa { border-bottom: 1px solid var(--lp-rule); }
+.lp-sec .sp-q { scroll-margin-top: 80px; }
+.sp-q-key {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 56px;
+  padding: 12px 0;
+  background: none;
+  border: 0;
+  color: var(--lp-ink);
+  font: 600 var(--lp-read)/1.4 var(--sans);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.sp-q-key:hover > span:first-child { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.sp-q-sign { flex: none; position: relative; width: 20px; height: 20px; color: var(--lp-ink); }
+.sp-q-sign::before, .sp-q-sign::after { content: ""; position: absolute; left: 2px; right: 2px; top: 9px; height: 2px; background: currentColor; }
+.sp-q-sign::after { transform: rotate(90deg); }
+.sp-q-key[aria-expanded="true"] .sp-q-sign { color: var(--lp-amber); }
+.sp-q-key[aria-expanded="true"] .sp-q-sign::after { display: none; }
+.sp-answer .lp-fold-body { padding: 0 0 22px; }
+/* An answer's words keep a reading measure; what it shows of the product may take the column. */
+.sp-answer .lp-fold-body > :is(p, ul, ol) { max-width: 72ch; }
+/* What the cost and forging answers show: the saved run's own figures, and
+   a tool it forged in the home page's card, standing in the answer. */
+.lp-sec .sp-facts { display: grid; gap: 12px; max-width: 720px; padding: 16px; border: 1px solid var(--lp-edge); border-radius: 6px; background: var(--lp-panel); }
+.lp-sec .sp-facts-head { font: var(--lp-type-note); color: var(--lp-ink); }
+.lp-sec .sp-facts-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px 24px; margin: 0; }
+.sp-facts-list dt { font: var(--lp-type-note); color: var(--lp-quiet); }
+.sp-facts-list dd { margin: 0; font: var(--lp-type-data-strong); color: var(--lp-ink); overflow-wrap: anywhere; }
+.lp-sec .sp-tool.lp-peek { position: static; z-index: auto; width: auto; max-width: 720px; max-height: none; overflow: visible; box-shadow: none; padding: 16px; gap: 8px; }
+.lp-sec .sp-tool .lp-peek-fields ul { list-style: none; padding: 0; display: grid; gap: 2px; }
+
+/* The missing page and the unsubscribe page: the words, a row of keys, and
+   a field a glider crosses one tile down and one right every four steps,
+   each step 260 ms, from above the field to below it, then again. A tile
+   born in the step on screen is at full strength, one that lives on a step
+   dimmer, and the tiles it leaves fade over the next two steps, as on every
+   field. Under reduced motion the glider stands still on a shorter field. */
+.sp-keys { display: flex; flex-wrap: wrap; gap: 12px 16px; }
+.sp-main .sp-keys .sp-action { min-height: 48px; padding: 8px 20px; font-size: var(--lp-read); }
+.sp-main .sp-action-quiet { gap: 10px; background: transparent; color: var(--lp-ink); border-color: var(--lp-ink); }
+.sp-main .sp-action-quiet:hover { background: transparent; }
+.sp-glider {
+  --sp-tile: 18px;
+  --sp-rows: 10;
+  --sp-step: 260ms;
+  position: relative;
+  height: calc(var(--sp-tile) * var(--sp-rows));
+  overflow: hidden;
+  background: var(--lp-field-ground-a, var(--lp-panel));
+}
+@media (min-width: 600px) { .sp-glider { --sp-tile: 24px; } }
+/* Pause, in the corner the glider never crosses: it holds the glider where it
+   is, and a second press lets it go on. */
+.sp-glider-box { position: relative; margin-top: 40px; }
+.sp-glider-key { position: absolute; z-index: 1; top: 8px; right: 8px; display: inline-flex; align-items: center; justify-content: center; min-width: 72px; min-height: 44px; padding: 4px 12px; background: var(--lp-ground); border: 1px solid var(--lp-edge); border-radius: 4px; cursor: pointer; touch-action: manipulation; }
+.sp-glider-key input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.sp-glider-key span { font: 600 var(--lp-small)/1.2 var(--sans); color: var(--lp-ink); }
+.sp-glider-key input:checked + span::before { content: "\2713\00a0"; color: var(--lp-amber); }
+.sp-glider-key:has(input:focus-visible) { outline: 2px solid var(--lp-amber); outline-offset: 2px; }
+.sp-glider-box:has(input:checked) :is(.sp-glider-move, .sp-glider-phase) { animation-play-state: paused !important; }
+.sp-glider-move {
+  position: absolute;
+  top: calc(var(--sp-tile) * -3);
+  left: calc(50% - var(--sp-tile) * (var(--sp-rows) + 4) / 2);
+  width: calc(var(--sp-tile) * 4);
+  height: calc(var(--sp-tile) * 4);
+}
+.sp-glider-phase { position: absolute; inset: 0; visibility: hidden; }
+.sp-glider-phase:first-child { visibility: visible; }
+.sp-glider i {
+  position: absolute;
+  left: calc(var(--x) * var(--sp-tile) + 1px);
+  top: calc(var(--y) * var(--sp-tile) + 1px);
+  width: calc(var(--sp-tile) - 2px);
+  height: calc(var(--sp-tile) - 2px);
+  background: var(--lp-field-tile-a, var(--lp-amber));
+}
+.sp-glider i[data-s="3"] { opacity: 0.5; }
+.sp-glider i[data-s="2"] { opacity: 0.32; }
+.sp-glider i[data-s="1"] { opacity: 0.18; }
+@media (prefers-reduced-motion: no-preference) {
+  /* The page opens four strides in, with the glider whole on the field. */
+  .sp-glider { --sp-in: calc(var(--sp-step) * 16); }
+  .sp-glider-move { animation: sp-glide calc(var(--sp-step) * 4 * (var(--sp-rows) + 5)) steps(15, end) calc(-1 * var(--sp-in)) infinite; }
+  .sp-glider-phase { animation: sp-glider-step calc(var(--sp-step) * 4) linear calc(-1 * var(--sp-in)) infinite; }
+  .sp-glider-phase:nth-child(2) { animation-delay: calc(var(--sp-step) - var(--sp-in)); }
+  .sp-glider-phase:nth-child(3) { animation-delay: calc(var(--sp-step) * 2 - var(--sp-in)); }
+  .sp-glider-phase:nth-child(4) { animation-delay: calc(var(--sp-step) * 3 - var(--sp-in)); }
+}
+@keyframes sp-glide {
+  from { transform: translate(0, 0); }
+  to { transform: translate(calc(var(--sp-tile) * (var(--sp-rows) + 5)), calc(var(--sp-tile) * (var(--sp-rows) + 5))); }
+}
+@keyframes sp-glider-step {
+  0% { visibility: visible; }
+  25%, 100% { visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sp-glider-key { display: none; }
+  .sp-glider { --sp-rows: 5; }
+  .sp-glider-move { top: var(--sp-tile); left: calc(50% - var(--sp-tile) * 2); }
+}
 
 /* ------------------------------------------- the Privacy and Terms pages */
 /* src/server/legal-pages.ts writes them in the same frame: the page's h1 and
@@ -3048,7 +3331,10 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
   .sp-arms-wide { display: grid; grid-template-columns: minmax(0, 180px) minmax(0, 1fr); gap: 12px; align-items: start; }
   .sp-start { grid-row: 1 / span 2; align-self: stretch; }
   .sp-arm-row { grid-column: 2; display: grid; gap: 8px; min-width: 0; }
-  .sp-arm-row .sp-turns { grid-template-columns: repeat(var(--sp-turns), minmax(0, 200px)); }
+  /* The turns share the panel's width, and a turn's measures stand in as many
+     columns as it holds, so at 2 turns both arms take about one screen. */
+  .sp-arm-row .sp-turns { grid-template-columns: repeat(var(--sp-turns), minmax(0, 1fr)); }
+  .sp-arm-row .sp-measures { grid-template-columns: repeat(auto-fill, minmax(min(100%, 140px), 1fr)); gap: 8px 16px; }
 }
 .sp-legal { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; }
 .sp-clause { min-width: 0; }

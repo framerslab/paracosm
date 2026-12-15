@@ -8,6 +8,9 @@
  *
  * - A request that brings a provider key of its own runs on that key's
  *   provider and that key. With both keys it runs on the provider it names.
+ *   Only OpenAI and Anthropic run here: a request naming any other provider
+ *   (Ollama, which runs on the caller's own computer) is read as naming
+ *   none, and no request names the address a call goes to.
  * - A request that brings none runs on the host's keys, on OpenAI
  *   (`DEMO_PROVIDER`) with the demo's OpenAI models, whatever provider it
  *   names. A host that holds no OpenAI key refuses it (503), whatever other
@@ -27,6 +30,7 @@
  */
 import type { LlmProvider, SimulationModelConfig } from '../engine/types.js';
 import {
+  hasKeyField,
   hasProviderCredentials,
   normalizeCredential,
   resolveProviderFromCredentials,
@@ -84,9 +88,14 @@ export function hostedModelRouting(input: HostedModelRoutingInput): HostedModelR
   const apiKey = normalizeCredential(input.credentials.apiKey);
   const anthropicKey = normalizeCredential(input.credentials.anthropicKey);
   if (hasProviderCredentials({ apiKey, anthropicKey })) {
+    // The hosted demo keeps its own providers: a visitor's key runs on
+    // OpenAI or Anthropic, the two whose keys it takes. A request naming
+    // any other provider (a model on this machine among them) is read as
+    // naming none.
+    const requested = hasKeyField(input.requestedProvider) ? input.requestedProvider : undefined;
     return {
       payer: 'visitor',
-      provider: resolveProviderFromCredentials(input.requestedProvider, { apiKey, anthropicKey }, DEMO_PROVIDER),
+      provider: resolveProviderFromCredentials(requested, { apiKey, anthropicKey }, DEMO_PROVIDER),
       ...(apiKey ? { apiKey } : {}),
       ...(anthropicKey ? { anthropicKey } : {}),
       stayOnProvider: true,

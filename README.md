@@ -237,9 +237,62 @@ Paracosm ships as pure ESM. The root export covers most use cases (`run`, `runMa
 
 ---
 
+## Run it offline with Ollama
+
+Paracosm runs on a model on your own computer, with no internet connection and no API key. [Ollama](https://ollama.com) serves the model. The compile, the leaders, every turn and the chat all go to it, and a run on it costs $0.00.
+
+1. Install Ollama from [ollama.com/download](https://ollama.com/download) and start it: the desktop app starts it, or run `ollama serve`.
+2. Pull a model: `ollama pull qwen2.5:14b`.
+3. Run a what-if on it:
+
+```typescript
+import { run } from 'paracosm';
+
+const artifact = await run('A research station on a frozen moon loses its supply ship', {
+  provider: 'ollama', model: 'qwen2.5:14b', maxTurns: 4,
+});
+console.log(artifact.cost?.totalUSD); // 0
+```
+
+The same from the command line:
+
+```bash
+ollama pull qwen2.5:14b
+paracosm run 4 --provider ollama --model qwen2.5:14b
+paracosm compile scenarios/submarine.json --provider ollama --model qwen2.5:14b
+```
+
+In the dashboard (`paracosm dashboard`), Settings lists **Ollama (this computer)** under Provider, with a field for the model and one for the address. The OpenAI and Anthropic key fields hide while it is chosen. Once a run from Settings has run on Ollama, Quickstart compiles a brief and writes leaders on that provider, model and address too, and a chat with a person of a saved run on Ollama stays on that run's model.
+
+A compile from a brief or a URL on Ollama searches the web for the brief's facts only when you turn search on (`webSearch: true`, `--web-search`); by default its search queries stay on your computer.
+
+Paracosm reaches Ollama at `baseUrl` (`--base-url` on the command line), else `OLLAMA_BASE_URL`, else `http://localhost:11434`. A client from `createParacosmClient()` takes the call's own `baseUrl` first, then the client's `baseUrl` option, then `PARACOSM_BASE_URL`. Before the first model call Paracosm checks that Ollama answers and holds the model (when it makes the calls itself; a compile given a `generateText` of your own makes no such check):
+
+- Ollama not running: ``Can't reach Ollama at http://localhost:11434. Start it with `ollama serve`.``
+- Something else answers at the address: `The server at http://localhost:11434 does not answer as Ollama does (GET /api/tags: HTTP 401). Check the address.`
+- Model not pulled: ``Model qwen2.5:14b isn't on this machine. Run `ollama pull qwen2.5:14b`.``
+
+Either stops the compile or the run before turn 1, and no partial run is saved. A run on Ollama never falls back to a hosted provider, even with `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` set, and no key is sent to it.
+
+**Other network uses, and how to turn each off.** With a local model, three things can still reach the network:
+
+| What | When | Off |
+|---|---|---|
+| Live search in a run | `liveSearch: true`, `--live`, Live Search in Settings | Off by default. Leave it off. |
+| Seed research in a compile from a brief or a URL | On Ollama only when you turn it on (`webSearch: true`, `--web-search`) and a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`). On a hosted provider it is on whenever a search key is set. | Off by default on Ollama. Elsewhere pass `webSearch: false` (`run()`, `runMany()`, `compileScenario()`) or `--no-web-search`, or unset those keys. |
+| Seed from a URL | `seedUrl`, `--seed-url`, `run(new URL(...))` | Pass the text with `seedText` instead. |
+
+The dashboard on your computer serves its own fonts and loads no analytics: only the hosted demo counts visits.
+
+**Which models.** Small local models fail Paracosm's JSON schemas more often than hosted ones. A failed reply is retried with the schema's error. After the last retry, a step of a run takes its fallback (the top candidates as heads at turn 0, an empty department report, the safe option), so a run on a weak model still finishes, with thinner reports and fewer forged tools. The steps before a run have no such fallback: when the model cannot write a scenario draft or the leaders that `run()` and `runMany()` ask for, the call stops with the schema's error. *Untested:* we have not yet measured which local models finish a six-turn run cleanly. Models of 7 to 8 billion parameters are the smallest worth trying (`qwen2.5:7b`, `llama3.1:8b`). Models of 14 billion and up (`qwen2.5:14b`, `qwen2.5:32b`, `llama3.3:70b`) follow the schemas more often. Give Ollama a long context: it defaults to 4k tokens on a machine with less than 24 GiB of VRAM ([Ollama: context length](https://docs.ollama.com/context-length)), which cuts the department prompts short. Start it with `OLLAMA_CONTEXT_LENGTH=32768 ollama serve` or more, and check the `CONTEXT` column of `ollama ps`.
+
+**Other providers.** `provider` takes any text provider [AgentOS](https://github.com/framerslab/agentos) supports, by its id: `openai`, `anthropic`, `ollama`, `gemini`, `groq`, `mistral`, `openrouter`, `together`, `xai` and the rest. `textProviderIds()` lists the ones the installed AgentOS registers, and a provider a later AgentOS adds works with no change to Paracosm. An id the installed AgentOS does not register (a misspelling such as `opnai`) is refused before any model call, with the list of the ones it does. A hosted provider reads its key from its own variable (`GEMINI_API_KEY`, `GROQ_API_KEY`) or from `apiKey`. An OpenAI-compatible server on your computer (LM Studio, a llama.cpp server, vLLM) runs with `provider: 'openai'`, `OPENAI_BASE_URL` set to its address and any non-empty `OPENAI_API_KEY`. Paracosm prices such a run as OpenAI, so read its cost as an estimate.
+
+---
+
 ## Defining a world
 
-The authoring contract is JSON because JSON validates, diffs, caches, and snapshots. A draft can be hand-written, generated from a prompt, or grounded with `seedText` / `seedUrl`.
+The authoring contract is JSON because JSON validates, diffs, caches, and snapshots. A draft can be hand-written, generated from a prompt, or grounded with `seedText` / `seedUrl`. The [scenario file reference](docs/SCENARIO_FILE.md) names every part of the file with its rule and an example.
 
 ```json
 {
@@ -326,7 +379,7 @@ cp .env.example .env  # add OPENAI_API_KEY or ANTHROPIC_API_KEY
 npm run dashboard     # opens http://localhost:3456
 ```
 
-The dashboard ships a scenario editor for writing, importing, compiling, and running custom worlds from the browser, plus the live Branches view for forks.
+The dashboard ships Studio, a creator for writing, opening, checking and running custom worlds from the browser, plus the live Branches view for forks.
 
 ### Run: Simulation and Digital twin
 

@@ -111,13 +111,17 @@ const NUMBER = 'a number, not text';
 const TEXT = 'text';
 const TRAIT_RULE = 'from 0 to 1';
 
-/** Text of `min` to `max` characters; empty text reads as a part not given. */
+/**
+ * Text of `min` to `max` characters; empty text reads as a part not given.
+ * The bounds are checked in code, for their words, and named beside it for
+ * the JSON Schema file.
+ */
 function text(min: number, max: number, needed: string = NEEDED) {
   return z.string(kind(TEXT, needed)).superRefine((value, ctx) => {
     if (value.length === 0) ctx.addIssue({ code: 'custom', message: needed, input: value });
     else if (value.length < min) ctx.addIssue({ code: 'custom', message: `at least ${min} characters`, input: value });
     else if (value.length > max) ctx.addIssue({ code: 'custom', message: `${max.toLocaleString('en-US')} characters at most`, input: value });
-  });
+  }).meta({ minLength: min, maxLength: max });
 }
 
 const NEEDS_START = 'each measure needs a starting value';
@@ -288,7 +292,7 @@ const ScenarioSourceShape = z.looseObject({
   id: z.string(kind(ID_RULE)).superRefine((value, ctx) => {
     if (value.length === 0) ctx.addIssue({ code: 'custom', message: NEEDED, input: value });
     else if (!/^[a-z0-9-]{3,64}$/.test(value)) ctx.addIssue({ code: 'custom', message: ID_RULE, input: value });
-  }),
+  }).meta({ pattern: '^[a-z0-9-]{3,64}$' }),
   version: z.string(kind(TEXT)).min(1, 'a version, not empty').optional(),
   engineArchetype: z.literal('closed_turn_based_settlement', { error: 'closed_turn_based_settlement, the one kind a run plays' }).optional(),
   sourceUrl: z.string(kind(TEXT)).optional(),
@@ -534,6 +538,22 @@ export const ScenarioSourceSchema = ScenarioSourceShape.superRefine((value, ctx)
 
 /** A scenario file that passes {@link ScenarioSourceSchema}. */
 export type ScenarioSource = z.infer<typeof ScenarioSourceSchema>;
+
+/**
+ * The scenario source schema as a JSON Schema document, for a person's own
+ * editor (`GET /schema/scenario-source.json`). It holds each part's shape
+ * and bounds; the checks that tie parts together (a header entry naming a
+ * measure, two leaders with one name) are the check's own and are not in it.
+ */
+export function scenarioSourceJsonSchema(): Record<string, unknown> {
+  const schema = z.toJSONSchema(ScenarioSourceSchema, { unrepresentable: 'any', io: 'input' }) as Record<string, unknown>;
+  return {
+    ...schema,
+    $id: 'https://paracosm.agentos.sh/schema/scenario-source.json',
+    title: 'Paracosm scenario file',
+    description: 'A scenario file as Studio, POST /scenario/store and POST /compile check it. Reference: https://github.com/framerslab/paracosm/blob/master/docs/SCENARIO_FILE.md',
+  };
+}
 
 /**
  * Check a scenario file against {@link ScenarioSourceSchema} and list every

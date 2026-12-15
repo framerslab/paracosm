@@ -1,6 +1,6 @@
 import { memo, useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
 import { sendEvent, sendRunEvent } from '../../analytics/send';
-import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
+import { lastLaunchModelRoute, readLastLaunchConfig, readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { CompileRequestError, compileScenarioWithPolling, type CompileScenarioResult, type CompileStatus } from './compile-poll';
 import { formatResetTime } from './first-screen/launchFailure';
@@ -366,9 +366,11 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     onBusy(true);
     if (!resume) sendEvent('mk_compile', { how: link ? 'url' : pdf ? 'pdf' : 'brief', key: payer });
     try {
+      // A last launch on a model on this machine compiles the brief there too.
+      const modelRoute = lastLaunchModelRoute(readLastLaunchConfig(window.localStorage));
       const compiled = await compileScenarioWithPolling({
         seedText: brief.trim(), sourceUrl: link, domainHint: field.trim() || undefined,
-        readBeforeLoad: true, ground: true, ...keys,
+        readBeforeLoad: true, ground: true, ...keys, ...modelRoute,
       }, {
         resumeJobId: resume?.id,
         signal: controller.signal,

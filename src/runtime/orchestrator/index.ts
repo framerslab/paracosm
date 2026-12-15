@@ -84,10 +84,9 @@ import {
   type StartingPolitics,
   type StartingResources,
 } from '../../cli/sim-config.js';
-import {
-  fallbackProvidersFor,
-  type RuntimeCredentialOptions,
-} from '../../engine/provider/credentials.js';
+import { hasKeyField, type RuntimeCredentialOptions } from '../../engine/provider/credentials.js';
+import { addressDigest, providerFacts } from '../../engine/provider/providers.js';
+import { checkLocalModels } from '../../engine/provider/local-check.js';
 import { applyCustomEventToCrisis, buildTimeSchedule } from '../util/runtime-helpers.js';
 import { classifyProviderError, shouldAbortRun, type ClassifiedProviderError } from '../util/provider-errors.js';
 import { EffectRegistry } from '../../engine/registries/effects.js';
@@ -412,7 +411,20 @@ export interface RunOptions extends RuntimeCredentialOptions {
   timePerTurn?: number;
   liveSearch?: boolean;
   activeDepartments?: Department[];
+  /**
+   * The model provider, by AgentOS's id: `'openai'` (the default),
+   * `'anthropic'`, `'ollama'` for a model on this machine, or any other
+   * text provider AgentOS supports. A run on Ollama needs no key, reaches
+   * it at `baseUrl` (else `OLLAMA_BASE_URL`, else http://localhost:11434),
+   * never falls back to a hosted provider, and costs 0.
+   */
   provider?: LlmProvider;
+  /**
+   * Every role on this model (`'qwen2.5:14b'`), under the roles `models`
+   * names. Omitted: Paracosm's tuned tiers on OpenAI and Anthropic, else
+   * AgentOS's default text model for the provider.
+   */
+  model?: string;
   onEvent?: (event: SimEvent) => void;
   customEvents?: Array<{ turn: number; title: string; description: string }>;
   models?: Partial<SimulationModelConfig>;
@@ -533,18 +545,31 @@ export interface RunOptions extends RuntimeCredentialOptions {
 }
 
 export async function runSimulation(leader: ActorInput, keyPersonnel: KeyPersonnel[], opts: RunOptions = {}): Promise<RunArtifact> {
+  // The provider, the five role models and what every call carries, before
+  // anything else: a run with no key it may use stops here.
+  const routing = resolveSimulationRouting(opts);
+  // A model on this machine is checked before turn 1: a stopped server or a
+  // model not pulled ends the run here, with the message that says what to
+  // do, before any model call and before anything is saved.
+  await checkLocalModels(routing.provider, routing.call.baseUrl, Object.values(routing.models));
   const actor = fillInstructions(leader);
   if (actor !== leader) console.log('[orders] filled empty instructions for 1 leader(s)');
   // Each run owns its research memory and closes it however the run ends.
   const research = await createResearchMemory((opts.scenario ?? marsScenario).knowledge);
   try {
-    return await runWithResearch(research, actor, keyPersonnel, opts);
+    return await runWithResearch(research, actor, keyPersonnel, opts, routing);
   } finally {
     await research.close();
   }
 }
 
-async function runWithResearch(research: ResearchMemory, leader: ActorConfig, keyPersonnel: KeyPersonnel[], opts: RunOptions): Promise<RunArtifact> {
+async function runWithResearch(
+  research: ResearchMemory,
+  leader: ActorConfig,
+  keyPersonnel: KeyPersonnel[],
+  opts: RunOptions,
+  routing: ReturnType<typeof resolveSimulationRouting>,
+): Promise<RunArtifact> {
   const startedAtIso = new Date().toISOString();
   const sc = opts.scenario ?? marsScenario;
   // The version of the scenario this run plays, read as it starts: a rename while it plays changes the next run's.
@@ -571,10 +596,11 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   // values back. Either way, every `.hexaco.X` read below is safe.
   const leaderHexaco: HexacoProfile = leader.hexaco ?? traitsToHexaco(normalized.traitProfile.traits);
   const timePerTurn = opts.timePerTurn ?? opts.scenario?.setup?.defaultTimePerTurn ?? 1;
-  const { provider, apiKey: providerApiKey, models: modelConfig } = resolveSimulationRouting(opts);
-  // The fallback chain every model call of the run passes AgentOS: none on
-  // the run's own key or when the run stays on its provider.
-  const callFallbackProviders = fallbackProvidersFor(providerApiKey, opts.stayOnProvider);
+  const { provider, apiKey: providerApiKey, models: modelConfig, call } = routing;
+  // The provider, key, address and fallback chain every agent call of the
+  // run passes AgentOS: no fallback on the run's own key, when the run
+  // stays on its provider, or for a provider that does not fall back (a
+  // model on this machine never moves to a hosted one).
   const archetypeSlug = (typeof leader.archetype === 'string' ? leader.archetype : '')
     .toLowerCase().replace(/\s+/g, '-')
     || (typeof leader.name === 'string' ? leader.name : '').toLowerCase().replace(/\s+/g, '-')
@@ -596,7 +622,8 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   // reads as dispatch. trackUsage(result, site) is called at every LLM
   // call site with a site tag; buildCostPayload() is called before each
   // SSE emit so the dashboard breakdown modal sees live data.
-  const costTracker = createCostTracker(modelConfig);
+  // A model on this machine costs nothing: every call is counted at $0.
+  const costTracker = createCostTracker(modelConfig, { free: providerFacts(provider).free === true });
   const trackUsage = costTracker.trackUsage;
   const recordSchemaAttempt = costTracker.recordSchemaAttempt;
 
@@ -831,6 +858,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     forgedExecutables,
     providerApiKey,
     opts.stayOnProvider,
+    call.baseUrl,
   );
   const callForgedTool = createCallForgedTool(forgedExecutables);
   const toolRegs: Record<string, string[]> = {};
@@ -886,9 +914,8 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
   // head run, so savings from caching here (~$0.03) are not worth
   // losing the trait-driven behavioral cues that make leaders diverge.
   const commander = agent({
-    provider, model: modelConfig.commander,
-    apiKey: providerApiKey,
-    fallbackProviders: callFallbackProviders,
+    ...call,
+    model: modelConfig.commander,
     ...commanderAgentOptions(leader, leaderHexaco),
     maxSteps: opts.execution?.commanderMaxSteps ?? DEFAULT_EXECUTION.commanderMaxSteps,
     // Commander outputs CommanderDecision JSON: rationale + reasoning +
@@ -1037,10 +1064,8 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
     // this is the single largest savings in the sim pipeline.
     const deptSystemPrompt = `${GENERAL_AUDIENCE_GUIDANCE}\n\n${cfg.instructions}${forgeGuidance}${twinContext ? `\n\n${twinContext.block}` : ''}`;
     const a = agent({
-      provider,
+      ...call,
       model: modelConfig.departments || cfg.defaultModel,
-      apiKey: providerApiKey,
-      fallbackProviders: callFallbackProviders,
       systemBlocks: [{ text: deptSystemPrompt, cacheBreakpoint: true }],
       tools,
       maxSteps: opts.execution?.departmentMaxSteps ?? DEFAULT_EXECUTION.departmentMaxSteps,
@@ -1247,6 +1272,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
         },
         providerApiKey,
         opts.stayOnProvider,
+        call.baseUrl,
       );
       turnEvents = batch.events;
       batchPacing = batch.pacing;
@@ -1942,6 +1968,7 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       provider,
       apiKey: providerApiKey,
       stayOnProvider: opts.stayOnProvider,
+      ...(call.baseUrl ? { baseUrl: call.baseUrl } : {}),
       modelConfig,
       execution: opts.execution,
       trackUsage,
@@ -2188,6 +2215,17 @@ async function runWithResearch(research: ResearchMemory, leader: ActorConfig, ke
       ...(opts.subject && opts.intervention
         ? { declaredMetricKeys: Object.keys({ ...sc.world.metrics, ...sc.world.capacities }) }
         : {}),
+      // The provider a run on neither OpenAI nor Anthropic ran on (a model
+      // on this machine), so a fork of it runs there too, with a digest of
+      // its address in place of the address: a run's file can be shared,
+      // and the address names a machine; a fork compares the digest with
+      // its own address.
+      ...(hasKeyField(provider) ? {} : {
+        modelRouting: {
+          provider,
+          ...(addressDigest(provider, call.baseUrl) ? { addressDigest: addressDigest(provider, call.baseUrl) } : {}),
+        },
+      }),
       paracosmInternal: {
         simulation: `${sc.id}-v3`,
         leader: {
