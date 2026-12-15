@@ -389,10 +389,26 @@
 
   .rows { flex: 1 1 auto; }
 
+  // One field shows: a row picks it, so no row sets a leader beside it.
+  .row { grid-template-columns: 3ch minmax(0, 1fr); }
+  .rowBeside { display: none; }
+
+  // The figure menu's name is read aloud, so Find keeps the room for its words.
+  .show label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tools select { margin-inline-start: 0; }
+
   .fields {
     position: absolute;
     z-index: 24;
-    inset-block-start: 52px;
+    inset-block-start: 48px;
     inset-inline: 0;
     max-block-size: min(70%, 520px);
     padding: 8px;

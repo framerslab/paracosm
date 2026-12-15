@@ -91,8 +91,10 @@
   .detailsKey { min-inline-size: 36px; justify-content: center; padding: 0; }
 }
 
-// The archetype, turn and people stand in the head's row as its own parts.
+// The leader, and the archetype, turn and people, stand in the head's row as its own parts.
+.who,
 .facts { display: contents; }
+
 
 // On a phone, the keys that pick the leader stand in the head beside the
 // field's key, and the archetype, turn and people on one line under them.
@@ -246,28 +248,60 @@
   white-space: nowrap;
 }
 
-// A phone: the field's key is a 44 px target, the field takes 60.5% of the
-// tab, and the figures stand two by two, each its label, value and change on
-// one line, so the timeline's keys stay in view under them.
+// A column under 560 px (many leaders, or a tablet) sets its head on two
+// lines beside the field's key: the number and name, then the archetype, turn
+// and people. Its figures stand two by two, each on one line.
+@container (inline-size < 560px) {
+  .head:not([data-picker]) {
+    display: grid;
+    grid-template-areas: 'who key' 'facts key';
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 8px;
+
+    .who {
+      display: flex;
+      grid-area: who;
+      align-items: baseline;
+      gap: 8px;
+      min-inline-size: 0;
+    }
+
+    .name { margin-inline-start: 0; }
+    .detailsKey { grid-area: key; margin-inline-start: 0; }
+
+    .facts {
+      display: flex;
+      grid-area: facts;
+      gap: 10px;
+      min-inline-size: 0;
+      overflow: hidden;
+    }
+  }
+
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, auto));
+    gap: 0 10px;
+  }
+
+  .figures > div {
+    display: flex;
+    gap: 0 5px;
+    white-space: nowrap;
+  }
+
+  .figures dt, .value { flex: none; }
+  .change { flex: 1 1 auto; min-inline-size: 0; }
+}
+
+// A phone: the field's key is a 44 px target and the field takes 60.5% of the
+// tab, so the timeline's keys stay in view under the figures (two by two, by
+// the column's width above).
 @media (width < 600px) {
   .head { gap: 4px 10px; min-block-size: 44px; }
   .detailsKey { min-inline-size: 44px; min-block-size: 44px; }
   // On a phone the tab and its panel differ by under 2 px: 60.5% of the tab is still 60% of the panel.
   .field { min-block-size: max(60.5cqb, 200px); }
 
-  .figures {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    justify-content: stretch;
-    gap: 0 12px;
-  }
-
-  .figures > div {
-    display: flex;
-    gap: 0 6px;
-    white-space: nowrap;
-  }
-
-  .figures dt, .value { flex: none; }
   .value { font-size: var(--font-read); }
-  .change { flex: 1 1 auto; min-inline-size: 0; }
 }

@@ -149,10 +149,10 @@ export function VizField({ number, name, nameAuthored, archetype, archetypeAutho
       aria-label={`${name}'s colony`}>
       <div className={styles.head} data-testid="viz-field-head" data-picker={picker ? '' : undefined}>
         {/* Word spaces between the parts, which the row's flex layout leaves out, so the head reads as words. */}
-        {picker ? <div className={styles.picker}>{picker}</div> : <>
+        {picker ? <div className={styles.picker}>{picker}</div> : <span className={styles.who}>
           <span className={styles.number}>{number}</span>{' '}
           <span className={styles.name} data-type-role="leader-name"><AiWritten authored={nameAuthored}>{name}</AiWritten></span>{' '}
-        </>}
+        </span>}
         <span className={styles.facts}>
           {archetype && <><span className={styles.archetype} title={archetype}><AiWritten authored={archetypeAuthored}>{archetype}</AiWritten></span>{' '}</>}
           {shown && <><span className={styles.when}>{shown.turn === 0 ? 'Turn 0' : `Turn ${shown.turn} of ${turns}`}{year !== undefined ? `, ${year}` : ''}</span>{' '}</>}
