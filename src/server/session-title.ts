@@ -14,7 +14,7 @@
  */
 import type { TimestampedEvent } from './stores/session.js';
 import type { LlmProvider } from '../engine/types.js';
-import { baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../engine/provider/providers.js';
+import { baseUrlFor, fallbackChainFor, localCallLimits, providerFacts, staysOnProvider } from '../engine/provider/providers.js';
 
 /** Model id used for title generation per provider family. */
 export interface TitleModelConfig {
@@ -241,7 +241,7 @@ export function fallbackTitle(h: RunHighlights): string {
 export async function generateSessionTitle(
   events: TimestampedEvent[],
   provider: LlmProvider,
-  runGenerateText: (args: { provider: string; model: string; prompt: string; effort?: string; apiKey?: string; baseUrl?: string; fallbackProviders?: [] }) => Promise<{ text: string }>,
+  runGenerateText: (args: { provider: string; model: string; prompt: string; effort?: string; apiKey?: string; baseUrl?: string; requestTimeout?: number; fallbackProviders?: [] }) => Promise<{ text: string }>,
   modelOverride?: string,
   apiKey?: string,
   stayOnProvider?: boolean,
@@ -270,6 +270,7 @@ export async function generateSessionTitle(
         : {}),
       ...(callKey ? { apiKey: callKey } : {}),
       ...(callUrl ? { baseUrl: callUrl } : {}),
+      ...localCallLimits(provider),
       ...(fallbackProviders ? { fallbackProviders } : {}),
     });
     const cleaned = cleanTitle(text ?? '');
