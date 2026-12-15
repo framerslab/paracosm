@@ -1261,9 +1261,9 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
               onClick={() => setOverflowOpen(o => !o)}
               aria-label={overflowOpen
                 ? (touchKeys ? 'Hide more tools' : 'Hide advanced tools')
-                : (touchKeys ? 'Show more tools (turn story, diff, help, speed, stats, export, settings)' : 'Show advanced tools (stats, export, settings)')}
+                : (touchKeys ? `Show more tools (turn story, diff, help, ${oneField ? 'key, ' : ''}speed, stats, export, settings)` : 'Show advanced tools (stats, export, settings)')}
               aria-expanded={overflowOpen}
-              title={overflowOpen ? 'Hide tools' : touchKeys ? 'Turn story · Diff · Help · Speed · Stats · Export · Settings' : 'Stats · Export · Settings'}
+              title={overflowOpen ? 'Hide tools' : touchKeys ? `Turn story · Diff · Help · ${oneField ? 'Key · ' : ''}Speed · Stats · Export · Settings` : 'Stats · Export · Settings'}
               className={[styles.rowKey, styles.iconKey, overflowOpen ? styles.rowKeyOpen : ''].filter(Boolean).join(' ')}
             >
               {'⋯'}

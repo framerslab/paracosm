@@ -328,6 +328,19 @@ test.describe('the decided screen', () => {
               .filter(part => (part as HTMLElement).offsetParent !== null && part.scrollWidth > part.clientWidth + 1)
               .map(part => part.textContent ?? ''));
             expect(cut, 'no figure is cut').toEqual([]);
+            if (size === PHONE) {
+              // On a phone the key line and the keyboard list fold behind More's Key key and open under
+              // the timeline, and the timeline carries no marks without their counts.
+              await expect(tab(page).getByTestId('tile-key')).toHaveCount(0);
+              await expect(tab(page).getByTestId('viz-timeline').locator('[data-event-kind]')).toHaveCount(0);
+              await tab(page).getByRole('button', { name: /^Show more tools/ }).click();
+              await tab(page).getByRole('button', { name: 'Key', exact: true }).click();
+              const key = tab(page).getByRole('region', { name: 'Key', exact: true });
+              await expect(key.getByTestId('tile-key')).toBeVisible();
+              await expect(key.getByTestId('viz-keyboard-list')).toBeVisible();
+              const timeline = (await tab(page).getByTestId('viz-timeline').boundingBox())!;
+              expect((await key.boundingBox())!.y, 'the key opens under the timeline').toBeGreaterThanOrEqual(timeline.y + timeline.height - 1);
+            }
             if (size === WIDE) {
               await inTab(tab(page).getByTestId('viz-timeline'), 'the timeline');
               await inTab(tab(page).getByTestId('tile-key'), 'the key line');
