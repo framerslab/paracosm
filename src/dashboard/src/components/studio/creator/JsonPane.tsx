@@ -17,6 +17,7 @@
 import * as React from 'react';
 import styles from './JsonPane.module.scss';
 import { formatJson, pathAt, placeOfOffset, readJson, type TextPlace } from './jsonLines.js';
+import { ReferenceLink } from './ReferenceLink.js';
 import { SCENARIO_MAX_BYTES, sizeWords, type ScenarioCheck } from './scenarioCheck.js';
 
 /** What a screen reader is told about leaving the field, and the line under it on first focus. */
@@ -309,6 +310,11 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
     </button>
   );
 
+  // The scenario file reference: the last stop of the foot row, inside More on a phone.
+  const referenceKey = (menu: boolean) => (
+    <ReferenceLink className={styles.footLink} noteClassName={styles.formatNote} menuItem={menu} onFollow={() => setMoreOpen(false)} />
+  );
+
   return (
     <div
       className={styles.pane}
@@ -380,7 +386,7 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
       <span id={`${id}-problems`} hidden>
         {check.problems.length === 0 ? 'No problems' : `${check.problems.length} ${check.problems.length === 1 ? 'problem' : 'problems'}`}
       </span>
-      <div className={styles.foot} data-testid="json-foot">
+      <div className={styles.foot} data-testid="json-foot" data-grid={!phone || undefined}>
         <span className={styles.place} data-syntax={!!check.syntax || undefined}>
           {check.syntax && <span aria-hidden="true" className={styles.glyph}>⚠ </span>}
           {place}
@@ -393,6 +399,7 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
             {copyKey(false)}
           </span>
         )}
+        {!phone && <span className={styles.footReference}>{referenceKey(false)}</span>}
         {phone && (
           <span className={styles.footKeys}>
             <button
@@ -412,6 +419,7 @@ export const JsonPane = React.forwardRef<JsonPaneHandle, JsonPaneProps>(function
                 {!parses && <p id={`${id}-format-note`} className={styles.moreLine}>{FORMAT_NEEDS_SYNTAX}</p>}
                 {formatKey(true)}
                 {copyKey(true)}
+                {referenceKey(true)}
               </div>
             )}
           </span>

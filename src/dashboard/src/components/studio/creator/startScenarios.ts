@@ -89,6 +89,8 @@ export function copyAsItsSource(text: string, source: Record<string, unknown>): 
   }
   if (!isObject(copy)) return text;
   const back: Record<string, unknown> = { ...copy, id: source.id };
+  // The compiler's mark a copy carries of a scenario a model wrote is no part of the source's file.
+  if (!('provenance' in source)) delete back.provenance;
   if (isObject(copy.labels) && typeof copy.labels.name === 'string' && copy.labels.name.endsWith(' copy')) {
     back.labels = { ...copy.labels, name: copy.labels.name.slice(0, -' copy'.length) };
   }

@@ -322,9 +322,9 @@ No, with a local model, live search off, no seed research and no seed read from 
 Four things can still reach the network, and each turns off; all four must be off for a run with no network:
 
 - Live search in a run: off by default (`liveSearch`, `--live`, Live Search in Settings).
-- Seed research in a compile from a brief or a URL: on Ollama it is off unless you turn it on (`webSearch: true`, `--web-search`), so the brief's search queries stay on your computer. A brief compiled in the dashboard on Ollama is never searched for; the scenario editor in its Settings has a **Web search enrichment** box that starts ticked, so untick it there. On a hosted provider it runs whenever a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`); turn it off with `webSearch: false` or `--no-web-search`.
-- A seed read from a URL (`seedUrl`, `--seed-url`, the Link tab beside a brief): pass the text with `seedText`, or paste it into the brief.
-- A hosted model called from the dashboard: with an OpenAI or Anthropic key set, the Digital twin tab, Studio when it prepares a scenario, and the scenario editor when it names no provider call that provider whatever Settings names. Start the dashboard with neither key set.
+- Seed research in a compile from a brief or a URL: on Ollama it is off unless you turn it on (`webSearch: true`, `--web-search`), so the brief's search queries stay on your computer. A brief compiled in the dashboard on Ollama is never searched for, and Studio searches only when you tick **Search the web** under Ground it. On a hosted provider it runs whenever a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`); turn it off with `webSearch: false` or `--no-web-search`.
+- A seed read from a URL (`seedUrl`, `--seed-url`, the Link tab beside a brief, the Link field under Studio's Ground it): pass the text with `seedText`, or paste it into the brief.
+- A hosted model called from the dashboard: with an OpenAI or Anthropic key set, the Digital twin tab and Studio, when it prepares a scenario, call that provider whatever Settings names. Start the dashboard with neither key set.
 
 The dashboard on your computer serves its own fonts and loads no analytics. On OpenAI, Anthropic or another hosted provider every model call goes over the network.
 

@@ -305,3 +305,139 @@ pre > button.visible {
   opacity: 1;
   pointer-events: auto;
 }
+
+/* ═══ The docs home (docs/design/small-pages-2026-12-14) ═══ */
+/* The home gives the page to its own column: its heading, explanation and
+   search at the left, the install line and the README's example at the
+   right from 1,100 px, then the modules as two columns of rows beside the
+   reference's version. Every other page of the reference keeps its side
+   tree and its first row. */
+.container-main:has(.pdh-home) {
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-template-areas: "content" !important;
+}
+.container-main:has(.pdh-home) .site-menu { display: none !important; }
+.col-content:has(.pdh-home) { padding-inline-start: 0 !important; }
+.pdh-home {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  margin: 24px 0 40px;
+  padding-bottom: 40px;
+  border-bottom: 1px solid var(--sh-rule);
+}
+@media (min-width: 1100px) {
+  .pdh-home { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 48px; align-items: start; margin-top: 40px; }
+}
+.pdh-home-words { min-width: 0; }
+.pdh-home-search { position: relative; display: flex; max-width: 560px; margin-top: 28px; border: 1px solid var(--sh-ink); border-radius: 4px; }
+.pdh-home-search[hidden] { display: none; }
+.pdh-home-search > svg { position: absolute; left: 16px; top: 50%; transform: translateY(-50%); color: var(--sh-ink); pointer-events: none; }
+.pdh-home-search input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 56px;
+  padding: 0 14px 0 48px;
+  background: transparent;
+  color: var(--sh-ink);
+  border: 0;
+  border-radius: 4px 0 0 4px;
+  font: 400 18px/1.4 var(--sh-sans);
+}
+.pdh-home-search input::placeholder { color: var(--sh-quiet); opacity: 1; }
+.pdh-home-search input:focus-visible { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
+.pdh-home-go {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  min-height: 56px;
+  background: var(--sh-mark-rust);
+  color: var(--sh-ground);
+  border: 0;
+  border-radius: 0 3px 3px 0;
+  cursor: pointer;
+}
+.pdh-home-go:focus-visible { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
+.pdh-code { min-width: 0; margin: 0; border: 1px solid var(--sh-ink); border-radius: 4px; background: var(--sh-ground); }
+.pdh-code code { background: transparent !important; padding: 0 !important; color: var(--sh-ink); }
+.pdh-code-install { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--sh-edge); }
+.pdh-code-install code { min-width: 0; overflow-x: auto; white-space: nowrap; font: 400 18px/1.4 var(--sh-mono) !important; }
+.pdh-code-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px 0 20px; }
+.pdh-code-name { font: 600 15px/1.4 var(--sh-sans); color: var(--sh-ink); }
+.pdh-code .pdh-code-body {
+  margin: 0;
+  padding: 12px 20px 20px;
+  overflow-x: auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  /* A line longer than the panel wraps, so none is cut at its edge. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 15px/1.6 var(--sh-mono) !important;
+  color: var(--sh-ink);
+  scrollbar-width: thin;
+}
+.pdh-code .pdh-code-body:focus-visible { outline: 2px solid var(--sh-accent); outline-offset: -2px; }
+.pdh-copy {
+  flex: none;
+  min-width: 64px;
+  min-height: 44px;
+  padding: 0 12px;
+  background: var(--sh-ground);
+  color: var(--sh-ink);
+  border: 1px solid var(--sh-edge);
+  border-radius: 4px;
+  font: 600 15px/1 var(--sh-sans);
+  cursor: pointer;
+}
+.pdh-copy[hidden] { display: none; }
+.pdh-copy:hover { border-color: var(--sh-ink); }
+.pdh-copy:focus-visible { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
+.pdh-code-from { padding: 12px 20px; border-top: 1px solid var(--sh-edge); font: 400 15px/1.4 var(--sh-sans); color: var(--sh-ink); }
+.pdh-copy-status { margin: 0; padding: 0 20px 12px; font: 400 15px/1.4 var(--sh-sans); color: var(--sh-ink); }
+.pdh-copy-status:empty { padding: 0; }
+/* The modules: their heading with the reference's version at its right, then
+   two columns of rows, each a 44 px target with an arrow. */
+.col-content:has(.pdh-home) .tsd-panel-group { position: relative; }
+.pdh-version {
+  position: absolute;
+  top: 0;
+  right: 0;
+  margin: 0;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font: 600 15px/1.4 var(--sh-sans);
+  color: var(--sh-ink);
+}
+.col-content:has(.pdh-home) .tsd-panel-group > .tsd-accordion-summary h2 { font: 600 28px/1.3 var(--sh-sans); color: var(--sh-ink); }
+.col-content:has(.pdh-home) .tsd-member-summaries {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 64px;
+  margin: 16px 0 0;
+  padding: 0;
+}
+@media (min-width: 1100px) {
+  .col-content:has(.pdh-home) .tsd-member-summaries { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(3, auto); }
+}
+.col-content:has(.pdh-home) dd.tsd-member-summary { display: none; }
+.col-content:has(.pdh-home) dt.tsd-member-summary { margin: 0; padding: 0; border-bottom: 1px solid var(--sh-edge); }
+.col-content:has(.pdh-home) .tsd-member-summary-name { display: flex; align-items: center; gap: 8px; }
+.col-content:has(.pdh-home) .tsd-member-summary-name > a[href^="modules/"] {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 56px;
+  font: 400 18px/1.4 var(--sh-mono);
+  color: var(--sh-ink);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.col-content:has(.pdh-home) .tsd-member-summary-name > a[href^="modules/"]::after { content: "\2192"; flex: none; font: 400 22px/1 var(--sh-sans); }
+.col-content:has(.pdh-home) .tsd-member-summary-name > a[href^="modules/"]:hover { text-decoration: underline; text-underline-offset: 4px; }

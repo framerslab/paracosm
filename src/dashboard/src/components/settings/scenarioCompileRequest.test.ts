@@ -19,10 +19,10 @@ test('buildScenarioCompileRequest includes seed text and max searches when provi
   });
 });
 
-test('buildScenarioCompileRequest prefers seed URL over seed text', () => {
+test('buildScenarioCompileRequest sends the seed text beside the seed URL, for a page that cannot be read', () => {
   const request = buildScenarioCompileRequest({
     scenario: { id: 'ocean-station' },
-    seedText: 'ignored when url exists',
+    seedText: 'read when the page cannot be',
     seedUrl: ' https://example.com/ocean ',
     webSearch: false,
     maxSearches: '5',
@@ -31,6 +31,7 @@ test('buildScenarioCompileRequest prefers seed URL over seed text', () => {
   assert.deepEqual(request, {
     scenario: { id: 'ocean-station' },
     seedUrl: 'https://example.com/ocean',
+    seedText: 'read when the page cannot be',
     webSearch: false,
     maxSearches: 5,
   });
@@ -69,6 +70,6 @@ test('buildScenarioCompileRequest omits empty optional enrichment fields', () =>
 
   assert.deepEqual(request, {
     scenario: { id: 'ocean-station' },
-    webSearch: true,
-  });
+    webSearch: false,
+  }, 'no searches asked for is no search');
 });
