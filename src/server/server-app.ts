@@ -2315,8 +2315,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // `${APP_DIR}/data/waitlist.db` alone and does not open the file.
   // PARACOSM_WAITLIST_STORE=1 opens an existing store at startup and
   // logs how many signups it holds, for the operator who is about to
-  // export them (`scripts/send-waitlist-broadcast.ts --dry-run` lists
-  // the addresses). Opening runs the store's own schema bootstrap;
+  // mail them (`scripts/send-waitlist-broadcast.ts --dry-run` counts the
+  // confirmed ones). Opening runs the store's own schema bootstrap;
   // no server code inserts, updates or deletes a signup.
   if (env.PARACOSM_WAITLIST_STORE === '1') {
     const waitlistDbPath = resolve(env.APP_DIR || '.', 'data', 'waitlist.db');
