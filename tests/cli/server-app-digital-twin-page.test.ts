@@ -257,7 +257,7 @@ test('it is under the one header and over the one foot, mark for mark the landin
   assert.match(html, /<header class="sh-bar" role="banner" data-page="digital-twin"/);
   assert.equal(html.split('<header class="sh-bar"').length - 1, 1, 'one header');
   assert.match(html, /<link rel="stylesheet" href="\/brand\/landing\.css\?v=[^"]+">/);
-  assert.match(html, /import \{ mountSiteHeader \} from '\/brand\/site-header\.js\?v=[^']+';/);
+  assert.match(html, /import \{ mountSiteFoot, mountSiteHeader \} from '\/brand\/site-header\.js\?v=[^']+';/);
   const foot = between(html, FOOT_OPEN, '</footer>');
   assert.equal(foot, between(page('/'), FOOT_OPEN, '</footer>'));
   assert.equal(html.split('<footer').length - 1, 1, 'one foot');

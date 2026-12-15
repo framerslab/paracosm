@@ -489,11 +489,17 @@ html.light .sh-moon { display: block; }
 /* ==========================================================================
    The foot of every page: the landing page, the About, FAQ, Contact, Privacy
    and Terms pages, the API docs, the dashboard, a missing page and the email
-   unsubscribe page (src/server/site-footer-links.ts writes the markup).
-   One list of links, on one line from 900 px and in two columns under it,
-   then one line naming Paracosm, its licence, Frame.dev and AgentOS beside
-   Frame.dev's social keys. Every link and key is a 44 px target and every
-   word is 15 px, on every page and under every pointer.
+   unsubscribe page (src/server/site-footer-links.ts writes the markup,
+   mountSiteFoot in assets/site-header.js gives it its keys).
+   Open, two rows: the links and Frame.dev's social keys on one row that
+   scrolls sideways where it is wider than the foot, with Earlier and Later
+   at its ends while it does; then the closing line, with Hide foot at its
+   right. 88 px tall where the closing line takes one line, 118 px where it
+   takes two (under about 520 px). Folded (the root's data-foot="folded"),
+   one 44 px line: Show links, after Analytics choices where the page offers
+   them. With scripts off the root has no data-foot, so the foot stands open
+   and shows no fold key. Every link and key is a 44 px target and every word
+   is 15 px, on every page and under every pointer.
    ========================================================================== */
 footer.ft {
   --ft-pad: var(--page-gutter);
@@ -502,11 +508,16 @@ footer.ft {
   box-sizing: border-box;
   /* The API docs' own sheet caps a footer's height; this one is as tall as its rows. */
   max-height: none;
-  margin: 0;
-  padding: 16px var(--ft-pad) max(16px, env(safe-area-inset-bottom));
+  /* While the consent bar stands over the page's end, room for the foot and
+     the page's last controls to scroll clear of it (mountSiteFoot). */
+  margin: 0 0 var(--ft-clear, 0px);
+  /* The rows' 44 px targets hold the words off the foot's edges, so the foot
+     adds no space above or below them; the rule over it is drawn inside it. */
+  padding: 0 var(--ft-pad) env(safe-area-inset-bottom, 0px);
   background: var(--sh-panel);
   color: var(--sh-ink);
-  border-top: 1px solid var(--sh-rule);
+  border: 0;
+  box-shadow: inset 0 1px 0 var(--sh-rule);
   font: 400 var(--ft-small)/1.4 var(--sh-sans);
   text-align: left;
 }
@@ -514,40 +525,70 @@ footer.ft {
   box-sizing: border-box;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
   max-width: var(--ft-column);
   margin: 0 auto;
 }
 .ft :is(p, ul) { margin: 0; }
 .ft ul { padding: 0; list-style: none; }
 .ft :focus-visible { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
+/* A link or key the focus reaches scrolls clear of the consent bar too. */
+.ft :is(a, button) { scroll-margin-bottom: var(--ft-clear, 0px); }
 
-/* The links. Under 900 px two columns, and one column when a label at the
-   reader's text size no longer fits half the width (the 8.5em floor); from
-   900 px, where the eleven of them fit, one line, which wraps only when
-   enlarged text needs a second: 16 px apart under 1,100 px, where the line
-   is 852 px wide, and 20 px from 1,100 px. The column's floor is a pixel
-   under half the row less the gap, so two always fit and a third never does. */
-.ft .ft-links { display: block; font-size: inherit; }
+/* The row: the links, then the social keys at its right end where they fit.
+   Past the foot's width it scrolls inside itself, with no scrollbar, and the
+   side that hides keys fades, except while the focus is in the row, so no
+   fade covers the focused link. A focus ring is drawn inside its key, so the
+   row does not cut it. */
+.ft .ft-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.ft .ft-scroll {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 0 24px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.ft .ft-scroll::-webkit-scrollbar { display: none; }
+.ft .ft-scroll :focus-visible { outline-offset: -2px; }
+.ft .ft-scroll[data-fade-end="true"] {
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
+.ft .ft-scroll[data-fade-start="true"] {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px);
+  mask-image: linear-gradient(90deg, transparent, #000 24px);
+}
+.ft .ft-scroll[data-fade-start="true"][data-fade-end="true"] {
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+}
+.ft .ft-row .ft-scroll:focus-within {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+.ft .ft-links { flex: none; display: block; font-size: inherit; }
 .ft .ft-list {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(max(8.5em, calc(50% - 9px)), 1fr));
-  gap: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 0 20px;
   font-size: var(--ft-small);
 }
-@media (min-width: 900px) {
-  .ft .ft-list { display: flex; flex-wrap: wrap; gap: 0 16px; }
-}
-@media (min-width: 1100px) {
-  .ft .ft-list { gap: 0 20px; }
-}
-.ft .ft-list > li { min-width: 0; }
+.ft .ft-list > li { flex: none; }
 /* Analytics choices takes no room until the consent script shows it. */
 .ft .ft-list > li:has(> [hidden]) { display: none; }
 .ft .ft-list > li:empty { display: none; }
-.ft .ft-list :is(a, button) {
+.ft .ft-list :is(a, button), .ft .ft-fold {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   box-sizing: border-box;
   min-width: 44px;
   min-height: 44px;
@@ -558,45 +599,22 @@ footer.ft {
   border-radius: 0;
   color: var(--sh-ink);
   font: 400 var(--ft-small)/1.4 var(--sh-sans);
-  text-align: left;
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 3px;
-  white-space: normal;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
   cursor: pointer;
 }
-.ft .ft-list :is(a, button):hover { color: var(--sh-ink); text-decoration-thickness: 2px; }
+/* A label wider than the row shows between its arrow keys (enlarged text on a
+   phone) wraps inside its own target, so the row can show the whole of it. */
+.ft .ft-list :is(a, button) {
+  max-width: calc(100vw - 2 * var(--ft-pad) - 96px);
+  white-space: normal;
+  text-align: center;
+}
+.ft .ft-list :is(a, button):hover, .ft .ft-fold:hover { color: var(--sh-ink); text-decoration-thickness: 2px; }
 .ft .ft-list button[hidden] { display: none; }
-
-/* The closing line and Frame.dev's social keys: one row where both fit. */
-.ft .ft-base {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 24px;
-  min-width: 0;
-}
-.ft .ft-copy {
-  min-width: 0;
-  color: var(--sh-quiet);
-  font: 400 var(--ft-small)/1.4 var(--sh-sans);
-  overflow-wrap: anywhere;
-}
-.ft .ft-copy a {
-  display: inline-flex;
-  align-items: center;
-  min-height: 44px;
-  color: var(--sh-ink);
-  text-decoration: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 3px;
-}
-.ft .ft-copy a:hover { text-decoration-thickness: 2px; }
-/* "Built on AgentOS" never parts at its line's end. */
-.ft .ft-copy .ft-keep { white-space: nowrap; }
-.ft .ft-social { display: flex; gap: 8px; }
+.ft .ft-social { flex: none; display: flex; gap: 8px; margin-left: auto; }
 .ft .ft-social a {
   display: inline-flex;
   align-items: center;
@@ -609,6 +627,83 @@ footer.ft {
 }
 .ft .ft-social a:hover { background: color-mix(in srgb, var(--sh-ink) 12%, transparent); }
 .ft .ft-mark { display: block; width: 20px; height: 20px; }
+
+/* Earlier and Later, at the row's ends while it scrolls (mountSiteFoot):
+   44 px targets whose drawn edge stands 3 px inside, clear of the rule over
+   the foot and of the closing line under the row. */
+.ft .ft-step {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--sh-ink);
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.ft .ft-step::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border: 1px solid var(--sh-edge);
+  border-radius: 4px;
+  pointer-events: none;
+}
+.ft .ft-step[hidden] { display: none; }
+/* Waiting at the row's end: the edge stays, the glyph takes the edge's
+   colour, both at 4.5:1 or more on the foot's ground in both looks. */
+.ft .ft-step:disabled { color: var(--sh-edge); cursor: default; }
+.ft .ft-step svg { display: block; width: 20px; height: 20px; }
+
+/* The closing line and Hide foot: one row, 44 px tall, and 74 px where the
+   line takes two lines (under about 520 px). Each of the line's two links
+   stays a 44 px target by padding its margin takes back, so a line is 30 px
+   and a link's target stops short of the other line's words. */
+.ft .ft-base {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 8px;
+  min-width: 0;
+}
+.ft .ft-copy {
+  flex: 0 1 auto;
+  min-width: 0;
+  padding: 7px 0;
+  color: var(--sh-quiet);
+  font: 400 var(--ft-small)/2 var(--sh-sans);
+  overflow-wrap: anywhere;
+}
+.ft .ft-copy a {
+  display: inline-block;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 7px 0;
+  margin: -7px 0;
+  color: var(--sh-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+.ft .ft-copy a:hover { text-decoration-thickness: 2px; }
+/* "Built on AgentOS" moves to the next line whole rather than part at a
+   line's end, and wraps inside itself only where a line cannot hold it
+   (enlarged text). */
+.ft .ft-copy .ft-keep { display: inline-block; max-width: 100%; }
+
+/* Hide foot and Show links: shown only where the page's script runs, and
+   never on paper. */
+.ft .ft-fold { display: none; flex: none; margin-left: auto; }
+@media screen { html[data-foot] .ft .ft-fold { display: inline-flex; } }
+html[data-foot="open"] .ft .ft-fold-show,
+html[data-foot="folded"] .ft .ft-fold-hide { display: none; }
+
 /* The API docs' generator credit, under the closing line. */
 .ft .ft-credit { color: var(--sh-quiet); font: 400 var(--ft-small)/1.4 var(--sh-sans); }
 .ft .ft-credit a {
@@ -621,3 +716,41 @@ footer.ft {
   text-underline-offset: 3px;
 }
 .ft .ft-credit .tsd-generator { margin: 0; font: inherit; color: inherit; }
+
+/* Folded: one 44 px line at the foot's right end, Analytics choices (where
+   the page offers them) then Show links. On screen only: a printed page
+   carries the whole foot. */
+@media screen {
+  html[data-foot="folded"] .ft .ft-inner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0 24px;
+  }
+  html[data-foot="folded"] .ft :is(.ft-step, .ft-social, .ft-copy, .ft-credit),
+  html[data-foot="folded"] .ft .ft-list > li:not(.ft-choices) { display: none; }
+  /* With no Analytics choices to show, the folded foot holds no navigation, so
+     no empty Footer landmark stands in the page. */
+  html[data-foot="folded"] .ft .ft-links:not(:has(.ft-choices > :not([hidden]))) { display: none; }
+  html[data-foot="folded"] .ft :is(.ft-row, .ft-scroll, .ft-base) { flex: none; }
+  html[data-foot="folded"] .ft .ft-scroll {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}
+
+/* On paper, where nothing scrolls or is pressed, the links take as many lines
+   as they need. */
+@media print {
+  footer.ft { margin-bottom: 0; }
+  .ft :is(.ft-step, .ft-list button) { display: none; }
+  .ft .ft-links { flex: 0 1 auto; }
+  .ft :is(.ft-scroll, .ft-list) { flex-wrap: wrap; }
+  .ft .ft-row .ft-scroll {
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+}

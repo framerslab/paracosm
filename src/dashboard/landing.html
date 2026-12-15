@@ -104,10 +104,13 @@ __SITE_LOOK__
 <link rel="modulepreload" href="/assets/landing-run.js">
 <script defer src="/brand/landing-replay.js?v=__PARACOSM_VERSION__"></script>
 <script type="module">
-  // The one header of every page (assets/site-header.js): the fold, MORE, the look switch and the mark.
-  import { mountSiteHeader } from '/brand/site-header.js?v=__PARACOSM_VERSION__';
+  // The one header of every page (assets/site-header.js): the fold, MORE, the look switch and the mark;
+  // and the one foot's keys: Hide foot, Show links and its row's arrow keys.
+  import { mountSiteFoot, mountSiteHeader } from '/brand/site-header.js?v=__PARACOSM_VERSION__';
   const bar = document.querySelector('.sh-bar');
   if (bar) mountSiteHeader(bar);
+  const foot = document.querySelector('footer.ft');
+  if (foot) mountSiteFoot(foot);
 </script>
 </head>
 <body>

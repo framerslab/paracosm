@@ -6851,9 +6851,11 @@ ${siteLookScript('docs')}
 ${siteSkipHtml('sh-page')}${siteHeaderHtml({ page: 'docs' })}
 ${home ? '' : tools}
 <script type="module">
-import { mountSiteHeader } from '/brand/site-header.js?v=${PARACOSM_VERSION}';
+import { mountSiteFoot, mountSiteHeader } from '/brand/site-header.js?v=${PARACOSM_VERSION}';
 const bar = document.querySelector('.sh-bar');
 if (bar) mountSiteHeader(bar);
+const foot = document.querySelector('footer.ft');
+if (foot) mountSiteFoot(foot);
 </script>
 `);
             const docsBehavior = `<script>
