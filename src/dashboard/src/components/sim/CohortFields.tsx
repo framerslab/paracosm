@@ -199,13 +199,14 @@ const LeaderRow = memo(function LeaderRow({ slot, rank, name, authored, figure, 
 }) {
   return (
     <li className={styles.row} data-leader={slot + 1} data-tone={tone} aria-label={`Leader ${slot + 1}: ${name}`}>
-      <span className={styles.rank} aria-hidden="true">{rank}</span>
+      {/* Word spaces between the parts, which the grid leaves out, so the row's words read apart. */}
+      <span className={styles.rank} aria-hidden="true">{rank}</span>{' '}
       <button type="button" className={styles.rowChoose} data-cohort-key={slot} tabIndex={stop ? 0 : -1} aria-pressed={tone === 'a'}
         onFocus={() => onStop(slot)} onClick={() => onChoose(slot)}>
-        <span className={styles.name}><AiWritten authored={authored}>{name}</AiWritten></span>
-        <span className={styles.bar} aria-hidden="true"><span style={{ inlineSize: `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%` }} /></span>
+        <span className={styles.name}><AiWritten authored={authored}>{name}</AiWritten></span>{' '}
+        <span className={styles.bar} aria-hidden="true"><span style={{ inlineSize: `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%` }} /></span>{' '}
         <span className={styles.figure}><span className="sr-only">{figureName} </span><span data-figure-value="">{figure}</span></span>
-      </button>
+      </button>{' '}
       {tone !== 'a' && <button type="button" className={styles.rowBeside} tabIndex={stop ? 0 : -1} aria-pressed={tone === 'b'}
         title={tone === 'b' ? 'Take away' : 'Set beside the chosen leader'} aria-label={tone === 'b' ? `Take ${name} away` : `Set ${name} beside the chosen leader`}
         onClick={() => onBeside(slot)}>

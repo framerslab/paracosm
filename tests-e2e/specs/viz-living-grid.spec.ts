@@ -369,7 +369,7 @@ test.describe('the decided screen', () => {
         await expect(details).toBeVisible();
         await expect(details).toContainText(/Mood mix/i);
         await expect(details).toContainText(/age/i);
-        await expect(details.getByLabel('Department breakdown')).toBeVisible();
+        await expect(details.getByLabel('Department breakdown', { exact: true })).toBeVisible();
         await page.screenshot({ path: `${PICTURES}/field-key-1440-${look}.png` });
         await page.keyboard.press('Escape');
         await expect(details).toBeHidden();
