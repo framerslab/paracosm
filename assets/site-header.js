@@ -48,8 +48,12 @@ export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
 
 /** The AgentOS site, which the header and footer share. */
 export const AGENTOS_HREF = 'https://agentos.sh';
-/** The site's own blog (src/server/blog/blog.ts), which the row's Blog key and the foot open. */
-export const BLOG_HREF = '/blog';
+/**
+ * The AgentOS blog, where Paracosm's posts are, which the row's Blog key and
+ * the foot open in this tab. The site's old /blog addresses redirect there
+ * (src/server/blog-redirects.ts).
+ */
+export const BLOG_HREF = 'https://agentos.sh/blog/';
 
 /** The package on npm. */
 export const NPM_HREF = 'https://www.npmjs.com/package/paracosm';
@@ -107,7 +111,7 @@ export const MENU_TABS = Object.freeze(['reports', 'chat', 'settings']);
 export const ROW_LINKS = Object.freeze([
   Object.freeze({ id: 'docs', label: 'Docs', href: '/docs', description: 'The API reference and guides.' }),
   Object.freeze({ id: 'about', label: 'About', href: '/about', description: 'What Paracosm is and who builds it.' }),
-  Object.freeze({ id: 'blog', label: 'Blog', href: BLOG_HREF, description: 'Posts on runs, twins and what each run shows.' }),
+  Object.freeze({ id: 'blog', label: 'Blog', href: BLOG_HREF, description: 'Posts on runs and twins, on the AgentOS blog.' }),
 ]);
 
 /** The FAQ page, which More's Paracosm group always holds. */
@@ -262,7 +266,7 @@ export function siteSkipHtml(target) {
 
 /**
  * The header's HTML. `page` is `landing`, `about`, `faq`, `contact`, `privacy`,
- * `terms`, `digital-twin`, `blog`, `sim`, `docs`, `not-found` or `unsubscribe`; `current` is the
+ * `terms`, `digital-twin`, `sim`, `docs`, `not-found` or `unsubscribe`; `current` is the
  * dashboard's open tab on /sim. The key of the open tab or page carries the
  * page's mark in the row.
  */
