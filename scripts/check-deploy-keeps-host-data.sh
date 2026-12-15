@@ -14,6 +14,8 @@
 #   - a file the build owns and no longer ships is still there afterwards (a
 #     removed bundle, a removed bundled scenario): a rule that protects too
 #     much leaves stale build files behind;
+#   - a dashboard file of an earlier release (dist/dashboard/dist/assets/) is
+#     gone: a page opened before the deploy still asks for it;
 #   - a file the build ships does not replace the host's earlier copy;
 #   - the command uses --delete-excluded, which deletes excluded paths too.
 #
@@ -26,6 +28,13 @@
 #     remote script changes into is not that APP_DIR;
 #   - the remote script changes APP_DIR in the host's environment: the server
 #     pm2 starts reads APP_DIR for where it keeps its state.
+#
+# Last, it runs the remote script against stand-in npm, pm2, curl and sleep,
+# and fails when, among others:
+#   - the server is stopped while /health counts a run in flight, or a run
+#     that never ends holds the deploy for more than 48 checks;
+#   - a dashboard file no release shipped for 3 days is still there after a
+#     successful start, or a newer one is gone.
 #
 # Usage: bash scripts/check-deploy-keeps-host-data.sh [path/to/deploy.yml]
 set -euo pipefail
@@ -97,6 +106,8 @@ host_data=(
   ".env"
   "node_modules/planted/package.json"
 )
+# An earlier release's dashboard files, which an open page still asks for.
+kept_build=("dist/dashboard/dist/assets/ReportView-planted.js")
 stale_build=(
   "dist/removed-bundle.js"
   "scenarios/removed-bundled.json"
@@ -107,7 +118,7 @@ stale_build=(
 mkdir -p "$host/dist" "$host/scenarios" "$host/docs/api"
 echo 'export const previous = true;' >"$host/dist/index.js"
 cp "$root/scenarios/lunar.json" "$host/scenarios/mars.json"
-for path in "${host_data[@]}" "${stale_build[@]}"; do
+for path in "${host_data[@]}" "${kept_build[@]}" "${stale_build[@]}"; do
   mkdir -p "$(dirname "$host/$path")"
   case "$path" in
     *.json) cp "$scenario" "$host/$path" ;;
@@ -133,6 +144,12 @@ done
 for path in "${host_data[@]}"; do
   if [ ! -e "$host/$path" ]; then
     echo "::error file=$workflow::A deploy deletes host data: $path"
+    failed=1
+  fi
+done
+for path in "${kept_build[@]}"; do
+  if [ ! -e "$host/$path" ]; then
+    echo "::error file=$workflow::A deploy deletes a dashboard file an open page still asks for: $path"
     failed=1
   fi
 done
@@ -312,6 +329,12 @@ cat >"$remote_bin/curl" <<'STUB'
 case "$INSTALL_CASE" in
   unavailable) exit 7 ;;
   wrong-version) echo '{"version":"0.0.1"}' ;;
+  live-run|endless-run)
+    # A run is in flight: for the first two checks, or for as long as the server stands.
+    echo health >>"$REMOTE_DIR/curl.calls"
+    running=0
+    if [ ! -e "$REMOTE_DIR/pm2.calls" ] && { [ "$INSTALL_CASE" = endless-run ] || [ "$(wc -l <"$REMOTE_DIR/curl.calls")" -le 2 ]; }; then running=1; fi
+    echo "{\"version\":\"1.2.3\",\"runsInFlight\":$running}" ;;
   *) echo '{"version":"1.2.3"}' ;;
 esac
 STUB
@@ -335,7 +358,7 @@ done
 for cmd in npm pm2 sleep node; do ln -s "$remote_bin/$cmd" "$without_curl/$cmd"; done
 
 check_remote 'the remote script parses under dash' dash -n "$remote_script"
-for install_case in always-fails retry success import-failure unavailable wrong-version shell-dir dotenv-dir missing-curl shell-host dotenv-host; do
+for install_case in always-fails retry success import-failure unavailable wrong-version shell-dir dotenv-dir missing-curl shell-host dotenv-host live-run endless-run; do
   remote_dir="$work/remote-$install_case"
   mkdir -p "$remote_dir/src" "$remote_dir/node_modules" "$remote_dir/dist/cli"
   printf 'PRIVATE_SETTING=test-value\n' >"$remote_dir/.env"
@@ -371,6 +394,11 @@ for install_case in always-fails retry success import-failure unavailable wrong-
     done
     for path in "${writable_files[@]}"; do echo '{}' >"$remote_dir/$path"; done
   fi
+  assets="$remote_dir/dist/dashboard/dist/assets"
+  mkdir -p "$assets"
+  echo old >"$assets/ReportView-old.js"
+  touch -d '5 days ago' "$assets/ReportView-old.js"
+  echo recent >"$assets/ReportView-recent.js"
   { printf "deploy_dir='%s'\n" "$remote_dir"; tail -n +2 "$remote_script"; } >"$remote_dir/remote.sh"
   status=0
   env "${extra_env[@]}" PM2_HOME="$pm2_home" PATH="$remote_path" REAL_NODE="$real_node" REMOTE_DIR="$remote_dir" INSTALL_CASE="$install_case" \
@@ -412,6 +440,16 @@ for install_case in always-fails retry success import-failure unavailable wrong-
   else
     check_remote 'the remote script starts after a locked install succeeds' test "$status" -eq 0
     if [ "$status" -ne 0 ]; then cat "$remote_dir/remote-output.log"; fi
+    waits=$(grep -cx 10 "$remote_dir/sleep.calls" 2>/dev/null || true)
+    case "$install_case" in
+      live-run) expected_waits=2 ;;
+      endless-run) expected_waits=48 ;;
+      *) expected_waits=0 ;;
+    esac
+    check_remote "$install_case stops the server after $expected_waits waits for a live run, not ${waits:-0}" \
+      test "${waits:-0}" -eq "$expected_waits"
+    check_remote 'a dashboard file no release shipped for 3 days goes after the start' test ! -e "$assets/ReportView-old.js"
+    check_remote 'a recent dashboard file of an earlier release stays' test -e "$assets/ReportView-recent.js"
     check_remote 'startup and save follow start in order' awk '
       /^start / {step=1}
       /^startup systemd -u root --hp \/root$/ && step==1 {step=2}
@@ -466,7 +504,7 @@ for install_case in always-fails retry success import-failure unavailable wrong-
     check_remote 'other users cannot read .env' runuser -u nobody -- test ! -r "$remote_dir/.env"
   fi
   expected_calls=2
-  if [ "$install_case" = success ]; then expected_calls=1; fi
+  case "$install_case" in success|live-run|endless-run) expected_calls=1 ;; esac
   check_remote 'the remote script installs only from the lockfile: at most one retry' \
     test "$(grep -c '^ci ' "$remote_dir/npm.calls")" -eq "$expected_calls"
 done
