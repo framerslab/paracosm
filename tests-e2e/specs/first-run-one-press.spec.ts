@@ -358,6 +358,17 @@ for (const [width, look] of [[390, 'dark'], [1440, 'light']] as const) {
   });
 }
 
+firstRunTest('the build stage counts from the press that led to it, not from an earlier launch left in the tab', async ({ page }) => {
+  test.setTimeout(60_000);
+  // An earlier launch in this tab, left before its first turn five minutes ago.
+  await page.addInitScript(() => { window.sessionStorage.setItem('paracosm:run-key-pressed-at', String(Date.now() - 5 * 60_000)); });
+  await page.goto(`/sim?tab=quickstart&start=1&prompt=${encodeURIComponent(WHAT_IF)}`);
+  const clock = page.getByTestId('one-press-status').getByTestId('one-press-clock');
+  await expect(clock).toHaveText(/^\d+ s so far\.$/);
+  const seconds = Number((await clock.innerText()).match(/^(\d+)/)![1]);
+  expect(seconds, 'the clock starts with this page, not five minutes back').toBeLessThan(30);
+});
+
 // Done when 6 and 7.
 /** Where the home page keeps a sent what-if in this browser (assets/landing-sections.js). */
 const KEEP_KEY = 'paracosm:whatif-sent';

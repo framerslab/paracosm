@@ -14,7 +14,7 @@ import { useEffect, useState } from 'react';
 import { useDashboardNavigation, useScenarioContext, useScenarioReady } from '../../App';
 import { createDashboardTabHref, createSettingsKeyHref } from '../../tab-routing';
 import { GO_TO_RUN } from '../layout/frameWords';
-import { confirmOnePress, dismissFailedOnePress, onePressSince, onePressWhatIf, type OnePressStage } from '../quickstart/first-screen/onePress';
+import { confirmOnePress, dismissFailedOnePress, onePressSince, type OnePressStage } from '../quickstart/first-screen/onePress';
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
 import styles from '../layout/EmptyTab.module.scss';
 import own from './OnePressStatus.module.scss';
@@ -39,7 +39,7 @@ export function waitWords(ms: number): string {
 }
 
 /** The time since the press, counted each second. It stands outside the status, so a screen reader is not told every second. */
-function WaitClock() {
+export function WaitClock() {
   const [since] = useState(() => onePressSince());
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -131,7 +131,7 @@ export function OnePressStatus({ stage }: { stage: Exclude<OnePressStage, { kind
   const body = stage.kind === 'compiling'
     ? 'Paracosm writes a scenario from your what-if, then starts its run here.'
     : 'Turn 1 shows here as soon as it arrives.';
-  const whatIf = stage.kind === 'compiling' ? onePressWhatIf() : null;
+  const whatIf = stage.kind === 'compiling' ? stage.whatIf : null;
   return (
     <div className={styles.empty} data-testid="one-press-status" data-stage={stage.kind}>
       <div className={styles.copy}>

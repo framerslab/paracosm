@@ -169,7 +169,8 @@ function stageWords({ data, heading, title, maxTurns, noun, plural, stopped }: {
       });
       const sides = data.crises.flatMap(crisis => crisis.sides[place] ?? []);
       // With nothing of the turn in yet, the decision is still to come, as the crisis is.
-      const waits = sides.length === 0 || sides.some(side => !side.choice && !side.outcome);
+      // A turn that has closed for this leader with no decision gets none: it was lost, not late.
+      const waits = !data.closed?.[place] && (sides.length === 0 || sides.some(side => !side.choice && !side.outcome));
       const first = choices[0];
       if (!first) return <p key={place} className={gridStyles.stageDecision}><span data-type-role="quiet">Decision</span><span>{waits && !stopped ? 'Deciding…' : stopped ? 'The run stopped first.' : 'None came back.'}</span></p>;
       return <p key={place} className={gridStyles.stageDecision} title={String(first.decision)}>

@@ -15,6 +15,7 @@ import {
   takeOnePress,
   takeOnePressConfirm,
   useOnePressStage,
+  carryOnePressWait,
 } from './first-screen/onePress';
 import type { Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
@@ -427,6 +428,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
       writeSimulationBrief({ brief: '', prompt: readSimulationBrief().prompt });
       const current = new URL(window.location.href);
       current.searchParams.delete('prompt');
+      carryOnePressWait();
       window.location.replace(current.href);
       return true;
     } catch {
@@ -445,7 +447,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const pressStage = useOnePressStage();
   const factsRead = facts.rateLimit.status !== 'loading' && (payer === 'own' || facts.adminConfig.status !== 'loading');
   const compileForKey = () => {
-    setOnePressStage({ kind: 'compiling' });
+    // Watch shows the words being built from: the draft as it stands now, which the visitor may have edited.
+    setOnePressStage({ kind: 'compiling', whatIf: brief.trim() || null });
     // Asked for before the compile starts: its result can draw before the compile's own answer is read.
     autoLoad.current = true;
     void compile().then((stopped) => {

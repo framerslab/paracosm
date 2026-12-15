@@ -39,7 +39,8 @@ export const INSTEAD_NO_FREE_RUN = 'no_free_run';
 export type OnePressStage =
   | { kind: 'idle' }
   | { kind: 'starting' }
-  | { kind: 'compiling' }
+  /** The scenario is being built from the visitor's what-if, whose words Watch shows beside it. */
+  | { kind: 'compiling'; whatIf?: string | null }
   /** The run would use the visitor's own key or this server's keys, and no run key was pressed in this tab: Watch asks first. */
   | { kind: 'confirm'; action: OnePressAction; payer: 'own' | 'server' }
   | { kind: 'failed'; words: string; savedRun: string | null };
@@ -220,11 +221,45 @@ const asked = typeof window !== 'undefined' && onePressWatchHref(window.location
 const askedPick = asked ? new URL(window.location.href).searchParams.get('pick') : null;
 // The typed what-if, read before the Run tab takes `prompt` out of the address.
 const askedWhatIf = asked ? new URL(window.location.href).searchParams.get('prompt')?.trim() || null : null;
+
+/** Where a page that hands a launch on to the next page keeps when its wait began (sessionStorage). */
+const WAIT_KEY = 'paracosm:one-press-wait';
+/** How long a handed-on wait stands for the next page to take it up. */
+const CARRY_MS = 15_000;
+/** How long a run key's press counts as the start of a page it led to. */
+const PRESS_LEADS_MS = 30_000;
+/** When this page started loading, in milliseconds since 1970. */
+const loadedAt = typeof window === 'undefined' ? 0 : Date.now() - Math.round(performance.now());
+/** The wait the page before handed on, read once as the page loads and then forgotten. */
+const carried = ((): number | null => {
+  if (typeof window === 'undefined') return null;
+  try {
+    const held = JSON.parse(window.sessionStorage.getItem(WAIT_KEY) ?? 'null') as { since?: unknown; carry?: unknown } | null;
+    window.sessionStorage.removeItem(WAIT_KEY);
+    if (!held || typeof held.since !== 'number' || typeof held.carry !== 'number') return null;
+    const now = Date.now();
+    return now - held.carry >= 0 && now - held.carry < CARRY_MS ? held.since : null;
+  } catch {
+    return null;
+  }
+})();
+/**
+ * When this launch's wait began: the wait the page before handed on, else
+ * the run key's press when it led straight to this page, else this page's
+ * own load. Null on a page no launch opened.
+ */
+const waitSince = ((): number | null => {
+  if (carried !== null) return carried;
+  if (typeof window === 'undefined' || !asked) return null;
+  let pressAt = Number.NaN;
+  try { pressAt = Number(window.sessionStorage.getItem('paracosm:run-key-pressed-at')); } catch { /* storage is optional */ }
+  return Number.isFinite(pressAt) && loadedAt - pressAt >= 0 && loadedAt - pressAt < PRESS_LEADS_MS ? pressAt : loadedAt;
+})();
 let taken = false;
 let confirmed: OnePressAction | null = null;
 // A what-if in the address is compiled first; any other press starts at once.
 let stage: OnePressStage = !asked ? { kind: 'idle' }
-  : new URL(window.location.href).searchParams.get('prompt')?.trim() ? { kind: 'compiling' } : { kind: 'starting' };
+  : askedWhatIf ? { kind: 'compiling', whatIf: askedWhatIf } : { kind: 'starting' };
 const listeners = new Set<() => void>();
 
 /** Whether this page was opened by a run key's press. */
@@ -237,19 +272,24 @@ export function onePressPick(): string | null {
   return askedPick;
 }
 
-/** The what-if the visitor typed for this press, or null when it carried none. */
-export function onePressWhatIf(): string | null {
-  return askedWhatIf;
+/**
+ * When the wait Watch shows began, in milliseconds since 1970 (waitSince): a
+ * launch's pages count from one start, and a page with no launch counts from
+ * its own load.
+ */
+export function onePressSince(): number {
+  return waitSince ?? loadedAt;
 }
 
-/**
- * When the wait Watch shows began, in milliseconds since 1970: the run key's
- * press, kept through the load that opens a compiled what-if, else this
- * page's own load.
- */
-export function onePressSince(now = Date.now()): number {
-  if (pressedInThisTab(now)) return Number(window.sessionStorage.getItem(RUN_KEY_PRESSED_AT));
-  return now - Math.round(performance.now());
+/** Whether the page before handed this page a launch's wait: the run's page that opens after Start shows it too. */
+export function onePressWaitCarried(): boolean {
+  return carried !== null;
+}
+
+/** Hands this launch's wait on to the page about to load. A page no launch opened hands on nothing. */
+export function carryOnePressWait(): void {
+  if (waitSince === null) return;
+  try { window.sessionStorage.setItem(WAIT_KEY, JSON.stringify({ since: waitSince, carry: Date.now() })); } catch { /* storage is optional */ }
 }
 
 /** True once, for the part of the page that acts on the press; false for every later ask, and on a page no run key opened. */
@@ -271,7 +311,10 @@ export function pressedInThisTab(now = Date.now()): boolean {
 
 /** Forgets the home page's press: a press that ended in no run, and a run started on the Run tab, time no first turn. */
 export function forgetPressTime(): void {
-  try { window.sessionStorage.removeItem(RUN_KEY_PRESSED_AT); } catch { /* storage is optional */ }
+  try {
+    window.sessionStorage.removeItem(RUN_KEY_PRESSED_AT);
+    window.sessionStorage.removeItem(WAIT_KEY);
+  } catch { /* storage is optional */ }
 }
 
 /** Drops `start` from the address: a reload starts nothing. */
@@ -305,7 +348,7 @@ export function confirmOnePress(): void {
   if (stage.kind !== 'confirm') return;
   confirmed = stage.action;
   try { window.sessionStorage.setItem(RUN_KEY_PRESSED_AT, String(Date.now())); } catch { /* storage is optional */ }
-  setOnePressStage(stage.action === 'compile' ? { kind: 'compiling' } : { kind: 'starting' });
+  setOnePressStage(stage.action === 'compile' ? { kind: 'compiling', whatIf: askedWhatIf } : { kind: 'starting' });
 }
 
 /** True once after the visitor's yes to `action`, for the part of the page that goes on with it. */
