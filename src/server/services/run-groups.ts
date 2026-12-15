@@ -58,6 +58,12 @@ export interface RunGroupRow {
    * before it was, and with no trajectory.
    */
   trajectoryMetric?: string;
+  /**
+   * The leader whose record `trajectory` was read from: the winner's where
+   * the run keeps that record, else the first leader's. Absent with no
+   * trajectory, and from a server before it said so.
+   */
+  trajectoryLeader?: string;
   /** The saved replay the run's records link to, while the server holds it. */
   sessionId?: string;
   /** The key `/setup` minted for the launch, which the saved replay keeps as `runKey`. */

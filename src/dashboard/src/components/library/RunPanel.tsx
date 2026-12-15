@@ -49,7 +49,7 @@ import { ShareLinkNote } from '../shared/ShareLinkNote';
 import { AiWritten } from '../shared/AiWritten';
 import type { RunRecord } from '../../../../server/services/run-record.js';
 import { sendEvent } from '../../analytics/send';
-import { LeadersComparison } from './LeadersComparison.js';
+import { LEADERS_FAILED, LeadersComparison } from './LeadersComparison.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { inactiveKeysWords, OFFLINE_RUN } from './offline.js';
 
@@ -787,21 +787,21 @@ function LeaderDetail({ runId, named, onLoaded, onMissing, onFileGone }: {
   runId: string;
   /** The leaders' tabs stand over it and name the leader shown. */
   named: boolean;
-  onLoaded: (loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
+  onLoaded: (runId: string, loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
   onMissing: () => void;
   /** Whether the server holds the leader's record and not its file. */
-  onFileGone?: (gone: boolean) => void;
+  onFileGone?: (runId: string, gone: boolean) => void;
 }) {
   const { record, artifact, verdict, loading, error, status, retry, refresh } = useRunArtifact(runId);
   // The server answered that it keeps the record and not the file: that is no failed read. A file it has and
   // could not read is one (`unreadable`), and says so with Retry.
   const gone = status === 'unavailable' || status === 'missing';
-  React.useEffect(() => { onFileGone?.(gone); }, [gone, onFileGone]);
+  React.useEffect(() => { onFileGone?.(runId, gone); }, [runId, gone, onFileGone]);
   const online = useBackOnline(refresh);
   const reveal = useReveal('library-run-leader', Boolean(artifact && record));
   React.useEffect(() => {
-    if (artifact) onLoaded({ artifact, verdict: (verdict ?? null) as Record<string, unknown> | null });
-  }, [artifact, verdict, onLoaded]);
+    if (artifact) onLoaded(runId, { artifact, verdict: (verdict ?? null) as Record<string, unknown> | null });
+  }, [runId, artifact, verdict, onLoaded]);
   React.useEffect(() => {
     if (status === 'not_found') onMissing();
   }, [status, onMissing]);
@@ -839,10 +839,22 @@ function LeaderDetail({ runId, named, onLoaded, onMissing, onFileGone }: {
   );
 }
 
-/** A run of the visitor's of three leaders and more: its leaders' records, each with its population at the last turn. */
-function useBundleLeaders(runKey: string, runIds: readonly string[], on: boolean): RankedLeader[] | null {
+/**
+ * A run of the visitor's of three leaders and more: its leaders' records,
+ * each with its population at the last turn. A read that fails says so
+ * (`failed`) and keeps what was read before; it is read again on Retry and
+ * as the connection returns.
+ */
+function useBundleLeaders(runKey: string, runIds: readonly string[], on: boolean): { leaders: RankedLeader[] | null; failed: boolean; retry: () => void } {
   const [members, setMembers] = React.useState<RankedLeader[] | null>(null);
+  const [failed, setFailed] = React.useState(false);
+  const [attempt, setAttempt] = React.useState(0);
+  const retry = React.useCallback(() => setAttempt(value => value + 1), []);
+  const online = useOnline();
   const ids = runIds.join(',');
+  React.useEffect(() => {
+    if (online && failed) retry();
+  }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
   React.useEffect(() => {
     if (!on) return;
     const ctrl = new AbortController();
@@ -852,16 +864,20 @@ function useBundleLeaders(runKey: string, runIds: readonly string[], on: boolean
     const population = (member: Member) => (member.summaryMetric ?? (member.mode === 'batch-trajectory' || member.mode === 'batch-point' ? undefined : 'population')) === 'population';
     fetch(`/api/v1/bundles/${encodeURIComponent(runKey)}`, { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((data: { members?: Member[] }) => setMembers((data.members ?? []).map(member => ({
-        id: member.runId,
-        name: member.actorName ?? UNNAMED_LEADER,
-        archetype: member.actorArchetype,
-        figure: population(member) && member.summaryTrajectory && member.summaryTrajectory.length > 0 ? member.summaryTrajectory[member.summaryTrajectory.length - 1] : undefined,
-      }))))
-      .catch((err: Error) => { if (err.name !== 'AbortError') setMembers(ids.split(',').filter(Boolean).map(id => ({ id, name: UNNAMED_LEADER }))); });
+      .then((data: { members?: Member[] }) => {
+        setFailed(false);
+        setMembers((data.members ?? []).map(member => ({
+          id: member.runId,
+          name: member.actorName ?? UNNAMED_LEADER,
+          archetype: member.actorArchetype,
+          figure: population(member) && member.summaryTrajectory && member.summaryTrajectory.length > 0 ? member.summaryTrajectory[member.summaryTrajectory.length - 1] : undefined,
+        })));
+      })
+      // No leader is named from a read that failed: names stand for leaders found in a replay.
+      .catch((err: Error) => { if (err.name !== 'AbortError') setFailed(true); });
     return () => ctrl.abort();
-  }, [runKey, ids, on]);
-  return members;
+  }, [runKey, ids, on, attempt]);
+  return { leaders: members, failed, retry };
 }
 
 /** One line of the phone's More menu: a key, a link, or the Export files under their group's name. */
@@ -1050,14 +1066,19 @@ export function RunPanel(props: RunPanelProps) {
   const [deleting, setDeleting] = React.useState<'no' | 'asking' | 'working' | 'failed' | 'running'>('no');
   const deleteKeyRef = React.useRef<HTMLButtonElement>(null);
   const moreKeyRef = React.useRef<HTMLButtonElement>(null);
-  const [leader, setLeader] = React.useState(() => Math.max(0, (props.row.runIds ?? []).indexOf(props.initialRunId ?? '')));
+  // The leader whose record, report and file the panel shows, by the record's id: a list that reads the run's leaders in
+  // another order moves none of them. An old link's leader record opens on that leader, else the first.
+  const [shownId, setShownId] = React.useState<string | undefined>(() => {
+    const ids = props.row.runIds ?? (props.row.kind === 'own' ? [props.row.openId] : []);
+    return props.initialRunId && ids.includes(props.initialRunId) ? props.initialRunId : ids[0];
+  });
   // A run of three leaders and more compares its own leaders in the panel.
   const [leadersCompared, setLeadersCompared] = React.useState(false);
   const compareId = React.useId();
   const online = useOnline();
   const inactiveId = React.useId();
   const [missing, setMissing] = React.useState(false);
-  const loaded = React.useRef<{ artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null } | null>(null);
+  const loaded = React.useRef<{ runId: string; artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null } | null>(null);
   const reportRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => {
@@ -1080,20 +1101,23 @@ export function RunPanel(props: RunPanelProps) {
   // The browser's copy of the run: the row itself, or the copy that joins a run the server holds.
   const copyEntry = row.kind === 'browser' ? keptCopy : own && !row.sessionId ? keptCopy : undefined;
   const copyState = React.useMemo(() => (row.kind === 'browser' && keptCopy ? computeGameState(keptCopy.events, true) : null), [row.kind, keptCopy]);
-  const [fileReady, setFileReady] = React.useState(false);
-  // The shown leader's record is held and its file is not: the line on where the run is kept promises no report.
-  const [fileGone, setFileGone] = React.useState(false);
-  const onLoaded = React.useCallback((value: NonNullable<typeof loaded.current>) => {
-    loaded.current = value;
-    setFileReady(true);
+  // The shown leader while the run holds it; a leader the run no longer lists shows no record, never another's.
+  const shownRunId = shownId !== undefined && runIds.includes(shownId) ? shownId : undefined;
+  // Whose file is loaded, and whose record is held without its file: each counts for the leader shown alone, so a
+  // file read for one leader is never exported, nor a missing file said, under another's name.
+  const [readyFor, setReadyFor] = React.useState<string | null>(null);
+  const [goneFor, setGoneFor] = React.useState<string | null>(null);
+  const fileReady = shownRunId !== undefined && readyFor === shownRunId;
+  const fileGone = shownRunId !== undefined && goneFor === shownRunId;
+  const onLoaded = React.useCallback((runId: string, value: { artifact: NonNullable<typeof loaded.current>['artifact']; verdict: Record<string, unknown> | null }) => {
+    loaded.current = { runId, ...value };
+    setReadyFor(runId);
   }, []);
-  // Another leader's file is another file: Export waits for it, never
-  // saving the leader shown before under the new one's name.
-  const chooseLeader = (index: number) => {
-    if (index === leader) return;
-    loaded.current = null;
-    setFileReady(false);
-    setLeader(index);
+  const onFileGone = React.useCallback((runId: string, gone: boolean) => {
+    setGoneFor(now => gone ? runId : now === runId ? null : now);
+  }, []);
+  const chooseLeader = (runId: string) => {
+    if (runId !== shownId) setShownId(runId);
   };
   // A run going live while the question is open closes it: Watch waits.
   React.useEffect(() => {
@@ -1108,7 +1132,8 @@ export function RunPanel(props: RunPanelProps) {
 
   // A run of the visitor's of three leaders and more: its leaders ranked, two chosen (one on a phone).
   const ownCohort = own && runIds.length >= 3;
-  const bundleLeaders = useBundleLeaders(row.key, runIds, ownCohort);
+  const bundle = useBundleLeaders(row.key, runIds, ownCohort);
+  const bundleLeaders = bundle.leaders;
   const winner = row.outcome.kind === 'ranked' || row.outcome.kind === 'verdict' ? row.outcome.name : undefined;
   const ranked = React.useMemo(() => bundleLeaders ? rankLeaders(bundleLeaders, winner) : [], [bundleLeaders, winner]);
   const [chosenLeaders, setChosenLeaders] = React.useState<string[] | null>(() => props.initialRunId && runIds.includes(props.initialRunId) && runIds.length >= 3 ? [props.initialRunId] : null);
@@ -1116,17 +1141,15 @@ export function RunPanel(props: RunPanelProps) {
   const chooseRanked = (next: string[]) => {
     setChosenLeaders(next);
     // The first chosen leader's record and report stand under the keys.
-    const index = runIds.indexOf(next[0] ?? '');
-    if (index >= 0) chooseLeader(index);
+    if (next[0]) chooseLeader(next[0]);
   };
   // Once ranked, the record shown is the first chosen leader's.
   const firstChosen = chosen[0];
   React.useEffect(() => {
-    if (!ownCohort || !firstChosen || chosenLeaders) return;
-    const index = runIds.indexOf(firstChosen);
-    if (index >= 0 && index !== leader) chooseLeader(index);
+    if (ownCohort && firstChosen && !chosenLeaders) chooseLeader(firstChosen);
   }, [ownCohort, firstChosen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chosenNames = ownCohort ? chosen.map(id => ranked.find(one => one.id === id)?.name ?? '').filter(Boolean) : undefined;
+  // The chosen leaders by name, for the replay's colonies; none while the records did not load, so the replay ranks its own.
+  const chosenNames = ownCohort && !bundle.failed ? chosen.map(id => ranked.find(one => one.id === id)?.name ?? '').filter(Boolean) : undefined;
 
   const date = dateWords(row.createdAt);
   const leaderFact = row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and ');
@@ -1214,8 +1237,9 @@ export function RunPanel(props: RunPanelProps) {
     row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and '),
   ].filter(Boolean).join(', ');
   const exportOwn = async (format: 'json' | 'html' | 'pdf') => {
-    if (!loaded.current) throw new Error('The run file has not loaded.');
-    await downloadRunReport(loaded.current.artifact, loaded.current.artifact.metadata.runId, loaded.current.verdict, format);
+    const file = loaded.current;
+    if (!file || file.runId !== shownRunId) throw new Error('The run file has not loaded.');
+    await downloadRunReport(file.artifact, file.artifact.metadata.runId, file.verdict, format);
   };
   // The phone's More menu exports as the Export key's menu does: the file, and a line if it was not made.
   const [moreExportFailed, setMoreExportFailed] = React.useState(false);
@@ -1230,9 +1254,11 @@ export function RunPanel(props: RunPanelProps) {
     setMoreExportFailed(false);
     exportOwn(format).catch(() => setMoreExportFailed(true));
   };
+  // Focus goes to the report itself, so the key or menu the press came from never scrolls back over it.
   const showReport = () => {
     pressed('reports')();
     reportRef.current?.scrollIntoView({ block: 'start' });
+    reportRef.current?.focus({ preventScroll: true });
   };
 
   if (missing) {
@@ -1307,8 +1333,10 @@ export function RunPanel(props: RunPanelProps) {
       {ownCohort && bundleLeaders && (
         <LeadersRanked leaders={ranked} chosen={chosen} single={phone} onChoose={chooseRanked} />
       )}
+      {/* A replay ranks its own leaders where the records did not load; with none, the failed read says so. */}
+      {ownCohort && bundle.failed && !bundleLeaders && !row.sessionId && online && <LoadProblem message={LEADERS_FAILED} onRetry={bundle.retry} />}
       <div className={styles.grids}>
-        {row.sessionId ? <SavedColonies sessionId={row.sessionId} scenarioId={row.scenarioId} alone={!(own && runIds[leader])} runKey={row.key} chosenNames={chosenNames} winner={winner} />
+        {row.sessionId ? <SavedColonies sessionId={row.sessionId} scenarioId={row.scenarioId} alone={!(own && shownRunId)} runKey={row.key} chosenNames={chosenNames} winner={winner} />
           : copyState ? <Colonies state={copyState} runKey={row.key} scenarioId={row.scenarioId} /> : null}
       </div>
       <p className={styles.outcome} data-testid="library-run-outcome">{outcomeWords(row.outcome)}</p>
@@ -1366,14 +1394,14 @@ export function RunPanel(props: RunPanelProps) {
       {own && runIds.length === 2 && (
         <div className={styles.leaderSwitch} role="tablist" aria-label="Leaders">
           {row.leaders.slice(0, 2).map((l, index) => (
-            <button key={`${l.name}-${index}`} type="button" role="tab" aria-selected={leader === index}
-              className={leader === index ? styles.leaderOn : styles.leaderKey} onClick={() => chooseLeader(index)}><AiWritten authored={l.aiName === true}>{l.name}</AiWritten></button>
+            <button key={`${l.name}-${index}`} type="button" role="tab" aria-selected={runIds[index] === shownRunId}
+              className={runIds[index] === shownRunId ? styles.leaderOn : styles.leaderKey} onClick={() => { if (runIds[index]) chooseLeader(runIds[index]!); }}><AiWritten authored={l.aiName === true}>{l.name}</AiWritten></button>
           ))}
         </div>
       )}
-      {own && runIds[leader] && (
-        <div ref={reportRef}>
-          <LeaderDetail key={runIds[leader]} runId={runIds[leader]!} named={runIds.length === 2} onLoaded={onLoaded} onMissing={onMissing} onFileGone={setFileGone} />
+      {own && shownRunId && (
+        <div ref={reportRef} tabIndex={-1} className={styles.reportFocus} data-testid="library-run-record">
+          <LeaderDetail key={shownRunId} runId={shownRunId} named={runIds.length === 2} onLoaded={onLoaded} onMissing={onMissing} onFileGone={onFileGone} />
         </div>
       )}
       {deleting !== 'no' && (

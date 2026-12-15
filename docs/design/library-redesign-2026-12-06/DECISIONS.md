@@ -180,6 +180,7 @@ Library is an app screen inside `/sim` and not a page a search result opens on, 
 - Rounds 2 and 3 drew the picked structure as six screens: `pictures/library-full-dark.jpg` and `pictures/library-full-light.jpg` (a visitor with runs), `pictures/library-first-dark.jpg` (a first visit), `pictures/library-phone-dark.jpg` (390 px), `pictures/library-many-dark.jpg` (a run of 12 leaders open) and `pictures/library-table-dark.jpg` (the table view of 1,248 runs).
 - `DECISIONS-2.md` holds the decisions taken on the pictures; where a picture and a decision there differ, the decision wins, and `FEATURES.md` binds wherever it is silent. `PROVENANCE.md` lists each picture with its prompt, its engine, its time and its sha256.
 - The live screen the pictures were judged beside is in `live-2026-12-14/` (1440 and 390 px, both looks, a first visit, as served on 14 December 2026).
+- **Run time stays at a tablet's width.** Every table sorts both ways from its headers, so the table view keeps its seven columns, Run time among them, with their sort keys from 600 px. Where the tab is narrower than they need (under 704 px, as at a 600 px window), the table scrolls sideways inside its own region, never the page; wider, it fits, and its headers stay at the tab's top edge as the tab scrolls.
 
 The record of 8 December, when neither drawing engine had a seat, follows.
 

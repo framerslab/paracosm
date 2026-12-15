@@ -556,6 +556,8 @@ function groupRowOf(row: GroupRow, members: MemberRow[]): RunGroupRow {
     trajectory: parseTrajectory(line?.summary_trajectory ?? null),
   };
   if (line?.summary_metric != null && out.trajectory.length > 0) out.trajectoryMetric = line.summary_metric;
+  // Whose line it is: the winner's record where the run keeps it, else the first leader's.
+  if (line?.actor_name != null && out.trajectory.length > 0) out.trajectoryLeader = line.actor_name;
   if (row.turns !== null) out.turns = Number(row.turns);
   if (row.cost_usd !== null) out.costUSD = Number(row.cost_usd);
   if (row.duration_ms !== null) out.durationMs = Number(row.duration_ms);

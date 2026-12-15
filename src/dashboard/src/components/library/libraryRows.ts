@@ -107,8 +107,8 @@ export function ownRow(run: RunGroupRow, names: ReadonlyMap<string, string>): Li
     trajectory: run.trajectory,
     // The metric the record keeps; a turn loop's record from before it was kept drew population, which every turn loop records.
     trajectoryMetric: run.trajectoryMetric ?? (run.mode === 'batch-trajectory' || run.mode === 'batch-point' ? undefined : 'population'),
-    // The server draws the winner's line, else the first leader's.
-    lineLeader: run.outcome.kind === 'verdict' || run.outcome.kind === 'ranked' ? run.outcome.name : run.leaders[0]?.name,
+    // The leader whose record the server read the line from, as it names them; an older answer names none, and no name is guessed.
+    lineLeader: run.trajectoryLeader,
     openId: run.runIds[0] ?? run.runKey,
     sessionId: run.sessionId,
     durationMs: run.durationMs,

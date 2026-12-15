@@ -289,13 +289,12 @@ a.scenarioName {
   white-space: nowrap;
 }
 
-// Tablet: the table keeps its columns inside the tab; the date is its day,
-// Run time waits for desktop width, and Scenario and Outcome share what the
-// fixed columns leave with Leaders, cut with their whole words on hover.
+// Tablet: every column stays with its sort key, Run time included, as every
+// table sorts both ways from its headers; the date is its day, and Scenario
+// and Outcome share what the fixed columns leave with Leaders, cut with their
+// whole words on hover.
 @container library (max-width: 1099px) {
-  .colRuntime,
-  .runtime { display: none; }
-  .colDate { width: 6.5rem; }
+  .colDate { width: 5.5rem; }
   .colScenario,
   .colOutcome { width: auto; }
   .year,
@@ -303,6 +302,19 @@ a.scenarioName {
 
   .table[data-layout='table'] th:not(:first-child),
   .table[data-layout='table'] td:not(.choose) { padding: 0 0.5rem; }
+}
+
+// A tab too narrow for the seven columns at a readable width (under 704 px of
+// it, as at a 600 px window): the table keeps that width and scrolls sideways
+// inside its own region, the page never. Wider, the region does not scroll, so
+// the headers stay at the tab's top edge as the tab scrolls.
+@container library (max-width: 703px) {
+  .wrapper[data-layout='table'] {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  .table[data-layout='table'] { min-width: 44rem; }
 }
 
 // A column header that sorts: the whole cell is its key, 44 px tall. The

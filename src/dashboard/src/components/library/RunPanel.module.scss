@@ -391,6 +391,16 @@
   margin-top: 1rem;
 }
 
+// The leader's record, which Reports brings into sight and gives focus to.
+.reportFocus {
+  border-radius: 6px;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
 // The question before a kept run replaces the run on screen.
 .backdrop {
   position: fixed;

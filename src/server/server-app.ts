@@ -168,7 +168,8 @@ function hostedScenarioFacts(sc: ScenarioPackage): HostedScenarioFacts {
 
 function projectHeaderMetrics(sc: ScenarioPackage) {
   return sc.ui?.headerMetrics?.map(metric => {
-    const field = sc.world?.metrics?.[metric.id];
+    // A header metric can be a capacity: its ceiling tells a percent held as 65 of 100 from one held as 0.65.
+    const field = sc.world?.metrics?.[metric.id] ?? sc.world?.capacities?.[metric.id];
     return {
       ...metric,
       label: field?.label,

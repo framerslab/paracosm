@@ -108,5 +108,9 @@ test('the result line names the metric it draws: population for a run the engine
   // A turn loop's record from before the metric was kept drew population, which every turn loop records.
   assert.equal(resultWord(ownRow({ ...run, mode: 'turn-loop' }, new Map())), 'Population');
   assert.equal(resultWord(ownRow({ ...run, mode: 'batch-trajectory' }, new Map())), 'Trajectory');
-  assert.equal(resultName(ownRow({ ...run, mode: 'batch-trajectory', trajectoryMetric: 'morale' }, new Map())), 'Morale of Aria Chen’s colony by turn, 2 points, from 0.5 to 0.6');
+  assert.equal(resultName(ownRow({ ...run, mode: 'batch-trajectory', trajectoryMetric: 'morale', trajectoryLeader: 'Aria Chen' }, new Map())), 'Morale of Aria Chen’s colony by turn, 2 points, from 0.5 to 0.6');
+  // The line names whose colony it is only where the server says: the verdict's winner may not be whose line it is.
+  const won = { ...run, outcome: { kind: 'verdict' as const, name: 'Dietrich Voss' } };
+  assert.equal(resultName(ownRow(won, new Map())), 'Population by turn, 2 points, from 0.5 to 0.6');
+  assert.equal(resultName(ownRow({ ...won, trajectoryLeader: 'Aria Chen' }, new Map())), 'Population of Aria Chen’s colony by turn, 2 points, from 0.5 to 0.6');
 });

@@ -56,6 +56,9 @@ function LeadersValues({ members }: { members: RunRecord[] }) {
   );
 }
 
+/** What the open run says where its leaders' records did not load, in the comparison and over the ranked list. */
+export const LEADERS_FAILED = 'The leaders did not load.';
+
 export function LeadersComparison({ runKey, onOpenLeader }: { runKey: string; onOpenLeader: (runId: string) => void }) {
   const { bundle, loading, error } = useBundle(runKey);
   const pinning = usePinnedRuns();
@@ -64,7 +67,7 @@ export function LeadersComparison({ runKey, onOpenLeader }: { runKey: string; on
     setDropped(!pinning.isPinned(runId) && pinning.pinned.length >= PIN_LIMIT);
     pinning.togglePin(runId);
   }, [pinning]);
-  if (error) return <LoadProblem message="The leaders did not load." />;
+  if (error) return <LoadProblem message={LEADERS_FAILED} />;
   if (loading || !bundle) return <p className={styles.note} role="status">{'Loading the leaders…'}</p>;
   return (
     <section className={styles.leadersCompare} aria-label="The run's leaders compared">

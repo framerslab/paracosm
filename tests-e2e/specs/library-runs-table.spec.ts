@@ -15,7 +15,7 @@ import { test, expect, type Locator, type Page, type Route } from '@playwright/t
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIGURES, failures, measureText } from '../support/readability.js';
-import { keptRows, runKey } from '../support/library.js';
+import { exportRun, keptRows, runKey } from '../support/library.js';
 import { libraryDeleteDir } from '../support/library-delete-dir.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on local servers of their own.');
@@ -709,6 +709,101 @@ async function serveFile(page: Page, runId: string, actorName = 'Aria Chen'): Pr
   return () => reads;
 }
 
+test.describe('a run of 12 leaders: its chosen leader, its records and its report', () => {
+  /** Serves each of the 12 leaders' records and files, each file named for its leader. */
+  async function serveLeaders(page: Page): Promise<void> {
+    const artifact = JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8')) as { metadata: Record<string, unknown> };
+    await page.route(url => /^\/api\/v1\/runs\/fixture-run-3-leader-\d+$/.test(url.pathname), route => {
+      const runId = new URL(route.request().url()).pathname.split('/').pop()!;
+      const n = Number(runId.split('-').pop());
+      return route.fulfill({ json: {
+        record: { runId, actorName: n === 1 ? 'Sarah Lindgren' : `Leader ${n}`, createdAt: '2026-12-06T16:02:00.000Z', scenarioId: 'lunar-outpost' },
+        artifact: { ...artifact, metadata: { ...artifact.metadata, runId } },
+      } });
+    });
+  }
+
+  test('feature 10: the report, its file and the first chosen leader stay one leader when the list reads the run\'s leaders in another order', async ({ page }) => {
+    await serveLeaders(page);
+    // A search's answer lists the run's leader records the other way round, as a list read again may.
+    let reordered = 0;
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', async route => {
+      const answer = await (await route.fetch()).json() as { runs: Array<{ runKey: string; runIds: string[] }> };
+      if (new URL(route.request().url()).searchParams.get('q') === 'Sarah') {
+        for (const run of answer.runs) if (run.runKey === 'fixture-run-3') { run.runIds = [...run.runIds].reverse(); reordered += 1; }
+      }
+      await route.fulfill({ json: answer });
+    });
+    await open(page, RUNS, WIDE, 'light', '&runId=fixture-run-3');
+    const run = runPanel(page);
+    const ranked = run.getByRole('region', { name: 'Leaders, ranked by population at the last turn' });
+    const first = ranked.getByRole('button', { name: /^1 Sarah Lindgren/ });
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await expect(run.getByTestId('library-run-leader-line')).toHaveText('Sarah Lindgren');
+    await panel(page).getByRole('searchbox', { name: /^Search runs/ }).fill('Sarah');
+    await expect.poll(() => param(page, 'q')).toBe('Sarah');
+    await expect.poll(() => reordered, 'the search\'s answer holds the run, its leaders the other way round').toBeGreaterThan(0);
+    await expect(rows(page).first()).toBeVisible();
+    await expect(first).toHaveAttribute('aria-pressed', 'true');
+    await expect(run.getByTestId('library-run-leader-line')).toHaveText('Sarah Lindgren');
+    const file = JSON.parse(readFileSync(await (await exportRun(page, 'json')).path(), 'utf8')) as { metadata: { runId: string } };
+    expect(file.metadata.runId, 'Export saves the first chosen leader\'s file').toBe('fixture-run-3-leader-1');
+  });
+
+  test('feature 10: leaders whose records did not load say so with Retry, are read again as the connection returns, and never call a replay\'s colonies missing', async ({ page, context, request }) => {
+    let failing = true;
+    await page.route(url => url.pathname === '/api/v1/bundles/fixture-run-3', route => failing ? route.fulfill({ status: 500, body: '{}' }) : route.continue());
+    await open(page, RUNS, WIDE, 'light', '&runId=fixture-run-3');
+    const run = runPanel(page);
+    const ranked = run.getByRole('region', { name: 'Leaders, ranked by population at the last turn' });
+    await expect(run.getByText('The leaders did not load.')).toBeVisible();
+    await expect(run.getByText(/colon(y|ies).* not in this run.s replay/)).toHaveCount(0);
+    failing = false;
+    await run.getByRole('button', { name: 'Retry' }).click();
+    await expect(ranked.getByRole('button', { name: /^1 Sarah Lindgren/ })).toBeVisible();
+    await expect(run.getByText('The leaders did not load.')).toHaveCount(0);
+
+    // A read that failed is read again as the connection returns, with no key pressed.
+    failing = true;
+    await page.reload();
+    await expect(run.getByText('The leaders did not load.')).toBeVisible();
+    failing = false;
+    await context.setOffline(true);
+    await context.setOffline(false);
+    await expect(ranked.getByRole('button', { name: /^1 Sarah Lindgren/ })).toBeVisible();
+
+    // With a replay to draw, a failed read of the records leaves the replay's own colonies, never "not in this run's replay".
+    const { examples } = await (await request.get(`${RUNS}/sessions/examples`)).json() as { examples: Array<{ id: string }> };
+    const frames = await (await request.get(`${RUNS}/sessions/${encodeURIComponent(examples[0]!.id)}/replay`)).text();
+    await page.route(url => url.pathname === '/sessions/twelve-replay/replay', route => route.fulfill({ contentType: 'text/event-stream', body: frames }));
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', async route => {
+      const answer = await (await route.fetch()).json() as { runs: Array<Record<string, unknown>> };
+      for (const one of answer.runs) if (one.runKey === 'fixture-run-3') one.sessionId = 'twelve-replay';
+      await route.fulfill({ json: answer });
+    });
+    failing = true;
+    await page.reload();
+    await expect(run.getByTestId('watch-grid-panel')).toHaveCount(2);
+    await expect(run.getByText(/colon(y|ies).* not in this run.s replay/)).toHaveCount(0);
+  });
+
+  test('feature 9: on a phone, Reports from More leaves the leader\'s record in sight and gives it focus, with the leaders compared over it', async ({ page }) => {
+    await serveLeaders(page);
+    await open(page, RUNS, PHONE, 'light', '&runId=fixture-run-3');
+    const run = runPanel(page);
+    await (await runKey(page, 'Compare')).click();
+    await expect(run.getByRole('region', { name: 'The run\'s leaders compared' })).toBeVisible();
+    await run.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name: 'Reports, shown in this panel' }).click();
+    const record = run.getByTestId('library-run-record');
+    await expect(record).toBeFocused();
+    await expect(record).toBeInViewport();
+    await page.waitForTimeout(300);
+    await expect(record).toBeFocused();
+    await expect(record).toBeInViewport();
+  });
+});
+
 test.describe('what a key of the open run answers', () => {
   test('feature 9: on a phone, where the keys stand at the foot, the link\'s note, the replay\'s progress and its result come into sight as More closes', async ({ page }) => {
     await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: EXAMPLES });
@@ -841,6 +936,9 @@ test.describe('what the open run says of a file or a colony that is not there', 
     await run.getByRole('button', { name: 'Retry' }).click();
     await expect(run.getByTestId('library-run-leader')).toBeVisible();
     await expect(run.getByText(/did not load/)).toHaveCount(0);
+    // The file read whole: its leader's record and report, and no word that it is not kept.
+    await expect(run.getByTestId('library-run-file-not-kept')).toHaveCount(0);
+    await expect(run.getByRole('region', { name: 'Report', exact: true })).toBeVisible();
     // The same error where nothing is at the path: the record stays, and no Retry is offered for what is gone.
     answer = { status: 410, json: { error: 'artifact_unreadable', missing: true, record } };
     await page.reload();
@@ -2754,23 +2852,29 @@ test.describe('the picture round of 14 December 2026', () => {
 });
 
 test.describe('the table at a tablet\'s width', () => {
-  test('feature 2: at 600 and 768 px the table holds every column and its sort key inside the tab', async ({ page }) => {
+  test('feature 2: from 600 px every column stands with its sort key, Run time included; at 768 px the table fits the tab, at 600 px it scrolls inside its own region', async ({ page }) => {
+    const COLUMNS = ['Scenario', 'Leaders', 'Turns', 'Date', 'Run time', 'Cost', 'Outcome'];
     for (const width of [600, 768]) {
       await open(page, RUNS, { width, height: 900 }, 'light', '&view=table');
       await expect(rows(page)).toHaveCount(16);
       const region = runsTable(page);
-      for (const name of ['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome']) {
-        await expect(region.getByRole('columnheader', { name }), `${width} px`).toBeVisible();
+      await expect(region.getByRole('columnheader'), `${width} px: the choose column and seven named ones`).toHaveCount(8);
+      for (const name of COLUMNS) {
+        const key = region.getByRole('columnheader', { name }).getByRole('button', { name, exact: true });
+        // Reached in the region's own scroll where the tab is narrower than the table, and then whole inside it.
+        await key.scrollIntoViewIfNeeded();
+        await expect(key, `${width} px: ${name}`).toBeInViewport({ ratio: 1 });
+        const [box, edge] = [(await key.boundingBox())!, (await region.boundingBox())!];
+        expect(box.x, `${width} px: ${name} starts inside the region`).toBeGreaterThanOrEqual(edge.x - 1);
+        expect(box.x + box.width, `${width} px: ${name} ends inside the region`).toBeLessThanOrEqual(edge.x + edge.width + 1);
       }
-      // Every header and its key stand whole inside the region, which stands inside the window.
-      const outside = await region.evaluate(box => {
-        const edge = box.getBoundingClientRect();
-        return [...box.querySelectorAll<HTMLElement>('thead th, thead th button')]
-          .filter(el => el.getBoundingClientRect().width > 1)
-          .filter(el => el.getBoundingClientRect().right > edge.right + 1 || el.getBoundingClientRect().left < edge.left - 1)
-          .map(el => el.textContent?.trim() || el.getAttribute('aria-label'));
-      });
-      expect(outside, `${width} px`).toEqual([]);
+      // Run time sorts both ways at a tablet's width as at a desktop's.
+      await region.getByRole('button', { name: 'Run time', exact: true }).click();
+      await expect(region.getByRole('columnheader', { name: /^Run time/ })).toHaveAttribute('aria-sort', /^(ascending|descending)$/);
+      const scroll = await region.evaluate(box => ({ wide: box.scrollWidth - box.clientWidth, page: document.documentElement.scrollWidth - document.documentElement.clientWidth }));
+      expect(scroll.page, `${width} px: the page itself never scrolls sideways`).toBeLessThanOrEqual(0);
+      if (width === 768) expect(scroll.wide, '768 px: the table fits the tab').toBeLessThanOrEqual(0);
+      else expect(scroll.wide, '600 px: the table scrolls inside its own region').toBeGreaterThan(0);
       const right = (await region.boundingBox())!;
       expect(right.x + right.width, `${width} px`).toBeLessThanOrEqual(width);
     }
