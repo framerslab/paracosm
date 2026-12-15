@@ -235,10 +235,11 @@ function useMenuByKey(open: boolean, keyRef: React.RefObject<HTMLElement | null>
 
 /**
  * The Export key's menu: the run's file and its report, as the run's
- * leader's record holds them. The menu stands over the panel, placed from
- * its key, since the row of keys scrolls sideways and would hide a menu
- * hung inside it; a scroll or a resize moves it with its key, and closes it
- * once the key is out of sight.
+ * leader's record holds them. The menu stands over the whole window, placed
+ * from its key, since the row of keys scrolls sideways and would hide a menu
+ * hung inside it, and the tab is a size container, which would hold a fixed
+ * menu inside its own box; a scroll or a resize moves it with its key, and
+ * closes it once the key is out of sight.
  */
 function ExportMenu({ onPick, ready, offlineId }: {
   onPick: (format: 'json' | 'html' | 'pdf') => Promise<void>;
@@ -257,9 +258,12 @@ function ExportMenu({ onPick, ready, offlineId }: {
   React.useEffect(() => {
     if (!open) return;
     const outside = (event: PointerEvent) => {
-      if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
+      const target = event.target as Node;
+      if (!boxRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('pointerdown', outside);
+    // The menu stands outside the panel's order of keys: it opens on its first line.
+    requestAnimationFrame(() => menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus());
     return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
   const placeFrom = (box: DOMRect): React.CSSProperties => {
@@ -298,22 +302,39 @@ function ExportMenu({ onPick, ready, offlineId }: {
   return (
     <div className={styles.menuBox} ref={boxRef}
       onKeyDown={event => {
-        if (event.key === 'Escape' && open) {
+        if (!open) return;
+        if (event.key === 'Escape') {
           event.stopPropagation();
           setOpen(false);
           keyRef.current?.focus();
+          return;
         }
+        // Tab leaves the menu from its key, to the key after it or before it.
+        if (event.key === 'Tab') {
+          setOpen(false);
+          keyRef.current?.focus();
+          return;
+        }
+        if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const items = [...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
+        const at = items.indexOf(document.activeElement as HTMLElement);
+        const next = event.key === 'Home' ? 0 : event.key === 'End' ? items.length - 1
+          : event.key === 'ArrowDown' ? (at + 1) % items.length : (at - 1 + items.length) % items.length;
+        items[next]?.focus();
       }}>
       <button ref={keyRef} type="button" className={styles.key} aria-haspopup="menu" aria-expanded={open}
         aria-controls={open ? menuId : undefined} aria-describedby={offlineId} disabled={working || !ready || offline} onClick={toggle}>
         {working ? 'Preparing…' : 'Export'}
       </button>
-      {open && !offline && (
+      {open && !offline && createPortal(
         <div id={menuId} ref={menuRef} role="menu" aria-label="Export" className={styles.menu} style={place}>
           <button type="button" role="menuitem" onClick={() => void pick('json')}>Run file (.json)</button>
           <button type="button" role="menuitem" onClick={() => void pick('html')}>Report (.html)</button>
           <button type="button" role="menuitem" onClick={() => void pick('pdf')}>Report (.pdf)</button>
-        </div>
+        </div>,
+        document.body,
       )}
       {failed && <span role="status" className={styles.note}>The file was not made. Try again.</span>}
     </div>

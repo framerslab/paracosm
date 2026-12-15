@@ -79,7 +79,8 @@ export async function exportRun(page: Page, format: keyof typeof EXPORTS) {
   await panel.getByRole('button', { name: 'Export', exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    panel.getByRole('menuitem', { name: EXPORTS[format], exact: true }).click(),
+    // The menu stands over the whole window, outside the panel.
+    page.getByRole('menu', { name: 'Export' }).getByRole('menuitem', { name: EXPORTS[format], exact: true }).click(),
   ]);
   return download;
 }

@@ -624,12 +624,19 @@ test.describe('one table, and a run open in a panel beside it', () => {
     await expect(exportKey).toBeEnabled();
     await exportKey.click();
     // The menu opens in sight, over the panel, never inside the row of keys that scrolls sideways.
+    const menu = page.getByRole('menu', { name: 'Export' });
     for (const name of ['Run file (.json)', 'Report (.html)', 'Report (.pdf)']) {
-      await expect(runPanel(page).getByRole('menuitem', { name })).toBeInViewport({ ratio: 1 });
+      await expect(menu.getByRole('menuitem', { name })).toBeInViewport({ ratio: 1 });
     }
+    // It hangs by its key, under it or over it, whatever box the tab draws in.
+    const key = (await exportKey.boundingBox())!;
+    const box = (await menu.boundingBox())!;
+    const gap = box.y >= key.y ? box.y - (key.y + key.height) : key.y - (box.y + box.height);
+    expect(gap, 'the menu stands by its key').toBeGreaterThanOrEqual(0);
+    expect(gap, 'the menu stands by its key').toBeLessThanOrEqual(8);
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      runPanel(page).getByRole('menuitem', { name: 'Run file (.json)' }).click(),
+      menu.getByRole('menuitem', { name: 'Run file (.json)' }).click(),
     ]);
     expect(download.suggestedFilename()).toMatch(/\.json$/);
   });
