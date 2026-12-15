@@ -1047,8 +1047,11 @@ Send `POST /api/quickstart/compile-from-seed` with `seedText` (200 to
 for the compiled scenario's subject. On a dashboard on your own computer,
 `provider` (any text provider AgentOS supports but OpenAI and Anthropic, which
 the request's keys choose), `model` and `baseUrl` run the compile on that
-model, with none of the request's keys and no fallback. Elsewhere `provider`
-and `model` are ignored and a `baseUrl` answers **400**. On Ollama the compile
+model, with none of the request's keys and no fallback. Elsewhere that
+`provider` and `model` are ignored and a `baseUrl` answers **400**, as it does
+anywhere for a hosted provider, whose call would carry the server's key.
+`"provider": "openai"` or `"anthropic"` decides which of two keys the compile
+runs on, when the request brings both. On Ollama the compile
 sends no web search; with `ground: true` its first step is then
 `{"step": "grounding", "status": "skipped"}`.
 
