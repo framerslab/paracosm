@@ -55,27 +55,42 @@
     var status = doc.getElementById(button.getAttribute('data-status') || '') ||
       (button.parentElement && button.parentElement.querySelector('[role="status"]'));
     if (from && !part) return;
+    /** The install line's key says Copied itself, as on the home page: its status line is for a screen reader until a copy is refused. */
+    var onKey = button.classList.contains('lp-copy');
+    var rest = function () {
+      if (!onKey) return;
+      button.textContent = 'Copy';
+      button.classList.remove('lp-copied');
+    };
     var press = 0;
     var timer = 0;
     button.hidden = false;
     button.addEventListener('click', function () {
       var mine = ++press;
       clearTimeout(timer);
+      rest();
       if (status) {
         status.textContent = '';
-        status.classList.remove('sp-refused');
+        status.classList.remove('sp-refused', 'lp-refused');
       }
       var text = part ? (part.textContent || '').replace(/\s+$/, '') : button.getAttribute('data-copy') || '';
       var copied = function () {
         if (mine !== press || !status) return;
         status.textContent = 'Copied';
-        timer = setTimeout(function () { status.textContent = ''; }, 2000);
+        if (onKey) {
+          button.textContent = 'Copied';
+          button.classList.add('lp-copied');
+        }
+        timer = setTimeout(function () {
+          status.textContent = '';
+          rest();
+        }, 2000);
       };
       var refused = function () {
         if (mine !== press) return;
         if (status) {
           status.textContent = 'The browser did not copy it. Select it and copy it.';
-          status.classList.add('sp-refused');
+          status.classList.add(onKey ? 'lp-refused' : 'sp-refused');
         }
         if (shownAt) selectText(shownAt);
       };

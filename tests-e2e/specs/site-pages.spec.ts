@@ -962,12 +962,31 @@ test('a Copy key whose copy is refused selects the words it stands beside, on Co
     for (const [path, name, words] of [['/contact', 'Copy the address', 'team@frame.dev'], ['/about', 'Copy the install command', 'npm install paracosm']] as const) {
       await page.goto(path);
       await ready(page);
+      // The install line's key shows while its field is pointed at.
+      if (path === '/about') await page.locator('main .lp-install-field').hover();
       await page.getByRole('button', { name, exact: true }).click();
-      await expect(page.locator('main [role="status"]').filter({ hasText: 'The browser did not copy it. Select it and copy it.' })).toBeVisible();
+      const said = page.locator('main [role="status"]').filter({ hasText: 'The browser did not copy it. Select it and copy it.' });
+      await expect(said).toBeVisible();
+      expect(await said.evaluate(el => getComputedStyle(el).clipPath), `${path} shows what it says`).toBe('none');
       expect(await page.evaluate(() => getSelection()!.toString().trim()), `${path} selects its words`).toBe(words);
     }
   } finally {
     await context.close();
+  }
+});
+
+test('About\'s install key says Copied, then Copy again', async ({ browser }) => {
+  const { page, errors, close } = await openWithClipboard(browser, { width: 1440, height: 900 }, '/about');
+  try {
+    await page.locator('main .lp-install-field').hover();
+    const key = page.getByRole('button', { name: 'Copy the install command', exact: true });
+    await key.click();
+    await expect(key).toHaveText('Copied');
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('npm install paracosm');
+    await expect(key).toHaveText('Copy', { timeout: 4_000 });
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
   }
 });
 

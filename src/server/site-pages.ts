@@ -519,9 +519,9 @@ function faqMain(ctx: SitePageContext): string {
     <div class="sp-faq-groups">
     ${sections}
     </div>
-    <script>${FAQ_FOLDS}</script>
   </div>
-</section>`;
+</section>
+<script>${FAQ_FOLDS}</script>`;
 }
 
 /** A line drawing a row of the Contact page leads with, 24 px in the ink, which a screen reader skips. */
@@ -555,7 +555,7 @@ function contactMain(): string {
     <h1 class="sp-title" id="sp-title" data-text="heading">${WORDS.contact.h1}</h1>
     <p class="lp-sec-lead" data-text="body">Write to the team behind Paracosm, report a bug or contribute.</p>
     <div class="sp-mail">
-      <a class="sp-mail-address" id="sp-mail-address" href="mailto:${TEAM}" data-text="heading">${TEAM}</a>
+      <a class="sp-mail-address" href="mailto:${TEAM}" id="sp-mail-address" data-text="heading">${TEAM}</a>
       <button type="button" class="sp-action sp-copy" data-copy="${TEAM}" data-select="sp-mail-address" aria-label="Copy the address" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg><span class="sp-copy-word">Copy</span></button>
       <p class="sp-copy-status" role="status" data-text="other"></p>
     </div>
