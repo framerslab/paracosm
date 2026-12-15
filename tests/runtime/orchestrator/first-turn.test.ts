@@ -14,7 +14,7 @@ import { withStubOpenAi } from '../helpers/stub-openai-transport.js';
 
 test('Watch opens Lunar Arrival before the first request for heads. Replay, Reports and Chat keep one turn.', async () => {
   const config = normalizeSimulationConfig({
-    actors: lunarScenario.presets[0].leaders, turns: 1, population: 30,
+    actors: lunarScenario.presets[0].leaders.slice(0, 2), turns: 1, population: 30,
     provider: 'openai', apiKey: 'placeholder-key-for-a-test', liveSearch: false,
     economics: { profileId: 'deterministic_first' },
   }, lunarScenario);
@@ -28,7 +28,7 @@ test('Watch opens Lunar Arrival before the first request for heads. Replay, Repo
     if (event === 'status') frames.push({ type: 'status', leader: '', data: data as Record<string, unknown> });
     if (event === 'sim') frames.push(JSON.parse(JSON.stringify(data)));
   }, undefined, lunarScenario, artifact => {
-    lengths.push(artifact.trajectory.timepoints.length);
+    lengths.push(artifact.trajectory?.timepoints?.length ?? 0);
   }, {}, (leader, personnel, options) => runSimulation(leader, personnel, { ...options, writeOutputFile: false })));
 
   assert.ok(beforePicks, 'the stub received a promotion request');
@@ -37,6 +37,12 @@ test('Watch opens Lunar Arrival before the first request for heads. Replay, Repo
   assert.equal(opening.crises[0]?.sides.find(side => side?.crisis)?.crisis?.title, 'Lunar Arrival');
   assert.deepEqual(lengths, [1, 1]);
   const replay = computeGameState(frames, true);
+  const recorded = computeGameState(frames.filter(frame => frame.data?.phase !== 'turn-opening'), true);
+  // Reports and the run strip fold these same per-leader events in order.
+  for (const id of replay.actorIds) {
+    const rows = (state: typeof replay) => state.actors[id].events.map(({ type, turn, data }) => ({ type, turn, data }));
+    assert.deepEqual(rows(replay), rows(recorded));
+  }
   const [a, b] = replay.actorIds.map(id => replay.actors[id].events);
   assert.deepEqual([...computeTurnDiff(a, b).keys()], [1]);
   assert.equal(pairTurnAt(replay, 1).crises.length, 1);
@@ -54,4 +60,29 @@ test('Watch opens Lunar Arrival before the first request for heads. Replay, Repo
     const done = events.find(event => event.type === 'turn_done')!;
     assert.deepEqual(index ? population.b : population.a, [{ turn: 1, value: (done.data.metrics as { population: number }).population }]);
   }
+});
+
+test('a stop while choosing heads leaves no played turn or crisis for Chat', async () => {
+  const controller = new AbortController();
+  const leader = lunarScenario.presets[0].leaders[0];
+  const frames: SimEvent[] = [];
+  const scenario = { ...lunarScenario, hooks: { ...lunarScenario.hooks, getMilestoneEvent: () => null } };
+  const artifact = await withStubOpenAi(request => {
+    if (request.lastUser.includes('You must promote')) controller.abort('user_aborted');
+    return '{}';
+  }, () => runSimulation(leader, [], {
+    scenario, maxTurns: 1, provider: 'openai', apiKey: 'placeholder-key-for-a-test',
+    signal: controller.signal, writeOutputFile: false,
+    onTurnOpening: opening => frames.push({ type: 'status', leader: '', data: { phase: 'turn-opening', leader: leader.name, opening } }),
+    onEvent: event => frames.push(JSON.parse(JSON.stringify(event))),
+  }));
+  assert.equal(frames[0].data?.phase, 'turn-opening');
+  const waiting = pairTurnAt(computeGameState(frames.slice(0, 1), false), 1);
+  assert.equal(waiting.time, scenario.setup.defaultStartTime);
+  assert.deepEqual(waiting.crises, []);
+  assert.equal(frames.at(-1)?.type, 'sim_aborted');
+  assert.equal(frames.at(-1)?.data?.completedTurns, 0);
+  assert.equal(pairTurnAt(computeGameState(frames, false), 1).time, undefined);
+  assert.equal(artifact.trajectory?.timepoints?.length ?? 0, 0);
+  assert.ok(!frames.some(frame => frame.type === 'turn_start' || frame.type === 'turn_done'));
 });
