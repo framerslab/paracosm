@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { SimEvent } from '../../hooks/useSSE';
 import { computeGameState } from '../../hooks/useGameState';
-import { buildVizSnapshots } from './useVizSnapshots';
+import { buildVizSnapshots, createSnapshotReader } from './useVizSnapshots';
 
 const LEADER = 'Aria Chen';
 const agent = { agentId: 'col-bruno-morales', name: 'Bruno Morales', department: 'engineering', role: 'Chief Engineer', rank: 'chief', alive: true, marsborn: false, psychScore: 0.8, age: 51, generation: 0, childrenIds: [], featured: true, mood: 'defiant', shortTermMemory: [] };
@@ -31,4 +31,20 @@ test('buildVizSnapshots pairs a resumed fork\'s rosters with their own turns and
   assert.equal(snaps[1].powerKw, 400);
   assert.equal(snaps[1].pressurizedVolumeM3, 3000);
   assert.deepEqual(snaps[0].eventCategories, ['medical']);
+});
+
+test('createSnapshotReader keeps a leader\'s snapshots until that leader records more', () => {
+  const read = createSnapshotReader();
+  const other = (events: SimEvent[]) => events.map(event => ({ ...event, leader: 'Dietrich Voss' }));
+  const first = [...resumedTurn(1, 2035, 0, 900), ...other(resumedTurn(1, 2035, 1, 800))];
+  const before = read(computeGameState(first, false));
+  // The same events read again, as after an event that is neither leader's, give the same record.
+  assert.equal(read(computeGameState([...first], true)), before);
+  const after = read(computeGameState([...first, ...resumedTurn(2, 2039, 1, 880)], false));
+  assert.equal(after['Dietrich Voss'], before['Dietrich Voss']);
+  assert.deepEqual(after[LEADER].map(snapshot => snapshot.turn), [1, 2]);
+  assert.deepEqual(after, buildVizSnapshots(computeGameState([...first, ...resumedTurn(2, 2039, 1, 880)], false)));
+  // Another run with as many events is read for itself.
+  const rerun = read(computeGameState([...resumedTurn(1, 2035, 3, 700), ...other(resumedTurn(1, 2035, 1, 800))], false));
+  assert.equal(rerun[LEADER][0].deaths, 3);
 });

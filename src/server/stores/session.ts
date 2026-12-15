@@ -197,6 +197,13 @@ export interface SessionStore {
    * `owner` (a string) the sessions saved under that owner key alone.
    */
   heldRunKeys(keys: readonly string[], owner?: string): Promise<Set<string>>;
+  /**
+   * Deletes one saved session, unless an admin pinned it; with `owner` (a
+   * string) only a session saved under that owner key. True when it went.
+   */
+  deleteSession(id: string, owner?: string): Promise<boolean>;
+  /** The ids of the sessions saved under any of `keys` (their runs' keys). */
+  idsForRunKeys(keys: readonly string[]): Promise<string[]>;
   /** Each of `ids`' run key, for the sessions that have one. */
   runKeysOf(ids: readonly string[]): Promise<Map<string, string>>;
   /** Number of currently stored sessions. Useful for tests + smoke checks. */
@@ -489,6 +496,28 @@ export function openSessionStore(
         for (const row of rows) found.add(row.runKey);
       }
       return found;
+    },
+
+    async deleteSession(id, owner) {
+      const adapter = await getAdapter();
+      // One statement: true only when this call removed the row, so two
+      // deletes of one replay, or a delete that meets the ring's eviction,
+      // count it once.
+      const result = owner === undefined
+        ? await adapter.run('DELETE FROM sessions WHERE id = ? AND pinned = 0', [id])
+        : await adapter.run('DELETE FROM sessions WHERE id = ? AND pinned = 0 AND owner = ?', [id, owner]);
+      return result.changes > 0;
+    },
+
+    async idsForRunKeys(keys) {
+      const unique = [...new Set(keys)].filter(key => typeof key === 'string' && key.length > 0);
+      if (unique.length === 0) return [];
+      const adapter = await getAdapter();
+      const rows = await adapter.all<{ id: string }>(
+        `SELECT id FROM sessions WHERE runKey IN (${unique.map(() => '?').join(', ')})`,
+        unique,
+      );
+      return rows.map(row => row.id);
     },
 
     async runKeysOf(ids) {

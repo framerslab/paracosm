@@ -18,7 +18,7 @@ export function FingerprintDiff({ artifacts }: FingerprintDiffProps): JSX.Elemen
       </section>
     );
   }
-  const cssVars = { gridTemplateColumns: `repeat(${artifacts.length}, 1fr)` } as React.CSSProperties;
+  const cssVars = { gridTemplateColumns: `repeat(${artifacts.length}, minmax(0, 1fr))` } as React.CSSProperties;
   return (
     <section className={styles.diffSection} aria-label="Fingerprint comparison">
       <header className={styles.diffHead}>

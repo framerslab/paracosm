@@ -171,6 +171,7 @@ import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../
 import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
+import { againItem } from '../support/run-again.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -3268,7 +3269,7 @@ for (const source of ['stored replay', 'saved file'] as const) {
       expect(fixture.ok()).toBe(true);
       const { id, file } = await fixture.json() as { id: string; file: unknown };
       if (source === 'stored replay') {
-        await page.goto(`/sim?tab=sim&replay=${id}`);
+        await page.goto(`/sim?tab=sim&watchTurn=end&replay=${id}`);
       } else {
         const fileUrl = `${SERVER}/legacy-notice-fixture.json`;
         await page.route(fileUrl, async route => {
@@ -3392,9 +3393,9 @@ screenTest('an Atlas Lab pair shows its verdict and notices after Run again', as
     await secondAddress(context, info, 2);
     const documentStart = () => page.evaluate(() => performance.timeOrigin);
     const beforeRerun = await documentStart();
-    // The verdict's actions are for reading this run. Run again is available on its turns.
-    await page.getByRole('button', { name: 'Play from turn 1', exact: true }).click();
-    const again = page.getByText('Spin up a new run').locator('..').getByRole('button');
+    // The verdict's actions are for reading this run. Run again is in the header's run actions menu.
+    await page.getByRole('button', { name: 'Watch it again', exact: true }).click();
+    const again = await againItem(page);
     await expect(again).toBeEnabled();
     await expect(again).toHaveText(/Run again/);
     // Run again opens its run through a page load, as Start does.
@@ -3521,6 +3522,8 @@ screenTest('feature 14: Watch from 3, at 24 and at 300', async ({ page }) => {
         // One panel a leader, the first ones drawn.
         await expect(track.locator('[aria-label^="Living swarm grid for actor "]')).toHaveCount(leaders, { timeout: 120_000 });
         await expect(track.getByText('Aria Chen', { exact: true }).first()).toBeVisible();
+        // No pair playhead plays a run of three or more: the address keeps no ask to open it on turn 1 and play.
+        await expect(page).not.toHaveURL(/[?&]watch(Turn|Play)=/);
         const canvas = track.locator('canvas').first();
         await track.scrollIntoViewIfNeeded();
         await expect.poll(() => canvas.evaluate(countTiles), { message: 'the first leader\'s panel draws its Game of Life cells', timeout: 30_000 }).toBeGreaterThan(0);
@@ -3645,7 +3648,7 @@ const howLines = (o: { turns?: number; settlement?: string; batch?: number } = {
   'On each turn an AI leader reads the event and its departments’ reports, picks a bold or a safe option and writes why. Its rule is to take the bold option when that option’s chance reaches the leader’s bar, a number set by its personality. It breaks the rule only for a fact the odds leave out, and names that fact.',
   'RISKY or SAFE says which option it took. WIN or LOSS says whether it paid off.',
   `After ${o.turns === undefined ? 'the last turn' : `turn ${o.turns}`} a verdict names the winner or a tie, says why, and scores each ${o.settlement ?? 'side'} 0 to 10 for survival, prosperity, morale and innovation.`,
-  'With two leaders, picking a winner is optional and changes nothing in the run.',
+  'With two leaders, picking a winner is optional and changes nothing in the run. Watch plays the run one turn every 6 seconds: each colony’s people move to their new places and its figures count to their new values, and the trace beside them lists each source, forged tool and decision as it comes. Press any of them, or a person, for the whole card. Pause holds a turn, the speed key plays from 0.5x to 4x, and the verdict comes after the last turn.',
   `With 3 or more leaders, each runs the scenario on its own${o.batch === undefined ? '' : `, ${o.batch} at a time`}. The report ranks them in quarters on morale, population and deaths, with no single winner.`,
 ];
 /** The three drawings of one sample turn, in the order of their lines (the second, third and fourth): what each says to a screen reader, and the words drawn on it. */
@@ -5139,7 +5142,7 @@ screenTest('the Start bar is one height held or resting while the whole notice s
   }
 });
 
-screenTest('each of the home page’s eight Run keys opens its scenario with the brief or twin fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
+screenTest('each of the home page’s eight Run keys names its scenario, the twin rows open with their fields filled, and the Run tab’s figures agree with the row', async ({ page }) => {
   test.setTimeout(300_000);
   await page.setViewportSize(WIDE);
   await useLook(page, 'dark');
@@ -5167,7 +5170,15 @@ screenTest('each of the home page’s eight Run keys opens its scenario with the
       const key = page.locator(`li.lp-scn[data-scenario="${row.id}"] a.lp-scn-run`);
       await expect(key).toHaveText(`Run this scenario: ${row.name}`);
       await expect(key).toHaveAccessibleName(new RegExp(`^Run this scenario\\s*:\\s*${row.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
-      await key.click();
+      const twinRow = Object.hasOwn(TWIN_ROWS, row.id);
+      if (twinRow) {
+        await key.click();
+      } else {
+        // A simulation row's key starts its run on Watch in one press (first-run-one-press.spec.ts). The
+        // scenario's own address without start=1 opens the Run tab on it, where its figures are read.
+        await expect(key).toHaveAttribute('href', `/sim/scenario/${row.id}?start=1`);
+        await page.goto(`/sim/scenario/${row.id}`);
+      }
 
       // The row's people and turns, which are the scenario file's own.
       const stated = /^(\d+) (.+) · (\d+) turns?$/.exec(row.size);

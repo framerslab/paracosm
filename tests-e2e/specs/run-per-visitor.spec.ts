@@ -16,6 +16,7 @@
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { openTab } from '../support/frame.js';
 import { noRunOnPage, openRunTab, pressStart, startKey } from '../support/start-run.js';
+import { finishedRun } from '../support/run-again.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The scripted runner runs on a local server of its own.');
 const BASE = 'http://127.0.0.1:3459';
@@ -26,7 +27,6 @@ const RUN_MS = 30_000;
 const pill = (page: Page, text: string) => page.getByRole('status', { name: new RegExp(`^Simulation status: ${text}\\.`) }).first();
 /** Text the page shows: its hidden panels (another tab's header, the Settings form) hold the names too. */
 const shown = (page: Page, text: string) => page.getByText(text).filter({ visible: true });
-const finishedRun = (page: Page) => shown(page, 'Spin up a new run').first();
 /** What the Run tab says above Start when every run slot on the server is in use. */
 const SLOTS_IN_USE = 'Every run slot on the server is in use. Press Start again in a minute.';
 

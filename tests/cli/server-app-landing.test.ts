@@ -104,7 +104,8 @@ test('the landing page tells a visitor what to use today', () => {
   assert.match(getStarted, /href="\/docs"/, 'the section must link the API reference');
   const first = html.slice(html.indexOf('<section class="lp-first"'), html.indexOf('</section>', html.indexOf('<section class="lp-first"')));
   assert.match(first, /npm install paracosm/, 'the first screen must carry the install line');
-  assert.match(first, /<a class="lp-key" href="\/sim"/, 'the first screen must link the hosted dashboard');
+  // One press starts a run: the key opens Watch, where the demo starts it (start=1).
+  assert.match(first, /<a class="lp-key" href="\/sim\?start=1"/, 'the first screen must start a run in the hosted dashboard');
 });
 
 /** The markup from `open` up to the first `close` after it. */
@@ -228,12 +229,14 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
   assert.match(form, /^<form\b[^>]*\saction="\/sim"/, 'the form must send to /sim');
   assert.match(form, /^<form\b[^>]*\smethod="get"/, 'the form must send a GET');
   assert.match(form, /<input type="hidden" name="tab" value="quickstart">/, 'the form must carry tab=quickstart');
+  assert.match(form, /<input type="hidden" name="start" value="1">/, 'the form must carry start=1: the demo compiles the what-if and starts its run');
   const field = form.match(/<textarea\b[^>]*>/)?.[0] ?? '';
   assert.match(field, /\sname="prompt"/, 'the field must send the prompt');
   assert.match(field, /\sid="lp-own-field"/);
   // With scripts off nothing else holds the text: 880 characters at up to 9 bytes each fit in 8,000 bytes of the address.
   assert.match(field, /\smaxlength="880"/, 'with scripts off the field must hold 880 characters at most, so the address fits the server');
   assert.match(field, /\srequired/, 'with scripts off an empty field must not send');
+  assert.match(field, /\sminlength="200"/, 'with scripts off a what-if under the 200 characters the demo compiles must not send');
   assert.ok(form.indexOf('name="tab"') < form.indexOf('name="prompt"'), 'the address must read tab=quickstart before the prompt');
   // One visible heading names the form; the field's label stays for screen readers only.
   assert.equal((form.match(/<h3\b/g) ?? []).length, 1, 'the form must have one heading');
@@ -252,7 +255,7 @@ test('Bring your own what-if is a form that opens Quickstart with its text, befo
  */
 const TWIN_ROW_SCENARIOS = new Set(['t2d-glp1-protocol', 'product-first-week']);
 
-test('each scenario row carries a Run this scenario key that opens /sim on that scenario, outside its summary, with no SCENARIO tag', async () => {
+test('each scenario row carries a Run this scenario key that starts that scenario on /sim, outside its summary, with no SCENARIO tag', async () => {
   const scenarios = section('scenarios');
   const ids = readdirSync(resolve(root, 'scenarios'))
     .filter((name) => name.endsWith('.json'))
@@ -269,11 +272,11 @@ test('each scenario row carries a Run this scenario key that opens /sim on that 
     if (TWIN_ROW_SCENARIOS.has(id)) {
       assert.equal(key[1], `/sim?tab=quickstart&amp;make=twin&amp;twin=${id}`, `${id}: the key must open the Run tab's Digital twin side on this scenario`);
     } else {
-      assert.equal(key[1], `/sim/scenario/${id}`, `${id}: the key must open the Run tab on this scenario`);
-      // Followed on the server, the key makes this scenario the visitor's pick.
+      assert.equal(key[1], `/sim/scenario/${id}?start=1`, `${id}: the key must start this scenario's run (start=1)`);
+      // Followed on the server, the key makes this scenario the visitor's pick, and the dashboard starts its run.
       const picked = await fetch(`${localSite}${key[1]}`, { redirect: 'manual' });
-      assert.equal(picked.status, 302, `${id}: the key's address must redirect to the Run tab`);
-      assert.equal(picked.headers.get('location'), `/sim?tab=quickstart&pick=${encodeURIComponent(id)}`, `${id}: the redirect must open the Run tab, naming the scenario it picked`);
+      assert.equal(picked.status, 302, `${id}: the key's address must redirect to the dashboard`);
+      assert.equal(picked.headers.get('location'), `/sim?start=1&tab=quickstart&pick=${encodeURIComponent(id)}`, `${id}: the redirect must keep start=1 and name the scenario it picked`);
       assert.match(picked.headers.getSetCookie().join('\n'), new RegExp(`paracosm_scenario=${encodeURIComponent(id)};`), `${id}: the key must pick this scenario`);
     }
     assert.equal(key[2], name, `${id}: the key's hidden words must name the scenario`);
@@ -556,7 +559,7 @@ test('the landing page title fits in 60 characters and leads with the digital tw
 });
 
 test('the served landing page leads with the digital twin API and keeps what differs between timelines', () => {
-  const lead = "Paracosm is an open-source digital twin API. Describe a person, a team or a colony and the change you're weighing. AI agents run each future from the same start, so you can see where they part and why.";
+  const lead = "Paracosm is an open-source digital twin API. AI agents run each future from the same start, so you can see where they part and why.";
   assert.equal(html.match(/<meta name="description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta property="og:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
   assert.equal(html.match(/<meta name="twitter:description" content="([^"]*)">/)?.[1], LANDING_DESCRIPTION);
@@ -746,6 +749,73 @@ test('turn 0 uses the Mars Genesis roster before either commander assigns depart
   );
   const { start: _start, ...withoutStart } = pinnedRun as SavedRun & { start?: unknown };
   assert.throws(() => buildLandingReplay(withoutStart, scenarioFiles), /has no starting colony/);
+});
+
+test('the digest carries what each turn rested on: its tools with their fields, its reports with their sources, and the decisions, in the recorded order', () => {
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
+  type Recorded = { type: string; leader: string; data: { turn: number; name?: string; department?: string; inputFields?: string[]; outputFields?: string[]; citationList?: Array<{ text: string; url: string }> } };
+  const recorded = pinnedRun.events.filter(event => event.event === 'sim').map(event => event.data as Recorded);
+  for (const frame of replay.frames) {
+    const want = recorded.filter(event => event.data.turn === frame.turn && ['forge_attempt', 'specialist_done', 'decision_made'].includes(event.type));
+    assert.deepEqual(
+      frame.trace.map(item => [item.kind, replay.leaders[item.side].name]),
+      want.map(event => [event.type === 'forge_attempt' ? 'tool' : event.type === 'specialist_done' ? 'report' : 'decision', event.leader]),
+      `turn ${frame.turn}: the order the run recorded`,
+    );
+    frame.trace.forEach((item, order) => {
+      const { data } = want[order];
+      if (item.kind === 'tool') {
+        const tool = frame.sides[item.side].tools[item.tool];
+        assert.equal(tool.name, data.name);
+        assert.deepEqual([tool.inputs, tool.outputs], [data.inputFields, data.outputFields]);
+        assert.ok(tool.about, `${tool.name} says what it does`);
+        assert.equal(tool.reason, '', 'a tool that passed has no reason against it');
+      }
+      if (item.kind === 'report') {
+        assert.equal(replay.departments[item.department], data.department);
+        const cited = item.sources.map(index => replay.sources[index]);
+        assert.deepEqual(new Set(cited.map(source => `${source.text}|${source.url}`)), new Set(data.citationList!.map(source => `${source.text}|${source.url}`)));
+        assert.ok(cited.every(source => /^https?:/.test(source.url)), 'every source has an address to open');
+      }
+    });
+  }
+  // Turn 2 of the first leader: the medical department's tool, as the run recorded it.
+  const tool = replay.frames[1].sides[0].tools.find(candidate => candidate.name === 'perchlorate_water_risk_score');
+  assert.equal(tool?.score, 0.98);
+  assert.equal(tool?.department, 'medical');
+});
+
+test('the digest says each person’s mood at each turn, and what the people it names said of the turn’s event', () => {
+  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
+  assert.ok(replay.start.people.every(person => person[4] === -1), 'the starting roster records no mood');
+  for (const frame of replay.frames) {
+    for (const side of frame.sides) {
+      assert.ok(side.people.every(person => replay.moods[person[4]]), `turn ${frame.turn}: everyone has a mood`);
+      assert.ok(side.words.length >= 8, `turn ${frame.turn}: the people who spoke are quoted`);
+      assert.ok(side.words.every(([, words]) => words && !words.startsWith('Event "')), 'their words alone');
+    }
+  }
+  const yuki = replay.names.indexOf('Dr. Yuki Tanaka');
+  const turn2 = replay.frames[1].sides[0];
+  assert.equal(replay.moods[turn2.people.find(person => person[0] === yuki)![4]], 'anxious');
+  assert.match(turn2.words.find(([who]) => who === yuki)![1], /^Perchlorate in the water loop/);
+});
+
+test('a tool the judge rejected keeps the judge’s reason, and an address a page cannot open is left out', () => {
+  const changed: SavedRun = {
+    ...pinnedRun,
+    events: pinnedRun.events.map(event => {
+      if (event.event !== 'sim') return event;
+      const sim = event.data as { type: string; data: Record<string, unknown> };
+      if (sim.type === 'forge_attempt') return { ...event, data: { ...sim, data: { ...sim.data, approved: false, confidence: 0.41, errorReason: 'It returns a field its schema does not declare.' } } };
+      if (sim.type === 'specialist_done') return { ...event, data: { ...sim, data: { ...sim.data, citationList: [{ text: 'A note', url: 'javascript:alert(1)' }, { text: 'A paper', url: 'https://example.org/paper' }] } } };
+      return event;
+    }),
+  };
+  const replay = buildLandingReplay(changed, scenarioFiles);
+  const tools = replay.frames.flatMap(frame => frame.sides.flatMap(side => side.tools));
+  assert.ok(tools.length > 0 && tools.every(tool => !tool.passed && tool.reason === 'It returns a field its schema does not declare.'));
+  assert.deepEqual(replay.sources, [{ text: 'A note', url: '' }, { text: 'A paper', url: 'https://example.org/paper' }]);
 });
 
 test('each timeline keeps the birth name recorded for a shared agent id', () => {

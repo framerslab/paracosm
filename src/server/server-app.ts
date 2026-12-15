@@ -110,8 +110,9 @@ import {
 import { makeRunProvenance } from '../engine/schema/index.js';
 import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
 import { verdictWinner } from './services/run-groups.js';
+import { unlink } from 'node:fs/promises';
 import { createExampleRunsReader, createSessionSummaries } from './services/example-runs.js';
-import { isRunOutputFileName, resolveRunsDir } from './services/run-artifact-file.js';
+import { isRunOutputFileName, removableRunFile, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
 import type { RunScope } from './stores/run-history.js';
@@ -125,7 +126,7 @@ import { TWIN_RUN_TURNS } from './digital-twin-example.js';
 import { buildTwinRecording } from './digital-twin-recording.js';
 import { readTwinClip, TWIN_CLIP_FILES } from './digital-twin-clip.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
-import { BLOG_ORIGIN, BLOG_PATH, HOSTED_BLOG, blogFeedXml, blogIndexHtml, blogPostHtml, blogRequestAt, pageCount, pageHref, servedPosts } from './blog/blog.js';
+import { blogRedirect } from './blog-redirects.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -706,12 +707,20 @@ function refuseScenarioSource(res: ServerResponse, scenario: unknown, route: str
   return true;
 }
 
+/**
+ * The words a failed request is answered with: an error's own message,
+ * never its stack; a thrown value that is not an Error gets a fixed line.
+ */
+function publicErrorWords(error: unknown): string {
+  return error instanceof Error ? error.message : 'The request could not be handled.';
+}
+
 function writeJsonError(res: ServerResponse, error: unknown, fallbackStatus = 400): void {
   const status = error instanceof RequestBodyTooLargeError
     ? error.statusCode
     : fallbackStatus;
   res.writeHead(status, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({ error: String(error) }));
+  res.end(JSON.stringify({ error: publicErrorWords(error) }));
 }
 
 /** Resolves when the response can take more, or when it has closed. */
@@ -2309,8 +2318,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // `${APP_DIR}/data/waitlist.db` alone and does not open the file.
   // PARACOSM_WAITLIST_STORE=1 opens an existing store at startup and
   // logs how many signups it holds, for the operator who is about to
-  // export them (`scripts/send-waitlist-broadcast.ts --dry-run` lists
-  // the addresses). Opening runs the store's own schema bootstrap;
+  // mail them (`scripts/send-waitlist-broadcast.ts --dry-run` counts the
+  // confirmed ones). Opening runs the store's own schema bootstrap;
   // no server code inserts, updates or deletes a signup.
   if (env.PARACOSM_WAITLIST_STORE === '1') {
     const waitlistDbPath = resolve(env.APP_DIR || '.', 'data', 'waitlist.db');
@@ -3038,6 +3047,128 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(JSON.stringify({ held: keys.filter(key => recordedKeys.has(key) || savedKeys.has(key)) }));
       } catch (err) {
         writeJsonError(res, err);
+      }
+      return;
+    }
+
+    // DELETE /api/v1/runs/by-key/:runKey: one run deleted whole, after its
+    // question in Library: every leader record under its run key, each
+    // record's file in the runs folder, and the saved replay they share,
+    // unless an admin pinned it. Who may delete is set by the server's
+    // mode: on the hosted demo the browser that made the run (its cookie's
+    // owner key) or the admin token; on a local server, which is one
+    // person's, every run; under the platform API the admin token, as every
+    // /api/v1 route there asks. A key no record holds names a saved replay
+    // no record holds, which goes the same way. Anything out of reach is
+    // answered as a run that is not there, and nothing is deleted. A run
+    // still running or saving answers 409 `run_in_progress`; a store that
+    // cannot delete records answers 501 `delete_not_supported` before
+    // anything goes; a file or a replay that would not go answers 500
+    // `delete_failed`, the records kept so the same delete can finish it.
+    if (paracosmRoutesEnabled && req.method === 'DELETE' && req.url?.startsWith('/api/v1/runs/by-key/')) {
+      if (perVisitorRunHistory) sendPerVisitor(res);
+      try {
+        const runKey = decodeURIComponent(new URL(req.url, 'http://localhost').pathname.slice('/api/v1/runs/by-key/'.length));
+        const scope = runScopeFor(req);
+        // The owner key a saved session must be under: none to check when the scope reaches every run.
+        const owner = scope === undefined ? undefined : scope.owner ?? '\u0000no-visitor';
+        const notFound = () => {
+          res.writeHead(404, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ error: 'not_found', runKey }));
+        };
+        // Any key the list can name (a run key, a leader record's id from an
+        // old link, a saved replay's id, an imported run's own id); never one
+        // with a control character.
+        if (runKey.length === 0 || runKey.length > 500 || /[\u0000-\u001f\u007f]/.test(runKey)) return notFound();
+        // A run the server still holds in memory that has ended and settled
+        // its save: a delete cannot race it, and it is let go with its run.
+        const settled = (run: LiveRun): boolean =>
+          !run.inFlight && !run.saving && run.pendingLink === null && !liveRuns.finishedUnsaved().includes(run);
+        const inProgress = () => {
+          res.writeHead(409, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ error: 'run_in_progress', runKey }));
+        };
+        // The run's records, read before anything goes: its replay and its
+        // files are removed first and its records last, so a delete that
+        // stops part way leaves the records that name what is left, and the
+        // same delete again finishes it.
+        const named = await runHistoryStore.listRuns({ runKey, scope, limit: 10_000 });
+        const groupKey = named[0] ? named[0].bundleId ?? named[0].runId : null;
+        if (groupKey !== null) {
+          // A store that holds the records but cannot delete them leaves the
+          // run whole: its replay and its files go only when its records can.
+          const deleteRecords = runHistoryStore.deleteRunsByKey?.bind(runHistoryStore);
+          if (!deleteRecords) {
+            res.writeHead(501, { 'Content-Type': 'application/json', ...corsHeaders });
+            res.end(JSON.stringify({ error: 'delete_not_supported', runKey }));
+            return;
+          }
+          const records = await runHistoryStore.listRuns({ runKey: groupKey, scope, limit: 10_000 });
+          // A run is deleted whole or not at all: a record out of the caller's reach keeps every record.
+          if (scope !== undefined && (await runHistoryStore.listRuns({ runKey: groupKey, limit: 10_000 })).length !== records.length) return notFound();
+          // A run still running, or whose save is under way, would write its
+          // records or its replay back after the delete: it waits until it ends.
+          const launchKeys = [...new Set(records.map(record => record.runKey).filter((key): key is string => Boolean(key)))];
+          if (launchKeys.some(key => {
+            const run = liveRuns.get(key);
+            return run !== undefined && !settled(run);
+          })) return inProgress();
+          // The files to remove, each checked before anything goes: a check
+          // the file system could not make stops the delete with nothing gone.
+          const removable: string[] = [];
+          for (const record of records) {
+            const file = record.artifactPath ? await removableRunFile(record.artifactPath, runsDir) : null;
+            if (file) removable.push(file);
+          }
+          let sessions = 0;
+          if (sessionStore) {
+            const linked = new Set(records.map(record => record.sessionId).filter((id): id is string => Boolean(id)));
+            for (const id of await sessionStore.idsForRunKeys(launchKeys)) linked.add(id);
+            for (const id of linked) if (await sessionStore.deleteSession(id, owner)) sessions += 1;
+          }
+          let files = 0;
+          for (const file of removable) {
+            try {
+              await unlink(file);
+              files += 1;
+            } catch (err) {
+              // A file that would not go keeps the records, so the delete can be asked again.
+              if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+            }
+          }
+          const deleted = await deleteRecords(groupKey, scope);
+          // The run as the server still holds it in memory goes too, so
+          // /results?run= and /events?run= no longer answer with it; its
+          // viewers are told it is cleared. Its state is read again here:
+          // only a run that has ended and settled its save is let go.
+          for (const key of launchKeys) {
+            const run = liveRuns.get(key);
+            if (run && settled(run)) liveRuns.clear(run, 'deleted');
+          }
+          res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
+          res.end(JSON.stringify({ deleted: { records: deleted?.length ?? 0, files, sessions } }));
+          return;
+        }
+        // A key no record holds names a saved replay no record holds (a
+        // server whose run history is off, or a record that failed to go
+        // in), and the run it was saved from, while the server holds it in
+        // memory: that run waits until it settles, and goes with its replay.
+        if (!sessionStore) return notFound();
+        const replayLaunch = (await sessionStore.runKeysOf([runKey])).get(runKey);
+        const replayRun = replayLaunch !== undefined ? liveRuns.get(replayLaunch) : undefined;
+        if (replayLaunch !== undefined && replayRun !== undefined && !settled(replayRun)
+          && (await sessionStore.heldRunKeys([replayLaunch], owner)).has(replayLaunch)) return inProgress();
+        if (!await sessionStore.deleteSession(runKey, owner)) return notFound();
+        const replayRunNow = replayLaunch !== undefined ? liveRuns.get(replayLaunch) : undefined;
+        if (replayRunNow && settled(replayRunNow)) liveRuns.clear(replayRunNow, 'deleted');
+        res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ deleted: { records: 0, files: 0, sessions: 1 } }));
+      } catch (err) {
+        // A store or a file that failed: the caller learns the delete did
+        // not finish, never the server's error or its paths.
+        console.error('[runs] delete by run key failed:', err);
+        if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json', ...corsHeaders });
+        res.end(JSON.stringify({ error: 'delete_failed' }));
       }
       return;
     }
@@ -6341,55 +6472,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
     }
 
-    // The blog (src/server/blog/blog.ts): the list of posts at /blog, a page
-    // of it at /blog?page=N, each post at /blog/<slug> and the Atom feed at
-    // /blog/feed.xml, in the site pages' look. A redirect's address is built
-    // from the blog's own paths and a slug of lower-case words, so nothing
-    // else of the request goes into it. The npm package carries no posts:
-    // an install sends the blog's addresses to the hosted blog, as it sends
-    // /docs to the hosted reference.
-    const blogAsk = blogRequestAt(pathname, (req.url || '').slice(pathname.length));
-    if (blogAsk) {
-      const posts = servedPosts();
-      if (!posts) {
-        // The hosted blog's address for what was asked, built from the
-        // checked request: a post, the feed, a page of the list or the
-        // address a redirect names.
-        const hosted = blogAsk.kind === 'post' ? (blogAsk.slug ? `${HOSTED_BLOG}/${blogAsk.slug}` : HOSTED_BLOG)
-          : blogAsk.kind === 'feed' ? `${HOSTED_BLOG}/feed.xml`
-          : blogAsk.kind === 'redirect' ? `${BLOG_ORIGIN}${blogAsk.location}`
-          : `${BLOG_ORIGIN}${pageHref(blogAsk.page)}`;
-        res.writeHead(302, { Location: hosted });
-        res.end();
-        return;
-      }
-      if (blogAsk.kind === 'redirect') {
-        res.writeHead(301, { Location: blogAsk.location });
-        res.end();
-        return;
-      }
-      if (blogAsk.kind === 'feed') {
-        res.writeHead(200, { 'Content-Type': 'application/atom+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
-        res.end(blogFeedXml(posts));
-        return;
-      }
-      // A page of the list past the last answers the last page's address, so
-      // a saved link still lands on the list when posts are fewer.
-      if (blogAsk.kind === 'index' && blogAsk.page > pageCount(posts)) {
-        res.writeHead(301, { Location: pageHref(pageCount(posts)) });
-        res.end();
-        return;
-      }
-      const post = blogAsk.kind === 'post' ? posts.find((entry) => entry.slug === blogAsk.slug) : undefined;
-      if (blogAsk.kind === 'post' && !post) {
-        sendMissingPage(req, res, 'page');
-        return;
-      }
-      const ctx = { version: PARACOSM_VERSION };
-      const markup = post ? blogPostHtml(post, posts, ctx) : blogIndexHtml(posts, blogAsk.kind === 'index' ? blogAsk.page : 1, ctx);
-      const publicPath = post ? `${BLOG_PATH}/${post.slug}` : BLOG_PATH;
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-      res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, publicPath)) : markup);
+    // The blog's old addresses (src/server/blog-redirects.ts): Paracosm's
+    // posts live on the AgentOS blog, so /blog, its pages, its feed and each
+    // post answer a permanent redirect there, the Location read from the
+    // module's table alone.
+    const movedBlog = blogRedirect(pathname);
+    if (movedBlog) {
+      res.writeHead(301, { Location: movedBlog });
+      res.end();
       return;
     }
 
@@ -6657,7 +6747,8 @@ if (bar) mountSiteHeader(bar);
         const content = readFileSync(assetPath);
         res.writeHead(200, {
           'Content-Type': mimeTypes[ext || ''] || 'application/octet-stream',
-          'Cache-Control': pathname === '/assets/site-events.js' ? 'no-cache' : 'public, max-age=31536000, immutable',
+          // The two files a page outside the build names keep one address each, so a browser asks again for them.
+          'Cache-Control': pathname === '/assets/site-events.js' || pathname === '/assets/landing-run.js' ? 'no-cache' : 'public, max-age=31536000, immutable',
         });
         res.end(content);
         return;
@@ -6669,7 +6760,9 @@ if (bar) mountSiteHeader(bar);
       // A home page Run this scenario key opens /sim/scenario/<id>: the
       // visitor's scenario pick becomes that scenario, as /scenario/switch
       // sets it, and the answer is a redirect to the Run tab with the rest of
-      // the query kept. An id no scenario has is dropped without a pick. A
+      // the query kept, start=1 (the run key's ask to start its run on
+      // Watch) included. An id no scenario has is dropped without a pick, and
+      // with it start=1, so no other scenario's run starts. A
       // stored scenario still loading after a restart answers 503 with a
       // page that asks again, and an id too long to hold as a pick answers
       // 400, so neither opens another scenario. A path keeps the query's own
@@ -6683,6 +6776,11 @@ if (bar) mountSiteHeader(bar);
         asked.searchParams.set('tab', 'quickstart');
         const headers: Record<string, string> = { Location: `/sim${asked.search}`, 'Cache-Control': 'no-store' };
         const resolved = named.trim() ? resolveRequestScenario(req, named) : null;
+        // A pick that names no scenario this visitor can run (unknown, or not runnable) starts none.
+        if (!(resolved && ('scenario' in resolved || 'loading' in resolved)) && asked.searchParams.has('start')) {
+          asked.searchParams.delete('start');
+          headers.Location = `/sim${asked.search}`;
+        }
         if (resolved && 'loading' in resolved) {
           res.writeHead(503, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '5', 'Cache-Control': 'no-store' });
           res.end(scenarioPickPageHtml(

@@ -249,6 +249,15 @@ Largest cost lever: tool reuse after turn 3. Anthropic prompt cache hits the sha
 
 `docs/COOKBOOK.md` in the repo. Every public method has its real input JSON and real output JSON captured. One run threads through seven public surfaces: prompt-to-world, quickstart parallel leaders, branch-at-turn-N fork, kernel replay, HTTP `/simulate`, digital-twin `intervene()`, batch dispatch.
 
+## Blog
+
+Paracosm's posts are on the AgentOS blog (https://agentos.sh/blog/):
+
+- Digital twin playtesting: one player persona, two arms, one seed: https://agentos.sh/blog/digital-twin-playtesting/
+- LLM multi-agent simulation: three Paracosm runs side by side: https://agentos.sh/blog/llm-multi-agent-simulation-three-runs/
+- Playtesting a Game with AI Digital Twins in Paracosm: https://agentos.sh/blog/paracosm-playtesting-ai-digital-twins/
+- Paracosm launch post: https://agentos.sh/blog/paracosm-launch/
+
 ## Contact + community
 
 - Issues: https://github.com/framerslab/paracosm/issues

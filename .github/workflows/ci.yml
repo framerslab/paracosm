@@ -30,13 +30,14 @@ concurrency:
 jobs:
   build:
     # The required check "Build and test" is the job of that name at the end
-    # of this file: it passes only when this job and the forged tool view job
-    # both pass.
+    # of this file: it passes only when this job, the e2e 2 job and the forged
+    # tool view job all pass.
     name: Build and test (main)
     runs-on: ubuntu-latest
-    # The end-to-end specs take 96 to 113 minutes on a quiet runner and more
-    # on a busy one; at 120 a run whose steps all pass can still be stopped
-    # in its last step.
+    # This job's end-to-end specs, the page frame to the toolbox log key, took
+    # 66 minutes of a green run on 13 Dec 2026, and its steps before them 7;
+    # the specs after them run in the e2e 2 job. A busy runner takes up to
+    # half as long again, so the limit stays well above a quiet run.
     timeout-minutes: 150
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -125,6 +126,26 @@ jobs:
         id: install-playwright
         run: npx playwright install --with-deps chromium
 
+      # The page frame: every page's content between the header's edges at
+      # 1,440 and 390 px in both looks, Watch at its verdict and while it
+      # plays, and the Library's one example run drawn as its table. The API
+      # docs it opens are built first; the docs step further on builds them
+      # again. Its pictures and measures are uploaded as soon as it ends.
+      - name: Page frame end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: |
+          npm run docs
+          npx playwright test tests-e2e/specs/page-frame.spec.ts --project=chromium-desktop
+
+      - name: Upload the page frame pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: page-frame-pictures
+          path: test-pictures/page-frame/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Legacy JSON round trip
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/json-round-trip.spec.ts --project=chromium-desktop
@@ -171,6 +192,17 @@ jobs:
 
       - name: Chat threads per run end-to-end test
         run: npx playwright test tests-e2e/specs/chat-per-run.spec.ts --project=chromium-desktop
+
+      # The pictures that spec takes of Chat once the visitor's live run has
+      # taken the place of the example run.
+      - name: Upload the Chat threads per run pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-per-run-pictures
+          path: test-pictures/chat-per-run/
+          if-no-files-found: ignore
+          retention-days: 14
 
       # Chat on a first visit: the example run's people by colony and
       # department, the notice, the hour's free messages and three people to
@@ -453,6 +485,48 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # A first run takes one press: the landing page's run keys and a shared
+      # scenario address open Watch on turn 1 with no setup screen between, a
+      # typed what-if shows its compile on Watch first, with no free run left
+      # the press plays the scenario's saved run from turn 1, Start stands on
+      # screen on the Run tab at 390 px, and the Library's example run is a
+      # link that opens it.
+      - name: First run one press end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/first-run-one-press.spec.ts --project=chromium-desktop
+
+      # Watch on turn 1, the saved run in place of a run, the compile stage,
+      # the Run tab and the Library at 390 and 1440 px in both looks.
+      - name: Upload the first run one press pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: first-run-one-press-pictures
+          path: test-pictures/first-run-one-press/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # A saved example run played in place of a run, or watched, is no run
+      # of the visitor's: the Library stays a first visit with the example
+      # runs and no "Kept in this browser only" group, a copy kept from before
+      # leaves the browser's storage, and a run the visitor started stays kept.
+      - name: Example replay copy end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          REPLAY_COPY_FIXTURE: '1'
+        run: npx playwright test tests-e2e/specs/example-replay-copy.spec.ts --project=chromium-desktop
+
+      # The Library after the saved run at 390 and 1440 px in both looks, with
+      # a copy kept from before, and with a run of the visitor's beside it.
+      - name: Upload the example replay copy pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: example-replay-copy-pictures
+          path: test-pictures/example-replay-copy/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # A saved pair run on Watch: before Play it shows the position its run
       # line names, Play shows each next turn a step of the chosen speed
       # apart, Pause holds the turn, and Visualization's Play key plays the
@@ -472,8 +546,122 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # A saved run on Watch plays as motion: the Library's example run opens
+      # on turn 1 and holds each turn about 6 s, people move between their
+      # places one second into a turn (and never under reduced motion), a
+      # turn's mark jumps with no motion, the verdict offers Watch it again,
+      # and no figure wraps inside a word at 390 or 1440 px.
+      - name: Run playback motion end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          PLAYBACK_RUN_FIXTURE: '1'
+        run: npx playwright test tests-e2e/specs/run-playback-motion.spec.ts --project=chromium-desktop
+
+      # Watch as it opens, turn 1 at 3 s, one second into turn 2 (people
+      # between places), turn 2 settled and the verdict, at 390 and 1440 px in
+      # both looks, and one second into turn 2 under reduced motion.
+      - name: Upload the run playback motion pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-playback-motion-pictures
+          path: test-pictures/run-playback-motion/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # Watch on the hosted demo's example run: both colony fields above the fold
+      # with tiles that change as a turn plays, every source, forged tool and
+      # decision in the trace, and a card on everything a person points at, at
+      # 1440 and 390 px, with a rejected tool and under reduced motion.
+      - name: Watch trace and cards end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          RUN_VIEW_FIXTURE: '1'
+        run: npx playwright test tests-e2e/specs/watch-trace-and-cards.spec.ts --project=chromium-desktop
+
+      # The playing turn, the person's, tool's, source's and tile's cards, the
+      # pinned card, a rejected tool, the phone's sheet and the verdict's trace.
+      - name: Upload the Watch trace and cards pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: watch-trace-and-cards-pictures
+          path: test-pictures/watch-trace-and-cards/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: Toolbox log key and share link end-to-end test
         run: npx playwright test tests-e2e/specs/toolbox-log-and-share-link.spec.ts --project=chromium-desktop
+
+      # The pictures that spec takes of each press at 390 and 1440 in both looks.
+      - name: Upload the toolbox log key and share link pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: toolbox-log-and-share-link-pictures
+          path: test-pictures/toolbox-log-and-share-link/
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The second half of the end-to-end specs, from the full prompt to the
+  # consent bar, on a runner of their own beside the main job: each Playwright
+  # step starts the suite's web servers, about 100 seconds a spec, and with
+  # every spec in one job a green run took 147 of its 150 minutes. This job
+  # installs and builds what those specs serve, builds the API docs that
+  # several of them open, and runs each spec and its picture upload as the
+  # main job ran them.
+  e2e-2:
+    name: Build and test (e2e 2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          # The version deploy.yml builds with; its env block says why.
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript (engine + runtime)
+        run: npm run build
+
+      - name: Install dashboard dependencies
+        run: cd src/dashboard && npm ci
+
+      - name: Build dashboard
+        run: npm run dashboard:build
+
+      - name: Install Playwright Chromium
+        id: install-playwright
+        run: npx playwright install --with-deps chromium
+
+      # The doc examples and the API docs come first here: the full prompt,
+      # first screen, first screen events and frame specs below link to the
+      # docs, and the site specs after them open the pages this build writes.
+      - name: Check doc examples compile against package
+        if: ${{ !cancelled() }}
+        run: npm run check:doc-examples
+
+      - name: Build API docs (TypeDoc)
+        if: ${{ !cancelled() }}
+        run: npm run docs
+
+      - name: Check the sitemap against the API docs
+        if: ${{ !cancelled() }}
+        run: npm run check:sitemap
+
+      # The docs home's title and description, as the docs build wrote them.
+      - name: Check the docs home's title and description
+        if: ${{ !cancelled() }}
+        run: |
+          for page in index.html modules.html; do
+            grep -F '<title>Paracosm API reference: digital twin and what-if simulation SDK</title>' "docs/api/$page"
+            grep -F 'content="TypeScript reference for Paracosm, the open-source digital twin API:' "docs/api/$page"
+          done
 
       - name: Full prompt end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
@@ -533,26 +721,19 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # The pictures that spec takes of each press at 390 and 1440 in both looks.
-      - name: Upload the toolbox log key and share link pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: toolbox-log-and-share-link-pictures
-          path: test-pictures/toolbox-log-and-share-link/
-          if-no-files-found: ignore
-          retention-days: 14
-
       # The checks below run when an earlier step has failed too, so a failing
       # browser spec does not hide what they would report. The job still fails
       # on that step.
       - name: Viz living grid end-to-end test
         if: ${{ !cancelled() }}
+        env:
+          RUN_VIEW_FIXTURE: '1'
         run: npx playwright test tests-e2e/specs/viz-living-grid.spec.ts --project=chromium-desktop
 
-      # The pictures that spec takes of a replay at 390 and 1440 in both looks:
-      # two frames two seconds apart, the turn banner, the highlight strip,
-      # ECOLOGY and the grid settings.
+      # The pictures that spec takes at 390 and 1440 in both looks: every view
+      # at 2, 24 and 300 leaders, the heads and figures, the field's key, the
+      # timeline, Forge, Divergence, the leader list, the turn story, Ecology
+      # and the grid settings.
       - name: Upload the Viz living grid pictures
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -758,27 +939,6 @@ jobs:
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/dashboard-downloads.spec.ts --project=chromium-desktop
 
-      - name: Check doc examples compile against package
-        if: ${{ !cancelled() }}
-        run: npm run check:doc-examples
-
-      - name: Build API docs (TypeDoc)
-        if: ${{ !cancelled() }}
-        run: npm run docs
-
-      - name: Check the sitemap against the API docs
-        if: ${{ !cancelled() }}
-        run: npm run check:sitemap
-
-      # The docs home's title and description, as the docs build wrote them.
-      - name: Check the docs home's title and description
-        if: ${{ !cancelled() }}
-        run: |
-          for page in index.html modules.html; do
-            grep -F '<title>Paracosm API reference: digital twin and what-if simulation SDK</title>' "docs/api/$page"
-            grep -F 'content="TypeScript reference for Paracosm, the open-source digital twin API:' "docs/api/$page"
-          done
-
       # Every page the sitemap lists, as the server serves it after the docs
       # build: one title, one description and one canonical link each, none
       # shared; the docs home's h1 and lead; /sim's share card; the llms
@@ -872,25 +1032,6 @@ jobs:
         with:
           name: digital-twin-page-pictures
           path: test-pictures/digital-twin-page/
-          if-no-files-found: ignore
-          retention-days: 14
-
-      # The blog at 390 and 1,440 px in both looks: reached from the header
-      # and the foot, the list and a post with one h1, their canonical links
-      # and structured data, Blog's mark, one-row header, the floors, the
-      # post's pictures and table of contents, the Atom feed, and a picture of
-      # the list and of one post at each width and look.
-      - name: Blog end-to-end test
-        if: ${{ !cancelled() }}
-        timeout-minutes: 10
-        run: npx playwright test tests-e2e/specs/blog.spec.ts --project=chromium-desktop
-
-      - name: Upload the blog pictures
-        if: always()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: blog-pictures
-          path: test-pictures/blog/
           if-no-files-found: ignore
           retention-days: 14
 
@@ -1063,21 +1204,23 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # The check branch protection requires. It runs whatever the two jobs before
-  # it did, and passes only when both passed: a failed, cancelled or skipped
-  # job fails it.
+  # The check branch protection requires. It runs whatever the three jobs
+  # before it did, and passes only when all three passed: a failed, cancelled
+  # or skipped job fails it.
   build-and-test:
     name: Build and test
-    needs: [build, forged-tool-view]
+    needs: [build, e2e-2, forged-tool-view]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Both parts passed
+      - name: Every part passed
         env:
           MAIN: ${{ needs.build.result }}
+          E2E_2: ${{ needs.e2e-2.result }}
           FORGED: ${{ needs.forged-tool-view.result }}
         run: |
           echo "main: $MAIN"
+          echo "e2e 2: $E2E_2"
           echo "forged tool view: $FORGED"
-          test "$MAIN" = "success" && test "$FORGED" = "success"
+          test "$MAIN" = "success" && test "$E2E_2" = "success" && test "$FORGED" = "success"

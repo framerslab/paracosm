@@ -1,6 +1,8 @@
 .verdict, .pending {
   min-inline-size: 0;
-  padding: var(--frame-side-padding);
+  // The page frame (assets/site-header.css): the verdict's panels start and
+  // end where the header's row does, as a turn's do while the run plays.
+  padding: var(--frame-side-padding) var(--page-inset);
   color: var(--text-1);
   background: var(--bg-deep);
   overflow-wrap: anywhere;
@@ -14,7 +16,7 @@
   gap: var(--frame-side-padding);
   align-items: start;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'outcome' 'split' 'colonies' 'narrative' 'evidence' 'reasoning' 'actions';
+  grid-template-areas: 'outcome' 'split' 'colonies' 'narrative' 'evidence' 'reasoning' 'actions' 'trace';
   animation: verdict-in var(--verdict-duration) ease-out;
 }
 
@@ -23,8 +25,21 @@
   to { opacity: 1; }
 }
 
+// Played into from the last turn, the verdict is the run's reveal: it rises
+// into place with a strong ease-out, well inside a turn's hold.
+.verdict[data-reveal] {
+  --verdict-reveal-duration: 560ms;
+  --verdict-reveal-rise: calc(2 * var(--frame-gap));
+  animation: verdict-reveal var(--verdict-reveal-duration) cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@keyframes verdict-reveal {
+  from { opacity: 0; transform: translateY(var(--verdict-reveal-rise)); }
+  to { opacity: 1; transform: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .verdict { animation: none; }
+  .verdict, .verdict[data-reveal] { animation: none; }
 }
 
 .outcomeBlock { grid-area: outcome; }
@@ -34,6 +49,22 @@
 .reasoning { grid-area: reasoning; }
 .colonies { grid-area: colonies; min-inline-size: 0; }
 .actions { grid-area: actions; }
+
+.trace {
+  grid-area: trace;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-inline-size: 0;
+  block-size: 520px;
+  padding-block-start: var(--frame-gap);
+  border-block-start: var(--frame-rule-width) solid var(--edge-control);
+
+  // A phone's lines scroll in a box of their own (Trace.module.scss).
+  @media (width < 600px) {
+    grid-template-rows: auto;
+    block-size: auto;
+  }
+}
 
 .outcome:focus-visible,
 .actions button:focus-visible,
@@ -133,7 +164,7 @@
 
 @media (min-width: 600px) {
   .verdict {
-    grid-template-areas: 'outcome' 'narrative' 'split' 'evidence' 'reasoning' 'colonies' 'actions';
+    grid-template-areas: 'outcome' 'narrative' 'split' 'evidence' 'reasoning' 'colonies' 'actions' 'trace';
   }
 
   .evidence { max-inline-size: calc(var(--frame-column) * .4); }
@@ -147,13 +178,6 @@
 }
 
 @media (min-width: 1100px) {
-  .verdict, .pending {
-    --verdict-frame-gutters: calc(4 * var(--frame-side-padding));
-    inline-size: calc(100% - var(--verdict-frame-gutters));
-    max-inline-size: var(--frame-column);
-    margin-inline: auto;
-  }
-
   .verdict {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-rows: auto auto auto 1fr auto auto;
@@ -163,7 +187,8 @@
       'split evidence'
       'reasoning evidence'
       'colonies colonies'
-      'actions actions';
+      'actions actions'
+      'trace trace';
   }
 
   .evidence { max-inline-size: none; }
@@ -172,13 +197,14 @@
 @media (min-width: 1440px) {
   .verdict {
     grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-    grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-rows: auto auto auto auto auto auto 1fr;
     grid-template-areas:
       'colonies outcome'
       'colonies split'
       'colonies narrative'
       'colonies evidence'
       'colonies reasoning'
-      'colonies actions';
+      'colonies actions'
+      'colonies trace';
   }
 }

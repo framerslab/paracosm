@@ -596,7 +596,7 @@ Agents are created lazily on first chat message (~2-3s init) and pooled (50 by d
 
 An inline script in the dashboard entry page applies the saved look or the browser's colour preference before the first paint, including the page's colour scheme and theme colour. The two dashboard fonts preload there. `ThemeProvider` follows changes to the browser's preference until the visitor picks a look. The single skip link moves focus to the active section. The boot row offers a reload link if the entry script fails. [Dashboard entry page](../src/dashboard/index.html)
 
-The header is the one header of every page the server sends: the landing page at `/`, the About, FAQ, Contact, Privacy and Terms pages at `/about`, `/faq`, `/contact`, `/privacy` and `/terms`, the dashboard and the API docs under `/docs`. One module, [`assets/site-header.js`](../assets/site-header.js), writes its markup and gives it its behaviour, and one stylesheet, [`assets/site-header.css`](../assets/site-header.css), styles it. The server writes the markup into the landing page, the About, FAQ, Contact, Privacy and Terms pages and every docs page; `TopBar` renders the same string and passes the dashboard's tabs, How it works, the look and the visitor's state through the module's hooks. The row holds the orbit mark and logotype, seven keys (Run, Watch, Studio, Visualization and Library, the dashboard's tabs, then Docs and About), More, the GitHub mark and the look switch. The header fits on one row from 320 px. From 600 px the keys start 16 px after the logotype. The header measures the full row with the available width, loaded fonts and current controls. The keys that do not fit move, from About back to Studio, into More's menu in row order above the menu's groups. More's menu holds the rest in four groups, each under its name: Dashboard, with Reports, Chat and Settings; Paracosm, with How it works, Features, FAQ and Contact; AgentOS, with AgentOS and its Blog; and Code, with GitHub and npm. Each row of the menu shows its name over one line. Docs, FAQ, About and Contact open their pages, and Features and How it works their sections of the landing page; on the dashboard How it works opens its card. From 600 px the key reads More; under 600 px it shows a menu icon, a cross while the menu is open, and is named Menu. The GitHub key is the mark alone, named Paracosm on GitHub; it opens the repository in a new tab and never leaves the row. A press of it, or of GitHub in More's Code group, sends one `paracosm:github` event on the document, which the landing page counts as `lp_github_open` and the dashboard as `github_open`, each under the visitor's analytics choices. A press of FAQ, About or Features, in the row or in More's menu, sends `paracosm:section`; the dashboard counts About as `tab_change` to `about`. On a 320 px phone with a run open, the run's actions key takes the look switch's place, and More holds the switch as an item that names the look it switches to, and names the other one when the look changes while the menu is open. The row's key for the open page or tab carries the current-page mark. When the menu holds that page or tab, the menu item and the More key carry the mark: More always carries it on `/faq` and on the dashboard's Reports, Chat and Settings tabs. The menu lists Chat only where the scenario has character chat, or while Chat is the open tab. An open menu takes the dashboard's new tab addresses whenever the header updates. On a phone, the mark appears under the Menu icon. If the row still needs space for enlarged text or a run's actions, the header folds the logotype, Watch and the look switch in that order. Past that the keys scroll on one row behind Show previous sections and Show next sections. A focused arrow that becomes disabled hands focus to the other. The menu lists what the row does not show first, in the row's order, then a rule, then its groups. It scrolls vertically in one column. When the fold changes, the open menu closes and returns focus to More if focus was inside it. A folded row key also hands focus to More if it had focus. The How it works card returns focus to How it works where the row shows it, and to More where the row has folded it, also when the window's width changes while the card is open. On a server that runs on its own keys the allowance reads Use your own key. It links to Settings at the key field, from every tab and from Settings itself, where it opens the key form from Event Log. A provider key the visitor saved in Settings pays first and reads Your API key on every page: the server writes the landing page's and the docs' status without it, and the header reads in the page whether the browser holds one, never its value. When the browser shows the landing page or the docs again from its back-forward cache, the header reads the saved key again and, on the hosted demo, the free runs left. The payer line and Start share the same server facts. On the landing page the mark draws once as the page loads: its spokes draw from the hub one after another and its dots settle in their places, all within 850 ms, and the nameplate's mark draws with it. If a resize hides the header mark during the draw, it is at rest when shown again. On every other page the mark breathes for under 5 seconds after the page loads. On every page it breathes while it is pointed at or focused, and it never moves under reduced motion. The look a visitor picks holds on every page, and the browser's bar takes the look's ground from the moment a page opens. On the landing page and the docs the header stays at the top while the page scrolls; on the dashboard it stands at the top of the app's column and goes with the page where a window too short for the column scrolls the page.
+The header is the one header of every page the server sends: the landing page at `/`, the About, FAQ, Contact, Privacy and Terms pages at `/about`, `/faq`, `/contact`, `/privacy` and `/terms`, the dashboard and the API docs under `/docs`. One module, [`assets/site-header.js`](../assets/site-header.js), writes its markup and gives it its behaviour, and one stylesheet, [`assets/site-header.css`](../assets/site-header.css), styles it. The server writes the markup into the landing page, the About, FAQ, Contact, Privacy and Terms pages and every docs page; `TopBar` renders the same string and passes the dashboard's tabs, How it works, the look and the visitor's state through the module's hooks. The row holds the orbit mark and logotype, seven keys (Run, Watch, Studio, Visualization and Library, the dashboard's tabs, then Docs and About), More, the GitHub mark and the look switch. The header fits on one row from 320 px. From 600 px the keys start 16 px after the logotype. The header measures the full row with the available width, loaded fonts and current controls. The keys that do not fit move, from About back to Studio, into More's menu in row order above the menu's groups. More's menu holds the rest in four groups, each under its name: Dashboard, with Reports, Chat and Settings; Paracosm, with How it works, Features, FAQ and Contact; AgentOS, with AgentOS and its Blog; and Code, with GitHub and npm. Each row of the menu shows its name over one line. Docs, FAQ, About and Contact open their pages, Blog opens the AgentOS blog at https://agentos.sh/blog/ in the same tab (the server answers the old `/blog` addresses with 301 redirects there, from [`src/server/blog-redirects.ts`](../src/server/blog-redirects.ts)), and Features and How it works their sections of the landing page; on the dashboard How it works opens its card. From 600 px the key reads More; under 600 px it shows a menu icon, a cross while the menu is open, and is named Menu. The GitHub key is the mark alone, named Paracosm on GitHub; it opens the repository in a new tab and never leaves the row. A press of it, or of GitHub in More's Code group, sends one `paracosm:github` event on the document, which the landing page counts as `lp_github_open` and the dashboard as `github_open`, each under the visitor's analytics choices. A press of FAQ, About or Features, in the row or in More's menu, sends `paracosm:section`; the dashboard counts About as `tab_change` to `about`. On a 320 px phone with a run open, the run's actions key takes the look switch's place, and More holds the switch as an item that names the look it switches to, and names the other one when the look changes while the menu is open. The row's key for the open page or tab carries the current-page mark. When the menu holds that page or tab, the menu item and the More key carry the mark: More always carries it on `/faq` and on the dashboard's Reports, Chat and Settings tabs. The menu lists Chat only where the scenario has character chat, or while Chat is the open tab. An open menu takes the dashboard's new tab addresses whenever the header updates. On a phone, the mark appears under the Menu icon. If the row still needs space for enlarged text or a run's actions, the header folds the logotype, Watch and the look switch in that order. Past that the keys scroll on one row behind Show previous sections and Show next sections. A focused arrow that becomes disabled hands focus to the other. The menu lists what the row does not show first, in the row's order, then a rule, then its groups. It scrolls vertically in one column. When the fold changes, the open menu closes and returns focus to More if focus was inside it. A folded row key also hands focus to More if it had focus. The How it works card returns focus to How it works where the row shows it, and to More where the row has folded it, also when the window's width changes while the card is open. On a server that runs on its own keys the allowance reads Use your own key. It links to Settings at the key field, from every tab and from Settings itself, where it opens the key form from Event Log. A provider key the visitor saved in Settings pays first and reads Your API key on every page: the server writes the landing page's and the docs' status without it, and the header reads in the page whether the browser holds one, never its value. When the browser shows the landing page or the docs again from its back-forward cache, the header reads the saved key again and, on the hosted demo, the free runs left. The payer line and Start share the same server facts. On the landing page the mark draws once as the page loads: its spokes draw from the hub one after another and its dots settle in their places, all within 850 ms, and the nameplate's mark draws with it. If a resize hides the header mark during the draw, it is at rest when shown again. On every other page the mark breathes for under 5 seconds after the page loads. On every page it breathes while it is pointed at or focused, and it never moves under reduced motion. The look a visitor picks holds on every page, and the browser's bar takes the look's ground from the moment a page opens. On the landing page and the docs the header stays at the top while the page scrolls; on the dashboard it stands at the top of the app's column and goes with the page where a window too short for the column scrolls the page.
 
 The About, FAQ, Contact, Privacy and Terms pages are written by [`src/server/site-pages.ts`](../src/server/site-pages.ts) in the landing page's look: its stylesheet, sections, type and tokens in both looks, under the one header and over the one foot. The foot is one source, [`src/server/site-footer-links.ts`](../src/server/site-footer-links.ts), and it is the same on every page: the landing page, these five pages, the API docs, the dashboard, a missing page and the email unsubscribe page. It is short: one list of links (Demo, Docs, GitHub, npm, About, FAQ, Contact, Privacy, Terms and, where the consent bar runs, Analytics choices), on one line from 900 px and in two columns under it, then one line naming Paracosm, Apache-2.0, Frame.dev and AgentOS beside Frame.dev's social keys, X, LinkedIn, GitHub and Discord. Every link and key is a 44 px target in 15 px words, and a link that leaves the site opens in a new tab. The site's tests hold the foot to 160 px tall at 1,440 by 900 and 440 px at 390 by 844, and its links to the same list on every page. On the landing page a press of a social key counts as `lp_social_open` with its network, under the visitor's analytics choices. The Privacy and Terms pages' text is [`src/server/legal-pages.ts`](../src/server/legal-pages.ts): one h1, a lead and an "Updated" line from the legal record there (`LEGAL_UPDATED`), then the page's clauses, each under a heading whose id a link can name; the consent bar's "How each tool works" opens `/privacy#analytics`. The landing page holds neither text: a link to its old `#privacy` or `#terms` fragment opens the page. The FAQ page reads its questions and answers from the landing page's "Questions people ask" in `src/dashboard/landing.html` when it is served, so the two pages never differ, and shows each question as a heading with its answer, with a group of its own, The project, after Cost and access: who builds Paracosm, its license, your own API keys, what the hosted demo keeps, how to report a bug or contribute and how to reach the team. The Contact page gives team@frame.dev, the GitHub issues, the security policy, the repository and Discord, with no form. An address with a trailing slash answers a permanent redirect to the page. On the hosted demo the five pages carry the consent bar and count under their own paths; a copy run from the package or a clone loads no analytics. The sitemap lists all five, and the Privacy and Terms entries carry the legal record's dates.
 
@@ -652,8 +652,53 @@ use that roster until they have a snapshot from their own timeline at or
 before the selected turn. An older replay without the opening roster shows
 each colony's first recorded snapshot and identifies its turn. Both panels
 use Visualization's living grid. Phones switch between the leaders and
-reduced motion draws each turn as a still frame. From three leaders up, the
-colony track continues to show the compact panels.
+reduced motion draws each turn as a still frame.
+
+A turn on screen is one stage that takes the height under the run bar and
+ends above the fold: each colony's crisis, its field, four figures with their
+change and its decision, and the trace beside them. The turn's crises,
+decisions and every figure stand in full under it. References and the forged
+toolbox open from the trace's head, and Run again from the header's run
+actions menu.
+
+**What a tile is.** A field's tiles are Game of Life cells, and each grew from
+one person ([golAges.ts](../src/dashboard/src/components/viz/grid/golAges.ts)).
+Each living person plants the pattern of their mood at their own place, where
+their department stands, a few people at each of a turn's 12 generations, and
+the field steps by Conway's B3/S23 between them. A birth takes the turn it
+happens in and the person of its nearest living neighbour, so a tile can be
+named. A tile born in the turn on screen draws at full strength, and the tiles
+earlier turns left draw dimmer, in three steps, until they are more than three
+turns old. The field is a pure function of the run's rosters and the
+generation, so a saved run, a live one, a jump and a reload draw the same
+tiles. The field says how the people feel and where they stand; it feeds
+nothing back into the run.
+
+**Where people stand.** Each person has one tile of their own among their
+department's people, for the whole run and in both colonies
+([crowd.ts](../src/dashboard/src/components/viz/grid/crowd.ts)), so a turn
+moves only those who changed department. Where people outnumber the tiles,
+each tile is shared out in parts. Three people are named on a field, the first
+of those the run's first roster features who are still alive, and only they
+have a double ring; the tiles their names need are kept clear. A person alive
+in one colony alone has a rust ring there, and a cross stands where they died
+in the other.
+
+**The trace.** [trace.ts](../src/dashboard/src/components/sim/trace.ts) reads
+every cited source (`specialist_done`), every forge with its judge's verdict
+(`forge_attempt`) and every decision (`decision_made`) as lines in the order
+the run recorded them. While a saved run plays, a turn's lines come one by one
+through its hold (`useArrivals` in `turnClock.ts`); a pause shows them all. A
+source or a tool marks its department's people on the field as it comes, and a
+line and its mark light each other. Hover or focus opens a compact card on a
+person, a tile, a tool or a source; a press pins the whole card at the trace's
+head, and the address keeps it (`watchPin`).
+
+From three leaders up, every colony is a small field in one neutral colour
+([CohortFields](../src/dashboard/src/components/sim/CohortFields.tsx)) that
+shows a figure the grid sorts by, and only the fields in view are drawn. The
+chosen leader has the stage and the trace, and a second one can stand beside
+it. Such a run plays turn by turn on a playhead the address does not keep.
 
 [PairFigures](../src/dashboard/src/components/sim/PairFigures.tsx) reads the
 scenario's recorded header metric definitions and plots each leader's own
@@ -749,12 +794,69 @@ commander check in the result artifact by leader, turn and event index.
 Watch and Visualization use a playhead keyed to the displayed run
 ([useRunPlayhead](../src/dashboard/src/hooks/useRunPlayhead.ts)).
 A held turn does not advance when new frames arrive. Play shows the arrived
-turns one at a time from the turn on screen, each for `TURN_STEP_MS` (2
-seconds) divided by the chosen speed (0.5x, 1x, 2x or 4x), and on Watch it
-leaves the all-turns view for one turn at a time. Visualization's own
-playback, for a run with no shared playhead, steps by the same constant. A
-saved run arrives whole, so it opens at its end and Play from turn 1 plays
-it back. Playback reaches its
+turns one at a time from the turn on screen, each for `TURN_STEP_MS` (6
+seconds, long enough to read a turn's crisis titles and figures after they
+have moved in) divided by the chosen speed (0.5x, 1x, 2x or 4x), and on
+Watch it leaves the all-turns view for one turn at a time. Reduced motion
+keeps the same pace. Visualization's own playback, for a run with no shared
+playhead, steps by the same constant. The landing page's saved-run replay
+holds a turn for 9 seconds (`TURN_MS` in
+[homeRun.ts](../src/dashboard/src/landing/homeRun.ts)), since its sources and
+tools arrive one at a time in the first part of the turn. It keeps Watch's
+motion as a share of that hold: people cross to a new place over 70% of it
+(`MOVE_MS`), and the tiles step a generation every twelfth of it. A saved run
+arrives whole: opened on Watch with no turn in its address (a shared link,
+the Library's Watch key, the landing page's saved run), the address becomes
+`watchTurn=1&watchPlay=1` as the page loads (`savedRunPlayHref` in
+`tab-routing.ts`), so it opens on turn 1 and plays from there once its
+frames are in; an address that names a turn opens on that turn and holds it.
+A live run shows each turn as it arrives; while the next one runs Watch holds
+the newest turn and the run's head says "Turn N is running." After the last turn the verdict comes in as the run's reveal,
+and the play key reads Watch it again, which plays from turn 1.
+
+The landing page's first screen draws that run from a digest, with no
+framework. The dashboard's build writes both of its parts: the digest
+(`landing-replay.json`, from
+[replayDigest.ts](../src/dashboard/src/landing/replayDigest.ts)), with each
+turn's tools, cited sources and decisions in the recorded order, and the
+module that draws it (`assets/landing-run.js`, from `homeRun.ts`).
+`assets/landing-replay.js` loads both and holds the clock, the keys and the
+tables. A turn's field is a pure function of the run's turns, the people's
+places and the generation
+([golAges.ts](../src/dashboard/src/components/viz/grid/golAges.ts)): Conway's
+B3/S23 for twelve generations a turn, seeded by each living person planting
+the starter pattern of their mood (`GameOfLifeLayer.ts`) at their place among
+their department, a few people at each generation. A tile keeps the turn it
+was born in, which sets its strength, and the person it grew from, whom its
+card names. The tiles a turn ends with stay under the next three turns',
+fainter each turn.
+
+Between two turns that come by playback, Watch moves rather than swaps:
+each colony's people move from their places at the turn before to their
+new ones over 70% of the turn's hold (`MOVE_MS`, 4.2 s at 1x,
+`grid/gridPositions.ts`) with a gentle ease-out, the newly born fade in and
+the dead fade out, and the tiles step a generation every half second, so the
+field changes through the whole turn. Each figure counts from its value at
+the turn before (0.9 s, `PairFigures.tsx`), each figure chart's end labels
+slide, and the turn's crisis cards slide in. Every move ends inside the
+turn's hold. A turn jumped to by its mark, a held turn
+and the verdict opened at once show without motion, and under
+`prefers-reduced-motion` nothing moves and figures change in place. A screen
+reader hears each turn once, as it comes on screen, from the run line's live
+region, and each line of the trace as it comes. On a phone (under 600 px) a
+playing run gets the screen: while its turns play, the trace is one strip over
+the play bar with its newest line, its keys fold away, the saved-run
+line is one row ("Saved run of <scenario>", or "No free run left: a saved run
+of <scenario>" when it plays in place of a run, or "Your what-if did not run:
+a saved run of <scenario>" when it plays in place of a typed what-if, opening
+its full sentence) and each drawn colony's card keeps only its people line
+over a map at least 420 px tall (`runGetsScreen` in `SimView.tsx`); paused on
+a turn and at the verdict they stand as they are, and a pinned card is a sheet
+at the foot of the window. The trace's keys stand while a dialog they opened is
+open and while focus is on them, and a key of the saved-run line that has focus
+keeps it as the line changes. The dashboard counts `replay_played`,
+`turn_reached` and `verdict_seen` (src/analytics/first-screen-events.ts).
+Playback reaches its
 end at the run's `complete`: a verdict the run sends comes before it, and a
 run with no verdict (`complete` carrying `verdictSkipped`, or a verdict call
 that failed) ends there all the same, and a reader holding an earlier turn is

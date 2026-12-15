@@ -316,7 +316,9 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     <button
       type="button"
       className={forkStyles.forkButton}
-      disabled={!forkLimits}
+      // Not `disabled`: the dialog asks for the limits again as it opens, and closing it before they come has to
+      // return focus here.
+      aria-disabled={!forkLimits || undefined}
       aria-describedby={forkLimitsMessage ? forkLimitsMessageId : undefined}
       aria-label={`Fork at ${labels.time} ${turnNum}`}
       onClick={() => {

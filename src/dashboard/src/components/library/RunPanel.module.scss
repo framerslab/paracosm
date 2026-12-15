@@ -187,6 +187,49 @@
   color: var(--forge-quiet);
 }
 
+// A run's leaders' lines as figures, behind their key.
+.valuesHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.valuesBox {
+  max-height: 320px;
+  margin-top: 0.5rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.valuesTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+
+  th,
+  td {
+    padding: 0.5rem 0.5rem 0.5rem 0;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+  }
+
+  thead th {
+    color: var(--forge-quiet);
+    border-bottom-color: var(--edge-control);
+  }
+
+  th { font-weight: 600; }
+}
+
 // The replay's place as the server names it, under its sentence.
 .place {
   display: block;
@@ -342,7 +385,10 @@
 .backdrop {
   position: fixed;
   inset: 0;
-  z-index: 50;
+  /* The modal layer, over the shared header (TopBar.module.scss's --sh-z): a
+     question covers the whole window, its header included, and a press on
+     the header is a press outside the question. */
+  z-index: var(--z-modal);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -358,11 +404,13 @@
   color: var(--text-1);
   font-family: var(--sans);
 
+  /* It holds focus only while its keys are disabled (a delete asked): no key of it is in reach then. */
+  &:focus { outline: none; }
+
   h4 {
     margin: 0;
-    font-size: var(--font-read-body);
-    font-weight: 600;
-    line-height: 1.4;
+    font: 600 var(--font-read-body)/1.4 var(--sans);
+    letter-spacing: normal;
   }
 }
 
@@ -381,7 +429,9 @@
   .key { min-width: 120px; }
 }
 
-@container library (max-width: 599px) {
+// The questions are drawn over the whole window, outside the Library's
+// container, so the window's width stacks their keys on a phone.
+@media (max-width: 599px) {
   .questionKeys {
     flex-direction: column;
 
@@ -394,4 +444,40 @@
   font-size: var(--font-read);
   line-height: 1.4;
   color: var(--text-1);
+}
+
+.questionWords {
+  margin: 0.5rem 0 0;
+  font-size: var(--font-read);
+  line-height: 1.5;
+  color: var(--text-1);
+}
+
+// On a phone the delete question is a sheet at the foot, clear of the safe area.
+@media (max-width: 599px) {
+  .backdrop[data-sheet='true'] {
+    align-items: flex-end;
+
+    .question {
+      width: 100%;
+      border-radius: 12px 12px 0 0;
+      padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+      animation: rise 160ms ease-out;
+
+      @media (prefers-reduced-motion: reduce) { animation: none; }
+    }
+  }
+}
+
+@keyframes rise {
+  from { transform: translateY(16px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+
+// A run of three leaders and more, its leaders compared in the panel.
+.leadersCompare {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
 }

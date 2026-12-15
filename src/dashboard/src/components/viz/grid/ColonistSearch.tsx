@@ -15,6 +15,8 @@ interface ColonistSearchProps {
   onChange: (q: string) => void;
   matches: SearchMatch[];
   onPick?: (match: SearchMatch) => void;
+  /** The field takes focus as it opens, as Find's key and / open it. */
+  autoFocus?: boolean;
 }
 
 /**
@@ -22,8 +24,11 @@ interface ColonistSearchProps {
  * matching colonists on either side get a bright highlight ring and
  * non-matches dim. Empty string = normal render.
  */
-export function ColonistSearch({ value, onChange, matches, onPick }: ColonistSearchProps) {
+export function ColonistSearch({ value, onChange, matches, onPick, autoFocus = false }: ColonistSearchProps) {
   const inputRef = useRef<HTMLInputElement | null>(null);
+  useEffect(() => {
+    if (autoFocus) inputRef.current?.focus({ preventScroll: true });
+  }, [autoFocus]);
   const [focused, setFocused] = useState(false);
   const matchCount = matches.length;
   const labels = useScenarioLabels();

@@ -1,5 +1,14 @@
 import * as React from 'react';
 
+/** An open dialog over the list: a popover, the Filters sheet, a question. */
+const OPEN_DIALOG = '[role="dialog"], [role="alertdialog"]';
+
+/**
+ * The Library's keys on the window: / and Cmd or Ctrl+K go to the search,
+ * j, k and the Up and Down arrows move between the runs, Enter opens the
+ * run in focus and Escape closes the open run. A key pressed inside an
+ * open dialog belongs to that dialog and reaches none of them.
+ */
 export function useKeyboardNav(opts: {
   enabled: boolean;
   cardSelector: string;
@@ -13,6 +22,7 @@ export function useKeyboardNav(opts: {
     if (!enabled || typeof window === 'undefined') return;
     function handler(e: KeyboardEvent) {
       const target = e.target as HTMLElement | null;
+      if (target instanceof Element && target.closest(OPEN_DIALOG)) return;
       const inputlike = !!(target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable));
 
       if ((e.key === '/' || (e.key === 'k' && (e.metaKey || e.ctrlKey))) && !inputlike) {

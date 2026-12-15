@@ -40,6 +40,15 @@
   color: var(--forge-quiet);
 }
 
+// While the browser is offline: when the figures were read, on a line of its own under them.
+.asOf {
+  grid-column: 1 / -1;
+  margin: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--forge-quiet);
+}
+
 .short { display: none; }
 
 // Said once, after a change of filters: read by a screen reader, not drawn.

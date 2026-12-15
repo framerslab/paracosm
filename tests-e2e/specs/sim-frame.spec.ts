@@ -189,7 +189,12 @@ test('the RUN menu leaves, and saved runs are in Library', async ({ page }) => {
   expect(replay.searchParams.get('replay')).toBeTruthy();
   expect(replay.searchParams.get('tab')).toBe('sim');
   await watch.click();
-  await expect(page).toHaveURL(replay.href);
+  // The run opens on Watch on turn 1 and plays from there, so its address
+  // names the turn on screen beside the run.
+  await expect(page).toHaveURL(url => url.pathname === replay.pathname
+    && url.searchParams.get('replay') === replay.searchParams.get('replay')
+    && url.searchParams.get('tab') === 'sim'
+    && /^\d+$/.test(url.searchParams.get('watchTurn') ?? ''));
   await expect(replayStatus(page)).toBeVisible();
 });
 
@@ -206,6 +211,9 @@ test('runs kept in this browser are in Library', async ({ page }) => {
   await runPanel(page).getByRole('button', { name: 'Watch', exact: true }).click();
   await expect(page).toHaveURL(/[?&]tab=sim/);
   await expect(runStatus(page)).toBeVisible();
+  // The browser's copy plays from turn 1, as a saved run's Watch key does.
+  await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', /^Turn 1 of \d+ on screen$/);
+  await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Pause', exact: true })).toBeVisible();
   // With a run on screen, Watch asks first; Keep it leaves the Library as it was.
   await openTab(page, 'library');
   await keptRows(page).first().click();
@@ -217,6 +225,17 @@ test('runs kept in this browser are in Library', async ({ page }) => {
   await expect(question).toHaveCount(0);
   await expect(page).toHaveURL(/[?&]tab=library/);
   await expect(runStatus(page)).toBeVisible();
+  // On a phone its keys stand one above the other, each 44 px tall or more.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await runPanel(page).getByRole('button', { name: 'Watch', exact: true }).click();
+  await expect(question).toBeVisible();
+  const keys = await question.getByRole('button', { name: /^(Keep it|Replace)$/ })
+    .evaluateAll(els => els.map(el => el.getBoundingClientRect()).map(b => ({ top: b.top, height: b.height })));
+  expect(keys).toHaveLength(2);
+  expect(keys[1]!.top).toBeGreaterThan(keys[0]!.top);
+  for (const key of keys) expect(key.height).toBeGreaterThanOrEqual(44);
+  await question.getByRole('button', { name: 'Keep it', exact: true }).click();
+  await expect(question).toHaveCount(0);
 });
 
 test('a kept run and a run file wait while a run is live', async ({ page }) => {

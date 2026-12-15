@@ -1,9 +1,7 @@
+// As many cells a row as the holder's own width takes, never the window's:
+// the dialog is nearly the window, the Library's panel about half of it.
 .grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(240px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
   gap: 0.75rem;
 }
-
-@media (max-width: 1280px) { .grid { grid-template-columns: repeat(3, minmax(240px, 1fr)); } }
-@media (max-width: 900px)  { .grid { grid-template-columns: repeat(2, minmax(240px, 1fr)); } }
-@media (max-width: 600px)  { .grid { grid-template-columns: 1fr; } }

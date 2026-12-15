@@ -120,7 +120,7 @@ test("a name in the other colony's column opens Chat in that colony", async ({ b
 
 test("on Watch a person's name beside their words opens Chat with them chosen", async ({ browser, request }, info) => {
   const saved = await savedRun(request);
-  const { context, page } = await open(browser, info, 1440, 900, 'light', `/sim?replay=${encodeURIComponent(saved)}&tab=sim`);
+  const { context, page } = await open(browser, info, 1440, 900, 'light', `/sim?replay=${encodeURIComponent(saved)}&tab=sim&watchTurn=end`);
   try {
     // A pair's Watch shows one turn at a time; read all at once, each turn stands with its event cards.
     await page.getByRole('button', { name: /^Read all \d+ turns at once$/ }).first().click({ timeout: 30_000 });
@@ -152,15 +152,15 @@ test("Visualization's person card opens Chat with that person by id", async ({ b
     const roster = page.getByRole('dialog', { name: / roster$/ });
     await expect(roster).toBeVisible();
     await roster.locator('button[title^="Erik Lindqvist · "]').first().press('Enter');
+    // The pinned card is the run view's: its Talk with link names the person and their colony.
     const card = page.getByRole('dialog', { name: 'Erik Lindqvist drilldown', exact: true });
     await expect(card).toBeVisible();
-    await card.getByRole('button', { name: 'Talk with Erik', exact: true }).click();
-    const chat = chatOf(page);
-    await expect(chat.getByRole('heading', { name: 'Erik Lindqvist', exact: true })).toBeVisible();
+    const talk = card.getByRole('link', { name: /^Talk with Erik Lindqvist\b/ });
+    const colony = (await talk.getAttribute('href'))!.match(/[?&]colony=(\d)/)![1] as '1' | '2';
+    await talk.click();
+    await expectChatWith(page, 'Erik Lindqvist', colony, saved);
     expect(query(page).get('agent')).toBe('col-erik-lindqvist');
-    expect(query(page).get('tab')).toBe('chat');
     expect(new URL(page.url()).hash).toBe('');
-    await expect(chat.getByRole('textbox', { name: 'Message to Erik', exact: true })).toBeFocused();
   } finally {
     await context.close();
   }

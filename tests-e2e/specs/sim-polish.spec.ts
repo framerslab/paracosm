@@ -64,7 +64,8 @@ async function replays(page: Page) {
   expect(response.ok()).toBe(true);
   const { sessions } = await response.json() as { sessions: { id: string }[] };
   expect(sessions.length).toBeGreaterThan(1);
-  return sessions.map(session => viz + '/sim?tab=sim&replay=' + encodeURIComponent(session.id));
+  // On Watch, the address that names the run's end: it opens on the verdict and holds it.
+  return sessions.map(session => viz + '/sim?tab=sim&watchTurn=end&replay=' + encodeURIComponent(session.id));
 }
 
 async function labelsBeforeHeadings(page: Page, tab: string) {
@@ -236,10 +237,12 @@ for (const width of [390, 1440]) {
 
       test('Library overlays dismiss three ways and return focus', async ({ page }) => {
         test.skip(!!phase);
-        // The gallery's cards carry an Open key (the table's rows open by a press).
-        await page.goto(library + '/sim?tab=library&view=gallery');
-        const filter = page.getByRole('button', { name: '+ Filter', exact: true });
-        await dismissEachWay(page, filter, page.getByRole('dialog', { name: 'Add filter' }), 'Close');
+        // The date range's popover, and on a phone the Filters sheet.
+        await page.goto(library + '/sim?tab=library');
+        const filter = width < 600
+          ? page.getByRole('button', { name: /^Filters/ })
+          : page.getByRole('button', { name: /^Date range/ });
+        await dismissEachWay(page, filter, page.getByRole('dialog', { name: width < 600 ? 'Filters' : 'Date range' }), 'Close');
         // A run opens in a panel beside the list, not an overlay: Escape and
         // its Close key close it, and a press outside leaves it open.
         const row = page.locator('#tabpanel-library tbody tr[data-run-card]').first();
@@ -262,11 +265,7 @@ for (const width of [390, 1440]) {
         test.setTimeout(100_000);
         const [first] = await replays(page);
         await page.goto(first.replace('tab=sim', 'tab=viz'));
-        if (width === 1440) {
-          const legend = page.getByRole('button', { name: 'Show full legend' });
-          await dismissEachWay(page, legend, page.getByRole('dialog', { name: 'What you’re looking at' }), 'Close legend');
-        }
-        // On a phone the Help dialog presents the legend.
+        // The key line under the timeline says what every mark is; the Help dialog lists them all.
         await page.getByRole('button', { name: /^Show (advanced|more) tools/ }).click();
         for (const [key, title, close] of [
           [/^Open help overlay/, 'Grid viz help', 'Close help'],
@@ -316,6 +315,9 @@ for (const width of [390, 1440]) {
           if (way === 'close') await confirmation.getByRole('button', { name: 'Close load confirmation' }).click();
           await expect(confirmation).toBeHidden();
         }
+        // The last load's read of the scenario may still be on its way when
+        // the test ends: its patch is no longer needed.
+        await page.unrouteAll({ behavior: 'ignoreErrors' });
       });
 
       test('the recorded run cost breakdown dismisses three ways', async ({ page }) => {
@@ -347,7 +349,7 @@ for (const width of [390, 1440]) {
         const response = await page.request.get(SERVERS.replay + '/sessions');
         expect(response.ok()).toBe(true);
         const { sessions } = await response.json() as { sessions: { id: string }[] };
-        await page.goto(SERVERS.replay + '/sim?tab=sim&replay=' + encodeURIComponent(sessions[0].id));
+        await page.goto(SERVERS.replay + '/sim?tab=sim&watchTurn=end&replay=' + encodeURIComponent(sessions[0].id));
         const key = page.getByRole('button', { name: /^Open Forged Toolbox/ });
         const toolbox = page.getByRole('dialog', { name: /^Forged toolbox, \d+ tools?$/ });
         await dismissEachWay(page, key, toolbox, 'Close the toolbox');
@@ -383,7 +385,7 @@ for (const width of [390, 1440]) {
       test('controls pressed outside How it works keep the focus', async ({ page }) => {
         test.skip(!!phase || width !== 1440 || look === 'dark');
         await page.goto(library + '/sim?tab=library&view=table');
-        const field = page.getByRole('textbox', { name: 'Search runs' });
+        const field = page.getByRole('searchbox', { name: /^Search runs/ });
         const table = page.getByRole('region', { name: 'Runs table' });
         await expect(table).toBeVisible();
         const more = page.getByRole('navigation', { name: 'Sections' }).getByRole('button')
@@ -393,8 +395,9 @@ for (const width of [390, 1440]) {
         const card = page.getByTestId('how-it-works-card');
 
         // Both targets extend left of the card. Press there, including on a
-        // table header whose focusable ancestor is the scrolling region.
-        for (const [target, focus] of [[table.getByRole('columnheader', { name: 'Scenario' }), table], [field, field]]) {
+        // table header, whose sort key takes the focus.
+        const header = table.getByRole('button', { name: 'Scenario' });
+        for (const [target, focus] of [[header, header], [field, field]]) {
           await more.click();
           await menuItem.click();
           await expect(card).toBeVisible();
@@ -409,11 +412,12 @@ for (const width of [390, 1440]) {
       test('the filter popover lets Tab move on to the library', async ({ page }) => {
         test.skip(!!phase || look === 'dark');
         await page.goto(library + '/sim?tab=library');
-        await page.getByRole('button', { name: '+ Filter', exact: true }).click();
-        const popover = page.getByRole('dialog', { name: 'Add filter' });
+        test.skip(width < 600, 'A phone has the Filters sheet, which holds focus.');
+        await page.getByRole('button', { name: /^Date range/ }).click();
+        const popover = page.getByRole('dialog', { name: 'Date range' });
         await expect(popover).toBeVisible();
         // Not modal: Tab from its last option leaves it instead of wrapping to Close.
-        await popover.getByRole('button').last().focus();
+        await popover.getByRole('radio').last().focus();
         await page.keyboard.press('Tab');
         await expect(popover.getByRole('button', { name: 'Close', exact: true })).not.toBeFocused();
         expect(await popover.evaluate(node => node.contains(document.activeElement))).toBe(false);
@@ -424,15 +428,12 @@ for (const width of [390, 1440]) {
         test.setTimeout(100_000);
         const [first] = await replays(page);
         await page.goto(first.replace('tab=sim', 'tab=viz'));
-        if (width === 1440) {
-          await page.getByRole('button', { name: 'Show full legend' }).click();
-          const legend = page.getByRole('dialog', { name: 'What you’re looking at' });
-          await expect(legend).toBeVisible();
-          const search = page.getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
-          await search.click();
-          await expect(legend).toBeHidden();
-          await expect(search).toBeFocused();
-        }
+        // Find opens its field with the focus in it, and a second press puts it away.
+        const find = page.getByRole('button', { name: 'Find a person', exact: true });
+        await find.click();
+        await expect(page.getByRole('textbox', { name: /by name, department, role, or mood$/ })).toBeFocused();
+        await find.click();
+        await expect(page.getByRole('textbox', { name: /by name, department, role, or mood$/ })).toBeHidden();
 
         // A browser that does not focus a button on a mouse press leaves focus where it was.
         await page.getByRole('button', { name: /^Show (advanced|more) tools/ }).click();
@@ -462,8 +463,9 @@ for (const width of [390, 1440]) {
           await rosterKey.click();
           await roster.locator('button[title*=" · "]').first().press('Enter');
           await expect(drilldown).toBeVisible();
+          // A press on Find puts the pinned card away and opens Find with the focus in its field.
+          await page.getByRole('button', { name: 'Find a person', exact: true }).click();
           const search = page.getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
-          await search.click();
           await expect(drilldown).toBeHidden();
           await expect(search).toBeFocused();
           await page.keyboard.type('Aria');

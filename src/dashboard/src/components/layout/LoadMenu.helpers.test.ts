@@ -53,3 +53,13 @@ test('buildReplayHref forces tab=sim so replay always lands on SimView', () => {
   const fromBare = buildReplayHref('https://paracosm.example/', 'sess-3');
   assert.equal(new URL(fromBare).searchParams.get('tab'), 'sim');
 });
+
+test('buildReplayHref drops the marks of a saved run played in place of a run, so another replay never says it', () => {
+  // From the line over a saved run played in place of a typed what-if, its
+  // Settings link keeps the address; a run opened from there is not that run.
+  const href = buildReplayHref('https://paracosm.example/sim?tab=settings&replay=m&instead=no_free_run&asked=lunar-outpost&whatif=1&focus=api-key', 'own-run');
+  const url = new URL(href);
+  assert.equal(url.searchParams.get('replay'), 'own-run');
+  assert.equal(url.searchParams.get('tab'), 'sim');
+  for (const name of ['instead', 'asked', 'whatif']) assert.equal(url.searchParams.has(name), false, `${name} is dropped`);
+});

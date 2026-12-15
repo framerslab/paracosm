@@ -15,13 +15,10 @@
   // scrollable region never produces a scrollbar.
   min-height: 0;
   // No overflow on the root itself — scrolling lives inside
-  // .scrollableBody. SimFooterBar + RerunPanel sit outside the scroll
-  // body so the layout-toggle row + rerun controls stay pinned at the
-  // bottom of the SIM panel.
+  // .scrollableBody. The run bar alone sits outside it.
 }
 
-// Scrollable body — wraps everything in SimView except the always-
-// visible footer (SimFooterBar) and rerun controls (RerunPanel). Used
+// Scrollable body — wraps everything in SimView except the run bar. Used
 // by both the digital-twin path (single DigitalTwinPanel child) and
 // the parallel-actor path (constellation OR side-by-side content +
 // Timeline). `display: flex; flex-direction: column` so TurnGrid /
@@ -38,6 +35,15 @@
   // One vertical scrollbar and never a sideways one inside the page: a row
   // that scrolls sideways is a one-row scroller with its own arrow keys.
   overflow-x: hidden;
+
+  // A pair's turn takes the height there is under the play bar: its stage is
+  // sized by this body's own height (`cqb`, WatchGridPanels.module.scss).
+  &[data-watch-body] {
+    container: watch-body / size;
+    flex-basis: 0;
+    // Words for a screen reader are placed out of the flow: held here, they never lengthen the page itself.
+    position: relative;
+  }
 }
 
 .leadersRow {
@@ -60,9 +66,19 @@
   min-height: 0;
 }
 
-[data-testid='watch-grid'] ~ .turnRows,
-[data-testid='watch-grid-track'] ~ .turnRows {
+[data-testid='watch-grid'] ~ .turnRows {
   min-height: var(--turn-rows-min-height);
+}
+
+// Under a run's stage the body scrolls: every turn's rows take most of its
+// height and scroll inside themselves, and nothing there gives way to the stage.
+.scrollableBody[data-watch-body] {
+  > * { flex-shrink: 0; }
+
+  .turnRows {
+    flex: none;
+    block-size: max(420px, 80cqb);
+  }
 }
 
 // LeaderColumn / leaderColumnScroll / leaderColumnGenerating* / deptsRow
@@ -299,32 +315,39 @@
   }
 }
 
-// .topHeader / .topHeaderLabel / .topHeaderHint were the discover-
-// SimLayoutToggle strip rendered above the leadersRow + StatsBar +
-// turn grid. The strip stacked extra chrome above actual run content
-// and read as repetitive (the SimFooterBar already carries the same
-// toggle, pinned to the bottom of the panel where it's always
-// visible). Removed wholesale; if a future surface needs to advertise
-// the layout choice up top it should live inside the leadersRow band
-// rather than as its own row.
-
 .watchTurn {
-  --watch-prose-width: 47ch;
-  --watch-fade-duration: 160ms;
   display: flex;
   flex-direction: column;
   flex: none;
-  gap: var(--frame-gap);
+  gap: var(--frame-side-padding);
   min-width: 0;
-  padding: var(--frame-side-padding);
+  // The page frame (assets/site-header.css): a turn's panels start and end
+  // where the header's row does, as the verdict's do.
+  padding: 0 var(--page-inset) var(--frame-side-padding);
   font: 400 var(--font-read)/1.4 var(--sans);
   color: var(--text-1);
   background: var(--bg-deep);
 }
 
+// The turn in full, under the stage: its crises, its decisions and every figure.
+.watchRest {
+  --watch-prose-width: 47ch;
+  --watch-fade-duration: 160ms;
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-side-padding);
+  min-inline-size: 0;
+  padding-block-start: var(--frame-side-padding);
+  border-block-start: var(--frame-rule-width) solid var(--edge-control);
+}
+
 .watchHeading {
-  font: 600 var(--font-read-body)/1.55 var(--sans);
-  order: -3;
+  font: 600 var(--font-read-body)/1.4 var(--sans);
+}
+
+// Over the trace the heading keeps to the turn and its year.
+@media (min-width: 1100px) {
+  .watchHeadingEnd { display: none; }
 }
 
 .watchColumns {
@@ -420,26 +443,17 @@
   min-block-size: var(--frame-target-size);
 }
 
-@media (min-width: 600px) {
-  .watchCrisisGroup[data-first='true'] {
-    display: contents;
-
-    > :global([data-type-role='section-heading']) { order: -2; }
-    .watchEvents { order: -1; }
-  }
-}
-
 .watchFigures { min-inline-size: 0; }
 
 @media (min-width: 1440px) {
-  .watchTurn {
+  .watchRest {
     --watch-figures-width: calc(10 * var(--frame-glyph-size));
     display: grid;
     grid-template-columns: minmax(0, 1fr) var(--watch-figures-width);
     align-items: start;
     column-gap: var(--frame-side-padding);
 
-    > :not(.watchFigures), .watchCrisisGroup[data-first='true'] > * { grid-column: 1; }
+    > :not(.watchFigures) { grid-column: 1; }
     > .watchFigures {
       grid-column: 2;
       grid-row: 1 / span 4;
@@ -448,7 +462,7 @@
 }
 
 @media (width < 600px) {
-  .watchTurn {
+  .watchRest {
     --watch-prose-width: 40ch;
   }
   .watchWideHeading {
@@ -476,11 +490,38 @@
   .watchDecision, .watchCrisis {
     animation: watch-arrival var(--watch-fade-duration) ease-out;
   }
+
+  // A turn that comes by playback: its crisis cards slide in with a strong
+  // ease-out and its decisions follow, all well inside the turn's hold. A
+  // turn jumped to by its mark keeps the short fade above.
+  .watchRest[data-watch-motion='play'] {
+    --watch-slide-duration: 480ms;
+    --watch-slide-stagger: 140ms;
+    --watch-slide-distance: calc(1.5 * var(--frame-gap));
+    --watch-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+
+    .watchCrisis {
+      animation: watch-crisis-in var(--watch-slide-duration) var(--watch-ease-out) both;
+    }
+
+    [data-watch-side='2'] .watchCrisis {
+      animation-delay: calc(var(--watch-slide-stagger) / 2);
+    }
+
+    .watchDecision {
+      animation: watch-arrival var(--watch-slide-duration) var(--watch-ease-out) var(--watch-slide-stagger) both;
+    }
+  }
 }
 
 @keyframes watch-arrival {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes watch-crisis-in {
+  from { opacity: 0; transform: translateY(var(--watch-slide-distance)); }
+  to { opacity: 1; transform: none; }
 }
 
 .watchHistoryLeaders {
@@ -620,6 +661,23 @@
   > :last-child { justify-self: end; }
 
   p { font: 400 var(--font-read-body)/1.55 var(--sans); }
+
+  // Wide enough for the whole sentence beside its keys: one row, so the fields
+  // under it get the height. The keys keep their place at the row's end as the
+  // sentence grows.
+  @media (min-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+
+    p { font: 400 var(--font-read)/1.4 var(--sans); }
+  }
+}
+
+// A phone's one-row line while the run plays (ReplayBanner.tsx, `compact`): the field under it gets the height.
+.runHead[data-compact] { padding-block: calc(var(--frame-gap) / 2); }
+
+.runHead:has(> .savedRun) {
+  @media (min-width: 1100px) { padding-block: calc(var(--frame-gap) / 2); }
 }
 
 // The Watch turn and verdict read the same role scale at every width.
@@ -661,4 +719,44 @@
   flex: none;
   inline-size: 100%;
   margin-inline: auto;
+}
+
+// How every leader's turns show under a larger run's stage: side by side or as a constellation.
+.layoutRow {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--frame-gap) var(--frame-side-padding);
+  padding: var(--frame-gap) var(--page-inset);
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+// A run of one leader's field and its evidence keys, inside the page's edges. The rows over it keep their
+// height and the body scrolls, as Watch's other bodies do.
+.oneLeader {
+  display: grid;
+  flex: none;
+  gap: var(--frame-gap);
+  padding: var(--frame-side-padding) var(--page-inset);
+}
+
+// SimView marks the body itself. A :has() asked of the body would be checked again on each change inside it, and a
+// run of 300 leaders changes it thousands of times as it plays in.
+.scrollableBody[data-one-leader] > * { flex-shrink: 0; }
+
+// The trace over every turn at once, at a height of its own with its lines scrolling inside it.
+.watchTraceBlock {
+  display: grid;
+  flex: none;
+  grid-template-rows: minmax(0, 1fr);
+  block-size: 420px;
+  padding: var(--frame-side-padding) var(--page-inset);
+
+  // A phone's lines scroll in a box of their own (Trace.module.scss).
+  @media (width < 600px) {
+    grid-template-rows: auto;
+    block-size: auto;
+  }
 }

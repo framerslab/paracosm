@@ -7,11 +7,10 @@
  * that hides keys and a named Previous and Next key beside it. Each of those
  * keys is disabled at its end, moves about one view, glides, and jumps in one
  * step under reduced motion. No key is made smaller to fit: on a phone every
- * key is 44 px tall or more. And the living grid is never covered: on a phone
- * the turn's words never shrink the grid's window.
+ * key is 44 px tall or more.
  *
  * - The Viz tab's toolbar is one row at 320, 390 and 1440 in both looks, in
- *   each of its five modes. In FORGE mode it holds "Forged toolbox · N" beside
+ *   each of its five views. In the Forge view it holds "Forged toolbox · N" beside
  *   the mode, for the stored pair run (12 tools) and the 24-actor run (286
  *   tools). On a phone the mode menu is wide enough for its whole chosen word,
  *   every key is 44 px tall or more, and the More panel is one row of 44 px
@@ -19,16 +18,12 @@
  * - The Sim tab's evidence row (Forged Toolbox and the Side-by-side and
  *   Constellation switch) is one row at 320, 390 and 1440 in both looks, with
  *   44 px keys on a phone.
- * - At 390 x 844, on every turn of the stored Mars Genesis pair run and so on
- *   the turn with the longest words, the living grid's window with the turn's
- *   words open is at least as tall as with them folded.
  * - The More panel's Export menu, drawn over the page so a row that scrolls
  *   cannot clip it: opened, it holds focus on its first action, the arrow
  *   keys move through its actions, and Escape and Tab hand focus back to the
  *   panel's keys; it closes when the panel scrolls its key out of view; and
  *   on a screen too short for it below its key, every action stays inside
- *   the window. On a phone the turn's outcomes below the grid are a status
- *   region of their own, so a screen reader reads them as the turn changes.
+ *   the window.
  * - From 481 to 899 px, where the mode tabs stand in the Viz toolbar, the
  *   toolbar is one row and every key in it, each mode tab included, is 44 px
  *   tall, at 600 px and on a phone on its side (844 x 390).
@@ -36,10 +31,8 @@
  *   evidence row is 44 px wide as well as 44 px tall, at 320, 390, 600 and
  *   844 x 390. Below 900 px the toolbar holds its diff and help keys in its
  *   More panel, so its row scrolls only once its More panel holds them.
- * - At 390 x 844 the turn's outcomes stand below the whole living grid, never
- *   over its lower part.
  * - The open Export menu stays by its key when the toolbar moves with nothing
- *   scrolled or resized, as when a turn's words grow above it.
+ *   scrolled or resized.
  * - A focused Previous or Next key whose end the row reaches hands focus to
  *   the other key, whether a press, a swipe or a trackpad moved the row.
  *
@@ -431,7 +424,8 @@ for (const look of LOOKS) {
     test.setTimeout(240_000);
     await page.setViewportSize(sizeOf(1440));
     await useLook(page, look);
-    await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim'));
+    // The run's end holds it there: a run that plays folds the Evidence bar on a phone (#581).
+    await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim') + '&watchTurn=end');
     await lookShown(page, look);
     await replayComplete(page, 60_000);
     const region = page.getByRole('region', { name: 'Simulation evidence' });
@@ -475,87 +469,9 @@ async function pairRun(request: APIRequestContext): Promise<{ id: string; turns:
 /** The turn's words for one commander: the line that opens "A: Aria Chen" or "B: Dietrich Voss". */
 const turnLine = (page: Page, label: 'A' | 'B', name: string) => page.locator('div').filter({ hasText: new RegExp(`^${label}: ${name}`) });
 
-/**
- * How much of the shown living grid stands in its window: the height of the
- * canvas's part inside the scroll window that holds the grids, read from the
- * window's top.
- */
-async function gridWindow(page: Page): Promise<{ shown: number; window: number; canvas: number }> {
-  return page.evaluate(() => {
-    const row = document.querySelector('.viz-content .leaders-row') as HTMLElement | null;
-    const canvas = Array.from(document.querySelectorAll('[data-testid^="living-colony-grid-"] canvas'))
-      .find(c => c.getBoundingClientRect().height > 0) as HTMLCanvasElement | undefined;
-    if (!row || !canvas) return { shown: -1, window: -1, canvas: -1 };
-    row.scrollTop = 0;
-    const box = row.getBoundingClientRect();
-    const top = box.top + row.clientTop;
-    const bottom = top + row.clientHeight;
-    const c = canvas.getBoundingClientRect();
-    return { shown: Math.max(0, Math.min(bottom, c.bottom) - Math.max(top, c.top)), window: row.clientHeight, canvas: c.height };
-  });
-}
-
-const foldKey = (page: Page) => page.getByRole('button', { name: 'Collapse per-actor outcomes', exact: true });
-const openKey = (page: Page) => page.getByRole('button', { name: 'Expand per-actor outcomes', exact: true });
 const stepBack = (page: Page) => page.getByRole('button', { name: 'Previous turn', exact: true });
 
-for (const look of LOOKS) {
-  test(`at 390 x 844 the living grid keeps a window with the turn's words open at least as tall as with them folded, on every turn, in the ${look} look`, async ({ page, request }) => {
-    test.setTimeout(240_000);
-    const run = await pairRun(request);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await useLook(page, look);
-    await page.goto(`${VIZ_SERVER}/sim?replay=${encodeURIComponent(run.id)}&tab=viz`);
-    await lookShown(page, look);
-    await expect(page.getByRole('img', { name: new RegExp(`^${ARIA} colony, turn ${run.turns}\\.`) })).toBeAttached({ timeout: 30_000 });
-
-    // Each turn from the last back to the first: the words' length, how much
-    // of the grid shows with them open and folded, and the scroll window's own
-    // height in both states.
-    const turns: Array<{ turn: number; words: number; open: number; folded: number; openWindow: number; foldedWindow: number }> = [];
-    for (let turn = run.turns; turn >= 1; turn -= 1) {
-      if (turn < run.turns) {
-        await stepBack(page).click();
-        await expect(page.getByRole('img', { name: new RegExp(`^${ARIA} colony, turn ${turn}\\.`) })).toBeAttached();
-      }
-      await expect(foldKey(page)).toBeVisible();
-      await painted(page);
-      const words = ((await turnLine(page, 'A', ARIA).first().textContent()) ?? '').length
-        + ((await turnLine(page, 'B', DIETRICH).first().textContent()) ?? '').length;
-      const open = await gridWindow(page);
-      await foldKey(page).click();
-      await expect(openKey(page)).toBeVisible();
-      await painted(page);
-      const folded = await gridWindow(page);
-      await openKey(page).click();
-      await expect(foldKey(page)).toBeVisible();
-      turns.push({ turn, words, open: open.shown, folded: folded.shown, openWindow: open.window, foldedWindow: folded.window });
-    }
-
-    // Pictures of the turn with the longest words, open and folded, at 390 and at 1440.
-    const longest = turns.reduce((a, b) => (b.words > a.words ? b : a));
-    for (let turn = 1; turn < longest.turn; turn += 1) await page.getByRole('button', { name: 'Next turn', exact: true }).click();
-    await expect(page.getByRole('img', { name: new RegExp(`^${ARIA} colony, turn ${longest.turn}\\.`) })).toBeAttached();
-    await painted(page);
-    await picture(page, `390-${look}-viz-grid-window-words-open`);
-    await foldKey(page).click();
-    await painted(page);
-    await picture(page, `390-${look}-viz-grid-window-words-folded`);
-    await openKey(page).click();
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await painted(page);
-    await picture(page, `1440-${look}-viz-grid-window-words-open`);
-
-    for (const t of turns) {
-      expect.soft(t.folded, `T${t.turn}: the grid shows in its window with the words folded`).toBeGreaterThan(0);
-      expect.soft(t.open, `T${t.turn} (${t.words} characters of words): with the words open the grid keeps a window of ${t.open.toFixed(1)} px, at least the ${t.folded.toFixed(1)} px it has with them folded`).toBeGreaterThanOrEqual(t.folded - 0.5);
-      expect.soft(t.openWindow, `T${t.turn}: with the words open the grid's scroll window is ${t.openWindow.toFixed(1)} px tall, at least the ${t.foldedWindow.toFixed(1)} px it is with them folded`).toBeGreaterThanOrEqual(t.foldedWindow - 0.5);
-    }
-    expect(longest.words, 'the run has turn words to read').toBeGreaterThan(0);
-  });
-}
-
-// ── The Export menu in the More panel, and the turn's outcomes on a phone ─
+// ── The Export menu in the More panel ─────────────────────────────────────
 
 const exportKey = (page: Page) => morePanel(page).getByRole('button', { name: 'Export options', exact: true });
 const exportMenu = (page: Page) => page.getByRole('menu');
@@ -685,21 +601,6 @@ test('on a screen too short for the Export menu below its key, every action stan
   }
 });
 
-test('on a phone the turn outcomes below the grid are read out as the turn changes, and stand only once', async ({ page, request }) => {
-  test.setTimeout(180_000);
-  await openViz(page, request, 'pair', 'dark', 60_000);
-  // Wider, the outcomes stand in the banner's own status region.
-  await expect(page.getByRole('status', { name: 'Current turn narrative' }).locator('div').filter({ hasText: new RegExp(`^A: ${ARIA}`) })).toHaveCount(1);
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  await painted(page);
-  const outcomes = page.getByRole('status', { name: 'Turn outcomes' });
-  await expect(outcomes, 'on a phone the outcomes below the grid are a status region').toBeAttached();
-  await expect(outcomes.locator('div').filter({ hasText: new RegExp(`^A: ${ARIA}`) })).toHaveCount(1);
-  await expect(outcomes.locator('div').filter({ hasText: new RegExp(`^B: ${DIETRICH}`) })).toHaveCount(1);
-  await expect(page.getByRole('status', { name: 'Current turn narrative' }).locator('div').filter({ hasText: new RegExp(`^A: ${ARIA}`) }), 'the banner no longer holds the outcomes').toHaveCount(0);
-});
-
 // ── The review's follow-ups ──────────────────────────────────────────────
 
 /** Each key, menu and tab of a row and its arrow keys that is narrower or shorter than a phone's 44 px target. */
@@ -737,7 +638,8 @@ test('below 900 px every key of the Viz toolbar, its More panel and the Sim evid
     }
   }
   await page.setViewportSize(sizeOf(1440));
-  await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim'));
+  // The run's end holds it there: a run that plays folds the Evidence bar on a phone (#581).
+  await page.goto(replayUrl(PAIR_SERVER, await pairSessionId(request), 'sim') + '&watchTurn=end');
   await replayComplete(page, 60_000);
   for (const size of BELOW_900) {
     await test.step(`the evidence row at ${size.width} x ${size.height}`, async () => {
@@ -779,40 +681,7 @@ test('below 900 px the Viz toolbar holds its diff and help keys in its More pane
   }
 });
 
-test('at 390 x 844 the turn outcomes stand below the whole living grid, never over its lower part', async ({ page, request }) => {
-  test.setTimeout(180_000);
-  const run = await pairRun(request);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await useLook(page, 'dark');
-  await page.goto(`${VIZ_SERVER}/sim?replay=${encodeURIComponent(run.id)}&tab=viz`);
-  await lookShown(page, 'dark');
-  await expect(page.getByRole('img', { name: new RegExp(`^${ARIA} colony, turn ${run.turns}\\.`) })).toBeAttached({ timeout: 30_000 });
-  await expect(foldKey(page)).toBeVisible();
-  const outcomes = page.getByRole('status', { name: 'Turn outcomes' });
-  await expect(outcomes.locator('div').filter({ hasText: new RegExp(`^A: ${ARIA}`) })).toHaveCount(1);
-  await painted(page);
-  // The grid and the outcomes stand in one scroll window, so their places on
-  // the page compare as they are.
-  const read = await page.evaluate(() => {
-    const grid = Array.from(document.querySelectorAll('[data-testid^="living-colony-grid-"]'))
-      .find(g => g.getBoundingClientRect().height > 0)!.getBoundingClientRect();
-    const slot = document.querySelector('[role="status"][aria-label="Turn outcomes"]')!.getBoundingClientRect();
-    const row = document.querySelector('.viz-content .leaders-row') as HTMLElement;
-    return { gridTop: grid.top, gridBottom: grid.bottom, outcomesTop: slot.top, window: row.clientHeight };
-  });
-  // A picture with the outcomes in the middle of the grids' window.
-  await page.evaluate(() => {
-    const row = document.querySelector('.viz-content .leaders-row') as HTMLElement;
-    const slot = document.querySelector('[role="status"][aria-label="Turn outcomes"]')!.getBoundingClientRect();
-    const box = row.getBoundingClientRect();
-    row.scrollTop += slot.top - (box.top + row.clientHeight / 2);
-  });
-  await painted(page);
-  await picture(page, 'review-390-dark-viz-outcomes-below-grid');
-  expect(read.outcomesTop, `the outcomes start at ${read.outcomesTop.toFixed(1)} px, at or below the grid's end at ${read.gridBottom.toFixed(1)} px (the grid is ${(read.gridBottom - read.gridTop).toFixed(1)} px tall in a ${read.window} px window)`).toBeGreaterThanOrEqual(read.gridBottom - 0.5);
-});
-
-test('the open Export menu stays by its key when the toolbar moves with nothing scrolled or resized, as when a turn\'s words grow, at 390', async ({ page, request }) => {
+test('the open Export menu stays by its key when the toolbar moves with nothing scrolled or resized, at 390', async ({ page, request }) => {
   test.setTimeout(180_000);
   await openMorePanel(page, request, 390);
   await exportKey(page).click();
@@ -826,16 +695,15 @@ test('the open Export menu stays by its key when the toolbar moves with nothing 
   const before = await where();
   const below = before.menuTop >= before.keyBottom - 0.5;
   const gapOf = (r: typeof before) => (below ? r.menuTop - r.keyBottom : r.keyTop - r.menuBottom);
-  // The banner above the toolbar grows by 96 px, as when a live turn's
-  // words come in: nothing scrolls and the window keeps its size.
+  // The tab's room above the row grows by 96 px: nothing scrolls and the window keeps its size.
   const moved = await page.evaluate(() => {
-    const banner = document.querySelector('[role="status"][aria-label="Current turn narrative"]') as HTMLElement;
+    const tab = document.querySelector('.viz-content') as HTMLElement;
     const key = document.querySelector('[aria-label="Export options"]')!;
     const top = key.getBoundingClientRect().top;
-    banner.style.paddingBottom = '96px';
+    tab.style.paddingTop = '96px';
     return key.getBoundingClientRect().top - top;
   });
-  expect(moved, 'the taller banner moves the Export key down').toBeGreaterThan(40);
+  expect(moved, 'the room above the row moves the Export key down').toBeGreaterThan(40);
   await expect(exportMenu(page), 'the menu stays open while its key stays in view').toBeVisible();
   await expect.poll(async () => Math.abs(gapOf(await where()) - gapOf(before)), {
     message: `the menu keeps its ${gapOf(before).toFixed(1)} px gap to its key after the key moved ${moved.toFixed(1)} px`,

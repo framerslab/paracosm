@@ -163,12 +163,15 @@
     --sans: 'Inter', 'Inter Fallback', system-ui, -apple-system, sans-serif;
     --mono: 'JetBrains Mono', 'JetBrains Mono Fallback', 'SF Mono', Menlo, 'Cascadia Code', monospace;
 
-    /* === PAGE FRAME === */
+    /* === PAGE FRAME ===
+       The column and its side gutter are the site's one frame, --page-max
+       and --page-gutter of assets/site-header.css, which every page reads
+       (TopBar.tsx brings that sheet into the dashboard's own). */
     --frame-row-height: 56px;
     --frame-target-size: 44px;
     --frame-skip-width: 200px;
-    --frame-column: 1200px;
-    --frame-side-padding: 16px;
+    --frame-column: var(--page-max);
+    --frame-side-padding: var(--page-gutter);
     --frame-gap: 8px;
     --frame-rule-width: 1px;
     --frame-glyph-size: 24px;
@@ -302,6 +305,29 @@
     --side-a: var(--vis);
     --side-b: var(--eng);
 
+    /* The run view's colony fields (viz/grid/FieldTiles.tsx): the ground each
+       leader's tiles stand on, the tile born this turn (an older one is the
+       same colour, paler over the ground), and the ink of the people's rings
+       and marks. */
+    --field-ground-a: #14100a;
+    --field-ground-b: #0a1414;
+    --field-tile-a: #e8b44a;
+    --field-tile-b: #4ca8a8;
+    /* A colony of a larger run that is not chosen: one neutral tile for all. */
+    --field-ground-n: #12100d;
+    --field-tile-n: #a89878;
+    --field-ink: #f5f0e4;
+    /* Visualization's Mood view: the ring round a person in their mood's
+       colour. No mood takes a leader's amber or teal, or the rust of a
+       death and a rejected tool. */
+    --mood-positive: #74c874;
+    --mood-hopeful: #b9e27f;
+    --mood-neutral: #b4ada2;
+    --mood-anxious: #bb9cf2;
+    --mood-negative: #f27fb2;
+    --mood-defiant: #7fa8ff;
+    --mood-resigned: #ad9a86;
+
     /* === FORGED TOOL VIEW ===
        The quiet tone and the edge tone of the forge's line, its cells and
        its words, the glyph colour of a forge that did not pass, and the
@@ -373,10 +399,6 @@
   }
   @media (min-width: 1440px) {
     :root { --font-display: 40px; }
-  }
-
-  @media (min-width: 600px) {
-    :root { --frame-side-padding: 24px; }
   }
 
   /* === LIGHT MODE — warm sepia, aged parchment, WCAG AA compliant === */
@@ -485,6 +507,21 @@
     --border-subtle: #c8bca0;
     --side-a: var(--vis);
     --side-b: var(--eng);
+    /* On paper: burnt gold and deep teal, darker for this turn's tiles. */
+    --field-ground-a: #faf1dc;
+    --field-ground-b: #e8f0e6;
+    --field-tile-a: #b06a06;
+    --field-tile-b: #0e7466;
+    --field-ground-n: #f6eedd;
+    --field-tile-n: #8a7a5c;
+    --field-ink: #1a1208;
+    --mood-positive: #2b7a30;
+    --mood-hopeful: #557a12;
+    --mood-neutral: #625d55;
+    --mood-anxious: #6a3db3;
+    --mood-negative: #a52260;
+    --mood-defiant: #1f4dbd;
+    --mood-resigned: #6b543c;
     --color-success: var(--green);
     --color-warning: var(--amber);
     --color-error: var(--rust);
@@ -736,7 +773,8 @@
   @media (max-width: 768px) {
     body { font-size: 11px; }
 
-    .responsive-grid-2 { grid-template-columns: 1fr !important; }
+    /* One column the width of its page: a wide field in a cell does not widen the page past its frame. */
+    .responsive-grid-2 { grid-template-columns: minmax(0, 1fr) !important; }
     .responsive-grid-3 { grid-template-columns: 1fr 1fr !important; }
     .responsive-grid-4 { grid-template-columns: 1fr 1fr !important; }
     .responsive-stack { flex-direction: column !important; }
@@ -771,8 +809,8 @@
     /* About page padding */
     .about-content { padding: 16px !important; }
 
-    /* Settings padding */
-    .settings-content { padding: 16px !important; }
+    /* Settings padding: the page frame's inset at the sides (assets/site-header.css) */
+    .settings-content { padding: 16px var(--page-inset) !important; }
 
     /* Timeline stacks */
     .timeline-row { flex-direction: column !important; max-height: 200px !important; }

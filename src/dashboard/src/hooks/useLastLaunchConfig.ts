@@ -8,7 +8,7 @@ import type { ActorAuthorship } from '../../../engine/types.js';
  * error handling).
  *
  * Used by: SettingsPanel.launch (writes after successful /setup),
- * RerunPanel (reads on click), ChatPanel (reads keyOverrides for
+ * RunAgainItem (reads on click), ChatPanel (reads keyOverrides for
  * chat requests).
  *
  * @module paracosm/cli/dashboard/hooks/useLastLaunchConfig
@@ -116,12 +116,12 @@ export function writeLastLaunchConfig(
  * header can render the right names during the SSE connect-and-replay
  * window. Trimmed deliberately: name, archetype, unit, and hexaco are
  * the four fields ActorBar reads — instructions and per-tier model
- * picks belong on RerunPanel's heavier `lastLaunchConfig` payload, not
+ * picks belong on RunAgainItem's heavier `lastLaunchConfig` payload, not
  * this transient header-fallback contract.
  *
  * `hexaco` is typed as a record of numeric keys rather than the
  * engine's `HexacoProfile` so callers (Quickstart's actor-generation
- * path, Settings' form, RerunPanel's rerun-config) can write whatever
+ * path, Settings' form, RunAgainItem's rerun-config) can write whatever
  * shape they have without a structural cast — the consumer (SimView)
  * just spreads it into ActorBar's display, and ActorBar's renderer
  * already gates on `Object.values(h).some(v => v > 0)`.

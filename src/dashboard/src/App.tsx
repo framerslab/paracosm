@@ -10,6 +10,9 @@ import { deriveLabels } from './hooks/useScenarioLabels.helpers';
 import { useSSE, type SimEvent } from './hooks/useSSE';
 import { ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
 import { useRunPlayhead } from './hooks/useRunPlayhead';
+import { usePlaybackEvents } from './hooks/usePlaybackEvents';
+import { pairPlaybackIdentity, restoreAsk } from './hooks/playbackEvents';
+import { runningTurnLine } from './components/sim/runLine';
 import { useGameState } from './hooks/useGameState';
 import { useGamePersistence } from './hooks/useGamePersistence';
 import { useLocalHistory } from './hooks/useLocalHistory';
@@ -37,6 +40,7 @@ import { useShareLink } from './hooks/useShareLink';
 import { ShareLinkNote } from './components/shared/ShareLinkNote';
 import { useLaunchState } from './hooks/useLaunchState';
 import { isPairVerdict } from './components/sim/PairVerdict';
+import { isJudgedPairVerdict } from './components/sim/verdict-stats';
 import { VerdictBanner } from './components/layout/VerdictBanner';
 import { VerdictModal } from './components/layout/VerdictModal';
 import { ReplayBanner, ReplayNotFoundBanner } from './components/layout/ReplayBanner';
@@ -88,10 +92,12 @@ import {
   getDashboardTabAndSubFromHref,
   getRunSectionFromHref,
   withoutUnknownRunSection,
+  withoutWatchTurn,
   type DashboardTab,
   type RunSection,
 } from './tab-routing';
 import styles from './App.module.scss';
+import { readExamples, RUN_KEY_PRESSED_AT } from './components/quickstart/first-screen/onePress';
 
 const ReportView = lazyTab(() => import('./components/reports/ReportView'), 'ReportView');
 const StudioTab = lazyTab<StudioTabProps, 'StudioTab'>(
@@ -1323,13 +1329,18 @@ function AppContent() {
       scenario.labels.shortName, sse.runKey ?? replaySessionId, sse.events.length, sse.isAborted, sse.provenance,
     ]);
     const storageKey = 'paracosm:lastCachedRunFingerprint';
-    try {
-      if (sessionStorage.getItem(storageKey) === fingerprint) return;
-      sessionStorage.setItem(storageKey, fingerprint);
-    } catch {
-      /* silent */
-    }
-    history.push({
+    // Notes the run as handled, unless it already was: true when it was.
+    // Storage that cannot be read handles every run.
+    const handledBefore = (): boolean => {
+      try {
+        if (sessionStorage.getItem(storageKey) === fingerprint) return true;
+        sessionStorage.setItem(storageKey, fingerprint);
+      } catch {
+        /* silent */
+      }
+      return false;
+    };
+    const copy = {
       events: sse.events,
       results: sse.results,
       verdict: sse.verdict,
@@ -1339,7 +1350,27 @@ function AppContent() {
       runKey: sse.runKey,
       // The saved replay on screen: none for a file opened over a replay, whose address still names it.
       replayId: replayOnScreen,
-    });
+    };
+    if (replayOnScreen === null) {
+      if (!handledBefore()) history.push(copy);
+      return;
+    }
+    // A replay of one of the server's example runs (GET /sessions/examples),
+    // watched or played in place of a run, is no run of the visitor's: no
+    // copy of it is kept. When the examples cannot be read the copy is kept,
+    // and the Library lets it go once it reads them. The run is noted as
+    // handled only once that is known, so a reload during the read still
+    // keeps the copy of a replay that is no example.
+    try {
+      if (sessionStorage.getItem(storageKey) === fingerprint) return;
+    } catch {
+      /* silent */
+    }
+    const replayed = replayOnScreen;
+    readExamples().then(
+      examples => { if (!handledBefore() && !examples.some(example => example.id === replayed)) history.push(copy); },
+      () => { if (!handledBefore()) history.push(copy); },
+    );
   }, [
     sse.isComplete,
     sse.runKey,
@@ -1383,9 +1414,17 @@ function AppContent() {
   const shownRunCost = (showsDigitalTwin ? interventionState : gameState).cost;
   const pairWatch = !showsDigitalTwin && (gameState.actorIds.length === 2 ||
     gameState.actorIds.length === 0 && isPairVerdict(ownVerdict));
-  const pairIdentity = pairWatch
-    ? sse.runKey ?? (replaySessionId ? `replay:${replaySessionId}` : `recording:${sse.loadedRuns}`)
-    : null;
+  // A run loaded over a saved replay is a run of its own, although the address still names the replay.
+  const pairIdentity = pairWatch ? pairPlaybackIdentity(sse.runKey, replayOnScreen, sse.loadedRuns) : null;
+  // A saved run of three colonies or more has no pair playhead to play it: the address's ask to open it on
+  // turn 1 and play (`watchTurn` with `watchPlay`, added before the run was known, main.tsx) leaves once its
+  // colonies are in, so the address and a link copied from it say what Watch shows. An address with no ask to
+  // play keeps its turn as it was given.
+  const manyColonies = !showsDigitalTwin && gameState.actorIds.length > 2;
+  useEffect(() => {
+    if (!manyColonies || !new URL(window.location.href).searchParams.has('watchPlay')) return;
+    window.history.replaceState(window.history.state, '', withoutWatchTurn(window.location.href));
+  }, [manyColonies]);
   const pairTurns = useMemo(() => {
     if (!pairWatch) return [];
     const turns = new Set<number>();
@@ -1396,6 +1435,24 @@ function AppContent() {
     }
     return [...turns].sort((a, b) => a - b);
   }, [gameState, pairWatch]);
+  // Turn 1 of the live run this page launched has reached Watch: its time
+  // from the home page's press, which assets/landing-replay.js keeps for this
+  // tab and a press that ended in no run forgets (onePress.ts). A previous
+  // run's frames, a saved run and a run another page started count nothing,
+  // and the turn counts once Watch shows it.
+  const firstTurnIn = pairTurns.length > 0 && replaySessionId === null && userTriggeredRun && activeTab === 'sim';
+  useEffect(() => {
+    if (!firstTurnIn) return;
+    let pressedAt = Number.NaN;
+    try {
+      pressedAt = Number(window.sessionStorage.getItem(RUN_KEY_PRESSED_AT));
+      window.sessionStorage.removeItem(RUN_KEY_PRESSED_AT);
+    } catch {
+      return;
+    }
+    const took = Date.now() - pressedAt;
+    if (Number.isFinite(took) && took >= 0 && took < 10 * 60_000) sendRunEvent('first_turn_seen', took);
+  }, [firstTurnIn]);
   const stoppedPair = pairWatch && (gameState.isAborted || sse.isAborted);
   // Older saved streams can finish without sending a verdict or the live
   // feed's replay marker. Their recorded completion still ends playback.
@@ -1408,7 +1465,25 @@ function AppContent() {
     Boolean(ownVerdict?.winner || ownVerdict?.skipped ||
       replaySessionId || sse.loadedRuns && !sse.runKey && sse.replayDone ||
       sse.runKey !== null && shownRunComplete && !forkEnded);
-  const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady);
+  // The whole run is in: its end is ready, or it stopped and every turn it played is here (a stopped run
+  // restored or loaded comes whole; a saved replay sends its stop after its turns). A run asked to play from its
+  // start (a saved run's address, a run kept in this browser opened by the Library) plays then, and a stopped
+  // one stops on its last turn.
+  const pairRunIn = pairEndReady || stoppedPair && sse.isComplete;
+  const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady, pairRunIn);
+  // A run of 3 or more leaders plays its turns on Watch too, on a playhead of its own that the address does not
+  // keep. It has no end to open (its ranking stands under the fields): it opens on its newest turn.
+  const cohortWatch = !showsDigitalTwin && !pairWatch && gameState.actorIds.length >= 3;
+  const cohortTurns = useMemo(() => {
+    const turns = new Set<number>();
+    if (cohortWatch) for (const id of gameState.actorIds) {
+      for (const event of gameState.actors[id].events) if (event.turn !== undefined && event.turn > 0) turns.add(event.turn);
+    }
+    return [...turns].sort((a, b) => a - b);
+  }, [gameState, cohortWatch]);
+  const cohortPlayhead = useRunPlayhead(cohortWatch ? pairPlaybackIdentity(sse.runKey, replayOnScreen, sse.loadedRuns) : null,
+    cohortTurns, false, gameState.isComplete, false);
+  const watchPlayhead = pairWatch ? playhead : cohortPlayhead;
   const pairReturn = pairEndReady && isPairVerdict(ownVerdict);
   function seePairVerdict() {
     playhead.select('end');
@@ -1449,6 +1524,9 @@ function AppContent() {
   const stopMessage = stopFeedback?.identity === shownRun ? stopFeedback.text : null;
   const turns = sse.runFacts?.turns ?? gameState.maxTurns;
   const newest = playhead.newest;
+  // Each colony's turn_done for the newest turn has arrived: that turn is over.
+  const newestDone = newest !== null && gameState.actorIds.length > 0 && gameState.actorIds.every(id =>
+    gameState.actors[id]?.events.some(event => event.type === 'turn_done' && event.turn === newest));
   const lastTurn = newest ?? Math.max(gameState.turn, 1);
   // The shown run's own end: a fork keeps its parent's finish in the page's
   // state, and a fork of a reopened recording runs and can be stopped.
@@ -1504,7 +1582,9 @@ function AppContent() {
     runState = `The run stopped at turn ${sse.abortReason?.completedTurns ?? lastTurn}: ${explanation}.`;
   } else if (shownRunComplete) runState = 'The run is over.';
   else if (offline) runState = 'You are offline. Turns that arrive while you are away show when you are back.';
-  else if (newest !== null) runState = newest >= turns ? 'All turns have arrived.' : `Turn ${newest + 1} is on its way.`;
+  // Watch says which turn is running: a turn arrives with its crisis and runs until each colony's
+  // turn_done for it is in, so the newest turn is running until then and the turn after it once it is done.
+  else if (newest !== null) runState = runningTurnLine(newest, newestDone, turns);
   const watchEntered = useRef<string | null>(null);
   const watchEndSeen = useRef(new Set<string>());
   const viewingPair = activeTab === 'sim' && (showRunHead || pairWatch);
@@ -1527,6 +1607,24 @@ function AppContent() {
       reached: sse.stoppedByReader ? 'key' : playhead.reached,
     });
   }, [viewingPair, pairIdentity, playhead.selected, playhead.reached, ownVerdict, sse.stoppedByReader]);
+  // A run kept in this browser, opened by the Library's Watch key, plays from turn 1 once it is in, as a
+  // saved run's address does (#581). `restoredToPlay` is the feed's count of loaded runs the restore brings.
+  const [restoredToPlay, setRestoredToPlay] = useState<number | null>(null);
+  const playbackSource = useRef<'library' | null>(null);
+  // Before the restored run's first paint, so its verdict never shows before turn 1. The ask ends with the
+  // restored run: a run loaded after it or a live run that takes its place plays as its own.
+  useLayoutEffect(() => {
+    if (restoredToPlay === null) return;
+    const ask = restoreAsk(restoredToPlay, sse.loadedRuns, sse.runKey, pairRunIn, playhead.selected !== null);
+    if (ask === 'wait') return;
+    setRestoredToPlay(null);
+    if (ask === 'end') return;
+    playbackSource.current = 'library';
+    playhead.restart();
+  }, [restoredToPlay, sse.loadedRuns, sse.runKey, pairRunIn, playhead]);
+  // A run playing on Watch: how its playback started, each turn it reached and its verdict.
+  // Its milestones last while Watch is hidden, and nothing the playhead holds before a restore's turn 1 counts.
+  usePlaybackEvents(playhead, pairIdentity, viewingPair, isJudgedPairVerdict(ownVerdict), playbackSource, restoredToPlay !== null);
   const wipeServer = adminTokenSaved && serverAdminWrite === true ? handleWipeServer : undefined;
 
   return (
@@ -1554,9 +1652,6 @@ function AppContent() {
           {activeTab !== 'sim' && replaySessionId && sse.status === 'replay_not_found' ? (
             <ReplayNotFoundBanner replaySessionId={replaySessionId} />
           ) : null}
-          {activeTab !== 'sim' && replaySessionId && sse.status !== 'replay_not_found' ? (
-            <ReplayBanner replaySessionId={replaySessionId} />
-          ) : null}
           <TopBar
             activeTab={activeTab}
             onTabChange={changeFrameTab}
@@ -1581,7 +1676,12 @@ function AppContent() {
             onCopy={handleCopySummary}
             onShareViz={currentSessionId ? handleShareViz : undefined}
             runExists={runExists}
+            canRunAgain={gameState.isComplete && !gameState.isRunning && !showsDigitalTwin}
           />
+          {/* The saved-run line under the header: Watch's own on every tab (Watch sets it in its panel), one row on a phone. */}
+          {activeTab !== 'sim' && replaySessionId && sse.status !== 'replay_not_found' ? (
+            <ReplayBanner watch replaySessionId={replaySessionId} compact={phoneHead} />
+          ) : null}
           {/* In the page's flow under the tabs, so it covers none of the top bar's keys. */}
           {shareLink.shared && (
             <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />
@@ -1671,7 +1771,7 @@ function AppContent() {
                 <section
                   id="tabpanel-sim"
                   aria-label={TAB_NAMES.sim}
-                  data-pair-typography={pairWatch || showRunHead || undefined}
+                  data-pair-typography={pairWatch || cohortWatch || showRunHead || undefined}
                   // tabIndex={-1}: panel contains its own focusable
                   // descendants (buttons, inputs, etc.), so per ARIA APG
                   // we don't insert an extra Tab stop on the panel
@@ -1681,7 +1781,9 @@ function AppContent() {
                   className={styles.tabPanel}
                 >
                   {replaySessionId && sse.status !== 'replay_not_found' &&
-                    <ReplayBanner watch replaySessionId={replaySessionId} />}
+                    <ReplayBanner watch replaySessionId={replaySessionId}
+                      // On a phone a playing run gets the screen (#581): the saved-run line is one row while its turns play.
+                      compact={phoneHead && (pairWatch || cohortWatch) && watchPlayhead.mode === 'replay' && typeof watchPlayhead.selected === 'number'} />}
                   {showRunHead &&
                     <PairRunHead facts={sse.runFacts} scenario={scenario.labels.name} turns={turns}
                       status={runState} warning={offline || (sse.isAborted && !readerStopped)}
@@ -1697,6 +1799,7 @@ function AppContent() {
                     showUsage={sse.runFacts?.payer === 'own' || (launchedRun?.runKey === sse.runKey && launchedRun?.usedVisitorKey === true)}
                     onReports={() => setActiveTab('reports')} />}
                   {sse.status === 'replay_not_found' ? <EmptyTab kind="watch" missingReplay /> : <SimView
+                    liveRun={sse.runKey !== null && replaySessionId === null}
                     retryColony={sse.runKey !== null || replaySessionId !== null ? sse.reconnect : undefined}
                     state={gameState}
                     sseStatus={sse.status}
@@ -1706,8 +1809,8 @@ function AppContent() {
                     retryFeed={sse.reconnect}
                     runStarting={runStarting}
                     openReportTurn={openReportTurn}
-                    playhead={playhead}
-                    pairTurns={pairTurns}
+                    playhead={watchPlayhead}
+                    pairTurns={pairWatch ? pairTurns : cohortTurns}
                     stoppedPair={stoppedPair}
                     verdict={pairWatch ? ownVerdict : sse.verdict}
                     pairWatch={pairWatch}
@@ -1739,7 +1842,7 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch ? playhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} />
+                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch || cohortWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch || cohortWatch ? watchPlayhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} />
                 </section>
               )}
 
@@ -1808,6 +1911,7 @@ function AppContent() {
                       leaveDigitalTwin();
                       clearShareLink();
                       noteLoadedRun();
+                      setRestoredToPlay(loadedRunsNow.current + 1);
                       history.restore(entry, sse.loadEvents);
                       setActiveTab('sim');
                     },
@@ -1815,6 +1919,8 @@ function AppContent() {
                     // stamped with the scenario on screen only when the run was made under it.
                     onExport: (entry) => persistence.save(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null,
                       entry.scenarioShortName === scenario.labels.shortName ? undefined : null),
+                    // Delete of a run removes its copy in this browser too.
+                    onRemove: (entry) => history.remove(entry.id),
                     onClear: () => {
                       history.clear();
                       persistence.clearCache();
@@ -1837,7 +1943,7 @@ function AppContent() {
                   // itself. -1 keeps it programmatically focusable for
                   // skip-link / future activation handlers.
                   tabIndex={-1}
-                  className={`${styles.tabPanel} ${styles.studioPanel}`}
+                  className={styles.tabPanel}
                 >
                   <StudioTab
                     initialSubTab={studioInitialSubTab}

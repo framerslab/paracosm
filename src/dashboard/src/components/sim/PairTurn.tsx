@@ -2,12 +2,13 @@ import { useId, useState, type MouseEvent, type ReactNode } from 'react';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { sendEvent } from '../../analytics/send';
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
-import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { Badge, outcomeLabel } from '../shared/Badge';
+import { outcomeWords } from '../shared/outcomeWords';
 import { describeBarCheck } from './EventCard';
 import { figureLabel } from './pair-figures';
 import { hasChoice, type PairDecision, type PairTurnData } from './pair-turn';
 import styles from './SimView.module.scss';
+import gridStyles from './WatchGridPanels.module.scss';
 
 type DisplayMetrics = ScenarioClientPayload['ui']['headerMetrics'];
 
@@ -28,7 +29,12 @@ function Disclosure({ label, fold, children }: { label: string; fold: 'crisis' |
   );
 }
 
-function Crisis({ info, noun }: { info: Record<string, unknown>; noun: string }) {
+function Crisis({ info, noun, titled }: {
+  info: Record<string, unknown>;
+  noun: string;
+  /** The stage over it shows the title: here it only names the crisis for a screen reader. */
+  titled: boolean;
+}) {
   const heading = useId();
   const title = String(info.title || '');
   const description = String(info.description || info.turnSummary || '');
@@ -37,7 +43,7 @@ function Crisis({ info, noun }: { info: Record<string, unknown>; noun: string })
   const body = useId();
   return (
     <article className={styles.watchCrisis} aria-labelledby={heading}>
-      <h3 id={heading} data-type-role="event-title"><AiWritten authored={isAiWritten(info, 'title')}>{title}</AiWritten></h3>
+      <h3 id={heading} className={titled ? 'sr-only' : undefined} data-type-role="event-title"><AiWritten authored={isAiWritten(info, 'title')}>{title}</AiWritten></h3>
       {typeof info.category === 'string' && <p className={styles.watchKind} data-type-role="quiet" data-testid="watch-crisis-kind">{info.category.charAt(0).toUpperCase() + info.category.slice(1)}</p>}
       {description && <>
         <AiWritten as="p" className={open ? styles.watchProse : styles.watchSummary} authored={authored}>
@@ -101,6 +107,7 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
           <p data-type-role="decision"><AiWritten authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten></p>
           {outcome && <div className={styles.watchStamp}>
             <Badge outcome={outcome} neutral />
+            {outcomeWords(outcome) && <span data-type-role="quiet">{outcomeWords(outcome)}</span>}
             {!firstStamp && <button type="button" className={styles.watchKey} aria-label="What the stamps mean" aria-controls={explanation}
               aria-expanded={explain} onClick={() => setExplain(!explain)}>?</button>}
           </div>}
@@ -137,37 +144,111 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
   );
 }
 
-export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, metrics, reportHref, openReport, firstEvidence, stopped = false }: {
+/** What a turn puts round the two fields, by the leaders' places: its heading, each colony's crisis and each leader's decision. */
+export interface TurnWords {
+  heading: ReactNode;
+  crises: ReactNode[];
+  decisions: ReactNode[];
+}
+
+/** The turn's words for the stage over it (WatchGridPanels.tsx); the turn in full stands under the stage. */
+function stageWords({ data, heading, title, maxTurns, noun, plural, stopped }: {
+  data: PairTurnData; heading: string; title: ReactNode; maxTurns: number; noun: string; plural: string; stopped: boolean;
+}): TurnWords {
+  const more = (count: number) => count > 0 && <span className={gridStyles.stageMore}> and {count} more {count > 1 ? plural : noun}</span>;
+  return {
+    heading: <h2 id="watch-turn-heading" data-type-role="turn-title" className={styles.watchHeading} tabIndex={-1}>
+      <span className={styles.watchWideHeading}>{heading}{data.time !== undefined && maxTurns > 0 && <span className={styles.watchHeadingEnd}>{`. The verdict comes after turn ${maxTurns}.`}</span>}</span>
+      <span className={styles.watchPhoneHeading}>{heading}{title}</span>
+    </h2>,
+    crises: data.leaders.map((_, place) => {
+      const own = data.crises.flatMap((crisis): Array<Record<string, unknown>> => {
+        const came = crisis.sides[place]?.crisis;
+        return came ? [came] : [];
+      });
+      if (own.length === 0) return <p key={place} className={gridStyles.stageCrisis} data-type-role="quiet">{stopped ? `No ${noun} came.` : `The ${noun} is on its way.`}</p>;
+      return <p key={place} className={gridStyles.stageCrisis} data-type-role="event-title" title={String(own[0].title || '')}>
+        <AiWritten authored={isAiWritten(own[0], 'title')}>{String(own[0].title || '')}</AiWritten>{more(own.length - 1)}
+      </p>;
+    }),
+    decisions: data.leaders.map((_, place) => {
+      const choices = data.crises.flatMap((crisis): Array<Record<string, unknown>> => {
+        const made = crisis.sides[place]?.choice;
+        return made && hasChoice(made) ? [made] : [];
+      });
+      const waits = data.crises.some(crisis => crisis.sides[place] && !crisis.sides[place]?.choice && !crisis.sides[place]?.outcome);
+      const first = choices[0];
+      if (!first) return <p key={place} className={gridStyles.stageDecision}><span data-type-role="quiet">Decision</span><span>{waits && !stopped ? 'Deciding…' : stopped ? 'The run stopped first.' : 'None came back.'}</span></p>;
+      return <p key={place} className={gridStyles.stageDecision} title={String(first.decision)}>
+        <span data-type-role="quiet">Decision</span>
+        <AiWritten authored={isAiWrittenPassage(first, 'decision', first.decision)}>{String(first.decision)}</AiWritten>{more(choices.length - 1)}
+      </p>;
+    }),
+  };
+}
+
+export function PairTurn({ data, turn, maxTurns, noun, place, stage, figures, metrics, reportHref, openReport, firstEvidence, stopped = false, motion = false }: {
   data: PairTurnData;
   turn: number;
   maxTurns: number;
   noun: string;
   place: number;
   figures?: ReactNode;
-  grid?: (heading: ReactNode, decisions: ReactNode[]) => ReactNode;
+  /** The two fields and the trace, over the turn in full; they stay on the page as turns come. */
+  stage?: (words: TurnWords) => ReactNode;
   metrics: DisplayMetrics;
   reportHref: string;
   openReport?: (e: MouseEvent<HTMLAnchorElement>) => void;
   firstEvidence: boolean;
   /** The run stopped: work that never came reads as stopped, not pending. */
   stopped?: boolean;
+  /**
+   * The turn comes by playback (played or followed, not jumped to): its
+   * crises slide in and its decisions follow. Read once, as the turn comes on
+   * screen.
+   */
+  motion?: boolean;
 }) {
-  const phone = useMediaQuery('(width < 600px)');
   const label = `Turn ${turn}${maxTurns > 0 ? ` of ${maxTurns}` : ''}`;
   const heading = `${label}${data.time !== undefined ? `, ${data.time}` : ''}`;
   // The phone shows one colony: its heading names that colony's crisis.
   const first = data.crises[0]?.sides[place]?.crisis ?? data.crises[0]?.sides.find(side => side?.crisis)?.crisis;
   const title = String(first?.title || '');
   const plural = noun === 'crisis' ? 'crises' : noun + 's';
+  const words = stageWords({
+    data, heading, maxTurns, noun, plural, stopped,
+    title: <>{title && <> · <span data-type-role="event-title"><AiWritten authored={isAiWritten(first, 'title')}>{title}</AiWritten></span></>}
+      {data.crises.length > 1 && ` and ${data.crises.length - 1} more ${data.crises.length > 2 ? plural : noun}`}</>,
+  });
+
+  return (
+    <section className={styles.watchTurn} aria-label={label} data-watch-place={place + 1}>
+      {stage ? stage(words) : words.heading}
+      <TurnInFull key={`${turn}:${data.leaders.map(leader => leader.name).join('|')}`} {...{ data, turn, noun, plural, metrics, reportHref, openReport, firstEvidence, stopped, motion, figures }} staged={stage !== undefined} />
+    </section>
+  );
+}
+
+/** The turn's crises, decisions and figures in full, under the stage. */
+function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, openReport, firstEvidence, stopped, motion, staged }: {
+  data: PairTurnData;
+  /** The stage stands over it, with each colony's first crisis by name. */
+  staged: boolean;
+  turn: number;
+  noun: string;
+  plural: string;
+  figures?: ReactNode;
+  metrics: DisplayMetrics;
+  reportHref: string;
+  openReport?: (e: MouseEvent<HTMLAnchorElement>) => void;
+  firstEvidence: boolean;
+  stopped: boolean;
+  motion: boolean;
+}) {
+  const [moving] = useState(motion);
+  const onStage = (place: number) => data.crises.map(crisis => crisis.sides[place]?.crisis).find(Boolean);
   let showStampHelp = firstEvidence;
   let showBarHelp = firstEvidence;
-
-  const turnHeading = <h2 id="watch-turn-heading" data-type-role="turn-title" className={styles.watchHeading} tabIndex={-1}>
-    <span className={styles.watchWideHeading}>{heading}{data.time !== undefined && maxTurns > 0 ? `. The verdict comes after turn ${maxTurns}.` : ''}</span>
-    <span className={styles.watchPhoneHeading}>{heading}{title && <> · <span data-type-role="event-title"><AiWritten authored={isAiWritten(first, 'title')}>{title}</AiWritten></span></>}
-      {data.crises.length > 1 && ` and ${data.crises.length - 1} more ${data.crises.length > 2 ? plural : noun}`}
-    </span>
-  </h2>;
   const choices = (sides: (typeof data.crises)[number]['sides']) => data.leaders.map(({ name, info }, index) => {
     const side = sides[index];
     const firstStamp = showStampHelp && hasChoice(side?.choice) && Boolean(side?.outcome?.outcome);
@@ -182,38 +263,24 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, met
   });
 
   return (
-    <section className={styles.watchTurn} aria-label={label} data-watch-place={place + 1}>
-      {!grid && turnHeading}
-      {data.crises.length === 0 && <>
-        {grid?.(turnHeading, [])}
-        <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is on its way.`}</p>
-      </>}
+    <div className={styles.watchRest} data-watch-motion={moving ? 'play' : undefined}>
+      {data.crises.length === 0 && <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is running.`}</p>}
       {data.crises.map(({ index, sides }) => {
         const a = sides[0]?.crisis;
         const b = sides[1]?.crisis;
         const shared = Boolean(a && b && a.title === b.title && a.category === b.category && a.description === b.description);
-        const firstCrisis = index === data.crises[0].index;
-        const sectionHeading = data.crises.length > 1 &&
-          <h3 data-type-role="section-heading">{noun.charAt(0).toUpperCase() + noun.slice(1)} {index + 1} of {data.crises.length}</h3>;
-        const events = <div className={styles.watchEvents}>
-          {a && b && <p className={styles.watchMatch}>{shared ? `Same ${noun} for both colonies` : `Different ${plural} this turn`}</p>}
-          <div className={styles.watchColumns}>
-            {shared && a ? <div className={styles.watchShared}><Crisis info={a} noun={noun} /></div> :
-              [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} />}</div>)}
-          </div>
-        </div>;
-        const decisions = choices(sides);
-        const firstGrid = firstCrisis && grid?.(<>
-          {turnHeading}
-          {!phone && sectionHeading}
-          {!phone && events}
-        </>, decisions);
         return (
-          <div className={styles.watchCrisisGroup} data-first={firstCrisis} key={index}>
-            {firstGrid}
-            {(!firstGrid || phone) && sectionHeading}
-            {(!firstGrid || phone) && events}
-            {!firstGrid && <div className={styles.watchColumns}>{decisions}</div>}
+          <div className={styles.watchCrisisGroup} key={index}>
+            {data.crises.length > 1 &&
+              <h3 data-type-role="section-heading">{noun.charAt(0).toUpperCase() + noun.slice(1)} {index + 1} of {data.crises.length}</h3>}
+            <div className={styles.watchEvents}>
+              {a && b && <p className={styles.watchMatch}>{shared ? `Same ${noun} for both colonies` : `Different ${plural} this turn`}</p>}
+              <div className={styles.watchColumns}>
+                {shared && a ? <div className={styles.watchShared}><Crisis info={a} noun={noun} titled={staged && a === onStage(0)} /></div> :
+                  [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} titled={staged && info === onStage(i)} />}</div>)}
+              </div>
+            </div>
+            <div className={styles.watchColumns}>{choices(sides)}</div>
             {[0, 1].map(i => {
               const choice = sides[i]?.choice;
               const leader = data.leaders[i];
@@ -228,6 +295,6 @@ export function PairTurn({ data, turn, maxTurns, noun, place, grid, figures, met
         );
       })}
       {figures}
-    </section>
+    </div>
   );
 }

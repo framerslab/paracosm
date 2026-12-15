@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { CellSnapshot, TurnSnapshot } from '../viz-types.js';
 import { HexacoRadar } from '../HexacoRadar.js';
-import { pressReachesControl } from '../../../hooks/useFocusTrap.js';
+import { usePinnedClose } from './usePinnedClose.js';
 import { useMediaQuery, PHONE_QUERY } from './useMediaQuery.js';
 import { firstName } from '../../chat/chatRun.js';
+import { AiWritten } from '../../shared/AiWritten.js';
 import styles from './ClickPopover.module.scss';
 
 interface HexacoShape { O: number; C: number; E: number; A: number; Em: number; HH: number }
@@ -29,7 +30,27 @@ interface ClickPopoverProps {
   onClose: (restoreOpener?: boolean) => void;
   /** Opens Chat with the person: their name, and their id where the run records one. */
   onOpenChat?: (name: string, agentId?: string) => void;
+  /**
+   * The card stands in the flow of what holds it, at its full width, in place
+   * of floating by the glyph: Watch pins a person at the head of its trace.
+   * It opens with the person's mood and `words`, and reads in sentence case.
+   */
+  docked?: boolean;
+  /** What the person said in the turn on screen. */
+  words?: string;
+  /** Keys at the card's foot, in place of Chat's. */
+  actions?: ReactNode;
 }
+
+/** The card's labels, as the floating card and the docked one write them. */
+const FLOATING_LABELS = { department: 'DEPT', age: 'AGE', mood: 'MOOD', psych: 'PSYCH', origin: 'ORIGIN', partner: 'PARTNER', children: 'CHILDREN', memory: 'Recent memory' };
+const DOCKED_LABELS = { department: 'Department', age: 'Age', mood: 'Mood', psych: 'Morale', origin: 'Origin', partner: 'Partner', children: 'Children', memory: 'Earlier in the run' };
+
+/** An id in lower case as words that start a line: "food-systems" reads "Food systems". */
+const asWords = (id: string): string => {
+  const words = id.replace(/[_-]+/g, ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+};
 
 const HEXACO_LABELS: Record<keyof HexacoShape, string> = {
   O: 'Openness',
@@ -67,14 +88,21 @@ export function ClickPopover(props: ClickPopoverProps) {
     snapshots,
     onClose,
     onOpenChat,
+    docked = false,
+    words,
+    actions,
   } = props;
+  const labels = docked ? DOCKED_LABELS : FLOATING_LABELS;
   const headerRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
+  // Once for each person opened by a key, not on each new payload: a page that draws again while the card is
+  // open (a trace line coming in) would take focus back from a key in the card.
+  const focusFor = payload?.focus ? payload.cell.agentId : null;
   useEffect(() => {
-    if (payload?.focus) closeRef.current?.focus({ preventScroll: true });
-  }, [payload]);
+    if (focusFor !== null) closeRef.current?.focus({ preventScroll: true });
+  }, [focusFor]);
 
   // In the Viz panel a drilldown can open from a spotlight below the grid,
   // with the grid scrolled above the view at any screen height: the header,
@@ -86,28 +114,7 @@ export function ClickPopover(props: ClickPopoverProps) {
     }
   }, [keepHeaderInView, payload]);
 
-  useEffect(() => {
-    if (!payload) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    const outside = (event: MouseEvent) => {
-      const target = event.target;
-      if (!(target instanceof Node) || panelRef.current?.contains(target)) return;
-      const restoreOpener = !pressReachesControl(target);
-      if (restoreOpener) event.preventDefault();
-      onClose(restoreOpener);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('mousedown', outside);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('mousedown', outside);
-    };
-  }, [payload, onClose]);
+  usePinnedClose(payload !== null, panelRef, onClose);
 
   const hexaco = useMemo(() => {
     if (!payload || !hexacoById) return undefined;
@@ -116,19 +123,19 @@ export function ClickPopover(props: ClickPopoverProps) {
 
   const memoryQuotes = useMemo(() => {
     if (!payload) return [] as string[];
-    const out: string[] = [...(payload.cell.shortTermMemory ?? [])];
+    const out: string[] = [...(payload.cell.shortTermMemory ?? [])].filter(memory => !words || !memory.includes(words));
     if (snapshots) {
       for (let i = snapshots.length - 1; i >= 0 && out.length < 3; i--) {
         const found = snapshots[i].cells.find(c => c.agentId === payload.cell.agentId);
         if (!found) continue;
         for (const q of found.shortTermMemory ?? []) {
-          if (q && !out.includes(q)) out.push(q);
+          if (q && !out.includes(q) && (!words || !q.includes(words))) out.push(q);
           if (out.length >= 3) break;
         }
       }
     }
     return out.slice(0, 3);
-  }, [payload, snapshots]);
+  }, [payload, snapshots, words]);
 
   const phone = useMediaQuery(PHONE_QUERY);
   if (!payload) return null;
@@ -177,20 +184,20 @@ export function ClickPopover(props: ClickPopoverProps) {
 
   return (
     <>
-      <div onClick={() => onClose()} className={styles.backdrop} />
+      {!docked && <div onClick={() => onClose()} className={styles.backdrop} />}
       <div
         ref={panelRef}
         role="dialog"
         aria-label={`${cell.name} drilldown`}
-        className={styles.popover}
+        className={docked ? `${styles.popover} ${styles.docked}` : styles.popover}
         style={popStyle}
       >
         <div ref={headerRef} className={styles.headerRow}>
           <div>
             <div className={styles.headerName}>{cell.name}</div>
             <div className={styles.headerSubline}>
-              {cell.role} · {cell.rank}
-              {cell.featured && (
+              {docked ? cell.role : <>{cell.role} · {cell.rank}</>}
+              {!docked && cell.featured && (
                 <span className={styles.featuredPill}>FEATURED</span>
               )}
             </div>
@@ -206,27 +213,38 @@ export function ClickPopover(props: ClickPopoverProps) {
           </button>
         </div>
 
+        {docked && (
+          <div className={styles.section}>
+            <p className={styles.moodLine}>{asWords(cell.department)} · {cell.mood}</p>
+            {words && <AiWritten as="p" authored className={styles.words}>{`\u201c${words}\u201d`}</AiWritten>}
+          </div>
+        )}
+
         <div className={styles.section}>
           <div className={styles.statsGrid}>
-            <span className={styles.statKey}>DEPT</span>
-            <span className={styles.statValueUpper}>{cell.department}</span>
-            <span className={styles.statKey}>AGE</span>
+            {!docked && <>
+              <span className={styles.statKey}>{labels.department}</span>
+              <span className={styles.statValueUpper}>{cell.department}</span>
+            </>}
+            <span className={styles.statKey}>{labels.age}</span>
             <span className={styles.statValue}>{cell.age ?? '—'}</span>
-            <span className={styles.statKey}>MOOD</span>
-            <span className={styles.statValue}>{cell.mood}</span>
+            {!docked && <>
+              <span className={styles.statKey}>{labels.mood}</span>
+              <span className={styles.statValue}>{cell.mood}</span>
+            </>}
             {morale !== null && (
               <>
-                <span className={styles.statKey}>PSYCH</span>
+                <span className={styles.statKey}>{labels.psych}</span>
                 <span className={styles.statValue}>{morale}%</span>
               </>
             )}
-            <span className={styles.statKey}>ORIGIN</span>
+            <span className={styles.statKey}>{labels.origin}</span>
             <span className={styles.statValue}>{generationLabel}</span>
-            <span className={styles.statKey}>PARTNER</span>
+            <span className={styles.statKey}>{labels.partner}</span>
             <span className={styles.statValue}>
               {cell.partnerId ? 'yes' : '—'}
             </span>
-            <span className={styles.statKey}>CHILDREN</span>
+            <span className={styles.statKey}>{labels.children}</span>
             <span className={styles.statValue}>{cell.childrenIds?.length ?? 0}</span>
           </div>
         </div>
@@ -247,7 +265,7 @@ export function ClickPopover(props: ClickPopoverProps) {
 
         {memoryQuotes.length > 0 && (
           <div className={styles.section}>
-            <div className={styles.sectionLabel}>Recent memory</div>
+            <div className={styles.sectionLabel}>{labels.memory}</div>
             <ul className={styles.memoryList}>
               {memoryQuotes.map((q, i) => (
                 <li key={i} className={styles.memoryItem}>
@@ -257,6 +275,8 @@ export function ClickPopover(props: ClickPopoverProps) {
             </ul>
           </div>
         )}
+
+        {actions && <div className={styles.sectionLast}>{actions}</div>}
 
         {onOpenChat && (
           <div className={styles.sectionLast}>

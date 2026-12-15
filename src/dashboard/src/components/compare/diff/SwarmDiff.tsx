@@ -54,7 +54,7 @@ export function SwarmDiff({ artifacts }: SwarmDiffProps): JSX.Element | null {
   if (!summaries.some(s => s.hasSwarm)) return null;
 
   const cssVars = {
-    gridTemplateColumns: `repeat(${artifacts.length}, 1fr)`,
+    gridTemplateColumns: `repeat(${artifacts.length}, minmax(0, 1fr))`,
   } as React.CSSProperties;
 
   return (
@@ -107,7 +107,7 @@ export function SwarmDiff({ artifacts }: SwarmDiffProps): JSX.Element | null {
           </h6>
           <div
             className={swarmStyles.moodTable}
-            style={{ gridTemplateColumns: `1.4fr repeat(${artifacts.length}, 1fr)` } as React.CSSProperties}
+            style={{ gridTemplateColumns: `1.4fr repeat(${artifacts.length}, minmax(0, 1fr))` } as React.CSSProperties}
           >
             <span className={swarmStyles.moodHead}>Agent</span>
             {artifacts.map((_, i) => (

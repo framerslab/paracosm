@@ -23,7 +23,7 @@ export function TimelineDiff({ artifacts }: TimelineDiffProps): JSX.Element {
       </section>
     );
   }
-  const cssVars = { gridTemplateColumns: `60px repeat(${artifacts.length}, 1fr)` } as React.CSSProperties;
+  const cssVars = { gridTemplateColumns: `60px repeat(${artifacts.length}, minmax(0, 1fr))` } as React.CSSProperties;
   return (
     <section className={styles.diffSection} aria-label="Timeline comparison">
       <header className={styles.diffHead}>
@@ -35,7 +35,7 @@ export function TimelineDiff({ artifacts }: TimelineDiffProps): JSX.Element {
             <div className={styles.timelineTurn}>T{row.turn}</div>
             {row.cells.map((c, i) => (
               <div key={i} className={styles.timelineCell}>
-                {c ?? <em style={{ color: 'var(--text-3)' }}>—</em>}
+                {c ?? <em style={{ color: 'var(--forge-quiet)' }}>—</em>}
               </div>
             ))}
           </React.Fragment>

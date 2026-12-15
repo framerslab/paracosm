@@ -20,6 +20,12 @@
  * page draws its table of measures from these alone, so another stored
  * pair run shows its own measures in its scenario's words.
  *
+ * The digest carries what each turn rested on, in the order the run recorded
+ * it: each tool a department forged, with what it takes, what it gives and
+ * the judge's verdict; the sources each department's report cited, with their
+ * addresses; and each leader's decision. Each person carries their mood at
+ * the turn, and the people who spoke carry their words.
+ *
  * A build whose pinned run is not a pair of 6 to 8 turns fails here and
  * names the run: the page's run line holds turn 0, each turn and the
  * verdict, 8 to 10 frames.
@@ -49,8 +55,12 @@ export interface SavedRun {
   events: SavedRunEvent[];
 }
 
-/** A person at a frame: [index in `names`, index in `departments`, 1 alive or 0 dead, 1 named on the page or 0]. */
-export type ReplayPerson = [number, number, 0 | 1, 0 | 1];
+/**
+ * A person at a frame: [index in `names`, index in `departments`, 1 alive or
+ * 0 dead, 1 named on the page or 0, index in `moods`, or -1 where the run
+ * records none].
+ */
+export type ReplayPerson = [number, number, 0 | 1, 0 | 1, number];
 
 /** A tool a department forged during a turn, with the judge's verdict. */
 export interface ReplayTool {
@@ -59,7 +69,32 @@ export interface ReplayTool {
   passed: boolean;
   /** The judge's confidence, 0 to 1. */
   score: number;
+  /** What the tool does, in its department's words; '' where the run records none. */
+  about: string;
+  /** The names of what the tool takes and what it gives back. */
+  inputs: string[];
+  outputs: string[];
+  /** Why the judge rejected the tool; '' for a tool that passed. */
+  reason: string;
 }
+
+/** A source a department's report cited. */
+export interface ReplaySource {
+  text: string;
+  /** Its address, http or https; '' where the run records none a page can open. */
+  url: string;
+}
+
+/**
+ * One thing a turn recorded, for the side (0 or 1) it happened on: a forged
+ * tool (its index in the side's `tools`), a department's report with the
+ * sources it cited (indexes in `LandingReplay.sources`), or the leader's
+ * decision (the side's `decision`).
+ */
+export type ReplayTraceItem =
+  | { side: 0 | 1; kind: 'tool'; tool: number }
+  | { side: 0 | 1; kind: 'report'; department: number; sources: number[] }
+  | { side: 0 | 1; kind: 'decision' };
 
 /** What one leader's timeline held at the end of a turn. */
 export interface ReplaySide {
@@ -77,6 +112,8 @@ export interface ReplaySide {
   /** Morale, 0 to 1. */
   morale: number;
   people: ReplayPerson[];
+  /** What people said of the turn's event: [index in `names`, their words]. */
+  words: Array<[number, string]>;
   /**
    * The value of each measure in `LandingReplay.measures`, in that order,
    * as the turn's `turn_done.metrics` holds it; null where the turn holds
@@ -106,6 +143,8 @@ export interface ReplayFrame {
   /** The run's spend at the end of this turn, both timelines together. */
   cost: { usd: number; tokens: number };
   sides: [ReplaySide, ReplaySide];
+  /** The turn's tools, reports and decisions on both sides, in the order the run recorded them. */
+  trace: ReplayTraceItem[];
 }
 
 /** A leader of the pair. */
@@ -141,6 +180,10 @@ export interface LandingReplay {
   input: ReplayInput;
   departments: string[];
   names: string[];
+  /** The moods people hold over the run, as the run names them. */
+  moods: string[];
+  /** Every source the run's reports cite, once each. */
+  sources: ReplaySource[];
   leaders: [ReplayLeader, ReplayLeader];
   /** Every measure the run's turns track, in the scenario's order: its header measures, its other measures, then its world's. */
   measures: ReplayMeasure[];
@@ -186,6 +229,21 @@ function isNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
+/** The texts of a list, its other values left out. */
+function texts(value: unknown): string[] {
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item !== '') : [];
+}
+
+/** An address a page can link: http or https, else ''. */
+function webAddress(value: unknown): string {
+  try {
+    const { protocol } = new URL(text(value));
+    return protocol === 'https:' || protocol === 'http:' ? text(value) : '';
+  } catch {
+    return '';
+  }
+}
+
 /** A value kept to four decimals, which keeps the digest small and every shown figure exact. */
 function kept(value: number): number {
   return Math.round(value * 10_000) / 10_000;
@@ -221,6 +279,9 @@ interface Agent {
   alive: boolean;
   marsborn: boolean;
   featured: boolean;
+  mood: string;
+  /** The last thing the person remembers, as the snapshot keeps it. */
+  remembers: string;
 }
 
 function agentsOf(snapshot: Fields): Agent[] {
@@ -232,6 +293,8 @@ function agentsOf(snapshot: Fields): Agent[] {
     alive: agent.alive === true,
     marsborn: agent.marsborn === true,
     featured: agent.featured === true,
+    mood: text(agent.mood),
+    remembers: Array.isArray(agent.shortTermMemory) ? text(agent.shortTermMemory.at(-1)) : '',
   })).filter(agent => agent.id !== '');
 }
 
@@ -411,6 +474,19 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
     return index;
   };
 
+  const moods: string[] = [];
+  const moodOf = (mood: string): number => {
+    if (mood === '') return -1;
+    if (!moods.includes(mood)) moods.push(mood);
+    return moods.indexOf(mood);
+  };
+  const sources: ReplaySource[] = [];
+  const sourceOf = (cited: Fields): number => {
+    const source = { text: text(cited.text).trim(), url: webAddress(cited.url) };
+    const index = sources.findIndex(known => known.text === source.text && known.url === source.url);
+    return index === -1 ? sources.push(source) - 1 : index;
+  };
+
   // Turn 1 snapshots already contain the commanders' department assignments.
   // Check their original people against the pinned roster and draw turn 0 from that roster.
   if (!isFields(run.start) || !Array.isArray(run.start.agents) || run.start.agents.length === 0) {
@@ -436,6 +512,7 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
     departmentOf(agent.department),
     alive ? 1 : 0,
     namedIds.has(agent.id) ? 1 : 0,
+    moodOf(agent.mood),
   ];
   const firstYear = figure(needed('turn_start', leaders[0].name, 1).time);
 
@@ -505,7 +582,49 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
       department: text(event.data.department),
       passed: event.data.approved === true,
       score: figure(event.data.confidence),
+      about: text(event.data.description).trim(),
+      inputs: texts(event.data.inputFields),
+      outputs: texts(event.data.outputFields),
+      reason: event.data.approved === true ? '' : text(event.data.errorReason).trim(),
     }));
+
+  /** A turn's tools, reports and decisions on both sides, in the order the stream recorded them. */
+  const traceOf = (turn: number): ReplayTraceItem[] => {
+    const items: ReplayTraceItem[] = [];
+    const forged = [0, 0];
+    for (const event of sim) {
+      const side = leaders.findIndex(leader => leader.name === event.leader) as 0 | 1 | -1;
+      if (side === -1 || event.data.turn !== turn) continue;
+      if (event.type === 'forge_attempt') items.push({ side, kind: 'tool', tool: forged[side]++ });
+      if (event.type === 'decision_made') items.push({ side, kind: 'decision' });
+      if (event.type === 'specialist_done') {
+        const list = Array.isArray(event.data.citationList) ? event.data.citationList.filter(isFields) : [];
+        const cited = [...new Set(list.filter(item => text(item.text).trim() !== '').map(sourceOf))];
+        if (cited.length > 0) items.push({ side, kind: 'report', department: departmentOf(text(event.data.department)), sources: cited });
+      }
+    }
+    return items;
+  };
+
+  /**
+   * What people said of a turn's event: the reactions the run recorded, then,
+   * for the people the page names, what their snapshot remembers of that
+   * event (`Event "<its title>": <their words>`).
+   */
+  const wordsOf = (leader: string, turn: number, title: string, people: Agent[]): Array<[number, string]> => {
+    const said = new Map<string, string>();
+    const reactions = last('agent_reactions', leader, turn)?.reactions;
+    for (const reaction of Array.isArray(reactions) ? reactions.filter(isFields) : []) {
+      if (text(reaction.quote).trim() !== '') said.set(text(reaction.agentId), text(reaction.quote).trim());
+    }
+    const opening = `Event "${title}": `;
+    for (const person of people) {
+      if (!said.has(person.id) && namedIds.has(person.id) && person.remembers.startsWith(opening)) {
+        said.set(person.id, person.remembers.slice(opening.length).trim());
+      }
+    }
+    return people.filter(person => said.has(person.id)).map(person => [indexOf(person.id, person.name), said.get(person.id)!]);
+  };
 
   /** Both leaders' running spend at the end of a turn. */
   const spentBy = (turn: number): { usd: number; llmCalls: number; tokens: number } => {
@@ -539,11 +658,12 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
         deaths: figure(snapshot.deaths),
         morale: figure(snapshot.morale),
         people: agentsOf(snapshot).map(agent => personOf(agent, agent.alive)),
+        words: wordsOf(leader.name, turn, text(opened.title), agentsOf(snapshot)),
         metrics: valuesOf(rawValues(leader.name, turn)),
       } satisfies ReplaySide;
     }) as [ReplaySide, ReplaySide];
     const spent = spentBy(turn);
-    frames.push({ turn, year: figure(needed('turn_start', leaders[0].name, turn).time), cost: { usd: spent.usd, tokens: spent.tokens }, sides });
+    frames.push({ turn, year: figure(needed('turn_start', leaders[0].name, turn).time), cost: { usd: spent.usd, tokens: spent.tokens }, sides, trace: traceOf(turn) });
   }
 
   const verdict = streamEvent(run, 'verdict');
@@ -577,6 +697,8 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
     input,
     departments,
     names,
+    moods,
+    sources,
     leaders,
     measures,
     start,

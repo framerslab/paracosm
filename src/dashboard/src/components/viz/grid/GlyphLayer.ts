@@ -9,6 +9,34 @@ interface DrawGlyphsOptions {
   timeMs?: number;
 }
 
+/** How the run view draws its people over the tiles. */
+export interface RingLook {
+  /** The radius of a person's ring and of a featured one's, in pixels. */
+  person: number;
+  featured: number;
+  /** The colour of the disc under each ring: the field's ground. */
+  ground: string;
+  /** The colour of a person alive here and dead in the other colony, and of the cross of one who died here alone. */
+  gap: string;
+  /** The people who died here and live in the other colony. */
+  lost?: ReadonlySet<string>;
+  /**
+   * Visualization's Mood view: the colour of a mood, for a ring round each
+   * person on a wider disc of the ground. A mood with no colour draws none.
+   */
+  mood?: (mood: string) => string | undefined;
+}
+
+/** How far a mood's ring stands past a person's ring, and how wide it draws. */
+const MOOD_PAST = 4.5;
+const MOOD_WIDTH = 3;
+
+/** How far a ring's disc reaches past it, and a featured person's outer ring. */
+const DISC_PAST = 2.5;
+const HALO_PAST = 4;
+/** Half the width of a cross. */
+const CROSS_ARM = 5;
+
 /** Outlined colonist markers. Primary hit-test target. Featured
  *  colonists get an outer halo that sinusoidally pulses with `timeMs`
  *  so the eye tracks them without losing positional stability.
@@ -39,6 +67,12 @@ export function drawGlyphs(
   labelChipBg = 'rgba(10, 8, 6, 0.55)',
   textSize = 9,
   maxAlwaysOnNames = Infinity,
+  // How strongly each person who is arriving or leaving between two turns is
+  // drawn, 0 unseen to 1 whole; everyone else is drawn whole.
+  fades?: ReadonlyMap<string, number>,
+  // The run view's rings: larger, at full strength and over tiles, each on a
+  // disc of the field's ground. Omitted, the rings draw as Visualization's do.
+  rings?: RingLook,
 ): void {
   void ({} as DrawGlyphsOptions);
   ctx.save();
@@ -54,6 +88,75 @@ export function drawGlyphs(
     const hay = `${c.name} ${c.department} ${c.role} ${c.mood}`.toLowerCase();
     return tokens.every(t => hay.includes(t));
   };
+  if (rings) {
+    // Every disc first, so no person's disc cuts into a neighbour's ring.
+    ctx.fillStyle = rings.ground;
+    for (const c of cells) {
+      const pos = positions.get(c.agentId);
+      const fade = fades?.get(c.agentId) ?? 1;
+      if (!c.alive || !pos || fade <= 0) continue;
+      ctx.globalAlpha = fade;
+      ctx.beginPath();
+      const outer = c.featured ? rings.featured + HALO_PAST : rings.person;
+      ctx.arc(pos.x, pos.y, outer + (rings.mood ? MOOD_PAST + MOOD_WIDTH : DISC_PAST), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Someone who died here and lives in the other colony: a cross where they stood.
+    ctx.lineCap = 'round';
+    for (const c of cells) {
+      const pos = positions.get(c.agentId);
+      if (c.alive || !pos || !rings.lost?.has(c.agentId)) continue;
+      ctx.globalAlpha = 1;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, CROSS_ARM + 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = rings.gap;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(pos.x - CROSS_ARM, pos.y - CROSS_ARM);
+      ctx.lineTo(pos.x + CROSS_ARM, pos.y + CROSS_ARM);
+      ctx.moveTo(pos.x + CROSS_ARM, pos.y - CROSS_ARM);
+      ctx.lineTo(pos.x - CROSS_ARM, pos.y + CROSS_ARM);
+      ctx.stroke();
+    }
+    for (const c of cells) {
+      const pos = positions.get(c.agentId);
+      const fade = fades?.get(c.agentId) ?? 1;
+      if (!c.alive || !pos || fade <= 0) continue;
+      const gap = divergedIds?.has(c.agentId) ?? false;
+      const r = c.featured ? rings.featured : rings.person;
+      // Find: a match is ringed once more, and everyone else is drawn faint.
+      const found = hasQuery && matchCell(c);
+      ctx.globalAlpha = hasQuery && !found ? fade * 0.3 : fade;
+      const moodColour = rings.mood?.(c.mood || 'neutral');
+      if (moodColour) {
+        ctx.strokeStyle = moodColour;
+        ctx.lineWidth = MOOD_WIDTH;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, (c.featured ? r + HALO_PAST : r) + MOOD_PAST, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (found) {
+        ctx.strokeStyle = sideColor;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, r + HALO_PAST + (moodColour ? MOOD_PAST + MOOD_WIDTH + 2 : 4), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = gap ? rings.gap : sideColor;
+      ctx.lineWidth = gap ? 3 : 2;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+      ctx.stroke();
+      if (!c.featured) continue;
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, r + HALO_PAST, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.restore();
+    return;
+  }
   for (const c of cells) {
     if (!c.alive) continue;
     const pos = positions.get(c.agentId);
@@ -63,7 +166,9 @@ export function drawGlyphs(
     const matchesSearch = matchCell(c);
     const searchDim = hasQuery && !matchesSearch;
     const r = c.featured ? 5 : 3;
-    const baseAlpha = c.featured ? 0.95 : 0.75;
+    const fade = fades?.get(c.agentId) ?? 1;
+    if (fade <= 0) continue;
+    const baseAlpha = (c.featured ? 0.95 : 0.75) * fade;
     const searchAlphaMult = searchDim ? 0.25 : 1;
 
     if (c.featured && !searchDim) {
@@ -75,7 +180,7 @@ export function drawGlyphs(
       // solid ring so featured colonists still stand out without
       // the distracting motion.
       const haloR = r + 6;
-      const haloAlpha = 0.42 * intensity;
+      const haloAlpha = 0.42 * intensity * fade;
       ctx.strokeStyle = sideColor;
       ctx.lineWidth = 1;
       ctx.globalAlpha = haloAlpha;
@@ -99,14 +204,14 @@ export function drawGlyphs(
     if (diverged && !searchDim) {
       ctx.strokeStyle = 'rgba(232, 180, 74, 0.9)';
       ctx.lineWidth = 2;
-      ctx.globalAlpha = intensity;
+      ctx.globalAlpha = intensity * fade;
       ctx.beginPath();
       ctx.arc(pos.x, pos.y, r + 3, 0, Math.PI * 2);
       ctx.stroke();
     }
     ctx.strokeStyle = diverged ? 'rgba(224, 101, 48, 1)' : sideColor;
     ctx.lineWidth = c.featured || diverged || matchesSearch ? 1.6 : 1;
-    ctx.globalAlpha = (diverged ? 1 : baseAlpha) * intensity * searchAlphaMult;
+    ctx.globalAlpha = (diverged ? fade : baseAlpha) * intensity * searchAlphaMult;
     ctx.beginPath();
     ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
     ctx.stroke();
@@ -127,6 +232,8 @@ export function drawGlyphs(
       const diverged = divergedIds?.has(c.agentId) ?? false;
       if (divergenceOnly && !diverged) continue;
       if (!c.featured && !diverged) continue;
+      // A name is set once its person is whole: none for a person still fading in or out.
+      if ((fades?.get(c.agentId) ?? 1) < 1) continue;
       const matchesSearch = matchCell(c);
       const searchDim = hasQuery && !matchesSearch;
       if (searchDim) continue;

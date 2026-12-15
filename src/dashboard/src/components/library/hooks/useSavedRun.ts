@@ -10,6 +10,15 @@ import * as React from 'react';
 import { computeGameState, type GameState } from '../../../hooks/useGameState';
 import { migrateLegacyEventShape } from '../../../hooks/migrateLegacyEventShape';
 import type { SimEvent } from '../../../hooks/useSSE';
+import { keepLast } from '../offline.js';
+
+/** The last saved replays read, shown as read while the browser is offline. */
+const lastRead = new Map<string, GameState>();
+
+/** Lets a saved replay go from memory: it was deleted, or the server no longer has it. */
+export function forgetSavedRun(sessionId: string): void {
+  lastRead.delete(sessionId);
+}
 
 /** The run's events from a saved replay's frames: its `sim` events and its `status` events, in order. */
 export function eventsFromFrames(text: string): SimEvent[] {
@@ -42,7 +51,11 @@ export function useSavedRun(sessionId: string | null): {
   state: GameState | null;
   loading: boolean;
   error: string | null;
+  /** True while what is shown is an earlier read's, the server out of reach: it is owed a read back online. */
+  fromMemory: boolean;
   retry: () => void;
+  /** Reads the replay again and keeps what is shown until the answer comes: the connection returned. */
+  refresh: () => void;
   /** Changes with each Retry, so a loading part starts its count over. */
   attempt: number;
 } {
@@ -50,28 +63,51 @@ export function useSavedRun(sessionId: string | null): {
   const [loading, setLoading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
   const [attempt, setAttempt] = React.useState(0);
+  const [fromMemory, setFromMemory] = React.useState(false);
+  // The replay whose earlier read is on screen: reading it again leaves it there until the answer comes.
+  const remembered = React.useRef<string | null>(null);
 
   React.useEffect(() => {
-    setState(null);
+    if (remembered.current === null || remembered.current !== sessionId) setState(null);
+    remembered.current = null;
+    setFromMemory(false);
     if (!sessionId || typeof fetch === 'undefined') return;
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
     fetch(`/sessions/${encodeURIComponent(sessionId)}/replay`, { signal: ctrl.signal })
-      .then(r => r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`)))
+      .then(r => {
+        if (r.ok) return r.text();
+        // The server says it no longer has it: what was kept of it goes too.
+        // Any other error leaves the read kept, to show offline as it was read.
+        if (r.status === 404 || r.status === 410) forgetSavedRun(sessionId);
+        setState(null);
+        throw new Error(`HTTP ${r.status}`);
+      })
       .then(text => {
-        setState(computeGameState(eventsFromFrames(text), true));
+        const read = computeGameState(eventsFromFrames(text), true);
+        keepLast(lastRead, sessionId, read);
+        setState(read);
         setLoading(false);
       })
       .catch((err: Error) => {
-        if (err.name !== 'AbortError') {
-          setError(err.message);
-          setLoading(false);
-        }
+        if (err.name === 'AbortError') return;
+        // The read did not reach the server: offline, a replay read before shows as it was read.
+        const before = navigator.onLine === false ? lastRead.get(sessionId) : undefined;
+        if (before) {
+          remembered.current = sessionId;
+          setState(before);
+          setFromMemory(true);
+        } else setError(err.message);
+        setLoading(false);
       });
     return () => ctrl.abort();
   }, [sessionId, attempt]);
 
   const retry = React.useCallback(() => setAttempt(value => value + 1), []);
-  return { state, loading, error, retry, attempt };
+  const refresh = React.useCallback(() => {
+    remembered.current = sessionId;
+    setAttempt(value => value + 1);
+  }, [sessionId]);
+  return { state, loading, error, fromMemory, retry, refresh, attempt };
 }

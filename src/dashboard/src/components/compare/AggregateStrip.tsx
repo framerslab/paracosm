@@ -9,6 +9,9 @@ export interface AggregateStripProps {
   showUsage?: boolean;
 }
 
+/** What a line of the overlay is: the figure each record keeps (run-summary-trajectory.ts). */
+const OVERLAY_CAPTION = 'Each line is one run\u2019s population from first turn to last; where none is recorded, its morale, else the first figure it records.';
+
 export function AggregateStrip({ aggregate, members, showUsage = true }: AggregateStripProps): JSX.Element {
   return (
     <section className={styles.strip} aria-label="Bundle aggregate stats">
@@ -32,15 +35,20 @@ function Tile({ label, value }: { label: string; value: string }): JSX.Element {
   );
 }
 
-function TrajectoryOverlay({ members }: { members: RunRecord[] }): JSX.Element {
+/** Every leader's line over the others, on one scale. Its title names the picture; its caption says what a line is. */
+export function TrajectoryOverlay({ members, title = 'Trajectory overlay (all actors)', caption = OVERLAY_CAPTION }: {
+  members: RunRecord[];
+  title?: string;
+  caption?: string;
+}): JSX.Element {
   const series = members
     .map((m) => m.summaryTrajectory ?? [])
     .filter((s) => s.length > 0);
   if (series.length === 0) {
     return (
       <div className={styles.overlayTile}>
-        <div className={styles.tileLabel}>Trajectory overlay</div>
-        <div className={styles.tileEmpty}>no sparkline data</div>
+        <div className={styles.tileLabel}>{title}</div>
+        <div className={styles.tileEmpty}>No line is recorded.</div>
       </div>
     );
   }
@@ -55,12 +63,13 @@ function TrajectoryOverlay({ members }: { members: RunRecord[] }): JSX.Element {
   const stepX = (W - pad * 2) / Math.max(1, maxLen - 1);
   return (
     <div className={styles.overlayTile}>
-      <div className={styles.tileLabel}>Trajectory overlay (all actors)</div>
+      <div className={styles.tileLabel}>{title}</div>
       <svg
         className={styles.overlay}
         viewBox={`0 0 ${W} ${H}`}
+        preserveAspectRatio="none"
         role="img"
-        aria-label="All actors trajectory overlay"
+        aria-label={title}
       >
         {series.map((s, i) => {
           const points = s
@@ -73,13 +82,14 @@ function TrajectoryOverlay({ members }: { members: RunRecord[] }): JSX.Element {
               fill="none"
               stroke="var(--amber)"
               strokeWidth={1}
+              vectorEffect="non-scaling-stroke"
               opacity={0.45}
             />
           );
         })}
       </svg>
       <div className={styles.overlayCaption}>
-        Representative metric (population &rarr; morale &rarr; first available), normalized across the bundle. X = turn.
+        {caption}
       </div>
     </div>
   );

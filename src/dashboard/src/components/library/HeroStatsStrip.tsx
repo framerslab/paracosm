@@ -16,6 +16,8 @@ import * as React from 'react';
 import styles from './HeroStatsStrip.module.scss';
 import { useRunsAggregate } from './hooks/useRunsAggregate.js';
 import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useReveal } from '../shared/Loading.js';
+import { useOnline } from '../quickstart/first-screen/useOnline';
+import { dateWords } from './libraryRows.js';
 
 /** What the row says when its figures did not load, or are slow to. */
 export const STATS_FAILED = 'The totals did not load.';
@@ -69,7 +71,8 @@ export function figuresOf(stats: { totalRuns: number; totalCostUSD: number; tota
 }
 
 export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
-  const { stats, loading, error, retry } = useRunsAggregate(props.filters, props.refreshKey);
+  const { stats, readAt, current, loading, error, retry } = useRunsAggregate(props.filters, props.refreshKey);
+  const online = useOnline();
   // The placeholder only before the first figures arrive: a refresh or a
   // new filter keeps the figures on screen until the new ones replace them.
   const waiting = loading && !stats && !error;
@@ -97,7 +100,12 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
     setSaid(`${runs.figure} ${runs.words}, ${spent.figure} spent`);
   }, [stats, loading]);
 
-  if (error || (waiting && phase === 'stalled') || (refreshing && refreshPhase === 'stalled')) {
+  // Offline, a read that fails says nothing new: the figures last read stay,
+  // with the time they were read. With none read for these filters (figures
+  // of an earlier search are not this list's), the sentence over the list says why.
+  if (!online && (!stats || !current)) return null;
+
+  if (online && (error || (waiting && phase === 'stalled') || (refreshing && refreshPhase === 'stalled'))) {
     return (
       <div className={styles.strip} data-state="problem">
         <LoadProblem className={styles.problem} message={error ? STATS_FAILED : STATS_STALLED} onRetry={props.onRetry ?? retry} />
@@ -132,6 +140,7 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
           <span className={styles.words}>{` ${words}`}</span>
         </p>
       ))}
+      {!online && readAt !== null && <p className={styles.asOf}>{`as of ${dateWords(readAt).day}, ${dateWords(readAt).time}`}</p>}
       <span className={styles.said} role="status">{said}</span>
     </div>
   );

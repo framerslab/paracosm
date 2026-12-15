@@ -1,0 +1,435 @@
+// A run of 3 to 300 leaders on Watch (CohortFields.tsx): the small fields, then
+// the chosen leader's stage (WatchGridPanels.module.scss).
+
+.cohort {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-inline-size: 0;
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
+  min-block-size: 0;
+}
+
+// What the fields show, how they sort, and a leader by name: one row.
+.tools {
+  display: flex;
+  align-items: center;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
+
+  select, .order, .find {
+    min-block-size: 36px;
+    padding: 4px 8px;
+    border: 1px solid var(--edge-control);
+    border-radius: var(--radius-md);
+    background: var(--bg-deep);
+    color: var(--text-1);
+    font: 400 var(--font-read)/1.4 var(--sans);
+
+    &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  }
+
+  select { max-inline-size: 14ch; margin-inline-start: 6px; }
+}
+
+.show {
+  flex: none;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.order { flex: none; cursor: pointer; white-space: nowrap; }
+.find { flex: 1 1 8ch; min-inline-size: 0; }
+
+// A phone's row keeps room for a leader's name: the order key is its arrow, its words still read aloud.
+@media (width < 600px) {
+  .tools { select, .order, .find { min-block-size: 44px; } }
+  .order { position: relative; min-inline-size: 44px; }
+
+  .orderWords {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+// A strip that scrolls sideways under a wide screen, and a grid that scrolls
+// down inside itself on one.
+.list {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 132px;
+  gap: 10px;
+  margin: 0;
+  padding: 2px;
+  overflow: auto hidden;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge-control) transparent;
+}
+
+.cell {
+  --field-ground: var(--field-ground-n);
+  --field-tile: var(--field-tile-n);
+
+  position: relative;
+  min-inline-size: 0;
+
+  &[data-tone='a'] {
+    --field-ground: var(--field-ground-a);
+    --field-tile: var(--field-tile-a);
+  }
+
+  &[data-tone='b'] {
+    --field-ground: var(--field-ground-b);
+    --field-tile: var(--field-tile-b);
+  }
+}
+
+.choose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 6px;
+  inline-size: 100%;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 0; }
+  &[aria-pressed='true'] { box-shadow: 0 0 0 2px var(--amber); }
+}
+
+.field {
+  grid-column: 1 / -1;
+  display: block;
+  block-size: 52px;
+  background: var(--field-ground);
+
+  canvas { display: block; inline-size: 100%; block-size: 100%; }
+}
+
+.name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  [aria-pressed='true'] & { font-weight: 600; }
+}
+
+.figure {
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.beside {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-end: 3px;
+  display: grid;
+  place-items: center;
+  inline-size: 24px;
+  block-size: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  cursor: pointer;
+
+  path { fill: none; stroke: currentcolor; stroke-width: 2; }
+  &:hover, &[aria-pressed='true'] { border-color: var(--edge-control); }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  // A finger's target is 44 px, whatever the key draws at.
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -4px -4px -16px -16px;
+    }
+  }
+}
+
+.none { grid-column: 1 / -1; color: var(--text-2); font: 400 var(--font-read)/1.4 var(--sans); }
+
+// The chosen leader's four figures stand two by two: its field shares the screen with every other.
+.cohort :global([data-testid='watch-stage-figures']) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+
+  > div, > div + div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 8px;
+    padding-inline-start: 0;
+    border: 0;
+  }
+
+  // A figure and its change on one line, so the field over them keeps the height.
+  dt { flex-basis: 100%; }
+}
+
+@media (width >= 1100px) {
+  .cohort {
+    --cohort-fields: 300px;
+
+    display: grid;
+    grid-template-columns: var(--cohort-fields) minmax(0, 1fr);
+    gap: 20px;
+    block-size: max(580px, 100cqb - 12px);
+
+    > [data-stage] { block-size: 100%; }
+  }
+
+  .list {
+    flex: 1 1 0;
+    grid-auto-flow: row;
+    grid-auto-columns: auto;
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+    align-content: start;
+    min-block-size: 0;
+    overflow: hidden auto;
+  }
+
+  .tools { flex-wrap: wrap; }
+}
+
+@media (width >= 1440px) {
+  .cohort { --cohort-fields: 448px; }
+  .cohort[data-beside] { --cohort-fields: 296px; }
+  .tools { flex-wrap: nowrap; }
+  .cohort[data-beside] .tools { flex-wrap: wrap; }
+}
+
+// Visualization's ranked list (look="list"): a column of rows that scrolls
+// inside itself beside the chosen leaders' fields (SwarmViz.tsx).
+.cohort[data-look='list'] {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--leader-list, 340px) minmax(0, 1fr);
+  // The fields set the row's least height; the list scrolls inside it.
+  grid-template-rows: minmax(auto, 1fr);
+  gap: 16px;
+  block-size: auto;
+
+  .fields {
+    min-block-size: 0;
+    padding-inline-end: 16px;
+    border-inline-end: 1px solid var(--edge-control);
+  }
+
+  .tools { flex-wrap: wrap; }
+
+  // The fold key and the folded list take no room of their own beside the fields.
+  .fields[hidden] { display: none; }
+}
+
+@media (width < 1100px) {
+  .cohort[data-look='list'] { --leader-list: 260px; }
+}
+
+.rows {
+  flex: 1 1 0;
+  min-block-size: 0;
+  margin: 0;
+  padding: 2px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge-control) transparent;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 44px;
+  padding-inline-end: 2px;
+  border-block-end: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+  // Rows out of view are laid out but not painted: 300 rows scroll as lightly as 24.
+  content-visibility: auto;
+  contain-intrinsic-size: auto 45px;
+
+  &[data-tone='a'] { --row-tone: var(--field-tile-a); }
+  &[data-tone='b'] { --row-tone: var(--field-tile-b); }
+  &[data-tone='n'] { --row-tone: var(--text-3); }
+
+  // The leaders on screen stay in the list's view with their own rank: a
+  // chosen row scrolled past holds at the list's top, one not yet reached at
+  // its foot, the higher of the two in the list above the other at either end.
+  &[data-pin] {
+    position: sticky;
+    z-index: 1;
+    background: var(--bg-deep);
+    content-visibility: visible;
+  }
+
+  &[data-pin='first'] { inset-block: 0 45px; }
+  &[data-pin='second'] { inset-block: 45px 0; }
+}
+
+.rank {
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+}
+
+.rowChoose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(40px, 30%) auto;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 40px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 0; }
+
+  .row[data-tone='a'] &,
+  .row[data-tone='b'] & {
+    box-shadow: inset 0 0 0 2px var(--row-tone);
+    font-weight: 600;
+  }
+}
+
+.bar {
+  display: block;
+  block-size: 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--text-3) 30%, transparent);
+  overflow: hidden;
+
+  > span {
+    display: block;
+    block-size: 100%;
+    background: var(--row-tone);
+  }
+}
+
+.rowBeside {
+  position: relative;
+  display: grid;
+  place-items: center;
+  inline-size: 32px;
+  block-size: 32px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-1);
+  cursor: pointer;
+
+  path { fill: none; stroke: currentcolor; stroke-width: 2; }
+  &:hover, &[aria-pressed='true'] { border-color: var(--edge-control); }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -6px;
+    }
+  }
+}
+
+.fold {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 4px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  text-align: start;
+  cursor: pointer;
+
+  path { fill: none; stroke: currentcolor; stroke-width: 2; }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+}
+
+.foldChosen {
+  flex: 1 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text-2);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// On a phone the list folds behind its key, and opens over the field without
+// moving it, above the field's names and marks. Its rows take their own height
+// up to the panel's, then scroll inside it.
+.cohort[data-folds] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+
+  .rows { flex: 1 1 auto; }
+
+  // One field shows: a row picks it, so no row sets a leader beside it.
+  .row { grid-template-columns: 3ch minmax(0, 1fr); }
+  .rowBeside { display: none; }
+
+  // The figure menu's name is read aloud, so Find keeps the room for its words.
+  .show label {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .tools select { margin-inline-start: 0; }
+
+  .fields {
+    position: absolute;
+    z-index: 24;
+    inset-block-start: 48px;
+    inset-inline: 0;
+    max-block-size: min(70%, 520px);
+    padding: 8px;
+    border: 1px solid var(--edge-control);
+    border-radius: var(--radius-md);
+    background: var(--bg-deep);
+    box-shadow: var(--shadow-md);
+  }
+
+  > :last-child { flex: 1 0 auto; }
+}

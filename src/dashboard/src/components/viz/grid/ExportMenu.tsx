@@ -204,11 +204,12 @@ export function ExportMenu({
         aria-expanded={open}
         aria-haspopup="menu"
         aria-label="Export options"
-        title={recording ? 'Recording in progress — click for options' : 'Export options'}
+        title={recording ? 'Recording in progress: press for options' : 'Export options'}
         className={[styles.trigger, open ? styles.triggerOpen : ''].filter(Boolean).join(' ')}
       >
         {recording && <span aria-hidden="true" className={styles.recDot} />}
-        EXPORT ▼
+        Export
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d={open ? 'M3 9l4-4 4 4' : 'M3 5l4 4 4-4'} /></svg>
       </button>
       {open && createPortal(
         <div ref={menuRef} role="menu" className={styles.menu} style={place ?? UNPLACED} onKeyDown={onMenuKey}>

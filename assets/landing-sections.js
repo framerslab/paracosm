@@ -359,8 +359,17 @@
   // from the address with no limit of its own and writing such as Chinese or
   // Russian takes several bytes a character. Text past either limit is cut
   // where it went in, at a whole character, and a line says so. An empty field
-  // says why it does not send and keeps focus, a counter shows near the
-  // limit, and Ctrl or Cmd and Enter sends as the key does.
+  // says why it does not send and keeps focus, as does a what-if under the 200
+  // characters the demo compiles, which says how many more it needs; a counter
+  // shows near the limit, and Ctrl or Cmd and Enter sends as the key does.
+  // A sent what-if goes to /sim in the address, as the form always sent it;
+  // a copy of it is also kept in this browser's local storage for a day, and
+  // an empty field takes the copy back when the page opens again (the back
+  // key or a new visit), so a what-if that did not run (no free run left) is
+  // not lost. The copy is read in this browser alone, so another browser's
+  // field stays empty, and a page the browser gives back from its
+  // back-forward cache after that copy's day empties the field unless the
+  // visitor edited it.
   // assets/landing-replay.js counts a send from the form's submit event.
   (function () {
     var form = doc.querySelector('form.lp-own');
@@ -370,9 +379,12 @@
     if (!form || !field || !note || !count) return;
     var most = 4000;
     var room = 8000;
+    var least = 200;
     var figure = function (n) { return n.toLocaleString('en-US'); };
     form.noValidate = true;
     field.removeAttribute('maxlength');
+    // The script says how many characters a short what-if needs; the attribute holds it with scripts off.
+    field.removeAttribute('minlength');
 
     /** The bytes the form puts in the address for this text: line breaks go as CR LF. */
     function sent(text) {
@@ -396,11 +408,40 @@
       count.textContent = figure(field.value.length) + ' characters, ' + Math.min(100, Math.floor(share * 100)) + '% of what this field holds';
       count.hidden = share < 0.9;
     }
-    function refuse() {
-      note.textContent = 'Write a what-if first';
+    function refuse(words) {
+      note.textContent = words;
       field.setAttribute('aria-invalid', 'true');
       field.focus();
     }
+
+    var KEEP_KEY = 'paracosm:whatif-sent';
+    var KEEP_MS = 24 * 60 * 60 * 1000;
+    /** Keeps a sent what-if in this browser, with `at`, the time it was sent. */
+    function keepSent(text, at) {
+      try { window.localStorage.setItem(KEEP_KEY, JSON.stringify({ text: text, at: at })); } catch (error) { /* storage is optional */ }
+    }
+    /**
+     * The what-if sent from this browser within the last day, with the time
+     * it was sent, or null. An older copy is forgotten, unless another tab
+     * has written a newer one since it was read.
+     */
+    function sentBefore() {
+      try {
+        var raw = window.localStorage.getItem(KEEP_KEY);
+        var saved = JSON.parse(raw || 'null');
+        var age = saved ? Date.now() - Number(saved.at) : NaN;
+        if (saved && typeof saved.text === 'string' && age >= 0 && age < KEEP_MS) return { text: saved.text, at: Number(saved.at) };
+        if (raw !== null && window.localStorage.getItem(KEEP_KEY) === raw) window.localStorage.removeItem(KEEP_KEY);
+      } catch (error) { /* storage is optional, and a value it cannot read is no what-if */ }
+      return null;
+    }
+    // The what-if the field holds from this browser's copy, restored or
+    // sent ('' once the visitor edits it), and the time it was sent: its day
+    // is counted from then, whatever another tab keeps later.
+    var restored = field.value ? null : sentBefore();
+    var fromCopy = restored ? restored.text : '';
+    var fromCopyAt = restored ? restored.at : 0;
+    if (fromCopy) field.value = fromCopy;
 
     // The last text that fitted: what an input changed is read against it.
     if (!fits(field.value)) field.value = fitting('', field.value, '');
@@ -425,6 +466,7 @@
         field.setSelectionRange(before.length + put.length, before.length + put.length);
       }
       kept = field.value;
+      if (field.value !== fromCopy) fromCopy = '';
       note.textContent = cut ? 'Cut to fit. The field holds up to ' + figure(most) + ' characters, fewer for writing such as Chinese or Russian.' : '';
       field.removeAttribute('aria-invalid');
       counted();
@@ -437,9 +479,29 @@
       else if (form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))) form.submit();
     });
     form.addEventListener('submit', function (event) {
-      if (field.value.trim()) return;
+      var length = field.value.trim().length;
+      if (length >= least) {
+        fromCopyAt = Date.now();
+        fromCopy = field.value;
+        keepSent(fromCopy, fromCopyAt);
+        return;
+      }
       event.preventDefault();
-      refuse();
+      refuse(length === 0 ? 'Write a what-if first' : 'Write ' + figure(least - length) + ' more characters to run this what-if.');
+    });
+    // A page the browser gives back from its back-forward cache runs none of
+    // the above again: a stored copy past its day is forgotten, and a field
+    // that still holds its copy unedited empties once that copy's own day is
+    // up (counted from when it was sent, so storage that refused the copy, or
+    // another tab's newer what-if, changes nothing here).
+    window.addEventListener('pageshow', function (event) {
+      if (!event.persisted) return;
+      sentBefore();
+      if (!fromCopy || field.value !== fromCopy || Date.now() - fromCopyAt < KEEP_MS) return;
+      field.value = kept = fromCopy = '';
+      note.textContent = '';
+      field.removeAttribute('aria-invalid');
+      counted();
     });
     counted();
   })();

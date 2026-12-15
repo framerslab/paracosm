@@ -271,6 +271,18 @@ export async function handlePlatformApiRoute(
       return true;
     }
 
+    // GET /api/v1/runs/scenarios — every scenario the caller's runs were
+    // made in, with its count of runs, for the Library's scenario filter.
+    // Must precede the :runId match below.
+    if (url.pathname === '/api/v1/runs/scenarios' && req.method === 'GET') {
+      const scenarios = options.runHistoryStore.scenarioCounts
+        ? await options.runHistoryStore.scenarioCounts(options.runScope)
+        : [];
+      res.writeHead(200, { 'Content-Type': 'application/json', ...options.corsHeaders });
+      res.end(JSON.stringify({ scenarios }));
+      return true;
+    }
+
     // POST /api/v1/runs/:runId/replay-result — increment counters
     const replayMatch = url.pathname.match(/^\/api\/v1\/runs\/([^/]+)\/replay-result$/);
     if (replayMatch && req.method === 'POST') {

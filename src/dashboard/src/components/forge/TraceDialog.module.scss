@@ -9,7 +9,7 @@
 //   sentence side by side
 // - from 900 px: a dialog 880 px wide and 88 per cent of the window tall, the
 //   name in the header row
-// - from 1440 px: the dialog 1200 px wide
+// - from 1440 px: the dialog 1200 px wide, over the Viz tab 1104 px
 
 // The dim the dashboard's dialogs lay over the run.
 .backdrop {
@@ -425,6 +425,11 @@
   .dialog { width: 1200px; }
 
   .recordFoot { grid-template-columns: var(--rail-col) 240px minmax(0, 1fr); }
+
+  // Over the Viz tab the living grid stands in the page frame
+  // (assets/site-header.css), as wide as the dialog would be: the dialog
+  // leaves two section spaces of the grid in view at each side.
+  :global(body:has(.viz-content)) .dialog { width: calc(var(--page-max) - 4 * var(--space-section)); }
 }
 
 // Open all, at the line's head, at its right.

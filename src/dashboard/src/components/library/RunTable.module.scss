@@ -103,6 +103,12 @@
   white-space: nowrap;
 }
 
+// The scenario's name is the row's link, drawn as the row's words: the row is the target, and shows it.
+a.scenarioName {
+  color: inherit;
+  text-decoration: none;
+}
+
 .second {
   display: block;
   font-size: var(--font-read);
@@ -155,9 +161,24 @@
     white-space: nowrap;
   }
 
+  // The header is not drawn, so its sort keys take no Tab stop: Sort by is
+  // in the control row beside an open run, and in the Filters sheet on a phone.
+  .table thead .sortKey { visibility: hidden; }
+
   .table,
   .table tbody {
     display: block;
+  }
+
+  // The table's frame with its header not drawn: the header's rule above
+  // the first row, and the same rule under the last, at every count of
+  // rows, one included.
+  .table tbody {
+    border-top: 1px solid var(--edge-control);
+  }
+
+  .row:last-child {
+    border-bottom-color: var(--edge-control);
   }
 
   .row {
@@ -232,10 +253,12 @@
   .unit { display: inline; }
   .figure { display: inline; }
 
+  // On the line's baseline with the turns and the cost beside it.
   .outcomeWords {
     display: inline;
     max-width: none;
     overflow: visible;
+    vertical-align: baseline;
     color: var(--forge-quiet);
   }
 
@@ -250,4 +273,34 @@
 
 .wrapper[data-compact='true'] {
   @include three-lines;
+}
+
+// A column header that sorts: the whole cell is its key, 44 px tall. The
+// sorted column is told by its arrow and its weight, never by colour alone.
+.sortKey {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--forge-quiet);
+  text-align: left;
+  cursor: pointer;
+
+  &[data-sorted] { color: var(--text-1); }
+  &:hover { color: var(--text-1); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+}
+
+.arrow {
+  color: var(--amber);
 }

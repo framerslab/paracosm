@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { computeGridPositions } from './gridPositions.js';
+import { MOVE_MS, SHOWN_FADE, computeGridPositions, easeMove, easeOut, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells } from './gridPositions.js';
+import { RUN_SPEEDS, TURN_STEP_MS } from '../../../hooks/useRunPlayhead.js';
 import type { CellSnapshot, ClusterMode } from '../viz-types.js';
 
 function cell(
@@ -92,4 +93,81 @@ test('gridPositions: collision rate below 1% on 200-agent population', () => {
   const totalPairs = (pairs.length * (pairs.length - 1)) / 2;
   const rate = collisions / totalPairs;
   assert.ok(rate < 0.01, `collision rate ${(rate * 100).toFixed(2)}% < 1%`);
+});
+
+test('between two turns a person who changed department is drawn on the way from their old place to their new one', () => {
+  const before = [cell('a', 'medical'), cell('b', 'engineering'), cell('c', 'agriculture')];
+  const after = [cell('a', 'engineering'), cell('b', 'engineering'), cell('c', 'agriculture')];
+  const from = computeGridPositions(before, 'departments', 512, 320);
+  const to = computeGridPositions(after, 'departments', 512, 320);
+  const motion = peopleMotion(before, after, from, 100);
+  const start = from.get('a')!;
+  const end = to.get('a')!;
+  assert.ok(Math.hypot(end.x - start.x, end.y - start.y) > 8, 'a moved between the two turns');
+  assert.deepEqual(placesBetween(motion, to, 0).get('a'), start);
+  assert.deepEqual(placesBetween(motion, to, 1).get('a'), end);
+  const half = placesBetween(motion, to, 0.5).get('a')!;
+  assert.ok(Math.abs(half.x - (start.x + end.x) / 2) < 1e-9 && Math.abs(half.y - (start.y + end.y) / 2) < 1e-9);
+  assert.equal(motion.start, 100);
+});
+
+test('between two turns the newly born fade in at their place and the dead fade out at their old one', () => {
+  const before = [cell('a'), cell('dies'), cell('gone')];
+  const after = [cell('a'), cell('dies', 'medical', { alive: false }), cell('born', 'medical', { age: 0 })];
+  const from = computeGridPositions(before, 'departments', 512, 320);
+  const to = computeGridPositions(after, 'departments', 512, 320);
+  const motion = peopleMotion(before, after, from, 0);
+  assert.deepEqual([...motion.arriving], ['born']);
+  assert.deepEqual(motion.leaving.map(c => [c.agentId, c.alive]), [['dies', true], ['gone', true]]);
+  const drawn = placesBetween(motion, to, 0.4);
+  assert.deepEqual(drawn.get('dies'), from.get('dies'), 'the dead stay at their old place while they fade');
+  assert.deepEqual(drawn.get('gone'), from.get('gone'));
+  assert.deepEqual(drawn.get('born'), to.get('born'), 'the born stand at their place while they fade in');
+  const fades = fadesBetween(motion, 0.25);
+  assert.equal(fades.get('born'), 0.25);
+  assert.equal(fades.get('dies'), 0.75);
+  assert.equal(fades.has('a'), false);
+});
+
+test('the move eases out over most of a turn of 6 s, and still moves through it', () => {
+  for (const ease of [easeOut, easeMove]) {
+    assert.equal(ease(0), 0);
+    assert.equal(ease(1), 1);
+    assert.equal(ease(2), 1);
+    assert.ok(ease(0.5) > 0.5, 'ease-out: past halfway at half the time');
+  }
+  assert.ok(MOVE_MS >= 0.6 * TURN_STEP_MS && MOVE_MS <= 0.75 * TURN_STEP_MS, `${MOVE_MS} ms is most of a turn's hold`);
+  // Three seconds in, a move still has more than a twentieth of its way to go.
+  assert.ok(easeMove(3_000 / MOVE_MS) < 0.95);
+});
+
+test("at every speed of the speed key the move ends inside the turn's hold", () => {
+  for (const speed of RUN_SPEEDS) {
+    const hold = TURN_STEP_MS / speed;
+    const duration = moveDuration(hold);
+    assert.ok(duration <= hold * 0.75 && duration >= hold * 0.6, `${speed}x: a ${duration} ms move in most of a ${hold} ms hold`);
+  }
+  // At 4x a turn holds 1.5 s: the move takes 1.05 s, not MOVE_MS's 4.2 s.
+  assert.equal(moveDuration(TURN_STEP_MS / 4), 1_050);
+  assert.equal(moveDuration(TURN_STEP_MS), MOVE_MS);
+  assert.equal(moveDuration(undefined), MOVE_MS);
+  const before = [cell('a')];
+  assert.equal(peopleMotion(before, before, computeGridPositions(before, 'departments', 512, 320), 0, 900).duration, 900);
+});
+
+test('a person faded below half while a move draws is not reached by a press or a hover', () => {
+  const before = [cell('a'), cell('dies')];
+  const after = [cell('a'), cell('dies', 'medical', { alive: false }), cell('born', 'medical', { age: 0 })];
+  const motion = peopleMotion(before, after, computeGridPositions(before, 'departments', 512, 320), 0);
+  const early = reachableCells(after, fadesBetween(motion, 0.2)).map(c => c.agentId);
+  assert.deepEqual(early, ['a', 'dies'], 'the born are not yet seen at a fifth of the move');
+  const late = reachableCells(after, fadesBetween(motion, 0.9)).map(c => c.agentId);
+  assert.deepEqual(late, ['a', 'born'], 'the born are seen and the dead have faded by the end');
+  // As drawn, the dead stand alive at their old place while they fade out: a press reaches them while they are seen.
+  const drawn = [...after, ...motion.leaving];
+  const leaving = reachableCells(drawn, fadesBetween(motion, 0.2)).filter(c => c.agentId === 'dies' && c.alive);
+  assert.equal(leaving.length, 1, 'the dying person is reachable as drawn at a fifth of the move');
+  assert.equal(reachableCells(drawn, fadesBetween(motion, 0.9)).some(c => c.agentId === 'dies'), false);
+  assert.deepEqual(reachableCells(after, undefined).map(c => c.agentId), ['a', 'dies', 'born'], 'with no move every person is reached');
+  assert.equal(SHOWN_FADE, 0.5);
 });

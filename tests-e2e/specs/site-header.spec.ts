@@ -64,8 +64,8 @@ const NPM = 'https://www.npmjs.com/package/paracosm';
  */
 const IN_THE_HEADER = [
   '/', '/sim', '/sim?tab=sim', '/sim?tab=reports', '/sim?tab=studio', '/sim?tab=viz', '/sim?tab=chat',
-  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs', '/blog',
-  'https://agentos.sh', GITHUB, NPM,
+  '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs',
+  'https://agentos.sh/blog', 'https://agentos.sh', GITHUB, NPM,
 ];
 const IN_THE_DOCS_FOOT = ['https://agentos.sh', 'https://wilds.ai/discord'];
 
@@ -272,6 +272,65 @@ test('the row holds its seven keys in order at 1,440 px, then More, the GitHub m
         expect(errors, 'no page error').toEqual([]);
       } finally {
         await context.close();
+      }
+    }
+  }
+});
+
+/** The AgentOS blog, where Paracosm's posts are: the header's Blog key opens it in this tab. */
+const AGENTOS_BLOG = 'https://agentos.sh/blog/';
+
+test('Blog opens the AgentOS blog in this tab, from the row at 1,440 px and from More at 390 px, in both looks', async ({ browser }) => {
+  test.setTimeout(240_000);
+  const pages = PAGES.filter(site => ['/', '/sim', '/about', '/docs'].includes(site.path));
+  for (const look of LOOKS) {
+    for (const site of pages) {
+      for (const width of [1440, 390]) {
+        await test.step(`${site.name}, ${width} px, ${look}`, async () => {
+          const { page, errors, context } = await open(browser, look, site, width);
+          try {
+            // The test answers for agentos.sh, so the press is checked without the network.
+            await context.route(`${AGENTOS_BLOG}**`, route => route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>AgentOS blog</title><h1>Blog</h1>' }));
+            const bar = page.locator(site.bar);
+            const rowKey = bar.locator('.sh-keys a.sh-key[data-fold-key="blog"]');
+            await expect(rowKey, 'one Blog key in the row').toHaveCount(1);
+            await expect(rowKey).toHaveAttribute('href', AGENTOS_BLOG);
+            expect(await rowKey.getAttribute('target'), 'the row\'s Blog opens in this tab').toBeNull();
+            expect(await rowKey.getAttribute('aria-current'), 'no Paracosm page marks Blog').toBeNull();
+            // Reached and opened by the keyboard alone, as before.
+            if (width === 1440) {
+              await expect(rowKey, 'Blog stands in the row at 1,440 px').toBeVisible();
+              // Tab from About, the key before it, reaches Blog.
+              await bar.locator('.sh-keys a.sh-key[data-fold-key="about"]').focus();
+              await page.keyboard.press('Tab');
+              await expect(rowKey, 'Tab from About reaches Blog').toBeFocused();
+            } else {
+              await expect(rowKey, 'the row folds Blog into More at 390 px').toBeHidden();
+              // Enter on More opens its menu on the first row; the arrow keys walk the rows to Blog.
+              await bar.locator('.sh-more').focus();
+              await page.keyboard.press('Enter');
+              const menu = bar.getByRole('menu', { name: 'Sections' });
+              await expect(menu).toBeVisible();
+              const blog = menu.locator(`a[href="${AGENTOS_BLOG}"]`);
+              await expect(blog, 'More holds Blog once').toHaveCount(1);
+              await expect(blog.locator('.sh-item-name')).toHaveText('Blog');
+              expect(await blog.getAttribute('target'), 'More\'s Blog opens in this tab').toBeNull();
+              expect(await blog.getAttribute('aria-current'), 'no Paracosm page marks Blog').toBeNull();
+              const rows = await menu.getByRole('menuitem').count();
+              for (let step = 0; step < rows && !(await blog.evaluate(link => link === document.activeElement)); step += 1) {
+                await page.keyboard.press('ArrowDown');
+              }
+              await expect(blog, 'the arrow keys reach Blog in More').toBeFocused();
+            }
+            await Promise.all([page.waitForURL(AGENTOS_BLOG), page.keyboard.press('Enter')]);
+            expect(page.url()).toBe(AGENTOS_BLOG);
+            expect(context.pages(), 'no new tab').toHaveLength(1);
+            await expect(page.getByRole('heading', { name: 'Blog' })).toBeVisible();
+            expect(errors, 'no page error').toEqual([]);
+          } finally {
+            await context.close();
+          }
+        });
       }
     }
   }
@@ -1075,7 +1134,8 @@ type MarkEvent = { kind: string; name: string; mark: 'header' | 'nameplate' };
 
 /**
  * Opens a page with every animation event of its marks recorded from the
- * first byte: the header's mark and the landing page's nameplate mark.
+ * first byte: the header's mark, and any other copy of the mark on the page
+ * (the landing page once had a nameplate with one; it has none now).
  */
 async function openWatchingMarks(browser: Browser, path: string, reducedMotion: 'reduce' | 'no-preference', pauseAtStart = false) {
   const context = await browser.newContext({ viewport: { width: pauseAtStart ? 390 : 1440, height: 844 }, colorScheme: 'dark', reducedMotion });
@@ -1129,7 +1189,7 @@ test('a resize to 320 px during the mark\'s draw keeps the mark in the row, and 
   }
 });
 
-test('on the home page the mark draws once as the page loads, within 900 ms, then rests; under reduced motion it shows at rest', async ({ browser }) => {
+test('on the home page the header mark draws once as the page loads, within 900 ms, then rests, and is the page\'s one mark; under reduced motion it shows at rest', async ({ browser }) => {
   test.setTimeout(120_000);
   const DRAW = { 'sh-spoke-draw': 6, 'sh-dot-settle': 6, 'sh-cross-in': 6 } as const;
   const count = (events: MarkEvent[], kind: string, mark: MarkEvent['mark'], name: string) =>
@@ -1138,16 +1198,7 @@ test('on the home page the mark draws once as the page loads, within 900 ms, the
   const moving = await openWatchingMarks(browser, '/', 'no-preference');
   try {
     const { page } = moving;
-    const dotsStartAtHub = await page.locator('.lp-hero-mark').evaluate(el => {
-      const mark = el as unknown as SVGSVGElement;
-      const { x, y } = mark.viewBox.baseVal;
-      const hub = mark.querySelector<SVGCircleElement>('.pc-hub')!;
-      return Array.from(mark.querySelectorAll('.pc-orbit circle')).every(dot => {
-        const [left, top] = getComputedStyle(dot).transformOrigin.split(' ').map(parseFloat);
-        return Math.abs(x + left - hub.cx.baseVal.value) < 0.01 && Math.abs(y + top - hub.cy.baseVal.value) < 0.01;
-      });
-    });
-    expect(dotsStartAtHub, 'the nameplate dots grow from the hub').toBe(true);
+    await expect(page.locator('.lp-hero-mark'), 'the header carries the name: the first screen has no second mark').toHaveCount(0);
     // The draw's own timing, read from the stylesheet: each part runs once and the last one ends by 900 ms.
     const timing = await page.locator('.sh-bar .sh-mark').evaluate((mark) => {
       const ms = (value: string) => value.split(',').map(part => part.trim().endsWith('ms') ? parseFloat(part) : parseFloat(part) * 1000);
@@ -1172,8 +1223,8 @@ test('on the home page the mark draws once as the page loads, within 900 ms, the
     for (const [name, parts] of Object.entries(DRAW)) {
       expect(count(events, 'animationstart', 'header', name), `the header mark: ${name} starts on each part`).toBe(parts);
       expect(count(events, 'animationend', 'header', name), `the header mark: ${name} ends on each part`).toBe(parts);
-      expect(count(events, 'animationstart', 'nameplate', name), `the nameplate mark: ${name} starts on each part`).toBe(parts);
     }
+    expect(events.filter(event => event.mark === 'nameplate'), 'no other mark on the page draws').toEqual([]);
     expect(events.filter(event => event.kind === 'animationiteration'), 'no part repeats').toEqual([]);
     expect(events.filter(event => event.kind === 'animationcancel'), 'no part is cut short').toEqual([]);
     // At rest: nothing in the mark moves, and hiding and showing the mark does not draw it again.
@@ -1244,7 +1295,7 @@ const ROLES: Record<string, { selectors: string[]; face: 'Inter' | 'JetBrains Mo
   'an event or crisis': { selectors: ['.lp-event'], face: 'Inter', size: '18px', weight: '600' },
   'a decision': { selectors: ['.lp-decision'], face: 'Inter', size: '18px', weight: '400' },
   'a body line': { selectors: ['.lp-start-line', '.lp-verdict'], face: 'Inter', size: '18px', weight: '400' },
-  'an outcome': { selectors: ['.lp-outcome'], face: 'JetBrains Mono', size: '15px', weight: '600' },
+  'an outcome': { selectors: ['.lp-outcome'], face: 'Inter', size: '15px', weight: '600' },
   'a label': { selectors: ['.lp-tag', '.lp-ticks li'], face: 'JetBrains Mono', size: '15px', weight: '400' },
   'a figure': { selectors: ['.lp-replay-figures', '.lp-figures', '.lp-dept', '.lp-named-dept', '.lp-tool'], face: 'JetBrains Mono', size: '15px', weight: '400' },
   'a note': { selectors: ['.lp-replay-note'], face: 'Inter', size: '15px', weight: '400' },

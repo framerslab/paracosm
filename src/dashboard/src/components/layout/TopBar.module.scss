@@ -74,6 +74,19 @@
   &:hover { background: var(--bg-input); }
 }
 
+// What an item does, under its name; as a line of its own, why a press did nothing.
+.overflowWords {
+  display: block;
+  max-inline-size: 30ch;
+  padding-block-end: var(--frame-gap);
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  &[role='alert'] {
+    padding-inline: var(--frame-gap);
+    color: var(--text-1);
+  }
+}
 
 @media (max-width: 379.98px) {
   .overflowAnchor {

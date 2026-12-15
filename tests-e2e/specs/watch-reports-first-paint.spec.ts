@@ -103,7 +103,9 @@ async function captureFrames(page: Page, name: string): Promise<() => Promise<vo
   let images = 0;
   client.on('Page.screencastFrame', ({ data, sessionId }) => {
     const image = String(++images).padStart(4, '0');
-    acknowledgements.push(client.send('Page.screencastFrameAck', { sessionId }));
+    // A frame that arrives as the screencast stops is acknowledged to a page that is closing: that answer
+    // can fail, and the recording does not depend on it.
+    acknowledgements.push(client.send('Page.screencastFrameAck', { sessionId }).catch(() => undefined));
     writeFileSync(`${directory}/${image}.png`, Buffer.from(data, 'base64'));
   });
   await client.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 });
@@ -239,7 +241,9 @@ for (const tab of ['reports', 'sim'] as const) {
         beginReplay();
 
         await expect(page.getByRole('status', { name: COMPLETE })).toBeVisible();
-        await expect(panel.getByText(DISTINCT_LEADERS).first()).toBeVisible();
+        // While the run plays on a phone its saved-run sentence is folded into one line (#581): the leaders
+        // show on the page itself, as each colony's key.
+        await expect(panel.getByText(DISTINCT_LEADERS).filter({ visible: true }).first()).toBeVisible();
         if (tab === 'sim') {
           await expect(panel.locator('#watch-turn-heading')).toContainText(/Turn [12]/);
         } else {

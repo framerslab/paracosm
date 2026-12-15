@@ -313,7 +313,7 @@ test('generated leaders and successful chat replies carry their own source', asy
   expect(JSON.parse(firstData![1]).provenance).toMatchObject({
     aiGenerated: true, generator: 'paracosm', models: expect.any(Object),
   });
-  await page.goto(origin + '/sim?tab=sim&replay=' + encodeURIComponent(sessionId));
+  await page.goto(origin + '/sim?tab=sim&watchTurn=end&replay=' + encodeURIComponent(sessionId));
   await readLastTurn(page);
   await expectMark(page.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first());
   await expectQuietPage(page);
@@ -777,7 +777,8 @@ test('Watch, the event log and the Reports verdict each expose ownership on the 
   await readLastTurn(page);
   const decision = page.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first();
   await expectMark(decision);
-  const card = decision.locator('xpath=ancestor::article[1]');
+  // The decision in full, under the stage's own line of it.
+  const card = page.getByRole('article', { name: /’s decision$/ }).filter({ hasText: 'Keep a reserve of water.', visible: true }).first();
   await expectMark(card.getByText('The next harvest needs a cushion.', { exact: true }));
 
   await page.getByRole('slider', { name: 'Run line' }).press('End');
@@ -889,6 +890,8 @@ test('Studio and pinned comparison mark each stored decision', async ({ page }) 
 test('Viz marks the model decision in the current turn narrative', async ({ page }) => {
   await openPair(page, 'dark');
   await openTab(page, 'viz');
+  // The turn's narrative stands in the Turn story panel, one press away.
+  await page.getByRole('button', { name: 'Turn story', exact: true }).click();
   const narrative = page.getByRole('status', { name: 'Current turn narrative' });
   await page.getByLabel('Scrub timeline').press('Home');
   await expectMark(narrative.getByText(/keep a reserve of water/i));
@@ -913,11 +916,12 @@ async function openLegacyPair(page: Page, secondLeader?: string) {
 
 test('a run saved before field-level source marks its model passages and leaves fallback text unmarked', async ({ page }) => {
   const id = await openLegacyPair(page, 'Legacy fallback leader');
-  await page.goto(origin + '/sim?tab=sim&replay=' + encodeURIComponent(id));
+  await page.goto(origin + '/sim?tab=sim&watchTurn=end&replay=' + encodeURIComponent(id));
   await readLastTurn(page);
   const decision = page.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first();
   await expectMark(decision);
-  const card = decision.locator('xpath=ancestor::article[1]');
+  // The decision in full, under the stage's own line of it.
+  const card = page.getByRole('article', { name: /’s decision$/ }).filter({ hasText: 'Keep a reserve of water.', visible: true }).first();
   await expectMark(card.getByText('The next harvest needs a cushion.', { exact: true }));
   await expectUnmarked(page.getByText('No decision came back for this crisis.', { exact: true }).filter({ visible: true }));
 

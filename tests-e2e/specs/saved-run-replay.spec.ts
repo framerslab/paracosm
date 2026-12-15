@@ -112,7 +112,7 @@ for (const look of LOOKS) {
       const page = await openLook(browser, size, look);
       try {
         const id = await savedRunId(page);
-        await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim`);
+        await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim&watchTurn=end`);
         const reject = page.getByRole('button', { name: 'Reject all', exact: true });
         if (await reject.isVisible()) await reject.click();
 
@@ -122,7 +122,11 @@ for (const look of LOOKS) {
         await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeVisible();
         const evidence = page.getByRole('region', { name: 'Simulation evidence' });
         await expect(evidence).toBeVisible();
-        await expect(page.getByRole('button', { name: /Run again with seed\+1/ })).toBeVisible();
+        // Run again stands in the header's run actions menu.
+        const actions = page.getByRole('button', { name: 'Open run actions menu' });
+        await actions.click();
+        await expect(page.getByRole('menuitem', { name: /Run again with seed\+1/ })).toBeVisible();
+        await page.keyboard.press('Escape');
 
         await test.step('the evidence bar meets the type floor and keeps its keys on one row', async () => {
           await settle(evidence);

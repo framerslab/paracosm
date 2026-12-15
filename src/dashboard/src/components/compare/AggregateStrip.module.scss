@@ -1,4 +1,4 @@
-@use '../../theme/typography' as typo;
+@use './words' as words;
 
 .strip {
   display: grid;
@@ -9,7 +9,7 @@
 
 .tile, .overlayTile {
   background: var(--bg-card);
-  border: 1px solid var(--glass-border);
+  border: 1px solid var(--edge-control);
   border-radius: 8px;
   padding: 0.7rem 0.85rem;
   display: flex;
@@ -20,19 +20,19 @@
 .overlayTile { padding: 0.55rem 0.85rem; }
 
 .tileLabel {
-  @include typo.section-label;
-  color: var(--text-3);
+  @include words.words;
+  color: var(--forge-quiet);
 }
 
 .tileValue {
-  @include typo.metric-value;
-  color: var(--amber);
+  @include words.head;
+  font-size: var(--font-read-body);
+  color: var(--text-1);
 }
 
 .tileEmpty {
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-  color: var(--text-3);
+  @include words.words;
+  color: var(--forge-quiet);
 }
 
 .overlay {
@@ -42,10 +42,8 @@
 }
 
 .overlayCaption {
-  font-family: var(--mono);
-  font-size: var(--font-2xs);
-  color: var(--text-3);
-  line-height: 1.3;
+  @include words.words;
+  color: var(--forge-quiet);
   margin-top: 0.35rem;
 }
 
