@@ -548,6 +548,13 @@
   color: var(--side-color, var(--amber));
 }
 
+// A decision's outcome in its sentence, at the card's own size.
+.outcomeWords {
+  flex: none;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
 .outcomeMeta {
   font-size: var(--font-xs);
   color: var(--text-3);

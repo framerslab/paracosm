@@ -233,6 +233,8 @@ export async function generateAgentReactions(
     apiKey?: string;
     /** Keep every reaction call on `provider`, also without an explicit key: the run's `stayOnProvider`. */
     stayOnProvider?: boolean;
+    /** The address reaction calls go to, for a provider on this machine; see `RunOptions.baseUrl`. */
+    baseUrl?: string;
     maxConcurrent?: number;
     reactionContextHook?: (agent: any, ctx: any) => string;
     onUsage?: (result: { usage?: { totalTokens?: number; promptTokens?: number; completionTokens?: number; costUSD?: number } }) => void;
@@ -333,6 +335,7 @@ export async function generateAgentReactions(
             ? { effort: 'low' }
             : {}),
           apiKey: options.apiKey,
+          ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
           stayOnProvider: options.stayOnProvider,
           _generateObjectImpl: options.generateObjectImpl,
           onUsage: options.onUsage,

@@ -181,3 +181,27 @@ export function placeCrowd(
   }
   return { cols, rows, places, names };
 }
+
+/** How many people a field names at once, on Watch and on the home page alike. */
+export const NAMED_AT_ONCE = 3;
+/** How many people of note a run keeps in line for its names. */
+export const OF_NOTE = 5;
+
+/**
+ * A field's people of note: the featured people of its first roster that
+ * features anyone, in that roster's order, at most OF_NOTE. Only they are
+ * named on the field, so a double ring always means a person named there.
+ */
+export function peopleOfNote(rosters: ReadonlyArray<ReadonlyArray<{ agentId: string; featured?: boolean; alive?: boolean }>>): string[] {
+  for (const roster of rosters) {
+    const featured = roster.filter(person => person.featured && person.alive !== false);
+    if (featured.length > 0) return featured.slice(0, OF_NOTE).map(person => person.agentId);
+  }
+  return [];
+}
+
+/** Who a field names at a turn: its people of note alive on it then, in their order, at most NAMED_AT_ONCE. */
+export function namedAt(ofNote: readonly string[], alive: Iterable<string>): string[] {
+  const here = new Set(alive);
+  return ofNote.filter(id => here.has(id)).slice(0, NAMED_AT_ONCE);
+}

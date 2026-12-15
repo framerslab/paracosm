@@ -13,18 +13,21 @@
  * @module paracosm/cli/session-title
  */
 import type { TimestampedEvent } from './stores/session.js';
-import { fallbackProvidersFor } from '../engine/provider/credentials.js';
+import type { LlmProvider } from '../engine/types.js';
+import { baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../engine/provider/providers.js';
 
 /** Model id used for title generation per provider family. */
 export interface TitleModelConfig {
-  provider: 'openai' | 'anthropic';
+  provider: LlmProvider;
   model: string;
 }
 
 /** Smallest deployed-tier models for each provider. Kept in lockstep
  *  with sim-config.ts's `cheap` economics tier so we don't introduce
- *  a separate nano-tier model matrix. */
-export const DEFAULT_TITLE_MODELS: Record<'openai' | 'anthropic', string> = {
+ *  a separate nano-tier model matrix. Any other provider titles a run
+ *  with the model the caller names (the run's own), else AgentOS's
+ *  low-cost model for it. */
+export const DEFAULT_TITLE_MODELS: Readonly<Partial<Record<LlmProvider, string>>> = {
   openai: 'gpt-5.4-nano',
   anthropic: 'claude-haiku-5-5',
 };
@@ -237,20 +240,27 @@ export function fallbackTitle(h: RunHighlights): string {
  */
 export async function generateSessionTitle(
   events: TimestampedEvent[],
-  provider: 'openai' | 'anthropic',
-  runGenerateText: (args: { provider: string; model: string; prompt: string; effort?: string; apiKey?: string; fallbackProviders?: [] }) => Promise<{ text: string }>,
+  provider: LlmProvider,
+  runGenerateText: (args: { provider: string; model: string; prompt: string; effort?: string; apiKey?: string; baseUrl?: string; fallbackProviders?: [] }) => Promise<{ text: string }>,
   modelOverride?: string,
   apiKey?: string,
   stayOnProvider?: boolean,
+  /** The address of a model on this machine: the run's own. */
+  baseUrl?: string,
 ): Promise<string | null> {
   const highlights = summariseForTitle(events);
   const prompt = buildTitlePrompt(highlights);
-  const model = modelOverride ?? DEFAULT_TITLE_MODELS[provider];
+  const model = modelOverride ?? DEFAULT_TITLE_MODELS[provider] ?? providerFacts(provider).cheapModel;
+  if (!model) return null;
+  // A key typed for a hosted provider never goes to a model on this machine.
+  const callKey = providerFacts(provider).local ? undefined : apiKey;
+  const callUrl = baseUrlFor(provider, { baseUrl });
   try {
-    // On the run's own key, and on a run that stays on its provider, the
-    // call stays on that provider: AgentOS's default fallback chain would
-    // retry another provider on the environment's key.
-    const fallbackProviders = fallbackProvidersFor(apiKey, stayOnProvider);
+    // On the run's own key, on a run that stays on its provider, and on a
+    // provider that does not fall back (a model on this machine), the call
+    // stays on that provider: AgentOS's default fallback chain would retry
+    // another provider on the environment's key.
+    const fallbackProviders = fallbackChainFor(provider, callKey, staysOnProvider(stayOnProvider, baseUrl));
     const { text } = await runGenerateText({
       provider,
       model,
@@ -258,7 +268,8 @@ export async function generateSessionTitle(
       ...(provider === 'anthropic' && /^claude-(?:haiku|sonnet|opus)-5-5$/.test(model)
         ? { effort: 'low' }
         : {}),
-      ...(apiKey ? { apiKey } : {}),
+      ...(callKey ? { apiKey: callKey } : {}),
+      ...(callUrl ? { baseUrl: callUrl } : {}),
       ...(fallbackProviders ? { fallbackProviders } : {}),
     });
     const cleaned = cleanTitle(text ?? '');

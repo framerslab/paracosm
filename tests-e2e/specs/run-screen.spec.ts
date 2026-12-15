@@ -108,10 +108,11 @@ async function capture(page: Page, side: 'before' | 'after', name: string) {
     .toEqual([viewport.width * 2, viewport.height * 2]);
 }
 
+// An element that never comes fails here in 10 s, not at the test's end with the run still going.
 const tones = (element: Locator) => element.evaluate(node => {
   const { color, backgroundColor, borderBlockEndColor, borderBlockStartColor } = getComputedStyle(node);
   return { color, backgroundColor, borderBlockEndColor, borderBlockStartColor };
-});
+}, undefined, { timeout: 10_000 });
 
 async function expectInkOutsideCanvas(watch: Locator) {
   const offenders = await watch.evaluate(root => {
@@ -173,7 +174,8 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
           const decisions = watch.getByRole('article', { name: /’s decision$/ });
           for (const ci of [0, 2]) {
             expect(await tones(decisions.nth(ci))).toEqual(await tones(decisions.nth(ci + 1)));
-            expect(await tones(decisions.nth(ci).getByRole('img'))).toEqual(await tones(decisions.nth(ci + 1).getByRole('img')));
+            // What came of each decision, said in its sentence, reads in the same tones on both sides.
+            expect(await tones(decisions.nth(ci).locator('[data-watch-outcome]'))).toEqual(await tones(decisions.nth(ci + 1).locator('[data-watch-outcome]')));
           }
         }
         await page.mouse.move(0, 0);
@@ -190,15 +192,18 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
           }));
         }
         await expectInkOutsideCanvas(watch);
-        for (const text of ['RISKY WIN', 'SAFE WIN', 'RISKY LOSS', 'SAFE LOSS']) {
+        // Each decision says what came of it in a sentence, as the home page does, and no tag in capitals stands for it.
+        for (const text of ['Risky choice, it worked.', 'Cautious choice, it worked.', 'Risky choice, it failed.', 'Cautious choice, it failed.']) {
           await expect(watch.getByText(text, { exact: false }).filter({ visible: true }).first()).toBeVisible();
         }
+        await expect(watch.getByText(/^(RISKY|SAFE) (WIN|LOSS)$/)).toHaveCount(0);
         for (const text of ['Bold leader.', 'Careful leader.', 'the water reserve was empty']) {
           await expect(watch.getByText(text, { exact: false }).first()).toBeVisible();
         }
         const choice = watch.getByText('Ration the water for the greenhouse.', { exact: true }).first();
         await expect(choice).toHaveAttribute('data-ai-generated', 'true');
-        await expect(watch.getByText('RISKY: took the bold option.', { exact: false }).filter({ visible: true })).toHaveCount(1);
+        // The sentence needs no key to read it; the bar's is shown once.
+        await expect(watch.getByText('RISKY: took the bold option.', { exact: false })).toHaveCount(0);
         await expect(watch.getByText('The bar comes from the leader’s traits', { exact: false }).filter({ visible: true })).toHaveCount(1);
         const reason = watch.getByRole('button', { name: 'Full reasoning and policies' }).first();
         await reason.click();
@@ -228,7 +233,7 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
         await release(page, runKey, 'result-second');
         if (width === 390) await pick('2 Dietrich Voss').click();
         await expect(watch.getByText('Bar 44', { exact: false }).filter({ visible: true }).first()).toBeVisible();
-        await expect(watch.getByRole('button', { name: 'What the stamps mean' }).first()).toBeVisible();
+        await expect(watch.getByRole('button', { name: 'What the bar means' }).first()).toBeVisible();
 
         await watch.getByRole('button', { name: 'Read all 2 turns at once' }).click();
         await expect(watch.locator('#turn-row-1')).toBeVisible();
@@ -1031,9 +1036,9 @@ async function paintTurn3(page: Page, runKey: string, prior = false) {
   await releaseTurn(page, runKey, 1);
   if (!prior) {
     const watch = page.getByRole('main', { name: 'Watch', exact: true });
-    // Let the visitor see the first stamp before sending the next turn.
+    // Let the visitor see the first decision's outcome and the bar's explanation before sending the next turn.
     // Otherwise the first explanation can land on turn 3 in some captures.
-    await expect(watch.getByText('RISKY: took the bold option.', { exact: false }).filter({ visible: true })).toHaveCount(1);
+    await expect(watch.getByText(/^(Risky|Cautious) choice, it (worked|failed)\.$/).filter({ visible: true }).first()).toBeVisible();
   }
   await releaseTurn(page, runKey, 2);
   await releaseTurn(page, runKey, 3);

@@ -34,7 +34,7 @@ import {
 // sites continue to import from this module without churn.
 export { validateForgeShape, inferSchemaFromTestCases };
 import { DEFAULT_EXECUTION, type SimulationExecutionConfig } from '../../cli/sim-config.js';
-import { fallbackProvidersFor } from '../../engine/provider/credentials.js';
+import { baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../../engine/provider/providers.js';
 import { refusedWordIn } from '../../engine/compiler/own-context.js';
 import {
   searchCredential,
@@ -159,16 +159,25 @@ export function createEmergentEngine(
    * run's `stayOnProvider`.
    */
   stayOnProvider?: boolean,
+  /** The address judge calls go to, for a provider on this machine; see `RunOptions.baseUrl`. */
+  baseUrl?: string,
 ) {
-  const fallbackProviders = fallbackProvidersFor(apiKey, stayOnProvider);
+  // A model on this machine takes no key, never falls back to another
+  // provider, and is reached at its own address.
+  const callKey = providerFacts(provider).local ? undefined : apiKey;
+  const callUrl = baseUrlFor(provider, { baseUrl });
+  const call = {
+    provider,
+    ...(callKey ? { apiKey: callKey } : {}),
+    ...(callUrl ? { baseUrl: callUrl } : {}),
+    fallbackProviders: fallbackChainFor(provider, callKey, staysOnProvider(stayOnProvider, baseUrl)),
+  };
   const llmCb = async (model: string, prompt: string) => {
     try {
       const r = await generateText({
-        provider,
+        ...call,
         model: model || judgeModel,
         prompt,
-        apiKey,
-        fallbackProviders,
       });
       onUsage?.(r);
       return r.text;
@@ -186,12 +195,10 @@ export function createEmergentEngine(
   const llmCbWithSystem = async (model: string, system: string, user: string) => {
     try {
       const r = await generateText({
-        provider,
+        ...call,
         model: model || judgeModel,
         system: [{ text: system, cacheBreakpoint: true }],
         prompt: user,
-        apiKey,
-        fallbackProviders,
       });
       onUsage?.(r);
       return r.text;

@@ -1,4 +1,4 @@
-import { VISITOR_KEY_FIELDS } from '../../../engine/provider/credentials.js';
+import { hasKeyField, VISITOR_KEY_FIELDS } from '../../../engine/provider/credentials.js';
 import type { ActorAuthorship } from '../../../engine/types.js';
 /**
  * Centralized reader/writer for the dashboard's two launch-related
@@ -93,6 +93,59 @@ export function isLastLaunchFor(
   scenarioId: string,
 ): boolean {
   return config.scenarioId === scenarioId;
+}
+
+/**
+ * The address a last launch on a provider other than OpenAI and Anthropic
+ * (a model on this machine) sent its calls to: the Address field of
+ * Settings, as the launch posted it. A body that restores that launch's
+ * provider and models restores it too, so the run goes where the last one
+ * went. Undefined for a launch on OpenAI or Anthropic, or one that named no
+ * address (the server's own for the provider).
+ */
+export function lastLaunchAddress(config: Record<string, unknown> | null | undefined): string | undefined {
+  const provider = config?.provider;
+  if (typeof provider !== 'string' || !provider || hasKeyField(provider)) return undefined;
+  const baseUrl = config?.baseUrl;
+  return typeof baseUrl === 'string' && baseUrl.trim() ? baseUrl.trim() : undefined;
+}
+
+/**
+ * The provider, model and address Quickstart's own model calls (a brief's
+ * compile, the leaders it writes for a scenario) take from a last launch on
+ * a provider other than OpenAI and Anthropic (a model on this machine), so
+ * they run where the launch they lead to runs. The model is the launch's
+ * commander model, else its departments'. Empty for a launch on OpenAI or
+ * Anthropic, or none: those calls are routed by the keys they carry.
+ */
+export function lastLaunchModelRoute(
+  config: Record<string, unknown> | null | undefined,
+): { provider?: string; model?: string; baseUrl?: string } {
+  const provider = config?.provider;
+  if (typeof provider !== 'string' || !provider || hasKeyField(provider)) return {};
+  const models = config?.models && typeof config.models === 'object' ? config.models as Record<string, unknown> : {};
+  const model = [models.commander, models.departments].find((m): m is string => typeof m === 'string' && m.trim() !== '');
+  const baseUrl = lastLaunchAddress(config);
+  return { provider, ...(model ? { model } : {}), ...(baseUrl ? { baseUrl } : {}) };
+}
+
+/** The provider a run's file records: one on neither OpenAI nor Anthropic (a model on this machine). */
+export function recordedRunProvider(run: { scenarioExtensions?: unknown } | null | undefined): string | undefined {
+  const routing = (run?.scenarioExtensions as { modelRouting?: { provider?: unknown } } | undefined)?.modelRouting;
+  return typeof routing?.provider === 'string' && routing.provider ? routing.provider : undefined;
+}
+
+/**
+ * The provider a fork of `parent` posts. A fork runs where its parent ran:
+ * a parent whose file records a provider other than OpenAI and Anthropic (a
+ * model on this machine) forks on that provider, and the server takes the
+ * parent's recorded models and its own address for that provider, never
+ * the last launch's. A parent on OpenAI or Anthropic posts nothing here:
+ * the server routes it by the keys the request brings, as before.
+ */
+export function forkModelRouting(parent: { scenarioExtensions?: unknown } | null | undefined): { provider?: string } {
+  const provider = recordedRunProvider(parent);
+  return provider ? { provider } : {};
 }
 
 /**

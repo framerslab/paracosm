@@ -8,7 +8,7 @@
 
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { compileScenario } from '../engine/compiler/index.js';
+import { compileScenario, defaultCompileModel } from '../engine/compiler/index.js';
 import { parseCompileCliOptions } from './compile-cli-options.js';
 
 /**
@@ -25,7 +25,9 @@ export async function runCompile(argv: readonly string[]): Promise<number> {
   const jsonPath = resolve(options.scenarioPath);
 
   process.stdout.write(`\n  Compiling scenario: ${jsonPath}\n`);
-  process.stdout.write(`  Provider: ${options.provider} | Model: ${options.model} | Cache: ${options.cache}\n`);
+  const model = options.model ?? defaultCompileModel(options.provider) ?? '(none)';
+  process.stdout.write(`  Provider: ${options.provider} | Model: ${model} | Cache: ${options.cache}\n`);
+  if (options.baseUrl) process.stdout.write(`  Address: ${options.baseUrl}\n`);
   if (options.seedUrl) {
     process.stdout.write(`  Seed URL: ${options.seedUrl} | Web search: ${options.webSearch} | Max searches: ${options.maxSearches ?? 5}\n`);
   } else if (options.seedText) {
@@ -44,7 +46,8 @@ export async function runCompile(argv: readonly string[]): Promise<number> {
   try {
     const scenario = await compileScenario(scenarioJson, {
       provider: options.provider,
-      model: options.model,
+      ...(options.model ? { model: options.model } : {}),
+      ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
       cache: options.cache,
       cacheDir: options.cacheDir,
       seedText: options.seedText,

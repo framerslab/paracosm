@@ -126,15 +126,21 @@
 }
 
 .outcomeBadge {
-  font-size: var(--font-3xs);
-  font-weight: 800;
-  font-family: var(--mono);
-  padding: 1px 4px;
-  border-radius: 2px;
-  // --status-color, --status-bg set inline.
-  color: var(--status-color, var(--text-3));
-  background: var(--status-bg, transparent);
-  border: 1px solid var(--status-color, var(--border));
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  // The mark says how it went at a glance, in --status-color set inline.
+  &::before {
+    content: '';
+    flex: none;
+    inline-size: 8px;
+    block-size: 8px;
+    border-radius: 50%;
+    background: var(--status-color, var(--text-3));
+  }
 }
 
 .tooltipHeader {

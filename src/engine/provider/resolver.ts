@@ -8,12 +8,15 @@
  * repeated provider-init log lines with no clear signal about what went
  * wrong. This resolver fixes that by inspecting the env once, up front:
  *
- * - Requested provider has a key in env: use it unchanged.
- * - Requested provider has no key, but a different provider does: fall
- *   through to that provider with a single loud warning line so the user
- *   knows what happened.
- * - No key for any supported provider: throw a clear error naming the
- *   env vars to set, rather than hanging in a retry loop.
+ * - Requested provider needs no key (Ollama on this machine, a CLI
+ *   provider) or has a key in env: use it unchanged.
+ * - Requested provider is OpenAI or Anthropic, has no key, but the other
+ *   one does: fall through to that provider with a single loud warning
+ *   line so the user knows what happened.
+ * - Any other provider with no key, or no key for either of those two:
+ *   throw a clear error naming the env vars to set, rather than hanging in
+ *   a retry loop. A provider other than OpenAI and Anthropic is never
+ *   swapped for another.
  *
  * The resolver is env-only and has no side effects beyond the warning
  * log, so it is safe to call at the top of every run. Process.env access
@@ -23,19 +26,33 @@
  * @module paracosm/engine/provider/resolver
  */
 import type { LlmProvider } from '../types.js';
+import { providerFacts, textProviderIds } from './providers.js';
 
-const ENV_KEYS: Record<LlmProvider, string> = {
-  openai: 'OPENAI_API_KEY',
-  anthropic: 'ANTHROPIC_API_KEY',
-};
+/** The variable a provider's key is read from: AgentOS's name for it, else the conventional one. */
+function keyVariable(provider: LlmProvider): string {
+  return providerFacts(provider).keyEnv ?? `${provider.toUpperCase().replace(/[^A-Z0-9]+/g, '_')}_API_KEY`;
+}
 
-/** Providers to try when the requested one is missing its key, in priority order. */
-const FALLBACK_ORDER: LlmProvider[] = ['openai', 'anthropic'];
-
+/**
+ * True when `provider` can be called with what the environment holds: a
+ * provider that needs no key always can (a local model, a CLI provider);
+ * one that needs a key can when its key variable is set.
+ */
 function hasKey(provider: LlmProvider, env: NodeJS.ProcessEnv | undefined): boolean {
+  const facts = providerFacts(provider);
+  if (!facts.needsKey || !facts.keyEnv) return true;
   if (!env) return false;
-  const value = env[ENV_KEYS[provider]];
+  const value = env[facts.keyEnv];
   return typeof value === 'string' && value.trim().length > 0;
+}
+
+/**
+ * The providers a run with no key for its own provider may move to, in
+ * AgentOS's registry order: those whose facts say they fall back (OpenAI
+ * and Anthropic). Paracosm names no list of its own here.
+ */
+function fallbackOrder(): LlmProvider[] {
+  return textProviderIds().filter(id => providerFacts(id).fallsBack);
 }
 
 /**
@@ -48,7 +65,7 @@ export class ProviderKeyMissingError extends Error {
   readonly requested: LlmProvider;
   readonly tried: LlmProvider[];
   constructor(requested: LlmProvider, tried: LlmProvider[]) {
-    const envList = tried.map(p => ENV_KEYS[p]).join(' or ');
+    const envList = tried.map(keyVariable).join(' or ');
     super(
       `No provider API key found in the environment. ` +
       `You requested provider '${requested}'. ` +
@@ -102,21 +119,26 @@ export function resolveProviderWithFallback(
     return { provider: requested, fellBack: false, requested };
   }
 
+  // A provider that needs no key (a model on this machine, a CLI
+  // provider), or one whose key is in the environment, is used as asked.
   if (hasKey(requested, env)) {
     return { provider: requested, fellBack: false, requested };
   }
 
-  if (options.stayOnProvider) {
+  // A provider that does not fall back (any but OpenAI and Anthropic) is
+  // never swapped for another, nor is one the caller keeps in place.
+  if (options.stayOnProvider || !providerFacts(requested).fallsBack) {
     throw new ProviderKeyMissingError(requested, [requested]);
   }
 
-  for (const candidate of FALLBACK_ORDER) {
+  const order = fallbackOrder();
+  for (const candidate of order) {
     if (candidate === requested) continue;
     if (hasKey(candidate, env)) {
       if (!options.silent) {
         console.warn(
-          `[paracosm] ${ENV_KEYS[requested]} not set; falling back to provider '${candidate}' ` +
-          `(${ENV_KEYS[candidate]} detected). Pass an explicit provider: '${requested}' + ` +
+          `[paracosm] ${keyVariable(requested)} not set; falling back to provider '${candidate}' ` +
+          `(${keyVariable(candidate)} detected). Pass an explicit provider: '${requested}' + ` +
           `{ apiKey } on the options to bypass this fallback.`,
         );
       }
@@ -124,5 +146,5 @@ export function resolveProviderWithFallback(
     }
   }
 
-  throw new ProviderKeyMissingError(requested, [requested, ...FALLBACK_ORDER.filter(p => p !== requested)]);
+  throw new ProviderKeyMissingError(requested, [requested, ...order.filter(p => p !== requested)]);
 }
