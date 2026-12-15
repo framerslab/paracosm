@@ -535,6 +535,23 @@ test('a pinned decision says what came of it and why the leader took it', async 
   }
 });
 
+test('under the stage each decision says what came of it in the home page’s sentence, and no tag in capitals stands for it', async ({ browser }) => {
+  const page = await openRun(browser, { at: 'watchTurn=2' });
+  try {
+    await onTurn(page, 2);
+    const watch = page.locator('#tabpanel-sim');
+    // Aria Chen's turn 2: the bold option, and it did not pay off.
+    const outcome = watch.locator('[data-watch-outcome]').filter({ hasText: 'Risky choice, it failed.' }).first();
+    await expect(outcome).toHaveText('Risky choice, it failed.');
+    await expect(watch.getByText(/^(RISKY|SAFE) (WIN|LOSS)$/)).toHaveCount(0);
+    await outcome.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await expect(outcome).toBeInViewport();
+    await picture(page, 'decision-outcome-1440-dark');
+  } finally {
+    await page.context().close();
+  }
+});
+
 test("a run of one leader, as a fork is, keeps its colony's field and the keys to its references and tools", async ({ browser }) => {
   const page = await openRun(browser, { run: 'single', at: '' });
   try {
