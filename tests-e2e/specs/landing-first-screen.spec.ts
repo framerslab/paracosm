@@ -1335,6 +1335,10 @@ for (const look of LOOKS) {
       const sources = replay(page).getByRole('dialog', { name: /cited \d+ sources?$/ });
       await expect(sources.locator('li')).toHaveCount(report.sources.length);
       await expect(sources.getByRole('link').first()).toHaveAttribute('href', /^https?:/);
+      // The card opens with the keyboard on Close, and Tab goes on from it into the links.
+      await expect(sources.getByRole('button', { name: 'Close' })).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(sources.getByRole('link').first()).toBeFocused();
       await page.keyboard.press('Escape');
 
       // A trace line and its mark light each other.

@@ -16,6 +16,7 @@ import * as React from 'react';
 import styles from './ScenarioCreator.module.scss';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery.js';
 import { sendEvent } from '../../../analytics/send.js';
+import { downloadJson } from '../../../download.js';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { KeysLines, KeysRow, linkOff, scenarioLink, staleLinkLine } from './CreatorKeys.js';
 import { ScenarioPreview, type PreviewPlace } from './ScenarioPreview.js';
@@ -23,10 +24,13 @@ import { personPathNow } from './previewFacts.js';
 import { keepScenario, dropKept, idOfText, keptByAnother, whenWords, type KeepResult, type KeptScenario } from './creatorStore.js';
 import { setJsonValue } from './jsonEdit.js';
 import { deleteMine } from './scenarioServer.js';
+import { GroundIt } from './GroundIt.js';
+import { isUngrounded, readGrounding, searchesTyped, type Grounding } from './grounding.js';
 import { useSaveAndRun, type ServerHolds } from './useSaveAndRun.js';
 import { JsonPane, type JsonPaneHandle } from './JsonPane.js';
 import { ProblemsList } from './ProblemsList.js';
-import { ScenarioForm, sectionOf } from './ScenarioForm.js';
+import { ScenarioForm, sectionOf, type FormSection } from './ScenarioForm.js';
+import type { ReferencePlace } from './scenarioReference.js';
 import { fieldDomKey } from './formFields.js';
 import { pathKey, pathOfOffset, placeOfOffset, readJson, type JsonPath, type ReadJson } from './jsonLines.js';
 import { checkScenarioText, problemCount, type ScenarioCheck, type ScenarioProblem } from './scenarioCheck.js';
@@ -67,10 +71,22 @@ export interface ScenarioCreatorProps {
   copyOf?: string;
   /** Opens a copy of the scenario in hand under an id of its own. */
   onDuplicate: (text: string) => void;
+  /** The part to show at once: the reference's Edit this part in Studio. */
+  initialPlace?: ReferencePlace | null;
 }
 
+/** A part of each form section, for the section to open on. */
+const SECTION_PARTS: Readonly<Record<FormSection, JsonPath>> = {
+  Basics: ['labels', 'name'],
+  Setting: ['labels', 'populationNoun'],
+  People: ['setup', 'defaultPopulation'],
+  Leaders: ['presets'],
+  Measures: ['world', 'metrics'],
+  'Events and turns': ['setup', 'defaultTurns'],
+};
+
 /** The scenario creator, open on one scenario file. */
-export function ScenarioCreator({ initialText: opened, filename, onClose, kept = null, copyOf = kept?.copyOf, onDuplicate }: ScenarioCreatorProps): JSX.Element {
+export function ScenarioCreator({ initialText: opened, filename, onClose, kept = null, copyOf = kept?.copyOf, onDuplicate, initialPlace = null }: ScenarioCreatorProps): JSX.Element {
   // A file with CR-only line ends opens with LF ones, so the field, the drawn lines and the check read one text.
   const initialText = opened.replace(/\r(?!\n)/g, '\n');
   const [text, setTextState] = React.useState(initialText);
@@ -199,6 +215,20 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     setInHand(problem);
     withJson(() => goToLine(problem.line));
   };
+  // The reference's Edit this part in Studio: a form section opens by `reach`, in a view
+  // that shows the form; a part the form leaves to the JSON opens there, on its line.
+  React.useEffect(() => {
+    if (!initialPlace) return;
+    if ('form' in initialPlace) {
+      if (!showsForm) chooseView(widthClass === 'wide' ? 'both' : 'form');
+      return;
+    }
+    const spot = initialPlace.json(lastRead.current?.value).map(path => lastRead.current?.places.get(pathKey(path))).find(found => found !== undefined);
+    withJson(() => {
+      if (spot) goToLine(spot.line);
+    });
+    // Read once, as the creator opens.
+  }, []);
 
   // --- The tie, form to JSON: the field in hand bands its lines. ---
   const tied = React.useMemo(() => {
@@ -227,7 +257,7 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   const lastGood = React.useRef<unknown>(undefined);
   if (count === 0 && check.value !== undefined) lastGood.current = check.value;
   const previewPlace: PreviewPlace = phone ? 'view' : previewColumn ? 'column' : 'band';
-  const [reach, setReach] = React.useState<{ path: JsonPath; n: number } | null>(null);
+  const [reach, setReach] = React.useState<{ path: JsonPath; n: number } | null>(() => (initialPlace && 'form' in initialPlace ? { path: SECTION_PARTS[initialPlace.form], n: 1 } : null));
   const previewStale = count > 0 && lastGood.current !== undefined;
   const preview = (
     <ScenarioPreview
@@ -250,9 +280,14 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   );
   const scenarioId = typeof (root as { id?: unknown } | undefined)?.id === 'string' ? (root as { id: string }).id : '';
 
-  // --- Save and Run ---
+  // --- Save and Run, and what grounds Run's preparation ---
+  // What Ground it holds stays with the draft in this browser, as its text does: Run leaves for the Run tab, and the scenario reopens as it was left.
+  const [grounding, setGrounding] = React.useState<Grounding>(() => readGrounding(kept?.grounding));
+  const groundingNow = React.useRef(grounding);
+  groundingNow.current = grounding;
+  const [groundOpen, setGroundOpen] = React.useState(false);
   const [serverHolds, setServerHolds] = React.useState<ServerHolds>(
-    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt, preparedId: kept?.preparedId }),
+    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt, preparedId: kept?.preparedId, preparedGround: kept?.preparedGround }),
   );
   /** The id this browser keeps the scenario under, once it keeps it. */
   const keptAs = React.useRef<string | undefined>(kept?.id);
@@ -293,10 +328,20 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
       setServerHolds(holds);
       keepNow.current(holds);
     },
+    grounding,
   });
+  // A count typed before the server said its most is held to it once it does.
+  React.useEffect(() => {
+    setGrounding((prev) => {
+      const held = searchesTyped(prev.maxSearches, saveRun.mostSearches);
+      return held === prev.maxSearches ? prev : { ...prev, maxSearches: held };
+    });
+  }, [saveRun.mostSearches]);
 
   // --- The browser's copy: the scenario as typed, kept under its id after each check. ---
   const deleted = React.useRef(false);
+  /** What Ground it held when the scenario was last kept. */
+  const keptGrounding = React.useRef(grounding);
   const [room, setRoom] = React.useState<KeepResult | 'shared_id'>('kept');
   /**
    * Keeps a version of the text in this browser under the id it carries.
@@ -315,7 +360,9 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     }
     const result = keepScenario({
       id, title: scenarioTitleOf(value, filename), text: version, editedAt: editedAt.current, problems, ...holds, ...(copyOf ? { copyOf } : {}),
+      ...(isUngrounded(groundingNow.current) ? {} : { grounding: groundingNow.current }),
     }, keptAs.current);
+    keptGrounding.current = groundingNow.current;
     keptAs.current = id;
     return result;
   };
@@ -327,6 +374,12 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
     setRoom(keepVersion(checkedText.current, count, serverHolds));
     // The check is what settles a version worth keeping.
   }, [check, serverHolds]);
+  // What Ground it holds is kept once it stands still, never on each key.
+  React.useEffect(() => {
+    if (grounding === keptGrounding.current) return undefined;
+    const timer = window.setTimeout(() => keepNow.current(unchecked.current.serverHolds), CHECK_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [grounding]);
   // A change the check has not yet read is kept when the creator is left or
   // the page goes away, so the last words typed are there on return.
   const unchecked = React.useRef({ text, count, serverHolds });
@@ -334,7 +387,7 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   React.useEffect(() => {
     const flush = () => {
       const last = unchecked.current;
-      if (deleted.current || last.text === checkedText.current) return;
+      if (deleted.current || (last.text === checkedText.current && groundingNow.current === keptGrounding.current)) return;
       keepVersion(last.text, last.count, last.serverHolds);
     };
     window.addEventListener('pagehide', flush);
@@ -385,14 +438,8 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   const download = () => {
     const name = `${scenarioId || 'scenario'}.json`;
     try {
-      const url = URL.createObjectURL(new Blob([`${text.replace(/\n+$/, '')}\n`], { type: 'application/json' }));
-      const anchor = document.createElement('a');
-      anchor.href = url;
-      anchor.download = name;
-      document.body.append(anchor);
-      anchor.click();
-      anchor.remove();
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+      // Through the product's one download helper: an attached link, its address let go after.
+      downloadJson(`${text.replace(/\n+$/, '')}\n`, name);
       say(`Downloaded ${name}`);
       sendEvent('studio_download', { result: 'downloaded' });
     } catch {
@@ -440,6 +487,19 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
       { label: copied ? 'Link copied' : 'Copy link', inactive: copyOff, onChoose: () => { void copyLink(); } },
     ] : []),
     { label: 'Duplicate', inactive: read.ok ? undefined : 'Fix the syntax problem first.', onChoose: () => onDuplicate(text) },
+    {
+      label: 'Ground it',
+      onChoose: () => {
+        setGroundOpen(true);
+        // Open already: its first field takes the focus, as when it opens.
+        document.getElementById(`${lineId}-ground-brief`)?.focus();
+      },
+    },
+    ...(saveRun.adminWrite ? [{
+      label: 'Save to this server\'s disk',
+      inactive: count > 0 || !read.ok ? 'Fix the problems first.' : undefined,
+      onChoose: () => { void saveRun.saveToDisk(); },
+    }] : []),
     {
       label: 'Discard changes',
       inactive: !saveRun.saved ? 'Nothing is saved yet.' : savedNow ? 'No changes since your last save.' : undefined,
@@ -494,6 +554,7 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
       className={styles.creator}
       data-problems={count}
       data-view={view}
+      data-ground={groundOpen || undefined}
       onKeyDown={(event) => {
         if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
         const key = event.key.toLowerCase();
@@ -563,6 +624,20 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
           <input ref={linkInput} readOnly value={linkField} aria-label="The scenario's link" className={styles.linkInput} onFocus={event => event.currentTarget.select()} />
           <span>Copy it from here.</span>
         </p>
+      )}
+      {groundOpen && (
+        <GroundIt
+          id={`${lineId}-ground`}
+          grounding={grounding}
+          onChange={setGrounding}
+          onClose={() => {
+            setGroundOpen(false);
+            document.getElementById(`${lineId}-more-key`)?.focus();
+          }}
+          most={saveRun.mostSearches}
+          ownKeyOnHosted={saveRun.payer === 'own' && saveRun.mostSearches !== null}
+          free={saveRun.free}
+        />
       )}
       {previewPlace === 'band' && preview}
       {deleteNote && (

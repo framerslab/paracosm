@@ -99,13 +99,16 @@ export function artifactPathInsideRunsDir(artifactPath: string, runsDir: string 
  *   file could be read there: it is missing, not a regular file, a link
  *   at the last component when opened, changed between the check and
  *   the read, or the read failed. The routes answer
- *   `artifact_unreadable`.
+ *   `artifact_unreadable`. `missing` tells the first of these apart: the
+ *   runs directory is there and nothing is at the path, as after the
+ *   retention sweep, so another read would find nothing either.
  */
 export type RunArtifactFileRead =
   | { ok: true; text: string }
-  | { ok: false; reason: 'outside_runs_dir' | 'unreadable' };
+  | { ok: false; reason: 'outside_runs_dir' | 'unreadable'; missing?: true };
 
 const UNREADABLE: RunArtifactFileRead = { ok: false, reason: 'unreadable' };
+const MISSING: RunArtifactFileRead = { ok: false, reason: 'unreadable', missing: true };
 const OUTSIDE: RunArtifactFileRead = { ok: false, reason: 'outside_runs_dir' };
 
 /** Linux's per-descriptor links; other platforms have no such directory. */
@@ -148,9 +151,15 @@ export async function readRunArtifactFile(
   let realTarget: string;
   try {
     realRoot = await realpath(root);
-    realTarget = await realpath(target);
   } catch {
+    // No runs directory to look in says nothing of the file.
     return UNREADABLE;
+  }
+  try {
+    realTarget = await realpath(target);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR' ? MISSING : UNREADABLE;
   }
   if (!isInside(realRoot, realTarget)) return OUTSIDE;
 

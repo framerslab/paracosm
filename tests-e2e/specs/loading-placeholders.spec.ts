@@ -115,9 +115,9 @@ const LIBRARY: View = {
   path: '/sim?tab=library',
   panel: '#tabpanel-library',
   content: {
-    // The four figures on one line: each lands in its placeholder's cell.
-    ...Object.fromEntries([1, 2, 3, 4].map(place => [`stat-${place}`, `[data-testid="library-stats"] > :nth-child(${place})`])),
-    // The table is the Library's first view: its first row lands in the placeholder's first row.
+    // The four figures on one line, packed as a sentence reads: the line lands in its placeholder's line.
+    stats: '[data-testid="library-stats"]',
+    // The list is the Library's first view: its first row lands in the placeholder's first row.
     'run-row-1': '#tabpanel-library [data-run-card]',
   },
   heightFollowsWords: [],

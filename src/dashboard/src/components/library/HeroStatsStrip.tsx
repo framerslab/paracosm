@@ -115,9 +115,10 @@ export function HeroStatsStrip(props: HeroStatsStripProps): JSX.Element | null {
 
   if (waiting || !stats) {
     return (
-      <PlaceholderFrame phase={phase} className={styles.strip} data-testid="library-stats-placeholder">
+      // One box for the line: the figures pack tight after each other, so the line, not each figure, is where they land.
+      <PlaceholderFrame phase={phase} className={styles.strip} data-testid="library-stats-placeholder" data-placeholder-box="stats">
         {[0, 1, 2, 3].map(index => (
-          <div key={index} className={styles.stat} data-placeholder-box={`stat-${index + 1}`}>
+          <div key={index} className={styles.stat}>
             <span className={styles.figure}><PlaceholderLine width="3.5rem" /></span>
             <span className={styles.words}><PlaceholderLine width="3rem" /></span>
           </div>

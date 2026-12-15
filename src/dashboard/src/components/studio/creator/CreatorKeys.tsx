@@ -114,7 +114,7 @@ export function KeysLines({ state, title, problems, broken, lineId, linkLine = n
     <div className={styles.lines}>
       {note ? (
         <p className={styles.note} role="status" aria-live="polite">
-          <span aria-hidden="true" className={styles.glyph}>⚠ </span>{note.text}{' '}
+          {!note.ok && <span aria-hidden="true" className={styles.glyph}>⚠ </span>}{note.text}{' '}
           {note.action && ('href' in note.action ? (
             <a className={styles.noteKey} href={note.action.href}>{note.action.label}</a>
           ) : (
@@ -170,6 +170,7 @@ export function KeysRow({ state, problems, broken, phone, more, lineId, link }: 
       <button
         type="button"
         ref={moreKey}
+        id={`${lineId}-more-key`}
         className={styles.key}
         aria-haspopup="menu"
         aria-expanded={moreOpen}

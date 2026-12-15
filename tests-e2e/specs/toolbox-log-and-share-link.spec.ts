@@ -32,6 +32,7 @@
  */
 import { test, expect, type Locator, type Page, type APIRequestContext } from '@playwright/test';
 import { openTab } from '../support/frame.js';
+import { runKey } from '../support/library.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
 
@@ -141,7 +142,8 @@ async function openDrawerAndShare(page: Page): Promise<void> {
   await page.locator('#tabpanel-library tbody tr[data-run-card]').filter({ hasText: 'Aria Chen' }).first().click();
   const panel = page.getByTestId('library-run-panel');
   await expect(panel.getByRole('heading', { level: 3 })).toBeVisible();
-  await panel.getByRole('button', { name: 'Copy link', exact: true }).click();
+  // On a phone Copy link stands in the open run's More menu.
+  await (await runKey(page, 'Copy link')).click();
 }
 
 const shareNote = (page: Page) => page.getByRole('status', { name: 'Share link' });
@@ -345,6 +347,9 @@ for (const size of WIDTHS) {
         await openDrawerAndShare(page);
 
         await expectShareNote(page, id, 'Link copied.');
+        // In sight where the press was made: no menu over it, and nothing of it under the fold.
+        await expect(page.getByRole('menu', { name: 'More' })).toHaveCount(0);
+        await expect(shareNote(page)).toBeInViewport({ ratio: 0.99 });
         expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(shareUrl(id));
         await page.screenshot({ path: `${PICTURES}/${size.width}-${look}-share-link-shown.png` });
       });

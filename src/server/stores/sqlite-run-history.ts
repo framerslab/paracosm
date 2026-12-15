@@ -62,6 +62,7 @@ interface RunRow {
   ai_authorship: string | null;
   bundle_id: string | null;
   summary_trajectory: string | null;
+  summary_metric?: string | null;
   replay_attempts: number | null;
   replay_matches: number | null;
   session_id: string | null;
@@ -102,6 +103,7 @@ function rowToRecord(row: RunRow): RunRecord {
   if (row.turns != null) record.turns = Number(row.turns);
   if (row.end_state === 'completed' || row.end_state === 'stopped' || row.end_state === 'failed') record.endState = row.end_state;
   if (row.winner != null) record.winner = row.winner;
+  if (row.summary_metric != null) record.summaryMetric = row.summary_metric;
   if (row.summary_trajectory !== null) {
     try {
       const parsed = JSON.parse(row.summary_trajectory) as unknown;
@@ -170,6 +172,9 @@ async function ensureRunsColumns(adapter: StorageAdapter): Promise<void> {
     ['replay_matches', 'INTEGER DEFAULT 0'],
     ['bundle_id', 'TEXT'],
     ['summary_trajectory', 'TEXT'],
+    // The metric summary_trajectory samples (RunRecord.summaryMetric). NULL
+    // for a record written before the column.
+    ['summary_metric', 'TEXT'],
     // Session-store id the run's events were saved under. Populated
     // asynchronously by linkSessionId once the broadcast handler's
     // autoSaveOnComplete pass returns. NULL for legacy runs that
@@ -210,6 +215,7 @@ async function ensureRunsOwnerColumnOnPostgres(adapter: StorageAdapter): Promise
   await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS turns INTEGER');
   await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS end_state TEXT');
   await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS winner TEXT');
+  await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS summary_metric TEXT');
 }
 
 async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
@@ -234,6 +240,7 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
       replay_matches      INTEGER DEFAULT 0,
       bundle_id           TEXT,
       summary_trajectory  TEXT,
+      summary_metric      TEXT,
       session_id          TEXT,
       owner               TEXT,
       run_key             TEXT,
@@ -287,6 +294,7 @@ function buildInsertParams(run: RunRecord, options: InsertRunOptions | undefined
     aiAuthorship: run.aiAuthorship ? JSON.stringify(run.aiAuthorship) : null,
     bundleId: run.bundleId ?? null,
     summaryTrajectory: run.summaryTrajectory ? JSON.stringify(run.summaryTrajectory) : null,
+    summaryMetric: run.summaryMetric ?? null,
     sessionId: run.sessionId ?? null,
     owner: options?.owner ?? null,
     runKey: run.runKey ?? null,
@@ -301,12 +309,12 @@ const INSERT_RUN_SQL = `
     (run_id, created_at, scenario_id, scenario_version, actor_config_hash,
      economics_profile, source_mode, created_by,
      artifact_path, cost_usd, duration_ms, mode, actor_name, actor_archetype, ai_authorship,
-     bundle_id, summary_trajectory, session_id, owner, run_key, turns, end_state, winner)
+     bundle_id, summary_trajectory, summary_metric, session_id, owner, run_key, turns, end_state, winner)
   VALUES
     (@runId, @createdAt, @scenarioId, @scenarioVersion, @actorConfigHash,
      @economicsProfile, @sourceMode, @createdBy,
      @artifactPath, @costUSD, @durationMs, @mode, @actorName, @actorArchetype, @aiAuthorship,
-     @bundleId, @summaryTrajectory, @sessionId, @owner, @runKey, @turns, @endState, @winner)
+     @bundleId, @summaryTrajectory, @summaryMetric, @sessionId, @owner, @runKey, @turns, @endState, @winner)
 `;
 
 /** The filters a WHERE clause is built from. */
@@ -392,13 +400,15 @@ function buildWhere(filters: WhereFilters | undefined): { where: string; params:
   };
 }
 
-/** The leader-record list's order: scenario, turns, cost or date, then the newest first. */
+/** The leader-record list's order: scenario, turns, cost, run time or date, then the newest first. */
 function recordOrder(sortBy: RunSortKey | undefined, sortOrder: RunSortOrder | undefined): string {
   const dir = sortOrder === 'asc' ? 'ASC' : 'DESC';
   switch (sortBy) {
     case 'scenario': return `scenario_id ${dir}, created_at DESC, run_id DESC`;
     case 'turns': return `(turns IS NULL) ASC, turns ${dir}, created_at DESC, run_id DESC`;
     case 'cost': return `(cost_usd IS NULL) ASC, cost_usd ${dir}, created_at DESC, run_id DESC`;
+    // A time of zero or less is none recorded, as the Library words it.
+    case 'runtime': return `(duration_ms IS NULL OR duration_ms <= 0) ASC, CASE WHEN duration_ms > 0 THEN duration_ms END ${dir}, created_at DESC, run_id DESC`;
     default: return `created_at ${dir}, run_id ${dir}`;
   }
 }
@@ -466,6 +476,9 @@ function groupOrder(sortBy: RunSortKey | undefined, sortOrder: RunSortOrder | un
     case 'leaders': return `leader_count ${dir}, ${ties}`;
     case 'turns': return `(turns IS NULL) ASC, turns ${dir}, ${ties}`;
     case 'cost': return `(cost_usd IS NULL) ASC, cost_usd ${dir}, ${ties}`;
+    // A run's time is its longest leader's; a run that records none (or a time of zero or less, which the Library words as none) comes last either way.
+    // Among the runs that record none, the newest first, whatever their time of zero or none.
+    case 'runtime': return `(duration_ms IS NULL OR duration_ms <= 0) ASC, CASE WHEN duration_ms > 0 THEN duration_ms END ${dir}, ${ties}`;
     case 'outcome': return `outcome_rank ${dir}, outcome_name ${dir}, outcome_turn ${dir}, ${ties}`;
     default: return `created_at ${dir}, group_key ${dir}`;
   }
@@ -493,6 +506,7 @@ interface MemberRow {
   actor_name: string | null;
   ai_authorship: string | null;
   summary_trajectory: string | null;
+  summary_metric: string | null;
 }
 
 function parseTrajectory(raw: string | null): number[] {
@@ -541,6 +555,9 @@ function groupRowOf(row: GroupRow, members: MemberRow[]): RunGroupRow {
     }),
     trajectory: parseTrajectory(line?.summary_trajectory ?? null),
   };
+  if (line?.summary_metric != null && out.trajectory.length > 0) out.trajectoryMetric = line.summary_metric;
+  // Whose line it is: the winner's record where the run keeps it, else the first leader's.
+  if (line?.actor_name != null && out.trajectory.length > 0) out.trajectoryLeader = line.actor_name;
   if (row.turns !== null) out.turns = Number(row.turns);
   if (row.cost_usd !== null) out.costUSD = Number(row.cost_usd);
   if (row.duration_ms !== null) out.durationMs = Number(row.duration_ms);
@@ -695,7 +712,7 @@ export function createSqliteRunHistoryStore(options: SqliteRunHistoryStoreOption
       rows.forEach((row, index) => { keyParams[`__k${index}`] = row.group_key; });
       const scope = whereClauses({ scope: filters?.scope });
       const memberSql = `
-        SELECT run_id, ${RUN_KEY_SQL} AS group_key, actor_name, ai_authorship, summary_trajectory
+        SELECT run_id, ${RUN_KEY_SQL} AS group_key, actor_name, ai_authorship, summary_trajectory, summary_metric
         FROM runs
         WHERE ${RUN_KEY_SQL} IN (${rows.map((_, index) => `@__k${index}`).join(', ')})
         ${scope.clauses.length > 0 ? `AND ${scope.clauses.join(' AND ')}` : ''}

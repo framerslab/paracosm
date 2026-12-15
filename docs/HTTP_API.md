@@ -101,6 +101,7 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | POST   | `/scenario/store` | Store a scenario in this visitor's memory; with `saveToDisk`, write it to the scenarios folder and the shared catalog instead (admin credential) |
 | POST   | `/compile` | Compile a scenario JSON into the shared catalog under an id that names nothing yet; with `"studio": true`, a Studio preparation listed to its maker alone |
 | GET    | `/scenario/source?id=` | The file a scenario was made from, as Studio's creator opens it, and its digest |
+| GET    | `/schema/scenario-source.json` | The scenario source schema as a JSON Schema file |
 | GET    | `/scenarios/mine` | This visitor's saved drafts and Studio preparations |
 | DELETE | `/scenarios/mine?id=` | Delete this visitor's own draft and Studio preparation of an id |
 | POST   | `/api/quickstart/compile-from-seed` | Start or resume compilation from a brief |
@@ -141,7 +142,7 @@ List runs newest-first with optional filters.
 | `q` | string | Full-text match on actor name, archetype and scenario id |
 | `createdFrom` | ISO 8601 instant | Runs made at or after it. With `group=run`, a run counts by its first leader record |
 | `createdBefore` | ISO 8601 instant | Runs made before it, the instant itself left out |
-| `sortBy` | `date` \| `scenario` \| `turns` \| `cost` (and with `group=run`, `leaders` \| `outcome`) | Default `date`; any other value reads as `date` |
+| `sortBy` | `date` \| `scenario` \| `turns` \| `cost` \| `runtime` (and with `group=run`, `leaders` \| `outcome`) | Default `date`; any other value reads as `date`. `runtime` is the run's time, its longest leader's with `group=run`; a run that records none comes last either way |
 | `sortOrder` | `desc` \| `asc` | Default `desc` |
 | `group` | `run` | One row a run instead of one row a leader record (below) |
 | `limit` | number | Default 50, clamped to `[1, 500]` |
@@ -170,7 +171,8 @@ Without `group`, each row is one leader record, as below.
       "actorName": "Maya Patel",
       "actorArchetype": "industrialist",
       "bundleId": "8b1e...",
-      "summaryTrajectory": [0.42, 0.46, 0.51, 0.48, 0.44, 0.39, 0.36, 0.33]
+      "summaryTrajectory": [0.42, 0.46, 0.51, 0.48, 0.44, 0.39, 0.36, 0.33],
+      "summaryMetric": "morale"
     }
   ],
   "total": 132,
@@ -195,6 +197,8 @@ Without `group`, each row is one leader record, as below.
       "durationMs": 248976,
       "outcome": { "kind": "verdict", "name": "Dietrich Voss" },
       "trajectory": [30, 34, 39, 44, 49, 55],
+      "trajectoryMetric": "population",
+      "trajectoryLeader": "Dietrich Voss",
       "sessionId": "694fff92-...",
       "launchKey": "c2f4...",
       "mode": "turn-loop"
@@ -211,7 +215,7 @@ Without `group`, each row is one leader record, as below.
 }
 ```
 
-`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
+`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), `trajectoryLeader` names the leader whose record it was read from, `trajectoryMetric` names the metric it draws (`population` for every run the engine makes; absent for a record kept before the metric was), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
 
 Note: `artifactPath` is stripped from the public projection of every record, including bundle members. Artifacts in run answers, `/simulate`, `/api/quickstart/simulate-intervention`, `/results` and SSE `result` frames (including saved-session and held-run replay) omit `scenarioExtensions.outputPath`. Use `GET /api/v1/runs/:runId` to load the artifact JSON.
 
@@ -256,8 +260,10 @@ Single run record plus the full RunArtifact loaded from disk.
 
 - `404 not_found` — `runId` not in the run-history store
 - `410 artifact_unavailable` — record exists but `artifactPath` was never preserved (legacy run)
-- `410 artifact_unreadable` — file was preserved but is missing or unreadable on disk
+- `410 artifact_unreadable` — file was preserved but is missing or unreadable on disk. `missing: true` beside it says the file is not there (the server removes run files after `OUTPUT_RETENTION_DAYS`, 30 by default, and keeps their records); without it a read failed, or the file holds no JSON, and another request may answer
 - `410 artifact_outside_runs_dir` — the record's artifact path resolves outside the server's runs directory (`PARACOSM_OUTPUT_DIR`, else `<cwd>/output`, links resolved); the file is not read. A record imported before imports wrote their own copy can carry such a path.
+
+A `410` from `GET` also carries the run's `record`, as a `200` does, so a reader shows what the record holds without its file.
 
 The runs directory is resolved from the environment the server was started with. The server's own runs (`/setup` and `/simulate`) write their output files there, as imports do, so every record the server stores points into it. A digital-twin run through `/api/quickstart/simulate-intervention` returns its artifact without writing an output file. Like any run, its stream frames are held in `<APP_DIR>/.live-runs/<key>.json` until the run is dropped. Those frames do not carry the subject or the intervention as data. Text a model wrote in them (a decision, a report, an event) can name either, since the run's prompts include both. The run's prompts carry the fields the route keeps: the subject's `id`, `name`, `profile`, `signals` and `markers`, and the intervention's `id`, `name`, `description`, `duration` and `adherenceProfile`. The route drops any other field, `personality`, `conditions`, `category`, `mechanism` and `targetBehaviors` among them. The server's log lines for the run leave out its decisions' text, its events' titles and categories, the replies a schema refused, and the names its models give effects and tools.
 
@@ -517,7 +523,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `mk_tab` | A visitor chooses the other tab of the Run screen's row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |
 | `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |
 | `library_view` | Library is drawn, by a tab press or by an address that opens on it | `from`: `tab`, `link` | No |
-| `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `table`, `gallery`, `link` | Yes |
+| `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `list`, `table`, `link` (`gallery`, the view the list replaced, stays readable in counts already sent) | Yes |
 | `library_panel_key` | A key of the open run's panel takes a press | `key`: `watch`, `reports`, `compare`, `export_json`, `export_html`, `export_pdf`, `copy_link` | No |
 | `library_run_check` | The panel's Replay check answers | `result`: `same`, `differs`, `failed`, `refused` (the run's file lacks what a replay needs) | Yes |
 | `library_run_delete` | A run is deleted from its panel | `kept`: `server`, `browser` | Yes |
@@ -759,7 +765,7 @@ A server with no limiter, in any mode, answers with exactly these two fields.
 
 ## `GET /admin-config`
 
-Reports what the dashboard may show: whether the server takes admin writes (`adminWrite`), its mode (`hostedDemo`, `serverMode`), `visitorKeyIdleMinutes`, the caps on a run the host pays for (`demoCaps`), which keys the server holds (`keys`, booleans only, never a key), and `memoryScenarios`, the ids of the scenarios this visitor stored in memory. On the hosted demo it also gives `run` and `batch`. A hosted answer:
+Reports what the dashboard may show: whether the server takes admin writes (`adminWrite`), its mode (`hostedDemo`, `serverMode`), `visitorKeyIdleMinutes`, the caps on a run the host pays for (`demoCaps`), which keys the server holds (`keys`, booleans only, never a key), and `memoryScenarios`, the ids of the scenarios this visitor stored in memory. On the hosted demo it also gives `run`, `batch` and `compile`, whose `maxSearches` is the most web searches one `POST /compile` runs there. A hosted answer:
 
 ```json
 {
@@ -770,6 +776,7 @@ Reports what the dashboard may show: whether the server takes admin writes (`adm
   "demoCaps": { "maxTurns": 6, "maxPopulation": 30, "maxActiveDepartments": 3, "maxActors": 2 },
   "run": { "minActors": 2, "maxActors": 300, "maxTurns": 100 },
   "batch": { "maxConcurrency": 8 },
+  "compile": { "maxSearches": 5 },
   "memoryScenarios": [],
   "keys": { "openai": true, "anthropic": false, "serper": false, "firecrawl": false, "tavily": false, "cohere": false }
 }
@@ -859,13 +866,15 @@ Lists the scenarios this visitor can run, and `active`, the visitor's pick. A ho
 
 ## `GET /scenario/source`
 
-Studio's creator reads a scenario's file here, to open it as the visitor's copy, or as itself when it is the visitor's own. `?id=` names the scenario. The answer is `{ "id", "kind", "digest", "source" }`: `source` is the file, `digest` its `scenarioSourceDigest` (`sha256:` and 64 hexadecimal characters, of the file's JSON with no spaces and its keys in the file's order), and `kind` where the file came from, the first that holds the id:
+Studio's creator reads a scenario's file here, to open it as the visitor's copy, or as itself when it is the visitor's own. `?id=` names the scenario. The answer is `{ "id", "kind", "digest", "source" }`, and `provenance` when a model wrote the scenario's hooks (see below): `source` is the file, `digest` its `scenarioSourceDigest` (`sha256:` and 64 hexadecimal characters, of the file's JSON with no spaces and its keys in the file's order), and `kind` where the file came from, the first that holds the id:
 
 - `draft`: this visitor's own saved draft (`POST /scenario/store`);
 - `studio`: a Studio preparation's file as sent, or `compiled`: the file another `POST /compile` was sent;
 - `builtin` or `disk`: a built-in's or a scenarios-folder scenario's own file, as the server last read or saved it (Mars Genesis and Lunar Outpost from the engine's own copies, so any server answers them);
 - the catalog's `source` with the package less its hooks, for a scenario written on Run's Write your own or restored at boot;
 - `file`: a scenario file in the scenarios folder that no catalog holds (T2D + GLP-1 Care).
+
+A scenario whose hooks a model wrote also carries `provenance`, `{ "aiGenerated": true, "generator": "paracosm", "models": { "compiler": "<model>" } }`, as `GET /scenario` does, so the copy Studio opens of it keeps the mark. A visitor's own draft carries none.
 
 With `shipped=1` the route skips this visitor's own draft and answers the scenario every visitor sees; Studio's rows of the built-ins read it so. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 
@@ -876,6 +885,10 @@ With `shipped=1` the route skips this visitor's own draft and answers the scenar
 - `403 private`: a compiled scenario its maker keeps to themselves
 - `404`: no scenario has the id
 - `503`: a scenario still loading after a restart, with `Retry-After: 5`
+
+## `GET /schema/scenario-source.json`
+
+The scenario source schema that Studio's check, `POST /scenario/store` and `POST /compile` read, as a JSON Schema document (`application/schema+json`), for a person's own editor, which any site's page may read. It holds each part's shape and bounds; the checks that tie parts together (a header entry naming a measure, two leaders with one name) are the check's own and are not in it. The [scenario file reference](SCENARIO_FILE.md) names each part with its rule.
 
 ## `GET /scenarios/mine`
 
@@ -892,7 +905,7 @@ Lists this visitor's own scenarios: the drafts they saved and their Studio prepa
 }
 ```
 
-`visitor` is `false` for a request with no visitor cookie. `limit` is the drafts a visitor keeps at most (`MEMORY_SCENARIOS_PER_VISITOR`) and `drafts` how many they keep. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
+`visitor` is `false` for a request with no visitor cookie. A row carries `"grounded": true` when its preparation read a brief or a link besides the file. `limit` is the drafts a visitor keeps at most (`MEMORY_SCENARIOS_PER_VISITOR`) and `drafts` how many they keep. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 
 ## `DELETE /scenarios/mine`
 
@@ -914,7 +927,7 @@ Model and search keys entered in Settings are kept for the current browser tab, 
 
 ## `POST /scenario/store`
 
-The dashboard's scenario editor route. Any visitor can store a scenario JSON in memory. The stored scenario is the visitor's own: the visitor is the `paracosm_visitor` cookie the dashboard gives a browser, and a caller that sends no such cookie, or one whose value is not a UUID, is answered `403` with `{ "error": "no_visitor" }` and nothing is kept for it, since every such caller would share one store. When the JSON is a runnable scenario package, that visitor's `GET /scenarios` lists it with `source: "memory"`, and their `GET /scenarios/:id`, `POST /scenario/switch`, `GET /scenario?id=`, `POST /setup` and the Quickstart routes take its id. No other visitor lists, reads or runs it, and `GET /admin-config` lists each visitor's own stored ids under `memoryScenarios`.
+Studio's Save route: Save and Run store the creator's scenario here, and Save to this server's disk (in the creator's More) sends `saveToDisk: true`. Any visitor can store a scenario JSON in memory. The stored scenario is the visitor's own: the visitor is the `paracosm_visitor` cookie the dashboard gives a browser, and a caller that sends no such cookie, or one whose value is not a UUID, is answered `403` with `{ "error": "no_visitor" }` and nothing is kept for it, since every such caller would share one store. When the JSON is a runnable scenario package, that visitor's `GET /scenarios` lists it with `source: "memory"`, and their `GET /scenarios/:id`, `POST /scenario/switch`, `GET /scenario?id=`, `POST /setup` and the Quickstart routes take its id. No other visitor lists, reads or runs it, and `GET /admin-config` lists each visitor's own stored ids under `memoryScenarios`.
 
 A memory store never takes an id the shared catalog holds (a built-in such as `mars-genesis`, a scenario from the scenarios folder, or a compiled one), nor the id of a saved compiled draft the server is still re-compiling after a restart, nor an id another visitor is preparing in Studio: the server answers `409` and the visitor gives their copy an id of its own. A visitor's own Studio preparation is the exception: they save a draft beside it under its id, and `GET /scenario/source` answers them that draft.
 
@@ -927,7 +940,7 @@ The memory store holds a scenario of at most 256 KiB of JSON (`MEMORY_SCENARIO_M
 
 With `saveToDisk: true` the server writes the scenario to `<scenarios folder>/<id>.json`, where the boot loader reads it after a restart, and, when it is runnable, puts it in the catalog every visitor reads; it does not also hold it in memory. The disk write takes the admin credential the `/admin/*` routes take: the server started with `ADMIN_WRITE=true` and `ADMIN_TOKEN` set, and the request's `X-Admin-Token` header equal to `ADMIN_TOKEN` (compared in constant time). Its id must be 1 to 128 letters, digits, hyphens or underscores, starting with a letter or digit, and must name one file directly in the scenarios folder. A refused request stores nothing, in memory or on disk.
 
-The dashboard sends the header from the token an operator enters in Settings, in the Admin Token field. The field shows only when `GET /admin-config` answers `adminWrite: true`. It is a password field with Save and Clear; the token is kept in that browser's localStorage under `paracosm:adminToken` (in memory until the page reloads, where the browser cannot store it) and is sent as `X-Admin-Token` on four calls only: this disk write (Save to Disk in the scenario editor), `POST /admin/data/wipe` (Delete server data, under Stored data in Settings and in the run actions menu while a run is open), and `POST /scenarios/:id/rename` and `DELETE /admin/scenarios/:id` (Rename and Delete in a scenario's details). A `401` from any of the four clears the token it was sent with, and its message ends by saying where to enter the token. A token saved while the call was out is not the refused one: it is kept, and the message says the server refused the token the call was sent with and that the newer one is saved. A request header carries characters up to U+00FF only, so Save refuses a token holding any other character, or a control character, and says which characters a token may hold: U+0020 to U+007E and U+00A0 to U+00FF. A call that finds such a token stored clears it with the same words and sends nothing. Clear local data, under Stored data in Settings and in the run actions menu while a run is open, clears that browser's cached data, with a token saved or not, and sends `POST /clear`, which lets go of that browser's own run on the server and stops it when it is running, so a reload does not replay the events just cleared; run history, saved sessions and output files are kept. Its question says so. Delete server data, beside Clear local data in both places, shows only where `adminWrite` is true and a token is saved; it sends `POST /admin/data/wipe` with `wipeRuns`, `wipeSessions` and `wipeOutput`, after a question that says it deletes the server's stored runs, saved sessions and run output files for every visitor, and that every page showing a finished run the server holds, the asking page included, empties its view of it: the wipe drops those runs and tells their pages with `run_cleared`. A finished Digital Twin's result is a view of its run and empties with it. A run in progress keeps running. When the dashboard's `GET /admin-config` request fails, it asks again after 2 seconds, then at twice the gap up to 15 seconds, and at once when the run actions menu opens or Settings shows Stored data. When the wipe's answer does not arrive or cannot be read, the dashboard says the outcome could not be confirmed. When the server answers the wipe with an error of its own (a `5xx` other than the `503` of a server with no `ADMIN_TOKEN`), the dashboard shows the error and says the server may have deleted some of its data before it: the wipe deletes store by store and restores nothing.
+The dashboard sends the header from the token an operator enters in Settings, in the Admin Token field. The field shows only when `GET /admin-config` answers `adminWrite: true`. It is a password field with Save and Clear; the token is kept in that browser's localStorage under `paracosm:adminToken` (in memory until the page reloads, where the browser cannot store it) and is sent as `X-Admin-Token` on four calls only: this disk write (Save to this server's disk, in the More menu of Studio's creator), `POST /admin/data/wipe` (Delete server data, under Stored data in Settings and in the run actions menu while a run is open), and `POST /scenarios/:id/rename` and `DELETE /admin/scenarios/:id` (Rename and Delete in a scenario's details). A `401` from any of the four clears the token it was sent with, and its message ends by saying where to enter the token. A token saved while the call was out is not the refused one: it is kept, and the message says the server refused the token the call was sent with and that the newer one is saved. A request header carries characters up to U+00FF only, so Save refuses a token holding any other character, or a control character, and says which characters a token may hold: U+0020 to U+007E and U+00A0 to U+00FF. A call that finds such a token stored clears it with the same words and sends nothing. Clear local data, under Stored data in Settings and in the run actions menu while a run is open, clears that browser's cached data, with a token saved or not, and sends `POST /clear`, which lets go of that browser's own run on the server and stops it when it is running, so a reload does not replay the events just cleared; run history, saved sessions and output files are kept. Its question says so. Delete server data, beside Clear local data in both places, shows only where `adminWrite` is true and a token is saved; it sends `POST /admin/data/wipe` with `wipeRuns`, `wipeSessions` and `wipeOutput`, after a question that says it deletes the server's stored runs, saved sessions and run output files for every visitor, and that every page showing a finished run the server holds, the asking page included, empties its view of it: the wipe drops those runs and tells their pages with `run_cleared`. A finished Digital Twin's result is a view of its run and empties with it. A run in progress keeps running. When the dashboard's `GET /admin-config` request fails, it asks again after 2 seconds, then at twice the gap up to 15 seconds, and at once when the run actions menu opens or Settings shows Stored data. When the wipe's answer does not arrive or cannot be read, the dashboard says the outcome could not be confirmed. When the server answers the wipe with an error of its own (a `5xx` other than the `503` of a server with no `ADMIN_TOKEN`), the dashboard shows the error and says the server may have deleted some of its data before it: the wipe deletes store by store and restores nothing.
 
 **Request body**
 
@@ -965,7 +978,7 @@ The shared catalog holds at most 50 compiled scenarios (`COMPILED_SCENARIOS_CAP`
 
 ## `POST /compile`
 
-The scenario editor's compile route. It compiles the scenario JSON in `scenario` and puts the result in the shared catalog under the JSON's `id`, with `source: "compiled"`, where every visitor's `GET /scenarios` lists it. It becomes nobody's pick: the editor that compiled it posts `/scenario/switch` with the id. The catalog holds at most 50 compiled scenarios; past that one leaves, as the boot paragraph under [`POST /scenario/store`](#post-scenariostore) says.
+The compile route. It compiles the scenario JSON in `scenario` and puts the result in the shared catalog under the JSON's `id`, with `source: "compiled"`, where every visitor's `GET /scenarios` lists it. It becomes nobody's pick: a caller that wants to run it posts `/scenario/switch` with the id. The catalog holds at most 50 compiled scenarios; past that one leaves, as the boot paragraph under [`POST /scenario/store`](#post-scenariostore) says.
 
 With `"studio": true` the compile is a Studio preparation, as Studio's Run sends it. It needs a visitor cookie (`403 no_visitor` without one). `GET /scenarios` lists it to its maker alone, and any visitor who names its id opens it (`GET /scenario?id=`, `POST /scenario/switch`, `GET /sim/scenario/:id`). Its maker prepares it again under the same id, the earlier preparation answering until the new one is done; a second preparation of the id while one compiles answers `409`. A preparation is held in memory and never written to disk, so a restart drops it. The file as sent and its digest are kept for [`GET /scenario/source`](#get-scenariosource), and a run of it records that digest as `metadata.scenario.sourceDigest`.
 
@@ -996,7 +1009,7 @@ Optional fields: `provider`, `model`, `seedText`, `seedUrl`, `webSearch` (defaul
 
 **200 response**
 
-A `text/event-stream`: `status`, one `progress` event per hook, a `compile_validation_fallback` event for each hook that fell back, `compile_metrics`, then `complete` (`{ "id", "version", "departments", "hooks" }`) or `error` (`{ "error" }`).
+A `text/event-stream`: `status`, one `progress` event per hook, a `compile_validation_fallback` event for each hook that fell back, `compile_metrics`, then `complete` (`{ "id", "version", "departments", "hooks" }`, and `"searchSkipped": true` where the web search asked for was left out, as it is for a compile on the caller's own model key past the day's count) or `error` (`{ "error" }`).
 
 **Status codes**
 

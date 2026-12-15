@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { extractSummaryTrajectory } from './run-summary-trajectory.js';
+import { extractSummaryTrajectory, summaryMetric } from './run-summary-trajectory.js';
 
 test('samples evenly across trajectory.points using preferred metric', () => {
   const artifact = {
@@ -78,4 +78,12 @@ test('coerces non-finite values to 0 (defensive)', () => {
   const out = extractSummaryTrajectory(artifact as never, 4);
   assert.equal(out[0], 0);
   assert.equal(out[1], 5);
+});
+
+test('summaryMetric names the metric the summary samples: population first, else morale, else the first recorded', () => {
+  const of = (metrics: Record<string, number>) => summaryMetric({ trajectory: { points: [{ time: 0, metrics }] } } as never);
+  assert.equal(of({ morale: 0.5, population: 30 }), 'population');
+  assert.equal(of({ morale: 0.5, food: 100 }), 'morale');
+  assert.equal(of({ hba1c: 7.1 }), 'hba1c');
+  assert.equal(summaryMetric({}), null);
 });

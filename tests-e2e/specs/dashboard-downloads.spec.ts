@@ -87,25 +87,24 @@ async function downloadJsonFrom(page: Page, button: Locator, filename: string) {
   }
 }
 
-test('Scenario Editor downloads the imported scenario through an attached link', async ({ page }) => {
-  await page.goto('/sim?tab=settings');
-  const editor = page.getByRole('textbox', { name: 'Scenario JSON editor' });
-  await expect(editor).toHaveValue(/"id"/);
+test('Studio downloads a scenario through an attached link', async ({ page }) => {
+  // The scenario opens in Studio's creator under an id of its own, so it is not a built-in's copy.
+  const own = { ...draft, id: 'downloads-station' };
+  await page.goto('/sim?tab=studio');
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
-    page.getByRole('button', { name: 'Import JSON file' }).click(),
+    page.getByRole('button', { name: 'Choose a file', exact: true }).click(),
   ]);
   await chooser.setFiles({
-    name: 'submarine.json',
+    name: 'downloads-station.json',
     mimeType: 'application/json',
-    buffer: Buffer.from(JSON.stringify(draft)),
+    buffer: Buffer.from(JSON.stringify(own, null, 2)),
   });
-  await expect(editor).toHaveValue(JSON.stringify(draft));
-
-  const filename = `${draft.id}.json`;
-  const data = await downloadJsonFrom(page, page.getByRole('button', { name: 'Save source JSON' }), filename);
-  expect(data).toEqual(draft);
-  await expect(page.getByText(`Exported ${filename}`, { exact: true })).toBeVisible();
+  const keys = page.getByRole('group', { name: 'Save and run', exact: true });
+  const filename = 'downloads-station.json';
+  const data = await downloadJsonFrom(page, keys.getByRole('button', { name: 'Download', exact: true }), filename);
+  expect(data).toEqual(own);
+  await expect(page.getByText(`Downloaded ${filename}`, { exact: true })).toBeVisible();
 });
 
 test('References downloads the cited source through an attached link', async ({ page }) => {
