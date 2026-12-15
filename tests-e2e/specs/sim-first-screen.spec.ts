@@ -3205,6 +3205,7 @@ async function expectAtlasVerdictOnWatch(page: Page): Promise<{ complete: Locato
   await expect(complete).toBeVisible();
   const banner = page.getByRole('status', { name: 'Simulation verdict' });
   await expect(banner).toHaveCount(0);
+  await expect(page.locator('#tabpanel-sim').getByRole('heading', { name: 'Priya Kapoor wins.', exact: true })).toBeVisible();
   await expect(page.locator('#tabpanel-sim').getByText('Priya ships a cleaner model', { exact: true })).toBeVisible();
 
   const notifications = page.getByRole('status', { name: 'Notifications' });

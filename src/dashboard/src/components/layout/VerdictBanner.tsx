@@ -76,7 +76,9 @@ export function VerdictBanner({
     return (
       <div role="status" aria-label="Simulation verdict" className={styles.returnLine}>
         <p className={styles.returnWords}>
-          {skipped ? 'No verdict came back for this run.' : `The verdict is in: ${outcome}.`}
+          {!skipped ? `The verdict is in: ${outcome}.`
+            : verdict.reason === 'economics_skip' ? 'This run’s economics profile skips the verdict.'
+              : 'No verdict came back for this run.'}
           {' '}<button type="button" className={styles.returnKey} onClick={onSeeOnWatch}>See it on Watch</button>.
         </p>
         <button type="button" onClick={() => onDismiss(lineKey)} aria-label="Dismiss verdict banner" className={styles.returnDismiss}>

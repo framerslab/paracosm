@@ -1607,6 +1607,10 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       const report = page.getByRole('region', { name: 'Turn-by-turn report' });
       await expect(report.getByText('No verdict came back for this run.', { exact: true })).toBeVisible();
       await expect(page.getByText('Verdict LLM call failed', { exact: false })).toHaveCount(0);
+      // Off Watch the bar tells a verdict that failed from one the run's profile turned off.
+      await openTab(page, 'settings');
+      await expect(page.getByRole('status', { name: 'Simulation verdict' }).locator('p')).toContainText(
+        phase === 'verdict-skipped' ? 'This run’s economics profile skips the verdict.' : 'No verdict came back for this run.');
     } finally {
       await page.request.post('/clear');
       await context.close();
@@ -1679,6 +1683,9 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
       await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', 'Verdict', { timeout: 30_000 });
       await expect(verdict.getByRole('heading', { name: `${winner} wins.`, exact: true })).toBeVisible();
       await expect(verdict.getByText(note, { exact: true })).toBeVisible();
+      // The page's pick is Mars Genesis, in years; the run's own scenario counts weeks.
+      await page.getByRole('slider', { name: 'Run line' }).press('Home');
+      await expect(page.locator('#watch-turn-heading')).toContainText(/Turn \d of 6, Week \d+/, { useInnerText: true });
     } finally {
       await page.request.post('/clear');
       await context.close();

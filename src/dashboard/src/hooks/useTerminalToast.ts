@@ -79,7 +79,7 @@ export function useTerminalToast({
     if (isAborted) {
       toast('info', 'Simulation ended early', 'Partial results saved. Reload to resume from the abort point.');
     } else if (!onWatch) {
-      toast('success', 'Simulation complete', 'Watch has the verdict, Reports the full breakdown.');
+      toast('success', 'Simulation complete', 'Watch and Reports show how it went.');
     }
   }, [runKey, isComplete, isAborted, abortReason, resultsCount, replayDone, userTriggeredRun, onWatch, toast]);
 }
