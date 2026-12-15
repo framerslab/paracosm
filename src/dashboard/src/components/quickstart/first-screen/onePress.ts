@@ -218,6 +218,8 @@ export const LINK_SCENARIO_MISSING = 'The scenario this link names did not load,
 const asked = typeof window !== 'undefined' && onePressWatchHref(window.location.href) !== null;
 // The scenario the link picked, read before the Run tab takes `pick` out of the address.
 const askedPick = asked ? new URL(window.location.href).searchParams.get('pick') : null;
+// The typed what-if, read before the Run tab takes `prompt` out of the address.
+const askedWhatIf = asked ? new URL(window.location.href).searchParams.get('prompt')?.trim() || null : null;
 let taken = false;
 let confirmed: OnePressAction | null = null;
 // A what-if in the address is compiled first; any other press starts at once.
@@ -233,6 +235,21 @@ export function onePressAsked(): boolean {
 /** The scenario id the link picked (`pick`), or null when it named none. */
 export function onePressPick(): string | null {
   return askedPick;
+}
+
+/** The what-if the visitor typed for this press, or null when it carried none. */
+export function onePressWhatIf(): string | null {
+  return askedWhatIf;
+}
+
+/**
+ * When the wait Watch shows began, in milliseconds since 1970: the run key's
+ * press, kept through the load that opens a compiled what-if, else this
+ * page's own load.
+ */
+export function onePressSince(now = Date.now()): number {
+  if (pressedInThisTab(now)) return Number(window.sessionStorage.getItem(RUN_KEY_PRESSED_AT));
+  return now - Math.round(performance.now());
 }
 
 /** True once, for the part of the page that acts on the press; false for every later ask, and on a page no run key opened. */

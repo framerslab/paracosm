@@ -343,6 +343,12 @@ for (const [width, look] of [[390, 'dark'], [1440, 'light']] as const) {
     await key.click();
     const stage = page.locator('#tabpanel-sim').getByRole('status').filter({ hasText: 'Building the scenario from your what-if' });
     await expect(stage).toBeVisible();
+    // While it is built, Watch holds the visitor's own words and the time passed, which the status does not say each second.
+    const waiting = page.getByTestId('one-press-status');
+    await expect(waiting.getByRole('region', { name: 'Your what-if', exact: true })).toContainText(WHAT_IF.trim());
+    await expect(waiting.getByTestId('one-press-clock')).toHaveText(/^\d+ s so far\.$/);
+    await expect(stage).not.toContainText('so far');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
     await picture(page, `whatif-compile-stage-${width}-${look}`);
     await expect(runLine(page)).toHaveAttribute('aria-valuetext', /^Turn 1 of \d+ on screen/, { timeout: 30_000 });
     await expect(runName(page, 'Harbour Evacuation')).toBeVisible();
