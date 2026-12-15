@@ -20,7 +20,16 @@ export interface RingLook {
   gap: string;
   /** The people who died here and live in the other colony. */
   lost?: ReadonlySet<string>;
+  /**
+   * Visualization's Mood view: the colour of a mood, for a ring round each
+   * person on a wider disc of the ground. A mood with no colour draws none.
+   */
+  mood?: (mood: string) => string | undefined;
 }
+
+/** How far a mood's ring stands past a person's ring, and how wide it draws. */
+const MOOD_PAST = 4.5;
+const MOOD_WIDTH = 3;
 
 /** How far a ring's disc reaches past it, and a featured person's outer ring. */
 const DISC_PAST = 2.5;
@@ -88,7 +97,8 @@ export function drawGlyphs(
       if (!c.alive || !pos || fade <= 0) continue;
       ctx.globalAlpha = fade;
       ctx.beginPath();
-      ctx.arc(pos.x, pos.y, (c.featured ? rings.featured + HALO_PAST : rings.person) + DISC_PAST, 0, Math.PI * 2);
+      const outer = c.featured ? rings.featured + HALO_PAST : rings.person;
+      ctx.arc(pos.x, pos.y, outer + (rings.mood ? MOOD_PAST + MOOD_WIDTH : DISC_PAST), 0, Math.PI * 2);
       ctx.fill();
     }
     // Someone who died here and lives in the other colony: a cross where they stood.
@@ -115,7 +125,24 @@ export function drawGlyphs(
       if (!c.alive || !pos || fade <= 0) continue;
       const gap = divergedIds?.has(c.agentId) ?? false;
       const r = c.featured ? rings.featured : rings.person;
-      ctx.globalAlpha = fade;
+      // Find: a match is ringed once more, and everyone else is drawn faint.
+      const found = hasQuery && matchCell(c);
+      ctx.globalAlpha = hasQuery && !found ? fade * 0.3 : fade;
+      const moodColour = rings.mood?.(c.mood || 'neutral');
+      if (moodColour) {
+        ctx.strokeStyle = moodColour;
+        ctx.lineWidth = MOOD_WIDTH;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, (c.featured ? r + HALO_PAST : r) + MOOD_PAST, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      if (found) {
+        ctx.strokeStyle = sideColor;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(pos.x, pos.y, r + HALO_PAST + (moodColour ? MOOD_PAST + MOOD_WIDTH + 2 : 4), 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.strokeStyle = gap ? rings.gap : sideColor;
       ctx.lineWidth = gap ? 3 : 2;
       ctx.beginPath();

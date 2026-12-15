@@ -1,0 +1,305 @@
+// One colony's column on the Visualization tab (VizField.tsx): its head, its
+// field, which takes the column's height, and its four figures.
+
+.column {
+  --field-ground: var(--field-ground-a);
+  --field-tile: var(--field-tile-a);
+
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-inline-size: 0;
+  min-block-size: 0;
+
+  &[data-side='b'] {
+    --field-ground: var(--field-ground-b);
+    --field-tile: var(--field-tile-b);
+  }
+
+  &[hidden] { display: none; }
+}
+
+// Number, name, archetype, turn and people: one line, the name giving way first.
+.head {
+  display: flex;
+  align-items: center;
+  gap: 4px 14px;
+  min-block-size: 36px;
+  min-inline-size: 0;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.3 var(--sans);
+  white-space: nowrap;
+}
+
+.number {
+  color: var(--text-1);
+  font: 700 var(--font-read-body, 18px)/1.2 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.name {
+  min-inline-size: 0;
+  overflow: hidden;
+  margin-inline-start: -6px;
+  color: var(--text-1);
+  font: 700 var(--font-read-body, 18px)/1.2 var(--sans);
+  text-overflow: ellipsis;
+}
+
+.archetype {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.when,
+.alive { font-variant-numeric: tabular-nums; }
+
+.alive { color: var(--text-1); }
+
+.detailsKey {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-block-size: 36px;
+  margin-inline-start: auto;
+  padding: 2px 10px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.3 var(--sans);
+  cursor: pointer;
+
+  path { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; }
+  &[aria-expanded='true'] { border-color: var(--text-1); }
+  &:hover:not(:disabled) { background: var(--bg-card); }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+  &:disabled { opacity: 0.45; cursor: default; }
+}
+
+// Where the column is narrow the key keeps its glyph; its words stay its name.
+@container (inline-size < 640px) {
+  .detailsWords {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .detailsKey { min-inline-size: 36px; justify-content: center; padding: 0; }
+}
+
+// The leader, and the archetype, turn and people, stand in the head's row as its own parts.
+.who,
+.facts { display: contents; }
+
+
+// On a phone, the keys that pick the leader stand in the head beside the
+// field's key, and the archetype, turn and people on one line under them.
+.head[data-picker] {
+  display: grid;
+  grid-template-areas: 'picker key' 'facts facts';
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  white-space: nowrap;
+
+  .picker { grid-area: picker; min-inline-size: 0; }
+  .detailsKey { grid-area: key; margin-inline-start: 0; }
+
+  .facts {
+    display: flex;
+    grid-area: facts;
+    gap: 10px;
+    min-inline-size: 0;
+    overflow: hidden;
+  }
+}
+
+.column { container-type: inline-size; }
+
+// The field takes the column's height, and at least 61% of the tab's (the
+// tab is a size container, SwarmViz.module.scss), or 200 px on a short
+// screen, where the tab scrolls past it. The grid's own sizes for the older
+// layouts give way to it.
+.field {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-block-size: max(61cqb, 200px);
+  background: var(--field-ground);
+
+  > :global([data-testid^='living-colony-grid-']) {
+    flex: 1 1 0 !important;
+    gap: 0;
+    min-block-size: 0 !important;
+    max-inline-size: 100%;
+    padding: 0 !important;
+  }
+
+  :global([data-testid^='living-colony-field-']) {
+    flex: 1 1 0 !important;
+    order: 0 !important;
+    min-block-size: 0 !important;
+    border: 0;
+    border-radius: 0;
+    background: var(--field-ground);
+    box-shadow: none;
+  }
+}
+
+// Mood mix, ages and departments, over the top of the field.
+.details {
+  position: absolute;
+  z-index: 9;
+  inset-block-start: 8px;
+  inset-inline: 8px;
+  max-block-size: calc(100% - 16px);
+  overflow: auto;
+  padding: 8px 12px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  box-shadow: var(--shadow-md);
+  color: var(--text-1);
+
+  h3 {
+    margin: 0;
+    font: 600 var(--font-read)/1.4 var(--sans);
+  }
+}
+
+.detailsHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-block-end: 6px;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 400 20px/1 var(--sans);
+  cursor: pointer;
+
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+}
+
+.departments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 8px 0 0;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  text-transform: capitalize;
+}
+
+// Four figures in a row, each its label and value over its change. Each
+// column takes the width of its words, never less, and the room left falls
+// between them; no figure is cut.
+.figures {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(min-content, auto));
+  justify-content: space-between;
+  gap: 0 16px;
+  margin: 0;
+
+  > div {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: baseline;
+    gap: 0 8px;
+    min-inline-size: 0;
+  }
+
+  dt {
+    color: var(--text-2);
+    font: 400 var(--font-read)/1.25 var(--sans);
+  }
+
+  dd { margin: 0; min-inline-size: 0; }
+}
+
+.value {
+  color: var(--text-1);
+  font: 600 var(--font-read-body, 18px)/1.25 var(--mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.change {
+  grid-column: 1 / -1;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.25 var(--sans);
+}
+
+// A column under 560 px (many leaders, or a tablet) sets its head on two
+// lines beside the field's key: the number and name, then the archetype, turn
+// and people. Its figures stand two by two, each on one line.
+@container (inline-size < 560px) {
+  .head:not([data-picker]) {
+    display: grid;
+    grid-template-areas: 'who key' 'facts key';
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 8px;
+
+    .who {
+      display: flex;
+      grid-area: who;
+      align-items: baseline;
+      gap: 8px;
+      min-inline-size: 0;
+    }
+
+    .name { margin-inline-start: 0; }
+    .detailsKey { grid-area: key; margin-inline-start: 0; }
+
+    .facts {
+      display: flex;
+      grid-area: facts;
+      gap: 10px;
+      min-inline-size: 0;
+      overflow: hidden;
+    }
+  }
+
+  .figures {
+    grid-template-columns: repeat(2, minmax(min-content, auto));
+    gap: 0 10px;
+  }
+
+  // Label, value and change on one line; a change with no room beside its
+  // value takes the next line whole.
+  .figures > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 5px;
+  }
+
+  .figures dt, .value { flex: none; white-space: nowrap; }
+  .change { flex: none; white-space: nowrap; }
+}
+
+// A phone: the field's key is a 44 px target and the field takes 60.5% of the
+// tab, so the timeline's keys stay in view under the figures (two by two, by
+// the column's width above).
+@media (width < 600px) {
+  .head { gap: 4px 10px; min-block-size: 44px; }
+  .detailsKey { min-inline-size: 44px; min-block-size: 44px; }
+  // On a phone the tab and its panel differ by under 2 px: 60.5% of the tab is still 60% of the panel.
+  .field { min-block-size: max(60.5cqb, 200px); }
+
+  .value { font-size: var(--font-read); }
+}

@@ -141,79 +141,8 @@ export function drawHud(
   // Gated behind `opts.deptLabels` so the default viz isn't cluttered
   // by per-dept counts that read as random boxes when each dept only
   // has 1-2 colonists in the demo-capped population.
-  if (opts.deptLabels && opts.cells && opts.positions && opts.cells.length > 0) {
-    const byDept = new Map<string, { xs: number[]; ys: number[] }>();
-    for (const c of opts.cells) {
-      if (!c.alive) continue;
-      const p = opts.positions.get(c.agentId);
-      if (!p) continue;
-      const dept = (c.department || 'unknown').toLowerCase();
-      const slot = byDept.get(dept) ?? { xs: [], ys: [] };
-      slot.xs.push(p.x);
-      slot.ys.push(p.y);
-      byDept.set(dept, slot);
-    }
-    ctx.font = `bold ${opts.textSize ?? 9}px ui-monospace, monospace`;
-    ctx.textBaseline = 'middle';
-    ctx.textAlign = 'center';
-
-    // Build placed labels with their ideal anchor, then resolve
-    // collisions by shifting labels vertically until their rects don't
-    // overlap any already-placed label (within the container).
-    type Placed = { dept: string; cx: number; y: number; w: number; h: number; label: string };
-    const pending: Array<Omit<Placed, 'y'> & { idealY: number }> = [];
-    for (const [dept, slot] of byDept.entries()) {
-      if (slot.xs.length === 0) continue;
-      const cx = slot.xs.reduce((a, b) => a + b, 0) / slot.xs.length;
-      const minY = Math.min(...slot.ys);
-      const idealY = Math.max(14, minY - 14);
-      const label = `${dept.toUpperCase()} ${slot.xs.length}`;
-      const metrics = ctx.measureText(label);
-      const padX = 4;
-      pending.push({
-        dept,
-        cx,
-        w: metrics.width + padX * 2,
-        h: (opts.textSize ?? 9) + 5,
-        label,
-        idealY,
-      });
-    }
-    pending.sort((a, b) => a.idealY - b.idealY);
-    const placed: Placed[] = [];
-    const stepY = (opts.textSize ?? 9) + 7;
-    const overlaps = (a: { cx: number; w: number; y: number; h: number }, b: Placed): boolean => {
-      return (
-        Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 + 2 &&
-        Math.abs(a.y - b.y) < (a.h + b.h) / 2 + 2
-      );
-    };
-    for (const p of pending) {
-      let y = p.idealY;
-      // Try pushing up first, then down by one label height and gap.
-      for (let step = 0; step < 10; step++) {
-        const up = p.idealY - step * stepY;
-        const down = p.idealY + step * stepY;
-        const candY = step === 0 ? p.idealY : up >= 10 ? up : down;
-        const collided = placed.some(other =>
-          overlaps({ cx: p.cx, w: p.w, y: candY, h: p.h }, other),
-        );
-        if (!collided) {
-          y = candY;
-          break;
-        }
-      }
-      placed.push({ ...p, y });
-    }
-    for (const p of placed) {
-      ctx.fillStyle = opts.labelBg ?? 'rgba(10, 8, 6, 0.85)';
-      ctx.fillRect(p.cx - p.w / 2, p.y - p.h / 2, p.w, p.h);
-      ctx.strokeStyle = deptColor(p.dept);
-      ctx.lineWidth = 1;
-      ctx.strokeRect(p.cx - p.w / 2 + 0.5, p.y - p.h / 2 + 0.5, p.w - 1, p.h - 1);
-      ctx.fillStyle = deptColor(p.dept);
-      ctx.fillText(p.label, p.cx, p.y);
-    }
+  if (opts.deptLabels && opts.cells && opts.positions) {
+    drawDeptLabels(ctx, opts.cells, opts.positions, { textSize: opts.textSize, labelBg: opts.labelBg });
   }
 
   // Top-right corner intentionally empty. MORALE + FOOD values live in
@@ -259,4 +188,94 @@ export function drawHud(
   }
 
   ctx.restore();
+}
+
+/**
+ * Each department's name and head count over its people, near their middle,
+ * each label moved up or down until it overlaps no other. The Settings
+ * switch Dept labels turns them on. `ink` draws every label in one colour, as
+ * the run view's field draws its words; without it each takes its
+ * department's colour.
+ */
+export function drawDeptLabels(
+  ctx: CanvasRenderingContext2D,
+  cells: CellSnapshot[],
+  positions: Map<string, GridPosition>,
+  opts: { textSize?: number; labelBg?: string; ink?: string },
+): void {
+  if (cells.length === 0) return;
+  ctx.save();
+  const byDept = new Map<string, { xs: number[]; ys: number[] }>();
+  for (const c of cells) {
+    if (!c.alive) continue;
+    const p = positions.get(c.agentId);
+    if (!p) continue;
+    const dept = (c.department || 'unknown').toLowerCase();
+    const slot = byDept.get(dept) ?? { xs: [], ys: [] };
+    slot.xs.push(p.x);
+    slot.ys.push(p.y);
+    byDept.set(dept, slot);
+  }
+  ctx.font = `bold ${opts.textSize ?? 9}px ui-monospace, monospace`;
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+
+  // Build placed labels with their ideal anchor, then resolve
+  // collisions by shifting labels vertically until their rects don't
+  // overlap any already-placed label (within the container).
+  type Placed = { dept: string; cx: number; y: number; w: number; h: number; label: string };
+  const pending: Array<Omit<Placed, 'y'> & { idealY: number }> = [];
+  for (const [dept, slot] of byDept.entries()) {
+    if (slot.xs.length === 0) continue;
+    const cx = slot.xs.reduce((a, b) => a + b, 0) / slot.xs.length;
+    const minY = Math.min(...slot.ys);
+    const idealY = Math.max(14, minY - 14);
+    const label = `${dept.toUpperCase()} ${slot.xs.length}`;
+    const metrics = ctx.measureText(label);
+    const padX = 4;
+    pending.push({
+      dept,
+      cx,
+      w: metrics.width + padX * 2,
+      h: (opts.textSize ?? 9) + 5,
+      label,
+      idealY,
+    });
+  }
+  pending.sort((a, b) => a.idealY - b.idealY);
+  const placed: Placed[] = [];
+  const stepY = (opts.textSize ?? 9) + 7;
+  const overlaps = (a: { cx: number; w: number; y: number; h: number }, b: Placed): boolean => {
+    return (
+      Math.abs(a.cx - b.cx) < (a.w + b.w) / 2 + 2 &&
+      Math.abs(a.y - b.y) < (a.h + b.h) / 2 + 2
+    );
+  };
+  for (const p of pending) {
+    let y = p.idealY;
+    // Try pushing up first, then down by one label height and gap.
+    for (let step = 0; step < 10; step++) {
+      const up = p.idealY - step * stepY;
+      const down = p.idealY + step * stepY;
+      const candY = step === 0 ? p.idealY : up >= 10 ? up : down;
+      const collided = placed.some(other =>
+        overlaps({ cx: p.cx, w: p.w, y: candY, h: p.h }, other),
+      );
+      if (!collided) {
+        y = candY;
+        break;
+      }
+    }
+    placed.push({ ...p, y });
+  }
+  for (const p of placed) {
+    ctx.fillStyle = opts.labelBg ?? 'rgba(10, 8, 6, 0.85)';
+    ctx.fillRect(p.cx - p.w / 2, p.y - p.h / 2, p.w, p.h);
+    ctx.strokeStyle = (opts.ink ?? deptColor(p.dept));
+    ctx.lineWidth = 1;
+    ctx.strokeRect(p.cx - p.w / 2 + 0.5, p.y - p.h / 2 + 0.5, p.w - 1, p.h - 1);
+    ctx.fillStyle = (opts.ink ?? deptColor(p.dept));
+    ctx.fillText(p.label, p.cx, p.y);
+  }
+    ctx.restore();
 }
