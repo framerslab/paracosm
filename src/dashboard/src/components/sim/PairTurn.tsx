@@ -3,6 +3,7 @@ import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { sendEvent } from '../../analytics/send';
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
 import { outcomeSaid } from '../shared/outcomeWords';
+import { turnTime } from '../shared/turnTime';
 import { describeBarCheck } from './EventCard';
 import { figureLabel } from './pair-figures';
 import { hasChoice, type PairDecision, type PairTurnData } from './pair-turn';
@@ -181,10 +182,12 @@ function stageWords({ data, heading, title, maxTurns, noun, plural, stopped }: {
   };
 }
 
-export function PairTurn({ data, turn, maxTurns, noun, place, stage, figures, metrics, reportHref, openReport, firstEvidence, stopped = false, motion = false }: {
+export function PairTurn({ data, turn, maxTurns, timeUnit, noun, place, stage, figures, metrics, reportHref, openReport, firstEvidence, stopped = false, motion = false }: {
   data: PairTurnData;
   turn: number;
   maxTurns: number;
+  /** The scenario's word for one step of time: the heading says it with the turn's time. */
+  timeUnit?: string;
   noun: string;
   place: number;
   figures?: ReactNode;
@@ -204,7 +207,9 @@ export function PairTurn({ data, turn, maxTurns, noun, place, stage, figures, me
   motion?: boolean;
 }) {
   const label = `Turn ${turn}${maxTurns > 0 ? ` of ${maxTurns}` : ''}`;
-  const heading = `${label}${data.time !== undefined ? `, ${data.time}` : ''}`;
+  // A scenario that counts its time by the turn says the number once.
+  const time = turnTime(turn, data.time, timeUnit);
+  const heading = `${label}${time ? `, ${time}` : ''}`;
   // The phone shows one colony: its heading names that colony's crisis.
   const first = data.crises[0]?.sides[place]?.crisis ?? data.crises[0]?.sides.find(side => side?.crisis)?.crisis;
   const title = String(first?.title || '');

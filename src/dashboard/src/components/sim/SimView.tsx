@@ -424,7 +424,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       </> : (!atEnd || !verdict) && <PairTurn
         // The verdict stands beside it under the run's own key.
         key={`turns:${shownRun}`}
-        turn={turn} maxTurns={state.maxTurns} data={data} place={place}
+        turn={turn} maxTurns={state.maxTurns} timeUnit={scenario.labels.timeUnitNoun} data={data} place={place}
         noun={scenario.labels.eventNounSingular ?? 'crisis'}
         metrics={headerMetrics ?? []}
         reportHref={reportHref}
@@ -453,7 +453,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     <Fragment key="cohort">
       {cohort && <PairTurn
         key={`turns:${shownRun}`}
-        turn={turn} maxTurns={state.maxTurns} data={data} place={watched.actorIds.length > 1 ? place : 0}
+        turn={turn} maxTurns={state.maxTurns} timeUnit={scenario.labels.timeUnitNoun} data={data} place={watched.actorIds.length > 1 ? place : 0}
         noun={scenario.labels.eventNounSingular ?? 'crisis'}
         metrics={headerMetrics ?? []}
         reportHref={reportHref}

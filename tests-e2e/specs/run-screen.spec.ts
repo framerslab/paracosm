@@ -1093,11 +1093,7 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   }
   for (const turn of [5, 6]) await releaseTurn(page, runKey, turn);
   const notifications = page.getByRole('status', { name: 'Notifications' });
-  // A desktop notice can cover Latest until it expires. Watch for the save
-  // alongside the verdict request, then let the notices clear before clicking.
-  const saveNotice = prior ? Promise.resolve() :
-    expect(notifications.getByText('Saved to cache', { exact: true })).toBeVisible();
-  await Promise.all([saveNotice, release(page, runKey, 'verdict')]);
+  await release(page, runKey, 'verdict');
   await expect(notifications.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
   if (!prior) {
     await expect(page.getByText(/The verdict is in\. Press Latest/)).toBeVisible();
@@ -1329,15 +1325,18 @@ async function releaseVerdict(page: Page, runKey: string, verdict: Record<string
   expect(response.status()).toBe(204);
 }
 
-async function waitForVerdictNotices(page: Page) {
+/** The run whose end the page has told, and whether its save was answered. */
+const endTold = (page: Page) => page.evaluate(() => [
+  sessionStorage.getItem('paracosm:terminalToastFingerprint'),
+  sessionStorage.getItem('paracosm:simSavedToastFingerprint') !== null,
+]);
+
+/** A run that ends on Watch raises no notice over it: Watch shows the end itself. */
+async function expectNoEndNotice(page: Page, runKey: string) {
   const notices = page.getByRole('status', { name: 'Notifications' });
-  // The verdict can render before the completion and cache effects run.
-  // Observe both notices before waiting for the stack to empty.
-  await Promise.all([
-    expect(notices.getByText('Simulation complete', { exact: true })).toBeVisible(),
-    expect(notices.getByText(/^(Saved to cache|Not cached|Cache save failed)$/)).toBeVisible(),
-  ]);
-  await expect(notices.getByRole('button', { name: 'Dismiss' })).toHaveCount(0, { timeout: 16_000 });
+  // The verdict can render before the page has handled the finish and the save: read the stack after both.
+  await expect.poll(() => endTold(page), { timeout: 30_000 }).toEqual([runKey, true]);
+  await expect(notices).toBeEmpty();
 }
 
 test('compares the published verdict and colony pictures', async ({ page }) => {
@@ -1438,7 +1437,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
         winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini', decidingTurn: 3, reasoning: judgeReasoning,
       });
       await context.setOffline(false);
-      await waitForVerdictNotices(page);
+      await expectNoEndNotice(page, runKey);
       await expect(verdict.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
       // A verdict that arrives on its own never takes focus.
@@ -1534,11 +1533,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(line).toHaveAttribute('aria-valuenow', '3');
       await expect(heading).toBeFocused();
       await expect(verdict).toHaveCount(0);
-      const notices = page.getByRole('status', { name: 'Notifications' });
-      await expect(notices.getByText('Simulation complete', { exact: true })).toBeVisible();
-      const noticeBox = (await notices.boundingBox())!;
-      const watchBox = (await watch.boundingBox())!;
-      expect(noticeBox.y, 'finish notices do not cover Watch').toBeGreaterThanOrEqual(watchBox.y + watchBox.height);
+      await expectNoEndNotice(page, runKey);
       await captureVerdict(page, 'verdict-held-dark');
       await watch.getByRole('button', { name: 'Latest', exact: true }).click();
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
@@ -1615,6 +1610,40 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
     } finally {
       await page.request.post('/clear');
       await context.close();
+    }
+  }
+});
+
+test('a run’s end is told once: by Watch where it shows, by one notice on another tab', async ({ browser }, info) => {
+  test.setTimeout(180_000);
+  let visitor = 740 + info.retry * 4;
+  for (const width of [390, 1440]) {
+    for (const tab of ['sim', 'reports'] as const) {
+      const { page, context, runKey } = await openPair(browser, host, width, 'dark', visitor++);
+      try {
+        const notices = page.getByRole('status', { name: 'Notifications' });
+        await releaseTurn(page, runKey, 1);
+        // Mars Genesis counts in years: the heading keeps the turn's year beside its number.
+        await expect(page.locator('#watch-turn-heading')).toContainText(/Turn 1 of 6, Year \d{4}/, { useInnerText: true });
+        for (let turn = 2; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+        if (tab === 'reports') await openTab(page, 'reports');
+        await releaseVerdict(page, runKey, { winner: 'A', winnerName: pairNames[0], scores: winScores });
+        if (tab === 'sim') {
+          await expect(verdictRegion(page).getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible();
+          await expectNoEndNotice(page, runKey);
+          // An end seen on Watch is not told again on the way to another tab.
+          await openTab(page, 'reports');
+          await expect(page.getByRole('region', { name: 'Turn-by-turn report' })).toBeVisible();
+          await expect(notices).toBeEmpty();
+          continue;
+        }
+        await expect(notices.getByText('Simulation complete', { exact: true })).toBeVisible();
+        await expect.poll(() => endTold(page)).toEqual([runKey, true]);
+        await expect(notices.getByRole('button', { name: 'Dismiss' })).toHaveCount(1);
+      } finally {
+        await page.request.post('/clear');
+        await context.close();
+      }
     }
   }
 });
@@ -2332,7 +2361,7 @@ for (const [lookIndex, look] of looks.entries()) {
           await releaseVerdict(page, runKey, {
             winner: 'A', winnerName: pairNames[0], scores: winScores, decidingTurn: 3, reasoning: judgeReasoning,
           });
-          if (!before) await waitForVerdictNotices(page);
+          if (!before) await expectNoEndNotice(page, runKey);
           const outcome = before
             ? watching.getByText('Stored water protected the colony.', { exact: true }).first()
             : watching.getByRole('heading', { name: 'Aria Chen wins.', exact: true });
@@ -2393,7 +2422,7 @@ for (const [index, look] of looks.entries()) {
         winner: 'A', winnerName: pairNames[0], scores: winScores, verdictModel: 'gpt-4o-mini',
         decidingTurn: 3, reasoning: judgeReasoning,
       });
-      await waitForVerdictNotices(page);
+      await expectNoEndNotice(page, runKey);
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
       await expect(reason).toHaveAttribute('aria-expanded', 'false');
       await countComposition('verdict');

@@ -165,7 +165,7 @@ export function VizField({ number, name, nameAuthored, archetype, archetypeAutho
         </span>}
         <span className={styles.facts}>
           {archetype && <><span className={styles.archetype} title={archetype}><AiWritten authored={archetypeAuthored}>{archetype}</AiWritten></span>{' '}</>}
-          {shown && <><span className={styles.when}>{shown.turn === 0 ? 'Turn 0' : `Turn ${shown.turn} of ${turns}`}{year !== undefined ? `, ${year}` : ''}</span>{' '}</>}
+          {shown && <><span className={styles.when}>{shown.turn === 0 ? 'Turn 0' : `Turn ${shown.turn} of ${turns}`}{year !== undefined && year !== shown.turn ? `, ${year}` : ''}</span>{' '}</>}
           {shown && <><span className={styles.alive}>{alive.length} alive</span>{' '}</>}
         </span>
         <button ref={key} type="button" className={styles.detailsKey} aria-expanded={open} aria-controls={`${id}-details`} aria-haspopup="dialog"
