@@ -1002,7 +1002,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           provider={recordedRunProvider(parentArtifact) ?? 'openai'}
           runLeaders={state.actorIds.flatMap(id => {
             const leader = state.actors[id]?.leader;
-            return leader ? [{ name: leader.name, archetype: leader.archetype, unit: leader.unit, hexaco: leader.hexaco as ActorInput['hexaco'], instructions: leader.instructions }] : [];
+            return leader ? [{ name: leader.name, archetype: leader.archetype, unit: leader.unit, hexaco: leader.hexaco as unknown as ActorInput['hexaco'], instructions: leader.instructions }] : [];
           })}
           onConfirm={handleForkConfirm}
           onClose={() => setForkModalAtTurn(null)}
