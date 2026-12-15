@@ -74,7 +74,7 @@ import { artifactTimeUnit, scenarioWords } from '../util/scenario-words.js';
 import { declaredMetrics, declaredPolitics, effectKeys, formatStateLine } from '../util/scenario-state.js';
 import { EventDirector, type DirectorEvent, type DirectorContext } from './director.js';
 import { runReactionStep } from './reaction-step.js';
-import type { ScenarioPackage } from '../../engine/types.js';
+import type { MilestoneEventDef, ScenarioPackage } from '../../engine/types.js';
 import type { LlmProvider, ScenarioLabels, SimulationModelConfig } from '../../engine/types.js';
 import {
   DEFAULT_EXECUTION,
@@ -426,6 +426,8 @@ export interface RunOptions extends RuntimeCredentialOptions {
    */
   model?: string;
   onEvent?: (event: SimEvent) => void;
+  /** Watch can show the first turn while the leader picks heads. A failed request withdraws it. */
+  onTurnOpening?: (opening: { turn: 1; time: number; title?: string; aiWrittenFields: EventAuthorship } | null) => void;
   customEvents?: Array<{ turn: number; title: string; description: string }>;
   models?: Partial<SimulationModelConfig>;
   /**
@@ -961,14 +963,27 @@ async function runWithResearch(
     }
   }
 
-  // Turn 0: commander promotes department heads from the kernel's
-  // candidate roster. Any dept the commander skips gets its top
-  // candidate promoted via fallback so turn 1 starts with a full cabinet.
-  // Abort gate: promotions fire one commander LLM call per department
-  // (up to 5) before Turn 1 even begins. If the user clicked Run and
-  // immediately closed the tab, skipping this saves those calls
-  // entirely; the fallback path inside runDepartmentPromotions also
-  // needs to be skipped because the whole run is being torn down.
+  // Watch needs only the title and time. Keep the full turn_start after
+  // promotions and progression, with the figures and the crisis Chat reads.
+  // Read the hook once, including a null answer or a failure that the turn
+  // loop handles. A fork resumes on its own turn.
+  const getMilestone = sc.hooks.getMilestoneEvent;
+  let opening: { milestone: MilestoneEventDef | null } | { error: unknown } | undefined;
+  if (opts.onTurnOpening && !opts._resumeFrom && maxTurns >= 1 && !shouldStop()) {
+    try {
+      opening = { milestone: getMilestone?.(1, maxTurns) ?? null };
+    } catch (error) {
+      opening = { error };
+    }
+    if ('milestone' in opening) {
+      opts.onTurnOpening({
+        turn: 1, time: startTime, title: opening.milestone?.title,
+        aiWrittenFields: opening.milestone && compiledMilestones ? ['title'] : [],
+      });
+    }
+  }
+
+  // Turn 0: one request for all open departments. Skip it on a stop.
   if (!shouldStop()) {
     await runDepartmentPromotions({
       kernel,
@@ -984,7 +999,10 @@ async function runWithResearch(
       emit,
     }).catch((err: unknown) => {
       // A stop ended the call: the turn loop's first gate ends the run.
-      if (!opts.signal?.aborted) throw err;
+      if (!opts.signal?.aborted) {
+        if (opening) opts.onTurnOpening?.(null);
+        throw err;
+      }
     });
   }
 
@@ -1210,8 +1228,9 @@ async function runWithResearch(
     // compiler of a compiled scenario's milestones.
     let eventsAuthored = false;
 
-    const getMilestone = sc.hooks.getMilestoneEvent;
-    const milestone = getMilestone?.(turn, maxTurns);
+    if (turn === 1 && opening && 'error' in opening) throw opening.error;
+    const milestone = turn === 1 && opening && 'milestone' in opening
+      ? opening.milestone : getMilestone?.(turn, maxTurns);
     if (milestone) {
       // Milestone events are LLM-generated at compile time with freeform
       // category strings (e.g. "founding", "legacy", "Strategy & Launch")
