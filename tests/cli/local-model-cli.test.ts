@@ -84,6 +84,10 @@ test('paracosm run --provider ollama --model <name> --base-url <url> runs two tu
     const chats = stub.seen.filter(e => e.path === '/api/chat');
     assert.ok(chats.length > 0, 'the run sent its model calls to the stub Ollama');
     assert.deepEqual([...new Set(chats.map(e => e.model))], [MODEL], 'every model call named the model given with --model');
+    // Each call was a turn step the stub answers with what its schema takes, so no turn ran on a fallback.
+    assert.deepEqual(log.unrecognized, [], `every model call was a step the stub answers (answered: ${[...new Set(log.kinds)].join(', ')})`);
+    assert.ok(log.kinds.includes('department'), 'the departments reported on the stub');
+    assert.ok(log.kinds.filter(k => k.startsWith('decision:')).length >= 2, `the commander decided on the stub, a turn each (answered: ${log.kinds.join(', ')})`);
     const saved = readdirSync(outputDir).filter(name => name.endsWith('.json'));
     assert.equal(saved.length, 1, `the run saved its file (${readdirSync(outputDir).join(', ')})`);
     const artifact = JSON.parse(readFileSync(join(outputDir, saved[0]), 'utf-8')) as { cost?: { totalUSD?: number } };
@@ -110,6 +114,12 @@ test('paracosm compile --provider ollama finds Ollama through OLLAMA_BASE_URL an
     assert.match(out.stdout, /Scenario compiled:/, context);
     assert.deepEqual(refusals(out.stderr), [], 'no request tried to leave the machine');
     assert.ok(stub.seen.some(e => e.path === '/api/chat'), 'the compile called the stub Ollama');
+    // Each part was written from the stub's answer: none fell back.
+    assert.doesNotMatch(out.stdout, /FALLBACK/, context);
+    assert.deepEqual(log.unrecognized, [], 'every compile call was a step the stub answers');
+    for (const kind of ['compile:milestones', 'compile:director']) {
+      assert.ok(log.kinds.includes(kind), `the stub answered the ${kind} step (answered: ${[...new Set(log.kinds)].join(', ')})`);
+    }
   } finally {
     await stub.close();
     rmSync(cacheDir, { recursive: true, force: true });

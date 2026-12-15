@@ -18,8 +18,10 @@
  * promotions, each department's report, each decision and each reaction
  * batch.
  *
- * Then: Ollama stopped, and a model that is not pulled. Each stops before
- * any model call with the message that says what to do, and saves no run.
+ * Then: Ollama stopped, and a model that is not pulled. The compile, the
+ * run and Quickstart on a compiled scenario (which writes its leaders
+ * first) each stop before any model call with the message that says what
+ * to do, and save no run.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,6 +33,8 @@ import { compileScenario } from '../../src/engine/compiler/index.js';
 import { createCompilerTelemetry } from '../../src/engine/compiler/telemetry.js';
 import { runSimulation } from '../../src/runtime/orchestrator/index.js';
 import { createParacosmClient } from '../../src/runtime/client.js';
+import { WorldModel } from '../../src/runtime/world-model/index.js';
+import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
@@ -184,6 +188,12 @@ test('with Ollama stopped, the compile and the run each stop before any model ca
           (err: Error) => { assert.equal(err.message, expected); return true; },
           'the run stops before turn 1 with the message',
         );
+        // Quickstart on a compiled scenario writes its leaders first: it stops there, with the same message.
+        await assert.rejects(
+          WorldModel.fromScenario(marsScenario).quickstart({ actorCount: 2, provider: 'ollama', model: MODEL, baseUrl: stopped.url, maxTurns: 2 }),
+          (err: Error) => { assert.equal(err.message, expected); return true; },
+          'Quickstart stops before writing its leaders with the message',
+        );
       });
       assert.deepEqual(guard.blocked, [], 'no request went to OpenAI, Anthropic or any other host');
     } finally {
@@ -210,6 +220,11 @@ test('with a model that is not pulled, the compile and the run each stop with th
           maxTurns: 2, seed: 950, initialPopulation: 20, outputDir,
         }),
         (err: Error) => { assert.equal(err.message, expected); return true; },
+      );
+      await assert.rejects(
+        WorldModel.fromScenario(marsScenario).quickstart({ actorCount: 2, provider: 'ollama', model: MODEL, baseUrl: stub.url, maxTurns: 2 }),
+        (err: Error) => { assert.equal(err.message, expected); return true; },
+        'Quickstart on a compiled scenario stops before writing its leaders',
       );
       assert.deepEqual(stub.seen.filter(e => e.path === '/api/chat'), [], 'no model call was sent');
       assert.deepEqual(guard.blocked, [], 'no request left the machine');
@@ -274,4 +289,27 @@ test("a call's shared model covers the roles its client pins, so the local check
     assert.deepEqual(stub.seen.filter(e => e.path === '/api/chat'), [], 'a stopped run calls no model');
     assert.deepEqual(guard.blocked, []);
   });
+});
+
+test('a compile from a brief on Ollama sends none of its search queries out unless search is turned on', async () => {
+  const BRIEF = 'A research station on a frozen moon loses its supply ship and must ration power, air and food through the long night. '.repeat(3);
+  /** Answers the brief's extraction with search queries, and every other prompt with nothing (its part falls back). */
+  const generateText = async (prompt: string) => prompt.includes('Extract the following as JSON')
+    ? JSON.stringify({ topics: ['rationing'], facts: [], searchQueries: ['ice moon station power rationing', 'closed loop life support'], crisisCategories: ['supply'] })
+    : '{}';
+  const searched: string[] = [];
+  const seedSearch = {
+    hasProviders: () => true,
+    search: async (query: string) => { searched.push(query); return { results: [] }; },
+  };
+  const guard = installOfflineGuard([]);
+  try {
+    await compileScenario(submarineJson(), { provider: 'ollama', model: MODEL, cache: false, seedText: BRIEF, generateText, seedSearch });
+    assert.deepEqual(searched, [], "the brief's search queries stay on the machine");
+    await compileScenario(submarineJson(), { provider: 'ollama', model: MODEL, cache: false, seedText: BRIEF, generateText, seedSearch, webSearch: true });
+    assert.deepEqual(searched, ['ice moon station power rationing', 'closed loop life support'], 'turned on, the compile searches');
+    assert.deepEqual(guard.blocked, [], 'no request left the machine');
+  } finally {
+    guard.restore();
+  }
 });

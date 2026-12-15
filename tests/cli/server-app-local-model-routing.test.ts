@@ -18,13 +18,24 @@
  *   dashboard on this computer lists AgentOS's text providers, Ollama as
  *   one on this machine.
  *
- * Forks are recorded and never run (tests/cli/helpers/run-server.ts), so
- * no model is called.
+ * - A run on Ollama records its provider, its role models and a digest of
+ *   its address (never the address) in its first frame, and a character
+ *   chat on a saved copy of it runs on that model at the server's own
+ *   address for Ollama, with no key and no fallback, whatever keys the
+ *   request and the server hold; a saved run whose address was another is
+ *   refused with what to set, and no agent is made.
+ *
+ * Forks are recorded and never run (tests/cli/helpers/run-server.ts), and
+ * the chat agent is a stub that records what it was given, so no model is
+ * called.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { atlasLab, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { atlasLab, heldRun, readReplay, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
 import { addressDigest } from '../../src/engine/provider/providers.js';
+import type { ChatAgentOptions, ColonistMemoryEntry, ColonistProfile } from '../../src/runtime/agents/chat-agents.js';
 
 const PARENT_MODELS = { commander: 'qwen2.5:14b', departments: 'qwen2.5:14b', judge: 'qwen2.5:14b', director: 'qwen2.5:14b', agentReactions: 'qwen2.5:7b' };
 
@@ -149,4 +160,100 @@ test('a fork runs only at the address its parent ran at: the server\u2019s own a
     );
     assert.equal(forkLaunches.length, 1, 'the refused fork never started');
   }, { env: { OLLAMA_BASE_URL: 'http://localhost:11434' } });
+});
+
+/** The example run's record: a finished pair run with people to talk with. */
+const CHAT_RECORD = JSON.parse(readFileSync(
+  fileURLToPath(new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url)),
+  'utf-8',
+)) as { scenarioId: string; scenario: string; leaders: Array<{ name: string }>; events: Array<{ type: string; leader: string; data: Record<string, unknown> }> };
+
+/** A session store holding one saved run of the example record per id, its first frame recording `modelRouting`. */
+function savedRunsOn(runs: Record<string, Record<string, unknown> | undefined>) {
+  const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+  const framesOf = (id: string) => [
+    sse('active_scenario', {
+      id: CHAT_RECORD.scenarioId, name: CHAT_RECORD.scenario, runKey: `run-${id}`, kind: 'pair',
+      ...(runs[id] ? { modelRouting: runs[id] } : {}),
+    }),
+    sse('status', { phase: 'parallel', actors: CHAT_RECORD.leaders }),
+    ...CHAT_RECORD.events.map(event => sse('sim', event)),
+    sse('complete', { timestamp: '2026-12-14T20:00:00.000Z' }),
+  ];
+  return {
+    getSession: async (id: string) => id in runs
+      ? { meta: { id, createdAt: 0 }, events: framesOf(id).map((frame, i) => ({ ts: i, sse: frame })), owner: null }
+      : null,
+    listSessions: async () => [],
+    existingIds: async (ids: readonly string[]) => new Set(ids.filter(id => id in runs)),
+    count: async () => 0,
+  };
+}
+
+/** A chat agent factory that records what each agent was given and answers without a model. */
+function recordingChatAgents() {
+  const calls: Array<{ profile: ColonistProfile; memories: ColonistMemoryEntry[]; opts: ChatAgentOptions }> = [];
+  const chatAgent = async (profile: ColonistProfile, memories: ColonistMemoryEntry[], opts: ChatAgentOptions) => {
+    calls.push({ profile, memories, opts });
+    return { isNew: true, model: String(opts.model ?? 'stub'), session: { send: async () => ({ text: `Stub answer from ${profile.name}.`, usage: {} }) } };
+  };
+  return { calls, chatAgent };
+}
+
+test('a run on Ollama records its provider, its models and a digest of its address in its first frame, never the address', async () => {
+  const held = heldRun();
+  await withVisitors(async ({ cookied }) => {
+    const visitor = cookied();
+    const models = { commander: 'qwen2.5:14b', departments: 'qwen2.5:14b', judge: 'qwen2.5:14b', director: 'qwen2.5:14b', agentReactions: 'qwen2.5:7b' };
+    const res = await visitor.post('/setup', { ...settingsBody(atlasLab), provider: 'ollama', models });
+    assert.equal(res.status, 200, JSON.stringify(await res.clone().json().catch(() => ({}))));
+    await waitFor(() => held.runs[0], 'the run');
+    const replay = await readReplay(visitor);
+    const opening = replay.find(frame => frame.event === 'active_scenario');
+    const routing = (opening?.data as { modelRouting?: Record<string, unknown> } | undefined)?.modelRouting;
+    assert.deepEqual(routing, {
+      provider: 'ollama',
+      models,
+      addressDigest: addressDigest('ollama', 'http://localhost:11434'),
+    });
+    assert.ok(!JSON.stringify(opening?.data).includes('localhost:11434'), 'the frame holds no address');
+    held.runs[0].release();
+  }, { runner: held.runner, env: { OLLAMA_BASE_URL: 'http://localhost:11434' } });
+});
+
+test('a chat on a saved run on Ollama runs on its model at the server’s Ollama, with no key, whatever keys the request and server hold', async () => {
+  const agents = recordingChatAgents();
+  const ERIK = 'col-erik-lindqvist';
+  const sessionStore = savedRunsOn({
+    'saved-on-ollama': { provider: 'ollama', models: { commander: 'qwen2.5:14b', agentReactions: 'qwen2.5:7b' }, addressDigest: addressDigest('ollama', 'http://localhost:11434') },
+    'saved-on-another-ollama': { provider: 'ollama', models: { commander: 'qwen2.5:14b' }, addressDigest: addressDigest('ollama', 'http://localhost:11435') },
+    'saved-on-openai': undefined,
+  });
+  await withVisitors(async ({ cookied }) => {
+    const visitor = cookied();
+    const asked = await visitor.post('/chat', { run: 'saved-on-ollama', agentId: ERIK, leader: CHAT_RECORD.leaders[0].name, message: 'How did it go?', apiKey: 'sk-visitor-not-real' });
+    assert.equal(asked.status, 200, await asked.clone().text());
+    assert.equal(agents.calls.length, 1);
+    const { opts } = agents.calls[0];
+    assert.equal(opts.provider, 'ollama', "the chat runs on the run's own provider");
+    assert.equal(opts.model, 'qwen2.5:7b', "on the run's own reactions model");
+    assert.equal(opts.baseUrl, 'http://localhost:11434', "at the server's own address for Ollama");
+    assert.equal(opts.stayOnProvider, true, 'with no fallback to a hosted provider');
+    assert.equal(opts.apiKey, undefined, "the visitor's key goes nowhere");
+    assert.equal(opts.anthropicKey, undefined);
+
+    // A saved run whose calls went to another Ollama is refused, and no agent is made for it.
+    const other = await visitor.post('/chat', { run: 'saved-on-another-ollama', agentId: ERIK, message: 'Hello?' });
+    assert.equal(other.status, 400);
+    const refusal = await other.json() as { error: string; code: string };
+    assert.equal(refusal.code, 'run_address_differs');
+    assert.match(refusal.error, /ran on ollama at another address than this server's \(http:\/\/localhost:11434\)\. Set OLLAMA_BASE_URL to the address the run used/);
+    assert.equal(agents.calls.length, 1, 'the refused chat made no agent');
+
+    // A saved run on OpenAI or Anthropic records nothing and is answered as before.
+    const hosted = await visitor.post('/chat', { run: 'saved-on-openai', agentId: ERIK, message: 'Hello?' });
+    assert.equal(hosted.status, 200, await hosted.clone().text());
+    assert.notEqual(agents.calls[1].opts.provider, 'ollama');
+    assert.equal(agents.calls[1].opts.baseUrl, undefined);
+  }, { env: { OLLAMA_BASE_URL: 'http://localhost:11434', OPENAI_API_KEY: 'sk-host-not-real' }, extra: { chatAgent: agents.chatAgent, sessionStore, getDigitalTwinWorld: async () => null } });
 });
