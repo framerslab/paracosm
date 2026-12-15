@@ -26,7 +26,7 @@ import { compileScenario, defaultCompileModel } from './index.js';
 import { seedDraftToScenarioJson } from './seed-draft-world.js';
 import { readSeedPage } from './seed-ingestion.js';
 import { validateSeedWorld } from './validate.js';
-import type { CompileOptions } from './types.js';
+import { CompileStoppedError, type CompileOptions } from './types.js';
 import type { ScenarioLabels, ScenarioPackage } from '../types.js';
 import { resolveProviderFromCredentials } from '../provider/credentials.js';
 import { apiKeyFor, assertTextProvider, baseUrlFor } from '../provider/providers.js';
@@ -319,10 +319,12 @@ export async function compileFromSeed(
       maxRetries: 3,
       apiKey: apiKeyFor(provider, options),
       ...(baseUrl ? { baseUrl } : {}),
+      limits: { requestTimeoutMs: options.requestTimeoutMs, signal: options.signal },
       stayOnProvider: options.stayOnProvider,
     });
   } catch (err) {
     options.onProgress?.('draft', 'failed');
+    if (options.signal?.aborted) throw new CompileStoppedError();
     const rawText = (err as { rawText?: string }).rawText;
     const baseMessage = err instanceof Error ? err.message : String(err);
     const failureHint = ' (common cause: defaultPopulation > 1000 from a real-world count, or a non-kebab id like "Stardrift Online")';

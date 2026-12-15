@@ -32,6 +32,7 @@ import type {
   SimulationModelConfig,
 } from '../../engine/types.js';
 import type { TurnOutcome } from '../../engine/core/state.js';
+import type { ModelCallLimits } from '../../engine/provider/providers.js';
 import type { CallUsage } from '../economics/cost-tracker.js';
 import type { SimEventType } from './index.js';
 
@@ -80,6 +81,8 @@ export interface RunReactionStepArgs {
   stayOnProvider?: boolean;
   /** The address reaction calls go to, for a provider on this machine; see `RunOptions.baseUrl`. */
   baseUrl?: string;
+  /** How long a reaction call may take on a model on this machine, and the run's stop signal. */
+  limits?: ModelCallLimits;
   modelConfig: SimulationModelConfig;
   execution?: Partial<SimulationExecutionConfig>;
   trackUsage: (result: { usage?: CallUsage }, site?: 'reactions') => void;
@@ -116,7 +119,7 @@ export async function runReactionStep(args: RunReactionStepArgs): Promise<Reacti
   const {
     kernel, scenario, turn, time, seed,
     turnEvents, turnEventTitles, lastEventCategory, lastOutcome,
-    provider, apiKey, stayOnProvider, baseUrl, modelConfig, execution,
+    provider, apiKey, stayOnProvider, baseUrl, limits, modelConfig, execution,
     trackUsage, reportProviderError, recordSchemaAttempt, emit, generateObjectImpl,
   } = args;
 
@@ -183,6 +186,7 @@ export async function runReactionStep(args: RunReactionStepArgs): Promise<Reacti
         apiKey,
         stayOnProvider,
         ...(baseUrl ? { baseUrl } : {}),
+        limits,
         model: modelConfig.agentReactions || 'gpt-4o-mini',
         maxConcurrent: 25,
         reactionContextHook: scenario.hooks.reactionContextHook,

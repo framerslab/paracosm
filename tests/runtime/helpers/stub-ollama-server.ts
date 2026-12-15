@@ -29,6 +29,8 @@ export interface OllamaExchange extends StubRequest {
   status: number;
   /** The text a chat call was sent; a short note for any other route. */
   reply: string;
+  /** The port the request came from: its socket's own port in the process that sent it. */
+  fromPort: number;
 }
 
 /** Writes the reply text for one chat call. */
@@ -72,7 +74,12 @@ const DETAILS = { format: 'gguf', family: 'qwen2.5', families: ['qwen2.5'], para
  * Start the stub with the models `models` names pulled, answering each chat
  * call with the text `reply` writes for it.
  */
-export async function startStubOllama(options: { models: readonly string[]; reply: OllamaReply }): Promise<StubOllama> {
+export async function startStubOllama(options: {
+  models: readonly string[];
+  reply: OllamaReply;
+  /** Waited for before a chat call is answered, so a test can hold one open; a promise that never settles holds it until the caller hangs up. */
+  beforeReply?: (request: OllamaExchange) => Promise<void> | void;
+}): Promise<StubOllama> {
   const seen: OllamaExchange[] = [];
   const server = createServer(async (req, res) => {
     const raw = await readBody(req);
@@ -95,6 +102,7 @@ export async function startStubOllama(options: { models: readonly string[]; repl
       stream: body.stream === true,
       status: 0,
       reply: '',
+      fromPort: req.socket.remotePort ?? 0,
     };
     seen.push(exchange);
     const answer = (status: number, note: string, payload: unknown) => {
@@ -135,6 +143,7 @@ export async function startStubOllama(options: { models: readonly string[]; repl
         answer(404, 'model not pulled', { error: `model "${model}" not found, try pulling it first` });
         return;
       }
+      await options.beforeReply?.(exchange);
       let text: string;
       try {
         text = options.reply(exchange);

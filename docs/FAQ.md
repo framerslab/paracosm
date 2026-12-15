@@ -317,13 +317,14 @@ The README's cost table gives estimates for 100 people and 5 departments on the 
 
 ## Does Paracosm need an internet connection?
 
-No, with a local model, live search off, no seed research and no seed read from a URL. Run with `provider: 'ollama'` (or `--provider ollama` on the command line, or **Ollama (this computer)** under Provider in the dashboard's Settings) and the name of a model you have pulled, and every model call goes to [Ollama](https://ollama.com) on your computer: at `baseUrl`, else `OLLAMA_BASE_URL`, else `http://localhost:11434` (a client from `createParacosmClient()` takes the call's own `baseUrl`, then its own `baseUrl` option, then `PARACOSM_BASE_URL`). No key is needed, no call falls back to a hosted provider even with `OPENAI_API_KEY` set, and the run costs $0.00. The README's [Run it offline with Ollama](../README.md#run-it-offline-with-ollama) has the steps.
+No, with a local model, live search off, no seed research and no seed read from a URL. Run with `provider: 'ollama'` (or `--provider ollama` on the command line, or **Ollama (this computer)** under Provider in the dashboard's Settings) and the name of a model you have pulled, and every model call goes to [Ollama](https://ollama.com) on your computer: at `baseUrl`, else `OLLAMA_BASE_URL`, else `http://localhost:11434` (a client from `createParacosmClient()` takes the call's own `baseUrl`, then its own `baseUrl` option, then `PARACOSM_BASE_URL`). No key is needed, no call falls back to a hosted provider even with `OPENAI_API_KEY` set, and the run costs $0.00. The README's [Run it offline with Ollama](../README.md#run-it-offline-with-ollama) has the steps. With no GPU it is slow: see [what was measured](COOKBOOK.md#which-models).
 
-Three things can still reach the network, and each turns off; all three must be off for a run with no network:
+Four things can still reach the network, and each turns off; all four must be off for a run with no network:
 
 - Live search in a run: off by default (`liveSearch`, `--live`, Live Search in Settings).
-- Seed research in a compile from a brief or a URL: on Ollama it is off unless you turn it on (`webSearch: true`, `--web-search`), so the brief's search queries stay on your computer. On a hosted provider it runs whenever a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`); turn it off with `webSearch: false` or `--no-web-search`.
-- A seed read from a URL (`seedUrl`, `--seed-url`): pass the text with `seedText` instead.
+- Seed research in a compile from a brief or a URL: on Ollama it is off unless you turn it on (`webSearch: true`, `--web-search`), so the brief's search queries stay on your computer. A brief compiled in the dashboard on Ollama is never searched for, and Studio searches only when you tick **Search the web** under Ground it. On a hosted provider it runs whenever a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`); turn it off with `webSearch: false` or `--no-web-search`.
+- A seed read from a URL (`seedUrl`, `--seed-url`, the Link tab beside a brief, the Link field under Studio's Ground it): pass the text with `seedText`, or paste it into the brief.
+- A hosted model called from the dashboard: with an OpenAI or Anthropic key set, the Digital twin tab and Studio, when it prepares a scenario, call that provider whatever Settings names. Start the dashboard with neither key set.
 
 The dashboard on your computer serves its own fonts and loads no analytics. On OpenAI, Anthropic or another hosted provider every model call goes over the network.
 

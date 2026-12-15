@@ -34,8 +34,8 @@ import { useRecordedHeaderMetrics } from '../../hooks/useScenario';
 import { PairFigures } from './PairFigures';
 import { figureValue, pairFigureRows } from './pair-figures';
 import { EmptyTab } from '../layout/EmptyTab';
-import { useOnePressStage } from '../quickstart/first-screen/onePress';
-import { OnePressStatus } from './OnePressStatus';
+import { useOnePressStage, onePressWaitCarried } from '../quickstart/first-screen/onePress';
+import { OnePressStatus, WaitClock } from './OnePressStatus';
 import { TabLoading } from '../layout/lazyTab';
 import { useReveal } from '../shared/Loading';
 import { runTabStart } from '../layout/runTabStart';
@@ -323,12 +323,16 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   if (onePress.kind !== 'idle') return <OnePressStatus stage={onePress} />;
   if (launching && !hasRoster && !state.isComplete) {
     return (
-      <div className={styles.centerState} role="status" aria-live="polite">
-        <span className={`spinner ${styles.centerStateSpinnerLarge}`} aria-hidden="true" />
-        <div className={styles.centerStateHeadingAmber}>Launching Simulation...</div>
-        <div className={styles.centerStateCopy}>
-          Initializing the Event Director, departments, and agent personalities. First events will appear shortly.
+      <div className={styles.centerState}>
+        <div className={styles.centerStateWords} role="status" aria-live="polite">
+          <span className={`spinner ${styles.centerStateSpinnerLarge}`} aria-hidden="true" />
+          <div className={styles.centerStateHeadingAmber}>Launching Simulation...</div>
+          <div className={styles.centerStateCopy}>
+            Initializing the Event Director, departments, and agent personalities. First events will appear shortly.
+          </div>
         </div>
+        {/* A run key's launch counts on from its press until turn 1, outside the status, so it is not read every second. */}
+        {onePressWaitCarried() && <WaitClock />}
       </div>
     );
   }

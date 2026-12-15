@@ -35,7 +35,7 @@ import {
   resolveProviderFromCredentials,
   type ProviderCredentialOptions,
 } from '../../engine/provider/credentials.js';
-import { isTextProvider } from '../../engine/provider/providers.js';
+import { isTextProvider, providerFacts, searchesByDefault } from '../../engine/provider/providers.js';
 import { LocalModelUnavailableError } from '../../engine/provider/local-check.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
@@ -546,6 +546,14 @@ export async function handleFetchSeed(
  */
 export const MAX_PENDING_COMPILES = 4;
 const JOB_TTL_MS = 10 * 60 * 1000;
+/**
+ * How long a compile on a model on this machine may be pending: 12 hours,
+ * the time the dashboard waits for it (`LOCAL_WAIT_MS` in BriefCompiler).
+ * Each request to the model has a limit of its own, but a compile makes a
+ * dozen and more of them one after another, and reading a seed's page is
+ * no model request.
+ */
+const LOCAL_JOB_TTL_MS = 12 * 60 * 60 * 1000;
 const COMPILE_RETRY_AFTER_SECONDS = 60;
 
 type JobStatus = 'pending' | 'done' | 'error';
@@ -618,6 +626,8 @@ interface CompileJob {
   scenario?: ScenarioPackage;
   error?: string;
   startedAt: number;
+  /** How long the job may be pending: 10 minutes, and 12 hours on a model on this machine. */
+  pendingMs: number;
   /** Set when the compile itself resolves; grounding after it has ten minutes of its own. */
   compiledAt?: number;
   /** Set when status flips to 'done' or 'error'. Drives TTL eviction. */
@@ -657,10 +667,10 @@ function compileSignature(
 /** End an overdue job before counting it or accepting its result. */
 function isPending(job: CompileJob, now: number): boolean {
   if (job.status !== 'pending') return false;
-  if (now - (job.compiledAt ?? job.startedAt) <= JOB_TTL_MS) return true;
+  if (now - (job.compiledAt ?? job.startedAt) <= job.pendingMs) return true;
   job.trace?.step('compile', 'failed');
   job.status = 'error';
-  job.error = 'The compile did not finish in 10 minutes. Try again.';
+  job.error = `The compile did not finish in ${job.pendingMs === LOCAL_JOB_TTL_MS ? '12 hours' : '10 minutes'}. Try again.`;
   job.resolvedAt = now;
   return false;
 }
@@ -669,7 +679,10 @@ function sweepStaleJobs(): void {
   const now = Date.now();
   for (const [jobId, job] of compileJobs) {
     if (isPending(job, now)) continue;
-    if (job.resolvedAt !== undefined && now - job.resolvedAt > JOB_TTL_MS) {
+    // A finished job is kept 10 minutes, and to the end of the window its
+    // page may pick it up in: a brief on a model on this machine is picked
+    // up for 12 hours from its start, however soon it finishes.
+    if (job.resolvedAt !== undefined && now > Math.max(job.resolvedAt + JOB_TTL_MS, job.startedAt + job.pendingMs)) {
       compileJobs.delete(jobId);
       if (jobBySignature.get(job.signature) === jobId) {
         jobBySignature.delete(job.signature);
@@ -713,7 +726,7 @@ export async function handleCompileFromSeed(
   // scenario's brief, which read the seed alone. The signature hashes the
   // routing, so a request joins only a compile that runs on its own keys.
   const { apiKey, anthropicKey, provider, model, baseUrl, readBeforeLoad = false, ground, ...seedInput } = parsed.data;
-  const withGrounding = readBeforeLoad && ground === true;
+  const groundingAsked = readBeforeLoad && ground === true;
   if (readBeforeLoad && !deps.compileVisitor) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Open the dashboard before compiling a brief.' }));
@@ -724,6 +737,10 @@ export async function handleCompileFromSeed(
     writeRefusal(res, calls);
     return;
   }
+  // Grounding searches the web for the scenario's own words, and the brief
+  // has no switch for it, so a brief on a model on this machine is never
+  // grounded: nothing of it leaves the machine.
+  const withGrounding = groundingAsked && searchesByDefault(calls.provider);
   sweepStaleJobs();
   // Legacy callers can reuse the scenario already published to the
   // public catalog. A readable compile is private to its submitting cookie.
@@ -795,6 +812,11 @@ export async function handleCompileFromSeed(
   const jobId = randomUUID();
   const startedAt = Date.now();
   const trace = readBeforeLoad ? createCompileTrace(startedAt) : undefined;
+  // Known before the compile starts, so it is said first: the page never
+  // names a search this compile does not make. Every readable job on a model
+  // on this machine says it, `ground` or not, since a request of either kind
+  // joins the same job (the signature holds the grounding it runs, none).
+  if (!searchesByDefault(calls.provider)) trace?.step('grounding', 'skipped');
   const job: CompileJob = {
     jobId,
     signature,
@@ -802,6 +824,8 @@ export async function handleCompileFromSeed(
     readBeforeLoad,
     status: 'pending',
     startedAt,
+    // A model on this machine can take hours over a brief.
+    pendingMs: providerFacts(calls.provider).local ? LOCAL_JOB_TTL_MS : JOB_TTL_MS,
     trace,
   };
   compileJobs.set(jobId, job);
@@ -813,6 +837,10 @@ export async function handleCompileFromSeed(
     draftModel: calls.model,
     // The hook compile after the draft runs on the draft's provider and keys.
     provider: calls.provider,
+    // OpenAI and Anthropic compile the hooks on the compiler's own model for
+    // them. Any other provider compiles on the model the request named, the
+    // one the machine is known to hold, never the provider's default.
+    ...(hasKeyField(calls.provider) ? {} : { model: calls.model }),
     ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
     ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
     ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),

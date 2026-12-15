@@ -111,6 +111,16 @@ export function providerFacts(id: LlmProvider): ProviderFacts {
   };
 }
 
+/**
+ * Whether a compile on `provider` searches the web when its caller does not
+ * say. On a model on this machine it does not: the search queries are the
+ * brief's own words, and nothing leaves the machine by default. On a hosted
+ * provider it does.
+ */
+export function searchesByDefault(provider: LlmProvider): boolean {
+  return !providerFacts(provider).local;
+}
+
 /** True when `id` is one of AgentOS's text providers. */
 export function isTextProvider(id: string): boolean {
   return textProviderIds().includes(id);
@@ -253,6 +263,55 @@ export function providerCallOptions(
     ...(apiKey ? { apiKey } : {}),
     ...(baseUrl ? { baseUrl } : {}),
     ...(fallbackProviders ? { fallbackProviders } : {}),
+  };
+}
+
+/**
+ * The longest one request to a model on this machine may take when nothing
+ * says otherwise: one hour. AgentOS's own limit for Ollama is 60 seconds,
+ * which counts the time a request waits while Ollama answers the ones
+ * before it. On 4 CPU cores with no GPU, `qwen2.5:7b`'s requests in a
+ * two-turn run took 120 seconds at the median and 930 at the longest
+ * (docs/COOKBOOK.md, "Which models").
+ */
+export const LOCAL_REQUEST_TIMEOUT_MS = 60 * 60 * 1000;
+
+/** The longest delay a Node timer holds; a longer one fires at once. */
+const MAX_TIMER_MS = 2_147_483_647;
+
+/** What bounds the model calls of one run or compile. */
+export interface ModelCallLimits {
+  /** See `ProviderCredentialOptions.requestTimeoutMs`. */
+  requestTimeoutMs?: number;
+  /** Stops the run or the compile: a request in flight ends at once. */
+  signal?: AbortSignal;
+}
+
+/** The limits of one call, under the names AgentOS takes them by. */
+export interface LocalCallLimits {
+  requestTimeout: number;
+  abortSignal?: AbortSignal;
+}
+
+/**
+ * The limits a call to `provider` passes AgentOS: for a model on this
+ * machine how long the request may take (the option, else
+ * `PARACOSM_REQUEST_TIMEOUT_MS`, else {@link LOCAL_REQUEST_TIMEOUT_MS}) and
+ * the signal that stops it, since a call that may run for minutes must not
+ * hold a stopped run open. Undefined for a hosted provider, whose calls
+ * keep AgentOS's own pacing.
+ */
+export function localCallLimits(
+  provider: LlmProvider,
+  limits: ModelCallLimits = {},
+  env: NodeJS.ProcessEnv | undefined = typeof process !== 'undefined' ? process.env : undefined,
+): LocalCallLimits | undefined {
+  if (!providerFacts(provider).local) return undefined;
+  const asked = [limits.requestTimeoutMs, Number(env?.PARACOSM_REQUEST_TIMEOUT_MS)]
+    .find((ms): ms is number => typeof ms === 'number' && Number.isFinite(ms) && ms > 0);
+  return {
+    requestTimeout: Math.min(Math.ceil(asked ?? LOCAL_REQUEST_TIMEOUT_MS), MAX_TIMER_MS),
+    ...(limits.signal ? { abortSignal: limits.signal } : {}),
   };
 }
 

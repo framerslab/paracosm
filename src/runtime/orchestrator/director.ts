@@ -14,6 +14,7 @@
 import type { Department, HexacoProfile, HexacoSnapshot, TurnOutcome } from '../../engine/core/state.js';
 import type { CrisisOption } from '../contracts.js';
 import type { LlmProvider, ScenarioLabels } from '../../engine/types.js';
+import type { ModelCallLimits } from '../../engine/provider/providers.js';
 import { scenarioWords } from '../util/scenario-words.js';
 import { SCENARIOS } from '../research/scenarios.js';
 import { generateValidatedObject } from '../../llm/generateValidatedObject.js';
@@ -368,6 +369,8 @@ export class EventDirector {
     stayOnProvider?: boolean,
     /** The address the call goes to, for a provider on this machine; see `RunOptions.baseUrl`. */
     baseUrl?: string,
+    /** How long the call may take on a model on this machine, and the run's stop signal. */
+    limits?: ModelCallLimits,
   ): Promise<DirectorEventBatch> {
     const prompt = buildDirectorPrompt(ctx, maxEvents);
     const systemInstructions = directorSystemInstructions(instructions, maxEvents);
@@ -392,6 +395,7 @@ export class EventDirector {
         maxTokens: 2500,
         apiKey,
         ...(baseUrl ? { baseUrl } : {}),
+        limits,
         stayOnProvider,
         onUsage,
         onProviderError,
