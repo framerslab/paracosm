@@ -17,7 +17,7 @@ export interface MoodSwatch {
   color: string;
 }
 
-export function TileKey({ className, featured = false, gap = false, lost = false, rejected = false, higher = false, sources = true, moods, reuse = false, note }: {
+export function TileKey({ className, featured = false, gap = false, lost = false, rejected = false, higher = false, sources = true, moods, reuse = false, note, end }: {
   className?: string;
   /** Sources are marked on these fields: false where a view marks only tools. */
   sources?: boolean;
@@ -36,6 +36,8 @@ export function TileKey({ className, featured = false, gap = false, lost = false
   rejected?: boolean;
   /** The higher of two leaders' figures has its mark. */
   higher?: boolean;
+  /** What closes the line's last line, as Visualization's keyboard list does. Phrasing content only. */
+  end?: ReactNode;
 }) {
   return (
     <p className={[styles.key, className].filter(Boolean).join(' ')} data-testid="tile-key">
@@ -86,6 +88,7 @@ export function TileKey({ className, featured = false, gap = false, lost = false
       </span>}
       {sources && <span><MarkGlyph kind="source" size={18} />Source</span>}
       {higher && <span><span className={styles.keyHigher} aria-hidden="true">▴</span>Higher figure</span>}
+      {end}
     </p>
   );
 }

@@ -24,6 +24,18 @@ $read-size: 15px;
   letter-spacing: 0.08em;
 }
 
+// In the key line (TileKey's end): its words and keys in that line's flow,
+// with no band of its own. Two classes, so the key line's rule for its parts
+// (Field.module.scss) leaves the row's own layout alone.
+.row.inline {
+  display: flex;
+  flex: 1 1 280px;
+  gap: 10px;
+  padding: 0;
+  border-top: 0;
+  background: none;
+}
+
 .hint {
   display: inline-flex;
   flex: 0 0 auto;

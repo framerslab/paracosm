@@ -12,6 +12,12 @@ interface KeyLegendProps {
   hints: readonly KeyHint[];
   /** Opens the list of every key: the help overlay's Keyboard section. */
   onShowAll: (opener: HTMLButtonElement) => void;
+  /**
+   * The legend closes the key line's last line (TileKey's `end`) instead of
+   * standing in a band of its own: it takes that line's room, or the next
+   * line's when less than 280 px is left.
+   */
+  inline?: boolean;
 }
 
 /** The words on the key that opens the full list. */
@@ -23,11 +29,12 @@ const ALL_KEYS = 'All keys';
  * not, a key that opens the help overlay, whose Keyboard section lists every
  * key. A hidden copy of the row, laid out at its own width, measures each
  * hint and that key, so the count follows the type as it loads and the row as
- * it resizes.
+ * it resizes. Its parts are phrasing content, so it may stand inside the key
+ * line's paragraph.
  */
-export function KeyLegend({ hints, onShowAll }: KeyLegendProps) {
-  const rowRef = useRef<HTMLDivElement>(null);
-  const copyRef = useRef<HTMLDivElement>(null);
+export function KeyLegend({ hints, onShowAll, inline = false }: KeyLegendProps) {
+  const rowRef = useRef<HTMLSpanElement>(null);
+  const copyRef = useRef<HTMLSpanElement>(null);
   const [shown, setShown] = useState(hints.length);
 
   useLayoutEffect(() => {
@@ -68,7 +75,7 @@ export function KeyLegend({ hints, onShowAll }: KeyLegendProps) {
 
   return (
     <>
-      <div ref={rowRef} className={styles.row} data-testid="viz-keyboard-list">
+      <span ref={rowRef} className={[styles.row, inline ? styles.inline : ''].filter(Boolean).join(' ')} data-testid="viz-keyboard-list">
         {hints.slice(0, shown).map(h => (
           <span key={h.k} className={styles.hint}>
             <kbd className={styles.key}>{h.k}</kbd>
@@ -86,8 +93,8 @@ export function KeyLegend({ hints, onShowAll }: KeyLegendProps) {
             {ALL_KEYS}
           </button>
         )}
-      </div>
-      <div ref={copyRef} className={[styles.row, styles.copy].join(' ')} aria-hidden="true">
+      </span>
+      <span ref={copyRef} className={[styles.row, inline ? styles.inline : '', styles.copy].filter(Boolean).join(' ')} aria-hidden="true">
         {hints.map(h => (
           <span key={h.k} className={styles.hint}>
             <span className={styles.key}>{h.k}</span>
@@ -95,7 +102,7 @@ export function KeyLegend({ hints, onShowAll }: KeyLegendProps) {
           </span>
         ))}
         <span className={styles.allKeys}>{ALL_KEYS}</span>
-      </div>
+      </span>
     </>
   );
 }

@@ -208,10 +208,12 @@
   stroke-width: 2;
 }
 
+// Over the tiles and rings, under the names (z-index 3) and the tool marks
+// (4): a line never cuts through a name, and starts under its tool's mark.
 .reuses {
   position: absolute;
   inset: 0;
-  z-index: 3;
+  z-index: 2;
   overflow: visible;
   pointer-events: none;
 }

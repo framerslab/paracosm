@@ -1096,7 +1096,9 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   // What the key line says: the run view's marks, and what the view on screen adds.
   const anyFeatured = histories.some(history => history.at(-1)?.cells.some(cell => cell.alive && cell.featured));
   const divergedCount = (divergenceData.aliveOnlyA?.size ?? 0) + (divergenceData.aliveOnlyB?.size ?? 0);
-  const marksGaps = gridMode === 'living' || gridMode === 'mood' || gridMode === 'divergence';
+  // Who is alive in one colony only: in Living and Divergence. Mood's rings
+  // take the moods' colours, so its people carry no second colour (decision 5).
+  const marksGaps = gridMode === 'living' || gridMode === 'divergence';
   const gapsShown = marksGaps && shownIds.length > 1 && divergedCount > 0;
   const moodSwatches: MoodSwatch[] | undefined = gridMode === 'mood' ? MOOD_ORDER
     .filter(mood => histories.some(history => history.at(-1)?.cells.some(cell => cell.alive && (cell.mood || 'neutral') === mood)))
@@ -1402,12 +1404,14 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             latest={latestKey || undefined}
             compact={oneField}
           />
+          {/* From 600 px the keyboard list closes the key line's last line, or takes the line under it; on a phone it keeps its band. */}
           <div className={styles.keyRow}>
             <TileKey featured={anyFeatured} gap={gapsShown} lost={gapsShown} rejected={runView.anyRejected}
-              sources={gridMode !== 'forge'} moods={moodSwatches} reuse={gridMode === 'forge'} note={keyNote} />
+              sources={gridMode !== 'forge'} moods={moodSwatches} reuse={gridMode === 'forge'} note={keyNote}
+              end={oneField ? undefined : <KeyLegend inline hints={legendHints} onShowAll={showHelp} />} />
             {oneField && <EventKey />}
           </div>
-          <KeyLegend hints={legendHints} onShowAll={showHelp} />
+          {oneField && <KeyLegend hints={legendHints} onShowAll={showHelp} />}
           {/* Turn changes told to a screen reader, without a visual change. */}
           <div aria-live="polite" aria-atomic="true" className={styles.srOnly}>
             {snapA && snapB
