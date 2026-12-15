@@ -710,6 +710,26 @@ test('where the browser refuses its storage the foot opens on every load, and Hi
   }
 });
 
+test('a page shown again from the back-forward cache takes the fold chosen on another page since', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 390, height: 844 } });
+  /** The choice another page kept, then the page shown again as the browser left it. */
+  const shownAgain = (kept: string) => page.evaluate(([key, value]) => {
+    localStorage.setItem(key, value);
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  }, [FOOT_KEY, kept] as const);
+  try {
+    await openForFoot(page, '/about');
+    await expectShortFoot(page, 390, '/about');
+    await shownAgain('folded');
+    await expectFoldedFoot(page, 390, '/about shown again after Hide foot on another page');
+    await shownAgain('open');
+    await expectShortFoot(page, 390, '/about shown again after Show links on another page');
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
+
 test('under a coarse pointer the foot is the same foot, every link and key a 44 px target', async ({ browser }) => {
   for (const viewport of VIEWPORTS) {
     const { page, errors, close } = await open(browser, 'dark', { viewport, hasTouch: true });

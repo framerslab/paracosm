@@ -928,13 +928,12 @@ export function mountSiteHeader(bar, hooks) {
  * server writes, in their head before anything paints.
  */
 export function footStartsFolded(dashboard) {
-  let kept = null;
   try {
-    kept = window.localStorage.getItem(FOOT_KEY);
+    const kept = window.localStorage.getItem(FOOT_KEY);
+    return kept === 'folded' || (!!dashboard && kept !== 'open');
   } catch {
     return false;
   }
-  return kept === 'folded' || (!!dashboard && kept !== 'open');
 }
 
 /**
@@ -947,7 +946,8 @@ export function footStartsFolded(dashboard) {
  *   before its first paint (siteLookScript, or the dashboard's foot from
  *   footStartsFolded), and the choice is kept for every page under FOOT_KEY
  *   where the browser allows it; where it refuses, the choice holds until
- *   the page is left.
+ *   the page is left. A page the browser shows again from its back-forward
+ *   cache takes the choice made since.
  * - The row of links and social keys scrolls sideways where it is wider than
  *   the foot. Earlier and Later then stand at its ends and move it most of a
  *   row's width, each pressable while there is more that way, and the left
@@ -963,6 +963,7 @@ export function mountSiteFoot(foot) {
   const row = foot.querySelector('.ft-row');
   const scroller = foot.querySelector('.ft-scroll');
   const steps = Array.from(foot.querySelectorAll('.ft-step'));
+  let frame = 0;
   const cleanups = [];
   const listen = (target, type, fn, options) => {
     target.addEventListener(type, fn, options);
@@ -1001,7 +1002,8 @@ export function mountSiteFoot(foot) {
     // And in the next frame: under reduced motion the dashboard gives every
     // element a transition of a hundredth of a millisecond, so a width read
     // straight after the fold changes is still the folded one.
-    win.requestAnimationFrame(stepState);
+    win.cancelAnimationFrame(frame);
+    frame = win.requestAnimationFrame(stepState);
   }
 
   if (fold) {
@@ -1013,6 +1015,20 @@ export function mountSiteFoot(foot) {
       } catch {
         // Storage refused: the fold holds until the page is left, and the next page opens its foot.
       }
+      showFold();
+    });
+    // Back and Forward can show the page as it was left, its head not run
+    // again: it takes the fold chosen on another page since.
+    listen(win, 'pageshow', (event) => {
+      if (!event.persisted) return;
+      let kept = null;
+      try {
+        kept = win.localStorage.getItem(FOOT_KEY);
+      } catch {
+        return;
+      }
+      if ((kept !== 'folded' && kept !== 'open') || kept === root.dataset.foot) return;
+      root.dataset.foot = kept;
       showFold();
     });
   }
@@ -1061,6 +1077,7 @@ export function mountSiteFoot(foot) {
 
   return {
     destroy() {
+      win.cancelAnimationFrame(frame);
       for (const undo of cleanups.splice(0)) undo();
     },
   };
