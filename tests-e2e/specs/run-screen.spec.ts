@@ -325,7 +325,13 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     // Turn 4 brought the first colony's snapshot alone. Stepped to it in Viz,
     // the grids draw turn 4 and turn 3, and the highlight compares turn 3,
     // the newest turn both colonies have: never an empty colony, and never
-    // the lagging colony's turn 3 told as turn 4's.
+    // the lagging colony's turn 3 told as turn 4's. The highlight stands in
+    // the turn story, which its key opens (in More where the row is narrow).
+    const viz = page.locator('#tabpanel-viz');
+    if (!await viz.getByRole('button', { name: 'Turn story', exact: true }).isVisible()) {
+      await viz.getByRole('button', { name: /^Show (more|advanced) tools/ }).click();
+    }
+    await viz.getByRole('button', { name: 'Turn story', exact: true }).click();
     const highlight = page.locator('#tabpanel-viz [data-turn]');
     await expect(highlight).toHaveAttribute('data-turn', '3');
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());

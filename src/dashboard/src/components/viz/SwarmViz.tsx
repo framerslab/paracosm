@@ -969,7 +969,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     { k: '1-5', v: 'mode' },
     { k: '← →', v: 'scrub turn' },
     { k: 'space', v: 'play / pause' },
-    { k: 'click', v: `${scenarioLabels.person} drilldown` },
+    { k: 'click', v: `${scenarioLabels.person} card` },
     { k: 'esc', v: 'close popover' },
   ], [scenarioLabels.person]);
 

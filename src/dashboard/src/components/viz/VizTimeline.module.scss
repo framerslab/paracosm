@@ -30,6 +30,8 @@
   border-radius: var(--radius-md);
   background: var(--bg-deep);
   color: var(--text-1);
+  // A key's name is read at the row's size, though it shows a glyph.
+  font: 400 var(--font-read)/1 var(--sans);
   cursor: pointer;
 
   svg { display: block; }

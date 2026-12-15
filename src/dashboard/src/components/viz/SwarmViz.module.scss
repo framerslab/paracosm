@@ -52,6 +52,24 @@ $read-size: 15px;
   container-type: size;
 }
 
+// A screen under 500 px tall scrolls as one page (App.module.scss
+// .vizShortScroll): the tab takes its content's height, so the page's scroll
+// reaches the row, the fields, the timeline and the keyboard list, and a
+// field takes 61% of the window (VizField.module.scss: with no block-size
+// container round it, 61cqb is 61% of the window's height), or 200 px.
+@media (max-height: 500px) {
+  .root {
+    flex: 1 0 auto;
+    overflow: visible;
+    container-type: inline-size;
+  }
+
+  .body {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 // The row: views, Find, the events menu and the tab's keys, one row from 320 px.
 .toolbar {
   display: flex;
@@ -68,6 +86,13 @@ $read-size: 15px;
 .toolsRow {
   gap: 8px;
   align-items: stretch;
+}
+
+// The More panel's keys are 44 px wide and tall, and the Export menu's
+// holder lets its key fill that height.
+.toolsRow {
+  > * { min-inline-size: 44px; min-block-size: 44px; }
+  > div { display: flex; }
 }
 
 // The views take the row's free room, never narrower than their words.
