@@ -76,12 +76,16 @@ export interface MineRow {
   preparedAt?: string;
   /** True where the preparation read a brief or a link besides the file. */
   grounded?: boolean;
+  /** Which preparation of the id the server holds: a later one under the same id has another. */
+  revision?: string;
 }
 
 /**
  * The browser's record of a visitor's own scenario it never kept, from the
  * server's answer. A draft is saved; a Studio preparation with no draft is
- * prepared and not saved, so Save still has something to do.
+ * prepared and not saved, so Save still has something to do. The file and
+ * the visitor's list are two answers: where they name two preparations (the
+ * id was prepared again between them), the file opens with none recorded.
  */
 export function keptFromServer(o: {
   id: string;
@@ -90,6 +94,8 @@ export function keptFromServer(o: {
   /** Where the file came from, as GET /scenario/source names it. */
   kind: string;
   digest: string;
+  /** Which preparation the file is of, as the same answer names it. */
+  revision?: string;
   /** Its row in the visitor's own list, for its times; undefined when the list was not read. */
   row?: MineRow;
   now: number;
@@ -107,7 +113,13 @@ export function keptFromServer(o: {
     editedAt: savedAt ?? preparedAt ?? o.now,
     problems: 0,
     ...(o.kind === 'draft' ? { saved: { text: o.text, at: savedAt ?? o.now } } : {}),
-    ...(o.kind === 'studio' && o.digest ? { preparedDigest: o.digest, preparedAt: preparedAt ?? o.now, preparedId: o.id, ...(o.row?.grounded ? { preparedGround: GROUNDED_ELSEWHERE } : {}) } : {}),
+    ...(o.kind === 'studio' && o.digest && o.row?.revision === o.revision ? {
+      preparedDigest: o.digest,
+      preparedAt: preparedAt ?? o.now,
+      preparedId: o.id,
+      ...(o.row?.grounded ? { preparedGround: GROUNDED_ELSEWHERE } : {}),
+      ...(o.revision ? { preparedRevision: o.revision } : {}),
+    } : {}),
   };
 }
 
@@ -158,8 +170,11 @@ export type PartState = 'waiting' | 'writing' | 'done' | 'kept from last time';
 
 /** What a preparation ended with. */
 export type PrepareOutcome =
-  /** `searchSkipped` where the server ran no search it was asked for: the day's count of them was used. */
-  | { kind: 'prepared'; id: string; searchSkipped: boolean }
+  /**
+   * `searchSkipped` where the server ran no search it was asked for: the day's count of them was used.
+   * `revision` names this preparation of the id, as the visitor's own list names it after.
+   */
+  | { kind: 'prepared'; id: string; searchSkipped: boolean; revision?: string }
   | { kind: 'stopped' }
   /** The day's free preparations from this address are used. */
   | { kind: 'limit'; message?: string; limit?: number; resetAt?: number }
@@ -236,7 +251,7 @@ export async function prepareScenario(
         } else if (event === 'error') {
           return { kind: 'failed', message: textOf(data.error) ?? 'The server stopped preparing.', part: lastPart };
         } else if (event === 'complete' && typeof data.id === 'string') {
-          return { kind: 'prepared', id: data.id, searchSkipped: data.searchSkipped === true };
+          return { kind: 'prepared', id: data.id, searchSkipped: data.searchSkipped === true, revision: textOf(data.revision) };
         }
       }
     }
@@ -247,9 +262,19 @@ export async function prepareScenario(
 }
 
 /**
+ * The kinds of source `GET /scenario/source` answers for a scenario every
+ * visitor runs as it stands: a built-in's own file, and a runnable file an
+ * administrator saved to the server's disk. A `file` is a scenario file in
+ * no catalog (a draft saved to disk that is not runnable), which the pick
+ * of its id never opens; a Studio preparation is one maker's and may have
+ * read more than its file; a compiled scenario may have read a brief.
+ */
+const PUBLISHED_KINDS: ReadonlySet<unknown> = new Set(['builtin', 'disk']);
+
+/**
  * True when the scenario every visitor sees under `id` is this very version
- * (`GET /scenario/source` with `shipped=1`). A Studio preparation is one
- * maker's, and may have read more than its file, so it never counts.
+ * and runs as it stands (`GET /scenario/source` with `shipped=1`), so the
+ * pick of `id` opens it: see {@link PUBLISHED_KINDS}.
  */
 export async function catalogHolds(id: string, digest: string): Promise<boolean> {
   if (!digest) return false;
@@ -257,22 +282,30 @@ export async function catalogHolds(id: string, digest: string): Promise<boolean>
     const res = await fetch(`/scenario/source?${new URLSearchParams({ id, shipped: '1' })}`, { cache: 'no-store' });
     if (!res.ok) return false;
     const body = await bodyOf(res);
-    return body.digest === digest && body.kind !== 'studio' && body.kind !== 'draft';
+    return body.digest === digest && PUBLISHED_KINDS.has(body.kind);
   } catch {
     return false;
   }
 }
 
-/** Makes `id` the visitor's chosen scenario (`POST /scenario/switch`). */
-export async function chooseScenario(id: string): Promise<boolean> {
+/** What the pick of a scenario answered: picked, another version has the id now, or the server refused it or did not answer. */
+export type ChooseOutcome = 'chosen' | 'changed' | 'refused';
+
+/**
+ * Makes `id` the visitor's chosen scenario (`POST /scenario/switch`), only
+ * while it still names the version `held` names: a preparation's revision,
+ * or a published file's digest.
+ */
+export async function chooseScenario(id: string, held: { revision?: string; digest?: string } = {}): Promise<ChooseOutcome> {
   try {
     const res = await fetch('/scenario/switch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id, ...held }),
     });
-    return res.ok;
+    if (res.ok) return 'chosen';
+    return res.status === 409 && (await bodyOf(res)).error === 'changed' ? 'changed' : 'refused';
   } catch {
-    return false;
+    return 'refused';
   }
 }

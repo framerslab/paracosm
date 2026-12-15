@@ -867,6 +867,15 @@ Lists the scenarios this visitor can run, and `active`, the visitor's pick. A ho
 - A compiled row carries `compiledAt`. On the hosted demo its brief (`seedText`) goes only to the visitor who compiled it. `runCount` counts the scenario's recorded runs where the server keeps run history.
 - The list joins the shared catalog and the runnable scenarios this visitor stored with [`POST /scenario/store`](#post-scenariostore). Another visitor's stored scenarios and pick never appear in it. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 
+## `POST /scenario/switch`
+
+Makes a scenario this visitor's pick, the one `GET /scenario` answers them and the Run tab opens. The body is `{ "id" }`, with two optional fields that name the version the caller has checked:
+
+- `revision`: a Studio preparation's, as its `complete` event and `GET /scenarios/mine` name it;
+- `digest`: a published scenario's, as `GET /scenario/source` answers it.
+
+**200** answers `{ "active", "name" }` beside the `paracosm_scenario` cookie that holds the pick. **409** answers `{ "error": "changed" }` and picks nothing when the id has another version by now: it was prepared again, or published again. An id no scenario has, one not runnable yet and one still loading after a restart are refused with an `error`.
+
 ## `GET /scenario/source`
 
 Studio's creator reads a scenario's file here, to open it as the visitor's copy, or as itself when it is the visitor's own. `?id=` names the scenario. The answer is `{ "id", "kind", "digest", "source" }`, and `provenance` when a model wrote the scenario's hooks (see below): `source` is the file, `digest` its `scenarioSourceDigest` (`sha256:` and 64 hexadecimal characters, of the file's JSON with no spaces and its keys in the file's order), and `kind` where the file came from, the first that holds the id:
@@ -878,6 +887,8 @@ Studio's creator reads a scenario's file here, to open it as the visitor's copy,
 - `file`: a scenario file in the scenarios folder that no catalog holds (T2D + GLP-1 Care).
 
 A scenario whose hooks a model wrote also carries `provenance`, `{ "aiGenerated": true, "generator": "paracosm", "models": { "compiler": "<model>" } }`, as `GET /scenario` does, so the copy Studio opens of it keeps the mark. A visitor's own draft carries none.
+
+A Studio preparation's file also carries its `revision` for its maker, as [`GET /scenarios/mine`](#get-scenariosmine) names it; another visitor's answer carries none.
 
 With `shipped=1` the route skips this visitor's own draft and answers the scenario every visitor sees; Studio's rows of the built-ins read it so. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 
@@ -891,7 +902,7 @@ With `shipped=1` the route skips this visitor's own draft and answers the scenar
 
 ## `GET /schema/scenario-source.json`
 
-The scenario source schema that Studio's check, `POST /scenario/store` and `POST /compile` read, as a JSON Schema document (`application/schema+json`), for a person's own editor, which any site's page may read. It holds each part's shape and bounds; the checks that tie parts together (a header entry naming a measure, two leaders with one name) are the check's own and are not in it. The [scenario file reference](SCENARIO_FILE.md) names each part with its rule.
+The scenario source schema that Studio's check, `POST /scenario/store` and `POST /compile` read, as a JSON Schema document (`application/schema+json`), for a person's own editor, which any site's page may read. It holds each part's shape and bounds; the checks that tie parts together (a header entry naming a measure, two leaders with one name) are the check's own and are not in it. A query on its address (`?v=2`) answers the same file. Text lengths count characters as JSON Schema does, one a Unicode code point, and Studio's check counts the same way. The [scenario file reference](SCENARIO_FILE.md) names each part with its rule.
 
 ## `GET /scenarios/mine`
 
@@ -903,12 +914,12 @@ Lists this visitor's own scenarios: the drafts they saved and their Studio prepa
   "limit": 10,
   "drafts": 1,
   "scenarios": [
-    { "id": "harbour-evacuation", "name": "Harbour Evacuation", "draft": true, "prepared": true, "savedAt": "2026-12-10T17:20:00.000Z", "preparedAt": "2026-12-10T17:21:00.000Z" }
+    { "id": "harbour-evacuation", "name": "Harbour Evacuation", "draft": true, "prepared": true, "savedAt": "2026-12-10T17:20:00.000Z", "preparedAt": "2026-12-10T17:21:00.000Z", "revision": "0b6c7c1e-4f0e-4d3a-9a51-2f7e3c1d8a90" }
   ]
 }
 ```
 
-`visitor` is `false` for a request with no visitor cookie. A row carries `"grounded": true` when its preparation read a brief or a link besides the file. `limit` is the drafts a visitor keeps at most (`MEMORY_SCENARIOS_PER_VISITOR`) and `drafts` how many they keep. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
+`visitor` is `false` for a request with no visitor cookie. A row carries `"grounded": true` when its preparation read a brief or a link besides the file, and `revision`, the preparation's own token as its `complete` event named it: a later preparation of the same id has another. `limit` is the drafts a visitor keeps at most (`MEMORY_SCENARIOS_PER_VISITOR`) and `drafts` how many they keep. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 
 ## `DELETE /scenarios/mine`
 
@@ -957,7 +968,7 @@ The dashboard sends the header from the token an operator enters in Settings, in
 { "stored": true, "id": "deep-ocean-station", "savedToDisk": false, "adminWrite": false, "switchable": true }
 ```
 
-`adminWrite` is the server's `ADMIN_WRITE` setting. `switchable` is `true` when the JSON is a runnable scenario package, which `POST /scenario/switch` can then pick.
+`adminWrite` is the server's `ADMIN_WRITE` setting. `switchable` is `true` when the JSON is a runnable scenario package, which `POST /scenario/switch` can then pick. A disk save (`savedToDisk: true`) also carries `preparable`: `true` when the saved JSON is not runnable and the caller's Studio preparation (`POST /compile` with `studio: true`) can land under its id, `false` when it is runnable or its id still names another scenario (a built-in, one the catalog keeps loaded, a file the package ships, another visitor's), so a draft saved there is prepared under an id of its own.
 
 **Status codes**
 
@@ -1021,7 +1032,7 @@ Optional fields:
 
 **200 response**
 
-A `text/event-stream`: `status`, one `progress` event per hook, a `compile_validation_fallback` event for each hook that fell back, `compile_metrics`, then `complete` (`{ "id", "version", "departments", "hooks" }`, and `"searchSkipped": true` where the web search asked for was left out, as it is for a compile on the caller's own model key past the day's count) or `error` (`{ "error" }`). A compile on Ollama that cannot start ends with an `error` event whose message says what to do: start Ollama, or pull the model.
+A `text/event-stream`: `status`, one `progress` event per hook, a `compile_validation_fallback` event for each hook that fell back, `compile_metrics`, then `complete` (`{ "id", "version", "departments", "hooks" }`, `"searchSkipped": true` where the web search asked for was left out, as it is for a compile on the caller's own model key past the day's count, and for a Studio preparation its `revision`, which `GET /scenarios/mine` names too) or `error` (`{ "error" }`). A compile on Ollama that cannot start ends with an `error` event whose message says what to do: start Ollama, or pull the model.
 
 **Status codes**
 

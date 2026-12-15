@@ -7,6 +7,7 @@
  * @module paracosm/dashboard/studio/creator/formFields
  */
 import * as React from 'react';
+import { characterCount } from '../../../../../engine/schema/scenario-source.js';
 import styles from './ScenarioForm.module.scss';
 import { valueAt } from './jsonEdit.js';
 import { pathKey, type JsonPath } from './jsonLines.js';
@@ -83,11 +84,24 @@ export interface TextFieldProps {
   hint?: string;
   /** Lines of a taller field; one line when absent. */
   rows?: number;
-  /** The most characters the field takes. */
+  /** The most characters the field takes, counted as the check counts them. */
   maxLength?: number;
   placeholder?: string;
   /** Runs beside the write of a change (the id that follows the title). */
   onChanged?: (value: string) => void;
+}
+
+/**
+ * `next` held to `most` characters, for a field at its limit: the
+ * characters before the caret, the ones just typed or pasted, give way.
+ * Counted as the check counts them ({@link characterCount}), where a
+ * browser's own `maxlength` counts an emoji as two.
+ */
+export function withinLimit(next: string, caret: number, most: number): string {
+  const over = characterCount(next) - most;
+  if (over <= 0) return next;
+  const before = Array.from(next.slice(0, caret));
+  return before.slice(0, Math.max(0, before.length - over)).join('') + next.slice(caret);
 }
 
 /** A field of text. */
@@ -95,24 +109,38 @@ export function TextField({ path, label, hint, rows, maxLength, placeholder, onC
   const form = useForm();
   const held = valueAt(form.root, path);
   const value = typeof held === 'string' ? held : held === undefined || held === null ? '' : String(held);
-  const change = (next: string) => {
+  const change = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const typed = event.target;
+    let next = typed.value;
+    // Text being composed (an accent, a kanji) is left alone until it is settled; a longer text
+    // than the limit, from the JSON, can still be shortened.
+    const composing = (event.nativeEvent as InputEvent).isComposing === true;
+    if (maxLength !== undefined && !composing && characterCount(next) > Math.max(maxLength, characterCount(value))) {
+      const caret = typed.selectionStart ?? next.length;
+      const fitted = withinLimit(next, caret, Math.max(maxLength, characterCount(value)));
+      const at = Math.max(0, caret - (next.length - fitted.length));
+      // Set on the field itself, so React finds nothing to change and the caret stays where the typing was.
+      typed.value = fitted;
+      typed.setSelectionRange(at, at);
+      if (fitted === value) return;
+      next = fitted;
+    }
     form.set(path, next);
     onChanged?.(next);
   };
   return (
-    <FieldFrame path={path} label={label} hint={maxLength !== undefined && value.length >= maxLength ? `${maxLength} characters at most.` : hint}>
+    <FieldFrame path={path} label={label} hint={maxLength !== undefined && characterCount(value) >= maxLength ? `${maxLength} characters at most.` : hint}>
       {({ id, describedBy, invalid }) => (rows ? (
         <textarea
           id={id}
           className={styles.input}
           rows={rows}
           value={value}
-          maxLength={maxLength}
           placeholder={placeholder}
           readOnly={form.readOnly}
           aria-invalid={invalid}
           aria-describedby={describedBy}
-          onChange={event => change(event.target.value)}
+          onChange={change}
           onFocus={() => form.tie(path)}
         />
       ) : (
@@ -121,12 +149,11 @@ export function TextField({ path, label, hint, rows, maxLength, placeholder, onC
           type="text"
           className={styles.input}
           value={value}
-          maxLength={maxLength}
           placeholder={placeholder}
           readOnly={form.readOnly}
           aria-invalid={invalid}
           aria-describedby={describedBy}
-          onChange={event => change(event.target.value)}
+          onChange={change}
           onFocus={() => form.tie(path)}
         />
       ))}

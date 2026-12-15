@@ -1181,8 +1181,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // prepares it again under the same id, and no one else takes the id.
   /** The visitor whose Studio preparation made each Studio-prepared scenario. */
   const studioMakers = new Map<string, string>();
-  /** The source each scenario prepared through POST /compile was sent, and its digest. */
-  const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number; grounded?: boolean }>();
+  /**
+   * The source each scenario prepared through POST /compile was sent, its digest, and the
+   * preparation's revision: a token of its own, so a page that recorded one preparation of an
+   * id tells it from a later one under the same id (another tab's, with another brief).
+   */
+  const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number; grounded?: boolean; revision: string }>();
   /** The Studio preparations compiling now, by id, and the visitor preparing each. */
   const studioPreparing = new Map<string, string>();
   /** The scenario source schema as JSON Schema text, made at its first request. */
@@ -3365,23 +3369,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
-    // The scenario for this caller: ?id= when given, else the visitor's
-    // pick, else the server's default. The dashboard never sends ?id=; its
-    // Run controls stay disabled until this answers 200, so a 503 while the
-    // pick re-compiles after a restart makes the page wait and try again.
-    // GET /scenario/source?id= answers the file a scenario was made from,
-    // with its digest (scenarioSourceFor): the file Studio's creator opens a
-    // copy of, a Download saves, and Edit this scenario compares with a
-    // run's digest. GET /scenario?id= keeps answering Run's projection,
-    // which leaves out the world, the events, the effects and more.
-    // The scenario source schema as a JSON Schema file, for a person's own editor.
-    if (req.method === 'GET' && req.url === '/schema/scenario-source.json') {
+    // The scenario source schema as a JSON Schema file, for a person's own
+    // editor. A query (`?v=2`, as an editor or a cache adds to a schema's
+    // address) is the same file.
+    if (req.method === 'GET' && (req.url === '/schema/scenario-source.json' || req.url?.startsWith('/schema/scenario-source.json?'))) {
       scenarioSourceSchemaText ??= JSON.stringify(scenarioSourceJsonSchema(), null, 2);
       res.writeHead(200, { 'Content-Type': 'application/schema+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' });
       res.end(scenarioSourceSchemaText);
       return;
     }
 
+    // GET /scenario/source?id= answers the file a scenario was made from,
+    // with its digest (scenarioSourceFor): the file Studio's creator opens a
+    // copy of, a Download saves, and Edit this scenario compares with a
+    // run's digest. GET /scenario?id= keeps answering Run's projection,
+    // which leaves out the world, the events, the effects and more.
     if (req.method === 'GET' && (req.url === '/scenario/source' || req.url?.startsWith('/scenario/source?'))) {
       const headers = { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS };
       let id = '';
@@ -3424,8 +3426,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const entry = found.kind === 'draft' ? undefined : customScenarioCatalog.get(id);
       const sources = entry ? hookSourcesOf(entry.scenario) : null;
       const provenance = sources && Object.keys(sources.hooks).length > 0 ? makeRunProvenance({ compiler: sources.model }) : undefined;
+      // A preparation's maker reads which preparation this file is, as GET /scenarios/mine names it.
+      const revision = found.kind === 'studio' && studioMakers.get(id) === readVisitorId(req) ? preparedSources.get(id)?.revision : undefined;
       res.writeHead(200, headers);
-      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}) }));
+      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}), ...(revision ? { revision } : {}) }));
       return;
     }
 
@@ -3434,7 +3438,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // newest edit first. A request with no visitor cookie owns none.
     if (req.method === 'GET' && (req.url === '/scenarios/mine' || req.url?.startsWith('/scenarios/mine?'))) {
       const visitorId = readVisitorId(req);
-      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; grounded?: boolean; editedAt: number }
+      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; grounded?: boolean; revision?: string; editedAt: number }
       const rows = new Map<string, MineRow>();
       if (visitorId !== ANONYMOUS_VISITOR) {
         for (const [id, held] of ownMemoryScenarios(req) ?? new Map<string, MemoryScenario>()) {
@@ -3445,9 +3449,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         for (const [id, maker] of studioMakers) {
           const entry = customScenarioCatalog.get(id);
           if (maker !== visitorId || !entry) continue;
-          const preparedAt = preparedSources.get(id)?.preparedAt ?? compiledEntryInfo.get(id)?.enteredAt ?? 0;
+          const prepared = preparedSources.get(id);
+          const preparedAt = prepared?.preparedAt ?? compiledEntryInfo.get(id)?.enteredAt ?? 0;
           const row = rows.get(id) ?? { id, name: entry.scenario.labels?.name || id, draft: false, prepared: false, editedAt: 0 };
-          rows.set(id, { ...row, prepared: true, preparedAt: new Date(preparedAt).toISOString(), ...(preparedSources.get(id)?.grounded ? { grounded: true } : {}), editedAt: Math.max(row.editedAt, preparedAt) });
+          rows.set(id, {
+            ...row,
+            prepared: true,
+            preparedAt: new Date(preparedAt).toISOString(),
+            ...(prepared?.grounded ? { grounded: true } : {}),
+            // Which preparation of the id this is, as the `complete` event of POST /compile named it.
+            ...(prepared ? { revision: prepared.revision } : {}),
+            editedAt: Math.max(row.editedAt, preparedAt),
+          });
         }
       }
       const scenarios = [...rows.values()]
@@ -3503,6 +3516,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
+    // GET /scenario: the scenario for this caller: ?id= when given, else the
+    // visitor's pick, else the server's default. The dashboard never sends
+    // ?id=; its Run controls stay disabled until this answers 200, so a 503
+    // while the pick re-compiles after a restart makes the page wait and try again.
     if ((req.url === '/scenario' || req.url?.startsWith('/scenario?')) && req.method === 'GET') {
       let namedId: string | undefined;
       if (req.url?.includes('?')) {
@@ -3915,6 +3932,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         };
         const switchable = isRunnableScenarioPackage(scenarioJson);
         let savedToDisk = false;
+        let preparable = false;
         if (saveToDisk) {
           if (!requireAdminToken(req, res)) {
             console.warn('[scenarios] scenario disk write refused: admin credential missing, wrong or not configured');
@@ -3963,6 +3981,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               source: 'disk',
             });
           }
+          // A saved file that is not runnable is prepared as a visitor's own (Studio's Run), and no
+          // preparation lands under an id that already names something else: a built-in's, one the
+          // catalog keeps loaded, a file this package ships or another visitor's. The answer says
+          // whether POST /compile takes this file under its id.
+          preparable = !switchable && !compileIdTaken(readVisitorId(req), scenarioJson.id, true);
         } else {
           const id: unknown = scenarioJson.id;
           if (typeof id !== 'string') {
@@ -4030,7 +4053,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         }
 
         res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-        res.end(JSON.stringify({ stored: true, id: scenarioJson.id, savedToDisk, adminWrite, switchable }));
+        res.end(JSON.stringify({ stored: true, id: scenarioJson.id, savedToDisk, adminWrite, switchable, ...(savedToDisk ? { preparable } : {}) }));
       } catch (err) {
         writeJsonError(res, err);
       }
@@ -4045,13 +4068,24 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // get a specific "needs compile" error instead of the misleading
     // "Unknown". The pick is the visitor's alone: the event buffer and the
     // run in it belong to whoever ran it, so nothing shared changes here.
+    // `revision` (a Studio preparation's) or `digest` (a published file's)
+    // names the version the caller checked: an id that has another version
+    // by now answers 409 and is not picked.
     if (req.url === '/scenario/switch' && req.method === 'POST') {
       try {
-        const { id } = JSON.parse(await readBody(req, maxRequestBodyBytes)) as { id?: unknown };
+        const { id, revision, digest } = JSON.parse(await readBody(req, maxRequestBodyBytes)) as { id?: unknown; revision?: unknown; digest?: unknown };
         const named = typeof id === 'string' ? id : String(id);
         const resolved = resolveRequestScenario(req, named);
         if (!('scenario' in resolved)) {
           writeScenarioRefusal(res, resolved);
+          return;
+        }
+        const entry = customScenarioCatalog.get(named);
+        const source = digest !== undefined && entry ? catalogSource(named, entry) : null;
+        if ((revision !== undefined && preparedSources.get(named)?.revision !== revision)
+          || (digest !== undefined && (source === null || (source.digest ?? scenarioSourceDigestNow(source.source)) !== digest))) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'changed', message: 'This id has another version now.' }));
           return;
         }
         const cookie = pickCookie(named, pickCookieSecure);
@@ -4696,7 +4730,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // The file as sent, its digest and, for a Studio preparation, its
         // maker: GET /scenario/source answers the file, a run of the package
         // records the digest, and GET /scenarios lists it to its maker alone.
-        preparedSources.set(compiled.id, { source: scenarioJson as Record<string, unknown>, digest: preparedDigest, preparedAt: Date.now(), grounded: compileGrounded });
+        const revision = randomUUID();
+        preparedSources.set(compiled.id, { source: scenarioJson as Record<string, unknown>, digest: preparedDigest, preparedAt: Date.now(), grounded: compileGrounded, revision });
         recordScenarioSourceDigest(compiled, preparedDigest);
         if (studioPreparation) studioMakers.set(compiled.id, compileVisitor);
         else studioMakers.delete(compiled.id);
@@ -4726,7 +4761,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           totalFallbacks: compileSnap.fallbacks.length,
         })}\n\n`);
 
-        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length, ...(searchSkipped ? { searchSkipped } : {}) })}\n\n`);
+        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length, ...(searchSkipped ? { searchSkipped } : {}), ...(studioPreparation ? { revision } : {}) })}\n\n`);
         res.end();
       } catch (err) {
         if (!res.headersSent) {
