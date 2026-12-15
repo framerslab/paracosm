@@ -28,7 +28,7 @@ import type { CompileOptions, GenerateTextFn } from './types.js';
 import { CompileStoppedError } from './types.js';
 import { resolveProviderWithFallback } from '../provider/resolver.js';
 import { resolveProviderFromCredentials } from '../provider/credentials.js';
-import { apiKeyFor, assertTextProvider, ownEntry, providerCallOptions, providerFacts, type ProviderCall } from '../provider/providers.js';
+import { apiKeyFor, assertTextProvider, ownEntry, providerCallOptions, providerFacts, searchesByDefault, type ProviderCall } from '../provider/providers.js';
 import { checkLocalModels } from '../provider/local-check.js';
 import {
   COMPILE_SCHEMA_VERSION,
@@ -536,7 +536,7 @@ export async function compileScenario(
     // caller turns search on: the brief's search queries are the brief's
     // words, and nothing leaves the machine by default. Elsewhere the
     // default stays on.
-    const seedWebSearch = options.webSearch ?? (routedProvider !== undefined && providerFacts(routedProvider).local ? false : undefined);
+    const seedWebSearch = options.webSearch ?? (routedProvider !== undefined && !searchesByDefault(routedProvider) ? false : undefined);
     const sig = seedSignature({
       seedText: options.seedText,
       seedUrl: options.seedUrl,

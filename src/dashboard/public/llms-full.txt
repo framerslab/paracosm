@@ -96,7 +96,7 @@ Each model declares its axes, drift table, prompt cues. Custom models register i
 Pass a brief, paper, URL, or JSON draft into the compiler.
 
 1. LLM extracts topics, facts, search queries
-2. AgentOS `WebSearchService` fans out to Firecrawl, Tavily, Serper, Brave in parallel
+2. AgentOS `WebSearchService` fans out to Firecrawl, Tavily, Serper, Brave in parallel, each with a key set (on Ollama only with `webSearch: true`)
 3. Results pass through semantic dedup, Reciprocal Rank Fusion (RRF), Cohere Rerank v3.5
 4. Resulting `KnowledgeBundle` ingests into AgentOS sqlite-backed memory store
 5. Every department analysis can recall semantically and cite the same sources
@@ -219,7 +219,8 @@ Largest cost lever: tool reuse after turn 3. Anthropic prompt cache hits the sha
 ## Network behavior
 
 - On OpenAI, Anthropic or another hosted provider, compiling a scenario and running it both call that provider's API
-- On Ollama nothing needs the internet: every model call goes to the model on your computer, and a compile from a brief searches the web only with `webSearch: true` (`--web-search`). Live search and a seed read from a URL are the other network uses
+- On Ollama nothing needs the internet: every model call of a compile or a run given `provider: 'ollama'` goes to the model on your computer, and a compile from a brief searches the web only with `webSearch: true` (`--web-search`). Live search and a seed read from a URL are the other network uses
+- In the dashboard on Ollama, a compiled brief is never searched for. The scenario editor in Settings has a web search box that starts ticked. The Digital twin tab, Studio when it prepares a scenario, and that editor when it names no provider call OpenAI or Anthropic when one of their keys is set: start the dashboard with neither to keep every model call on your computer
 - Web search is optional: live search is off by default for a run, and department research then comes from the scenario's knowledge bundle
 
 ## Pricing model

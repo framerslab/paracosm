@@ -264,7 +264,7 @@ paracosm compile scenarios/submarine.json --provider ollama --model qwen2.5:14b
 
 In the dashboard (`paracosm dashboard`), Settings lists **Ollama (this computer)** under Provider, with a field for the model and one for the address. The OpenAI and Anthropic key fields hide while it is chosen. Once a run from Settings has run on Ollama, Quickstart compiles a brief and writes leaders on that provider, model and address too, and a chat with a person of a saved run on Ollama stays on that run's model.
 
-A compile from a brief or a URL on Ollama searches the web for the brief's facts only when you turn search on (`webSearch: true`, `--web-search`); by default its search queries stay on your computer.
+A compile from a brief or a URL on Ollama searches the web for the brief's facts only when you turn search on (`webSearch: true`, `--web-search`); by default its search queries stay on your computer. A brief compiled in the dashboard on Ollama is never searched for. The scenario editor in the dashboard's Settings is the exception: its **Web search enrichment** box starts ticked, so untick it before you compile there on Ollama.
 
 Paracosm reaches Ollama at `baseUrl` (`--base-url` on the command line), else `OLLAMA_BASE_URL`, else `http://localhost:11434`. A client from `createParacosmClient()` takes the call's own `baseUrl` first, then the client's `baseUrl` option, then `PARACOSM_BASE_URL`. Before the first model call Paracosm checks that Ollama answers and holds the model (when it makes the calls itself; a compile given a `generateText` of your own makes no such check):
 
@@ -274,13 +274,14 @@ Paracosm reaches Ollama at `baseUrl` (`--base-url` on the command line), else `O
 
 Either stops the compile or the run before turn 1, and no partial run is saved. A run on Ollama never falls back to a hosted provider, even with `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` set, and no key is sent to it.
 
-**Other network uses, and how to turn each off.** With a local model, three things can still reach the network:
+**Other network uses, and how to turn each off.** With a local model, four things can still reach the network:
 
 | What | When | Off |
 |---|---|---|
 | Live search in a run | `liveSearch: true`, `--live`, Live Search in Settings | Off by default. Leave it off. |
-| Seed research in a compile from a brief or a URL | On Ollama only when you turn it on (`webSearch: true`, `--web-search`) and a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`). On a hosted provider it is on whenever a search key is set. | Off by default on Ollama. Elsewhere pass `webSearch: false` (`run()`, `runMany()`, `compileScenario()`) or `--no-web-search`, or unset those keys. |
-| Seed from a URL | `seedUrl`, `--seed-url`, `run(new URL(...))` | Pass the text with `seedText` instead. |
+| Seed research in a compile from a brief or a URL | On Ollama only when you turn it on (`webSearch: true`, `--web-search`, or the **Web search enrichment** box in Settings' scenario editor, which starts ticked) and a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`). On a hosted provider it is on whenever a search key is set. | Off by default on Ollama, except in that editor: untick the box. Elsewhere pass `webSearch: false` (`run()`, `runMany()`, `compileScenario()`) or `--no-web-search`, or unset those keys. |
+| Seed from a URL | `seedUrl`, `--seed-url`, `run(new URL(...))`, the Link tab beside a brief. The page is read over the network; with a search key set, its address can go to that service to be read. | Pass the text with `seedText`, or paste it into the brief. |
+| A hosted model, from the dashboard | With an OpenAI or Anthropic key set, on the server or in Settings, these parts call that provider whatever Settings names: the Digital twin tab (the server also compiles its scenario when it starts), Studio when it prepares a scenario, and Settings' scenario editor when it names no provider. | Start the dashboard with neither key set. In the scenario editor, type `ollama` under Compile Provider Override. |
 
 The dashboard on your computer serves its own fonts and loads no analytics: only the hosted demo counts visits.
 

@@ -158,7 +158,7 @@ A hook that fails either check is generated again, with one `[compile]` line tha
 
 What this holds after a deploy that changes the runner's rules or what its context holds: a compile restores every cached hook that passes both checks with no model call, and calls the model once for each hook that does not. A server restores its saved scenarios at boot with every saved hook that passes both checks; each one that does not keeps the compiler's fallback, and raising `COMPILE_SCHEMA_VERSION` compiles every saved scenario again at the next boot, on the keys that compile may use. The checks read the text and take no path through it. The second reads code only: a name in a string, a template's text, a regular expression or a comment is not counted. It does count a name the hook never reaches, or one the hook declares for itself, so such a hook is generated again though it would have run. It reads a member where its name is written, after a dot or in brackets as a string (`Symbol['for']`). A built-in the hook reaches without writing its name, through a key it computes for example, is not found: that hook is restored and throws at the call that reaches the built-in. A restored hook is not run through its smoke test, so a hook that fails for any other reason (a key the state does not hold, say) is restored as it is and fails where it did before.
 
-Compilation costs ~$0.10 and is cached to disk. The compiler accepts `--seed-text` and `--seed-url` for domain research, and `--no-web-search` to skip web enrichment (on Ollama web enrichment is off unless `--web-search` or `webSearch: true` turns it on). `compileFromSeed` (`WorldModel.fromPrompt`, the Quickstart) is the prompt-only wrapper: a model drafts this same JSON contract from a prompt or a document, and the draft is normalized, checked and compiled.
+Compilation costs ~$0.10 and is cached to disk. The compiler accepts `--seed-text` and `--seed-url` for domain research, and `--no-web-search` to skip web enrichment (on Ollama web enrichment is off unless `--web-search` or `webSearch: true` turns it on: `searchesByDefault` in [`providers.ts`](../src/engine/provider/providers.ts) holds that default for the compiler, the command line, `POST /compile` and the brief's grounding pass). `compileFromSeed` (`WorldModel.fromPrompt`, the Quickstart) is the prompt-only wrapper: a model drafts this same JSON contract from a prompt or a document, and the draft is normalized, checked and compiled.
 
 #### Providers
 
@@ -898,8 +898,9 @@ switch happens only when the visitor loads the result.
 
 Two search paths feed that trace. The compiler's seed research uses AgentOS
 `WebSearchService`, shared with the departments' search tool. The optional
-grounding pass uses `@framers/agentos-ext-web-search`, trying the configured
-Serper, Tavily and Firecrawl providers in that order until it has results.
+grounding pass uses `@framers/agentos-ext-web-search`, asking every configured
+provider of Serper, Tavily and Firecrawl at once. A brief on Ollama has no
+grounding pass, and its trace says so first (`grounding`, `skipped`).
 Each path contributes the sources it kept, in arrival order. Only public
 HTTP(S) source links are shown. Link fetches and Firecrawl page reads still
 use the guarded page-reading path. Briefs and credentials stay out of event

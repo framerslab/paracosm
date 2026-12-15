@@ -37,7 +37,7 @@ import {
   VISITOR_KEY_TRANSPORT_REFUSAL,
 } from '../engine/provider/credentials.js';
 import { hostedModelRouting, hostedRunModels } from './hosted-model-policy.js';
-import { addressDigest, baseUrlFor, isTextProvider, providerChoices, providerFacts, UnknownProviderError } from '../engine/provider/providers.js';
+import { addressDigest, baseUrlFor, isTextProvider, providerChoices, providerFacts, searchesByDefault, UnknownProviderError } from '../engine/provider/providers.js';
 import {
   describeCustomScenarioSource,
   type CustomScenarioEntry,
@@ -424,11 +424,16 @@ function refuseUnencryptedKeys(req: IncomingMessage, res: ServerResponse, namedP
   return true;
 }
 
-/** Uses the compiler's seed test, including truthy values that are not strings. */
-function compileUsesHostSearch(body: Record<string, unknown>, env: NodeJS.ProcessEnv): boolean {
+/**
+ * Whether a compile reads the web on the server's search or scraping keys.
+ * Uses the compiler's seed test, including truthy values that are not
+ * strings. `webSearch` is the value the compile runs with, its default
+ * already worked out for the provider it runs on.
+ */
+function compileUsesHostSearch(body: Record<string, unknown>, webSearch: unknown, env: NodeJS.ProcessEnv): boolean {
   const seeded = Boolean(body.seedText || body.seedUrl);
   const scrapes = Boolean(body.seedUrl) && normalizeCredential(env.FIRECRAWL_API_KEY) !== undefined;
-  return seeded && ((body.webSearch ?? true) !== false || scrapes);
+  return seeded && (webSearch !== false || scrapes);
 }
 
 /**
@@ -4377,12 +4382,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           apiKey: normalizeCredential(apiKey),
           anthropicKey: normalizeCredential(anthropicKey),
         };
-        if (serverMode === 'hosted_demo' &&
-            (!hasProviderCredentials(compileCredentials) || compileUsesHostSearch(body, env)) &&
-            fromAnotherSite(req, allowedOrigins)) {
-          writeCrossSiteRefusal(res);
-          return;
-        }
         // The hosted demo's model policy (hosted-model-policy.ts), checked
         // before the compile limit counts the request: a host-paid compile
         // on OpenAI, a compile on the caller's key on that key's provider,
@@ -4393,6 +4392,22 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           credentials: compileCredentials,
           requestedProvider: compileProviderId,
         });
+        // The provider the compile runs on, which on the hosted demo is not
+        // always the one the request names.
+        const envDefaultProvider = env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY ? 'anthropic' : 'openai';
+        const provider = compileRouting && compileRouting.payer !== 'refused'
+          ? compileRouting.provider
+          : resolveProviderFromCredentials(compileProviderId, compileCredentials, envDefaultProvider);
+        // A compile on a model on this machine searches the web only when
+        // the request turns search on. Worked out once, so the checks and
+        // the day's count below read what the compile itself runs with.
+        let compileWebSearch = webSearch ?? searchesByDefault(provider);
+        if (serverMode === 'hosted_demo' &&
+            (!hasProviderCredentials(compileCredentials) || compileUsesHostSearch(body, compileWebSearch, env)) &&
+            fromAnotherSite(req, allowedOrigins)) {
+          writeCrossSiteRefusal(res);
+          return;
+        }
         if (compileRouting?.payer === 'refused') {
           console.log('  [demo-mode] /compile refused: a host-paid compile needs the host OpenAI key');
           writeHostedRefusal(res, compileRouting);
@@ -4462,7 +4477,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // through the host's scraping key (FIRECRAWL_API_KEY) whatever
         // webSearch says, so an own-key compile from one counts too, and
         // past the limit it is refused.
-        let compileWebSearch = webSearch ?? true;
         let compileMaxSearches = maxSearches;
         if (isHostedDemoCompile) {
           const requested = typeof maxSearches === 'number' && Number.isFinite(maxSearches) ? Math.floor(maxSearches) : HOSTED_COMPILE_MAX_SEARCHES;
@@ -4499,10 +4513,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           }
         }
 
-        const envDefaultProvider = env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY ? 'anthropic' : 'openai';
-        const provider = compileRouting
-          ? compileRouting.provider
-          : resolveProviderFromCredentials(compileProviderId, compileCredentials, envDefaultProvider);
         // Force the cheapest class only when the host is billing
         // (hosted-demo mode + no session key). Local dev and BYO-key
         // paths honor the requested model.

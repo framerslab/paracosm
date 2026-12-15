@@ -3,6 +3,7 @@ import { sendEvent, sendRunEvent } from '../../analytics/send';
 import { lastLaunchModelRoute, readLastLaunchConfig, readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { CompileRequestError, compileScenarioWithPolling, type CompileScenarioResult, type CompileStatus } from './compile-poll';
+import { compileStages } from './compile-stages';
 import { formatResetTime } from './first-screen/launchFailure';
 import { readReplacedBrief, readSimulationBrief, writeReplacedBrief, writeSimulationBrief } from './builder-draft';
 import { WarningGlyph } from './first-screen/marks';
@@ -630,23 +631,14 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
 });
 
 function CompileProgress({ status, elapsed }: { status: CompileStatus; elapsed: number }) {
-  const steps = [
-    { hooks: ['draft'], label: 'Draft the world' },
-    { hooks: ['seed', 'grounding'], label: 'Ground it in sources' },
-    { hooks: ['milestones'], label: 'Write the departments and the events' },
-  ];
+  const { stages, current } = compileStages(status);
   const clock = [Math.floor(elapsed / 60), elapsed % 60].map(value => String(value).padStart(2, '0')).join(':');
-  const recent = status.steps?.at(-1);
-  const step = recent ? steps.findIndex(item => item.hooks.includes(recent.step)) : -1;
   return <section className={styles.progress} aria-label="Compile progress">
     <h3 className={styles.subheading} data-text="heading">Compiling your brief</h3>
-    <p className={styles.data}>compiling · <time>{clock}</time>{step >= 0 ? ` · step ${step + 1} of ${steps.length}` : ''}</p>
-    <span className="sr-only" role="status">{step >= 0 ? steps[step]?.label : 'Compiling your brief'}</span>
+    <p className={styles.data}>compiling · <time>{clock}</time>{current >= 0 ? ` · step ${current + 1} of ${stages.length}` : ''}</p>
+    <span className="sr-only" role="status">{stages[current]?.label ?? 'Compiling your brief'}</span>
     <ol className={styles.steps}>
-      {steps.map(item => {
-        const last = status.steps?.filter(mark => item.hooks.includes(mark.step)).at(-1);
-        return <li key={item.label} data-state={last?.status} aria-current={last?.status === 'generating' ? 'step' : undefined}>{item.label}</li>;
-      })}
+      {stages.map(stage => <li key={stage.id} data-state={stage.state} aria-current={stage.state === 'generating' ? 'step' : undefined}>{stage.label}</li>)}
     </ol>
     <ScenarioSources status={status} />
     {status.milestones?.length ? <ul className={styles.log} aria-label="Written milestones">

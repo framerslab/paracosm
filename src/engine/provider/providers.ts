@@ -111,6 +111,16 @@ export function providerFacts(id: LlmProvider): ProviderFacts {
   };
 }
 
+/**
+ * Whether a compile on `provider` searches the web when its caller does not
+ * say. On a model on this machine it does not: the search queries are the
+ * brief's own words, and nothing leaves the machine by default. On a hosted
+ * provider it does.
+ */
+export function searchesByDefault(provider: LlmProvider): boolean {
+  return !providerFacts(provider).local;
+}
+
 /** True when `id` is one of AgentOS's text providers. */
 export function isTextProvider(id: string): boolean {
   return textProviderIds().includes(id);

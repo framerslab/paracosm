@@ -35,7 +35,7 @@ import {
   resolveProviderFromCredentials,
   type ProviderCredentialOptions,
 } from '../../engine/provider/credentials.js';
-import { isTextProvider } from '../../engine/provider/providers.js';
+import { isTextProvider, searchesByDefault } from '../../engine/provider/providers.js';
 import { LocalModelUnavailableError } from '../../engine/provider/local-check.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
@@ -713,7 +713,7 @@ export async function handleCompileFromSeed(
   // scenario's brief, which read the seed alone. The signature hashes the
   // routing, so a request joins only a compile that runs on its own keys.
   const { apiKey, anthropicKey, provider, model, baseUrl, readBeforeLoad = false, ground, ...seedInput } = parsed.data;
-  const withGrounding = readBeforeLoad && ground === true;
+  const groundingAsked = readBeforeLoad && ground === true;
   if (readBeforeLoad && !deps.compileVisitor) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Open the dashboard before compiling a brief.' }));
@@ -724,6 +724,10 @@ export async function handleCompileFromSeed(
     writeRefusal(res, calls);
     return;
   }
+  // Grounding searches the web for the scenario's own words, and the brief
+  // has no switch for it, so a brief on a model on this machine is never
+  // grounded: nothing of it leaves the machine.
+  const withGrounding = groundingAsked && searchesByDefault(calls.provider);
   sweepStaleJobs();
   // Legacy callers can reuse the scenario already published to the
   // public catalog. A readable compile is private to its submitting cookie.
@@ -795,6 +799,9 @@ export async function handleCompileFromSeed(
   const jobId = randomUUID();
   const startedAt = Date.now();
   const trace = readBeforeLoad ? createCompileTrace(startedAt) : undefined;
+  // Known before the compile starts, so it is said first: the page never
+  // names a search this compile does not make.
+  if (groundingAsked && !withGrounding) trace?.step('grounding', 'skipped');
   const job: CompileJob = {
     jobId,
     signature,
