@@ -8,8 +8,8 @@
    ========================================================================== */
 
 /* The page frame and the spacing scale every page shares: the landing page,
-   the dashboard's tabs, the site's pages, the blog and the API docs read
-   them from this sheet.
+   the dashboard's tabs, the site's pages and the API docs read them from
+   this sheet.
    - --page-max is the column every page's content stands in, centred, with
      --page-gutter at least at each side (16 px on a phone, 24 px from
      600 px): the header's row, each page's content and the foot start and
@@ -199,8 +199,7 @@ html.light {
    between the dots fade in last. Each animation runs once and holds its
    first frame through its wait, so nothing shows before it is drawn. Once
    the draw is over the header marks itself drawn (assets/site-header.js),
-   so a mark that is hidden and shown again stays at rest. The landing page's
-   nameplate mark draws with it (assets/landing.css). */
+   so a mark that is hidden and shown again stays at rest. */
 @keyframes sh-spoke-draw {
   from { stroke-dasharray: 22; stroke-dashoffset: 22; }
   to { stroke-dasharray: 22; stroke-dashoffset: 0; }

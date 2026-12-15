@@ -1387,13 +1387,21 @@ html:not(.js) .rv {
   --lp-side-a: #e8b44a;
   --lp-side-b: #4ca8a8;
   --lp-green: #6aad48;
+  /* A colony's field: its ground, its tiles at full strength, and the ink of
+     the people and marks that stand on it. Watch's fields take the same
+     (src/dashboard/src/theme/tokens.css). */
+  --lp-field-ground-a: #14100a;
+  --lp-field-ground-b: #0a1414;
+  --lp-field-tile-a: #e8b44a;
+  --lp-field-tile-b: #4ca8a8;
+  --lp-field-ink: #f5f0e4;
+  --lp-field-loss: #f08a5c;
   /* The page frame (assets/site-header.css): the column and its side gutter. */
   --lp-pad: var(--page-gutter);
   --lp-column: var(--page-max);
   --lp-read: 18px;
   --lp-install-width: 308px;
   --lp-small: 15px;
-  --lp-wordmark: 36px;
   --lp-claim: 24px;
   /* The timelines' type scale: one face, size and weight a role, wherever
      the page sets a timeline (FEATURES.md, Readability). Inter for the words
@@ -1419,11 +1427,17 @@ html.light {
   --lp-side-a: #6b4700;
   --lp-side-b: #186060;
   --lp-green: #305a10;
+  --lp-field-ground-a: #faf1dc;
+  --lp-field-ground-b: #e8f0e6;
+  --lp-field-tile-a: #b06a06;
+  --lp-field-tile-b: #0e7466;
+  --lp-field-ink: #1a1208;
+  --lp-field-loss: #7d2508;
 }
 html { color-scheme: dark; scroll-padding-top: 72px; }
 html.light { color-scheme: light; }
-@media (min-width: 600px) { :root { --lp-wordmark: 54px; --lp-claim: 32px; } }
-@media (min-width: 1100px) { :root { --lp-wordmark: 72px; --lp-claim: 36px; } }
+@media (min-width: 600px) { :root { --lp-claim: 32px; } }
+@media (min-width: 1100px) { :root { --lp-claim: 36px; } }
 @media (min-width: 1440px) { :root { --lp-claim: 40px; } }
 
 .lp-first :focus-visible {
@@ -1432,18 +1446,17 @@ html.light { color-scheme: light; }
 }
 .lp-first :focus:not(:focus-visible) { outline: none; }
 
-/* The header is the one header of every page: assets/site-header.css. The
-   logotype's second half keeps the accent on the page's own nameplate. */
-.lp-cosm { color: var(--lp-amber); }
-
-/* The first screen. */
+/* The first screen: the claim, what Paracosm is, one row of keys, and the
+   saved run. From 1,100 px the run takes the rest of the window's height, its
+   two fields growing into what its words leave. */
 .lp-first {
   background: var(--lp-ground);
   color: var(--lp-ink);
-  padding: 24px var(--lp-pad) 40px;
+  padding: 14px var(--lp-pad) 6px;
   text-align: left;
 }
-.lp-first p, .lp-first ul, .lp-first ol { margin: 0; }
+.lp-first p, .lp-first ul, .lp-first ol, .lp-first dl, .lp-first dd { margin: 0; }
+.lp-first ul, .lp-first ol { list-style: none; padding: 0; }
 .lp-col {
   /* Star on GitHub's column from 600 px, where it shows its whole name. */
   --lp-star-width: 160px;
@@ -1455,147 +1468,68 @@ html.light { color-scheme: light; }
   column-gap: 8px;
   /* The page's own order at every width, so keyboard focus moves as the page reads. */
   grid-template-areas:
-    "words words"
+    "claim claim"
     "lead lead"
     "key star"
     "install install"
-    "trust trust"
     "replay replay"
-    "open open";
-  row-gap: 16px;
+    "trust trust";
 }
-.lp-words-a { grid-area: words; }
+.lp-first .lp-claim { grid-area: claim; }
 .lp-lead { grid-area: lead; }
 .lp-key { grid-area: key; }
 .lp-star { grid-area: star; }
 .lp-install { grid-area: install; }
-.lp-trust { grid-area: trust; }
 .lp-replay { grid-area: replay; }
-.lp-open-row { grid-area: open; }
+.lp-trust { grid-area: trust; }
+.lp-first .lp-install { margin-top: 8px; }
+.lp-first .lp-key, .lp-first .lp-install-field { min-height: 56px; }
+.lp-first .lp-key { padding-block: 5px; }
 /* From 600 px the two keys share a row and the install line stands under
    them; from 800 px the row holds the three. */
 @media (min-width: 600px) {
   .lp-col {
-    grid-template-columns: minmax(0, 260px) 12px var(--lp-star-width) minmax(0, 1fr);
-    column-gap: 0;
+    grid-template-columns: minmax(0, 260px) var(--lp-star-width) minmax(0, 1fr);
+    column-gap: 12px;
     grid-template-areas:
-      "words words words words"
-      "lead lead lead lead"
-      "key . star ."
-      "install install install install"
-      "trust trust trust trust"
-      "replay replay replay replay"
-      "open open open open";
+      "claim claim claim"
+      "lead lead lead"
+      "key star ."
+      "install install install"
+      "replay replay replay"
+      "trust trust trust";
   }
-  .lp-install { width: var(--lp-install-width); margin-inline: 0; }
+  .lp-first .lp-install { width: var(--lp-install-width); margin-inline: 0; }
 }
 @media (min-width: 800px) {
   .lp-col {
-    grid-template-columns: minmax(0, 260px) 12px var(--lp-star-width) 12px var(--lp-install-width) minmax(0, 1fr);
     grid-template-areas:
-      "words words words words words words"
-      "lead lead lead lead lead lead"
-      "key . star . install ."
-      "trust trust trust trust trust trust"
-      "replay replay replay replay replay replay"
-      "open open open open open open";
+      "claim claim claim"
+      "lead lead lead"
+      "key star install"
+      "replay replay replay"
+      "trust trust trust";
   }
+  .lp-first .lp-install { margin-top: 0; }
 }
-/* From 1,100 px the lead stands beside the name and the claim. The name's
-   column (the first five tracks) and the lead's keep their widths; the
-   install line (308 px) spans the fifth track, the gap and the seventh. */
+/* From 1,100 px the Run key says what a run costs beside its label, so the row is one line high. */
 @media (min-width: 1100px) {
-  .lp-col {
-    grid-template-columns: 260px 12px var(--lp-star-width) 12px 136px 32px 140px minmax(0, 1fr);
-    grid-template-areas:
-      "words words words words words . lead lead"
-      "key . star . install install install ."
-      "trust trust trust trust trust trust trust trust"
-      "replay replay replay replay replay replay replay replay"
-      "open open open open open open open open";
-    row-gap: 20px;
-  }
-  .lp-lead { align-self: end; }
-}
-/* From 1,280 px the trust line stands beside the three, in the lead's
-   column. Its three lines are 12 px taller than the keys, so it overhangs
-   the row by 6 px above and below and the row keeps the keys' height. */
-@media (min-width: 1280px) {
-  .lp-col {
-    grid-template-columns: 260px 12px var(--lp-star-width) 12px 136px 32px 140px 32px minmax(0, 1fr);
-    grid-template-areas:
-      "words words words words words . lead lead lead"
-      "key . star . install install install . trust"
-      "replay replay replay replay replay replay replay replay replay"
-      "open open open open open open open open open";
-  }
-  .lp-first .lp-trust { align-self: center; margin-block: -6px; }
-}
-/* The lead keeps its 552 px; the trust line takes 396 px, room for its
-   second line (the licence, Built on AgentOS and the version) to stay whole. */
-@media (min-width: 1440px) {
-  .lp-col { grid-template-columns: 280px 12px var(--lp-star-width) 12px 136px 48px 124px 32px minmax(0, 1fr); }
-}
-
-.lp-nameplate {
-  display: flex;
-  align-items: center;
-  gap: 0.25em;
-  font: 600 var(--lp-wordmark)/1.35 var(--mono);
-  letter-spacing: 0.06em;
-  color: var(--lp-ink);
-  background: none;
-  -webkit-text-fill-color: currentColor;
-  white-space: nowrap;
-}
-.lp-hero-mark {
-  flex: none;
-  /* The em pair sizes the mark where the cap unit is not supported (Safari before 17.2). */
-  width: 0.73em;
-  height: 0.73em;
-  width: 1cap;
-  height: 1cap;
-}
-/* The nameplate's mark draws once with the header's mark as the page loads
-   (assets/site-header.css holds the keyframes and the timings): each spoke
-   draws from the hub, each dot grows out along its spoke and settles in its
-   place, and the lines between the dots fade in last. It holds still after
-   that and under reduced motion. */
-.lp-hero-mark .pc-hub { animation: none; }
-.lp-hero-mark .pc-orbit line { animation: sh-spoke-draw var(--sh-draw) cubic-bezier(0.3, 0, 0.2, 1) backwards; }
-.lp-hero-mark .pc-orbit circle {
-  /* The hub sits at the center of the cropped viewBox. */
-  transform-box: view-box;
-  transform-origin: center;
-  animation: sh-dot-settle var(--sh-settle) cubic-bezier(0.2, 0.8, 0.2, 1) var(--sh-dot-wait) backwards;
-}
-.lp-hero-mark .pc-cross line { animation: sh-cross-in var(--sh-settle) ease-out calc(var(--sh-draw) + var(--sh-step)) backwards; }
-.lp-hero-mark .pc-orbit line:nth-child(2) { animation-delay: var(--sh-step); }
-.lp-hero-mark .pc-orbit line:nth-child(3) { animation-delay: calc(var(--sh-step) * 2); }
-.lp-hero-mark .pc-orbit line:nth-child(4) { animation-delay: calc(var(--sh-step) * 3); }
-.lp-hero-mark .pc-orbit line:nth-child(5) { animation-delay: calc(var(--sh-step) * 4); }
-.lp-hero-mark .pc-orbit line:nth-child(6) { animation-delay: calc(var(--sh-step) * 5); }
-.lp-hero-mark .pc-orbit circle:nth-child(2) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step)); }
-.lp-hero-mark .pc-orbit circle:nth-child(3) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 2); }
-.lp-hero-mark .pc-orbit circle:nth-child(4) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 3); }
-.lp-hero-mark .pc-orbit circle:nth-child(5) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 4); }
-.lp-hero-mark .pc-orbit circle:nth-child(6) { animation-delay: calc(var(--sh-dot-wait) + var(--sh-step) * 5); }
-@media (prefers-reduced-motion: reduce) {
-  .lp-hero-mark * { animation: none !important; }
+  .lp-col { grid-template-columns: auto var(--lp-star-width) minmax(0, 1fr); }
+  .lp-first .lp-key { flex-direction: row; align-items: baseline; gap: 12px; width: auto; min-height: 48px; padding-block: 11px; white-space: nowrap; }
+  .lp-first .lp-install-field { min-height: 48px; }
 }
 .lp-claim:focus { outline: none; }
 .lp-claim {
-  margin-top: 4px;
-  font: 600 var(--lp-claim)/1.35 var(--sans);
+  font: 600 var(--lp-claim)/1.2 var(--sans);
   color: var(--lp-ink);
   text-wrap: balance;
 }
 .lp-lead {
-  font: 400 var(--lp-read)/1.55 var(--sans);
+  margin: 4px 0 10px;
+  font: 400 var(--lp-read)/1.5 var(--sans);
   color: var(--lp-ink);
-  max-width: 72ch;
 }
-.lp-first .hero-positioning { margin: 0; }
+.lp-first .hero-positioning { margin: 4px 0 10px; max-width: none; }
 
 /* The one filled key: its label and the free run's cost and length. */
 .lp-key {
@@ -1719,250 +1653,406 @@ html.light { color-scheme: light; }
 }
 .lp-copy-status.lp-refused::before { content: "\26A0\00a0"; color: var(--lp-amber); }
 
-/* The trust line: five facts, joined by dots from 600 px. At a phone each
-   takes a line, but the licence and Built on AgentOS, which share one, so
-   the five take the room the four did. */
+/* The trust line: five facts in one sentence, joined by dots. Its lines stand
+   far enough apart on a phone for a finger to take one link. */
 .lp-trust {
-  list-style: none;
-  padding: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  font: 400 var(--lp-small)/1.6 var(--sans);
+  margin-top: 6px !important;
+  font: 400 var(--lp-small)/32px var(--sans);
   color: var(--lp-quiet);
 }
-.lp-trust li { flex: 0 0 100%; }
-.lp-trust li.lp-trust-join { flex: 0 0 auto; }
-.lp-trust li.lp-trust-join + li.lp-trust-join::before { content: "\00a0\00b7\00a0"; }
+.lp-trust li { display: inline; }
+.lp-trust li + li::before { content: "\00a0\00b7\00a0"; }
+@media (min-width: 1100px) { .lp-trust { line-height: 1.6; } }
 /* The lead's link to the digital twin API page, in the ink with the site's underline. */
 .lp-first .lp-lead a { color: var(--lp-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .lp-first .lp-lead a:hover { text-decoration-thickness: 2px; }
-.lp-trust a { color: var(--lp-quiet); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; display: inline-flex; align-items: center; min-height: 44px; }
+.lp-trust a { color: var(--lp-quiet); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .lp-trust a:hover { color: var(--lp-ink); text-decoration-thickness: 2px; }
 .lp-trust a:active { background: var(--lp-panel); }
-@media (min-width: 600px) {
-  .lp-trust { display: block; }
-  .lp-trust li { display: inline; }
-  .lp-trust li + li::before { content: "\00a0\00b7\00a0"; }
-  .lp-trust a { display: inline; min-height: 0; }
-}
 
-/* The replay: one frame, the run's data in the terminal register. */
-.lp-replay {
-  margin-top: 8px;
-  border: 1px solid var(--lp-edge);
-  border-radius: 6px;
-  background: var(--lp-ground);
-  padding: 14px 14px 12px;
-  min-width: 0;
-}
-@media (min-width: 600px) { .lp-replay { padding: 18px 20px 14px; } }
-.lp-replay-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  align-content: start;
-  justify-content: space-between;
-  gap: 4px 16px;
-}
-.lp-replay-title { font: var(--lp-type-heading); color: var(--lp-ink); }
+/* The saved run. `.lp-run` is the part on the first screen: the bar, the two
+   colonies, the key to what is drawn, and the trace. `.lp-more` under it holds
+   every measure, both leaders' trait scores and what the run started from.
+   Every line of words keeps its room at every turn, so no turn moves another. */
+.lp-replay { min-width: 0; margin-top: 14px; }
+.lp-run { position: relative; display: flex; flex-direction: column; min-width: 0; }
+.lp-run-bar { position: relative; min-width: 0; }
+.lp-replay-title { font: var(--lp-type-heading); color: var(--lp-ink); white-space: nowrap; }
+.lp-run-turn { font: var(--lp-type-note); color: var(--lp-quiet); }
 .lp-replay-figures,
 .lp-status,
-.lp-tag,
 .lp-figures,
-.lp-dept,
-.lp-outcome,
-.lp-tool,
-.lp-traits,
-.lp-named-dept,
+.lp-trace-totals,
+.lp-tag,
+.lp-line-tool,
+.lp-judged-score,
+.lp-gauge-value,
 .lp-ticks li {
   font: var(--lp-type-data);
   font-variant-numeric: tabular-nums;
 }
 .lp-replay-figures { color: var(--lp-quiet); }
-.lp-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--lp-quiet);
-  letter-spacing: 0.04em;
-}
+/* The spend and the tokens grow a digit as the run plays: the line keeps room for its longest. */
+.lp-status { min-height: calc(2 * 1.4em); color: var(--lp-quiet); }
+@media (min-width: 600px) { .lp-status { min-height: 0; } }
+@media (min-width: 1100px) and (max-width: 1279.98px) { .lp-status { min-height: calc(2 * 1.4em); } }
 .lp-dot {
+  display: inline-block;
   width: 9px;
   height: 9px;
+  margin-right: 8px;
   border-radius: 50%;
   background: var(--lp-edge);
-  flex-shrink: 0;
 }
-.lp-replay[data-playing="true"] .lp-dot {
-  background: var(--lp-green);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lp-green) 30%, transparent);
-  animation: lp-glow 1.6s ease-in-out infinite;
+.lp-replay[data-playing="true"] .lp-dot { background: var(--lp-green); }
+.lp-status-word { margin-right: 8px; color: var(--lp-ink); font-weight: 600; }
+.lp-replay-note { font: var(--lp-type-note); color: var(--lp-quiet); }
+
+/* The bar: the run's name and turn, the three keys, and the line of turns. Under
+   900 px the keys stand left of the name and the line takes its own row. */
+.lp-run-at {
+  position: absolute;
+  top: 0;
+  right: 0;
+  height: 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
 }
-@keyframes lp-glow { 50% { opacity: 0.55; } }
-.lp-status-word { color: var(--lp-ink); font-weight: 600; }
-.lp-replay-note { margin-top: 2px !important; font: var(--lp-type-note); color: var(--lp-quiet); }
-/* What the run started from, under the run's name: SCENARIO and the scenario
-   file's own words, or PROMPT and the brief in quotation marks. The text's
-   lines are reserved, three on a phone and two from 600 px, so the controls
-   stand where they stand whatever its length; assets/landing-replay.js cuts
-   a longer text at a word. While the run loads, the block keeps its place.
-   Each part is a whole number of pixels tall, so the page under it moves by
-   whole pixels and draws exactly as it did. */
-.lp-prompt { flex-basis: 100%; min-width: 0; display: grid; justify-items: start; gap: 2px; margin-top: 6px; }
+.lp-run-at .lp-replay-title { line-height: 1.25; }
+.lp-run-at .lp-run-turn { line-height: 1.25; }
+.lp-run-scenario, .lp-run-year { display: none; }
+@media (max-width: 359.98px) { .lp-run-date { display: none; } }
+.lp-controls[data-off] { visibility: hidden; }
+.lp-steps { display: flex; gap: 6px; }
+.lp-steps .lp-play { min-width: 78px; padding: 0 10px; }
+@media (min-width: 900px) {
+  .lp-run-bar { display: flex; align-items: center; gap: 20px; }
+  .lp-run-at { position: static; display: block; height: auto; white-space: nowrap; }
+  .lp-run-turn { margin-left: 8px; }
+  .lp-run-year { display: inline; }
+  .lp-controls { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; }
+  .lp-line { flex: 1 1 auto; }
+  .lp-steps .lp-play { min-width: 92px; }
+}
+@media (min-width: 1100px) { .lp-run-scenario { display: inline; } .lp-run-turn { display: inline-block; min-width: 258px; } }
+
+/* One colony at a time under 768 px, named by the switch. */
+.lp-leader-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 6px; border-bottom: 1px solid var(--lp-rule); min-height: 44px; }
+.lp-leader-key {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 4px;
+  background: none;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -1px;
+  color: var(--lp-quiet);
+  font: 400 var(--lp-read)/1.2 var(--sans);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lp-leader-key[aria-pressed="true"] { color: var(--lp-ink); font-weight: 600; border-bottom-color: var(--lp-amber); }
+.lp-leader-key:hover { color: var(--lp-ink); }
+@media (max-width: 359.98px) { .lp-leader-key { font-size: 16px; gap: 5px; } }
+
+.lp-turn-panel { margin-top: 8px; }
+.lp-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.lp-side { min-width: 0; display: flex; flex-direction: column; }
+@media (max-width: 767.98px) {
+  .lp-sides[data-shown="0"] .lp-side-b, .lp-sides[data-shown="1"] .lp-side-a { display: none; }
+  .lp-stage { min-height: 500px; }
+}
+@media (min-width: 768px) {
+  .lp-leader-switch { display: none; }
+  .lp-sides { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .lp-stage { min-height: 560px; }
+}
+.lp-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+.lp-swatch-a { background: var(--lp-side-a); }
+.lp-swatch-b { background: var(--lp-side-b); }
+.lp-side-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 12px; }
+.lp-name { font: var(--lp-type-heading); color: var(--lp-ink); display: flex; align-items: baseline; gap: 8px; }
+.lp-archetype { font-weight: 400; }
+.lp-figures { color: var(--lp-quiet); }
+/* On a phone the switch names the leader: the archetype and the count of the living stand under the field. */
+@media (max-width: 767.98px) {
+  .lp-side-head { order: 3; margin-top: 4px; column-gap: 6px; }
+  .lp-side-head .lp-swatch, .lp-name-words { display: none; }
+  .lp-side-head .lp-archetype { font-size: var(--lp-small); }
+}
+.lp-side .lp-event {
+  flex: none;
+  height: 50px;
+  font: var(--lp-type-event);
+  line-height: 25px;
+  color: var(--lp-ink);
+}
+/* The crisis and the decision are cut to the lines they have; a press on one
+   opens the whole. On a phone and in a narrow column they have two each. */
+.lp-words-key { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: inherit; text-align: left; }
+button.lp-words-key { cursor: pointer; touch-action: manipulation; }
+.lp-words-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+button.lp-words-key:hover, .lp-words-key[data-lit] { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+
+/* A colony's field: the tiles on a canvas, and the people, tools and reports
+   on it as keys, each on the ground's own colour so no tile hides it. */
+.lp-colony { --lp-tile: var(--lp-field-tile-a); --lp-field-ground: var(--lp-field-ground-a); position: relative; height: 280px; margin-top: 6px; background: var(--lp-field-ground); overflow: hidden; }
+.lp-colony-b { --lp-tile: var(--lp-field-tile-b); --lp-field-ground: var(--lp-field-ground-b); }
+@media (min-width: 600px) { .lp-colony { height: 340px; } }
+.lp-tiles { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lp-names { position: absolute; inset: 0; pointer-events: none; }
+.lp-named-name {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0 5px;
+  background: var(--lp-field-ground);
+  color: var(--lp-field-ink);
+  font: var(--lp-type-note);
+  line-height: 18px;
+  white-space: nowrap;
+}
+.lp-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  transform: translate(calc(var(--x) - 15px), calc(var(--y) - 15px));
+}
+.lp-mark[hidden] { display: none; }
+.lp-mark::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--lp-field-ink);
+  border-radius: 50%;
+  background: var(--lp-field-ground);
+  box-shadow: 0 0 0 2px var(--lp-field-ground);
+}
+.lp-person[data-named]::before { width: 16px; height: 16px; background: radial-gradient(circle, var(--lp-field-ink) 2.5px, var(--lp-field-ground) 3.5px); }
+/* Where the colonies differ: a second ring on someone who died in the other
+   colony, and a cross where someone died here who lives there. */
+.lp-person[data-state="alone"]::before { box-shadow: 0 0 0 2px var(--lp-field-ground), 0 0 0 4px var(--lp-field-loss), 0 0 0 5px var(--lp-field-ground); }
+.lp-person[data-state="lost"]::before {
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 3px;
+  background:
+    linear-gradient(45deg, transparent 43%, var(--lp-field-loss) 43% 57%, transparent 57%),
+    linear-gradient(-45deg, transparent 43%, var(--lp-field-loss) 43% 57%, transparent 57%),
+    var(--lp-field-ground);
+}
+.lp-forge::before { width: 20px; height: 20px; border-radius: 2px; background: linear-gradient(var(--lp-tile), var(--lp-tile)) center / 8px 8px no-repeat var(--lp-field-ground); }
+.lp-forge[data-rejected]::before {
+  border-color: var(--lp-field-loss);
+  background:
+    linear-gradient(45deg, transparent 44%, var(--lp-field-loss) 44% 56%, transparent 56%),
+    linear-gradient(-45deg, transparent 44%, var(--lp-field-loss) 44% 56%, transparent 56%),
+    var(--lp-field-ground);
+}
+.lp-report::before { content: none; }
+.lp-page { position: absolute; inset: 0; width: 24px; height: 24px; margin: auto; overflow: visible; }
+.lp-page-plate { fill: var(--lp-field-ground); stroke: var(--lp-field-ink); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; }
+.lp-page-lines { fill: none; stroke: var(--lp-field-ink); stroke-width: 1.8; }
+.lp-mark:hover, .lp-mark:focus-visible, .lp-mark[data-lit] { z-index: 1; }
+.lp-mark:is(:hover, :focus-visible, [data-lit])::before, .lp-mark:is(:hover, :focus-visible, [data-lit]) > .lp-page { transform: scale(1.3); }
+.lp-first .lp-mark:focus-visible { outline: 2px solid var(--lp-field-ink); outline-offset: -1px; border-radius: 4px; background: var(--lp-field-ground); }
+.lp-mark[data-lit] { outline: 2px solid var(--lp-field-ink); outline-offset: 1px; border-radius: 4px; }
+
+/* Four figures under each field, each with its change since the turn before;
+   the better of the two colonies' is marked. */
+.lp-gauges { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin-top: 6px !important; order: 4; }
+.lp-gauge { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; align-items: baseline; }
+.lp-gauge-name, .lp-gauge-unit { font: var(--lp-type-note); color: var(--lp-quiet); }
+.lp-gauge-reading { white-space: nowrap; }
+.lp-gauge-value { font-size: var(--lp-read); line-height: 1.3; color: var(--lp-ink); }
+.lp-gauge[data-ahead] .lp-gauge-value { font-weight: 600; }
+.lp-gauge-ahead::before { content: '\25B4'; visibility: hidden; margin-left: 3px; font: 600 var(--lp-small)/1 var(--sans); color: var(--lp-amber); }
+.lp-gauge[data-ahead] .lp-gauge-ahead::before { visibility: visible; }
+.lp-gauge-change { grid-column: 1 / -1; min-height: 1.4em; font: var(--lp-type-note); color: var(--lp-quiet); white-space: nowrap; }
+@media (min-width: 900px) { .lp-gauges { grid-template-columns: repeat(4, auto); justify-content: space-between; } }
+@media (min-width: 900px) and (max-width: 1279.98px) { .lp-gauge { grid-template-columns: auto; } }
+
+/* What came of the leader's decision, and the decision; at the verdict, the
+   measures the colony ends furthest ahead on. Over the field, and under the
+   figures on a phone, where the field comes first. */
+.lp-act { flex: none; height: 56px; font: var(--lp-type-body); color: var(--lp-ink); }
+@media (max-width: 767.98px) { .lp-act { order: 5; margin-top: 2px; } }
+.lp-outcome { margin-right: 2px; }
+.lp-splits { display: inline; font-variant-numeric: tabular-nums; }
+.lp-split { display: inline; font-weight: 600; }
+.lp-split + .lp-split::before { content: ', '; font-weight: 400; }
+
+/* What is drawn, in one line. */
+.lp-tile-key { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; margin-top: 6px !important; font: var(--lp-type-note); color: var(--lp-quiet); }
+.lp-tile-key > span + span { display: inline-flex; align-items: center; gap: 6px; }
+.lp-tile-key-tiles { display: inline-flex; gap: 3px; margin-right: 8px; vertical-align: -1px; }
+.lp-tile-key-tiles i { width: 12px; height: 12px; background: var(--lp-field-tile-a); }
+.lp-tile-key-tiles i:nth-child(2) { opacity: 0.5; }
+.lp-tile-key-tiles i:nth-child(3) { opacity: 0.32; }
+.lp-tile-key-tiles i:nth-child(4) { opacity: 0.18; }
+/* Each mark of the key is the field's own mark, standing in the line. */
+.lp-tile-key .lp-mark { --lp-field-ground: var(--lp-field-ground-a); --lp-tile: var(--lp-field-tile-a); position: relative; display: inline-block; width: 22px; height: 22px; transform: none; pointer-events: none; }
+
+/* The trace: one panel that scrolls inside itself. The newest source and the
+   newest tool stand on its first two lines. */
+.lp-trace { margin-top: 8px; border-top: 1px solid var(--lp-rule); min-width: 0; }
+.lp-trace-head { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; }
+.lp-trace-title { font: var(--lp-type-heading); color: var(--lp-ink); }
+.lp-trace-totals { color: var(--lp-quiet); }
+@media (max-width: 799.98px) { .lp-trace-totals { order: 2; flex: 0 0 100%; } .lp-trace-size { display: none; } }
+.lp-open-row { margin-left: auto !important; }
+/* The link keeps a 44 px target in a shorter row. */
+.lp-trace-head .lp-open { margin-block: -5px; }
+.lp-trace-list { height: 196px; overflow-x: hidden; overflow-y: auto; overscroll-behavior: auto; scrollbar-width: thin; scrollbar-color: var(--lp-edge) transparent; }
+.lp-line-item { border-top: 1px solid var(--lp-rule); padding: 4px 0; }
+.lp-line-open {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  grid-template-areas: "turn kind who" "what what what";
+  gap: 0 12px;
+  align-items: baseline;
+  width: 100%;
+  min-height: 32px;
+  padding: 2px 4px;
+  background: none;
+  border: 0;
+  color: var(--lp-ink);
+  font: var(--lp-type-note);
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lp-line-turn { grid-area: turn; color: var(--lp-quiet); white-space: nowrap; }
+.lp-line-kind { grid-area: kind; font-weight: 600; }
+.lp-line-who { grid-area: who; display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.lp-line-who .lp-swatch { width: 10px; height: 10px; }
+.lp-line-dept { display: none; }
+.lp-line-what { grid-area: what; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.lp-line-tail { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; padding: 0 4px; font: var(--lp-type-note); color: var(--lp-ink); }
+.lp-line-more { color: var(--lp-quiet); }
+.lp-line-link, .lp-peek-link { color: var(--lp-ink); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; white-space: nowrap; }
+.lp-line-link:hover, .lp-peek-link:hover { text-decoration-thickness: 2px; }
+.lp-judged::before { content: '\2713\00a0'; }
+.lp-judged.lp-refused-tool { color: var(--lp-field-loss); font-weight: 600; }
+.lp-judged.lp-refused-tool::before { content: '\2715\00a0'; }
+.lp-line-item:hover, .lp-line-item[data-lit] { background: var(--lp-panel); }
+.lp-line-item[data-lit] { box-shadow: inset 3px 0 var(--lp-amber); }
+.lp-start, .lp-end { padding: 6px 4px; border-top: 1px solid var(--lp-rule); }
+.lp-start-line, .lp-verdict { font: var(--lp-type-body); color: var(--lp-ink); }
+@media (min-width: 800px) {
+  .lp-trace-list { height: 70px; }
+  .lp-line-item { display: flex; align-items: center; padding: 0; }
+  .lp-line-open { flex: 1 1 auto; min-width: 0; grid-template-columns: 54px 66px 132px 104px minmax(0, 1fr); grid-template-areas: "turn kind who dept what"; align-items: center; min-height: 34px; }
+  .lp-line-dept { grid-area: dept; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lp-line-what { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lp-line-tail { flex: none; flex-wrap: nowrap; justify-content: flex-end; padding-left: 16px; }
+  .lp-start, .lp-end { padding: 4px; }
+}
+
+/* From 1,100 px the run takes what the words above it leave of the window. */
+@media (min-width: 1100px) {
+  .lp-run { --lp-above: 251px; height: calc(100vh - var(--lp-above)); height: calc(100svh - var(--lp-above)); min-height: 616px; max-height: 1080px; }
+  .lp-run > * { flex: none; }
+  .lp-run > .lp-turn-panel { flex: 1 1 auto; min-height: 0; }
+  .lp-stage, .lp-sides { height: 100%; min-height: 0; }
+  .lp-colony { flex: 1 1 auto; height: auto; min-height: 200px; }
+  .lp-side .lp-event { height: 25px; }
+  .lp-act { height: 28px; }
+  .lp-words-cut { display: block; white-space: nowrap; text-overflow: ellipsis; }
+}
+/* The lead takes one line from here. */
+@media (min-width: 1250px) { .lp-run { --lp-above: 226px; } }
+
+/* What a press, a hover or focus opens: a card beside a person, a tile, a tool or a source. */
+.lp-peek {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 6;
+  box-sizing: border-box;
+  width: min(360px, 100%);
+  max-height: min(400px, 70vh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 12px 14px;
+  display: grid;
+  gap: 6px;
+  background: var(--lp-panel);
+  color: var(--lp-ink);
+  border: 1px solid var(--lp-edge);
+  border-radius: 6px;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.4);
+  scrollbar-width: thin;
+  text-align: left;
+}
+.lp-peek[hidden] { display: none; }
+.lp-peek-name { font: var(--lp-type-heading); color: var(--lp-ink); }
+.lp-peek-tool { font-family: var(--mono); }
+.lp-peek[data-pinned] .lp-peek-name { padding-right: 36px; }
+.lp-peek-about { font: var(--lp-type-note); color: var(--lp-quiet); }
+.lp-peek-words { font: 400 var(--lp-read)/1.45 var(--sans); color: var(--lp-ink); }
+.lp-peek-gap { font: var(--lp-type-note); color: var(--lp-field-loss); }
+.lp-peek-judge { display: flex; gap: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
+/* What a tool takes beside what it gives, one name a line. */
+.lp-peek-fields { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+.lp-peek-fields li { font: var(--lp-type-data); color: var(--lp-ink); }
+.lp-peek-sources { display: grid; gap: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
+.lp-peek-close { position: absolute; top: 0; right: 0; width: 44px; height: 44px; background: none; border: 0; border-radius: 6px; color: var(--lp-ink); font: 400 24px/1 var(--sans); cursor: pointer; }
+.lp-peek-close:hover { background: var(--lp-ground); }
+
+/* Under the run: every measure, both leaders' trait scores and what the run started from. */
+.lp-more { margin-top: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 32px; align-items: start; }
+@media (min-width: 800px) { .lp-more { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .lp-about-run { grid-column: 1 / -1; } }
+@media (min-width: 1100px) { .lp-more { grid-template-columns: minmax(0, 4.2fr) minmax(0, 3.1fr) minmax(0, 4.7fr); } .lp-about-run { grid-column: auto; } }
+.lp-about-run { min-width: 0; }
+/* What the run started from: the scenario file's own words, or the brief in
+   quotation marks. The text keeps two lines at every width;
+   assets/landing-replay.js cuts a longer text at a word. Each
+   part is a whole number of pixels tall, so the page under it draws exactly
+   as it did. */
+.lp-prompt { min-width: 0; display: grid; justify-items: start; }
 .lp-prompt[hidden] { display: none; }
 .lp-replay[data-state="loading"] .lp-prompt[hidden] { display: grid; visibility: hidden; }
 .lp-prompt-text {
   position: relative;
   width: 100%;
   max-width: 60ch;
-  height: calc(3 * 1.55em);
-  height: round(up, 3 * 1.55em, 1px);
+  height: calc(2 * 1.55em);
+  height: round(up, 2 * 1.55em, 1px);
   overflow: hidden;
   overflow-wrap: anywhere;
   font: var(--lp-type-body);
   color: var(--lp-ink);
 }
-@media (min-width: 600px) { .lp-prompt-text { height: calc(2 * 1.55em); height: round(up, 2 * 1.55em, 1px); } }
 .lp-prompt-cut { display: block; }
 .lp-prompt-row { display: flex; }
-.lp-turn-panel { display: flow-root; }
-.lp-stage { margin-top: 14px; min-height: 240px; }
-.lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); border-radius: 4px; }
 
-/* A frame: what happened (the story), then the table of every measure the
-   run tracks, under it below 1,100 px and beside it from there. Every frame
-   takes the tallest frame's height at the current width, and its table takes
-   the difference across its rows (assets/landing-replay.js), so the panel
-   holds one height and no frame leaves an empty band. */
-.lp-frame { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-@media (min-width: 1100px) { .lp-frame { grid-template-columns: minmax(0, 1fr) minmax(0, 400px); gap: 28px; } }
-.lp-story { min-width: 0; display: grid; gap: 14px; align-content: start; }
-/* The verdict: from 1,100 px the winner and each colony beside the table,
-   the measures where the colonies end furthest apart under the table, so
-   the verdict is no taller than a turn. Below it reads in one column: the
-   winner, where they end furthest apart, each colony, the table, the link
-   to Watch. */
-@media (max-width: 1099.98px) {
-  .lp-frame-verdict > .lp-story, .lp-frame-verdict > .lp-measures-box { display: contents; }
-  .lp-frame-verdict .lp-verdict { order: 1; }
-  .lp-frame-verdict .lp-splits-box { order: 2; }
-  .lp-frame-verdict .lp-ends { order: 3; }
-  .lp-frame-verdict .lp-measures { order: 4; }
-  .lp-frame-verdict .lp-watch-row { order: 5; }
-}
-
-.lp-sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
-@media (min-width: 600px) { .lp-sides { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
-.lp-side { min-width: 0; display: grid; gap: 4px; align-content: start; }
-.lp-name { font: var(--lp-type-heading); color: var(--lp-ink); display: flex; align-items: center; gap: 8px; }
-.lp-swatch { display: inline-block; width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
-.lp-swatch-a { background: var(--lp-side-a); }
-.lp-swatch-b { background: var(--lp-side-b); }
-
-.lp-grid { display: grid; gap: 3px; }
-/* One row a department: a line of cells only as tall as its three-letter
-   label needs, so a colony's people take as little height as they can. */
-.lp-grid-row { display: grid; grid-template-columns: 2.6em minmax(0, 1fr); align-items: center; gap: 6px; line-height: 17px; }
-.lp-dept { color: var(--lp-quiet); }
-/* More specific than the figures' font rule, which sets a line of 1.4. */
-.lp-grid-row .lp-dept { line-height: 17px; }
-.lp-cells { display: flex; flex-wrap: wrap; gap: 3px; }
-.lp-cell {
-  width: 12px;
-  height: 12px;
-  box-sizing: border-box;
-  border-radius: 2px;
-  transition: opacity 200ms ease, transform 200ms ease;
-}
-.lp-cell-a[data-alive="1"] { background: var(--lp-side-a); }
-.lp-cell-b[data-alive="1"] { background: var(--lp-side-b); }
-.lp-cell-start[data-alive="1"] { background: var(--lp-ink); }
-.lp-cell[data-alive="0"] { background: transparent; border: 1.5px solid var(--lp-edge); opacity: 0.8; }
-.lp-cell[data-named="1"] { outline: 2px solid var(--lp-ink); outline-offset: 1px; }
-.lp-side-grid { margin-top: 2px; display: grid; gap: 6px; }
-.lp-figures { color: var(--lp-quiet); }
-
-.lp-tag { color: var(--lp-quiet); letter-spacing: 0.04em; }
-/* A turn's event and a leader's decision keep two lines each at every turn:
-   a longer one is cut there, and its title holds the whole. */
-.lp-event, .lp-decision {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-}
-.lp-event { font: var(--lp-type-event); color: var(--lp-ink); min-height: calc(2 * 1.4em); }
-.lp-decision { font: var(--lp-type-body); color: var(--lp-ink); min-height: calc(2 * 1.55em); }
-.lp-outcome-row { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; }
-/* With tools, the tool line is a key that opens the list of them over the
-   frame, at the card's full width and in the frame's own type, so the panel
-   keeps its height; its press area is 44 px tall without moving the line. */
-.lp-tool-key {
-  position: relative;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--lp-quiet);
-  cursor: pointer;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-}
-.lp-tool-key::after { content: ''; position: absolute; inset: -12px -4px; }
-.lp-tool-key:hover, .lp-tool-key[aria-expanded="true"] { color: var(--lp-ink); text-decoration-style: solid; }
-.lp-tool-key:focus-visible { outline: 2px solid var(--lp-ink); outline-offset: 2px; border-radius: 2px; }
-.lp-tool-list {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  right: 0;
-  z-index: 5;
-  margin: 0;
-  padding: 10px 12px;
-  list-style: none;
-  display: grid;
-  gap: 6px;
-  max-height: 14rem;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  background: var(--lp-panel);
-  border: 1px solid var(--lp-edge);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-  font: var(--lp-type-data);
-  color: var(--lp-ink);
-}
-.lp-tool-list[hidden] { display: none; }
-.lp-outcome { color: var(--lp-ink); font: var(--lp-type-data-strong); letter-spacing: 0.04em; }
-.lp-tool { color: var(--lp-quiet); }
-
-/* Turn 0: the two leaders and their HEXACO profiles, then the people both
-   colonies start with, the named among them beside the grid from 600 px. */
-.lp-start-line { font: var(--lp-type-body); color: var(--lp-ink); max-width: 60ch; }
-.lp-leaders { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
-@media (min-width: 600px) { .lp-leaders { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; } }
-.lp-leader { min-width: 0; display: grid; gap: 4px; align-content: start; }
-.lp-traits { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 0 14px; color: var(--lp-quiet); }
-.lp-start-people { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-@media (min-width: 600px) { .lp-start-people { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); gap: 24px; align-items: start; } }
-.lp-named { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
-.lp-named li { display: inline-flex; gap: 8px; align-items: baseline; }
-.lp-named-name { font: var(--lp-type-note); color: var(--lp-ink); }
-.lp-named-dept { color: var(--lp-quiet); }
-
-/* The verdict: the winner, the measures where the colonies end furthest
-   apart with both values, each colony's people and the link to Watch. */
-.lp-verdict { font: var(--lp-type-body); color: var(--lp-ink); }
-.lp-splits-box { display: grid; gap: 2px; }
-.lp-splits-line { font: var(--lp-type-body); color: var(--lp-ink); }
-.lp-splits { list-style: none; padding: 0; display: grid; gap: 2px; font: var(--lp-type-body); color: var(--lp-ink); font-variant-numeric: tabular-nums; }
-.lp-split-name { font-weight: 600; }
-.lp-split-value { white-space: nowrap; }
-.lp-split-value .lp-swatch { margin-right: 6px; }
-.lp-watch-row { display: flex; }
+/* A run that did not load, or a copy that ships without one: its words stand where the run would. */
+.lp-replay:is([data-state="empty"], [data-state="error"], [data-state="offline"]) :is(.lp-run-bar, .lp-leader-switch, .lp-turn-panel, .lp-tile-key, .lp-trace-title, .lp-trace-totals, .lp-trace-list, .lp-more) { display: none; }
+.lp-replay:is([data-state="empty"], [data-state="error"], [data-state="offline"]) .lp-run { height: auto; min-height: 0; flex-direction: column-reverse; }
+.lp-replay[data-state="loading"] .lp-stage { background: var(--lp-panel); }
+/* With scripts off the run cannot load: its notice stands in its place, with no empty panel kept for it. */
+html:not(.js) .lp-replay :is(.lp-run-bar, .lp-leader-switch, .lp-turn-panel, .lp-tile-key, .lp-trace, .lp-more) { display: none; }
+html:not(.js) .lp-run { height: auto; min-height: 0; }
 
 /* The table of measures: one row a measure in the scenario's order, the
    same rows at every frame. Figures in JetBrains Mono, names in Inter, all
@@ -1982,8 +2072,11 @@ html.light { color-scheme: light; }
 .lp-col-a, .lp-col-b { width: 17%; }
 .lp-col-gap { width: 19%; }
 .lp-col-trend { width: 17%; }
-.lp-measures th, .lp-measures td { padding: 4px; vertical-align: middle; border-bottom: 1px solid var(--lp-rule); }
-@media (max-width: 399.98px) { .lp-measures th, .lp-measures td { padding: 4px 2px; } }
+/* Every row is one height whatever its cells hold, so no frame moves the page. */
+.lp-measures tr { height: 27px; }
+.lp-measures th, .lp-measures td { padding: 0 4px; vertical-align: middle; border-bottom: 1px solid var(--lp-rule); }
+.lp-traits thead th:first-child { width: 54%; }
+@media (max-width: 399.98px) { .lp-measures th, .lp-measures td { padding: 0 2px; } }
 .lp-measures thead th { font: var(--lp-type-note); color: var(--lp-quiet); text-align: right; white-space: nowrap; }
 .lp-measures thead th:first-child, .lp-measures thead .lp-m-start { text-align: left; }
 .lp-measures tbody th { font: var(--lp-type-note); color: var(--lp-ink); text-align: left; overflow-wrap: anywhere; }
@@ -1992,7 +2085,7 @@ html.light { color-scheme: light; }
 .lp-m-value.lp-m-start { text-align: left; }
 .lp-m-value[data-ahead="1"] { font-weight: 600; }
 td.lp-m-gap { text-align: right; white-space: nowrap; }
-td.lp-m-gap .lp-swatch { width: 8px; height: 8px; margin-right: 5px; vertical-align: 1px; }
+td.lp-m-gap .lp-swatch { width: 8px; height: 8px; margin-right: 5px; }
 @media (max-width: 399.98px) { td.lp-m-gap .lp-swatch { display: none; } }
 td.lp-m-trend { padding-left: 8px; }
 .lp-m-leader .lp-swatch { margin-right: 6px; vertical-align: -1px; }
@@ -2003,27 +2096,6 @@ td.lp-m-trend { padding-left: 8px; }
 .lp-trend-a { stroke: var(--lp-side-a); }
 .lp-trend-b { stroke: var(--lp-side-b); }
 
-/* The control row: Play, the two turn keys, the run line, in the page's own
-   order at every width so keyboard focus moves as the row reads. */
-.lp-controls {
-  margin-top: 14px;
-  display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  grid-template-areas: "play keys ." "line line line";
-  gap: 8px;
-}
-.lp-controls[hidden] { display: none; }
-.lp-line { grid-area: line; min-width: 0; }
-.lp-controls .lp-play { grid-area: play; }
-.lp-steps { grid-area: keys; display: flex; gap: 8px; }
-@media (min-width: 600px) {
-  .lp-controls {
-    grid-template-columns: auto auto minmax(0, 1fr);
-    grid-template-areas: "play keys line";
-    align-items: start;
-    gap: 12px;
-  }
-}
 .lp-play,
 .lp-prev,
 .lp-next,
@@ -2044,44 +2116,53 @@ td.lp-m-trend { padding-left: 8px; }
 .lp-play:active, .lp-prev:active:not(:disabled), .lp-next:active:not(:disabled), .lp-retry:active { transform: translateY(1px); }
 .lp-prev:disabled, .lp-next:disabled { color: var(--lp-quiet); cursor: default; opacity: 0.75; }
 
+/* The line of turns: a range input, whose thumb the turn on screen stands in
+   for. The input lies over the turns' own names, and each name stands where
+   the input's thumb would for that turn. */
+.lp-line { position: relative; height: 40px; min-width: 0; --lp-line-from: 28px; --lp-line-to: 37px; }
+@media (min-width: 600px) { .lp-line { height: 44px; } }
 .lp-range {
-  display: block;
-  width: 100%;
-  height: 44px;
+  position: absolute;
+  top: 0;
+  left: calc(var(--lp-line-from) - 14px);
+  width: calc(100% - var(--lp-line-from) - var(--lp-line-to) + 28px);
+  height: 100%;
   margin: 0;
-  background: transparent;
+  opacity: 0;
   -webkit-appearance: none;
   appearance: none;
   cursor: pointer;
   touch-action: manipulation;
 }
-.lp-range::-webkit-slider-runnable-track { height: 4px; background: var(--lp-edge); border-radius: 2px; }
-.lp-range::-moz-range-track { height: 4px; background: var(--lp-edge); border-radius: 2px; }
-.lp-range::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 20px;
-  height: 20px;
-  margin-top: -8px;
-  border-radius: 50%;
-  background: var(--lp-amber);
-  border: 2px solid var(--lp-ground);
-  box-shadow: 0 0 0 1px var(--lp-amber);
+.lp-range::-webkit-slider-runnable-track { height: 100%; }
+.lp-range::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 40px; }
+.lp-range::-moz-range-thumb { width: 28px; height: 40px; border: 0; border-radius: 0; }
+.lp-line:has(.lp-range:focus-visible) { outline: 2px solid var(--lp-amber); outline-offset: 1px; border-radius: 4px; }
+.lp-ticks { position: absolute; inset: 0; color: var(--lp-quiet); }
+.lp-ticks::before { content: ''; position: absolute; top: 50%; left: var(--lp-line-from); right: var(--lp-line-to); height: 1px; background: var(--lp-edge); }
+.lp-ticks li {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--lp-line-from) + (100% - var(--lp-line-from) - var(--lp-line-to)) * var(--at));
+  transform: translate(-50%, -50%);
+  box-sizing: border-box;
+  min-width: 28px;
+  padding: 2px 5px;
+  border-radius: 14px;
+  background: var(--lp-ground);
+  text-align: center;
+  white-space: nowrap;
 }
-.lp-range::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--lp-amber); border: 2px solid var(--lp-ground); }
-.lp-range:hover::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--lp-ink); }
-.lp-range:focus-visible { outline: 2px solid var(--lp-amber); outline-offset: 2px; }
-.lp-ticks {
-  display: none;
-  list-style: none;
-  padding: 0 10px;
-  justify-content: space-between;
-  color: var(--lp-quiet);
+/* Under 360 px the last name is shorter, so the turns keep their room. */
+@media (max-width: 359.98px) {
+  .lp-ticks li { min-width: 0; padding-inline: 3px; }
+  .lp-ticks li[data-short] { font-size: 0; }
+  .lp-ticks li[data-short]::after { content: attr(data-short); font-size: var(--lp-small); }
 }
-.lp-ticks li { white-space: nowrap; }
 .lp-ticks li.lp-passed { color: var(--lp-ink); }
-@media (min-width: 600px) { .lp-ticks { display: flex; } }
+.lp-ticks li.lp-now { background: var(--lp-amber); color: var(--lp-key-label); }
+.lp-line:hover .lp-ticks li.lp-now { box-shadow: 0 0 0 1px var(--lp-ink); }
 
-.lp-open-row { margin-top: -4px !important; }
 .lp-open,
 .lp-prompt-link,
 .lp-watch {
@@ -2126,41 +2207,40 @@ td.lp-m-trend { padding-left: 8px; }
 /* What stays of the old first screen sits under the new one. */
 .hero.hero-rest { min-height: 0; padding-top: 48px; }
 
-/* A frame played in (not stepped to) comes in as Watch's turns do, each move
-   with a strong ease-out and well inside the frame's 6 s: the crises slide
-   in, people born since the turn before grow in, the dead fade to their
-   outline, people who changed department slide into their row, and the gap
-   marks and trend lines draw in (assets/landing-replay.js counts the figures).
-   Transforms and opacity only, so nothing under the panel moves. */
-.lp-cell-a { --lp-cell-fill: var(--lp-side-a); }
-.lp-cell-b { --lp-cell-fill: var(--lp-side-b); }
+/* A run that plays: people who change department cross the field to their new
+   place over most of the turn (--lp-move-ms, 70% of its hold, as on Watch),
+   setting off at once and slowing as they near it; those born fade in and
+   those gone fade out over the same time, and a name waits for its person to
+   arrive. Each tool, source and trace line arrives as the run records it.
+   Transforms and opacity only, and none of it on a frame stepped to, on Pause
+   or under reduced motion. */
+.lp-stage { --lp-move-ms: 6300ms; --lp-move-ease: cubic-bezier(0.5, 1, 0.89, 1); }
+.lp-leaving { pointer-events: none; }
+.lp-stage:not([data-motion="play"]) .lp-leaving { display: none; }
 @media (prefers-reduced-motion: no-preference) {
-  .lp-stage[data-motion="play"] {
-    --lp-move: cubic-bezier(0.23, 1, 0.32, 1);
-    --lp-move-time: 520ms;
-  }
-  .lp-stage[data-motion="play"] .lp-side :is(.lp-tag, .lp-event, .lp-decision, .lp-outcome-row) {
-    animation: lp-slide-in var(--lp-move-time) var(--lp-move) both;
-  }
-  .lp-stage[data-motion="play"] .lp-side-b :is(.lp-tag, .lp-event, .lp-decision, .lp-outcome-row) { animation-delay: 70ms; }
-  .lp-stage[data-motion="play"] .lp-cell[data-change="born"] { animation: lp-cell-born 640ms var(--lp-move) 180ms both; }
-  .lp-stage[data-motion="play"] .lp-cell[data-change="died"] { animation: lp-cell-died 720ms ease-out 180ms both; }
-  .lp-stage[data-motion="play"] .lp-cell[data-change="moved"] { animation: lp-cell-moved 640ms var(--lp-move) 180ms both; }
-  .lp-stage[data-motion="play"] .lp-m-gap .lp-swatch { animation: lp-gap-slide var(--lp-move-time) var(--lp-move) both; }
-  .lp-stage[data-motion="play"] .lp-trend { animation: lp-trend-draw 760ms ease-out both; }
-  .lp-stage[data-motion="play"] > .lp-frame-verdict { animation: lp-slide-in 560ms var(--lp-move) both; }
+  .lp-stage[data-motion="play"] { --lp-move: cubic-bezier(0.23, 1, 0.32, 1); }
+  .lp-stage[data-motion="play"] .lp-person { transition: transform var(--lp-move-ms) var(--lp-move-ease); }
+  .lp-stage[data-motion="play"] .lp-person[data-new]::before { animation: lp-fade-in var(--lp-move-ms) var(--lp-move-ease) both; }
+  .lp-stage[data-motion="play"] .lp-leaving::before { animation: lp-fade-out var(--lp-move-ms) var(--lp-move-ease) both; }
+  .lp-stage[data-motion="play"] .lp-named-name[data-after-move] { animation: lp-fade-in 300ms ease-out var(--lp-move-ms) both; }
+  /* A pseudo-element cannot stand inside :is(), so the two marks take a rule each. */
+  .lp-stage[data-motion="play"] .lp-forge::before, .lp-stage[data-motion="play"] .lp-report > .lp-page { animation: lp-mark-in 420ms var(--lp-move) both; }
+  .lp-mark::before, .lp-page { transition: transform 120ms ease-out; }
+  .lp-replay[data-playing="true"] .lp-line-item[data-new] { animation: lp-line-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+  .lp-replay[data-playing="true"] .lp-dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lp-green) 30%, transparent); }
 }
-@keyframes lp-slide-in { from { opacity: 0; transform: translateY(8px); } }
-@keyframes lp-cell-born { from { opacity: 0; transform: scale(0.2); } }
-@keyframes lp-cell-died { from { background: var(--lp-cell-fill); border-color: transparent; opacity: 1; } }
-@keyframes lp-cell-moved { from { opacity: 0; transform: translateX(-10px); } }
-@keyframes lp-gap-slide { from { opacity: 0; transform: translateX(-8px); } }
-@keyframes lp-trend-draw { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes lp-mark-in { from { opacity: 0; transform: scale(0.2); } }
+@keyframes lp-fade-in { from { opacity: 0; } }
+@keyframes lp-fade-out { to { opacity: 0; } }
+@keyframes lp-line-in { from { opacity: 0; transform: translateY(-6px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .lp-key, .lp-cell, .lp-play, .lp-prev, .lp-next, .lp-retry { transition: none; }
+  /* The site gives every element a transition too short to see, which still
+     leaves a width or a place read back at its old value for a moment. The run
+     measures what it has set, so its parts take none. */
+  .lp-run, .lp-run *, .lp-run *::before { transition-property: none !important; }
+  .lp-key, .lp-play, .lp-prev, .lp-next, .lp-retry { transition: none; }
   .lp-key:active, .lp-play:active, .lp-prev:active, .lp-next:active, .lp-retry:active { transform: none; }
-  .lp-replay[data-playing="true"] .lp-dot { animation: none; }
 }
 
 /* ==========================================================================
@@ -2200,8 +2280,8 @@ td.lp-m-trend { padding-left: 8px; }
   font-weight: var(--tl-plain);
   line-height: 1.55;
 }
-/* An outcome, such as RISKY WIN. */
-.lp-outcome { font-family: var(--tl-data); font-size: var(--tl-small); font-weight: var(--tl-strong); }
+/* An outcome in words: Risky choice, it worked. */
+.lp-outcome { font-family: var(--tl-words); font-size: var(--tl-small); font-weight: var(--tl-strong); }
 /* The replay's label, SCENARIO or PROMPT, which names what the run started from, and a turn's tag. */
 .lp-tag, .lp-label {
   font-family: var(--tl-data);
@@ -2211,7 +2291,7 @@ td.lp-m-trend { padding-left: 8px; }
   letter-spacing: 0.04em;
 }
 /* A figure: a run's figures, a size, a facts line. */
-.lp-replay-figures, .lp-figures, .lp-scn-size, .lp-use-line, .lp-figure, .lp-dept, .lp-named-dept, .lp-ticks li {
+.lp-replay-figures, .lp-figures, .lp-scn-size, .lp-use-line, .lp-figure, .lp-ticks li {
   font-family: var(--tl-data);
   font-size: var(--tl-small);
   font-weight: var(--tl-plain);

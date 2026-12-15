@@ -328,6 +328,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   if (start === 'empty' && !replayRequested) return <EmptyTab kind="watch" />;
 
   const columnsVisible = hasRoster;
+  // A run of one leader, as a fork is: its colony's field stands in the body, which marks itself so its rows keep their height.
+  const oneLeader = !pair && !cohort && columnsVisible;
 
   const verdictPanel = !pair && state.isComplete && verdict?.winner
     ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
@@ -607,7 +609,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
       {/* A run of one leader, as a fork is, has no stage: its colony's field stands here, with the keys to the
           run's references and forged toolbox over it. */}
-      {!cohort && columnsVisible && <div className={styles.oneLeader}>
+      {oneLeader && <div className={styles.oneLeader}>
         <TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
           referencesOpen={referencesOpen} />
         <WatchGridPanels state={state} />
@@ -641,7 +643,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         focusVerdict={focusVerdict} onPlay={() => setStack(null)} announces={liveRun} />}
       {/* The evidence keys stand in the trace, and Run again in the header's run actions menu: nothing covers the
           foot of the screen. */}
-      <div className={styles.scrollableBody} data-watch-body={pair || cohort || undefined}>
+      <div className={styles.scrollableBody} data-watch-body={pair || cohort || undefined} data-one-leader={oneLeader || undefined}>
         {pair ? pairBody : cohortBody}
       </div>
       {referencesOpen && <ReferencesDialog registry={citationRegistry} onClose={closeReferences} />}
