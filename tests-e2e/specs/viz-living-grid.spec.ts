@@ -1,54 +1,80 @@
 /**
- * The Viz tab on a replayed run: the living grid, the turn banner, the
- * highlight strip, the ECOLOGY mode and the grid settings.
+ * The Visualization tab (issue #449): the fields take the screen.
  *
- * The page talks to the real server over HTTP (tests-e2e/support/viz-replay-server.ts):
- * one finished Mars Genesis pair run is stored there as a session, with a
- * second run that adds a third commander to the same colonies, so
- * /sim?replay=<id>&tab=viz plays either through the server's own replay route.
- * The spec reads the same stored stream from that route to know each turn's
- * deaths, their causes and the morale changes of each commander's outcomes.
+ * Two servers hold the runs. The first (tests-e2e/support/viz-replay-server.ts,
+ * port 3466) stores one finished Mars Genesis pair run, with a second that
+ * adds a third commander to the same colonies; the spec reads the same stored
+ * stream from the server's replay route to know each turn's deaths, their
+ * causes and the morale changes of each commander's outcomes. The second
+ * (tests-e2e/support/run-view-server.ts, port 3507, started with
+ * RUN_VIEW_FIXTURE=1) stores the hosted demo's example run, the same run with
+ * a tool the judge turned down, and runs of 24 and 300 leaders made from it.
+ * /sim?replay=<id>&tab=viz plays a run through the server's own replay route.
  *
- * - The Conway tiles draw on the replay. They ease in rather than painting at
- *   full strength in one frame, a frame read two seconds after the first one
- *   that holds them differs from it, they follow the turn, they ease in again
- *   on a jump of several turns, and the panel keeps its morale tint.
- * - On a phone, where one actor shows at a time, an actor's panel that was
- *   hidden draws its tiles when shown: the second actor's when first shown,
- *   and the first actor's when shown again after the turn changed.
- * - In the pair view of a run with three commanders, a panel whose commander
- *   changes seeds its tiles from the new colony and eases them in.
- * - Each turn-banner line says what the commander chose, and a turn with
- *   deaths or a morale crack says so: the deaths with their cause, and with
- *   the largest cause's own count when the turn has several.
- * - The highlight strip names each side's losses that turn: no negative
+ * The decided screen (docs/design/visualization-2026-12-14/DECISIONS.md):
+ * - The fields take at least 60% of the tab's own height, wholly inside it, in
+ *   all five views, at 2, 24 and 300 leaders, in both looks, at 390 and
+ *   1440 px; one row holds the views, Find and the events menu.
+ * - Above each field its leader's number, name and archetype, the turn, the
+ *   year and how many are alive; under it morale, food, deaths and population,
+ *   each with its change. Mood mix, ages and departments open from the field's
+ *   own key, which Escape and a press outside close.
+ * - The timeline marks the current turn and the events of each turn. Speed,
+ *   Diff, Help, full size, the keyboard list, Latest and the saved-run line
+ *   stay.
+ * - Forge marks approved and rejected tools by shape and colour, joins a tool
+ *   to the department that used it again by a line, and the key says both.
+ *   Mood rings each person in the colour of their mood and the key names the
+ *   moods. Divergence says how many people are alive in one colony only.
+ * - More than two leaders: a ranked list with a figure each, sorted by it, and
+ *   two chosen leaders' fields side by side; it holds at 300 and scrolls
+ *   inside itself. On a phone the same list picks the one field shown.
+ *
+ * The stored pair run:
+ * - The fields draw the run's Game of Life tiles, which change with the turn
+ *   and while the turn plays.
+ * - On a phone, where one leader shows at a time, the other leader's field
+ *   draws its tiles when shown, and so does a field shown again after the turn
+ *   changed.
+ * - With three commanders, choosing another leader in the list draws that
+ *   leader's colony in the field.
+ * - The turn story says what each commander chose, and a turn with deaths or a
+ *   morale crack says so: the deaths with their cause, and with the largest
+ *   cause's own count when the turn has several.
+ * - The turn story's sentence names each side's losses that turn: no negative
  *   count, and each count with its own noun.
- * - ECOLOGY on a replay draws the living grid under its quadrants, and the
- *   panel names the replay's food, water, power and volume it tints them by.
+ * - Ecology names the replay's food, water, power and volume it tints by, and
+ *   the tiles draw under its quadrants.
  * - The grid settings offer only switches that change something.
  *
  * Each width and look saves pictures into test-pictures/viz-living-grid/,
- * which CI uploads: two replay frames two seconds apart, a hidden actor's
- * panel when shown, a panel after its commander changed, the turn banner and
- * the highlight strip, ECOLOGY and the settings.
+ * which CI uploads.
  */
-import { test, expect, type Page, type APIRequestContext } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { test, expect, type Browser, type Locator, type Page, type APIRequestContext } from '@playwright/test';
+import { GREY_MOVED, changedShare, greysOf } from '../support/field-change.js';
+import { REJECTED_TOOL, RUN_LABELS } from '../support/run-view.js';
 
-test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
+test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on local servers of their own.');
 
 const SERVER = 'http://127.0.0.1:3466';
+const DECIDED = 'http://127.0.0.1:3507';
 const PICTURES = 'test-pictures/viz-living-grid';
 const ARIA = 'Aria Chen';
 const DIETRICH = 'Dietrich Voss';
 const YUKI = 'Yuki Tanaka';
 
-test.use({ baseURL: SERVER, deviceScaleFactor: 2 });
+// A press that cannot land fails with its reason instead of holding the test to its end.
+test.use({ baseURL: SERVER, deviceScaleFactor: 2, actionTimeout: 20_000 });
+test.beforeAll(() => { mkdirSync(PICTURES, { recursive: true }); });
 
-const WIDTHS = [
-  { width: 390, height: 844 },
-  { width: 1440, height: 900 },
-] as const;
+const WIDE = { width: 1440, height: 900 };
+const PHONE = { width: 390, height: 844 };
+const WIDTHS = [PHONE, WIDE] as const;
 const LOOKS = ['light', 'dark'] as const;
+type Look = typeof LOOKS[number];
+const VIEWS = ['living', 'mood', 'forge', 'ecology', 'divergence'] as const;
+type View = typeof VIEWS[number];
 
 interface SimFrame {
   type: string;
@@ -62,6 +88,19 @@ interface StoredRun {
   turns: number;
 }
 
+/** The sim frames a stored run's replay route sends. */
+async function framesOf(request: APIRequestContext, server: string, id: string): Promise<SimFrame[]> {
+  const replay = await request.get(`${server}/sessions/${encodeURIComponent(id)}/replay`);
+  expect(replay.ok()).toBe(true);
+  const frames: SimFrame[] = [];
+  for (const chunk of (await replay.text()).split('\n\n')) {
+    const event = /^event: (.+)$/m.exec(chunk)?.[1];
+    const data = /^data: (.+)$/m.exec(chunk)?.[1];
+    if (event === 'sim' && data) frames.push(JSON.parse(data) as SimFrame);
+  }
+  return frames;
+}
+
 /**
  * A stored run's id and the frames its replay route sends. The server stores
  * two: the pair run, and the same colonies with a third commander.
@@ -72,14 +111,7 @@ async function storedRun(request: APIRequestContext, commanders = 2): Promise<St
   const { sessions } = await res.json() as { sessions: Array<{ id: string }> };
   expect(sessions).toHaveLength(2);
   for (const { id } of sessions) {
-    const replay = await request.get(`${SERVER}/sessions/${encodeURIComponent(id)}/replay`);
-    expect(replay.ok()).toBe(true);
-    const frames: SimFrame[] = [];
-    for (const chunk of (await replay.text()).split('\n\n')) {
-      const event = /^event: (.+)$/m.exec(chunk)?.[1];
-      const data = /^data: (.+)$/m.exec(chunk)?.[1];
-      if (event === 'sim' && data) frames.push(JSON.parse(data) as SimFrame);
-    }
+    const frames = await framesOf(request, SERVER, id);
     if (new Set(frames.map(f => f.leader)).size !== commanders) continue;
     const turns = Math.max(...frames.filter(f => f.type === 'systems_snapshot').map(f => Number(f.data.turn)));
     return { id, frames, turns };
@@ -123,320 +155,526 @@ function dominantCause(causes: Record<string, number>): string {
   return best;
 }
 
-async function useLook(page: Page, look: 'light' | 'dark'): Promise<void> {
+async function useLook(page: Page, look: Look): Promise<void> {
   await page.addInitScript((t) => { window.localStorage.setItem('paracosm-theme', t); }, look);
 }
 
 const replayUrl = (id: string) => `/sim?replay=${encodeURIComponent(id)}&tab=viz`;
-const panel = (page: Page, side: 'a' | 'b') => page.getByTestId(`living-colony-grid-${side}`);
-const canvasOf = (page: Page, side: 'a' | 'b') => panel(page, side).locator('canvas');
+const tab = (page: Page) => page.locator('#tabpanel-viz');
+/** A leader's field: the first chosen leader's is side a, the second's side b. */
+const fieldOf = (page: Page, side: 'a' | 'b') => page.getByTestId(`living-colony-field-${side}`);
+const shows = (page: Page, name: string, turn: number | RegExp = /\d+/) =>
+  page.getByRole('img', { name: new RegExp(`^${name} colony, turn ${typeof turn === 'number' ? turn : turn.source}\\.`) });
 
-/** Opens the replay on the Viz tab and waits until both panels show its last turn. */
+/** Opens the replay on the Viz tab and waits until the first leader's field shows its last turn. */
 async function openReplay(page: Page, run: StoredRun): Promise<void> {
   await page.goto(replayUrl(run.id));
-  await expect(page.getByRole('img', { name: new RegExp(`^${ARIA} colony, turn ${run.turns}\\.`) })).toBeAttached({ timeout: 30_000 });
-}
-
-/**
- * What the Conway layer paints on a panel's canvas, read from its pixels. A
- * Conway tile is a solid square tens of pixels wide in the actor's colour at
- * under 0.65 alpha; nothing else the LIVING mode draws is: glyphs are rings,
- * names are text and their plates are 0.85 alpha. So a tile is found as a
- * 16-pixel block whose pixels are one colour with alpha from 1 to 160.
- */
-interface GridRead {
-  blocks: number;
-  maxAlpha: number;
-  signature: string;
-}
-
-/** A panel's reads around a change of its commander, kept on the page. */
-interface CommanderSwitch {
-  /** When the picker's value changed, on the page's clock; 0 until it does. */
-  at: number;
-  reads: Array<GridRead & { t: number }>;
-  done: boolean;
-}
-
-type SwitchWindow = { __switch: CommanderSwitch; __readTiles: (canvas: HTMLCanvasElement) => GridRead };
-
-/**
- * Page-side reader; serialised into the page by evaluate and the init script.
- * `minAlpha` and `maxAlpha` bound the alpha a tile pixel may have: 1 to 160
- * on LIVING's clear canvas, higher where ECOLOGY's quadrant tint lies under
- * the tiles.
- */
-function readTiles(canvas: HTMLCanvasElement, minAlpha = 1, maxAlpha = 160): GridRead {
-  const ctx = canvas.getContext('2d');
-  if (!ctx || canvas.width === 0 || canvas.height === 0) return { blocks: 0, maxAlpha: 0, signature: '' };
-  const { width, height } = canvas;
-  const px = ctx.getImageData(0, 0, width, height).data;
-  const B = 16;
-  const found: string[] = [];
-  let peak = 0;
-  for (let y = 0; y + B <= height; y += B) {
-    for (let x = 0; x + B <= width; x += B) {
-      const i0 = (y * width + x) * 4;
-      const a0 = px[i0 + 3];
-      if (a0 === 0 || a0 < minAlpha || a0 > maxAlpha) continue;
-      let same = true;
-      for (let dy = 0; dy < B && same; dy += 5) {
-        for (let dx = 0; dx < B; dx += 5) {
-          const i = ((y + dy) * width + x + dx) * 4;
-          if (px[i] !== px[i0] || px[i + 1] !== px[i0 + 1] || px[i + 2] !== px[i0 + 2] || px[i + 3] !== a0) { same = false; break; }
-        }
-      }
-      if (same) {
-        found.push(`${x},${y},${a0}`);
-        if (a0 > peak) peak = a0;
-      }
-    }
-  }
-  return { blocks: found.length, maxAlpha: peak, signature: found.join(';') };
-}
-
-/** Before any page script runs: puts the tile reader on the page as window.__readTiles. */
-async function installTileReader(page: Page): Promise<void> {
-  await page.addInitScript(`window.__readTiles = ${readTiles.toString()};`);
-}
-
-/**
- * Before any page script runs: watches panel A's canvas from the page's start,
- * keeps every read from the first one that holds a Conway tile until two
- * seconds after it, and stops there (or 15 seconds after the canvas first
- * appears with none).
- */
-async function recordFirstTiles(page: Page): Promise<void> {
-  await installTileReader(page);
-  await page.addInitScript(`(() => {
-    const out = window.__vizTiles = { reads: [], done: false };
-    let began = 0;
-    let lastRead = 0;
-    const panelCanvas = () => document.querySelector('[data-testid="living-colony-grid-a"] canvas');
-    const loop = () => {
-      const now = performance.now();
-      const first = out.reads[0];
-      if (first && now - first.t >= 2000) {
-        const canvas = panelCanvas();
-        if (canvas) out.reads.push({ ...window.__readTiles(canvas), t: now });
-        out.done = true;
-        return;
-      }
-      if (!began && panelCanvas()) began = now;
-      if (!first && began && now - began > 15000) { out.done = true; return; }
-      if (first || now - lastRead >= 40) {
-        lastRead = now;
-        const canvas = panelCanvas();
-        if (canvas) {
-          const read = window.__readTiles(canvas);
-          if (first || read.blocks > 0) out.reads.push({ ...read, t: now });
-        }
-      }
-      requestAnimationFrame(loop);
-    };
-    requestAnimationFrame(loop);
-  })();`);
-}
-
-async function readGrid(page: Page, side: 'a' | 'b'): Promise<GridRead> {
-  return canvasOf(page, side).evaluate(readTiles);
-}
-
-/** The panel's morale tint, as its canvas wrapper's style sets it. */
-async function tintOf(page: Page, side: 'a' | 'b'): Promise<string> {
-  return panel(page, side).locator('[class*="canvasWrap"]').evaluate(el => (el as HTMLElement).style.getPropertyValue('--tint-color').trim());
+  await expect(shows(page, ARIA, run.turns)).toBeAttached({ timeout: 30_000 });
 }
 
 /** Steps the replay from turn `from` to turn `to` with the Previous and Next keys. */
 async function stepTurns(page: Page, from: number, to: number): Promise<void> {
   const key = page.getByRole('button', { name: to < from ? 'Previous turn' : 'Next turn', exact: true });
   for (let t = from; t !== to; t += to < from ? -1 : 1) await key.click();
-  await expect(page.getByRole('img', { name: new RegExp(`^${ARIA} colony, turn ${to}\\.`) })).toBeAttached();
+  await expect(shows(page, ARIA, to)).toBeAttached();
 }
 
-for (const { width, height } of WIDTHS) {
-  for (const look of LOOKS) {
-    test(`a replay draws the living grid at ${width} in the ${look} look`, async ({ page, request }) => {
-      const run = await storedRun(request);
-      await page.setViewportSize({ width, height });
-      await useLook(page, look);
-      await recordFirstTiles(page);
-      await openReplay(page, run);
-      await canvasOf(page, 'a').scrollIntoViewIfNeeded();
+/**
+ * The share of a field's points that a tile, a person or a mark covers: those
+ * whose grey level stands apart from the field's ground, its most common grey,
+ * by more than GREY_MOVED. A field with no tiles is its ground alone.
+ */
+async function drawnShare(page: Page, field: Locator): Promise<number> {
+  const greys = await greysOf(page, field);
+  const counts = new Map<number, number>();
+  for (const grey of greys) counts.set(grey, (counts.get(grey) ?? 0) + 1);
+  const ground = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? 0;
+  return greys.filter(grey => Math.abs(grey - ground) > GREY_MOVED).length / Math.max(1, greys.length);
+}
 
-      // Two frames two seconds apart, as a visitor meets the replay.
-      await page.screenshot({ path: `${PICTURES}/replay-${width}-${look}-f1.png` });
-      await page.waitForTimeout(2_000);
-      await page.screenshot({ path: `${PICTURES}/replay-${width}-${look}-f2.png` });
+/** Chooses a view: a tab of the row from 600 px, the views menu on a phone. */
+async function chooseView(page: Page, view: View): Promise<void> {
+  const menu = tab(page).getByRole('combobox', { name: 'Grid viz mode' });
+  if (await menu.isVisible()) {
+    await menu.selectOption(view);
+    await expect(menu).toHaveValue(view);
+    return;
+  }
+  const key = tab(page).locator(`[data-grid-mode="${view}"]`);
+  await key.click();
+  await expect(key).toHaveAttribute('aria-selected', 'true');
+}
 
-      // The Conway tiles: present, eased in, and changed two seconds on.
-      await page.waitForFunction(() => (window as unknown as { __vizTiles: { done: boolean } }).__vizTiles.done, undefined, { timeout: 20_000 });
-      const reads = await page.evaluate(() => (window as unknown as { __vizTiles: { reads: Array<GridRead & { t: number }> } }).__vizTiles.reads);
-      expect(reads.length, 'the replay canvas never drew a Conway tile').toBeGreaterThan(1);
-      const first = reads[0];
-      const later = reads[reads.length - 1];
-      expect(later.t - first.t).toBeGreaterThanOrEqual(2_000);
-      expect(later.blocks, 'two seconds after the first tiles, the canvas holds tiles').toBeGreaterThan(0);
-      expect(later.signature, 'a frame two seconds after the first tiles differs from it').not.toBe(first.signature);
-      // No full-strength wash: some frame shows the tiles at under 60% of the
-      // strength they settle at before they reach it.
-      expect(Math.min(...reads.filter(r => r.blocks > 0).map(r => r.maxAlpha)), 'the tiles ease in').toBeLessThan(later.maxAlpha * 0.6);
+/** Opens the Turn story panel under the row. */
+async function openTurnStory(page: Page): Promise<void> {
+  const key = tab(page).getByRole('button', { name: 'Turn story', exact: true });
+  if (!await key.isVisible()) await tab(page).getByRole('button', { name: /^Show (more|advanced) tools/ }).click();
+  await tab(page).getByRole('button', { name: 'Turn story', exact: true }).click();
+  await expect(tab(page).getByRole('region', { name: 'Turn story' })).toBeVisible();
+}
 
-      // The morale tint behind the canvas is drawn on the replay.
-      const tint = await tintOf(page, 'a');
-      expect(tint).not.toBe('');
-      expect(tint).not.toBe('transparent');
+// ── The decided screen, on the run view's stored runs ─────────────────────
 
-      // The tiles follow the turn: one turn back, a panel's tiles change.
-      const sides: Array<'a' | 'b'> = width >= 768 ? ['a', 'b'] : ['a'];
-      const atLast = await Promise.all(sides.map(s => readGrid(page, s)));
-      await stepTurns(page, run.turns, run.turns - 1);
-      await page.waitForTimeout(600);
-      const oneBack = await Promise.all(sides.map(s => readGrid(page, s)));
-      expect(oneBack.some(r => r.blocks > 0)).toBe(true);
-      expect(oneBack.map(r => r.signature), 'the tiles change with the turn').not.toEqual(atLast.map(r => r.signature));
+const RUNS = [
+  { run: 'example' as const, leaders: 2, turns: 6 },
+  { run: 'leaders24' as const, leaders: 24, turns: 3 },
+  { run: 'leaders300' as const, leaders: 300, turns: 2 },
+];
 
-      // A jump of several turns eases the tiles in again.
-      await page.waitForTimeout(3_000);
-      // The reads start before the key is pressed and run for two seconds.
-      await page.evaluate(() => {
-        const w = window as unknown as { __readTiles: (c: HTMLCanvasElement) => GridRead; __jump: { reads: GridRead[]; done: boolean } };
-        const canvas = document.querySelector('[data-testid="living-colony-grid-a"] canvas') as HTMLCanvasElement;
-        w.__jump = { reads: [], done: false };
-        const began = performance.now();
-        const loop = () => {
-          w.__jump.reads.push(w.__readTiles(canvas));
-          if (performance.now() - began >= 2_000) { w.__jump.done = true; return; }
-          requestAnimationFrame(loop);
-        };
-        loop();
+/** Each stored run's leaders and turns (tests-e2e/support/run-view-server.ts). */
+const SHAPES: Record<keyof typeof RUN_LABELS, { leaders: number; turns: number }> = {
+  example: { leaders: 2, turns: 6 },
+  rejected: { leaders: 2, turns: 6 },
+  leaders24: { leaders: 24, turns: 3 },
+  leaders300: { leaders: 300, turns: 2 },
+  single: { leaders: 1, turns: 3 },
+};
+
+/** Opens one of the run view server's stored runs on the Viz tab, in a context of its own. */
+async function openDecided(browser: Browser, run: keyof typeof RUN_LABELS, size: { width: number; height: number }, look: Look, touch = false): Promise<Page> {
+  const context = await browser.newContext({
+    baseURL: DECIDED, viewport: size, deviceScaleFactor: 2, locale: 'en-US', timezoneId: 'UTC', hasTouch: touch, isMobile: touch,
+  });
+  await context.addInitScript(theme => {
+    window.localStorage.setItem('paracosm-theme', theme);
+    // Each open starts from the Living view.
+    window.localStorage.removeItem('paracosm:gridMode');
+  }, look);
+  const page = await context.newPage();
+  const answer = await page.request.get('/sessions');
+  expect(answer.ok()).toBe(true);
+  const { sessions } = await answer.json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+  const stored = sessions.find(session => session.scenarioName === RUN_LABELS[run]);
+  expect(stored, `the server stores "${RUN_LABELS[run]}"`).toBeDefined();
+  await page.goto(`/sim?replay=${encodeURIComponent(stored!.id)}&tab=viz`);
+  const { leaders, turns } = SHAPES[run];
+  // A run of 300 leaders plays its 6,904 events in on a runner another test may share.
+  const wait = leaders > 100 ? 300_000 : 60_000;
+  if (leaders > 2) await expect(leaderRows(page)).toHaveCount(leaders, { timeout: wait });
+  await expect(shows(page, ARIA, turns)).toBeAttached({ timeout: wait });
+  return page;
+}
+
+/** The ranked list's rows, one a leader. */
+const leaderRows = (page: Page) => page.getByTestId('leader-list').locator('li[data-leader]');
+
+/** Every field the tab shows, as boxes, with the tab's own box. */
+async function fieldBoxes(page: Page) {
+  return page.evaluate(() => {
+    const panel = document.getElementById('tabpanel-viz')!.getBoundingClientRect();
+    const fields = Array.from(document.querySelectorAll('#tabpanel-viz [data-testid^="living-colony-field-"]'))
+      .map(field => field.getBoundingClientRect())
+      .filter(box => box.width > 0 && box.height > 0)
+      .map(box => ({ top: box.top, bottom: box.bottom, left: box.left, right: box.right, height: box.height }));
+    return { tab: { top: panel.top, bottom: panel.bottom, height: panel.height }, fields, pageScroll: document.documentElement.scrollHeight - window.innerHeight };
+  });
+}
+
+const decided = process.env.RUN_VIEW_FIXTURE === '1';
+
+test.describe('the decided screen', () => {
+  test.skip(!decided, "Set RUN_VIEW_FIXTURE=1 to start the run view's stored runs (playwright.config.ts).");
+
+  for (const { run, leaders } of RUNS) {
+    for (const size of WIDTHS) {
+      test(`at ${leaders} leaders and ${size.width} px the fields take 60% of the tab's height in all five views, under one row, in both looks`, async ({ browser }) => {
+        test.setTimeout(leaders > 100 ? 900_000 : 240_000);
+        for (const look of LOOKS) {
+          const page = await openDecided(browser, run, size, look, size === PHONE);
+          try {
+            // One row: the views, Find and the events menu stand side by side.
+            const row = [
+              size === PHONE ? tab(page).getByRole('combobox', { name: 'Grid viz mode' }) : tab(page).getByRole('tablist', { name: 'Grid viz mode' }),
+              tab(page).getByRole('button', { name: 'Find a person', exact: true }),
+              tab(page).getByRole('combobox', { name: 'Events shown' }),
+            ];
+            const tops: number[] = [];
+            for (const part of row) {
+              await expect(part).toBeInViewport();
+              const box = (await part.boundingBox())!;
+              tops.push(box.y + box.height / 2);
+            }
+            expect(Math.max(...tops) - Math.min(...tops), 'the views, Find and the events menu are one row').toBeLessThanOrEqual(8);
+
+            for (const view of VIEWS) {
+              await chooseView(page, view);
+              await page.waitForTimeout(700);
+              await page.screenshot({ path: `${PICTURES}/decided-${leaders}-${size.width}-${look}-${view}.png` });
+              const { tab: panel, fields } = await fieldBoxes(page);
+              // Two fields side by side from 600 px, one on a phone.
+              expect(fields, `${view}: the fields shown`).toHaveLength(size === PHONE ? 1 : 2);
+              for (const box of fields) {
+                expect(box.height / panel.height, `${view}: a field's share of the tab's height`).toBeGreaterThanOrEqual(0.6);
+                expect(box.top, `${view}: the field starts inside the tab`).toBeGreaterThanOrEqual(panel.top - 1);
+                expect(box.bottom, `${view}: the field ends inside the tab`).toBeLessThanOrEqual(panel.bottom + 1);
+              }
+            }
+            expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing runs past the window').toBeLessThanOrEqual(size.width);
+
+            // The rows round the fields stand in the tab with them: in Living, the
+            // timeline's keys on a phone, and the timeline, key line and keyboard
+            // list at 1440, before any scroll.
+            await chooseView(page, 'living');
+            await page.waitForTimeout(300);
+            const panel = (await fieldBoxes(page)).tab;
+            const inTab = async (part: Locator, what: string) => {
+              const box = (await part.boundingBox())!;
+              expect(box, `${what} is drawn`).not.toBeNull();
+              expect(box.y + box.height, `${what} ends inside the tab`).toBeLessThanOrEqual(panel.bottom + 1);
+            };
+            await inTab(tab(page).getByRole('button', { name: /^(Play|Pause)$/ }), 'the play key');
+            // No figure under a field is cut: each label, value and change stands whole in its box.
+            const cut = await tab(page).getByTestId('viz-field-figures').locator('dt, dd').evaluateAll(parts => parts
+              .filter(part => (part as HTMLElement).offsetParent !== null && part.scrollWidth > part.clientWidth + 1)
+              .map(part => part.textContent ?? ''));
+            expect(cut, 'no figure is cut').toEqual([]);
+            if (size === PHONE) {
+              // On a phone the key line and the keyboard list fold behind More's Key key and open under
+              // the timeline, and the timeline carries no marks without their counts.
+              await expect(tab(page).getByTestId('tile-key')).toHaveCount(0);
+              await expect(tab(page).getByTestId('viz-timeline').locator('[data-event-kind]')).toHaveCount(0);
+              await tab(page).getByRole('button', { name: /^Show more tools/ }).click();
+              await tab(page).getByRole('button', { name: 'Key', exact: true }).click();
+              const key = tab(page).getByRole('region', { name: 'Key', exact: true });
+              await expect(key.getByTestId('tile-key')).toBeVisible();
+              await expect(key.getByTestId('viz-keyboard-list')).toBeVisible();
+              const timeline = (await tab(page).getByTestId('viz-timeline').boundingBox())!;
+              expect((await key.boundingBox())!.y, 'the key opens under the timeline').toBeGreaterThanOrEqual(timeline.y + timeline.height - 1);
+            }
+            if (size === WIDE) {
+              await inTab(tab(page).getByTestId('viz-timeline'), 'the timeline');
+              await inTab(tab(page).getByTestId('tile-key'), 'the key line');
+              await inTab(tab(page).getByTestId('viz-keyboard-list'), 'the keyboard list');
+            }
+          } finally {
+            await page.context().close();
+          }
+        }
       });
-      await page.getByRole('slider', { name: 'Scrub timeline' }).press('Home');
-      await page.waitForFunction(() => (window as unknown as { __jump: { done: boolean } }).__jump.done);
-      const jump = await page.evaluate(() => (window as unknown as { __jump: { reads: GridRead[] } }).__jump.reads);
-      await expect(page.getByRole('img', { name: new RegExp(`^${ARIA} colony, turn 1\\.`) })).toBeAttached();
-      const settled = jump[jump.length - 1];
-      expect(settled.blocks).toBeGreaterThan(0);
-      expect(jump.some(r => r.blocks > 0 && r.maxAlpha < settled.maxAlpha * 0.6), 'a jump of several turns eases the tiles in').toBe(true);
+    }
+  }
+
+  for (const look of LOOKS) {
+    test(`above each field its leader, turn, year and people, under it four figures with their change, at 1440 in the ${look} look`, async ({ browser }) => {
+      test.setTimeout(120_000);
+      const page = await openDecided(browser, 'example', WIDE, look);
+      try {
+        const heads = tab(page).getByTestId('viz-field-head');
+        await expect(heads).toHaveCount(2);
+        for (const [index, [name, archetype]] of [[ARIA, 'The Visionary'], [DIETRICH, 'The Engineer']].entries()) {
+          const head = heads.nth(index);
+          await expect(head).toContainText(new RegExp(`^${index + 1}\\s*${name}`));
+          await expect(head).toContainText(archetype);
+          await expect(head).toContainText(/Turn 6 of 6, \d{4}/);
+          await expect(head).toContainText(/\d+ alive/);
+          const alive = Number(/(\d+) alive/.exec((await head.textContent()) ?? '')?.[1]);
+
+          const figures = tab(page).getByTestId('viz-field-figures').nth(index);
+          await expect(figures.locator('dt')).toHaveText(['Morale', 'Food', 'Deaths', 'Population']);
+          for (const change of await figures.locator('[data-figure-change]').allTextContents()) {
+            expect(change, 'each figure says its change').toMatch(/(up|down) \d|no change|not sent/);
+          }
+          // The population figure counts the people the head says are alive.
+          const population = await figures.locator('[data-figure="population"] [data-figure-value]').textContent();
+          expect(Number(population)).toBe(alive);
+        }
+        await page.screenshot({ path: `${PICTURES}/heads-and-figures-1440-${look}.png` });
+
+        // The field's own key opens its mood mix, ages and departments; Escape and a press outside close it.
+        const key = heads.nth(0).getByRole('button', { name: 'Mood, ages, departments', exact: true });
+        await key.click();
+        const details = tab(page).getByRole('dialog', { name: `${ARIA}: mood, ages, departments` });
+        await expect(details).toBeVisible();
+        await expect(details).toContainText(/Mood mix/i);
+        await expect(details).toContainText(/age/i);
+        await expect(details.getByLabel('Department breakdown', { exact: true })).toBeVisible();
+        await page.screenshot({ path: `${PICTURES}/field-key-1440-${look}.png` });
+        await page.keyboard.press('Escape');
+        await expect(details).toBeHidden();
+        await expect(key, 'Escape hands focus back to the key').toBeFocused();
+        await key.click();
+        await expect(details).toBeVisible();
+        await tab(page).getByTestId('viz-timeline').click({ position: { x: 4, y: 4 } });
+        await expect(details, 'a press outside closes it').toBeHidden();
+      } finally {
+        await page.context().close();
+      }
+    });
+  }
+
+  test('the timeline marks the current turn and each turn’s events, and speed, Diff, Help, full size, the keyboard list, Latest and the saved-run line stay', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await openDecided(browser, 'example', WIDE, 'dark');
+    try {
+      const turns = tab(page).getByRole('list', { name: 'Turns' }).getByRole('listitem');
+      await expect(turns).toHaveCount(6);
+      const current = tab(page).getByRole('list', { name: 'Turns' }).locator('[aria-current="step"]');
+      await expect(current).toHaveCount(1);
+      await expect(current).toContainText(/^6/);
+      await tab(page).getByRole('button', { name: 'Previous turn', exact: true }).click();
+      await expect(current).toContainText(/^5/);
+      await expect(shows(page, ARIA, 5)).toBeAttached();
+      // Each turn's events stand under it, and the key beside the line says what each mark is.
+      await expect(turns.nth(1).locator('[data-event-kind]').first()).toBeVisible();
+      for (const kind of ['Births', 'Deaths', 'Forges', 'Crises']) await expect(tab(page).getByTestId('viz-timeline')).toContainText(kind);
+
+      await expect(tab(page).getByRole('combobox', { name: 'Playback speed' })).toBeVisible();
+      await expect(tab(page).getByRole('button', { name: /diff overlay \(D\)$/ })).toBeVisible();
+      await expect(tab(page).getByRole('button', { name: 'Open help overlay (shortcut: ?)' })).toBeVisible();
+      await expect(fieldOf(page, 'a').getByRole('button', { name: 'Focus this panel' })).toBeVisible();
+      await expect(tab(page).locator('kbd', { hasText: 'space' })).toBeVisible();
+      await expect(tab(page).getByRole('button', { name: /^Jump to latest turn/ })).toBeVisible();
+      // The saved-run line under the header is Watch's: the run, when it was saved, and that no model is called.
+      const savedRun = page.getByRole('status').filter({ hasText: /^Watching a saved run/ });
+      await expect(savedRun).toBeInViewport();
+      await expect(savedRun).toContainText(/No model is called\.$/);
+      const header = (await page.locator('#root').getByRole('banner').boundingBox())!;
+      expect((await savedRun.boundingBox())!.y, 'the saved-run line stands under the header').toBeGreaterThanOrEqual(header.y + header.height - 1);
+      await page.screenshot({ path: `${PICTURES}/timeline-turn-5-1440-dark.png` });
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  for (const look of LOOKS) {
+    test(`Forge marks approved and rejected tools apart, joins a tool to its later use by a line, and the key says both, in the ${look} look`, async ({ browser, request }) => {
+      test.setTimeout(120_000);
+      const page = await openDecided(browser, 'rejected', WIDE, look);
+      try {
+        await chooseView(page, 'forge');
+        await page.waitForTimeout(700);
+        await page.screenshot({ path: `${PICTURES}/forge-1440-${look}.png` });
+        // Dietrich Voss's tools up to the last turn: the one the judge turned down among them.
+        const marks = fieldOf(page, 'b').locator('button[data-trace-mark][data-kind="tool"]');
+        const rejected = marks.and(page.locator('[data-verdict="rejected"]'));
+        const approved = marks.and(page.locator('[data-verdict="approved"]'));
+        await expect(rejected).toHaveCount(1);
+        await expect(rejected).toHaveAccessibleName(new RegExp(REJECTED_TOOL));
+        expect(await approved.count()).toBeGreaterThan(0);
+        // Apart by shape (a cross against a filled core) and by colour.
+        await expect(rejected.locator('svg [class*="cross"]')).toHaveCount(1);
+        await expect(approved.first().locator('svg [class*="core"]')).toHaveCount(1);
+        const colours = await Promise.all([rejected, approved.first()].map(mark => mark.locator('svg').evaluate(svg =>
+          getComputedStyle(svg.querySelector('[class*="cross"], [class*="core"]')!).stroke + getComputedStyle(svg.querySelector('[class*="plate"]')!).stroke)));
+        expect(colours[0], 'a rejected tool is drawn in another colour').not.toBe(colours[1]);
+
+        // A line where a department used a tool again on a later turn, when the run did.
+        const sessions = await (await request.get(`${DECIDED}/sessions`)).json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+        const id = sessions.sessions.find(one => one.scenarioName === RUN_LABELS.rejected)!.id;
+        const reused = (await framesOf(request, DECIDED, id)).some(frame => frame.type === 'specialist_done' &&
+          ((frame.data.forgedTools as Array<Record<string, unknown>> | undefined) ?? []).some(tool =>
+            typeof tool.firstForgedTurn === 'number' && tool.firstForgedTurn < Number(frame.data.turn)));
+        if (reused) expect(await tab(page).locator('[data-reuse-line]').count(), 'a line for each later use').toBeGreaterThan(0);
+
+        const key = tab(page).getByTestId('tile-key');
+        await expect(key).toContainText('Tool');
+        await expect(key).toContainText('Rejected tool');
+        await expect(key).toContainText(/Line: a tool used again/);
+      } finally {
+        await page.context().close();
+      }
+    });
+  }
+
+  test('Mood rings each person in their mood’s colour and the key names the moods; Divergence says how many are alive in one colony only', async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await openDecided(browser, 'example', WIDE, 'dark');
+    try {
+      await chooseView(page, 'mood');
+      await expect(tab(page).getByTestId('tile-key')).toContainText(/Outer ring: mood/);
+      await expect(tab(page).getByTestId('tile-key')).toContainText(/anxious|positive|neutral|hopeful|negative|defiant|resigned/);
+      await chooseView(page, 'divergence');
+      const count = Number(/(\d+)/.exec((await tab(page).locator('[data-grid-mode="divergence"]').textContent()) ?? '')?.[1] ?? 0);
+      await expect(tab(page).getByTestId('tile-key')).toContainText(
+        count === 1 ? '1 person is alive in one colony and not in the other.' : `${count} people are alive in one colony and not in the other.`);
+      await page.screenshot({ path: `${PICTURES}/divergence-1440-dark.png` });
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  for (const look of LOOKS) {
+    test(`24 leaders: a ranked list with a figure each, sorted by it, and two chosen fields side by side, at 1440 in the ${look} look`, async ({ browser }) => {
+      test.setTimeout(150_000);
+      const page = await openDecided(browser, 'leaders24', WIDE, look);
+      try {
+        await page.screenshot({ path: `${PICTURES}/leaders-24-1440-${look}.png` });
+        const figures = async () => (await leaderRows(page).locator('[data-figure-value]').allTextContents()).map(text => parseFloat(text));
+        const high = await figures();
+        expect(high).toHaveLength(24);
+        expect(high, 'the highest figure stands first').toEqual([...high].sort((a, b) => b - a));
+        await tab(page).getByRole('button', { name: /^Highest first/ }).click();
+        const low = await figures();
+        expect(low, 'the lowest figure stands first').toEqual([...low].sort((a, b) => a - b));
+
+        // The chosen leader takes the first field and the amber, the one beside it the second and the teal.
+        await expect(leaderRows(page).filter({ hasText: ARIA })).toHaveAttribute('data-tone', 'a');
+        await expect(leaderRows(page).filter({ hasText: DIETRICH })).toHaveAttribute('data-tone', 'b');
+        await expect(shows(page, ARIA)).toBeAttached();
+        await expect(shows(page, DIETRICH)).toBeAttached();
+        await leaderRows(page).filter({ hasText: /\bLeader 12\b/ }).getByRole('button', { name: /^Leader 12\b/ }).click();
+        await expect(shows(page, 'Leader 12')).toBeAttached();
+        await expect(leaderRows(page).filter({ hasText: /\bLeader 12\b/ })).toHaveAttribute('data-tone', 'a');
+        await leaderRows(page).filter({ hasText: /\bLeader 7\b/ }).getByRole('button', { name: 'Set Leader 7 beside the chosen leader' }).click();
+        await expect(shows(page, 'Leader 7')).toBeAttached();
+        await page.screenshot({ path: `${PICTURES}/leaders-24-chosen-1440-${look}.png` });
+      } finally {
+        await page.context().close();
+      }
+    });
+  }
+
+  test('300 leaders each have a row in a list that scrolls inside itself, and one is found by name', async ({ browser }) => {
+    test.setTimeout(600_000);
+    const page = await openDecided(browser, 'leaders300', WIDE, 'dark');
+    try {
+      const list = page.getByTestId('leader-list');
+      const sizes = await list.evaluate(element => ({ scroll: element.scrollHeight, client: element.clientHeight }));
+      expect(sizes.scroll, 'the list scrolls inside itself').toBeGreaterThan(sizes.client);
+      expect((await fieldBoxes(page)).pageScroll, 'the page itself does not scroll').toBeLessThanOrEqual(0);
+      // The two leaders on screen stay in the list's view, framed in their colours with their rank, wherever it is scrolled.
+      for (const at of ['start', 'middle', 'end'] as const) {
+        await list.evaluate((element, where) => {
+          element.scrollTop = where === 'start' ? 0 : where === 'middle' ? element.scrollHeight / 2 : element.scrollHeight;
+        }, at);
+        await page.waitForTimeout(200);
+        const view = (await list.boundingBox())!;
+        for (const tone of ['a', 'b'] as const) {
+          const row = list.locator(`li[data-tone="${tone}"]`);
+          await expect(row).toHaveCount(1);
+          const box = (await row.boundingBox())!;
+          expect(box.y >= view.y - 1 && box.y + box.height <= view.y + view.height + 1,
+            `scrolled to its ${at}, the list shows the ${tone === 'a' ? 'first' : 'second'} chosen leader's row`).toBe(true);
+          await expect(row).toContainText(/^\s*\d+/);
+        }
+      }
+      await list.evaluate(element => { element.scrollTop = 0; });
+      await page.screenshot({ path: `${PICTURES}/leaders-300-1440-dark.png` });
+      await tab(page).getByRole('searchbox', { name: 'Find a leader' }).fill('Leader 217');
+      await expect(leaderRows(page)).toHaveCount(1);
+      await leaderRows(page).getByRole('button', { name: /^Leader 217\b/ }).click();
+      await expect(shows(page, 'Leader 217')).toBeAttached();
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test('on a phone the same list picks the one field shown', async ({ browser }) => {
+    test.setTimeout(150_000);
+    const page = await openDecided(browser, 'leaders24', PHONE, 'dark', true);
+    try {
+      const key = tab(page).getByRole('button', { name: /^Leaders/ });
+      await expect(key).toHaveAttribute('aria-expanded', 'false');
+      await key.tap();
+      await expect(page.getByTestId('leader-list')).toBeVisible();
+      await page.screenshot({ path: `${PICTURES}/leaders-24-list-390-dark.png` });
+      await leaderRows(page).filter({ hasText: /\bLeader 12\b/ }).getByRole('button', { name: /^Leader 12\b/ }).tap();
+      await expect(shows(page, 'Leader 12')).toBeVisible();
+      await expect(page.getByTestId('leader-list'), 'the list folds once a leader is picked').toBeHidden();
+      expect((await fieldBoxes(page)).fields).toHaveLength(1);
+      await page.screenshot({ path: `${PICTURES}/leaders-24-picked-390-dark.png` });
+    } finally {
+      await page.context().close();
+    }
+  });
+});
+
+// ── The stored pair run ────────────────────────────────────────────────────
+
+for (const size of WIDTHS) {
+  for (const look of LOOKS) {
+    test(`a replay draws the run's tiles, which change with the turn and as it plays, at ${size.width} in the ${look} look`, async ({ page, request }) => {
+      test.setTimeout(90_000);
+      const run = await storedRun(request);
+      await page.setViewportSize(size);
+      await useLook(page, look);
+      await openReplay(page, run);
+      await page.waitForTimeout(1_000);
+      await page.screenshot({ path: `${PICTURES}/replay-${size.width}-${look}.png` });
+
+      const sides: Array<'a' | 'b'> = size === WIDE ? ['a', 'b'] : ['a'];
+      for (const side of sides) expect(await drawnShare(page, fieldOf(page, side)), `field ${side} draws its tiles`).toBeGreaterThan(0.05);
+
+      // One turn back, the tiles change.
+      const atLast = await Promise.all(sides.map(side => greysOf(page, fieldOf(page, side))));
+      await stepTurns(page, run.turns, run.turns - 1);
+      await page.waitForTimeout(800);
+      const oneBack = await Promise.all(sides.map(side => greysOf(page, fieldOf(page, side))));
+      // Each field shown draws its own turn's tiles.
+      for (const i of sides.keys()) expect(changedShare(atLast[i], oneBack[i]), `field ${i + 1}: the tiles change with the turn`).toBeGreaterThan(0.01);
+
+      // A jump to turn 1 draws turn 1.
+      await tab(page).getByRole('slider', { name: 'Scrub timeline' }).press('Home');
+      await expect(shows(page, ARIA, 1)).toBeAttached();
+      await page.waitForTimeout(800);
+      expect(await drawnShare(page, fieldOf(page, 'a'))).toBeGreaterThan(0.02);
+
+      // Played, the turn's tiles step: two readings a second apart differ.
+      await tab(page).getByRole('button', { name: 'Play', exact: true }).click();
+      await page.waitForTimeout(500);
+      const playing = await greysOf(page, fieldOf(page, 'a'));
+      await page.waitForTimeout(1_000);
+      expect(changedShare(playing, await greysOf(page, fieldOf(page, 'a'))), 'the field moves while the run plays').toBeGreaterThan(0.005);
+      await page.screenshot({ path: `${PICTURES}/replay-playing-${size.width}-${look}.png` });
     });
   }
 }
 
-/**
- * Conway tiles on a panel's canvas outside its top-left corner (the first
- * third of its width by the first two thirds of its height). A colony's
- * tiles spread over the panel; a pattern planted at the canvas origin stays
- * inside that corner.
- */
-async function tilesBeyondTopLeft(page: Page, side: 'a' | 'b'): Promise<number> {
-  return canvasOf(page, side).evaluate((canvas: HTMLCanvasElement) => {
-    const read = (window as unknown as { __readTiles: (c: HTMLCanvasElement) => GridRead }).__readTiles(canvas);
-    return read.signature.split(';').filter(Boolean).filter(block => {
-      const [x, y] = block.split(',').map(Number);
-      return x >= canvas.width / 3 || y >= (canvas.height * 2) / 3;
-    }).length;
+for (const look of LOOKS) {
+  test(`on a phone, a leader's field that was hidden draws its tiles when shown, at 390 in the ${look} look`, async ({ page, request }) => {
+    const run = await storedRun(request);
+    await page.setViewportSize(PHONE);
+    await useLook(page, look);
+    await openReplay(page, run);
+    const leaderTab = (name: string) => page.getByRole('tablist', { name: 'Leader panel selector' }).getByRole('tab', { name });
+
+    await stepTurns(page, run.turns, run.turns - 1);
+    await page.waitForTimeout(800);
+    expect(await drawnShare(page, fieldOf(page, 'a'))).toBeGreaterThan(0.02);
+    await stepTurns(page, run.turns - 1, run.turns);
+
+    // A phone shows one leader at a time. The other's field draws its tiles when first shown.
+    await leaderTab(DIETRICH).click();
+    await expect(shows(page, DIETRICH, run.turns)).toBeVisible();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${PICTURES}/second-leader-390-${look}.png` });
+    expect(await drawnShare(page, fieldOf(page, 'b')), 'the second leader’s field draws its tiles when first shown').toBeGreaterThan(0.02);
+
+    // The turn changes while Aria Chen's field is hidden; shown again, it draws that turn.
+    await page.getByRole('button', { name: 'Previous turn', exact: true }).click();
+    await expect(shows(page, DIETRICH, run.turns - 1)).toBeVisible();
+    await leaderTab(ARIA).click();
+    await expect(shows(page, ARIA, run.turns - 1)).toBeVisible();
+    await page.waitForTimeout(800);
+    await page.screenshot({ path: `${PICTURES}/shown-again-390-${look}.png` });
+    expect(await drawnShare(page, fieldOf(page, 'a')), 'a field hidden while the turn changed draws its tiles when shown again').toBeGreaterThan(0.02);
   });
 }
 
-test('in the pair view of a run with three commanders, a panel whose commander changes seeds its tiles from the new colony and eases them in', async ({ page, request }) => {
+test('with three commanders, choosing another leader in the list draws that leader’s colony in the first field', async ({ page, request }) => {
   const run = await storedRun(request, 3);
-  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.setViewportSize(WIDE);
   await useLook(page, 'dark');
-  await installTileReader(page);
   await page.goto(replayUrl(run.id));
-  // Three actors open on every actor's panel; the pair view gives each of its
-  // two panels a commander picker.
-  await page.getByRole('tab', { name: 'Focus pair' }).click({ timeout: 30_000 });
-  const shows = (name: string) => page.getByRole('img', { name: new RegExp(`^${name} colony, turn ${run.turns}\\.`) });
-  await expect(shows(ARIA)).toBeAttached({ timeout: 30_000 });
-  await canvasOf(page, 'a').scrollIntoViewIfNeeded();
-  await expect.poll(async () => (await readGrid(page, 'a')).blocks, { timeout: 10_000 }).toBeGreaterThan(0);
+  await expect(leaderRows(page)).toHaveCount(3, { timeout: 30_000 });
+  await expect(shows(page, ARIA, run.turns)).toBeAttached({ timeout: 30_000 });
   await page.waitForTimeout(1_000);
-
-  // Reads the left panel's canvas every frame for two and a half seconds, and marks the
-  // moment its commander changes.
-  const picker = page.getByRole('combobox', { name: 'Left panel actor' });
-  await picker.evaluate((select) => {
-    const w = window as unknown as SwitchWindow;
-    const out: CommanderSwitch = { at: 0, reads: [], done: false };
-    w.__switch = out;
-    select.addEventListener('change', () => { out.at = performance.now(); }, { once: true });
-    const began = performance.now();
-    const loop = () => {
-      const now = performance.now();
-      const canvas = document.querySelector('[data-testid="living-colony-grid-a"] canvas') as HTMLCanvasElement | null;
-      if (canvas) out.reads.push({ ...w.__readTiles(canvas), t: now });
-      if (now - began < 2_500) requestAnimationFrame(loop); else out.done = true;
-    };
-    requestAnimationFrame(loop);
-  });
-  await page.waitForTimeout(300);
-  await picker.selectOption(YUKI);
-  await expect(shows(YUKI)).toBeAttached();
-  await page.waitForFunction(() => (window as unknown as SwitchWindow).__switch.done, undefined, { timeout: 10_000 });
-  const { at, reads } = await page.evaluate(() => (window as unknown as SwitchWindow).__switch);
-  await page.screenshot({ path: `${PICTURES}/commander-change-1440-dark.png` });
-
-  expect(at, 'the picker changed the left panel\'s commander').toBeGreaterThan(0);
-  const earlier = reads.filter(r => r.t < at);
-  const before = earlier[earlier.length - 1];
-  expect(before?.blocks ?? 0, 'the left panel drew tiles before its commander changed').toBeGreaterThan(0);
-  const after = reads.filter(r => r.t >= at);
-  const firstNew = after.find(r => r.blocks > 0 && r.signature !== before!.signature);
-  expect(firstNew, 'the left panel drew a new pattern after its commander changed').toBeDefined();
-  expect(firstNew!.maxAlpha, 'the new colony\'s tiles ease in rather than appearing at full strength').toBeLessThan(before!.maxAlpha);
-  const last = after[after.length - 1];
-  expect(last.blocks, 'the new colony\'s tiles are drawn once the ease-in ends').toBeGreaterThan(0);
-  expect(last.signature, 'the new colony\'s tiles are not the old colony\'s').not.toBe(before!.signature);
+  const before = await greysOf(page, fieldOf(page, 'a'));
+  await leaderRows(page).filter({ hasText: YUKI }).getByRole('button', { name: new RegExp(`^${YUKI}`) }).click();
+  await expect(shows(page, YUKI, run.turns)).toBeAttached();
+  await page.waitForTimeout(1_000);
+  await page.screenshot({ path: `${PICTURES}/leader-change-1440-dark.png` });
+  expect(changedShare(before, await greysOf(page, fieldOf(page, 'a'))), 'the new colony is drawn').toBeGreaterThan(0.01);
+  expect(await drawnShare(page, fieldOf(page, 'a'))).toBeGreaterThan(0.02);
 });
 
 for (const look of LOOKS) {
-  test(`on a phone, an actor's panel that was hidden draws its tiles when shown, at 390 in the ${look} look`, async ({ page, request }) => {
+  test(`the turn story says what each commander chose, the deaths and a morale crack, in the ${look} look`, async ({ page, request }) => {
     const run = await storedRun(request);
-    await page.setViewportSize({ width: 390, height: 844 });
-    await useLook(page, look);
-    await installTileReader(page);
-    await openReplay(page, run);
-    await canvasOf(page, 'a').scrollIntoViewIfNeeded();
-    const actorTab = (name: string) => page.getByRole('tablist', { name: 'Leader panel selector' }).getByRole('tab', { name });
-    const shows = (name: string, turn: number) => page.getByRole('img', { name: new RegExp(`^${name} colony, turn ${turn}\\.`) });
-
-    // One turn back with Aria Chen's panel on screen: its tiles spread
-    // beyond the top-left corner. Then forward again.
-    await stepTurns(page, run.turns, run.turns - 1);
-    await page.waitForTimeout(1_000);
-    expect(await tilesBeyondTopLeft(page, 'a'), 'the colony draws tiles beyond the top-left corner at this turn').toBeGreaterThan(0);
-    await stepTurns(page, run.turns - 1, run.turns);
-
-    // A phone shows one actor at a time. The other actor's panel, hidden
-    // while the replay's turns arrived, draws its tiles when first shown.
-    // The picture first, so a failing check still leaves it.
-    await actorTab(DIETRICH).click();
-    await expect(shows(DIETRICH, run.turns)).toBeVisible();
-    await page.waitForTimeout(1_000);
-    await canvasOf(page, 'b').scrollIntoViewIfNeeded();
-    await page.screenshot({ path: `${PICTURES}/second-actor-390-${look}.png` });
-    expect(await tilesBeyondTopLeft(page, 'b'), 'the second actor\'s panel draws its tiles when first shown').toBeGreaterThan(0);
-
-    // The turn changes while Aria Chen's panel is hidden.
-    await page.getByRole('button', { name: 'Previous turn', exact: true }).click();
-    await expect(shows(DIETRICH, run.turns - 1)).toBeVisible();
-
-    // Shown again, it draws that turn's tiles.
-    await actorTab(ARIA).click();
-    await expect(shows(ARIA, run.turns - 1)).toBeVisible();
-    await page.waitForTimeout(1_000);
-    await page.screenshot({ path: `${PICTURES}/shown-again-390-${look}.png` });
-    expect(await tilesBeyondTopLeft(page, 'a'), 'a panel hidden while the turn changed draws its Conway tiles when shown again').toBeGreaterThan(0);
-  });
-}
-
-for (const look of LOOKS) {
-  test(`the turn banner says what each commander chose, the deaths and a morale crack, in the ${look} look`, async ({ page, request }) => {
-    const run = await storedRun(request);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize(WIDE);
     await useLook(page, look);
     await openReplay(page, run);
+    await openTurnStory(page);
     const banner = page.getByRole('status', { name: 'Current turn narrative' });
     const line = (label: 'A' | 'B', name: string) => banner.locator('div').filter({ hasText: new RegExp(`^${label}: ${name}`) });
 
@@ -447,18 +685,15 @@ for (const look of LOOKS) {
     const crackTurn = Array.from({ length: run.turns }, (_, i) => i + 1).find(t => turnFacts(run, ARIA, t).morale <= -0.08);
     expect(lossTurn, 'the stored run has a turn with deaths and their causes').toBeDefined();
     expect(crackTurn, 'the stored run has a turn whose outcomes crack morale').toBeDefined();
-    // And a turn whose deaths have more than one cause, where the line gives
-    // the total and the largest cause's own count.
     const severalCausesTurn = Array.from({ length: run.turns }, (_, i) => i + 1)
       .find(t => [ARIA, DIETRICH].some(name => Object.keys(turnFacts(run, name, t).causes ?? {}).length > 1));
     expect(severalCausesTurn, 'the stored run has a turn whose deaths have more than one cause').toBeDefined();
 
-    // Pictures of those turns first, so a failing check still leaves them.
     let at = run.turns;
     for (const turn of [...new Set([crackTurn!, lossTurn!])].sort((x, y) => x - y)) {
       await stepTurns(page, at, turn);
       at = turn;
-      await page.screenshot({ path: `${PICTURES}/banner-turn-${turn}-1440-${look}.png` });
+      await page.screenshot({ path: `${PICTURES}/story-turn-${turn}-1440-${look}.png` });
     }
 
     await stepTurns(page, at, 1);
@@ -469,8 +704,6 @@ for (const look of LOOKS) {
         const text = (await line(label, name).first().textContent()) ?? '';
         if (facts.decided) expect(text, `T${turn} ${name}`).not.toContain('held position');
         if (facts.causes) {
-          // Every death under one cause reads "N lost to <cause>"; several
-          // causes read the total, then the largest cause's own count.
           const counts = Object.values(facts.causes);
           const lost = counts.reduce((s, n) => s + n, 0);
           const most = Math.max(...counts);
@@ -490,16 +723,14 @@ for (const look of LOOKS) {
 }
 
 for (const look of LOOKS) {
-  test(`the highlight strip names each side's losses that turn, in the ${look} look`, async ({ page, request }) => {
+  test(`the turn story's sentence names each side's losses that turn, in the ${look} look`, async ({ page, request }) => {
     const run = await storedRun(request);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize(WIDE);
     await useLook(page, look);
     await openReplay(page, run);
+    await openTurnStory(page);
     const strip = page.locator('div[role="status"][data-turn]');
 
-    // A turn where one side's deaths fall from the turn before while the
-    // two sides' changes differ: the turn a running-total reading of the
-    // per-turn counts turns negative.
     const deathsOf = (name: string, turn: number) => turnFacts(run, name, turn).deaths;
     const fallTurn = Array.from({ length: run.turns }, (_, i) => i + 1).find(t => {
       if (t < 2) return false;
@@ -510,9 +741,8 @@ for (const look of LOOKS) {
     expect(fallTurn, 'the stored run has a turn whose deaths fall on one side').toBeDefined();
 
     const count = (n: number) => (n === 0 ? 'none' : `${n} ${n === 1 ? 'colonist' : 'colonists'}`);
-    // A picture of that turn first, so a failing check still leaves it.
     await stepTurns(page, run.turns, fallTurn!);
-    await page.screenshot({ path: `${PICTURES}/strip-turn-${fallTurn}-1440-${look}.png` });
+    await page.screenshot({ path: `${PICTURES}/sentence-turn-${fallTurn}-1440-${look}.png` });
 
     await stepTurns(page, fallTurn!, 1);
     for (let turn = 1; turn <= run.turns; turn++) {
@@ -530,68 +760,47 @@ for (const look of LOOKS) {
 }
 
 for (const look of LOOKS) {
-  test(`ECOLOGY on a replay draws the living grid and names the replay's food, water, power and volume, in the ${look} look`, async ({ page, request }) => {
+  test(`Ecology names the replay's food, water, power and volume and draws the tiles under its quadrants, in the ${look} look`, async ({ page, request }) => {
     const run = await storedRun(request);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize(WIDE);
     await useLook(page, look);
-    await installTileReader(page);
     await openReplay(page, run);
-    await page.getByRole('tablist', { name: 'Grid viz mode' }).getByRole('tab', { name: /ECOLOGY/ }).click();
+    await chooseView(page, 'ecology');
     await page.waitForTimeout(1_000);
     await page.screenshot({ path: `${PICTURES}/ecology-1440-${look}.png` });
 
-    // The four readings the replay's last turn carries for Aria Chen.
     const metrics = run.frames.find(f => f.leader === ARIA && f.type === 'turn_done' && Number(f.data.turn) === run.turns)?.data.metrics as Record<string, number>;
     for (const key of ['foodMonthsReserve', 'waterLitersPerDay', 'powerKw', 'pressurizedVolumeM3']) expect(typeof metrics[key], key).toBe('number');
 
-    // The panel names the readings its quadrants are tinted by.
-    const name = (await canvasOf(page, 'a').getAttribute('aria-label')) ?? '';
+    const name = (await fieldOf(page, 'a').locator('canvas').getAttribute('aria-label')) ?? '';
     expect(name).toContain(`food reserve ${metrics.foodMonthsReserve.toFixed(1)} months`);
     expect(name).toContain(`water ${Math.round(metrics.waterLitersPerDay)} litres a day`);
     expect(name).toContain(`power ${Math.round(metrics.powerKw)} kW`);
     expect(name).toContain(`pressurized volume ${Math.round(metrics.pressurizedVolumeM3)} cubic metres`);
-
-    // Not an empty panel: the Conway tiles draw under the quadrants. The
-    // quadrant tint alone stays under alpha 60 and the HUD's plates over 200.
-    const tiles = await canvasOf(page, 'a').evaluate((canvas: HTMLCanvasElement) =>
-      (window as unknown as { __readTiles: (c: HTMLCanvasElement, min: number, max: number) => GridRead }).__readTiles(canvas, 60, 200));
-    expect(tiles.blocks, 'ECOLOGY draws the living grid on a replay').toBeGreaterThan(0);
-  });
-}
-
-/** A fingerprint of a canvas's pixels. */
-async function canvasPrint(page: Page, side: 'a' | 'b'): Promise<number> {
-  return canvasOf(page, side).evaluate((canvas: HTMLCanvasElement) => {
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return 0;
-    const px = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    let h = 2166136261;
-    for (let i = 0; i < px.length; i += 7) h = Math.imul(h ^ px[i], 16777619);
-    return h >>> 0;
+    expect(await drawnShare(page, fieldOf(page, 'a')), 'Ecology draws the tiles under its quadrants').toBeGreaterThan(0.05);
   });
 }
 
 for (const look of LOOKS) {
   test(`the grid settings offer only switches that change something, in the ${look} look`, async ({ page, request }) => {
     const run = await storedRun(request);
-    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.setViewportSize(WIDE);
     await useLook(page, look);
     await openReplay(page, run);
-    await page.getByRole('button', { name: 'Show advanced tools (palette, stats, export, settings)' }).click();
-    await page.getByRole('button', { name: 'Open grid settings' }).click();
+    await tab(page).getByRole('button', { name: 'Show advanced tools (stats, export, settings)' }).click();
+    await tab(page).getByRole('button', { name: 'Open grid settings' }).click();
     const drawer = page.getByRole('dialog', { name: 'Grid viz settings' });
     await expect(drawer).toBeVisible();
     await page.screenshot({ path: `${PICTURES}/settings-1440-${look}.png` });
 
-    // Animation speed, Dept rings, Family lines, Star dust bg and Ghost
-    // trail drew layers that no longer exist; the switches left are read.
-    await expect(drawer.locator('[class*="rowLabel"]')).toHaveText(['Dept labels', 'Crosshair', 'Alert toasts', 'Sound cues']);
+    // The crosshair gave way to the field's cards, and the palette to one colour a leader.
+    await expect(drawer.locator('[class*="rowLabel"]')).toHaveText(['Dept labels', 'Alert toasts', 'Sound cues']);
 
-    // Dept labels changes the canvas.
-    await page.waitForTimeout(3_000);
-    const before = await canvasPrint(page, 'a');
+    // Dept labels changes the field.
+    await page.waitForTimeout(1_500);
+    const before = await greysOf(page, fieldOf(page, 'a'));
     await drawer.getByText('Dept labels', { exact: true }).locator('..').getByRole('button', { name: 'on', exact: true }).click();
-    await page.waitForTimeout(400);
-    expect(await canvasPrint(page, 'a')).not.toBe(before);
+    await page.waitForTimeout(600);
+    expect(changedShare(before, await greysOf(page, fieldOf(page, 'a'))), 'the department names are drawn').toBeGreaterThan(0.002);
   });
 }

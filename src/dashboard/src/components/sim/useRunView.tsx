@@ -14,6 +14,7 @@ import type { GameState } from '../../hooks/useGameState';
 import type { RunPlayhead } from '../../hooks/useRunPlayhead';
 import { createWatchPinHref, watchPinFromHref } from '../../tab-routing';
 import { TalkWithLink } from '../chat/TalkWithLink';
+import type { LinkOrigin } from '../chat/chatEvents';
 import { ClickPopover } from '../viz/grid/ClickPopover';
 import type { FieldMark } from '../viz/grid/fieldMarks';
 import { createFieldCrowd, type ColonyCrowd } from '../viz/grid/fieldCrowd';
@@ -85,7 +86,10 @@ function quotesOf(state: GameState): Map<string, Map<number, Map<string, string>
   return quotes;
 }
 
-export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names }: {
+/** A person's six trait scores, by id or name, as the drilldown reads them. */
+type TraitsById = Map<string, { O: number; C: number; E: number; A: number; Em: number; HH: number }>;
+
+export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names, sheetIn = 'tabpanel-sim', traits, from = 'watch' }: {
   /** The run, listing the leaders on screen. */
   state: GameState;
   /** Those leaders' places in launch order: 0 and 1 for a pair. */
@@ -101,6 +105,12 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   /** The colony both leaders start with, where the run recorded it. */
   start?: TurnSnapshot;
   names: readonly string[];
+  /** The tab whose foot holds the pinned card as a sheet on a phone: Watch's, or Visualization's. */
+  sheetIn?: string;
+  /** Each person's trait scores, for the pinned person's card. */
+  traits?: TraitsById;
+  /** The tab the card's Talk with link stands on. */
+  from?: LinkOrigin;
 }): RunView {
   // Only a pair on the page reads its events: a run of 300 leaders holds tens of thousands.
   const all = useMemo(() => run === null ? [] : traceLines(state, slots), [state, slots, run]);
@@ -234,8 +244,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   } else if (who && cell && pinned) {
     card = <div className={styles.card} data-kind="person">
       <ClickPopover docked payload={{ cell, x: 0, y: 0, focus: pinned.focus }} containerW={0} containerH={0}
-        sideColor="var(--text-1)" snapshots={history} words={wordsOf(whoPlace, who.agentId)} onClose={unpin}
-        actions={<TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from="watch" className={styles.talk}>
+        sideColor="var(--text-1)" snapshots={history} words={wordsOf(whoPlace, who.agentId)} onClose={unpin} hexacoById={traits}
+        actions={<TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from={from} className={styles.talk}>
           Talk with {cell.name}
         </TalkWithLink>} />
     </div>;
@@ -243,7 +253,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
 
   // On a phone the card is a sheet at the window's foot: it stands in Watch itself, outside the part that scrolls.
   const phone = useMediaQuery('(width < 600px)');
-  const watch = phone && card ? document.getElementById('tabpanel-sim') : null;
+  const watch = phone && card ? document.getElementById(sheetIn) : null;
   if (watch) card = createPortal(card, watch);
 
   return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), lit, point, pinLine, fieldOf, crowd, anyRejected, card };

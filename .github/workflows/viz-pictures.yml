@@ -1,0 +1,65 @@
+name: Visualization checks and pictures
+
+# The Visualization tab against its stored runs and the run view's, on servers
+# of their own, so a change to the tab has its checks and pictures in minutes.
+# CI runs the same spec with the rest of the end-to-end suite.
+on:
+  pull_request:
+    paths:
+      - .github/workflows/viz-pictures.yml
+      - playwright.config.ts
+      - src/dashboard/src/components/viz/**
+      - src/dashboard/src/components/sim/**
+      - tests-e2e/specs/viz-living-grid.spec.ts
+      - tests-e2e/support/viz-replay-server.ts
+      - tests-e2e/support/run-view*.ts
+      - tests-e2e/support/field-change.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: viz-pictures-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  viz:
+    name: Visualization
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix src/dashboard
+          npx playwright install --with-deps chromium
+      - name: Type-check the dashboard
+        run: npm run typecheck:dashboard
+      - name: Build the dashboard
+        run: npm run dashboard:build
+      - name: The Visualization tab on its stored runs
+        env:
+          RUN_VIEW_FIXTURE: '1'
+          E2E_ONLY_PORTS: '3466,3507'
+        run: npx playwright test tests-e2e/specs/viz-living-grid.spec.ts --project=chromium-desktop
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: viz-pictures
+          path: test-pictures/viz-living-grid/
+          if-no-files-found: ignore
+          retention-days: 14
+      # A failed check's screenshot, page snapshot and trace, to read the failure from.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: viz-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

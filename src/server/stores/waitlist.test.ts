@@ -85,3 +85,42 @@ test('listAll returns rows in insertion order', async () => {
   );
   assert.equal(all[2].userType, 'hobbyist');
 });
+
+test('a signup is unconfirmed until its owner uses the confirmation token it returned', async () => {
+  const store = freshStore();
+  const signup = await store.insertOrGetExisting({ email: 'Owner@x.co' });
+  assert.match(signup.confirmToken ?? '', /^[A-Za-z0-9_-]{43}$/);
+  assert.equal((await store.findByEmail('owner@x.co'))?.confirmedAt, null);
+
+  assert.equal(await store.confirmByToken('not-a-token'), false);
+  assert.equal((await store.findByEmail('owner@x.co'))?.confirmedAt, null);
+
+  assert.equal(await store.confirmByToken(signup.confirmToken ?? ''), true);
+  const confirmedAt = (await store.findByEmail('owner@x.co'))?.confirmedAt;
+  assert.ok(confirmedAt && !Number.isNaN(Date.parse(confirmedAt)), `confirmedAt must be a time, got ${confirmedAt}`);
+
+  // A token works once, and a confirmed signup draws no new one.
+  assert.equal(await store.confirmByToken(signup.confirmToken ?? ''), false);
+  const again = await store.insertOrGetExisting({ email: 'owner@x.co' });
+  assert.equal(again.alreadyExisted, true);
+  assert.equal(again.confirmToken, null);
+});
+
+test('signing up again before confirming draws a new token and the old one stops working', async () => {
+  const store = freshStore();
+  const first = await store.insertOrGetExisting({ email: 'twice@x.co' });
+  const second = await store.insertOrGetExisting({ email: 'twice@x.co' });
+  assert.equal(second.alreadyExisted, true);
+  assert.notEqual(second.confirmToken, first.confirmToken);
+  assert.equal(await store.confirmByToken(first.confirmToken ?? ''), false);
+  assert.equal(await store.confirmByToken(second.confirmToken ?? ''), true);
+});
+
+test('a token confirms only the signup it was drawn for', async () => {
+  const store = freshStore();
+  const a = await store.insertOrGetExisting({ email: 'a@x.co' });
+  await store.insertOrGetExisting({ email: 'b@x.co' });
+  assert.equal(await store.confirmByToken(a.confirmToken ?? ''), true);
+  assert.ok((await store.findByEmail('a@x.co'))?.confirmedAt);
+  assert.equal((await store.findByEmail('b@x.co'))?.confirmedAt, null);
+});

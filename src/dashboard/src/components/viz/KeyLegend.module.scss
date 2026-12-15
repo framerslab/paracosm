@@ -14,7 +14,7 @@ $read-size: 15px;
   min-width: 0;
   overflow: hidden;
   // A band across the window; its words and keys in the page frame (assets/site-header.css).
-  padding: 2px var(--page-inset) 4px;
+  padding: 1px var(--page-inset) 2px;
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
   background: var(--bg-deep);
   border-top: 1px solid var(--border);
@@ -22,6 +22,40 @@ $read-size: 15px;
   font-family: var(--mono);
   color: var(--text-4);
   letter-spacing: 0.08em;
+}
+
+// In the key line (TileKey's end): its words and keys in that line's flow,
+// with no band of its own. Two classes, so the key line's rule for its parts
+// (Field.module.scss) leaves the row's own layout alone.
+.row.inline {
+  display: flex;
+  flex: 1 1 280px;
+  gap: 10px;
+  padding: 0;
+  border-top: 0;
+  background: none;
+}
+
+// Its width never follows its words: it takes the line's room from 280 px,
+// or the next line's, whatever it shows, so what it shows cannot move it
+// between lines. (Not the hidden copy, which measures at its own width.)
+.row.inline:not(.copy) {
+  contain: inline-size;
+  min-width: 280px;
+}
+
+// The line keeps one height whether the key to the full list shows or not:
+// from 900 px the key is as tall as a hint, below it the line is 44 px either
+// way. A line that grew as the key came would let the tab's scroll bar come
+// and go, which narrows the line and brings the key back.
+.row.inline .allKeys {
+  min-height: 0;
+  padding: 1px 8px;
+}
+
+@media (max-width: 899.98px) {
+  .row.inline { min-height: 44px; }
+  .row.inline .allKeys { min-height: 44px; }
 }
 
 .hint {
