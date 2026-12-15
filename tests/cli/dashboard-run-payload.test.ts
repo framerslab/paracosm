@@ -118,6 +118,18 @@ test('a percent header metric is scaled once: by the ceiling /scenario sends wit
   });
 });
 
+test('/scenario sends every measure a turn records with its label and unit, the header metrics as it sends them there', async () => {
+  await withServer(async ({ scenario }) => {
+    const mars = (await scenario('mars-genesis')).ui;
+    const measure = (id: string) => mars.measures?.find(one => one.id === id);
+    for (const header of mars.headerMetrics) assert.deepEqual(measure(header.id), header);
+    // Neither stands in the header: a world metric, and a capacity the kernel keeps among the metrics.
+    assert.deepEqual([measure('waterLitersPerDay')?.label, measure('waterLitersPerDay')?.unit], ['Water', 'L/day']);
+    assert.equal(measure('lifeSupportCapacity')?.label, 'Life Support Cap');
+    assert.equal(new Set(mars.measures?.map(one => one.id)).size, mars.measures?.length);
+  });
+});
+
 test('a percent header metric with no declared ceiling is scaled by its starting value, the same on every turn', async () => {
   // Submarine with the ceilings taken off: Hull Integrity starts at 100, morale at 0.75.
   const scenarioDir = mkdtempSync(join(tmpdir(), 'paracosm-no-ceiling-'));

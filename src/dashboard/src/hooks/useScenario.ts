@@ -77,6 +77,8 @@ export interface ScenarioClientPayload {
     /** `max` and `initial` are the world field's: a percent metric held on
      *  0 to 1 declares max 1, one held on 0 to 100 declares max 100. */
     headerMetrics: ScenarioHeaderMetric[];
+    /** Every measure a turn of the scenario records, the header metrics among them; absent from an older server. */
+    measures?: ScenarioHeaderMetric[];
     tooltipFields: string[];
     reportSections: Array<'crisis' | 'departments' | 'decision' | 'outcome' | 'quotes' | 'causality'>;
     departmentIcons: Record<string, string>;
@@ -192,19 +194,19 @@ export function useScenario() {
   return { scenario, ready, failed, retryNow };
 }
 
-/** Older recordings can resolve their own scenario by ID. Never use the current pick. */
-export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorded: ScenarioHeaderMetric[] | undefined) {
-  const [lookup, setLookup] = useState<{ id: string; metrics: ScenarioHeaderMetric[] }>();
+/** What a scenario shows of its runs, read by its id: undefined until it answers, and for one this server does not hold. */
+function useScenarioUi(scenarioId: string | undefined): ScenarioClientPayload['ui'] | undefined {
+  const [lookup, setLookup] = useState<{ id: string; ui: ScenarioClientPayload['ui'] }>();
 
   useEffect(() => {
-    if (!scenarioId || recorded) return;
+    if (!scenarioId) return;
     const controller = new AbortController();
     const load = () => {
       void fetch(`/scenario?${new URLSearchParams({ id: scenarioId })}`, { signal: controller.signal })
         .then(response => response.ok ? response.json() as Promise<ScenarioClientPayload> : undefined)
         .then(scenario => {
           if (!controller.signal.aborted && scenario?.id === scenarioId && Array.isArray(scenario.ui?.headerMetrics)) {
-            setLookup({ id: scenarioId, metrics: scenario.ui.headerMetrics });
+            setLookup({ id: scenarioId, ui: scenario.ui });
           }
         })
         .catch(() => { /* The recording's raw readings are still available. */ });
@@ -215,7 +217,19 @@ export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorde
       controller.abort();
       window.removeEventListener('online', load);
     };
-  }, [scenarioId, recorded]);
+  }, [scenarioId]);
 
-  return recorded ?? (lookup?.id === scenarioId ? lookup?.metrics : undefined);
+  return lookup?.id === scenarioId ? lookup?.ui : undefined;
+}
+
+/** Older recordings can resolve their own scenario by ID. Never use the current pick. */
+export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorded: ScenarioHeaderMetric[] | undefined) {
+  const ui = useScenarioUi(recorded ? undefined : scenarioId);
+  return recorded ?? ui?.headerMetrics;
+}
+
+/** Every measure a saved run's own scenario declares, by the run's scenario id, never the current pick's. */
+export function useScenarioMeasures(scenarioId: string | undefined): ScenarioHeaderMetric[] | undefined {
+  const ui = useScenarioUi(scenarioId);
+  return ui?.measures ?? ui?.headerMetrics;
 }

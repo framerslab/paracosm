@@ -104,14 +104,16 @@ function runLink(row: LibraryRow): string {
 /**
  * The leader's name and archetype, each marked by its own source: a name a
  * person gave a generated leader stays outside the archetype's mark, and a
- * profile a model wrote whole is one marked block.
+ * profile a model wrote whole is one marked block. Under the leaders' tabs,
+ * which say the name (`named`), it is the archetype alone.
  */
-function LeaderLine({ record }: { record: RunRecord }) {
+function LeaderLine({ record, named = false }: { record: RunRecord; named?: boolean }) {
   const fields: readonly string[] = Array.isArray(record.aiAuthorship?.fields) ? record.aiAuthorship!.fields : [];
   const name = record.actorName ?? UNNAMED_LEADER;
   const archetype = record.actorArchetype;
   const nameAuthored = fields.includes('name');
   const archetypeAuthored = Boolean(archetype) && fields.includes('archetype');
+  if (named) return archetype ? <AiWritten authored={archetypeAuthored}>{archetype}</AiWritten> : null;
   if (!archetype || nameAuthored === archetypeAuthored) {
     return <AiWritten authored={nameAuthored}>{archetype ? `${name} · ${archetype}` : name}</AiWritten>;
   }
@@ -760,8 +762,10 @@ function useBackOnline(refresh: () => void): boolean {
 }
 
 /** A visitor's own run's leader: its record, its file's report and its swarm. */
-function LeaderDetail({ runId, onLoaded, onMissing, onFileGone }: {
+function LeaderDetail({ runId, named, onLoaded, onMissing, onFileGone }: {
   runId: string;
+  /** The leaders' tabs stand over it and name the leader shown. */
+  named: boolean;
   onLoaded: (loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
   onMissing: () => void;
   /** Whether the server holds the leader's record and not its file. */
@@ -789,10 +793,12 @@ function LeaderDetail({ runId, onLoaded, onMissing, onFileGone }: {
   }, [artifact]);
   if (!online && !artifact) return <p className={styles.note} role="status">{OFFLINE_RUN}</p>;
   if (loading && !artifact) return <p className={styles.note} role="status">Loading the run…</p>;
+  const line = record && (!named || record.actorArchetype)
+    ? <p className={styles.leaderLine} data-testid="library-run-leader-line"><LeaderLine record={record} named={named} /></p> : null;
   if (gone) {
     return (
       <div className={reveal} data-testid="library-run-leader">
-        {record && <p className={styles.leaderLine} data-testid="library-run-leader-line"><LeaderLine record={record} /></p>}
+        {line}
         <p className={styles.note} data-testid="library-run-file-not-kept">{FILE_NOT_KEPT}</p>
       </div>
     );
@@ -801,7 +807,7 @@ function LeaderDetail({ runId, onLoaded, onMissing, onFileGone }: {
   if (!artifact || !record) return null;
   return (
     <div className={reveal} data-testid="library-run-leader">
-      <p className={styles.leaderLine} data-testid="library-run-leader-line"><LeaderLine record={record} /></p>
+      {line}
       <SwarmPanel artifact={artifact} />
       <section className={styles.report} aria-label="Report">
         {artifact.metadata.mode === 'turn-loop'
@@ -1332,13 +1338,13 @@ export function RunPanel(props: RunPanelProps) {
         <div className={styles.leaderSwitch} role="tablist" aria-label="Leaders">
           {row.leaders.slice(0, 2).map((l, index) => (
             <button key={`${l.name}-${index}`} type="button" role="tab" aria-selected={leader === index}
-              className={leader === index ? styles.leaderOn : styles.leaderKey} onClick={() => chooseLeader(index)}>{l.name}</button>
+              className={leader === index ? styles.leaderOn : styles.leaderKey} onClick={() => chooseLeader(index)}><AiWritten authored={l.aiName === true}>{l.name}</AiWritten></button>
           ))}
         </div>
       )}
       {own && runIds[leader] && (
         <div ref={reportRef}>
-          <LeaderDetail key={runIds[leader]} runId={runIds[leader]!} onLoaded={onLoaded} onMissing={onMissing} onFileGone={setFileGone} />
+          <LeaderDetail key={runIds[leader]} runId={runIds[leader]!} named={runIds.length === 2} onLoaded={onLoaded} onMissing={onMissing} onFileGone={setFileGone} />
         </div>
       )}
       {deleting !== 'no' && (

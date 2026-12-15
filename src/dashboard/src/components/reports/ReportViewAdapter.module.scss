@@ -1,4 +1,6 @@
-@use '../../theme/typography' as typo;
+// A saved run's report, turn by turn (ReportViewAdapter.tsx): the turn in
+// sentence case, its measures as labels in the quiet tone beside their
+// values in the ink, then its decisions. Nothing under 15 px.
 
 .list {
   display: flex;
@@ -21,22 +23,44 @@
 }
 
 .turnHead {
-  @include typo.section-label;
-  color: var(--text-3);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  color: var(--text-1);
   margin-bottom: 0.4rem;
 }
 
-.metrics {
-  font-size: var(--font-sm);
-  color: var(--text-2);
-  margin: 0.25rem 0;
-  font-family: var(--mono);
-  white-space: pre-wrap;
-  word-break: break-word;
+.when {
+  font-weight: 400;
+  color: var(--forge-quiet);
+}
+
+// Each label beside its own value, as many to a line as the width holds.
+.measures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11.5rem), 1fr));
+  gap: 0.25rem 1.25rem;
+  margin: 0 0 0.5rem;
+  font: 400 var(--font-read)/1.45 var(--sans);
+
+  > div {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  dt { color: var(--forge-quiet); }
+
+  dd {
+    margin: 0;
+    color: var(--text-1);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
 }
 
 .decision {
-  font-size: var(--font-md);
+  font: 400 var(--font-read)/1.45 var(--sans);
   color: var(--text-1);
   margin: 0.25rem 0 0 0;
 }

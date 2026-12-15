@@ -1000,8 +1000,10 @@ test('the Library marks a generated archetype apart from the name a person gave 
   await openPair(page, 'light');
   const runId = await libraryRunId(page, 'Renamed leader');
   await page.goto(origin + '/sim?tab=library&runId=' + encodeURIComponent(runId));
+  // The pair's tabs say each leader's name, and the line under them the rest: the name stands once.
   const summary = runPanel(page).getByTestId('library-run-leader-line');
-  await expectUnmarked(summary.getByText('Renamed leader', { exact: true }));
+  await expectUnmarked(runPanel(page).getByRole('tablist', { name: 'Leaders' }).getByText('Renamed leader', { exact: true }));
+  await expect(summary.getByText('Renamed leader')).toHaveCount(0);
   await expectMark(summary.getByText('Engineer', { exact: true }));
   await expectQuietPage(page);
 });

@@ -691,7 +691,9 @@ test.describe('one table, and a run open in a panel beside it', () => {
     await open(page, RUNS, WIDE, 'light');
     const run = runPanel(page);
     await expect(run.getByTestId('library-run-file-not-kept')).toHaveText('This leader\u2019s file and report are not kept on this server.');
-    await expect(run.getByTestId('library-run-leader-line')).toContainText('Aria Chen');
+    // The record's leaders stand as tabs, the shown one's name said there and not again under them.
+    await expect(run.getByRole('tab', { name: 'Aria Chen' })).toHaveAttribute('aria-selected', 'true');
+    await expect(run.getByTestId('library-run-leader').getByText('Aria Chen')).toHaveCount(0);
     await expect(run.getByText('The server keeps the last 10 replays for a browser, and this run\u2019s replay was let go.', { exact: true })).toBeVisible();
     await expect(run.getByText(/did not load/)).toHaveCount(0);
     await expect(run.getByRole('button', { name: 'Retry' })).toHaveCount(0);
@@ -717,6 +719,87 @@ async function serveFile(page: Page, runId: string, actorName = 'Aria Chen'): Pr
   });
   return () => reads;
 }
+
+test.describe('the record of a run whose replay was let go', () => {
+  test('feature 9: each turn counts from 1 with its year, its measures stand as labels and values in the scenario\'s words, and the leader is named once', async ({ page }) => {
+    const artifact = JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8')) as {
+      trajectory: { timeUnit: object; timepoints: object[] }; decisions: object[];
+    };
+    // Two turns of Mars Genesis as a run writes them, timed in years.
+    artifact.trajectory.timeUnit = { singular: 'year', plural: 'years' };
+    artifact.trajectory.timepoints = [2043, 2051].map(time => ({
+      time, label: `Year ${time}`, worldSnapshot: { metrics: { population: 1248, morale: 0.8, powerKw: 412.5, waterLitersPerDay: 900, births: 2 } },
+    }));
+    artifact.decisions = [{ time: 2043, choice: 'Mine ice' }];
+    const record = { runId: 'fixture-run-1-leader-1', actorName: 'Aria Chen', actorArchetype: 'The Visionary', createdAt: '2026-12-08T09:14:00.000Z', scenarioId: 'mars-genesis' };
+    await page.route(url => url.pathname === '/api/v1/runs/fixture-run-1-leader-1', route => route.fulfill({ json: { record, artifact } }));
+    for (const size of [WIDE, PHONE]) {
+      await open(page, RUNS, size, 'light', '&runId=fixture-run-1');
+      const run = runPanel(page);
+      const report = run.getByRole('region', { name: 'Report', exact: true });
+      const turn = report.locator('article');
+      await expect(turn).toHaveCount(2);
+      await expect(turn.nth(0).locator('header')).toHaveText('Turn 1 · Year 2043', { useInnerText: true });
+      await expect(turn.nth(1).locator('header')).toHaveText('Turn 2 · Year 2051', { useInnerText: true });
+      // Labels and units are the scenario's, for measures its header does not show too; births is the engine's own count.
+      await expect(turn.nth(0).locator('dl > div')).toHaveText(
+        ['Population 1,248', 'Morale 80%', 'Power 412.5 kW', 'Water 900 L/day', 'Births 2'], { useInnerText: true });
+      await expect(report).not.toContainText(/[{}"]/);
+      const smallest = await report.evaluate(region => {
+        const walk = document.createTreeWalker(region, NodeFilter.SHOW_TEXT);
+        let least = Infinity;
+        while (walk.nextNode()) if (walk.currentNode.textContent?.trim()) least = Math.min(least, parseFloat(getComputedStyle(walk.currentNode.parentElement!).fontSize));
+        return least;
+      });
+      expect(smallest, `${size.width} px: the report's smallest words`).toBeGreaterThanOrEqual(15);
+      expect(await report.evaluate(region => region.scrollWidth - region.clientWidth), `${size.width} px`).toBeLessThanOrEqual(0);
+      // The tabs name the leader; the line under them says the archetype alone.
+      await expect(run.getByRole('tab', { name: 'Aria Chen' })).toBeVisible();
+      await expect(run.getByTestId('library-run-leader-line')).toHaveText('The Visionary');
+      await expect(run.getByTestId('library-run-leader').getByText('Aria Chen')).toHaveCount(0);
+    }
+  });
+});
+
+test.describe('the table\'s headers while it scrolls', () => {
+  /** Scrolls the table half way and reads where its headers stand: at the tab's own top edge, with nothing of a row over them. */
+  async function headersAtTheTop(page: Page, label: string): Promise<void> {
+    const seen = await panel(page).locator('[data-view="table"]').evaluate(tab => {
+      tab.scrollTop = Math.round((tab.scrollHeight - tab.clientHeight) / 2);
+      const edge = tab.getBoundingClientRect().top;
+      const head = tab.querySelector('thead th:nth-child(2)')!.getBoundingClientRect();
+      return { scrolled: tab.scrollTop, strip: head.top - edge, head: Boolean(document.elementFromPoint(head.left + 16, edge + 4)?.closest('thead')) };
+    });
+    expect(seen.scrolled, `${label}: the table scrolled`).toBeGreaterThan(40);
+    expect(Math.abs(seen.strip), `${label}: room over the headers, where a row would show`).toBeLessThanOrEqual(1);
+    expect(seen.head, `${label}: the headers are what stands at the tab's top edge`).toBe(true);
+  }
+
+  test('no row shows above them, at 1440 and 768 px, and under the saved-run and verdict lines shown, minimized and closed', async ({ page, request }) => {
+    for (const width of [1440, 768]) {
+      await open(page, RUNS, { width, height: 800 }, 'light', '&view=table');
+      await expect(rows(page)).toHaveCount(16);
+      await headersAtTheTop(page, `${width} px, no line over it`);
+    }
+    const { examples } = await (await request.get(`${MANY}/sessions/examples`)).json() as { examples: Array<{ id: string }> };
+    await open(page, MANY, WIDE, 'light', `&view=table&page=7&replay=${encodeURIComponent(examples[0]!.id)}`);
+    await expect(rows(page)).toHaveCount(24);
+    const verdict = page.getByRole('status', { name: 'Simulation verdict' });
+    await expect(page.getByRole('region', { name: 'Run', exact: true })).toBeVisible();
+    await expect(verdict).toBeVisible();
+    await headersAtTheTop(page, 'both lines shown');
+    await page.getByRole('button', { name: 'Minimize replay banner' }).click();
+    await expect(page.getByRole('button', { name: 'Show replay banner' })).toBeVisible();
+    await headersAtTheTop(page, 'the saved-run line minimized');
+    await page.getByRole('button', { name: 'Show replay banner' }).click();
+    await page.getByRole('button', { name: 'Close replay banner' }).click();
+    await expect(page.getByRole('button', { name: 'Show replay banner' })).toHaveCount(0);
+    await headersAtTheTop(page, 'the saved-run line closed');
+    await verdict.getByRole('button', { name: 'Dismiss verdict banner' }).click();
+    await expect(verdict).toHaveCount(0);
+    await headersAtTheTop(page, 'both lines closed');
+  });
+});
 
 test.describe('what the open run says of a file or a colony that is not there', () => {
   test('feature 9: a file the server could not read says it did not load, and Retry reads it; a file removed says it is not kept, with no Retry', async ({ page }) => {
