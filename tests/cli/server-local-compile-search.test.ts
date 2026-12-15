@@ -177,6 +177,14 @@ test('POST /compile with a seed on Ollama searches the web only when the request
     await compileSeeded(visitor, 'seeded-on-ollama-off', { ...onOllama, webSearch: false });
     assert.deepEqual(searched(), [], 'turned off, none either');
 
+    // Only `true` turns search on: any other value is refused before the compile starts.
+    for (const webSearch of ['false', 'no', 1, {}]) {
+      const refused = await visitor.post('/compile', { scenario: templateScenario('seeded-on-ollama-odd'), seedText: BRIEF, ...onOllama, webSearch });
+      assert.equal(refused.status, 400, `webSearch ${JSON.stringify(webSearch)}`);
+      assert.deepEqual(await refused.json(), { error: 'webSearch is true or false.' });
+    }
+    assert.deepEqual(searched(), [], 'and none of them searched');
+
     await compileSeeded(visitor, 'seeded-on-ollama-searched', { ...onOllama, webSearch: true });
     assert.deepEqual(searched(), QUERIES.map(() => SERPER), 'turned on, the compile sends each query');
     assert.deepEqual(hosted(), [], 'no model call went to a hosted provider');

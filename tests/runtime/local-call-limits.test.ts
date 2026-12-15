@@ -13,7 +13,8 @@
  *   `PARACOSM_REQUEST_TIMEOUT_MS`, else one hour.
  * - A compile sends its requests one at a time, and none after one fails.
  * - A stop while any step waits for the model ends the run at once: with
- *   the turns it finished, one `sim_aborted` event and no provider error.
+ *   the turns it finished, one `sim_aborted` event and no provider error,
+ *   the last turn included.
  *   The same for a compile, which rejects with `CompileStoppedError`.
  */
 import test from 'node:test';
@@ -156,51 +157,84 @@ async function endsPromptly<T>(work: Promise<T>, what: string): Promise<T> {
   }
 }
 
-test('a stop ends a run at once while any of its steps waits for the model', async t => {
-  let heldStep = '';
-  let stop = () => {};
-  const stub = await startStubOllama({
+/** The stop tests' stub: it stops the run when a request of `held.step` arrives, and never answers that request. */
+function stoppingStub(held: { step: string; stop: () => void }) {
+  return startStubOllama({
     models: [MODEL],
     beforeReply: request => {
-      if (stepOf(request) !== heldStep) return;
-      stop();
+      if (stepOf(request) !== held.step) return;
+      held.stop();
       return new Promise(() => {});
     },
     reply: request => stepReply(request, newStepLog()),
   });
+}
+
+/** Runs `turns` turns of `scenario`, stopped when `held.step` is asked for; answers the artifact and the run's events. */
+async function stoppedRun(scenario: ScenarioPackage, baseUrl: string, held: { step: string; stop: () => void }, turns: number) {
+  const controller = new AbortController();
+  held.stop = () => controller.abort('stopped_by_user');
+  const events: Array<{ type: string; data?: Record<string, unknown> }> = [];
+  const artifact = await endsPromptly(
+    runSimulation(LEADER as never, [], runOptions(scenario, baseUrl, {
+      maxTurns: turns,
+      signal: controller.signal,
+      onEvent: event => { events.push(event as never); },
+    })),
+    `the run stopped at its ${held.step}`,
+  );
+  assert.ok(controller.signal.aborted, `the run reached its ${held.step}`);
+  return { artifact, events, stops: events.filter(event => event.type === 'sim_aborted') };
+}
+
+test('a stop ends a run at once while any of its steps waits for the model', async t => {
+  const held = { step: '', stop: () => {} };
+  const stub = await stoppingStub(held);
   try {
     const scenario = await compiledOn(stub.url);
     for (const { step, completed } of [
       { step: 'commander:opening', completed: 0 },
       { step: 'promotions', completed: 0 },
-      { step: 'department', completed: undefined },
-      { step: 'decision', completed: undefined },
-      { step: 'reactions', completed: undefined },
+      { step: 'department', completed: 0 },
+      { step: 'decision', completed: 0 },
+      { step: 'reactions', completed: 1 },
       { step: 'director', completed: 1 },
     ]) {
       await t.test(step, async () => {
-        const controller = new AbortController();
-        heldStep = step;
-        stop = () => controller.abort('stopped_by_user');
-        const events: Array<{ type: string; data?: Record<string, unknown> }> = [];
-        const artifact = await endsPromptly(
-          runSimulation(LEADER as never, [], runOptions(scenario, stub.url, {
-            signal: controller.signal,
-            onEvent: event => { events.push(event as never); },
-          })),
-          `the run stopped at its ${step}`,
-        );
-        assert.ok(controller.signal.aborted, `the run reached its ${step}`);
+        held.step = step;
+        const { artifact, events, stops } = await stoppedRun(scenario, stub.url, held, 3);
         assert.equal(artifact.aborted, true, 'the run says it was stopped');
-        const stops = events.filter(event => event.type === 'sim_aborted');
         assert.equal(stops.length, 1, 'one sim_aborted event');
         assert.equal(stops[0].data?.reason, 'stopped_by_user');
-        if (completed !== undefined) assert.equal(stops[0].data?.completedTurns, completed);
+        assert.equal(stops[0].data?.completedTurns, completed);
         assert.deepEqual(events.filter(event => event.type === 'provider_error'), [], 'a stop is no provider error');
       });
     }
   } finally {
-    heldStep = '';
+    held.step = '';
+    await stub.close();
+  }
+});
+
+test('a stop during the last turn ends the run as stopped, with the turns that finished', async t => {
+  const held = { step: '', stop: () => {} };
+  const stub = await stoppingStub(held);
+  try {
+    const scenario = await compiledOn(stub.url);
+    // One turn, so the turn the stop finds is the last: the loop ends without
+    // reaching the gate at the top of another turn.
+    for (const { step, completed } of [{ step: 'decision', completed: 0 }, { step: 'reactions', completed: 1 }]) {
+      await t.test(step, async () => {
+        held.step = step;
+        const { artifact, events, stops } = await stoppedRun(scenario, stub.url, held, 1);
+        assert.equal(artifact.aborted, true, 'the run says it was stopped');
+        assert.equal(stops.length, 1, 'one sim_aborted event');
+        assert.equal(stops[0].data?.completedTurns, completed);
+        assert.equal(events.filter(event => event.type === 'turn_done').length, completed, 'a turn_done for each turn it counts');
+      });
+    }
+  } finally {
+    held.step = '';
     await stub.close();
   }
 });
