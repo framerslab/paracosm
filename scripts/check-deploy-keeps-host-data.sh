@@ -33,8 +33,10 @@
 # and fails when, among others:
 #   - the server is stopped while /health counts a run in flight, or a run
 #     that never ends holds the deploy for more than 48 checks;
-#   - a dashboard file no release shipped for 3 days is still there after a
-#     successful start, or a newer one is gone.
+#   - a dashboard file no release served for 3 days is still there after a
+#     successful start, or a newer one, or one the replaced release served
+#     until now, is gone;
+#   - a start that fails removes any dashboard file.
 #
 # Usage: bash scripts/check-deploy-keeps-host-data.sh [path/to/deploy.yml]
 set -euo pipefail
@@ -399,6 +401,11 @@ for install_case in always-fails retry success import-failure unavailable wrong-
   echo old >"$assets/ReportView-old.js"
   touch -d '5 days ago' "$assets/ReportView-old.js"
   echo recent >"$assets/ReportView-recent.js"
+  # The replaced release shipped 5 days ago and was served until this deploy.
+  echo live >"$assets/ReportView-live.js"
+  touch -d '5 days ago' "$assets/ReportView-live.js"
+  echo ./ReportView-live.js >"$assets/.shipped-live"
+  echo ./ReportView-next.js >"$assets/.shipped"
   { printf "deploy_dir='%s'\n" "$remote_dir"; tail -n +2 "$remote_script"; } >"$remote_dir/remote.sh"
   status=0
   env "${extra_env[@]}" PM2_HOME="$pm2_home" PATH="$remote_path" REAL_NODE="$real_node" REMOTE_DIR="$remote_dir" INSTALL_CASE="$install_case" \
@@ -425,6 +432,8 @@ for install_case in always-fails retry success import-failure unavailable wrong-
       continue ;;
     unavailable|wrong-version)
       check_remote "$install_case fails the readiness check" test "$status" -ne 0
+      check_remote "$install_case keeps every dashboard file" test -e "$assets/ReportView-old.js"
+      check_remote "$install_case keeps the list of the release still open in browsers" grep -Fxq ./ReportView-live.js "$assets/.shipped-live"
       output="$remote_dir/remote-output.log"
       check_remote "$install_case reports the current error" grep -Fxq 'latest current error' "$output"
       check_remote "$install_case omits earlier logs and stdout" test -z "$(grep -E 'previous stderr|previous stdout|current stdout|first current error' "$output")"
@@ -448,7 +457,9 @@ for install_case in always-fails retry success import-failure unavailable wrong-
     esac
     check_remote "$install_case stops the server after $expected_waits waits for a live run, not ${waits:-0}" \
       test "${waits:-0}" -eq "$expected_waits"
-    check_remote 'a dashboard file no release shipped for 3 days goes after the start' test ! -e "$assets/ReportView-old.js"
+    check_remote 'a dashboard file no release served for 3 days goes after the start' test ! -e "$assets/ReportView-old.js"
+    check_remote 'a file of the release served until this deploy stays, however old' test -e "$assets/ReportView-live.js"
+    check_remote 'the deploy keeps the list of the files it now serves' grep -Fxq ./ReportView-next.js "$assets/.shipped-live"
     check_remote 'a recent dashboard file of an earlier release stays' test -e "$assets/ReportView-recent.js"
     check_remote 'startup and save follow start in order' awk '
       /^start / {step=1}

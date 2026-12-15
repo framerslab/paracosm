@@ -83,6 +83,7 @@ test('the deploy tree takes source and manifests from the commit', () => {
     });
     assert.equal(result.status, 0, result.stderr);
     assert.ok(Date.now() - statSync(resolve(dir, `build/${shipped}`)).mtimeMs < 3_600_000, 'a shipped dashboard file is dated now');
+    assert.equal(readFileSync(resolve(dir, 'build/dist/dashboard/dist/assets/.shipped'), 'utf8'), './index-planted.js\n');
     for (const path of ['src/server/server-app.ts', 'package-lock.json', 'scripts/a', '.env.example']) {
       assert.equal(readFileSync(resolve(dir, `build/${path}`), 'utf8'), `commit ${path}\n`);
     }
