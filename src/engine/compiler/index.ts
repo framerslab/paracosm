@@ -616,7 +616,9 @@ export async function compileScenario(
       }
       // A seed read to its end after a stop is not kept either.
       if (options.signal?.aborted) throw new CompileStoppedError();
-      if (cache) writeSeedBundleCache(json, sig, seedBundle, cacheDir);
+      // A reading with no facts (a model that answered `{}`) is not kept: the
+      // cache does not know the model, and the next compile may read more.
+      if (cache && Object.keys(seedBundle.topics).length > 0) writeSeedBundleCache(json, sig, seedBundle, cacheDir);
       onProgress?.('seed-ingestion', 'done');
     }
 

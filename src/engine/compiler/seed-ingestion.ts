@@ -49,6 +49,41 @@ interface ExtractedKnowledge {
   crisisCategories: string[];
 }
 
+const isText = (value: unknown): value is string => typeof value === 'string' && value.trim() !== '';
+
+/**
+ * The knowledge a model's answer holds, read part by part. A small model can
+ * answer `{}`, leave a part out or fill it with the wrong shape: the compile
+ * goes on with what it did write, and one line names what it left out. Facts
+ * that came with no topic list are kept under the topics they name.
+ */
+function readExtraction(answer: unknown): ExtractedKnowledge {
+  const parts = (answer && typeof answer === 'object' ? answer : {}) as Record<string, unknown>;
+  const missing: string[] = [];
+  const list = (name: keyof ExtractedKnowledge): unknown[] => {
+    const value = parts[name];
+    if (Array.isArray(value)) return value;
+    missing.push(name);
+    return [];
+  };
+  const topics = list('topics').filter(isText);
+  const facts = list('facts').filter((fact): fact is { topic: string; claim: string } => {
+    const { topic, claim } = (fact ?? {}) as { topic?: unknown; claim?: unknown };
+    return isText(topic) && isText(claim);
+  });
+  const searchQueries = list('searchQueries').filter(isText);
+  const crisisCategories = list('crisisCategories').filter(isText);
+  if (missing.length > 0) {
+    console.warn(`  [seed] The model's reading of the brief left out ${missing.join(', ')}. The compile goes on without them.`);
+  }
+  return {
+    topics: topics.length > 0 ? topics : [...new Set(facts.map(fact => fact.topic))],
+    facts,
+    searchQueries,
+    crisisCategories,
+  };
+}
+
 /**
  * Extract knowledge structure from seed text via LLM.
  */
@@ -72,9 +107,10 @@ Focus on extractable, verifiable facts. Search queries should target academic pa
   let cleaned = text.trim().replace(/^```(?:json)?\n?/i, '').replace(/\n?```$/i, '').trim();
 
   try {
-    return JSON.parse(cleaned);
+    return readExtraction(JSON.parse(cleaned));
   } catch {
-    return { topics: [], facts: [], searchQueries: [], crisisCategories: [] };
+    // Not JSON: every part is missing.
+    return readExtraction(null);
   }
 }
 

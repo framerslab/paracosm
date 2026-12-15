@@ -304,19 +304,22 @@ export interface OpenRunInput {
    */
   ownKeyAddress?: string | null;
   /**
-   * The provider and keys of a Digital Twin run on the caller's own key. Such
-   * a run has no config to hold them, and a chat on it that brings no key
-   * runs on them. Held in memory alone: a run's file holds no key, and a run
+   * The provider and keys of a Digital Twin run on the caller's own key, or
+   * the provider and address of one on a model on this machine. Such a run
+   * has no config to hold them, and a chat on it that brings no key runs on
+   * them. Held in memory alone: a run's file holds no key, and a run
    * read back after a restart has none. Null or absent for any other run.
    */
   ownKeys?: RunOwnKeys | null;
 }
 
-/** The provider a run on the caller's own key runs on, with that key. */
+/** The provider a run on the caller's own key or model runs on, with that key or the model's address. */
 export interface RunOwnKeys {
   provider: LlmProvider;
   apiKey?: string;
   anthropicKey?: string;
+  /** The address of a model on this machine the caller named for the run, which its chat goes to as well. */
+  baseUrl?: string;
 }
 
 interface StreamInfo {

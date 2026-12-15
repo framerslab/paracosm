@@ -35,8 +35,8 @@ import {
   resolveProviderFromCredentials,
   type ProviderCredentialOptions,
 } from '../../engine/provider/credentials.js';
-import { isTextProvider, providerFacts, searchesByDefault } from '../../engine/provider/providers.js';
-import { LocalModelUnavailableError } from '../../engine/provider/local-check.js';
+import { baseUrlFor, isTextProvider, providerFacts, searchesByDefault } from '../../engine/provider/providers.js';
+import { checkLocalModels, LocalModelUnavailableError } from '../../engine/provider/local-check.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
 import type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from '../../engine/compiler/types.js';
@@ -53,6 +53,8 @@ export interface OpenedRun {
   visitorId: string;
   /** Writes one of the run's events; once the run is replaced or cleared, its events go nowhere. */
   broadcast: BroadcastFn;
+  /** Fires when the run is stopped, replaced or left by every viewer. */
+  signal?: AbortSignal;
   /** Releases the run's capacity slot; called once the engine has returned or thrown. */
   finish: () => void;
 }
@@ -80,9 +82,9 @@ function writeRefusal(res: ServerResponse, refusal: QuickstartRefusal): void {
 
 /**
  * A model on this machine a Quickstart request may name: the provider other
- * than OpenAI and Anthropic, the model and the address of the visitor's last
- * launch from Settings, so a brief's compile and the leaders written for a
- * run go where that run goes. Only a dashboard on this computer takes them
+ * than OpenAI and Anthropic, the model and the address the visitor chose in
+ * Settings, so a brief's compile, the leaders written for a run and a Digital
+ * Twin run go there. Only a dashboard on this computer takes them
  * (`QuickstartDeps.localModelRoutes`); elsewhere the provider and model are
  * read as naming none, and an address is refused.
  */
@@ -217,6 +219,7 @@ const SimulateInterventionSchema = z.object({
   }).optional(),
   apiKey: ProviderKeyField,
   anthropicKey: ProviderKeyField,
+  ...ModelRouteFields,
 });
 
 /**
@@ -323,9 +326,12 @@ function localModelCalls(
   if (!isTextProvider(named)) {
     return { status: 400, headers: {}, body: { error: `Unknown provider '${named}'.` } };
   }
+  const model = data.model?.trim() || quickstartModel(named);
   return {
     provider: named,
-    model: data.model?.trim() || quickstartModel(named),
+    model,
+    // A Digital Twin run has no cost tiers here: every role is on the one model the machine is known to hold.
+    runModels: { commander: model, departments: model, judge: model, director: model, agentReactions: model },
     ...(baseUrl ? { baseUrl } : {}),
     stayOnProvider: true,
     hostPaid: false,
@@ -407,8 +413,9 @@ export interface QuickstartDeps {
    * `calls` is the routing of the request the world is for. On the hosted
    * demo a compile runs on it: on the request's own key and that key's
    * provider, else on the host's OpenAI key, with no fallback to another
-   * provider. Off the hosted demo a compile runs on the server's keys
-   * whatever the request brought.
+   * provider. On a dashboard on this computer it runs on the request's
+   * provider, model and address too, and each provider and model keeps a
+   * world of its own.
    *
    * Resolves to null when the scenario file is missing or the compile
    * fails (the route answers 503).
@@ -536,13 +543,15 @@ export async function handleFetchSeed(
  *     every 2s until status === 'done' or 'error'. The connection
  *     never stays open past the edge timeout, so 524 cannot fire.
  *
- * Job state is in-memory; resolved jobs are kept for 10 minutes so a
- * slow user retry hits the cached scenario instantly. Beyond that the
+ * Job state is in-memory; resolved jobs are kept for 10 minutes (on a model
+ * on this machine, for at least 12 hours from their start) so a slow user
+ * retry hits the cached scenario instantly. Beyond that the
  * compiled scenario is in customScenarioCatalog (via
  * installCompiledScenario), unless it left the catalog to make room; the
  * job map is purely the compile-pipeline deduplicator. A job pending for
- * more than 10 minutes ends as an error. Its result is never installed,
- * even if nobody polls before the compile finishes.
+ * more than 10 minutes, or 12 hours on a model on this machine, ends as an
+ * error. Its result is never installed, even if nobody polls before the
+ * compile finishes.
  */
 export const MAX_PENDING_COMPILES = 4;
 const JOB_TTL_MS = 10 * 60 * 1000;
@@ -555,6 +564,8 @@ const JOB_TTL_MS = 10 * 60 * 1000;
  */
 const LOCAL_JOB_TTL_MS = 12 * 60 * 60 * 1000;
 const COMPILE_RETRY_AFTER_SECONDS = 60;
+/** How often a Digital Twin answer on a model on this machine writes a space while its run goes on. */
+const TWIN_ANSWER_BEAT_MS = 20_000;
 
 type JobStatus = 'pending' | 'done' | 'error';
 
@@ -1116,6 +1127,13 @@ export async function handleGroundScenario(
  *   single intervention run completes in ~30-90s on prod.
  *
  * Response shape: `{ artifact, durationMs }` on success.
+ *
+ * On a model on this machine the model is checked first (503 with what to do
+ * when Ollama is stopped or does not hold it), then the answer starts: its
+ * 200 and a space every 20 seconds, with the JSON once the run ends. A
+ * compile and a run there can take an hour, and Node's own fetch, for one,
+ * waits 5 minutes for an answer to start. A failure after that point is
+ * `{ error }` in the body.
  */
 export async function handleSimulateIntervention(
   _req: IncomingMessage,
@@ -1145,46 +1163,75 @@ export async function handleSimulateIntervention(
   // The server's limits hold a run its keys pay for; a run on the visitor's
   // own key takes none of them, as a /setup run on one does not.
   const hostLimits = calls.hostPaid ? deps.hostLimits : undefined;
+  const onThisMachine = providerFacts(calls.provider).local;
 
-  let world: WorldModel | null = null;
-  if (scenarioId) {
-    const sc = deps.getScenarioById(scenarioId);
-    if (!sc) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Scenario '${scenarioId}' not found.` }));
+  let beat: ReturnType<typeof setInterval> | undefined;
+  /** Writes the answer, with its status when the answer has not started. */
+  const answer = (status: number, payload: unknown, headers: Record<string, string> = {}): void => {
+    clearInterval(beat);
+    if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
+    res.end(JSON.stringify(payload));
+  };
+  // Pages tell runs apart by key and read each key off the stream, so a
+  // request naming a key a run has had would have that run taken for its own.
+  const keyUsed = (): boolean => requestedRunKey !== undefined && deps.isRunKeyUsed?.(requestedRunKey) === true;
+  const KEY_USED = { error: 'That run key has already opened a run.' };
+
+  const named = scenarioId ? deps.getScenarioById(scenarioId) : undefined;
+  if (scenarioId && !named) {
+    answer(404, { error: `Scenario '${scenarioId}' not found.` });
+    return;
+  }
+  if (onThisMachine) {
+    try {
+      await checkLocalModels(calls.provider, baseUrlFor(calls.provider, calls), [calls.model]);
+    } catch (err) {
+      if (!(err instanceof LocalModelUnavailableError)) throw err;
+      answer(503, { error: err.message, code: 'local_model_unavailable' });
       return;
     }
-    world = WorldModel.fromScenario(sc);
+    if (keyUsed()) {
+      answer(409, KEY_USED);
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.flushHeaders();
+    beat = setInterval(() => { if (!res.destroyed) res.write(' '); }, TWIN_ANSWER_BEAT_MS);
+  }
+
+  let world: WorldModel | null = null;
+  if (named) {
+    world = WorldModel.fromScenario(named);
   } else {
     if (!deps.getDigitalTwinWorld) {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Digital-twin scenario provider not configured on server.' }));
+      answer(503, { error: 'Digital-twin scenario provider not configured on server.' });
       return;
     }
     try {
       world = await deps.getDigitalTwinWorld(calls);
     } catch (err) {
       console.error('[simulate-intervention] getDigitalTwinWorld failed:', err);
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Failed to prepare digital-twin scenario.' }));
+      answer(502, { error: 'Failed to prepare digital-twin scenario.' });
       return;
     }
     if (!world) {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Digital-twin scenario unavailable. Provide scenarioId or check server config.' }));
+      answer(503, { error: 'Digital-twin scenario unavailable. Provide scenarioId or check server config.' });
       return;
     }
+  }
+  // The page left while the scenario compiled, which can take minutes on this
+  // machine: a run opened now would replace whatever its visitor runs since.
+  if (onThisMachine && res.destroyed) {
+    clearInterval(beat);
+    return;
   }
 
   const effectiveLeader: ActorInput = leader
     ? { ...leader, unit: leader.unit ?? 'Lab leadership' }
     : DEFAULT_DIGITAL_TWIN_LEADER;
 
-  // Pages tell runs apart by key and read each key off the stream, so a
-  // request naming a key a run has had would have that run taken for its own.
-  if (requestedRunKey && deps.isRunKeyUsed?.(requestedRunKey)) {
-    res.writeHead(409, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'That run key has already opened a run.' }));
+  if (keyUsed()) {
+    answer(409, KEY_USED);
     return;
   }
   // On the hosted demo a twin run is the caller's run of the day, as a
@@ -1205,11 +1252,14 @@ export async function handleSimulateIntervention(
   } catch (err) {
     hostLimits?.run.refund();
     if (err instanceof RunCapacityError) {
-      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(RUN_CAPACITY_RETRY_AFTER_SECONDS) });
-      res.end(JSON.stringify(err.body()));
+      answer(503, err.body(), { 'Retry-After': String(RUN_CAPACITY_RETRY_AFTER_SECONDS) });
       return;
     }
-    throw err;
+    // Nothing above this route can write an answer that has started.
+    if (!res.headersSent) throw err;
+    console.error('[simulate-intervention] the run did not open:', err);
+    answer(500, { error: 'The run did not open. Try again.' });
+    return;
   }
   const opened = run;
   const runKey = opened?.runKey ?? requestedRunKey ?? randomUUID();
@@ -1262,6 +1312,9 @@ export async function handleSimulateIntervention(
         ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
         ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
         ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
+        ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
+        // Stopping a run on this machine ends the request it waits on, which can have most of an hour to go.
+        ...(onThisMachine && opened?.signal ? { signal: opened.signal } : {}),
         captureSnapshots: false,
         onEvent,
         outputDir: deps.outputDir,
@@ -1272,8 +1325,7 @@ export async function handleSimulateIntervention(
       const message = err instanceof Error ? err.message : String(err);
       send('sim_error', { leader: effectiveLeader.name, error: message }, effectiveLeader.name);
       send('complete', { timestamp: new Date().toISOString(), aborted: true });
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Intervention run failed: ${message}` }));
+      answer(500, { error: `Intervention run failed: ${message}` });
       return;
     }
 
@@ -1290,11 +1342,10 @@ export async function handleSimulateIntervention(
   }
   const durationMs = Date.now() - startedAt;
 
-  res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({
+  answer(200, {
     artifact: artifact && withoutOutputPath(artifact),
     durationMs,
     runKey,
     ...(opened ? { visitorId: opened.visitorId } : {}),
-  }));
+  });
 }

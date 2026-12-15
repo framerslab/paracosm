@@ -6,8 +6,8 @@
  *
  * Reads the last-launch config, on the provider Settings names now, and the
  * per-provider key overrides through the useLastLaunchConfig helpers, so the
- * localStorage contract lives in one place. What keeps a press from starting a run is said under the item, with
- * the menu still open.
+ * localStorage contract lives in one place. What keeps a press from starting
+ * a run is said under the item, with the menu still open.
  *
  * @module paracosm/dashboard/layout/RunAgainItem
  */
