@@ -246,7 +246,10 @@ test('GET /api/v1/runs/:runId unreadable response does not leak artifactPath', a
 
   assert.equal(captured.statusCode, 410);
   assert.doesNotMatch(captured.body, /secret-run-artifact/);
-  assert.equal(JSON.parse(captured.body).record, undefined);
+  // The answer carries the record a reader shows, its file's path left out.
+  const record = JSON.parse(captured.body).record as Record<string, unknown>;
+  assert.equal(record.runId, 'r-hidden-path');
+  assert.equal('artifactPath' in record, false);
 });
 
 test('GET /api/v1/runs/aggregate returns sums across all runs', async () => {

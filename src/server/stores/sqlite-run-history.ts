@@ -408,7 +408,7 @@ function recordOrder(sortBy: RunSortKey | undefined, sortOrder: RunSortOrder | u
     case 'turns': return `(turns IS NULL) ASC, turns ${dir}, created_at DESC, run_id DESC`;
     case 'cost': return `(cost_usd IS NULL) ASC, cost_usd ${dir}, created_at DESC, run_id DESC`;
     // A time of zero or less is none recorded, as the Library words it.
-    case 'runtime': return `(duration_ms IS NULL OR duration_ms <= 0) ASC, duration_ms ${dir}, created_at DESC, run_id DESC`;
+    case 'runtime': return `(duration_ms IS NULL OR duration_ms <= 0) ASC, CASE WHEN duration_ms > 0 THEN duration_ms END ${dir}, created_at DESC, run_id DESC`;
     default: return `created_at ${dir}, run_id ${dir}`;
   }
 }
@@ -477,7 +477,8 @@ function groupOrder(sortBy: RunSortKey | undefined, sortOrder: RunSortOrder | un
     case 'turns': return `(turns IS NULL) ASC, turns ${dir}, ${ties}`;
     case 'cost': return `(cost_usd IS NULL) ASC, cost_usd ${dir}, ${ties}`;
     // A run's time is its longest leader's; a run that records none (or a time of zero or less, which the Library words as none) comes last either way.
-    case 'runtime': return `(duration_ms IS NULL OR duration_ms <= 0) ASC, duration_ms ${dir}, ${ties}`;
+    // Among the runs that record none, the newest first, whatever their time of zero or none.
+    case 'runtime': return `(duration_ms IS NULL OR duration_ms <= 0) ASC, CASE WHEN duration_ms > 0 THEN duration_ms END ${dir}, ${ties}`;
     case 'outcome': return `outcome_rank ${dir}, outcome_name ${dir}, outcome_turn ${dir}, ${ties}`;
     default: return `created_at ${dir}, group_key ${dir}`;
   }
