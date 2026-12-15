@@ -7,7 +7,7 @@
 
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   min-inline-size: 0;
   min-block-size: 0;
 
@@ -91,9 +91,28 @@
   .detailsKey { min-inline-size: 36px; justify-content: center; padding: 0; }
 }
 
-// A phone's column sets its head on two lines: the leader, then the turn and the people.
-@container (inline-size < 420px) {
-  .head { flex-wrap: wrap; row-gap: 0; }
+// The archetype, turn and people stand in the head's row as its own parts.
+.facts { display: contents; }
+
+// On a phone, the keys that pick the leader stand in the head beside the
+// field's key, and the archetype, turn and people on one line under them.
+.head[data-picker] {
+  display: grid;
+  grid-template-areas: 'picker key' 'facts facts';
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 2px 8px;
+  white-space: nowrap;
+
+  .picker { grid-area: picker; min-inline-size: 0; }
+  .detailsKey { grid-area: key; margin-inline-start: 0; }
+
+  .facts {
+    display: flex;
+    grid-area: facts;
+    gap: 10px;
+    min-inline-size: 0;
+    overflow: hidden;
+  }
 }
 
 .column { container-type: inline-size; }
@@ -184,16 +203,18 @@
   text-transform: capitalize;
 }
 
-// Four figures in a row, each its label, value and change.
+// Four figures in a row, each its label and value over its change. Each
+// column takes the width of its words and the room left falls between them.
 .figures {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 0 12px;
+  grid-template-columns: repeat(4, minmax(0, auto));
+  justify-content: space-between;
+  gap: 0 16px;
   margin: 0;
 
   > div {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto minmax(0, auto);
     align-items: baseline;
     gap: 0 8px;
     min-inline-size: 0;
@@ -201,16 +222,18 @@
 
   dt {
     color: var(--text-2);
-    font: 400 var(--font-read)/1.3 var(--sans);
+    font: 400 var(--font-read)/1.25 var(--sans);
   }
 
   dd { margin: 0; min-inline-size: 0; }
 }
 
 .value {
+  overflow: hidden;
   color: var(--text-1);
-  font: 600 var(--font-read-body, 18px)/1.3 var(--mono);
+  font: 600 var(--font-read-body, 18px)/1.25 var(--mono);
   font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -218,14 +241,33 @@
   grid-column: 1 / -1;
   overflow: hidden;
   color: var(--text-2);
-  font: 400 var(--font-read)/1.3 var(--sans);
+  font: 400 var(--font-read)/1.25 var(--sans);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+// A phone: the field's key is a 44 px target, the field takes 60.5% of the
+// tab, and the figures stand two by two, each its label, value and change on
+// one line, so the timeline's keys stay in view under them.
 @media (width < 600px) {
-  .head { gap: 4px 10px; min-block-size: 32px; }
-  .figures { gap: 0 8px; }
-  .figures > div { grid-template-columns: minmax(0, 1fr); }
+  .head { gap: 4px 10px; min-block-size: 44px; }
+  .detailsKey { min-inline-size: 44px; min-block-size: 44px; }
+  // On a phone the tab and its panel differ by under 2 px: 60.5% of the tab is still 60% of the panel.
+  .field { min-block-size: max(60.5cqb, 200px); }
+
+  .figures {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-content: stretch;
+    gap: 0 12px;
+  }
+
+  .figures > div {
+    display: flex;
+    gap: 0 6px;
+    white-space: nowrap;
+  }
+
+  .figures dt, .value { flex: none; }
   .value { font-size: var(--font-read); }
+  .change { flex: 1 1 auto; min-inline-size: 0; }
 }

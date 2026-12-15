@@ -55,3 +55,11 @@ jobs:
           path: test-pictures/viz-living-grid/
           if-no-files-found: ignore
           retention-days: 14
+      # A failed check's screenshot, page snapshot and trace, to read the failure from.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() }}
+        with:
+          name: viz-failures
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

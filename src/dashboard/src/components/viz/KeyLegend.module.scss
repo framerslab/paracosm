@@ -14,7 +14,7 @@ $read-size: 15px;
   min-width: 0;
   overflow: hidden;
   // A band across the window; its words and keys in the page frame (assets/site-header.css).
-  padding: 2px var(--page-inset) 4px;
+  padding: 1px var(--page-inset) 2px;
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
   background: var(--bg-deep);
   border-top: 1px solid var(--border);

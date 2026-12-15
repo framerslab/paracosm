@@ -64,7 +64,8 @@ const ARIA = 'Aria Chen';
 const DIETRICH = 'Dietrich Voss';
 const YUKI = 'Yuki Tanaka';
 
-test.use({ baseURL: SERVER, deviceScaleFactor: 2 });
+// A press that cannot land fails with its reason instead of holding the test to its end.
+test.use({ baseURL: SERVER, deviceScaleFactor: 2, actionTimeout: 20_000 });
 test.beforeAll(() => { mkdirSync(PICTURES, { recursive: true }); });
 
 const WIDE = { width: 1440, height: 900 };
@@ -220,6 +221,15 @@ const RUNS = [
   { run: 'leaders300' as const, leaders: 300, turns: 2 },
 ];
 
+/** Each stored run's leaders and turns (tests-e2e/support/run-view-server.ts). */
+const SHAPES: Record<keyof typeof RUN_LABELS, { leaders: number; turns: number }> = {
+  example: { leaders: 2, turns: 6 },
+  rejected: { leaders: 2, turns: 6 },
+  leaders24: { leaders: 24, turns: 3 },
+  leaders300: { leaders: 300, turns: 2 },
+  single: { leaders: 1, turns: 3 },
+};
+
 /** Opens one of the run view server's stored runs on the Viz tab, in a context of its own. */
 async function openDecided(browser: Browser, run: keyof typeof RUN_LABELS, size: { width: number; height: number }, look: Look, touch = false): Promise<Page> {
   const context = await browser.newContext({
@@ -237,7 +247,7 @@ async function openDecided(browser: Browser, run: keyof typeof RUN_LABELS, size:
   const stored = sessions.find(session => session.scenarioName === RUN_LABELS[run]);
   expect(stored, `the server stores "${RUN_LABELS[run]}"`).toBeDefined();
   await page.goto(`/sim?replay=${encodeURIComponent(stored!.id)}&tab=viz`);
-  const { leaders, turns } = RUNS.find(one => one.run === run) ?? { leaders: 1, turns: 3 };
+  const { leaders, turns } = SHAPES[run];
   if (leaders > 2) await expect(leaderRows(page)).toHaveCount(leaders, { timeout: leaders > 100 ? 150_000 : 60_000 });
   await expect(shows(page, ARIA, turns)).toBeAttached({ timeout: leaders > 100 ? 150_000 : 60_000 });
   return page;
@@ -298,6 +308,24 @@ test.describe('the decided screen', () => {
               }
             }
             expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing runs past the window').toBeLessThanOrEqual(size.width);
+
+            // The rows round the fields stand in the tab with them: in Living, the
+            // timeline's keys on a phone, and the timeline, key line and keyboard
+            // list at 1440, before any scroll.
+            await chooseView(page, 'living');
+            await page.waitForTimeout(300);
+            const panel = (await fieldBoxes(page)).tab;
+            const inTab = async (part: Locator, what: string) => {
+              const box = (await part.boundingBox())!;
+              expect(box, `${what} is drawn`).not.toBeNull();
+              expect(box.y + box.height, `${what} ends inside the tab`).toBeLessThanOrEqual(panel.bottom + 1);
+            };
+            await inTab(tab(page).getByRole('button', { name: /^(Play|Pause)$/ }), 'the play key');
+            if (size === WIDE) {
+              await inTab(tab(page).getByTestId('viz-timeline'), 'the timeline');
+              await inTab(tab(page).getByTestId('tile-key'), 'the key line');
+              await inTab(tab(page).getByTestId('viz-keyboard-list'), 'the keyboard list');
+            }
           } finally {
             await page.context().close();
           }
@@ -376,7 +404,8 @@ test.describe('the decided screen', () => {
       await expect(fieldOf(page, 'a').getByRole('button', { name: 'Focus this panel' })).toBeVisible();
       await expect(tab(page).locator('kbd', { hasText: 'space' })).toBeVisible();
       await expect(tab(page).getByRole('button', { name: /^Jump to latest turn/ })).toBeVisible();
-      await expect(page.getByText(/^Watching a saved run/)).toBeVisible();
+      // The saved-run line over the tab says the run is a replay of a saved one.
+      await expect(page.getByRole('status').filter({ hasText: /^REPLAYING/ })).toBeInViewport();
       await page.screenshot({ path: `${PICTURES}/timeline-turn-5-1440-dark.png` });
     } finally {
       await page.context().close();

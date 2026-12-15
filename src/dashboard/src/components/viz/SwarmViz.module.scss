@@ -57,8 +57,8 @@ $read-size: 15px;
   display: flex;
   flex: none;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px var(--page-inset);
+  gap: 4px;
+  padding: 4px var(--page-inset);
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
   border-block-end: 1px solid var(--edge-control);
   background: var(--bg-deep);
@@ -182,7 +182,7 @@ $read-size: 15px;
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  padding: 6px var(--page-inset) 4px;
+  padding: 4px var(--page-inset) 2px;
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
 
   > :not(.cardSlot, .notices) { flex: 1 0 auto; }
@@ -239,6 +239,8 @@ $read-size: 15px;
   &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 }
 
+.leaderTabNumber { font-variant-numeric: tabular-nums; }
+
 // A pinned card stands over the fields' right side, never between them.
 .cardSlot {
   position: absolute;
@@ -269,8 +271,8 @@ $read-size: 15px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 20px;
-  padding: 6px var(--page-inset) 4px;
+  gap: 4px 20px;
+  padding: 3px var(--page-inset) 2px;
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
 }
 
@@ -366,7 +368,7 @@ $read-size: 15px;
 
 // On a phone the views stand as a menu and the keys are 44 px wide as well as tall.
 @media (width < 600px) {
-  .stage { padding-block: 4px; }
+  .stage { padding-block: 2px; }
   .fieldRow { gap: 0; }
   .cardSlot { inline-size: calc(100% - 2 * var(--page-inset)); }
 }

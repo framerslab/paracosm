@@ -68,7 +68,7 @@ export function KeyLegend({ hints, onShowAll }: KeyLegendProps) {
 
   return (
     <>
-      <div ref={rowRef} className={styles.row}>
+      <div ref={rowRef} className={styles.row} data-testid="viz-keyboard-list">
         {hints.slice(0, shown).map(h => (
           <span key={h.k} className={styles.hint}>
             <kbd className={styles.key}>{h.k}</kbd>

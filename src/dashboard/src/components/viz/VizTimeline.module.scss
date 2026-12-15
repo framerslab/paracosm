@@ -7,7 +7,7 @@
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 20px;
-  padding: 4px var(--page-inset);
+  padding: 3px var(--page-inset);
   padding-inline-end: var(--viz-inset-end, var(--page-inset));
   border-block-start: 1px solid var(--edge-control);
   background: var(--bg-deep);
@@ -68,18 +68,18 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
   min-inline-size: 0;
 }
 
 .number {
   display: grid;
   place-items: center;
-  min-inline-size: 26px;
-  block-size: 26px;
+  min-inline-size: 24px;
+  block-size: 24px;
   padding: 0 4px;
   border: 2px solid transparent;
-  border-radius: 13px;
+  border-radius: 12px;
   background: var(--bg-deep);
   color: var(--text-2);
   font: 500 var(--font-read)/1 var(--mono);
@@ -98,7 +98,7 @@
 // The line runs from the first turn's middle to the last's, under the numbers.
 .scrub {
   position: absolute;
-  inset-block-start: 22px;
+  inset-block-start: 21px;
   inset-inline-start: calc(50% / var(--turns));
   inline-size: calc(100% - 100% / var(--turns));
   block-size: 16px;
@@ -142,7 +142,7 @@
   display: flex;
   justify-content: center;
   gap: 4px;
-  min-block-size: 22px;
+  min-block-size: 20px;
   max-inline-size: 100%;
   overflow: hidden;
 }
@@ -151,7 +151,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  min-block-size: 24px;
+  min-block-size: 20px;
   padding: 0 3px;
   border: 0;
   border-radius: var(--radius-sm);
@@ -211,7 +211,7 @@ span.mark { cursor: default; padding: 0; }
 // A phone: one row, the line in the room the keys leave.
 .timeline[data-compact] {
   gap: 8px;
-  padding-block: 4px;
+  padding-block: 2px;
 
   .keys { gap: 4px; }
   .turn { gap: 8px; }

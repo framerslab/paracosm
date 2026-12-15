@@ -11,7 +11,8 @@
  * a leader, with its rank, its name, a bar and its figure, in a column that
  * scrolls inside itself beside the two chosen leaders' fields. On a phone the
  * list folds behind a Leaders key (`folds`), and a leader picked from it folds
- * it again.
+ * it again. The key may stand elsewhere (`LeadersKey`, in the shown field's
+ * head on Visualization), its list then opened and folded by its owner.
  *
  * @module paracosm/dashboard/sim/CohortFields
  */
@@ -154,6 +155,32 @@ const CohortField = memo(function CohortField({ slot, name, authored, history, r
   );
 });
 
+/** How a phone's Leaders list opens when its key stands outside the list (`LeadersKey`). */
+export interface LeadersFold {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The list's id, which the key names as what it opens. */
+  id: string;
+}
+
+/** The key a phone's Leaders list folds behind: "Leaders", how many, the chosen one's name, and open or shut. */
+export function LeadersKey({ count, chosen, open, controls, onToggle }: {
+  count: number;
+  chosen: string;
+  open: boolean;
+  /** The list's id. */
+  controls: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button type="button" className={styles.fold} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+      <span>Leaders</span>
+      <span className={styles.foldChosen}>{count} · {chosen}</span>
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d={open ? 'M3 9l4-4 4 4' : 'M3 5l4 4 4-4'} /></svg>
+    </button>
+  );
+}
+
 /** One leader's row of Visualization's ranked list. */
 const LeaderRow = memo(function LeaderRow({ slot, rank, name, authored, figure, figureName, share, tone, stop, onChoose, onBeside, onStop }: {
   slot: number;
@@ -205,11 +232,18 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
   children: ReactNode;
   /** Small fields (Watch), or a ranked list of rows (Visualization). */
   look?: 'fields' | 'list';
-  /** The list folds behind a Leaders key, as on a phone. */
-  folds?: boolean;
+  /**
+   * The list folds behind a Leaders key, as on a phone: the list's own key, or
+   * one its owner sets elsewhere with the list's open state.
+   */
+  folds?: boolean | LeadersFold;
 }) {
-  const [open, setOpen] = useState(false);
-  const id = useId();
+  const [ownOpen, setOwnOpen] = useState(false);
+  const ownId = useId();
+  const outside = typeof folds === 'object' ? folds : null;
+  const open = outside ? outside.open : ownOpen;
+  const setOpen = outside ? outside.onOpenChange : setOwnOpen;
+  const listId = outside ? outside.id : `${ownId}-leaders`;
   const list = useRef<HTMLUListElement>(null);
   const reduced = useMediaQuery(REDUCED_MOTION_QUERY);
   const [metricId, setMetricId] = useState<string>();
@@ -282,13 +316,9 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
   }
 
   return (
-    <div className={styles.cohort} data-beside={slots.length > 1 || undefined} data-look={look} data-folds={folds || undefined}>
-      {folds && <button type="button" className={styles.fold} aria-expanded={open} aria-controls={`${id}-leaders`} onClick={() => setOpen(!open)}>
-        <span>Leaders</span>
-        <span className={styles.foldChosen}>{state.actorIds.length} · {chosenName}</span>
-        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d={open ? 'M3 9l4-4 4 4' : 'M3 5l4 4 4-4'} /></svg>
-      </button>}
-      <section id={`${id}-leaders`} className={styles.fields} aria-label={`${state.actorIds.length} leaders`} hidden={folds && !open}>
+    <div className={styles.cohort} data-beside={slots.length > 1 || undefined} data-look={look} data-folds={folds ? '' : undefined}>
+      {folds && !outside && <LeadersKey count={state.actorIds.length} chosen={chosenName} open={open} controls={listId} onToggle={() => setOpen(!open)} />}
+      <section id={listId} className={styles.fields} aria-label={`${state.actorIds.length} leaders`} hidden={Boolean(folds) && !open}>
         <div className={styles.tools}>
           {metric && <span className={styles.show}>
             <label htmlFor={`${id}-figure`}>Show</label>

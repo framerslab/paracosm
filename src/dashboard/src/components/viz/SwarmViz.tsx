@@ -4,7 +4,7 @@ import { aliveOnlyHere, colonyHistory } from '../sim/watch-grid.helpers';
 import { RUN_SPEEDS, TURN_STEP_MS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
 import { useRunExportProvenance } from '../shared/RunReportDownloads';
 import { markRunPng } from '../../exports/media-metadata';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
 import { downloadBlob, downloadJson } from '../../download';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState.js';
 import styles from './SwarmViz.module.scss';
@@ -41,7 +41,7 @@ import { computeTurnHighlight, snapToHighlight } from './viz-highlights';
 import { computeCellDiff, type DiffCell } from './viz-diff';
 import { TileKey, type MoodSwatch } from './grid/TileKey';
 import type { FieldMark } from './grid/fieldMarks';
-import { CohortFields } from '../sim/CohortFields';
+import { CohortFields, LeadersKey, type LeadersFold } from '../sim/CohortFields';
 import { useRunView } from '../sim/useRunView';
 import { departmentName, verdictWords, type ToolLine } from '../sim/trace';
 import { VizField } from './VizField';
@@ -1010,6 +1010,35 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
 
   // A phone shows one field: the pair's tab picks it, a larger run's list picks its leader.
   const effectiveFocusedSide: 'a' | 'b' | null = oneField ? (isCohort ? 'a' : focusedSide ?? 'a') : focusedSide;
+  // A phone's leader tab stands in the shown field's head, so a pressed tab
+  // moves to the other field's head: focus follows it there.
+  const tabToFocus = useRef<'a' | 'b' | null>(null);
+  useEffect(() => {
+    const side = tabToFocus.current;
+    if (!side || effectiveFocusedSide !== side) return;
+    tabToFocus.current = null;
+    const tabs = vizRootRef.current?.querySelectorAll<HTMLButtonElement>(`[role="tab"][data-side="${side}"]`) ?? [];
+    Array.from(tabs).find(tab => tab.offsetParent !== null)?.focus({ preventScroll: true });
+  }, [effectiveFocusedSide]);
+
+  // A phone's Leaders list of a larger run opens from its key in the shown
+  // field's head. A leader picked from it folds it, and focus left behind by
+  // the picked row goes back to the key.
+  const [leadersOpen, setLeadersOpen] = useState(false);
+  const leadersId = useId();
+  const leadersRefocus = useRef(false);
+  const leadersFold: LeadersFold | false = oneField && isCohort ? {
+    open: leadersOpen,
+    onOpenChange: open => { leadersRefocus.current = !open; setLeadersOpen(open); },
+    id: leadersId,
+  } : false;
+  useEffect(() => {
+    if (!leadersRefocus.current) return;
+    leadersRefocus.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    vizRootRef.current?.querySelector<HTMLButtonElement>(`button[aria-controls="${CSS.escape(leadersId)}"]`)?.focus({ preventScroll: true });
+  });
 
   const diffKey = (
     <button
@@ -1079,21 +1108,26 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       : undefined;
 
   const sides = (['a', 'b'] as const).slice(0, shownIds.length);
+  // On a phone the pair's two names are tabs in the shown field's head, and a
+  // larger run's Leaders key stands there in their place.
+  const picker = oneField && isCohort ? (
+    <LeadersKey count={state.actorIds.length} chosen={nameA} open={leadersOpen} controls={leadersId}
+      onToggle={() => setLeadersOpen(open => !open)} />
+  ) : oneField && sides.length > 1 ? (
+    <div role="tablist" aria-label="Leader panel selector" className={styles.leaderTabs}>
+      {sides.map((side, index) => {
+        const active = effectiveFocusedSide === side;
+        return (
+          <button key={side} type="button" role="tab" aria-selected={active} onClick={() => { tabToFocus.current = side; setFocusedSide(side); }}
+            className={styles.leaderTab} data-side={side}>
+            <span className={styles.leaderTabNumber}>{(slots[index] ?? index) + 1}</span> {side === 'a' ? nameA : nameB}
+          </button>
+        );
+      })}
+    </div>
+  ) : undefined;
   const fields = (
     <div className={styles.fields} data-fields={sides.length}>
-      {oneField && !isCohort && sides.length > 1 && (
-        <div role="tablist" aria-label="Leader panel selector" className={styles.leaderTabs}>
-          {sides.map(side => {
-            const active = effectiveFocusedSide === side;
-            return (
-              <button key={side} type="button" role="tab" aria-selected={active} onClick={() => setFocusedSide(side)}
-                className={styles.leaderTab} data-side={side}>
-                {side === 'a' ? nameA : nameB}
-              </button>
-            );
-          })}
-        </div>
-      )}
       <div className={styles.fieldRow}>
         {sides.map((side, index) => {
           const id = shownIds[index];
@@ -1109,7 +1143,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
               nameAuthored={leader?.aiAuthorship?.fields.includes('name') === true}
               archetype={leader?.archetype ?? ''} archetypeAuthored={leader?.aiAuthorship?.fields.includes('archetype') === true}
               shown={shown} before={history.at(-2)} turns={Math.max(state.maxTurns, maxTurn - (start && !playhead ? 1 : 0), shown?.turn ?? 0)}
-              side={side} hidden={hidden}>
+              side={side} hidden={hidden} picker={hidden ? undefined : picker}>
               <LivingSwarmGrid
                 // A grid a leader: a card open on one colony never stands over another's people.
                 key={`${side}:${id}`}
@@ -1295,7 +1329,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
           {waitingForFirstTurn && <p className={styles.diffLine} role="status">Awaiting first turn snapshot.</p>}
           <div className={styles.stage} data-one-field={oneField || undefined} data-many={isCohort || undefined}>
             {isCohort ? (
-              <CohortFields look="list" folds={oneField} state={state} snapshots={snapshotMap} turn={turnOnScreen} slots={slots}
+              <CohortFields look="list" folds={leadersFold} state={state} snapshots={snapshotMap} turn={turnOnScreen} slots={slots}
                 metrics={leaderMetrics} running={playing} speed={speed} onChoose={chooseLeader} onBeside={setBeside}>
                 {fields}
               </CohortFields>

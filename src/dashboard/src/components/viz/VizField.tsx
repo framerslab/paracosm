@@ -6,11 +6,13 @@
  * its year and how many are alive, and holds the field's own key, which opens
  * the colony's mood mix, ages, Earth and native counts and departments over
  * the top of the field. Escape, a press outside and Close put them away, and
- * focus goes back to the key.
+ * focus goes back to the key. On a phone the pair's two names stand in the
+ * head as tabs in place of the number and name, or a larger run's Leaders
+ * key, which opens the ranked list over the field.
  *
  * Under the field stand morale, food, deaths and population, each with its
  * change since the turn before, which a screen reader hears as "down 2
- * points".
+ * points"; food reads "mo" on screen and "months" aloud.
  *
  * @module paracosm/dashboard/viz/VizField
  */
@@ -20,12 +22,25 @@ import { GridMetricsStrip } from './grid/GridMetricsStrip';
 import type { TurnSnapshot } from './viz-types';
 import styles from './VizField.module.scss';
 
+/** A unit's words: one and more, and a short form a screen shows while a screen reader hears the words. */
+interface Unit { one: string; many: string; short?: string }
+const POINTS: Unit = { one: 'point', many: 'points' };
+const MONTHS: Unit = { one: 'month', many: 'months', short: 'mo' };
+
+/** A unit after its amount: "1 point", "2 points", or "mo" seen and "months" heard. */
+function UnitWords({ unit, amount }: { unit: Unit; amount: number }) {
+  const words = amount === 1 ? unit.one : unit.many;
+  if (!unit.short) return <> {words}</>;
+  return <><span aria-hidden="true"> {unit.short}</span><span className="sr-only"> {words}</span></>;
+}
+
 /** A change as an arrow and its words: the arrow seen, its way heard. */
-function Change({ by, unit = '' }: { by: number | undefined; unit?: string }) {
+function Change({ by, unit }: { by: number | undefined; unit?: Unit }) {
   if (by === undefined) return <>first turn</>;
   if (Math.abs(by) < 1e-9) return <>no change</>;
-  const amount = Number.isInteger(by) ? `${Math.abs(by)}` : Math.abs(by).toFixed(1);
-  return <><span aria-hidden="true">{by > 0 ? '↑' : '↓'} </span><span className="sr-only">{by > 0 ? 'up' : 'down'} </span>{amount}{unit}</>;
+  const size = Math.abs(by);
+  const amount = Number.isInteger(by) ? `${size}` : size.toFixed(1);
+  return <><span aria-hidden="true">{by > 0 ? '↑' : '↓'} </span><span className="sr-only">{by > 0 ? 'up' : 'down'} </span>{amount}{unit && <UnitWords unit={unit} amount={Number(amount)} />}</>;
 }
 
 interface Figure {
@@ -46,12 +61,12 @@ function figuresOf(shown: TurnSnapshot, before: TurnSnapshot | undefined): Figur
     {
       id: 'morale', label: 'Morale',
       value: <><span data-figure-value="">{morale}</span>%</>,
-      change: <Change by={before ? morale - Math.round(before.morale * 100) : undefined} unit=" points" />,
+      change: <Change by={before ? morale - Math.round(before.morale * 100) : undefined} unit={POINTS} />,
     },
     {
       id: 'food', label: 'Food',
-      value: typeof food === 'number' ? <><span data-figure-value="">{food.toFixed(1)}</span> months</> : <span data-figure-value="">not sent</span>,
-      change: typeof food !== 'number' ? <>not sent</> : <Change by={typeof foodBefore === 'number' ? Number((food - foodBefore).toFixed(1)) : undefined} unit=" months" />,
+      value: typeof food === 'number' ? <><span data-figure-value="">{food.toFixed(1)}</span><UnitWords unit={MONTHS} amount={Number(food.toFixed(1))} /></> : <span data-figure-value="">not sent</span>,
+      change: typeof food !== 'number' ? <>not sent</> : <Change by={typeof foodBefore === 'number' ? Number((food - foodBefore).toFixed(1)) : undefined} unit={MONTHS} />,
     },
     {
       id: 'deaths', label: 'Deaths',
@@ -81,11 +96,18 @@ interface VizFieldProps {
   side: 'a' | 'b';
   /** Shown on a phone only when its leader is the one picked. */
   hidden?: boolean;
+  /**
+   * On a phone, the keys that pick the leader shown (the pair's two names as
+   * tabs, or a larger run's Leaders key): they stand in the head in place of
+   * the number and name, beside the field's key, with the archetype, turn and
+   * people under them.
+   */
+  picker?: ReactNode;
   /** The field: a LivingSwarmGrid. */
   children: ReactNode;
 }
 
-export function VizField({ number, name, nameAuthored, archetype, archetypeAuthored, shown, before, turns, side, hidden = false, children }: VizFieldProps) {
+export function VizField({ number, name, nameAuthored, archetype, archetypeAuthored, shown, before, turns, side, hidden = false, picker, children }: VizFieldProps) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const key = useRef<HTMLButtonElement>(null);
@@ -125,13 +147,17 @@ export function VizField({ number, name, nameAuthored, archetype, archetypeAutho
   return (
     <section className={styles.column} data-testid="viz-field" data-side={side} data-place={side === 'a' ? 1 : 2} hidden={hidden}
       aria-label={`${name}'s colony`}>
-      <div className={styles.head} data-testid="viz-field-head">
+      <div className={styles.head} data-testid="viz-field-head" data-picker={picker ? '' : undefined}>
         {/* Word spaces between the parts, which the row's flex layout leaves out, so the head reads as words. */}
-        <span className={styles.number}>{number}</span>{' '}
-        <span className={styles.name} data-type-role="leader-name"><AiWritten authored={nameAuthored}>{name}</AiWritten></span>{' '}
-        {archetype && <><span className={styles.archetype} title={archetype}><AiWritten authored={archetypeAuthored}>{archetype}</AiWritten></span>{' '}</>}
-        {shown && <><span className={styles.when}>{shown.turn === 0 ? 'Turn 0' : `Turn ${shown.turn} of ${turns}`}{year !== undefined ? `, ${year}` : ''}</span>{' '}</>}
-        {shown && <><span className={styles.alive}>{alive.length} alive</span>{' '}</>}
+        {picker ? <div className={styles.picker}>{picker}</div> : <>
+          <span className={styles.number}>{number}</span>{' '}
+          <span className={styles.name} data-type-role="leader-name"><AiWritten authored={nameAuthored}>{name}</AiWritten></span>{' '}
+        </>}
+        <span className={styles.facts}>
+          {archetype && <><span className={styles.archetype} title={archetype}><AiWritten authored={archetypeAuthored}>{archetype}</AiWritten></span>{' '}</>}
+          {shown && <><span className={styles.when}>{shown.turn === 0 ? 'Turn 0' : `Turn ${shown.turn} of ${turns}`}{year !== undefined ? `, ${year}` : ''}</span>{' '}</>}
+          {shown && <><span className={styles.alive}>{alive.length} alive</span>{' '}</>}
+        </span>
         <button ref={key} type="button" className={styles.detailsKey} aria-expanded={open} aria-controls={`${id}-details`} aria-haspopup="dialog"
           aria-label="Mood, ages, departments" title="Mood, ages, departments" disabled={!shown} onClick={() => open ? close() : setOpen(true)}>
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M3 15V9M7.5 15V4M12 15v-7M16 15H2" /></svg>
