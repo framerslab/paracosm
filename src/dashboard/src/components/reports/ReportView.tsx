@@ -1000,10 +1000,16 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           limitsMessage={forkLimitsMessage}
           costPreset="economy"
           provider={recordedRunProvider(parentArtifact) ?? 'openai'}
-          runLeaders={state.actorIds.flatMap(id => {
+          // The run on screen lends its leaders only when the fork's parent is a run of the same scenario.
+          runLeaders={!runFacts?.scenarioId || parentArtifact.metadata.scenario?.id === runFacts.scenarioId ? state.actorIds.flatMap(id => {
             const leader = state.actors[id]?.leader;
-            return leader ? [{ name: leader.name, archetype: leader.archetype, unit: leader.unit, hexaco: leader.hexaco as unknown as ActorInput['hexaco'], instructions: leader.instructions }] : [];
-          })}
+            return leader ? [{
+              name: leader.name, archetype: leader.archetype, unit: leader.unit,
+              hexaco: leader.hexaco as unknown as ActorInput['hexaco'],
+              ...(leader.instructions ? { instructions: leader.instructions } : {}),
+              ...(leader.aiAuthorship ? { aiAuthorship: leader.aiAuthorship } : {}),
+            }] : [];
+          }) : []}
           onConfirm={handleForkConfirm}
           onClose={() => setForkModalAtTurn(null)}
         />

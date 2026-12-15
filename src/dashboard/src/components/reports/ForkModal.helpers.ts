@@ -53,7 +53,15 @@ export function resolveLeaderPresets(
     hexaco: normalizeHexacoProfile(leader.hexaco),
     ...(leader.aiAuthorship ? { aiAuthorship: { ...leader.aiAuthorship, fields: leader.aiAuthorship.fields.filter(field => field !== 'unit') } } : {}),
   }));
-  const own = runLeaders.map(leader => ({ ...leader, unit: 'Forked Branch', hexaco: normalizeHexacoProfile((leader.hexaco ?? {}) as Record<string, number>) }));
+  // A run's leader the presets also hold is the preset's own record, with its written orders and
+  // authorship. A run's leader with no HEXACO profile (a run on another trait model) is not offered:
+  // its traits would be made up.
+  const presetByName = new Map(presetLeaders.map(leader => [leader.name, leader]));
+  const own = runLeaders.flatMap(leader => {
+    const preset = presetByName.get(leader.name);
+    if (preset) return [preset];
+    return leader.hexaco ? [{ ...leader, unit: 'Forked Branch', hexaco: normalizeHexacoProfile(leader.hexaco as unknown as Record<string, number>) }] : [];
+  });
   const seen = new Set<string>();
   return [...own, ...presetLeaders, ...sessionCustoms]
     .filter(leader => {

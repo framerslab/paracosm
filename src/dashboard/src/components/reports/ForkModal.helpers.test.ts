@@ -86,6 +86,21 @@ test('resolveLeaderPresets: the run\'s leaders come first, and a name the preset
   assert.equal(leaders.filter(l => l.name === first.name).length, 1);
 });
 
+test('resolveLeaderPresets: a run\'s leader the presets hold keeps the preset\'s written orders', () => {
+  const [first] = resolveLeaderPresets(marsScenario);
+  const fromRun = { ...fakeCustom(first.name), instructions: undefined } as unknown as ActorConfig;
+  const [leader] = resolveLeaderPresets(marsScenario, [], [fromRun]);
+  assert.equal(leader.name, first.name);
+  assert.equal(leader.instructions, first.instructions);
+  assert.equal(leader.archetype, first.archetype);
+});
+
+test('resolveLeaderPresets: a run\'s leader with no HEXACO profile is not offered with made-up traits', () => {
+  const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
+  const noProfile = { ...fakeCustom('Trait Model Leader'), hexaco: undefined } as unknown as ActorConfig;
+  assert.deepEqual(resolveLeaderPresets(compiled, [], [noProfile]).map(l => l.name), []);
+});
+
 test('estimateForkCost: 3 turns remaining on OpenAI economy', () => {
   const cost = estimateForkCost(3, 6, 'economy', 'openai');
   assert.match(cost, /^~\$0\.\d{2}$/, `expected "~$0.xx", got ${cost}`);
