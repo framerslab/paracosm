@@ -311,6 +311,8 @@ test.describe('example runs on a first visit', () => {
       await expect(run.getByTestId('watch-grid-panel')).toHaveCount(2);
       // Each colony is the run view's field, headed by its leader and how many of its people are alive, with the run view's key under them.
       await expect(run.locator('[data-colony-head]')).toHaveText([/^Aria Chen · \d+ of \d+ alive$/, /^Dietrich Voss · \d+ of \d+ alive$/], { useInnerText: true });
+      // Mars counts its time in years from 2035: the turn, its year and how far in that is, in the scenario's words.
+      await expect(run.locator('[data-colony-facts]').first()).toHaveText(/^The Visionary · Turn 6 · Year 2075, 40 years in · \d+ departments?$/, { useInnerText: true });
       await expect(run.getByTestId('tile-key')).toContainText('Game of Life tiles grow from moods, strongest when new');
       await expect(run.getByRole('img', { name: /^Aria Chen.s colony at turn 6: / })).toBeVisible();
       // The verdict stands under the fields and over the keys.
@@ -736,6 +738,8 @@ test.describe('the record of a run whose replay was let go', () => {
     for (const size of [WIDE, PHONE]) {
       await open(page, RUNS, size, 'light', '&runId=fixture-run-1');
       const run = runPanel(page);
+      await expect(run.locator('dt').filter({ hasText: 'Water' }).first()).toHaveText('Water');
+      await page.screenshot({ path: `test-pictures/library-runs-table/record-${size.width}-light.png` });
       const report = run.getByRole('region', { name: 'Report', exact: true });
       const turn = report.locator('article');
       await expect(turn).toHaveCount(2);

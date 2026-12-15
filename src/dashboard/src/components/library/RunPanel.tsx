@@ -32,6 +32,7 @@ import { useVizSnapshots } from '../viz/useVizSnapshots';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import type { RunPlayhead } from '../../hooks/useRunPlayhead';
 import { computeGameState, type GameState } from '../../hooks/useGameState';
+import { useScenarioById } from '../../hooks/useScenario';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import { LoadProblem, PlaceholderFrame, Placeholder, useLoadingPhase, useReveal } from '../shared/Loading.js';
 import { downloadRunReport } from '../shared/RunReportDownloads';
@@ -514,9 +515,11 @@ const STILL: RunPlayhead = {
  * the first two. On a phone one field stands at a time, behind the leaders'
  * switch.
  */
-function Colonies({ state, runKey, chosen, absent }: {
+function Colonies({ state, runKey, scenarioId, chosen, absent }: {
   state: GameState;
   runKey: string;
+  /** The run's own scenario, whose unit and start its fields count time by. */
+  scenarioId?: string;
   chosen?: readonly string[];
   /** One of two chosen leaders the replay does not hold, and the place they were chosen for. */
   absent?: { place: number; name: string };
@@ -534,9 +537,11 @@ function Colonies({ state, runKey, chosen, absent }: {
   const names = React.useMemo(() => ids.map(id => state.actors[id]?.leader?.name ?? id), [key, state.actors]); // eslint-disable-line react-hooks/exhaustive-deps
   const view = useRunView({ state: shown, slots, run: `${runKey}:${key}`, playhead: STILL, turn: last, paused: true, snapshots, names, embedded: true });
   const [place, setPlace] = React.useState(0);
+  const scenario = useScenarioById(scenarioId);
+  const clock = scenario && { unit: scenario.labels.timeUnitNoun, units: scenario.labels.timeUnitNounPlural, start: scenario.setup?.defaultStartTime };
   return (
     <>
-      <WatchGridPanels state={shown} final paused layout="library" slots={slots} absent={absent}
+      <WatchGridPanels state={shown} final paused layout="library" slots={slots} absent={absent} clock={clock}
         fieldOf={view.fieldOf} crowd={view.crowd} anyRejected={view.anyRejected}
         place={Math.min(place, ids.length - 1)} onSelectPlace={phone && ids.length === 2 ? setPlace : undefined} />
       {/* A card pinned on a person or a mark: Escape closes it before it closes the panel. */}
@@ -698,8 +703,9 @@ function leadersOfState(state: GameState): RankedLeader[] {
  * three leaders and more that the panel does not rank itself (a saved
  * replay with no record) ranks its leaders here, from the replay.
  */
-function SavedColonies({ sessionId, alone, runKey, chosenNames, winner }: {
+function SavedColonies({ sessionId, scenarioId, alone, runKey, chosenNames, winner }: {
   sessionId: string;
+  scenarioId?: string;
   /** True where no leader's file under it says the run waits for the connection. */
   alone: boolean;
   runKey: string;
@@ -741,7 +747,7 @@ function SavedColonies({ sessionId, alone, runKey, chosenNames, winner }: {
       {/* Leaders chosen in the panel's ranked list, none of them in the replay: no other leader's colony stands for them. */}
       {chosenNames && chosenNames.length > 0 && ids?.length === 0
         ? <p className={styles.note}>{chosenNames.length === 1 ? COLONY_NOT_IN_REPLAY : NO_CHOSEN_COLONY}</p>
-        : <Colonies state={state} runKey={runKey} chosen={ids} absent={gap < 0 ? undefined : { place: gap, name: chosenNames![gap]! }} />}
+        : <Colonies state={state} runKey={runKey} scenarioId={scenarioId} chosen={ids} absent={gap < 0 ? undefined : { place: gap, name: chosenNames![gap]! }} />}
     </div>
   );
 }
@@ -1281,8 +1287,8 @@ export function RunPanel(props: RunPanelProps) {
         <LeadersRanked leaders={ranked} chosen={chosen} single={phone} onChoose={chooseRanked} />
       )}
       <div className={styles.grids}>
-        {row.sessionId ? <SavedColonies sessionId={row.sessionId} alone={!(own && runIds[leader])} runKey={row.key} chosenNames={chosenNames} winner={winner} />
-          : copyState ? <Colonies state={copyState} runKey={row.key} /> : null}
+        {row.sessionId ? <SavedColonies sessionId={row.sessionId} scenarioId={row.scenarioId} alone={!(own && runIds[leader])} runKey={row.key} chosenNames={chosenNames} winner={winner} />
+          : copyState ? <Colonies state={copyState} runKey={row.key} scenarioId={row.scenarioId} /> : null}
       </div>
       <p className={styles.outcome} data-testid="library-run-outcome">{outcomeWords(row.outcome)}</p>
       <div className={styles.keys} data-phone={phone ? 'true' : undefined}>

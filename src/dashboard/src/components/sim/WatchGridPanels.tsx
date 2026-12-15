@@ -25,8 +25,8 @@
  *
  * `layout="library"` is the Library's open run: the same fields at the run's
  * last turn, each headed by its leader and how many of its people are alive
- * ("Aria Chen · 37 of 53 alive"), with the leader's archetype, the turn, the
- * year and the departments under it, the run view's key under both, and on a
+ * ("Aria Chen · 37 of 53 alive"), with the leader's archetype, the turn, its
+ * time in the scenario's unit and the departments under it, the run view's key under both, and on a
  * phone one colony at a time behind the leaders' switch.
  *
  * @module paracosm/dashboard/sim/WatchGridPanels
@@ -46,6 +46,7 @@ import { TileKey } from '../viz/grid/TileKey';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { aliveOnlyHere, colonyHistory, latestTurn } from './watch-grid.helpers';
 import styles from './WatchGridPanels.module.scss';
+import { turnTime } from '../shared/turnTime';
 
 /** The two sides of a pair: the grid's first colour and its second. */
 const PAIR_SIDES = [
@@ -81,12 +82,24 @@ export interface WatchStage {
   trace: ReactNode;
 }
 
+/**
+ * A turn's time on the Library's open run: "Year 2075, 40 years in". The
+ * second part only where the scenario's clock starts at a date; one that
+ * counts from 1 says how far in it is already.
+ */
+function libraryTime(turn: number, time: number, clock: { unit?: string; units?: string; start?: number } | undefined): string | undefined {
+  const at = turnTime(turn, time, clock?.unit)?.replaceAll(' ', '\u00a0');
+  const past = clock?.start !== undefined && clock.start > 1 ? time - clock.start : 0;
+  if (!at || !clock?.unit || past <= 0) return at;
+  return `${at}, ${`${past} ${past === 1 ? clock.unit : clock.units ?? `${clock.unit}s`} in`.replaceAll(' ', '\u00a0')}`;
+}
+
 /** What stands in a chosen leader's place when the run's replay holds no colony of theirs. */
 export const COLONY_NOT_IN_REPLAY = 'This leader\u2019s colony is not in this run\u2019s replay.';
 
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, stage, fieldOf, crowd, anyRejected = false, slots, layout, absent, vizLinks = true, motion = false, runGetsScreen = false, turnHoldMs,
+  onLeader, onRetry, stage, fieldOf, crowd, anyRejected = false, slots, layout, absent, clock, vizLinks = true, motion = false, runGetsScreen = false, turnHoldMs,
 }: {
   state: GameState;
   place?: number;
@@ -124,6 +137,11 @@ export function WatchGridPanels({
    * place says so, and the one colony keeps the other place and its colours.
    */
   absent?: { place: number; name: string };
+  /**
+   * With `layout="library"`: how the run's own scenario counts time, its unit
+   * ("year", "years") and where it starts. Without it the fields say the bare time.
+   */
+  clock?: { unit?: string; units?: string; start?: number };
   /** Each colony links to itself in Visualization. A run of 3 or more leaders cannot open Visualization on one of them, so it has no such link. */
   vizLinks?: boolean;
 }) {
@@ -133,7 +151,7 @@ export function WatchGridPanels({
   const phone = useMediaQuery('(width < 600px)');
   const snapshotMap = useVizSnapshots(state);
   const { actorIds } = state;
-  const startTime = startingColony?.time ?? scenario.setup?.defaultStartTime;
+  const startTime = startingColony?.time ?? clock?.start ?? scenario.setup?.defaultStartTime;
   const start = useMemo(
     () => startingColony ? startingColonySnapshot(startingColony) : undefined,
     [startingColony],
@@ -224,10 +242,10 @@ export function WatchGridPanels({
             <span data-type-role="leader-name">{named}</span>
             {shown && <span data-type-role="quiet">{` · ${people} of ${shown.cells.length} alive`}</span>}
           </p>
-          {shown && <p className={styles.colonyFacts} data-type-role="quiet">
+          {shown && <p className={styles.colonyFacts} data-type-role="quiet" data-colony-facts>
             {leader?.archetype && <><AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>{leader.archetype}</AiWritten>{' · '}</>}
-            {/* No-break spaces hold "Turn 6", "year 40" and "5 departments" together where the line wraps. */}
-            {shown.turn === 0 ? 'Turn\u00a00' : `Turn\u00a0${shown.turn}, ${shown.time}${startTime === undefined ? '' : `, year\u00a0${shown.time - startTime}`}`}
+            {/* No-break spaces hold "Turn 6", "Year 2075", "40 years in" and "5 departments" together where the line wraps. */}
+            {[`Turn\u00a0${shown.turn}`, shown.turn === 0 ? undefined : libraryTime(shown.turn, shown.time, clock)].filter(Boolean).join(' · ')}
             {` · ${bands}\u00a0${bands === 1 ? 'department' : 'departments'}`}
           </p>}
         </>) : mapGetsScreen ? (

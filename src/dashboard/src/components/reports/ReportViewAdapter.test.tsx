@@ -27,6 +27,14 @@ test('a saved report counts its turns, says each one\'s year, and lists its meas
   assert.doesNotMatch(words, /Turn 20|[{}]/);
 });
 
+test('a compiled what-if that counts its time by the turn says each turn\'s number once', () => {
+  const run = artifact();
+  const turns = [1, 2].map(time => ({ time, label: `Time ${time}`, worldSnapshot: { metrics: { population: 40 } } }));
+  const whatIf = { ...run, trajectory: { timeUnit: { singular: 'time', plural: 'times' }, timepoints: turns }, decisions: [] } as unknown as RunArtifact;
+  const words = text(renderToString(<ReportViewAdapter artifact={whatIf} />));
+  assert.match(words, /\|Turn 1\|Population\|40\|Turn 2\|Population\|40\|/);
+});
+
 test('a fork\'s report starts at the turn after the one it left its parent at', () => {
   const words = text(renderToString(<ReportViewAdapter artifact={artifact({ parentRunId: 'r-0', atTurn: 3 })} />));
   assert.match(words, /\|Turn 4\| · Year 2043\|/);

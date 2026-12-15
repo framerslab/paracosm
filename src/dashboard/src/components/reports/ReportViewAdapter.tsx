@@ -14,7 +14,8 @@ import { AiWritten, isAiWrittenPassage } from '../shared/AiWritten';
 import * as React from 'react';
 import styles from './ReportViewAdapter.module.scss';
 import type { Decision, RunArtifact } from '../../../../engine/schema/index.js';
-import { useScenarioMeasures } from '../../hooks/useScenario';
+import { useScenarioById } from '../../hooks/useScenario';
+import { timeInUnit, turnTime } from '../shared/turnTime';
 import { figureLabel, recordedValue, undeclaredMetric } from '../sim/pair-figures';
 
 export interface ReportViewAdapterProps {
@@ -38,14 +39,10 @@ function DecisionText({ decision }: { decision: StoredDecision }): JSX.Element |
   );
 }
 
-/** "Year 2043": a point in the run's own unit of time. */
-function timeWords(unit: string, time: number): string {
-  return `${unit.charAt(0).toUpperCase()}${unit.slice(1)} ${time}`;
-}
-
 export function ReportViewAdapter({ artifact }: ReportViewAdapterProps): JSX.Element {
-  const measures = useScenarioMeasures(artifact.metadata?.scenario?.id);
-  const declared = new Map((measures ?? []).map(measure => [measure.id, measure]));
+  // The run's own scenario, never the current pick: its measures' labels and units. An older server sends the header's alone.
+  const scenario = useScenarioById(artifact.metadata?.scenario?.id);
+  const declared = new Map((scenario?.ui.measures ?? scenario?.ui.headerMetrics ?? []).map(measure => [measure.id, measure]));
   // A turn loop writes one timepoint a completed turn, timed in the run's own unit ("Year 2043"). A fork's first
   // is the turn after the one it left its parent at.
   const firstTurn = (artifact.metadata?.forkedFrom?.atTurn ?? 0) + 1;
@@ -75,7 +72,7 @@ export function ReportViewAdapter({ artifact }: ReportViewAdapterProps): JSX.Ele
       {turns.map((tp, i) => {
         const metrics = tp.worldSnapshot?.metrics ?? {};
         const turn = (tp as { t?: number }).t ?? firstTurn + i;
-        const when = tp.time === undefined || tp.time === turn ? undefined : tp.label ?? (unit && timeWords(unit, tp.time));
+        const when = turnTime(turn, tp.time, unit);
         return (
           <article key={i} className={styles.turn}>
             <header className={styles.turnHead}>Turn {turn}{when && <span className={styles.when}>{` · ${when}`}</span>}</header>
@@ -95,7 +92,7 @@ export function ReportViewAdapter({ artifact }: ReportViewAdapterProps): JSX.Ele
         <article key={index} className={styles.turn}>
           {/* A decision of no turn listed above says its own time, in the run's unit where the turns have one. */}
           <header className={styles.turnHead}>{decision.time !== undefined && unit && turns.length > 0
-            ? timeWords(unit, decision.time) : `Turn ${decision.time ?? index + 1}`}</header>
+            ? timeInUnit(decision.time, unit) : `Turn ${decision.time ?? index + 1}`}</header>
           <DecisionText decision={decision} />
         </article>
       ))}

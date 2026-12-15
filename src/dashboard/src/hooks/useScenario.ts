@@ -34,6 +34,9 @@ export interface ScenarioClientPayload {
     actorNoun?: string;
     /** Plural form of `actorNoun`. Default "actors". */
     actorNounPlural?: string;
+    /** What one step of the scenario's time is called ("year"), and its plural; absent where it names none. */
+    timeUnitNoun?: string;
+    timeUnitNounPlural?: string;
     /** Optional 1-2 sentence "what is this scenario about" copy
      *  surfaced on the LoadedScenarioCTA. <=200 chars, plain prose. */
     tagline?: string;
@@ -194,9 +197,12 @@ export function useScenario() {
   return { scenario, ready, failed, retryNow };
 }
 
-/** What a scenario shows of its runs, read by its id: undefined until it answers, and for one this server does not hold. */
-function useScenarioUi(scenarioId: string | undefined): ScenarioClientPayload['ui'] | undefined {
-  const [lookup, setLookup] = useState<{ id: string; ui: ScenarioClientPayload['ui'] }>();
+/**
+ * A scenario read by its id, for a saved run that is not of the current
+ * pick: undefined until it answers, and for one this server does not hold.
+ */
+export function useScenarioById(scenarioId: string | undefined): ScenarioClientPayload | undefined {
+  const [scenario, setScenario] = useState<ScenarioClientPayload>();
 
   useEffect(() => {
     if (!scenarioId) return;
@@ -204,10 +210,8 @@ function useScenarioUi(scenarioId: string | undefined): ScenarioClientPayload['u
     const load = () => {
       void fetch(`/scenario?${new URLSearchParams({ id: scenarioId })}`, { signal: controller.signal })
         .then(response => response.ok ? response.json() as Promise<ScenarioClientPayload> : undefined)
-        .then(scenario => {
-          if (!controller.signal.aborted && scenario?.id === scenarioId && Array.isArray(scenario.ui?.headerMetrics)) {
-            setLookup({ id: scenarioId, ui: scenario.ui });
-          }
+        .then(found => {
+          if (!controller.signal.aborted && found && found.id === scenarioId && Array.isArray(found.ui?.headerMetrics)) setScenario(found);
         })
         .catch(() => { /* The recording's raw readings are still available. */ });
     };
@@ -219,17 +223,11 @@ function useScenarioUi(scenarioId: string | undefined): ScenarioClientPayload['u
     };
   }, [scenarioId]);
 
-  return lookup?.id === scenarioId ? lookup?.ui : undefined;
+  return scenario?.id === scenarioId ? scenario : undefined;
 }
 
 /** Older recordings can resolve their own scenario by ID. Never use the current pick. */
 export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorded: ScenarioHeaderMetric[] | undefined) {
-  const ui = useScenarioUi(recorded ? undefined : scenarioId);
-  return recorded ?? ui?.headerMetrics;
-}
-
-/** Every measure a saved run's own scenario declares, by the run's scenario id, never the current pick's. */
-export function useScenarioMeasures(scenarioId: string | undefined): ScenarioHeaderMetric[] | undefined {
-  const ui = useScenarioUi(scenarioId);
-  return ui?.measures ?? ui?.headerMetrics;
+  const own = useScenarioById(recorded ? undefined : scenarioId);
+  return recorded ?? own?.ui.headerMetrics;
 }
