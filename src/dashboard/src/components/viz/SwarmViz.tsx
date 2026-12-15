@@ -1302,7 +1302,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
               {touchKeys && diffKey}
               {touchKeys && helpKey}
               {oneField && keyKey}
-              {oneField && speedMenu}
+              {touchKeys && speedMenu}
               <button
                 type="button"
                 onClick={event => {
@@ -1451,7 +1451,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             onMark={onMark}
             onMarkHover={setHoveredChronicleEvent}
             latest={latestKey || undefined}
-            compact={oneField}
+            // Below 900 px, where every key is a 44 px target, the line keeps its numbers alone.
+            compact={touchKeys}
           />
           {/* On a phone the key line and the keyboard list open under the timeline from More's Key key. */}
           {oneField && keyOpen && (

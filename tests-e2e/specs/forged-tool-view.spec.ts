@@ -3851,8 +3851,8 @@ const vizToolboxKey = (page: Page, tools: number): Locator =>
 /** The dashboard's dim over the run view, which the Viz tab's is lighter than. */
 const RUN_VIEW_DIM = 0.78;
 
-/** Every living grid the Viz tab shows: the chosen pair's, side by side. */
-const grids = (page: Page): Locator => page.locator('[data-testid^="living-colony-grid-"]');
+/** The living grids the Viz tab shows: the chosen pair's, side by side (the Run tab keeps a resting one of its own). */
+const grids = (page: Page): Locator => page.locator('#tabpanel-viz').locator('[data-testid="living-colony-grid-a"], [data-testid="living-colony-grid-b"]');
 
 /**
  * A living grid with a dialog open over the Viz tab: in the window, part of

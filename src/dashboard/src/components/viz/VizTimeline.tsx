@@ -10,9 +10,9 @@
  * its turn, a forge mark in the Forge view where each tool has its own mark
  * and card, and Shift with a press opens the turn in Reports.
  *
- * On a phone the row keeps Previous, Play, Next, the line and Latest; the
- * speed stands in the tab's More panel, the marks draw without their counts,
- * and each turn's number names its events.
+ * Below 900 px (a phone or a tablet) the row keeps Previous, Play, Next, the
+ * line and Latest; the speed stands in the tab's More panel, and the line
+ * carries no marks: each turn's number names its events.
  *
  * @module paracosm/dashboard/viz/VizTimeline
  */
@@ -67,7 +67,7 @@ interface VizTimelineProps {
   onMarkHover?: (mark: { kind: ChronicleEvent['kind']; side: 'a' | 'b'; turn: number } | null) => void;
   /** The Latest key, while the turn on screen is not the newest. */
   latest?: ReactNode;
-  /** A phone: the speed stands in More, and the line carries its turn numbers alone, each naming its events. */
+  /** Below 900 px (a phone or a tablet, where keys are 44 px targets): the speed stands in More, and the line carries its turn numbers alone, each naming its events. */
   compact: boolean;
 }
 
@@ -77,7 +77,7 @@ interface VizTimelineProps {
  * events as marks with their counts (a press shows the turn, a forge mark in
  * Forge; Shift and a press opens the turn in Reports; a pointer or focus on a
  * mark shows it on its colony's field through `onMarkHover`), the speed, and
- * the Latest key while a turn before the newest is on screen. On a phone
+ * the Latest key while a turn before the newest is on screen. Below 900 px
  * (`compact`) the line keeps its numbers alone and the speed moves to More.
  */
 export function VizTimeline({
