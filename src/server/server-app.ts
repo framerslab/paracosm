@@ -125,8 +125,8 @@ import { TWIN_RUN_TURNS } from './digital-twin-example.js';
 import { buildTwinRecording } from './digital-twin-recording.js';
 import { readTwinClip, TWIN_CLIP_FILES } from './digital-twin-clip.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
+import { blogRedirect } from './blog-redirects.js';
 import { readSavedRun } from './saved-run.js';
-import { BLOG_ORIGIN, BLOG_PATH, HOSTED_BLOG, blogFeedXml, blogIndexHtml, blogPostHtml, blogRequestAt, pageCount, pageHref, servedPosts } from './blog/blog.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -2316,8 +2316,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // `${APP_DIR}/data/waitlist.db` alone and does not open the file.
   // PARACOSM_WAITLIST_STORE=1 opens an existing store at startup and
   // logs how many signups it holds, for the operator who is about to
-  // export them (`scripts/send-waitlist-broadcast.ts --dry-run` lists
-  // the addresses). Opening runs the store's own schema bootstrap;
+  // mail them (`scripts/send-waitlist-broadcast.ts --dry-run` counts the
+  // confirmed ones). Opening runs the store's own schema bootstrap;
   // no server code inserts, updates or deletes a signup.
   if (env.PARACOSM_WAITLIST_STORE === '1') {
     const waitlistDbPath = resolve(env.APP_DIR || '.', 'data', 'waitlist.db');
@@ -6451,55 +6451,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
     }
 
-    // The blog (src/server/blog/blog.ts): the list of posts at /blog, a page
-    // of it at /blog?page=N, each post at /blog/<slug> and the Atom feed at
-    // /blog/feed.xml, in the site pages' look. A redirect's address is built
-    // from the blog's own paths and a slug of lower-case words, so nothing
-    // else of the request goes into it. The npm package carries no posts:
-    // an install sends the blog's addresses to the hosted blog, as it sends
-    // /docs to the hosted reference.
-    const blogAsk = blogRequestAt(pathname, (req.url || '').slice(pathname.length));
-    if (blogAsk) {
-      const posts = servedPosts();
-      if (!posts) {
-        // The hosted blog's address for what was asked, built from the
-        // checked request: a post, the feed, a page of the list or the
-        // address a redirect names.
-        const hosted = blogAsk.kind === 'post' ? (blogAsk.slug ? `${HOSTED_BLOG}/${blogAsk.slug}` : HOSTED_BLOG)
-          : blogAsk.kind === 'feed' ? `${HOSTED_BLOG}/feed.xml`
-          : blogAsk.kind === 'redirect' ? `${BLOG_ORIGIN}${blogAsk.location}`
-          : `${BLOG_ORIGIN}${pageHref(blogAsk.page)}`;
-        res.writeHead(302, { Location: hosted });
-        res.end();
-        return;
-      }
-      if (blogAsk.kind === 'redirect') {
-        res.writeHead(301, { Location: blogAsk.location });
-        res.end();
-        return;
-      }
-      if (blogAsk.kind === 'feed') {
-        res.writeHead(200, { 'Content-Type': 'application/atom+xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
-        res.end(blogFeedXml(posts));
-        return;
-      }
-      // A page of the list past the last answers the last page's address, so
-      // a saved link still lands on the list when posts are fewer.
-      if (blogAsk.kind === 'index' && blogAsk.page > pageCount(posts)) {
-        res.writeHead(301, { Location: pageHref(pageCount(posts)) });
-        res.end();
-        return;
-      }
-      const post = blogAsk.kind === 'post' ? posts.find((entry) => entry.slug === blogAsk.slug) : undefined;
-      if (blogAsk.kind === 'post' && !post) {
-        sendMissingPage(req, res, 'page');
-        return;
-      }
-      const ctx = { version: PARACOSM_VERSION };
-      const markup = post ? blogPostHtml(post, posts, ctx) : blogIndexHtml(posts, blogAsk.kind === 'index' ? blogAsk.page : 1, ctx);
-      const publicPath = post ? `${BLOG_PATH}/${post.slug}` : BLOG_PATH;
-      res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
-      res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, publicPath)) : markup);
+    // The blog's old addresses (src/server/blog-redirects.ts): Paracosm's
+    // posts live on the AgentOS blog, so /blog, its pages, its feed and each
+    // post answer a permanent redirect there, the Location read from the
+    // module's table alone.
+    const movedBlog = blogRedirect(pathname);
+    if (movedBlog) {
+      res.writeHead(301, { Location: movedBlog });
+      res.end();
       return;
     }
 

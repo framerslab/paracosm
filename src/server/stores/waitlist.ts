@@ -8,9 +8,17 @@
  * `{ type: 'postgres', url }`). Email lookups are case-insensitive (we
  * lowercase on write).
  *
+ * A signup starts unconfirmed. `insertOrGetExisting` returns a
+ * confirmation token for it, drawn like the unsubscribe tokens in
+ * `mail-suppression.ts` (32 random bytes in base64url, only its SHA-256
+ * kept); `confirmByToken` sets `confirmed_at` when the owner of the
+ * address uses it. The broadcast (`scripts/send-waitlist-broadcast.ts`)
+ * mails confirmed signups only.
+ *
  * @module paracosm/cli/server/waitlist-store
  */
 import { createDatabase, type StorageAdapter, type DatabaseOptions } from '@framers/sql-storage-adapter';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
@@ -57,6 +65,12 @@ export interface InsertWaitlistResult {
   id: number;
   position: number;
   alreadyExisted: boolean;
+  /**
+   * The token that confirms this signup, for a confirmation link: drawn
+   * afresh for a new or still unconfirmed signup (an earlier token stops
+   * working), `null` once the signup is confirmed. Only its hash is stored.
+   */
+  confirmToken: string | null;
 }
 
 export interface WaitlistStore {
@@ -64,6 +78,11 @@ export interface WaitlistStore {
   count(): Promise<number>;
   findByEmail(email: string): Promise<WaitlistEntry | null>;
   listAll(): Promise<WaitlistEntry[]>;
+  /**
+   * Confirms the signup the token was drawn for: sets `confirmed_at` and
+   * retires the token. `false` for an unknown, used or replaced token.
+   */
+  confirmByToken(token: string): Promise<boolean>;
 }
 
 export interface CreateWaitlistStoreOptions {
@@ -83,6 +102,12 @@ interface WaitlistRow {
   ip: string | null;
   created_at: string;
   confirmed_at: string | null;
+  confirm_token_hash: string | null;
+}
+
+/** The stored form of a confirmation token: its SHA-256 in hex. */
+function confirmTokenHash(token: string): string {
+  return createHash('sha256').update(token).digest('hex');
 }
 
 function isSqliteAdapter(adapter: StorageAdapter): boolean {
@@ -102,6 +127,9 @@ async function ensureWaitlistColumns(adapter: StorageAdapter): Promise<void> {
     // 'hobbyist' so existing rows from before this migration pick up a
     // sensible value without triggering NOT NULL violations.
     ['user_type', "TEXT NOT NULL DEFAULT 'hobbyist'"],
+    // The SHA-256 of the signup's open confirmation token; NULL once it is
+    // used. Rows from before this column have none and stay unconfirmed.
+    ['confirm_token_hash', 'TEXT'],
   ];
   for (const [name, type] of newCols) {
     try {
@@ -124,11 +152,13 @@ async function bootstrap(adapter: StorageAdapter): Promise<void> {
       user_type TEXT NOT NULL DEFAULT 'hobbyist',
       ip TEXT,
       created_at TEXT NOT NULL,
-      confirmed_at TEXT
+      confirmed_at TEXT,
+      confirm_token_hash TEXT
     );
   `);
   await adapter.exec(`CREATE INDEX IF NOT EXISTS waitlist_created_idx ON waitlist(created_at);`);
   await ensureWaitlistColumns(adapter);
+  await adapter.exec(`CREATE INDEX IF NOT EXISTS waitlist_confirm_token_idx ON waitlist(confirm_token_hash);`);
 }
 
 function rowToEntry(row: WaitlistRow): WaitlistEntry {
@@ -181,16 +211,26 @@ export function createWaitlistStore(options: CreateWaitlistStoreOptions): Waitli
           `SELECT COUNT(*) AS n FROM waitlist WHERE id <= ?`,
           [existing.id],
         );
+        let confirmToken: string | null = null;
+        if (!existing.confirmed_at) {
+          confirmToken = randomBytes(32).toString('base64url');
+          await adapter.run(
+            `UPDATE waitlist SET confirm_token_hash = ? WHERE id = ?`,
+            [confirmTokenHash(confirmToken), existing.id],
+          );
+        }
         return {
           id: existing.id,
           position: positionRow?.n ?? 0,
           alreadyExisted: true,
+          confirmToken,
         };
       }
       const createdAt = new Date().toISOString();
+      const confirmToken = randomBytes(32).toString('base64url');
       await adapter.run(
-        `INSERT INTO waitlist (email, name, use_case, source, user_type, ip, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO waitlist (email, name, use_case, source, user_type, ip, created_at, confirm_token_hash)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
         [
           normalized,
           input.name ?? null,
@@ -199,6 +239,7 @@ export function createWaitlistStore(options: CreateWaitlistStoreOptions): Waitli
           input.userType ?? 'hobbyist',
           input.ip ?? null,
           createdAt,
+          confirmTokenHash(confirmToken),
         ],
       );
       const inserted = await adapter.get<WaitlistRow>(
@@ -214,6 +255,7 @@ export function createWaitlistStore(options: CreateWaitlistStoreOptions): Waitli
         id: inserted.id,
         position: positionRow?.n ?? 1,
         alreadyExisted: false,
+        confirmToken,
       };
     },
 
@@ -238,6 +280,21 @@ export function createWaitlistStore(options: CreateWaitlistStoreOptions): Waitli
         `SELECT * FROM waitlist ORDER BY id ASC`,
       );
       return rows.map(rowToEntry);
+    },
+
+    async confirmByToken(token) {
+      if (!token) return false;
+      const adapter = await getAdapter();
+      const row = await adapter.get<{ id: number }>(
+        `SELECT id FROM waitlist WHERE confirm_token_hash = ? AND confirmed_at IS NULL LIMIT 1`,
+        [confirmTokenHash(token)],
+      );
+      if (!row) return false;
+      await adapter.run(
+        `UPDATE waitlist SET confirmed_at = ?, confirm_token_hash = NULL WHERE id = ? AND confirmed_at IS NULL`,
+        [new Date().toISOString(), row.id],
+      );
+      return true;
     },
   };
 }

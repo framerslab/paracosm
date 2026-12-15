@@ -7,6 +7,13 @@
  * Every leader has its place in the grid, and only the fields in view are
  * drawn. The grid is one Tab stop with its own arrow keys.
  *
+ * Visualization sets the same leaders as a ranked list (`look="list"`): a row
+ * a leader, with its rank, its name, a bar and its figure, in a column that
+ * scrolls inside itself beside the two chosen leaders' fields. On a phone the
+ * list folds behind a Leaders key (`folds`), and a leader picked from it folds
+ * it again. The key may stand elsewhere (`LeadersKey`, in the shown field's
+ * head on Visualization), its list then opened and folded by its owner.
+ *
  * @module paracosm/dashboard/sim/CohortFields
  */
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
@@ -148,7 +155,70 @@ const CohortField = memo(function CohortField({ slot, name, authored, history, r
   );
 });
 
-export function CohortFields({ state, snapshots, turn, slots, metrics, running, speed, onChoose, onBeside, children }: {
+/** How a phone's Leaders list opens when its key stands outside the list (`LeadersKey`). */
+export interface LeadersFold {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** The list's id, which the key names as what it opens. */
+  id: string;
+}
+
+/** The key a phone's Leaders list folds behind: "Leaders", how many, the chosen one's name, and open or shut. */
+export function LeadersKey({ count, chosen, open, controls, onToggle }: {
+  count: number;
+  chosen: string;
+  open: boolean;
+  /** The list's id. */
+  controls: string;
+  onToggle: () => void;
+}) {
+  return (
+    <button type="button" className={styles.fold} aria-expanded={open} aria-controls={controls} onClick={onToggle}>
+      <span>Leaders</span>
+      <span className={styles.foldChosen}>{count} · {chosen}</span>
+      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d={open ? 'M3 9l4-4 4 4' : 'M3 5l4 4 4-4'} /></svg>
+    </button>
+  );
+}
+
+/** One leader's row of Visualization's ranked list. */
+const LeaderRow = memo(function LeaderRow({ slot, rank, name, authored, figure, figureName, share, tone, pin, stop, onChoose, onBeside, onStop }: {
+  slot: number;
+  rank: number;
+  name: string;
+  authored: boolean;
+  figure: string;
+  figureName: string;
+  /** The figure's share of the largest one shown, from 0 to 1, for its bar. */
+  share: number;
+  tone: 'a' | 'b' | 'n';
+  /** A leader on screen held in the list's view: the one higher in the list holds above the other. */
+  pin?: 'first' | 'second';
+  stop: boolean;
+  onChoose: (slot: number) => void;
+  onBeside: (slot: number) => void;
+  onStop: (slot: number) => void;
+}) {
+  return (
+    <li className={styles.row} data-leader={slot + 1} data-tone={tone} data-pin={pin} aria-label={`Leader ${slot + 1}: ${name}`}>
+      {/* Word spaces between the parts, which the grid leaves out, so the row's words read apart. */}
+      <span className={styles.rank} aria-hidden="true">{rank}</span>{' '}
+      <button type="button" className={styles.rowChoose} data-cohort-key={slot} tabIndex={stop ? 0 : -1} aria-pressed={tone === 'a'}
+        onFocus={() => onStop(slot)} onClick={() => onChoose(slot)}>
+        <span className={styles.name}><AiWritten authored={authored}>{name}</AiWritten></span>{' '}
+        <span className={styles.bar} aria-hidden="true"><span style={{ inlineSize: `${Math.round(Math.max(0, Math.min(1, share)) * 100)}%` }} /></span>{' '}
+        <span className={styles.figure}><span className="sr-only">{figureName} </span><span data-figure-value="">{figure}</span></span>
+      </button>{' '}
+      {tone !== 'a' && <button type="button" className={styles.rowBeside} tabIndex={stop ? 0 : -1} aria-pressed={tone === 'b'}
+        title={tone === 'b' ? 'Take away' : 'Set beside the chosen leader'} aria-label={tone === 'b' ? `Take ${name} away` : `Set ${name} beside the chosen leader`}
+        onClick={() => onBeside(slot)}>
+        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d={tone === 'b' ? 'M2 7h10' : 'M2 7h10M7 2v10'} /></svg>
+      </button>}
+    </li>
+  );
+});
+
+export function CohortFields({ state, snapshots, turn, slots, metrics, running, speed, onChoose, onBeside, children, look = 'fields', folds = false }: {
   state: GameState;
   snapshots: Record<string, TurnSnapshot[]>;
   turn: number;
@@ -163,8 +233,20 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
   onBeside: (slot: number) => void;
   /** The chosen leaders' own stage. */
   children: ReactNode;
+  /** Small fields (Watch), or a ranked list of rows (Visualization). */
+  look?: 'fields' | 'list';
+  /**
+   * The list folds behind a Leaders key, as on a phone: the list's own key, or
+   * one its owner sets elsewhere with the list's open state.
+   */
+  folds?: boolean | LeadersFold;
 }) {
+  const [ownOpen, setOwnOpen] = useState(false);
   const id = useId();
+  const outside = typeof folds === 'object' ? folds : null;
+  const open = outside ? outside.open : ownOpen;
+  const setOpen = outside ? outside.onOpenChange : setOwnOpen;
+  const listId = outside ? outside.id : `${id}-leaders`;
   const list = useRef<HTMLUListElement>(null);
   const reduced = useMediaQuery(REDUCED_MOTION_QUERY);
   const [metricId, setMetricId] = useState<string>();
@@ -186,10 +268,10 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
     return () => window.clearInterval(timer);
   }, [beat, clock, reduced]);
 
-  const [look, setLook] = useState(0);
+  const [lookTick, setLookTick] = useState(0);
   useEffect(() => {
     if (typeof MutationObserver === 'undefined') return;
-    const observer = new MutationObserver(() => setLook(n => n + 1));
+    const observer = new MutationObserver(() => setLookTick(n => n + 1));
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     return () => observer.disconnect();
   }, []);
@@ -219,6 +301,10 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
     });
   }, [readings, find, highestFirst]);
   const at = shown.some(one => one.slot === stop) ? stop : shown.some(one => one.slot === slots[0]) ? slots[0] : shown[0]?.slot;
+  const largest = Math.max(0, ...shown.map(one => Math.abs(one.value ?? 0)));
+  const chosenName = readings.find(one => one.slot === slots[0])?.name ?? '';
+  // The leaders on screen as the list orders them: the higher of the two holds above the other at either end of its view.
+  const pinnedFirst = shown.findIndex(one => one.slot === slots[0] || one.slot === slots[1]);
 
   function move(event: KeyboardEvent<HTMLUListElement>) {
     const keys = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-cohort-key]') ?? []);
@@ -235,8 +321,9 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
   }
 
   return (
-    <div className={styles.cohort} data-beside={slots.length > 1 || undefined}>
-      <section className={styles.fields} aria-label={`${state.actorIds.length} leaders`}>
+    <div className={styles.cohort} data-beside={slots.length > 1 || undefined} data-look={look} data-folds={folds ? '' : undefined}>
+      {folds && !outside && <LeadersKey count={state.actorIds.length} chosen={chosenName} open={open} controls={listId} onToggle={() => setOpen(!open)} />}
+      <section id={listId} className={styles.fields} aria-label={`${state.actorIds.length} leaders`} hidden={Boolean(folds) && !open}>
         <div className={styles.tools}>
           {metric && <span className={styles.show}>
             <label htmlFor={`${id}-figure`}>Show</label>
@@ -250,15 +337,23 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
           {state.actorIds.length > FIND_FROM && <input type="search" className={styles.find} value={find} placeholder="Find a leader"
             aria-label="Find a leader" onChange={event => setFind(event.target.value)} />}
         </div>
-        <ul ref={list} className={styles.list} data-testid="watch-grid-track" onKeyDown={move}>
+        {look === 'list' ? <ul ref={list} className={styles.rows} data-testid="leader-list" onKeyDown={move}>
+          {shown.map((one, index) => <LeaderRow key={one.actor} slot={one.slot} rank={index + 1} name={one.name} authored={one.authored}
+            pin={one.slot === slots[0] || one.slot === slots[1] ? (index === pinnedFirst ? 'first' : 'second') : undefined}
+            figure={metric ? one.value === undefined ? 'n/a' : `${formatHeaderMetric(one.value, metric)}` : ''}
+            figureName={metric ? figureLabel(metric) : ''} share={largest > 0 ? Math.abs(one.value ?? 0) / largest : 0}
+            tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at}
+            onChoose={slot => { onChoose(slot); setOpen(false); }} onBeside={onBeside} onStop={setStop} />)}
+          {shown.length === 0 && <li className={styles.none}>No leader of this run has that name.</li>}
+        </ul> : <ul ref={list} className={styles.list} data-testid="watch-grid-track" onKeyDown={move}>
           {shown.map(one => <CohortField key={one.actor} slot={one.slot} name={one.name} authored={one.authored}
             history={historyOf(snapshots[one.actor])} recorded={snapshots[one.actor] ?? NO_TURNS} beat={beat}
             figure={metric ? one.value === undefined ? 'n/a' : `${formatHeaderMetric(one.value, metric)}` : ''}
             figureName={metric ? figureLabel(metric) : ''}
-            tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at} scroller={list} look={look}
+            tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at} scroller={list} look={lookTick}
             onChoose={onChoose} onBeside={onBeside} onStop={setStop} />)}
           {shown.length === 0 && <li className={styles.none}>No leader of this run has that name.</li>}
-        </ul>
+        </ul>}
       </section>
       {children}
     </div>

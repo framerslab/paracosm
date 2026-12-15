@@ -1,6 +1,6 @@
 # Paracosm Scenarios Showcase
 
-Published on 8 December 2026 as [LLM multi-agent simulation: three Paracosm runs side by side](https://paracosm.agentos.sh/blog/llm-multi-agent-simulation-three-runs), with the figures below unchanged.
+Published on 8 December 2026 as [LLM multi-agent simulation: three Paracosm runs side by side](https://agentos.sh/blog/llm-multi-agent-simulation-three-runs/) on the AgentOS blog, with the figures below unchanged.
 
 What happens when you compile a paragraph into a populated, deterministic, agent-swarm world model with HEXACO personalities, runtime tool forging, and a multi-decade kernel.
 

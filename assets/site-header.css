@@ -8,8 +8,8 @@
    ========================================================================== */
 
 /* The page frame and the spacing scale every page shares: the landing page,
-   the dashboard's tabs, the site's pages, the blog and the API docs read
-   them from this sheet.
+   the dashboard's tabs, the site's pages and the API docs read them from
+   this sheet.
    - --page-max is the column every page's content stands in, centred, with
      --page-gutter at least at each side (16 px on a phone, 24 px from
      600 px): the header's row, each page's content and the foot start and
