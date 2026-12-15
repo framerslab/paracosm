@@ -907,6 +907,9 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
         ? proposed : undefined;
       broadcast('verdict', {
         ...judged,
+        // The winner is named as the run names its leader: the judge picks A, B or a tie, and its own
+        // words for the name can drop a title or add a nickname ("Sarah Lindgren \"The Pioneer\"").
+        winnerName: judged.winner === 'A' ? a.leader.name : judged.winner === 'B' ? b.leader.name : 'Tie',
         ...(decidingTurn === undefined ? {} : { decidingTurn }),
         verdictModel: model ?? verdictModel,
         leaderA: { name: a.leader.name, archetype: a.leader.archetype, unit: a.leader.unit },

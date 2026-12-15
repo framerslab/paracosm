@@ -9,6 +9,7 @@ import { useToolContext } from '../../hooks/useToolRegistry';
 import { useBranchesContext } from '../branches/BranchesContext';
 import { useDashboardNavigation, useRunStart, useScenarioContext, useScenarioReady } from '../../App';
 import { useScenarioLabels } from '../../hooks/useScenarioLabels';
+import { useScenarioById } from '../../hooks/useScenario';
 import { ForkModal, type ForkConfirmPayload } from './ForkModal';
 import { canForkAtTurn, forkFinalTurn, forkParentForPost, forkRunLimits } from './ForkModal.helpers';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
@@ -290,6 +291,9 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const [forkModalAtTurn, setForkModalAtTurn] = useState<number | null>(null);
   const parentArtifact = branchesState.parent;
   const pageScenario = useScenarioContext();
+  // The colonies' time in the run's own unit, read from its scenario; bare numbers while that is not known.
+  const runScenario = useScenarioById(runFacts?.scenarioId && runFacts.scenarioId !== pageScenario.id ? runFacts.scenarioId : undefined);
+  const runLabels = !runFacts?.scenarioId || runFacts.scenarioId === pageScenario.id ? pageScenario.labels : runScenario?.labels;
   const pageScenarioReady = useScenarioReady();
   // A fork runs in its parent's scenario, and the live feed shows a run
   // only in the page's own, so a run loaded from another scenario's file
@@ -849,7 +853,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       {/* A run that plays shows its newest turn, which is not its end. */}
       <h3>{state.isRunning ? `Colonies at turn ${finalTurn ?? state.turn}` : 'Colonies at the end'}</h3>
       <WatchGridPanels state={aId && bId ? { ...state, actorIds: [aId, bId] } : state}
-        turn={finalTurn} paused final={!state.isRunning} layout="report" />
+        turn={finalTurn} paused final={!state.isRunning} layout="report" startingColony={runFacts?.startingColony}
+        clock={{ unit: runLabels?.timeUnitNoun, units: runLabels?.timeUnitNounPlural }} />
 
       <section id="sparklines">
         <MetricSparklines metrics={metricSeries} leaderAName={nameA} leaderBName={nameB}
