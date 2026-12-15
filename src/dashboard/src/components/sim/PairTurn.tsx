@@ -2,8 +2,7 @@ import { useId, useState, type MouseEvent, type ReactNode } from 'react';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { sendEvent } from '../../analytics/send';
 import { AiWritten, isAiWritten, isAiWrittenPassage } from '../shared/AiWritten';
-import { Badge, outcomeLabel } from '../shared/Badge';
-import { outcomeWords } from '../shared/outcomeWords';
+import { outcomeSaid } from '../shared/outcomeWords';
 import { describeBarCheck } from './EventCard';
 import { figureLabel } from './pair-figures';
 import { hasChoice, type PairDecision, type PairTurnData } from './pair-turn';
@@ -12,7 +11,6 @@ import gridStyles from './WatchGridPanels.module.scss';
 
 type DisplayMetrics = ScenarioClientPayload['ui']['headerMetrics'];
 
-const stampHelp = 'RISKY: took the bold option. SAFE: took the safe one. WIN or LOSS: whether it paid off.';
 const barHelp = 'A leader takes the bold option when its chance reaches that leader’s bar. The bar comes from the leader’s traits: a more open, less careful and calmer leader sets it lower.';
 
 function Disclosure({ label, fold, children }: { label: string; fold: 'crisis' | 'reasoning'; children: ReactNode }) {
@@ -71,14 +69,13 @@ function changesOf(outcome: Record<string, unknown>, metrics: DisplayMetrics) {
   }).join(' · ');
 }
 
-function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, firstBar, reportHref, openReport, stopped }: {
+function Decision({ name, nameAuthored, side, place, noun, metrics, firstBar, reportHref, openReport, stopped }: {
   name: string;
   nameAuthored: boolean;
   side?: PairDecision;
   place: number;
   noun: string;
   metrics: DisplayMetrics;
-  firstStamp: boolean;
   firstBar: boolean;
   reportHref: string;
   openReport?: (e: MouseEvent<HTMLAnchorElement>) => void;
@@ -103,24 +100,18 @@ function Decision({ name, nameAuthored, side, place, noun, metrics, firstStamp, 
     <article className={styles.watchDecision} aria-labelledby={heading}>
       <h3 id={heading}><span aria-hidden="true" data-type-role="figure">{place + 1}</span> <span data-type-role="leader-name"><AiWritten authored={nameAuthored}>{name}</AiWritten></span><span className="sr-only">’s decision</span></h3>
       {replied ? <>
-        <div className={styles.watchChoiceRow}>
-          <p data-type-role="decision"><AiWritten authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten></p>
-          {outcome && <div className={styles.watchStamp}>
-            <Badge outcome={outcome} neutral />
-            {outcomeWords(outcome) && <span data-type-role="quiet">{outcomeWords(outcome)}</span>}
-            {!firstStamp && <button type="button" className={styles.watchKey} aria-label="What the stamps mean" aria-controls={explanation}
-              aria-expanded={explain} onClick={() => setExplain(!explain)}>?</button>}
-          </div>}
-        </div>
-        {outcome && <div id={explanation} hidden={!firstStamp && !explain}>
-          <p>{stampHelp}</p>
-          {!firstBar && check && <p>{barHelp}</p>}
+        <p data-type-role="decision"><AiWritten authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten></p>
+        {/* What came of it, in a sentence the home page says the same way. */}
+        {outcome && <p data-type-role="body" data-watch-outcome={outcome}>{outcomeSaid(outcome)}</p>}
+        {check && <div className={styles.watchChoiceRow}>
+          <p className={styles.watchKind}>
+            {check.bar < 57 ? 'Bold leader.' : check.bar > 57 ? 'Careful leader.' : 'Balanced leader.'}{' '}
+            <span>{reportedBar}{fact && <AiWritten authored>{fact}</AiWritten>}</span>
+          </p>
+          {!firstBar && <button type="button" className={styles.watchKey} aria-label="What the bar means" aria-controls={explanation}
+            aria-expanded={explain} onClick={() => setExplain(!explain)}>?</button>}
         </div>}
-        {check && <p className={styles.watchKind}>
-          {check.bar < 57 ? 'Bold leader.' : check.bar > 57 ? 'Careful leader.' : 'Balanced leader.'}{' '}
-          <span>{reportedBar}{fact && <AiWritten authored>{fact}</AiWritten>}</span>
-        </p>}
-        {check && firstBar && <p>{barHelp}</p>}
+        {check && <p id={explanation} hidden={!firstBar && !explain}>{barHelp}</p>}
         {changes && <p>{changes}</p>}
         {reason && <AiWritten as="p" className={styles.watchProse} authored={isAiWrittenPassage(choice, 'rationale', reason)}>{reason}</AiWritten>}
         {(reasoning || policies.length > 0) && <Disclosure fold="reasoning" label="Full reasoning and policies">
@@ -247,17 +238,14 @@ function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, op
 }) {
   const [moving] = useState(motion);
   const onStage = (place: number) => data.crises.map(crisis => crisis.sides[place]?.crisis).find(Boolean);
-  let showStampHelp = firstEvidence;
   let showBarHelp = firstEvidence;
   const choices = (sides: (typeof data.crises)[number]['sides']) => data.leaders.map(({ name, info }, index) => {
     const side = sides[index];
-    const firstStamp = showStampHelp && hasChoice(side?.choice) && Boolean(side?.outcome?.outcome);
     const firstBar = showBarHelp && hasChoice(side?.choice) && Boolean(side?.barCheck);
-    if (firstStamp) showStampHelp = false;
     if (firstBar) showBarHelp = false;
     return <div data-watch-side={index + 1} className={styles.watchDecisionColumn} key={name}>
       <Decision name={name} nameAuthored={info?.aiAuthorship?.fields.includes('name') === true}
-        place={index} side={side} noun={noun} metrics={metrics} firstStamp={firstStamp} firstBar={firstBar}
+        place={index} side={side} noun={noun} metrics={metrics} firstBar={firstBar}
         reportHref={reportHref} openReport={openReport} stopped={stopped} />
     </div>;
   });
@@ -287,7 +275,7 @@ function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, op
               if (!leader || !hasChoice(choice)) return null;
               const outcome = sides[i]?.outcome?.outcome;
               return <p className={styles.watchCompact} data-watch-other={i + 1} key={i}>
-                <span data-type-role="leader-name"><AiWritten authored={leader.info?.aiAuthorship?.fields.includes('name') === true}>{leader.name}</AiWritten></span>: {typeof outcome === 'string' && `${outcomeLabel(outcome)}, `}
+                <span data-type-role="leader-name"><AiWritten authored={leader.info?.aiAuthorship?.fields.includes('name') === true}>{leader.name}</AiWritten></span>: {typeof outcome === 'string' && outcome !== '' && `${outcomeSaid(outcome)} `}
                 <AiWritten authored={isAiWrittenPassage(choice, 'decision', choice?.decision)}>{String(choice?.decision)}</AiWritten>
               </p>;
             })}

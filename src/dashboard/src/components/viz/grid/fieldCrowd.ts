@@ -3,21 +3,21 @@
  * is drawn at each turn, where each of them stands, and whose names stand
  * beside them.
  *
- * A name stands for the run's first people of note: those the first roster
- * that features anyone does, in its order, for as long as they live. Where
- * fewer of them are alive than there are names, the turn's own featured
- * people take the free places, in the turn's order. Only the named carry the
- * double ring, so it always means a person named there.
+ * A name stands for a colony's people of note (crowd.ts, `peopleOfNote` and
+ * `namedAt`, the rule the home page names its people by): the featured people
+ * of the leader's own first roster that features anyone, or of the colony the
+ * run started with where the leader's rosters feature nobody, at most three
+ * at a time, for as long as they live. Only the named carry the double ring,
+ * so it always means a person named there.
  *
  * @module paracosm/dashboard/viz/grid/fieldCrowd
  */
 import type { CellSnapshot, GridPosition, TurnSnapshot } from '../viz-types';
-import { placeCrowd, standKey, type CrowdPlaces, type Stander } from './crowd';
+import { NAMED_AT_ONCE, namedAt as namedOnField, peopleOfNote, placeCrowd, standKey, type CrowdPlaces, type Stander } from './crowd';
 import { tileGridFor } from './golAges';
 
-/** How many names stand on a field at once, and how many people are kept in line for them. */
-export const NAMES_STANDING = 3;
-const NAMES_KEPT = 5;
+/** How many names stand on a field at once. */
+export const NAMES_STANDING = NAMED_AT_ONCE;
 
 interface Size { w: number; h: number }
 interface Grid { cols: number; rows: number }
@@ -51,19 +51,13 @@ function drawnAt(turn: TurnSnapshot, others: ReadonlyArray<readonly TurnSnapshot
 export function createFieldCrowd(colonies: ReadonlyArray<readonly TurnSnapshot[]>): ColonyCrowd[] {
   const ids = colonies.map(turns => new Set(turns.flatMap(turn => turn.cells.map(cell => cell.agentId))));
   const shared = ids.length > 1 && [...ids[0]].some(id => ids[1].has(id));
-  const inLine = colonies.map(turns => turns.map(turn => turn.cells.filter(cell => cell.featured && cell.alive))
-    .find(featured => featured.length > 0)?.slice(0, NAMES_KEPT).map(cell => cell.agentId) ?? []);
+  // The leader's own rosters first; the colony the run started with is read only where those feature nobody.
+  const inLine = colonies.map(turns => peopleOfNote([...turns.filter(turn => turn.turn > 0), ...turns.filter(turn => turn.turn <= 0)]
+    .map(turn => turn.cells)));
   const drawn = colonies.map((turns, index) => turns.map(turn => drawnAt(turn, colonies.filter((_, other) => other !== index))));
-  /** Who is named at a turn: the first people of note alive in it, then its own featured people. */
-  const namedAt = (index: number, turn: TurnSnapshot): string[] => {
-    const living = turn.cells.filter(cell => cell.alive);
-    const alive = new Set(living.map(cell => cell.agentId));
-    const kept = inLine[index].filter(id => alive.has(id));
-    const own = living.filter(cell => cell.featured && !kept.includes(cell.agentId)).map(cell => cell.agentId);
-    return [...kept, ...own].slice(0, NAMES_STANDING);
-  };
-  // Everyone named at some turn, in the order they first are: the layout keeps their names' room.
-  const namedOver = colonies.map((turns, index) => [...new Set([...inLine[index], ...turns.flatMap(turn => namedAt(index, turn))])]);
+  /** Who is named at a turn. */
+  const namedAt = (index: number, turn: TurnSnapshot): string[] =>
+    namedOnField(inLine[index], turn.cells.filter(cell => cell.alive).map(cell => cell.agentId));
 
   /** One layout for the colonies that share people, or one for each. */
   const layouts = new Map<string, CrowdPlaces>();
@@ -71,7 +65,7 @@ export function createFieldCrowd(colonies: ReadonlyArray<readonly TurnSnapshot[]
     const key = `${shared ? 'all' : index}:${keyOf(size, grid)}`;
     let layout = layouts.get(key);
     if (!layout) {
-      layout = shared ? placeCrowd(drawn, size, [...new Set(namedOver.flat())], grid) : placeCrowd([drawn[index]], size, namedOver[index], grid);
+      layout = shared ? placeCrowd(drawn, size, [...new Set(inLine.flat())], grid) : placeCrowd([drawn[index]], size, inLine[index], grid);
       layouts.set(key, layout);
     }
     return layout;

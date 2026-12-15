@@ -678,11 +678,16 @@ nothing back into the run.
 department's people, for the whole run and in both colonies
 ([crowd.ts](../src/dashboard/src/components/viz/grid/crowd.ts)), so a turn
 moves only those who changed department. Where people outnumber the tiles,
-each tile is shared out in parts. Three people are named on a field, the first
-of those the run's first roster features who are still alive, and only they
-have a double ring; the tiles their names need are kept clear. A person alive
-in one colony alone has a rust ring there, and a cross stands where they died
-in the other.
+each tile is shared out in parts. A field names at most three people at a
+turn: the first of the five people of note (the featured people of the first
+roster that features anyone) who are alive on it then (`peopleOfNote` and
+`namedAt` in crowd.ts, the rule the home page names its people by, so a turn
+names the same people on both pages). Only they have a double ring, and the
+tiles their names need are kept clear. A person alive in one colony alone has
+a rust ring there, and a cross stands where they died in the other. Under each
+decision a sentence says what came of it, as the home page says it
+(`outcomeWords` in shared/outcomeWords.ts): "Risky choice, it worked." and so
+on.
 
 **The trace.** [trace.ts](../src/dashboard/src/components/sim/trace.ts) reads
 every cited source (`specialist_done`), every forge with its judge's verdict

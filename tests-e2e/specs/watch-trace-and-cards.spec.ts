@@ -535,6 +535,23 @@ test('a pinned decision says what came of it and why the leader took it', async 
   }
 });
 
+test('under the stage each decision says what came of it in the home page’s sentence, and no tag in capitals stands for it', async ({ browser }) => {
+  const page = await openRun(browser, { at: 'watchTurn=2' });
+  try {
+    await onTurn(page, 2);
+    const watch = page.locator('#tabpanel-sim');
+    // Aria Chen's turn 2: the bold option, and it did not pay off.
+    const outcome = watch.locator('[data-watch-outcome]').filter({ hasText: 'Risky choice, it failed.' }).first();
+    await expect(outcome).toHaveText('Risky choice, it failed.');
+    await expect(watch.getByText(/^(RISKY|SAFE) (WIN|LOSS)$/)).toHaveCount(0);
+    await outcome.evaluate(element => element.scrollIntoView({ block: 'center' }));
+    await expect(outcome).toBeInViewport();
+    await picture(page, 'decision-outcome-1440-dark');
+  } finally {
+    await page.context().close();
+  }
+});
+
 test("a run of one leader, as a fork is, keeps its colony's field and the keys to its references and tools", async ({ browser }) => {
   const page = await openRun(browser, { run: 'single', at: '' });
   try {
@@ -602,6 +619,45 @@ for (const look of LOOKS) {
       await page.touchscreen.tap(PHONE.width / 2, 120);
       await expect(pinned(page)).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+for (const width of [320, 390]) {
+  test(`at ${width} px the strip's kind word stands clear of its line's words, for a source, a tool and a decision`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await openRun(browser, { size: { width, height: PHONE.height }, touch: true });
+    try {
+      await playStarts(page);
+      // The strip shows the newest line alone while the run plays: read it as the lines come, until each kind has stood there.
+      const newest = trace(page).locator('[data-trace-line]').filter({ visible: true }).first();
+      const gaps = new Map<string, { gap: number; words: string }>();
+      const until = Date.now() + 90_000;
+      while (gaps.size < 3 && Date.now() < until) {
+        const read = await newest.evaluate(line => {
+          const key = line.querySelector('[data-trace-key]');
+          const word = key?.firstElementChild?.firstElementChild;
+          // The line's words: the first part after the head that shows (a source's text, a tool's name, a decision).
+          const words = Array.from(key?.children ?? []).slice(1).find(part => getComputedStyle(part).display !== 'none');
+          if (!word || !words) return null;
+          // The kind word's letters, wherever they stand, not its box: a squeezed box lets them run on.
+          const range = document.createRange();
+          range.selectNodeContents(word);
+          return { kind: line.getAttribute('data-trace-kind') ?? '', gap: words.getBoundingClientRect().left - range.getBoundingClientRect().right,
+            words: (words.textContent ?? '').slice(0, 40) };
+        }, undefined, { timeout: 2_000 }).catch(() => null);
+        if (read) {
+          const worst = gaps.get(read.kind);
+          if (!worst || read.gap < worst.gap) gaps.set(read.kind, { gap: read.gap, words: read.words });
+        }
+        await page.waitForTimeout(150);
+      }
+      expect([...gaps.keys()].sort(), 'a source, a tool and a decision each stood on the strip').toEqual(['decision', 'source', 'tool']);
+      for (const [kind, { gap, words }] of gaps) {
+        expect(gap, `at ${width} px the ${kind} word ends before "${words}" begins`).toBeGreaterThan(0);
+      }
     } finally {
       await page.context().close();
     }

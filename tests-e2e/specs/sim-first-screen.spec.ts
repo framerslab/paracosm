@@ -3646,7 +3646,7 @@ const HOW_CARD = '[data-testid="how-it-works-card"]';
 const howLines = (o: { turns?: number; settlement?: string; batch?: number } = {}): string[] => [
   'Each leader follows its own orders, shown on its card. “See the full prompt” shows everything it was given.',
   'On each turn an AI leader reads the event and its departments’ reports, picks a bold or a safe option and writes why. Its rule is to take the bold option when that option’s chance reaches the leader’s bar, a number set by its personality. It breaks the rule only for a fact the odds leave out, and names that fact.',
-  'RISKY or SAFE says which option it took. WIN or LOSS says whether it paid off.',
+  'Under each decision a sentence says whether it was the risky or the cautious choice, and whether it worked.',
   `After ${o.turns === undefined ? 'the last turn' : `turn ${o.turns}`} a verdict names the winner or a tie, says why, and scores each ${o.settlement ?? 'side'} 0 to 10 for survival, prosperity, morale and innovation.`,
   'With two leaders, picking a winner is optional and changes nothing in the run. Watch plays the run one turn every 6 seconds: each colony’s people move to their new places and its figures count to their new values, and the trace beside them lists each source, forged tool and decision as it comes. Press any of them, or a person, for the whole card. Pause holds a turn, the speed key plays from 0.5x to 4x, and the verdict comes after the last turn.',
   `With 3 or more leaders, each runs the scenario on its own${o.batch === undefined ? '' : `, ${o.batch} at a time`}. The report ranks them in quarters on morale, population and deaths, with no single winner.`,
@@ -3654,7 +3654,7 @@ const howLines = (o: { turns?: number; settlement?: string; batch?: number } = {
 /** The three drawings of one sample turn, in the order of their lines (the second, third and fourth): what each says to a screen reader, and the words drawn on it. */
 const HOW_DRAWINGS = [
   { alt: 'A sample turn: a bar set at 36 with a chance of 80, which reaches it', words: ['Sample turn', 'Bar 36', 'Chance 80'] },
-  { alt: 'The stamp that turn earns: RISKY WIN, the bold option taken, and it paid off', words: ['Sample turn', 'RISKY WIN'] },
+  { alt: 'What came of that turn’s decision: Risky choice, it worked.', words: ['Sample turn', 'Risky choice, it worked.'] },
   { alt: 'Four sample scores out of 10: survival 7, prosperity 6, morale 8, innovation 5', words: ['Sample turn', 'Survival 7', 'Prosperity 6', 'Morale 8', 'Innovation 5'] },
 ] as const;
 const MARS_LINES = howLines({ turns: 6, settlement: 'colony', batch: 8 });
