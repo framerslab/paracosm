@@ -192,6 +192,15 @@
   p { font: 400 var(--font-read-body)/1.55 var(--sans); }
 }
 
+// The result beside the keys of a line the visitor minimized or closed.
+.chipResult {
+  flex: 1 1 auto;
+  align-self: center;
+  min-inline-size: 0;
+  margin: 0;
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
 .seeResult {
   min-block-size: var(--frame-target-size);
   color: var(--text-1);

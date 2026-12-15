@@ -37,7 +37,9 @@ interface ReplayBannerProps {
   /**
    * The run's result, which the one-row line names ("Saved run: Aria Chen
    * wins") and its opened part says in full, with a key to it on Watch when
-   * `onSeeOnWatch` is set. The line stands in for the verdict's own line.
+   * `onSeeOnWatch` is set. The line stands in for the verdict's own line, so
+   * a line the visitor minimized or closed still says the result beside its
+   * keys, and a screen reader hears it as it comes.
    */
   result?: PairResultWords & { onSeeOnWatch?: () => void } | null;
 }
@@ -161,6 +163,12 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
     return () => { cancelled = true; };
   }, [replaySessionId]);
 
+  // The result is said once, as it comes: the region stands empty until then. Watch says its own verdict.
+  const resultNow = result?.onSeeOnWatch ? result.sentence : '';
+  const [said, setSaid] = useState('');
+  useEffect(() => { setSaid(resultNow); }, [resultNow]);
+  const spoken = <span className="sr-only" role="status">{said}</span>;
+
   const leaveReplay = () => {
     const url = forgetInstead(new URL(window.location.href));
     for (const name of ['replay', 'watchTurn', 'watchPlay', 'watchPin']) url.searchParams.delete(name);
@@ -171,6 +179,11 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
   if (presentation !== 'open') {
     return (
       <div className={styles.chipRow}>
+        {spoken}
+        {result?.onSeeOnWatch && <p className={styles.chipResult}>
+          {result.sentence}{' '}
+          <button type="button" className={styles.seeResult} onClick={result.onSeeOnWatch}>See it on Watch</button>.
+        </p>}
         {presentation === 'minimized' && (
           <button ref={presentationKey} type="button" className={styles.chip}
             aria-label="Show replay banner" onClick={() => changePresentation('open')}>Replay</button>
@@ -213,6 +226,7 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
     // Close keep their elements across the change, so a key that has focus keeps it, and keeps its action.
     return (
       <section className={watchStyles.runHead} data-compact={compact || undefined} aria-label="Run" onFocus={noteFocus} onBlur={noteBlur}>
+        {spoken}
         <div className={compact ? styles.compactRow : watchStyles.savedRun}>
           {compact
             // The compact line takes focus when the banner opens from its Replay chip, as Minimize does in the full line.

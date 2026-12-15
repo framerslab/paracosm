@@ -1077,7 +1077,7 @@ test('feature 2: Watch your last run again', async ({ page }) => {
     expect(new URL(href, page.url()).searchParams.get('replay')).toBeTruthy();
     launchPaths.length = 0;
     await replay.click();
-    await expect(replayStatus(page)).toBeVisible();
+    await expect(savedRunLine(page)).toBeVisible();
     await expect(page.getByTestId('watch-grid-panel')).toHaveCount(2);
     expect(launchPaths).toEqual([]);
   }

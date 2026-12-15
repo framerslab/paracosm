@@ -1498,7 +1498,8 @@ function AppContent() {
   const showStatusCost = showsDigitalTwin ? showTwinUsage : showPairUsage;
   const phoneHead = useMediaQuery('(width < 600px)');
   // On a phone a saved run's result stands in its saved-run line, so one line stands over the field and not two (#594).
-  const savedRunResult = phoneHead && replaySessionId && sse.status !== 'replay_not_found' && pairReturn && ownVerdict
+  // Only the replay's own result: a run opened over it leaves its address there and is another run.
+  const savedRunResult = phoneHead && replayOnScreen !== null && sse.status !== 'replay_not_found' && pairReturn && ownVerdict
     ? pairResultWords(ownVerdict) : null;
   const online = useOnline();
   const offline = !online || sse.status === 'error';

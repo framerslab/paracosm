@@ -139,7 +139,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   }, [all, turn, atEnd]);
   const arrived = useArrivals(ofTurn.length, clock, !atEnd && (replaying || playhead.waitingToPlay));
   const lines = useMemo(() => [...before, ...ofTurn.slice(0, arrived)], [before, ofTurn, arrived]);
-  const stripLine = useStripLine(ofTurn, clock, strip);
+  const stripLine = useStripLine(ofTurn, clock, strip, slots.join(','));
 
   const [pointed, point] = useState<string | null>(null);
   const [pinned, setPinned] = useState<Pin | null>(() => {
@@ -194,7 +194,9 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
 
   const lit = useMemo(() => new Set([pointed, line?.id].filter((id): id is string => Boolean(id))), [pointed, line?.id]);
 
-  const marks = useMemo(() => state.actorIds.slice(0, 2).map((_, place): FieldMark[] => lines
+  // A line the strip shows before its turn to arrive has its mark on the field too, so pointing at it lights one.
+  const marked = useMemo(() => stripLine && !lines.includes(stripLine) ? [...lines, stripLine] : lines, [lines, stripLine]);
+  const marks = useMemo(() => state.actorIds.slice(0, 2).map((_, place): FieldMark[] => marked
     .filter(one => one.kind !== 'decision' && one.place === place && one.turn === (atEnd ? lines.at(-1)?.turn : turn))
     .map(one => one.kind === 'tool' ? {
       id: one.id, kind: 'tool', department: one.department, rejected: !one.approved,
@@ -202,7 +204,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
     } : {
       id: one.id, kind: 'source', department: (one as SourceLine).departments[0] ?? '', rejected: false,
       label: `Source, ${(one as SourceLine).departments.map(departmentName).join(' and ') || 'no department'}: ${(one as SourceLine).text}`,
-    })), [state.actorIds, lines, turn, atEnd]);
+    })), [state.actorIds, marked, lines, turn, atEnd]);
   const cardOf = useCallback((id: string): RunFieldCard | undefined => {
     const one = all.find(candidate => candidate.id === id);
     if (one?.kind === 'tool') return {
