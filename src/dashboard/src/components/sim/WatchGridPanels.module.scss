@@ -472,3 +472,41 @@
     .legend { grid-column: 1; }
   }
 }
+
+// ── The Library's open run (layout="library") ───────────────────────────
+// Two fields side by side, as tall as they are wide up to the window's room,
+// no frame beyond their tiles, each headed by its leader and how many are
+// alive; on a phone one field, the leaders' switch over it.
+.pair[data-layout='library'] {
+  // About square at 1,440 px, where each field is about 310 px wide; never taller than the window's room.
+  --watch-colony-height: clamp(220px, min(42vh, 24vw), 420px);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: calc(2 * var(--frame-gap));
+
+  .panel {
+    border: 0;
+    background: transparent;
+  }
+
+  @media (width < 600px) {
+    --watch-colony-height: clamp(260px, 80vw, 380px);
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.colonyHead {
+  margin: 0;
+  padding-block: 0 2px;
+  font: 400 var(--font-read-body)/1.4 var(--sans);
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+
+  [data-type-role='leader-name'] { font-weight: 600; }
+}
+
+.colonyFacts {
+  margin: 0 0 var(--frame-gap);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  color: var(--forge-quiet);
+  overflow-wrap: anywhere;
+}

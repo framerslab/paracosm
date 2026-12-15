@@ -16,12 +16,14 @@ export interface TrajectoryProps {
   height?: number;
   /** The place and colour its holder gives it. */
   className?: string;
-  /** True where the line fills a box its holder sizes, its stroke kept at one weight (a gallery card). */
+  /** True where the line fills a box its holder sizes, its stroke kept at one weight. */
   fill?: boolean;
+  /** The line's name when its holder says what it measures (the list's result line); its points and values otherwise. */
+  label?: string;
 }
 
 /** A run's line, `role="img"` named by its count of points and its first and last values; none under two points. */
-export function Trajectory({ points, width = 64, height = 20, className, fill = false }: TrajectoryProps) {
+export function Trajectory({ points, width = 64, height = 20, className, fill = false, label }: TrajectoryProps) {
   if (points.length < 2) return null;
   const min = Math.min(...points);
   const max = Math.max(...points);
@@ -34,7 +36,7 @@ export function Trajectory({ points, width = 64, height = 20, className, fill = 
     return `${index === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`;
   }).join(' ');
   return (
-    <svg className={className} role="img" aria-label={trajectoryName(points)}
+    <svg className={className} role="img" aria-label={label ?? trajectoryName(points)}
       width={width} height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio={fill ? 'none' : undefined} data-points={points.length}>
       <path d={path} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect={fill ? 'non-scaling-stroke' : undefined} />
     </svg>

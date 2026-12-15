@@ -24,6 +24,11 @@
  *   card.
  * - References, the forged toolbox and Run again keep their keys.
  * - At 390 px the same works by touch, and the pinned card is a sheet.
+ * - On a phone the playing run's trace is a strip of one line at a time. Each
+ *   line is timed on the page and stands 1.5 s or more at 1x, a turn shows at
+ *   most three, and the strip's key pauses the run and opens them all.
+ * - At 390 px one line stands between the header and a saved run's field, and
+ *   it names the result; the whole sentence opens from it in place.
  * - At 24 and 300 leaders every colony has a small neutral field that shows one
  *   figure, the grid sorts by it and draws only the fields in view, and the
  *   chosen leader's field, trace and cards work as a pair's do, with a second
@@ -41,6 +46,7 @@ import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
 import { FIELD_CHANGED, changedShare, greysOf, intoTurn } from '../support/field-change.js';
 import { REJECTED_REASON, REJECTED_TOOL, RUN_LABELS } from '../support/run-view.js';
+import { savedRunLine } from '../support/saved-run-line.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on a local server of their own.');
 test.skip(process.env.RUN_VIEW_FIXTURE !== '1', "Set RUN_VIEW_FIXTURE=1 to start the stored runs' server (playwright.config.ts).");
@@ -643,6 +649,10 @@ for (const width of [320, 390]) {
       const until = Date.now() + 90_000;
       while (gaps.size < 3 && Date.now() < until) {
         const read = await newest.evaluate(line => {
+          // Only a line on the page and on the strip as it is measured is a reading: each new line takes the last one's place,
+          // the verdict takes the whole strip away with its turn (a line gone with it still has the strip above it, and no
+          // boxes), and once the run is over the whole list stands in the strip's place.
+          if (!line.isConnected || !line.closest('[data-compact]')) return null;
           const key = line.querySelector('[data-trace-key]');
           const word = key?.firstElementChild?.firstElementChild;
           // The line's words: the first part after the head that shows (a source's text, a tool's name, a decision).
@@ -664,6 +674,177 @@ for (const width of [320, 390]) {
       for (const [kind, { gap, words }] of gaps) {
         expect(gap, `at ${width} px the ${kind} word ends before "${words}" begins`).toBeGreaterThan(0);
       }
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+/** One line's stand on the strip, timed by the page's own frames, with the turn that was on screen. */
+interface Stood { id: string; kind: string; ofTurn: number; onScreen: number; from: number }
+/** What the trace's log said, each time its words changed, with the turn that was on screen. */
+interface Heard { onScreen: number; words: string }
+
+/** Reads the strip at every frame from now on: which line stands on it and since when, and what its log says meanwhile. */
+async function timeStrip(page: Page): Promise<() => Promise<{ stood: Array<Stood & { ms: number }>; heard: Heard[] }>> {
+  await page.evaluate(() => {
+    const stood: Stood[] = [];
+    const heard: Heard[] = [];
+    (window as unknown as { strip: unknown }).strip = { stood, heard };
+    const read = () => {
+      const strip = document.querySelector('#watch-trace[data-compact]');
+      const line = strip?.querySelector('[data-trace-line]');
+      const onScreen = Number(/^Turn (\d+)/.exec(document.querySelector('#tabpanel-sim [role="slider"]')?.getAttribute('aria-valuetext') ?? '')?.[1] ?? 0);
+      const id = line?.getAttribute('data-trace-line') ?? '';
+      const last = stood.at(-1);
+      if (!last || last.id !== id || last.onScreen !== onScreen) {
+        stood.push({ id, kind: line?.getAttribute('data-trace-kind') ?? '', ofTurn: Number(line?.getAttribute('data-trace-turn') ?? 0), onScreen, from: performance.now() });
+      }
+      const words = strip?.querySelector('[role="log"]')?.textContent?.trim();
+      if (words && words !== heard.at(-1)?.words) heard.push({ onScreen, words });
+      requestAnimationFrame(read);
+    };
+    read();
+  });
+  return async () => {
+    const { stood, heard } = await page.evaluate(() => (window as unknown as { strip: { stood: Stood[]; heard: Heard[] } }).strip);
+    // The last reading still stands: it has no end yet.
+    return { stood: stood.slice(0, -1).map((one, i) => ({ ...one, ms: Math.round(stood[i + 1].from - one.from) })), heard };
+  };
+}
+
+for (const [name, speed, reduced, least] of [
+  ['1x', '1x', false, 1_500], ['1x under reduced motion', '1x', true, 1_500], ['2x', '2x', false, 750],
+] as const) {
+  test(`on a phone every line on the strip stands long enough to read, a turn's decisions and one tool first, at ${name}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    // At 1x it plays from turn 2 by itself; another pace is chosen on turn 1, held, and then played.
+    const page = await openRun(browser, { size: PHONE, touch: true, reduced, at: speed === '1x' ? 'watchTurn=2&watchPlay=1' : 'watchTurn=1' });
+    try {
+      const stripSoFar = await timeStrip(page);
+      if (speed !== '1x') {
+        const keys = page.locator('[data-watch-play-keys]');
+        await keys.getByRole('button', { name: /^Speed,/ }).click();
+        await page.getByRole('menu', { name: 'Pace of the turns that have arrived' }).getByRole('menuitemradio', { name: speed, exact: true }).click();
+        await expect(keys.getByRole('button', { name: `Speed, ${speed}`, exact: true })).toBeVisible();
+        await keys.getByRole('button', { name: 'Play', exact: true }).click();
+      }
+      await playStarts(page);
+      await onTurn(page, 5);
+      const { stood, heard } = await stripSoFar();
+      const said = stood.map(one => `turn ${one.onScreen}: ${one.kind || 'no strip'} of turn ${one.ofTurn} for ${one.ms} ms`).join('\n');
+      for (const turn of [2, 3, 4]) {
+        const lines = stood.filter(one => one.onScreen === turn && one.id !== '');
+        // Each of these turns has two decisions and two tools or more: one tool and both decisions fill the strip.
+        expect(lines.map(one => one.kind).sort(), `turn ${turn}'s lines\n${said}`).toEqual(['decision', 'decision', 'tool']);
+        expect(lines.map(one => one.ofTurn), `only turn ${turn}'s own lines stand while it plays\n${said}`).toEqual([turn, turn, turn]);
+        for (const one of lines) expect(one.ms, `a ${one.kind} of turn ${turn} stands long enough\n${said}`).toBeGreaterThanOrEqual(least);
+        // The log is the whole trace's: it says the turn's lines as they come, the ones the strip leaves out too, each once.
+        const words = heard.filter(one => one.onScreen === turn).map(one => one.words);
+        expect(words.filter(one => one.includes('Source, ')).length, `sources are said in turn ${turn}: ${words.join(' | ')}`).toBeGreaterThan(0);
+        expect(words.length, `more lines are said than the strip shows in turn ${turn}: ${words.join(' | ')}`).toBeGreaterThan(3);
+        expect(new Set(words).size, `nothing is said twice in turn ${turn}: ${words.join(' | ')}`).toBe(words.length);
+      }
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+for (const look of LOOKS) {
+  test(`on a phone the strip's key pauses the run and opens the whole trace, at 390 px in ${look}`, async ({ browser }) => {
+    test.setTimeout(90_000);
+    const page = await openRun(browser, { size: PHONE, look, touch: true });
+    try {
+      await playStarts(page);
+      await onTurn(page, 2);
+      const all = trace(page).getByRole('button', { name: 'All 15 lines of turn 2. Pauses the run.', exact: true });
+      await expect(all).toHaveText('All 15');
+      await expect(all).toBeInViewport({ ratio: 0.99 });
+      await expect(lines(page)).toHaveCount(1);
+      await picture(page, `strip-390-${look}`);
+      const bar = page.getByRole('slider', { name: 'Run line' });
+      const barAt = (await bar.boundingBox())!.y;
+      await all.tap();
+      await expect(page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Play', exact: true })).toBeVisible();
+      await onTurn(page, 2);
+      await expect(all).toHaveCount(0);
+      await expect(trace(page)).toBeFocused();
+      const ofTurn = trace(page).locator('[data-trace-line][data-trace-turn="2"]');
+      await expect(ofTurn).toHaveCount(15);
+      for (const [kind, count] of [['tool', 6], ['source', 7], ['decision', 2]] as const) await expect(ofTurn.and(page.locator(`[data-trace-kind="${kind}"]`))).toHaveCount(count);
+      await expect(ofTurn.first(), 'the trace comes on screen').toBeInViewport({ ratio: 0.99 });
+      expect(Math.abs((await bar.boundingBox())!.y - barAt), 'the play bar keeps its place at the foot of the screen').toBeLessThanOrEqual(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(PHONE.width);
+      await picture(page, `strip-all-390-${look}`);
+    } finally {
+      await page.context().close();
+    }
+  });
+
+  test(`at 390 px one line stands between the header and a saved run's field, and names the result, in ${look}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await openRun(browser, { size: PHONE, look, touch: true, at: 'watchTurn=3' });
+    try {
+      const run = page.getByRole('region', { name: 'Run', exact: true });
+      const sentence = run.getByText(/^Watching a saved run: Aria Chen and Dietrich Voss on Mars Genesis, saved .+\. No model is called\.$/);
+      const verdictLine = page.getByRole('status', { name: 'Simulation verdict' });
+      const header = async () => { const box = (await page.locator('#root').getByRole('banner').boundingBox())!; return box.y + box.height; };
+      const oneRow = async (where: string) => {
+        const box = (await run.boundingBox())!;
+        expect(Math.abs(box.y - await header()), `${where}: the line stands right under the header`).toBeLessThanOrEqual(1);
+        expect(box.height, `${where}: the line is one row`).toBeLessThanOrEqual(56);
+        await expect(verdictLine, `${where}: no second line`).toHaveCount(0);
+      };
+      /** How far down the screen a box starts, of the screen's height. */
+      const startsAt = async (target: Locator) => (await target.boundingBox())!.y / PHONE.height;
+      const colony = page.locator('#tabpanel-sim [data-testid="watch-grid-panel"][data-place="1"]');
+
+      await test.step('on Watch, held on a turn before the end, the line names the run and not its result', async () => {
+        await onTurn(page, 3);
+        await expect(savedRunLine(page)).toHaveText('Saved run of Mars Genesis');
+        await expect(sentence).toBeHidden();
+        await oneRow('Watch on turn 3');
+        await picture(page, `one-line-watch-turn-3-390-${look}`);
+        // The colony's panel: its head (the leader's name and how many people it holds) stands over its map.
+        expect(await startsAt(colony), 'the colony starts in the first 30% of the screen').toBeLessThanOrEqual(0.3);
+      });
+
+      await test.step('on Watch at the verdict the line names the result', async () => {
+        await line(page).locator('[data-run-mark="end"]').click();
+        await expect(savedRunLine(page)).toHaveText('Saved run: Dietrich Voss wins');
+        await oneRow('Watch at the verdict');
+        await picture(page, `one-line-watch-verdict-390-${look}`);
+      });
+
+      await test.step('on Visualization the one line names the result, uncut, and the field starts in the first 30%', async () => {
+        const address = new URL(page.url());
+        address.searchParams.set('tab', 'viz');
+        await page.goto(address.href);
+        const viz = page.locator('#tabpanel-viz [data-testid^="living-colony-grid-"]').filter({ visible: true }).first();
+        await expect(viz).toBeVisible({ timeout: 30_000 });
+        await expect(savedRunLine(page)).toHaveText('Saved run: Dietrich Voss wins', { timeout: 30_000 });
+        expect(await savedRunLine(page).evaluate(key => key.scrollWidth - key.clientWidth), 'the result is not cut').toBeLessThanOrEqual(0);
+        await oneRow('Visualization');
+        await picture(page, `one-line-viz-390-${look}`);
+        expect(await startsAt(viz), 'the field starts in the first 30% of the screen').toBeLessThanOrEqual(0.3);
+      });
+
+      await test.step('a press, or Enter, opens the whole sentence and the result in place, and a screen reader hears both with the line', async () => {
+        const row = savedRunLine(page);
+        await expect(row).toHaveAccessibleDescription(/^Watching a saved run: .+ No model is called\.\s*The verdict is in: Dietrich Voss wins\.\s*See it on Watch\s*\.$/);
+        await row.tap();
+        await expect(row).toHaveAttribute('aria-expanded', 'true');
+        await expect(sentence).toBeVisible();
+        await expect(run.getByText(/^The verdict is in: Dietrich Voss wins\./)).toBeVisible();
+        await picture(page, `one-line-viz-open-390-${look}`);
+        await row.press('Enter');
+        await expect(sentence).toBeHidden();
+        await row.press('Enter');
+        await run.getByRole('button', { name: 'See it on Watch', exact: true }).tap();
+        await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
+        expect(new URL(page.url()).searchParams.get('tab')).toBe('sim');
+      });
     } finally {
       await page.context().close();
     }

@@ -18,6 +18,31 @@
   min-width: 0;
 }
 
+// The list beside an open run: the search a row of its own, and under it the
+// date range, the scenario and Sort by sharing one row, each a third of it.
+.searchLine {
+  display: flex;
+  min-width: 0;
+
+  .search { max-width: none; }
+}
+
+.row[data-stacked='true'] {
+  gap: 0.5rem;
+
+  > * {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .key {
+    width: 100%;
+    max-width: 100%;
+    justify-content: space-between;
+  }
+}
+
 .search {
   position: relative;
   flex: 1 1 auto;
@@ -29,12 +54,18 @@
   .row[data-phone='true'] & { max-width: none; }
 }
 
+// The search field's magnifier: the Visualization row's, 18 px, its strokes in the quiet tone.
 .glyph {
   position: absolute;
   left: 0.75rem;
+  top: 50%;
+  width: 18px;
+  height: 18px;
+  transform: translateY(-50%);
   color: var(--forge-quiet);
-  font-size: 18px;
   pointer-events: none;
+
+  circle, path { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; }
 }
 
 .field {

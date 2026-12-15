@@ -228,6 +228,11 @@
     block-size: max(420px, calc(100dvh - 250px));
   }
 
+  // Ground it takes its room (about 230 px) from the panes while it is open.
+  .creator[data-ground] .work {
+    block-size: max(320px, calc(100dvh - 480px));
+  }
+
   .formPane,
   .jsonPane {
     min-block-size: 0;

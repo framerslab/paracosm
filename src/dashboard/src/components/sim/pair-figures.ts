@@ -58,6 +58,11 @@ export function figureLabel(metric: ScenarioHeaderMetric): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
+/** How a figure its scenario does not declare reads: morale is a fraction in every run, anything else a number. */
+export function undeclaredMetric(id: string): ScenarioHeaderMetric {
+  return { id, format: id === 'morale' ? 'percent' : 'number' };
+}
+
 function finite(value: unknown): number | undefined {
   return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
 }
@@ -92,7 +97,7 @@ export function pairFigureRows(
       for (const [id, value] of Object.entries(values)) if (finite(value) !== undefined) ids.add(id);
     }
   }
-  const metrics = headers ?? [...ids].map(id => ({ id, format: id === 'morale' ? 'percent' : 'number' }));
+  const metrics = headers ?? [...ids].map(undeclaredMetric);
   return metrics.map(metric => {
     const series = (frames: Map<number, Values>): FigureSide => {
       const valueAt = (n: number) => {
@@ -120,12 +125,27 @@ export function pairFigureRows(
   });
 }
 
-/** The value as Watch prints it with its unit, or "n/a" where none was recorded. */
-export function figureValue(side: FigureSide, metric: ScenarioHeaderMetric): string {
-  if (side.value === undefined) return 'n/a';
-  const text = formatHeaderMetric(side.value, metric);
+/** A figure's printed number with its unit, where it has one a percentage does not already say. */
+function withUnit(text: string, metric: ScenarioHeaderMetric): string {
   if (metric.format === 'percent' || !metric.unit) return text;
   return metric.unit === '%' ? `${text}%` : `${text}\u00a0${metric.unit}`;
+}
+
+/** The value as Watch prints it with its unit, or "n/a" where none was recorded. */
+export function figureValue(side: FigureSide, metric: ScenarioHeaderMetric): string {
+  return side.value === undefined ? 'n/a' : withUnit(formatHeaderMetric(side.value, metric), metric);
+}
+
+/**
+ * A value as a saved report prints it with its unit: a percentage as Watch
+ * prints it, any other number to two decimals (three below 1), since the
+ * report is the record and Watch's one decimal would drop part of it.
+ */
+export function recordedValue(value: unknown, metric: ScenarioHeaderMetric): string {
+  const number = finite(value);
+  if (number === undefined) return typeof value === 'string' || typeof value === 'boolean' ? String(value) : 'n/a';
+  if (metric.format === 'percent') return formatHeaderMetric(number, metric);
+  return withUnit(number.toLocaleString(undefined, { maximumFractionDigits: Math.abs(number) < 1 ? 3 : 2 }), metric);
 }
 
 /**

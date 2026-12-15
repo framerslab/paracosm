@@ -4,6 +4,7 @@ import { ENTRY_SCRIPT, SERVERS, holdScript, lookOf, openTab, routeScenario, scal
 import { keepOnlyInBrowser, keptRows, libraryHeading, openRun, runPanel } from '../support/library.js';
 import { FIGURES, measureText, spacingFaults } from '../support/readability.js';
 import { FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
+import { savedRunLine } from '../support/saved-run-line.js';
 
 const LOOKS = ['light', 'dark'] as const;
 type Look = typeof LOOKS[number];
@@ -1200,7 +1201,7 @@ test('legal L8: the run screen’s event label reads 4.5 to 1', async ({ page })
         await page.setViewportSize({ width, height: 844 });
         await page.emulateMedia({ colorScheme: look, reducedMotion: 'reduce' });
         await page.goto(new URL(href!, page.url()).href);
-        await expect(replayStatus(page)).toBeVisible();
+        await expect(savedRunLine(page)).toBeVisible();
         const labels = page.getByTestId('watch-crisis-kind').filter({ visible: true });
         await expect(labels.first()).toBeVisible();
         for (const label of await labels.all()) {

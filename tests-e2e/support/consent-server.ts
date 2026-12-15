@@ -9,7 +9,8 @@
  * sink on a second port, which keeps what it receives and answers
  * GET /received with it, so nothing reaches the shared Plausible instance.
  * Its folders are temporary ones; no model is called and nothing starts a
- * run.
+ * run. It reads a visitor's address from x-real-ip, as the live server reads
+ * it from its proxy's header, so each test can be a visitor of its own.
  */
 import { createServer } from 'node:http';
 import { randomUUID } from 'node:crypto';
@@ -87,6 +88,7 @@ const server = createMarsServer({
     APP_DIR: appDir,
     PARACOSM_OUTPUT_DIR: runsDir,
     PARACOSM_HOSTED_DEMO: 'true',
+    PARACOSM_CLIENT_IP_HEADER: 'x-real-ip',
     PARACOSM_DISABLE_RUN_HISTORY: '1',
     PARACOSM_POSTHOG_KEY: 'phc_fixture000000000000000000000000000000000000000',
   },

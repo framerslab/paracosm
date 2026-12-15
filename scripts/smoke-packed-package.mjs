@@ -64,6 +64,8 @@ const REQUIRED_FILES = [
   'assets/landing-replay.js',
   'assets/landing-sections.js',
   'assets/digital-twin-page.js',
+  // The About, FAQ and Contact pages' and the docs home's script: Copy keys, the FAQ's keys and search, About's drawing of the saved run.
+  'assets/site-pages.js',
   // The recorded worked example the digital twin page draws as its figure of two arms.
   'assets/digital-twin-recording.json',
   'assets/site-header.js',
@@ -111,6 +113,9 @@ const PAGES = [
   // An installed copy draws the recorded run, never the figure's empty state.
   ['/digital-twin', 'text/html', '<figure class="sp-figure" aria-label='],
   ['/brand/digital-twin-page.js', 'application/javascript', 'twin'],
+  // The FAQ page, with the cost answer's figures from the build's digest, and the small pages' script.
+  ['/faq', 'text/html', '<figure class="sp-shows sp-facts">'],
+  ['/brand/site-pages.js', 'application/javascript', 'sp-faq'],
   ['/landing-replay.json', 'application/json', '"leaders"'],
   // The module that draws that run's fields, built with the dashboard.
   ['/assets/landing-run.js', 'text/javascript', 'mountHomeRun'],

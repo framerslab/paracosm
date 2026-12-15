@@ -64,7 +64,7 @@ function Fields({ title, names, none }: { title: string; names: readonly string[
   );
 }
 
-export function TraceCard({ line, report, focus, onClose, play, talk }: {
+export function TraceCard({ line, report, focus, onClose, play, talk, forged = true }: {
   line: TraceLine;
   /** For a tool: the sources its department cited in the same turn. */
   report: readonly SourceLine[];
@@ -74,6 +74,11 @@ export function TraceCard({ line, report, focus, onClose, play, talk }: {
   /** Plays the turn the line came from; absent on the turn that is playing. */
   play?: ReactNode;
   talk?: ReactNode;
+  /**
+   * Whether a tool's card offers "See how it was forged". The forge view reads
+   * the run on Watch, so a card of another run (the Library's open run) does not.
+   */
+  forged?: boolean;
 }) {
   const card = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
@@ -121,8 +126,8 @@ export function TraceCard({ line, report, focus, onClose, play, talk }: {
         {outcomeWords(line.outcome) && <p>{outcomeWords(line.outcome)}</p>}
         {line.rationale && <AiWritten as="p" authored={line.rationaleAuthored}>{line.rationale}</AiWritten>}
       </>}
-      {(play || talk || line.kind === 'tool') && <div className={styles.cardKeys}>
-        {line.kind === 'tool' && registry.getEntryFor(line.slot, line.name) && (
+      {(play || talk || line.kind === 'tool' && forged) && <div className={styles.cardKeys}>
+        {line.kind === 'tool' && forged && registry.getEntryFor(line.slot, line.name) && (
           <button type="button" className={styles.key}
             onClick={event => openTrace({ actorIndex: line.slot, toolName: line.name, ...attemptOf(registry.getEntryFor(line.slot, line.name)?.attempts, line) }, event.currentTarget, 'inspect')}>
             See how it was forged

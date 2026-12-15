@@ -23,7 +23,7 @@ import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import type { CellSnapshot, TurnSnapshot } from '../viz/viz-types';
 import { departmentName, sourceHost, traceLines, verdictWords, type SourceLine, type TraceLine } from './trace';
 import { TraceCard } from './TraceCard';
-import { useArrivals, useTurnClock } from './turnClock';
+import { useArrivals, useStripLine, useTurnClock } from './turnClock';
 import { colonyHistory } from './watch-grid.helpers';
 import styles from './Trace.module.scss';
 
@@ -37,6 +37,10 @@ export interface RunView {
   lines: readonly TraceLine[];
   /** The turn on screen plays, so new lines are arriving. */
   arriving: boolean;
+  /** How many lines the turn on screen has in all, those still to come included. */
+  ofTurn: number;
+  /** The line a phone's strip shows while the turn plays; undefined without the strip, and on a turn with no lines. */
+  stripLine: TraceLine | undefined;
   lit: ReadonlySet<string>;
   point: (id: string | null) => void;
   /** Pins a line's card from the trace. */
@@ -89,7 +93,7 @@ function quotesOf(state: GameState): Map<string, Map<number, Map<string, string>
 /** A person's six trait scores, by id or name, as the drilldown reads them. */
 type TraitsById = Map<string, { O: number; C: number; E: number; A: number; Em: number; HH: number }>;
 
-export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names, sheetIn = 'tabpanel-sim', traits, from = 'watch' }: {
+export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names, strip = false, sheetIn = 'tabpanel-sim', traits, from = 'watch', embedded = false }: {
   /** The run, listing the leaders on screen. */
   state: GameState;
   /** Those leaders' places in launch order: 0 and 1 for a pair. */
@@ -105,12 +109,21 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   /** The colony both leaders start with, where the run recorded it. */
   start?: TurnSnapshot;
   names: readonly string[];
+  /** The trace is a phone's strip, which shows one line at a time. */
+  strip?: boolean;
   /** The tab whose foot holds the pinned card as a sheet on a phone: Watch's, or Visualization's. */
   sheetIn?: string;
   /** Each person's trait scores, for the pinned person's card. */
   traits?: TraitsById;
   /** The tab the card's Talk with link stands on. */
   from?: LinkOrigin;
+  /**
+   * A run shown outside Watch and Visualization, as the Library's panel shows
+   * one: its pinned card stays out of the address, on a phone it stands in
+   * place under the fields rather than as a tab's sheet, and it holds no key
+   * to Chat or to the forge view, which read the run on Watch.
+   */
+  embedded?: boolean;
 }): RunView {
   // Only a pair on the page reads its events: a run of 300 leaders holds tens of thousands.
   const all = useMemo(() => run === null ? [] : traceLines(state, slots), [state, slots, run]);
@@ -126,10 +139,11 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   }, [all, turn, atEnd]);
   const arrived = useArrivals(ofTurn.length, clock, !atEnd && (replaying || playhead.waitingToPlay));
   const lines = useMemo(() => [...before, ...ofTurn.slice(0, arrived)], [before, ofTurn, arrived]);
+  const stripLine = useStripLine(ofTurn, clock, strip);
 
   const [pointed, point] = useState<string | null>(null);
   const [pinned, setPinned] = useState<Pin | null>(() => {
-    const id = typeof window === 'undefined' ? null : watchPinFromHref(window.location.href);
+    const id = typeof window === 'undefined' || embedded ? null : watchPinFromHref(window.location.href);
     return id ? { id, focus: false } : null;
   });
   // A pin is its run's: another run on the page starts with none. An address's pin waits for its run to come.
@@ -174,9 +188,9 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
 
   const held = pinned && !gone ? pinned.id : null;
   useEffect(() => {
-    if (watchPinFromHref(window.location.href) === held) return;
+    if (embedded || watchPinFromHref(window.location.href) === held) return;
     window.history.replaceState(window.history.state, '', createWatchPinHref(window.location.href, held));
-  }, [held]);
+  }, [held, embedded]);
 
   const lit = useMemo(() => new Set([pointed, line?.id].filter((id): id is string => Boolean(id))), [pointed, line?.id]);
 
@@ -233,7 +247,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   let card: ReactNode = null;
   if (line && pinned) {
     const replays = line.turn !== turn || atEnd || paused;
-    card = <TraceCard line={line} focus={pinned.focus} onClose={unpin}
+    // A run shown outside Watch keeps no key to the forge view or to Chat: both read the run on Watch.
+    card = <TraceCard line={line} focus={pinned.focus} onClose={unpin} forged={!embedded}
       report={line.kind === 'tool' ? all.filter((one): one is SourceLine => one.kind === 'source' && one.place === line.place &&
         one.turn === line.turn && one.departments.includes(line.department)) : []}
       play={replays && playhead.turns.includes(line.turn) && <button type="button" className={styles.key} onClick={() => {
@@ -245,7 +260,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
     card = <div className={styles.card} data-kind="person">
       <ClickPopover docked payload={{ cell, x: 0, y: 0, focus: pinned.focus }} containerW={0} containerH={0}
         sideColor="var(--text-1)" snapshots={history} words={wordsOf(whoPlace, who.agentId)} onClose={unpin} hexacoById={traits}
-        actions={<TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from={from} className={styles.talk}>
+        actions={embedded ? undefined : <TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from={from} className={styles.talk}>
           Talk with {cell.name}
         </TalkWithLink>} />
     </div>;
@@ -253,9 +268,9 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
 
   // On a phone the card is a sheet at the window's foot: it stands in Watch itself, outside the part that scrolls.
   const phone = useMediaQuery('(width < 600px)');
-  const watch = phone && card ? document.getElementById(sheetIn) : null;
+  const watch = phone && card && !embedded ? document.getElementById(sheetIn) : null;
   // Marked, so the focus view, which sets everything else in the tab aside, keeps it.
   if (watch) card = createPortal(<div data-trace-sheet="">{card}</div>, watch);
 
-  return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), lit, point, pinLine, fieldOf, crowd, anyRejected, card };
+  return { lines, arriving: !atEnd && !paused && (replaying || state.isRunning), ofTurn: ofTurn.length, stripLine, lit, point, pinLine, fieldOf, crowd, anyRejected, card };
 }

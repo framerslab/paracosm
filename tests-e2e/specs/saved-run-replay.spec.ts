@@ -18,6 +18,7 @@ import { openDemoReplay, runReplayLink, waitForRunCompletion } from '../../scrip
 import { openTab } from '../support/frame.js';
 import { failures, measureText, saidOf, settle } from '../support/readability.js';
 import { openRun, runPanel } from '../support/library.js';
+import { savedRunLine } from '../support/saved-run-line.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
 
@@ -166,7 +167,7 @@ for (const look of LOOKS) {
         // Back returns to the replay.
         await page.goBack();
         await page.waitForURL(url => url.searchParams.get('replay') === id);
-        await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/i })).toBeVisible();
+        await expect(savedRunLine(page)).toBeVisible();
         await expect(line).toHaveAttribute('aria-valuetext', 'Verdict', { timeout: 30_000 });
       } finally {
         await page.context().close();

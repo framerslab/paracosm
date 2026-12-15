@@ -218,8 +218,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const atEnd = pair && playhead.selected === 'end';
   const turn = typeof playhead.selected === 'number' ? playhead.selected : playhead.newest ?? 1;
   const paused = playhead.mode === 'hold' || atEnd || (stoppedPair && playhead.mode !== 'replay');
-  // On a phone a playing run gets the screen (#581): while a pair's turns play, the trace shows its newest
-  // line alone, its keys fold away and each colony's card shows its map at full height. Paused on a turn, at
+  // On a phone a playing run gets the screen (#581): while a pair's turns play, the trace shows one
+  // line at a time, its keys fold away and each colony's card shows its map at full height. Paused on a turn, at
   // the verdict and from 600 px they stand as they are.
   const phone = useMediaQuery('(width < 600px)');
   const runGetsScreen = phone && (pair || cohort) && playhead.mode === 'replay' && typeof playhead.selected === 'number';
@@ -268,10 +268,21 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const leaderNames = useMemo(() => watched.actorIds.map(id => watched.actors[id]?.leader?.name ?? id), [watched]);
   const runView = useRunView({
     state: watched, slots, run: pair && state.actorIds.length > 0 || cohort ? shownRun ?? '' : null, playhead,
-    turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, start: startSnapshot, names: leaderNames,
+    turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, start: startSnapshot, names: leaderNames, strip: runGetsScreen,
   });
   // The focus view: the fields fill the screen with the play bar alone at their foot (#615).
   const focus = useWatchFocus(pair || cohort);
+  // The strip's key holds the turn, which gives the trace its whole list, and takes the reader to it.
+  const openTrace = () => {
+    playhead.toggle();
+    requestAnimationFrame(() => {
+      const whole = document.getElementById('watch-trace');
+      whole?.focus({ preventScroll: true });
+      // Watch's own body scrolls to it; the page keeps its place, the play bar at the foot of the screen.
+      const body = whole?.closest<HTMLElement>('[data-watch-body]');
+      if (whole && body) body.scrollTop += whole.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    });
+  };
   const [referencesOpen, setReferencesOpen] = useState(false);
   const closeReferences = useCallback(() => setReferencesOpen(false), []);
   const openReferences = useCallback(() => setReferencesOpen(true), []);
@@ -339,7 +350,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     : null;
   const trace = <TracePanel lines={runView.lines} arriving={runView.arriving} turn={playhead.selected === null ? 0 : turn}
     lit={runView.lit} onPoint={runView.point} onPin={runView.pinLine} card={runView.card}
-    compact={runGetsScreen} over={state.isComplete || stoppedPair}
+    strip={runGetsScreen ? { line: runView.stripLine, count: runView.ofTurn, onAll: openTrace } : undefined} over={state.isComplete || stoppedPair}
     evidence={<TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
       referencesOpen={referencesOpen} folded={runGetsScreen} />} />;
   const grid = (words?: TurnWords) => <WatchGridPanels

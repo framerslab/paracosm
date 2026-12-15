@@ -204,7 +204,7 @@ test('GET /api/v1/runs/:runId returns 404 for unknown runId', async () => {
   assert.match(captured.body, /not_found/);
 });
 
-test('GET /api/v1/runs/:runId returns 410 when artifactPath is missing on the record', async () => {
+test('GET /api/v1/runs/:runId returns 410 with the record when artifactPath is missing on the record', async () => {
   const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
   await store.insertRun(makeRun({ runId: 'r-no-path' }));
   const captured: CapturedResponse = { statusCode: 0, body: '', headers: {} };
@@ -215,19 +215,32 @@ test('GET /api/v1/runs/:runId returns 410 when artifactPath is missing on the re
   );
   assert.equal(captured.statusCode, 410);
   assert.match(captured.body, /artifact_unavailable/);
+  // The record is held though its file is not: the answer carries it, its file's path left out.
+  const body = JSON.parse(captured.body) as { record?: { runId?: string; artifactPath?: string } };
+  assert.equal(body.record?.runId, 'r-no-path');
+  assert.equal('artifactPath' in (body.record ?? {}), false);
 });
 
-test('GET /api/v1/runs/:runId returns 410 when artifact file is unreadable', async () => {
+test('GET /api/v1/runs/:runId returns 410 when artifact file is unreadable, and says when the file is not there', async () => {
   const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  const broken = join(mkdtempSync(join(tmpdir(), 'run-broken-')), 'v3-broken.json');
+  writeFileSync(broken, '{ "metadata": ');
   await store.insertRun(makeRun({ runId: 'r-bad-path', artifactPath: join(tmpdir(), 'does-not-exist-xyz-test.json') }));
-  const captured: CapturedResponse = { statusCode: 0, body: '', headers: {} };
-  await handlePlatformApiRoute(
-    makeReq('/api/v1/runs/r-bad-path'),
-    makeRes(captured),
-    { runHistoryStore: store, corsHeaders: {}, ...ENABLED },
-  );
-  assert.equal(captured.statusCode, 410);
-  assert.match(captured.body, /artifact_unreadable/);
+  await store.insertRun(makeRun({ runId: 'r-broken', artifactPath: broken }));
+  const read = async (runId: string) => {
+    const captured: CapturedResponse = { statusCode: 0, body: '', headers: {} };
+    await handlePlatformApiRoute(makeReq(`/api/v1/runs/${runId}`), makeRes(captured), { runHistoryStore: store, corsHeaders: {}, ...ENABLED });
+    assert.equal(captured.statusCode, 410);
+    return JSON.parse(captured.body) as { error: string; missing?: boolean };
+  };
+  // Nothing at the path, as after the retention sweep: no other read would find it.
+  const missing = await read('r-bad-path');
+  assert.equal(missing.error, 'artifact_unreadable');
+  assert.equal(missing.missing, true);
+  // A file that is there and does not read: the answer does not say it is gone.
+  const unread = await read('r-broken');
+  assert.equal(unread.error, 'artifact_unreadable');
+  assert.equal('missing' in unread, false);
 });
 
 test('GET /api/v1/runs/:runId unreadable response does not leak artifactPath', async () => {
@@ -242,7 +255,10 @@ test('GET /api/v1/runs/:runId unreadable response does not leak artifactPath', a
 
   assert.equal(captured.statusCode, 410);
   assert.doesNotMatch(captured.body, /secret-run-artifact/);
-  assert.equal(JSON.parse(captured.body).record, undefined);
+  // The answer carries the record a reader shows, its file's path left out.
+  const record = JSON.parse(captured.body).record as Record<string, unknown>;
+  assert.equal(record.runId, 'r-hidden-path');
+  assert.equal('artifactPath' in record, false);
 });
 
 test('GET /api/v1/runs/aggregate returns sums across all runs', async () => {

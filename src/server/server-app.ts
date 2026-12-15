@@ -62,6 +62,7 @@ import {
   withScenarioSourceDefaults,
   SCENARIO_KNOWLEDGE_FILES,
   forgetScenarioSourceDigest,
+  scenarioSourceJsonSchema,
 } from '../engine/schema/scenario-source.js';
 import {
   EXAMPLE_CHAT_RUN,
@@ -128,6 +129,7 @@ import { buildTwinRecording } from './digital-twin-recording.js';
 import { readTwinClip, TWIN_CLIP_FILES } from './digital-twin-clip.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { blogRedirect } from './blog-redirects.js';
+import { readSavedRun } from './saved-run.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -174,10 +176,38 @@ function hostedScenarioFacts(sc: ScenarioPackage): HostedScenarioFacts {
 
 function projectHeaderMetrics(sc: ScenarioPackage) {
   return sc.ui?.headerMetrics?.map(metric => {
-    const field = sc.world?.metrics?.[metric.id];
+    // A header metric can be a capacity: its ceiling tells a percent held as 65 of 100 from one held as 0.65.
+    const field = sc.world?.metrics?.[metric.id] ?? sc.world?.capacities?.[metric.id];
     return {
       ...metric,
       label: field?.label,
+      unit: field?.unit,
+      max: field?.max,
+      initial: typeof field?.initial === 'number' ? field.initial : undefined,
+    };
+  });
+}
+
+/**
+ * Every measure a turn of the scenario records, with its label, unit and how
+ * it reads: the header metrics as {@link projectHeaderMetrics} sends them,
+ * then the rest of the world's metrics and capacities, which the kernel
+ * keeps in one bag. A saved run's report names its measures by these.
+ */
+function projectMeasures(sc: ScenarioPackage) {
+  const header = new Map((projectHeaderMetrics(sc) ?? []).map(metric => [metric.id, metric]));
+  const fields = { ...sc.world?.metrics, ...sc.world?.capacities };
+  const scores = new Map((Array.isArray(sc.metrics) ? sc.metrics : []).filter(score => typeof score?.id === 'string').map(score => {
+    const [bag, key] = (score.source ?? '').split('.');
+    return [key && (bag === 'metrics' || bag === 'capacities') ? key : score.id, score] as const;
+  }));
+  return [...new Set([...header.keys(), ...Object.keys(fields), ...scores.keys()])].map(id => {
+    const field = fields[id];
+    const score = scores.get(id);
+    return header.get(id) ?? {
+      id,
+      format: score?.format ?? (field?.unit === 'frac' ? 'percent' as const : 'number' as const),
+      label: field?.label ?? score?.label,
       unit: field?.unit,
       max: field?.max,
       initial: typeof field?.initial === 'number' ? field.initial : undefined,
@@ -203,6 +233,7 @@ function projectScenarioForClient(sc: ScenarioPackage) {
     ui: {
       ...sc.ui,
       headerMetrics: projectHeaderMetrics(sc),
+      measures: projectMeasures(sc),
     },
     policies: {
       // Compiled scenarios can express policies either as
@@ -1125,9 +1156,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   /** The visitor whose Studio preparation made each Studio-prepared scenario. */
   const studioMakers = new Map<string, string>();
   /** The source each scenario prepared through POST /compile was sent, and its digest. */
-  const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number }>();
+  const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number; grounded?: boolean }>();
   /** The Studio preparations compiling now, by id, and the visitor preparing each. */
   const studioPreparing = new Map<string, string>();
+  /** The scenario source schema as JSON Schema text, made at its first request. */
+  let scenarioSourceSchemaText: string | null = null;
   /** Whether GET /scenarios lists the compiled entry `id` to this request's visitor. */
   const listedTo = (id: string, req: IncomingMessage): boolean =>
     canReadCompiled(id, req) && (!studioMakers.has(id) || studioMakers.get(id) === readVisitorId(req));
@@ -3315,6 +3348,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // copy of, a Download saves, and Edit this scenario compares with a
     // run's digest. GET /scenario?id= keeps answering Run's projection,
     // which leaves out the world, the events, the effects and more.
+    // The scenario source schema as a JSON Schema file, for a person's own editor.
+    if (req.method === 'GET' && req.url === '/schema/scenario-source.json') {
+      scenarioSourceSchemaText ??= JSON.stringify(scenarioSourceJsonSchema(), null, 2);
+      res.writeHead(200, { 'Content-Type': 'application/schema+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' });
+      res.end(scenarioSourceSchemaText);
+      return;
+    }
+
     if (req.method === 'GET' && (req.url === '/scenario/source' || req.url?.startsWith('/scenario/source?'))) {
       const headers = { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS };
       let id = '';
@@ -3352,8 +3393,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         return;
       }
       const digest = found.digest ?? scenarioSourceDigestNow(found.source);
+      // A scenario a model compiled carries the compiler's mark, as Run's
+      // projection does, so a copy made from it keeps the mark.
+      const entry = found.kind === 'draft' ? undefined : customScenarioCatalog.get(id);
+      const sources = entry ? hookSourcesOf(entry.scenario) : null;
+      const provenance = sources && Object.keys(sources.hooks).length > 0 ? makeRunProvenance({ compiler: sources.model }) : undefined;
       res.writeHead(200, headers);
-      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source }));
+      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}) }));
       return;
     }
 
@@ -3362,7 +3408,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // newest edit first. A request with no visitor cookie owns none.
     if (req.method === 'GET' && (req.url === '/scenarios/mine' || req.url?.startsWith('/scenarios/mine?'))) {
       const visitorId = readVisitorId(req);
-      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; editedAt: number }
+      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; grounded?: boolean; editedAt: number }
       const rows = new Map<string, MineRow>();
       if (visitorId !== ANONYMOUS_VISITOR) {
         for (const [id, held] of ownMemoryScenarios(req) ?? new Map<string, MemoryScenario>()) {
@@ -3375,7 +3421,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           if (maker !== visitorId || !entry) continue;
           const preparedAt = preparedSources.get(id)?.preparedAt ?? compiledEntryInfo.get(id)?.enteredAt ?? 0;
           const row = rows.get(id) ?? { id, name: entry.scenario.labels?.name || id, draft: false, prepared: false, editedAt: 0 };
-          rows.set(id, { ...row, prepared: true, preparedAt: new Date(preparedAt).toISOString(), editedAt: Math.max(row.editedAt, preparedAt) });
+          rows.set(id, { ...row, prepared: true, preparedAt: new Date(preparedAt).toISOString(), ...(preparedSources.get(id)?.grounded ? { grounded: true } : {}), editedAt: Math.max(row.editedAt, preparedAt) });
         }
       }
       const scenarios = [...rows.values()]
@@ -3795,6 +3841,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         ...(hostedDemo ? {
           run: { minActors: MIN_SIMULATION_ACTORS, maxActors: MAX_SIMULATION_ACTORS, maxTurns: MAX_SIMULATION_TURNS },
           batch: { maxConcurrency: defaultBatchConcurrency },
+          compile: { maxSearches: HOSTED_COMPILE_MAX_SEARCHES },
         } : {}),
         memoryScenarios: [...(ownMemoryScenarios(req)?.keys() ?? [])],
         // The providers Settings lists: AgentOS's text providers, each with
@@ -4462,7 +4509,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // through the host's scraping key (FIRECRAWL_API_KEY) whatever
         // webSearch says, so an own-key compile from one counts too, and
         // past the limit it is refused.
+        // Whether the compile reads a brief or a link besides the file: its maker's list says so.
+        const compileGrounded = [seedText, seedUrl].some(seed => typeof seed === 'string' && seed.trim() !== '');
         let compileWebSearch = webSearch ?? true;
+        // True once the search asked for is left out: the answer says so, and the page does not take the result for a searched one.
+        let searchSkipped = false;
         let compileMaxSearches = maxSearches;
         if (isHostedDemoCompile) {
           const requested = typeof maxSearches === 'number' && Number.isFinite(maxSearches) ? Math.floor(maxSearches) : HOSTED_COMPILE_MAX_SEARCHES;
@@ -4493,6 +4544,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               return;
             }
             if (!decision.allowed) {
+              searchSkipped = compileWebSearch !== false;
               compileWebSearch = false;
               console.log(`  [rate-limit] /compile: own model key past the compile limit; compiling without the host's web search`);
             }
@@ -4605,7 +4657,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // The file as sent, its digest and, for a Studio preparation, its
         // maker: GET /scenario/source answers the file, a run of the package
         // records the digest, and GET /scenarios lists it to its maker alone.
-        preparedSources.set(compiled.id, { source: scenarioJson as Record<string, unknown>, digest: preparedDigest, preparedAt: Date.now() });
+        preparedSources.set(compiled.id, { source: scenarioJson as Record<string, unknown>, digest: preparedDigest, preparedAt: Date.now(), grounded: compileGrounded });
         recordScenarioSourceDigest(compiled, preparedDigest);
         if (studioPreparation) studioMakers.set(compiled.id, compileVisitor);
         else studioMakers.delete(compiled.id);
@@ -4635,7 +4687,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           totalFallbacks: compileSnap.fallbacks.length,
         })}\n\n`);
 
-        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length })}\n\n`);
+        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length, ...(searchSkipped ? { searchSkipped } : {}) })}\n\n`);
         res.end();
       } catch (err) {
         if (!res.headersSent) {
@@ -6643,6 +6695,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         twinRecording: sitePage === 'digital-twin' ? buildTwinRecording() : null,
         // The worked example's clip under the page's keys, from assets/demo/.
         twinClip: sitePage === 'digital-twin' ? readTwinClip(resolve(__dirname, '..', '..', 'assets', 'demo'), { hosted: serverMode === 'hosted_demo' }) : null,
+        // The saved run the home page plays, whose figures the FAQ and About pages show.
+        savedRun: sitePage === 'faq' || sitePage === 'about' ? readSavedRun(distDir) : null,
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, SITE_PAGE_PATHS[sitePage])) : markup);
@@ -6731,13 +6785,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   <button type="button" class="pdh-search" aria-label="Search the docs"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Search</span></button>
 </div>`;
             if (home) {
+              // The docs home sets its own search under its heading and the
+              // reference's version beside its modules (scripts/docs-home-head.mjs,
+              // docs/design/small-pages-2026-12-14), so it takes no first row.
               html = html.replace(/<header class="pdh-home">([\s\S]*?)<\/header>/, (_header, content: string) =>
-                `<div class="pdh-home" id="sh-page" tabindex="-1">${content}${tools}</div>`);
+                `<div class="pdh-home" id="sh-page" tabindex="-1">${content}</div>`);
+              html = html.replace(/(<summary class="tsd-accordion-summary" data-key="section-Modules">[\s\S]*?<\/summary>)/, (summary: string) =>
+                `${summary}<p class="pdh-version">API reference v${PARACOSM_VERSION}</p>`);
             }
             // TypeDoc toolbar + page title hidden via CSS (kept in DOM so JS doesn't crash)
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',
-              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">
+              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">${home ? `<script src="/brand/site-pages.js?v=${PARACOSM_VERSION}" defer></script>` : ''}
 ${siteLookScript('docs')}
 <style>
 @media(max-width:1100px){
@@ -6760,7 +6819,8 @@ if (bar) mountSiteHeader(bar);
             const docsBehavior = `<script>
 (function(){
   var search = document.getElementById('tsd-search');
-  var trigger = document.querySelector('.pdh-search');
+  // The key that opens the search: the first row's Search, or the docs home's search field.
+  var trigger = document.querySelector('.pdh-search') || document.querySelector('.pdh-home-search input');
   if (search && trigger) {
     var close = document.createElement('button');
     close.type = 'button';
@@ -6775,7 +6835,9 @@ if (bar) mountSiteHeader(bar);
           event.clientY < box.top || event.clientY > box.bottom) search.close();
     });
     search.addEventListener('close', function () { trigger.focus(); });
-    trigger.addEventListener('click', function () { document.getElementById('tsd-search-trigger')?.click(); });
+    if (trigger.classList.contains('pdh-search')) {
+      trigger.addEventListener('click', function () { document.getElementById('tsd-search-trigger')?.click(); });
+    }
   }
   // a11y: typedoc renders <details><summary><a>...</a></summary></details>
   // for module accordion entries in the left nav. axe flags this as

@@ -40,6 +40,13 @@ export interface RunRecord {
    *  `extractSummaryTrajectory`. Empty for batch-point runs. */
   summaryTrajectory?: number[];
   /**
+   * The metric `summaryTrajectory` samples ("population", else "morale",
+   * "crew", "health" or the first the artifact records), from
+   * `summaryMetric` at insert time. Undefined for a run recorded before it
+   * was kept, and where no trajectory was sampled.
+   */
+  summaryMetric?: string;
+  /**
    * Session-store id the run's events were saved under by the
    * broadcast handler's autoSaveOnComplete pass. Populated
    * asynchronously after insert via `linkSessionId` because the
