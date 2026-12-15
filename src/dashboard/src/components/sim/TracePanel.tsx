@@ -2,7 +2,9 @@
  * The trace beside the colonies: every source, forged tool and decision of the
  * run up to the turn on screen, newest first, each with its turn and its
  * leader. While a turn plays its lines come one after another; a pinned card
- * stands at the head. Pointing at a line lights its mark on the field.
+ * stands at the head. Pointing at a line lights its mark on the field. On a
+ * phone a playing run's trace is a strip: one line at a time, each long enough
+ * to read (turnClock.ts), and a key that pauses the run and opens the rest.
  *
  * The lines are one Tab stop: the up and down arrows, Home and End move
  * between them, Enter pins one, and Tab goes on to its link.
@@ -70,6 +72,15 @@ const TraceRow = memo(function TraceRow({ line, lit, stop, arrives, onPoint, onS
   );
 });
 
+export interface TraceStrip {
+  /** The line it shows; unset on a turn with none, where the newest line before it stands on. */
+  line: TraceLine | undefined;
+  /** How many lines the turn on screen has. */
+  count: number;
+  /** Pauses the run and opens the whole trace. */
+  onAll: () => void;
+}
+
 interface TracePanelProps {
   /** The lines that have come, oldest first. */
   lines: readonly TraceLine[];
@@ -84,18 +95,19 @@ interface TracePanelProps {
   card?: ReactNode;
   /** The trace's own keys: References and the forged toolbox. */
   evidence?: ReactNode;
-  /** Only the newest line shows (a phone while the run plays), until the reader opens the rest. */
-  compact?: boolean;
+  /** On a phone while the run plays the trace is a strip of one line at a time, with a key to the rest. */
+  strip?: TraceStrip;
   /** Nothing more will come: the run is over or stopped. */
   over: boolean;
 }
 
-export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, evidence, compact = false, over }: TracePanelProps) {
+export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, evidence, strip, over }: TracePanelProps) {
   const list = useRef<HTMLOListElement>(null);
   const [stop, setStop] = useState<string | null>(null);
   const [room, setRoom] = useState(LINES_AT_ONCE);
   const newestFirst = [...lines].reverse();
-  const shown = compact ? newestFirst.slice(0, 1) : newestFirst.slice(0, room);
+  const standing = strip?.line ?? newestFirst[0];
+  const shown = !strip ? newestFirst.slice(0, room) : standing ? [standing] : [];
   const at = shown.some(line => line.id === stop) ? stop : shown[0]?.id;
 
   // A screen reader hears each line once, as it comes while the run plays; a turn jumped to says nothing here.
@@ -140,17 +152,17 @@ export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, e
   }
 
   return (
-    <section aria-label="Trace" className={styles.trace} data-compact={compact || undefined}>
+    <section id="watch-trace" tabIndex={-1} aria-label="Trace" className={styles.trace} data-compact={strip ? true : undefined}>
       <div className={styles.head}>
         <h3 className={styles.title}>Trace</h3>
         {evidence}
       </div>
       {card}
       {shown.length > 0 ? (
-        <ol ref={list} className={styles.lines} aria-label={compact ? 'The newest line of the trace' : 'Sources, tools and decisions, newest first'} onKeyDown={move}>
+        <ol ref={list} className={styles.lines} aria-label={strip ? 'One line of the trace at a time' : 'Sources, tools and decisions, newest first'} onKeyDown={move}>
           {shown.map(line => <TraceRow key={line.id} line={line} lit={lit.has(line.id)} stop={line.id === at} arrives={arriving && line.turn === turn}
             onPoint={pointFromList} onStop={setStop} onPin={onPin} />)}
-          {!compact && newestFirst.length > room && <li className={styles.more}>
+          {!strip && newestFirst.length > room && <li className={styles.more}>
             <button type="button" className={styles.key} onClick={() => setRoom(count => count + LINES_AT_ONCE)}>
               Show {Math.min(LINES_AT_ONCE, newestFirst.length - room)} earlier lines
             </button>
@@ -161,6 +173,8 @@ export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, e
           {over ? 'This run cited no sources and forged no tools.' : 'Sources, forged tools and decisions show here as the departments report.'}
         </p>
       )}
+      {strip && strip.count > 1 && <button type="button" className={styles.all} onClick={strip.onAll}
+        aria-label={`All ${strip.count} lines of turn ${turn}. Pauses the run.`}>All {strip.count}</button>}
       <p className="sr-only" role="log" aria-live="polite" data-testid="trace-spoken">{spoken.text}</p>
     </section>
   );

@@ -41,7 +41,7 @@ import { ShareLinkNote } from './components/shared/ShareLinkNote';
 import { useLaunchState } from './hooks/useLaunchState';
 import { isPairVerdict } from './components/sim/PairVerdict';
 import { isJudgedPairVerdict } from './components/sim/verdict-stats';
-import { VerdictBanner } from './components/layout/VerdictBanner';
+import { pairResultWords, VerdictBanner } from './components/layout/VerdictBanner';
 import { VerdictModal } from './components/layout/VerdictModal';
 import { ReplayBanner, ReplayNotFoundBanner } from './components/layout/ReplayBanner';
 // EventLogPanel + BranchesTab are now rendered inside SettingsPanel +
@@ -1497,6 +1497,9 @@ function AppContent() {
   const showTwinUsage = showsDigitalTwin && twinUsageShown(twinLaunchHeld, twinAcknowledged);
   const showStatusCost = showsDigitalTwin ? showTwinUsage : showPairUsage;
   const phoneHead = useMediaQuery('(width < 600px)');
+  // On a phone a saved run's result stands in its saved-run line, so one line stands over the field and not two (#594).
+  const savedRunResult = phoneHead && replaySessionId && sse.status !== 'replay_not_found' && pairReturn && ownVerdict
+    ? pairResultWords(ownVerdict) : null;
   const online = useOnline();
   const offline = !online || sse.status === 'error';
   const [recovered, setRecovered] = useState(false);
@@ -1680,14 +1683,16 @@ function AppContent() {
           />
           {/* The saved-run line under the header: Watch's own on every tab (Watch sets it in its panel), one row on a phone. */}
           {activeTab !== 'sim' && replaySessionId && sse.status !== 'replay_not_found' ? (
-            <ReplayBanner watch replaySessionId={replaySessionId} compact={phoneHead} />
+            <ReplayBanner watch replaySessionId={replaySessionId} compact={phoneHead}
+              // Reports opens on the result itself.
+              result={savedRunResult && activeTab !== 'reports' ? { ...savedRunResult, onSeeOnWatch: seePairVerdict } : null} />
           ) : null}
           {/* In the page's flow under the tabs, so it covers none of the top bar's keys. */}
           {shareLink.shared && (
             <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />
           )}
           {/* The banner and finish notices share the launch gate. */}
-          {activeTab !== 'reports' && (pairReturn ? activeTab !== 'sim' : userTriggeredRun && !(activeTab === 'sim' && pairWatch)) && (
+          {activeTab !== 'reports' && !savedRunResult && (pairReturn ? activeTab !== 'sim' : userTriggeredRun && !(activeTab === 'sim' && pairWatch)) && (
             <VerdictBanner
               verdict={shownRunVerdict}
               onSeeOnWatch={pairReturn ? seePairVerdict : undefined}
@@ -1782,8 +1787,9 @@ function AppContent() {
                 >
                   {replaySessionId && sse.status !== 'replay_not_found' &&
                     <ReplayBanner watch replaySessionId={replaySessionId}
-                      // On a phone a playing run gets the screen (#581): the saved-run line is one row while its turns play.
-                      compact={phoneHead && (pairWatch || cohortWatch) && watchPlayhead.mode === 'replay' && typeof watchPlayhead.selected === 'number'} />}
+                      compact={phoneHead}
+                      // Watch names the result once the reader is at it, never over a turn before it.
+                      result={watchPlayhead.selected === 'end' ? savedRunResult : null} />}
                   {showRunHead &&
                     <PairRunHead facts={sse.runFacts} scenario={scenario.labels.name} turns={turns}
                       status={runState} warning={offline || (sse.isAborted && !readerStopped)}

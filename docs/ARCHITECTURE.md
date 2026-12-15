@@ -854,14 +854,22 @@ and the verdict opened at once show without motion, and under
 reader hears each turn once, as it comes on screen, from the run line's live
 region, and each line of the trace as it comes. On a phone (under 600 px) a
 playing run gets the screen: while its turns play, the trace is one strip over
-the play bar with its newest line, its keys fold away, the saved-run
-line is one row ("Saved run of <scenario>", or "No free run left: a saved run
-of <scenario>" when it plays in place of a run, or "Your what-if did not run:
-a saved run of <scenario>" when it plays in place of a typed what-if, opening
-its full sentence) and each drawn colony's card keeps only its people line
-over a map at least 420 px tall (`runGetsScreen` in `SimView.tsx`); paused on
-a turn and at the verdict they stand as they are, and a pinned card is a sheet
-at the foot of the window. The trace's keys stand while a dialog they opened is
+the play bar, its keys fold away, and each drawn colony's card keeps only its
+people line over a map at least 420 px tall (`runGetsScreen` in
+`SimView.tsx`); paused on a turn and at the verdict they stand as they are, and
+a pinned card is a sheet at the foot of the window. The strip shows one line at
+a time, each for 2 s at 1x and three a turn at most: the turn's decisions and
+one forged tool first, then more tools, then sources (`stripPicks` in
+`trace.ts`, `useStripLine` in `turnClock.ts`). Its key, "All 15", pauses the run
+and opens the whole trace. A screen reader hears every line as it comes, the
+ones the strip leaves out too. Under 600 px the line over a saved run is one row
+on every tab ("Saved run of <scenario>", or "No free run left: a saved run of
+<scenario>" when it plays in place of a run, or "Your what-if did not run: a
+saved run of <scenario>" when it plays in place of a typed what-if), and its
+full sentence opens from it in place. Once a pair's result can be told, the row
+names it in the scenario's place ("Saved run: Aria Chen wins"), on Watch at the
+verdict and on the other tabs but Reports, so the verdict's own line does not
+stand under it (`ReplayBanner.tsx`). The trace's keys stand while a dialog they opened is
 open and while focus is on them, and a key of the saved-run line that has focus
 keeps it as the line changes. The dashboard counts `replay_played`,
 `turn_reached` and `verdict_seen` (src/analytics/first-screen-events.ts).

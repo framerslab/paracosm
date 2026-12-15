@@ -1,6 +1,7 @@
 import { mkdir } from 'node:fs/promises';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { SERVERS, lookOf, routeScenario } from '../support/frame.js';
+import { savedRunLine } from '../support/saved-run-line.js';
 
 const library = 'http://127.0.0.1:3460';
 const viz = 'http://127.0.0.1:3466';
@@ -155,7 +156,7 @@ for (const width of [390, 1440]) {
 
         const [watch] = await replays(page);
         await page.goto(watch);
-        await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/ })).toBeVisible();
+        await expect(savedRunLine(page)).toBeVisible();
         await expectHeadingsWithoutLabels(page, 'Watch');
 
         await page.goto(watch.replace('tab=sim', 'tab=viz'));
@@ -192,16 +193,26 @@ for (const width of [390, 1440]) {
         test.skip(!!phase);
         const [first, second] = await replays(page);
         await page.goto(first);
-        const banner = page.getByRole('status').filter({ hasText: /^Watching a saved run/ });
+        const banner = savedRunLine(page);
         const chip = page.getByRole('button', { name: 'Show replay banner' });
         const leave = page.getByRole('button', { name: 'Leave the replay', exact: true });
         await expect(banner).toBeVisible();
-        await page.getByRole('button', { name: 'Minimize replay banner' }).click();
-        await expect(banner).toBeHidden();
-        await expect(chip).toBeFocused();
-        await expect(leave).toBeVisible();
-        await chip.click();
-        await expect(banner).toBeVisible();
+        if (width === 390) {
+          // One row already on a phone: its sentence folds in place, and it has no Minimize.
+          await expect(page.getByRole('button', { name: 'Minimize replay banner' })).toHaveCount(0);
+          const sentence = page.getByRole('status').filter({ hasText: /^Watching a saved run/ });
+          await banner.click();
+          await expect(sentence).toBeVisible();
+          await banner.click();
+          await expect(sentence).toBeHidden();
+        } else {
+          await page.getByRole('button', { name: 'Minimize replay banner' }).click();
+          await expect(banner).toBeHidden();
+          await expect(chip).toBeFocused();
+          await expect(leave).toBeVisible();
+          await chip.click();
+          await expect(banner).toBeVisible();
+        }
         await page.getByRole('button', { name: 'Close replay banner' }).press('Enter');
         await expect(banner).toBeHidden();
         await expect(chip).toBeHidden();
@@ -490,7 +501,7 @@ for (const width of [390, 1440]) {
         await page.screenshot({ path: `${output}/${phase}-${width}-${look}-scenario.png` });
         const [first] = await replays(page);
         await page.goto(first);
-        await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/ })).toBeVisible();
+        await expect(savedRunLine(page)).toBeVisible();
         await page.screenshot({ path: `${output}/${phase}-${width}-${look}-replay.png` });
       });
     });

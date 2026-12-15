@@ -242,6 +242,24 @@ export function arrivedBy(elapsed: number, count: number, holdMs: number): numbe
   return arrived;
 }
 
+/** The most lines of a turn the strip shows on a phone, where each line takes the last one's place. */
+export const STRIP_LINES = 3;
+
+/**
+ * The lines of a turn the strip has still to show, in the order the run
+ * recorded them, given the ones it has shown (`shown`). Decisions and forged
+ * tools come first, with a place kept for one tool; sources take what is left.
+ */
+export function stripPicks(lines: readonly TraceLine[], shown: readonly string[] = []): TraceLine[] {
+  const room = Math.max(0, STRIP_LINES - shown.length);
+  const of = (kind: TraceKind) => lines.filter(line => line.kind === kind && !shown.includes(line.id));
+  const keptForTool = of('tool').length > 0 && !lines.some(line => line.kind === 'tool' && shown.includes(line.id)) ? 1 : 0;
+  const decisions = of('decision').slice(0, Math.max(0, room - keptForTool));
+  const tools = of('tool').slice(0, room - decisions.length);
+  const picked = new Set<TraceLine>([...decisions, ...tools, ...of('source').slice(0, room - decisions.length - tools.length)]);
+  return lines.filter(line => picked.has(line));
+}
+
 /** A department as the page names it: "food-systems" reads "Food systems". */
 export function departmentName(id: string): string {
   const words = id.replace(/[_-]+/g, ' ').trim();

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { computeGameState } from '../../hooks/useGameState';
 import type { SimEvent } from '../../hooks/useSSE';
-import { arrivalAt, arrivedBy, sourceHost, spokenLine, traceLines, traceTotals, verdictWords, type SourceLine, type DecisionLine, type ToolLine } from './trace';
+import { arrivalAt, arrivedBy, sourceHost, spokenLine, STRIP_LINES, stripPicks, traceLines, traceTotals, verdictWords, type SourceLine, type DecisionLine, type ToolLine } from './trace';
 
 /** The hosted demo's example run, as the end-to-end spec plays it. */
 const events = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
@@ -112,6 +112,33 @@ describe('a turn’s arrivals', () => {
     assert.equal(arrivedBy(hold, 15, hold), 15);
     assert.equal(arrivedBy(hold, 0, hold), 0);
     assert.equal(arrivedBy(hold, 1, hold), 1);
+  });
+});
+
+describe('the strip a phone shows of a turn', () => {
+  const ofTurn = (turn: number) => lines.filter(line => line.turn === turn);
+  const kinds = (picked: ReturnType<typeof stripPicks>) => picked.map(line => line.kind);
+
+  it('takes both decisions and one tool, in the order the run recorded them', () => {
+    for (const turn of [1, 2, 3, 4, 5]) {
+      const picked = stripPicks(ofTurn(turn));
+      assert.deepEqual(kinds(picked).sort(), ['decision', 'decision', 'tool'], `turn ${turn}`);
+      assert.deepEqual(picked, ofTurn(turn).filter(line => picked.includes(line)));
+    }
+  });
+
+  it('gives the places decisions and tools leave to sources', () => {
+    assert.deepEqual(kinds(stripPicks(ofTurn(6))).sort(), ['decision', 'decision', 'source']);
+    const sources = ofTurn(1).filter(line => line.kind === 'source');
+    assert.equal(stripPicks(sources).length, STRIP_LINES);
+    assert.deepEqual(stripPicks([]), []);
+  });
+
+  it('counts the lines it has shown, so a line a live run records later takes a place still free', () => {
+    const [tool, source] = [ofTurn(2).find(line => line.kind === 'tool')!, ofTurn(2).find(line => line.kind === 'source')!];
+    assert.deepEqual(kinds(stripPicks(ofTurn(2), [source.id])).sort(), ['decision', 'tool'], 'a source shown first leaves two places: a tool has one of them');
+    assert.deepEqual(kinds(stripPicks(ofTurn(2), [tool.id])), ['decision', 'decision']);
+    assert.deepEqual(stripPicks(ofTurn(2), stripPicks(ofTurn(2)).map(line => line.id)), []);
   });
 });
 
