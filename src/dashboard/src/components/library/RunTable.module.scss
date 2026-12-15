@@ -288,13 +288,20 @@ a.scenarioName {
   white-space: nowrap;
 }
 
-// Tablet: the table keeps its columns; the date is its day, and Run time waits for desktop width.
+// Tablet: the table keeps its columns inside the tab; the date is its day,
+// Run time waits for desktop width, and Scenario and Outcome share what the
+// fixed columns leave with Leaders, cut with their whole words on hover.
 @container library (max-width: 1099px) {
   .colRuntime,
   .runtime { display: none; }
   .colDate { width: 6.5rem; }
+  .colScenario,
+  .colOutcome { width: auto; }
   .year,
   .time { display: none; }
+
+  .table[data-layout='table'] th:not(:first-child),
+  .table[data-layout='table'] td:not(.choose) { padding: 0 0.5rem; }
 }
 
 // A column header that sorts: the whole cell is its key, 44 px tall. The

@@ -170,7 +170,8 @@ Without `group`, each row is one leader record, as below.
       "actorName": "Maya Patel",
       "actorArchetype": "industrialist",
       "bundleId": "8b1e...",
-      "summaryTrajectory": [0.42, 0.46, 0.51, 0.48, 0.44, 0.39, 0.36, 0.33]
+      "summaryTrajectory": [0.42, 0.46, 0.51, 0.48, 0.44, 0.39, 0.36, 0.33],
+      "summaryMetric": "morale"
     }
   ],
   "total": 132,
@@ -195,6 +196,7 @@ Without `group`, each row is one leader record, as below.
       "durationMs": 248976,
       "outcome": { "kind": "verdict", "name": "Dietrich Voss" },
       "trajectory": [30, 34, 39, 44, 49, 55],
+      "trajectoryMetric": "population",
       "sessionId": "694fff92-...",
       "launchKey": "c2f4...",
       "mode": "turn-loop"
@@ -211,7 +213,7 @@ Without `group`, each row is one leader record, as below.
 }
 ```
 
-`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
+`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), `trajectoryMetric` names the metric it draws (`population` for every run the engine makes; absent for a record kept before the metric was), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
 
 Note: `artifactPath` is stripped from the public projection of every record, including bundle members. Artifacts in run answers, `/simulate`, `/api/quickstart/simulate-intervention`, `/results` and SSE `result` frames (including saved-session and held-run replay) omit `scenarioExtensions.outputPath`. Use `GET /api/v1/runs/:runId` to load the artifact JSON.
 

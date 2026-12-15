@@ -29,7 +29,7 @@ import { AiWritten } from '../shared/AiWritten.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { offlineName } from './offline.js';
 import { Trajectory } from './Trajectory.js';
-import { costFact, costWords, dateWords, leadersWords, outcomeWords, ownTitle, RESULT_WORD, resultName, rowName, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+import { costFact, costWords, dateWords, leadersWords, outcomeWords, ownTitle, resultName, resultWord, rowName, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 import type { RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 
 /** How the rows are laid out: three lines a run, or one line a run in columns. */
@@ -231,7 +231,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
             <figure className={styles.result} data-cell="result">
               <Trajectory points={row.trajectory} width={96} height={24} label={resultName(row)} />
               {/* The line's name says the same to a screen reader, with whose colony it is. */}
-              <figcaption aria-hidden="true">{RESULT_WORD}</figcaption>
+              <figcaption aria-hidden="true">{resultWord(row)}</figcaption>
             </figure>
           )}
         </td>

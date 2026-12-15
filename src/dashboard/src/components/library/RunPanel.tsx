@@ -104,7 +104,7 @@ function runLink(row: LibraryRow): string {
  */
 function LeaderLine({ record }: { record: RunRecord }) {
   const fields: readonly string[] = Array.isArray(record.aiAuthorship?.fields) ? record.aiAuthorship!.fields : [];
-  const name = record.actorName ?? 'Unnamed leader';
+  const name = record.actorName ?? UNNAMED_LEADER;
   const archetype = record.actorArchetype;
   const nameAuthored = fields.includes('name');
   const archetypeAuthored = Boolean(archetype) && fields.includes('archetype');
@@ -555,6 +555,45 @@ function rankLeaders(leaders: readonly RankedLeader[], winner?: string): RankedL
   }).map(entry => entry.leader);
 }
 
+/**
+ * The leaders a run of three and more shows: the visitor's picks, else the
+ * ranking's first, made to the window's room. One on a phone, the first
+ * picked; two from desktop width, the second the next ranked leader not
+ * already shown where only one was picked (as on a phone before the window
+ * widened).
+ */
+function shownLeaders(picks: readonly string[] | null, ranked: readonly RankedLeader[], phone: boolean): string[] {
+  const want = phone ? 1 : 2;
+  const known = new Set(ranked.map(one => one.id));
+  const out = [...new Set((picks ?? []).filter(id => known.size === 0 || known.has(id)))].slice(0, want);
+  for (const one of ranked) {
+    if (out.length >= want) break;
+    if (!out.includes(one.id)) out.push(one.id);
+  }
+  return out;
+}
+
+/** The name a leader's record holds when its leader was given none. */
+const UNNAMED_LEADER = 'Unnamed leader';
+
+/**
+ * A replay's leaders by the names the ranked list chose. A replay keys its
+ * leaders by name, so each name stands for one leader once, and the name of
+ * a leader given none matches no one.
+ */
+function actorsNamed(names: readonly string[], state: GameState): string[] {
+  const out: string[] = [];
+  for (const name of names) {
+    if (name === UNNAMED_LEADER) continue;
+    const id = state.actorIds.find(one => (state.actors[one]?.leader?.name ?? one) === name && !out.includes(one));
+    if (id) out.push(id);
+  }
+  return out;
+}
+
+/** What the open run says where none of the leaders chosen in its ranked list is in its replay. */
+export const NO_CHOSEN_COLONY = 'The chosen leaders\u2019 colonies are not in this run\u2019s replay.';
+
 /** The ranked list's row height, from which only the rows in view are drawn. */
 const RANK_ROW = 48;
 /** How many rows the list shows before it scrolls. */
@@ -665,7 +704,7 @@ function SavedColonies({ sessionId, alone, runKey, chosenNames, winner }: {
   const ranksHere = Boolean(saved.state) && saved.state!.actorIds.length >= 3 && chosenNames === undefined;
   const leaders = React.useMemo(() => ranksHere && saved.state ? rankLeaders(leadersOfState(saved.state), winner) : [], [ranksHere, saved.state, winner]);
   const [chosen, setChosen] = React.useState<string[] | null>(null);
-  const picked = chosen ?? leaders.slice(0, phone ? 1 : 2).map(leader => leader.id);
+  const picked = shownLeaders(chosen, leaders, phone);
   if (!online && !saved.state) return alone ? <p className={styles.note} role="status">{OFFLINE_RUN}</p> : null;
   if (saved.error || (waiting && phase === 'stalled')) {
     return <LoadProblem message={saved.error ? RUN_FILE_FAILED : RUN_FILE_STALLED} onRetry={saved.retry} />;
@@ -679,12 +718,14 @@ function SavedColonies({ sessionId, alone, runKey, chosenNames, winner }: {
   }
   if (!saved.state) return null;
   const state = saved.state;
-  const ids = ranksHere ? picked
-    : chosenNames?.map(name => state.actorIds.find(id => state.actors[id]?.leader?.name === name)).filter((id): id is string => Boolean(id));
+  const ids = ranksHere ? picked : chosenNames && actorsNamed(chosenNames, state);
   return (
     <div className={reveal}>
       {ranksHere && <LeadersRanked leaders={leaders} chosen={picked} single={phone} onChoose={setChosen} />}
-      <Colonies state={state} runKey={runKey} chosen={ids} />
+      {/* Leaders chosen in the panel's ranked list, none of them in the replay: no other leader's colony stands for them. */}
+      {chosenNames && chosenNames.length > 0 && ids?.length === 0
+        ? <p className={styles.note}>{NO_CHOSEN_COLONY}</p>
+        : <Colonies state={state} runKey={runKey} chosen={ids} />}
     </div>
   );
 }
@@ -750,16 +791,19 @@ function useBundleLeaders(runKey: string, runIds: readonly string[], on: boolean
   React.useEffect(() => {
     if (!on) return;
     const ctrl = new AbortController();
-    type Member = { runId: string; actorName?: string; actorArchetype?: string; summaryTrajectory?: number[] };
+    type Member = { runId: string; actorName?: string; actorArchetype?: string; summaryTrajectory?: number[]; summaryMetric?: string; mode?: string };
+    // The list ranks by population: a leader's line counts only where it draws population (a turn loop's record from
+    // before the metric was kept drew it, as every turn loop records it).
+    const population = (member: Member) => (member.summaryMetric ?? (member.mode === 'batch-trajectory' || member.mode === 'batch-point' ? undefined : 'population')) === 'population';
     fetch(`/api/v1/bundles/${encodeURIComponent(runKey)}`, { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: { members?: Member[] }) => setMembers((data.members ?? []).map(member => ({
         id: member.runId,
-        name: member.actorName ?? 'Unnamed leader',
+        name: member.actorName ?? UNNAMED_LEADER,
         archetype: member.actorArchetype,
-        figure: member.summaryTrajectory && member.summaryTrajectory.length > 0 ? member.summaryTrajectory[member.summaryTrajectory.length - 1] : undefined,
+        figure: population(member) && member.summaryTrajectory && member.summaryTrajectory.length > 0 ? member.summaryTrajectory[member.summaryTrajectory.length - 1] : undefined,
       }))))
-      .catch((err: Error) => { if (err.name !== 'AbortError') setMembers(ids.split(',').filter(Boolean).map(id => ({ id, name: 'Unnamed leader' }))); });
+      .catch((err: Error) => { if (err.name !== 'AbortError') setMembers(ids.split(',').filter(Boolean).map(id => ({ id, name: UNNAMED_LEADER }))); });
     return () => ctrl.abort();
   }, [runKey, ids, on]);
   return members;
@@ -1011,7 +1055,7 @@ export function RunPanel(props: RunPanelProps) {
   const winner = row.outcome.kind === 'ranked' || row.outcome.kind === 'verdict' ? row.outcome.name : undefined;
   const ranked = React.useMemo(() => bundleLeaders ? rankLeaders(bundleLeaders, winner) : [], [bundleLeaders, winner]);
   const [chosenLeaders, setChosenLeaders] = React.useState<string[] | null>(() => props.initialRunId && runIds.includes(props.initialRunId) && runIds.length >= 3 ? [props.initialRunId] : null);
-  const chosen = chosenLeaders ?? ranked.slice(0, phone ? 1 : 2).map(one => one.id);
+  const chosen = shownLeaders(chosenLeaders, ranked, phone);
   const chooseRanked = (next: string[]) => {
     setChosenLeaders(next);
     // The first chosen leader's record and report stand under the keys.
@@ -1241,7 +1285,8 @@ export function RunPanel(props: RunPanelProps) {
       {online && compareInactive && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
       {moreExportFailed && <p role="status" className={styles.note}>The file was not made. Try again.</p>}
       {ownCohort && leadersCompared && (
-        <LeadersComparison runKey={row.key} onOpenLeader={runId => chooseLeader(Math.max(0, (row.runIds ?? []).indexOf(runId)))} />
+        // A leader opened from the comparison becomes the first chosen: its record, its file and its field go together.
+        <LeadersComparison runKey={row.key} onOpenLeader={runId => chooseRanked([runId, ...chosen.filter(id => id !== runId)].slice(0, phone ? 1 : 2))} />
       )}
       <div role="status" className={styles.status}>
         {replay.state.kind === 'same' && REPLAY_SAME}

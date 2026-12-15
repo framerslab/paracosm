@@ -641,6 +641,26 @@ test.describe('one table, and a run open in a panel beside it', () => {
     expect(download.suggestedFilename()).toMatch(/\.json$/);
   });
 
+  test('feature 9: a card pinned on the open run\'s field closes by Escape before the run does, and holds no key to another run\'s Chat', async ({ page }) => {
+    await open(page, EXAMPLES, WIDE, 'dark');
+    const run = runPanel(page);
+    const field = run.locator('[data-testid^="living-colony-field-"]').first();
+    await expect(field).toBeVisible();
+    const person = field.locator('[data-person]').first();
+    await expect(person).toBeAttached();
+    const box = (await field.boundingBox())!;
+    await page.mouse.click(box.x + Number(await person.getAttribute('data-ring-x')), box.y + Number(await person.getAttribute('data-ring-y')));
+    const card = run.locator('[data-run-card-pinned]').getByRole('dialog');
+    await expect(card).toBeVisible();
+    // Chat and the forge view read the run on Watch, which need not be this one.
+    await expect(card.getByText(/^Talk with /)).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(card).toHaveCount(0);
+    await expect(run).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(run).toHaveCount(0);
+  });
+
   test('feature 9, QA 8: a run the server does not know says so, with Back to the list', async ({ page }) => {
     await open(page, RUNS, WIDE, 'light', '&runId=run_unknown');
     await expect(runPanel(page).getByText('This run is not on this server.')).toBeVisible();
@@ -1208,7 +1228,10 @@ test.describe('the pager', () => {
       if (width === 1280 || width <= 390) expect(jumpTops[0], `${width} px: one row`).toBe(keyTops[0]);
       await expect(pager(p).getByRole('button', { name: /^Previous p/ })).toBeVisible();
       await expect(pager(p).getByRole('button', { name: /^Next p/ })).toBeVisible();
-      if (numbers !== null) await expect(pager(p).getByRole('button', { name: 'Page 1' })).toHaveCount(numbers);
+      // Page 1 of 52 names the first page, the next and the last: all three from 600 px, none on a phone.
+      const numbered = pager(p).getByRole('button', { name: /^Page \d+$/ });
+      await expect(numbered, `${width} px`).toHaveCount(numbers === 0 ? 0 : 3);
+      if (numbers !== 0) expect(await numbered.evaluateAll(keys => keys.map(key => key.getAttribute('aria-label'))), `${width} px`).toEqual(['Page 1', 'Page 2', 'Page 52']);
       // Every key, the field and the p line stand inside the list's width.
       const outside = await pager(p).evaluate(nav => {
         const box = nav.getBoundingClientRect();
@@ -1700,7 +1723,8 @@ test.describe('compare two runs', () => {
         expect(pair.length).toBeGreaterThan(20);
         expect(failures(pair), JSON.stringify(failures(pair).slice(0, 5))).toEqual([]);
         await open(page, RUNS, size, look, '&runId=fixture-run-3');
-        await runPanel(page).getByRole('button', { name: 'Compare', exact: true }).click();
+        // On a phone Compare stands in the open run's More menu.
+        await (await runKey(page, 'Compare')).click();
         for (const name of ['Leader 2', 'Leader 3', 'Leader 4']) await runPanel(page).getByRole('checkbox', { name: `Pin ${name} to compare` }).check();
         const leaders = runPanel(page).getByRole('region', { name: 'The run\'s leaders compared' });
         await expect(leaders.getByRole('region', { name: 'Timeline comparison' })).toBeVisible();
@@ -2364,6 +2388,26 @@ test.describe('offline', () => {
 });
 
 test.describe('the picture round of 14 December 2026', () => {
+  test('the table view: a run deleted while chosen leaves the other one chosen, and Compare waits for a second', async ({ page }) => {
+    // The server says the run is deleted; the list it reads again still holds it, as a run another tab kept would be.
+    await page.route(url => url.pathname.startsWith('/api/v1/runs/by-key/'), route => route.request().method() === 'DELETE'
+      ? route.fulfill({ status: 200, json: { deleted: true } }) : route.continue());
+    await open(page, RUNS, WIDE, 'light', '&view=table');
+    const box = (index: number) => rows(page).nth(index).getByRole('checkbox');
+    const bar = panel(page).getByTestId('library-chosen');
+    await box(0).check();
+    await box(1).check();
+    await expect(bar).toContainText('2 runs chosen');
+    await rows(page).nth(0).locator('[data-cell="leaders"]').click();
+    await runPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this run?' }).getByRole('button', { name: 'Delete this run' }).click();
+    await expect(runPanel(page)).toHaveCount(0);
+    await expect(bar).toContainText('1 run chosen');
+    await expect(bar.getByRole('button', { name: 'Compare', exact: true })).toBeDisabled();
+    await expect(box(0)).not.toBeChecked();
+    await expect(box(1)).toBeChecked();
+  });
+
   test('the table view: a box on each row chooses two runs, the bar says so, a third gives up the oldest, and Compare sets them side by side', async ({ page }) => {
     await open(page, RUNS, WIDE, 'light', '&view=table');
     const box = (index: number) => rows(page).nth(index).getByRole('checkbox');
@@ -2500,6 +2544,30 @@ test.describe('the picture round of 14 December 2026', () => {
     await expect(examples).toHaveCount(2);
     expect((await examples.locator('[data-cell="title"]').allInnerTexts()).sort()).toEqual(['B Engineers Mars into Prosperity', 'Mars Genesis, saved again']);
     await expect(examples.locator('[data-cell="scenario"]')).toHaveText(['Mars Genesis', 'Mars Genesis']);
+  });
+});
+
+test.describe('the table at a tablet\'s width', () => {
+  test('feature 2: at 600 and 768 px the table holds every column and its sort key inside the tab', async ({ page }) => {
+    for (const width of [600, 768]) {
+      await open(page, RUNS, { width, height: 900 }, 'light', '&view=table');
+      await expect(rows(page)).toHaveCount(16);
+      const region = runsTable(page);
+      for (const name of ['Scenario', 'Leaders', 'Turns', 'Date', 'Cost', 'Outcome']) {
+        await expect(region.getByRole('columnheader', { name }), `${width} px`).toBeVisible();
+      }
+      // Every header and its key stand whole inside the region, which stands inside the window.
+      const outside = await region.evaluate(box => {
+        const edge = box.getBoundingClientRect();
+        return [...box.querySelectorAll<HTMLElement>('thead th, thead th button')]
+          .filter(el => el.getBoundingClientRect().width > 1)
+          .filter(el => el.getBoundingClientRect().right > edge.right + 1 || el.getBoundingClientRect().left < edge.left - 1)
+          .map(el => el.textContent?.trim() || el.getAttribute('aria-label'));
+      });
+      expect(outside, `${width} px`).toEqual([]);
+      const right = (await region.boundingBox())!;
+      expect(right.x + right.width, `${width} px`).toBeLessThanOrEqual(width);
+    }
   });
 });
 

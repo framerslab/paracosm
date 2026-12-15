@@ -103,8 +103,9 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   names: readonly string[];
   /**
    * A run shown outside Watch, as the Library's panel shows one: its pinned
-   * card stays out of the address, and on a phone it stands in place under
-   * the fields rather than as Watch's sheet.
+   * card stays out of the address, on a phone it stands in place under the
+   * fields rather than as Watch's sheet, and it holds no key to Chat or to
+   * the forge view, which read the run on Watch.
    */
   embedded?: boolean;
 }): RunView {
@@ -229,7 +230,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   let card: ReactNode = null;
   if (line && pinned) {
     const replays = line.turn !== turn || atEnd || paused;
-    card = <TraceCard line={line} focus={pinned.focus} onClose={unpin}
+    // A run shown outside Watch keeps no key to the forge view or to Chat: both read the run on Watch.
+    card = <TraceCard line={line} focus={pinned.focus} onClose={unpin} forged={!embedded}
       report={line.kind === 'tool' ? all.filter((one): one is SourceLine => one.kind === 'source' && one.place === line.place &&
         one.turn === line.turn && one.departments.includes(line.department)) : []}
       play={replays && playhead.turns.includes(line.turn) && <button type="button" className={styles.key} onClick={() => {
@@ -241,7 +243,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
     card = <div className={styles.card} data-kind="person">
       <ClickPopover docked payload={{ cell, x: 0, y: 0, focus: pinned.focus }} containerW={0} containerH={0}
         sideColor="var(--text-1)" snapshots={history} words={wordsOf(whoPlace, who.agentId)} onClose={unpin}
-        actions={<TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from="watch" className={styles.talk}>
+        actions={embedded ? undefined : <TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from="watch" className={styles.talk}>
           Talk with {cell.name}
         </TalkWithLink>} />
     </div>;

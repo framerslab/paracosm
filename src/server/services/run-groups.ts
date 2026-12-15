@@ -52,6 +52,12 @@ export interface RunGroupRow {
   outcome: RunOutcome;
   /** The summary trajectory of the winner, else of the first leader: up to 8 points. */
   trajectory: number[];
+  /**
+   * The metric `trajectory` draws ("population" for every run the kernel
+   * makes), where the leader's record keeps it; absent for a record kept
+   * before it was, and with no trajectory.
+   */
+  trajectoryMetric?: string;
   /** The saved replay the run's records link to, while the server holds it. */
   sessionId?: string;
   /** The key `/setup` minted for the launch, which the saved replay keeps as `runKey`. */

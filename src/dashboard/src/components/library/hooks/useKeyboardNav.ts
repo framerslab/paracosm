@@ -34,6 +34,8 @@ export function useKeyboardNav(opts: {
       if (inputlike) return;
 
       if (e.key === 'Escape') {
+        // An Escape something on the page already took (a card pinned on a field closes by it) closes nothing more.
+        if (e.defaultPrevented) return;
         e.preventDefault();
         onClose();
         return;

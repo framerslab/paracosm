@@ -584,6 +584,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // (on a phone the open run takes its place), so a delete knows the next row.
   const listOrder = React.useRef<string[]>([]);
   listOrder.current = [...headBrowser, ...headSaved, ...ownRows].map(row => row.key);
+  // The table's runs chosen to compare: two at most, a third giving up the older.
+  const [chosen, setChosen] = React.useState<string[]>([]);
   const onDeleted = React.useCallback((row: LibraryRow) => {
     const order = listOrder.current;
     const at = order.indexOf(row.key);
@@ -595,6 +597,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     sessions.refresh();
     setTotalsAttempt(value => value + 1);
     setDeletedSaid(true);
+    // A deleted run is no longer one of the two chosen to compare.
+    setChosen(current => current.filter(key => key !== row.key));
     // Focus goes to the next row once the
     // list is drawn again; with no row left, to the search.
     const focusNext = (tries: number) => {
@@ -612,8 +616,6 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const beside = wide && (shownRun !== null || opensSoon);
   // Three lines a run beside an open run and on a phone; the table's columns only in the table view with the tab's width to itself.
   const layout: RunTableLayout = view === 'table' && !beside && !phone ? 'table' : 'list';
-  // The table's runs chosen to compare: two at most, a third giving up the older.
-  const [chosen, setChosen] = React.useState<string[]>([]);
   const onChoose = React.useCallback((row: LibraryRow, on: boolean) => {
     setChosen(current => on ? [...current.filter(key => key !== row.key), row.key].slice(-2) : current.filter(key => key !== row.key));
   }, []);
@@ -812,7 +814,8 @@ function compareRows(a: LibraryRow, b: LibraryRow, by: RunSortKey, order: RunSor
     case 'leaders': return dir * (a.leaderCount - b.leaderCount) || ties;
     case 'turns': return figures(a.turns, b.turns);
     case 'cost': return figures(a.costUSD, b.costUSD);
-    case 'runtime': return figures(a.durationMs, b.durationMs);
+    // A time of zero or less is none recorded, as its cell says, and comes last.
+    case 'runtime': return figures(a.durationMs !== undefined && a.durationMs > 0 ? a.durationMs : undefined, b.durationMs !== undefined && b.durationMs > 0 ? b.durationMs : undefined);
     case 'outcome': {
       const name = (outcome: LibraryRow['outcome']) => ('name' in outcome ? outcome.name : '');
       const turn = (outcome: LibraryRow['outcome']) => ('turn' in outcome ? outcome.turn : 0);

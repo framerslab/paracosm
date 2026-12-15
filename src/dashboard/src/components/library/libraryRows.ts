@@ -68,6 +68,12 @@ export interface LibraryRow {
   searchLeaders?: string[];
   /** Whose colony the result line draws: the winner's for a run of the visitor's, else the first leader's. */
   lineLeader?: string;
+  /**
+   * What the result line draws, as a metric's id: "population" for every run
+   * the engine makes; undefined where it is not known (a forecast recorded
+   * before its record kept it).
+   */
+  trajectoryMetric?: string;
 }
 
 /** The address key of an example run: `example:` and its saved session's id. */
@@ -98,6 +104,8 @@ export function ownRow(run: RunGroupRow, names: ReadonlyMap<string, string>): Li
     costUSD: run.costUSD,
     outcome: run.outcome,
     trajectory: run.trajectory,
+    // The metric the record keeps; a turn loop's record from before it was kept drew population, which every turn loop records.
+    trajectoryMetric: run.trajectoryMetric ?? (run.mode === 'batch-trajectory' || run.mode === 'batch-point' ? undefined : 'population'),
     // The server draws the winner's line, else the first leader's.
     lineLeader: run.outcome.kind === 'verdict' || run.outcome.kind === 'ranked' ? run.outcome.name : run.leaders[0]?.name,
     openId: run.runIds[0] ?? run.runKey,
@@ -140,6 +148,7 @@ export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, str
     costUSD: meta.totalCostUSD,
     outcome: meta.outcome ?? { kind: 'none' },
     trajectory: meta.trajectory ?? [],
+    trajectoryMetric: 'population',
     lineLeader: leaders[0],
     openId: meta.id,
     sessionId: meta.id,
@@ -234,6 +243,7 @@ export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, 
     costUSD: entry.summary.totalCostUSD,
     outcome: outcomeOfEntry(entry, leaders.length),
     trajectory: trajectoryOfEntry(entry),
+    trajectoryMetric: 'population',
     lineLeader: leaders[0],
     openId: String(entry.id),
     entryId: entry.id,
@@ -279,6 +289,7 @@ export function exampleRow(example: ExampleRun, names: ReadonlyMap<string, strin
     costUSD: example.costUSD,
     outcome: example.outcome,
     trajectory: example.trajectory,
+    trajectoryMetric: 'population',
     lineLeader: example.leaders[0],
     openId: example.id,
     sessionId: example.id,
@@ -387,15 +398,29 @@ export function trajectoryName(points: readonly number[]): string {
 export const RESULT_WORD = 'Population';
 
 /**
+ * The word under a row's result line, naming what it draws: "Population"
+ * for every run the engine makes, a forecast's metric in words ("Food
+ * reserve" for `food_reserve`), and "Trajectory" where the record does not
+ * say.
+ */
+export function resultWord(row: Pick<LibraryRow, 'trajectoryMetric'>): string {
+  const metric = row.trajectoryMetric;
+  if (metric === undefined) return 'Trajectory';
+  if (metric === 'population') return RESULT_WORD;
+  const words = metric.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase();
+  return words ? words[0]!.toUpperCase() + words.slice(1) : metric;
+}
+
+/**
  * The name of a row's result line, which says what it measures: "Population
  * of Dietrich Voss’s colony by turn, 6 points, from 30 to 43". The line is
  * each run's population turn by turn (the server's summary picks population
  * first), the winner's for a run of the visitor's and else the first leader's.
  */
-export function resultName(row: Pick<LibraryRow, 'trajectory' | 'lineLeader'>): string {
+export function resultName(row: Pick<LibraryRow, 'trajectory' | 'lineLeader' | 'trajectoryMetric'>): string {
   const points = row.trajectory;
   const whose = row.lineLeader ? ` of ${row.lineLeader}’s colony` : '';
-  return `${RESULT_WORD}${whose} by turn, ${points.length} points, from ${pointWords(points[0]!)} to ${pointWords(points[points.length - 1]!)}`;
+  return `${resultWord(row)}${whose} by turn, ${points.length} points, from ${pointWords(points[0]!)} to ${pointWords(points[points.length - 1]!)}`;
 }
 
 /** One point of a trajectory as a figure of two decimals at most. */

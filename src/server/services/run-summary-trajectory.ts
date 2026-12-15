@@ -14,6 +14,18 @@ import type { RunArtifact } from '../../engine/schema/index.js';
 
 const PREFERRED_METRICS = ['population', 'morale', 'crew', 'health'] as const;
 
+/**
+ * The metric {@link extractSummaryTrajectory} samples for an artifact
+ * ("population" for every run the kernel makes), or null where it samples
+ * none. Persisted beside the sampled values, so a reader can name what the
+ * line draws.
+ */
+export function summaryMetric(artifact: Partial<RunArtifact>): string | null {
+  const points = artifact?.trajectory?.points;
+  if (!Array.isArray(points) || points.length === 0) return null;
+  return pickRepresentativeMetric(points);
+}
+
 export function extractSummaryTrajectory(artifact: Partial<RunArtifact>, n = 8): number[] {
   const points = artifact?.trajectory?.points;
   if (!Array.isArray(points) || points.length === 0) return [];

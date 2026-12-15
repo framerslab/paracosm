@@ -6,7 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserRow, exampleRow, ownTitle, resultName, rowInScenario, rowMatches, rowName, savedRow, sortKeyWords, sortWords } from './libraryRows.js';
+import { browserRow, exampleRow, ownRow, ownTitle, resultName, resultWord, rowInScenario, rowMatches, rowName, savedRow, sortKeyWords, sortWords } from './libraryRows.js';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import type { SimEvent } from '../../hooks/useSSE';
 
@@ -94,4 +94,19 @@ test('Sort by reads the date as newest or oldest first, and run time as longest 
   assert.equal(sortKeyWords('runtime', 'desc'), 'Run time, longest first');
   assert.equal(sortWords('runtime', 'asc'), 'Run time, shortest first');
   assert.equal(sortKeyWords('cost', 'desc'), 'Cost, highest first');
+});
+
+test('the result line names the metric it draws: population for a run the engine makes, a forecast\'s metric, else Trajectory', () => {
+  assert.equal(resultWord({ trajectoryMetric: 'population' }), 'Population');
+  assert.equal(resultWord({ trajectoryMetric: 'morale' }), 'Morale');
+  assert.equal(resultWord({ trajectoryMetric: 'food_reserve' }), 'Food reserve');
+  assert.equal(resultWord({}), 'Trajectory');
+  const run = {
+    runKey: 'b-1', runIds: ['b-1-0'], leaderCount: 1, leaders: [{ runId: 'b-1-0', name: 'Aria Chen' }], scenarioId: 'mars-genesis',
+    createdAt: '2026-12-08T09:14:00.000Z', outcome: { kind: 'none' as const }, trajectory: [0.5, 0.6],
+  };
+  // A turn loop's record from before the metric was kept drew population, which every turn loop records.
+  assert.equal(resultWord(ownRow({ ...run, mode: 'turn-loop' }, new Map())), 'Population');
+  assert.equal(resultWord(ownRow({ ...run, mode: 'batch-trajectory' }, new Map())), 'Trajectory');
+  assert.equal(resultName(ownRow({ ...run, mode: 'batch-trajectory', trajectoryMetric: 'morale' }, new Map())), 'Morale of Aria Chen’s colony by turn, 2 points, from 0.5 to 0.6');
 });
