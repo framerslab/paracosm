@@ -3148,11 +3148,19 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
   --sp-step: 260ms;
   position: relative;
   height: calc(var(--sp-tile) * var(--sp-rows));
-  margin-top: 40px;
   overflow: hidden;
   background: var(--lp-field-ground-a, var(--lp-panel));
 }
 @media (min-width: 600px) { .sp-glider { --sp-tile: 24px; } }
+/* Pause, in the corner the glider never crosses: it holds the glider where it
+   is, and a second press lets it go on. */
+.sp-glider-box { position: relative; margin-top: 40px; }
+.sp-glider-key { position: absolute; z-index: 1; top: 8px; right: 8px; display: inline-flex; align-items: center; justify-content: center; min-width: 72px; min-height: 44px; padding: 4px 12px; background: var(--lp-ground); border: 1px solid var(--lp-edge); border-radius: 4px; cursor: pointer; touch-action: manipulation; }
+.sp-glider-key input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.sp-glider-key span { font: 600 var(--lp-small)/1.2 var(--sans); color: var(--lp-ink); }
+.sp-glider-key input:checked + span::before { content: "\2713\00a0"; color: var(--lp-amber); }
+.sp-glider-key:has(input:focus-visible) { outline: 2px solid var(--lp-amber); outline-offset: 2px; }
+.sp-glider-box:has(input:checked) :is(.sp-glider-move, .sp-glider-phase) { animation-play-state: paused !important; }
 .sp-glider-move {
   position: absolute;
   top: calc(var(--sp-tile) * -3);
@@ -3191,6 +3199,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
   25%, 100% { visibility: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .sp-glider-key { display: none; }
   .sp-glider { --sp-rows: 5; }
   .sp-glider-move { top: var(--sp-tile); left: calc(50% - var(--sp-tile) * 2); }
 }

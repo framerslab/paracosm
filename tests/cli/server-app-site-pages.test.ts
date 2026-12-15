@@ -467,14 +467,18 @@ test('the FAQ page holds every question and answer of the landing page, each que
   for (const id of [...page('/').matchAll(/<details class="lp-fold lp-q" id="([^"]+)"/g)].map((m) => m[1])) {
     assert.match(html, new RegExp(`<h3\\b[^>]*\\sid="${id}"`), `the question #${id} is a heading with its id`);
   }
-  // No answer is folded in a <details>: the first of each group stands open, the others are hidden until found, and with scripts off every one is open.
+  // No answer is folded in a <details>: the first of each group stands open, the others fold as the page is read, and with scripts off every one is open.
   const main = between(html, '<main', '</main>');
   assert.ok(!main.includes('<details'), 'no answer is folded on the FAQ page');
   for (const group of main.split(/(?=<section class="sp-group")/).slice(1)) {
-    const states = [...group.matchAll(/<div class="sp-answer" id="[^"]+"( hidden="until-found")?>/g)].map((m) => m[1] ? 'hidden' : 'open');
-    assert.deepEqual(states, states.map((_, at) => (at === 0 ? 'open' : 'hidden')), 'each group opens on its first answer');
+    const states = [...group.matchAll(/<div class="sp-answer" id="[^"]+"( data-fold)?>/g)].map((m) => m[1] ? 'folds' : 'open');
+    assert.ok(states.length > 0, 'the group holds answers');
+    assert.deepEqual(states, states.map((_, at) => (at === 0 ? 'open' : 'folds')), 'each group opens on its first answer');
   }
-  assert.match(html, /<noscript><style>\.sp-answer\[hidden\] \{ display: block !important; content-visibility: visible !important; \}<\/style><\/noscript>/, 'with scripts off every answer is open');
+  // The answers are written open, and the page's own lines after them fold all but the first of each group.
+  assert.ok(!/class="sp-answer"[^>]*\shidden/.test(main), 'no answer is written hidden');
+  assert.match(main, /<script>\(function \(\) \{[^<]*data-fold[^<]*until-found[^<]*<\/script>|<script>\(function \(\) \{[^<]*until-found[^<]*data-fold[^<]*<\/script>/, 'the page folds its answers itself');
+  assert.match(html, /<noscript><style>\.sp-q-key \{ pointer-events: none; \} \.sp-q-sign \{ display: none; \}<\/style><\/noscript>/, 'with scripts off a question is a plain heading over its open answer');
 });
 
 test('the FAQ page opens its cost answer on the saved run\'s own figures and its forging answer on a tool the run forged', () => {

@@ -373,7 +373,7 @@ function aboutMain(ctx: SitePageContext): string {
     </div>
     ${part('sp-try', 'Try it', `<ul class="sp-list">
       <li data-text="body">${tryIt}</li>
-      <li data-text="body">Install the package with <code>npm install paracosm</code>. It needs Node.js 22 or newer and an OpenAI or Anthropic API key.</li>
+      <li data-text="body">Install the package with <code>npm install paracosm</code>. It needs Node.js 22 or newer and an OpenAI or Anthropic API key, or a model on your own computer through Ollama.</li>
       <li data-text="body">Serve the same dashboard on your machine with <code>npx paracosm dashboard</code>, at <code>http://localhost:3456</code>.</li>
     </ul>
     <div class="sp-try-keys">
@@ -381,7 +381,7 @@ function aboutMain(ctx: SitePageContext): string {
       <div class="lp-install sp-install">
         <div class="lp-install-field" tabindex="-1">
           <code class="lp-install-line" id="sp-install-line" tabindex="0" role="region" aria-label="Install command" translate="no">npm install paracosm</code>
-          <button type="button" class="lp-copy" data-copy="npm install paracosm" data-status="sp-install-status" aria-label="Copy the install command" hidden>Copy</button>
+          <button type="button" class="lp-copy" data-copy="npm install paracosm" data-select="sp-install-line" data-status="sp-install-status" aria-label="Copy the install command" hidden>Copy</button>
         </div>
         <p class="lp-copy-status" id="sp-install-status" role="status"></p>
       </div>
@@ -445,15 +445,37 @@ function toolFigure(run: SavedRunFacts | null): string {
 }
 
 /**
+ * The FAQ's folds, in the page itself after its questions: each answer but
+ * the first of its group folds before the page is drawn, its key opens and
+ * closes it, and a find in the page opens the answer it finds in.
+ */
+const FAQ_FOLDS = `(function () {
+  document.querySelectorAll('main .sp-qa').forEach(function (qa) {
+    var key = qa.querySelector('.sp-q-key');
+    var answer = qa.querySelector('.sp-answer');
+    if (!key || !answer) return;
+    var set = function (open) {
+      key.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (open) answer.removeAttribute('hidden');
+      else answer.setAttribute('hidden', 'until-found');
+    };
+    if (answer.hasAttribute('data-fold')) set(false);
+    key.addEventListener('click', function () { set(key.getAttribute('aria-expanded') !== 'true'); });
+    answer.addEventListener('beforematch', function () { key.setAttribute('aria-expanded', 'true'); });
+  });
+})();`;
+
+/**
  * The FAQ page (DECISIONS.md of docs/design/small-pages-2026-12-14): its
  * search and its groups in a column at the left, its questions at the right.
  * Each question is a heading whose key opens its answer in place, and the
  * first answer of each group stands open; the others are hidden until a
- * press, their address or a find in the page opens them, and with scripts
- * off every answer is open. The cost answer leads its group with the saved
+ * press, their address or a find in the page opens them. The answers are
+ * written open and FAQ_FOLDS folds them as the page is read, so with scripts
+ * off every answer is open, and the keys work when the page's script does not
+ * load. The cost answer leads its group with the saved
  * run's figures, and the forging answer leads its group with a tool the run
- * forged. The page's script (assets/site-pages.js) adds the search and the
- * keys' presses.
+ * forged. The page's script (assets/site-pages.js) adds the search.
  */
 function faqMain(ctx: SitePageContext): string {
   const landing = landingFaq(ctx.landingHtml);
@@ -467,8 +489,8 @@ function faqMain(ctx: SitePageContext): string {
   const sections = groups.map((group) => {
     const id = slug(group.label);
     const items = group.questions.map((q, index) => `<div class="sp-qa">
-        <h3 class="sp-q" id="${esc(q.id)}" data-text="heading"><button type="button" class="sp-q-key" aria-expanded="${index === 0}" aria-controls="${esc(q.id)}-answer"><span>${q.question}</span><span class="sp-q-sign" aria-hidden="true"></span></button></h3>
-        <div class="sp-answer" id="${esc(q.id)}-answer"${index === 0 ? '' : ' hidden="until-found"'}><div class="lp-fold-body">${q.answer}${shows[q.id] ?? ''}</div></div>
+        <h3 class="sp-q" id="${esc(q.id)}" data-text="heading"><button type="button" class="sp-q-key" aria-expanded="true" aria-controls="${esc(q.id)}-answer"><span>${q.question}</span><span class="sp-q-sign" aria-hidden="true"></span></button></h3>
+        <div class="sp-answer" id="${esc(q.id)}-answer"${index === 0 ? '' : ' data-fold'}><div class="lp-fold-body">${q.answer}${shows[q.id] ?? ''}</div></div>
       </div>`).join('\n      ');
     return `<section class="sp-group" aria-labelledby="${id}">
       <h2 class="lp-h2" id="${id}" data-text="heading">${group.label}</h2>
@@ -497,6 +519,7 @@ function faqMain(ctx: SitePageContext): string {
     <div class="sp-faq-groups">
     ${sections}
     </div>
+    <script>${FAQ_FOLDS}</script>
   </div>
 </section>`;
 }
@@ -532,8 +555,8 @@ function contactMain(): string {
     <h1 class="sp-title" id="sp-title" data-text="heading">${WORDS.contact.h1}</h1>
     <p class="lp-sec-lead" data-text="body">Write to the team behind Paracosm, report a bug or contribute.</p>
     <div class="sp-mail">
-      <a class="sp-mail-address" href="mailto:${TEAM}" data-text="heading">${TEAM}</a>
-      <button type="button" class="sp-action sp-copy" data-copy="${TEAM}" aria-label="Copy the address" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg><span class="sp-copy-word">Copy</span></button>
+      <a class="sp-mail-address" id="sp-mail-address" href="mailto:${TEAM}" data-text="heading">${TEAM}</a>
+      <button type="button" class="sp-action sp-copy" data-copy="${TEAM}" data-select="sp-mail-address" aria-label="Copy the address" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="12" rx="1.5"/><path d="M16 8V5.5A1.5 1.5 0 0 0 14.5 4h-9A1.5 1.5 0 0 0 4 5.5v9A1.5 1.5 0 0 0 5.5 16H8"/></svg><span class="sp-copy-word">Copy</span></button>
       <p class="sp-copy-status" role="status" data-text="other"></p>
     </div>
   </div>
@@ -790,7 +813,7 @@ ${siteLookScript(page)}
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <script type="application/ld+json">${schema}</script>
 ${linkedFrameAssets(ctx.version)}
-${page === 'digital-twin' ? `<script src="/brand/digital-twin-page.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${SCRIPTED_PAGES.has(page) ? `<script src="/brand/site-pages.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${page === 'faq' ? `<noscript><style>.sp-answer[hidden] { display: block !important; content-visibility: visible !important; }</style></noscript>\n` : ''}</head>
+${page === 'digital-twin' ? `<script src="/brand/digital-twin-page.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${SCRIPTED_PAGES.has(page) ? `<script src="/brand/site-pages.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${page === 'faq' ? `<noscript><style>.sp-q-key { pointer-events: none; } .sp-q-sign { display: none; }</style></noscript>\n` : ''}</head>
 <body class="sp-body">
 ${siteSkipHtml('sp-title')}
 ${siteHeaderHtml({ page })}
@@ -852,12 +875,16 @@ const GLIDER: ReadonlyArray<ReadonlyArray<readonly [number, number, number]>> = 
 /**
  * The missing page's and the unsubscribe page's field: a glider crossing it,
  * drawn by the page's own style so the unsubscribe page, whose link carries a
- * token, loads nothing beyond itself. Under reduced motion it stands still on
- * a shorter field.
+ * token, loads nothing beyond itself. A checkbox in its corner pauses it, by
+ * the style alone. Under reduced motion it stands still on a shorter field,
+ * with no checkbox.
  */
 function gliderHtml(): string {
   const phases = GLIDER.map(cells => `<div class="sp-glider-phase">${cells.map(([x, y, strength]) => `<i style="--x:${x};--y:${y}" data-s="${strength}"></i>`).join('')}</div>`).join('');
-  return `<div class="sp-glider" aria-hidden="true"><div class="sp-glider-move">${phases}</div></div>`;
+  return `<div class="sp-glider-box">
+<label class="sp-glider-key"><input type="checkbox" aria-label="Pause the moving tiles"><span data-text="other">Pause</span></label>
+<div class="sp-glider" aria-hidden="true"><div class="sp-glider-move">${phases}</div></div>
+</div>`;
 }
 
 function standalonePage(page: 'not-found' | 'unsubscribe', title: string, body: string, version: string, head = '', glider = false): string {

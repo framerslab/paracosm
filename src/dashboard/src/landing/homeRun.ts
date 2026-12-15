@@ -69,6 +69,7 @@ export interface MeasureWords {
   aheadOf(a: number | null, b: number | null, measure: ReplayMeasure): -1 | SideIndex;
 }
 
+/** What the page's script hands the module: the replay's region, the run it plays, its words, and what to call as a visitor reads. */
 export interface HomeRunOptions {
   /** The replay's region on the page. */
   root: HTMLElement;
@@ -86,6 +87,7 @@ export interface HomeRunOptions {
   onOpen(kind: 'person' | 'tool' | 'source' | 'link'): void;
 }
 
+/** The replay on the page, which the page's script moves by its own clock. */
 export interface HomeRun {
   /**
    * Draws frame `index` (0 the start, then each turn, then the verdict),
@@ -334,6 +336,13 @@ export function stillFieldOf(digest: LandingReplay, which: 'start' | SideIndex, 
   };
 }
 
+/**
+ * Builds the saved run in the page's replay region and returns what draws it.
+ * Called once a page, with a `root` that holds the stage (`.lp-stage`), the
+ * phone's switch of leaders (`.lp-leader-switch`) and the trace (`.lp-trace`,
+ * its lines in `.lp-trace-list`). It keeps no clock: the caller draws each
+ * frame, and waits while `onHold(true)` says a card is being read.
+ */
 export function mountHomeRun(options: HomeRunOptions): HomeRun {
   const { root, digest, words } = options;
   const last = digest.turns + 1;
@@ -1123,7 +1132,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       close.setAttribute('aria-label', 'Close');
       close.append(el('span', '', '×'));
       close.addEventListener('click', () => closeCard(true));
-      card.append(close);
+      // It stands before the card's links, so Tab goes on from it into them.
+      name.after(close);
     } else {
       card.removeAttribute('role');
       card.removeAttribute('aria-labelledby');

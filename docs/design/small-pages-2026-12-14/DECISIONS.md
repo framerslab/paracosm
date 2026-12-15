@@ -35,3 +35,9 @@ Issue #449. About (`/about`), FAQ (`/faq`), Contact (`/contact`), the docs home 
 
 ## How the glider is drawn
 The missing page and the unsubscribe page draw the glider with CSS from its four shapes, which Conway's B3/S23 steps through as it moves one tile down and one tile right. A tile born in the step on screen is at full strength and a tile that lives on is a step dimmer, as on every field; the tiles it leaves behind fade over the next two steps. The unsubscribe page's link carries a token, so that page loads nothing beyond itself (no script, stylesheet, font or picture request), and the one drawing serves both pages.
+
+## Settled in review (15 December 2026)
+
+- **The glider can be paused.** It moves for as long as the page is open, so the field carries Pause in its top right corner, where the glider never crosses. It is a checkbox the page's style reads, so the unsubscribe page still loads nothing and needs no script. Under reduced motion the glider stands still and Pause is not shown.
+- **The FAQ's answers are written open, and the page folds them itself.** The lines that fold them stand in the page after the questions. An answer can be read with scripts off, and its key works when the page's own script does not load.
+- **A card of the home page's run holds Close before its links**, so the keyboard goes from Close into the links. It looks as it did.

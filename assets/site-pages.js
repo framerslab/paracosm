@@ -5,10 +5,11 @@
  * - Copy keys: a key with `data-copy` copies its words, one with
  *   `data-copy-from` copies the text of the element it names. It reads
  *   Copied in its status line; when the browser refuses, the line says so
- *   and the text is selected for the visitor to copy.
- * - The FAQ page: each question's key opens and closes its answer in place;
- *   an address with a question's id opens it; a find in the page opens the
- *   answer it finds in (`beforematch`); the search keeps the questions whose
+ *   and the text is selected for the visitor to copy (`data-select` names
+ *   where a key with `data-copy` shows its words).
+ * - The FAQ page, whose keys the page's own lines work (FAQ_FOLDS of
+ *   src/server/site-pages.ts): an address with a question's id opens its
+ *   answer; the search keeps the questions whose
  *   words match, opens their answers and says how many; the group in view is
  *   marked in the column of groups, which on a phone is one row that the
  *   arrow keys move along.
@@ -49,6 +50,8 @@
   all(doc, 'button[data-copy], button[data-copy-from]').forEach(function (button) {
     var from = button.getAttribute('data-copy-from');
     var part = from ? doc.getElementById(from) : null;
+    /** Where the copied words stand on the page. */
+    var shownAt = part || doc.getElementById(button.getAttribute('data-select') || '');
     var status = doc.getElementById(button.getAttribute('data-status') || '') ||
       (button.parentElement && button.parentElement.querySelector('[role="status"]'));
     if (from && !part) return;
@@ -74,7 +77,7 @@
           status.textContent = 'The browser did not copy it. Select it and copy it.';
           status.classList.add('sp-refused');
         }
-        if (part) selectText(part);
+        if (shownAt) selectText(shownAt);
       };
       var clipboard = navigator.clipboard;
       if (!clipboard || typeof clipboard.writeText !== 'function') return refused();
@@ -106,18 +109,14 @@
     };
     var isOpen = function (item) { return item.key.getAttribute('aria-expanded') === 'true'; };
 
-    items.forEach(function (item) {
-      item.key.addEventListener('click', function () { setOpen(item, !isOpen(item)); });
-      // A find in the page opens a hidden answer before it shows the match.
-      item.answer.addEventListener('beforematch', function () { item.key.setAttribute('aria-expanded', 'true'); });
-    });
-
     // The search: every word typed must be in the question or its answer.
     var find = faq.querySelector('.sp-faq-find');
     var search = doc.getElementById('sp-faq-search');
     var count = doc.getElementById('sp-faq-count');
     /** Which answers stood open before a search, put back when it is cleared. */
     var before = null;
+    /** Sets Earlier and Later by the row's width; a search changes which groups are in the row. */
+    var stepState = function () {};
     var showGroups = function () {
       groups.forEach(function (group, at) {
         var shown = all(group, '.sp-qa').some(function (qa) { return !qa.hidden; });
@@ -125,6 +124,7 @@
         var link = links[at];
         if (link && link.parentElement) link.parentElement.hidden = !shown;
       });
+      stepState();
     };
     var searchFor = function (value) {
       var words = value.toLowerCase().split(/\s+/).filter(Boolean);
@@ -218,7 +218,7 @@
     // On a phone the row of groups scrolls sideways: Earlier and Later at its ends move it a row's width,
     // and each stands only while the row overflows, pressable while there is more that way.
     var steps = all(faq, '.sp-faq-step');
-    var stepState = function () {
+    stepState = function () {
       if (!nav) return;
       var overflows = nav.scrollWidth > nav.clientWidth + 1;
       steps.forEach(function (key) {
@@ -309,15 +309,22 @@
       });
       split.setAttribute('data-drawn', '');
     };
-    Promise.all([
-      import('/assets/landing-run.js'),
-      window.fetch('/landing-replay.json', { credentials: 'same-origin' }).then(function (res) {
+    /** The saved run; one a browser kept from before this version lacks what the module reads, and is asked for again. */
+    var savedRun = function (fresh) {
+      return window.fetch('/landing-replay.json', { credentials: 'same-origin', cache: fresh ? 'reload' : 'default' }).then(function (res) {
         if (!res.ok) throw new Error('no saved run');
         return res.json();
-      }),
-    ]).then(function (loaded) {
+      }).then(function (digest) {
+        var whole = digest && Array.isArray(digest.moods) && digest.start && Array.isArray(digest.frames);
+        if (whole || fresh) return digest;
+        return savedRun(true);
+      });
+    };
+    Promise.all([import('/assets/landing-run.js'), savedRun(false)]).then(function (loaded) {
       drawn = loaded;
       draw(loaded[0], loaded[1]);
+      // The tiles are painted in the look's colour, so a change of look paints them again.
+      doc.addEventListener('paracosm:look', function () { draw(drawn[0], drawn[1]); });
       if (typeof ResizeObserver === 'function') {
         var size = '';
         var waiting = 0;

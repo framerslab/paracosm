@@ -911,12 +911,20 @@ for (const viewport of VIEWPORTS) {
       expect(shown).not.toContain('q-license');
       expect(shown.length).toBeLessThan(FAQ_IDS.length);
       await expect(page.locator('#sp-faq-count')).toHaveText(`${shown.length} ${shown.length === 1 ? 'question matches' : 'questions match'}`);
+      // Earlier and Later stand only while the groups left in the row overflow it, with no scroll or resize to say so.
+      const stepsFit = () => nav.evaluate((el) => {
+        const row = el.querySelector('ul')!;
+        const overflows = row.scrollWidth > row.clientWidth + 1;
+        return [...el.querySelectorAll<HTMLButtonElement>('.sp-faq-step')].every(key => key.hidden === !overflows);
+      });
+      expect(await stepsFit(), 'the row\'s keys follow the search').toBe(true);
       for (const id of shown) await expect(page.locator(`#${id} > button`)).toHaveAttribute('aria-expanded', 'true');
       await search.fill('zzqxv');
       await expect(page.locator('#sp-faq-count')).toHaveText('No question matches. Write to team@frame.dev.');
       await search.fill('');
       await expect.poll(() => shownQuestions(page)).toHaveLength(FAQ_IDS.length);
       await expect(page.locator('#sp-faq-count')).toHaveText('');
+      expect(await stepsFit(), 'the row\'s keys come back with its groups').toBe(true);
       expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
       expect(errors).toEqual([]);
     } finally {
@@ -924,6 +932,79 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
+
+test('the FAQ folds and opens its answers when the page\'s own script does not load', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  try {
+    const page = await context.newPage();
+    await page.route('**/site-pages.js*', route => route.abort());
+    await page.goto('/faq');
+    const [key, answer] = [page.locator('#q-models > button'), page.locator('#q-models-answer')];
+    await expect(key).toHaveAttribute('aria-expanded', 'false');
+    await expect(answer).toBeHidden();
+    await key.click();
+    await expect(key).toHaveAttribute('aria-expanded', 'true');
+    await expect(answer).toBeVisible();
+    await key.click();
+    await expect(answer).toBeHidden();
+  } finally {
+    await context.close();
+  }
+});
+
+test('a Copy key whose copy is refused selects the words it stands beside, on Contact and About', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: BASE, viewport: { width: 1440, height: 900 } });
+  await context.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: () => Promise.reject(new Error('refused')) } });
+  });
+  try {
+    const page = await context.newPage();
+    for (const [path, name, words] of [['/contact', 'Copy the address', 'team@frame.dev'], ['/about', 'Copy the install command', 'npm install paracosm']] as const) {
+      await page.goto(path);
+      await ready(page);
+      await page.getByRole('button', { name, exact: true }).click();
+      await expect(page.locator('main [role="status"]').filter({ hasText: 'The browser did not copy it. Select it and copy it.' })).toBeVisible();
+      expect(await page.evaluate(() => getSelection()!.toString().trim()), `${path} selects its words`).toBe(words);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test('About asks again for a saved run a browser kept from an earlier version, and paints its tiles again in a new look', async ({ browser }) => {
+  const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    let asked = 0;
+    await page.route('**/landing-replay.json', async (route) => {
+      asked += 1;
+      if (asked > 1) return route.continue();
+      const { moods: _moods, ...earlier } = await (await route.fetch()).json() as Record<string, unknown>;
+      return route.fulfill({ json: earlier });
+    });
+    await page.goto('/about');
+    await ready(page);
+    const figure = page.locator('main .sp-split');
+    await expect(figure).toHaveAttribute('data-drawn', '');
+    await expect(figure.locator('.sp-field[data-field="0"] .lp-person').first()).toBeVisible();
+    expect(asked, 'the earlier run is asked for once more').toBe(2);
+
+    // The colour of the strongest tile of a field, as painted.
+    const painted = () => figure.locator('.sp-field[data-field="0"] canvas').evaluate((el) => {
+      const canvas = el as HTMLCanvasElement;
+      const { data } = canvas.getContext('2d')!.getImageData(0, 0, canvas.width, canvas.height);
+      let best = 0;
+      for (let at = 0; at < data.length; at += 4) if (data[at + 3] > data[best + 3]) best = at;
+      return [...data.slice(best, best + 3)].join(',');
+    });
+    const before = await painted();
+    await page.locator('.sh-bar .sh-look').click();
+    await expect.poll(painted, { message: 'the tiles take the new look\'s colour' }).not.toBe(before);
+    expect(asked, 'a change of look asks for nothing').toBe(2);
+    expect(errors).toEqual([]);
+  } finally {
+    await close();
+  }
+});
 
 test('with scripts off every FAQ answer is open and the docs home shows its example', async ({ browser }) => {
   const context = await browser.newContext({ baseURL: BASE, javaScriptEnabled: false, viewport: { width: 1440, height: 900 } });
@@ -1030,7 +1111,7 @@ const ABOUT_SENTENCES = [
   'Paracosm is open source under the Apache-2.0 license.',
   'The source is on GitHub and the package on npm.',
   'A contribution comes in under the same license; CONTRIBUTING.md says how.',
-  'Install the package with npm install paracosm. It needs Node.js 22 or newer and an OpenAI or Anthropic API key.',
+  'Install the package with npm install paracosm. It needs Node.js 22 or newer and an OpenAI or Anthropic API key, or a model on your own computer through Ollama.',
   'Serve the same dashboard on your machine with npx paracosm dashboard, at http://localhost:3456.',
   'More answers are in the FAQ, and every way to reach the team is on the Contact page.',
 ] as const;
@@ -1134,7 +1215,17 @@ test('the missing page and the unsubscribe page move a glider, which stands stil
           expect(before, 'the glider has tiles').not.toBe('');
           if (motion === 'no-preference') {
             await expect.poll(cells, { timeout: 5_000, message: `the glider moves on ${path}` }).not.toBe(before);
+            // Pause holds it where it is, and a second press lets it go on.
+            const pause = page.getByRole('checkbox', { name: 'Pause the moving tiles', exact: true });
+            expect((await page.locator('.sp-glider-key').boundingBox())!.height, 'Pause is a 44 px key').toBeGreaterThanOrEqual(44);
+            await pause.check();
+            const held = await cells();
+            await page.waitForTimeout(1_200);
+            expect(await cells(), `Pause holds the glider on ${path}`).toBe(held);
+            await pause.uncheck();
+            await expect.poll(cells, { timeout: 5_000, message: `the glider goes on, on ${path}` }).not.toBe(held);
           } else {
+            await expect(page.getByRole('checkbox', { name: 'Pause the moving tiles', exact: true })).toBeHidden();
             expect(await field.evaluate(el => el.getAnimations({ subtree: true }).filter(animation => animation.playState === 'running').length), 'nothing runs').toBe(0);
             await page.waitForTimeout(1_200);
             expect(await cells(), `the glider stands still on ${path}`).toBe(before);

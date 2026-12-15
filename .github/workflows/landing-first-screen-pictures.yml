@@ -96,6 +96,9 @@ jobs:
           node --import tsx --import ./scripts/test-css-stub.mjs --test src/dashboard/src/components/viz/grid/golAges.test.ts src/dashboard/src/landing/homeRun.test.ts tests/cli/server-app-landing.test.ts tests/analytics/first-screen-events.test.ts
       - name: The first screen
         if: ${{ !cancelled() }}
+        env:
+          # This server and the hosted one, which starts its own analytics sink.
+          E2E_ONLY_PORTS: '3456,3464'
         run: |
           npx playwright install --with-deps chromium
           npx playwright test tests-e2e/specs/landing-first-screen.spec.ts --project=chromium-desktop --retries=0
