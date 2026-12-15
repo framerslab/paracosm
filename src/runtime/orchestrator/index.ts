@@ -1000,7 +1000,7 @@ async function runWithResearch(
     }).catch((err: unknown) => {
       // A stop ended the call: the turn loop's first gate ends the run.
       if (!opts.signal?.aborted) {
-        if (opening) opts.onTurnOpening?.(null);
+        if (opening && 'milestone' in opening) opts.onTurnOpening?.(null);
         throw err;
       }
     });
@@ -1228,9 +1228,9 @@ async function runWithResearch(
     // compiler of a compiled scenario's milestones.
     let eventsAuthored = false;
 
-    if (turn === 1 && opening && 'error' in opening) throw opening.error;
-    const milestone = turn === 1 && opening && 'milestone' in opening
-      ? opening.milestone : getMilestone?.(turn, maxTurns);
+    const first = turn === 1 ? opening : undefined;
+    if (first && 'error' in first) throw first.error;
+    const milestone = first ? first.milestone : getMilestone?.(turn, maxTurns);
     if (milestone) {
       // Milestone events are LLM-generated at compile time with freeform
       // category strings (e.g. "founding", "legacy", "Strategy & Launch")

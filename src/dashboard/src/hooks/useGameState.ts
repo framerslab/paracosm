@@ -472,12 +472,17 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
     // populates actors for every entry it carries.
     if (evt.type === 'status') {
       if (dd.maxTurns) state.maxTurns = dd.maxTurns as number;
-      if (dd.phase === 'turn-opening' && typeof dd.leader === 'string') {
-        const actor = getActorSide(dd.leader);
+      if (dd.phase === 'turn-opening' && typeof dd.leader === 'string' && Object.hasOwn(state.actors, dd.leader)) {
+        const actor = state.actors[dd.leader];
         const opening = dd.opening as Record<string, unknown> | null;
-        if (actor) actor.opening = opening?.turn === 1 && typeof opening.time === 'number'
-          ? { id: `${i}-opening`, type: 'turn_start', turn: 1, time: opening.time, data: { ...opening, opening: true } }
-          : undefined;
+        if (opening?.turn === 1 && typeof opening.time === 'number') {
+          actor.opening = {
+            id: `${i}-opening`, type: 'turn_start', turn: 1, time: opening.time,
+            data: { opening: true, title: opening.title, aiWrittenFields: opening.aiWrittenFields },
+          };
+        } else {
+          delete actor.opening;
+        }
       }
       if (dd.phase === 'parallel' && Array.isArray(dd.actors)) {
         const actors = dd.actors as LeaderInfo[];
