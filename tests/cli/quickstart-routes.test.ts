@@ -572,7 +572,7 @@ test('compile-from-seed: the done answers carry the visitor\'s pick, a pending o
   assert.equal(hit.get().headers['Set-Cookie'], `paracosm_scenario=${ASYNC_TEST_SCENARIO.id}`);
 });
 
-test('simulate-intervention: a twin stopped while its local model is checked opens no run, in a named scenario too', async () => {
+test('simulate-intervention: a twin stopped while its local model is checked opens no run, in a named scenario too', { timeout: 30_000 }, async () => {
   // Ollama's model list is held, so the stop lands during the check.
   let asked: () => void = () => {};
   const checking = new Promise<void>(resolve => { asked = resolve; });

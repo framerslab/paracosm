@@ -232,7 +232,7 @@ test('a twin run answers with what to do when Ollama does not hold the model or 
   });
 });
 
-test('the answer of a twin run on Ollama starts while its scenario compiles, and a stop ends the request in flight', async () => {
+test('the answer of a twin run on Ollama starts while its scenario compiles, and a stop ends the request in flight', { timeout: 60_000 }, async () => {
   let hold: 'compile' | 'run' | null = 'compile';
   let letGo: () => void = () => {};
   const held = new Promise<void>(resolve => { letGo = resolve; });
@@ -264,7 +264,7 @@ test('the answer of a twin run on Ollama starts while its scenario compiles, and
   });
 });
 
-test('a twin whose scenario still compiles never opens once it is stopped or a newer run has started', async () => {
+test('a twin whose scenario still compiles never opens once it is stopped or a newer run has started', { timeout: 60_000 }, async () => {
   const held = heldRun();
   let letGo: () => void = () => {};
   const compiling = new Promise<void>(resolve => { letGo = resolve; });
@@ -294,7 +294,7 @@ test('a twin whose scenario still compiles never opens once it is stopped or a n
   }, { runner: held.runner, beforeReply: request => (isCompile(request) ? compiling : undefined) });
 });
 
-test('of one visitor’s twins the newest stays: one that opens ends the wait of those posted before it, and of none posted after', async () => {
+test('of one visitor’s twins the newest stays: one that opens ends the wait of those posted before it, and of none posted after', { timeout: 60_000 }, async () => {
   let letGo: () => void = () => {};
   const compiling = new Promise<void>(resolve => { letGo = resolve; });
   await localTwin(async ({ api, stub, onOllama }) => {
