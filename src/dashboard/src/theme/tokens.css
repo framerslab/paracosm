@@ -317,6 +317,16 @@
     --field-ground-n: #12100d;
     --field-tile-n: #a89878;
     --field-ink: #f5f0e4;
+    /* Visualization's Mood view: the ring round a person in their mood's
+       colour. No mood takes a leader's amber or teal, or the rust of a
+       death and a rejected tool. */
+    --mood-positive: #74c874;
+    --mood-hopeful: #b9e27f;
+    --mood-neutral: #b4ada2;
+    --mood-anxious: #bb9cf2;
+    --mood-negative: #f27fb2;
+    --mood-defiant: #7fa8ff;
+    --mood-resigned: #ad9a86;
 
     /* === FORGED TOOL VIEW ===
        The quiet tone and the edge tone of the forge's line, its cells and
@@ -505,6 +515,13 @@
     --field-ground-n: #f6eedd;
     --field-tile-n: #8a7a5c;
     --field-ink: #1a1208;
+    --mood-positive: #2b7a30;
+    --mood-hopeful: #557a12;
+    --mood-neutral: #625d55;
+    --mood-anxious: #6a3db3;
+    --mood-negative: #a52260;
+    --mood-defiant: #1f4dbd;
+    --mood-resigned: #6b543c;
     --color-success: var(--green);
     --color-warning: var(--amber);
     --color-error: var(--rust);

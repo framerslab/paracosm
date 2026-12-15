@@ -265,11 +265,7 @@ for (const width of [390, 1440]) {
         test.setTimeout(100_000);
         const [first] = await replays(page);
         await page.goto(first.replace('tab=sim', 'tab=viz'));
-        if (width === 1440) {
-          const legend = page.getByRole('button', { name: 'Show full legend' });
-          await dismissEachWay(page, legend, page.getByRole('dialog', { name: 'What you’re looking at' }), 'Close legend');
-        }
-        // On a phone the Help dialog presents the legend.
+        // The key line under the timeline says what every mark is; the Help dialog lists them all.
         await page.getByRole('button', { name: /^Show (advanced|more) tools/ }).click();
         for (const [key, title, close] of [
           [/^Open help overlay/, 'Grid viz help', 'Close help'],
@@ -432,15 +428,12 @@ for (const width of [390, 1440]) {
         test.setTimeout(100_000);
         const [first] = await replays(page);
         await page.goto(first.replace('tab=sim', 'tab=viz'));
-        if (width === 1440) {
-          await page.getByRole('button', { name: 'Show full legend' }).click();
-          const legend = page.getByRole('dialog', { name: 'What you’re looking at' });
-          await expect(legend).toBeVisible();
-          const search = page.getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
-          await search.click();
-          await expect(legend).toBeHidden();
-          await expect(search).toBeFocused();
-        }
+        // Find opens its field with the focus in it, and a second press puts it away.
+        const find = page.getByRole('button', { name: 'Find a person', exact: true });
+        await find.click();
+        await expect(page.getByRole('textbox', { name: /by name, department, role, or mood$/ })).toBeFocused();
+        await find.click();
+        await expect(page.getByRole('textbox', { name: /by name, department, role, or mood$/ })).toBeHidden();
 
         // A browser that does not focus a button on a mouse press leaves focus where it was.
         await page.getByRole('button', { name: /^Show (advanced|more) tools/ }).click();
@@ -470,8 +463,9 @@ for (const width of [390, 1440]) {
           await rosterKey.click();
           await roster.locator('button[title*=" · "]').first().press('Enter');
           await expect(drilldown).toBeVisible();
+          // A press on Find puts the pinned card away and opens Find with the focus in its field.
+          await page.getByRole('button', { name: 'Find a person', exact: true }).click();
           const search = page.getByRole('textbox', { name: /by name, department, role, or mood$/ }).first();
-          await search.click();
           await expect(drilldown).toBeHidden();
           await expect(search).toBeFocused();
           await page.keyboard.type('Aria');

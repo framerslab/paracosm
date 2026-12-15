@@ -129,6 +129,8 @@ export function drawEcologyResourceMap(
   // captions don't render as invisible cream-on-cream.
   labelColor = 'rgba(216, 204, 176, 0.6)',
   textSize = 9,
+  // A ground for each label, so it reads over the run view's tiles; none elsewhere.
+  chipColor?: string,
 ): void {
   const asNum = (v: unknown): number | null => (typeof v === 'number' ? v : null);
   const food = asNum(snapshot.foodReserve);
@@ -189,22 +191,21 @@ export function drawEcologyResourceMap(
   const topLabelY = Math.max(40, 16 + textSize * 2);
   const bottomLabelY = halfH + 8;
   ctx.font = `bold ${textSize}px ui-monospace, monospace`;
-  ctx.fillStyle = labelColor;
-  ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  if (food != null) ctx.fillText(`FOOD ${food.toFixed(1)}mo`, 8, topLabelY);
-  if (water != null) {
-    ctx.textAlign = 'right';
-    ctx.fillText(`WATER ${Math.round(water)}L/d`, width - 8, topLabelY);
-  }
-  if (power != null) {
-    ctx.textAlign = 'left';
-    ctx.fillText(`POWER ${Math.round(power)}kW`, 8, bottomLabelY);
-  }
-  if (volume != null) {
-    ctx.textAlign = 'right';
-    ctx.fillText(`VOL ${Math.round(volume)}m³`, width - 8, bottomLabelY);
-  }
+  const label = (text: string, x: number, y: number, align: CanvasTextAlign) => {
+    ctx.textAlign = align;
+    if (chipColor) {
+      const w = ctx.measureText(text).width;
+      ctx.fillStyle = chipColor;
+      ctx.fillRect((align === 'right' ? x - w : x) - 4, y - 3, w + 8, textSize + 6);
+    }
+    ctx.fillStyle = labelColor;
+    ctx.fillText(text, x, y);
+  };
+  if (food != null) label(`FOOD ${food.toFixed(1)}mo`, 8, topLabelY, 'left');
+  if (water != null) label(`WATER ${Math.round(water)}L/d`, width - 8, topLabelY, 'right');
+  if (power != null) label(`POWER ${Math.round(power)}kW`, 8, bottomLabelY, 'left');
+  if (volume != null) label(`VOL ${Math.round(volume)}m³`, width - 8, bottomLabelY, 'right');
   // Reset baseline for downstream layers.
   ctx.textBaseline = 'alphabetic';
   ctx.textAlign = 'start';
