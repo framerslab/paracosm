@@ -679,7 +679,10 @@ function sweepStaleJobs(): void {
   const now = Date.now();
   for (const [jobId, job] of compileJobs) {
     if (isPending(job, now)) continue;
-    if (job.resolvedAt !== undefined && now - job.resolvedAt > JOB_TTL_MS) {
+    // A finished job is kept 10 minutes, and to the end of the window its
+    // page may pick it up in: a brief on a model on this machine is picked
+    // up for 12 hours from its start, however soon it finishes.
+    if (job.resolvedAt !== undefined && now > Math.max(job.resolvedAt + JOB_TTL_MS, job.startedAt + job.pendingMs)) {
       compileJobs.delete(jobId);
       if (jobBySignature.get(job.signature) === jobId) {
         jobBySignature.delete(job.signature);

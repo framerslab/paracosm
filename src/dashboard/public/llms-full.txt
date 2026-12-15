@@ -221,7 +221,7 @@ Largest cost lever: tool reuse after turn 3. Anthropic prompt cache hits the sha
 - On OpenAI, Anthropic or another hosted provider, compiling a scenario and running it both call that provider's API
 - On Ollama nothing needs the internet: every model call of a compile or a run given `provider: 'ollama'` goes to the model on your computer, and a compile from a brief searches the web only with `webSearch: true` (`--web-search`). Live search and a seed read from a URL are the other network uses
 - In the dashboard on Ollama, a compiled brief is never searched for. The scenario editor in Settings has a web search box that starts ticked. The Digital twin tab, Studio when it prepares a scenario, and that editor when it names no provider call OpenAI or Anthropic when one of their keys is set: start the dashboard with neither to keep every model call on your computer
-- One request to Ollama may take up to an hour; `requestTimeoutMs` or `PARACOSM_REQUEST_TIMEOUT_MS` sets another limit. Measured 15 December 2026 on 4 CPU cores with no GPU: `qwen2.5:3b` wrote 13.7 tokens a second, `qwen2.5:7b` 6.2. No machine with a GPU has been measured
+- One request to Ollama may take up to an hour; `requestTimeoutMs` or `PARACOSM_REQUEST_TIMEOUT_MS` sets another limit. Measured 15 December 2026 on 4 CPU cores with no GPU: a two-turn run took 55 minutes on `qwen2.5:3b`, which wrote 1 of 6 department reports and neither decision, and 50 minutes on `qwen2.5:7b`, which wrote all of them. No machine with a GPU has been measured
 - Web search is optional: live search is off by default for a run, and department research then comes from the scenario's knowledge bundle
 
 ## Pricing model

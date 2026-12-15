@@ -270,9 +270,9 @@ export function providerCallOptions(
  * The longest one request to a model on this machine may take when nothing
  * says otherwise: one hour. AgentOS's own limit for Ollama is 60 seconds,
  * which counts the time a request waits while Ollama answers the ones
- * before it. On 4 CPU cores with no GPU, `qwen2.5:7b` wrote 6 tokens a
- * second and read 13: a department's report takes minutes there, and five
- * departments ask at once.
+ * before it. On 4 CPU cores with no GPU, `qwen2.5:7b`'s requests in a
+ * two-turn run took 120 seconds at the median and 930 at the longest
+ * (docs/COOKBOOK.md, "Which models").
  */
 export const LOCAL_REQUEST_TIMEOUT_MS = 60 * 60 * 1000;
 
