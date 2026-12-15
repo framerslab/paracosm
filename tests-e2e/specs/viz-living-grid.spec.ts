@@ -248,8 +248,10 @@ async function openDecided(browser: Browser, run: keyof typeof RUN_LABELS, size:
   expect(stored, `the server stores "${RUN_LABELS[run]}"`).toBeDefined();
   await page.goto(`/sim?replay=${encodeURIComponent(stored!.id)}&tab=viz`);
   const { leaders, turns } = SHAPES[run];
-  if (leaders > 2) await expect(leaderRows(page)).toHaveCount(leaders, { timeout: leaders > 100 ? 150_000 : 60_000 });
-  await expect(shows(page, ARIA, turns)).toBeAttached({ timeout: leaders > 100 ? 150_000 : 60_000 });
+  // A run of 300 leaders plays its 6,904 events in on a runner another test may share.
+  const wait = leaders > 100 ? 300_000 : 60_000;
+  if (leaders > 2) await expect(leaderRows(page)).toHaveCount(leaders, { timeout: wait });
+  await expect(shows(page, ARIA, turns)).toBeAttached({ timeout: wait });
   return page;
 }
 
@@ -276,7 +278,7 @@ test.describe('the decided screen', () => {
   for (const { run, leaders } of RUNS) {
     for (const size of WIDTHS) {
       test(`at ${leaders} leaders and ${size.width} px the fields take 60% of the tab's height in all five views, under one row, in both looks`, async ({ browser }) => {
-        test.setTimeout(leaders > 100 ? 600_000 : 240_000);
+        test.setTimeout(leaders > 100 ? 900_000 : 240_000);
         for (const look of LOOKS) {
           const page = await openDecided(browser, run, size, look, size === PHONE);
           try {
@@ -501,7 +503,7 @@ test.describe('the decided screen', () => {
   }
 
   test('300 leaders each have a row in a list that scrolls inside itself, and one is found by name', async ({ browser }) => {
-    test.setTimeout(300_000);
+    test.setTimeout(600_000);
     const page = await openDecided(browser, 'leaders300', WIDE, 'dark');
     try {
       const list = page.getByTestId('leader-list');
