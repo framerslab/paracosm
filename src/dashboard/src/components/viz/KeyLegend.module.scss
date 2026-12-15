@@ -36,6 +36,14 @@ $read-size: 15px;
   background: none;
 }
 
+// Its width never follows its words: it takes the line's room from 280 px,
+// or the next line's, whatever it shows, so what it shows cannot move it
+// between lines. (Not the hidden copy, which measures at its own width.)
+.row.inline:not(.copy) {
+  contain: inline-size;
+  min-width: 280px;
+}
+
 // The line keeps one height whether the key to the full list shows or not:
 // from 900 px the key is as tall as a hint, below it the line is 44 px either
 // way. A line that grew as the key came would let the tab's scroll bar come
