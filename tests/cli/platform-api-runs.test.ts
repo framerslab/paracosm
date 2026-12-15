@@ -221,17 +221,26 @@ test('GET /api/v1/runs/:runId returns 410 with the record when artifactPath is m
   assert.equal('artifactPath' in (body.record ?? {}), false);
 });
 
-test('GET /api/v1/runs/:runId returns 410 when artifact file is unreadable', async () => {
+test('GET /api/v1/runs/:runId returns 410 when artifact file is unreadable, and says when the file is not there', async () => {
   const store = createSqliteRunHistoryStore({ dbPath: ':memory:' });
+  const broken = join(mkdtempSync(join(tmpdir(), 'run-broken-')), 'v3-broken.json');
+  writeFileSync(broken, '{ "metadata": ');
   await store.insertRun(makeRun({ runId: 'r-bad-path', artifactPath: join(tmpdir(), 'does-not-exist-xyz-test.json') }));
-  const captured: CapturedResponse = { statusCode: 0, body: '', headers: {} };
-  await handlePlatformApiRoute(
-    makeReq('/api/v1/runs/r-bad-path'),
-    makeRes(captured),
-    { runHistoryStore: store, corsHeaders: {}, ...ENABLED },
-  );
-  assert.equal(captured.statusCode, 410);
-  assert.match(captured.body, /artifact_unreadable/);
+  await store.insertRun(makeRun({ runId: 'r-broken', artifactPath: broken }));
+  const read = async (runId: string) => {
+    const captured: CapturedResponse = { statusCode: 0, body: '', headers: {} };
+    await handlePlatformApiRoute(makeReq(`/api/v1/runs/${runId}`), makeRes(captured), { runHistoryStore: store, corsHeaders: {}, ...ENABLED });
+    assert.equal(captured.statusCode, 410);
+    return JSON.parse(captured.body) as { error: string; missing?: boolean };
+  };
+  // Nothing at the path, as after the retention sweep: no other read would find it.
+  const missing = await read('r-bad-path');
+  assert.equal(missing.error, 'artifact_unreadable');
+  assert.equal(missing.missing, true);
+  // A file that is there and does not read: the answer does not say it is gone.
+  const unread = await read('r-broken');
+  assert.equal(unread.error, 'artifact_unreadable');
+  assert.equal('missing' in unread, false);
 });
 
 test('GET /api/v1/runs/:runId unreadable response does not leak artifactPath', async () => {

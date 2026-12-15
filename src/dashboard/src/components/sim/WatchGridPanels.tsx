@@ -81,9 +81,12 @@ export interface WatchStage {
   trace: ReactNode;
 }
 
+/** What stands in a chosen leader's place when the run's replay holds no colony of theirs. */
+export const COLONY_NOT_IN_REPLAY = 'This leader\u2019s colony is not in this run\u2019s replay.';
+
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, stage, fieldOf, crowd, anyRejected = false, slots, layout, vizLinks = true, motion = false, runGetsScreen = false, turnHoldMs,
+  onLeader, onRetry, stage, fieldOf, crowd, anyRejected = false, slots, layout, absent, vizLinks = true, motion = false, runGetsScreen = false, turnHoldMs,
 }: {
   state: GameState;
   place?: number;
@@ -115,6 +118,12 @@ export function WatchGridPanels({
   slots?: readonly number[];
   /** `report`: Reports' grids. `library`: the Library's open run (see the module's note). */
   layout?: 'report' | 'library';
+  /**
+   * With `layout="library"` and one colony in `state`: the chosen leader the
+   * replay does not hold, and the place (0 or 1) they were chosen for. That
+   * place says so, and the one colony keeps the other place and its colours.
+   */
+  absent?: { place: number; name: string };
   /** Each colony links to itself in Visualization. A run of 3 or more leaders cannot open Visualization on one of them, so it has no such link. */
   vizLinks?: boolean;
 }) {
@@ -179,7 +188,15 @@ export function WatchGridPanels({
         })}
       </OneRowScroller>}
       {stage && <div className={styles.heading}>{stage.heading}</div>}
-      {PAIR_SIDES.map(({ side, color }, index) => {
+      {PAIR_SIDES.map(({ side, color }, at) => {
+        if (absent?.place === at) {
+          return <div key="absent" className={styles.column} data-place={at + 1} data-colony-absent>
+            <p className={styles.colonyHead}><span data-type-role="leader-name">{absent.name}</span></p>
+            <p className={styles.colonyFacts} data-type-role="quiet">{COLONY_NOT_IN_REPLAY}</p>
+          </div>;
+        }
+        // A colony stands at its own place on screen; its place in the run's lists counts only the colonies there are.
+        const index = absent && absent.place < at ? at - 1 : at;
         const id = actorIds[index];
         if (!id) return null;
         const snaps = histories[index];
@@ -233,10 +250,10 @@ export function WatchGridPanels({
         </>);
         const href = createDashboardTabHref(createWatchPlaceHref(window.location.href, index), 'viz');
         return (
-          <div key={stage ? `${id}:${turn}` : id} className={styles.column} data-place={index + 1}
+          <div key={stage ? `${id}:${turn}` : id} className={styles.column} data-place={at + 1}
             id={`${gridId}-panel-${index}`} role={phone && onSelectPlace ? 'tabpanel' : undefined}
             aria-labelledby={phone && onSelectPlace ? `${gridId}-tab-${index}` : undefined}>
-            <div className={styles.panel} data-testid="watch-grid-panel" data-place={index + 1}
+            <div className={styles.panel} data-testid="watch-grid-panel" data-place={at + 1}
               data-map-gets-screen={mapGetsScreen || undefined}>
               <LivingSwarmGrid
                 snapshot={shown}

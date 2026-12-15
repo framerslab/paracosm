@@ -26,7 +26,7 @@
 import * as React from 'react';
 import { createPortal } from 'react-dom';
 import styles from './RunPanel.module.scss';
-import { WatchGridPanels } from '../sim/WatchGridPanels';
+import { COLONY_NOT_IN_REPLAY, WatchGridPanels } from '../sim/WatchGridPanels';
 import { useRunView } from '../sim/useRunView';
 import { useVizSnapshots } from '../viz/useVizSnapshots';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
@@ -512,7 +512,13 @@ const STILL: RunPlayhead = {
  * the first two. On a phone one field stands at a time, behind the leaders'
  * switch.
  */
-function Colonies({ state, runKey, chosen }: { state: GameState; runKey: string; chosen?: readonly string[] }) {
+function Colonies({ state, runKey, chosen, absent }: {
+  state: GameState;
+  runKey: string;
+  chosen?: readonly string[];
+  /** One of two chosen leaders the replay does not hold, and the place they were chosen for. */
+  absent?: { place: number; name: string };
+}) {
   const phone = useMediaQuery('(max-width: 599px)');
   const ids = React.useMemo(() => {
     const picked = (chosen ?? []).filter(id => state.actors[id]);
@@ -528,7 +534,7 @@ function Colonies({ state, runKey, chosen }: { state: GameState; runKey: string;
   const [place, setPlace] = React.useState(0);
   return (
     <>
-      <WatchGridPanels state={shown} final paused layout="library" slots={slots}
+      <WatchGridPanels state={shown} final paused layout="library" slots={slots} absent={absent}
         fieldOf={view.fieldOf} crowd={view.crowd} anyRejected={view.anyRejected}
         place={Math.min(place, ids.length - 1)} onSelectPlace={phone && ids.length === 2 ? setPlace : undefined} />
       {/* A card pinned on a person or a mark: Escape closes it before it closes the panel. */}
@@ -581,16 +587,17 @@ function shownLeaders(picks: readonly string[] | null, ranked: readonly RankedLe
 const UNNAMED_LEADER = 'Unnamed leader';
 
 /**
- * A replay's leaders by the names the ranked list chose. A replay keys its
- * leaders by name, so each name stands for one leader once, and the name of
- * a leader given none matches no one.
+ * A replay's leaders by the names the ranked list chose, each at its own
+ * place in the choice: undefined where the replay does not hold that
+ * leader, so the one it holds never moves into the other's place. A replay
+ * keys its leaders by name, so each name stands for one leader once, and
+ * the name of a leader given none matches no one.
  */
-function actorsNamed(names: readonly string[], state: GameState): string[] {
-  const out: string[] = [];
+function actorsNamed(names: readonly string[], state: GameState): Array<string | undefined> {
+  const out: Array<string | undefined> = [];
   for (const name of names) {
-    if (name === UNNAMED_LEADER) continue;
-    const id = state.actorIds.find(one => (state.actors[one]?.leader?.name ?? one) === name && !out.includes(one));
-    if (id) out.push(id);
+    out.push(name === UNNAMED_LEADER ? undefined
+      : state.actorIds.find(one => (state.actors[one]?.leader?.name ?? one) === name && !out.includes(one)));
   }
   return out;
 }
@@ -722,14 +729,17 @@ function SavedColonies({ sessionId, alone, runKey, chosenNames, winner }: {
   }
   if (!saved.state) return null;
   const state = saved.state;
-  const ids = ranksHere ? picked : chosenNames && actorsNamed(chosenNames, state);
+  const found = ranksHere || !chosenNames ? undefined : actorsNamed(chosenNames, state);
+  const ids = ranksHere ? picked : found?.filter((id): id is string => id !== undefined);
+  // One of two chosen is not in the replay: their place says so, and the other keeps its own.
+  const gap = found?.length === 2 && ids?.length === 1 ? found.indexOf(undefined) : -1;
   return (
     <div className={reveal}>
       {ranksHere && <LeadersRanked leaders={leaders} chosen={picked} single={phone} onChoose={setChosen} />}
       {/* Leaders chosen in the panel's ranked list, none of them in the replay: no other leader's colony stands for them. */}
       {chosenNames && chosenNames.length > 0 && ids?.length === 0
-        ? <p className={styles.note}>{NO_CHOSEN_COLONY}</p>
-        : <Colonies state={state} runKey={runKey} chosen={ids} />}
+        ? <p className={styles.note}>{chosenNames.length === 1 ? COLONY_NOT_IN_REPLAY : NO_CHOSEN_COLONY}</p>
+        : <Colonies state={state} runKey={runKey} chosen={ids} absent={gap < 0 ? undefined : { place: gap, name: chosenNames![gap]! }} />}
     </div>
   );
 }
@@ -758,8 +768,9 @@ function LeaderDetail({ runId, onLoaded, onMissing, onFileGone }: {
   onFileGone?: (gone: boolean) => void;
 }) {
   const { record, artifact, verdict, loading, error, status, retry, refresh } = useRunArtifact(runId);
-  // The server answered that it keeps the record and not the file: that is no failed read.
-  const gone = status === 'unavailable' || status === 'unreadable';
+  // The server answered that it keeps the record and not the file: that is no failed read. A file it has and
+  // could not read is one (`unreadable`), and says so with Retry.
+  const gone = status === 'unavailable' || status === 'missing';
   React.useEffect(() => { onFileGone?.(gone); }, [gone, onFileGone]);
   const online = useBackOnline(refresh);
   const reveal = useReveal('library-run-leader', Boolean(artifact && record));

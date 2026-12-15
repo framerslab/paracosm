@@ -718,6 +718,68 @@ async function serveFile(page: Page, runId: string, actorName = 'Aria Chen'): Pr
   return () => reads;
 }
 
+test.describe('what the open run says of a file or a colony that is not there', () => {
+  test('feature 9: a file the server could not read says it did not load, and Retry reads it; a file removed says it is not kept, with no Retry', async ({ page }) => {
+    const record = { runId: 'fixture-run-2-leader-1', actorName: 'Aria Chen', createdAt: '2026-12-07T21:40:00.000Z', scenarioId: 'mars-genesis' };
+    const artifact = JSON.parse(readFileSync(new URL('../../tests/fixtures/runArtifact-v0.8-turn-loop.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+    let answer: { status: number; json: Record<string, unknown> } = { status: 410, json: { error: 'artifact_unreadable', record } };
+    await page.route(url => url.pathname === '/api/v1/runs/fixture-run-2-leader-1', route => route.fulfill(answer));
+    await open(page, RUNS, WIDE, 'light', '&runId=fixture-run-2');
+    const run = runPanel(page);
+    await expect(run.getByText('This run\u2019s file did not load.')).toBeVisible();
+    await expect(run.getByTestId('library-run-file-not-kept')).toHaveCount(0);
+    answer = { status: 200, json: { record, artifact } };
+    await run.getByRole('button', { name: 'Retry' }).click();
+    await expect(run.getByTestId('library-run-leader')).toBeVisible();
+    await expect(run.getByText(/did not load/)).toHaveCount(0);
+    // The same error where nothing is at the path: the record stays, and no Retry is offered for what is gone.
+    answer = { status: 410, json: { error: 'artifact_unreadable', missing: true, record } };
+    await page.reload();
+    await expect(run.getByTestId('library-run-file-not-kept')).toHaveText('This leader\u2019s file and report are not kept on this server.');
+    await expect(run.getByText(/did not load/)).toHaveCount(0);
+    await expect(run.getByRole('button', { name: 'Retry' })).toHaveCount(0);
+  });
+
+  test('a chosen leader the replay does not hold keeps their place empty, and the other keeps theirs', async ({ page, request }) => {
+    // The run of 12 leaders with a replay of two: the example's, its leaders renamed.
+    const { examples } = await (await request.get(`${RUNS}/sessions/examples`)).json() as { examples: Array<{ id: string }> };
+    const frames = await (await request.get(`${RUNS}/sessions/${encodeURIComponent(examples[0]!.id)}/replay`)).text();
+    let leaders = ['Someone Else', 'Leader 2'];
+    await page.route(url => url.pathname === '/sessions/partial-replay/replay', route => route.fulfill({
+      contentType: 'text/event-stream', body: frames.replaceAll('Aria Chen', leaders[0]!).replaceAll('Dietrich Voss', leaders[1]!),
+    }));
+    await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', async route => {
+      const listed = await (await route.fetch()).json() as { runs: Array<Record<string, unknown>> };
+      for (const run of listed.runs) if (run.runKey === 'fixture-run-3') run.sessionId = 'partial-replay';
+      await route.fulfill({ json: listed });
+    });
+    await open(page, RUNS, WIDE, 'light', '&runId=fixture-run-3');
+    const run = runPanel(page);
+    // Sarah Lindgren is First and Leader 2 is Second: Leader 2's colony stands second, in the second's colours.
+    const field = run.getByTestId('watch-grid-panel');
+    await expect(field).toHaveCount(1);
+    await expect(field).toHaveAttribute('data-place', '2');
+    await expect(field).toContainText('Leader 2');
+    const empty = run.locator('[data-colony-absent]');
+    await expect(empty).toHaveAttribute('data-place', '1');
+    await expect(empty).toContainText('Sarah Lindgren');
+    await expect(empty).toContainText('This leader\u2019s colony is not in this run\u2019s replay.');
+    expect((await empty.boundingBox())!.x, 'the empty place is the first one').toBeLessThan((await field.boundingBox())!.x);
+    // The first in the replay and the second not: the places the other way round.
+    leaders = ['Sarah Lindgren', 'Someone Else'];
+    await page.reload();
+    await expect(field).toHaveAttribute('data-place', '1');
+    await expect(empty).toHaveAttribute('data-place', '2');
+    await expect(empty).toContainText('Leader 2');
+    expect((await empty.boundingBox())!.x, 'the empty place is the second one').toBeGreaterThan((await field.boundingBox())!.x);
+    // Both in the replay: two fields, as before.
+    leaders = ['Sarah Lindgren', 'Leader 2'];
+    await page.reload();
+    await expect(field).toHaveCount(2);
+    await expect(empty).toHaveCount(0);
+  });
+});
+
 /** A run kept in this browser, as the history ring stores it, with the fields a test names. */
 async function keepEntry(page: Page, entry: Record<string, unknown>): Promise<void> {
   await page.addInitScript(fields => {

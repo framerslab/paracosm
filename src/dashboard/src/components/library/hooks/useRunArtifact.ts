@@ -3,7 +3,14 @@ import type { RunArtifact } from '../../../../../engine/schema/index.js';
 import type { RunRecord } from '../../../../../server/services/run-record.js';
 import { keepLast } from '../offline.js';
 
-export type ArtifactStatus = 'ok' | 'not_found' | 'unavailable' | 'unreadable' | 'error' | null;
+/**
+ * How a run's read ended. `unavailable`: its record never kept a file.
+ * `missing`: the record names a file that is not where the server reads
+ * files, removed or outside its runs directory. Neither comes with another
+ * read. `unreadable`: the file is there and its read or its JSON failed, and
+ * `error`: the request failed; Retry may bring either.
+ */
+export type ArtifactStatus = 'ok' | 'not_found' | 'unavailable' | 'missing' | 'unreadable' | 'error' | null;
 
 export interface RunArtifactResult {
   record: RunRecord | null;
@@ -73,7 +80,8 @@ export function useRunArtifact(runId: string | null): RunArtifactResult {
             artifact: null,
             loading: false,
             error: body.message ?? 'Artifact unavailable',
-            status: body.error === 'artifact_unavailable' ? 'unavailable' : 'unreadable',
+            status: body.error === 'artifact_unavailable' ? 'unavailable'
+              : body.missing === true || body.error === 'artifact_outside_runs_dir' ? 'missing' : 'unreadable',
             fromMemory: false,
           });
         } else {

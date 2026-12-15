@@ -258,7 +258,7 @@ Single run record plus the full RunArtifact loaded from disk.
 
 - `404 not_found` — `runId` not in the run-history store
 - `410 artifact_unavailable` — record exists but `artifactPath` was never preserved (legacy run)
-- `410 artifact_unreadable` — file was preserved but is missing or unreadable on disk
+- `410 artifact_unreadable` — file was preserved but is missing or unreadable on disk. `missing: true` beside it says the file is not there (the server removes run files after `OUTPUT_RETENTION_DAYS`, 30 by default, and keeps their records); without it a read failed, or the file holds no JSON, and another request may answer
 - `410 artifact_outside_runs_dir` — the record's artifact path resolves outside the server's runs directory (`PARACOSM_OUTPUT_DIR`, else `<cwd>/output`, links resolved); the file is not read. A record imported before imports wrote their own copy can carry such a path.
 
 A `410` from `GET` also carries the run's `record`, as a `200` does, so a reader shows what the record holds without its file.
