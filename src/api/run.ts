@@ -7,7 +7,7 @@
  * @module paracosm/api/run
  */
 import type { RunOptions, RunManyOptions, RunManyResult } from './types.js';
-import type { ScenarioPackage } from '../engine/types.js';
+import type { LlmProvider, ScenarioPackage } from '../engine/types.js';
 import type { RunArtifact } from '../engine/schema/types.js';
 import { WorldModel } from '../runtime/world-model/index.js';
 
@@ -48,8 +48,11 @@ export async function runMany(
     seed: opts.seed,
     maxTurns: opts.maxTurns,
     captureSnapshots: opts.captureSnapshots ?? true,
-    provider: opts.provider,
-    ...modelRouting(opts),
+    provider: providerOf(opts),
+    ...(opts.model ? { model: opts.model } : {}),
+    ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
+    // The leaders' call and each run take the key as the provider's own.
+    ...(opts.apiKey ? { apiKey: opts.apiKey } : {}),
   });
   const runs = quickstartResult.actors.map((actor, i) => ({
     actor,
@@ -58,12 +61,28 @@ export async function runMany(
   return { scenario: quickstartResult.scenario, wm, runs };
 }
 
-/** The model, address and key a run names, for the compile, the leaders and the runs alike. */
-function modelRouting(opts: RunManyOptions): { model?: string; baseUrl?: string; apiKey?: string } {
+/**
+ * The provider a run names, else the documented default (Anthropic),
+ * resolved once here so the compile, the leaders and the runs all go to
+ * it: a key alone never moves one of them to another provider.
+ */
+function providerOf(opts: RunManyOptions): LlmProvider {
+  return opts.provider ?? 'anthropic';
+}
+
+/**
+ * The compile's model, address and key, the key in the field the provider
+ * reads it from: Anthropic's in `anthropicKey`, any other in `apiKey`.
+ *
+ * @internal
+ */
+export function compileRouting(opts: RunManyOptions): { provider: LlmProvider; model?: string; baseUrl?: string; apiKey?: string; anthropicKey?: string } {
+  const provider = providerOf(opts);
   return {
+    provider,
     ...(opts.model ? { model: opts.model } : {}),
     ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
-    ...(opts.apiKey ? { apiKey: opts.apiKey } : {}),
+    ...(opts.apiKey ? (provider === 'anthropic' ? { anthropicKey: opts.apiKey } : { apiKey: opts.apiKey }) : {}),
   };
 }
 
@@ -73,11 +92,7 @@ async function resolveWorldModel(
 ): Promise<WorldModel> {
   // The compile runs on the provider and model the run names, so a run on
   // a model on this machine compiles there too.
-  const compile = {
-    cacheDir: opts.cacheDir,
-    ...(opts.provider ? { provider: opts.provider } : {}),
-    ...modelRouting(opts),
-  };
+  const compile = { cacheDir: opts.cacheDir, ...compileRouting(opts) };
   if (typeof prompt === 'string') {
     return WorldModel.fromPrompt({ seedText: prompt }, compile);
   }

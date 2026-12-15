@@ -26,6 +26,8 @@ import {
   UnknownProviderError,
 } from '../../../src/engine/provider/providers.js';
 import { classifyProviderError } from '../../../src/runtime/util/provider-errors.js';
+import { compileRouting } from '../../../src/api/run.js';
+import { resolveProviderFromCredentials } from '../../../src/engine/provider/credentials.js';
 import { ollamaRoot } from '../../../src/engine/provider/local-check.js';
 import { resolveCompileRouting } from '../../../src/engine/compiler/index.js';
 import { resolveProviderWithFallback } from '../../../src/engine/provider/resolver.js';
@@ -204,4 +206,13 @@ test("an address loses its trailing slashes and Ollama's /v1 or /api, in time th
   assert.equal(baseUrlFor('ollama', { baseUrl: long }, {}), long);
   assert.equal(ollamaRoot(long), long);
   assert.ok(performance.now() - started < 1000, 'a long run of slashes is read in linear time');
+});
+
+test("run() compiles on the provider it names, with the key in that provider's own field", () => {
+  const anthropic = compileRouting({ provider: 'anthropic', apiKey: 'sk-ant-own' });
+  assert.deepEqual(anthropic, { provider: 'anthropic', anthropicKey: 'sk-ant-own' });
+  assert.equal(resolveProviderFromCredentials(anthropic.provider, anthropic, 'openai'), 'anthropic', 'a key alone does not move the compile to OpenAI');
+  assert.deepEqual(compileRouting({ provider: 'groq', apiKey: 'gsk-own' }), { provider: 'groq', apiKey: 'gsk-own' });
+  assert.deepEqual(compileRouting({ apiKey: 'sk-ant-own' }).provider, 'anthropic', 'with no provider named, the documented default');
+  assert.deepEqual(compileRouting({ provider: 'ollama', model: 'qwen2.5:14b', baseUrl: 'http://127.0.0.1:11434' }), { provider: 'ollama', model: 'qwen2.5:14b', baseUrl: 'http://127.0.0.1:11434' });
 });

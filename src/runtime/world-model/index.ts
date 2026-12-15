@@ -539,7 +539,9 @@ export class WorldModel {
       provider,
       ...(runsOnNamedModel ? { model: options.model } : {}),
       ...(baseUrl ? { baseUrl } : {}),
-      ...(apiKey ? { apiKey } : {}),
+      // The key in the field the provider reads it from, so a key alone
+      // never moves a run off the provider it names.
+      ...(apiKey ? (provider === 'anthropic' ? { anthropicKey: apiKey } : { apiKey }) : {}),
     })));
 
     const runs: ActorRun[] = actors.map((actor, i) => ({ actor, artifact: artifacts[i] }));
