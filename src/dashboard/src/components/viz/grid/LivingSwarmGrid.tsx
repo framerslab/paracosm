@@ -1035,7 +1035,8 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       );
     }
     if (mode === 'ecology') {
-      drawEcologyResourceMap(ctx, snapshot, size.w, size.h, ecologyLabelColor, textSize);
+      // On a run view's field each reading stands on a chip in the field's ink, over the tiles.
+      drawEcologyResourceMap(ctx, snapshot, size.w, size.h, runInk || ecologyLabelColor, textSize, run ? labelBg : undefined);
     }
     if (mode === 'divergence') {
       drawDivergenceHighlight(
