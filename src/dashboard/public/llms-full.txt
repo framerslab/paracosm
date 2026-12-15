@@ -198,11 +198,13 @@ All three produce the same canonical ScenarioPackage.
 
 ## LLM provider support
 
+Paracosm runs on every text provider AgentOS supports, by its id (`openai`, `anthropic`, `ollama`, `gemini`, `groq`, `mistral`, `openrouter`, `together`, `xai` and the rest); `textProviderIds()` lists the ones the installed AgentOS registers, and a provider a later AgentOS adds works with no Paracosm change. Ollama runs on a model on your own computer with no key and no internet connection: `ollama pull qwen2.5:14b`, then `run('A research station on a frozen moon loses its supply ship', { provider: 'ollama', model: 'qwen2.5:14b', maxTurns: 4 })` or `paracosm run 4 --provider ollama --model qwen2.5:14b`. Calls go to `baseUrl`, else `OLLAMA_BASE_URL`, else http://localhost:11434; a run on Ollama never falls back to a hosted provider and costs $0.00. Role-by-role defaults:
+
 - **OpenAI** (the default for a dashboard run, `runSimulation` and `WorldModel.simulate`; `WorldModel.quickstart` and `paracosm compile` default to Anthropic): for `runSimulation` and `WorldModel.simulate`, GPT-5.4 for the departments, GPT-4o for the commander, GPT-5.4 mini for the Event Director and the tool judge, GPT-5.4 nano for agent reactions; the dashboard's model picker keeps those but sets the commander to GPT-5.4 mini
 - **Anthropic**: Claude Sonnet 4.6 for the departments, Claude Haiku 4.5 for every other role
 - **Hosted demo** (on the host's keys): GPT-5.4 mini for the commander, the departments, the tool judge and the verdict; GPT-5.4 nano for the Event Director and agent reactions
 
-Each role (commander, departments, director, judge, agent reactions) configurable independently. Cost presets `quality` and `economy` bundle sensible defaults; per-role overrides win. Auto-detects which API key is present, falls back between providers.
+Each role (commander, departments, director, judge, agent reactions) configurable independently. Cost presets `quality` and `economy` bundle sensible defaults; per-role overrides win. Auto-detects which API key is present and falls back between OpenAI and Anthropic; a run on any other provider stays on it.
 
 ## Cost profile
 
@@ -216,7 +218,8 @@ Largest cost lever: tool reuse after turn 3. Anthropic prompt cache hits the sha
 
 ## Network behavior
 
-- Compiling a scenario and running it both call the OpenAI or Anthropic API
+- On OpenAI, Anthropic or another hosted provider, compiling a scenario and running it both call that provider's API
+- On Ollama nothing needs the internet: every model call goes to the model on your computer, and a compile from a brief searches the web only with `webSearch: true` (`--web-search`). Live search and a seed read from a URL are the other network uses
 - Web search is optional: live search is off by default for a run, and department research then comes from the scenario's knowledge bundle
 
 ## Pricing model
