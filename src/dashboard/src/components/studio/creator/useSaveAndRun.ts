@@ -556,7 +556,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
         // Ground it holds a brief or a link, which a published version does not read: Run says so, and opens it at a press.
         setNote({
           of: 'run',
-          text: `This version is the one this server publishes as ${scenarioId}, and it runs as published, without what Ground it holds. To prepare it with Ground it, give it an id of its own.`,
+          text: `This server publishes this version as ${scenarioId}, so it runs without Ground it. Change the id to prepare it with Ground it.`,
           action: { label: 'Run as published', run: () => { void openPublished(); } },
           second: { label: 'Change the id', run: () => { setNote(null); calls.current.changeId(); } },
         });
@@ -673,7 +673,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
           const use = freeId(`${savedAs}-copy`, new Set([savedAs, ...Object.keys(readKept())]));
           setNote({
             of: 'save',
-            text: `Saved "${savedAs}" draft JSON to disk at scenarios/${savedAs}.json. ${savedAs} is also the id of a scenario this server already holds, so Run cannot prepare this draft under it. Give it an id of its own to prepare it.`,
+            text: `Saved "${savedAs}" draft JSON to disk at scenarios/${savedAs}.json. This server already holds a scenario with this id, so Run prepares the draft under another.`,
             action: { label: `Use ${use}`, run: () => { setNote(null); calls.current.setId(use); } },
           });
           return;

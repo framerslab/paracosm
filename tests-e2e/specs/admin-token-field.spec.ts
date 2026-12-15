@@ -370,9 +370,18 @@ test.describe('Admin token field @admin', () => {
     await saveToDisk(page);
     await expect(published(page, id)).toBeVisible();
 
-    const said = page.getByText(`This version is the one this server publishes as ${id}, and it runs as published, without what Ground it holds.`, { exact: false });
+    const said = page.getByText(`This server publishes this version as ${id}, so it runs without Ground it. Change the id to prepare it with Ground it.`, { exact: false });
     await runKey(page).click();
     await expect(said).toBeVisible();
+    // On a phone the two keys of the line stand in one row, whatever row its words end on.
+    const desktop = page.viewportSize()!;
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 800 });
+      const [first, second] = await Promise.all(['Run as published', 'Change the id'].map(key => page.getByRole('button', { name: key, exact: true }).boundingBox()));
+      expect(Math.abs(first!.y - second!.y), `${width}px: one row`).toBeLessThanOrEqual(1);
+      expect(second!.x + second!.width, `${width}px: inside the screen`).toBeLessThanOrEqual(width);
+    }
+    await page.setViewportSize(desktop);
     await page.getByRole('button', { name: 'Change the id', exact: true }).click();
     await expect(page.getByTestId('form-pane').getByRole('textbox', { name: 'Id', exact: true })).toBeFocused();
     await expect(said).toHaveCount(0);
@@ -417,8 +426,9 @@ test.describe('Admin token field @admin', () => {
     expect((await asked).postDataJSON()).toMatchObject({ studio: true, scenario: { id, labels: { name } } });
   });
 
-  test('a draft saved to disk over a live scenario says Run cannot prepare it under that id, and offers a free one', async ({ page }) => {
-    const id = 'e2e-live-station';
+  test('a draft saved to disk over a live scenario says Run prepares it under another id, and offers a free one', async ({ page }, testInfo) => {
+    // An id of each attempt's own: the preparation under the id offered is the visitor's of one attempt.
+    const id = `e2e-live-station-${testInfo.repeatEachIndex}-${testInfo.retry}`;
     const name = 'E2E Live Station Draft';
     await saveTokenInSettings(page, TOKEN);
     const live = await page.request.post(`${ADMIN_BASE}/scenario/store`, {
@@ -427,7 +437,7 @@ test.describe('Admin token field @admin', () => {
     expect(await live.json()).toMatchObject({ savedToDisk: true, switchable: true });
     await openInStudio(page, ADMIN_BASE, draftStation(id, name));
     await saveToDisk(page);
-    await expect(page.getByText(`Saved "${id}" draft JSON to disk at scenarios/${id}.json. ${id} is also the id of a scenario this server already holds, so Run cannot prepare this draft under it. Give it an id of its own to prepare it.`)).toBeVisible();
+    await expect(page.getByText(`Saved "${id}" draft JSON to disk at scenarios/${id}.json. This server already holds a scenario with this id, so Run prepares the draft under another.`)).toBeVisible();
     await expect(page.getByText('Run prepares it to make it runnable.')).toHaveCount(0);
     await page.getByRole('button', { name: `Use ${id}-copy`, exact: true }).click();
     await expect(page.getByTestId('form-pane').getByRole('textbox', { name: 'Id', exact: true })).toHaveValue(`${id}-copy`);
