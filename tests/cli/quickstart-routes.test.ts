@@ -1011,6 +1011,13 @@ test('a brief on a model on this machine stays pending for 12 hours, not 10 minu
     await new Promise(resolve => setTimeout(resolve, 0));
     await new Promise(resolve => setTimeout(resolve, 0));
     assert.equal((await read()).status, 'done');
+    // Finished, it is kept for as long as the page picks it up: 12 hours from its start.
+    now += 50 * 60 * 1000;
+    assert.equal((await read()).status, 'done', 'fifty minutes after it finished, eleven hours and fifty minutes after it started');
+    now += 11 * 60 * 1000;
+    const gone = fakeRes();
+    await handleCompileFromSeedStatus(req, gone.res, poll, deps);
+    assert.equal(gone.get().status, 404, 'after 12 hours it is gone');
 
     // A second brief whose compile does not end: past 12 hours it ends, and
     // holds no place among the compiles the server runs at once.

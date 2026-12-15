@@ -19,13 +19,16 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { compileFromSeed } from '../../src/engine/compiler/compile-from-seed.js';
 import { compileScenario } from '../../src/engine/compiler/index.js';
 import { CompileStoppedError } from '../../src/engine/compiler/types.js';
 import { LOCAL_REQUEST_TIMEOUT_MS, localCallLimits } from '../../src/engine/provider/providers.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
 import { runSimulation, type RunOptions } from '../../src/runtime/orchestrator/index.js';
+import { run } from '../../src/api/run.js';
 import { recordRequestTimeouts } from './helpers/request-timeouts.js';
 import { startStubOllama, type OllamaExchange } from './helpers/stub-ollama-server.js';
 import { newStepLog, stepReply } from './helpers/stub-ollama-steps.js';
@@ -254,5 +257,36 @@ test('a stop ends a compile at once, from a scenario and from a brief', async ()
     await assert.rejects(endsPromptly(compileFromSeed({ seedText: 'A station on a frozen moon rations its power. '.repeat(6) }, routing()), 'the brief’s draft'), stopped);
   } finally {
     await stub.close();
+  }
+});
+
+test('run() passes its signal on: a stop ends the compile of a brief, and the leaders\u2019 call', async t => {
+  for (const step of ['draft', 'leaders']) {
+    await t.test(step, async () => {
+      const controller = new AbortController();
+      const cacheDir = mkdtempSync(join(tmpdir(), 'paracosm-run-stop-'));
+      const stub = await startStubOllama({
+        models: [MODEL],
+        beforeReply: request => {
+          const asks = /scenario architect/.test(request.system) ? 'draft' : /archetypal decision-maker/.test(request.system) ? 'leaders' : '';
+          if (asks !== step) return;
+          controller.abort('stopped_by_user');
+          return new Promise(() => {});
+        },
+        reply: request => /scenario architect/.test(request.system)
+          ? JSON.stringify(JSON.parse(readFileSync(new URL('../fixtures/compiler/draft-orchard-with-tables.json', import.meta.url), 'utf-8')))
+          : stepReply(request, newStepLog()),
+      });
+      try {
+        const started = run('A station on a frozen moon rations its power. '.repeat(6), {
+          provider: 'ollama', model: MODEL, baseUrl: stub.url, maxTurns: 1, signal: controller.signal, cacheDir,
+        });
+        await assert.rejects(endsPromptly(started, `run() stopped at its ${step}`));
+        assert.ok(controller.signal.aborted, `run() reached its ${step}`);
+      } finally {
+        await stub.close();
+        rmSync(cacheDir, { recursive: true, force: true });
+      }
+    });
   }
 });
