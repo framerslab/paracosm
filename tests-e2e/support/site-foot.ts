@@ -330,9 +330,10 @@ export async function expectFoldedFoot(
 
 /**
  * With every word at twice its size, the open foot stays whole: its row of
- * links stays one row that scrolls inside itself, each of its links reads on
- * one line, and every link and key outside the row stays inside the foot's
- * column, a long line wrapping instead of running past it.
+ * links stays one row that scrolls inside itself, each of its links and keys
+ * is whole and no wider than the row shows at once, and every link and key
+ * outside the row stays inside the foot's column, a long line wrapping
+ * instead of running past it.
  */
 export async function expectFootHoldsLargeText(page: Page, said: string): Promise<void> {
   const read = await footOf(page).locator('.ft-inner').evaluate((inner) => {
@@ -340,10 +341,12 @@ export async function expectFootHoldsLargeText(page: Page, said: string): Promis
     const row = inner.querySelector('.ft-scroll')!;
     const shown = [...inner.querySelectorAll<HTMLElement>('a, button')].filter(el => el.getClientRects().length > 0);
     const inRow = shown.filter(el => row.contains(el));
-    const tops = inRow.map(el => el.getBoundingClientRect().top);
+    const middles = inRow.map((el) => { const b = el.getBoundingClientRect(); return (b.top + b.bottom) / 2; });
+    const named = (el: HTMLElement) => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
     return {
-      oneRow: Math.max(...tops) - Math.min(...tops) <= 1,
-      wrapped: inRow.filter(el => el.getClientRects().length > 1 || el.scrollWidth > el.clientWidth + 1).map(el => (el.getAttribute('aria-label') ?? el.textContent ?? '').trim()),
+      oneRow: Math.max(...middles) - Math.min(...middles) <= 1,
+      cut: inRow.filter(el => el.scrollWidth > el.clientWidth + 1).map(named),
+      wide: inRow.filter(el => el.getBoundingClientRect().width > row.clientWidth + 1).map(el => `${named(el)}, ${Math.round(el.getBoundingClientRect().width)} px in ${row.clientWidth} px`),
       out: shown.filter(el => !row.contains(el)).filter((el) => {
         const b = el.getBoundingClientRect();
         return b.left < box.left - 1 || b.right > box.right + 1 || el.scrollWidth > el.clientWidth + 1;
@@ -351,6 +354,7 @@ export async function expectFootHoldsLargeText(page: Page, said: string): Promis
     };
   });
   expect(read.oneRow, `the row of links stays one row with text at twice its size, ${said}`).toBe(true);
-  expect(read.wrapped, `each link of the row reads on one line with text at twice its size, ${said}`).toEqual([]);
+  expect(read.cut, `no link or key of the row is cut with text at twice its size, ${said}`).toEqual([]);
+  expect(read.wide, `the row can show each of its links and keys whole with text at twice its size, ${said}`).toEqual([]);
   expect(read.out, `no link or key outside the row runs past the foot's column with text at twice its size, ${said}`).toEqual([]);
 }

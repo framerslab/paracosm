@@ -69,7 +69,7 @@
 import { test, expect, type APIRequestContext, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { failures, measureText, saidOf } from '../support/readability.js';
-import { FOOT_KEY, FOOT_LINKS, FOOT_SOCIALS, expectFoldedFoot, expectFootHoldsLargeText, expectShortFoot, foldKey, footNav, footOf, openFoot } from '../support/site-foot.js';
+import { FOOT_KEY, FOOT_LINKS, FOOT_SOCIALS, expectFoldedFoot, expectFootHoldsLargeText, expectShortFoot, foldFoot, foldKey, footNav, footOf, openFoot } from '../support/site-foot.js';
 import { scaleText, SERVERS } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pages are read from the local servers this suite starts.');
@@ -573,11 +573,11 @@ test('the foot keeps its one row at 320 and 360 px, and with text at twice its s
         await expectShortFoot(page, width, `${path} in the dark look`);
       }
     }
-    await page.setViewportSize({ width: 390, height: 844 });
-    for (const path of ['/contact', '/privacy']) {
+    for (const [path, width] of [['/contact', 390], ['/privacy', 320]] as const) {
+      await page.setViewportSize({ width, height: 844 });
       await openForFoot(page, path);
       await scaleText(page, 2);
-      await expectFootHoldsLargeText(page, `${path} at 390 px`);
+      await expectFootHoldsLargeText(page, `${path} at ${width} px`);
     }
     expect(errors).toEqual([]);
   } finally {
@@ -671,6 +671,7 @@ test('the row of links scrolls with Earlier and Later at its ends, and the arrow
     const settled = () => page.evaluate(() => new Promise<void>((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())); }));
     await expect(earlier).toBeDisabled();
     await expect(later).toBeEnabled();
+    await expect(row, 'the side that hides links fades').not.toHaveCSS('mask-image', 'none');
 
     // Later moves the row most of its width; at its end it waits and hands its focus to Earlier.
     await later.click();
@@ -700,6 +701,7 @@ test('the row of links scrolls with Earlier and Later at its ends, and the arrow
       await page.keyboard.press('ArrowRight');
       await expect(nav.getByRole('link', { name, exact: true })).toBeFocused();
       await expect(nav.getByRole('link', { name, exact: true })).toBeInViewport({ ratio: 1 });
+      await expect(row, `no fade covers ${name} while it has the focus`).toHaveCSS('mask-image', 'none');
     }
     await page.keyboard.press('ArrowRight');
     await expect(foot.getByRole('link', { name: 'Frame.dev on X', exact: true })).toBeFocused();
@@ -723,10 +725,14 @@ test('the row of links scrolls with Earlier and Later at its ends, and the arrow
       ...FOOT_LINKS.map(link => link.label), ...FOOT_SOCIALS.map(social => social.name), 'Frame.dev', 'AgentOS', 'Hide foot',
     ]);
 
-    // At 1,440 px the row fits the foot and shows no arrow key.
+    // At 1,440 px the row fits the foot and shows no arrow key; a focused one hands its focus to the key beside it.
+    await row.evaluate((el) => { el.scrollLeft = 0; });
+    await expect(later).toBeEnabled();
+    await later.focus();
     await page.setViewportSize({ width: 1440, height: 900 });
     await expect(earlier).toHaveCount(0);
     await expect(later).toHaveCount(0);
+    await expect(foot.getByRole('link', { name: 'Frame.dev on Discord', exact: true })).toBeFocused();
     expect(errors).toEqual([]);
   } finally {
     await close();
@@ -747,6 +753,50 @@ test('with scripts off the foot stands open on its one row, with no fold key and
     }
   } finally {
     await context.close();
+  }
+});
+
+test('where the page\'s script does not load, a foot this browser kept folded stands open with no fold key', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 390, height: 844 } });
+  try {
+    await openForFoot(page, '/about');
+    await foldFoot(page);
+    await page.route('**/brand/site-header.js*', route => route.abort());
+    for (const path of ['/about', '/', '/docs']) {
+      await page.goto(path);
+      await expect(page.locator('html'), `the fold is taken off on ${path}`).not.toHaveAttribute('data-foot', /.*/);
+      await expectShortFoot(page, 390, `${path} with the page's script refused`, { scripts: false, credit: path === '/docs' });
+    }
+    // The choice itself is kept: the next page whose script loads is folded.
+    await page.unroute('**/brand/site-header.js*');
+    await openForFoot(page, '/about');
+    await expectFoldedFoot(page, 390, '/about once its script loads again');
+  } finally {
+    await close();
+  }
+});
+
+test('a printed page carries every link of the foot and none of its keys, folded or open', async ({ browser }) => {
+  // A portrait sheet inside its margins, narrower than the foot's one row.
+  const { page, close } = await open(browser, 'light', { viewport: { width: 700, height: 900 } });
+  try {
+    await openForFoot(page, '/about');
+    for (const state of ['open', 'folded'] as const) {
+      await page.emulateMedia({ media: 'screen' });
+      await (state === 'open' ? openFoot(page) : foldFoot(page));
+      await page.emulateMedia({ media: 'print' });
+      const foot = footOf(page);
+      await expect(footNav(page).getByRole('link'), `every link prints, ${state}`).toHaveText(FOOT_LINKS.map(link => link.label));
+      await expect(foot.getByRole('button'), `no key prints, ${state}`).toHaveCount(0);
+      await expect(foot.locator('.ft-copy')).toBeVisible();
+      const out = await foot.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return [...el.querySelectorAll('a')].filter((link) => { const b = link.getBoundingClientRect(); return b.left < box.left || b.right > box.right + 0.5; }).map(link => link.textContent);
+      });
+      expect(out, `no link prints past the sheet, ${state}`).toEqual([]);
+    }
+  } finally {
+    await close();
   }
 });
 
