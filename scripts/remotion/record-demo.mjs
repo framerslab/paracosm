@@ -152,7 +152,9 @@ async function toTop() {
 async function openTab(label) {
   const nav = page.getByRole('navigation', { name: 'Sections', exact: true });
   const link = nav.getByRole('link', { name: label, exact: true });
-  if (await visible(link, 2500)) {
+  // The row is on the page by now. A tab it has no room for is in More's menu, so a long wait here only spends film.
+  await nav.waitFor({ state: 'visible' });
+  if (await visible(link, 250)) {
     await press(link);
     return;
   }
