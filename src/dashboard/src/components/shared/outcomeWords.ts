@@ -16,3 +16,8 @@ const WORDS: Readonly<Record<string, string>> = {
 export function outcomeWords(outcome: string | null | undefined): string {
   return (outcome && Object.hasOwn(WORDS, outcome) ? WORDS[outcome] : undefined) ?? '';
 }
+
+/** What came of a decision as a page says it: the sentence for an outcome the engine names, else the recorded value in plain words. */
+export function outcomeSaid(outcome: string): string {
+  return outcomeWords(outcome) || outcome.replace(/_/g, ' ');
+}

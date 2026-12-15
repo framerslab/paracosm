@@ -108,7 +108,7 @@ function BarDrawing() {
   );
 }
 
-/** The stamp as the run screen prints it: two words in capitals inside a hairline frame, never turned. */
+/** What came of the turn's decision, as Watch says it: one sentence inside a hairline frame, never turned. */
 function StampDrawing() {
   return (
     <Drawing kind="stamp">

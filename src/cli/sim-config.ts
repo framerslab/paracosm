@@ -1,13 +1,14 @@
 import {
-  apiKeyForProvider,
+  hasKeyField,
   resolveProviderFromCredentials,
   type ProviderCredentialOptions,
   type ProviderRoutingOptions,
 } from '../engine/provider/credentials.js';
 import { resolveProviderWithFallback } from '../engine/provider/resolver.js';
+import { addressDigest, apiKeyFor, assertTextProvider, baseUrlFor, isTextProvider, ownEntry, providerCallOptions, providerFacts, type ProviderCall } from '../engine/provider/providers.js';
 import type { KeyPersonnel } from '../engine/core/agent-generator.js';
 import type { Department } from '../engine/core/state.js';
-import type { ActorInput, ScenarioPackage } from '../engine/types.js';
+import type { ActorInput, LlmProvider, ScenarioPackage } from '../engine/types.js';
 import { clipOrderText, fillInstructions } from '../engine/presets/fill-instructions.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { buildTimeSchedule } from '../runtime/util/runtime-helpers.js';
@@ -29,7 +30,7 @@ export interface SimulationModelConfig {
   agentReactions?: string;
 }
 
-export type LlmProvider = 'openai' | 'anthropic';
+export type { LlmProvider };
 
 export interface StartingResources {
   foodMonthsReserve: number;
@@ -71,6 +72,12 @@ export interface SimulationExecutionConfig {
 export interface SimulationSetupPayload {
   actors: ActorInput[];
   provider?: LlmProvider;
+  /**
+   * The address model calls go to, for a provider on this machine (Ollama).
+   * Only a dashboard on this computer reads it from a request; the hosted
+   * demo and the platform API drop it.
+   */
+  baseUrl?: string;
   turns?: number;
   seed?: number;
   startTime?: number;
@@ -135,6 +142,8 @@ export interface SimulationSetupPayload {
 export interface NormalizedSimulationConfig {
   actors: ActorConfig[];
   provider: LlmProvider;
+  /** The address model calls go to, for a provider on this machine; see SimulationSetupPayload.baseUrl. */
+  baseUrl?: string;
   turns: number;
   seed: number;
   startTime: number;
@@ -226,7 +235,7 @@ export const DEFAULT_KEY_PERSONNEL: KeyPersonnel[] = [
  *   old defaults (all flagship for commander/depts/director): ~$35-45
  *   new defaults:                                              ~$8-12
  */
-export const DEFAULT_MODELS: Record<LlmProvider, SimulationModelConfig> = {
+export const DEFAULT_MODELS: Readonly<Partial<Record<LlmProvider, SimulationModelConfig>>> = {
   openai: {
     // Flagship: forge code correctness.
     departments: 'gpt-5.4',
@@ -311,7 +320,7 @@ export function boundedSandboxTimeoutMs(asked: unknown): number {
  * because their outputs are either short structured selections or pure
  * volume fan-outs, which the cheap tier handles fine.
  */
-export const DEMO_MODELS: Record<LlmProvider, SimulationModelConfig> = {
+export const DEMO_MODELS: Readonly<Partial<Record<LlmProvider, SimulationModelConfig>>> = {
   openai: {
     // gpt-4o for departments. gpt-4o-mini kept copying the worked
     // example verbatim for one forge and then emitting empty-property
@@ -465,8 +474,59 @@ function firstEventPerTurn<T extends { turn: number }>(events: readonly T[], tur
 export function inferProviderFromModel(model?: string): LlmProvider | undefined {
   if (!model) return undefined;
   if (model.startsWith('claude-')) return 'anthropic';
-  if (model.startsWith('gpt-') || model.startsWith('o')) return 'openai';
+  // gpt-* and the o-series (o1, o3, o4-mini); not a local tag that merely
+  // starts with an "o" (orca-mini, openhermes).
+  if (model.startsWith('gpt-') || /^o\d/.test(model)) return 'openai';
   return undefined;
+}
+
+/**
+ * True when a model named for a run on `provider` is kept. On OpenAI and
+ * Anthropic, whose role models Paracosm has tuned, a model the other of
+ * the two plainly owns (a `claude-` model on OpenAI, a `gpt-` model on
+ * Anthropic) is a value left over from a switch of provider and is
+ * replaced by the provider's own. On any other provider every model named
+ * is kept: a local tag such as `gpt-oss:20b` is a model of its own.
+ */
+export function keepsNamedModel(provider: LlmProvider, model: string): boolean {
+  if (!ownEntry(DEFAULT_MODELS, provider)) return true;
+  const owner = inferProviderFromModel(model);
+  return owner === undefined || owner === provider;
+}
+
+/**
+ * The role models a run on `provider` takes when it names none: Paracosm's
+ * tuned tiers for OpenAI and Anthropic (`DEFAULT_MODELS`, or `DEMO_MODELS`
+ * under the economy preset); for any other provider, AgentOS's default
+ * text model for every role and its low-cost model for the reactions.
+ * Undefined when AgentOS has no default model for the provider.
+ */
+export function providerDefaultModels(provider: LlmProvider, costPreset: CostPreset = 'quality'): SimulationModelConfig | undefined {
+  const tuned = ownEntry(costPreset === 'economy' ? DEMO_MODELS : DEFAULT_MODELS, provider);
+  if (tuned) return tuned;
+  const { defaultModel, cheapModel } = providerFacts(provider);
+  if (!defaultModel) return undefined;
+  return {
+    departments: defaultModel,
+    commander: defaultModel,
+    director: defaultModel,
+    judge: defaultModel,
+    agentReactions: cheapModel ?? defaultModel,
+  };
+}
+
+/** Every role on `model`, under the roles `models` names: the `model` option of a run. */
+export function modelsWithDefault(
+  model: string | undefined,
+  models: Partial<SimulationModelConfig> | undefined,
+): Partial<SimulationModelConfig> | undefined {
+  // Only a role named with a model replaces the shared one (or a pin under
+  // it): an entry left undefined keeps it.
+  const named: Partial<SimulationModelConfig> = Object.fromEntries(
+    Object.entries(models ?? {}).filter(([, value]) => typeof value === 'string' && value.length > 0),
+  );
+  if (!model) return models === undefined ? undefined : named;
+  return { commander: model, departments: model, judge: model, director: model, agentReactions: model, ...named };
 }
 
 /**
@@ -508,6 +568,79 @@ export function inferProviderFromKeys(
 }
 
 /**
+ * The provider and role models a fork's parent ran on, when its file
+ * records a provider other than OpenAI and Anthropic (a model on this
+ * machine; the turn loop writes `scenarioExtensions.modelRouting`), so the
+ * fork runs where its parent ran rather than where the last launch did.
+ * The models are the parent's own (`provenance.models`), the five roles
+ * that hold one; `addressDigest` is the digest of the address the parent's
+ * calls went to (`addressDigest` in src/engine/provider/providers.ts), when
+ * its file records one. Undefined for a parent on OpenAI or Anthropic, or one whose
+ * file names a provider the installed AgentOS does not register.
+ */
+export function forkParentRouting(
+  forkFrom: SimulationSetupPayload['forkFrom'],
+): { provider: LlmProvider; models?: Partial<SimulationModelConfig>; addressDigest?: string } | undefined {
+  const parent = forkFrom?.parentArtifact as
+    | { scenarioExtensions?: { modelRouting?: { provider?: unknown; addressDigest?: unknown } }; provenance?: { models?: Record<string, unknown> } }
+    | undefined;
+  const provider = parent?.scenarioExtensions?.modelRouting?.provider;
+  const digest = parent?.scenarioExtensions?.modelRouting?.addressDigest;
+  if (typeof provider !== 'string' || hasKeyField(provider) || !isTextProvider(provider)) return undefined;
+  const recorded = parent?.provenance?.models ?? {};
+  const models: Partial<SimulationModelConfig> = {};
+  for (const role of ['commander', 'departments', 'judge', 'director', 'agentReactions'] as const) {
+    const model = recorded[role];
+    if (typeof model === 'string' && model.length > 0) models[role] = model;
+  }
+  return {
+    provider,
+    ...(Object.keys(models).length > 0 ? { models } : {}),
+    ...(typeof digest === 'string' && digest ? { addressDigest: digest } : {}),
+  };
+}
+
+/** The provider, role models and address digest a run on a model on this machine records in its first frame. */
+export interface LocalModelRouting {
+  provider: LlmProvider;
+  /** The models of the roles the run's config names. */
+  models?: Partial<SimulationModelConfig>;
+  /** The digest of the address the run's calls go to (`addressDigest`); never the address. */
+  addressDigest?: string;
+}
+
+/**
+ * What a run on a provider other than OpenAI and Anthropic (a model on this
+ * machine) records in its first frame (`active_scenario`), so a saved copy
+ * of it is answered where it ran: its provider, the models its config names
+ * for the five roles, and the digest of the address its calls go to (the
+ * config's own, else the environment's for that provider, else the
+ * provider's default port), never the address itself. Undefined for a run
+ * on OpenAI or Anthropic, or one that names no provider.
+ *
+ * @param config The run's config: its provider, models and address.
+ * @param env The environment the run reads the provider's address from.
+ */
+export function localModelRouting(
+  config: { provider?: LlmProvider; models?: Partial<SimulationModelConfig>; baseUrl?: string },
+  env: NodeJS.ProcessEnv | undefined = process.env,
+): LocalModelRouting | undefined {
+  const provider = config.provider;
+  if (typeof provider !== 'string' || !provider || hasKeyField(provider)) return undefined;
+  const models: Partial<SimulationModelConfig> = {};
+  for (const role of ['commander', 'departments', 'judge', 'director', 'agentReactions'] as const) {
+    const model = config.models?.[role];
+    if (typeof model === 'string' && model.length > 0) models[role] = model;
+  }
+  const digest = addressDigest(provider, baseUrlFor(provider, { baseUrl: config.baseUrl }, env));
+  return {
+    provider,
+    ...(Object.keys(models).length > 0 ? { models } : {}),
+    ...(digest ? { addressDigest: digest } : {}),
+  };
+}
+
+/**
  * Cost-vs-quality preset for `runSimulation` model routing.
  *
  * - `'quality'` (default): `DEFAULT_MODELS` — departments on flagship
@@ -530,51 +663,75 @@ export function resolveSimulationModels(
   models?: Partial<SimulationModelConfig>,
   costPreset: CostPreset = 'quality',
 ): Required<SimulationModelConfig> {
-  const defaults = costPreset === 'economy' ? DEMO_MODELS[provider] : DEFAULT_MODELS[provider];
-  const normalizeModel = (
-    requested: string | undefined,
-    fallback: string,
-  ): string => {
-    if (!requested) return fallback;
-    return inferProviderFromModel(requested) === provider ? requested : fallback;
+  const defaults = providerDefaultModels(provider, costPreset);
+  const named = (requested: string | undefined): string | undefined =>
+    requested && keepsNamedModel(provider, requested) ? requested : undefined;
+  // A provider AgentOS has no default model for runs every role it is not
+  // given on a model it is given.
+  const anyNamed = named(models?.departments) ?? named(models?.commander) ?? named(models?.director)
+    ?? named(models?.judge) ?? named(models?.agentReactions);
+  const pick = (requested: string | undefined, fallback: string | undefined, role: string): string => {
+    const model = named(requested) ?? fallback ?? anyNamed;
+    if (!model) {
+      throw new Error(
+        `Name a model for provider '${provider}': AgentOS has no default text model for it. `
+        + `Pass { model } (every role) or { models: { ${role}: ... } } on the run options.`,
+      );
+    }
+    return model;
   };
 
   return {
-    commander: normalizeModel(models?.commander, defaults.commander),
-    departments: normalizeModel(models?.departments, defaults.departments),
-    judge: normalizeModel(models?.judge, defaults.judge),
-    director: normalizeModel(models?.director ?? models?.commander, defaults.director),
+    commander: pick(models?.commander, defaults?.commander, 'commander'),
+    departments: pick(models?.departments, defaults?.departments, 'departments'),
+    judge: pick(models?.judge, defaults?.judge, 'judge'),
+    director: pick(models?.director ?? models?.commander, defaults?.director, 'director'),
     // agentReactions runs once per alive agent per turn (~100 calls), so it
     // intentionally defaults to a cheaper model. Was being dropped here,
     // forcing the orchestrator to fall back to a hardcoded gpt-4o-mini even
     // when the run is on Anthropic.
-    agentReactions: normalizeModel(models?.agentReactions, defaults.agentReactions ?? defaults.departments),
+    agentReactions: pick(models?.agentReactions, defaults?.agentReactions ?? defaults?.departments, 'agentReactions'),
   };
 }
 
 type SimulationRoutingOptions = ProviderCredentialOptions & ProviderRoutingOptions & {
   provider?: LlmProvider;
+  /** Every role on this model, under the roles `models` names. */
+  model?: string;
   models?: Partial<SimulationModelConfig>;
   costPreset?: CostPreset;
 };
 
-/** Resolve the provider and the five role assignments before a simulation starts. */
+/**
+ * Resolve the provider and the five role assignments before a simulation
+ * starts, with the key, address and fallback chain every model call of the
+ * run carries (`call`).
+ */
 export function resolveSimulationRouting(
   options: SimulationRoutingOptions,
   env?: NodeJS.ProcessEnv,
   silent = false,
-) {
+): { provider: LlmProvider; apiKey: string | undefined; models: Required<SimulationModelConfig>; call: ProviderCall } {
   const requested = resolveProviderFromCredentials(options.provider, options, 'openai');
-  const { provider } = resolveProviderWithFallback(requested, {
-    apiKey: apiKeyForProvider(requested, options),
+  assertTextProvider(requested);
+  const { provider, fellBack } = resolveProviderWithFallback(requested, {
+    apiKey: apiKeyFor(requested, options),
     stayOnProvider: options.stayOnProvider,
     env,
     silent,
   });
+  // The address the caller named is the requested provider's: a run that
+  // moved to another provider sends nothing to it.
+  const call = providerCallOptions(
+    provider,
+    fellBack ? { ...options, baseUrl: undefined } : options,
+    env ?? (typeof process !== 'undefined' ? process.env : undefined),
+  );
   return {
     provider,
-    apiKey: apiKeyForProvider(provider, options),
-    models: resolveSimulationModels(provider, options.models, options.costPreset),
+    apiKey: call.apiKey,
+    models: resolveSimulationModels(provider, modelsWithDefault(options.model, options.models), options.costPreset),
+    call,
   };
 }
 
@@ -632,7 +789,8 @@ function normalizeActiveDepartments(
  * its models.
  */
 export function demoEconomics(provider: LlmProvider = DEMO_PROVIDER): ResolvedEconomicsProfile {
-  const demoModels = DEMO_MODELS[provider];
+  const demoModels = DEMO_MODELS[provider] ?? providerDefaultModels(provider, 'economy');
+  if (!demoModels) throw new Error(`Name a model for provider '${provider}': AgentOS has no default text model for it.`);
   // Pure economy tier for the hosted demo: let the 'economy' profile's
   // own model matrix win, rather than layering DEMO_MODELS on top as
   // overrides. DEMO_MODELS was pinning `gpt-4o` on departments to avoid
@@ -971,13 +1129,17 @@ export function normalizeSimulationConfig(
   // default gpt-5.4 model tiers in place and silently ran against the
   // server's env OPENAI_API_KEY while their Anthropic key sat unused
   // in ANTHROPIC_API_KEY.
-  const inferredProvider =
+  // A provider other than OpenAI and Anthropic is a deliberate choice (the
+  // dropdown's default is OpenAI), so it is kept whatever keys came with it.
+  const inferredProvider: LlmProvider =
+    (input.provider && !hasKeyField(input.provider) ? input.provider : undefined) ??
     inferProviderFromKeys(input.apiKey, input.anthropicKey) ??
     input.provider ??
     inferProviderFromModel(input.models?.commander) ??
     inferProviderFromModel(input.models?.departments) ??
     inferProviderFromModel(input.models?.judge) ??
     'openai';
+  assertTextProvider(inferredProvider);
   const { setup } = scenario;
   const forkTimeline = forkParentTimeline(input.forkFrom, setup.defaultTimePerTurn);
   const startTime = input.startTime ?? forkTimeline.startTime ?? setup.defaultStartTime ?? 0;
@@ -985,7 +1147,7 @@ export function normalizeSimulationConfig(
   const economics = resolveEconomicsProfile({
     profileId: input.economics?.profileId,
     provider: inferredProvider,
-    baseModels: DEFAULT_MODELS[inferredProvider],
+    baseModels: providerDefaultModels(inferredProvider) ?? resolveSimulationModels(inferredProvider, input.models),
     overrides: input.models,
     batchConcurrency: input.economics?.batchConcurrency,
   });
@@ -1012,9 +1174,11 @@ export function normalizeSimulationConfig(
     );
   }
 
+  const baseUrl = typeof input.baseUrl === 'string' && input.baseUrl.trim() ? input.baseUrl.trim() : undefined;
   return {
     actors: input.actors.map(actor => fillInstructions(withNeutralTraits(actor))),
     provider: inferredProvider,
+    ...(baseUrl ? { baseUrl } : {}),
     turns,
     seed: input.seed ?? setup.defaultSeed ?? 42,
     startTime,

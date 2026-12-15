@@ -217,12 +217,10 @@ $wide-gap: 24px;
   padding: 6px 10px;
   border: 1px solid var(--edge-control);
   border-radius: 3px;
-  font-family: var(--mono);
+  font-family: var(--sans);
   font-size: var(--font-read);
   line-height: 1.4;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  white-space: nowrap;
+  font-weight: 400;
   color: var(--text-1);
 }
 

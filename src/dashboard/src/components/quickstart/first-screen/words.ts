@@ -8,6 +8,7 @@
  */
 
 import { singularize } from '../../../hooks/useScenarioLabels.helpers.js';
+import { outcomeWords } from '../../shared/outcomeWords';
 
 /** A no-break space: a number and its unit stay on one line. */
 export const NBSP = '\u00a0';
@@ -423,7 +424,7 @@ export function howItWorksLines(o: { turns?: number; settlement?: string; batch?
   return [
     'Each leader follows its own orders, shown on its card. “See the full prompt” shows everything it was given.',
     'On each turn an AI leader reads the event and its departments’ reports, picks a bold or a safe option and writes why. Its rule is to take the bold option when that option’s chance reaches the leader’s bar, a number set by its personality. It breaks the rule only for a fact the odds leave out, and names that fact.',
-    'RISKY or SAFE says which option it took. WIN or LOSS says whether it paid off.',
+    'Under each decision a sentence says whether it was the risky or the cautious choice, and whether it worked.',
     `${after} a verdict names the winner or a tie, says why, and scores each ${settlement} 0${NBSP}to${NBSP}10 for survival, prosperity, morale and innovation.`,
     `With two leaders, picking a winner is optional and changes nothing in the run. Watch plays the run one turn every 6${NBSP}seconds: each colony’s people move to their new places and its figures count to their new values, and the trace beside them lists each source, forged tool and decision as it comes. Press any of them, or a person, for the whole card. Pause holds a turn, the speed key plays from 0.5x to${NBSP}4x, and the verdict comes after the last turn.`,
     `With 3${NBSP}or more leaders, each runs the scenario on its own${atATime}. The report ranks them in quarters on morale, population and deaths, with no single winner.`,
@@ -441,8 +442,8 @@ export const SAMPLE_CHANCE = 80;
 export const sampleBar = `Bar${NBSP}${SAMPLE_BAR}`;
 export const sampleChance = `Chance${NBSP}${SAMPLE_CHANCE}`;
 
-/** The stamp the sample turn earns, as the run screen prints it. */
-export const SAMPLE_STAMP = 'RISKY WIN';
+/** What came of the sample turn's decision, as Watch says it (shared/outcomeWords.ts). */
+export const SAMPLE_STAMP = outcomeWords('risky_success');
 
 /** The sample turn's four scores out of 10, in the order a verdict gives them. */
 export const SAMPLE_SCORES = [
@@ -455,7 +456,7 @@ export const SAMPLE_SCORES = [
 /** What each drawing says to a screen reader, in the order of their lines. */
 export const DRAWING_ALT = {
   bar: `A sample turn: a bar set at ${SAMPLE_BAR} with a chance of ${SAMPLE_CHANCE}, which reaches it`,
-  stamp: `The stamp that turn earns: ${SAMPLE_STAMP}, the bold option taken, and it paid off`,
+  stamp: `What came of that turn’s decision: ${SAMPLE_STAMP}`,
   scores: `Four sample scores out of 10: ${SAMPLE_SCORES.map(([name, value]) => `${name.toLowerCase()} ${value}`).join(', ')}`,
 } as const;
 

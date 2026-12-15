@@ -366,6 +366,8 @@ export class EventDirector {
     apiKey?: string,
     /** Keep the call on `provider`, also without an explicit key: the run's `stayOnProvider`. */
     stayOnProvider?: boolean,
+    /** The address the call goes to, for a provider on this machine; see `RunOptions.baseUrl`. */
+    baseUrl?: string,
   ): Promise<DirectorEventBatch> {
     const prompt = buildDirectorPrompt(ctx, maxEvents);
     const systemInstructions = directorSystemInstructions(instructions, maxEvents);
@@ -389,6 +391,7 @@ export class EventDirector {
         // event array.
         maxTokens: 2500,
         apiKey,
+        ...(baseUrl ? { baseUrl } : {}),
         stayOnProvider,
         onUsage,
         onProviderError,

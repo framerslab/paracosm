@@ -78,6 +78,8 @@ export interface RunReactionStepArgs {
   apiKey?: string;
   /** Keep every reaction call on `provider`, also without an explicit key: the run's `stayOnProvider`. */
   stayOnProvider?: boolean;
+  /** The address reaction calls go to, for a provider on this machine; see `RunOptions.baseUrl`. */
+  baseUrl?: string;
   modelConfig: SimulationModelConfig;
   execution?: Partial<SimulationExecutionConfig>;
   trackUsage: (result: { usage?: CallUsage }, site?: 'reactions') => void;
@@ -114,7 +116,7 @@ export async function runReactionStep(args: RunReactionStepArgs): Promise<Reacti
   const {
     kernel, scenario, turn, time, seed,
     turnEvents, turnEventTitles, lastEventCategory, lastOutcome,
-    provider, apiKey, stayOnProvider, modelConfig, execution,
+    provider, apiKey, stayOnProvider, baseUrl, modelConfig, execution,
     trackUsage, reportProviderError, recordSchemaAttempt, emit, generateObjectImpl,
   } = args;
 
@@ -180,6 +182,7 @@ export async function runReactionStep(args: RunReactionStepArgs): Promise<Reacti
         provider,
         apiKey,
         stayOnProvider,
+        ...(baseUrl ? { baseUrl } : {}),
         model: modelConfig.agentReactions || 'gpt-4o-mini',
         maxConcurrent: 25,
         reactionContextHook: scenario.hooks.reactionContextHook,

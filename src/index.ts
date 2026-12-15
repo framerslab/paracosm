@@ -50,10 +50,14 @@ export {
 export { createParacosmClient } from './runtime/client.js';
 export type { ParacosmClient, ParacosmClientOptions } from './runtime/client.js';
 export { ProviderKeyMissingError, resolveProviderWithFallback } from './engine/provider/resolver.js';
+export { textProviderIds, providerFacts, UnknownProviderError } from './engine/provider/providers.js';
+export type { ProviderFacts } from './engine/provider/providers.js';
+export { LocalModelUnavailableError } from './engine/provider/local-check.js';
 
 // ─── Public types from the engine ───────────────────────────────────
 export type {
   ActorConfig,
+  LlmProvider,
   ScenarioPackage, SimulationModelConfig,
 } from './engine/types.js';
 export type { Citation, ForgedToolRecord } from './cli/types.js';

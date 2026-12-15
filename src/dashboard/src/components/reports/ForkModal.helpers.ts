@@ -75,10 +75,15 @@ export function estimateForkCost(
   fromTurn: number,
   maxTurns: number,
   costPreset: 'quality' | 'economy',
-  provider: 'openai' | 'anthropic',
+  provider: string,
 ): string {
   const turnsRemaining = Math.max(0, maxTurns - fromTurn);
-  const perTurn = PER_TURN_COST[provider][costPreset];
+  // Only OpenAI's and Anthropic's runs have measured envelopes; a model on
+  // this computer costs nothing, any other provider an amount not measured.
+  if (provider === 'ollama') return '$0.00 (local model)';
+  const envelope = provider === 'openai' || provider === 'anthropic' ? PER_TURN_COST[provider] : undefined;
+  if (!envelope) return 'not measured for this provider';
+  const perTurn = envelope[costPreset];
   const total = turnsRemaining * perTurn;
   const rounded = Math.ceil(total * 10) / 10;
   return `~$${rounded.toFixed(2)}`;

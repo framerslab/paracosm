@@ -34,3 +34,10 @@ test('parseCompileCliOptions defaults to the compiler runtime defaults', () => {
   assert.equal(options.cacheDir, '.paracosm/cache');
   assert.equal(options.webSearch, true);
 });
+
+test('parseCompileCliOptions: on a model on this machine the seed searches only with --web-search', () => {
+  assert.equal(parseCompileCliOptions(['scenarios/submarine.json', '--provider', 'ollama']).webSearch, false, 'off by default on Ollama');
+  assert.equal(parseCompileCliOptions(['scenarios/submarine.json', '--provider', 'ollama', '--web-search']).webSearch, true, 'on when asked');
+  assert.equal(parseCompileCliOptions(['scenarios/submarine.json', '--provider', 'openai']).webSearch, true, 'on by default on a hosted provider');
+  assert.equal(parseCompileCliOptions(['scenarios/submarine.json', '--provider', 'openai', '--no-web-search']).webSearch, false);
+});
