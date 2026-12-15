@@ -800,6 +800,14 @@ for (const viewport of VIEWPORTS) {
       const [box, column] = await Promise.all([video.boundingBox(), way.boundingBox()]);
       expect(Math.abs(box!.width - column!.width), `the video is as wide as its column at ${viewport.width} px`).toBeLessThanOrEqual(1);
       expect(Math.abs(box!.width / box!.height - 16 / 9), 'the video keeps 16 by 9').toBeLessThan(0.02);
+      // At a desktop width the recorded screens can be read where the video stands, with the other two ways beside it.
+      if (viewport.width >= 1440) {
+        expect(box!.width, 'the video is at least 720 px wide').toBeGreaterThanOrEqual(720);
+        const [npm, references] = await Promise.all([1, 2].map(index => section(page, 'get-started').locator('.lp-way').nth(index).boundingBox()));
+        for (const beside of [npm!, references!]) expect(beside.x, 'the other ways stand beside the video').toBeGreaterThan(box!.x + box!.width);
+        expect(references!.y).toBeGreaterThanOrEqual(npm!.y + npm!.height);
+        expect(references!.y + references!.height, 'and end no lower than it').toBeLessThanOrEqual(column!.y + column!.height);
+      }
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
 
