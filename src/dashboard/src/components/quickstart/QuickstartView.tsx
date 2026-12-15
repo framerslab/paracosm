@@ -13,12 +13,12 @@ import { RunFirstScreen } from './first-screen/RunFirstScreen';
 import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
 import { readDraftObject } from './builder-draft';
 import { noRunImpressions, type RunEntry, type RunImpressions } from './first-screen/StartBand';
-import { presetLeadersForLaunch, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
+import { presetLeadersForLaunch, readLaunchSettings, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
 import type { ActorConfig } from '../../../../engine/types.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import { normalizeCredential } from '../../../../engine/provider/credentials.js';
 import { useScenarioContext } from '../../App';
-import { keepActiveRunActors, lastLaunchAddress, lastLaunchModelRoute, readTabKeyOverrides, readLastLaunchConfig, writeActiveRunActors } from '../../hooks/useLastLaunchConfig';
+import { keepActiveRunActors, lastLaunchAddress, lastLaunchModelRoute, writeActiveRunActors } from '../../hooks/useLastLaunchConfig';
 import { useToast } from '../shared/Toast';
 import { resolveSetupRedirectHref, type RunSection } from '../../tab-routing';
 import { markRunLaunchHandoff } from '../../scenario-sync';
@@ -193,8 +193,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
     // the next-run body — the same /setup endpoint reads the same
     // field names (apiKey, anthropicKey, provider, models, economics).
     const readSettings = () => {
-      const overrides = typeof window !== 'undefined' ? readTabKeyOverrides() : {};
-      const lastLaunch = typeof window !== 'undefined' ? readLastLaunchConfig(window.localStorage) : null;
+      const { overrides, lastLaunch } = readLaunchSettings(safeLocalStorage());
       // The provider keys as the server reads them: also sent to actor
       // generation, so the leaders are written on the visitor's key too.
       const keys = sessionProviderKeys(overrides);

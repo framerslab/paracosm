@@ -15,8 +15,9 @@ import { actorForLaunch } from '../../../run-payload.js';
 import {
   isLastLaunchFor,
   lastLaunchAddress,
+  lastLaunchModelRoute,
   readTabKeyOverrides,
-  readLastLaunchConfig,
+  readRoutedLaunch,
   type KeyOverrides,
 } from '../../../hooks/useLastLaunchConfig.js';
 import { hasSessionProviderKey, sessionProviderKeys, type SavedProviderKeys } from '../../settings/sessionProviderKeys.js';
@@ -52,11 +53,19 @@ export function safeLocalStorage(): Storage | null {
 }
 
 /**
- * The visitor's saved keys and last launch. Storage that throws, or holds
- * JSON that does not parse, reads as nothing saved.
+ * The visitor's saved keys and last launch, on the provider Settings names
+ * now. On a model on this machine no OpenAI or Anthropic key goes with the
+ * run, so none is read. Storage that throws, or holds JSON that does not
+ * parse, reads as nothing saved.
  */
 export function readLaunchSettings(storage: Storage | null): LaunchSettings {
-  return { overrides: readTabKeyOverrides(), lastLaunch: storage ? readLastLaunchConfig(storage) : null };
+  const lastLaunch = storage ? readRoutedLaunch(storage) : null;
+  const overrides = readTabKeyOverrides();
+  if (lastLaunchModelRoute(lastLaunch).provider) {
+    delete overrides.openai;
+    delete overrides.anthropic;
+  }
+  return { overrides, lastLaunch };
 }
 
 /**

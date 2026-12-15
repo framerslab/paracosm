@@ -9,6 +9,8 @@
 
 import type { KeptScenario } from './creatorStore.js';
 import { GROUNDED_ELSEWHERE } from './grounding.js';
+import { modelCallFields } from '../../../hooks/useLastLaunchConfig.js';
+import { safeLocalStorage } from '../../quickstart/first-screen/effectiveLaunch.js';
 
 /** What a save answered. */
 export type SaveOutcome =
@@ -180,19 +182,22 @@ function partState(status: unknown): PartState {
 /**
  * Prepares a scenario as the visitor's own Studio preparation (`POST
  * /compile` with `"studio": true`), reading the route's stream: each part
- * as its state changes, then the outcome. `signal` stops it.
+ * as its state changes, then the outcome. `signal` stops it. It is written
+ * where Settings says: on a model on this machine, with no hosted key, else
+ * on the keys in `request`.
  */
 export async function prepareScenario(
   request: Record<string, unknown>,
   onPart: (hook: string, state: PartState) => void,
   signal: AbortSignal,
 ): Promise<PrepareOutcome> {
+  const { apiKey, anthropicKey, ...rest } = request as { apiKey?: string; anthropicKey?: string };
   let res: Response;
   try {
     res = await fetch('/compile', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...request, studio: true }),
+      body: JSON.stringify({ ...rest, ...modelCallFields({ apiKey, anthropicKey }, safeLocalStorage()), studio: true }),
       signal,
     });
   } catch {
