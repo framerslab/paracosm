@@ -357,9 +357,14 @@ test('the preparation that used the day\'s last search on the visitor\'s own key
     const answer = await route.fetch();
     await route.fulfill({ json: { ...await answer.json(), compile: { maxSearches: 5 } } });
   });
-  await page.route('**/rate-limit', route => route.fulfill({
-    json: { allowed: true, remaining: 3, limit: 3, resetAt: Date.now() + 3_600_000, compile: { remaining, limit: 5, resetAt: Date.now() + 3_600_000 } },
-  }));
+  /** True once Studio has been told that no search is left. */
+  let studioToldNone = false;
+  await page.route('**/rate-limit', async (route) => {
+    const resetAt = Date.now() + 3_600_000;
+    const inStudio = route.request().frame().url().includes('tab=studio');
+    await route.fulfill({ json: { allowed: true, remaining: 3, limit: 3, resetAt, compile: { remaining, limit: 5, resetAt } } });
+    if (remaining === 0 && inStudio) studioToldNone = true;
+  });
   page.on('request', (request) => { if (isCompile(request)) remaining = 0; });
   await openTitled(page, `Last Search ${testInfo.retry}`, id);
   await openGround(page);
@@ -367,9 +372,9 @@ test('the preparation that used the day\'s last search on the visitor\'s own key
   await ground(page).getByRole('checkbox', { name: 'Search the web' }).check();
   expect(await runPrepares(page, id)).toMatchObject({ webSearch: true, seedText: 'The harbour floods every spring.' });
 
-  const counted = page.waitForResponse(response => new URL(response.url()).pathname === '/rate-limit');
+  studioToldNone = false;
   await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
-  expect((await (await counted).json()).compile.remaining).toBe(0);
+  await expect.poll(() => studioToldNone).toBe(true);
   await expect(preparedLine(page)).toBeVisible();
   const compiles: string[] = [];
   page.on('request', (request) => { if (isCompile(request)) compiles.push(request.url()); });

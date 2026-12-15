@@ -191,7 +191,7 @@ test('an authorised disk write of a plain id writes exactly one file, in the sce
     const before = filesUnder(root);
     const res = await store(api.base, { scenario: oceanStation, saveToDisk: true }, { 'X-Admin-Token': TOKEN });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { stored: true, id: oceanStation.id, savedToDisk: true, adminWrite: true, switchable: true });
+    assert.deepEqual(await res.json(), { stored: true, id: oceanStation.id, savedToDisk: true, adminWrite: true, switchable: true, preparable: false });
     assert.deepEqual(filesUnder(root), [...before, join('scenarios', `${oceanStation.id}.json`)].sort());
     assert.ok((await catalogIds(api.base)).includes(oceanStation.id));
   });
