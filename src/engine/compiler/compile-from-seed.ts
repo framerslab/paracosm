@@ -22,13 +22,15 @@
  * @module paracosm/compiler/compile-from-seed
  */
 import { z } from 'zod';
-import { compileScenario } from './index.js';
+import { compileScenario, defaultCompileModel } from './index.js';
 import { seedDraftToScenarioJson } from './seed-draft-world.js';
 import { readSeedPage } from './seed-ingestion.js';
 import { validateSeedWorld } from './validate.js';
 import type { CompileOptions } from './types.js';
 import type { ScenarioLabels, ScenarioPackage } from '../types.js';
-import { apiKeyForProvider, resolveProviderFromCredentials } from '../provider/credentials.js';
+import { resolveProviderFromCredentials } from '../provider/credentials.js';
+import { apiKeyFor, assertTextProvider, baseUrlFor } from '../provider/providers.js';
+import { checkLocalModels } from '../provider/local-check.js';
 import { generateValidatedObject } from '../../llm/generateValidatedObject.js';
 
 /**
@@ -260,7 +262,14 @@ export async function compileFromSeed(
     options,
     'anthropic',
   );
-  const model = options.draftModel ?? options.model ?? 'claude-sonnet-5-5';
+  try {
+    assertTextProvider(provider);
+  } catch (err) {
+    options.onProgress?.('draft', 'failed');
+    throw err;
+  }
+  const model = options.draftModel ?? options.model ?? defaultCompileModel(provider) ?? 'claude-sonnet-5-5';
+  const baseUrl = baseUrlFor(provider, options);
 
   // A seed that is a URL alone: the page is read here, once. Its text is
   // the draft's seed, and the compile below is handed the same text in
@@ -285,6 +294,16 @@ export async function compileFromSeed(
     readSeedUrl = async () => page;
   }
 
+  // A model on this machine is checked before the draft: a stopped server
+  // or a model not pulled ends the compile here, with the message that
+  // says what to do.
+  try {
+    await checkLocalModels(provider, baseUrl, [model]);
+  } catch (err) {
+    options.onProgress?.('draft', 'failed');
+    throw err;
+  }
+
   const hint = input.domainHint ? `\n\nDomain hint: ${input.domainHint}` : '';
   const prompt = `Seed source material:\n"""\n${seedText}\n"""${hint}\n\nRespond with a scenario JSON that matches DraftScenarioSchema. Remember: defaultPopulation must be 10-1000 (representative sample, NOT the real-world headcount from the seed). All ids must be kebab-case. Department instructions must be 10-400 chars. Give every metric its starting value, and list the kinds of event with what each brings.`;
 
@@ -298,7 +317,8 @@ export async function compileFromSeed(
       systemCacheable: DRAFT_SYSTEM_PROMPT,
       prompt,
       maxRetries: 3,
-      apiKey: apiKeyForProvider(provider, options),
+      apiKey: apiKeyFor(provider, options),
+      ...(baseUrl ? { baseUrl } : {}),
       stayOnProvider: options.stayOnProvider,
     });
   } catch (err) {

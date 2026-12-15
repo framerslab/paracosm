@@ -27,7 +27,7 @@ describe('createFieldCrowd', () => {
     assert.equal(colony.marked(colony.marked(first)), colony.marked(first));
   });
 
-  it("names a turn's own featured people where the first ones of note are not on its roster", () => {
+  it("takes a colony's people of note from the leader's own first roster, not from a starting colony of other people", () => {
     // A starting colony of other people, as a run may record it, then a crew whose first two are featured.
     const start = turnOf(0, roster(12, n => ({ agentId: `start-${n}`, featured: n < 5 })));
     const crew = turnOf(1, roster(9, n => ({ featured: n < 2 })));

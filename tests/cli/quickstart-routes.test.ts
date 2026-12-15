@@ -295,6 +295,82 @@ test('compile-from-seed: rejects one actor before starting the compile', async (
   assert.equal(compileCalls, 0);
 });
 
+test('generate-leaders: a dashboard on this computer writes them on the model on this machine the request names, at its address, with no key and no fallback', async () => {
+  const seen: Array<Record<string, unknown>> = [];
+  const impl = (async (opts: Record<string, unknown>) => {
+    seen.push(opts);
+    return { object: { actors: leaderNames(1, 3).map(stubLeader) }, text: '', usage: {} };
+  }) as never as NonNullable<QuickstartDeps['generateActorObject']>;
+  const route = { provider: 'ollama', model: 'qwen2.5:14b', baseUrl: 'http://192.168.1.20:11434' };
+  const { res, get } = fakeRes();
+  // The tab holds a hosted key too: it goes nowhere.
+  await handleGenerateActors(
+    {} as IncomingMessage, res,
+    { scenarioId: marsScenario.id, count: 3, apiKey: 'sk-visitor-not-real', ...route },
+    fakeDeps({ generateActorObject: impl, localModelRoutes: true }),
+  );
+  assert.equal(get().status, 200, JSON.stringify(get().body));
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].provider, 'ollama');
+  assert.equal(seen[0].model, 'qwen2.5:14b');
+  assert.equal(seen[0].baseUrl, 'http://192.168.1.20:11434');
+  assert.equal(seen[0].apiKey, undefined, 'no key goes to a model on this machine');
+  assert.deepEqual(seen[0].fallbackProviders, [], 'no fallback to a hosted provider');
+});
+
+test('generate-leaders: off this computer a named model on this machine is not taken, and an address is refused', async () => {
+  const seen: Array<Record<string, unknown>> = [];
+  const impl = (async (opts: Record<string, unknown>) => {
+    seen.push(opts);
+    return { object: { actors: leaderNames(1, 3).map(stubLeader) }, text: '', usage: {} };
+  }) as never as NonNullable<QuickstartDeps['generateActorObject']>;
+  const refused = fakeRes();
+  await handleGenerateActors(
+    {} as IncomingMessage, refused.res,
+    { scenarioId: marsScenario.id, count: 3, provider: 'ollama', baseUrl: 'http://10.0.0.5:11434' },
+    fakeDeps({ generateActorObject: impl }),
+  );
+  assert.equal(refused.get().status, 400);
+  assert.match(String(refused.get().body.error), /takes no model address \(baseUrl\)/);
+  assert.equal(seen.length, 0, 'the refused request made no model call');
+
+  const ignored = fakeRes();
+  await handleGenerateActors(
+    {} as IncomingMessage, ignored.res,
+    { scenarioId: marsScenario.id, count: 3, provider: 'ollama', model: 'qwen2.5:14b' },
+    fakeDeps({ generateActorObject: impl }),
+  );
+  assert.equal(ignored.get().status, 200);
+  assert.equal(seen[0].provider, 'anthropic', "the server's own default, as before");
+});
+
+test('compile-from-seed: a dashboard on this computer compiles on the model on this machine the request names, and keeps the route out of the brief', async () => {
+  _resetCompileJobsForTest();
+  const calls: Array<{ input: Record<string, unknown>; options: Record<string, unknown> }> = [];
+  const compileFn = ((async (input: Record<string, unknown>, options: Record<string, unknown>) => {
+    calls.push({ input, options });
+    return await new Promise(() => { /* never resolves */ });
+  }) as unknown) as QuickstartDeps['compileFn'];
+  const { res, get } = fakeRes();
+  await handleCompileFromSeed(
+    {} as IncomingMessage, res,
+    { seedText: VALID_SEED, apiKey: 'sk-visitor-not-real', provider: 'ollama', model: 'qwen2.5:14b', baseUrl: 'http://192.168.1.20:11434' },
+    fakeDeps({ compileFn, localModelRoutes: true }),
+  );
+  assert.equal(get().status, 202, JSON.stringify(get().body));
+  // The compile starts on a later tick than the answer.
+  for (let tick = 0; tick < 50 && calls.length === 0; tick++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls.length, 1, 'the compile started');
+  const { input, options } = calls[0];
+  assert.equal(options.draftProvider, 'ollama');
+  assert.equal(options.draftModel, 'qwen2.5:14b');
+  assert.equal(options.provider, 'ollama');
+  assert.equal(options.baseUrl, 'http://192.168.1.20:11434');
+  assert.equal(options.stayOnProvider, true);
+  assert.equal(options.apiKey, undefined, "the visitor's hosted key goes nowhere");
+  assert.deepEqual(Object.keys(input).filter(k => ['provider', 'model', 'baseUrl', 'apiKey'].includes(k)), [], 'the brief holds no route and no key');
+});
+
 test('compile-from-seed: start returns 202 + jobId for new compile', async () => {
   _resetCompileJobsForTest();
   const compileFn = (() => new Promise(() => { /* never resolves */ })) as unknown as QuickstartDeps['compileFn'];

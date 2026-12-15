@@ -18,7 +18,7 @@
  * @module paracosm/dashboard/landing/homeRun
  */
 import { GENERATIONS_PER_TURN, NEWEST_STRENGTH, tileFieldAt, tileGridFor, type TileField, type TileTurn } from '../components/viz/grid/golAges';
-import { placeCrowd, standKey, type Stander } from '../components/viz/grid/crowd';
+import { namedAt, placeCrowd, standKey, type Stander } from '../components/viz/grid/crowd';
 import { outcomeWords } from '../components/shared/outcomeWords';
 import type { LandingReplay, ReplayMeasure, ReplayPerson, ReplaySide, ReplayTraceItem } from './replayDigest';
 
@@ -222,7 +222,7 @@ export function placePeople(digest: LandingReplay, w: number, h: number): Omit<L
     return sides.map(side => side.people.filter(person => living.has(person[0])));
   });
   const drawn = SIDES.map(side => [digest.start.people, ...turns.map(sides => sides[side])]);
-  const named = digest.start.people.filter(person => person[3] === 1).map(person => String(person[0]));
+  const named = peopleOfNoteIn(digest).map(String);
   const grid = tileGridFor(w, h);
   const crowd = placeCrowd(drawn.map(field => field.map(people => people.map(standerOf))), { w, h }, named, grid);
   const places: Layout['places'] = new Map();
@@ -234,6 +234,31 @@ export function placePeople(digest: LandingReplay, w: number, h: number): Omit<L
     if (name) names.set(personKey(person), name);
   }
   return { w, h, ...grid, stands: { cols: crowd.cols, rows: crowd.rows }, places, names };
+}
+
+/** The run's people of note: its starting colony's first featured people, as the digest marks them. */
+export function peopleOfNoteIn(digest: LandingReplay): number[] {
+  return digest.start.people.filter(person => person[3] === 1).map(person => person[0]);
+}
+
+/**
+ * The people a side names at frame `index` (0 the start, then each turn): its
+ * people of note alive there then, at most three, by Watch's own rule
+ * (crowd.ts, `namedAt`), so the same turn names the same people on both pages.
+ */
+export function namedOnSide(digest: LandingReplay, index: number, side: SideIndex): number[] {
+  const people = digest.frames[Math.min(index, digest.turns) - 1]?.sides[side].people ?? digest.start.people;
+  return namedAt(peopleOfNoteIn(digest).map(String), people.filter(person => person[2] === 1).map(person => String(person[0]))).map(Number);
+}
+
+/**
+ * Where a named person's name stands: on the tiles set aside for it, or, on a
+ * field too small to set room aside for every person of note, on the side of
+ * the person with more of the field. A person named in place of one who died
+ * is then named here as on Watch.
+ */
+export function nameRoom(layout: Pick<Layout, 'w' | 'names'>, person: ReplayPerson, place: Place): { way: -1 | 1; tiles: readonly number[] } {
+  return layout.names.get(personKey(person)) ?? { way: place.x < layout.w / 2 ? 1 : -1, tiles: [] };
 }
 
 /** A run's frames as the tile rule reads turns, for one side: turn 0 is the colony both start with. */
@@ -499,6 +524,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     crossing[side].clear();
     // People still fading out from the turn before go at once on a frame shown whole.
     if (!playing) for (const gone of view.marks.querySelectorAll('.lp-leaving')) gone.remove();
+    const namedNow = new Set(namedOnSide(digest, index, side));
     for (const { person, state } of standing(index, side)) {
       const place = placeOf(person);
       if (!place) continue;
@@ -521,7 +547,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       }
       mark.setAttribute('data-state', state);
       // A double ring says the person is named here.
-      mark.toggleAttribute('data-named', state !== 'lost' && Boolean(layout?.names.has(personKey(person))));
+      mark.toggleAttribute('data-named', state !== 'lost' && namedNow.has(person[0]));
       mark.setAttribute('aria-label', personName(index, side, person[0]));
       mark.style.setProperty('--x', `${place.x.toFixed(1)}px`);
       mark.style.setProperty('--y', `${place.y.toFixed(1)}px`);
@@ -613,11 +639,12 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
 
   /** Each person a name is shown for on a side, with the tiles set aside for it. */
   function namedOn(index: number, side: SideIndex) {
-    if (!layout) return [];
-    const { names } = layout;
+    const shown = layout;
+    if (!shown) return [];
+    const named = new Set(namedOnSide(digest, index, side));
     return standing(index, side).flatMap(({ person, state }) => {
-      const room = state === 'lost' ? undefined : names.get(personKey(person));
-      return room ? [{ person, room }] : [];
+      const place = state === 'lost' || !named.has(person[0]) ? null : placeOf(person);
+      return place ? [{ person, room: nameRoom(shown, person, place) }] : [];
     });
   }
 

@@ -18,6 +18,13 @@
  * (`paracosm:lastCachedRunFingerprint`); the specs wait for that note, so
  * they read the Library only once the run on screen has ended.
  *
+ * A run key that starts the visitor's own run opens a page that sends the
+ * run (POST /setup) and, once the server has opened it, loads the run's own
+ * address, /sim?tab=sim (QuickstartView.tsx, `handOffLaunch`). Both pages
+ * show that address, and this server's run ends at once, so it can end on
+ * either. The specs read the run only once that second page has loaded: a
+ * read still under way when the page loads is lost with it.
+ *
  * On the hosted demo the example watched in place of a run is the landing
  * page's saved run, which no visitor's own list (GET /sessions) holds; this
  * server keeps its examples as pinned sessions, which every visitor's list
@@ -150,6 +157,24 @@ async function examplesInNoOwnList(page: Page, exampleIds: Iterable<string>): Pr
 const handledRun = (page: Page): Promise<string | null> =>
   page.evaluate((key) => window.sessionStorage.getItem(key), HANDLED_KEY);
 
+/**
+ * Presses a run key that starts the visitor's own run, and waits until the
+ * server has opened the run and the page has loaded the run's own address,
+ * so no read of the run spans that load. The first page's own load comes
+ * before the run is sent, so only the load after the server's answer counts.
+ */
+async function startOwnRun(page: Page, key: Locator): Promise<void> {
+  let opened = false;
+  const setup = page.waitForResponse(
+    response => response.request().method() === 'POST' && new URL(response.url()).pathname === '/setup',
+    { timeout: RUN_ENDS_MS },
+  ).then((response) => { opened = true; return response; });
+  const handedOff = page.waitForEvent('domcontentloaded', { predicate: () => opened, timeout: RUN_ENDS_MS });
+  await key.click();
+  const [answer] = await Promise.all([setup, handedOff]);
+  expect(answer.ok(), 'the server opens the visitor’s run').toBe(true);
+}
+
 /** Waits until a run on screen other than `before` has ended and reached the history effect. */
 async function runEnded(page: Page, before: string | null = null): Promise<void> {
   await expect.poll(() => handledRun(page), { timeout: RUN_ENDS_MS, message: 'the run on screen ends' })
@@ -277,7 +302,7 @@ for (const [width, look] of [[1440, 'light'], [390, 'dark']] as const) {
 
     // The visitor's own run, on the day's free run.
     await openHome(page, width, look);
-    await runKey(page, 'lunar-outpost').click();
+    await startOwnRun(page, runKey(page, 'lunar-outpost'));
     await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'sim' && !url.searchParams.has('replay'));
     await runEnded(page);
     const ownRun = await handledRun(page);

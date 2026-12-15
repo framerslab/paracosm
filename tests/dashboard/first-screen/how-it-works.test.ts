@@ -42,6 +42,6 @@ test('the sixth line says how many run at a time only when the figure is given',
 
 test('each drawing’s text alternative says the sample turn’s own figures', () => {
   assert.equal(DRAWING_ALT.bar, 'A sample turn: a bar set at 36 with a chance of 80, which reaches it');
-  assert.equal(DRAWING_ALT.stamp, 'The stamp that turn earns: RISKY WIN, the bold option taken, and it paid off');
+  assert.equal(DRAWING_ALT.stamp, 'What came of that turn’s decision: Risky choice, it worked.');
   assert.equal(DRAWING_ALT.scores, 'Four sample scores out of 10: survival 7, prosperity 6, morale 8, innovation 5');
 });

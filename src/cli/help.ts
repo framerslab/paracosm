@@ -51,7 +51,12 @@ Options:
   --turns <n>             Override turn count
   --seed <n>              Override seed
   --start-time <n>        Override start time / year
-  --provider <p>          openai | anthropic (defaults to whichever key is set)
+  --provider <p>          A provider by its AgentOS id: openai, anthropic, ollama
+                          (a model on this computer), gemini, groq or any other
+                          text provider AgentOS supports (default: whichever key is set)
+  --model <m>             Every role on this model (ollama: a pulled tag, e.g. qwen2.5:14b)
+  --base-url <url>        Address of a model on this computer
+                          (default: OLLAMA_BASE_URL, else http://localhost:11434)
   --cost <p>              quality | economy (default: quality)
   --live                  Enable live web search during department analysis
   --name <s>              Override actor name; its written orders take the new name
@@ -81,10 +86,13 @@ Options:
   --actors <path>       Custom actors.json path
   --seed <n>            Override seed
   --start-time <n>      Override start time
-  --provider <p>        openai | anthropic
+  --provider <p>        A provider by its AgentOS id (openai, anthropic, ollama, ...)
+  --model <m>           Every role on this model
+  --base-url <url>      Address of a model on this computer (ollama)
   --live                Enable live web search
 
 Environment:
+  OLLAMA_BASE_URL       Where Ollama listens (default: http://localhost:11434)
   PORT                  Dashboard port (default: 3456)
   HOST                  Address to listen on (default: 127.0.0.1; 0.0.0.0 for a container or a LAN)
   PARACOSM_ALLOWED_HOSTS Additional names a local server answers besides localhost, IP addresses and HOST (comma-separated, no port)
@@ -99,13 +107,19 @@ so re-runs hit disk. Cost: roughly $0.10 per first compile, free thereafter.
 
 Options:
   <scenario.json>       Required: path to a scenario JSON draft
-  --provider <p>        openai | anthropic (default: anthropic)
-  --model <m>           Model name (default: claude-sonnet-5-5)
+  --provider <p>        A provider by its AgentOS id: openai, anthropic, ollama
+                        (a model on this computer) or any other AgentOS text
+                        provider (default: anthropic)
+  --model <m>           Model name (default: claude-sonnet-5-5 on anthropic,
+                        else the provider's default)
+  --base-url <url>      Address of a model on this computer
+                        (default: OLLAMA_BASE_URL, else http://localhost:11434)
   --no-cache            Skip disk cache; force regeneration
   --cache-dir <dir>     Cache directory (default: .paracosm/cache)
   --seed-text <s>       Ground the scenario with an inline brief
   --seed-url <url>      Ground the scenario with a URL (Firecrawl extraction)
   --no-web-search       Skip live citation grounding during seed ingestion
+  --web-search          Search during seed ingestion on a local model too (off there by default)
   --max-searches <n>    Cap live grounding searches (default: 5)
 `;
 
