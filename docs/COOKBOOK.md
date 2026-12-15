@@ -1228,7 +1228,16 @@ Paracosm sends every call to AgentOS with the provider, the model and the addres
 
 ### Which models
 
-*Untested:* we have not yet measured which local models finish a six-turn run cleanly, and this table will hold the measurements when they exist. Until then:
+**Measured on 15 December 2026, with no GPU: neither model finished.** The machine was a GitHub `ubuntu-latest` runner with 4 CPU cores (AMD EPYC 7763) and 15.6 GiB of memory, on Ollama 0.40.22 started with `OLLAMA_CONTEXT_LENGTH=32768`, with every network but the loopback turned off and no hosted key set ([the run](https://github.com/framerslab/paracosm/actions/runs/49518377567)).
+
+| Model | Speed on one short request | `paracosm compile scenarios/submarine.json` | `paracosm run 2` |
+|---|---|---|---|
+| `qwen2.5:3b` | 13.7 tokens a second | Stopped after 62 seconds, 1 of its 7 requests answered | Stopped after 115 seconds, before turn 1, 1 of 2 requests answered |
+| `qwen2.5:7b` | 6.2 tokens a second | Stopped after 62 seconds, none of its 7 requests answered | Stopped after 122 seconds, before turn 1, neither of 2 requests answered |
+
+Each stopped with `timeout of 60000ms exceeded`, and no run was saved. AgentOS ends a request to Ollama after 60 seconds, and the time a request waits its turn counts. A compile sends seven requests at once, and Ollama answered one at a time here. Both commands needed no network: every request went to Ollama on the same machine.
+
+*Untested:* no machine with a GPU has been measured yet, and no local model has been measured through a whole run, so this table is advice:
 
 | Size | Examples | Expect |
 |---|---|---|
@@ -1236,7 +1245,7 @@ Paracosm sends every call to AgentOS with the provider, the model and the addres
 | 14B | `qwen2.5:14b` | A reasonable first pick on a 16 GB machine. |
 | 32 to 70B | `qwen2.5:32b`, `llama3.3:70b` | Closest to the hosted tiers; needs the memory to match. |
 
-Every structured call is validated with Zod and retried with the error. After the last retry a step of a run takes its fallback (the top candidates as heads at turn 0, an empty report, the safe option), so a weak model still finishes the run; the scenario draft and the leaders `run()` writes before any run have no fallback, and stop the call with the schema's error. Ollama gives a model 4k tokens of context on a machine with less than 24 GiB of VRAM ([Ollama: context length](https://docs.ollama.com/context-length)), which cuts the department prompts short: raise it with `OLLAMA_CONTEXT_LENGTH` and check the `CONTEXT` column of `ollama ps`.
+Every structured call is validated with Zod and retried with the error. A request ended at 60 seconds is not retried that way: it stopped both commands above. When a reply arrives and fails its schema, then after the last retry a step of a run takes its fallback (the top candidates as heads at turn 0, an empty report, the safe option), so a weak model still finishes the run; the scenario draft and the leaders `run()` writes before any run have no fallback, and stop the call with the schema's error. Ollama gives a model 4k tokens of context on a machine with less than 24 GiB of VRAM ([Ollama: context length](https://docs.ollama.com/context-length)), which cuts the department prompts short: raise it with `OLLAMA_CONTEXT_LENGTH` and check the `CONTEXT` column of `ollama ps`.
 
 ---
 
