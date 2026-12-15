@@ -13,12 +13,12 @@ import { RunFirstScreen } from './first-screen/RunFirstScreen';
 import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
 import { readDraftObject } from './builder-draft';
 import { noRunImpressions, type RunEntry, type RunImpressions } from './first-screen/StartBand';
-import { presetLeadersForLaunch, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
+import { presetLeadersForLaunch, readLaunchSettings, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
 import type { ActorConfig } from '../../../../engine/types.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import { normalizeCredential } from '../../../../engine/provider/credentials.js';
 import { useScenarioContext } from '../../App';
-import { keepActiveRunActors, lastLaunchAddress, lastLaunchModelRoute, readTabKeyOverrides, readLastLaunchConfig, writeActiveRunActors } from '../../hooks/useLastLaunchConfig';
+import { keepActiveRunActors, lastLaunchAddress, modelCallFields, writeActiveRunActors } from '../../hooks/useLastLaunchConfig';
 import { useToast } from '../shared/Toast';
 import { resolveSetupRedirectHref, type RunSection } from '../../tab-routing';
 import { markRunLaunchHandoff } from '../../scenario-sync';
@@ -193,8 +193,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
     // the next-run body — the same /setup endpoint reads the same
     // field names (apiKey, anthropicKey, provider, models, economics).
     const readSettings = () => {
-      const overrides = typeof window !== 'undefined' ? readTabKeyOverrides() : {};
-      const lastLaunch = typeof window !== 'undefined' ? readLastLaunchConfig(window.localStorage) : null;
+      const { overrides, lastLaunch } = readLaunchSettings(safeLocalStorage());
       // The provider keys as the server reads them: also sent to actor
       // generation, so the leaders are written on the visitor's key too.
       const keys = sessionProviderKeys(overrides);
@@ -216,7 +215,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       }
       // The leaders are written where the run goes: on that launch's model
       // on this machine, else on the keys sent.
-      return { providerKeys: keys, settingsSpread: spread, modelRoute: lastLaunchModelRoute(lastLaunch) };
+      return { settingsSpread: spread, leaderFields: modelCallFields(keys, safeLocalStorage()) };
     };
     const refuseTransport = (error: string) => {
       if (opts) opts.onFailure?.({ visitorKeyTransport: true });
@@ -243,7 +242,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
     }
     // Read again after the awaited reset: a key forgotten while /clear was
     // out is not sent.
-    const { providerKeys, settingsSpread, modelRoute } = readSettings();
+    const { settingsSpread, leaderFields } = readSettings();
     const lateTransportError = visitorKeyTransportError({ ...opts?.body, ...settingsSpread });
     if (lateTransportError) {
       refuseTransport(lateTransportError);
@@ -336,7 +335,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       const actorsRes = await fetch('/api/quickstart/generate-actors', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ scenarioId: scenario.id, count: actorCount, ...providerKeys, ...modelRoute }),
+        body: JSON.stringify({ scenarioId: scenario.id, count: actorCount, ...leaderFields }),
       });
       if (!actorsRes.ok) {
         const body = await actorsRes.json().catch(() => ({} as { error?: string }));

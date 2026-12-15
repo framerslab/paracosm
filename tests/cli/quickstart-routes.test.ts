@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { IncomingMessage, ServerResponse } from 'node:http';
+import { once } from 'node:events';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { readFileSync } from 'node:fs';
 
 import {
@@ -569,6 +570,48 @@ test('compile-from-seed: the done answers carry the visitor\'s pick, a pending o
   await handleCompileFromSeed({} as IncomingMessage, hit.res, { seedText: VALID_SEED }, deps);
   assert.equal(hit.get().status, 200);
   assert.equal(hit.get().headers['Set-Cookie'], `paracosm_scenario=${ASYNC_TEST_SCENARIO.id}`);
+});
+
+test('simulate-intervention: a twin stopped while its local model is checked opens no run, in a named scenario too', { timeout: 30_000 }, async () => {
+  // Ollama's model list is held, so the stop lands during the check.
+  let asked: () => void = () => {};
+  const checking = new Promise<void>(resolve => { asked = resolve; });
+  let answerList: () => void = () => {};
+  const ollama = createServer((_req, res) => {
+    answerList = () => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ models: [{ name: 'qwen2.5:7b' }] })); };
+    asked();
+  });
+  ollama.listen(0, '127.0.0.1');
+  await once(ollama, 'listening');
+  try {
+    const leave = new AbortController();
+    let done = 0;
+    let opened = 0;
+    const { res, get } = fakeRes();
+    const request = handleSimulateIntervention({} as IncomingMessage, res, {
+      subject: { id: 'subject-1', name: 'Maria Chen' },
+      intervention: { id: 'glp1', name: 'Semaglutide', description: 'A 12-week semaglutide and lifestyle protocol.' },
+      scenarioId: marsScenario.id,
+      provider: 'ollama',
+      model: 'qwen2.5:7b',
+      baseUrl: `http://127.0.0.1:${(ollama.address() as { port: number }).port}`,
+    }, fakeDeps({
+      localModelRoutes: true,
+      waitToOpen: () => ({ left: leave.signal, done: () => { done += 1; } }),
+      openRun: () => { opened += 1; throw new Error('the stopped twin opened a run'); },
+    }));
+    await checking;
+    leave.abort();
+    answerList();
+    await request;
+    assert.equal(get().status, 409);
+    assert.equal(get().body.code, 'run_left');
+    assert.equal(opened, 0);
+    assert.ok(done > 0, 'its note is let go');
+  } finally {
+    ollama.closeAllConnections();
+    ollama.close();
+  }
 });
 
 test('simulate-intervention opens a run of its own for the caller, in the scenario the run is in', async () => {

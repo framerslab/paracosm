@@ -4,10 +4,10 @@
  * so the outcome shifts deterministically without sending the visitor back to
  * Settings.
  *
- * Reads the last-launch config and the per-provider key overrides through the
- * useLastLaunchConfig helpers, so the localStorage contract lives in one
- * place. What keeps a press from starting a run is said under the item, with
- * the menu still open.
+ * Reads the last-launch config, on the provider Settings names now, and the
+ * key overrides that provider takes through `readLaunchSettings`, as Start
+ * does, so the localStorage contract lives in one place. What keeps a press from starting
+ * a run is said under the item, with the menu still open.
  *
  * @module paracosm/dashboard/layout/RunAgainItem
  */
@@ -16,8 +16,6 @@ import { useRunStart, useScenarioContext, useScenarioReady } from '../../App';
 import {
   buildNextRunConfig,
   isLastLaunchFor,
-  readTabKeyOverrides,
-  readLastLaunchConfig,
   writeActiveRunActors,
   writeLastLaunchConfig,
   type PersistedActor,
@@ -25,6 +23,7 @@ import {
 import { resolveSetupRedirectHref } from '../../tab-routing';
 import { emitLaunched, markRunLaunchHandoff } from '../../scenario-sync';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
+import { readLaunchSettings, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 
 export function RunAgainItem({ className, wordsClassName }: { className: string; wordsClassName: string }) {
   const [launching, setLaunching] = useState(false);
@@ -38,12 +37,11 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
     setNotice(undefined);
     setLaunching(true);
     try {
-      const prev = readLastLaunchConfig(window.localStorage);
+      const { overrides, lastLaunch: prev } = readLaunchSettings(safeLocalStorage());
       if (!prev || !isLastLaunchFor(prev, scenario.id)) {
         setNotice(`No previous launch config found for ${scenario.labels.name}. Run once from Settings first.`);
         return;
       }
-      const overrides = readTabKeyOverrides();
       const next = buildNextRunConfig(prev, overrides);
       const transportError = visitorKeyTransportError(next);
       if (transportError) {

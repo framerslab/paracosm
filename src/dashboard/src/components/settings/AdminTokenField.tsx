@@ -65,7 +65,7 @@ export function AdminTokenField() {
   return (
     <div>
       <p className={styles.intro}>
-        Admin writes on this server take its <code>ADMIN_TOKEN</code>: Save to Disk in the scenario editor below,
+        Admin writes on this server take its <code>ADMIN_TOKEN</code>: Save to this server&apos;s disk in Studio,
         Delete server data in the run actions menu, and Rename and Delete in a scenario&apos;s details. Enter the
         token once. The dashboard sends it only on those requests, as the <code>X-Admin-Token</code> header, and
         keeps it in this browser.

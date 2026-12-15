@@ -14,10 +14,12 @@ import * as React from 'react';
 import { scenarioSourceDigest } from '../../../../../engine/schema/scenario-source.js';
 import { sendEvent } from '../../../analytics/send.js';
 import { noteStudioRun } from '../../../analytics/studioRun.js';
-import { readTabKeyOverrides } from '../../../hooks/useLastLaunchConfig.js';
+import { modelCallFields, readTabKeyOverrides } from '../../../hooks/useLastLaunchConfig.js';
+import { safeLocalStorage } from '../../quickstart/first-screen/effectiveLaunch.js';
 import { parseRateLimit } from '../../quickstart/first-screen/useServerFacts.js';
 import { buildScenarioCompileRequest } from '../../settings/scenarioCompileRequest.js';
-import { hasSessionProviderKey, sessionProviderKeys } from '../../settings/sessionProviderKeys.js';
+import { sessionProviderKeys } from '../../settings/sessionProviderKeys.js';
+import { hasProviderCredentials } from '../../../../../engine/provider/credentials.js';
 import { copyIdOf, idOfText, readKept } from './creatorStore.js';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, clearAdminToken, dropUnsendableAdminToken, readAdminToken } from '../../../admin-token.js';
 import { NO_GROUNDING, dayUsed, groundKey, groundMatches, linkLimitWords, type Grounding } from './grounding.js';
@@ -37,6 +39,9 @@ import {
 
 /** Who pays for a preparation: the host's key on the hosted demo, the visitor's own key, or the server's. */
 export type PreparePayer = 'host' | 'own' | 'server';
+
+/** Whether a preparation runs on the visitor's own key: they hold one, and Settings names no model on this machine. */
+const ownKeyPays = (): boolean => hasProviderCredentials(modelCallFields(sessionProviderKeys(readTabKeyOverrides()), safeLocalStorage()));
 
 /** A sentence under the row of keys, with the key it offers when it offers one. */
 export interface CreatorNote {
@@ -380,7 +385,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     };
   }, [saved]);
 
-  const ownKey = hasSessionProviderKey(readTabKeyOverrides());
+  const ownKey = ownKeyPays();
   const payer: PreparePayer = ownKey ? 'own' : hosted === true ? 'host' : 'server';
   // On the visitor's own key past the day's count the host's search does not run, so until the
   // count comes back a preparation made without the search is one these fields ask for too. One
@@ -487,7 +492,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     // One press at a time: the claim is made before the first wait, so a second press finds it.
     if (at.problems > 0 || at.scenario === undefined || running.current) return;
     running.current = true;
-    const key: PreparePayer = hasSessionProviderKey(readTabKeyOverrides()) ? 'own' : hosted === true ? 'host' : 'server';
+    const key: PreparePayer = ownKeyPays() ? 'own' : hosted === true ? 'host' : 'server';
     const groundedIn = groundingNow.current;
     const scenarioId = at.id;
     /** True once the file or Ground it changed since the press: Run saves, prepares and opens the version of the press alone. */
