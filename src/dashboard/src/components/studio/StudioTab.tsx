@@ -21,7 +21,9 @@ import { ScenarioCreator } from './creator/ScenarioCreator.js';
 import { StartList } from './creator/StartList.js';
 import { YourScenarios, type YourRow } from './creator/YourScenarios.js';
 import { BUILTIN_STARTS, copyAsItsSource, copyOfScenario, scenarioText } from './creator/startScenarios.js';
-import { freeId, keptScenario, readKept, whenWords, type KeptScenario } from './creator/creatorStore.js';
+import { freeId, keptScenario, listKept, readKept, whenWords, type KeptScenario } from './creator/creatorStore.js';
+import { ReferenceLink } from './creator/ReferenceLink.js';
+import { placeFromHref, type ReferencePlace } from './creator/scenarioReference.js';
 import { scenarioFromHref } from './creator/creatorView.js';
 import { setJsonValue } from './creator/jsonEdit.js';
 import { bundleRefused, kindLine, notAStudioFile } from './fileKind.js';
@@ -56,6 +58,11 @@ interface LoadedState {
   input: Extract<StudioInput, { kind: 'single' | 'bundle' }>;
   filename: string;
   promote: PromoteResult | null;
+}
+
+/** A scenario's file as the visitor's copy. A copy of a scenario a model compiled keeps the compiler's mark. */
+function markedCopy(source: Record<string, unknown>, provenance: unknown): Record<string, unknown> {
+  return { ...copyOfScenario(source), ...(provenance ? { provenance } : {}) };
 }
 
 /** The Studio tab's entry point and dashboard file picker. */
@@ -116,6 +123,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   const [scenario, setScenario] = React.useState<{ text: string; filename: string; kept?: KeptScenario | null; copyOf?: string; opened: number } | null>(null);
   /** The id an address named that neither this browser nor this server holds. */
   const [notFound, setNotFound] = React.useState<string | null>(null);
+  /** The part the reference's Edit this part in Studio asked to show. */
+  const [place, setPlace] = React.useState<ReferencePlace | null>(null);
   /** The start view's sentence for a scenario Edit this scenario could not open. */
   const [startNote, setStartNote] = React.useState<string | null>(null);
   /** An Edit this scenario request made offline, which opens when the connection is back. */
@@ -174,7 +183,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       if (passed()) return true;
       if (res.status === 403 || res.status === 404) return false;
       if (!res.ok) return again(res.status);
-      const answer = await res.json() as { kind?: string; digest?: string; source?: unknown };
+      const answer = await res.json() as { kind?: string; digest?: string; source?: unknown; provenance?: unknown };
       if (passed()) return true;
       if (typeof answer.source !== 'object' || answer.source === null) return again(res.status);
       const sourceKind = answer.kind ?? '';
@@ -185,7 +194,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       const row = mine?.rows.find(entry => entry.id === id);
       // The visitor's own scenario opens as itself; any other opens as their copy.
       if (sourceKind !== 'draft' && !(sourceKind === 'studio' && row)) {
-        openNew({ text: scenarioText(copyOfScenario(answer.source as Record<string, unknown>)), filename: `${title} copy`, copyOf: id });
+        openNew({ text: scenarioText(markedCopy(answer.source as Record<string, unknown>, answer.provenance)), filename: `${title} copy`, copyOf: id });
         return true;
       }
       const at = Date.now();
@@ -234,7 +243,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     setWaiting(null);
     setKind({ text: openingWords });
     // The answer's type is named: `typeof answer` here would read the `null` it starts as.
-    type SourceAnswer = { kind?: string; digest?: string; source?: unknown };
+    type SourceAnswer = { kind?: string; digest?: string; source?: unknown; provenance?: unknown };
     let answer: SourceAnswer | null = null;
     let status = 0;
     try {
@@ -320,7 +329,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       return;
     }
     const builtin = sourceKind === 'builtin' || BUILTIN_STARTS.some(start => start.id === request.id);
-    const copy = copyOfScenario(source);
+    const copy = markedCopy(source, answer.provenance);
     const openCopy = () => {
       openCount.current += 1;
       const copyId = freeId(String(copy.id), new Set(Object.keys(readKept())));
@@ -362,6 +371,20 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     // The request stays in the address until a file answers it: Back and Forward, or a reload, meet an offer or a Try again as it stood.
     if (editRequestFrom(window.location.href)) window.history.replaceState(window.history.state, '', hrefWithoutEdit(window.location.href));
   }, [scenario, loaded]);
+  // The reference's Edit this part in Studio: the scenario last open here, with that part in view.
+  React.useEffect(() => {
+    const asked = placeFromHref(window.location.href);
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('section')) return;
+    url.searchParams.delete('section');
+    window.history.replaceState(window.history.state, '', url.toString());
+    if (!asked || scenarioFromHref(window.location.href) || editRequestFrom(window.location.href)) return;
+    const last = listKept()[0];
+    if (!last) return;
+    setPlace(asked);
+    setScenario({ text: last.text, filename: last.title, kept: last, opened: Date.now() });
+    // The address is read once, when the tab opens.
+  }, []);
   React.useEffect(() => {
     if (!waiting) return undefined;
     const back = () => { void openEdit(waiting); };
@@ -533,8 +556,10 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
             filename={scenario.filename}
             kept={scenario.kept}
             copyOf={scenario.copyOf ?? scenario.kept?.copyOf}
+            initialPlace={place}
             onClose={() => {
               openCount.current += 1;
+              setPlace(null);
               setScenario(null);
             }}
             onDuplicate={(text) => {
@@ -599,6 +624,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
                     ))}
                   </ul>
                   <p>A file is read in this page. Saving a scenario sends it to this server.</p>
+                  <p><ReferenceLink className={styles.referenceLink} /></p>
                 </aside>
               </div>
             </div>

@@ -8,6 +8,7 @@
  */
 
 import type { KeptScenario } from './creatorStore.js';
+import { GROUNDED_ELSEWHERE } from './grounding.js';
 
 /** What a save answered. */
 export type SaveOutcome =
@@ -73,6 +74,8 @@ export interface MineRow {
   prepared: boolean;
   savedAt?: string;
   preparedAt?: string;
+  /** True where the preparation read a brief or a link besides the file. */
+  grounded?: boolean;
 }
 
 /**
@@ -104,7 +107,7 @@ export function keptFromServer(o: {
     editedAt: savedAt ?? preparedAt ?? o.now,
     problems: 0,
     ...(o.kind === 'draft' ? { saved: { text: o.text, at: savedAt ?? o.now } } : {}),
-    ...(o.kind === 'studio' && o.digest ? { preparedDigest: o.digest, preparedAt: preparedAt ?? o.now, preparedId: o.id } : {}),
+    ...(o.kind === 'studio' && o.digest ? { preparedDigest: o.digest, preparedAt: preparedAt ?? o.now, preparedId: o.id, ...(o.row?.grounded ? { preparedGround: GROUNDED_ELSEWHERE } : {}) } : {}),
   };
 }
 
@@ -155,10 +158,11 @@ export type PartState = 'waiting' | 'writing' | 'done' | 'kept from last time';
 
 /** What a preparation ended with. */
 export type PrepareOutcome =
-  | { kind: 'prepared'; id: string }
+  /** `searchSkipped` where the server ran no search it was asked for: the day's count of them was used. */
+  | { kind: 'prepared'; id: string; searchSkipped: boolean }
   | { kind: 'stopped' }
   /** The day's free preparations from this address are used. */
-  | { kind: 'limit'; message?: string }
+  | { kind: 'limit'; message?: string; limit?: number; resetAt?: number }
   | { kind: 'no_visitor' }
   /** A part failed, or the server ended the stream with an error. */
   | { kind: 'failed'; message: string; part?: string }
@@ -197,7 +201,7 @@ export async function prepareScenario(
   if (!res.ok) {
     const body = await bodyOf(res);
     const message = textOf(body.error);
-    if (res.status === 429) return { kind: 'limit', message };
+    if (res.status === 429) return { kind: 'limit', message, limit: numberOf(body.limit), resetAt: numberOf(body.resetAt) };
     if (res.status === 403 && body.error === 'no_visitor') return { kind: 'no_visitor' };
     return { kind: 'refused', status: res.status, message };
   }
@@ -232,7 +236,7 @@ export async function prepareScenario(
         } else if (event === 'error') {
           return { kind: 'failed', message: textOf(data.error) ?? 'The server stopped preparing.', part: lastPart };
         } else if (event === 'complete' && typeof data.id === 'string') {
-          return { kind: 'prepared', id: data.id };
+          return { kind: 'prepared', id: data.id, searchSkipped: data.searchSkipped === true };
         }
       }
     }
@@ -240,6 +244,23 @@ export async function prepareScenario(
     return signal.aborted ? { kind: 'stopped' } : { kind: 'no_answer' };
   }
   return signal.aborted ? { kind: 'stopped' } : { kind: 'failed', message: 'The server ended before the scenario was prepared.', part: lastPart };
+}
+
+/**
+ * True when the scenario every visitor sees under `id` is this very version
+ * (`GET /scenario/source` with `shipped=1`). A Studio preparation is one
+ * maker's, and may have read more than its file, so it never counts.
+ */
+export async function catalogHolds(id: string, digest: string): Promise<boolean> {
+  if (!digest) return false;
+  try {
+    const res = await fetch(`/scenario/source?${new URLSearchParams({ id, shipped: '1' })}`, { cache: 'no-store' });
+    if (!res.ok) return false;
+    const body = await bodyOf(res);
+    return body.digest === digest && body.kind !== 'studio' && body.kind !== 'draft';
+  } catch {
+    return false;
+  }
 }
 
 /** Makes `id` the visitor's chosen scenario (`POST /scenario/switch`). */

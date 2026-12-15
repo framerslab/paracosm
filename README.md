@@ -292,7 +292,7 @@ The dashboard on your computer serves its own fonts and loads no analytics: only
 
 ## Defining a world
 
-The authoring contract is JSON because JSON validates, diffs, caches, and snapshots. A draft can be hand-written, generated from a prompt, or grounded with `seedText` / `seedUrl`.
+The authoring contract is JSON because JSON validates, diffs, caches, and snapshots. A draft can be hand-written, generated from a prompt, or grounded with `seedText` / `seedUrl`. The [scenario file reference](docs/SCENARIO_FILE.md) names every part of the file with its rule and an example.
 
 ```json
 {
@@ -379,7 +379,7 @@ cp .env.example .env  # add OPENAI_API_KEY or ANTHROPIC_API_KEY
 npm run dashboard     # opens http://localhost:3456
 ```
 
-The dashboard ships a scenario editor for writing, importing, compiling, and running custom worlds from the browser, plus the live Branches view for forks.
+The dashboard ships Studio, a creator for writing, opening, checking and running custom worlds from the browser, plus the live Branches view for forks.
 
 ### Run: Simulation and Digital twin
 
