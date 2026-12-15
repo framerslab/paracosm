@@ -209,8 +209,9 @@ export function WatchGridPanels({
           </p>
           {shown && <p className={styles.colonyFacts} data-type-role="quiet">
             {leader?.archetype && <><AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>{leader.archetype}</AiWritten>{' · '}</>}
-            {shown.turn === 0 ? 'Turn 0' : `Turn ${shown.turn}, ${shown.time}${startTime === undefined ? '' : `, year ${shown.time - startTime}`}`}
-            {` · ${bands} ${bands === 1 ? 'department' : 'departments'}`}
+            {/* No-break spaces hold "Turn 6", "year 40" and "5 departments" together where the line wraps. */}
+            {shown.turn === 0 ? 'Turn\u00a00' : `Turn\u00a0${shown.turn}, ${shown.time}${startTime === undefined ? '' : `, year\u00a0${shown.time - startTime}`}`}
+            {` · ${bands}\u00a0${bands === 1 ? 'department' : 'departments'}`}
           </p>}
         </>) : mapGetsScreen ? (
           <div className={styles.panelHead}>

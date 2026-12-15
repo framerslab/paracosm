@@ -312,6 +312,14 @@ export function costWords(costUSD: number | undefined): string {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(costUSD);
 }
 
+/**
+ * The cost where no column header names it (a list row's third line, the
+ * open run's facts): as the Cost cell says it, or "Cost not recorded".
+ */
+export function costFact(costUSD: number | undefined): string {
+  return costUSD === undefined || !Number.isFinite(costUSD) ? 'Cost not recorded' : costWords(costUSD);
+}
+
 /** The Turns cell's count, and its words in the phone's line ("6 turns"). */
 export function turnsWords(turns: number | undefined): { figure: string; words: string } {
   if (turns === undefined) return { figure: '–', words: 'Turns not recorded' };

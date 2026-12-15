@@ -29,7 +29,7 @@ import { AiWritten } from '../shared/AiWritten.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { offlineName } from './offline.js';
 import { Trajectory } from './Trajectory.js';
-import { costWords, dateWords, leadersWords, outcomeWords, ownTitle, RESULT_WORD, resultName, rowName, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+import { costFact, costWords, dateWords, leadersWords, outcomeWords, ownTitle, RESULT_WORD, resultName, rowName, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 import type { RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 
 /** How the rows are laid out: three lines a run, or one line a run in columns. */
@@ -223,7 +223,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
           <div className={styles.lineThree} data-line="3">
             <span data-cell="turns">{turns.words}</span>
             {' · '}
-            <span data-cell="cost">{costWords(row.costUSD)}</span>
+            <span data-cell="cost">{costFact(row.costUSD)}</span>
             {' · '}
             <span className={styles.outcomeWords} data-cell="outcome">{outcomeWords(row.outcome)}</span>
           </div>
@@ -245,7 +245,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
             {row.kind === 'example' && <span className={styles.second}>Example run</span>}
             {first && <span className={styles.second}>First</span>}
           </td>
-          <td className={styles.leaders} data-cell="leaders"><span className={styles.cut}><LeadersWords row={row} /></span></td>
+          <td className={styles.leaders} data-cell="leaders"><span className={styles.cut} title={leadersWords(row)}><LeadersWords row={row} /></span></td>
           <td className={styles.turns} data-cell="turns">{turns.figure}</td>
           <td className={styles.date} data-cell="date">
             <time dateTime={dateTime}>
@@ -256,7 +256,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
           </td>
           <td className={styles.runtime} data-cell="runtime">{runTimeWords(row.durationMs) ?? 'Not recorded'}</td>
           <td className={styles.cost} data-cell="cost">{costWords(row.costUSD)}</td>
-          <td className={styles.outcome} data-cell="outcome"><span className={styles.cut}>{outcomeWords(row.outcome)}</span></td>
+          <td className={styles.outcome} data-cell="outcome"><span className={styles.cut} title={outcomeWords(row.outcome)}>{outcomeWords(row.outcome)}</span></td>
         </>
       )}
     </tr>

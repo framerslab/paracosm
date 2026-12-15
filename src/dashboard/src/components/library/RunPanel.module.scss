@@ -20,6 +20,11 @@
     padding: 0 0 1rem;
     border-left: 0;
   }
+
+  // The panel scrolls, so what it holds keeps its own height: the row of keys
+  // scrolls sideways, which would otherwise let it shrink under the lines
+  // around it and leave its keys behind them.
+  > * { flex-shrink: 0; }
 }
 
 .head {
@@ -488,8 +493,9 @@
 }
 
 // Delete stands apart at the end of the row of keys.
+// It gives up its width before a key is cut at the row's edge.
 .apart {
-  flex: 1 0 1rem;
+  flex: 1 1 1rem;
 }
 
 // On a phone: Watch and More, each half of the row.

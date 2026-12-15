@@ -226,15 +226,17 @@ a.scenarioName {
 }
 
 // The widths hold each column's words whole at 1,200 px in every locale:
-// "Dec 13 2026 07:18 PM" in the Date column, "6 min 36 s" in Run time.
+// "Dec 13 2026 07:18 PM" in the Date column, "6 min 36 s" in Run time,
+// "$13.54" in Cost and "Ranked first: Sarah Lindgren" in Outcome. A
+// longer pair of leaders or outcome is cut with its whole words on hover.
 .colChoose { width: 52px; }
 .colScenario { width: 11rem; }
 .colLeaders { width: auto; }
 .colTurns { width: 4.5rem; }
 .colDate { width: 12.5rem; }
 .colRuntime { width: 6.5rem; }
-.colCost { width: 6rem; }
-.colOutcome { width: 14rem; }
+.colCost { width: 5rem; }
+.colOutcome { width: 15.5rem; }
 
 .table[data-layout='table'] td.choose { padding: 0; }
 

@@ -54,7 +54,7 @@ import { inactiveKeysWords, OFFLINE_RUN } from './offline.js';
 
 /** Why Compare is inactive: the visitor's runs and the examples together are one run. */
 export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
-import { costWords, dateWords, leadersWords, outcomeWords, pointWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+import { costFact, dateWords, leadersWords, outcomeWords, pointWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 
 /** What the panel says when the run's file did not load. */
 export const RUN_FILE_FAILED = 'This run’s file did not load.';
@@ -195,10 +195,50 @@ const MENU_WIDTH = 224;
 const MENU_EDGE = 8;
 
 /**
+ * Keeps a menu that stands over the window by its key: a scroll or a resize
+ * places it again from where the key is now, and closes it once the key is
+ * out of sight (out of the window, or scrolled out of its row of keys). A
+ * scroll still under way as the menu opened, as when the key was scrolled
+ * into view to be pressed, moves the menu with its key and leaves it open.
+ *
+ * @param open Whether the menu is open.
+ * @param keyRef The key the menu hangs from.
+ * @param menuRef The menu: a scroll inside it moves nothing.
+ * @param placeFrom The menu's place from the key's box.
+ * @param setPlace Sets the menu's place.
+ * @param close Closes the menu.
+ */
+function useMenuByKey(open: boolean, keyRef: React.RefObject<HTMLElement | null>, menuRef: React.RefObject<HTMLElement | null>,
+  placeFrom: (box: DOMRect) => React.CSSProperties, setPlace: (place: React.CSSProperties) => void, close: () => void): void {
+  const latest = React.useRef({ placeFrom, setPlace, close });
+  latest.current = { placeFrom, setPlace, close };
+  React.useEffect(() => {
+    if (!open) return;
+    const follow = (event: Event) => {
+      if (event.type === 'scroll' && event.target instanceof Node && menuRef.current?.contains(event.target)) return;
+      const key = keyRef.current;
+      const box = key?.getBoundingClientRect();
+      const row = key?.closest(`.${styles.keys}`)?.getBoundingClientRect();
+      const seen = (b: DOMRect, within: { top: number; left: number; bottom: number; right: number }) =>
+        b.bottom > within.top && b.top < within.bottom && b.right > within.left + 1 && b.left < within.right - 1;
+      if (!box || !seen(box, { top: 0, left: 0, bottom: window.innerHeight, right: window.innerWidth }) || (row && !seen(box, row))) latest.current.close();
+      else latest.current.setPlace(latest.current.placeFrom(box));
+    };
+    window.addEventListener('scroll', follow, true);
+    window.addEventListener('resize', follow);
+    return () => {
+      window.removeEventListener('scroll', follow, true);
+      window.removeEventListener('resize', follow);
+    };
+  }, [open, keyRef, menuRef]);
+}
+
+/**
  * The Export key's menu: the run's file and its report, as the run's
  * leader's record holds them. The menu stands over the panel, placed from
  * its key, since the row of keys scrolls sideways and would hide a menu
- * hung inside it; a scroll or a resize that moves the key closes it.
+ * hung inside it; a scroll or a resize moves it with its key, and closes it
+ * once the key is out of sight.
  */
 function ExportMenu({ onPick, ready, offlineId }: {
   onPick: (format: 'json' | 'html' | 'pdf') => Promise<void>;
@@ -219,19 +259,16 @@ function ExportMenu({ onPick, ready, offlineId }: {
     const outside = (event: PointerEvent) => {
       if (!boxRef.current?.contains(event.target as Node)) setOpen(false);
     };
-    const moved = (event: Event) => {
-      if (!menuRef.current?.contains(event.target as Node)) setOpen(false);
-    };
-    const resized = () => setOpen(false);
     document.addEventListener('pointerdown', outside);
-    window.addEventListener('scroll', moved, true);
-    window.addEventListener('resize', resized);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      window.removeEventListener('scroll', moved, true);
-      window.removeEventListener('resize', resized);
-    };
+    return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
+  const placeFrom = (box: DOMRect): React.CSSProperties => {
+    const left = Math.max(MENU_EDGE, Math.min(box.left, window.innerWidth - MENU_WIDTH - MENU_EDGE));
+    // Below the key while the window has room for the menu's three lines, else above it.
+    const below = window.innerHeight - box.bottom >= 180;
+    return below ? { top: box.bottom + 4, left } : { bottom: window.innerHeight - box.top + 4, left };
+  };
+  useMenuByKey(open, keyRef, menuRef, placeFrom, setPlace, () => setOpen(false));
   // The connection dropped with the menu open: its lines are inactive with their key, so it closes.
   const offline = offlineId !== undefined;
   React.useEffect(() => { if (offline) setOpen(false); }, [offline]);
@@ -241,12 +278,7 @@ function ExportMenu({ onPick, ready, offlineId }: {
       return;
     }
     const box = keyRef.current?.getBoundingClientRect();
-    if (box) {
-      const left = Math.max(MENU_EDGE, Math.min(box.left, window.innerWidth - MENU_WIDTH - MENU_EDGE));
-      // Below the key while the window has room for the menu's three lines, else above it.
-      const below = window.innerHeight - box.bottom >= 180;
-      setPlace(below ? { top: box.bottom + 4, left } : { bottom: window.innerHeight - box.top + 4, left });
-    }
+    if (box) setPlace(placeFrom(box));
     setOpen(true);
   };
   const pick = async (format: 'json' | 'html' | 'pdf') => {
@@ -758,27 +790,23 @@ function MoreMenu({ entries, keyRef }: { entries: readonly MoreEntry[]; keyRef: 
       const target = event.target as Node;
       if (!boxRef.current?.contains(target) && !menuRef.current?.contains(target)) setOpen(false);
     };
-    const moved = (event: Event) => { if (!menuRef.current?.contains(event.target as Node)) setOpen(false); };
     document.addEventListener('pointerdown', outside);
-    window.addEventListener('scroll', moved, true);
-    window.addEventListener('resize', () => setOpen(false), { once: true });
     requestAnimationFrame(() => menuRef.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus());
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      window.removeEventListener('scroll', moved, true);
-    };
+    return () => document.removeEventListener('pointerdown', outside);
   }, [open]);
+  const placeFrom = (box: DOMRect): React.CSSProperties => {
+    const width = Math.min(window.innerWidth - 2 * MENU_EDGE, 18 * 16);
+    const left = Math.max(MENU_EDGE, Math.min(box.right - width, window.innerWidth - width - MENU_EDGE));
+    // Under the key while the window has room for the menu, else over it.
+    const below = window.innerHeight - box.bottom >= Math.min(entries.length * 48 + 64, window.innerHeight / 2);
+    return below ? { top: box.bottom + 4, left, width, maxHeight: window.innerHeight - box.bottom - 12 }
+      : { bottom: window.innerHeight - box.top + 4, left, width, maxHeight: box.top - 12 };
+  };
+  useMenuByKey(open, keyRef, menuRef, placeFrom, setPlace, () => setOpen(false));
   const toggle = () => {
     if (open) return close(false);
     const box = keyRef.current?.getBoundingClientRect();
-    if (box) {
-      const width = Math.min(window.innerWidth - 2 * MENU_EDGE, 18 * 16);
-      const left = Math.max(MENU_EDGE, Math.min(box.right - width, window.innerWidth - width - MENU_EDGE));
-      // Under the key while the window has room for the menu, else over it.
-      const below = window.innerHeight - box.bottom >= Math.min(entries.length * 48 + 64, window.innerHeight / 2);
-      setPlace(below ? { top: box.bottom + 4, left, width, maxHeight: window.innerHeight - box.bottom - 12 }
-        : { bottom: window.innerHeight - box.top + 4, left, width, maxHeight: box.top - 12 });
-    }
+    if (box) setPlace(placeFrom(box));
     setOpen(true);
   };
   const line = (entry: MoreEntry) => entry.href && !entry.disabled ? (
@@ -979,12 +1007,15 @@ export function RunPanel(props: RunPanelProps) {
   const chosenNames = ownCohort ? chosen.map(id => ranked.find(one => one.id === id)?.name ?? '').filter(Boolean) : undefined;
 
   const date = dateWords(row.createdAt);
+  const leaderFact = row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and ');
+  // A run with no title of its own is titled by its scenario and leaders (LibraryTab), which the facts then leave out.
+  const titledByFacts = title === [row.scenario, leaderFact].filter(Boolean).join(', ');
   const facts = [
-    row.scenario,
-    row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and '),
+    titledByFacts ? null : row.scenario,
+    titledByFacts ? null : leaderFact,
     turnsWords(row.turns).words,
     date.time ? `${date.day} ${date.year}, ${date.time}` : `${date.day} ${date.year}`,
-    costWords(row.costUSD),
+    costFact(row.costUSD),
     runTimeWords(row.durationMs) ? `${runTimeWords(row.durationMs)} run time` : null,
   ].filter(Boolean) as string[];
   const kept = row.kind === 'example' ? null

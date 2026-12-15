@@ -1180,10 +1180,11 @@ test.describe('the pager', () => {
     await expect(pager(page).getByText('1 of 52', { exact: true })).toBeVisible();
   });
 
-  test('feature 6, QA 6 and 7: the pager is one row with Previous and Next at every width, numbers from desktop; one page draws none', async ({ page }) => {
-    // Numbered keys where the list has room for them: none on a phone, all at
-    // 1280 px; between, and beside an open run, as many as the row holds.
-    for (const [width, numbers, openRun] of [[320, 0, false], [390, 0, false], [600, null, false], [768, null, false], [1280, 1, false], [1440, null, true]] as const) {
+  test('feature 6, QA 6 and 7: Previous, the numbers and Next are one row at every width, numbers from 600 px; one page draws none', async ({ page }) => {
+    // Numbered keys where the list is wider than a phone: none on a phone, all
+    // at 1280 px and beside an open run. A list too narrow for the whole row
+    // gives the Page field, Go and the page line a line of their own under the keys.
+    for (const [width, numbers, openRun] of [[320, 0, false], [390, 0, false], [600, 1, false], [768, 1, false], [1280, 1, false], [1440, 1, true]] as const) {
       const p = await pageFor(page, width === 390 ? 'dark' : 'light');
       // At 1,280 px the table, where no run opens by itself; at 1,440 px the list, with a run pressed open.
       await open(p, MANY, { width, height: 800 }, width === 390 ? 'dark' : 'light', width === 1280 ? '&view=table' : '');
@@ -1192,8 +1193,12 @@ test.describe('the pager', () => {
         await rows(p).first().click();
         await expect(runPanel(p)).toBeVisible();
       }
-      const tops = await pager(p).locator('button, input').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)));
-      expect(new Set(tops).size, `${width} px: one row`).toBe(1);
+      const keyTops = await pager(p).locator('button:not([type="submit"])').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)));
+      expect(new Set(keyTops).size, `${width} px: Previous, the numbers and Next on one row`).toBe(1);
+      const jumpTops = await pager(p).locator('form').locator('button, input').evaluateAll(els => els.map(el => Math.round(el.getBoundingClientRect().top)));
+      expect(new Set(jumpTops).size, `${width} px: the Page field and Go on one row`).toBe(1);
+      // With the room for it, all of it is one row.
+      if (width === 1280 || width <= 390) expect(jumpTops[0], `${width} px: one row`).toBe(keyTops[0]);
       await expect(pager(p).getByRole('button', { name: /^Previous p/ })).toBeVisible();
       await expect(pager(p).getByRole('button', { name: /^Next p/ })).toBeVisible();
       if (numbers !== null) await expect(pager(p).getByRole('button', { name: 'Page 1' })).toHaveCount(numbers);
