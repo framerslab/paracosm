@@ -351,7 +351,7 @@ test('a disk save says whether Run can prepare the saved file under its id: neve
     // A draft under an id nothing else names is prepared under it.
     const fresh = await save({ ...draft, id: 'deep-ocean-draft' });
     assert.deepEqual([fresh.switchable, fresh.preparable], [false, true]);
-    // So is the id of a built-in's own file: no visitor's preparation takes it.
+    // A built-in's id takes no preparation either: the file is written, and the built-in stays what the id names.
     const builtin = await save({ ...draft, id: 'mars-genesis' });
     assert.deepEqual([builtin.switchable, builtin.preparable], [false, false]);
     // A visitor's own save carries no word of the disk.
@@ -373,6 +373,8 @@ test('a draft saved to disk is in no catalog, so the pick of its id opens a runn
     // A draft written to disk under the same id: GET /scenario/source names it a `file`, a scenario in no catalog.
     const written = await store(api.base, { scenario: { ...draft, id, labels: { ...draft.labels, name: 'Disk draft' } }, saveToDisk: true }, { 'X-Admin-Token': TOKEN });
     assert.equal(written.status, 200);
+    // The id is another visitor's as well, so the administrator's Run could not prepare the draft under it.
+    assert.equal(((await written.json()) as { preparable?: boolean }).preparable, false);
     const shipped = await (await fetch(`${api.base}/scenario/source?id=${id}&shipped=1`, { headers: { Cookie: cookie } })).json() as { kind: string; source: { labels: { name: string } } };
     assert.deepEqual([shipped.kind, shipped.source.labels.name], ['file', 'Disk draft']);
     // The pick of the id opens the visitor's older save, another version than the file: Studio's Run never takes a `file` for the scenario it opens.

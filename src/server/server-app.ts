@@ -3980,11 +3980,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             });
           }
           // A saved file that is not runnable is prepared as a visitor's own (Studio's Run), and no
-          // preparation lands under an id that names a scenario every visitor sees (scenarioIdTaken):
-          // a built-in's, one the catalog keeps loaded, or a file this package ships. The answer says
-          // whether Run can prepare this file under its id.
-          preparable = !switchable && !customScenarioCatalog.has(scenarioJson.id)
-            && !hydratingScenarioIds.has(scenarioJson.id) && !shippedScenarioIds.has(scenarioJson.id);
+          // preparation lands under an id that already names something else: a built-in's, one the
+          // catalog keeps loaded, a file this package ships or another visitor's. The answer says
+          // whether POST /compile takes this file under its id.
+          preparable = !switchable && !compileIdTaken(readVisitorId(req), scenarioJson.id, true);
         } else {
           const id: unknown = scenarioJson.id;
           if (typeof id !== 'string') {

@@ -244,6 +244,141 @@ for (const newerBundle of [false, true]) {
   });
 }
 
+/** A compile request of the page: POST /compile. */
+const isCompile = (request: { url(): string; method(): string }) => new URL(request.url()).pathname === '/compile' && request.method() === 'POST';
+const preparedLine = (page: Page) => page.getByText('Prepared. Run opens it on the Run tab.');
+const runKey = (page: Page) => keys(page).getByRole('button', { name: 'Run', exact: true });
+const ground = (page: Page) => page.getByRole('region', { name: 'Ground it', exact: true });
+const briefField = (page: Page) => ground(page).getByRole('textbox', { name: 'Brief', exact: true });
+/** Opens Ground it from the creator's More. */
+async function openGround(page: Page) {
+  await keys(page).getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+  await expect(briefField(page)).toBeFocused();
+}
+/** Opens the template in the creator of the server that prepares with no model, under a title and the id made from it. */
+async function openTitled(page: Page, title: string, id: string) {
+  await page.goto(STUDIO_RUN_SERVER + studio);
+  await startRow(page, 'Template').click();
+  await field(page, 'Title').fill(title);
+  await expect(field(page, 'Id')).toHaveValue(id);
+  await expect(problems(page).getByRole('status')).toHaveText('No problems');
+}
+/** Presses Run and waits for the Run tab with the scenario open; gives the compile request Run made. */
+async function runPrepares(page: Page, id: string): Promise<Record<string, any>> {
+  const asked = page.waitForRequest(isCompile);
+  await runKey(page).click();
+  const body = (await asked).postDataJSON();
+  await expect(page).toHaveURL(new RegExp(`/sim\\?tab=quickstart(&pick=${id})?$`), { timeout: 30_000 });
+  return body;
+}
+
+test('a preparation another tab made of the same file with another brief is never taken for this tab\'s own', async ({ page, context }, testInfo) => {
+  test.setTimeout(120_000);
+  const id = `two-tabs-${testInfo.retry}`;
+  await openTitled(page, `Two Tabs ${testInfo.retry}`, id);
+  await openGround(page);
+  await briefField(page).fill('The harbour floods every spring.');
+  expect((await runPrepares(page, id)).seedText).toBe('The harbour floods every spring.');
+  await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+  await expect(preparedLine(page)).toBeVisible();
+
+  // A second tab prepares the same file under the same id, with another brief.
+  const other = await context.newPage();
+  await other.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+  await expect(preparedLine(other)).toBeVisible();
+  await openGround(other);
+  await briefField(other).fill('The harbour floods every autumn.');
+  expect((await runPrepares(other, id)).seedText).toBe('The harbour floods every autumn.');
+
+  // The first tab still holds its own brief: Run asks the server which preparation it holds, and prepares with this brief again.
+  const again = await runPrepares(page, id);
+  expect(again.seedText).toBe('The harbour floods every spring.');
+  expect(again.scenario.id).toBe(id);
+
+  // Back on a tab, its line follows the server too: what another tab prepared since is not what this one holds.
+  await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+  await expect(preparedLine(page)).toBeVisible();
+  await other.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+  await expect(preparedLine(other)).toBeVisible();
+  await openGround(other);
+  await briefField(other).fill('The harbour floods every winter.');
+  await runPrepares(other, id);
+  await expect(preparedLine(page)).toBeVisible();
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(preparedLine(page)).toHaveCount(0);
+  await expect(page.getByTestId('link-line')).toContainText('The link opens the version Run last prepared');
+  await other.close();
+  await forget(page, id);
+});
+
+test('a file edited while Run checks the server is neither saved nor prepared in two versions', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const id = `edited-meanwhile-${testInfo.retry}`;
+  await openTitled(page, `Edited Meanwhile ${testInfo.retry}`, id);
+  const asked: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && ['/scenario/store', '/compile'].includes(new URL(request.url()).pathname)) asked.push(new URL(request.url()).pathname);
+  });
+  // The server's word on the id is held back while the file changes.
+  let letAnswer = () => {};
+  const held = new Promise<void>((resolve) => { letAnswer = resolve; });
+  const lookup = (url: URL) => url.pathname === '/scenario/source' && url.searchParams.get('id') === id && url.searchParams.get('shipped') === '1';
+  await page.route(lookup, async (route) => {
+    await held;
+    await route.continue();
+  });
+  const checking = page.waitForRequest(request => lookup(new URL(request.url())));
+  await runKey(page).click();
+  await checking;
+  await field(page, 'One-line summary').fill('Written while Run was checking.');
+  await expect(problems(page).getByRole('status')).toHaveText('No problems');
+  letAnswer();
+  await expect(page.getByText('The scenario changed while Run checked it, so nothing was saved or prepared. Press Run again.')).toBeVisible();
+  expect(asked).toEqual([]);
+
+  // Pressed again, Run saves and prepares the one version now on screen.
+  const stored = page.waitForRequest(request => new URL(request.url()).pathname === '/scenario/store' && request.method() === 'POST');
+  const compiled = await runPrepares(page, id);
+  const saved = (await stored).postDataJSON();
+  expect(saved.scenario.labels.summary).toBe('Written while Run was checking.');
+  expect(compiled.scenario).toEqual(saved.scenario);
+  expect(asked).toEqual(['/scenario/store', '/compile']);
+  await forget(page, id);
+});
+
+test('the preparation that used the day\'s last search on the visitor\'s own key is still the one prepared', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const id = `last-search-${testInfo.retry}`;
+  // The hosted demo's limits, as it says them: one search left until this preparation runs, then none until tomorrow.
+  let remaining = 1;
+  await page.addInitScript(() => sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-test"}'));
+  await page.route('**/admin-config', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ json: { ...await answer.json(), compile: { maxSearches: 5 } } });
+  });
+  await page.route('**/rate-limit', route => route.fulfill({
+    json: { allowed: true, remaining: 3, limit: 3, resetAt: Date.now() + 3_600_000, compile: { remaining, limit: 5, resetAt: Date.now() + 3_600_000 } },
+  }));
+  page.on('request', (request) => { if (isCompile(request)) remaining = 0; });
+  await openTitled(page, `Last Search ${testInfo.retry}`, id);
+  await openGround(page);
+  await briefField(page).fill('The harbour floods every spring.');
+  await ground(page).getByRole('checkbox', { name: 'Search the web' }).check();
+  expect(await runPrepares(page, id)).toMatchObject({ webSearch: true, seedText: 'The harbour floods every spring.' });
+
+  const counted = page.waitForResponse(response => new URL(response.url()).pathname === '/rate-limit');
+  await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+  expect((await (await counted).json()).compile.remaining).toBe(0);
+  await expect(preparedLine(page)).toBeVisible();
+  const compiles: string[] = [];
+  page.on('request', (request) => { if (isCompile(request)) compiles.push(request.url()); });
+  await runKey(page).click();
+  await expect(page).toHaveURL(new RegExp(`/sim\\?tab=quickstart(&pick=${id})?$`), { timeout: 30_000 });
+  expect(compiles, 'the unchanged version is opened, not prepared again').toEqual([]);
+  await forget(page, id);
+});
+
 for (const width of [390, 1440]) {
   for (const look of ['light', 'dark'] as const) {
     test.describe(`Studio Author at ${width} px in the ${look} look`, () => {

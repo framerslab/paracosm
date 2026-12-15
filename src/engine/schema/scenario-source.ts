@@ -116,18 +116,18 @@ const TRAIT_RULE = 'from 0 to 1';
  * and `maxLength` count them: one a Unicode code point, so an emoji is one
  * character, where a string's `length` counts it as two.
  */
-function characters(value: string): number {
+export function characterCount(value: string): number {
   return Array.from(value).length;
 }
 
 /**
- * Text of `min` to `max` characters ({@link characters}); empty text reads
+ * Text of `min` to `max` characters ({@link characterCount}); empty text reads
  * as a part not given. The bounds are checked in code, for their words, and
  * named beside it for the JSON Schema file, which counts the same way.
  */
 function text(min: number, max: number, needed: string = NEEDED) {
   return z.string(kind(TEXT, needed)).superRefine((value, ctx) => {
-    const length = characters(value);
+    const length = characterCount(value);
     if (length === 0) ctx.addIssue({ code: 'custom', message: needed, input: value });
     else if (length < min) ctx.addIssue({ code: 'custom', message: `at least ${min} characters`, input: value });
     else if (length > max) ctx.addIssue({ code: 'custom', message: `${max.toLocaleString('en-US')} characters at most`, input: value });
@@ -137,7 +137,7 @@ function text(min: number, max: number, needed: string = NEEDED) {
 /** Text of `max` characters at most, counted as {@link text} counts them; empty text passes. */
 function textAtMost(max: number, base: z.ZodString = z.string(kind(TEXT))) {
   return base.superRefine((value, ctx) => {
-    if (characters(value) > max) ctx.addIssue({ code: 'custom', message: `${max.toLocaleString('en-US')} characters at most`, input: value });
+    if (characterCount(value) > max) ctx.addIssue({ code: 'custom', message: `${max.toLocaleString('en-US')} characters at most`, input: value });
   }).meta({ maxLength: max });
 }
 

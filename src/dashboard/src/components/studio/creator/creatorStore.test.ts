@@ -2,12 +2,13 @@
  * The scenarios Studio's creator keeps in this browser: the id a file's
  * text carries, and when an id belongs to another scenario kept here, so a
  * change of the Id field writes over no other scenario. And the number a
- * form field's text stands for as it is typed.
+ * form field's text stands for as it is typed, and how many characters a
+ * field with a limit takes.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { idOfText, keepScenario, keptByAnother, keptScenario, type KeptScenario } from './creatorStore.js';
-import { numberTyped } from './formFields.js';
+import { maxLengthFor, numberTyped } from './formFields.js';
 
 /** Runs `body` with a page's localStorage in place, empty at the start. */
 function withStorage(body: () => void): void {
@@ -66,4 +67,14 @@ test('a number field writes a number as soon as its text is one', () => {
   assert.equal(numberTyped(''), 'empty');
   for (const partial of ['-', '.', '-.']) assert.equal(numberTyped(partial), 'partial', partial);
   for (const refused of ['1e3', 'abc', '1.2.3', '--1', '1-']) assert.equal(numberTyped(refused), 'refused', refused);
+});
+
+test('a field with a limit stops at that many characters, an emoji counted as the one character the check counts', () => {
+  // A browser's maxlength counts UTF-16 units: one a letter, two an emoji.
+  const rocket = '\u{1F680}';
+  assert.equal(maxLengthFor('', 80), 80);
+  assert.equal(maxLengthFor('a'.repeat(80), 80), 80);
+  // Forty emoji are forty characters in eighty units: forty more units of text fit.
+  assert.equal(maxLengthFor(rocket.repeat(40), 80) - rocket.repeat(40).length, 40);
+  assert.equal(maxLengthFor(rocket.repeat(80), 80) - rocket.repeat(80).length, 0, 'eighty emoji fill it');
 });

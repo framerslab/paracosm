@@ -7,6 +7,7 @@
  * @module paracosm/dashboard/studio/creator/formFields
  */
 import * as React from 'react';
+import { characterCount } from '../../../../../engine/schema/scenario-source.js';
 import styles from './ScenarioForm.module.scss';
 import { valueAt } from './jsonEdit.js';
 import { pathKey, type JsonPath } from './jsonLines.js';
@@ -90,6 +91,16 @@ export interface TextFieldProps {
   onChanged?: (value: string) => void;
 }
 
+/**
+ * The `maxlength` of a field that takes `most` characters and holds `value`.
+ * A browser counts it in UTF-16 units, two for an emoji, where the check
+ * counts characters ({@link characterCount}), so the units the held text
+ * has beyond its characters are allowed for.
+ */
+export function maxLengthFor(value: string, most: number): number {
+  return most + value.length - characterCount(value);
+}
+
 /** A field of text. */
 export function TextField({ path, label, hint, rows, maxLength, placeholder, onChanged }: TextFieldProps): JSX.Element {
   const form = useForm();
@@ -100,14 +111,14 @@ export function TextField({ path, label, hint, rows, maxLength, placeholder, onC
     onChanged?.(next);
   };
   return (
-    <FieldFrame path={path} label={label} hint={maxLength !== undefined && value.length >= maxLength ? `${maxLength} characters at most.` : hint}>
+    <FieldFrame path={path} label={label} hint={maxLength !== undefined && characterCount(value) >= maxLength ? `${maxLength} characters at most.` : hint}>
       {({ id, describedBy, invalid }) => (rows ? (
         <textarea
           id={id}
           className={styles.input}
           rows={rows}
           value={value}
-          maxLength={maxLength}
+          maxLength={maxLength === undefined ? undefined : maxLengthFor(value, maxLength)}
           placeholder={placeholder}
           readOnly={form.readOnly}
           aria-invalid={invalid}
@@ -121,7 +132,7 @@ export function TextField({ path, label, hint, rows, maxLength, placeholder, onC
           type="text"
           className={styles.input}
           value={value}
-          maxLength={maxLength}
+          maxLength={maxLength === undefined ? undefined : maxLengthFor(value, maxLength)}
           placeholder={placeholder}
           readOnly={form.readOnly}
           aria-invalid={invalid}

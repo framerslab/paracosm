@@ -957,7 +957,7 @@ The dashboard sends the header from the token an operator enters in Settings, in
 { "stored": true, "id": "deep-ocean-station", "savedToDisk": false, "adminWrite": false, "switchable": true }
 ```
 
-`adminWrite` is the server's `ADMIN_WRITE` setting. `switchable` is `true` when the JSON is a runnable scenario package, which `POST /scenario/switch` can then pick. A disk save (`savedToDisk: true`) also carries `preparable`: `true` when the saved JSON is not runnable and a visitor's Studio preparation can land under its id, `false` when it is runnable or its id still names a scenario every visitor sees (a built-in, a scenario the catalog keeps loaded, a file the package ships), so a draft saved there is prepared under an id of its own.
+`adminWrite` is the server's `ADMIN_WRITE` setting. `switchable` is `true` when the JSON is a runnable scenario package, which `POST /scenario/switch` can then pick. A disk save (`savedToDisk: true`) also carries `preparable`: `true` when the saved JSON is not runnable and the caller's Studio preparation (`POST /compile` with `studio: true`) can land under its id, `false` when it is runnable or its id still names another scenario (a built-in, one the catalog keeps loaded, a file the package ships, another visitor's), so a draft saved there is prepared under an id of its own.
 
 **Status codes**
 

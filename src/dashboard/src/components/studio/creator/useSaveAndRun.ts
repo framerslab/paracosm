@@ -665,14 +665,15 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       if (data.savedToDisk) {
         // The catalog changed: Settings' list, and the page's own scenario when it is this one, read it again.
         emitScenarioUpdated(window);
-        // A draft saved under an id that names a scenario every visitor sees: the catalog keeps that
-        // scenario, and no preparation of the draft lands under its id. It is prepared under one of its own.
+        // A draft saved under an id that names a scenario the server holds besides (the catalog's
+        // runnable package stays loaded): no preparation of the draft lands under that id. It is
+        // prepared under one of its own.
         if (!data.switchable && data.preparable === false && data.id) {
           const savedAs = data.id;
           const use = freeId(`${savedAs}-copy`, new Set([savedAs, ...Object.keys(readKept())]));
           setNote({
             of: 'save',
-            text: `Saved "${savedAs}" draft JSON to disk at scenarios/${savedAs}.json. "${savedAs}" names a scenario every visitor of this server sees, so Run cannot prepare this draft under it. Give it an id of its own to prepare it.`,
+            text: `Saved "${savedAs}" draft JSON to disk at scenarios/${savedAs}.json. ${savedAs} is also the id of a scenario this server already holds, so Run cannot prepare this draft under it. Give it an id of its own to prepare it.`,
             action: { label: `Use ${use}`, run: () => { setNote(null); calls.current.setId(use); } },
           });
           return;
