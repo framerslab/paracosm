@@ -500,6 +500,41 @@ for (const viewport of VIEWPORTS) {
   });
 }
 
+for (const viewport of VIEWPORTS) {
+  test(`an unanswered consent bar leaves room for the foot and the page's end to scroll clear of it at ${viewport.width} px`, async ({ browser }) => {
+    const { page, close } = await open(browser, 'dark', { viewport, baseURL: SERVERS.consent });
+    const bar = page.getByRole('region', { name: 'Analytics choices' });
+    /** Scrolls what holds the foot to its end: the dashboard's own scroller, the window on every other page. */
+    const toTheEnd = () => footOf(page).evaluate((foot) => {
+      let view = foot.parentElement;
+      while (view && view !== document.body && !/auto|scroll/.test(getComputedStyle(view).overflowY)) view = view.parentElement;
+      const scroller = view && view !== document.body ? view : document.scrollingElement!;
+      scroller.scrollTo({ top: scroller.scrollHeight, behavior: 'instant' });
+    });
+    const gap = async () => (await bar.boundingBox())!.y - await footOf(page).evaluate(el => el.getBoundingClientRect().bottom);
+    try {
+      for (const path of ['/about', '/', '/docs', '/sim']) {
+        await openForFoot(page, path);
+        await expect(bar, `the bar waits for an answer on ${path}`).toBeVisible();
+        await expect.poll(async () => { await toTheEnd(); return gap(); }, { message: `the foot scrolls clear of the bar on ${path}` }).toBeGreaterThanOrEqual(-1);
+        // The foot's key is pressed where it stands, by the pointer.
+        const key = foldKey(page);
+        const name = path === '/sim' ? 'Show links' : 'Hide foot';
+        await expect(key).toHaveAccessibleName(name);
+        await key.click({ timeout: 5000 });
+        await expect(key).not.toHaveAccessibleName(name);
+        await page.evaluate(stored => localStorage.removeItem(stored), FOOT_KEY);
+      }
+      // Answered, the bar leaves and the foot ends the page again.
+      await bar.getByRole('button', { name: 'Reject all', exact: true }).click();
+      await expect(bar).toBeHidden();
+      await expect(footOf(page)).toHaveCSS('margin-bottom', '0px');
+    } finally {
+      await close();
+    }
+  });
+}
+
 test('the foot keeps its one row at 320 and 360 px, and with text at twice its size the row stays one row and every link stays whole', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 320, height: 844 } });
   try {

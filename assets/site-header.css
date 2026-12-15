@@ -508,7 +508,9 @@ footer.ft {
   box-sizing: border-box;
   /* The API docs' own sheet caps a footer's height; this one is as tall as its rows. */
   max-height: none;
-  margin: 0;
+  /* While the consent bar stands over the page's end, room for the foot and
+     the page's last controls to scroll clear of it (mountSiteFoot). */
+  margin: 0 0 var(--ft-clear, 0px);
   /* The rows' 44 px targets hold the words off the foot's edges, so the foot
      adds no space above or below them; the rule over it is drawn inside it. */
   padding: 0 var(--ft-pad) env(safe-area-inset-bottom, 0px);
@@ -529,6 +531,8 @@ footer.ft {
 .ft :is(p, ul) { margin: 0; }
 .ft ul { padding: 0; list-style: none; }
 .ft :focus-visible { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
+/* A link or key the focus reaches scrolls clear of the consent bar too. */
+.ft :is(a, button) { scroll-margin-bottom: var(--ft-clear, 0px); }
 
 /* The row: the links, then the social keys at its right end where they fit.
    Past the foot's width it scrolls inside itself, with no scrollbar, and the

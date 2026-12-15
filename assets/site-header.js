@@ -952,6 +952,9 @@ export function footStartsFolded(dashboard) {
  *   the foot. Earlier and Later then stand at its ends and move it most of a
  *   row's width, each pressable while there is more that way, and the left
  *   and right arrow keys move along the row's links and keys.
+ * - While the consent bar (assets/consent/consent.js) stands over the end of
+ *   the page, the foot keeps that much room under itself (`--ft-clear`), so
+ *   the page's last controls and the foot scroll clear of the bar.
  *
  * Returns a handle whose `destroy()` removes what it added.
  */
@@ -1073,7 +1076,41 @@ export function mountSiteFoot(foot) {
     cleanups.push(() => sizes.disconnect());
   }
   if (doc.fonts) listen(doc.fonts, 'loadingdone', stepState);
+
+  // The consent bar is fixed over the end of the window until it is answered.
+  // It joins the page after it loads, and its height follows its words and
+  // the window, so the bar and what scrolls the foot are both measured.
+  let bar = null;
+  let view = null;
+  const ends = new win.ResizeObserver(clearBar);
+  function watched(before, now) {
+    if (before === now) return now;
+    if (before) ends.unobserve(before);
+    if (now) ends.observe(now);
+    return now;
+  }
+  /** Keeps as much room under the foot as the consent bar covers of what scrolls it. */
+  function clearBar() {
+    bar = watched(bar, doc.getElementById('pcc'));
+    let holder = foot.parentElement;
+    while (holder && holder !== doc.body && !/auto|scroll/.test(win.getComputedStyle(holder).overflowY)) holder = holder.parentElement;
+    view = watched(view, holder && holder !== doc.body ? holder : null);
+    const box = bar ? bar.getBoundingClientRect() : null;
+    const end = view ? view.getBoundingClientRect().bottom : root.clientHeight;
+    const covered = box && box.height > 0 ? Math.max(0, Math.ceil(end - box.top)) : 0;
+    foot.style.setProperty('--ft-clear', `${covered}px`);
+  }
+  const joined = new win.MutationObserver(clearBar);
+  joined.observe(doc.body, { childList: true });
+  listen(win, 'resize', clearBar);
+  cleanups.push(() => {
+    joined.disconnect();
+    ends.disconnect();
+    foot.style.removeProperty('--ft-clear');
+  });
+
   showFold();
+  clearBar();
 
   return {
     destroy() {
