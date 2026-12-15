@@ -54,7 +54,7 @@ import {
 
 /**
  * Aggregate alive cells of a TurnSnapshot into per-department DiffCell
- * entries — one row per department label, with the agent count and the
+ * entries: one row per department label, with the agent count and the
  * dominant mood across that department's alive members. Returns []
  * when the snapshot is missing (lagging side at the playhead edge).
  */
@@ -306,7 +306,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   const [searchQuery, setSearchQuery] = useState('');
   const [findOpen, setFindOpen] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
-  // Latest crisis event that hasn't been dismissed — drives the toast
+  // Latest crisis event that hasn't been dismissed: drives the toast
   // banner. Keyed by turn + category so the same crisis is announced
   // once per turn across both leaders.
   const [crisisToast, setCrisisToast] = useState<{
@@ -564,7 +564,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     try {
       rec = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 4_000_000 });
     } catch {
-      console.warn('MediaRecorder unavailable — timelapse skipped');
+      console.warn('MediaRecorder unavailable: timelapse skipped');
       return;
     }
     recChunksRef.current = [];

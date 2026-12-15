@@ -126,11 +126,12 @@ export function VizField({ number, name, nameAuthored, archetype, archetypeAutho
     <section className={styles.column} data-testid="viz-field" data-side={side} data-place={side === 'a' ? 1 : 2} hidden={hidden}
       aria-label={`${name}'s colony`}>
       <div className={styles.head} data-testid="viz-field-head">
-        <span className={styles.number}>{number}</span>
-        <span className={styles.name} data-type-role="leader-name"><AiWritten authored={nameAuthored}>{name}</AiWritten></span>
-        {archetype && <span className={styles.archetype} title={archetype}><AiWritten authored={archetypeAuthored}>{archetype}</AiWritten></span>}
-        {shown && <span className={styles.when}>{shown.turn === 0 ? 'Turn 0' : `Turn ${shown.turn} of ${turns}`}{year !== undefined ? `, ${year}` : ''}</span>}
-        {shown && <span className={styles.alive}>{alive.length} alive</span>}
+        {/* Word spaces between the parts, which the row's flex layout leaves out, so the head reads as words. */}
+        <span className={styles.number}>{number}</span>{' '}
+        <span className={styles.name} data-type-role="leader-name"><AiWritten authored={nameAuthored}>{name}</AiWritten></span>{' '}
+        {archetype && <><span className={styles.archetype} title={archetype}><AiWritten authored={archetypeAuthored}>{archetype}</AiWritten></span>{' '}</>}
+        {shown && <><span className={styles.when}>{shown.turn === 0 ? 'Turn 0' : `Turn ${shown.turn} of ${turns}`}{year !== undefined ? `, ${year}` : ''}</span>{' '}</>}
+        {shown && <><span className={styles.alive}>{alive.length} alive</span>{' '}</>}
         <button ref={key} type="button" className={styles.detailsKey} aria-expanded={open} aria-controls={`${id}-details`} aria-haspopup="dialog"
           aria-label="Mood, ages, departments" title="Mood, ages, departments" disabled={!shown} onClick={() => open ? close() : setOpen(true)}>
           <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M3 15V9M7.5 15V4M12 15v-7M16 15H2" /></svg>
