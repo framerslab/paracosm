@@ -1191,7 +1191,10 @@ jobs:
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
 
+      # Its two servers alone: every fixture server together takes 15 of the runner's 16 GB.
       - name: Forged tool view end-to-end test
+        env:
+          E2E_ONLY_PORTS: '3462,3467'
         run: npx playwright test tests-e2e/specs/forged-tool-view.spec.ts --project=chromium-desktop
 
       # The pictures that spec takes at 390 and 1440 in both looks, at 2, 24 and 300 actors.
