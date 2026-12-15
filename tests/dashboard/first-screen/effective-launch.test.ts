@@ -37,7 +37,7 @@ import {
   type LaunchScenario,
   type LaunchScenarioWithLeaders,
 } from '../../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
-import { lastLaunchModelRoute } from '../../../src/dashboard/src/hooks/useLastLaunchConfig.js';
+import { LAST_LAUNCH_KEY, MODEL_CHOICE_KEY, lastLaunchModelRoute } from '../../../src/dashboard/src/hooks/useLastLaunchConfig.js';
 import { demoCapLine, startSecondLine, startSpoken } from '../../../src/dashboard/src/components/quickstart/first-screen/words.js';
 import { parseAdminConfig, parseRateLimit, type ServerFacts } from '../../../src/dashboard/src/components/quickstart/first-screen/useServerFacts.js';
 
@@ -437,4 +437,27 @@ test('a twin\'s usage shows only for its own-key launch under the run key the se
   assert.equal(twinUsageShown(twinLaunch(facts(true), 'run-key-0001', {}), 'run-key-0001'), false);
   assert.equal(twinUsageShown(twinLaunch(facts(false), 'run-key-0001', {}), 'run-key-0001'), false);
   assert.equal(twinUsageShown(twinLaunch({ adminConfig: { status: 'loading' } }, 'run-key-0001', {}), 'run-key-0001'), false);
+});
+
+/** The browser's storage holding `saved`, as readLaunchSettings takes it. */
+function storageOf(saved: Record<string, unknown>): Storage {
+  const map = new Map(Object.entries(saved).map(([key, value]) => [key, JSON.stringify(value)]));
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => { map.set(key, value); },
+    removeItem: (key: string) => { map.delete(key); },
+  } as unknown as Storage;
+}
+
+test('Start follows the provider chosen in Settings since the last launch: its model on every role, its address, and the launch’s other settings', () => {
+  const storage = storageOf({
+    [LAST_LAUNCH_KEY]: { scenarioId: 'mars-genesis', provider: 'openai', models: { commander: 'gpt-5.4-mini' }, turns: 4 },
+    [MODEL_CHOICE_KEY]: { provider: 'ollama', model: 'qwen2.5:7b', baseUrl: 'http://192.168.1.20:11434' },
+  });
+  const launch = effectiveLaunch(facts(false), mars, readLaunchSettings(storage), 2, 'server');
+  assert.equal(launch.body.provider, 'ollama');
+  assert.equal(launch.body.baseUrl, 'http://192.168.1.20:11434');
+  assert.deepEqual([...new Set(Object.values(launch.body.models as Record<string, string>))], ['qwen2.5:7b']);
+  assert.equal(launch.turns, 4, 'the last launch’s turns stand');
+  assert.equal(launch.provider, 'ollama', 'and the words name where the run goes');
 });
