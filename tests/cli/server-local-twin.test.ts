@@ -38,7 +38,7 @@ import type { StubRequest } from '../runtime/helpers/stub-openai-transport.js';
 import { startStubOllama, type OllamaExchange, type StubOllama } from '../runtime/helpers/stub-ollama-server.js';
 import { newStepLog, stepReply } from '../runtime/helpers/stub-ollama-steps.js';
 import { describeCalls, modelCalls, setHostKeys, withProviderWire, type WireCall } from './helpers/provider-wire.js';
-import { atlasLab, heldRun, readReplay, settingsBody, startServer, waitFor, type Runner, type RunServer } from './helpers/run-server.js';
+import { heldRun, mars, readReplay, settingsBody, startServer, waitFor, type Runner, type RunServer } from './helpers/run-server.js';
 
 const MODEL = 'qwen2.5:7b';
 const TWIN = '/api/quickstart/simulate-intervention';
@@ -281,7 +281,7 @@ test('a twin whose scenario still compiles never opens once it is stopped or a n
 
     const runner = api.cookied();
     const second = await runner.post(TWIN, { ...TWIN_BODY, ...onOllama, runKey: 'twin-overtaken' });
-    assert.equal((await runner.post('/setup', settingsBody(atlasLab))).status, 200);
+    assert.equal((await runner.post('/setup', settingsBody(mars))).status, 200);
     assert.equal((await second.json() as { code?: string }).code, 'run_left');
 
     letGo();
@@ -297,7 +297,7 @@ test('a twin whose scenario still compiles never opens once it is stopped or a n
 test('a server with no room for a twin run says so before it compiles anything', async () => {
   const held = heldRun();
   await localTwin(async ({ api, stub, onOllama }) => {
-    assert.equal((await api.cookied().post('/setup', settingsBody(atlasLab))).status, 200);
+    assert.equal((await api.cookied().post('/setup', settingsBody(mars))).status, 200);
     await waitFor(() => held.runs[0], 'the other run');
     const refused = await api.cookied().post(TWIN, { ...TWIN_BODY, ...onOllama });
     assert.equal(refused.status, 503);
