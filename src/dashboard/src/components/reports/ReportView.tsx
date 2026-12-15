@@ -295,7 +295,9 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const pageScenario = useScenarioContext();
   // The colonies' time in the run's own unit, read from its scenario; bare numbers while that is not known.
   const runScenario = useScenarioById(runFacts?.scenarioId && runFacts.scenarioId !== pageScenario.id ? runFacts.scenarioId : undefined);
-  const runLabels = !runFacts?.scenarioId || runFacts.scenarioId === pageScenario.id ? pageScenario.labels : runScenario?.labels;
+  // A run that names no scenario is read in the page's, as the rest of Reports reads it.
+  const runOwnScenario = !runFacts?.scenarioId || runFacts.scenarioId === pageScenario.id ? pageScenario : runScenario;
+  const runLabels = runOwnScenario?.labels;
   const pageScenarioReady = useScenarioReady();
   // A fork runs in its parent's scenario, and the live feed shows a run
   // only in the page's own, so a run loaded from another scenario's file
@@ -858,7 +860,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       <h3>{state.isRunning ? `Colonies at turn ${finalTurn ?? state.turn}` : 'Colonies at the end'}</h3>
       <WatchGridPanels state={aId && bId ? { ...state, actorIds: [aId, bId] } : state}
         turn={finalTurn} paused final={!state.isRunning} layout="report" startingColony={runFacts?.startingColony}
-        clock={{ unit: runLabels?.timeUnitNoun, units: runLabels?.timeUnitNounPlural }} />
+        clock={{ unit: runLabels?.timeUnitNoun, units: runLabels?.timeUnitNounPlural, start: runOwnScenario?.setup?.defaultStartTime }} />
 
       <section id="sparklines">
         <MetricSparklines metrics={metricSeries} leaderAName={nameA} leaderBName={nameB}

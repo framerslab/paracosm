@@ -47,6 +47,7 @@ import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots'
 import { aliveOnlyHere, colonyHistory, latestTurn } from './watch-grid.helpers';
 import styles from './WatchGridPanels.module.scss';
 import { turnTime } from '../shared/turnTime';
+import { pluralize } from '../../hooks/useScenarioLabels.helpers';
 
 /** The two sides of a pair: the grid's first colour and its second. */
 const PAIR_SIDES = [
@@ -91,7 +92,7 @@ function libraryTime(turn: number, time: number, clock: { unit?: string; units?:
   const at = turnTime(turn, time, clock?.unit)?.replaceAll(' ', '\u00a0');
   const past = clock?.start !== undefined && clock.start > 1 ? time - clock.start : 0;
   if (!at || !clock?.unit || past <= 0) return at;
-  return `${at}, ${`${past} ${past === 1 ? clock.unit : clock.units ?? `${clock.unit}s`} in`.replaceAll(' ', '\u00a0')}`;
+  return `${at}, ${`${past} ${past === 1 ? clock.unit : clock.units ?? pluralize(clock.unit)} in`.replaceAll(' ', '\u00a0')}`;
 }
 
 /** What stands in a chosen leader's place when the run's replay holds no colony of theirs. */
@@ -151,7 +152,8 @@ export function WatchGridPanels({
   const phone = useMediaQuery('(width < 600px)');
   const snapshotMap = useVizSnapshots(state);
   const { actorIds } = state;
-  const startTime = startingColony?.time ?? clock?.start ?? scenario.setup?.defaultStartTime;
+  // A run's own clock starts where its scenario does; the page's scenario's start is only for a run that names no clock.
+  const startTime = startingColony?.time ?? (clock ? clock.start : scenario.setup?.defaultStartTime);
   const start = useMemo(
     () => startingColony ? startingColonySnapshot(startingColony) : undefined,
     [startingColony],
