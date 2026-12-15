@@ -38,7 +38,11 @@ interface VerdictBannerProps {
 export interface PairResultWords { short: string; sentence: string }
 
 export function pairResultWords(verdict: Record<string, unknown>): PairResultWords | null {
-  if (verdict.skipped === true) return { short: 'no verdict', sentence: 'No verdict came back for this run.' };
+  if (verdict.skipped === true) {
+    // The run's own settings can turn judging off: that is no failure.
+    const off = verdict.reason === 'economics_skip';
+    return { short: 'no verdict', sentence: off ? 'This run’s economics profile skips the verdict.' : 'No verdict came back for this run.' };
+  }
   if (!verdict.winner) return null;
   const short = verdict.winner === 'tie' ? 'a tie' : `${String(verdict.winnerName || 'the winner')} wins`;
   return { short, sentence: `The verdict is in: ${short}.` };

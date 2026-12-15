@@ -189,7 +189,7 @@ for (const { size, look, reducedMotion } of [
         await page.waitForTimeout(PAUSE_HELD_MS);
         await expect(line).toHaveAttribute('aria-valuetext', lineAt(held));
         await expect(turnPages).toHaveAccessibleName(pageOf(held));
-        await expect(watch.locator('#watch-turn-heading')).toContainText(`${pageOf(held)}, ${2035 + (held - 1) * 8}`);
+        await expect(watch.locator('#watch-turn-heading')).toContainText(`${pageOf(held)}, Year ${2035 + (held - 1) * 8}`);
         expect((await shownOf(page)).slice(paused), 'nothing moves while paused').toEqual([]);
         expect(new URL(page.url()).searchParams.get('watchTurn')).toBe(String(held));
         await picture('paused');

@@ -1301,17 +1301,18 @@ function AppContent() {
   const ownVerdict = sse.verdictRunKey === sse.runKey ? sse.verdict : null;
   const forkEnded = sse.forkOutcome !== null && sse.forkOutcome.runKey === sse.runKey;
   const shownRunVerdict = ownVerdict ?? (forkEnded ? FORK_ENDED : null);
+  // A Digital Twin can run in a different scenario and use its own event feed.
+  const showsDigitalTwin = interventionRunning !== null || interventionArtifact !== null;
   useTerminalToast({
     runKey: sse.runKey,
     isComplete: shownRunComplete,
     isAborted: sse.isAborted && sse.finishRunKey === sse.runKey,
     abortReason: sse.abortReason,
     resultsCount: sse.results.length,
-    hasVerdict: Boolean(shownRunVerdict),
     replayDone: sse.replayDone,
     // Watch announces a confirmed Stop in its run status.
     userTriggeredRun: userTriggeredRun && !sse.stoppedByReader,
-    verdict: shownRunVerdict,
+    onWatch: activeTab === 'sim' && !showsDigitalTwin,
   });
 
   // Local cache fallback: write completed runs to localStorage keyed
@@ -1388,8 +1389,6 @@ function AppContent() {
 
   useSimSavedToast({ savedEvent: sse.simSaved, runKey: sse.runKey, userTriggeredRun });
 
-  // A Digital Twin can run in a different scenario and use its own event feed.
-  const showsDigitalTwin = interventionRunning !== null || interventionArtifact !== null;
   // The run whose scenario Edit this scenario opens: on Watch, the twin it shows, which may play another scenario than the page's.
   // A twin's result names its scenario in its own file, which comes over HTTP with or without its first frame on the
   // stream: the menu reads that, and never a run on the page's stream the result did not come from.

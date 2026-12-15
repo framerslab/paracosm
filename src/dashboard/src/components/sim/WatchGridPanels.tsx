@@ -261,7 +261,7 @@ export function WatchGridPanels({
             {leader?.archetype && !(stage && shown && ownTurn) && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
               <span className={styles.archetype} data-type-role={stage ? 'quiet' : 'label'} title={leader.archetype}>{leader.archetype}</span>
             </AiWritten>}
-            {shown && ownTurn && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn} · ${shown.time}${year}`}</span>}
+            {shown && ownTurn && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn}${shown.time === shown.turn ? '' : ` · ${shown.time}${year}`}`}</span>}
             {shown && <span className={styles.people} data-type-role="quiet">{figures}</span>}
           </div>
           {stage && !phone && stage.crises[index]}

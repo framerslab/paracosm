@@ -343,6 +343,37 @@ test('turn 2 fills the trace by itself, one line after another, newest first', a
   }
 });
 
+for (const width of [390, 1100, 1280, 1440]) {
+  test(`every line of the trace says its kind, leader and turn in whole words at ${width} px`, async ({ browser }) => {
+    const page = await openRun(browser, { size: width < 600 ? PHONE : { width, height: 720 }, reduced: true, at: 'watchTurn=2' });
+    try {
+      await onTurn(page, 2);
+      await expect(trace(page).locator('[data-trace-line][data-trace-turn="2"][data-trace-kind="decision"]')).toHaveCount(2);
+      // A word broken over two lines has a box on each.
+      const broken = await lines(page).evaluateAll(all => all.flatMap(line => {
+        const head = line.querySelector('[data-trace-key] > span')!;
+        const walker = document.createTreeWalker(head, NodeFilter.SHOW_TEXT);
+        const found: string[] = [];
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+            const range = document.createRange();
+            range.setStart(node, word.index);
+            range.setEnd(node, word.index + word[0].length);
+            if (new Set([...range.getClientRects()].map(box => Math.round(box.top))).size > 1) found.push(word[0]);
+          }
+        }
+        return found;
+      }));
+      expect(broken, 'words broken in the middle').toEqual([]);
+      const spill = await lines(page).evaluateAll(all => all.filter(line => line.scrollWidth > line.clientWidth + 1).length);
+      expect(spill, 'lines wider than the trace').toBe(0);
+      await picture(page, `trace-words-${width}-dark`);
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
 test('a line lights its mark on the field, and a mark lights its line', async ({ browser }) => {
   const page = await openRun(browser, { at: 'watchTurn=2' });
   try {

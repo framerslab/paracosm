@@ -53,5 +53,7 @@ test('ReplayBanner: the one-row line names the run, or its result once it can be
 test('pairResultWords: a tie, a run with no verdict, and none yet', () => {
   assert.deepEqual(pairResultWords({ winner: 'tie' }), { short: 'a tie', sentence: 'The verdict is in: a tie.' });
   assert.deepEqual(pairResultWords({ skipped: true }), { short: 'no verdict', sentence: 'No verdict came back for this run.' });
+  assert.deepEqual(pairResultWords({ skipped: true, reason: 'economics_skip' }),
+    { short: 'no verdict', sentence: 'This run’s economics profile skips the verdict.' });
   assert.equal(pairResultWords({}), null);
 });

@@ -110,14 +110,20 @@
   }
 }
 
+// In a narrow column the leader goes under the line's kind, so both keep whole words.
 .lineHead {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 0 10px;
   min-inline-size: 0;
+  overflow-wrap: break-word;
 }
 
-.kind { font-weight: 600; }
+.kind {
+  flex: none;
+  font-weight: 600;
+}
 
 .leader {
   display: inline-flex;
