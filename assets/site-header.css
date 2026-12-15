@@ -629,8 +629,9 @@ footer.ft {
   cursor: pointer;
 }
 .ft .ft-step[hidden] { display: none; }
-/* As the header's arrow keys: the edge stays, the glyph quietens. */
-.ft .ft-step:disabled { color: var(--sh-quiet); cursor: default; opacity: 0.75; }
+/* Waiting at the row's end: the edge stays, the glyph takes the edge's
+   colour, both at 4.5:1 or more on the foot's ground in both looks. */
+.ft .ft-step:disabled { color: var(--sh-edge); cursor: default; }
 .ft .ft-step svg { display: block; width: 20px; height: 20px; }
 
 /* The closing line and Hide foot: one row, 44 px tall, and 74 px where the
@@ -699,6 +700,9 @@ html[data-foot="folded"] .ft .ft-inner {
 }
 html[data-foot="folded"] .ft :is(.ft-step, .ft-social, .ft-copy, .ft-credit),
 html[data-foot="folded"] .ft .ft-list > li:not(.ft-choices) { display: none; }
+/* With no Analytics choices to show, the folded foot holds no navigation, so
+   no empty Footer landmark stands in the page. */
+html[data-foot="folded"] .ft .ft-links:not(:has(.ft-choices > :not([hidden]))) { display: none; }
 html[data-foot="folded"] .ft :is(.ft-row, .ft-scroll, .ft-base) { flex: none; }
 html[data-foot="folded"] .ft .ft-scroll {
   overflow: visible;

@@ -650,7 +650,7 @@ test('the row of links scrolls with Earlier and Later at its ends, and the arrow
       await settled();
       reached.push(await page.evaluate(() => {
         const el = document.activeElement as HTMLElement;
-        return (el.getAttribute('aria-label') ?? el.textContent ?? '').trim();
+        return (el.getAttribute('aria-label') ?? el.innerText ?? '').trim();
       }));
     }
     expect(reached.filter(name => name !== 'Earlier links' && name !== 'Later links')).toEqual([

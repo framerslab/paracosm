@@ -951,8 +951,10 @@ for (const width of [320, 390] as const) {
         expect(count, 'the foot carries its links').toBeGreaterThanOrEqual(7);
         for (let index = 0; index < count; index++) {
           const link = links.nth(index);
-          const name = `the foot's ${(await link.textContent())?.trim()} at ${width} px, ${look}`;
+          const name = `the foot's ${(await link.innerText()).trim() || (await link.getAttribute('aria-label'))} at ${width} px, ${look}`;
           await expect(link, `${name}: shown`).toBeVisible();
+          // The row of links scrolls sideways inside the foot: each link is read where the row shows it.
+          await link.scrollIntoViewIfNeeded();
           const box = (await link.boundingBox())!;
           expect(box.height, `${name}: 44 px tall at least`).toBeGreaterThanOrEqual(44);
           expect(box.x, `${name}: inside the left edge`).toBeGreaterThanOrEqual(0);

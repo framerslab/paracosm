@@ -1034,6 +1034,14 @@ export function mountSiteFoot(foot) {
       event.preventDefault();
       next.focus();
     });
+    // A link or key the focus reaches, by Tab or an arrow key, scrolls wholly
+    // into view: the browser leaves one that shows only in part where it is.
+    listen(scroller, 'focusin', (event) => {
+      const reached = event.target;
+      if (reached && reached !== scroller && typeof reached.scrollIntoView === 'function') {
+        reached.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    });
     listen(scroller, 'scroll', stepState, { passive: true });
     // The row's width, and its links', decide whether it scrolls: a key that
     // shows (Analytics choices, once the consent script shows it), a font

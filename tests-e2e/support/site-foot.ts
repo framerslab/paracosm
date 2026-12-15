@@ -307,7 +307,7 @@ export async function expectFoldedFoot(
     .filter(control => control.getClientRects().length > 0)
     .map((control) => {
       const box = control.getBoundingClientRect();
-      return { name: (control.getAttribute('aria-label') ?? control.textContent ?? '').trim(), left: box.left, right: box.right, top: box.top, width: box.width, height: box.height, px: parseFloat(getComputedStyle(control).fontSize) };
+      return { name: (control.getAttribute('aria-label') ?? (control as HTMLElement).innerText ?? '').trim(), left: box.left, right: box.right, top: box.top, width: box.width, height: box.height, px: parseFloat(getComputedStyle(control).fontSize) };
     }));
   expect(shown.map(control => control.name), `the folded foot's keys, ${said}`)
     .toEqual([...(options.choices ? ['Analytics choices'] : []), FOOT_KEYS.show]);
