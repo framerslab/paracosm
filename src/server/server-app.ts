@@ -176,10 +176,38 @@ function hostedScenarioFacts(sc: ScenarioPackage): HostedScenarioFacts {
 
 function projectHeaderMetrics(sc: ScenarioPackage) {
   return sc.ui?.headerMetrics?.map(metric => {
-    const field = sc.world?.metrics?.[metric.id];
+    // A header metric can be a capacity: its ceiling tells a percent held as 65 of 100 from one held as 0.65.
+    const field = sc.world?.metrics?.[metric.id] ?? sc.world?.capacities?.[metric.id];
     return {
       ...metric,
       label: field?.label,
+      unit: field?.unit,
+      max: field?.max,
+      initial: typeof field?.initial === 'number' ? field.initial : undefined,
+    };
+  });
+}
+
+/**
+ * Every measure a turn of the scenario records, with its label, unit and how
+ * it reads: the header metrics as {@link projectHeaderMetrics} sends them,
+ * then the rest of the world's metrics and capacities, which the kernel
+ * keeps in one bag. A saved run's report names its measures by these.
+ */
+function projectMeasures(sc: ScenarioPackage) {
+  const header = new Map((projectHeaderMetrics(sc) ?? []).map(metric => [metric.id, metric]));
+  const fields = { ...sc.world?.metrics, ...sc.world?.capacities };
+  const scores = new Map((Array.isArray(sc.metrics) ? sc.metrics : []).filter(score => typeof score?.id === 'string').map(score => {
+    const [bag, key] = (score.source ?? '').split('.');
+    return [key && (bag === 'metrics' || bag === 'capacities') ? key : score.id, score] as const;
+  }));
+  return [...new Set([...header.keys(), ...Object.keys(fields), ...scores.keys()])].map(id => {
+    const field = fields[id];
+    const score = scores.get(id);
+    return header.get(id) ?? {
+      id,
+      format: score?.format ?? (field?.unit === 'frac' ? 'percent' as const : 'number' as const),
+      label: field?.label ?? score?.label,
       unit: field?.unit,
       max: field?.max,
       initial: typeof field?.initial === 'number' ? field.initial : undefined,
@@ -205,6 +233,7 @@ function projectScenarioForClient(sc: ScenarioPackage) {
     ui: {
       ...sc.ui,
       headerMetrics: projectHeaderMetrics(sc),
+      measures: projectMeasures(sc),
     },
     policies: {
       // Compiled scenarios can express policies either as

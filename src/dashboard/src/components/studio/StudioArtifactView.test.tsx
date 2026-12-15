@@ -20,10 +20,10 @@ test('StudioArtifactView: turn-loop artifact renders the per-turn list', () => {
   // string contains "Turn <!-- -->1" — match across the comment.
   assert.match(html, /Turn (<!-- -->)?1/);
   assert.match(html, /Turn (<!-- -->)?3/);
-  // Metric values from the fixture appear inside the metrics <pre>.
-  // Quotes in the SSR'd JSON.stringify output are HTML-escaped to &quot;.
-  assert.match(html, /morale/);
-  assert.match(html, /0\.85/);
+  // Each measure stands as a label and its value, never as the stored JSON.
+  assert.match(html, /<dt>Morale<\/dt><dd>85%<\/dd>/);
+  assert.match(html, /<dt>Population<\/dt><dd>100<\/dd>/);
+  assert.doesNotMatch(html, /&quot;morale&quot;|<pre/);
 });
 
 test('StudioArtifactView: batch-trajectory artifact renders the BatchArtifactView path', () => {

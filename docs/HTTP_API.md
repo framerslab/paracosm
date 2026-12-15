@@ -142,7 +142,7 @@ List runs newest-first with optional filters.
 | `q` | string | Full-text match on actor name, archetype and scenario id |
 | `createdFrom` | ISO 8601 instant | Runs made at or after it. With `group=run`, a run counts by its first leader record |
 | `createdBefore` | ISO 8601 instant | Runs made before it, the instant itself left out |
-| `sortBy` | `date` \| `scenario` \| `turns` \| `cost` (and with `group=run`, `leaders` \| `outcome`) | Default `date`; any other value reads as `date` |
+| `sortBy` | `date` \| `scenario` \| `turns` \| `cost` \| `runtime` (and with `group=run`, `leaders` \| `outcome`) | Default `date`; any other value reads as `date`. `runtime` is the run's time, its longest leader's with `group=run`; a run that records none comes last either way |
 | `sortOrder` | `desc` \| `asc` | Default `desc` |
 | `group` | `run` | One row a run instead of one row a leader record (below) |
 | `limit` | number | Default 50, clamped to `[1, 500]` |
@@ -171,7 +171,8 @@ Without `group`, each row is one leader record, as below.
       "actorName": "Maya Patel",
       "actorArchetype": "industrialist",
       "bundleId": "8b1e...",
-      "summaryTrajectory": [0.42, 0.46, 0.51, 0.48, 0.44, 0.39, 0.36, 0.33]
+      "summaryTrajectory": [0.42, 0.46, 0.51, 0.48, 0.44, 0.39, 0.36, 0.33],
+      "summaryMetric": "morale"
     }
   ],
   "total": 132,
@@ -196,6 +197,8 @@ Without `group`, each row is one leader record, as below.
       "durationMs": 248976,
       "outcome": { "kind": "verdict", "name": "Dietrich Voss" },
       "trajectory": [30, 34, 39, 44, 49, 55],
+      "trajectoryMetric": "population",
+      "trajectoryLeader": "Dietrich Voss",
       "sessionId": "694fff92-...",
       "launchKey": "c2f4...",
       "mode": "turn-loop"
@@ -212,7 +215,7 @@ Without `group`, each row is one leader record, as below.
 }
 ```
 
-`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
+`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), `trajectoryLeader` names the leader whose record it was read from, `trajectoryMetric` names the metric it draws (`population` for every run the engine makes; absent for a record kept before the metric was), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
 
 Note: `artifactPath` is stripped from the public projection of every record, including bundle members. Artifacts in run answers, `/simulate`, `/api/quickstart/simulate-intervention`, `/results` and SSE `result` frames (including saved-session and held-run replay) omit `scenarioExtensions.outputPath`. Use `GET /api/v1/runs/:runId` to load the artifact JSON.
 
@@ -257,8 +260,10 @@ Single run record plus the full RunArtifact loaded from disk.
 
 - `404 not_found` — `runId` not in the run-history store
 - `410 artifact_unavailable` — record exists but `artifactPath` was never preserved (legacy run)
-- `410 artifact_unreadable` — file was preserved but is missing or unreadable on disk
+- `410 artifact_unreadable` — file was preserved but is missing or unreadable on disk. `missing: true` beside it says the file is not there (the server removes run files after `OUTPUT_RETENTION_DAYS`, 30 by default, and keeps their records); without it a read failed, or the file holds no JSON, and another request may answer
 - `410 artifact_outside_runs_dir` — the record's artifact path resolves outside the server's runs directory (`PARACOSM_OUTPUT_DIR`, else `<cwd>/output`, links resolved); the file is not read. A record imported before imports wrote their own copy can carry such a path.
+
+A `410` from `GET` also carries the run's `record`, as a `200` does, so a reader shows what the record holds without its file.
 
 The runs directory is resolved from the environment the server was started with. The server's own runs (`/setup` and `/simulate`) write their output files there, as imports do, so every record the server stores points into it. A digital-twin run through `/api/quickstart/simulate-intervention` returns its artifact without writing an output file. Like any run, its stream frames are held in `<APP_DIR>/.live-runs/<key>.json` until the run is dropped. Those frames do not carry the subject or the intervention as data. Text a model wrote in them (a decision, a report, an event) can name either, since the run's prompts include both. The run's prompts carry the fields the route keeps: the subject's `id`, `name`, `profile`, `signals` and `markers`, and the intervention's `id`, `name`, `description`, `duration` and `adherenceProfile`. The route drops any other field, `personality`, `conditions`, `category`, `mechanism` and `targetBehaviors` among them. The server's log lines for the run leave out its decisions' text, its events' titles and categories, the replies a schema refused, and the names its models give effects and tools.
 
@@ -518,7 +523,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `mk_tab` | A visitor chooses the other tab of the Run screen's row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |
 | `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |
 | `library_view` | Library is drawn, by a tab press or by an address that opens on it | `from`: `tab`, `link` | No |
-| `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `table`, `gallery`, `link` | Yes |
+| `library_run_open` | A run opens in Library's panel | `kind`: `own`, `example`, `browser`. `from`: `list`, `table`, `link` (`gallery`, the view the list replaced, stays readable in counts already sent) | Yes |
 | `library_panel_key` | A key of the open run's panel takes a press | `key`: `watch`, `reports`, `compare`, `export_json`, `export_html`, `export_pdf`, `copy_link` | No |
 | `library_run_check` | The panel's Replay check answers | `result`: `same`, `differs`, `failed`, `refused` (the run's file lacks what a replay needs) | Yes |
 | `library_run_delete` | A run is deleted from its panel | `kept`: `server`, `browser` | Yes |

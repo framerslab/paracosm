@@ -52,6 +52,18 @@ export interface RunGroupRow {
   outcome: RunOutcome;
   /** The summary trajectory of the winner, else of the first leader: up to 8 points. */
   trajectory: number[];
+  /**
+   * The metric `trajectory` draws ("population" for every run the kernel
+   * makes), where the leader's record keeps it; absent for a record kept
+   * before it was, and with no trajectory.
+   */
+  trajectoryMetric?: string;
+  /**
+   * The leader whose record `trajectory` was read from: the winner's where
+   * the run keeps that record, else the first leader's. Absent with no
+   * trajectory, and from a server before it said so.
+   */
+  trajectoryLeader?: string;
   /** The saved replay the run's records link to, while the server holds it. */
   sessionId?: string;
   /** The key `/setup` minted for the launch, which the saved replay keeps as `runKey`. */
@@ -84,8 +96,8 @@ export interface ExampleRun {
   trajectory: number[];
 }
 
-/** The columns the Library sorts its runs by. */
-export const RUN_SORT_KEYS = ['scenario', 'leaders', 'turns', 'date', 'cost', 'outcome'] as const;
+/** The columns the Library sorts its runs by; `runtime` is the run's time, its longest leader's. */
+export const RUN_SORT_KEYS = ['scenario', 'leaders', 'turns', 'date', 'cost', 'outcome', 'runtime'] as const;
 export type RunSortKey = typeof RUN_SORT_KEYS[number];
 export type RunSortOrder = 'asc' | 'desc';
 

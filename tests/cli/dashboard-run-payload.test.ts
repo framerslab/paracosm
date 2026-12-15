@@ -118,6 +118,41 @@ test('a percent header metric is scaled once: by the ceiling /scenario sends wit
   });
 });
 
+test('/scenario sends every measure a turn records with its label and unit, the header metrics as it sends them there', async () => {
+  await withServer(async ({ scenario }) => {
+    const mars = (await scenario('mars-genesis')).ui;
+    const measure = (id: string) => mars.measures?.find(one => one.id === id);
+    for (const header of mars.headerMetrics) assert.deepEqual(measure(header.id), header);
+    // Neither stands in the header: a world metric, and a capacity the kernel keeps among the metrics.
+    assert.deepEqual([measure('waterLitersPerDay')?.label, measure('waterLitersPerDay')?.unit], ['Water', 'L/day']);
+    assert.equal(measure('lifeSupportCapacity')?.label, 'Life Support Cap');
+    assert.equal(new Set(mars.measures?.map(one => one.id)).size, mars.measures?.length);
+  });
+});
+
+test('a capacity shown as a percent header metric is scaled by its own ceiling, so 65 of 100 reads 65%', async () => {
+  const scenarioDir = mkdtempSync(join(tmpdir(), 'paracosm-capacity-header-'));
+  const submarine = JSON.parse(readFileSync(new URL('../../scenarios/submarine.json', import.meta.url), 'utf-8')) as {
+    world: { capacities: Record<string, unknown> }; ui: { headerMetrics: Array<{ id: string; format: string }> };
+  };
+  submarine.world.capacities.ballastReadiness = { id: 'ballastReadiness', label: 'Ballast Readiness', unit: '%', type: 'number', initial: 65, min: 0, max: 100, category: 'capacity' };
+  submarine.ui.headerMetrics.push({ id: 'ballastReadiness', format: 'percent' });
+  writeFileSync(join(scenarioDir, 'submarine.json'), JSON.stringify(submarine));
+  try {
+    await withServer(async ({ scenario }) => {
+      const ui = (await scenario('deep-ocean-station')).ui;
+      const ballast = ui.headerMetrics.find(m => m.id === 'ballastReadiness');
+      assert.ok(ballast);
+      assert.deepEqual([ballast.label, ballast.max], ['Ballast Readiness', 100]);
+      assert.equal(formatHeaderMetric(65, ballast), '65%');
+      // The saved report reads the same measure with the same ceiling.
+      assert.equal(ui.measures?.find(m => m.id === 'ballastReadiness')?.max, 100);
+    }, scenarioDir);
+  } finally {
+    rmSync(scenarioDir, { recursive: true, force: true });
+  }
+});
+
 test('a percent header metric with no declared ceiling is scaled by its starting value, the same on every turn', async () => {
   // Submarine with the ceilings taken off: Hull Integrity starts at 100, morale at 0.75.
   const scenarioDir = mkdtempSync(join(tmpdir(), 'paracosm-no-ceiling-'));

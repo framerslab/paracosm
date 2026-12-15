@@ -15,6 +15,18 @@ export function runPanel(page: Page): Locator {
   return page.getByTestId('library-run-panel');
 }
 
+/**
+ * A key of the open run. From 600 px each stands in the panel's row of
+ * keys; on a phone Watch stands alone and every other key is in the More
+ * menu, which this opens.
+ */
+export async function runKey(page: Page, name: string): Promise<Locator> {
+  if ((page.viewportSize()?.width ?? 1440) >= 600 || name === 'Watch') return runPanel(page).getByRole('button', { name, exact: true });
+  const more = runPanel(page).getByRole('button', { name: 'More', exact: true });
+  if (await more.getAttribute('aria-expanded') !== 'true') await more.click();
+  return page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name, exact: true });
+}
+
 /** The first row of the Library whose name holds `name`. */
 export function runRow(page: Page, name: string | RegExp): Locator {
   return page.locator('#tabpanel-library tbody tr[data-run-card]').and(page.getByRole('row', { name })).first();
@@ -79,7 +91,8 @@ export async function exportRun(page: Page, format: keyof typeof EXPORTS) {
   await panel.getByRole('button', { name: 'Export', exact: true }).click();
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    panel.getByRole('menuitem', { name: EXPORTS[format], exact: true }).click(),
+    // The menu stands over the whole window, outside the panel.
+    page.getByRole('menu', { name: 'Export' }).getByRole('menuitem', { name: EXPORTS[format], exact: true }).click(),
   ]);
   return download;
 }
