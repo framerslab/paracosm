@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -69,6 +69,11 @@ test('the deploy tree takes source and manifests from the commit', () => {
       'dist/dashboard/dist/index.html', 'src/dashboard/dist/index.html', 'docs/api/index.html']) {
       put(dir, `built/${path}`, `built ${path}\n`);
     }
+    // A dashboard file an earlier build dated: the tree dates it now, so the deploy's sweep of old files keeps it.
+    const shipped = 'dist/dashboard/dist/assets/index-planted.js';
+    put(dir, `built/${shipped}`, `built ${shipped}\n`);
+    const old = Date.now() / 1000 - 10 * 86_400;
+    utimesSync(resolve(dir, `built/${shipped}`), old, old);
     for (const path of ['cli/serve.js', 'server/server-app.js']) {
       put(dir, `compiled/${path}`, `built dist/${path}\n`);
       put(dir, `built/dist/${path}`, 'other output\n');
@@ -77,6 +82,7 @@ test('the deploy tree takes source and manifests from the commit', () => {
       cwd: dir, env: { ...process.env, VERSION: '0.9.1234' }, encoding: 'utf8',
     });
     assert.equal(result.status, 0, result.stderr);
+    assert.ok(Date.now() - statSync(resolve(dir, `build/${shipped}`)).mtimeMs < 3_600_000, 'a shipped dashboard file is dated now');
     for (const path of ['src/server/server-app.ts', 'package-lock.json', 'scripts/a', '.env.example']) {
       assert.equal(readFileSync(resolve(dir, `build/${path}`), 'utf8'), `commit ${path}\n`);
     }
