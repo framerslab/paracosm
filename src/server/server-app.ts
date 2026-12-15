@@ -7,7 +7,7 @@ import { resolve, dirname, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, forkParentRouting, resolveSimulationModels, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
+import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, forkParentRouting, localModelRouting, resolveSimulationModels, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
 import { runPairSimulations, runForkSimulation, runBatchSimulations, type BroadcastFn, type RunnerOptions } from '../cli/pair-runner.js';
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
@@ -4097,6 +4097,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // provider (defaultModelCalls, modelCalls below).
           defaultProvider: 'openai',
           defaultModel: 'gpt-5.4-mini',
+          // A dashboard on this computer takes the model on this machine a
+          // compile or leader request names (Settings' last launch), so they
+          // run where the launch they lead to runs.
+          localModelRoutes: serverMode === 'local_demo',
           // The hosted demo's model policy (hosted-model-policy.ts) for the
           // draft, its hook compile, the actors, a Digital Twin run and the
           // compile of the Digital Twin's world when no request has compiled it: on
@@ -4951,6 +4955,42 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           namedSource = found;
         }
 
+        // A saved run on a model on this machine (its first frame records
+        // which, and a digest of where) is answered on that model, at this
+        // server's own address for its provider, and nowhere else: its
+        // people's memories are the run's, and they go nowhere the run did
+        // not, whatever keys the request or the server hold. A run whose
+        // address was another is refused, with what to set, before the
+        // hour's limit counts the request. The hosted demo runs no model on
+        // a visitor's machine and keeps its own policy.
+        const recordedRouting = serverMode === 'hosted_demo' ? undefined : namedSource?.modelRouting;
+        const savedRouting = recordedRouting && !hasKeyField(recordedRouting.provider) ? recordedRouting : undefined;
+        let savedLocalChat: { provider: string; model?: string; baseUrl?: string } | undefined;
+        if (savedRouting) {
+          if (!isTextProvider(savedRouting.provider)) {
+            res.writeHead(400, { 'Content-Type': 'application/json', ...corsHeaders });
+            res.end(JSON.stringify({ error: `This run ran on ${savedRouting.provider}, a provider this server cannot call.`, code: 'run_provider_unknown' }));
+            return;
+          }
+          const savedAddress = baseUrlFor(savedRouting.provider, {}, env);
+          if (savedRouting.addressDigest && addressDigest(savedRouting.provider, savedAddress) !== savedRouting.addressDigest) {
+            const variable = providerFacts(savedRouting.provider).urlEnv ?? 'the address variable';
+            res.writeHead(400, { 'Content-Type': 'application/json', ...corsHeaders });
+            res.end(JSON.stringify({
+              error: `This run ran on ${savedRouting.provider} at another address than this server's (${savedAddress ?? 'none'}). `
+                + `Set ${variable} to the address the run used, then ask again.`,
+              code: 'run_address_differs',
+            }));
+            return;
+          }
+          const savedModel = savedRouting.models.agentReactions ?? savedRouting.models.commander;
+          savedLocalChat = {
+            provider: savedRouting.provider,
+            ...(savedModel ? { model: savedModel } : {}),
+            ...(savedAddress ? { baseUrl: savedAddress } : {}),
+          };
+        }
+
         // Rate-limit chat per IP per hour. Runs against the host's
         // key unless a session key was provided in the request body,
         // in which case the caller is paying and the cap is bypassed
@@ -5119,7 +5159,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const envDefaultProvider = env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY ? 'anthropic' : 'openai';
         const provider = chatRouting
           ? chatRouting.provider
-          : resolveProviderFromCredentials(chatRun?.config?.provider, chatCredentials, envDefaultProvider);
+          : savedLocalChat
+            ? savedLocalChat.provider
+            : resolveProviderFromCredentials(chatRun?.config?.provider, chatCredentials, envDefaultProvider);
         // A named run answers for every visitor, so its conversation is the
         // visitor's own: the pool keys the agent by the visitor and by the
         // conversation's id. A caller with no cookie shares the anonymous
@@ -5136,20 +5178,26 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // the run's own model at the run's own address: the machine may hold
         // no other, and the chat goes nowhere the run did not.
         const runConfig = chatRouting ? null : chatRun?.config ?? null;
-        const runModelChat = runConfig && runConfig.provider === provider && (!hasKeyField(provider) || !!runConfig.baseUrl)
+        const runModelChat = savedLocalChat
           ? {
-            model: runConfig.models.agentReactions ?? runConfig.models.commander,
-            ...(runConfig.baseUrl ? { baseUrl: runConfig.baseUrl } : {}),
+            ...(savedLocalChat.model ? { model: savedLocalChat.model } : {}),
+            ...(savedLocalChat.baseUrl ? { baseUrl: savedLocalChat.baseUrl } : {}),
           }
-          : {};
+          : runConfig && runConfig.provider === provider && (!hasKeyField(provider) || !!runConfig.baseUrl)
+            ? {
+              model: runConfig.models.agentReactions ?? runConfig.models.commander,
+              ...(runConfig.baseUrl ? { baseUrl: runConfig.baseUrl } : {}),
+            }
+            : {};
         const agentOptions: Parameters<typeof getOrCreateChatAgent>[2] = {
           provider,
           ...runModelChat,
-          apiKey: chatCredentials.apiKey,
-          anthropicKey: chatCredentials.anthropicKey,
+          // A saved run on a model on this machine takes no key: none goes to its address.
+          apiKey: savedLocalChat ? undefined : chatCredentials.apiKey,
+          anthropicKey: savedLocalChat ? undefined : chatCredentials.anthropicKey,
           visitorKeyIdleMs: STALE_BUFFER_MS,
           isRunDropped: () => (chatRun?.dropped ?? false) || keysForgottenSince() || conversationClearedSince(),
-          ...(chatRouting ? { stayOnProvider: true } : {}),
+          ...(chatRouting || savedLocalChat ? { stayOnProvider: true } : {}),
           settlementNoun: namedSource?.settlementNoun ?? runLabels?.settlementNoun,
           populationNoun: namedSource?.populationNoun ?? runLabels?.populationNoun,
           labels: runLabels,
@@ -6992,6 +7040,8 @@ if (bar) mountSiteHeader(bar);
         seedText: hooks?.seedText ?? null,
         config,
         provenance: resolveRunProvenance(config, env),
+        // A run on a model on this machine says which, and a digest of where.
+        modelRouting: localModelRouting(config, env),
         forkedFrom: config.forkFrom
           ? { parentRunId: config.forkFrom.parentArtifact.metadata.runId, atTurn: config.forkFrom.atTurn }
           : null,

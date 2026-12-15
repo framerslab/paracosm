@@ -119,6 +119,7 @@ Options:
   --seed-text <s>       Ground the scenario with an inline brief
   --seed-url <url>      Ground the scenario with a URL (Firecrawl extraction)
   --no-web-search       Skip live citation grounding during seed ingestion
+  --web-search          Search during seed ingestion on a local model too (off there by default)
   --max-searches <n>    Cap live grounding searches (default: 5)
 `;
 

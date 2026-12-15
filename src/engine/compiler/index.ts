@@ -359,6 +359,8 @@ export async function compileScenario(
 
   let model: string;
   let genText: GenerateTextFn;
+  // The provider the compile's calls go to; undefined for a restore, which calls none.
+  let routedProvider: string | undefined;
   if (restoring) {
     model = restoring.model;
     genText = callsNoModel;
@@ -370,6 +372,7 @@ export async function compileScenario(
     // or a loud ProviderKeyMissingError at the top of the run.
     const routing = resolveCompileRouting(options);
     model = routing.model;
+    routedProvider = routing.provider;
     if (routing.fellBack && requestedModel && requestedModel !== model) {
       console.warn(
         `[paracosm] Requested model '${requestedModel}' was for provider '${routing.requested}'; ` +
@@ -529,10 +532,15 @@ export async function compileScenario(
   // A stopped compile reads no seed.
   if (options.signal?.aborted) throw new CompileStoppedError();
   if (!restoring && (options.seedUrl || options.seedText)) {
+    // A compile on a model on this machine searches the web only when its
+    // caller turns search on: the brief's search queries are the brief's
+    // words, and nothing leaves the machine by default. Elsewhere the
+    // default stays on.
+    const seedWebSearch = options.webSearch ?? (routedProvider !== undefined && providerFacts(routedProvider).local ? false : undefined);
     const sig = seedSignature({
       seedText: options.seedText,
       seedUrl: options.seedUrl,
-      webSearch: options.webSearch,
+      webSearch: seedWebSearch,
       maxSearches: options.maxSearches,
     });
 
@@ -549,7 +557,7 @@ export async function compileScenario(
       onProgress?.('seed-ingestion', 'generating');
       const ingestOpts = {
         generateText: genText,
-        webSearch: options.webSearch ?? true,
+        webSearch: seedWebSearch ?? true,
         maxSearches: options.maxSearches ?? 5,
         serperKey: options.serperKey,
         firecrawlKey: options.firecrawlKey,

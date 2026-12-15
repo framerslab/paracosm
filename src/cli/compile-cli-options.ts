@@ -1,4 +1,5 @@
 import type { LlmProvider } from '../engine/types.js';
+import { providerFacts } from '../engine/provider/providers.js';
 
 export interface CompileCliOptions {
   scenarioPath?: string;
@@ -16,6 +17,11 @@ export interface CompileCliOptions {
   cacheDir: string;
   seedText?: string;
   seedUrl?: string;
+  /**
+   * Search the web for the seed's facts (`--web-search`, `--no-web-search`).
+   * Default on, except on a model on this machine (`--provider ollama`),
+   * where it is off unless `--web-search` is given.
+   */
   webSearch: boolean;
   maxSearches?: number;
 }
@@ -31,6 +37,7 @@ export function parseCompileCliOptions(argv: readonly string[]): CompileCliOptio
 
   let providerGiven = false;
   let modelGiven = false;
+  let webSearchGiven = false;
   for (let index = 0; index < argv.length; index++) {
     const arg = argv[index];
 
@@ -73,6 +80,11 @@ export function parseCompileCliOptions(argv: readonly string[]): CompileCliOptio
         break;
       case '--no-web-search':
         options.webSearch = false;
+        webSearchGiven = true;
+        break;
+      case '--web-search':
+        options.webSearch = true;
+        webSearchGiven = true;
         break;
       case '--max-searches': {
         const value = Number.parseInt(argv[++index] ?? '', 10);
@@ -87,5 +99,8 @@ export function parseCompileCliOptions(argv: readonly string[]): CompileCliOptio
   // The default model is Anthropic's: a provider named without a model
   // takes the compiler's default for that provider.
   if (providerGiven && !modelGiven) delete options.model;
+  // A compile on a model on this machine sends the seed's search queries
+  // nowhere unless asked to.
+  if (!webSearchGiven && providerFacts(options.provider).local) options.webSearch = false;
   return options;
 }

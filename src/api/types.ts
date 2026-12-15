@@ -76,6 +76,13 @@ export interface RunOptions {
   onEvent?: (e: StreamEvent) => void;
   /** Compiler cache directory. Reused across multiple runs in `runMany`. */
   cacheDir?: string;
+  /**
+   * Search the web for the brief's facts while compiling a prompt or a URL
+   * (needs a search key: SERPER_API_KEY, TAVILY_API_KEY, FIRECRAWL_API_KEY
+   * or BRAVE_API_KEY). Default: on, except on a model on this machine
+   * (`provider: 'ollama'`), where it is off unless set to true.
+   */
+  webSearch?: boolean;
 }
 
 /**

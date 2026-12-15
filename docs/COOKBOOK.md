@@ -1186,12 +1186,16 @@ import { compileScenario, WorldModel } from 'paracosm';
 import worldJson from './scenarios/submarine.json' with { type: 'json' };
 
 const local = { provider: 'ollama', model: 'qwen2.5:14b' } as const;
-const scenario = await compileScenario(worldJson, { ...local, webSearch: false });
+const scenario = await compileScenario(worldJson, local);
 const wm = WorldModel.fromScenario(scenario);
 const parent = await wm.simulate({ actor, ...local, maxTurns: 6, seed: 42, captureSnapshots: true });
 const branch = await wm.forkFromArtifact(parent, 3);
 const child = await branch.simulate({ actor: otherActor, ...local, maxTurns: 6, seed: 42 });
 ```
+
+A compile on Ollama from a brief or a URL searches the web for the brief's facts only when you turn search on (`webSearch: true` on `run()`, `runMany()` and `compileScenario()`, `--web-search` on the command line) and a search key is set: by default the brief's search queries stay on your computer.
+
+In the dashboard, once a run from Settings has run on Ollama, Quickstart compiles a brief and writes leaders on that run's provider, model and address too, and a chat with a person of a saved run on Ollama runs on that run's model at the server's own Ollama address (`OLLAMA_BASE_URL`). A saved run whose calls went to another address is refused with what to set.
 
 `baseUrl` points the calls at an Ollama on another address (a GPU box on the LAN); without it Paracosm reads `OLLAMA_BASE_URL`, else uses `http://localhost:11434`. A client from `createParacosmClient()` takes the call's own `baseUrl` first, then the client's `baseUrl` option, then `PARACOSM_BASE_URL`.
 
@@ -1200,7 +1204,7 @@ The command line:
 ```bash
 paracosm run 6 --provider ollama --model qwen2.5:14b
 paracosm run 6 --provider ollama --model qwen2.5:14b --base-url http://gpu-box:11434
-paracosm compile scenarios/submarine.json --provider ollama --model qwen2.5:14b --no-web-search
+paracosm compile scenarios/submarine.json --provider ollama --model qwen2.5:14b
 paracosm dashboard   # Settings > Provider > Ollama (this computer), then the model and the address
 ```
 

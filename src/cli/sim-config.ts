@@ -5,7 +5,7 @@ import {
   type ProviderRoutingOptions,
 } from '../engine/provider/credentials.js';
 import { resolveProviderWithFallback } from '../engine/provider/resolver.js';
-import { apiKeyFor, assertTextProvider, isTextProvider, ownEntry, providerCallOptions, providerFacts, type ProviderCall } from '../engine/provider/providers.js';
+import { addressDigest, apiKeyFor, assertTextProvider, baseUrlFor, isTextProvider, ownEntry, providerCallOptions, providerFacts, type ProviderCall } from '../engine/provider/providers.js';
 import type { KeyPersonnel } from '../engine/core/agent-generator.js';
 import type { Department } from '../engine/core/state.js';
 import type { ActorInput, LlmProvider, ScenarioPackage } from '../engine/types.js';
@@ -597,6 +597,46 @@ export function forkParentRouting(
     provider,
     ...(Object.keys(models).length > 0 ? { models } : {}),
     ...(typeof digest === 'string' && digest ? { addressDigest: digest } : {}),
+  };
+}
+
+/** The provider, role models and address digest a run on a model on this machine records in its first frame. */
+export interface LocalModelRouting {
+  provider: LlmProvider;
+  /** The models of the roles the run's config names. */
+  models?: Partial<SimulationModelConfig>;
+  /** The digest of the address the run's calls go to (`addressDigest`); never the address. */
+  addressDigest?: string;
+}
+
+/**
+ * What a run on a provider other than OpenAI and Anthropic (a model on this
+ * machine) records in its first frame (`active_scenario`), so a saved copy
+ * of it is answered where it ran: its provider, the models its config names
+ * for the five roles, and the digest of the address its calls go to (the
+ * config's own, else the environment's for that provider, else the
+ * provider's default port), never the address itself. Undefined for a run
+ * on OpenAI or Anthropic, or one that names no provider.
+ *
+ * @param config The run's config: its provider, models and address.
+ * @param env The environment the run reads the provider's address from.
+ */
+export function localModelRouting(
+  config: { provider?: LlmProvider; models?: Partial<SimulationModelConfig>; baseUrl?: string },
+  env: NodeJS.ProcessEnv | undefined = process.env,
+): LocalModelRouting | undefined {
+  const provider = config.provider;
+  if (typeof provider !== 'string' || !provider || hasKeyField(provider)) return undefined;
+  const models: Partial<SimulationModelConfig> = {};
+  for (const role of ['commander', 'departments', 'judge', 'director', 'agentReactions'] as const) {
+    const model = config.models?.[role];
+    if (typeof model === 'string' && model.length > 0) models[role] = model;
+  }
+  const digest = addressDigest(provider, baseUrlFor(provider, { baseUrl: config.baseUrl }, env));
+  return {
+    provider,
+    ...(Object.keys(models).length > 0 ? { models } : {}),
+    ...(digest ? { addressDigest: digest } : {}),
   };
 }
 

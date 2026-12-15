@@ -91,8 +91,13 @@ async function resolveWorldModel(
   opts: RunManyOptions,
 ): Promise<WorldModel> {
   // The compile runs on the provider and model the run names, so a run on
-  // a model on this machine compiles there too.
-  const compile = { cacheDir: opts.cacheDir, ...compileRouting(opts) };
+  // a model on this machine compiles there too, and searches the web only
+  // when the run says so (the compiler's default).
+  const compile = {
+    cacheDir: opts.cacheDir,
+    ...compileRouting(opts),
+    ...(opts.webSearch !== undefined ? { webSearch: opts.webSearch } : {}),
+  };
   if (typeof prompt === 'string') {
     return WorldModel.fromPrompt({ seedText: prompt }, compile);
   }

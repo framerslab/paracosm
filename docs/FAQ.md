@@ -322,7 +322,7 @@ No, with a local model, live search off, no seed research and no seed read from 
 Three things can still reach the network, and each turns off; all three must be off for a run with no network:
 
 - Live search in a run: off by default (`liveSearch`, `--live`, Live Search in Settings).
-- Seed research in a compile: it runs only when a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`). Compile with `webSearch: false` or `--no-web-search`.
+- Seed research in a compile from a brief or a URL: on Ollama it is off unless you turn it on (`webSearch: true`, `--web-search`), so the brief's search queries stay on your computer. On a hosted provider it runs whenever a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`); turn it off with `webSearch: false` or `--no-web-search`.
 - A seed read from a URL (`seedUrl`, `--seed-url`): pass the text with `seedText` instead.
 
 The dashboard on your computer serves its own fonts and loads no analytics. On OpenAI, Anthropic or another hosted provider every model call goes over the network.

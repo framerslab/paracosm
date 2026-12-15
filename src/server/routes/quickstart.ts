@@ -30,10 +30,13 @@ import { WorldModel } from '../../runtime/world-model/index.js';
 import type { ScenarioPackage, ActorConfig, LlmProvider, SimulationModelConfig } from '../../engine/types.js';
 import {
   apiKeyForProvider,
+  hasKeyField,
   normalizeCredential,
   resolveProviderFromCredentials,
   type ProviderCredentialOptions,
 } from '../../engine/provider/credentials.js';
+import { isTextProvider } from '../../engine/provider/providers.js';
+import { LocalModelUnavailableError } from '../../engine/provider/local-check.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
 import type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from '../../engine/compiler/types.js';
@@ -75,6 +78,24 @@ function writeRefusal(res: ServerResponse, refusal: QuickstartRefusal): void {
   res.end(JSON.stringify(refusal.body));
 }
 
+/**
+ * A model on this machine a Quickstart request may name: the provider other
+ * than OpenAI and Anthropic, the model and the address of the visitor's last
+ * launch from Settings, so a brief's compile and the leaders written for a
+ * run go where that run goes. Only a dashboard on this computer takes them
+ * (`QuickstartDeps.localModelRoutes`); elsewhere the provider and model are
+ * read as naming none, and an address is refused.
+ */
+const ModelRouteFields = {
+  provider: z.string().max(64).optional(),
+  model: z.string().max(200).optional(),
+  baseUrl: z.string().max(2048).optional(),
+};
+
+/** The words a request that names a model address gets from a server that takes none. */
+export const QUICKSTART_ADDRESS_REFUSAL = 'This server takes no model address (baseUrl) from a request. '
+  + 'Set OLLAMA_BASE_URL in its environment, or run the dashboard on the computer that runs the model.';
+
 const FetchSeedSchema = z.object({
   url: z.string().url().max(2048),
 });
@@ -93,6 +114,7 @@ const CompileFromSeedSchema = z.object({
   actorCount: z.number().int().min(2).max(300).optional(),
   apiKey: ProviderKeyField,
   anthropicKey: ProviderKeyField,
+  ...ModelRouteFields,
 });
 
 /**
@@ -114,6 +136,7 @@ const GenerateActorsSchema = z.object({
   count: z.number().int().min(2).max(300).default(3),
   apiKey: ProviderKeyField,
   anthropicKey: ProviderKeyField,
+  ...ModelRouteFields,
 });
 
 const GroundScenarioSchema = z.object({
@@ -238,6 +261,8 @@ export interface QuickstartModelCalls {
   anthropicKey?: string;
   /** Keep every call on `provider`: no fallback to another provider. */
   stayOnProvider?: boolean;
+  /** The address of a model on this machine the request named; absent, the server's own for the provider. */
+  baseUrl?: string;
   /**
    * True when the server's keys pay. Only such a request takes the server's
    * limits (`hostLimits`): its charges and its caps on leaders and turns.
@@ -276,11 +301,44 @@ export function defaultModelCalls(
   };
 }
 
-/** The model calls of one request: the server's routing, else {@link defaultModelCalls}. */
+/**
+ * The model calls of a request that names a model on this machine (a
+ * provider other than OpenAI and Anthropic, its model, its address) on a
+ * dashboard on this computer: on that provider alone, with no key and no
+ * fallback, so nothing the request carries goes to a hosted provider.
+ * Undefined for a request that names none, or OpenAI or Anthropic, which
+ * its keys route as before. Off this computer the provider and model are
+ * read as naming none, and an address is refused, as /setup refuses it.
+ */
+function localModelCalls(
+  deps: Pick<QuickstartDeps, 'localModelRoutes'>,
+  data: { provider?: string; model?: string; baseUrl?: string },
+): QuickstartModelCalls | QuickstartRefusal | undefined {
+  const named = data.provider?.trim() ?? '';
+  const baseUrl = data.baseUrl?.trim() || undefined;
+  if (!deps.localModelRoutes) {
+    return baseUrl ? { status: 400, headers: {}, body: { error: QUICKSTART_ADDRESS_REFUSAL } } : undefined;
+  }
+  if (!named || hasKeyField(named)) return undefined;
+  if (!isTextProvider(named)) {
+    return { status: 400, headers: {}, body: { error: `Unknown provider '${named}'.` } };
+  }
+  return {
+    provider: named,
+    model: data.model?.trim() || quickstartModel(named),
+    ...(baseUrl ? { baseUrl } : {}),
+    stayOnProvider: true,
+    hostPaid: false,
+  };
+}
+
+/** The model calls of one request: a model on this machine it names, else the server's routing, else {@link defaultModelCalls}. */
 function modelCallsFor(
   deps: QuickstartDeps,
-  data: { apiKey?: string; anthropicKey?: string },
+  data: { apiKey?: string; anthropicKey?: string; provider?: string; model?: string; baseUrl?: string },
 ): QuickstartModelCalls | QuickstartRefusal {
+  const local = localModelCalls(deps, data);
+  if (local) return local;
   const credentials = { apiKey: data.apiKey, anthropicKey: data.anthropicKey };
   return deps.modelCalls ? deps.modelCalls(credentials) : defaultModelCalls(deps, credentials);
 }
@@ -326,6 +384,12 @@ export interface QuickstartDeps {
    * {@link defaultModelCalls}.
    */
   modelCalls?: (credentials: ProviderCredentialOptions) => QuickstartModelCalls | QuickstartRefusal;
+  /**
+   * True on a dashboard on this computer: a compile or leader request may
+   * name a provider other than OpenAI and Anthropic, its model and its
+   * address (`localModelCalls`). Absent or false: none is taken.
+   */
+  localModelRoutes?: boolean;
   /** Stash deep-research citations keyed by scenario id. Optional so
    *  legacy callers (older test fixtures) don't have to construct the
    *  full record. The grounding route is the only writer; future
@@ -585,7 +649,7 @@ function compileSignature(
   // paths. Actor count belongs to launch. Keep only the keyed digest.
   return createHmac('sha256', compileSignatureKey).update(JSON.stringify([
     visitor, readBeforeLoad, input.seedText, input.sourceUrl, input.domainHint, input.ground,
-    calls.provider, calls.model, calls.hostPaid, calls.stayOnProvider,
+    calls.provider, calls.model, calls.hostPaid, calls.stayOnProvider, calls.baseUrl,
     calls.apiKey, calls.anthropicKey,
   ])).digest('hex');
 }
@@ -648,14 +712,14 @@ export async function handleCompileFromSeed(
   // The provider keys stay out of the compile's input and the installed
   // scenario's brief, which read the seed alone. The signature hashes the
   // routing, so a request joins only a compile that runs on its own keys.
-  const { apiKey, anthropicKey, readBeforeLoad = false, ground, ...seedInput } = parsed.data;
+  const { apiKey, anthropicKey, provider, model, baseUrl, readBeforeLoad = false, ground, ...seedInput } = parsed.data;
   const withGrounding = readBeforeLoad && ground === true;
   if (readBeforeLoad && !deps.compileVisitor) {
     res.writeHead(400, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ error: 'Open the dashboard before compiling a brief.' }));
     return;
   }
-  const calls = modelCallsFor(deps, { apiKey, anthropicKey });
+  const calls = modelCallsFor(deps, { apiKey, anthropicKey, provider, model, baseUrl });
   if (isRefusal(calls)) {
     writeRefusal(res, calls);
     return;
@@ -752,6 +816,7 @@ export async function handleCompileFromSeed(
     ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
     ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
     ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
+    ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
     ...(trace ? {
       // A readable job can only be reused by its owner, through this job's cache.
       cache: false,
@@ -896,6 +961,7 @@ export async function handleGenerateActors(
       model: calls.model,
       apiKey: apiKeyForProvider(calls.provider, calls),
       stayOnProvider: calls.stayOnProvider,
+      ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
     });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ actors }));
@@ -908,6 +974,13 @@ export async function handleGenerateActors(
     if (!calls.hostPaid && refusesKey(failure)) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: 'key_refused', message: 'The provider refused your API key.' }));
+      return;
+    }
+    // A model on this machine that is stopped or not pulled: its message
+    // says what to do, and no prompt was sent.
+    if (err instanceof LocalModelUnavailableError) {
+      res.writeHead(503, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ error: err.message, code: 'local_model_unavailable' }));
       return;
     }
     // The model wrote fewer leaders than asked for after every call the

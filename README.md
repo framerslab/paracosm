@@ -259,10 +259,12 @@ The same from the command line:
 ```bash
 ollama pull qwen2.5:14b
 paracosm run 4 --provider ollama --model qwen2.5:14b
-paracosm compile scenarios/submarine.json --provider ollama --model qwen2.5:14b --no-web-search
+paracosm compile scenarios/submarine.json --provider ollama --model qwen2.5:14b
 ```
 
-In the dashboard (`paracosm dashboard`), Settings lists **Ollama (this computer)** under Provider, with a field for the model and one for the address. The OpenAI and Anthropic key fields hide while it is chosen.
+In the dashboard (`paracosm dashboard`), Settings lists **Ollama (this computer)** under Provider, with a field for the model and one for the address. The OpenAI and Anthropic key fields hide while it is chosen. Once a run from Settings has run on Ollama, Quickstart compiles a brief and writes leaders on that provider, model and address too, and a chat with a person of a saved run on Ollama stays on that run's model.
+
+A compile from a brief or a URL on Ollama searches the web for the brief's facts only when you turn search on (`webSearch: true`, `--web-search`); by default its search queries stay on your computer.
 
 Paracosm reaches Ollama at `baseUrl` (`--base-url` on the command line), else `OLLAMA_BASE_URL`, else `http://localhost:11434`. A client from `createParacosmClient()` takes the call's own `baseUrl` first, then the client's `baseUrl` option, then `PARACOSM_BASE_URL`. Before the first model call Paracosm checks that Ollama answers and holds the model (when it makes the calls itself; a compile given a `generateText` of your own makes no such check):
 
@@ -277,7 +279,7 @@ Either stops the compile or the run before turn 1, and no partial run is saved. 
 | What | When | Off |
 |---|---|---|
 | Live search in a run | `liveSearch: true`, `--live`, Live Search in Settings | Off by default. Leave it off. |
-| Seed research in a compile | A search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`) | Compile with `webSearch: false` or `--no-web-search`, or unset those keys. |
+| Seed research in a compile from a brief or a URL | On Ollama only when you turn it on (`webSearch: true`, `--web-search`) and a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`). On a hosted provider it is on whenever a search key is set. | Off by default on Ollama. Elsewhere pass `webSearch: false` (`run()`, `runMany()`, `compileScenario()`) or `--no-web-search`, or unset those keys. |
 | Seed from a URL | `seedUrl`, `--seed-url`, `run(new URL(...))` | Pass the text with `seedText` instead. |
 
 The dashboard on your computer serves its own fonts and loads no analytics: only the hosted demo counts visits.

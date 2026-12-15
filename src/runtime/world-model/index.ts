@@ -37,6 +37,8 @@ import { runBatch, type BatchConfig, type BatchManifest } from '../batch.js';
 import { canonicalJson } from '../io/canonical-json.js';
 import { compileScenario, defaultCompileModel } from '../../engine/compiler/index.js';
 import { hasKeyField } from '../../engine/provider/credentials.js';
+import { checkLocalModels } from '../../engine/provider/local-check.js';
+import { baseUrlFor } from '../../engine/provider/providers.js';
 import { compileFromSeed, type CompileFromSeedInput, type CompileFromSeedOptions } from '../../engine/compiler/compile-from-seed.js';
 import type { CompileOptions } from '../../engine/compiler/types.js';
 import type { KeyPersonnel } from '../../engine/core/agent-generator.js';
@@ -810,6 +812,10 @@ const actorNameKey = (name: string): string => name.trim().toLowerCase().replace
  * provider that is down). An error from a later call ends the asking: the
  * leaders in hand are short, and the shortfall is what the caller hears.
  *
+ * @throws LocalModelUnavailableError when the provider is a model on this
+ *   machine (Ollama) whose server does not answer or does not hold `model`,
+ *   before any call is made.
+ *
  * @throws QuickstartActorShortfallError when the model has written fewer
  *   than `count` leaders after its last call. No smaller list is returned.
  * @internal
@@ -831,6 +837,14 @@ export async function generateQuickstartActors(
 ): Promise<ActorConfig[]> {
   const provider = opts.provider ?? 'anthropic';
   const model = opts.model ?? defaultCompileModel(provider) ?? 'claude-sonnet-5-5';
+  // A model on this machine is checked before the first call, as a compile
+  // and a run check theirs: a stopped server or a model not pulled ends the
+  // leaders' writing here, with the message that says what to do, before
+  // any prompt is sent. A caller that makes the calls itself
+  // (`generateObjectImpl`) checks its own.
+  if (!opts.generateObjectImpl) {
+    await checkLocalModels(provider, baseUrlFor(provider, { baseUrl: opts.baseUrl }), [model]);
+  }
   const deptRoles = scenario.departments.map(d => `${d.label} (${d.role})`).join(', ');
   const systemPrompt = `You generate archetypal decision-maker profiles for paracosm simulation runs.
 Every actor must have a distinct HEXACO profile designed to diverge from the others on at least one high-impact trait (openness, conscientiousness, emotionality).
