@@ -81,8 +81,8 @@ export const MOVED_LINKS: ReadonlyArray<{ href: string; on: string }> = [
   { href: 'mailto:team@frame.dev', on: '/privacy' },
   { href: 'mailto:team@frame.dev', on: '/contact' },
 ];
-/** The site's own blog, which the header's Blog key (in the row, or in More's menu where the row folds it) and the foot link on every page. */
-export const BLOG_IN_HEADER = '/blog';
+/** The AgentOS blog, where Paracosm's posts are, which the header's Blog key (in the row, or in More's menu where the row folds it) and the foot link on every page. */
+export const BLOG_IN_HEADER = 'https://agentos.sh/blog/';
 
 
 /** Every code sample of those sections, by its element id on master, as its text reads. */

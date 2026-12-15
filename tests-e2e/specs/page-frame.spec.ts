@@ -8,7 +8,7 @@
  * between those two edges and reaches both:
  *
  * 1. At 1,440 px, light and dark, on the home page, Run, Watch, Studio,
- *    Visualization, Library, Reports, Chat, Settings, Docs and Blog, the
+ *    Visualization, Library, Reports, Chat, Settings and Docs, the
  *    left-most and right-most things the first screen draws below the
  *    header are within 1 px of the header's edges, and nothing is drawn
  *    outside them.
@@ -119,7 +119,6 @@ const PAGES: PageCase[] = [
   { name: 'chat', address: () => `${CHAT}/sim?tab=chat`, ready: page => heading(page, '#tabpanel-chat') },
   { name: 'settings', address: () => `${DASHBOARD}/sim?tab=settings`, ready: page => heading(page, '#tabpanel-settings') },
   { name: 'docs', address: () => `${DASHBOARD}/docs/modules.html`, ready: page => expect(page.locator('.pdh-home-title')).toBeVisible() },
-  { name: 'blog', address: () => `${DASHBOARD}/blog`, ready: page => expect(page.locator('#sp-title')).toBeVisible() },
 ];
 
 /** A page at one width and look, the look stored as the header's switch stores it. */
