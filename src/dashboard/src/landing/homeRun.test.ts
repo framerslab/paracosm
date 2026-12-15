@@ -47,7 +47,7 @@ describe('the people of note', () => {
     const first = changed.events.map(entry => entry.data as { type?: string; leader?: string; data?: { turn?: number; agents?: Array<{ agentId: string; featured?: boolean }> } })
       .find(data => data?.type === 'systems_snapshot' && data.leader === 'Dietrich Voss' && data.data?.turn === 1);
     assert.ok(first?.data?.agents?.some(agent => agent.agentId === 'col-dr-yuki-tanaka' && agent.featured), 'Dietrich Voss features Dr. Yuki Tanaka at turn 1');
-    for (const agent of first.data.agents) if (agent.agentId === 'col-dr-yuki-tanaka') agent.featured = false;
+    for (const agent of first?.data?.agents ?? []) if (agent.agentId === 'col-dr-yuki-tanaka') agent.featured = false;
     assert.throws(() => buildLandingReplay(changed, scenarioFiles), /has different people of note in its leaders’ timelines/);
   });
 
