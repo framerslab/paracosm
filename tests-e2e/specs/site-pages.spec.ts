@@ -553,8 +553,10 @@ for (const look of LOOKS) {
         if (width === 390) {
           // The head folds the foot before it paints: held back, the page's script finds it one line already.
           const header = '**/brand/site-header.js*';
+          let release = () => {};
+          const held = new Promise<void>((resolve) => { release = resolve; });
           await page.route(header, async (route) => {
-            await new Promise<void>((resolve) => { setTimeout(resolve, 4000); });
+            await held;
             await route.continue();
           });
           await page.goto('/faq', { waitUntil: 'commit' });
@@ -563,8 +565,9 @@ for (const look of LOOKS) {
           // Once the page's styles apply, the foot is its one line, while the script is still held back.
           await expect.poll(() => footOf(page).evaluate(el => Math.round(el.getBoundingClientRect().height)), { timeout: 3000 }).toBe(44);
           await expect(page.locator('.sh-bar[data-measured]'), 'the page\'s script has not run').toHaveCount(0);
-          await page.unroute(header);
+          release();
           await ready(page);
+          await page.unroute(header);
           await expectFoldedFoot(page, width, `/faq ${at}, once its script runs`);
         }
         for (const path of ['/', '/faq', '/docs', '/no-such-small-page']) {

@@ -77,7 +77,8 @@ export function foldKey(page: Page): Locator {
 export async function openFoot(page: Page): Promise<void> {
   const key = foldKey(page);
   await expect(key).toBeVisible();
-  if ((await key.getAttribute('aria-expanded')) === 'false') await key.click();
+  // Pressed from the keyboard: an unanswered consent bar may stand over the foot at the window's end.
+  if ((await key.getAttribute('aria-expanded')) === 'false') await key.press('Enter');
   await expect(key).toHaveAccessibleName(FOOT_KEYS.hide);
   await expect(key).toHaveAttribute('aria-expanded', 'true');
 }
@@ -86,7 +87,7 @@ export async function openFoot(page: Page): Promise<void> {
 export async function foldFoot(page: Page): Promise<void> {
   const key = foldKey(page);
   await expect(key).toBeVisible();
-  if ((await key.getAttribute('aria-expanded')) !== 'false') await key.click();
+  if ((await key.getAttribute('aria-expanded')) !== 'false') await key.press('Enter');
   await expect(key).toHaveAccessibleName(FOOT_KEYS.show);
   await expect(key).toHaveAttribute('aria-expanded', 'false');
 }
@@ -227,8 +228,9 @@ export async function expectShortFoot(
     expect(before.right, `Earlier stands before the row, ${said}`).toBeLessThanOrEqual(rowBox.left + 0.5);
     expect(after.left, `Later stands after the row, ${said}`).toBeGreaterThanOrEqual(rowBox.right - 0.5);
     if (atStart) {
+      const geometry = await row.evaluate(el => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth, holder: el.parentElement!.clientWidth, left: el.scrollLeft }));
       await expect(earlier, `Earlier waits while the row is at its start, ${said}`).toBeDisabled();
-      await expect(later).toBeEnabled();
+      await expect(later, `Later is pressable while the row is at its start, ${said} ${JSON.stringify(geometry)}`).toBeEnabled();
     }
   } else {
     await expect(earlier, `no Earlier, ${said}`).toHaveCount(0);

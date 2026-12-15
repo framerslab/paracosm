@@ -998,6 +998,10 @@ export function mountSiteFoot(foot) {
   function showFold() {
     if (fold) fold.setAttribute('aria-expanded', folded() ? 'false' : 'true');
     stepState();
+    // And in the next frame: under reduced motion the dashboard gives every
+    // element a transition of a hundredth of a millisecond, so a width read
+    // straight after the fold changes is still the folded one.
+    win.requestAnimationFrame(stepState);
   }
 
   if (fold) {
@@ -1048,6 +1052,7 @@ export function mountSiteFoot(foot) {
     // that arrives or a window that changes measures it again.
     const sizes = new win.ResizeObserver(stepState);
     if (row) sizes.observe(row);
+    sizes.observe(scroller);
     for (const part of scroller.children) sizes.observe(part);
     cleanups.push(() => sizes.disconnect());
   }
