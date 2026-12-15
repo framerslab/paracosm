@@ -38,6 +38,7 @@ import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
+import type { GenerateTextFn } from '../../src/engine/compiler/types.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
 import { installOfflineGuard, type OfflineGuard } from './helpers/offline-guard.js';
 import { describeOllamaExchanges, startStubOllama, type StubOllama } from './helpers/stub-ollama-server.js';
@@ -293,10 +294,17 @@ test("a call's shared model covers the roles its client pins, so the local check
 
 test('a compile from a brief on Ollama sends none of its search queries out unless search is turned on', async () => {
   const BRIEF = 'A research station on a frozen moon loses its supply ship and must ration power, air and food through the long night. '.repeat(3);
-  /** Answers the brief's extraction with search queries, and every other prompt with nothing (its part falls back). */
-  const generateText = async (prompt: string) => prompt.includes('Extract the following as JSON')
-    ? JSON.stringify({ topics: ['rationing'], facts: [], searchQueries: ['ice moon station power rationing', 'closed loop life support'], crisisCategories: ['supply'] })
-    : '{}';
+  let briefsRead = 0;
+  /**
+   * Answers the brief's extraction with search queries, and every other call with nothing (its part
+   * falls back). The compiler asks with a string for the brief and with `{ system, prompt }` for its parts.
+   */
+  const generateText: GenerateTextFn = async request => {
+    const prompt = typeof request === 'string' ? request : request.prompt;
+    if (!prompt.includes('Extract the following as JSON')) return '{}';
+    briefsRead += 1;
+    return JSON.stringify({ topics: ['rationing'], facts: [], searchQueries: ['ice moon station power rationing', 'closed loop life support'], crisisCategories: ['supply'] });
+  };
   const searched: string[] = [];
   const seedSearch = {
     hasProviders: () => true,
@@ -305,6 +313,7 @@ test('a compile from a brief on Ollama sends none of its search queries out unle
   const guard = installOfflineGuard([]);
   try {
     await compileScenario(submarineJson(), { provider: 'ollama', model: MODEL, cache: false, seedText: BRIEF, generateText, seedSearch });
+    assert.equal(briefsRead, 1, 'the compile read the brief and was given search queries');
     assert.deepEqual(searched, [], "the brief's search queries stay on the machine");
     await compileScenario(submarineJson(), { provider: 'ollama', model: MODEL, cache: false, seedText: BRIEF, generateText, seedSearch, webSearch: true });
     assert.deepEqual(searched, ['ice moon station power rationing', 'closed loop life support'], 'turned on, the compile searches');
