@@ -23,6 +23,8 @@ interface PairVerdictProps {
   lastFigures: readonly ComparisonRow[];
   grid?: ReactNode;
   figures?: ReactNode;
+  /** The run's trace, which stays after the verdict so a reader can go back to any source or tool. */
+  trace?: ReactNode;
   pending?: boolean;
   onReport: () => void;
   onAllTurns: () => void;
@@ -104,7 +106,7 @@ function Comparison({ title, names, authoredNames, rows, scored = false }: {
  * `lastFigures`. `grid` and `figures` render beside it, and "Read all N turns
  * at once" appears once `arrived` is 2 or more.
  */
-export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns, arrived, lastFigures, grid, figures, pending, onReport, onAllTurns, reveal = false }: PairVerdictProps) {
+export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns, arrived, lastFigures, grid, figures, trace, pending, onReport, onAllTurns, reveal = false }: PairVerdictProps) {
   const [open, setOpen] = useState(false);
   // Read once, as the verdict comes on screen: a later change of the playhead replays nothing.
   const [revealing] = useState(reveal);
@@ -203,6 +205,7 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
         <p id={reasonId} hidden={!open} data-type-role="body"><AiWritten authored>{reasoning}</AiWritten></p>
       </div>}
       {(grid || figures) && <div className={styles.colonies}>{grid}{figures}</div>}
+      {trace && <div className={styles.trace}>{trace}</div>}
       <div className={styles.actions}>
         <button type="button" className={styles.reportKey} data-read-exception="primary-key-label" onClick={() => {
           sendEvent('watch_report_open', { from: 'verdict' });

@@ -1,0 +1,164 @@
+// A colony's field on the run view: the marks of its sources and tools, the
+// compact card beside what a person points at, and the key line. The field
+// itself is drawn on canvases (FieldTiles.tsx, LivingSwarmGrid.tsx).
+
+.marks {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.mark {
+  --mark-size: 24px;
+
+  position: absolute;
+  left: calc(var(--mark-x) - var(--mark-size) / 2);
+  top: calc(var(--mark-y) - var(--mark-size) / 2);
+  inline-size: var(--mark-size);
+  block-size: var(--mark-size);
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--field-ink);
+  cursor: pointer;
+  pointer-events: auto;
+
+  > svg { display: block; }
+
+  &:focus-visible {
+    outline: 2px solid var(--field-ink);
+    outline-offset: 3px;
+  }
+
+  &[data-lit] {
+    z-index: 1;
+    box-shadow: 0 0 0 3px var(--field-ground, var(--bg-deep)), 0 0 0 5px var(--field-ink);
+  }
+
+  // A finger's target is 44 px, whatever the mark draws at.
+  @media (pointer: coarse) {
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -10px;
+    }
+  }
+}
+
+.glyph {
+  flex: none;
+  overflow: visible;
+
+  .plate {
+    fill: var(--field-ground, var(--bg-deep));
+    stroke: var(--field-ink);
+    stroke-width: 2;
+  }
+
+  .core { fill: var(--field-tile, var(--field-ink)); }
+
+  .lines {
+    fill: none;
+    stroke: var(--field-ink);
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .cross {
+    fill: none;
+    stroke: var(--problem);
+    stroke-width: 3;
+    stroke-linecap: square;
+  }
+
+  &[data-rejected] .plate { stroke: var(--problem); }
+}
+
+.card {
+  position: absolute;
+  z-index: 6;
+  left: var(--card-left);
+  top: var(--card-top, auto);
+  bottom: var(--card-bottom, auto);
+  inline-size: var(--card-width);
+  max-block-size: var(--card-room);
+  overflow: hidden;
+  padding: 8px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  box-shadow: var(--shadow-md);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.cardTitle { font: 600 var(--font-read-body)/1.35 var(--sans); }
+.cardLine { color: var(--text-2); }
+
+.cardWords {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  overflow: hidden;
+  margin-block-start: 4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card { animation: card-in 120ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .mark { animation: mark-in 260ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes mark-in {
+  from { opacity: 0; transform: scale(1.6); }
+  to { opacity: 1; transform: none; }
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-inline-size: 0;
+  }
+
+  svg { flex: none; }
+}
+
+.keyTile { fill: var(--text-1); }
+
+.keyRing {
+  fill: none;
+  stroke: var(--text-1);
+  stroke-width: 2;
+}
+
+.keyOuter {
+  fill: none;
+  stroke: var(--text-1);
+  stroke-width: 1.25;
+}
+
+.keyHigher { color: var(--amber); }
+
+.keyGap {
+  fill: none;
+  stroke: var(--problem);
+  stroke-width: 3;
+}

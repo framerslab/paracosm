@@ -16,7 +16,7 @@
   gap: var(--frame-side-padding);
   align-items: start;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'outcome' 'split' 'colonies' 'narrative' 'evidence' 'reasoning' 'actions';
+  grid-template-areas: 'outcome' 'split' 'colonies' 'narrative' 'evidence' 'reasoning' 'actions' 'trace';
   animation: verdict-in var(--verdict-duration) ease-out;
 }
 
@@ -49,6 +49,22 @@
 .reasoning { grid-area: reasoning; }
 .colonies { grid-area: colonies; min-inline-size: 0; }
 .actions { grid-area: actions; }
+
+.trace {
+  grid-area: trace;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  min-inline-size: 0;
+  block-size: 520px;
+  padding-block-start: var(--frame-gap);
+  border-block-start: var(--frame-rule-width) solid var(--edge-control);
+
+  // A phone's lines scroll in a box of their own (Trace.module.scss).
+  @media (width < 600px) {
+    grid-template-rows: auto;
+    block-size: auto;
+  }
+}
 
 .outcome:focus-visible,
 .actions button:focus-visible,
@@ -148,7 +164,7 @@
 
 @media (min-width: 600px) {
   .verdict {
-    grid-template-areas: 'outcome' 'narrative' 'split' 'evidence' 'reasoning' 'colonies' 'actions';
+    grid-template-areas: 'outcome' 'narrative' 'split' 'evidence' 'reasoning' 'colonies' 'actions' 'trace';
   }
 
   .evidence { max-inline-size: calc(var(--frame-column) * .4); }
@@ -171,7 +187,8 @@
       'split evidence'
       'reasoning evidence'
       'colonies colonies'
-      'actions actions';
+      'actions actions'
+      'trace trace';
   }
 
   .evidence { max-inline-size: none; }
@@ -180,13 +197,14 @@
 @media (min-width: 1440px) {
   .verdict {
     grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-    grid-template-rows: auto auto auto auto auto 1fr;
+    grid-template-rows: auto auto auto auto auto auto 1fr;
     grid-template-areas:
       'colonies outcome'
       'colonies split'
       'colonies narrative'
       'colonies evidence'
       'colonies reasoning'
-      'colonies actions';
+      'colonies actions'
+      'colonies trace';
   }
 }

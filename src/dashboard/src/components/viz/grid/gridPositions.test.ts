@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MOVE_MS, SHOWN_FADE, computeGridPositions, easeOut, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells } from './gridPositions.js';
+import { MOVE_MS, SHOWN_FADE, computeGridPositions, easeMove, easeOut, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells } from './gridPositions.js';
 import { RUN_SPEEDS, TURN_STEP_MS } from '../../../hooks/useRunPlayhead.js';
 import type { CellSnapshot, ClusterMode } from '../viz-types.js';
 
@@ -129,23 +129,26 @@ test('between two turns the newly born fade in at their place and the dead fade 
   assert.equal(fades.has('a'), false);
 });
 
-test('the move eases out and ends well inside a turn of about 6 s', () => {
-  assert.equal(easeOut(0), 0);
-  assert.equal(easeOut(1), 1);
-  assert.equal(easeOut(2), 1);
-  assert.ok(easeOut(0.5) > 0.5, 'ease-out: past halfway at half the time');
-  assert.ok(MOVE_MS >= 1_000 && MOVE_MS <= 2_000);
+test('the move eases out over most of a turn of 6 s, and still moves through it', () => {
+  for (const ease of [easeOut, easeMove]) {
+    assert.equal(ease(0), 0);
+    assert.equal(ease(1), 1);
+    assert.equal(ease(2), 1);
+    assert.ok(ease(0.5) > 0.5, 'ease-out: past halfway at half the time');
+  }
+  assert.ok(MOVE_MS >= 0.6 * TURN_STEP_MS && MOVE_MS <= 0.75 * TURN_STEP_MS, `${MOVE_MS} ms is most of a turn's hold`);
+  // Three seconds in, a move still has more than a twentieth of its way to go.
+  assert.ok(easeMove(3_000 / MOVE_MS) < 0.95);
 });
 
 test("at every speed of the speed key the move ends inside the turn's hold", () => {
   for (const speed of RUN_SPEEDS) {
     const hold = TURN_STEP_MS / speed;
     const duration = moveDuration(hold);
-    assert.ok(duration <= hold * 0.6, `${speed}x: a ${duration} ms move inside a ${hold} ms hold`);
-    assert.ok(duration <= MOVE_MS);
+    assert.ok(duration <= hold * 0.75 && duration >= hold * 0.6, `${speed}x: a ${duration} ms move in most of a ${hold} ms hold`);
   }
-  // At 4x a turn holds 1.5 s: the move takes 0.9 s, not MOVE_MS's 1.8 s.
-  assert.equal(moveDuration(TURN_STEP_MS / 4), 900);
+  // At 4x a turn holds 1.5 s: the move takes 1.05 s, not MOVE_MS's 4.2 s.
+  assert.equal(moveDuration(TURN_STEP_MS / 4), 1_050);
   assert.equal(moveDuration(TURN_STEP_MS), MOVE_MS);
   assert.equal(moveDuration(undefined), MOVE_MS);
   const before = [cell('a')];

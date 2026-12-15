@@ -1471,6 +1471,19 @@ function AppContent() {
   // one stops on its last turn.
   const pairRunIn = pairEndReady || stoppedPair && sse.isComplete;
   const playhead = useRunPlayhead(pairIdentity, pairTurns, pairEndReady, pairRunIn);
+  // A run of 3 or more leaders plays its turns on Watch too, on a playhead of its own that the address does not
+  // keep. It has no end to open (its ranking stands under the fields): it opens on its newest turn.
+  const cohortWatch = !showsDigitalTwin && !pairWatch && gameState.actorIds.length >= 3;
+  const cohortTurns = useMemo(() => {
+    const turns = new Set<number>();
+    if (cohortWatch) for (const id of gameState.actorIds) {
+      for (const event of gameState.actors[id].events) if (event.turn !== undefined && event.turn > 0) turns.add(event.turn);
+    }
+    return [...turns].sort((a, b) => a - b);
+  }, [gameState, cohortWatch]);
+  const cohortPlayhead = useRunPlayhead(cohortWatch ? pairPlaybackIdentity(sse.runKey, replayOnScreen, sse.loadedRuns) : null,
+    cohortTurns, false, gameState.isComplete, false);
+  const watchPlayhead = pairWatch ? playhead : cohortPlayhead;
   const pairReturn = pairEndReady && isPairVerdict(ownVerdict);
   function seePairVerdict() {
     playhead.select('end');
@@ -1666,6 +1679,7 @@ function AppContent() {
             onCopy={handleCopySummary}
             onShareViz={currentSessionId ? handleShareViz : undefined}
             runExists={runExists}
+            canRunAgain={gameState.isComplete && !gameState.isRunning && !showsDigitalTwin}
           />
           {/* In the page's flow under the tabs, so it covers none of the top bar's keys. */}
           {shareLink.shared && (
@@ -1756,7 +1770,7 @@ function AppContent() {
                 <section
                   id="tabpanel-sim"
                   aria-label={TAB_NAMES.sim}
-                  data-pair-typography={pairWatch || showRunHead || undefined}
+                  data-pair-typography={pairWatch || cohortWatch || showRunHead || undefined}
                   // tabIndex={-1}: panel contains its own focusable
                   // descendants (buttons, inputs, etc.), so per ARIA APG
                   // we don't insert an extra Tab stop on the panel
@@ -1768,7 +1782,7 @@ function AppContent() {
                   {replaySessionId && sse.status !== 'replay_not_found' &&
                     <ReplayBanner watch replaySessionId={replaySessionId}
                       // On a phone a playing run gets the screen (#581): the saved-run line is one row while its turns play.
-                      compact={phoneHead && pairWatch && playhead.mode === 'replay' && typeof playhead.selected === 'number'} />}
+                      compact={phoneHead && (pairWatch || cohortWatch) && watchPlayhead.mode === 'replay' && typeof watchPlayhead.selected === 'number'} />}
                   {showRunHead &&
                     <PairRunHead facts={sse.runFacts} scenario={scenario.labels.name} turns={turns}
                       status={runState} warning={offline || (sse.isAborted && !readerStopped)}
@@ -1784,6 +1798,7 @@ function AppContent() {
                     showUsage={sse.runFacts?.payer === 'own' || (launchedRun?.runKey === sse.runKey && launchedRun?.usedVisitorKey === true)}
                     onReports={() => setActiveTab('reports')} />}
                   {sse.status === 'replay_not_found' ? <EmptyTab kind="watch" missingReplay /> : <SimView
+                    liveRun={sse.runKey !== null && replaySessionId === null}
                     retryColony={sse.runKey !== null || replaySessionId !== null ? sse.reconnect : undefined}
                     state={gameState}
                     sseStatus={sse.status}
@@ -1793,8 +1808,8 @@ function AppContent() {
                     retryFeed={sse.reconnect}
                     runStarting={runStarting}
                     openReportTurn={openReportTurn}
-                    playhead={playhead}
-                    pairTurns={pairTurns}
+                    playhead={watchPlayhead}
+                    pairTurns={pairWatch ? pairTurns : cohortTurns}
                     stoppedPair={stoppedPair}
                     verdict={pairWatch ? ownVerdict : sse.verdict}
                     pairWatch={pairWatch}

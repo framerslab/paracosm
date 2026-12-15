@@ -64,6 +64,36 @@
   display: flex;
   flex-direction: column;
   gap: var(--frame-gap);
+  min-inline-size: 0;
+}
+
+// Each colony's field draws in its leader's own colours on a ground of their
+// tint (theme/tokens.css).
+.column[data-place='1'] {
+  --field-ground: var(--field-ground-a);
+  --field-tile: var(--field-tile-a);
+}
+
+.column[data-place='2'] {
+  --field-ground: var(--field-ground-b);
+  --field-tile: var(--field-tile-b);
+}
+
+.below {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
+}
+
+.archetype, .people { white-space: nowrap; }
+
+.vizGlyph {
+  display: none;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.75;
 }
 
 .panelHead, .legend {
@@ -96,15 +126,6 @@
   color: var(--forge-quiet);
 
   span[aria-hidden='true'] { color: var(--text-1); }
-}
-
-// From 3 leaders: the track keeps to the tab's width and scrolls its
-// panels sideways inside itself.
-.track {
-  flex: 0 0 auto;
-  min-width: 0;
-  max-width: 100%;
-  background: var(--bg-deep);
 }
 
 .placeSwitch {
@@ -205,5 +226,249 @@
   .panelHead { overflow-wrap: anywhere; }
   @media (width < 600px) {
     --watch-colony-height: 160px;
+  }
+}
+
+
+// ── The stage: a turn on screen ─────────────────────────────────────────
+// Two colonies and the trace take the height the page has under the play bar
+// (`cqb`, the scrolling body's own height, SimView.module.scss) and end above
+// the fold. The rows are shared, so the two fields start and end together
+// whatever each colony's words take.
+
+.stageCrisis, .stageDecision {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  font: 600 var(--font-read-body)/1.4 var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.traceSlot { min-inline-size: 0; }
+
+.stageMore { color: var(--text-2); font-weight: 400; }
+.stageDecision > :first-child { margin-inline-end: 8px; }
+
+.stageFigures {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+
+  > div {
+    flex: 0 1 auto;
+    min-inline-size: 0;
+
+    & + div {
+      padding-inline-start: 7px;
+      border-inline-start: 1px solid color-mix(in srgb, var(--edge-control) 55%, transparent);
+    }
+  }
+
+  dd { margin: 0; }
+  dt, dd { white-space: nowrap; }
+}
+
+// A figure's unit reads quieter than its number, in the page's own face.
+.figureUnit {
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.figureWaits {
+  display: inline-block;
+  inline-size: 48px;
+  block-size: 16px;
+  background: var(--bg-card);
+}
+
+@media (width < 600px) {
+  .stageFigures {
+    > div + div { padding-inline-start: 8px; }
+    dt, dd { white-space: normal; }
+  }
+
+  .heading :global([data-type-role='turn-title']) { line-height: 1.35; }
+
+  // The newest line's strip stays in view over the play bar while the run plays.
+  .pair[data-run-gets-screen] .traceSlot {
+    position: sticky;
+    z-index: 5;
+    inset-block-end: 0;
+    margin-inline: calc(-1 * var(--page-inset));
+    padding-inline: var(--page-inset);
+    border-block-start: 1px solid var(--edge-control);
+    background: var(--bg-deep);
+  }
+}
+
+@media (width >= 600px) {
+  .pair[data-stage] {
+    --stage-gap: 6px;
+
+    grid-template-rows: auto auto auto minmax(220px, 1fr) auto auto auto minmax(190px, 0.55fr);
+    gap: var(--stage-gap) 20px;
+    block-size: max(760px, 100cqb - var(--stage-foot, 12px));
+
+    .heading { grid-row: 1; }
+
+    .column {
+      display: grid;
+      grid-row: 2 / span 5;
+      grid-template-rows: subgrid;
+      gap: var(--stage-gap);
+    }
+
+    .panel {
+      display: grid;
+      grid-row: 1 / span 3;
+      grid-template-rows: subgrid;
+      min-block-size: 0;
+      border: 0;
+
+      > div[data-testid^='living-colony-grid-'] {
+        display: grid;
+        grid-row: 1 / -1;
+        grid-template-rows: subgrid;
+        grid-template-columns: minmax(0, 1fr);
+        overflow: visible;
+      }
+
+      div[data-testid^='living-colony-field-'] {
+        grid-row: 3;
+        min-block-size: 0;
+      }
+    }
+
+    .panelHead {
+      flex-wrap: nowrap;
+      grid-row: 1;
+      align-items: baseline;
+      gap: 5px;
+      padding-inline: 0;
+
+      > * { flex: none; }
+      > :has(> .archetype) { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+      .people { margin-inline-start: auto; }
+    }
+
+    // Two heads side by side: the leader's archetype takes the row, and the population stands in the figures.
+    &[data-colonies='2'] .panelHead .people {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .leaderKey { min-block-size: 0; }
+    .stageCrisis { grid-row: 2; align-self: end; }
+    .stageFigures { grid-row: 4; }
+
+    .below {
+      grid-row: 5;
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: start;
+
+      // The decision, then its colony's way to Visualization at the line's end.
+      > :not(.stageDecision, .actions) { grid-column: 1 / -1; }
+      .actions { grid-area: 1 / 2; }
+    }
+
+    .panelActions > * { min-block-size: 32px; }
+    .panelActions > a { text-decoration: none; padding-inline: 7px; border-radius: var(--radius-md); }
+    .panelActions > a:hover { background: var(--bg-panel); }
+    .vizGlyph { display: block; }
+
+    .vizWords {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .legend {
+      grid-row: 7;
+      padding-inline: 0;
+    }
+
+    .traceSlot {
+      display: grid;
+      grid-row: 8;
+      grid-column: 1 / -1;
+      grid-template-rows: minmax(0, 1fr);
+      min-block-size: 0;
+      padding-block-start: var(--frame-gap);
+      border-block-start: 1px solid var(--edge-control);
+    }
+  }
+}
+
+// Two fields side by side on a tablet: each is too narrow for its head and its figures on one row.
+@media (600px <= width < 1100px) {
+  .pair[data-stage] .panelHead { flex-wrap: wrap; gap: 0 8px; }
+  .pair[data-stage] .people { margin-inline-start: 0; }
+
+  .stageFigures {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 12px;
+
+    > div, > div + div { padding-inline-start: 0; border: 0; }
+    dt, dd { white-space: normal; }
+  }
+}
+
+@media (width >= 1100px) {
+  .pair[data-stage] {
+    --trace-width: 280px;
+
+    grid-template-columns: repeat(2, minmax(0, 1fr)) var(--trace-width);
+    grid-template-rows: auto auto minmax(240px, 1fr) auto auto auto;
+    block-size: max(580px, 100cqb - var(--stage-foot, 12px));
+
+    .heading {
+      grid-area: 1 / 3;
+      padding-inline-start: 20px;
+      border-inline-start: 1px solid var(--edge-control);
+      margin-block-end: calc(-1 * var(--stage-gap));
+      padding-block-end: var(--stage-gap);
+    }
+
+    .column { grid-row: 1 / span 5; }
+
+    .legend {
+      grid-row: 6;
+      grid-column: 1 / span 2;
+    }
+
+    .traceSlot {
+      grid-row: 2 / -1;
+      grid-column: 3;
+      padding-block-start: 0;
+      padding-inline-start: 20px;
+      border-block-start: 0;
+      border-inline-start: 1px solid var(--edge-control);
+    }
+  }
+}
+
+@media (width >= 1440px) {
+  .pair[data-stage] { --trace-width: 304px; }
+}
+
+// One colony on the stage: the chosen leader of a larger run.
+@media (width >= 600px) {
+  .pair[data-stage][data-colonies='1'] { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (width >= 1100px) {
+  .pair[data-stage][data-colonies='1'] {
+    grid-template-columns: minmax(0, 1fr) var(--trace-width);
+
+    .heading { grid-column: 2; }
+    .traceSlot { grid-column: 2; }
+    .legend { grid-column: 1; }
   }
 }

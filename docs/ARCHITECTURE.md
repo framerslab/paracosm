@@ -652,8 +652,53 @@ use that roster until they have a snapshot from their own timeline at or
 before the selected turn. An older replay without the opening roster shows
 each colony's first recorded snapshot and identifies its turn. Both panels
 use Visualization's living grid. Phones switch between the leaders and
-reduced motion draws each turn as a still frame. From three leaders up, the
-colony track continues to show the compact panels.
+reduced motion draws each turn as a still frame.
+
+A turn on screen is one stage that takes the height under the run bar and
+ends above the fold: each colony's crisis, its field, four figures with their
+change and its decision, and the trace beside them. The turn's crises,
+decisions and every figure stand in full under it. References and the forged
+toolbox open from the trace's head, and Run again from the header's run
+actions menu.
+
+**What a tile is.** A field's tiles are Game of Life cells, and each grew from
+one person ([golAges.ts](../src/dashboard/src/components/viz/grid/golAges.ts)).
+Each living person plants the pattern of their mood at their own place, where
+their department stands, a few people at each of a turn's 12 generations, and
+the field steps by Conway's B3/S23 between them. A birth takes the turn it
+happens in and the person of its nearest living neighbour, so a tile can be
+named. A tile born in the turn on screen draws at full strength, and the tiles
+earlier turns left draw dimmer, in three steps, until they are more than three
+turns old. The field is a pure function of the run's rosters and the
+generation, so a saved run, a live one, a jump and a reload draw the same
+tiles. The field says how the people feel and where they stand; it feeds
+nothing back into the run.
+
+**Where people stand.** Each person has one tile of their own among their
+department's people, for the whole run and in both colonies
+([crowd.ts](../src/dashboard/src/components/viz/grid/crowd.ts)), so a turn
+moves only those who changed department. Where people outnumber the tiles,
+each tile is shared out in parts. Three people are named on a field, the first
+of those the run's first roster features who are still alive, and only they
+have a double ring; the tiles their names need are kept clear. A person alive
+in one colony alone has a rust ring there, and a cross stands where they died
+in the other.
+
+**The trace.** [trace.ts](../src/dashboard/src/components/sim/trace.ts) reads
+every cited source (`specialist_done`), every forge with its judge's verdict
+(`forge_attempt`) and every decision (`decision_made`) as lines in the order
+the run recorded them. While a saved run plays, a turn's lines come one by one
+through its hold (`useArrivals` in `turnClock.ts`); a pause shows them all. A
+source or a tool marks its department's people on the field as it comes, and a
+line and its mark light each other. Hover or focus opens a compact card on a
+person, a tile, a tool or a source; a press pins the whole card at the trace's
+head, and the address keeps it (`watchPin`).
+
+From three leaders up, every colony is a small field in one neutral colour
+([CohortFields](../src/dashboard/src/components/sim/CohortFields.tsx)) that
+shows a figure the grid sorts by, and only the fields in view are drawn. The
+chosen leader has the stage and the trace, and a second one can stand beside
+it. Such a run plays turn by turn on a playhead the address does not keep.
 
 [PairFigures](../src/dashboard/src/components/sim/PairFigures.tsx) reads the
 scenario's recorded header metric definitions and plots each leader's own
@@ -788,24 +833,27 @@ fainter each turn.
 
 Between two turns that come by playback, Watch moves rather than swaps:
 each colony's people move from their places at the turn before to their
-new ones over `MOVE_MS` (1.8 s, `grid/gridPositions.ts`) with a strong
-ease-out, the newly born fade in and the dead fade out, each figure counts
-from its value at the turn before (0.9 s, `PairFigures.tsx`), each figure
-chart's end labels slide, and the turn's crisis cards slide in. Every move
-ends well inside the turn's hold. A turn jumped to by its mark, a held turn
+new ones over 70% of the turn's hold (`MOVE_MS`, 4.2 s at 1x,
+`grid/gridPositions.ts`) with a gentle ease-out, the newly born fade in and
+the dead fade out, and the tiles step a generation every half second, so the
+field changes through the whole turn. Each figure counts from its value at
+the turn before (0.9 s, `PairFigures.tsx`), each figure chart's end labels
+slide, and the turn's crisis cards slide in. Every move ends inside the
+turn's hold. A turn jumped to by its mark, a held turn
 and the verdict opened at once show without motion, and under
 `prefers-reduced-motion` nothing moves and figures change in place. A screen
 reader hears each turn once, as it comes on screen, from the run line's live
-region. On a phone (under 600 px) a playing pair run gets the screen: while
-its turns play, the RE-RUN band and the Evidence bar fold away, the saved-run
+region, and each line of the trace as it comes. On a phone (under 600 px) a
+playing run gets the screen: while its turns play, the trace is one strip over
+the play bar with its newest line, its keys fold away, the saved-run
 line is one row ("Saved run of <scenario>", or "No free run left: a saved run
 of <scenario>" when it plays in place of a run, or "Your what-if did not run:
 a saved run of <scenario>" when it plays in place of a typed what-if, opening
 its full sentence) and each drawn colony's card keeps only its people line
 over a map at least 420 px tall (`runGetsScreen` in `SimView.tsx`); paused on
-a turn and at the verdict they stand as they are. A run of three colonies or
-more keeps its layout. The Evidence bar stands while a dialog it opened is
-open and while focus is in it, and a key of the saved-run line that has focus
+a turn and at the verdict they stand as they are, and a pinned card is a sheet
+at the foot of the window. The trace's keys stand while a dialog they opened is
+open and while focus is on them, and a key of the saved-run line that has focus
 keeps it as the line changes. The dashboard counts `replay_played`,
 `turn_reached` and `verdict_seen` (src/analytics/first-screen-events.ts).
 Playback reaches its

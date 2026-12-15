@@ -305,6 +305,19 @@
     --side-a: var(--vis);
     --side-b: var(--eng);
 
+    /* The run view's colony fields (viz/grid/FieldTiles.tsx): the ground each
+       leader's tiles stand on, the tile born this turn (an older one is the
+       same colour, paler over the ground), and the ink of the people's rings
+       and marks. */
+    --field-ground-a: #14100a;
+    --field-ground-b: #0a1414;
+    --field-tile-a: #e8b44a;
+    --field-tile-b: #4ca8a8;
+    /* A colony of a larger run that is not chosen: one neutral tile for all. */
+    --field-ground-n: #12100d;
+    --field-tile-n: #a89878;
+    --field-ink: #f5f0e4;
+
     /* === FORGED TOOL VIEW ===
        The quiet tone and the edge tone of the forge's line, its cells and
        its words, the glyph colour of a forge that did not pass, and the
@@ -484,6 +497,14 @@
     --border-subtle: #c8bca0;
     --side-a: var(--vis);
     --side-b: var(--eng);
+    /* On paper: burnt gold and deep teal, darker for this turn's tiles. */
+    --field-ground-a: #faf1dc;
+    --field-ground-b: #e8f0e6;
+    --field-tile-a: #b06a06;
+    --field-tile-b: #0e7466;
+    --field-ground-n: #f6eedd;
+    --field-tile-n: #8a7a5c;
+    --field-ink: #1a1208;
     --color-success: var(--green);
     --color-warning: var(--amber);
     --color-error: var(--rust);

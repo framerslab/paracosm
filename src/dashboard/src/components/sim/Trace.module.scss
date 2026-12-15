@@ -1,0 +1,377 @@
+// The trace beside the colonies (TracePanel.tsx) and the card pinned at its
+// head (TraceCard.tsx). The panel takes the height its holder gives it and the
+// lines scroll inside it.
+
+.trace {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
+  min-block-size: 0;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
+}
+
+// The keys in the trace's head read in the page's own face, side by side.
+.head [role='region'] {
+  inline-size: 100%;
+
+  button { min-block-size: 32px; padding: 3px 7px; font: 600 var(--font-read)/1.4 var(--sans); letter-spacing: 0; white-space: nowrap; }
+  @media (width < 900px) { button { min-block-size: 44px; min-inline-size: 44px; } }
+
+  button > span + span { padding: 0; background: none; color: var(--text-2); font: 400 var(--font-read)/1.4 var(--sans); }
+}
+
+.title { font: 600 var(--font-read-body)/1.4 var(--sans); }
+
+.lines {
+  // The lines take what the pinned card over them leaves: a long card takes the whole column.
+  flex: 1 1 0;
+  min-block-size: 0;
+  margin: 0;
+  padding: 0;
+  position: relative;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge-control) transparent;
+}
+
+.line {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: 10px;
+  padding: 8px 6px 8px 4px;
+  border-block-start: 1px solid var(--trace-rule);
+
+  --trace-rule: color-mix(in srgb, var(--edge-control) 55%, transparent);
+
+  &:first-child { border-block-start-color: var(--edge-control); }
+
+  > svg { margin-block-start: 1px; }
+
+  &:hover { background: var(--bg-panel); }
+
+  // Lit by its mark on the field, or pinned.
+  &[data-lit] {
+    background: var(--bg-card);
+    box-shadow: inset 3px 0 0 var(--amber);
+  }
+}
+
+.lineWords {
+  display: grid;
+  justify-items: start;
+  min-inline-size: 0;
+}
+
+// The whole line takes the press; the source's link stands over it.
+.lineKey {
+  display: grid;
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+  }
+
+  &:focus-visible {
+    outline: none;
+
+    &::after {
+      outline: 2px solid var(--amber);
+      outline-offset: -2px;
+    }
+  }
+}
+
+.lineHead {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-inline-size: 0;
+}
+
+.kind { font-weight: 600; }
+
+.leader {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  min-inline-size: 0;
+
+  > svg { flex: none; }
+}
+
+.dot {
+  fill: var(--field-tile-a);
+  stroke: var(--edge-control);
+
+  &[data-place='b'] { fill: var(--field-tile-b); }
+}
+
+.turn {
+  margin-inline-start: auto;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
+.department { color: var(--text-2); }
+
+.tool {
+  font: 400 var(--font-read)/1.4 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.verdict {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-block-start: 2px;
+
+  &[data-verdict='rejected'] { color: var(--problem); font-weight: 600; }
+}
+
+.confidence { font-family: var(--mono); }
+
+.reason, .words {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.decision { font-weight: 600; }
+
+.link {
+  position: relative;
+  z-index: 1;
+  max-inline-size: 100%;
+  color: var(--text-1);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+
+  &:hover { color: var(--amber); }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+}
+
+.linkEnd { white-space: nowrap; }
+.empty { color: var(--text-2); }
+.more { padding-block: var(--frame-gap); border-block-start: 1px solid var(--edge-control); }
+
+.key, .talk {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 36px;
+  padding: 4px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  text-align: start;
+  text-decoration: none;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-panel); }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+}
+
+// The pinned card: the trace's own ground, edged in the accent.
+.card {
+  flex: 0 1 auto;
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-block-size: 0;
+  padding: 10px 12px 12px;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--amber);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge-control) transparent;
+
+  // A card longer than the column darkens at the edge it goes on past.
+  background:
+    linear-gradient(var(--bg-card) 40%, transparent) top / 100% 32px no-repeat local,
+    linear-gradient(transparent, var(--bg-card) 60%) bottom / 100% 32px no-repeat local,
+    linear-gradient(color-mix(in srgb, var(--text-1) 34%, transparent), transparent) top / 100% 12px no-repeat scroll,
+    linear-gradient(transparent, color-mix(in srgb, var(--text-1) 34%, transparent)) bottom / 100% 12px no-repeat scroll,
+    var(--bg-card);
+
+  h3 { font: 600 var(--font-read-body)/1.4 var(--sans); }
+  h4 { font: 600 var(--font-read)/1.4 var(--sans); }
+  ul { margin: 0; padding: 0; list-style: none; }
+  &[data-kind='tool'] h3 { font-family: var(--mono); }
+
+  // A person's card is the dialog itself (ClickPopover.tsx): it takes the whole box.
+  &[data-kind='person'] {
+    padding: 0;
+
+    > [role='dialog'] { padding: 10px 12px 12px; }
+  }
+}
+
+.cardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--frame-gap);
+}
+
+.close {
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--font-read-body);
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-panel); }
+  &:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+}
+
+.cardFrom { color: var(--text-2); }
+.claim { font: 400 var(--font-read-body)/1.5 var(--sans); }
+
+.fieldRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px 12px;
+
+  @media (width < 600px) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+}
+
+.fields code { font: 400 var(--font-read)/1.45 var(--mono); }
+
+.report li + li { margin-block-start: 4px; }
+
+.cardKeys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--frame-gap);
+  margin-block-start: 4px;
+}
+
+// A phone: the trace stands in the page under the field, its lines in a box of
+// their own. While the run plays it is one strip over the play bar with the
+// newest line alone, and a pinned card is a sheet at the foot of the window.
+@media (width < 600px) {
+  .lines {
+    flex: none;
+    min-block-size: 0;
+    max-block-size: 60dvh;
+  }
+
+  .card {
+    position: fixed;
+    z-index: var(--z-drawer);
+    inset-inline: 0;
+    inset-block-end: 0;
+    max-block-size: 64dvh;
+    padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+    border-width: 2px 0 0;
+    border-radius: 0;
+    box-shadow: 0 -8px 32px rgba(0, 0, 0, 0.4);
+
+    &[data-kind='person'] > [role='dialog'] { padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); }
+  }
+
+  .trace[data-compact] {
+    gap: 0;
+
+    .title, .empty, .leader, .turn, .department, .verdictWord, .reason, .link { display: none; }
+    .head:not(:has([role='region']:not([hidden]))) { display: none; }
+
+    .line {
+      align-items: center;
+      min-block-size: 44px;
+      padding-block: 0;
+      border: 0;
+    }
+
+    .lineWords { display: block; }
+    // A name on the strip's one line is cut at its end, not wrapped at its underscores.
+    wbr { display: none; }
+
+    .lineKey {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-block-size: 44px;
+      white-space: nowrap;
+    }
+
+    .tool, .words, .decision {
+      display: block;
+      flex: 0 1 auto;
+      min-inline-size: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .verdict { flex: none; margin: 0; }
+  }
+}
+
+@media (pointer: coarse) {
+  .close { inline-size: 44px; block-size: 44px; }
+  .key, .talk { min-block-size: 44px; }
+}
+
+// A line that comes while the turn plays slides in and its ground settles.
+@media (prefers-reduced-motion: no-preference) {
+  .line[data-arrives] { animation: line-in 420ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .card { animation: card-pin 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+
+@media (width < 600px) and (prefers-reduced-motion: no-preference) {
+  .card { animation: card-sheet 260ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+
+@keyframes card-sheet {
+  from { transform: translateY(100%); }
+  to { transform: none; }
+}
+
+@keyframes line-in {
+  from { opacity: 0; transform: translateY(-10px); background: color-mix(in srgb, var(--amber) 30%, transparent); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes card-pin {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}

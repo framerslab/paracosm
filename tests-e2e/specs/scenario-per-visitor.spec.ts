@@ -20,6 +20,7 @@ import { frameCount, openHeldFeed } from '../support/held-feed.js';
 import { frame, sim } from '../support/run-frames.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { SimulationKernel } from '../../src/engine/core/kernel.js';
+import { finishedRun } from '../support/run-again.js';
 
 interface SetupBody {
   actors: Array<{ name: string }>;
@@ -38,7 +39,6 @@ async function captureSetup(page: Page): Promise<SetupBody[]> {
 
 const firstName = (page: Page) => page.getByRole('textbox', { name: 'Name', exact: true }).first();
 const settingsLaunch = (page: Page) => page.getByRole('button', { name: /Launch simulation|Loading scenario/i });
-const finishedRun = (page: Page) => page.getByText('Spin up a new run');
 
 /** Opens Settings and waits for GET /scenario, so the form holds the scenario's leaders. */
 async function openSettings(page: Page): Promise<void> {
