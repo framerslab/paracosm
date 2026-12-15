@@ -26,6 +26,7 @@ import { join, resolve } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
 import { LEGAL_UPDATED, OPERATOR, legalDateWords } from '../../src/server/legal-pages.js';
 import { FOOT_LINE, FOOT_LINKS } from '../../src/server/site-footer-links.js';
+import { unsubscribePageHtml } from '../../src/server/site-pages.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const ORIGIN = 'https://paracosm.agentos.sh';
@@ -240,7 +241,7 @@ for (const { path, page: name, title, h1 } of PAGES) {
     assert.match(html, new RegExp(`\\sid="${target}"`), 'the skip link lands on an element of the page');
     assert.match(html, /<link rel="stylesheet" href="\/brand\/landing\.css\?v=[^"]+">/);
     assert.match(html, /<link rel="stylesheet" href="\/brand\/site-header\.css\?v=[^"]+">/);
-    assert.match(html, /import \{ mountSiteHeader \} from '\/brand\/site-header\.js\?v=[^']+';/);
+    assert.match(html, /import \{ mountSiteFoot, mountSiteHeader \} from '\/brand\/site-header\.js\?v=[^']+';/);
     // The landing page's foot, mark for mark: it has no link that depends on the page it stands on.
     const landingFoot = between(page('/'), FOOT_OPEN, '</footer>');
     const foot = between(html, FOOT_OPEN, '</footer>');
@@ -322,6 +323,40 @@ test("the foot ends with one row of Frame.dev's four social keys", () => {
       assert.match(inside, /^<svg [^>]*aria-hidden="true" focusable="false"[^>]*>[\s\S]*fill="currentColor"[\s\S]*<\/svg>$/, `${path}: ${name}'s mark is drawn in the page in currentColor and hidden from a screen reader`);
     }
   }
+});
+
+test("the foot's row holds its links and social keys between Earlier and Later, and Hide foot ends its closing line", () => {
+  for (const path of FOOT_PATHS) {
+    const foot = between(page(path), FOOT_OPEN, '</footer>');
+    // One row that scrolls: the Footer navigation, then the social keys, with an arrow key at each end, hidden until the row is wider than the foot.
+    const row = between(foot, '<div class="ft-row" data-row="Foot links">', '<div class="ft-base"');
+    assert.match(row, /^<div class="ft-row" data-row="Foot links">\s*<button type="button" class="ft-step" data-step="-1" aria-label="Earlier links" hidden>/, `${path}: Earlier starts the row`);
+    assert.match(row, /<\/div>\s*<button type="button" class="ft-step" data-step="1" aria-label="Later links" hidden>[\s\S]*<\/button>\s*<\/div>\s*<div class="ft-base"$/, `${path}: Later ends the row`);
+    const scroll = between(row, '<div class="ft-scroll" data-fade-start data-fade-end>', '</div>');
+    assert.ok(scroll.indexOf('<nav class="ft-links" aria-label="Footer">') < scroll.indexOf('<ul class="ft-social"'), `${path}: the links, then the social keys, in the one row`);
+    // The closing line, then the fold key, whose words show by the fold the page's root carries.
+    const base = between(foot, '<div class="ft-base" data-row="Foot line">', '</button>');
+    assert.match(base, /<\/p>\s*<button type="button" class="ft-fold"><span class="ft-fold-hide">Hide foot<\/span><span class="ft-fold-show">Show links<\/span><\/button>$/, `${path}: Hide foot ends the closing line's row`);
+  }
+});
+
+test('every page folds its foot from its head before it paints, and mounts its keys', () => {
+  for (const path of FOOT_PATHS) {
+    const html = page(path);
+    const head = html.slice(0, html.indexOf('</head>'));
+    assert.match(head, /f=localStorage\.getItem\('paracosm-foot'\);\}catch\(e\)\{\}/, `${path}: the head reads the kept fold`);
+    assert.match(head, /r\.dataset\.foot=f==='folded'\?'folded':'open';/, `${path}: folded only where this browser kept the fold`);
+    assert.match(html, /import \{ mountSiteFoot, mountSiteHeader \} from '\/brand\/site-header\.js\?v=[^']+';/, `${path}: the page loads the foot's keys`);
+    assert.match(html, /mountSiteFoot\(foot\)/, `${path}: the page mounts the foot's keys`);
+  }
+});
+
+test('the email unsubscribe page works its foot from its own markup, with no script to load', () => {
+  const html = unsubscribePageHtml('You are unsubscribed', '<p data-text="body">Done.</p>');
+  assert.doesNotMatch(html, /<script[^>]*\ssrc=/, 'no script is loaded');
+  assert.match(html, /export function mountSiteFoot\(foot\)/, "the inlined module holds the foot's keys");
+  assert.match(html, /if \(foot\) mountSiteFoot\(foot\);<\/script>/, 'the inlined module mounts them');
+  assert.match(html, /r\.dataset\.foot=f==='folded'\?'folded':'open';/, 'the head folds the foot where this browser kept the fold');
 });
 
 test('/about/ answers a permanent redirect to /about', () => {
