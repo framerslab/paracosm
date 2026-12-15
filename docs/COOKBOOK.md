@@ -1228,7 +1228,20 @@ Paracosm sends every call to AgentOS with the provider, the model and the addres
 
 ### Which models
 
-**Measured on 15 December 2026, with no GPU.** The machine was a GitHub `ubuntu-latest` runner with 4 CPU cores (AMD EPYC 7763) and 15.6 GiB of memory, on Ollama 0.40.22 started with `OLLAMA_CONTEXT_LENGTH=32768`, with every network but the loopback turned off and no hosted key set. On one short request `qwen2.5:3b` wrote 13.7 tokens a second and `qwen2.5:7b` wrote 6.2 ([the run](https://github.com/framerslab/paracosm/actions/runs/49518377567)).
+**Measured on 15 December 2026, with no GPU.** Each model ran on a GitHub `ubuntu-latest` runner with 4 CPU cores (AMD EPYC 9V45) and 15.6 GiB of memory, on Ollama 0.40.22 started with `OLLAMA_CONTEXT_LENGTH=32768`, with every network but the loopback turned off and no hosted key set ([the run](https://github.com/framerslab/paracosm/actions/runs/49520888619)). Each compiled `scenarios/submarine.json` with `paracosm compile`, then ran Mars Genesis for two turns with `paracosm run 2`. Both finished on the local model alone, and each saved its run at $0.00.
+
+| | `qwen2.5:3b` | `qwen2.5:7b` |
+|---|---|---|
+| Speed on one short request | 82 tokens a second read, 20 written | 37 read, 9 written |
+| Compile | 205 seconds; 6 of its 7 parts written by the model, 1 on the compiler's fallback | 750 seconds; 4 written, 3 on the fallback |
+| Two-turn run | 55 minutes, 38 model calls | 50 minutes, 28 model calls |
+| Requests to Ollama | 55, all answered: median 140 seconds, longest 530, 34 over a minute | 42, all answered: median 120 seconds, longest 930, 32 over a minute |
+| Department reports the model wrote | 1 of 6; the other 5 empty fallbacks | 6 of 6 |
+| Commander decisions | 0 of 2; both took the safe fallback | 2 of 2 (one bold choice failed, one held) |
+| Reactions | 120 of 130 | 130 of 130 |
+| Forged tools approved | 1 | 1 |
+
+Before requests to Ollama could take longer than a minute, neither model finished either command: on a runner with 4 cores of an AMD EPYC 7763, the compile stopped after 62 seconds and the run before its first turn, with `timeout of 60000ms exceeded` ([the run](https://github.com/framerslab/paracosm/actions/runs/49518377567)).
 
 One request to Ollama may take up to an hour, the time it waits while Ollama answers others included. `requestTimeoutMs` on the call, or `PARACOSM_REQUEST_TIMEOUT_MS` in the environment, sets another limit in milliseconds:
 
@@ -1238,7 +1251,7 @@ PARACOSM_REQUEST_TIMEOUT_MS=600000 paracosm run 2 --provider ollama --model qwen
 
 A compile sends Ollama one request at a time. A run sends a turn's departments side by side, and Ollama answers them in turn unless you start it with a higher `OLLAMA_NUM_PARALLEL`. Stopping a run or a compile ends the request it waits on.
 
-*Untested:* no machine with a GPU has been measured yet, so this table is advice:
+So on CPU alone `qwen2.5:3b` is fast enough to finish but too small to write most of a run, and `qwen2.5:7b` wrote every part of it. *Untested:* no machine with a GPU, and no run longer than two turns, has been measured yet, so this table is advice:
 
 | Size | Examples | Expect |
 |---|---|---|
