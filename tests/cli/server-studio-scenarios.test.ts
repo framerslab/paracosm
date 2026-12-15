@@ -523,3 +523,37 @@ test('each Studio preparation of an id has a revision of its own, named in its c
     assert.equal(completeOf(await plain.text()).revision, undefined);
   }, { compileScenario: compileStub(handed) });
 });
+
+test('a pick that names a preparation\'s revision is refused once the id was prepared again, and the file\'s answer names its revision to its maker', async () => {
+  await withVisitors(async ({ cookied }) => {
+    const maker = cookied();
+    const id = 'harbour-picked';
+    const file = templateScenario(id);
+    const one = completeOf((await prepare(maker, file)).text);
+    const source = () => maker.json<SourceAnswer & { revision?: string }>(`/scenario/source?id=${id}`);
+    assert.equal((await source()).revision, one.revision);
+    assert.equal((await cookied().json<{ revision?: string }>(`/scenario/source?id=${id}`)).revision, undefined, 'another visitor reads none');
+    assert.equal((await maker.post('/scenario/switch', { id, revision: one.revision })).status, 200);
+
+    const two = completeOf((await prepare(maker, file)).text);
+    assert.equal((await source()).revision, two.revision);
+    const late = await maker.post('/scenario/switch', { id, revision: one.revision });
+    assert.equal(late.status, 409);
+    assert.equal(late.headers.get('set-cookie'), null, 'nothing is picked');
+    assert.equal((await late.json() as { error: string }).error, 'changed');
+    assert.equal((await maker.post('/scenario/switch', { id, revision: two.revision })).status, 200);
+    // A pick that names no version picks the id as before.
+    assert.equal((await maker.post('/scenario/switch', { id })).status, 200);
+  }, { compileScenario: compileStub([]) });
+});
+
+test('a pick that names a built-in\'s digest is refused for any other digest', async () => {
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const { digest } = await v.json<SourceAnswer>('/scenario/source?id=mars-genesis&shipped=1');
+    assert.equal((await v.post('/scenario/switch', { id: 'mars-genesis', digest })).status, 200);
+    const other = await v.post('/scenario/switch', { id: 'mars-genesis', digest: `sha256:${'0'.repeat(64)}` });
+    assert.equal(other.status, 409);
+    assert.equal((await other.json() as { error: string }).error, 'changed');
+  });
+});

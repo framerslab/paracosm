@@ -3426,8 +3426,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const entry = found.kind === 'draft' ? undefined : customScenarioCatalog.get(id);
       const sources = entry ? hookSourcesOf(entry.scenario) : null;
       const provenance = sources && Object.keys(sources.hooks).length > 0 ? makeRunProvenance({ compiler: sources.model }) : undefined;
+      // A preparation's maker reads which preparation this file is, as GET /scenarios/mine names it.
+      const revision = found.kind === 'studio' && studioMakers.get(id) === readVisitorId(req) ? preparedSources.get(id)?.revision : undefined;
       res.writeHead(200, headers);
-      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}) }));
+      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}), ...(revision ? { revision } : {}) }));
       return;
     }
 
@@ -4066,13 +4068,24 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // get a specific "needs compile" error instead of the misleading
     // "Unknown". The pick is the visitor's alone: the event buffer and the
     // run in it belong to whoever ran it, so nothing shared changes here.
+    // `revision` (a Studio preparation's) or `digest` (a published file's)
+    // names the version the caller checked: an id that has another version
+    // by now answers 409 and is not picked.
     if (req.url === '/scenario/switch' && req.method === 'POST') {
       try {
-        const { id } = JSON.parse(await readBody(req, maxRequestBodyBytes)) as { id?: unknown };
+        const { id, revision, digest } = JSON.parse(await readBody(req, maxRequestBodyBytes)) as { id?: unknown; revision?: unknown; digest?: unknown };
         const named = typeof id === 'string' ? id : String(id);
         const resolved = resolveRequestScenario(req, named);
         if (!('scenario' in resolved)) {
           writeScenarioRefusal(res, resolved);
+          return;
+        }
+        const entry = customScenarioCatalog.get(named);
+        const source = digest !== undefined && entry ? catalogSource(named, entry) : null;
+        if ((revision !== undefined && preparedSources.get(named)?.revision !== revision)
+          || (digest !== undefined && (source === null || (source.digest ?? scenarioSourceDigestNow(source.source)) !== digest))) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'changed', message: 'This id has another version now.' }));
           return;
         }
         const cookie = pickCookie(named, pickCookieSecure);

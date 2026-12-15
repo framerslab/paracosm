@@ -867,6 +867,15 @@ Lists the scenarios this visitor can run, and `active`, the visitor's pick. A ho
 - A compiled row carries `compiledAt`. On the hosted demo its brief (`seedText`) goes only to the visitor who compiled it. `runCount` counts the scenario's recorded runs where the server keeps run history.
 - The list joins the shared catalog and the runnable scenarios this visitor stored with [`POST /scenario/store`](#post-scenariostore). Another visitor's stored scenarios and pick never appear in it. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 
+## `POST /scenario/switch`
+
+Makes a scenario this visitor's pick, the one `GET /scenario` answers them and the Run tab opens. The body is `{ "id" }`, with two optional fields that name the version the caller has checked:
+
+- `revision`: a Studio preparation's, as its `complete` event and `GET /scenarios/mine` name it;
+- `digest`: a published scenario's, as `GET /scenario/source` answers it.
+
+**200** answers `{ "active", "name" }` beside the `paracosm_scenario` cookie that holds the pick. **409** answers `{ "error": "changed" }` and picks nothing when the id has another version by now: it was prepared again, or published again. An id no scenario has, one not runnable yet and one still loading after a restart are refused with an `error`.
+
 ## `GET /scenario/source`
 
 Studio's creator reads a scenario's file here, to open it as the visitor's copy, or as itself when it is the visitor's own. `?id=` names the scenario. The answer is `{ "id", "kind", "digest", "source" }`, and `provenance` when a model wrote the scenario's hooks (see below): `source` is the file, `digest` its `scenarioSourceDigest` (`sha256:` and 64 hexadecimal characters, of the file's JSON with no spaces and its keys in the file's order), and `kind` where the file came from, the first that holds the id:
@@ -878,6 +887,8 @@ Studio's creator reads a scenario's file here, to open it as the visitor's copy,
 - `file`: a scenario file in the scenarios folder that no catalog holds (T2D + GLP-1 Care).
 
 A scenario whose hooks a model wrote also carries `provenance`, `{ "aiGenerated": true, "generator": "paracosm", "models": { "compiler": "<model>" } }`, as `GET /scenario` does, so the copy Studio opens of it keeps the mark. A visitor's own draft carries none.
+
+A Studio preparation's file also carries its `revision` for its maker, as [`GET /scenarios/mine`](#get-scenariosmine) names it; another visitor's answer carries none.
 
 With `shipped=1` the route skips this visitor's own draft and answers the scenario every visitor sees; Studio's rows of the built-ins read it so. The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
 

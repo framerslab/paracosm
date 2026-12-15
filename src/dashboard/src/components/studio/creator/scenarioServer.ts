@@ -83,7 +83,9 @@ export interface MineRow {
 /**
  * The browser's record of a visitor's own scenario it never kept, from the
  * server's answer. A draft is saved; a Studio preparation with no draft is
- * prepared and not saved, so Save still has something to do.
+ * prepared and not saved, so Save still has something to do. The file and
+ * the visitor's list are two answers: where they name two preparations (the
+ * id was prepared again between them), the file opens with none recorded.
  */
 export function keptFromServer(o: {
   id: string;
@@ -92,6 +94,8 @@ export function keptFromServer(o: {
   /** Where the file came from, as GET /scenario/source names it. */
   kind: string;
   digest: string;
+  /** Which preparation the file is of, as the same answer names it. */
+  revision?: string;
   /** Its row in the visitor's own list, for its times; undefined when the list was not read. */
   row?: MineRow;
   now: number;
@@ -109,12 +113,12 @@ export function keptFromServer(o: {
     editedAt: savedAt ?? preparedAt ?? o.now,
     problems: 0,
     ...(o.kind === 'draft' ? { saved: { text: o.text, at: savedAt ?? o.now } } : {}),
-    ...(o.kind === 'studio' && o.digest ? {
+    ...(o.kind === 'studio' && o.digest && o.row?.revision === o.revision ? {
       preparedDigest: o.digest,
       preparedAt: preparedAt ?? o.now,
       preparedId: o.id,
       ...(o.row?.grounded ? { preparedGround: GROUNDED_ELSEWHERE } : {}),
-      ...(o.row?.revision ? { preparedRevision: o.row.revision } : {}),
+      ...(o.revision ? { preparedRevision: o.revision } : {}),
     } : {}),
   };
 }
@@ -284,16 +288,24 @@ export async function catalogHolds(id: string, digest: string): Promise<boolean>
   }
 }
 
-/** Makes `id` the visitor's chosen scenario (`POST /scenario/switch`). */
-export async function chooseScenario(id: string): Promise<boolean> {
+/** What the pick of a scenario answered: picked, another version has the id now, or the server refused it or did not answer. */
+export type ChooseOutcome = 'chosen' | 'changed' | 'refused';
+
+/**
+ * Makes `id` the visitor's chosen scenario (`POST /scenario/switch`), only
+ * while it still names the version `held` names: a preparation's revision,
+ * or a published file's digest.
+ */
+export async function chooseScenario(id: string, held: { revision?: string; digest?: string } = {}): Promise<ChooseOutcome> {
   try {
     const res = await fetch('/scenario/switch', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id, ...held }),
     });
-    return res.ok;
+    if (res.ok) return 'chosen';
+    return res.status === 409 && (await bodyOf(res)).error === 'changed' ? 'changed' : 'refused';
   } catch {
-    return false;
+    return 'refused';
   }
 }

@@ -18,7 +18,7 @@ import { readTabKeyOverrides } from '../../../hooks/useLastLaunchConfig.js';
 import { parseRateLimit } from '../../quickstart/first-screen/useServerFacts.js';
 import { buildScenarioCompileRequest } from '../../settings/scenarioCompileRequest.js';
 import { hasSessionProviderKey, sessionProviderKeys } from '../../settings/sessionProviderKeys.js';
-import { freeId, idOfText, readKept } from './creatorStore.js';
+import { copyIdOf, idOfText, readKept } from './creatorStore.js';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, clearAdminToken, dropUnsendableAdminToken, readAdminToken } from '../../../admin-token.js';
 import { NO_GROUNDING, dayUsed, groundKey, groundMatches, linkLimitWords, type Grounding } from './grounding.js';
 import { sizeWords, SCENARIO_MAX_BYTES } from './scenarioCheck.js';
@@ -30,6 +30,7 @@ import {
   prepareScenario,
   readMine,
   saveScenario,
+  type ChooseOutcome,
   type PartState,
   type SaveOutcome,
 } from './scenarioServer.js';
@@ -152,6 +153,8 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const [savedDigest, setSavedDigest] = React.useState<string | null>(null);
   /** Counts the preparations made here, so a list the server was asked for before one of them is not read as newer than it. */
   const preparations = React.useRef(0);
+  /** The last list asked for and the last one read, so an answer that comes late writes over no newer one. */
+  const lookups = React.useRef({ asked: 0, read: 0 });
   const [note, setNote] = React.useState<CreatorNote | null>(null);
   const [hosted, setHosted] = React.useState<boolean | null>(null);
   const [adminWrite, setAdminWrite] = React.useState(false);
@@ -257,8 +260,13 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   const reconcile = React.useRef<(id: string, signal: AbortSignal) => Promise<void>>(async () => undefined);
   reconcile.current = async (scenarioId, signal) => {
     const asked = preparations.current;
+    const lookup = lookups.current.asked + 1;
+    lookups.current.asked = lookup;
     const mine = await readMine(signal);
     if (!mine || !mine.visitor || signal.aborted) return;
+    // The Id field has left that id since, or a list asked for later has been read.
+    if (now.current.id !== scenarioId || lookup < lookups.current.read) return;
+    lookups.current.read = lookup;
     // A preparation made here since the list was asked for is newer than the list.
     if (asked !== preparations.current) return;
     const row = mine.rows.find(entry => entry.id === scenarioId);
@@ -377,8 +385,8 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
   // On the visitor's own key past the day's count the host's search does not run, so until the
   // count comes back a preparation made without the search is one these fields ask for too. One
   // made with the search always is, the one that spent the day's last search included.
-  const searchOff = ownKey && mostSearches !== null && dayUsed(free);
-  const matches = (made: string, held: Grounding): boolean => groundMatches(made, held, searchOff);
+  // The count's reset is read against the clock at each call: Run is pressed between two renders.
+  const matches = (made: string, held: Grounding): boolean => groundMatches(made, held, ownKey && mostSearches !== null && dayUsed(free));
   const matchesNow = React.useRef(matches);
   matchesNow.current = matches;
 
@@ -387,7 +395,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
     switch (outcome.kind) {
       case 'id_taken': {
         // The id offered is free in this browser too, so the copy kept under it writes over no other.
-        const use = freeId(`${scenarioId}-copy`, new Set([scenarioId, ...Object.keys(readKept())]));
+        const use = copyIdOf(scenarioId, new Set([scenarioId, ...Object.keys(readKept())]));
         return {
           of: 'save',
           text: `${scenarioId} is the id of a scenario this server already holds.`,
@@ -489,24 +497,34 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       sendEvent('studio_run', { result: 'failed', key });
     };
     /**
-     * Makes the id the visitor's chosen scenario and opens the Run tab at its
-     * link, unless `changed` says the version in hand is no longer the one
-     * Run checked. False when the server refused the pick.
+     * Makes the id the visitor's chosen scenario, while it names the version
+     * `held` names, and opens the Run tab at its link, unless `changed` says
+     * the version in hand is no longer the one Run checked. Gives what the
+     * pick answered; `chosen` also where the version in hand had changed,
+     * which the line then says.
      */
-    const openRun = async (result: 'opened' | 'prepared', changed: () => boolean = moved): Promise<boolean> => {
-      const chosen = await chooseScenario(scenarioId);
-      if (!chosen || !alive.current) return chosen;
+    const openRun = async (result: 'opened' | 'prepared', held: { revision?: string; digest?: string }, changed: () => boolean = moved): Promise<ChooseOutcome> => {
+      const chosen = await chooseScenario(scenarioId, held);
+      if (chosen !== 'chosen' || !alive.current) return chosen;
       if (changed()) {
         failed('The scenario changed while Run opened it, so the Run tab did not open. Press Run again.');
-        return true;
+        return chosen;
       }
       sendEvent('studio_run', { result, key });
       noteStudioRun(scenarioId);
       window.location.assign(`/sim/scenario/${encodeURIComponent(scenarioId)}`);
-      return true;
+      return chosen;
+    };
+    /** Opens the version this server publishes, the one whose digest Run checked. */
+    const openVersion = async (versionDigest: string, changed?: () => boolean): Promise<void> => {
+      const chosen = await openRun('opened', { digest: versionDigest }, changed);
+      if (chosen === 'chosen' || !alive.current) return;
+      failed(chosen === 'changed'
+        ? 'This server publishes another version of it now, so the Run tab did not open. Press Run again.'
+        : 'The Run tab did not open it. Press Run again.');
     };
     /** Opens a published version as it stands, at the press of the key Run offered for it. */
-    const openPublished = async (): Promise<void> => {
+    const openPublished = async (versionDigest: string): Promise<void> => {
       if (running.current) return;
       setNote(null);
       if (now.current.text !== at.text) {
@@ -515,7 +533,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       }
       running.current = true;
       try {
-        if (!(await openRun('opened', () => now.current.text !== at.text)) && alive.current) failed('The Run tab did not open it. Press Run again.');
+        await openVersion(versionDigest, () => now.current.text !== at.text);
       } finally {
         running.current = false;
       }
@@ -529,15 +547,18 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       // version prepared with another brief, link or search is prepared again). The server holds a
       // preparation in memory, and another tab of this browser may have prepared the id again since,
       // with another brief: the visitor's own list says which preparation of the id it holds now.
-      let known = versionDigest !== '' && now.current.preparedDigest === versionDigest && matchesNow.current(now.current.preparedGround, groundedIn);
+      // The record is read once, before the wait: a tab that comes back into view may change it meanwhile.
+      const record = { digest: now.current.preparedDigest, ground: now.current.preparedGround, revision: now.current.preparedRevision };
+      let known = versionDigest !== '' && record.digest === versionDigest && matchesNow.current(record.ground, groundedIn);
       if (known) {
         const mine = await readMine();
         if (!alive.current) return;
         const row = mine?.rows.find(entry => entry.id === scenarioId);
-        if (!row?.prepared || row.revision !== now.current.preparedRevision) {
+        if (!row?.prepared || row.revision !== record.revision) {
           known = false;
-          // A list that loaded says the recorded preparation is gone, or is another now.
-          if (mine) forgetPreparation(row?.prepared === true);
+          // A list that loaded says the recorded preparation is gone, or is another now. A record changed
+          // during the wait is newer than this list's word, and stays.
+          if (mine && now.current.preparedDigest === record.digest && now.current.preparedRevision === record.revision) forgetPreparation(row?.prepared === true);
         }
       }
       // A version every visitor's catalog holds (a built-in's own file, a runnable one an administrator
@@ -550,14 +571,14 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       }
       if (published) {
         if (groundKey(groundedIn) === '') {
-          if (!(await openRun('opened')) && alive.current) failed('The Run tab did not open it. Press Run again.');
+          await openVersion(versionDigest);
           return;
         }
         // Ground it holds a brief or a link, which a published version does not read: Run says so, and opens it at a press.
         setNote({
           of: 'run',
           text: `This server publishes this version as ${scenarioId}, so it runs without Ground it. Change the id to prepare it with Ground it.`,
-          action: { label: 'Run as published', run: () => { void openPublished(); } },
+          action: { label: 'Run as published', run: () => { void openPublished(versionDigest); } },
           second: { label: 'Change the id', run: () => { setNote(null); calls.current.changeId(); } },
         });
         return;
@@ -565,10 +586,11 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       // The version of the press is saved, and it is the one prepared.
       if (!(await saveVersion(at)) || !alive.current) return;
       if (known) {
-        if (await openRun('opened')) return;
-        if (!alive.current) return;
-        // The server opens it no longer (a restart dropped it): the version is prepared again.
-        forgetPreparation(false);
+        const chosen = await openRun('opened', { revision: record.revision });
+        if (chosen === 'chosen' || !alive.current) return;
+        // The server opens it no longer (a restart dropped it), or another tab has prepared the id
+        // since: the version is prepared again.
+        forgetPreparation(chosen === 'changed');
       }
       if (moved()) {
         failed('The scenario changed while Run saved it, so it was not prepared. Press Run again.');
@@ -637,7 +659,11 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
         failed('Ground it changed while Run prepared the scenario, so the Run tab did not open. Press Run to prepare it with what Ground it holds now.');
         return;
       }
-      if (!(await openRun('prepared')) && alive.current) failed('Prepared, but the Run tab did not open it. Press Run again.');
+      const chosen = await openRun('prepared', { revision: outcome.revision });
+      if (chosen === 'chosen' || !alive.current) return;
+      failed(chosen === 'changed'
+        ? 'Prepared, but another tab has prepared this id since, so the Run tab did not open. Press Run again.'
+        : 'Prepared, but the Run tab did not open it. Press Run again.');
     } finally {
       running.current = false;
     }
@@ -670,7 +696,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
         // prepared under one of its own.
         if (!data.switchable && data.preparable === false && data.id) {
           const savedAs = data.id;
-          const use = freeId(`${savedAs}-copy`, new Set([savedAs, ...Object.keys(readKept())]));
+          const use = copyIdOf(savedAs, new Set([savedAs, ...Object.keys(readKept())]));
           setNote({
             of: 'save',
             text: `Saved "${savedAs}" draft JSON to disk at scenarios/${savedAs}.json. This server already holds a scenario with this id, so Run prepares the draft under another.`,

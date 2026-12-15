@@ -314,6 +314,84 @@ test('a preparation another tab made of the same file with another brief is neve
   await forget(page, id);
 });
 
+test('a tab that learns of another tab\'s preparation while its own Run is checking still prepares its own brief', async ({ page, context }, testInfo) => {
+  test.setTimeout(120_000);
+  const id = `learns-late-${attemptOf(testInfo)}`;
+  await openTitled(page, `Learns Late ${attemptOf(testInfo)}`, id);
+  await openGround(page);
+  await briefField(page).fill('The harbour floods every spring.');
+  await runPrepares(page, id);
+  await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+  await expect(preparedLine(page)).toBeVisible();
+  const other = await context.newPage();
+  await other.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+  await expect(preparedLine(other)).toBeVisible();
+  await openGround(other);
+  await briefField(other).fill('The harbour floods every autumn.');
+  await runPrepares(other, id);
+
+  // Run's own list is held back; the list the tab asks for as it comes back into view is not.
+  let letRun = () => {};
+  const held = new Promise<void>((resolve) => { letRun = resolve; });
+  let lists = 0;
+  await page.route('**/scenarios/mine', async (route) => {
+    lists += 1;
+    if (lists === 1) await held;
+    await route.continue();
+  });
+  const asked = page.waitForRequest(isCompile);
+  await runKey(page).click();
+  await expect.poll(() => lists).toBe(1);
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(preparedLine(page)).toHaveCount(0);
+  letRun();
+  expect((await asked).postDataJSON().seedText).toBe('The harbour floods every spring.');
+  await expect(page).toHaveURL(new RegExp(`/sim\\?tab=quickstart(&pick=${id})?$`), { timeout: 30_000 });
+  await other.close();
+  await forget(page, id);
+});
+
+test('a list that answers after the Id field has moved on leaves the link of the id in hand alone', async ({ page }, testInfo) => {
+  test.setTimeout(120_000);
+  const first = `late-list-one-${attemptOf(testInfo)}`;
+  const second = `late-list-two-${attemptOf(testInfo)}`;
+  await openTitled(page, `Late List One ${attemptOf(testInfo)}`, first);
+  await runPrepares(page, first);
+  await openTitled(page, `Late List Two ${attemptOf(testInfo)}`, second);
+  await runPrepares(page, second);
+  let read = 0;
+  page.on('response', (response) => { if (new URL(response.url()).pathname === '/scenarios/mine') read += 1; });
+  await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${second}`);
+  await expect(preparedLine(page)).toBeVisible();
+  const noLink = page.getByText('A link works once Run has prepared this scenario.');
+  // The two lists the page asks for as it opens, the draft's and the preparation's, are read before the test holds one back.
+  await expect.poll(() => read).toBeGreaterThanOrEqual(2);
+
+  let letAnswer = () => {};
+  const held = new Promise<void>((resolve) => { letAnswer = resolve; });
+  let lists = 0;
+  await page.route('**/scenarios/mine', async (route) => {
+    lists += 1;
+    const late = lists === 1;
+    const answer = await route.fetch();
+    if (late) await held;
+    await route.fulfill({ response: answer });
+    if (late) lists = 100;
+  });
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect.poll(() => lists).toBe(1);
+  // The Id field takes the first scenario's id, whose preparation the server holds too.
+  await field(page, 'Id').fill(first);
+  await expect.poll(() => lists).toBe(2);
+  await expect(noLink).toHaveCount(0);
+  letAnswer();
+  await expect.poll(() => lists).toBe(100);
+  // Two frames: the late answer has been read by now.
+  await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 300)));
+  await expect(noLink).toHaveCount(0);
+  await forget(page, first, second);
+});
+
 test('a file edited while Run checks the server is neither saved nor prepared in two versions', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   const id = `edited-meanwhile-${attemptOf(testInfo)}`;
@@ -384,6 +462,73 @@ test('the preparation that used the day\'s last search on the visitor\'s own key
   await expect(page).toHaveURL(new RegExp(`/sim\\?tab=quickstart(&pick=${id})?$`), { timeout: 30_000 });
   expect(compiles, 'the unchanged version is opened, not prepared again').toEqual([]);
   await forget(page, id);
+});
+
+test('a version prepared with its search left out is prepared again at a press just past the count\'s reset', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const id = `search-resets-${attemptOf(testInfo)}`;
+  const resetAt = Date.now() + 3_600_000;
+  await page.addInitScript(() => sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-test"}'));
+  await page.route('**/admin-config', async (route) => {
+    const answer = await route.fetch();
+    await route.fulfill({ json: { ...await answer.json(), compile: { maxSearches: 5 } } });
+  });
+  await page.route('**/rate-limit', route => route.fulfill({
+    json: { allowed: true, remaining: 3, limit: 3, resetAt, compile: { remaining: 0, limit: 5, resetAt } },
+  }));
+  // The hosted demo's word for a preparation whose search it left out: the day's count was used.
+  await page.route('**/compile', async (route) => {
+    const answer = await route.fetch();
+    const text = (await answer.text()).replace(/(event: complete\ndata: \{)/, '$1"searchSkipped":true,');
+    await route.fulfill({ response: answer, body: text });
+  });
+  await openTitled(page, `Search Resets ${attemptOf(testInfo)}`, id);
+  await openGround(page);
+  await briefField(page).fill('The harbour floods every spring.');
+  await ground(page).getByRole('checkbox', { name: 'Search the web' }).check();
+  await runPrepares(page, id);
+  await page.goto(`${STUDIO_RUN_SERVER}${studio}&scenario=${id}`);
+  // No search is to be had, so the version made without one is the one prepared.
+  await expect(preparedLine(page)).toBeVisible();
+  // The clock passes the reset between two draws of the page.
+  await page.evaluate((ahead) => {
+    const real = Date.now.bind(Date);
+    Date.now = () => real() + ahead;
+  }, 3_700_000);
+  expect(await runPrepares(page, id)).toMatchObject({ webSearch: true });
+  await forget(page, id);
+});
+
+test('the Title takes eighty characters and stops, an emoji counted as one, and what stood there stays', async ({ page }) => {
+  await page.goto(studio);
+  await startRow(page, 'Template').click();
+  const title = field(page, 'Title');
+  const rocket = '\u{1F680}';
+  const titleInJson = async () => JSON.parse(await jsonField(page).inputValue()).labels.name as string;
+  await title.fill('');
+  await title.focus();
+  for (let i = 0; i < 4; i += 1) await page.keyboard.insertText(rocket.repeat(20));
+  await expect(title).toHaveValue(rocket.repeat(80));
+  await expect(formPane(page).getByText('80 characters at most.', { exact: true })).toBeVisible();
+  await page.keyboard.insertText(rocket);
+  await page.keyboard.type('x');
+  await expect(title).toHaveValue(rocket.repeat(80));
+  await expect(problems(page).getByRole('status')).toHaveText('No problems');
+  expect(await titleInJson()).toBe(rocket.repeat(80));
+
+  // A paste longer than the room left is cut where it was put, and the caret stays there.
+  await title.fill('startend');
+  await title.evaluate((el: HTMLInputElement) => el.setSelectionRange(5, 5));
+  await page.keyboard.insertText('m'.repeat(100));
+  await expect(title).toHaveValue(`start${'m'.repeat(72)}end`);
+  expect(await title.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(77);
+  await page.keyboard.type('z');
+  await expect(title).toHaveValue(`start${'m'.repeat(72)}end`);
+  expect(await title.evaluate((el: HTMLInputElement) => el.selectionStart)).toBe(77);
+  // At the limit it can still be shortened and typed into again.
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('z');
+  await expect(title).toHaveValue(`start${'m'.repeat(71)}zend`);
 });
 
 for (const width of [390, 1440]) {

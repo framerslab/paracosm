@@ -346,14 +346,15 @@ test.describe('Admin token field @admin', () => {
       await saveToDisk(page);
       await expect(published(page, id)).toBeVisible();
       // The server names it a disk scenario: the one every visitor's pick of the id opens.
-      const held = await (await page.request.get(`${ADMIN_BASE}/scenario/source?id=${id}&shipped=1`)).json() as { kind: string };
+      const held = await (await page.request.get(`${ADMIN_BASE}/scenario/source?id=${id}&shipped=1`)).json() as { kind: string; digest: string };
       expect(held.kind).toBe('disk');
       await page.reload();
       await expect(creatorHead(page).getByRole('heading', { name, level: 2, exact: true })).toBeVisible();
       await runKey(page).click();
       await expectOnRun(page, name);
       expect(requests.filter(isDiskWrite), 'the disk save is the one write').toHaveLength(1);
-      expect(requests.filter(isPick).map(request => request.postDataJSON())).toEqual([{ id }]);
+      // The pick names the version Run checked.
+      expect(requests.filter(isPick).map(request => request.postDataJSON())).toEqual([{ id, digest: held.digest }]);
       expect(requests.filter(isCompile)).toEqual([]);
     });
   }
@@ -398,6 +399,29 @@ test.describe('Admin token field @admin', () => {
     await expectOnRun(page, name);
     expect(requests.filter(isDiskWrite), 'the disk save is the one write').toHaveLength(1);
     expect(requests.filter(isCompile)).toEqual([]);
+  });
+
+  test('a published scenario replaced while Run\'s line stands is not opened as the version Run checked', async ({ page }, testInfo) => {
+    const id = `e2e-replaced-station-${testInfo.repeatEachIndex}-${testInfo.retry}`;
+    const name = 'E2E Replaced Station';
+    await saveTokenInSettings(page, TOKEN);
+    await openInStudio(page, ADMIN_BASE, runnableStation(id, name));
+    await page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+    await page.getByRole('region', { name: 'Ground it', exact: true }).getByRole('textbox', { name: 'Brief', exact: true }).fill('A storm closes the surface port for a month.');
+    await saveToDisk(page);
+    await expect(published(page, id)).toBeVisible();
+    await runKey(page).click();
+    const open = page.getByRole('button', { name: 'Run as published', exact: true });
+    await expect(open).toBeVisible();
+    // An administrator publishes another version under the id before the press.
+    const replaced = await page.request.post(`${ADMIN_BASE}/scenario/store`, {
+      data: { scenario: runnableStation(id, 'E2E Replaced Station, second version'), saveToDisk: true }, headers: { 'X-Admin-Token': TOKEN },
+    });
+    expect(await replaced.json()).toMatchObject({ savedToDisk: true, switchable: true });
+    await open.click();
+    await expect(page.getByText('This server publishes another version of it now, so the Run tab did not open. Press Run again.')).toBeVisible();
+    await expect(creatorHead(page).getByRole('heading', { name, level: 2, exact: true })).toBeVisible();
   });
 
   test("Run on a draft saved to disk never opens an older runnable save of the visitor's own that has its id", async ({ page }, testInfo) => {

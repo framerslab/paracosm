@@ -155,6 +155,11 @@ export function freeId(id: string, taken: ReadonlySet<string>): string {
   }
 }
 
+/** The id a copy of `id` is offered: `id-copy`, 64 characters at most, or the first free one after it ({@link freeId}). */
+export function copyIdOf(id: string, taken: ReadonlySet<string>): string {
+  return freeId(`${id.slice(0, 64 - '-copy'.length)}-copy`, taken);
+}
+
 /** When a scenario was last changed or saved, in the visitor's own words and zone: "12 minutes ago", "yesterday at 4:10 PM". */
 export function whenWords(at: number, now: number = Date.now(), locale?: string): string {
   const seconds = Math.round((at - now) / 1000);

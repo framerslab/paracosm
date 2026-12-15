@@ -33,6 +33,7 @@ import {
   SCENARIO_SOURCE_DEFAULTS,
   SCENARIO_SOURCE_LIMITS,
 } from '../../../src/engine/schema/index.js';
+import { scenarioSourceJsonSchema } from '../../../src/engine/schema/scenario-source.js';
 import { lunarScenario, marsScenario } from '../../../src/engine/scenarios/index.js';
 import { isRunnableScenarioPackage } from '../../../src/cli/custom-scenarios.js';
 import { compileScenario } from '../../../src/engine/compiler/index.js';
@@ -459,4 +460,22 @@ test('the digest is the same where the page has no Web Crypto, as on a server op
     delete (globalThis.crypto as { subtle?: unknown }).subtle;
   }
   assert.ok(globalThis.crypto.subtle, 'Web Crypto is back');
+});
+
+test('the schema as a JSON Schema file holds the count of measures the check holds: 2 to 12', () => {
+  const schema = scenarioSourceJsonSchema() as { properties: { world: { properties: { metrics: { minProperties?: number; maxProperties?: number }; capacities: { minProperties?: number } } } } };
+  const measures = schema.properties.world.properties.metrics;
+  assert.deepEqual([measures.minProperties, measures.maxProperties], [SCENARIO_SOURCE_LIMITS.minMeasures, SCENARIO_SOURCE_LIMITS.maxMeasures]);
+  assert.deepEqual([measures.minProperties, measures.maxProperties], [2, 12]);
+  assert.equal(schema.properties.world.properties.capacities.minProperties, undefined, 'capacities take any count');
+  // The check refuses just past each bound, as an editor reading the file does.
+  const file = template();
+  const [first] = Object.values(file.world.metrics) as Json[];
+  const withMeasures = (count: number) => ({
+    ...file,
+    world: { ...file.world, metrics: Object.fromEntries(Array.from({ length: count }, (_, i) => [`measure-${i}`, { ...first, id: `measure-${i}` }])) },
+  });
+  const countProblem = (count: number) => checkScenarioSource(withMeasures(count)).problems.filter(problem => problem.path === 'world.metrics').map(problem => problem.message);
+  assert.deepEqual(countProblem(1), ['2 measures at least']);
+  assert.deepEqual(countProblem(13), ['12 measures at most']);
 });

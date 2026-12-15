@@ -84,7 +84,7 @@ export interface TextFieldProps {
   hint?: string;
   /** Lines of a taller field; one line when absent. */
   rows?: number;
-  /** The most characters the field takes. */
+  /** The most characters the field takes, counted as the check counts them. */
   maxLength?: number;
   placeholder?: string;
   /** Runs beside the write of a change (the id that follows the title). */
@@ -92,13 +92,16 @@ export interface TextFieldProps {
 }
 
 /**
- * The `maxlength` of a field that takes `most` characters and holds `value`.
- * A browser counts it in UTF-16 units, two for an emoji, where the check
- * counts characters ({@link characterCount}), so the units the held text
- * has beyond its characters are allowed for.
+ * `next` held to `most` characters, for a field at its limit: the
+ * characters before the caret, the ones just typed or pasted, give way.
+ * Counted as the check counts them ({@link characterCount}), where a
+ * browser's own `maxlength` counts an emoji as two.
  */
-export function maxLengthFor(value: string, most: number): number {
-  return most + value.length - characterCount(value);
+export function withinLimit(next: string, caret: number, most: number): string {
+  const over = characterCount(next) - most;
+  if (over <= 0) return next;
+  const before = Array.from(next.slice(0, caret));
+  return before.slice(0, Math.max(0, before.length - over)).join('') + next.slice(caret);
 }
 
 /** A field of text. */
@@ -106,7 +109,22 @@ export function TextField({ path, label, hint, rows, maxLength, placeholder, onC
   const form = useForm();
   const held = valueAt(form.root, path);
   const value = typeof held === 'string' ? held : held === undefined || held === null ? '' : String(held);
-  const change = (next: string) => {
+  const change = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const typed = event.target;
+    let next = typed.value;
+    // Text being composed (an accent, a kanji) is left alone until it is settled; a longer text
+    // than the limit, from the JSON, can still be shortened.
+    const composing = (event.nativeEvent as InputEvent).isComposing === true;
+    if (maxLength !== undefined && !composing && characterCount(next) > Math.max(maxLength, characterCount(value))) {
+      const caret = typed.selectionStart ?? next.length;
+      const fitted = withinLimit(next, caret, Math.max(maxLength, characterCount(value)));
+      const at = Math.max(0, caret - (next.length - fitted.length));
+      // Set on the field itself, so React finds nothing to change and the caret stays where the typing was.
+      typed.value = fitted;
+      typed.setSelectionRange(at, at);
+      if (fitted === value) return;
+      next = fitted;
+    }
     form.set(path, next);
     onChanged?.(next);
   };
@@ -118,12 +136,11 @@ export function TextField({ path, label, hint, rows, maxLength, placeholder, onC
           className={styles.input}
           rows={rows}
           value={value}
-          maxLength={maxLength === undefined ? undefined : maxLengthFor(value, maxLength)}
           placeholder={placeholder}
           readOnly={form.readOnly}
           aria-invalid={invalid}
           aria-describedby={describedBy}
-          onChange={event => change(event.target.value)}
+          onChange={change}
           onFocus={() => form.tie(path)}
         />
       ) : (
@@ -132,12 +149,11 @@ export function TextField({ path, label, hint, rows, maxLength, placeholder, onC
           type="text"
           className={styles.input}
           value={value}
-          maxLength={maxLength === undefined ? undefined : maxLengthFor(value, maxLength)}
           placeholder={placeholder}
           readOnly={form.readOnly}
           aria-invalid={invalid}
           aria-describedby={describedBy}
-          onChange={event => change(event.target.value)}
+          onChange={change}
           onFocus={() => form.tie(path)}
         />
       ))}

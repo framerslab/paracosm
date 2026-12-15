@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { SCENARIO_SOURCE_LIMITS, ScenarioSourceSchema, checkScenarioSource, scenarioSourceJsonSchema } from '../../../src/engine/schema/scenario-source.js';
+import { ScenarioSourceSchema, scenarioSourceJsonSchema } from '../../../src/engine/schema/scenario-source.js';
 
 interface Def { type: string; shape?: Record<string, unknown>; innerType?: unknown; in?: unknown; element?: unknown; valueType?: unknown; options?: unknown[] }
 const defOf = (schema: unknown): Def => (schema as { _zod: { def: Def } })._zod.def;
@@ -91,22 +91,4 @@ test('the schema as a JSON Schema file names the parts a scenario needs', () => 
   assert.equal(new RegExp(id.pattern!).test('Bad Id'), false);
   assert.equal(new RegExp(id.pattern!).test('mars-genesis'), true);
   assert.deepEqual([name.minLength, name.maxLength], [2, 80]);
-});
-
-test('the schema as a JSON Schema file holds the count of measures the check holds: 2 to 12', () => {
-  const schema = scenarioSourceJsonSchema() as { properties: { world: { properties: { metrics: { minProperties?: number; maxProperties?: number }; capacities: { minProperties?: number } } } } };
-  const measures = schema.properties.world.properties.metrics;
-  assert.deepEqual([measures.minProperties, measures.maxProperties], [SCENARIO_SOURCE_LIMITS.minMeasures, SCENARIO_SOURCE_LIMITS.maxMeasures]);
-  assert.deepEqual([measures.minProperties, measures.maxProperties], [2, 12]);
-  assert.equal(schema.properties.world.properties.capacities.minProperties, undefined, 'capacities take any count');
-  // The check refuses just past each bound, as an editor reading the file does.
-  const template = JSON.parse(readFileSync(new URL('../../../src/engine/schema/template.json', import.meta.url), 'utf8')) as { world: { metrics: Record<string, Record<string, unknown>> } };
-  const [first] = Object.entries(template.world.metrics);
-  const withMeasures = (count: number) => ({
-    ...template,
-    world: { ...template.world, metrics: Object.fromEntries(Array.from({ length: count }, (_, i) => [`measure-${i}`, { ...first[1], id: `measure-${i}` }])) },
-  });
-  const countProblem = (count: number) => checkScenarioSource(withMeasures(count)).problems.filter(problem => problem.path === 'world.metrics').map(problem => problem.message);
-  assert.deepEqual(countProblem(1), ['2 measures at least']);
-  assert.deepEqual(countProblem(13), ['12 measures at most']);
 });
