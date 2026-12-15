@@ -2742,6 +2742,10 @@ test.describe('pictures for review', () => {
       // The table's foot: the pager with its numbered keys, its jump and the page line.
       await pager(page).scrollIntoViewIfNeeded();
       await expect(pager(page).getByText('Page 7 of 52', { exact: true })).toBeVisible();
+      // Scrolled, the column headers stand at the tab's top edge: no row shows above them.
+      const above = await panel(page).evaluate(tab => tab.querySelector('thead th:nth-child(2)')!.getBoundingClientRect().top
+        - tab.querySelector('[data-view="table"]')!.getBoundingClientRect().top);
+      expect(Math.abs(above), 'the headers at the tab\'s top edge').toBeLessThanOrEqual(1);
       await page.screenshot({ path: `test-pictures/library-runs-table/after-table-foot-1440-${look}.png` });
       const other = await pageFor(page, look);
       await serveFile(other, 'fixture-run-3-leader-1', 'Sarah Lindgren');
@@ -2772,6 +2776,13 @@ test.describe('pictures for review', () => {
         await page.evaluate(() => document.fonts.ready.then(() => undefined));
         await page.waitForTimeout(500);
         await page.screenshot({ path: `test-pictures/library-runs-table/saved-run-list-${size.width}-${look}.png` });
+        if (size === PHONE) {
+          // On a phone a run opens on a press, at the tab's width, under the same line.
+          await rows(page).first().click();
+          await expect(runPanel(page).getByTestId('library-run-leader')).toBeVisible();
+          await page.waitForTimeout(300);
+          await page.screenshot({ path: `test-pictures/library-runs-table/saved-run-open-${size.width}-${look}.png` });
+        }
         await open(page, MANY, size, look, `&view=table&page=7${await replayOf(MANY)}`);
         await expect(line).toBeVisible();
         await expect(rows(page)).toHaveCount(24);

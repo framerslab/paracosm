@@ -200,8 +200,9 @@ a.scenarioName {
     font-size: var(--font-read);
     color: var(--forge-quiet);
     border-bottom: 1px solid var(--edge-control);
+    // Scrolled, the headers stand at the tab's own top edge, over its section space, so no row shows above them.
     position: sticky;
-    top: 0;
+    top: calc(-1 * var(--space-section));
     z-index: 1;
     background: var(--bg-deep);
     white-space: nowrap;
