@@ -37,7 +37,7 @@ import {
   VISITOR_KEY_TRANSPORT_REFUSAL,
 } from '../engine/provider/credentials.js';
 import { hostedModelRouting, hostedRunModels } from './hosted-model-policy.js';
-import { isTextProvider, providerChoices, UnknownProviderError } from '../engine/provider/providers.js';
+import { addressDigest, baseUrlFor, isTextProvider, providerChoices, providerFacts, UnknownProviderError } from '../engine/provider/providers.js';
 import {
   describeCustomScenarioSource,
   type CustomScenarioEntry,
@@ -5954,6 +5954,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // the local check with the message that says so. On the hosted demo
         // the run goes to its own providers, below.
         const parentRouting = serverMode === 'hosted_demo' ? undefined : forkParentRouting(requestedSetup.forkFrom);
+        // A parent whose file records where its calls went (a digest, not the
+        // address) forks only at that address: a fork never sends prompts
+        // to another Ollama than the one its parent ran on.
+        if (parentRouting?.addressDigest) {
+          const forkAddress = baseUrlFor(parentRouting.provider, {}, env);
+          if (addressDigest(parentRouting.provider, forkAddress) !== parentRouting.addressDigest) {
+            const variable = providerFacts(parentRouting.provider).urlEnv ?? 'the address variable';
+            res.writeHead(400, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({
+              error: `This run ran on ${parentRouting.provider} at another address than this server's (${forkAddress ?? 'none'}). `
+                + `Set ${variable} to the address the run used, then fork it again.`,
+            }));
+            return;
+          }
+        }
         const routedSetup: SimulationSetupPayload = parentRouting
           ? { ...requestedSetup, provider: parentRouting.provider, models: parentRouting.models ?? requestedSetup.models, baseUrl: undefined }
           : requestedSetup;

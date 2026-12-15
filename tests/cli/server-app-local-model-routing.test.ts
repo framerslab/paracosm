@@ -3,6 +3,9 @@
  * caller and its parent ran, and refuses what would send a run elsewhere
  * without a word.
  *
+ * - A fork of a parent whose file records a digest of its address runs only
+ *   where the server's own address for the provider has the same digest;
+ *   otherwise it is refused with 400 naming the variable to set.
  * - A fork of a run whose file records a provider other than OpenAI and
  *   Anthropic (`scenarioExtensions.modelRouting`) runs on that provider and
  *   the parent's own models, at the server's own address for it, whatever
@@ -21,11 +24,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { atlasLab, settingsBody, waitFor, withVisitors } from './helpers/run-server.js';
+import { addressDigest } from '../../src/engine/provider/providers.js';
 
 const PARENT_MODELS = { commander: 'qwen2.5:14b', departments: 'qwen2.5:14b', judge: 'qwen2.5:14b', director: 'qwen2.5:14b', agentReactions: 'qwen2.5:7b' };
 
-/** A parent run of Atlas Lab that ran on `provider`, with snapshots at turns 1 and 2. */
-function parentOn(provider?: string) {
+/** A parent run of Atlas Lab that ran on `provider` (at `address`, recorded as its digest), with snapshots at turns 1 and 2. */
+function parentOn(provider?: string, address?: string) {
   const scenarioId = atlasLab.id;
   return {
     metadata: {
@@ -36,7 +40,7 @@ function parentOn(provider?: string) {
     },
     provenance: { aiGenerated: true, generator: 'paracosm', models: PARENT_MODELS },
     scenarioExtensions: {
-      ...(provider ? { modelRouting: { provider } } : {}),
+      ...(provider ? { modelRouting: { provider, ...(address ? { addressDigest: addressDigest(provider, address) } : {}) } } : {}),
       kernelSnapshotsPerTurn: [1, 2].map(turn => ({
         snapshotVersion: 1, scenarioId, turn, time: turn, state: {}, rngState: 0, startTime: 1, seed: 11,
       })),
@@ -44,14 +48,14 @@ function parentOn(provider?: string) {
   };
 }
 
-function forkBody(parentProvider: string | undefined, request: Record<string, unknown>) {
+function forkBody(parentProvider: string | undefined, request: Record<string, unknown>, parentAddress?: string) {
   return {
     actors: [atlasLab.presets[0].leaders[0]],
     turns: 6,
     seed: 11,
     captureSnapshots: true,
     scenarioId: atlasLab.id,
-    forkFrom: { parentArtifact: parentOn(parentProvider), atTurn: 1 },
+    forkFrom: { parentArtifact: parentOn(parentProvider, parentAddress), atTurn: 1 },
     ...request,
   };
 }
@@ -127,4 +131,22 @@ test('a dashboard on this computer lists AgentOS’s text providers, Ollama on t
     assert.equal(compile.status, 400);
     assert.match(String(((await compile.json()) as { error?: string }).error), /Unknown provider 'opnai'/);
   });
+});
+
+test('a fork runs only at the address its parent ran at: the server\u2019s own address forks, another is refused with what to set', async () => {
+  await withVisitors(async ({ cookied, forkLaunches }) => {
+    // The parent ran at the server's own Ollama (OLLAMA_BASE_URL here), written another way.
+    const same = await cookied().post('/setup', forkBody('ollama', {}, 'http://LOCALHOST:11434/v1/'));
+    assert.equal(same.status, 200, JSON.stringify(await same.clone().json().catch(() => ({}))));
+    await waitFor(() => forkLaunches[0], 'the fork at the same address');
+
+    // The parent ran at another Ollama on this machine, which this server does not use.
+    const other = await cookied().post('/setup', forkBody('ollama', {}, 'http://localhost:11435'));
+    assert.equal(other.status, 400);
+    assert.match(
+      String(((await other.json()) as { error?: string }).error),
+      /ran on ollama at another address than this server's \(http:\/\/localhost:11434\)\. Set OLLAMA_BASE_URL to the address the run used/,
+    );
+    assert.equal(forkLaunches.length, 1, 'the refused fork never started');
+  }, { env: { OLLAMA_BASE_URL: 'http://localhost:11434' } });
 });

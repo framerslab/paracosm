@@ -317,9 +317,9 @@ The README's cost table gives estimates for 100 people and 5 departments on the 
 
 ## Does Paracosm need an internet connection?
 
-No, with a local model and live search off. Run with `provider: 'ollama'` (or `--provider ollama` on the command line, or **Ollama (this computer)** under Provider in the dashboard's Settings) and the name of a model you have pulled, and every model call goes to [Ollama](https://ollama.com) on your computer: at `baseUrl`, else `OLLAMA_BASE_URL`, else `http://localhost:11434` (a client from `createParacosmClient()` takes the call's own `baseUrl`, then its own `baseUrl` option, then `PARACOSM_BASE_URL`). No key is needed, no call falls back to a hosted provider even with `OPENAI_API_KEY` set, and the run costs $0.00. The README's [Run it offline with Ollama](../README.md#run-it-offline-with-ollama) has the steps.
+No, with a local model, live search off, no seed research and no seed read from a URL. Run with `provider: 'ollama'` (or `--provider ollama` on the command line, or **Ollama (this computer)** under Provider in the dashboard's Settings) and the name of a model you have pulled, and every model call goes to [Ollama](https://ollama.com) on your computer: at `baseUrl`, else `OLLAMA_BASE_URL`, else `http://localhost:11434` (a client from `createParacosmClient()` takes the call's own `baseUrl`, then its own `baseUrl` option, then `PARACOSM_BASE_URL`). No key is needed, no call falls back to a hosted provider even with `OPENAI_API_KEY` set, and the run costs $0.00. The README's [Run it offline with Ollama](../README.md#run-it-offline-with-ollama) has the steps.
 
-Three things can still reach the network, and each turns off:
+Three things can still reach the network, and each turns off; all three must be off for a run with no network:
 
 - Live search in a run: off by default (`liveSearch`, `--live`, Live Search in Settings).
 - Seed research in a compile: it runs only when a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`). Compile with `webSearch: false` or `--no-web-search`.

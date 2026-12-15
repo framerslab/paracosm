@@ -264,7 +264,7 @@ paracosm compile scenarios/submarine.json --provider ollama --model qwen2.5:14b 
 
 In the dashboard (`paracosm dashboard`), Settings lists **Ollama (this computer)** under Provider, with a field for the model and one for the address. The OpenAI and Anthropic key fields hide while it is chosen.
 
-Paracosm reaches Ollama at `baseUrl` (`--base-url` on the command line), else `OLLAMA_BASE_URL`, else `http://localhost:11434`. A client from `createParacosmClient()` takes the call's own `baseUrl` first, then the client's `baseUrl` option, then `PARACOSM_BASE_URL`. Before the first model call Paracosm checks that Ollama answers and holds the model:
+Paracosm reaches Ollama at `baseUrl` (`--base-url` on the command line), else `OLLAMA_BASE_URL`, else `http://localhost:11434`. A client from `createParacosmClient()` takes the call's own `baseUrl` first, then the client's `baseUrl` option, then `PARACOSM_BASE_URL`. Before the first model call Paracosm checks that Ollama answers and holds the model (when it makes the calls itself; a compile given a `generateText` of your own makes no such check):
 
 - Ollama not running: ``Can't reach Ollama at http://localhost:11434. Start it with `ollama serve`.``
 - Something else answers at the address: `The server at http://localhost:11434 does not answer as Ollama does (GET /api/tags: HTTP 401). Check the address.`

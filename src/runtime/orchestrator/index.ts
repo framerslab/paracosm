@@ -85,7 +85,7 @@ import {
   type StartingResources,
 } from '../../cli/sim-config.js';
 import { hasKeyField, type RuntimeCredentialOptions } from '../../engine/provider/credentials.js';
-import { providerFacts } from '../../engine/provider/providers.js';
+import { addressDigest, providerFacts } from '../../engine/provider/providers.js';
 import { checkLocalModels } from '../../engine/provider/local-check.js';
 import { applyCustomEventToCrisis, buildTimeSchedule } from '../util/runtime-helpers.js';
 import { classifyProviderError, shouldAbortRun, type ClassifiedProviderError } from '../util/provider-errors.js';
@@ -2216,10 +2216,16 @@ async function runWithResearch(
         ? { declaredMetricKeys: Object.keys({ ...sc.world.metrics, ...sc.world.capacities }) }
         : {}),
       // The provider a run on neither OpenAI nor Anthropic ran on (a model
-      // on this machine), so a fork of it runs there too. Its address is
-      // left out: a run's file can be shared, and the address is this
-      // machine's.
-      ...(hasKeyField(provider) ? {} : { modelRouting: { provider } }),
+      // on this machine), so a fork of it runs there too, with a digest of
+      // its address in place of the address: a run's file can be shared,
+      // and the address names a machine; a fork compares the digest with
+      // its own address.
+      ...(hasKeyField(provider) ? {} : {
+        modelRouting: {
+          provider,
+          ...(addressDigest(provider, call.baseUrl) ? { addressDigest: addressDigest(provider, call.baseUrl) } : {}),
+        },
+      }),
       paracosmInternal: {
         simulation: `${sc.id}-v3`,
         leader: {

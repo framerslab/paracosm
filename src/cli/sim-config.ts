@@ -573,16 +573,19 @@ export function inferProviderFromKeys(
  * machine; the turn loop writes `scenarioExtensions.modelRouting`), so the
  * fork runs where its parent ran rather than where the last launch did.
  * The models are the parent's own (`provenance.models`), the five roles
- * that hold one. Undefined for a parent on OpenAI or Anthropic, or one whose
+ * that hold one; `addressDigest` is the digest of the address the parent's
+ * calls went to (`addressDigest` in src/engine/provider/providers.ts), when
+ * its file records one. Undefined for a parent on OpenAI or Anthropic, or one whose
  * file names a provider the installed AgentOS does not register.
  */
 export function forkParentRouting(
   forkFrom: SimulationSetupPayload['forkFrom'],
-): { provider: LlmProvider; models?: Partial<SimulationModelConfig> } | undefined {
+): { provider: LlmProvider; models?: Partial<SimulationModelConfig>; addressDigest?: string } | undefined {
   const parent = forkFrom?.parentArtifact as
-    | { scenarioExtensions?: { modelRouting?: { provider?: unknown } }; provenance?: { models?: Record<string, unknown> } }
+    | { scenarioExtensions?: { modelRouting?: { provider?: unknown; addressDigest?: unknown } }; provenance?: { models?: Record<string, unknown> } }
     | undefined;
   const provider = parent?.scenarioExtensions?.modelRouting?.provider;
+  const digest = parent?.scenarioExtensions?.modelRouting?.addressDigest;
   if (typeof provider !== 'string' || hasKeyField(provider) || !isTextProvider(provider)) return undefined;
   const recorded = parent?.provenance?.models ?? {};
   const models: Partial<SimulationModelConfig> = {};
@@ -590,7 +593,11 @@ export function forkParentRouting(
     const model = recorded[role];
     if (typeof model === 'string' && model.length > 0) models[role] = model;
   }
-  return { provider, ...(Object.keys(models).length > 0 ? { models } : {}) };
+  return {
+    provider,
+    ...(Object.keys(models).length > 0 ? { models } : {}),
+    ...(typeof digest === 'string' && digest ? { addressDigest: digest } : {}),
+  };
 }
 
 /**

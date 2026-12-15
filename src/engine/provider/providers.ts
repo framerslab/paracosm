@@ -20,7 +20,8 @@ import { PROVIDER_DEFAULTS } from '@framers/agentos';
 import { providerEnvVars } from '@framers/agentos/api/model';
 import type { LlmProvider } from '../types.js';
 import { normalizeCredential, type ProviderCredentialOptions, type ProviderRoutingOptions } from './credentials.js';
-import { withoutTrailingSlashes } from './local-check.js';
+import { createHash } from 'node:crypto';
+import { ollamaRoot, withoutTrailingSlashes } from './local-check.js';
 
 /** What Paracosm knows about one provider. */
 export interface ProviderFacts {
@@ -207,6 +208,21 @@ export function staysOnProvider(stayOnProvider: boolean | undefined, callerBaseU
 
 export function fallbackChainFor(provider: LlmProvider, apiKey: string | undefined, stayOnProvider?: boolean): [] | undefined {
   return providerFacts(provider).fallsBack && !apiKey && !stayOnProvider ? undefined : [];
+}
+
+/**
+ * A short digest of the address a run's calls went to, for a run's file:
+ * a fork compares it with its own address without the file holding the
+ * address itself (a run file can be shared, and an address names a machine
+ * on the owner's network). The address is read as its provider reads it:
+ * Ollama's root without `/v1` or `/api`, trailing slashes and letter case
+ * set aside. Undefined for no address.
+ */
+export function addressDigest(provider: LlmProvider, address: string | undefined): string | undefined {
+  const set = setUrl(address);
+  if (!set) return undefined;
+  const read = (provider === 'ollama' ? ollamaRoot(set) : withoutTrailingSlashes(set)).toLowerCase();
+  return createHash('sha256').update(read).digest('hex').slice(0, 16);
 }
 
 /** What every AgentOS model call of a run or a compile carries besides its model. */

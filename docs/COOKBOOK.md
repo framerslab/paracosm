@@ -1208,7 +1208,7 @@ paracosm dashboard   # Settings > Provider > Ollama (this computer), then the mo
 
 A run on a local model is a `RunArtifact` like any other: it saves to `output/` (or `PARACOSM_OUTPUT_DIR`), loads in the dashboard's Library and replays without a model. Its `cost.totalUSD` is `0`, and the cost on each streamed event (`_cost`) carries `localModel: true`, which the dashboard's status line shows as **$0.00 local model**.
 
-Before the first model call the compile and the run each check that Ollama answers and holds every model they name, and stop with one of these, saving nothing:
+Before the first model call the compile and the run each check that Ollama answers and holds every model they name, and stop with one of these, saving nothing. (A compile given a `generateText` of your own makes no such check: your function makes the calls.)
 
 ```text
 Can't reach Ollama at http://localhost:11434. Start it with `ollama serve`.
@@ -1216,7 +1216,7 @@ The server at http://localhost:11434 does not answer as Ollama does (GET /api/ta
 Model qwen2.5:14b isn't on this machine. Run `ollama pull qwen2.5:14b`.
 ```
 
-Each is a `LocalModelUnavailableError` (exported from `paracosm`), with `code` `PARACOSM_LOCAL_MODEL_UNREACHABLE`, `PARACOSM_LOCAL_MODEL_UNEXPECTED` or `PARACOSM_LOCAL_MODEL_MISSING`. A fork of a run on Ollama runs on Ollama too: the run's file records its provider (`scenarioExtensions.modelRouting`, the address left out), and the dashboard's server forks it on that provider and the run's own models (`provenance.models`), whatever Settings launched last, at the server's own address for Ollama (`OLLAMA_BASE_URL`, else `http://localhost:11434`). A run started at another address typed in Settings forks there only when `OLLAMA_BASE_URL` names it; otherwise the fork stops at the local check with the message that says so.
+Each is a `LocalModelUnavailableError` (exported from `paracosm`), with `code` `PARACOSM_LOCAL_MODEL_UNREACHABLE`, `PARACOSM_LOCAL_MODEL_UNEXPECTED` or `PARACOSM_LOCAL_MODEL_MISSING`. A fork of a run on Ollama runs where the run ran. The run's file records its provider and a digest of its address (`scenarioExtensions.modelRouting`; the address itself stays out of a file that can be shared). The dashboard's server forks it on that provider and the run's own models (`provenance.models`), whatever Settings launched last, at the server's own address for Ollama (`OLLAMA_BASE_URL`, else `http://localhost:11434`), and only when that address has the same digest. A run started at another address typed in Settings is refused with `This run ran on ollama at another address than this server's (...). Set OLLAMA_BASE_URL to the address the run used, then fork it again.`
 
 ### What just happened
 
