@@ -43,6 +43,20 @@ export const HEADER_WORDS = Object.freeze({
   githubName: 'Paracosm on GitHub',
 });
 
+/**
+ * The foot's words (src/server/site-footer-links.ts writes the foot): its
+ * fold key, open and folded, and the arrow keys of its row of links.
+ */
+export const FOOT_WORDS = Object.freeze({
+  hide: 'Hide foot',
+  show: 'Show links',
+  earlier: 'Earlier links',
+  later: 'Later links',
+});
+
+/** Where this browser keeps the foot's fold for every page: `folded` or `open`. */
+export const FOOT_KEY = 'paracosm-foot';
+
 /** The repository, which the GitHub key opens. */
 export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
 
@@ -239,22 +253,27 @@ function moreHolds(page, current) {
 }
 
 /**
- * The look a page opens in, set by an inline script in its head before
- * anything paints: a look the visitor saved with the switch (`paracosm-theme`)
- * wins on every page; with none saved the page follows the system's look. On
- * the docs (`page` is `docs`) TypeDoc's own saved look (`tsd-theme`) comes
- * between the two, and a saved look is copied to it, so TypeDoc keeps the
- * same one. The look switch below writes the same keys. The dashboard's
- * index.html runs the same rule from src/dashboard/src/theme/look.ts.
+ * The look a page opens in, and whether its foot opens folded, set by an
+ * inline script in its head before anything paints: a look the visitor saved
+ * with the switch (`paracosm-theme`) wins on every page; with none saved the
+ * page follows the system's look. On the docs (`page` is `docs`) TypeDoc's
+ * own saved look (`tsd-theme`) comes between the two, and a saved look is
+ * copied to it, so TypeDoc keeps the same one. The look switch below writes
+ * the same keys. The dashboard's index.html runs the same rule from
+ * src/dashboard/src/theme/look.ts. The foot's fold is the root's `data-foot`:
+ * `folded` where this browser kept the fold (FOOT_KEY), `open` otherwise and
+ * where the browser refuses its storage (footStartsFolded, mountSiteFoot).
  */
 export function siteLookScript(page) {
   const docs = page === 'docs';
-  return '<script>(function(){var r=document.documentElement,s=null,t=null;' +
-    "try{s=localStorage.getItem('paracosm-theme');" + (docs ? "t=localStorage.getItem('tsd-theme');" : '') + '}catch(e){}' +
+  return '<script>(function(){var r=document.documentElement,s=null,t=null,f=null;' +
+    "try{s=localStorage.getItem('paracosm-theme');" + (docs ? "t=localStorage.getItem('tsd-theme');" : '') +
+    `f=localStorage.getItem('${FOOT_KEY}');` + '}catch(e){}' +
     "if(s==='light'||s==='dark'){" + (docs ? "try{localStorage.setItem('tsd-theme',s)}catch(e){}" : '') + '}' +
     "else{s=(t==='light'||t==='dark')?t:(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark')}" +
     (docs ? 'r.dataset.theme=s;' : '') +
     "r.classList.toggle('light',s==='light');r.style.colorScheme=s;" +
+    "r.dataset.foot=f==='folded'?'folded':'open';" +
     "var m=document.querySelector('meta[name=\"theme-color\"]');if(m)m.setAttribute('content',s==='light'?'#f0e6d2':'#0a0806');" +
     '})();</script>';
 }
@@ -894,4 +913,142 @@ export function mountSiteHeader(bar, hooks) {
   };
 
   return handle;
+}
+
+// =========================================================================
+// The foot
+// =========================================================================
+
+/**
+ * Whether a page's foot opens folded: a fold this browser kept with the
+ * foot's key (FOOT_KEY) on any page wins; with none kept the dashboard's foot
+ * (`dashboard` true) starts folded, so a tab's content keeps the screen, and
+ * every other page's foot opens. Where the browser refuses its storage the
+ * foot stands open. siteLookScript runs the same rule for the pages the
+ * server writes, in their head before anything paints.
+ */
+export function footStartsFolded(dashboard) {
+  let kept = null;
+  try {
+    kept = window.localStorage.getItem(FOOT_KEY);
+  } catch {
+    return false;
+  }
+  return kept === 'folded' || (!!dashboard && kept !== 'open');
+}
+
+/**
+ * Gives the page's foot its keys (src/server/site-footer-links.ts writes its
+ * markup, assets/site-header.css "the foot" its look):
+ *
+ * - Hide foot folds the foot to one line holding Show links, after Analytics
+ *   choices where the page offers them, and Show links opens it again. The
+ *   fold is the `data-foot` attribute of the page's root, which the page set
+ *   before its first paint (siteLookScript, or the dashboard's foot from
+ *   footStartsFolded), and the choice is kept for every page under FOOT_KEY
+ *   where the browser allows it; where it refuses, the choice holds until
+ *   the page is left.
+ * - The row of links and social keys scrolls sideways where it is wider than
+ *   the foot. Earlier and Later then stand at its ends and move it most of a
+ *   row's width, each pressable while there is more that way, and the left
+ *   and right arrow keys move along the row's links and keys.
+ *
+ * Returns a handle whose `destroy()` removes what it added.
+ */
+export function mountSiteFoot(foot) {
+  const doc = foot.ownerDocument;
+  const win = doc.defaultView;
+  const root = doc.documentElement;
+  const fold = foot.querySelector('.ft-fold');
+  const row = foot.querySelector('.ft-row');
+  const scroller = foot.querySelector('.ft-scroll');
+  const steps = Array.from(foot.querySelectorAll('.ft-step'));
+  const cleanups = [];
+  const listen = (target, type, fn, options) => {
+    target.addEventListener(type, fn, options);
+    cleanups.push(() => target.removeEventListener(type, fn, options));
+  };
+
+  // A page whose head set no fold opens its foot.
+  if (root.dataset.foot !== 'folded' && root.dataset.foot !== 'open') root.dataset.foot = 'open';
+  const folded = () => root.dataset.foot === 'folded';
+
+  /** Earlier and Later, and the row's fades, by where the row stands. */
+  function stepState() {
+    if (!row || !scroller) return;
+    // The row scrolls only while its links are wider than the whole row: the
+    // room it has without the arrow keys, whose own width would otherwise
+    // keep them shown once the links fit again.
+    const overflows = !folded() && scroller.scrollWidth > row.clientWidth + 1;
+    const end = scroller.scrollWidth - scroller.clientWidth;
+    for (const key of steps) {
+      key.hidden = !overflows;
+      key.disabled = Number(key.getAttribute('data-step')) < 0 ? scroller.scrollLeft <= 1 : scroller.scrollLeft >= end - 1;
+    }
+    scroller.setAttribute('data-fade-start', overflows && scroller.scrollLeft > 1 ? 'true' : 'false');
+    scroller.setAttribute('data-fade-end', overflows && scroller.scrollLeft < end - 1 ? 'true' : 'false');
+    // A focused arrow key the row's end disables hands focus to the other one, never to the page.
+    const active = doc.activeElement;
+    if (steps.includes(active) && active.disabled) {
+      const other = steps.find((key) => key !== active && !key.disabled && !key.hidden);
+      if (other) other.focus();
+    }
+  }
+
+  function showFold() {
+    if (fold) fold.setAttribute('aria-expanded', folded() ? 'false' : 'true');
+    stepState();
+  }
+
+  if (fold) {
+    listen(fold, 'click', () => {
+      const next = folded() ? 'open' : 'folded';
+      root.dataset.foot = next;
+      try {
+        win.localStorage.setItem(FOOT_KEY, next);
+      } catch {
+        // Storage refused: the fold holds until the page is left, and the next page opens its foot.
+      }
+      showFold();
+    });
+  }
+
+  for (const key of steps) {
+    listen(key, 'click', () => {
+      if (!scroller) return;
+      scroller.scrollBy({ left: Number(key.getAttribute('data-step')) * Math.max(120, scroller.clientWidth * 0.8), behavior: 'auto' });
+      stepState();
+    });
+  }
+
+  if (scroller) {
+    // The left and right arrow keys move along the row's links and keys; the
+    // row scrolls to the one they reach.
+    listen(scroller, 'keydown', (event) => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      const keys = Array.from(scroller.querySelectorAll('a[href], button')).filter((el) => el.getClientRects().length > 0);
+      const at = keys.indexOf(doc.activeElement);
+      if (at === -1) return;
+      const next = keys[at + (event.key === 'ArrowRight' ? 1 : -1)];
+      if (!next) return;
+      event.preventDefault();
+      next.focus();
+    });
+    listen(scroller, 'scroll', stepState, { passive: true });
+    // The row's width, and its links', decide whether it scrolls: a key that
+    // shows (Analytics choices, once the consent script shows it), a font
+    // that arrives or a window that changes measures it again.
+    const sizes = new win.ResizeObserver(stepState);
+    if (row) sizes.observe(row);
+    for (const part of scroller.children) sizes.observe(part);
+    cleanups.push(() => sizes.disconnect());
+  }
+  if (doc.fonts) listen(doc.fonts, 'loadingdone', stepState);
+  showFold();
+
+  return {
+    destroy() {
+      for (const undo of cleanups.splice(0)) undo();
+    },
+  };
 }
