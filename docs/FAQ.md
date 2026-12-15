@@ -317,7 +317,7 @@ The README's cost table gives estimates for 100 people and 5 departments on the 
 
 ## Does Paracosm need an internet connection?
 
-No, with a local model and live search off. Run with `provider: 'ollama'` (or `--provider ollama` on the command line, or **Ollama (this computer)** under Provider in the dashboard's Settings) and the name of a model you have pulled, and every model call goes to [Ollama](https://ollama.com) on your computer: at `baseUrl`, else `OLLAMA_BASE_URL`, else `http://localhost:11434`. No key is needed, no call falls back to a hosted provider even with `OPENAI_API_KEY` set, and the run costs $0.00. The README's [Run it offline with Ollama](../README.md#run-it-offline-with-ollama) has the steps.
+No, with a local model and live search off. Run with `provider: 'ollama'` (or `--provider ollama` on the command line, or **Ollama (this computer)** under Provider in the dashboard's Settings) and the name of a model you have pulled, and every model call goes to [Ollama](https://ollama.com) on your computer: at `baseUrl`, else `OLLAMA_BASE_URL`, else `http://localhost:11434` (a client from `createParacosmClient()` passes `PARACOSM_BASE_URL`, when set, as its `baseUrl`). No key is needed, no call falls back to a hosted provider even with `OPENAI_API_KEY` set, and the run costs $0.00. The README's [Run it offline with Ollama](../README.md#run-it-offline-with-ollama) has the steps.
 
 Three things can still reach the network, and each turns off:
 

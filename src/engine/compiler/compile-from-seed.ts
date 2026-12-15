@@ -29,7 +29,7 @@ import { validateSeedWorld } from './validate.js';
 import type { CompileOptions } from './types.js';
 import type { ScenarioLabels, ScenarioPackage } from '../types.js';
 import { resolveProviderFromCredentials } from '../provider/credentials.js';
-import { apiKeyFor, baseUrlFor } from '../provider/providers.js';
+import { apiKeyFor, assertTextProvider, baseUrlFor } from '../provider/providers.js';
 import { checkLocalModels } from '../provider/local-check.js';
 import { generateValidatedObject } from '../../llm/generateValidatedObject.js';
 
@@ -262,6 +262,12 @@ export async function compileFromSeed(
     options,
     'anthropic',
   );
+  try {
+    assertTextProvider(provider);
+  } catch (err) {
+    options.onProgress?.('draft', 'failed');
+    throw err;
+  }
   const model = options.draftModel ?? options.model ?? defaultCompileModel(provider) ?? 'claude-sonnet-5-5';
   const baseUrl = baseUrlFor(provider, options);
 

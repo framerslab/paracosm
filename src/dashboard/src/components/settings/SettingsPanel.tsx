@@ -121,6 +121,33 @@ function hasKeyFields(provider: string): provider is 'openai' | 'anthropic' {
   return provider === 'openai' || provider === 'anthropic';
 }
 
+/** True for an address on the machine that serves this page's server: localhost, 127.0.0.1 or [::1]. */
+function isLoopbackAddress(address: string): boolean {
+  try {
+    return ['localhost', '127.0.0.1', '[::1]'].includes(new URL(address).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * What Settings says of a local provider: it needs no key, and where its
+ * prompts go, read from the address typed (else the server's variable,
+ * else the provider's own port on the server's machine). An address on
+ * another machine is named as it is, with no claim that the prompts stay
+ * on this one.
+ */
+function localModelNote(choice: ProviderChoice | undefined, typedAddress: string): string {
+  const label = choice?.label ?? 'This provider';
+  const address = typedAddress.trim();
+  const where = !address
+    ? `${choice?.urlEnv ?? 'the address'} in the server's .env, else ${choice?.defaultBaseUrl ?? 'its own port'} on the server's own machine`
+    : isLoopbackAddress(address)
+      ? `${address}, on the server's own machine`
+      : address;
+  return `${label} needs no key. Prompts go to ${where}. With Live Search off, nothing else is sent.`;
+}
+
 /** The providers /admin-config lists, read from its answer; an answer with none lists none. */
 function readProviderChoices(value: unknown): ProviderChoice[] {
   if (!Array.isArray(value)) return [];
@@ -477,6 +504,17 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
   const [providerChoices, setProviderChoices] = useState<ProviderChoice[]>([]);
   const [providerModel, setProviderModel] = useState('');
   const [providerBaseUrl, setProviderBaseUrl] = useState('');
+  /**
+   * Choose a provider. A model or an address typed for one provider is
+   * that provider's: a switch to another clears them, so its calls take
+   * its own default.
+   */
+  const chooseProvider = (next: string) => {
+    if (next === provider) return;
+    setProvider(next);
+    setProviderModel('');
+    setProviderBaseUrl('');
+  };
   const [liveSearch, setLiveSearch] = useState(false);
   const [economicsProfile, setEconomicsProfile] = useState<DashboardEconomicsProfileId>('balanced');
   const [launching, setLaunching] = useState(false);
@@ -941,7 +979,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
               id="provider-select"
               className={`pc-select ${inputCls(isLocked)}`}
               value={effectiveProvider}
-              onChange={e => setProvider(e.target.value)}
+              onChange={e => chooseProvider(e.target.value)}
               disabled={isLocked}
               title={isLocked ? 'Locked to OpenAI in hosted demo mode. Add your own OpenAI or Anthropic key above to choose the provider.' : ''}
             >
@@ -1056,7 +1094,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
         {!keyFieldProvider && (
           <p className={styles.keysIntroPara} data-testid="settings-provider-key-note">
             {localProvider
-              ? `${providerChoice?.label ?? 'This provider'} runs on this computer and needs no key. With Live Search off, no prompt leaves this machine.`
+              ? localModelNote(providerChoice, providerBaseUrl)
               : providerChoice?.keyEnv
                 ? `${providerChoice.label} reads its key from ${providerChoice.keyEnv} in the server's .env${providerChoice.keySet ? ', which is set' : ', which is not set yet'}.`
                 : `${providerChoice?.label ?? effectiveProvider} needs no key here.`}

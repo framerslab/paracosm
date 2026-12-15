@@ -5,7 +5,7 @@ import {
   type ProviderRoutingOptions,
 } from '../engine/provider/credentials.js';
 import { resolveProviderWithFallback } from '../engine/provider/resolver.js';
-import { apiKeyFor, providerCallOptions, providerFacts, type ProviderCall } from '../engine/provider/providers.js';
+import { apiKeyFor, assertTextProvider, isTextProvider, ownEntry, providerCallOptions, providerFacts, type ProviderCall } from '../engine/provider/providers.js';
 import type { KeyPersonnel } from '../engine/core/agent-generator.js';
 import type { Department } from '../engine/core/state.js';
 import type { ActorInput, LlmProvider, ScenarioPackage } from '../engine/types.js';
@@ -489,7 +489,7 @@ export function inferProviderFromModel(model?: string): LlmProvider | undefined 
  * is kept: a local tag such as `gpt-oss:20b` is a model of its own.
  */
 export function keepsNamedModel(provider: LlmProvider, model: string): boolean {
-  if (!Object.prototype.hasOwnProperty.call(DEFAULT_MODELS, provider)) return true;
+  if (!ownEntry(DEFAULT_MODELS, provider)) return true;
   const owner = inferProviderFromModel(model);
   return owner === undefined || owner === provider;
 }
@@ -502,7 +502,7 @@ export function keepsNamedModel(provider: LlmProvider, model: string): boolean {
  * Undefined when AgentOS has no default model for the provider.
  */
 export function providerDefaultModels(provider: LlmProvider, costPreset: CostPreset = 'quality'): SimulationModelConfig | undefined {
-  const tuned = (costPreset === 'economy' ? DEMO_MODELS : DEFAULT_MODELS)[provider];
+  const tuned = ownEntry(costPreset === 'economy' ? DEMO_MODELS : DEFAULT_MODELS, provider);
   if (tuned) return tuned;
   const { defaultModel, cheapModel } = providerFacts(provider);
   if (!defaultModel) return undefined;
@@ -520,8 +520,13 @@ export function modelsWithDefault(
   model: string | undefined,
   models: Partial<SimulationModelConfig> | undefined,
 ): Partial<SimulationModelConfig> | undefined {
-  if (!model) return models;
-  return { commander: model, departments: model, judge: model, director: model, agentReactions: model, ...models };
+  // Only a role named with a model replaces the shared one (or a pin under
+  // it): an entry left undefined keeps it.
+  const named: Partial<SimulationModelConfig> = Object.fromEntries(
+    Object.entries(models ?? {}).filter(([, value]) => typeof value === 'string' && value.length > 0),
+  );
+  if (!model) return models === undefined ? undefined : named;
+  return { commander: model, departments: model, judge: model, director: model, agentReactions: model, ...named };
 }
 
 /**
@@ -560,6 +565,32 @@ export function inferProviderFromKeys(
   if (hasAnthropic && !hasOpenai) return 'anthropic';
   if (hasOpenai && !hasAnthropic) return 'openai';
   return undefined;
+}
+
+/**
+ * The provider and role models a fork's parent ran on, when its file
+ * records a provider other than OpenAI and Anthropic (a model on this
+ * machine; the turn loop writes `scenarioExtensions.modelRouting`), so the
+ * fork runs where its parent ran rather than where the last launch did.
+ * The models are the parent's own (`provenance.models`), the five roles
+ * that hold one. Undefined for a parent on OpenAI or Anthropic, or one whose
+ * file names a provider the installed AgentOS does not register.
+ */
+export function forkParentRouting(
+  forkFrom: SimulationSetupPayload['forkFrom'],
+): { provider: LlmProvider; models?: Partial<SimulationModelConfig> } | undefined {
+  const parent = forkFrom?.parentArtifact as
+    | { scenarioExtensions?: { modelRouting?: { provider?: unknown } }; provenance?: { models?: Record<string, unknown> } }
+    | undefined;
+  const provider = parent?.scenarioExtensions?.modelRouting?.provider;
+  if (typeof provider !== 'string' || hasKeyField(provider) || !isTextProvider(provider)) return undefined;
+  const recorded = parent?.provenance?.models ?? {};
+  const models: Partial<SimulationModelConfig> = {};
+  for (const role of ['commander', 'departments', 'judge', 'director', 'agentReactions'] as const) {
+    const model = recorded[role];
+    if (typeof model === 'string' && model.length > 0) models[role] = model;
+  }
+  return { provider, ...(Object.keys(models).length > 0 ? { models } : {}) };
 }
 
 /**
@@ -635,13 +666,20 @@ export function resolveSimulationRouting(
   silent = false,
 ): { provider: LlmProvider; apiKey: string | undefined; models: Required<SimulationModelConfig>; call: ProviderCall } {
   const requested = resolveProviderFromCredentials(options.provider, options, 'openai');
-  const { provider } = resolveProviderWithFallback(requested, {
+  assertTextProvider(requested);
+  const { provider, fellBack } = resolveProviderWithFallback(requested, {
     apiKey: apiKeyFor(requested, options),
     stayOnProvider: options.stayOnProvider,
     env,
     silent,
   });
-  const call = providerCallOptions(provider, options, env ?? (typeof process !== 'undefined' ? process.env : undefined));
+  // The address the caller named is the requested provider's: a run that
+  // moved to another provider sends nothing to it.
+  const call = providerCallOptions(
+    provider,
+    fellBack ? { ...options, baseUrl: undefined } : options,
+    env ?? (typeof process !== 'undefined' ? process.env : undefined),
+  );
   return {
     provider,
     apiKey: call.apiKey,
@@ -1054,6 +1092,7 @@ export function normalizeSimulationConfig(
     inferProviderFromModel(input.models?.departments) ??
     inferProviderFromModel(input.models?.judge) ??
     'openai';
+  assertTextProvider(inferredProvider);
   const { setup } = scenario;
   const forkTimeline = forkParentTimeline(input.forkFrom, setup.defaultTimePerTurn);
   const startTime = input.startTime ?? forkTimeline.startTime ?? setup.defaultStartTime ?? 0;

@@ -95,21 +95,30 @@ export function isLastLaunchFor(
   return config.scenarioId === scenarioId;
 }
 
+/** The provider a run's file records: one on neither OpenAI nor Anthropic (a model on this machine). */
+export function recordedRunProvider(run: { scenarioExtensions?: unknown } | null | undefined): string | undefined {
+  const routing = (run?.scenarioExtensions as { modelRouting?: { provider?: unknown } } | undefined)?.modelRouting;
+  return typeof routing?.provider === 'string' && routing.provider ? routing.provider : undefined;
+}
+
 /**
- * The provider, model and address a fork posts, read from the last launch
- * on `scenarioId`: those of a run on a provider other than OpenAI and
- * Anthropic (a model on this computer), so its fork runs where the run
- * ran. Empty for a run on OpenAI or Anthropic, whose fork the server
- * routes by the keys it brings, as before.
+ * The provider, model and address a fork of `parent` posts. A fork runs
+ * where its parent ran: a parent whose file records a provider other than
+ * OpenAI and Anthropic (a model on this machine) forks on that provider,
+ * with the models and the address of the last launch on this scenario only
+ * when that launch was on the same provider (the server takes the parent's
+ * own models otherwise). A parent on OpenAI or Anthropic posts nothing
+ * here: the server routes it by the keys the request brings, as before.
  */
 export function forkModelRouting(
   storage: StorageLike | null,
   scenarioId: string,
+  parent: { scenarioExtensions?: unknown } | null | undefined,
 ): { provider?: string; models?: Record<string, unknown>; baseUrl?: string } {
+  const provider = recordedRunProvider(parent);
+  if (!provider) return {};
   const last = storage ? readLastLaunchConfig(storage) : null;
-  if (!last || !isLastLaunchFor(last, scenarioId)) return {};
-  const provider = typeof last.provider === 'string' ? last.provider : undefined;
-  if (!provider || provider === 'openai' || provider === 'anthropic') return {};
+  if (!last || !isLastLaunchFor(last, scenarioId) || last.provider !== provider) return { provider };
   return {
     provider,
     ...(last.models && typeof last.models === 'object' && !Array.isArray(last.models) ? { models: last.models as Record<string, unknown> } : {}),

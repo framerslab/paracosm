@@ -187,11 +187,13 @@ function stringifyError(err: unknown): string {
 }
 
 function inferProvider(lower: string): ClassifiedProviderError['provider'] {
+  // A message that names Ollama is Ollama's, whatever its model is called
+  // (`gpt-oss:20b` is a model Ollama serves).
+  if (lower.includes('ollama')) return 'ollama';
   if (lower.includes('anthropic') || lower.includes('claude')) return 'anthropic';
   if (lower.includes('openai') || lower.includes('gpt-')) return 'openai';
   if (lower.includes('openrouter')) return 'openrouter';
   if (lower.includes('gemini') || lower.includes('google')) return 'gemini';
-  if (lower.includes('ollama')) return 'ollama';
   return undefined;
 }
 

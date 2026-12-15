@@ -120,7 +120,7 @@ export { marsScenario, lunarScenario } from './scenarios/index.js';
 // lets tools/tests drive the resolver without importing from internal
 // paths.
 export { ProviderKeyMissingError, resolveProviderWithFallback } from './provider/resolver.js';
-export { textProviderIds, providerFacts } from './provider/providers.js';
+export { textProviderIds, providerFacts, UnknownProviderError } from './provider/providers.js';
 export type { ProviderFacts } from './provider/providers.js';
 export { LocalModelUnavailableError } from './provider/local-check.js';
 export type { ResolvedProviderChoice, ResolveProviderOptions } from './provider/resolver.js';

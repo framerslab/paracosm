@@ -7,7 +7,7 @@ import { resolve, dirname, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, resolveSimulationModels, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
+import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, forkParentRouting, resolveSimulationModels, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
 import { runPairSimulations, runForkSimulation, runBatchSimulations, type BroadcastFn, type RunnerOptions } from '../cli/pair-runner.js';
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
@@ -37,7 +37,7 @@ import {
   VISITOR_KEY_TRANSPORT_REFUSAL,
 } from '../engine/provider/credentials.js';
 import { hostedModelRouting, hostedRunModels } from './hosted-model-policy.js';
-import { providerChoices } from '../engine/provider/providers.js';
+import { isTextProvider, providerChoices, UnknownProviderError } from '../engine/provider/providers.js';
 import {
   describeCustomScenarioSource,
   type CustomScenarioEntry,
@@ -141,6 +141,10 @@ import {
   visitorCookie,
   type LiveRun,
 } from './live-runs.js';
+
+/** The refusal of an address a request names, anywhere but a dashboard on this computer. */
+const REQUEST_ADDRESS_REFUSAL = 'This server takes no model address (baseUrl) from a request. '
+  + 'Set OLLAMA_BASE_URL in its environment, or run the dashboard on the computer that runs the model.';
 
 interface HostedScenarioFacts {
   turns?: number;
@@ -4330,9 +4334,19 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const { scenario: scenarioJson, provider: requestedProvider, model: requestedModel, seedText, seedUrl, webSearch, maxSearches, apiKey, anthropicKey, studio } = body;
         // The address of a model on this machine: only a dashboard on this
         // computer takes it from a request.
-        const requestedBaseUrl = serverMode === 'local_demo' && typeof body.baseUrl === 'string' && body.baseUrl.trim()
-          ? body.baseUrl.trim()
-          : undefined;
+        const requestedBaseUrl = typeof body.baseUrl === 'string' && body.baseUrl.trim() ? body.baseUrl.trim() : undefined;
+        if (requestedBaseUrl && serverMode !== 'local_demo') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: REQUEST_ADDRESS_REFUSAL }));
+          return;
+        }
+        // A provider is one the installed AgentOS registers, checked before
+        // the stream opens so the caller reads a plain refusal.
+        if (typeof requestedProvider === 'string' && requestedProvider.trim() && !isTextProvider(requestedProvider.trim())) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: new UnknownProviderError(requestedProvider.trim()).message }));
+          return;
+        }
         // `"studio": true` makes a Studio preparation: its maker is recorded,
         // it is listed to them alone and opened by anyone who names its id,
         // and its maker prepares it again under the same id.
@@ -5916,16 +5930,24 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // another one (Ollama runs on the caller's own computer) is read as
         // naming none, before its models are resolved.
         const requestedSetup = config as SimulationSetupPayload;
-        const { baseUrl: requestedSetupBaseUrl, ...setupWithoutAddress } = requestedSetup;
-        const setup: SimulationSetupPayload = serverMode === 'local_demo'
-          ? requestedSetup
-          : {
-            ...setupWithoutAddress,
-            ...(serverMode === 'hosted_demo' && requestedSetup.provider !== undefined && !hasKeyField(requestedSetup.provider)
-              ? { provider: undefined }
-              : {}),
-          };
-        void requestedSetupBaseUrl;
+        // An address in a request is refused, not dropped: a run never goes
+        // anywhere but where its caller named, without a word.
+        if (serverMode !== 'local_demo' && typeof requestedSetup.baseUrl === 'string' && requestedSetup.baseUrl.trim()) {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: REQUEST_ADDRESS_REFUSAL }));
+          return;
+        }
+        // A fork of a run on a model on this machine runs where its parent
+        // ran, on the parent's provider and models, whatever Settings
+        // launched last. On the hosted demo the run goes to its own
+        // providers, below.
+        const parentRouting = serverMode === 'hosted_demo' ? undefined : forkParentRouting(requestedSetup.forkFrom);
+        const routedSetup: SimulationSetupPayload = parentRouting && requestedSetup.provider !== parentRouting.provider
+          ? { ...requestedSetup, provider: parentRouting.provider, models: parentRouting.models, baseUrl: undefined }
+          : requestedSetup;
+        const setup: SimulationSetupPayload = serverMode === 'hosted_demo' && routedSetup.provider !== undefined && !hasKeyField(routedSetup.provider)
+          ? { ...routedSetup, provider: undefined }
+          : routedSetup;
         const useSiteBatch = hostedBatchConcurrency !== undefined &&
           Array.isArray(setup.actors) && setup.actors.length > MIN_SIMULATION_ACTORS &&
           setup.economics?.batchConcurrency == null &&

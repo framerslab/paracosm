@@ -84,7 +84,7 @@ import {
   type StartingPolitics,
   type StartingResources,
 } from '../../cli/sim-config.js';
-import type { RuntimeCredentialOptions } from '../../engine/provider/credentials.js';
+import { hasKeyField, type RuntimeCredentialOptions } from '../../engine/provider/credentials.js';
 import { providerFacts } from '../../engine/provider/providers.js';
 import { checkLocalModels } from '../../engine/provider/local-check.js';
 import { applyCustomEventToCrisis, buildTimeSchedule } from '../util/runtime-helpers.js';
@@ -2215,6 +2215,11 @@ async function runWithResearch(
       ...(opts.subject && opts.intervention
         ? { declaredMetricKeys: Object.keys({ ...sc.world.metrics, ...sc.world.capacities }) }
         : {}),
+      // The provider a run on neither OpenAI nor Anthropic ran on (a model
+      // on this machine), so a fork of it runs there too. Its address is
+      // left out: a run's file can be shared, and the address is this
+      // machine's.
+      ...(hasKeyField(provider) ? {} : { modelRouting: { provider } }),
       paracosmInternal: {
         simulation: `${sc.id}-v3`,
         leader: {

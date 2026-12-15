@@ -28,7 +28,7 @@ import type { CompileOptions, GenerateTextFn } from './types.js';
 import { CompileStoppedError } from './types.js';
 import { resolveProviderWithFallback } from '../provider/resolver.js';
 import { resolveProviderFromCredentials } from '../provider/credentials.js';
-import { apiKeyFor, providerCallOptions, providerFacts, type ProviderCall } from '../provider/providers.js';
+import { apiKeyFor, assertTextProvider, ownEntry, providerCallOptions, providerFacts, type ProviderCall } from '../provider/providers.js';
 import { checkLocalModels } from '../provider/local-check.js';
 import {
   COMPILE_SCHEMA_VERSION,
@@ -98,7 +98,7 @@ const TUNED_COMPILE_MODELS: Readonly<Partial<Record<LlmProvider, string>>> = {
 
 /** The model a compile on `provider` uses when it names none. */
 export function defaultCompileModel(provider: LlmProvider): string | undefined {
-  return TUNED_COMPILE_MODELS[provider] ?? providerFacts(provider).defaultModel;
+  return ownEntry(TUNED_COMPILE_MODELS, provider) ?? providerFacts(provider).defaultModel;
 }
 
 /** Where a compile's model calls go. */
@@ -126,6 +126,7 @@ export interface CompileRouting {
  *
  * @param env - The environment keys and addresses are read from. Default `process.env`.
  * @param silent - Leave out the warning line a move to another provider prints.
+ * @throws UnknownProviderError when the provider is none the installed AgentOS registers.
  * @throws ProviderKeyMissingError when no provider the compile may use has a key.
  * @throws Error when the provider has no default model and the options name none.
  */
@@ -135,6 +136,9 @@ export function resolveCompileRouting(
   silent = false,
 ): CompileRouting {
   const requested = resolveProviderFromCredentials(options.provider, options, 'openai');
+  // A compile with a text function of its own names its provider as a label;
+  // any other must name one the installed AgentOS registers.
+  if (!options.generateText) assertTextProvider(requested);
   const resolved = options.generateText
     ? { provider: requested, fellBack: false, requested }
     : resolveProviderWithFallback(requested, { apiKey: apiKeyFor(requested, options), stayOnProvider: options.stayOnProvider, env, silent });
@@ -148,7 +152,10 @@ export function resolveCompileRouting(
   if (!model) {
     throw new Error(`Name a model for provider '${provider}': AgentOS has no default text model for it. Pass { model } on the compile options.`);
   }
-  return { provider, requested: resolved.requested, fellBack: resolved.fellBack, model, call: providerCallOptions(provider, options, env) };
+  // The address the caller named is the requested provider's: a compile
+  // that moved to another provider sends nothing to it.
+  const callOptions = resolved.fellBack ? { ...options, baseUrl: undefined } : options;
+  return { provider, requested: resolved.requested, fellBack: resolved.fellBack, model, call: providerCallOptions(provider, callOptions, env) };
 }
 
 /**

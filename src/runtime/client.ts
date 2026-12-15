@@ -33,7 +33,7 @@ import { isTextProvider } from '../engine/provider/providers.js';
 import type { CompileOptions } from '../engine/compiler/types.js';
 import type { KeyPersonnel } from '../engine/core/agent-generator.js';
 import type { LlmProvider, ScenarioPackage, SimulationModelConfig } from '../engine/types.js';
-import type { CostPreset } from '../cli/sim-config.js';
+import { modelsWithDefault, type CostPreset } from '../cli/sim-config.js';
 
 /** Options passed to `createParacosmClient`. Every field is optional and composes with env-var reads. */
 export interface ParacosmClientOptions {
@@ -211,6 +211,18 @@ export function createParacosmClient(options: ParacosmClientOptions = {}): Parac
     opts.baseUrl || !baseUrl ? opts : { ...opts, baseUrl };
 
   const hasClientModels = Object.keys(mergedModels).length > 0;
+  /**
+   * A call's role models: the client's pins, then the call's shared model
+   * over every role, then the roles the call names. A call with neither
+   * keeps the client's pins; with no pins either, the preset decides.
+   */
+  const callModels = (
+    shared: string | undefined,
+    own: Partial<SimulationModelConfig> | undefined,
+  ): Partial<SimulationModelConfig> | undefined => {
+    if (!hasClientModels && !shared && !own) return undefined;
+    return { ...mergedModels, ...modelsWithDefault(shared, own) };
+  };
 
   return {
     runSimulation: (leader, keyPersonnel, opts = {}) => runSimulation(leader, keyPersonnel, {
@@ -218,18 +230,15 @@ export function createParacosmClient(options: ParacosmClientOptions = {}): Parac
       provider: opts.provider ?? provider,
       costPreset: opts.costPreset ?? costPreset,
       // Per-role merge so caller's override only stomps the role(s)
-      // they specified, not the whole client pin.
-      models: hasClientModels || opts.models
-        ? { ...mergedModels, ...opts.models }
-        : undefined,
+      // they specified, not the whole client pin; a shared `model` on the
+      // call covers every role the call does not name.
+      models: callModels(opts.model, opts.models),
     }),
     runBatch: (config) => runBatch({
       ...withBaseUrl(config),
       provider: config.provider ?? provider,
       costPreset: config.costPreset ?? costPreset,
-      models: hasClientModels || config.models
-        ? { ...mergedModels, ...config.models }
-        : undefined,
+      models: callModels(config.model, config.models),
     }),
     compileScenario: (scenarioJson, opts = {}) => compileScenario(scenarioJson, {
       ...withBaseUrl(opts),

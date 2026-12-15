@@ -5,6 +5,8 @@
  * with a message that says what to do:
  *
  * - "Can't reach Ollama at http://localhost:11434. Start it with `ollama serve`."
+ * - "The server at http://localhost:11434 does not answer as Ollama does
+ *   (GET /api/tags: HTTP 401). Check the address."
  * - "Model qwen2.5:14b isn't on this machine. Run `ollama pull qwen2.5:14b`."
  *
  * Only Ollama is checked: it lists its models at `GET /api/tags`
@@ -16,35 +18,58 @@
  */
 import type { LlmProvider } from '../types.js';
 
-/** Why a model on this machine cannot be used. */
-export type LocalModelProblem = 'unreachable' | 'missing';
+/**
+ * Why a model on this machine cannot be used: nothing answers at the
+ * address (`unreachable`), something answers but not as Ollama does
+ * (`unexpected`: a status outside 2xx, or a body that is no model list),
+ * or Ollama answers without the model (`missing`).
+ */
+export type LocalModelProblem = 'unreachable' | 'unexpected' | 'missing';
+
+const PROBLEM_CODES = {
+  unreachable: 'PARACOSM_LOCAL_MODEL_UNREACHABLE',
+  unexpected: 'PARACOSM_LOCAL_MODEL_UNEXPECTED',
+  missing: 'PARACOSM_LOCAL_MODEL_MISSING',
+} as const;
 
 /**
  * Thrown before any model call when a local model server does not answer
- * (`code: 'PARACOSM_LOCAL_MODEL_UNREACHABLE'`) or does not hold a model the
- * work names (`code: 'PARACOSM_LOCAL_MODEL_MISSING'`). The message is the
- * one a person reads.
+ * (`code: 'PARACOSM_LOCAL_MODEL_UNREACHABLE'`), answers but not as Ollama
+ * does (`code: 'PARACOSM_LOCAL_MODEL_UNEXPECTED'`), or does not hold a
+ * model the work names (`code: 'PARACOSM_LOCAL_MODEL_MISSING'`). The
+ * message is the one a person reads.
  */
 export class LocalModelUnavailableError extends Error {
-  readonly code: 'PARACOSM_LOCAL_MODEL_UNREACHABLE' | 'PARACOSM_LOCAL_MODEL_MISSING';
+  readonly code: (typeof PROBLEM_CODES)[LocalModelProblem];
   readonly problem: LocalModelProblem;
   readonly provider: LlmProvider;
   readonly baseUrl: string;
   /** The model that is not on the machine, for `problem: 'missing'`. */
   readonly model?: string;
-  constructor(problem: LocalModelProblem, provider: LlmProvider, baseUrl: string, model?: string, options?: { cause?: unknown }) {
+  /** What the server answered, for `problem: 'unexpected'`: its HTTP status, or that its body was no model list. */
+  readonly answer?: string;
+  constructor(
+    problem: LocalModelProblem,
+    provider: LlmProvider,
+    baseUrl: string,
+    detail?: { model?: string; answer?: string },
+    options?: { cause?: unknown },
+  ) {
     super(
       problem === 'unreachable'
         ? `Can't reach Ollama at ${baseUrl}. Start it with \`ollama serve\`.`
-        : `Model ${model} isn't on this machine. Run \`ollama pull ${model}\`.`,
+        : problem === 'unexpected'
+          ? `The server at ${baseUrl} does not answer as Ollama does (GET /api/tags: ${detail?.answer ?? 'no model list'}). Check the address.`
+          : `Model ${detail?.model} isn't on this machine. Run \`ollama pull ${detail?.model}\`.`,
       options,
     );
     this.name = 'LocalModelUnavailableError';
-    this.code = problem === 'unreachable' ? 'PARACOSM_LOCAL_MODEL_UNREACHABLE' : 'PARACOSM_LOCAL_MODEL_MISSING';
+    this.code = PROBLEM_CODES[problem];
     this.problem = problem;
     this.provider = provider;
     this.baseUrl = baseUrl;
-    if (model !== undefined) this.model = model;
+    if (detail?.model !== undefined) this.model = detail.model;
+    if (detail?.answer !== undefined) this.answer = detail.answer;
   }
 }
 
@@ -95,16 +120,32 @@ export async function checkLocalModels(
 ): Promise<void> {
   if (provider !== 'ollama' || !baseUrl) return;
   const root = ollamaRoot(baseUrl);
-  let names: Set<string>;
+  let response: Response;
   try {
-    const response = await fetchImpl(`${root}/api/tags`, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
-    if (!response.ok) throw new Error(`GET /api/tags answered ${response.status}`);
-    const body = await response.json() as { models?: Array<{ name?: unknown; model?: unknown }> };
-    names = new Set((body.models ?? []).flatMap(m => [m.name, m.model]).filter((n): n is string => typeof n === 'string'));
+    response = await fetchImpl(`${root}/api/tags`, { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS) });
   } catch (err) {
+    // Nothing answered: a refused connection, an unknown name, a timeout.
     throw new LocalModelUnavailableError('unreachable', provider, root, undefined, { cause: err });
   }
+  // Something answered, but not as Ollama does: a proxy that refuses, a
+  // page of another server.
+  if (!response.ok) {
+    throw new LocalModelUnavailableError('unexpected', provider, root, { answer: `HTTP ${response.status}` });
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch (err) {
+    throw new LocalModelUnavailableError('unexpected', provider, root, { answer: 'a body that is not JSON' }, { cause: err });
+  }
+  const listing = (body as { models?: unknown } | null)?.models;
+  if (!Array.isArray(listing)) {
+    throw new LocalModelUnavailableError('unexpected', provider, root, { answer: 'no model list' });
+  }
+  const names = new Set(listing
+    .flatMap(m => (m && typeof m === 'object' ? [(m as { name?: unknown }).name, (m as { model?: unknown }).model] : []))
+    .filter((n): n is string => typeof n === 'string'));
   for (const model of new Set(models.filter(m => typeof m === 'string' && m.length > 0))) {
-    if (!listed(names, model)) throw new LocalModelUnavailableError('missing', provider, root, model);
+    if (!listed(names, model)) throw new LocalModelUnavailableError('missing', provider, root, { model });
   }
 }

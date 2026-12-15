@@ -30,6 +30,9 @@ import { fileURLToPath } from 'node:url';
 import { compileScenario } from '../../src/engine/compiler/index.js';
 import { createCompilerTelemetry } from '../../src/engine/compiler/telemetry.js';
 import { runSimulation } from '../../src/runtime/orchestrator/index.js';
+import { createParacosmClient } from '../../src/runtime/client.js';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
 import { installOfflineGuard, type OfflineGuard } from './helpers/offline-guard.js';
@@ -222,6 +225,53 @@ test('a model named without a tag is the one Ollama lists as :latest', async () 
     // The compile reaches its first model call, so the check passed.
     await compileScenario(submarineJson(), { provider: 'ollama', model: 'llama3.2', baseUrl: stub.url, cache: false, webSearch: false });
     assert.ok(stub.seen.some(e => e.path === '/api/chat' && e.model === 'llama3.2'), 'the compile called the model by the name it was given');
+    assert.deepEqual(guard.blocked, []);
+  });
+});
+
+test('a server at the address that answers, but not as Ollama does, stops the compile with the message that says so', async () => {
+  // A login page in front of the address: something answers, and it is not Ollama.
+  const server = createServer((_req, res) => {
+    res.writeHead(401, { 'content-type': 'text/html' });
+    res.end('<html><body>Sign in</body></html>');
+  });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const guard = installOfflineGuard([(server.address() as AddressInfo).port]);
+  try {
+    await withHostedKeysInEnv(async () => {
+      await assert.rejects(
+        compileScenario(submarineJson(), { provider: 'ollama', model: MODEL, baseUrl: url, cache: false, webSearch: false }),
+        (err: Error) => {
+          assert.equal(err.message, `The server at ${url} does not answer as Ollama does (GET /api/tags: HTTP 401). Check the address.`);
+          return true;
+        },
+      );
+    });
+    assert.deepEqual(guard.blocked, []);
+  } finally {
+    guard.restore();
+    await new Promise<void>(resolve => server.close(() => resolve()));
+  }
+});
+
+test("a call's shared model covers the roles its client pins, so the local check asks for that model alone", async () => {
+  await offline([MODEL], async (stub, guard) => {
+    // The client pins a commander model the machine does not hold; the call names one it does.
+    const client = createParacosmClient({ provider: 'ollama', models: { commander: 'llama3.2' } });
+    const artifact = await client.runSimulation(LEADER as never, [], {
+      model: MODEL,
+      baseUrl: stub.url,
+      maxTurns: 1,
+      seed: 950,
+      initialPopulation: 10,
+      // Stopped before it starts: the run checks the machine, then makes no model call.
+      signal: AbortSignal.abort(),
+      writeOutputFile: false,
+    });
+    assert.ok(artifact, 'the run passed the check: every role is on the model the call named');
+    assert.ok(stub.seen.some(e => e.path === '/api/tags'), 'the run checked the machine');
+    assert.deepEqual(stub.seen.filter(e => e.path === '/api/chat'), [], 'a stopped run calls no model');
     assert.deepEqual(guard.blocked, []);
   });
 });

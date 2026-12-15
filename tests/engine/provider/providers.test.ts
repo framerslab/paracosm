@@ -23,11 +23,13 @@ import {
   providerCallOptions,
   providerFacts,
   textProviderIds,
+  UnknownProviderError,
 } from '../../../src/engine/provider/providers.js';
+import { classifyProviderError } from '../../../src/runtime/util/provider-errors.js';
 import { ollamaRoot } from '../../../src/engine/provider/local-check.js';
 import { resolveCompileRouting } from '../../../src/engine/compiler/index.js';
 import { resolveProviderWithFallback } from '../../../src/engine/provider/resolver.js';
-import { normalizeSimulationConfig, resolveSimulationRouting } from '../../../src/cli/sim-config.js';
+import { modelsWithDefault, normalizeSimulationConfig, resolveSimulationRouting } from '../../../src/cli/sim-config.js';
 import { parseCliRunOptions } from '../../../src/cli/cli-run-options.js';
 import { parseCompileCliOptions } from '../../../src/cli/compile-cli-options.js';
 import { marsScenario } from '../../../src/engine/scenarios/index.js';
@@ -83,17 +85,60 @@ test('every AgentOS text provider is taken by compile, run, fork and both CLI co
   }
 });
 
-test('an id AgentOS adds later is taken with the safe defaults: key optional, cost unknown, no fallback', () => {
-  const facts = providerFacts(LATER_ID);
-  assert.equal(facts.needsKey, false, 'key optional');
-  assert.equal(facts.free, undefined, 'cost unknown');
-  assert.equal(facts.fallsBack, false, 'no fallback to another provider');
-  assert.equal(facts.local, false);
-  assert.deepEqual(providerCallOptions(LATER_ID, { apiKey: 'k' }, {}).fallbackProviders, [], 'its calls pass no fallback chain');
-  const run = resolveSimulationRouting({ provider: LATER_ID, models: { commander: 'm', departments: 'm', judge: 'm', director: 'm', agentReactions: 'm' } }, {}, true);
-  assert.equal(run.provider, LATER_ID);
-  assert.equal(run.models.departments, 'm', 'the model named for it is kept');
-  assert.equal(parseCliRunOptions(['--provider', LATER_ID]).provider, LATER_ID);
+test('an id a later AgentOS registers is taken with the safe defaults: key optional, cost unknown, no fallback', () => {
+  // A later AgentOS adds the id to its registry; Paracosm reads it from there.
+  (PROVIDER_DEFAULTS as Record<string, { text?: string }>)[LATER_ID] = { text: 'later-model' };
+  try {
+    assert.ok(textProviderIds().includes(LATER_ID), 'the registry lists it');
+    const facts = providerFacts(LATER_ID);
+    assert.equal(facts.needsKey, false, 'key optional');
+    assert.equal(facts.free, undefined, 'cost unknown');
+    assert.equal(facts.fallsBack, false, 'no fallback to another provider');
+    assert.equal(facts.local, false);
+    assert.deepEqual(providerCallOptions(LATER_ID, { apiKey: 'k' }, {}).fallbackProviders, [], 'its calls pass no fallback chain');
+    const run = resolveSimulationRouting({ provider: LATER_ID }, {}, true);
+    assert.equal(run.provider, LATER_ID);
+    assert.equal(run.models.departments, 'later-model', "it runs on the registry's default model");
+    assert.equal(resolveCompileRouting({ provider: LATER_ID }, {}).model, 'later-model');
+    assert.equal(parseCliRunOptions(['--provider', LATER_ID]).provider, LATER_ID);
+  } finally {
+    delete (PROVIDER_DEFAULTS as Record<string, unknown>)[LATER_ID];
+  }
+});
+
+test('an id the installed AgentOS does not register is refused before any model call, by name', () => {
+  const refused = (err: unknown) => err instanceof UnknownProviderError && err.provider === 'opnai' && /Unknown provider 'opnai'.*openai/.test(err.message);
+  assert.throws(() => resolveSimulationRouting({ provider: 'opnai' }, {}, true), refused, 'a run');
+  assert.throws(() => resolveCompileRouting({ provider: 'opnai' }, {}), refused, 'a compile');
+  assert.throws(() => normalizeSimulationConfig({ actors: LEADERS, provider: 'opnai' }), refused, "the dashboard's setup");
+  // A table value inherited from Object is no provider's.
+  assert.throws(() => resolveCompileRouting({ provider: 'constructor' }, {}), UnknownProviderError);
+});
+
+test('a run that moves to another provider for want of a key sends nothing to the address named for the first', () => {
+  const env = { ANTHROPIC_API_KEY: 'sk-ant-x' };
+  const run = resolveSimulationRouting({ provider: 'openai', baseUrl: 'http://127.0.0.1:1234/v1' }, env, true);
+  assert.equal(run.provider, 'anthropic');
+  assert.equal(run.call.baseUrl, undefined);
+  const compile = resolveCompileRouting({ provider: 'openai', baseUrl: 'http://127.0.0.1:1234/v1' }, env, true);
+  assert.equal(compile.provider, 'anthropic');
+  assert.equal(compile.call.baseUrl, undefined);
+  // On its own provider, a call to a named address stays there: no fallback chain.
+  const own = resolveSimulationRouting({ provider: 'openai', baseUrl: 'http://127.0.0.1:1234/v1' }, { OPENAI_API_KEY: 'lm-studio' }, true);
+  assert.equal(own.call.baseUrl, 'http://127.0.0.1:1234/v1');
+  assert.deepEqual(own.call.fallbackProviders, []);
+});
+
+test('a shared model covers every role a run does not name, and a role left undefined keeps it', () => {
+  assert.deepEqual(modelsWithDefault('qwen2.5:14b', { commander: undefined, judge: 'llama3.1:8b' }), {
+    commander: 'qwen2.5:14b', departments: 'qwen2.5:14b', judge: 'llama3.1:8b', director: 'qwen2.5:14b', agentReactions: 'qwen2.5:14b',
+  });
+  const run = resolveSimulationRouting({ provider: 'ollama', model: 'qwen2.5:14b', models: { commander: undefined } }, {}, true);
+  assert.equal(run.models.commander, 'qwen2.5:14b');
+});
+
+test('an error that names Ollama is classified as Ollama, whatever its model is called', () => {
+  assert.equal(classifyProviderError(new Error('Ollama fetch failed for model gpt-oss:20b')).provider, 'ollama');
 });
 
 test('Ollama needs no key, runs on this machine at OLLAMA_BASE_URL or localhost:11434, costs nothing and never falls back', () => {

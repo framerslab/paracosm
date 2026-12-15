@@ -73,6 +73,11 @@ const PROFILE_TIERS: Readonly<Partial<Record<LlmProvider, { economy: SimulationM
   anthropic: { economy: ANTHROPIC_ECONOMY_MODELS, quality: ANTHROPIC_QUALITY_MODELS },
 };
 
+/** The tuned tiers of `provider`, never a value the table inherits (`constructor`). */
+function tiersOf(provider: LlmProvider) {
+  return Object.prototype.hasOwnProperty.call(PROFILE_TIERS, provider) ? PROFILE_TIERS[provider] : undefined;
+}
+
 function inferProviderFromModel(model?: string): LlmProvider | undefined {
   if (!model) return undefined;
   if (model.startsWith('claude-')) return 'anthropic';
@@ -90,7 +95,7 @@ function normalizeRequestedModel(
   requested: string | undefined,
 ): string | undefined {
   if (!requested) return undefined;
-  if (!PROFILE_TIERS[provider]) return requested;
+  if (!tiersOf(provider)) return requested;
   const owner = inferProviderFromModel(requested);
   return owner === undefined || owner === provider ? requested : undefined;
 }
@@ -114,7 +119,7 @@ function selectProfileModels(
   profileId: SimulationEconomicsProfileId,
   baseModels: SimulationModelConfig,
 ): SimulationModelConfig {
-  const tiers = PROFILE_TIERS[provider];
+  const tiers = tiersOf(provider);
   switch (profileId) {
     case 'economy':
       return tiers?.economy ?? baseModels;

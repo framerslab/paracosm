@@ -45,6 +45,9 @@ jobs:
           cp ../head/tests-e2e/specs/settings-provider.spec.ts tests-e2e/specs/settings-provider.spec.ts
           npx playwright test tests-e2e/specs/settings-provider.spec.ts --project=chromium-desktop --grep 'pictures of the provider row'
       - name: Check and capture the head's Settings
+        # Runs after a failed base capture too, so the head is always
+        # checked; a cancelled run stops here.
+        if: ${{ !cancelled() }}
         working-directory: head
         env:
           SETTINGS_PROVIDER_PICTURES: after

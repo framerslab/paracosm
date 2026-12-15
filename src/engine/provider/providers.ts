@@ -93,7 +93,7 @@ export function textProviderIds(): LlmProvider[] {
 /** What Paracosm knows about `id`, from AgentOS first, then the table, then the safe defaults. */
 export function providerFacts(id: LlmProvider): ProviderFacts {
   const vars = providerEnvVars(id);
-  const row: ProviderTableRow = Object.prototype.hasOwnProperty.call(PROVIDER_TABLE, id) ? PROVIDER_TABLE[id] : {};
+  const row: ProviderTableRow = ownEntry(PROVIDER_TABLE, id) ?? {};
   const defaults = registryEntry(id);
   return {
     id,
@@ -113,6 +113,37 @@ export function providerFacts(id: LlmProvider): ProviderFacts {
 /** True when `id` is one of AgentOS's text providers. */
 export function isTextProvider(id: string): boolean {
   return textProviderIds().includes(id);
+}
+
+/**
+ * Thrown before any model call when a run or a compile names a provider id
+ * the installed AgentOS does not register as a text provider: a misspelling
+ * such as `opnai`, which would otherwise reach the first model call and
+ * leave the run on its fallbacks. A provider a later AgentOS adds is in
+ * that version's registry, so it passes with no change here.
+ */
+export class UnknownProviderError extends Error {
+  readonly code = 'PARACOSM_UNKNOWN_PROVIDER';
+  readonly provider: string;
+  constructor(provider: string) {
+    super(`Unknown provider '${provider}'. The installed AgentOS runs text on: ${textProviderIds().join(', ')}.`);
+    this.name = 'UnknownProviderError';
+    this.provider = provider;
+  }
+}
+
+/**
+ * Check that `id` is one of the installed AgentOS's text providers.
+ *
+ * @throws UnknownProviderError naming the id and the providers AgentOS registers.
+ */
+export function assertTextProvider(id: LlmProvider): void {
+  if (!isTextProvider(id)) throw new UnknownProviderError(id);
+}
+
+/** `table[key]` when the table holds `key` itself, never a value it inherits (`constructor`, `toString`). */
+export function ownEntry<T>(table: Readonly<Partial<Record<string, T>>>, key: string): T | undefined {
+  return Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined;
 }
 
 /** A set URL with surrounding space and trailing slashes removed; undefined for none. */
@@ -160,8 +191,9 @@ export function apiKeyFor(provider: LlmProvider, credentials: ProviderCredential
  * (AgentOS's default chain) only for a provider that falls back, on the
  * environment's key, when the call does not stay on its provider; `[]`
  * otherwise, so a local provider, a provider the table does not name, a
- * call on its own key and a hosted-demo call never move to another
- * provider.
+ * call on its own key, a call to an address the caller named (an
+ * OpenAI-compatible server on this machine) and a hosted-demo call never
+ * move to another provider.
  */
 export function fallbackChainFor(provider: LlmProvider, apiKey: string | undefined, stayOnProvider?: boolean): [] | undefined {
   return providerFacts(provider).fallsBack && !apiKey && !stayOnProvider ? undefined : [];
@@ -187,7 +219,9 @@ export function providerCallOptions(
 ): ProviderCall {
   const apiKey = apiKeyFor(provider, options);
   const baseUrl = baseUrlFor(provider, options, env);
-  const fallbackProviders = fallbackChainFor(provider, apiKey, options.stayOnProvider);
+  // A call to an address the caller named stays there: a failure never
+  // moves its prompt to a hosted provider.
+  const fallbackProviders = fallbackChainFor(provider, apiKey, options.stayOnProvider || setUrl(options.baseUrl) !== undefined);
   return {
     provider,
     ...(apiKey ? { apiKey } : {}),
