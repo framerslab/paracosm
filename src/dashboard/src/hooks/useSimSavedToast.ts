@@ -1,9 +1,9 @@
 /**
- * Surfaces the server's `sim_saved` SSE event as a toast. Successful
- * saves show the run id so users can see it landed in the cache;
- * failed saves show a concrete reason (never silent); expected skips
- * (`below_min_turns`) are silenced so aborted-too-early runs don't
- * spam the user.
+ * Surfaces the server's `sim_saved` SSE event as a toast when the run was
+ * not kept. Failed saves show a concrete reason (never silent); expected
+ * skips (`below_min_turns`) are silenced so aborted-too-early runs don't
+ * spam the user. A run that was saved raises nothing: that is what every
+ * run does, and the run is in the Library.
  *
  * The page must have launched this run or received its hand-off.
  * Opening a previous run for playback leaves the notice off.
@@ -43,10 +43,7 @@ export function useSimSavedToast({ savedEvent, runKey, userTriggeredRun }: UseSi
     } catch {
       /* silent */
     }
-    if (status === 'saved') {
-      const id = typeof d.id === 'string' ? d.id.slice(0, 8) : 'run';
-      toast('success', 'Saved to cache', `Run ${id}… stored. Open More, then Library, to replay.`);
-    } else if (status === 'failed') {
+    if (status === 'failed') {
       toast('error', 'Cache save failed', String(d.error ?? 'Unknown error'));
     } else if (status === 'skipped') {
       const reason = String(d.reason ?? 'unknown');
