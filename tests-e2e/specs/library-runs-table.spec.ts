@@ -15,7 +15,7 @@ import { test, expect, type Locator, type Page, type Route } from '@playwright/t
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FIGURES, failures, measureText } from '../support/readability.js';
-import { keptRows } from '../support/library.js';
+import { keptRows, runKey } from '../support/library.js';
 import { libraryDeleteDir } from '../support/library-delete-dir.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on local servers of their own.');
@@ -77,19 +77,6 @@ async function cells(page: Page, index: number): Promise<string[]> {
 const part = (row: Locator, name: string) => row.locator(`[data-cell="${name}"]`);
 /** One of the three lines of a run's row in the list. */
 const line = (row: Locator, n: 1 | 2 | 3) => row.locator(`[data-line="${n}"]`);
-
-/**
- * A key of the open run. From 600 px each stands in the panel's row of
- * keys; on a phone Watch stands alone and every other key is in the More
- * menu, which this opens.
- */
-async function runKey(page: Page, name: string): Promise<Locator> {
-  const panelOf = page.getByTestId('library-run-panel');
-  if ((page.viewportSize()?.width ?? 1440) >= 600 || name === 'Watch') return panelOf.getByRole('button', { name, exact: true });
-  const more = panelOf.getByRole('button', { name: 'More', exact: true });
-  if (await more.getAttribute('aria-expanded') !== 'true') await more.click();
-  return page.getByRole('menu', { name: 'More' }).getByRole('menuitem', { name, exact: true });
-}
 
 test.use({ timezoneId: 'Europe/London', locale: 'en-GB' });
 
@@ -721,6 +708,41 @@ async function serveFile(page: Page, runId: string, actorName = 'Aria Chen'): Pr
   });
   return () => reads;
 }
+
+test.describe('what a key of the open run answers', () => {
+  test('feature 9: on a phone, where the keys stand at the foot, the link\'s note, the replay\'s progress and its result come into sight as More closes', async ({ page }) => {
+    await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: EXAMPLES });
+    await open(page, EXAMPLES, PHONE, 'light');
+    await rows(page).first().click();
+    await expect(runPanel(page).getByTestId('watch-grid-panel').first()).toBeVisible();
+    const more = runPanel(page).getByRole('button', { name: 'More', exact: true });
+    // The keys' foot is the screen's foot, so an answer drawn under them starts out of sight.
+    await more.evaluate(key => key.scrollIntoView({ block: 'end' }));
+    await (await runKey(page, 'Copy link')).click();
+    await expect(page.getByRole('menu', { name: 'More' })).toHaveCount(0);
+    const note = runPanel(page).getByRole('status', { name: 'Share link' });
+    await expect(note.getByText('Link copied.', { exact: true })).toBeInViewport({ ratio: 1 });
+    await expect(note).toBeInViewport({ ratio: 0.99 });
+    await page.screenshot({ path: 'test-pictures/library-runs-table/link-copied-390-light.png' });
+
+    // A replay of a run of the visitor's own: it says it is running, then what came of it.
+    let answer = () => {};
+    const held = new Promise<void>(resolve => { answer = resolve; });
+    await page.route(url => url.pathname === '/api/v1/runs/fixture-run-1-leader-1/replay', async route => {
+      await held;
+      await route.fulfill({ status: 500, body: '{}' });
+    });
+    await serveFile(page, 'fixture-run-1-leader-1');
+    await open(page, RUNS, PHONE, 'light', '&runId=fixture-run-1');
+    await expect(runPanel(page).getByTestId('library-run-leader')).toBeVisible();
+    await runPanel(page).getByRole('button', { name: 'More', exact: true }).evaluate(key => key.scrollIntoView({ block: 'end' }));
+    await (await runKey(page, 'Replay')).click();
+    await expect(runPanel(page).getByText('Replaying…', { exact: true })).toBeInViewport({ ratio: 1 });
+    answer();
+    await expect(runPanel(page).getByText('Replaying…', { exact: true })).toHaveCount(0);
+    await expect(runPanel(page).getByRole('status').filter({ hasText: 'The replay did not run. Try again.' })).toBeInViewport({ ratio: 1 });
+  });
+});
 
 test.describe('the record of a run whose replay was let go', () => {
   test('feature 9: each turn counts from 1 with its year, its measures stand as labels and values in the scenario\'s words, and the leader is named once', async ({ page }) => {

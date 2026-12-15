@@ -241,6 +241,21 @@ function useMenuByKey(open: boolean, keyRef: React.RefObject<HTMLElement | null>
 }
 
 /**
+ * Brings what a press answered into sight. The open run's keys can stand at
+ * the foot of the screen, as they do on a phone, and their answers are drawn
+ * under them: without this a press there shows nothing. What is in sight
+ * already does not move.
+ *
+ * @param ref Where the answer is drawn.
+ * @param answer The answer, new for each press; nothing moves while it is empty.
+ */
+function useAnswerInSight(ref: React.RefObject<HTMLElement | null>, answer: unknown): void {
+  React.useEffect(() => {
+    if (answer) ref.current?.scrollIntoView({ block: 'nearest' });
+  }, [ref, answer]);
+}
+
+/**
  * The Export key's menu: the run's file and its report, as the run's
  * leader's record holds them. The menu stands over the whole window, placed
  * from its key, since the row of keys scrolls sideways and would hide a menu
@@ -1204,6 +1219,12 @@ export function RunPanel(props: RunPanelProps) {
   };
   // The phone's More menu exports as the Export key's menu does: the file, and a line if it was not made.
   const [moreExportFailed, setMoreExportFailed] = React.useState(false);
+  const shareRef = React.useRef<HTMLDivElement>(null);
+  const exportRef = React.useRef<HTMLParagraphElement>(null);
+  const replayRef = React.useRef<HTMLDivElement>(null);
+  useAnswerInSight(shareRef, shareLink.shared);
+  useAnswerInSight(exportRef, moreExportFailed);
+  useAnswerInSight(replayRef, replay.state.kind === 'idle' ? null : replay.state);
   const exportFromMore = (format: 'json' | 'html' | 'pdf') => {
     sendEvent('library_panel_key', { key: `export_${format}` });
     setMoreExportFailed(false);
@@ -1325,12 +1346,14 @@ export function RunPanel(props: RunPanelProps) {
       {!online && <p id={inactiveId} className={styles.note}>{inactiveKeysWords(asksServer)}</p>}
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
       {online && compareInactive && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
-      {moreExportFailed && <p role="status" className={styles.note}>The file was not made. Try again.</p>}
+      {moreExportFailed && <p ref={exportRef} role="status" className={styles.note}>The file was not made. Try again.</p>}
       {ownCohort && leadersCompared && (
         // A leader opened from the comparison becomes the first chosen: its record, its file and its field go together.
         <LeadersComparison runKey={row.key} onOpenLeader={runId => chooseRanked([runId, ...chosen.filter(id => id !== runId)].slice(0, phone ? 1 : 2))} />
       )}
-      <div role="status" className={styles.status}>
+      <div ref={replayRef} role="status" className={styles.status}>
+        {/* From 600 px the Replay key says so itself; on a phone it stood in the More menu, which closed. */}
+        {phone && replay.state.kind === 'running' && 'Replaying…'}
         {replay.state.kind === 'same' && REPLAY_SAME}
         {replay.state.kind === 'differs' && <>
           <span>{divergenceSentence(replay.state.divergence)}</span>
@@ -1339,7 +1362,7 @@ export function RunPanel(props: RunPanelProps) {
         {replay.state.kind === 'cannot' && replay.state.message}
         {replay.state.kind === 'failed' && REPLAY_FAILED}
       </div>
-      {shareLink.shared && <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />}
+      {shareLink.shared && <div ref={shareRef}><ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} /></div>}
       {own && runIds.length === 2 && (
         <div className={styles.leaderSwitch} role="tablist" aria-label="Leaders">
           {row.leaders.slice(0, 2).map((l, index) => (
