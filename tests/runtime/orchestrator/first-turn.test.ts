@@ -65,7 +65,7 @@ test('Watch opens Lunar Arrival before the first request for heads. Replay, Repo
 test('a stop while choosing heads leaves no played turn or crisis for Chat', async () => {
   const controller = new AbortController();
   const leader = lunarScenario.presets[0].leaders[0];
-  const frames: SimEvent[] = [];
+  const frames: SimEvent[] = [{ type: 'status', leader: '', data: { phase: 'parallel', actors: [leader] } }];
   const scenario = { ...lunarScenario, hooks: { ...lunarScenario.hooks, getMilestoneEvent: () => null } };
   const artifact = await withStubOpenAi(request => {
     if (request.lastUser.includes('You must promote')) controller.abort('user_aborted');
@@ -76,8 +76,8 @@ test('a stop while choosing heads leaves no played turn or crisis for Chat', asy
     onTurnOpening: opening => frames.push({ type: 'status', leader: '', data: { phase: 'turn-opening', leader: leader.name, opening } }),
     onEvent: event => frames.push(JSON.parse(JSON.stringify(event))),
   }));
-  assert.equal(frames[0].data?.phase, 'turn-opening');
-  const waiting = pairTurnAt(computeGameState(frames.slice(0, 1), false), 1);
+  assert.equal(frames[1].data?.phase, 'turn-opening');
+  const waiting = pairTurnAt(computeGameState(frames.slice(0, 2), false), 1);
   assert.equal(waiting.time, scenario.setup.defaultStartTime);
   assert.deepEqual(waiting.crises, []);
   assert.equal(frames.at(-1)?.type, 'sim_aborted');
@@ -85,4 +85,21 @@ test('a stop while choosing heads leaves no played turn or crisis for Chat', asy
   assert.equal(pairTurnAt(computeGameState(frames, false), 1).time, undefined);
   assert.equal(artifact.trajectory?.timepoints?.length ?? 0, 0);
   assert.ok(!frames.some(frame => frame.type === 'turn_start' || frame.type === 'turn_done'));
+});
+
+test('a provider failure during head selection withdraws the opening before the run rejects', async () => {
+  const leader = lunarScenario.presets[0].leaders[0];
+  const openings: Array<string | undefined | null> = [];
+  const events: string[] = [];
+  await withStubOpenAi(request => {
+    if (request.lastUser.includes('You must promote')) throw new Error('Provider refused the promotion request');
+    return '{}';
+  }, () => assert.rejects(runSimulation(leader, [], {
+    scenario: lunarScenario, maxTurns: 1, provider: 'openai', apiKey: 'placeholder-key-for-a-test',
+    stayOnProvider: true, writeOutputFile: false,
+    onTurnOpening: opening => openings.push(opening === null ? null : opening.title),
+    onEvent: event => events.push(event.type),
+  })));
+  assert.deepEqual(openings, ['Lunar Arrival', null]);
+  assert.ok(!events.includes('turn_start') && !events.includes('turn_done'));
 });
