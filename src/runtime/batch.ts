@@ -19,6 +19,8 @@ export interface BatchConfig {
   model?: string;
   /** The address of a model on this machine; see `RunOptions.baseUrl`. */
   baseUrl?: string;
+  /** The longest one request to a model on this machine may take; see `RunOptions.requestTimeoutMs`. */
+  requestTimeoutMs?: number;
   models?: Partial<SimulationModelConfig>;
   /**
    * Cost-vs-quality preset forwarded to each simulation in the batch.
@@ -102,6 +104,7 @@ export async function runBatch(config: BatchConfig): Promise<BatchManifest> {
         provider: config.provider,
         ...(config.model ? { model: config.model } : {}),
         ...(config.baseUrl ? { baseUrl: config.baseUrl } : {}),
+        ...(config.requestTimeoutMs !== undefined ? { requestTimeoutMs: config.requestTimeoutMs } : {}),
         models: config.models,
         costPreset: config.costPreset,
         scenario,

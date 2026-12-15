@@ -94,6 +94,8 @@ export interface WorldModelQuickstartOptions {
   /** The address of a model on this machine (Ollama: default
    *  `OLLAMA_BASE_URL`, else http://localhost:11434). */
   baseUrl?: string;
+  /** The longest one request to a model on this machine may take; see `RunOptions.requestTimeoutMs`. */
+  requestTimeoutMs?: number;
   /** The key of the provider, when it needs one; else its key variable. */
   apiKey?: string;
 }
@@ -517,6 +519,7 @@ export class WorldModel {
       captureSnapshots = true,
       provider = 'anthropic',
       baseUrl,
+      requestTimeoutMs,
       apiKey,
     } = options;
     const model = options.model ?? defaultCompileModel(provider) ?? 'claude-sonnet-5-5';
@@ -526,7 +529,7 @@ export class WorldModel {
     }
 
     const actors = await generateQuickstartActors(this.scenario, actorCount, {
-      provider, model, ...(baseUrl ? { baseUrl } : {}), ...(apiKey ? { apiKey } : {}),
+      provider, model, requestTimeoutMs, ...(baseUrl ? { baseUrl } : {}), ...(apiKey ? { apiKey } : {}),
     });
 
     // On OpenAI and Anthropic each run keeps Paracosm's tuned role models;
@@ -541,6 +544,7 @@ export class WorldModel {
       provider,
       ...(runsOnNamedModel ? { model: options.model } : {}),
       ...(baseUrl ? { baseUrl } : {}),
+      ...(requestTimeoutMs !== undefined ? { requestTimeoutMs } : {}),
       // The key in the field the provider reads it from, so a key alone
       // never moves a run off the provider it names.
       ...(apiKey ? (provider === 'anthropic' ? { anthropicKey: apiKey } : { apiKey }) : {}),
@@ -832,6 +836,8 @@ export async function generateQuickstartActors(
     stayOnProvider?: boolean;
     /** The address of a model on this machine; see `RunOptions.baseUrl`. */
     baseUrl?: string;
+    /** The longest one request to a model on this machine may take; see `RunOptions.requestTimeoutMs`. */
+    requestTimeoutMs?: number;
     generateObjectImpl?: ValidatedObjectOptions<typeof QuickstartActorsSchema>['_generateObjectImpl'];
   } = {},
 ): Promise<ActorConfig[]> {
@@ -884,6 +890,7 @@ Generate exactly ${missing} more archetypal actors. Give each a name and an arch
         maxRetries: 1,
         apiKey: opts.apiKey,
         ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
+        limits: { requestTimeoutMs: opts.requestTimeoutMs },
         stayOnProvider: opts.stayOnProvider,
         _generateObjectImpl: opts.generateObjectImpl,
       });

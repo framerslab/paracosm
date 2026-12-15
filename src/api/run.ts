@@ -51,6 +51,7 @@ export async function runMany(
     provider: providerOf(opts),
     ...(opts.model ? { model: opts.model } : {}),
     ...(opts.baseUrl ? { baseUrl: opts.baseUrl } : {}),
+    ...(opts.requestTimeoutMs !== undefined ? { requestTimeoutMs: opts.requestTimeoutMs } : {}),
     // The leaders' call and each run take the key as the provider's own.
     ...(opts.apiKey ? { apiKey: opts.apiKey } : {}),
   });
@@ -96,6 +97,7 @@ async function resolveWorldModel(
   const compile = {
     cacheDir: opts.cacheDir,
     ...compileRouting(opts),
+    ...(opts.requestTimeoutMs !== undefined ? { requestTimeoutMs: opts.requestTimeoutMs } : {}),
     ...(opts.webSearch !== undefined ? { webSearch: opts.webSearch } : {}),
   };
   if (typeof prompt === 'string') {

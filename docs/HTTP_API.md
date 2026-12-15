@@ -987,7 +987,7 @@ The refusal comes before the stream starts, before the compiler runs and before 
 
 The id is checked again when the compile finishes. If something took it while the compile ran, the stream ends with an `error` event that carries the same message, and the catalog is unchanged.
 
-The Quickstart compile (`POST /api/quickstart/compile-from-seed`) picks the scenario's id itself. When that id is taken, the scenario lands under the next free id (`<id>-2`, then `<id>-3`), with the id cut short where it must be so the whole is at most 64 characters, the longest id the Quickstart routes take, and the status answer's `scenarioId` and `scenario.id` report the id it landed under. A finished compile whose scenario left the catalog to make room answers its status with `status: "error"` and no scenario, and the same seed sent again starts a new compile. A request with the same seed joins a pending or finished compile only when it runs on the same provider and the same keys (the caller's own, or the host's); otherwise it starts a compile of its own. At most 4 such compiles are pending at once (503 with `Retry-After: 60` above it), and one pending for 10 minutes ends with `status: "error"` and is never installed.
+The Quickstart compile (`POST /api/quickstart/compile-from-seed`) picks the scenario's id itself. When that id is taken, the scenario lands under the next free id (`<id>-2`, then `<id>-3`), with the id cut short where it must be so the whole is at most 64 characters, the longest id the Quickstart routes take, and the status answer's `scenarioId` and `scenario.id` report the id it landed under. A finished compile whose scenario left the catalog to make room answers its status with `status: "error"` and no scenario, and the same seed sent again starts a new compile. A request with the same seed joins a pending or finished compile only when it runs on the same provider and the same keys (the caller's own, or the host's); otherwise it starts a compile of its own. At most 4 such compiles are pending at once (503 with `Retry-After: 60` above it), and one pending for 10 minutes ends with `status: "error"` and is never installed. A compile on Ollama has no such limit: each of its requests to the model has its own (`PARACOSM_REQUEST_TIMEOUT_MS`, one hour by default).
 
 **Request body**
 
@@ -1070,7 +1070,8 @@ and compiling spends no run. Link reads and grounding have a separate
 daily limit of 20. At most four brief compiles can wait at once. A new job
 above that cap answers **503** with `capacity`, `retryAfter` and a
 `Retry-After` header. The dashboard polls every two seconds for up to five
-minutes and can resume the same job within its ten-minute window.
+minutes and can resume the same job within its ten-minute window. For a brief
+on a model on your own computer it waits until the job ends.
 
 ---
 

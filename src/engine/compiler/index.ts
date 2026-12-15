@@ -28,7 +28,7 @@ import type { CompileOptions, GenerateTextFn } from './types.js';
 import { CompileStoppedError } from './types.js';
 import { resolveProviderWithFallback } from '../provider/resolver.js';
 import { resolveProviderFromCredentials } from '../provider/credentials.js';
-import { apiKeyFor, assertTextProvider, ownEntry, providerCallOptions, providerFacts, searchesByDefault, type ProviderCall } from '../provider/providers.js';
+import { apiKeyFor, assertTextProvider, localCallLimits, ownEntry, providerCallOptions, providerFacts, searchesByDefault, type LocalCallLimits, type ProviderCall } from '../provider/providers.js';
 import { checkLocalModels } from '../provider/local-check.js';
 import {
   COMPILE_SCHEMA_VERSION,
@@ -68,21 +68,48 @@ export type { SeedIngestionOptions } from './seed-ingestion.js';
  * back (a local model among them), or when the compile stays on its
  * provider (`stayOnProvider`, the hosted demo).
  */
-async function buildDefaultGenerateText(call: ProviderCall, model: string): Promise<GenerateTextFn> {
+async function buildDefaultGenerateText(call: ProviderCall, model: string, limits: LocalCallLimits | undefined): Promise<GenerateTextFn> {
   const { generateText } = await import('@framers/agentos');
-  return async (promptOrOptions) => {
+  const write: GenerateTextFn = async (promptOrOptions) => {
     if (typeof promptOrOptions === 'string') {
-      const r = await generateText({ ...call, model, prompt: promptOrOptions });
+      const r = await generateText({ ...call, ...limits, model, prompt: promptOrOptions });
       return r.text;
     }
     const r = await generateText({
       ...call,
+      ...limits,
       model,
       system: promptOrOptions.system,
       prompt: promptOrOptions.prompt,
       maxTokens: promptOrOptions.maxTokens,
     });
     return r.text;
+  };
+  return limits ? oneAtATime(write, limits.abortSignal) : write;
+}
+
+/**
+ * `write` one call at a time, in the order asked, for a compile on a model
+ * on this machine. A compile asks for its seven parts side by side, and
+ * Ollama answers one request at a time by default: the others would wait in
+ * its queue, each using up its own time limit there. Once a call fails the
+ * compile has failed, so no later one is sent. A call the compile's stop
+ * ended rejects as the compile does.
+ */
+function oneAtATime(write: GenerateTextFn, stop: AbortSignal | undefined): GenerateTextFn {
+  let queue: Promise<unknown> = Promise.resolve();
+  return (promptOrOptions) => {
+    const answer = queue.then(() => {
+      if (stop?.aborted) throw new CompileStoppedError();
+      return write(promptOrOptions);
+    }).catch((err: unknown) => {
+      throw stop?.aborted ? new CompileStoppedError() : err;
+    });
+    queue = answer;
+    // The caller reads the failure from its own call; the queue's copy of it
+    // is handed to the next call.
+    queue.catch(() => undefined);
+    return answer;
   };
 }
 
@@ -386,7 +413,7 @@ export async function compileScenario(
       await checkLocalModels(routing.provider, routing.call.baseUrl, [model]);
     }
 
-    genText = options.generateText ?? await buildDefaultGenerateText(routing.call, model);
+    genText = options.generateText ?? await buildDefaultGenerateText(routing.call, model, localCallLimits(routing.provider, options));
   }
   const hooks: ScenarioHooks = {};
   // The source of each hook restored or generated here (never a fallback's),

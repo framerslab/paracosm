@@ -807,7 +807,7 @@ export interface CreateMarsServerOptions {
    * absent on a host-paid run, which then uses the environment's key. A
    * call on the run's own key carries `fallbackProviders: []`.
    */
-  generateText?: (args: { provider: string; model: string; prompt: string; apiKey?: string; baseUrl?: string; fallbackProviders?: [] }) => Promise<{ text: string }>;
+  generateText?: (args: { provider: string; model: string; prompt: string; apiKey?: string; baseUrl?: string; requestTimeout?: number; fallbackProviders?: [] }) => Promise<{ text: string }>;
   compileScenario?: (scenarioJson: Record<string, unknown>, options: Record<string, unknown>) => Promise<ScenarioPackage>;
   /**
    * The compile behind POST /api/quickstart/compile-from-seed; defaults to

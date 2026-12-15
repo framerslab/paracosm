@@ -49,6 +49,8 @@ const MIN = 200;
 const MAX = 50_000;
 const MB = 1024 * 1024;
 const RESUME_MS = 10 * 60 * 1000;
+/** How long the page waits for a brief on a model on this computer, which can take far longer than a hosted one. */
+const LOCAL_WAIT_MS = 12 * 60 * 60 * 1000;
 /** What a compile that did not start says on Watch: the brief is too short, or is not ready to send. */
 const COMPILE_NOT_STARTED = `A what-if needs at least ${MIN} characters to build a scenario from it.`;
 /** What a compile refused at the day's limit says on Watch. */
@@ -373,6 +375,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
         readBeforeLoad: true, ground: true, ...keys, ...modelRoute,
       }, {
         resumeJobId: resume?.id,
+        ...(modelRoute.provider ? { timeoutMs: LOCAL_WAIT_MS } : {}),
         signal: controller.signal,
         onJobId: jobId => { job.current = { id: jobId, at: now }; },
         onStatus: setStatus,

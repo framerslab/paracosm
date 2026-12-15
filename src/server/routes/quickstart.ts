@@ -35,7 +35,7 @@ import {
   resolveProviderFromCredentials,
   type ProviderCredentialOptions,
 } from '../../engine/provider/credentials.js';
-import { isTextProvider, searchesByDefault } from '../../engine/provider/providers.js';
+import { isTextProvider, providerFacts, searchesByDefault } from '../../engine/provider/providers.js';
 import { LocalModelUnavailableError } from '../../engine/provider/local-check.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
@@ -618,6 +618,8 @@ interface CompileJob {
   scenario?: ScenarioPackage;
   error?: string;
   startedAt: number;
+  /** How long the job may be pending: 10 minutes, and no limit of its own on a model on this machine. */
+  pendingMs: number;
   /** Set when the compile itself resolves; grounding after it has ten minutes of its own. */
   compiledAt?: number;
   /** Set when status flips to 'done' or 'error'. Drives TTL eviction. */
@@ -657,7 +659,7 @@ function compileSignature(
 /** End an overdue job before counting it or accepting its result. */
 function isPending(job: CompileJob, now: number): boolean {
   if (job.status !== 'pending') return false;
-  if (now - (job.compiledAt ?? job.startedAt) <= JOB_TTL_MS) return true;
+  if (now - (job.compiledAt ?? job.startedAt) <= job.pendingMs) return true;
   job.trace?.step('compile', 'failed');
   job.status = 'error';
   job.error = 'The compile did not finish in 10 minutes. Try again.';
@@ -809,6 +811,10 @@ export async function handleCompileFromSeed(
     readBeforeLoad,
     status: 'pending',
     startedAt,
+    // A model on this machine can take longer than 10 minutes over a brief.
+    // Each of its requests has its own limit (`localCallLimits`), so the
+    // compile always ends, and nobody else waits on this computer for it.
+    pendingMs: providerFacts(calls.provider).local ? Number.POSITIVE_INFINITY : JOB_TTL_MS,
     trace,
   };
   compileJobs.set(jobId, job);
@@ -820,6 +826,10 @@ export async function handleCompileFromSeed(
     draftModel: calls.model,
     // The hook compile after the draft runs on the draft's provider and keys.
     provider: calls.provider,
+    // OpenAI and Anthropic compile the hooks on the compiler's own model for
+    // them. Any other provider compiles on the model the request named, the
+    // one the machine is known to hold, never the provider's default.
+    ...(hasKeyField(calls.provider) ? {} : { model: calls.model }),
     ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
     ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
     ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
