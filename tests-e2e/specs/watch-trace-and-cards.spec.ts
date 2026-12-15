@@ -832,6 +832,7 @@ for (const reduced of [false, true]) {
         expect(await opacity(), 'under reduced motion the bar stays').toBe(1);
       } else {
         await expect.poll(opacity, { message: 'the bar fades after 3 s with no move' }).toBe(0);
+        await page.screenshot({ path: `${PICTURES}/focus-faded-1440-dark.png` });
         await page.mouse.move(600, 300);
         await page.mouse.move(640, 320);
         await expect.poll(opacity, { message: 'a move brings the bar back' }).toBe(1);
