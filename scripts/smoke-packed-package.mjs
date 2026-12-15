@@ -149,6 +149,21 @@ const REDIRECTS = [
   ['/demo/calm-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4'],
 ];
 
+/**
+ * [path, Location of the 301] for the blog's old addresses: Paracosm's posts
+ * live on the AgentOS blog, and an install answers as the hosted site does
+ * (src/server/blog-redirects.ts).
+ */
+const BLOG_REDIRECTS = [
+  ['/blog', 'https://agentos.sh/blog/'],
+  ['/blog?page=2', 'https://agentos.sh/blog/'],
+  ['/blog/feed.xml', 'https://agentos.sh/blog/'],
+  ['/blog/digital-twin-playtesting', 'https://agentos.sh/blog/digital-twin-playtesting/'],
+  ['/blog/digital-twin-playtesting/', 'https://agentos.sh/blog/digital-twin-playtesting/'],
+  ['/blog/llm-multi-agent-simulation-three-runs', 'https://agentos.sh/blog/llm-multi-agent-simulation-three-runs/'],
+  ['/blog/no-such-post', 'https://agentos.sh/blog/'],
+];
+
 function freePort() {
   return new Promise((resolvePort, reject) => {
     const probe = createServer();
@@ -279,6 +294,14 @@ async function main() {
         throw new Error(`GET ${path} answered ${response.status} to ${target}, not 302 to ${location}`);
       }
       console.log(`GET ${path}: 302 to ${target}`);
+    }
+    for (const [path, location] of BLOG_REDIRECTS) {
+      const response = await fetch(`${base}${path}`, { redirect: 'manual' });
+      const target = response.headers.get('location');
+      if (response.status !== 301 || target !== location) {
+        throw new Error(`GET ${path} answered ${response.status} to ${target}, not 301 to ${location}`);
+      }
+      console.log(`GET ${path}: 301 to ${target}`);
     }
     for (const id of SCENARIO_PICKS) {
       const response = await fetch(`${base}/sim/scenario/${id}`, { redirect: 'manual' });

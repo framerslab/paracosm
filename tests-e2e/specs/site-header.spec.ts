@@ -297,22 +297,31 @@ test('Blog opens the AgentOS blog in this tab, from the row at 1,440 px and from
             await expect(rowKey).toHaveAttribute('href', AGENTOS_BLOG);
             expect(await rowKey.getAttribute('target'), 'the row\'s Blog opens in this tab').toBeNull();
             expect(await rowKey.getAttribute('aria-current'), 'no Paracosm page marks Blog').toBeNull();
-            let blog = rowKey;
+            // Reached and opened by the keyboard alone, as before.
             if (width === 1440) {
               await expect(rowKey, 'Blog stands in the row at 1,440 px').toBeVisible();
+              // Tab from About, the key before it, reaches Blog.
+              await bar.locator('.sh-keys a.sh-key[data-fold-key="about"]').focus();
+              await page.keyboard.press('Tab');
+              await expect(rowKey, 'Tab from About reaches Blog').toBeFocused();
             } else {
               await expect(rowKey, 'the row folds Blog into More at 390 px').toBeHidden();
-              await bar.locator('.sh-more').click();
+              // Enter on More opens its menu on the first row; the arrow keys walk the rows to Blog.
+              await bar.locator('.sh-more').focus();
+              await page.keyboard.press('Enter');
               const menu = bar.getByRole('menu', { name: 'Sections' });
               await expect(menu).toBeVisible();
-              blog = menu.locator(`a[href="${AGENTOS_BLOG}"]`);
+              const blog = menu.locator(`a[href="${AGENTOS_BLOG}"]`);
               await expect(blog, 'More holds Blog once').toHaveCount(1);
               await expect(blog.locator('.sh-item-name')).toHaveText('Blog');
               expect(await blog.getAttribute('target'), 'More\'s Blog opens in this tab').toBeNull();
               expect(await blog.getAttribute('aria-current'), 'no Paracosm page marks Blog').toBeNull();
+              const rows = await menu.getByRole('menuitem').count();
+              for (let step = 0; step < rows && !(await blog.evaluate(link => link === document.activeElement)); step += 1) {
+                await page.keyboard.press('ArrowDown');
+              }
+              await expect(blog, 'the arrow keys reach Blog in More').toBeFocused();
             }
-            // Reached and opened by the keyboard, as before: focus it and press Enter.
-            await blog.focus();
             await Promise.all([page.waitForURL(AGENTOS_BLOG), page.keyboard.press('Enter')]);
             expect(page.url()).toBe(AGENTOS_BLOG);
             expect(context.pages(), 'no new tab').toHaveLength(1);
