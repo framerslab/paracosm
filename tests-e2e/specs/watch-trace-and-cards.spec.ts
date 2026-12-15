@@ -830,7 +830,9 @@ for (const look of LOOKS) {
         await row.tap();
         await expect(row).toHaveAttribute('aria-expanded', 'true');
         await expect(sentence).toBeVisible();
-        await expect(run.getByText(/^The verdict is in: Dietrich Voss wins\./)).toBeVisible();
+        // The visible words; a status region says the same once for a screen reader.
+        await expect(run.locator('p').filter({ hasText: 'The verdict is in: Dietrich Voss wins.' })).toBeVisible();
+        await expect(run.getByRole('status').filter({ hasText: /^The verdict is in: Dietrich Voss wins\.$/ })).toBeAttached();
         await picture(page, `one-line-viz-open-390-${look}`);
         await row.press('Enter');
         await expect(sentence).toBeHidden();
@@ -838,6 +840,20 @@ for (const look of LOOKS) {
         await run.getByRole('button', { name: 'See it on Watch', exact: true }).tap();
         await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
         expect(new URL(page.url()).searchParams.get('tab')).toBe('sim');
+      });
+
+      await test.step('with the saved-run line closed, Visualization still says the result and opens it on Watch', async () => {
+        const address = new URL(page.url());
+        address.searchParams.set('tab', 'viz');
+        await page.goto(address.href);
+        await expect(savedRunLine(page)).toHaveText('Saved run: Dietrich Voss wins', { timeout: 30_000 });
+        await run.getByRole('button', { name: 'Close replay banner', exact: true }).tap();
+        await expect(run).toHaveCount(0);
+        const kept = page.locator('#root p').filter({ hasText: 'The verdict is in: Dietrich Voss wins.' });
+        await expect(kept).toBeVisible();
+        await expect(page.getByRole('button', { name: 'Leave the replay', exact: true })).toBeVisible();
+        await kept.getByRole('button', { name: 'See it on Watch', exact: true }).tap();
+        await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
       });
     } finally {
       await page.context().close();

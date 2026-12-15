@@ -346,7 +346,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
     : null;
   const trace = <TracePanel lines={runView.lines} arriving={runView.arriving} turn={playhead.selected === null ? 0 : turn}
-    lit={runView.lit} onPoint={runView.point} onPin={runView.pinLine} card={runView.card}
+    lit={runView.lit} onPoint={runView.point} onPin={runView.pinLine} card={runView.card} ofTurn={runView.ofTurn}
     strip={runGetsScreen ? { line: runView.stripLine, count: runView.ofTurn, onAll: openTrace } : undefined} over={state.isComplete || stoppedPair}
     evidence={<TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
       referencesOpen={referencesOpen} folded={runGetsScreen} />} />;

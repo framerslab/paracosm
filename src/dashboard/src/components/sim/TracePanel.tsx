@@ -72,8 +72,9 @@ const TraceRow = memo(function TraceRow({ line, lit, stop, arrives, onPoint, onS
   );
 });
 
+/** On a phone while a run plays, the trace as a strip of one line (turnClock.ts) and the key to the rest. */
 export interface TraceStrip {
-  /** The line it shows; unset on a turn with none, where the newest line before it stands on. */
+  /** The line it shows; unset on a turn with none to show, where the last line before the turn stands on. */
   line: TraceLine | undefined;
   /** How many lines the turn on screen has. */
   count: number;
@@ -95,19 +96,22 @@ interface TracePanelProps {
   card?: ReactNode;
   /** The trace's own keys: References and the forged toolbox. */
   evidence?: ReactNode;
+  /** How many lines the turn on screen has in all: the list shows every one of them, however many. */
+  ofTurn?: number;
   /** On a phone while the run plays the trace is a strip of one line at a time, with a key to the rest. */
   strip?: TraceStrip;
   /** Nothing more will come: the run is over or stopped. */
   over: boolean;
 }
 
-export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, evidence, strip, over }: TracePanelProps) {
+export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, evidence, ofTurn = 0, strip, over }: TracePanelProps) {
   const list = useRef<HTMLOListElement>(null);
   const [stop, setStop] = useState<string | null>(null);
   const [room, setRoom] = useState(LINES_AT_ONCE);
   const newestFirst = [...lines].reverse();
-  const standing = strip?.line ?? newestFirst[0];
-  const shown = !strip ? newestFirst.slice(0, room) : standing ? [standing] : [];
+  const standing = strip?.line ?? newestFirst.find(line => line.turn !== turn);
+  const most = Math.max(room, ofTurn);
+  const shown = !strip ? newestFirst.slice(0, most) : standing ? [standing] : [];
   const at = shown.some(line => line.id === stop) ? stop : shown[0]?.id;
 
   // A screen reader hears each line once, as it comes while the run plays; a turn jumped to says nothing here.
@@ -162,9 +166,9 @@ export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, e
         <ol ref={list} className={styles.lines} aria-label={strip ? 'One line of the trace at a time' : 'Sources, tools and decisions, newest first'} onKeyDown={move}>
           {shown.map(line => <TraceRow key={line.id} line={line} lit={lit.has(line.id)} stop={line.id === at} arrives={arriving && line.turn === turn}
             onPoint={pointFromList} onStop={setStop} onPin={onPin} />)}
-          {!strip && newestFirst.length > room && <li className={styles.more}>
-            <button type="button" className={styles.key} onClick={() => setRoom(count => count + LINES_AT_ONCE)}>
-              Show {Math.min(LINES_AT_ONCE, newestFirst.length - room)} earlier lines
+          {!strip && newestFirst.length > most && <li className={styles.more}>
+            <button type="button" className={styles.key} onClick={() => setRoom(most + LINES_AT_ONCE)}>
+              Show {Math.min(LINES_AT_ONCE, newestFirst.length - most)} earlier lines
             </button>
           </li>}
         </ol>

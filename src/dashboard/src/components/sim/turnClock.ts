@@ -80,17 +80,20 @@ interface Strip { key: string; shown: readonly string[]; since: number }
  * turn's, those still to arrive included), each long enough to read. The
  * first stands from the turn's start. A line a live run records later waits
  * until the one on the strip has stood its time. Undefined while the strip is
- * off, and on a turn with no lines.
+ * off, on a turn with no lines, and where less than its least time is left of
+ * the turn when the strip opens. `whose` names the leaders whose lines these
+ * are: another leader chosen in the turn starts with the strip's places free.
  */
-export function useStripLine(lines: readonly TraceLine[], clock: TurnClock, on: boolean): TraceLine | undefined {
-  const [held, setHeld] = useState<Strip>({ key: clock.key, shown: [], since: 0 });
+export function useStripLine(lines: readonly TraceLine[], clock: TurnClock, on: boolean, whose = ''): TraceLine | undefined {
+  const key = `${clock.key}|${whose}`;
+  const [held, setHeld] = useState<Strip>({ key, shown: [], since: 0 });
   const [tick, redraw] = useState(0);
-  const strip = held.key === clock.key ? held : { key: clock.key, shown: [], since: 0 };
+  const strip = held.key === key ? held : { key, shown: [], since: 0 };
   const next = on ? stripPicks(lines, strip.shown)[0] : undefined;
   const elapsed = clock.elapsed();
   const due = strip.shown.length === 0 ? 0 : strip.since + STRIP_STAND_MS;
-  const fits = (at: number) => strip.shown.length === 0 || at + STRIP_LEAST_MS <= TURN_STEP_MS;
-  if (next && elapsed >= due && fits(elapsed)) setHeld({ key: clock.key, shown: [...strip.shown, next.id], since: elapsed });
+  const fits = (at: number) => at + STRIP_LEAST_MS <= TURN_STEP_MS;
+  if (next && elapsed >= due && fits(elapsed)) setHeld({ key, shown: [...strip.shown, next.id], since: elapsed });
   const waits = next !== undefined && elapsed < due && fits(due);
   useEffect(() => {
     if (!waits || !clock.running) return;
