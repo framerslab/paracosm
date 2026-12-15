@@ -44,11 +44,12 @@
  * - the demo video stands in the page, in the "In your browser" way at its
  *   column's width: its poster shows without a press, one press on play
  *   advances it in place, and no dialog is in the page;
- * - the foot is the one short foot of every page: one line of links at 1,440
- *   px and two columns at 390 px, 160 px tall or less at 1,440 px and 440 px
- *   or less at 390 px, with Frame.dev's social keys, and a press of each key
- *   sends one fixed event, lp_social_open with its network, as the landing
- *   page's;
+ * - the foot is the one short foot of every page: one row of links and
+ *   Frame.dev's social keys at every width, scrolling sideways with its
+ *   arrow keys where it is wider than the foot, then the closing line with
+ *   Hide foot; 88 px tall or less at 768 and 1,440 px and 120 px or less at
+ *   320 and 390 px; a press of each social key sends one fixed event,
+ *   lp_social_open with its network, as the landing page's;
  * - no page error.
  */
 import { test, expect, type Browser, type BrowserContextOptions, type Locator, type Page } from '@playwright/test';
@@ -800,6 +801,14 @@ for (const viewport of VIEWPORTS) {
       const [box, column] = await Promise.all([video.boundingBox(), way.boundingBox()]);
       expect(Math.abs(box!.width - column!.width), `the video is as wide as its column at ${viewport.width} px`).toBeLessThanOrEqual(1);
       expect(Math.abs(box!.width / box!.height - 16 / 9), 'the video keeps 16 by 9').toBeLessThan(0.02);
+      // At a desktop width the recorded screens can be read where the video stands, with the other two ways beside it.
+      if (viewport.width >= 1440) {
+        expect(box!.width, 'the video is at least 720 px wide').toBeGreaterThanOrEqual(720);
+        const [npm, references] = await Promise.all([1, 2].map(index => section(page, 'get-started').locator('.lp-way').nth(index).boundingBox()));
+        for (const beside of [npm!, references!]) expect(beside.x, 'the other ways stand beside the video').toBeGreaterThan(box!.x + box!.width);
+        expect(references!.y).toBeGreaterThanOrEqual(npm!.y + npm!.height);
+        expect(references!.y + references!.height, 'and end no lower than it').toBeLessThanOrEqual(column!.y + column!.height);
+      }
       expect(box!.x).toBeGreaterThanOrEqual(0);
       expect(box!.x + box!.width).toBeLessThanOrEqual(viewport.width);
 

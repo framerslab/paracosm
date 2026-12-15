@@ -183,7 +183,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       if (passed()) return true;
       if (res.status === 403 || res.status === 404) return false;
       if (!res.ok) return again(res.status);
-      const answer = await res.json() as { kind?: string; digest?: string; source?: unknown; provenance?: unknown };
+      const answer = await res.json() as { kind?: string; digest?: string; revision?: string; source?: unknown; provenance?: unknown };
       if (passed()) return true;
       if (typeof answer.source !== 'object' || answer.source === null) return again(res.status);
       const sourceKind = answer.kind ?? '';
@@ -200,7 +200,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       const at = Date.now();
       const text = scenarioText(answer.source);
       setNotFound(null);
-      setScenario({ text, filename: title, kept: keptFromServer({ id, title, text, kind: sourceKind, digest: answer.digest ?? '', row, now: at }), opened: at });
+      setScenario({ text, filename: title, kept: keptFromServer({ id, title, text, kind: sourceKind, digest: answer.digest ?? '', revision: answer.revision, row, now: at }), opened: at });
       return true;
     } catch {
       return passed() || again(0);
@@ -243,7 +243,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     setWaiting(null);
     setKind({ text: openingWords });
     // The answer's type is named: `typeof answer` here would read the `null` it starts as.
-    type SourceAnswer = { kind?: string; digest?: string; source?: unknown; provenance?: unknown };
+    type SourceAnswer = { kind?: string; digest?: string; revision?: string; source?: unknown; provenance?: unknown };
     let answer: SourceAnswer | null = null;
     let status = 0;
     try {
@@ -321,7 +321,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     if (kept || sourceKind === 'draft' || (sourceKind === 'studio' && row)) {
       const at = Date.now();
       const text = kept?.text ?? scenarioText(source);
-      setScenario({ text, filename: name, kept: kept ?? keptFromServer({ id: request.id, title: name, text, kind: sourceKind, digest, row, now: at }), opened: at });
+      setScenario({ text, filename: name, kept: kept ?? keptFromServer({ id: request.id, title: name, text, kind: sourceKind, digest, revision: answer.revision, row, now: at }), opened: at });
       // The browser's copy opens with its edits, so the line speaks of the server's version only where the two are one.
       const heldBy = kept && keptDigest !== digest ? 'browser' as const : 'server' as const;
       const words = arrivalWords({ name, kind: sourceKind, builtin: false, copyId: null, digest: heldBy === 'browser' ? keptDigest : digest, heldBy, played: request.played });

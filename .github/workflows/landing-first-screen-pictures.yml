@@ -113,6 +113,8 @@ jobs:
 
   # The head's whole page, at each width and look, is no taller than the
   # base's: the page below the first screen prints less and keeps every fact.
+  # A pull request whose issue asks for a taller part carries the label
+  # "taller page agreed": its growth is printed and does not fail the job.
   height:
     name: Page no taller than the base
     needs: capture
@@ -130,6 +132,8 @@ jobs:
           name: landing-full-page-after
           path: .
       - name: Compare the heights
+        env:
+          AGREED: ${{ contains(github.event.pull_request.labels.*.name, 'taller page agreed') && '1' || '' }}
         run: |
           node -e '
             const fs = require("node:fs");
@@ -146,7 +150,7 @@ jobs:
               if (!before || !after) continue;
               const verdict = after.height <= before.height ? "no taller" : "TALLER";
               console.log(`${after.width} px, ${after.look}: base ${before.height} px, head ${after.height} px, ${verdict}`);
-              if (after.height > before.height) failed += 1;
+              if (after.height > before.height && !process.env.AGREED) failed += 1;
             }
             if (failed) { console.error(`${failed} capture(s) missing or taller than the base`); process.exit(1); }
           '

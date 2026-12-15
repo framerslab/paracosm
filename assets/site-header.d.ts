@@ -62,6 +62,15 @@ export declare const HEADER_WORDS: Readonly<{
   next: string;
   githubName: string;
 }>;
+/** The foot's words: its fold key, open and folded, and the arrow keys of its row of links. */
+export declare const FOOT_WORDS: Readonly<{
+  hide: string;
+  show: string;
+  earlier: string;
+  later: string;
+}>;
+/** Where this browser keeps the foot's fold for every page: `folded` or `open`. */
+export declare const FOOT_KEY: string;
 /** The repository, which the GitHub key opens. */
 export declare const GITHUB_HREF: string;
 /** The AgentOS website, which the header and footer link. */
@@ -113,9 +122,10 @@ export declare function tabHref(tab: SiteHeaderTab): string;
 /** The orbit mark, drawn in the page's own HTML and hidden from a screen reader. */
 export declare function markSvg(): string;
 /**
- * The inline script a page's head carries so the page opens in its look
- * before anything paints: the visitor's saved look, otherwise the system's
- * (on the docs, TypeDoc's saved look between the two).
+ * The inline script a page's head carries so the page opens in its look,
+ * and its foot folded or open, before anything paints: the visitor's saved
+ * look, otherwise the system's (on the docs, TypeDoc's saved look between
+ * the two); the foot folded where this browser kept the fold.
  */
 export declare function siteLookScript(page: SiteHeaderPage): string;
 /** The skip link, the first stop of the tab order, placed before the header. */
@@ -167,3 +177,24 @@ export interface SiteHeaderHandle {
  * switch sets the look itself.
  */
 export declare function mountSiteHeader(bar: HTMLElement, hooks?: SiteHeaderHooks): SiteHeaderHandle;
+
+/**
+ * Whether a page's foot opens folded: a fold this browser kept on any page
+ * wins; with none kept the dashboard's foot (`dashboard` true) starts folded
+ * and every other page's opens. Where the browser refuses its storage the
+ * foot stands open.
+ */
+export declare function footStartsFolded(dashboard: boolean): boolean;
+
+/** A mounted foot. */
+export interface SiteFootHandle {
+  /** Removes the foot's listeners and observers. */
+  destroy(): void;
+}
+
+/**
+ * Gives the page's foot its keys: Hide foot and Show links, kept for every
+ * page where the browser allows it, and Earlier and Later at the ends of its
+ * row of links while the row is wider than the foot.
+ */
+export declare function mountSiteFoot(foot: HTMLElement): SiteFootHandle;

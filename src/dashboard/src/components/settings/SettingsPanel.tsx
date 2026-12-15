@@ -25,8 +25,8 @@ import {
   SETTINGS_SECTION_HEADER_STYLE,
 } from './shared/settingsStyles';
 import {
-  forgetTabKeyOverrides, readActiveRunActors, readActiveRunScenarioId, readTabKeyOverrides,
-  writeActiveRunActors, writeTabKeyOverrides, type KeyOverrides,
+  forgetTabKeyOverrides, readActiveRunActors, readActiveRunScenarioId, readModelChoice, readTabKeyOverrides,
+  writeActiveRunActors, writeModelChoice, writeTabKeyOverrides, type KeyOverrides, type ModelChoice,
 } from '../../hooks/useLastLaunchConfig';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from './sessionProviderKeys';
@@ -497,12 +497,22 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
     scenario.setup.defaultTimePerTurn,
     scenario.setup.defaultPopulation,
   ]);
-  const [provider, setProvider] = useState('openai');
+  // Settings opens on the provider chosen here last, launched or not.
+  const [choiceAtOpen] = useState(() => {
+    const storage = safeLocalStorage();
+    return storage ? readModelChoice(storage) : null;
+  });
+  const [provider, setProvider] = useState(choiceAtOpen?.provider ?? 'openai');
   // The providers the server lists, and for one with no tiers of its own
   // here (a model on this computer) the model and the address its calls go to.
   const [providerChoices, setProviderChoices] = useState<ProviderChoice[]>([]);
-  const [providerModel, setProviderModel] = useState('');
-  const [providerBaseUrl, setProviderBaseUrl] = useState('');
+  const [providerModel, setProviderModel] = useState(choiceAtOpen?.model ?? '');
+  const [providerBaseUrl, setProviderBaseUrl] = useState(choiceAtOpen?.baseUrl ?? '');
+  /** Saved as it is chosen: the Digital twin tab, Studio and Quickstart send their model calls here with no launch first. */
+  const rememberChoice = (choice: ModelChoice) => {
+    const storage = safeLocalStorage();
+    if (storage) writeModelChoice(storage, choice);
+  };
   /**
    * Choose a provider. A model or an address typed for one provider is
    * that provider's: a switch to another clears them, so its calls take
@@ -513,6 +523,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
     setProvider(next);
     setProviderModel('');
     setProviderBaseUrl('');
+    rememberChoice({ provider: next });
   };
   const [liveSearch, setLiveSearch] = useState(false);
   const [economicsProfile, setEconomicsProfile] = useState<DashboardEconomicsProfileId>('balanced');
@@ -704,7 +715,9 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
         ...(!keyFieldProvider && providerModel.trim()
           ? { models: { commander: providerModel.trim(), departments: providerModel.trim(), director: providerModel.trim(), judge: providerModel.trim(), agentReactions: providerModel.trim() } }
           : {}),
-        ...(localProvider && providerBaseUrl.trim() ? { baseUrl: providerBaseUrl.trim() } : {}),
+        // An address is only ever typed for a model on this computer, so one
+        // saved is sent before the server's list of providers is in too.
+        ...(!keyFieldProvider && providerBaseUrl.trim() ? { baseUrl: providerBaseUrl.trim() } : {}),
         // Names the scenario this config is for, so the re-run button
         // never posts it to another one (isLastLaunchFor).
         scenarioId: scenario.id,
@@ -763,7 +776,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
       setStatus(`Failed: ${err}`);
       setLaunching(false);
     }
-  }, [actors, turns, seed, startTime, timePerTurn, population, effectiveProvider, liveSearch, navigateTab, runStart, scenario, scenarioReady, keyOverrides, tierModels, hasUserLlmKey, hasSessionLlmKey, effectiveEconomicsProfile, keyFieldProvider, localProvider, providerModel, providerBaseUrl]);
+  }, [actors, turns, seed, startTime, timePerTurn, population, effectiveProvider, liveSearch, navigateTab, runStart, scenario, scenarioReady, keyOverrides, tierModels, hasUserLlmKey, hasSessionLlmKey, effectiveEconomicsProfile, keyFieldProvider, providerModel, providerBaseUrl]);
 
   const inputCls = (locked: boolean) =>
     [styles.input, locked ? styles.locked : ''].filter(Boolean).join(' ');
@@ -1030,7 +1043,10 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
                 autoComplete="off"
                 spellCheck={false}
                 value={providerModel}
-                onChange={e => setProviderModel(e.target.value)}
+                onChange={e => {
+                  setProviderModel(e.target.value);
+                  rememberChoice({ provider, model: e.target.value, baseUrl: providerBaseUrl });
+                }}
                 placeholder={providerChoice?.defaultModel ?? 'Model name'}
                 className={styles.input}
                 aria-describedby="provider-model-hint"
@@ -1051,7 +1067,10 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
                   autoComplete="off"
                   spellCheck={false}
                   value={providerBaseUrl}
-                  onChange={e => setProviderBaseUrl(e.target.value)}
+                  onChange={e => {
+                    setProviderBaseUrl(e.target.value);
+                    rememberChoice({ provider, model: providerModel, baseUrl: e.target.value });
+                  }}
                   placeholder={providerChoice?.defaultBaseUrl ?? 'http://localhost:11434'}
                   className={styles.input}
                   aria-describedby="provider-base-url-hint"

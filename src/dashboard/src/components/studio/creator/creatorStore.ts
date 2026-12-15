@@ -36,6 +36,8 @@ export interface KeptScenario {
   preparedId?: string;
   /** What that preparation was grounded in besides the file (`groundKey`); absent for nothing. */
   preparedGround?: string;
+  /** Which preparation of its id the server named it (`revision`); absent for one kept before revisions were named. */
+  preparedRevision?: string;
   /** The id of the scenario it was made a copy of; absent for one made any other way. */
   copyOf?: string;
   /** What Ground it holds for it: its brief, its link and its search; absent while it holds nothing. */
@@ -151,6 +153,11 @@ export function freeId(id: string, taken: ReadonlySet<string>): string {
     const next = `${id.slice(0, 64 - suffix.length)}${suffix}`;
     if (!taken.has(next)) return next;
   }
+}
+
+/** The id a copy of `id` is offered: `id-copy`, 64 characters at most, or the first free one after it ({@link freeId}). */
+export function copyIdOf(id: string, taken: ReadonlySet<string>): string {
+  return freeId(`${id.slice(0, 64 - '-copy'.length)}-copy`, taken);
 }
 
 /** When a scenario was last changed or saved, in the visitor's own words and zone: "12 minutes ago", "yesterday at 4:10 PM". */

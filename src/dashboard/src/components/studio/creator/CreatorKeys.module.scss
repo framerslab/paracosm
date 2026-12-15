@@ -163,6 +163,15 @@
   color: var(--text-1);
 }
 
+// The keys a note offers, after its words: they go to the next row together
+// where the words' last row has no room, so neither stands on a row alone.
+.noteKeys {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  max-inline-size: 100%;
+}
+
 .noteKey {
   display: inline-flex;
   align-items: center;

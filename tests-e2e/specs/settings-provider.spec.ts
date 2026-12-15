@@ -3,7 +3,9 @@
  * reads from AgentOS, Ollama among them. Choosing Ollama shows a field for
  * the model and one for the address in place of the OpenAI and Anthropic key
  * fields, and Launch posts the provider, the model and the address with no
- * OpenAI key.
+ * OpenAI key. The choice holds from the moment it is made, with no launch:
+ * Settings shows it after a reload, and the Digital twin tab and Studio's
+ * Run send their model calls there.
  *
  * Runs against the local server (port 3456, local mode). With
  * SETTINGS_PROVIDER_PICTURES set to a name (`before`, `after`), the
@@ -86,6 +88,47 @@ test('Launch on Ollama posts the provider, the model and the address, and no Ope
   expect(body.models).toEqual({ commander: 'qwen2.5:7b', departments: 'qwen2.5:7b', director: 'qwen2.5:7b', judge: 'qwen2.5:7b', agentReactions: 'qwen2.5:7b' });
   expect(body.apiKey).toBeUndefined();
   expect(body.anthropicKey).toBeUndefined();
+});
+
+test('Ollama chosen in Settings and never launched: the Digital twin tab and Studio post it, with no OpenAI key', async ({ page }) => {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ openai: 'sk-not-a-real-key-for-a-test' }));
+  });
+  const posted: Record<string, Record<string, unknown>> = {};
+  for (const path of ['/api/quickstart/simulate-intervention', '/compile']) {
+    await page.route(`**${path}`, async route => {
+      posted[path] = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ error: 'The test holds this request.' }) });
+    });
+  }
+  const chosen = { provider: 'ollama', model: 'qwen2.5:7b', baseUrl: 'http://127.0.0.1:11434' };
+  await openSettings(page);
+  await providerSelect(page).selectOption('ollama');
+  await page.locator('#provider-model-input').fill(chosen.model);
+  await page.locator('#provider-base-url-input').fill(chosen.baseUrl);
+
+  await openSettings(page);
+  await expect(providerSelect(page)).toHaveValue('ollama');
+  await expect(page.locator('#provider-model-input')).toHaveValue(chosen.model);
+  await expect(page.locator('#provider-base-url-input')).toHaveValue(chosen.baseUrl);
+
+  await page.goto('/sim?tab=quickstart&make=twin');
+  await page.getByRole('button', { name: 'Patient · treatment' }).click();
+  await page.getByRole('button', { name: 'Run digital twin' }).click();
+  const twin = '/api/quickstart/simulate-intervention';
+  await expect.poll(() => posted[twin]).toBeTruthy();
+  expect(posted[twin]).toMatchObject(chosen);
+  expect(posted[twin].apiKey).toBeUndefined();
+
+  await page.goto('/sim?tab=studio');
+  await page.getByRole('option', { name: /^Template/ }).click();
+  const keys = page.getByRole('group', { name: 'Save and run', exact: true });
+  await expect(keys).toBeVisible();
+  await expect(page.getByText('on your own key')).toHaveCount(0);
+  await keys.getByRole('button', { name: 'Run', exact: true }).click();
+  await expect.poll(() => posted['/compile'], { timeout: 30_000 }).toBeTruthy();
+  expect(posted['/compile']).toMatchObject({ ...chosen, studio: true, webSearch: false });
+  expect(posted['/compile'].apiKey).toBeUndefined();
 });
 
 test('pictures of the provider row and the key group', async ({ page }) => {

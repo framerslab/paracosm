@@ -35,8 +35,9 @@ import {
   resolveProviderFromCredentials,
   type ProviderCredentialOptions,
 } from '../../engine/provider/credentials.js';
-import { isTextProvider, providerFacts, searchesByDefault } from '../../engine/provider/providers.js';
-import { LocalModelUnavailableError } from '../../engine/provider/local-check.js';
+import { baseUrlFor, isTextProvider, providerFacts, searchesByDefault } from '../../engine/provider/providers.js';
+import { resolveProviderWithFallback } from '../../engine/provider/resolver.js';
+import { checkLocalModels, LocalModelUnavailableError } from '../../engine/provider/local-check.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
 import type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from '../../engine/compiler/types.js';
@@ -53,8 +54,16 @@ export interface OpenedRun {
   visitorId: string;
   /** Writes one of the run's events; once the run is replaced or cleared, its events go nowhere. */
   broadcast: BroadcastFn;
+  /** Fires when the run is stopped, replaced or left by every viewer. */
+  signal?: AbortSignal;
   /** Releases the run's capacity slot; called once the engine has returned or thrown. */
   finish: () => void;
+}
+
+/** A digital-twin request that has not opened its run yet. */
+export interface WaitingTwin {
+  left: AbortSignal;
+  done: () => void;
 }
 
 /** The most JSON a Digital Twin subject's free-form profile may hold. */
@@ -80,9 +89,9 @@ function writeRefusal(res: ServerResponse, refusal: QuickstartRefusal): void {
 
 /**
  * A model on this machine a Quickstart request may name: the provider other
- * than OpenAI and Anthropic, the model and the address of the visitor's last
- * launch from Settings, so a brief's compile and the leaders written for a
- * run go where that run goes. Only a dashboard on this computer takes them
+ * than OpenAI and Anthropic, the model and the address the visitor chose in
+ * Settings, so a brief's compile, the leaders written for a run and a Digital
+ * Twin run go there. Only a dashboard on this computer takes them
  * (`QuickstartDeps.localModelRoutes`); elsewhere the provider and model are
  * read as naming none, and an address is refused.
  */
@@ -217,6 +226,7 @@ const SimulateInterventionSchema = z.object({
   }).optional(),
   apiKey: ProviderKeyField,
   anthropicKey: ProviderKeyField,
+  ...ModelRouteFields,
 });
 
 /**
@@ -281,24 +291,41 @@ export interface QuickstartModelCalls {
  * the request's own key and that key's provider when it brought one (with
  * `defaultModel` when that provider is `defaultProvider`, else
  * {@link QUICKSTART_MODELS}), else on `defaultProvider` and `defaultModel`
- * with the server's keys.
+ * with the server's keys. `requested` is the one of OpenAI and Anthropic the
+ * request names: it decides between two keys, and which of the server's keys
+ * pays, where the server holds that one.
  */
 export function defaultModelCalls(
   deps: Pick<QuickstartDeps, 'defaultProvider' | 'defaultModel'>,
   credentials: ProviderCredentialOptions,
+  requested?: LlmProvider,
 ): QuickstartModelCalls {
   const apiKey = normalizeCredential(credentials.apiKey);
   const anthropicKey = normalizeCredential(credentials.anthropicKey);
   const defaultProvider = deps.defaultProvider as LlmProvider;
-  if (!apiKey && !anthropicKey) return { provider: defaultProvider, model: deps.defaultModel, hostPaid: true };
-  const provider = resolveProviderFromCredentials(defaultProvider, { apiKey, anthropicKey }, 'openai');
+  const modelOf = (provider: LlmProvider): string => (provider === defaultProvider ? deps.defaultModel : quickstartModel(provider));
+  if (!apiKey && !anthropicKey) {
+    const provider = requested ? onServerKeys(requested) : defaultProvider;
+    return { provider, model: modelOf(provider), hostPaid: true };
+  }
+  const provider = resolveProviderFromCredentials(requested ?? defaultProvider, { apiKey, anthropicKey }, 'openai');
   return {
     provider,
-    model: provider === defaultProvider ? deps.defaultModel : quickstartModel(provider),
+    model: modelOf(provider),
     ...(apiKey ? { apiKey } : {}),
     ...(anthropicKey ? { anthropicKey } : {}),
     hostPaid: false,
   };
+}
+
+/** `requested` where the server holds its key, else the one of OpenAI and Anthropic it does hold, as a /setup run picks it. */
+function onServerKeys(requested: LlmProvider): LlmProvider {
+  try {
+    return resolveProviderWithFallback(requested, { silent: true }).provider;
+  } catch {
+    // The server holds neither key: the first call says which to set.
+    return requested;
+  }
 }
 
 /**
@@ -308,7 +335,10 @@ export function defaultModelCalls(
  * fallback, so nothing the request carries goes to a hosted provider.
  * Undefined for a request that names none, or OpenAI or Anthropic, which
  * its keys route as before. Off this computer the provider and model are
- * read as naming none, and an address is refused, as /setup refuses it.
+ * read as naming none, and an address is refused, as /setup refuses it. So is
+ * an address for a hosted provider: its call would carry the key this
+ * server's environment holds for it, which only goes where the provider's own
+ * address variable says.
  */
 function localModelCalls(
   deps: Pick<QuickstartDeps, 'localModelRoutes'>,
@@ -319,13 +349,29 @@ function localModelCalls(
   if (!deps.localModelRoutes) {
     return baseUrl ? { status: 400, headers: {}, body: { error: QUICKSTART_ADDRESS_REFUSAL } } : undefined;
   }
-  if (!named || hasKeyField(named)) return undefined;
+  if (!named) {
+    // Read as naming none, the request would run on a hosted provider.
+    return baseUrl
+      ? { status: 400, headers: {}, body: { error: 'Name the provider (provider) the model address (baseUrl) is for.' } }
+      : undefined;
+  }
   if (!isTextProvider(named)) {
     return { status: 400, headers: {}, body: { error: `Unknown provider '${named}'.` } };
   }
+  const facts = providerFacts(named);
+  if (baseUrl && !facts.local) {
+    return { status: 400, headers: {}, body: {
+      error: `${named} is a hosted provider, so this server sends its calls to no address a request names.`
+        + (facts.urlEnv ? ` Set ${facts.urlEnv} in its environment instead.` : ''),
+    } };
+  }
+  if (hasKeyField(named)) return undefined;
+  const model = data.model?.trim() || quickstartModel(named);
   return {
     provider: named,
-    model: data.model?.trim() || quickstartModel(named),
+    model,
+    // A Digital Twin run has no cost tiers here: every role is on the one model the machine is known to hold.
+    runModels: { commander: model, departments: model, judge: model, director: model, agentReactions: model },
     ...(baseUrl ? { baseUrl } : {}),
     stayOnProvider: true,
     hostPaid: false,
@@ -340,7 +386,9 @@ function modelCallsFor(
   const local = localModelCalls(deps, data);
   if (local) return local;
   const credentials = { apiKey: data.apiKey, anthropicKey: data.anthropicKey };
-  return deps.modelCalls ? deps.modelCalls(credentials) : defaultModelCalls(deps, credentials);
+  const named = data.provider?.trim();
+  const requested = hasKeyField(named) ? named : undefined;
+  return deps.modelCalls ? deps.modelCalls(credentials, requested) : defaultModelCalls(deps, credentials, requested);
 }
 
 function isRefusal(value: QuickstartModelCalls | QuickstartRefusal): value is QuickstartRefusal {
@@ -378,12 +426,13 @@ export interface QuickstartDeps {
   defaultProvider: string;
   defaultModel: string;
   /**
-   * Routes one request's model calls from the provider keys it brought. The
+   * Routes one request's model calls from the provider keys it brought, and
+   * the one of OpenAI and Anthropic it names (`requested`). The
    * server gives its hosted policy here (hosted-model-policy.ts), which
    * refuses a host-paid request it cannot pay on OpenAI. Absent:
    * {@link defaultModelCalls}.
    */
-  modelCalls?: (credentials: ProviderCredentialOptions) => QuickstartModelCalls | QuickstartRefusal;
+  modelCalls?: (credentials: ProviderCredentialOptions, requested?: LlmProvider) => QuickstartModelCalls | QuickstartRefusal;
   /**
    * True on a dashboard on this computer: a compile or leader request may
    * name a provider other than OpenAI and Anthropic, its model and its
@@ -407,8 +456,9 @@ export interface QuickstartDeps {
    * `calls` is the routing of the request the world is for. On the hosted
    * demo a compile runs on it: on the request's own key and that key's
    * provider, else on the host's OpenAI key, with no fallback to another
-   * provider. Off the hosted demo a compile runs on the server's keys
-   * whatever the request brought.
+   * provider. On a dashboard on this computer it runs on the request's
+   * provider, model and address too, and each provider and model keeps a
+   * world of its own.
    *
    * Resolves to null when the scenario file is missing or the compile
    * fails (the route answers 503).
@@ -439,6 +489,19 @@ export interface QuickstartDeps {
   openRun?: (
     scenario: ScenarioPackage, runKey: string | undefined, calls: QuickstartModelCalls, costPreset: CostPreset,
   ) => OpenedRun | Promise<OpenedRun>;
+  /**
+   * Throws RunCapacityError when the server has no room for the run `calls`
+   * route. Asked before the answer of a run on a model on this machine
+   * starts, while the refusal can still have its status.
+   */
+  checkRoom?: (calls: QuickstartModelCalls) => void;
+  /**
+   * Notes a digital-twin request from its start until it opens its run: the
+   * check of its model and the compile of its scenario come first. `left`
+   * fires when its visitor stops it or starts another run meanwhile; `done`
+   * ends the note.
+   */
+  waitToOpen?: (runKey: string | undefined) => WaitingTwin;
   /**
    * True when a run has already opened with this key. Pages tell runs apart
    * by key and read each key off the stream, so a request naming a used key
@@ -536,13 +599,15 @@ export async function handleFetchSeed(
  *     every 2s until status === 'done' or 'error'. The connection
  *     never stays open past the edge timeout, so 524 cannot fire.
  *
- * Job state is in-memory; resolved jobs are kept for 10 minutes so a
- * slow user retry hits the cached scenario instantly. Beyond that the
+ * Job state is in-memory; resolved jobs are kept for 10 minutes (on a model
+ * on this machine, for at least 12 hours from their start) so a slow user
+ * retry hits the cached scenario instantly. Beyond that the
  * compiled scenario is in customScenarioCatalog (via
  * installCompiledScenario), unless it left the catalog to make room; the
  * job map is purely the compile-pipeline deduplicator. A job pending for
- * more than 10 minutes ends as an error. Its result is never installed,
- * even if nobody polls before the compile finishes.
+ * more than 10 minutes, or 12 hours on a model on this machine, ends as an
+ * error. Its result is never installed, even if nobody polls before the
+ * compile finishes.
  */
 export const MAX_PENDING_COMPILES = 4;
 const JOB_TTL_MS = 10 * 60 * 1000;
@@ -555,6 +620,8 @@ const JOB_TTL_MS = 10 * 60 * 1000;
  */
 const LOCAL_JOB_TTL_MS = 12 * 60 * 60 * 1000;
 const COMPILE_RETRY_AFTER_SECONDS = 60;
+/** How often a Digital Twin answer on a model on this machine writes a space while its run goes on. */
+const TWIN_ANSWER_BEAT_MS = 20_000;
 
 type JobStatus = 'pending' | 'done' | 'error';
 
@@ -1116,6 +1183,13 @@ export async function handleGroundScenario(
  *   single intervention run completes in ~30-90s on prod.
  *
  * Response shape: `{ artifact, durationMs }` on success.
+ *
+ * On a model on this machine the model is checked first (503 with what to do
+ * when Ollama is stopped or does not hold it), then the answer starts: its
+ * 200 and a space every 20 seconds, with the JSON once the run ends. A
+ * compile and a run there can take an hour, and Node's own fetch, for one,
+ * waits 5 minutes for an answer to start. A failure after that point is
+ * `{ error }` in the body.
  */
 export async function handleSimulateIntervention(
   _req: IncomingMessage,
@@ -1133,8 +1207,6 @@ export async function handleSimulateIntervention(
     return;
   }
 
-  const { subject, intervention, leader, scenarioId, runKey: requestedRunKey, options = {} } = parsed.data;
-
   // Routed before the world is prepared (a world no request has compiled
   // is compiled on this routing) and before the day's run is charged.
   const calls = modelCallsFor(deps, parsed.data);
@@ -1142,49 +1214,119 @@ export async function handleSimulateIntervention(
     writeRefusal(res, calls);
     return;
   }
+  const waiting = deps.waitToOpen?.(parsed.data.runKey);
+  try {
+    await runTwin(res, parsed.data, calls, deps, waiting);
+  } finally {
+    waiting?.done();
+  }
+}
+
+/** Opens and runs the digital twin a request asked for, and writes its answer: see {@link handleSimulateIntervention}. */
+async function runTwin(
+  res: ServerResponse,
+  request: z.infer<typeof SimulateInterventionSchema>,
+  calls: QuickstartModelCalls,
+  deps: QuickstartDeps,
+  waiting: WaitingTwin | undefined,
+): Promise<void> {
+  const { subject, intervention, leader, scenarioId, runKey: requestedRunKey, options = {} } = request;
   // The server's limits hold a run its keys pay for; a run on the visitor's
   // own key takes none of them, as a /setup run on one does not.
   const hostLimits = calls.hostPaid ? deps.hostLimits : undefined;
+  const onThisMachine = providerFacts(calls.provider).local;
 
-  let world: WorldModel | null = null;
-  if (scenarioId) {
-    const sc = deps.getScenarioById(scenarioId);
-    if (!sc) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Scenario '${scenarioId}' not found.` }));
+  let beat: ReturnType<typeof setInterval> | undefined;
+  /** Writes the answer, with its status when the answer has not started. */
+  const answer = (status: number, payload: unknown, headers: Record<string, string> = {}): void => {
+    clearInterval(beat);
+    if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'application/json', ...headers });
+    res.end(JSON.stringify(payload));
+  };
+  // Pages tell runs apart by key and read each key off the stream, so a
+  // request naming a key a run has had would have that run taken for its own.
+  const keyUsed = (): boolean => requestedRunKey !== undefined && deps.isRunKeyUsed?.(requestedRunKey) === true;
+  const KEY_USED = { error: 'That run key has already opened a run.' };
+  // Its visitor may stop this run or start another before it opens, while its
+  // model is checked or its scenario compiles, which can take minutes: then it
+  // opens none, since it would replace theirs.
+  const LEFT = { error: 'This run was stopped, or another one started, before its scenario was ready.', code: 'run_left' };
+
+  const named = scenarioId ? deps.getScenarioById(scenarioId) : undefined;
+  if (scenarioId && !named) {
+    answer(404, { error: `Scenario '${scenarioId}' not found.` });
+    return;
+  }
+  if (onThisMachine) {
+    try {
+      await checkLocalModels(calls.provider, baseUrlFor(calls.provider, calls), [calls.model]);
+    } catch (err) {
+      if (!(err instanceof LocalModelUnavailableError)) throw err;
+      answer(503, { error: err.message, code: 'local_model_unavailable' });
       return;
     }
-    world = WorldModel.fromScenario(sc);
-  } else {
-    if (!deps.getDigitalTwinWorld) {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Digital-twin scenario provider not configured on server.' }));
+    if (waiting?.left.aborted) {
+      answer(409, LEFT);
+      return;
+    }
+    if (keyUsed()) {
+      answer(409, KEY_USED);
       return;
     }
     try {
-      world = await deps.getDigitalTwinWorld(calls);
+      deps.checkRoom?.(calls);
+    } catch (err) {
+      if (!(err instanceof RunCapacityError)) throw err;
+      answer(503, err.body(), { 'Retry-After': String(RUN_CAPACITY_RETRY_AFTER_SECONDS) });
+      return;
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.flushHeaders();
+    beat = setInterval(() => { if (!res.destroyed) res.write(' '); }, TWIN_ANSWER_BEAT_MS);
+  }
+
+  let world: WorldModel | null = null;
+  if (named) {
+    world = WorldModel.fromScenario(named);
+  } else {
+    if (!deps.getDigitalTwinWorld) {
+      answer(503, { error: 'Digital-twin scenario provider not configured on server.' });
+      return;
+    }
+    // A run that is left while its scenario compiles answers at once; the
+    // compile goes on, for the next run in this world.
+    try {
+      const left = new Promise<'left'>(resolve => {
+        waiting?.left.addEventListener('abort', () => resolve('left'), { once: true });
+      });
+      const prepared = await Promise.race([deps.getDigitalTwinWorld(calls), left]);
+      if (prepared === 'left') {
+        answer(409, LEFT);
+        return;
+      }
+      world = prepared;
     } catch (err) {
       console.error('[simulate-intervention] getDigitalTwinWorld failed:', err);
-      res.writeHead(502, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Failed to prepare digital-twin scenario.' }));
+      answer(502, { error: 'Failed to prepare digital-twin scenario.' });
       return;
     }
     if (!world) {
-      res.writeHead(503, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'Digital-twin scenario unavailable. Provide scenarioId or check server config.' }));
+      answer(503, { error: 'Digital-twin scenario unavailable. Provide scenarioId or check server config.' });
       return;
     }
+  }
+  // The page itself is gone: nobody waits for this run.
+  if (onThisMachine && res.destroyed) {
+    clearInterval(beat);
+    return;
   }
 
   const effectiveLeader: ActorInput = leader
     ? { ...leader, unit: leader.unit ?? 'Lab leadership' }
     : DEFAULT_DIGITAL_TWIN_LEADER;
 
-  // Pages tell runs apart by key and read each key off the stream, so a
-  // request naming a key a run has had would have that run taken for its own.
-  if (requestedRunKey && deps.isRunKeyUsed?.(requestedRunKey)) {
-    res.writeHead(409, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ error: 'That run key has already opened a run.' }));
+  if (keyUsed()) {
+    answer(409, KEY_USED);
     return;
   }
   // On the hosted demo a twin run is the caller's run of the day, as a
@@ -1202,14 +1344,19 @@ export async function handleSimulateIntervention(
   let run: OpenedRun | null = null;
   try {
     run = deps.openRun ? await deps.openRun(world.scenario, requestedRunKey, calls, costPreset) : null;
+    // From here a stop finds the run itself.
+    waiting?.done();
   } catch (err) {
     hostLimits?.run.refund();
     if (err instanceof RunCapacityError) {
-      res.writeHead(503, { 'Content-Type': 'application/json', 'Retry-After': String(RUN_CAPACITY_RETRY_AFTER_SECONDS) });
-      res.end(JSON.stringify(err.body()));
+      answer(503, err.body(), { 'Retry-After': String(RUN_CAPACITY_RETRY_AFTER_SECONDS) });
       return;
     }
-    throw err;
+    // Nothing above this route can write an answer that has started.
+    if (!res.headersSent) throw err;
+    console.error('[simulate-intervention] the run did not open:', err);
+    answer(500, { error: 'The run did not open. Try again.' });
+    return;
   }
   const opened = run;
   const runKey = opened?.runKey ?? requestedRunKey ?? randomUUID();
@@ -1262,6 +1409,9 @@ export async function handleSimulateIntervention(
         ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
         ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
         ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
+        ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
+        // Stopping a run on this machine ends the request it waits on, which can have most of an hour to go.
+        ...(onThisMachine && opened?.signal ? { signal: opened.signal } : {}),
         captureSnapshots: false,
         onEvent,
         outputDir: deps.outputDir,
@@ -1272,8 +1422,7 @@ export async function handleSimulateIntervention(
       const message = err instanceof Error ? err.message : String(err);
       send('sim_error', { leader: effectiveLeader.name, error: message }, effectiveLeader.name);
       send('complete', { timestamp: new Date().toISOString(), aborted: true });
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: `Intervention run failed: ${message}` }));
+      answer(500, { error: `Intervention run failed: ${message}` });
       return;
     }
 
@@ -1290,11 +1439,10 @@ export async function handleSimulateIntervention(
   }
   const durationMs = Date.now() - startedAt;
 
-  res.writeHead(200, { 'Content-Type': 'application/json' });
-  res.end(JSON.stringify({
+  answer(200, {
     artifact: artifact && withoutOutputPath(artifact),
     durationMs,
     runKey,
     ...(opened ? { visitorId: opened.visitorId } : {}),
-  }));
+  });
 }

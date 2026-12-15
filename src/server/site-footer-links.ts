@@ -3,9 +3,10 @@
  * Privacy and Terms pages, the API docs, the dashboard, a missing page and
  * the email unsubscribe page all write it from here, so its links are the
  * same list everywhere. This module holds only strings, so the dashboard's
- * build reads it as the server does.
+ * build reads it as the server does. Its keys work through mountSiteFoot
+ * (assets/site-header.js), which every page runs.
  */
-import { AGENTOS_HREF, BLOG_HREF, GITHUB_HREF } from '../../assets/site-header.js';
+import { AGENTOS_HREF, BLOG_HREF, FOOT_WORDS, GITHUB_HREF } from '../../assets/site-header.js';
 
 /**
  * Frame.dev's accounts, which frame.dev's own footers link, each with the
@@ -32,7 +33,7 @@ export const footerSocialsHtml = `<ul class="ft-social" aria-label="Frame.dev on
 /** A link of the foot. One that leaves the site opens in a new tab. */
 export interface FootLink { readonly label: string; readonly href: string; readonly external: boolean }
 
-/** The foot's links, in order: one line from 900 px, two columns under it. */
+/** The foot's links, in order, on one row at every width that scrolls sideways where it is wider than the foot. */
 export const FOOT_LINKS: readonly FootLink[] = Object.freeze([
   Object.freeze({ label: 'Demo', href: '/sim', external: false }),
   Object.freeze({ label: 'Docs', href: '/docs', external: false }),
@@ -67,24 +68,48 @@ const newTab = ' target="_blank" rel="noopener noreferrer"';
 export interface FootOptions { choices?: 'control' | 'slot' | 'none'; credit?: string }
 
 /**
- * The inside of the foot: the links, then one line naming Paracosm, its
- * licence, Frame.dev and AgentOS beside Frame.dev's four social keys. Its
- * styles are assets/site-header.css ("the foot"), which every page reads.
+ * An arrow key at an end of the foot's row, which moves the row most of its
+ * width the way it points. It stands only while the row is wider than the
+ * foot (mountSiteFoot), so with scripts off the row scrolls by itself alone.
+ */
+function stepKey(way: -1 | 1): string {
+  return `<button type="button" class="ft-step" data-step="${way}" aria-label="${way < 0 ? FOOT_WORDS.earlier : FOOT_WORDS.later}" hidden>` +
+    '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    `<path d="${way < 0 ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'}"/></svg></button>`;
+}
+
+/**
+ * The inside of the foot, two rows:
+ * - the links, Analytics choices where the page offers them, then
+ *   Frame.dev's four social keys, on one row that scrolls sideways where it
+ *   is wider than the foot, with Earlier and Later at its ends while it does;
+ * - one line naming Paracosm, its licence, Frame.dev and AgentOS, and at its
+ *   right Hide foot, which folds the foot to one line holding Show links (and
+ *   Analytics choices where the page offers them). The key shows only where
+ *   scripts run (mountSiteFoot), so with scripts off the foot stands open.
+ * Its styles are assets/site-header.css ("the foot"), which every page reads.
  */
 export function siteFootInnerHtml(options: FootOptions = {}): string {
   const choices = options.choices ?? 'control';
   const links = FOOT_LINKS.map(({ label, href, external }) =>
     `<li><a href="${href}"${external ? newTab : ''}>${label}</a></li>`).join('');
   const last = choices === 'control'
-    ? `<li><button type="button" data-consent-open hidden>${FOOT_CHOICES}</button></li>`
+    ? `<li class="ft-choices"><button type="button" data-consent-open hidden>${FOOT_CHOICES}</button></li>`
     : choices === 'slot' ? '<li class="ft-choices" data-foot-choices></li>' : '';
   return `<div class="ft-inner">
-    <nav class="ft-links" aria-label="${FOOT_NAME}">
-      <ul class="ft-list" role="list">${links}${last}</ul>
-    </nav>
-    <div class="ft-base">
+    <div class="ft-row" data-row="Foot links">
+      ${stepKey(-1)}
+      <div class="ft-scroll" data-fade-start data-fade-end>
+        <nav class="ft-links" aria-label="${FOOT_NAME}">
+          <ul class="ft-list" role="list">${links}${last}</ul>
+        </nav>
+        ${footerSocialsHtml}
+      </div>
+      ${stepKey(1)}
+    </div>
+    <div class="ft-base" data-row="Foot line">
       <p class="ft-copy"><span translate="no">Paracosm</span> · Apache-2.0 · <a href="https://frame.dev"${newTab}>Frame.dev</a> · <span class="ft-keep">Built on <a href="${AGENTOS_HREF}"${newTab}>AgentOS</a></span></p>
-      ${footerSocialsHtml}
+      <button type="button" class="ft-fold"><span class="ft-fold-hide">${FOOT_WORDS.hide}</span><span class="ft-fold-show">${FOOT_WORDS.show}</span></button>
     </div>
     ${options.credit ? `<div class="ft-credit">${options.credit}</div>` : ''}
   </div>`;

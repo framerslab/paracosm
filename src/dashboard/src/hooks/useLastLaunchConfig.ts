@@ -129,6 +129,94 @@ export function lastLaunchModelRoute(
   return { provider, ...(model ? { model } : {}), ...(baseUrl ? { baseUrl } : {}) };
 }
 
+/** localStorage key holding the provider, model and address chosen in Settings, saved as they are chosen. */
+export const MODEL_CHOICE_KEY = 'paracosm:modelChoice';
+
+/** The provider Settings names, and for one with no tiers of its own there the model and the address typed for it. */
+export interface ModelChoice {
+  provider: string;
+  model?: string;
+  baseUrl?: string;
+}
+
+const trimmedText = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
+
+/** What a person chose in Settings, launched or not; null for nothing, or a storage that throws. */
+function savedModelChoice(storage: StorageLike): ModelChoice | null {
+  try {
+    const saved: unknown = JSON.parse(storage.getItem(MODEL_CHOICE_KEY) ?? 'null');
+    if (!saved || typeof saved !== 'object') return null;
+    const { provider, model, baseUrl } = saved as Record<string, unknown>;
+    const [named, onModel, address] = [provider, model, baseUrl].map(trimmedText);
+    return named ? { provider: named, ...(onModel ? { model: onModel } : {}), ...(address ? { baseUrl: address } : {}) } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The provider, model and address Settings opens with: what a person chose
+ * there, else the last launch's when it was on a model on this machine (one
+ * saved before choices were). Null for neither.
+ */
+export function readModelChoice(storage: StorageLike): ModelChoice | null {
+  const { provider, ...rest } = lastLaunchModelRoute(readLastLaunchConfig(storage));
+  return savedModelChoice(storage) ?? (provider ? { provider, ...rest } : null);
+}
+
+/** Saves what a person chose in Settings. A browser that stores nothing keeps it in the form alone. */
+export function writeModelChoice(storage: StorageLike, choice: ModelChoice): void {
+  try {
+    storage.setItem(MODEL_CHOICE_KEY, JSON.stringify(choice));
+  } catch {
+    // Best-effort.
+  }
+}
+
+/**
+ * The last launch as the next run takes it: its own settings, on the
+ * provider, model and address chosen in Settings. Its models stay only when
+ * they are for that provider. Null with neither a launch nor a choice.
+ */
+export function readRoutedLaunch(storage: StorageLike): Record<string, unknown> | null {
+  const last = readLastLaunchConfig(storage);
+  const choice = savedModelChoice(storage);
+  if (!choice) return last;
+  const { models, baseUrl: _address, ...rest } = last ?? {};
+  const routed: Record<string, unknown> = { ...rest, provider: choice.provider };
+  if (hasKeyField(choice.provider)) {
+    return last?.provider === choice.provider && models ? { ...routed, models } : routed;
+  }
+  const { model, baseUrl } = choice;
+  return {
+    ...routed,
+    ...(model ? { models: { commander: model, departments: model, director: model, judge: model, agentReactions: model } } : {}),
+    ...(baseUrl ? { baseUrl } : {}),
+  };
+}
+
+/** The provider, model and address {@link lastLaunchModelRoute} reads, as Settings names them now. */
+export function settingsModelRoute(storage: StorageLike): ReturnType<typeof lastLaunchModelRoute> {
+  return lastLaunchModelRoute(readRoutedLaunch(storage));
+}
+
+/**
+ * What a request that makes model calls says of where they go: the provider,
+ * model and address Settings names, with no key, when that is neither OpenAI
+ * nor Anthropic; else the visitor's own keys, and the one of the two Settings
+ * names, which decides when both have a key.
+ */
+export function modelCallFields(
+  keys: { apiKey?: string; anthropicKey?: string },
+  storage: StorageLike | null,
+): { apiKey?: string; anthropicKey?: string; provider?: string; model?: string; baseUrl?: string } {
+  const launch = storage ? readRoutedLaunch(storage) : null;
+  const route = lastLaunchModelRoute(launch);
+  if (route.provider) return route;
+  const named = launch?.provider;
+  return typeof named === 'string' && hasKeyField(named) ? { ...keys, provider: named } : keys;
+}
+
 /** The provider a run's file records: one on neither OpenAI nor Anthropic (a model on this machine). */
 export function recordedRunProvider(run: { scenarioExtensions?: unknown } | null | undefined): string | undefined {
   const routing = (run?.scenarioExtensions as { modelRouting?: { provider?: unknown } } | undefined)?.modelRouting;

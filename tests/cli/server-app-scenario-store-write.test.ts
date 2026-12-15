@@ -20,6 +20,7 @@
  * is a stub: no model is called.
  */
 import test from 'node:test';
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -190,7 +191,7 @@ test('an authorised disk write of a plain id writes exactly one file, in the sce
     const before = filesUnder(root);
     const res = await store(api.base, { scenario: oceanStation, saveToDisk: true }, { 'X-Admin-Token': TOKEN });
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { stored: true, id: oceanStation.id, savedToDisk: true, adminWrite: true, switchable: true });
+    assert.deepEqual(await res.json(), { stored: true, id: oceanStation.id, savedToDisk: true, adminWrite: true, switchable: true, preparable: false });
     assert.deepEqual(filesUnder(root), [...before, join('scenarios', `${oceanStation.id}.json`)].sort());
     assert.ok((await catalogIds(api.base)).includes(oceanStation.id));
   });
@@ -335,4 +336,50 @@ test('after an authorised overwrite, GET /scenario/source answers the file as no
     if (api) rmSync(api.appDir, { recursive: true, force: true });
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('a disk save says whether Run can prepare the saved file under its id: never where the id still names a scenario every visitor sees', async () => {
+  await withSandbox(ADMIN_ENV, async ({ api }) => {
+    const { hooks: _hooks, ...draft } = oceanStation;
+    const save = async (scenario: unknown) => (await (await store(api.base, { scenario, saveToDisk: true }, { 'X-Admin-Token': TOKEN })).json()) as { switchable: boolean; preparable?: boolean };
+    // A runnable file is the catalog's own: there is nothing to prepare.
+    assert.deepEqual(await save(oceanStation), { stored: true, id: oceanStation.id, savedToDisk: true, adminWrite: true, switchable: true, preparable: false });
+    // A draft saved over it is written, and the catalog keeps the runnable package under the id, so no preparation lands there.
+    const over = await save({ ...draft, labels: { ...draft.labels, name: 'Deep Ocean Station, a draft' } });
+    assert.deepEqual([over.switchable, over.preparable], [false, false]);
+    assert.ok((await catalogIds(api.base)).includes(oceanStation.id), 'the catalog keeps the earlier package');
+    // A draft under an id nothing else names is prepared under it.
+    const fresh = await save({ ...draft, id: 'deep-ocean-draft' });
+    assert.deepEqual([fresh.switchable, fresh.preparable], [false, true]);
+    // A built-in's id takes no preparation either: the file is written, and the built-in stays what the id names.
+    const builtin = await save({ ...draft, id: 'mars-genesis' });
+    assert.deepEqual([builtin.switchable, builtin.preparable], [false, false]);
+    // A visitor's own save carries no word of the disk.
+    const ownSave = await store(api.base, { scenario: { ...draft, id: 'deep-ocean-own' }, saveToDisk: false }, { Cookie: `paracosm_visitor=${randomUUID()}` });
+    assert.equal(ownSave.status, 200);
+    assert.equal(((await ownSave.json()) as Record<string, unknown>).preparable, undefined);
+  });
+});
+
+test('a draft saved to disk is in no catalog, so the pick of its id opens a runnable save of the visitor\'s own under it instead', async () => {
+  await withSandbox(ADMIN_ENV, async ({ api }) => {
+    const { hooks: _hooks, ...draft } = oceanStation;
+    const id = 'deep-ocean-shadowed';
+    // The visitor's own runnable save under the id, made first.
+    const cookie = `paracosm_visitor=${randomUUID()}`;
+    const older = { ...oceanStation, id, labels: { ...oceanStation.labels, name: 'Older own save' } };
+    const saved = await store(api.base, { scenario: older, saveToDisk: false }, { Cookie: cookie });
+    assert.equal(saved.status, 200);
+    // A draft written to disk under the same id: GET /scenario/source names it a `file`, a scenario in no catalog.
+    const written = await store(api.base, { scenario: { ...draft, id, labels: { ...draft.labels, name: 'Disk draft' } }, saveToDisk: true }, { 'X-Admin-Token': TOKEN });
+    assert.equal(written.status, 200);
+    // The id is another visitor's as well, so the administrator's Run could not prepare the draft under it.
+    assert.equal(((await written.json()) as { preparable?: boolean }).preparable, false);
+    const shipped = await (await fetch(`${api.base}/scenario/source?id=${id}&shipped=1`, { headers: { Cookie: cookie } })).json() as { kind: string; source: { labels: { name: string } } };
+    assert.deepEqual([shipped.kind, shipped.source.labels.name], ['file', 'Disk draft']);
+    // The pick of the id opens the visitor's older save, another version than the file: Studio's Run never takes a `file` for the scenario it opens.
+    const picked = await fetch(`${api.base}/scenario/switch`, { method: 'POST', headers: { 'Content-Type': 'application/json', Cookie: cookie }, body: JSON.stringify({ id }) });
+    assert.equal(picked.status, 200);
+    assert.equal(((await picked.json()) as { name?: string }).name, 'Older own save');
+  });
 });

@@ -8,9 +8,9 @@
 import { scenarioSourceDigest } from '../../../../../engine/schema/scenario-source.js';
 
 /**
- * The digest of the scenario a file's text holds, as the server writes it.
- * Empty for text that does not parse, and on a page with no Web Crypto (a
- * server opened over plain http by its address).
+ * The digest of the scenario a file's text holds, as the server writes it,
+ * on a page with Web Crypto or without (a server opened over plain http by
+ * its address). Empty for text that does not parse.
  */
 export async function digestOfText(text: string): Promise<string> {
   try {

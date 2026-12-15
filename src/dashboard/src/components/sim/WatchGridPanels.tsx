@@ -261,14 +261,14 @@ export function WatchGridPanels({
             {leader?.archetype && !(stage && shown && ownTurn) && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
               <span className={styles.archetype} data-type-role={stage ? 'quiet' : 'label'} title={leader.archetype}>{leader.archetype}</span>
             </AiWritten>}
-            {shown && ownTurn && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn} · ${shown.time}${year}`}</span>}
+            {shown && ownTurn && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn}${shown.time === shown.turn ? '' : ` · ${shown.time}${year}`}`}</span>}
             {shown && <span className={styles.people} data-type-role="quiet">{figures}</span>}
           </div>
           {stage && !phone && stage.crises[index]}
         </>);
         const href = createDashboardTabHref(createWatchPlaceHref(window.location.href, index), 'viz');
         return (
-          <div key={stage ? `${id}:${turn}` : id} className={styles.column} data-place={at + 1}
+          <div key={stage ? `${id}:${turn}` : id} className={styles.column} data-place={at + 1} data-failed={failed || undefined}
             id={`${gridId}-panel-${index}`} role={phone && onSelectPlace ? 'tabpanel' : undefined}
             aria-labelledby={phone && onSelectPlace ? `${gridId}-tab-${index}` : undefined}>
             <div className={styles.panel} data-testid="watch-grid-panel" data-place={at + 1}

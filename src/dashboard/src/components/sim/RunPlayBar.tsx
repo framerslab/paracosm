@@ -21,6 +21,62 @@ interface RunPlayBarProps {
   focusVerdict: () => void;
   /** Playback starts: Watch shows one turn at a time, and focus stays on the key. */
   onPlay: () => void;
+  /**
+   * Watch's focus view (watchFocus.ts): the bar carries its Focus key, Exit
+   * focus while it is on, and then fades after a while with no pointer move.
+   */
+  focus?: { on: boolean; toggle: () => void };
+}
+
+/** How long the bar stays in the focus view with no move, touch or key, in milliseconds. */
+export const FOCUS_BAR_IDLE_MS = 3_000;
+
+/** The focus view's bar: shown, faded, or coming back under a press that woke it, which presses none of its keys. */
+type BarSight = 'shown' | 'faded' | 'waking';
+
+/**
+ * Whether the bar shows while `on`. After {@link FOCUS_BAR_IDLE_MS} with no
+ * pointer move, touch or key it fades; any of them brings it back. A press
+ * that brings it back ends on nothing: a finger moves no pointer first, so
+ * its tap would land on a key that was not there to see.
+ */
+function useBarSight(on: boolean): BarSight {
+  const [sight, setSight] = useState<BarSight>('shown');
+  const now = useRef<BarSight>('shown');
+  useEffect(() => {
+    const show = (next: BarSight) => { now.current = next; setSight(next); };
+    show('shown');
+    if (!on) return;
+    let fade = window.setTimeout(() => show('faded'), FOCUS_BAR_IDLE_MS);
+    let woken = 0;
+    const wake = (event: Event) => {
+      window.clearTimeout(fade);
+      fade = window.setTimeout(() => show('faded'), FOCUS_BAR_IDLE_MS);
+      if (now.current === 'shown' || now.current === 'waking') return;
+      if (event.type === 'pointerdown' || event.type === 'touchstart') {
+        show('waking');
+        // The press's own click comes after it, at once; a press that makes none (a drag) ends by the clock.
+        woken = window.setTimeout(() => show('shown'), 500);
+      } else {
+        show('shown');
+      }
+    };
+    const pressed = () => {
+      if (now.current !== 'waking') return;
+      window.clearTimeout(woken);
+      woken = window.setTimeout(() => show('shown'), 0);
+    };
+    const kinds = ['pointermove', 'pointerdown', 'keydown', 'touchstart', 'wheel'] as const;
+    for (const kind of kinds) window.addEventListener(kind, wake, { passive: true, capture: true });
+    window.addEventListener('click', pressed, true);
+    return () => {
+      window.clearTimeout(fade);
+      window.clearTimeout(woken);
+      for (const kind of kinds) window.removeEventListener(kind, wake, { capture: true });
+      window.removeEventListener('click', pressed, true);
+    };
+  }, [on]);
+  return sight;
 }
 
 const SPEED_KEYS: Record<RunSpeed, string> = { 0.5: 'speed_half', 1: 'speed_1', 2: 'speed_2', 4: 'speed_4' };
@@ -32,7 +88,8 @@ const INTERACTIVE = [
 ].join(',');
 
 /** The pair's arrived turns and the controls for reading them. */
-export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrupted: cutShort = stopped, verdict = false, announces = false, turnTitle, focusTurn, focusVerdict, onPlay }: RunPlayBarProps) {
+export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrupted: cutShort = stopped, verdict = false, announces = false, turnTitle, focusTurn, focusVerdict, onPlay, focus }: RunPlayBarProps) {
+  const sight = useBarSight(focus?.on === true);
   const { selected, newest, endReady, endSeen, mode, speed, hasBack, hasForward } = playhead;
   const atEnd = selected === 'end';
   const total = Math.max(maxTurns, newest ?? 1);
@@ -216,7 +273,8 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
   } as CSSProperties;
 
   return (
-    <div className={styles.bar} ref={bar} data-run-bar="">
+    <div className={styles.bar} ref={bar} data-run-bar="" data-focus={focus?.on || undefined} data-sight={sight === 'shown' ? undefined : sight}
+      data-menu={speedOpen || undefined}>
       {/* A run that plays (a saved run from turn 1, Watch it again) reaches its verdict by itself as the reveal: the note is for a reader who holds a turn. */}
       {announces && endReady && !endSeen && newest !== null && mode !== 'replay' && <p className={styles.announcement} role="status">
         {verdict
@@ -299,6 +357,14 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
               </button>)}
             </div>}
           </div>
+          {focus && <button type="button" className={`${styles.key} ${styles.focusKey}`} data-focus-key=""
+            aria-label={focus.on ? 'Exit focus' : 'Focus'} title={focus.on ? 'Exit focus (Escape)' : 'Focus: the run alone on the screen (F). Escape leaves it.'}
+            onClick={focus.toggle}>
+            <svg className={styles.focusGlyph} width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false">
+              <path d={focus.on ? 'M6 2v4H2M12 2v4h4M6 16v-4H2M12 16v-4h4' : 'M2 6V2h4M16 6V2h-4M2 12v4h4M16 12v4h-4'} />
+            </svg>
+            <span className={styles.word}>{focus.on ? 'Exit focus' : 'Focus'}</span>
+          </button>}
         </div>
       </div>
     </div>

@@ -92,8 +92,8 @@ export class RunCapacityError extends Error {
 /**
  * What started a run: a pair of leaders from /setup, a batch of three or more
  * (Quickstart), a fork of a finished run, or a Digital Twin intervention
- * (`POST /api/quickstart/simulate-intervention`), whose engine takes no
- * abort signal. The run's `active_scenario` event carries it.
+ * (`POST /api/quickstart/simulate-intervention`), whose engine takes an
+ * abort signal only on a model on this machine. The run's `active_scenario` event carries it.
  */
 export type RunKind = 'pair' | 'batch' | 'fork' | 'intervention';
 const RUN_KINDS: readonly RunKind[] = ['pair', 'batch', 'fork', 'intervention'];
@@ -304,19 +304,22 @@ export interface OpenRunInput {
    */
   ownKeyAddress?: string | null;
   /**
-   * The provider and keys of a Digital Twin run on the caller's own key. Such
-   * a run has no config to hold them, and a chat on it that brings no key
-   * runs on them. Held in memory alone: a run's file holds no key, and a run
+   * The provider and keys of a Digital Twin run on the caller's own key, or
+   * the provider and address of one on a model on this machine. Such a run
+   * has no config to hold them, and a chat on it that brings no key runs on
+   * them. Held in memory alone: a run's file holds no key, and a run
    * read back after a restart has none. Null or absent for any other run.
    */
   ownKeys?: RunOwnKeys | null;
 }
 
-/** The provider a run on the caller's own key runs on, with that key. */
+/** The provider a run on the caller's own key or model runs on, with that key or the model's address. */
 export interface RunOwnKeys {
   provider: LlmProvider;
   apiKey?: string;
   anthropicKey?: string;
+  /** The address of a model on this machine the caller named for the run, which its chat goes to as well. */
+  baseUrl?: string;
 }
 
 interface StreamInfo {
@@ -608,7 +611,8 @@ export class LiveRunRegistry {
    * and a run their Clear stopped whose runner is still settling, which their
    * next run alone counts as settled (the dashboard's Run while a run is in
    * flight clears it first). A Digital Twin run counts until its engine
-   * returns: the engine takes no signal, so replacing it stops nothing.
+   * returns: on a hosted provider the engine takes no signal, so replacing it
+   * stops nothing.
    */
   checkCapacity(visitorId: string, ownKeyAddress: string | null = null): void {
     const current = this.current(visitorId);

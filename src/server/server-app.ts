@@ -70,6 +70,7 @@ import {
   chatRunOfFrames,
   earlierChatMessages,
   leadersOfRun,
+  modelRoutingOfFrame,
   personInRun,
   readChatExampleRun,
   type ChatRunSource,
@@ -1181,8 +1182,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // prepares it again under the same id, and no one else takes the id.
   /** The visitor whose Studio preparation made each Studio-prepared scenario. */
   const studioMakers = new Map<string, string>();
-  /** The source each scenario prepared through POST /compile was sent, and its digest. */
-  const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number; grounded?: boolean }>();
+  /**
+   * The source each scenario prepared through POST /compile was sent, its digest, and the
+   * preparation's revision: a token of its own, so a page that recorded one preparation of an
+   * id tells it from a later one under the same id (another tab's, with another brief).
+   */
+  const preparedSources = new Map<string, { source: Record<string, unknown>; digest: string; preparedAt: number; grounded?: boolean; revision: string }>();
   /** The Studio preparations compiling now, by id, and the visitor preparing each. */
   const studioPreparing = new Map<string, string>();
   /** The scenario source schema as JSON Schema text, made at its first request. */
@@ -2167,7 +2172,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     res.writeHead(400, { 'Content-Type': 'application/json', ...headers });
     if ('notRunnable' in refusal) {
       res.end(JSON.stringify({
-        error: `Scenario "${refusal.notRunnable}" is stored but not runnable: it is a source JSON (missing hooks, world, or canonical policies shape). Click Compile in the Scenario Editor to generate its hooks first.`,
+        error: `Scenario "${refusal.notRunnable}" is stored but not runnable: it is a source JSON (missing hooks, world, or canonical policies shape). Open it in Studio and press Run, which prepares it first.`,
         storedButUnrunnable: true,
         id: refusal.notRunnable,
       }));
@@ -2205,9 +2210,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // digital-twin runs costs one compile. A kept world is served to every
   // request: it holds no key, and serving it calls no model.
   //
-  // Off the hosted demo the compile runs on the server's keys, on OpenAI
-  // with the compiler's own fallback, and one compile in flight serves
-  // every request that arrives before it ends.
+  // On a dashboard on this computer the compile is a call of the request
+  // that needs the world too, on that request's provider, model and address
+  // (Settings' choice), so a person on a model on this machine sends nothing
+  // to a hosted provider whose key the server holds. Each provider and model
+  // keeps a world of its own there: the same choice always plays the same
+  // scenario, whichever ran first.
   //
   // On the hosted demo the compile is a model call of the request that
   // finds no world, routed as that request's other calls are
@@ -2222,10 +2230,22 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // when one has. At most MAX_DIGITAL_TWIN_COMPILES compiles run at once,
   // whoever pays: a request past them starts none, waits for them to end
   // and runs in the world they leave.
-  let digitalTwinWorld: WorldModel | null = null;
+  const digitalTwinWorlds = new Map<string, WorldModel>();
+  const digitalTwinWorldKey = (calls: QuickstartModelCalls): string => (serverMode === 'hosted_demo' ? 'hosted' : `${calls.provider} ${calls.model}`);
   const digitalTwinCompiles = new Map<string, Promise<WorldModel | null>>();
   const MAX_DIGITAL_TWIN_COMPILES = 4;
-  const compileDigitalTwinWorld = async (calls: QuickstartModelCalls | undefined): Promise<WorldModel | null> => {
+  /** The most worlds a dashboard on this computer keeps, one for each provider and model; the oldest leaves first. */
+  const MAX_DIGITAL_TWIN_WORLDS = 8;
+  /** The Digital Twin requests that have opened no run yet, oldest first: a stop or a newer run of their visitor's is noted here. */
+  const waitingTwins = new Set<{ visitorId: string; runKey: string | undefined; leave: AbortController }>();
+  /** Ends the wait of a visitor's Digital Twin requests, the one `runKey` names or all of them; true when there was one. */
+  const leaveWaitingTwins = (visitorId: string, runKey?: string): boolean => {
+    const leaving = [...waitingTwins].filter(twin => twin.visitorId === visitorId && (runKey === undefined || twin.runKey === runKey));
+    for (const twin of leaving) twin.leave.abort();
+    return leaving.length > 0;
+  };
+  const compileDigitalTwinWorld = async (calls: QuickstartModelCalls): Promise<WorldModel | null> => {
+    const worldKey = digitalTwinWorldKey(calls);
     const scenarioPath = resolve(scenarioDir, 't2d-glp1-protocol.json');
     if (!existsSync(scenarioPath)) {
       console.log(`  [digital-twin] Scenario file missing: ${scenarioPath}`);
@@ -2236,54 +2256,60 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // The version a twin run plays is its file's, as GET /scenario/source
       // answers it: the compiled package differs from the file in shape.
       const rawDigest = scenarioSourceDigestNow(raw);
-      const compiled = await compileScenarioReal(raw, calls
-        ? {
-            provider: calls.provider,
-            model: calls.model,
-            cache: true,
-            ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
-            ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
-            stayOnProvider: true,
-          }
-        : { provider: 'openai', model: 'gpt-5.4-mini', cache: true });
+      const compiled = await compileScenarioReal(raw, {
+        provider: calls.provider,
+        model: calls.model,
+        cache: true,
+        ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
+        ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
+        ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
+        ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
+      });
       recordScenarioSourceDigest(compiled, rawDigest);
       // Two compiles on different keys may both end: the first one's world is kept.
-      digitalTwinWorld ??= WorldModel.fromScenario(compiled);
+      const world = digitalTwinWorlds.get(worldKey) ?? WorldModel.fromScenario(compiled);
+      digitalTwinWorlds.set(worldKey, world);
+      for (const oldest of digitalTwinWorlds.keys()) {
+        if (digitalTwinWorlds.size <= MAX_DIGITAL_TWIN_WORLDS) break;
+        digitalTwinWorlds.delete(oldest);
+      }
       console.log(`  [digital-twin] Compiled + cached ${compiled.id} (${compiled.labels?.name ?? 'unnamed'})`);
-      return digitalTwinWorld;
+      return world;
     } catch (err) {
       console.error('  [digital-twin] Compile failed:', err);
       // The world a compile on another key left while this one ran, if any.
-      return digitalTwinWorld;
+      return digitalTwinWorlds.get(worldKey) ?? null;
     }
   };
   const getDigitalTwinWorld = (calls?: QuickstartModelCalls): Promise<WorldModel | null> => {
     if (options.getDigitalTwinWorld) return options.getDigitalTwinWorld();
-    if (digitalTwinWorld) return Promise.resolve(digitalTwinWorld);
+    // Nothing is compiled for a caller with no routing.
+    if (!calls) return Promise.resolve(null);
+    const worldKey = digitalTwinWorldKey(calls);
+    const kept = digitalTwinWorlds.get(worldKey);
+    if (kept) return Promise.resolve(kept);
     const hostedDemo = serverMode === 'hosted_demo';
-    // On the hosted demo nothing is compiled for a caller with no routing.
-    if (hostedDemo && !calls) return Promise.resolve(null);
-    const routed = hostedDemo ? calls : undefined;
-    const payer = routed
-      ? `${routed.provider}:${credentialFingerprint(apiKeyForProvider(routed.provider, routed))}`
-      : 'server';
+    const key = credentialFingerprint(apiKeyForProvider(calls.provider, calls));
+    const payer = hostedDemo ? `${calls.provider}:${key}` : `${worldKey} ${calls.baseUrl ?? ''}:${key}`;
     const inFlight = digitalTwinCompiles.get(payer);
     if (inFlight) return inFlight;
     // Each key could otherwise start a compile of its own with no bound.
     if (digitalTwinCompiles.size >= MAX_DIGITAL_TWIN_COMPILES) {
-      return Promise.all([...digitalTwinCompiles.values()]).then(() => digitalTwinWorld);
+      // On this computer the world another choice leaves is not this one's: its compile waits its turn.
+      if (!hostedDemo) return Promise.race(digitalTwinCompiles.values()).then(() => getDigitalTwinWorld(calls));
+      return Promise.all([...digitalTwinCompiles.values()]).then(() => digitalTwinWorlds.get(worldKey) ?? null);
     }
-    const compile = compileDigitalTwinWorld(routed);
+    const compile = compileDigitalTwinWorld(calls);
     digitalTwinCompiles.set(payer, compile);
     // `compile` never rejects. It leaves the map once it has ended, whatever
-    // its result: a world is read from `digitalTwinWorld`, and a failed
+    // its result: a world is read from `digitalTwinWorlds`, and a failed
     // compile is tried again by the next request.
     void compile.finally(() => {
       if (digitalTwinCompiles.get(payer) === compile) digitalTwinCompiles.delete(payer);
     });
     return compile;
   };
-  // Pre-warm the digital-twin world on server boot so the first user
+  // Pre-warm the digital-twin world on the hosted demo's boot so the first user
   // request does not pay the ~30-60s compile inside its response. Cloudflare
   // proxies paracosm.agentos.sh with a 100s gateway timeout, so a cold
   // compile + 2-turn simulation reliably tripped 524 errors. Pre-warming
@@ -2295,9 +2321,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // On the hosted demo the host pays for this compile, as it pays for a
   // request that brings no key: it runs on the host's OpenAI key. A host
   // with no OpenAI key compiles nothing here and says so once.
+  //
+  // A dashboard on this computer compiles nothing at its start: the choice of
+  // provider is the person's, made in Settings in their browser, and a key in
+  // the environment is not that choice. The first twin run compiles the world
+  // where it runs; the compiler's disk cache keeps it across restarts.
   const bootRouting = hostedModelRouting({ hostedDemo: serverMode === 'hosted_demo', env, credentials: {} });
-  if (!bootRouting || options.getDigitalTwinWorld) {
+  if (options.getDigitalTwinWorld) {
     void getDigitalTwinWorld();
+  } else if (!bootRouting) {
+    console.log("  [digital-twin] World not compiled at start: the first Digital Twin run compiles it on the provider Settings names");
   } else if (bootRouting.payer === 'host') {
     void getDigitalTwinWorld({
       provider: bootRouting.provider,
@@ -3365,23 +3398,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
-    // The scenario for this caller: ?id= when given, else the visitor's
-    // pick, else the server's default. The dashboard never sends ?id=; its
-    // Run controls stay disabled until this answers 200, so a 503 while the
-    // pick re-compiles after a restart makes the page wait and try again.
-    // GET /scenario/source?id= answers the file a scenario was made from,
-    // with its digest (scenarioSourceFor): the file Studio's creator opens a
-    // copy of, a Download saves, and Edit this scenario compares with a
-    // run's digest. GET /scenario?id= keeps answering Run's projection,
-    // which leaves out the world, the events, the effects and more.
-    // The scenario source schema as a JSON Schema file, for a person's own editor.
-    if (req.method === 'GET' && req.url === '/schema/scenario-source.json') {
+    // The scenario source schema as a JSON Schema file, for a person's own
+    // editor. A query (`?v=2`, as an editor or a cache adds to a schema's
+    // address) is the same file.
+    if (req.method === 'GET' && (req.url === '/schema/scenario-source.json' || req.url?.startsWith('/schema/scenario-source.json?'))) {
       scenarioSourceSchemaText ??= JSON.stringify(scenarioSourceJsonSchema(), null, 2);
       res.writeHead(200, { 'Content-Type': 'application/schema+json; charset=utf-8', 'Cache-Control': 'public, max-age=3600', 'Access-Control-Allow-Origin': '*' });
       res.end(scenarioSourceSchemaText);
       return;
     }
 
+    // GET /scenario/source?id= answers the file a scenario was made from,
+    // with its digest (scenarioSourceFor): the file Studio's creator opens a
+    // copy of, a Download saves, and Edit this scenario compares with a
+    // run's digest. GET /scenario?id= keeps answering Run's projection,
+    // which leaves out the world, the events, the effects and more.
     if (req.method === 'GET' && (req.url === '/scenario/source' || req.url?.startsWith('/scenario/source?'))) {
       const headers = { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS };
       let id = '';
@@ -3424,8 +3455,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const entry = found.kind === 'draft' ? undefined : customScenarioCatalog.get(id);
       const sources = entry ? hookSourcesOf(entry.scenario) : null;
       const provenance = sources && Object.keys(sources.hooks).length > 0 ? makeRunProvenance({ compiler: sources.model }) : undefined;
+      // A preparation's maker reads which preparation this file is, as GET /scenarios/mine names it.
+      const revision = found.kind === 'studio' && studioMakers.get(id) === readVisitorId(req) ? preparedSources.get(id)?.revision : undefined;
       res.writeHead(200, headers);
-      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}) }));
+      res.end(JSON.stringify({ id, kind: found.kind, digest, source: found.source, ...(provenance ? { provenance } : {}), ...(revision ? { revision } : {}) }));
       return;
     }
 
@@ -3434,7 +3467,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // newest edit first. A request with no visitor cookie owns none.
     if (req.method === 'GET' && (req.url === '/scenarios/mine' || req.url?.startsWith('/scenarios/mine?'))) {
       const visitorId = readVisitorId(req);
-      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; grounded?: boolean; editedAt: number }
+      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; grounded?: boolean; revision?: string; editedAt: number }
       const rows = new Map<string, MineRow>();
       if (visitorId !== ANONYMOUS_VISITOR) {
         for (const [id, held] of ownMemoryScenarios(req) ?? new Map<string, MemoryScenario>()) {
@@ -3445,9 +3478,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         for (const [id, maker] of studioMakers) {
           const entry = customScenarioCatalog.get(id);
           if (maker !== visitorId || !entry) continue;
-          const preparedAt = preparedSources.get(id)?.preparedAt ?? compiledEntryInfo.get(id)?.enteredAt ?? 0;
+          const prepared = preparedSources.get(id);
+          const preparedAt = prepared?.preparedAt ?? compiledEntryInfo.get(id)?.enteredAt ?? 0;
           const row = rows.get(id) ?? { id, name: entry.scenario.labels?.name || id, draft: false, prepared: false, editedAt: 0 };
-          rows.set(id, { ...row, prepared: true, preparedAt: new Date(preparedAt).toISOString(), ...(preparedSources.get(id)?.grounded ? { grounded: true } : {}), editedAt: Math.max(row.editedAt, preparedAt) });
+          rows.set(id, {
+            ...row,
+            prepared: true,
+            preparedAt: new Date(preparedAt).toISOString(),
+            ...(prepared?.grounded ? { grounded: true } : {}),
+            // Which preparation of the id this is, as the `complete` event of POST /compile named it.
+            ...(prepared ? { revision: prepared.revision } : {}),
+            editedAt: Math.max(row.editedAt, preparedAt),
+          });
         }
       }
       const scenarios = [...rows.values()]
@@ -3503,6 +3545,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
+    // GET /scenario: the scenario for this caller: ?id= when given, else the
+    // visitor's pick, else the server's default. The dashboard never sends
+    // ?id=; its Run controls stay disabled until this answers 200, so a 503
+    // while the pick re-compiles after a restart makes the page wait and try again.
     if ((req.url === '/scenario' || req.url?.startsWith('/scenario?')) && req.method === 'GET') {
       let namedId: string | undefined;
       if (req.url?.includes('?')) {
@@ -3915,6 +3961,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         };
         const switchable = isRunnableScenarioPackage(scenarioJson);
         let savedToDisk = false;
+        let preparable = false;
         if (saveToDisk) {
           if (!requireAdminToken(req, res)) {
             console.warn('[scenarios] scenario disk write refused: admin credential missing, wrong or not configured');
@@ -3963,6 +4010,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               source: 'disk',
             });
           }
+          // A saved file that is not runnable is prepared as a visitor's own (Studio's Run), and no
+          // preparation lands under an id that already names something else: a built-in's, one the
+          // catalog keeps loaded, a file this package ships or another visitor's. The answer says
+          // whether POST /compile takes this file under its id.
+          preparable = !switchable && !compileIdTaken(readVisitorId(req), scenarioJson.id, true);
         } else {
           const id: unknown = scenarioJson.id;
           if (typeof id !== 'string') {
@@ -4030,7 +4082,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         }
 
         res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-        res.end(JSON.stringify({ stored: true, id: scenarioJson.id, savedToDisk, adminWrite, switchable }));
+        res.end(JSON.stringify({ stored: true, id: scenarioJson.id, savedToDisk, adminWrite, switchable, ...(savedToDisk ? { preparable } : {}) }));
       } catch (err) {
         writeJsonError(res, err);
       }
@@ -4045,13 +4097,24 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // get a specific "needs compile" error instead of the misleading
     // "Unknown". The pick is the visitor's alone: the event buffer and the
     // run in it belong to whoever ran it, so nothing shared changes here.
+    // `revision` (a Studio preparation's) or `digest` (a published file's)
+    // names the version the caller checked: an id that has another version
+    // by now answers 409 and is not picked.
     if (req.url === '/scenario/switch' && req.method === 'POST') {
       try {
-        const { id } = JSON.parse(await readBody(req, maxRequestBodyBytes)) as { id?: unknown };
+        const { id, revision, digest } = JSON.parse(await readBody(req, maxRequestBodyBytes)) as { id?: unknown; revision?: unknown; digest?: unknown };
         const named = typeof id === 'string' ? id : String(id);
         const resolved = resolveRequestScenario(req, named);
         if (!('scenario' in resolved)) {
           writeScenarioRefusal(res, resolved);
+          return;
+        }
+        const entry = customScenarioCatalog.get(named);
+        const source = digest !== undefined && entry ? catalogSource(named, entry) : null;
+        if ((revision !== undefined && preparedSources.get(named)?.revision !== revision)
+          || (digest !== undefined && (source === null || (source.digest ?? scenarioSourceDigestNow(source.source)) !== digest))) {
+          res.writeHead(409, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'changed', message: 'This id has another version now.' }));
           return;
         }
         const cookie = pickCookie(named, pickCookieSecure);
@@ -4153,6 +4216,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           compiledScenarioMeta.set(sc.id, persistResult?.meta ?? { compiledAt: new Date().toISOString(), seedText: seed });
           return sc;
         };
+        // This request's entry in waitingTwins, when it is a Digital Twin's.
+        let ownTwin: object | undefined;
         const quickstartDeps: QuickstartDeps = {
           compileVisitor: quickstartVisitor === ANONYMOUS_VISITOR ? undefined : quickstartVisitor,
           storeReadableCompile: (scenario, seedText) => installCompiledScenario(scenario, seedText, true),
@@ -4171,8 +4236,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           defaultProvider: 'openai',
           defaultModel: 'gpt-5.4-mini',
           // A dashboard on this computer takes the model on this machine a
-          // compile or leader request names (Settings' last launch), so they
-          // run where the launch they lead to runs.
+          // compile, leader or Digital Twin request names (Settings' choice),
+          // so each runs where Settings says.
           localModelRoutes: serverMode === 'local_demo',
           // The hosted demo's model policy (hosted-model-policy.ts) for the
           // draft, its hook compile, the actors, a Digital Twin run and the
@@ -4182,9 +4247,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // or not the limiter is on), never with a fallback to another
           // provider; a host-paid request on a host with no OpenAI key is
           // refused.
-          modelCalls: (credentials) => {
-            const routing = hostedModelRouting({ hostedDemo: serverMode === 'hosted_demo', env, credentials });
-            if (!routing) return defaultModelCalls({ defaultProvider: 'openai', defaultModel: 'gpt-5.4-mini' }, credentials);
+          modelCalls: (credentials, requestedProvider) => {
+            const routing = hostedModelRouting({ hostedDemo: serverMode === 'hosted_demo', env, credentials, requestedProvider });
+            if (!routing) return defaultModelCalls({ defaultProvider: 'openai', defaultModel: 'gpt-5.4-mini' }, credentials, requestedProvider);
             if (routing.payer === 'refused') {
               console.log('  [demo-mode] Quickstart request refused: a host-paid request needs the host OpenAI key');
               return { status: routing.status, headers: {}, body: { error: routing.error } };
@@ -4232,6 +4297,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
                   provider: calls.provider,
                   ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
                   ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
+                  ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
                 }
               : null;
             const run = liveRuns.open({
@@ -4250,18 +4316,34 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
                 models: calls.runModels,
                 costPreset,
               }, env),
+              // A twin on a model on this machine says which, and a digest of where, as a /setup run does.
+              modelRouting: localModelRouting({ provider: calls.provider, models: calls.runModels, baseUrl: calls.baseUrl }, env),
               runKey,
-              ownKeyAddress: ownKeys ? IpRateLimiter.getIp(req, clientIpHeader) : null,
+              ownKeyAddress: ownKeys?.apiKey || ownKeys?.anthropicKey ? IpRateLimiter.getIp(req, clientIpHeader) : null,
               ownKeys,
             });
+            // The visitor's twins posted before this one would replace it once
+            // their scenario is ready; one posted after it is theirs to keep.
+            for (const twin of waitingTwins) {
+              if (twin === ownTwin) break;
+              if (twin.visitorId === run.visitorId && run.visitorId !== ANONYMOUS_VISITOR) twin.leave.abort();
+            }
             return {
               runKey: run.key,
               visitorId: run.visitorId,
               broadcast: liveRuns.broadcastFor(run),
+              ...(run.controller ? { signal: run.controller.signal } : {}),
               finish: () => liveRuns.finish(run),
             };
           },
           isRunKeyUsed: (runKey) => liveRuns.isKeyUsed(runKey),
+          checkRoom: () => liveRuns.checkCapacity(quickstartVisitor),
+          waitToOpen: (runKey) => {
+            const twin = { visitorId: runVisitorFor(req).visitorId, runKey, leave: new AbortController() };
+            ownTwin = twin;
+            waitingTwins.add(twin);
+            return { left: twin.leave.signal, done: () => { waitingTwins.delete(twin); } };
+          },
           hostLimits: quickstartHostLimits(req),
         };
         // compile-from-seed is the first call in a new Quickstart launch
@@ -4696,7 +4778,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // The file as sent, its digest and, for a Studio preparation, its
         // maker: GET /scenario/source answers the file, a run of the package
         // records the digest, and GET /scenarios lists it to its maker alone.
-        preparedSources.set(compiled.id, { source: scenarioJson as Record<string, unknown>, digest: preparedDigest, preparedAt: Date.now(), grounded: compileGrounded });
+        const revision = randomUUID();
+        preparedSources.set(compiled.id, { source: scenarioJson as Record<string, unknown>, digest: preparedDigest, preparedAt: Date.now(), grounded: compileGrounded, revision });
         recordScenarioSourceDigest(compiled, preparedDigest);
         if (studioPreparation) studioMakers.set(compiled.id, compileVisitor);
         else studioMakers.delete(compiled.id);
@@ -4726,7 +4809,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           totalFallbacks: compileSnap.fallbacks.length,
         })}\n\n`);
 
-        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length, ...(searchSkipped ? { searchSkipped } : {}) })}\n\n`);
+        res.write(`event: complete\ndata: ${JSON.stringify({ id: compiled.id, version: compiled.version, departments: compiled.departments.length, hooks: Object.keys(compiled.hooks).filter(k => (compiled.hooks as any)[k]).length, ...(searchSkipped ? { searchSkipped } : {}), ...(studioPreparation ? { revision } : {}) })}\n\n`);
         res.end();
       } catch (err) {
         if (!res.headersSent) {
@@ -4771,6 +4854,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const named = typeof body.runKey === 'string' && body.runKey.length > 0 ? body.runKey : null;
       if (body.stop === true && named === null) {
         answer(400, { error: 'Stop requires a run key' });
+        return;
+      }
+      // A Digital Twin request whose scenario still compiles has opened no
+      // run: ending its wait is what stops it.
+      if (leaveWaitingTwins(visitorId, named ?? undefined) && named !== null) {
+        answer(200, { cleared: true, runKey: named });
         return;
       }
       if (named !== null && named !== own?.key) {
@@ -5047,14 +5136,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         }
 
         // A saved run on a model on this machine (its first frame records
-        // which, and a digest of where) is answered on that model, at this
-        // server's own address for its provider, and nowhere else: its
+        // which, and a digest of where), and a run held here with no config
+        // of its own (a Digital Twin run, or one read back after a restart),
+        // is answered on that model, at the address the run was given, else
+        // this server's own for its provider, and nowhere else: its
         // people's memories are the run's, and they go nowhere the run did
         // not, whatever keys the request or the server hold. A run whose
         // address was another is refused, with what to set, before the
         // hour's limit counts the request. The hosted demo runs no model on
         // a visitor's machine and keeps its own policy.
-        const recordedRouting = serverMode === 'hosted_demo' ? undefined : namedSource?.modelRouting;
+        const recordedRouting = serverMode === 'hosted_demo' ? undefined
+          : namedSource ? namedSource.modelRouting
+            : chatRun && !chatRun.config ? modelRoutingOfFrame(chatRun.metaFrame) : undefined;
         const savedRouting = recordedRouting && !hasKeyField(recordedRouting.provider) ? recordedRouting : undefined;
         let savedLocalChat: { provider: string; model?: string; baseUrl?: string } | undefined;
         if (savedRouting) {
@@ -5063,7 +5156,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             res.end(JSON.stringify({ error: `This run ran on ${savedRouting.provider}, a provider this server cannot call.`, code: 'run_provider_unknown' }));
             return;
           }
-          const savedAddress = baseUrlFor(savedRouting.provider, {}, env);
+          const savedAddress = baseUrlFor(savedRouting.provider, { baseUrl: chatRun?.ownKeys?.baseUrl }, env);
           if (savedRouting.addressDigest && addressDigest(savedRouting.provider, savedAddress) !== savedRouting.addressDigest) {
             const variable = providerFacts(savedRouting.provider).urlEnv ?? 'the address variable';
             res.writeHead(400, { 'Content-Type': 'application/json', ...corsHeaders });
@@ -6851,9 +6944,11 @@ ${siteLookScript('docs')}
 ${siteSkipHtml('sh-page')}${siteHeaderHtml({ page: 'docs' })}
 ${home ? '' : tools}
 <script type="module">
-import { mountSiteHeader } from '/brand/site-header.js?v=${PARACOSM_VERSION}';
+import { mountSiteFoot, mountSiteHeader } from '/brand/site-header.js?v=${PARACOSM_VERSION}';
 const bar = document.querySelector('.sh-bar');
 if (bar) mountSiteHeader(bar);
+const foot = document.querySelector('footer.ft');
+if (foot) mountSiteFoot(foot);
 </script>
 `);
             const docsBehavior = `<script>
@@ -7148,6 +7243,8 @@ if (bar) mountSiteHeader(bar);
           ? { parentRunId: config.forkFrom.parentArtifact.metadata.runId, atTurn: config.forkFrom.atTurn }
           : null,
       });
+      // A twin of theirs whose scenario still compiles is older than this run, and would replace it.
+      if (visitorId !== ANONYMOUS_VISITOR) leaveWaitingTwins(visitorId);
       const filledOrderCount = hooks?.filledOrderCount ?? 0;
       if (filledOrderCount > 0) console.log(`[orders] filled empty instructions for ${filledOrderCount} leader(s)`);
       // The run writes to its own buffer and viewers. Once its visitor has

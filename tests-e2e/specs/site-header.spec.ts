@@ -2,7 +2,7 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
 import { pressStart } from '../support/start-run.js';
-import { FOOT_LINE, FOOT_LINKS, FOOT_SOCIALS } from '../support/site-foot.js';
+import { FOOT_LINE, FOOT_LINKS, FOOT_SOCIALS, openFoot } from '../support/site-foot.js';
 
 const SITE = SERVERS.dashboard;
 const WIDTHS = [320, 360, 390, 430, 480, 768, 1024, 1440] as const;
@@ -225,6 +225,8 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
             // The one short foot: the same links on every page, then one line naming Paracosm, Frame.dev and AgentOS.
             const foot = page.getByRole('contentinfo');
             await expect(foot).toHaveCount(1);
+            // The dashboard's foot starts folded; Show links opens it, and it stays open.
+            if (site.path === '/sim') await openFoot(page);
             const footNav = foot.getByRole('navigation', { name: 'Footer', exact: true });
             await expect(footNav.getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
             for (const { label, href } of FOOT_LINKS) {
@@ -949,8 +951,10 @@ for (const width of [320, 390] as const) {
         expect(count, 'the foot carries its links').toBeGreaterThanOrEqual(7);
         for (let index = 0; index < count; index++) {
           const link = links.nth(index);
-          const name = `the foot's ${(await link.textContent())?.trim()} at ${width} px, ${look}`;
+          const name = `the foot's ${(await link.innerText()).trim() || (await link.getAttribute('aria-label'))} at ${width} px, ${look}`;
           await expect(link, `${name}: shown`).toBeVisible();
+          // The row of links scrolls sideways inside the foot: each link is read where the row shows it.
+          await link.scrollIntoViewIfNeeded();
           const box = (await link.boundingBox())!;
           expect(box.height, `${name}: 44 px tall at least`).toBeGreaterThanOrEqual(44);
           expect(box.x, `${name}: inside the left edge`).toBeGreaterThanOrEqual(0);

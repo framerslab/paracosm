@@ -487,5 +487,73 @@ test('GET /schema/scenario-source.json answers the scenario source schema as a J
     const schema = await res.json() as { title?: string; required?: string[] };
     assert.equal(schema.title, 'Paracosm scenario file');
     assert.ok(schema.required?.includes('id'));
+    // An editor or a cache that adds a query to the address gets the same file.
+    const queried = await visitor().get('/schema/scenario-source.json?v=2');
+    assert.equal(queried.status, 200);
+    assert.match(String(queried.headers.get('content-type')), /^application\/schema\+json/);
+    assert.deepEqual(await queried.json(), schema);
+  });
+});
+
+/** The `complete` event of a preparation's stream, as JSON. */
+function completeOf(text: string): Json {
+  const found = /event: complete\ndata: (.*)\n/.exec(text);
+  assert.ok(found, `a complete event in ${text.slice(-300)}`);
+  return JSON.parse(found[1]) as Json;
+}
+
+test('each Studio preparation of an id has a revision of its own, named in its complete event and in its maker\'s list', async () => {
+  const handed: Json[] = [];
+  await withVisitors(async ({ cookied }) => {
+    const maker = cookied();
+    const id = 'harbour-revisions';
+    const file = templateScenario(id);
+    // The same file prepared twice, as two tabs of one browser would with two briefs.
+    const first = await maker.post('/compile', { scenario: file, studio: true, webSearch: false, seedText: 'A harbour town floods every spring.' });
+    const one = completeOf(await first.text());
+    const second = await maker.post('/compile', { scenario: file, studio: true, webSearch: false, seedText: 'A harbour town floods every autumn.' });
+    const two = completeOf(await second.text());
+    assert.equal(typeof one.revision, 'string');
+    assert.equal(typeof two.revision, 'string');
+    assert.notEqual(one.revision, two.revision, 'the second preparation of the id is another');
+    const row = (await maker.json<{ scenarios: Array<{ id: string; revision?: string }> }>('/scenarios/mine')).scenarios.find(entry => entry.id === id);
+    assert.equal(row?.revision, two.revision, 'the list names the preparation the server holds now');
+    // A compile that is no Studio preparation names none.
+    const plain = await maker.post('/compile', { scenario: templateScenario('harbour-not-studio'), webSearch: false });
+    assert.equal(completeOf(await plain.text()).revision, undefined);
+  }, { compileScenario: compileStub(handed) });
+});
+
+test('a pick that names a preparation\'s revision is refused once the id was prepared again, and the file\'s answer names its revision to its maker', async () => {
+  await withVisitors(async ({ cookied }) => {
+    const maker = cookied();
+    const id = 'harbour-picked';
+    const file = templateScenario(id);
+    const one = completeOf((await prepare(maker, file)).text);
+    const source = () => maker.json<SourceAnswer & { revision?: string }>(`/scenario/source?id=${id}`);
+    assert.equal((await source()).revision, one.revision);
+    assert.equal((await cookied().json<{ revision?: string }>(`/scenario/source?id=${id}`)).revision, undefined, 'another visitor reads none');
+    assert.equal((await maker.post('/scenario/switch', { id, revision: one.revision })).status, 200);
+
+    const two = completeOf((await prepare(maker, file)).text);
+    assert.equal((await source()).revision, two.revision);
+    const late = await maker.post('/scenario/switch', { id, revision: one.revision });
+    assert.equal(late.status, 409);
+    assert.equal(late.headers.get('set-cookie'), null, 'nothing is picked');
+    assert.equal((await late.json() as { error: string }).error, 'changed');
+    assert.equal((await maker.post('/scenario/switch', { id, revision: two.revision })).status, 200);
+    // A pick that names no version picks the id as before.
+    assert.equal((await maker.post('/scenario/switch', { id })).status, 200);
+  }, { compileScenario: compileStub([]) });
+});
+
+test('a pick that names a built-in\'s digest is refused for any other digest', async () => {
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const { digest } = await v.json<SourceAnswer>('/scenario/source?id=mars-genesis&shipped=1');
+    assert.equal((await v.post('/scenario/switch', { id: 'mars-genesis', digest })).status, 200);
+    const other = await v.post('/scenario/switch', { id: 'mars-genesis', digest: `sha256:${'0'.repeat(64)}` });
+    assert.equal(other.status, 409);
+    assert.equal((await other.json() as { error: string }).error, 'changed');
   });
 });

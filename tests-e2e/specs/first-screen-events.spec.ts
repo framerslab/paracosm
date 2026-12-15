@@ -5,6 +5,7 @@ import { expect, test, type Browser, type BrowserContextOptions, type Locator, t
 import type { FirstScreenEventName } from '../../src/analytics/first-screen-events.js';
 import { lookOf, openTab, routeScenario, SERVERS } from '../support/frame.js';
 import { failures, measureText, saidOf, settle, spacingFaults } from '../support/readability.js';
+import { openFoot } from '../support/site-foot.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The event sink and hosted fixture run together.');
 
@@ -567,6 +568,8 @@ for (const look of ['light', 'dark'] as const) {
         await context.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
         await page.goto('/sim');
         await consent(page).getByRole('button', { name: 'Reject all', exact: true }).click();
+        // The dashboard's foot starts folded; Show links opens it.
+        await openFoot(page);
         const foot = page.getByRole('contentinfo').getByRole('navigation', { name: 'Footer', exact: true });
         await foot.getByRole('link', { name: 'Privacy', exact: true }).click();
         // The foot's Privacy link opens the Privacy page, a page of its own in the frame of the small pages.
@@ -682,6 +685,7 @@ async function openPrivacy(browser: Browser, width: number, look: 'light' | 'dar
   if (WALKED_WIDTHS.includes(width)) {
     await page.goto('/sim');
     await consent(page).getByRole('button', { name: 'Reject all', exact: true }).click();
+    await openFoot(page);
     const foot = page.getByRole('contentinfo').getByRole('navigation', { name: 'Footer', exact: true });
     await foot.getByRole('link', { name: 'Privacy', exact: true }).click();
   } else {

@@ -65,6 +65,12 @@ function recordedModelRouting(value: unknown): ChatRunModelRouting | undefined {
   };
 }
 
+/** The model on this machine a run's opening frame (`active_scenario`) records; undefined for none, or no frame. */
+export function modelRoutingOfFrame(frame: string | null): ChatRunModelRouting | undefined {
+  const opening = frame === null ? undefined : frameData(frame) as { modelRouting?: unknown } | undefined;
+  return recordedModelRouting(opening?.modelRouting);
+}
+
 /** The six kinds of event a person is built from. */
 const CHAT_EVENT_TYPES = new Set([
   'turn_start', 'agent_reactions', 'specialist_done', 'decision_made', 'outcome', 'systems_snapshot',

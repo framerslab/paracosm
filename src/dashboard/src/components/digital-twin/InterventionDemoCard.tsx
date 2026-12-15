@@ -50,9 +50,9 @@ import type { RunArtifact } from '../../../../engine/schema/index.js';
 import styles from './InterventionDemoCard.module.scss';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { emitLaunched } from '../../scenario-sync';
-import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
+import { modelCallFields, readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
-import { twinLaunch, type TwinLaunch } from '../quickstart/first-screen/effectiveLaunch';
+import { safeLocalStorage, twinLaunch, type TwinLaunch } from '../quickstart/first-screen/effectiveLaunch';
 import { demoCapLine } from '../quickstart/first-screen/words';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 
@@ -376,6 +376,9 @@ function newRunKey(): string {
 const CONNECTION_ERROR = 'Paracosm could not reach the server. Check your connection and try again.';
 const RUN_ERROR = 'The run failed on the server. Try again.';
 
+/** Where a twin's model calls go, as Settings says now. */
+const callFields = () => modelCallFields(sessionProviderKeys(readTabKeyOverrides()), safeLocalStorage());
+
 export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, onLaunchPending, onDraft }: InterventionDemoCardProps) {
   // Read when the request goes out: the server may have answered since the press.
   // Where a view renders the card without the server's answers, a run that brings no key has no known payer.
@@ -448,7 +451,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
   const handleRun = async () => {
     if (running || !formIsValid) return;
     setRunError(undefined);
-    const transportError = visitorKeyTransportError(sessionProviderKeys(readTabKeyOverrides()));
+    const transportError = visitorKeyTransportError(callFields());
     setTransportNotice(transportError);
     if (transportError) return;
     const profile = safeParseJson(subject.profileJson, {}) as Record<string, unknown>;
@@ -505,13 +508,13 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
       });
 
       // Forget my keys may have run while /clear was out.
-      const providerKeys = sessionProviderKeys(readTabKeyOverrides());
-      if (visitorKeyTransportError(providerKeys)) {
+      const modelFields = callFields();
+      if (visitorKeyTransportError(modelFields)) {
         reportFailure(CONNECTION_ERROR);
         return;
       }
       // Who pays is this request's own: read from the keys it posts, held with the run's key.
-      onLaunch?.(twinLaunch(factsNow.current ?? { adminConfig: { status: 'loading' as const } }, runKey, providerKeys));
+      onLaunch?.(twinLaunch(factsNow.current ?? { adminConfig: { status: 'loading' as const } }, runKey, modelFields));
       const res = await fetch('/api/quickstart/simulate-intervention', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -522,8 +525,8 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
           ...(scenarioId ? { scenarioId } : {}),
           runKey,
           options: { maxTurns: TWIN_TURNS, seed: 11, costPreset: 'economy' },
-          // The visitor's own provider key from Settings: the run is on it.
-          ...providerKeys,
+          // Where Settings says the run goes: a model on this machine, else the visitor's own key.
+          ...modelFields,
         }),
       }).catch(() => undefined);
       if (!res) {
@@ -536,9 +539,10 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         reportFailure(message || RUN_ERROR);
         return;
       }
-      const body = await res.json() as { artifact?: RunArtifact; visitorId?: string; runKey?: unknown } | null;
+      // A run on a model on this machine answers 200 as it starts, so its failure comes in the body.
+      const body = await res.json() as { artifact?: RunArtifact; error?: unknown; visitorId?: string; runKey?: unknown } | null;
       if (!body?.artifact) {
-        reportFailure(RUN_ERROR);
+        reportFailure(typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : RUN_ERROR);
         return;
       }
       emitLaunched(window, body.visitorId);

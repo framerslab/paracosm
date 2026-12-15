@@ -3,7 +3,7 @@
  *
  * A server started with ADMIN_WRITE=true takes its admin writes only with
  * its ADMIN_TOKEN in the X-Admin-Token header. The dashboard sends it on
- * four calls: Save to Disk in the scenario editor, Delete server data in the
+ * four calls: Save to this server's disk in Studio, Delete server data in the
  * run actions menu, and Rename and Delete in a scenario's details. The
  * operator enters that token in Settings (AdminTokenField); it is kept under
  * one localStorage key and read here by the calls that send it. It goes out

@@ -287,7 +287,7 @@ export function ScenarioCreator({ initialText: opened, filename, onClose, kept =
   groundingNow.current = grounding;
   const [groundOpen, setGroundOpen] = React.useState(false);
   const [serverHolds, setServerHolds] = React.useState<ServerHolds>(
-    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt, preparedId: kept?.preparedId, preparedGround: kept?.preparedGround }),
+    () => ({ saved: kept?.saved, preparedDigest: kept?.preparedDigest, preparedAt: kept?.preparedAt, preparedId: kept?.preparedId, preparedGround: kept?.preparedGround, preparedRevision: kept?.preparedRevision }),
   );
   /** The id this browser keeps the scenario under, once it keeps it. */
   const keptAs = React.useRef<string | undefined>(kept?.id);
