@@ -22,6 +22,7 @@ import { generateValidatedObject, type ValidatedObjectOptions } from '../../llm/
 import { ReactionBatchSchema } from '../validators/reactions.js';
 import { buildReactionCues } from './cues/hexaco/translation.js';
 import type { ScenarioLabels } from '../../engine/types.js';
+import type { ModelCallLimits } from '../../engine/provider/providers.js';
 import { scenarioWords } from '../util/scenario-words.js';
 import { ageInYears } from '../../engine/core/time-unit.js';
 
@@ -235,6 +236,8 @@ export async function generateAgentReactions(
     stayOnProvider?: boolean;
     /** The address reaction calls go to, for a provider on this machine; see `RunOptions.baseUrl`. */
     baseUrl?: string;
+    /** How long a call may take on a model on this machine, and the run's stop signal. */
+    limits?: ModelCallLimits;
     maxConcurrent?: number;
     reactionContextHook?: (agent: any, ctx: any) => string;
     onUsage?: (result: { usage?: { totalTokens?: number; promptTokens?: number; completionTokens?: number; costUSD?: number } }) => void;
@@ -336,6 +339,7 @@ export async function generateAgentReactions(
             : {}),
           apiKey: options.apiKey,
           ...(options.baseUrl ? { baseUrl: options.baseUrl } : {}),
+          limits: options.limits,
           stayOnProvider: options.stayOnProvider,
           _generateObjectImpl: options.generateObjectImpl,
           onUsage: options.onUsage,

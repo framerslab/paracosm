@@ -21,7 +21,7 @@ import {
   credentialFingerprint,
   resolveProviderFromCredentials,
 } from '../../engine/provider/credentials.js';
-import { apiKeyFor, baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../../engine/provider/providers.js';
+import { apiKeyFor, baseUrlFor, fallbackChainFor, localCallLimits, providerFacts, staysOnProvider } from '../../engine/provider/providers.js';
 
 // ============================================================================
 // Types
@@ -362,11 +362,15 @@ export async function getOrCreateChatAgent(
     if (oldest) dropPoolEntry(...oldest);
   }
 
+  // On a model on this machine an answer may take minutes; the agent's
+  // duration control bounds each of its requests.
+  const localLimits = localCallLimits(provider);
   const chatAgent = createAgent({
     provider,
     model,
     apiKey: providerApiKey,
     ...(providerBaseUrl ? { baseUrl: providerBaseUrl } : {}),
+    ...(localLimits ? { controls: { maxDurationMs: localLimits.requestTimeout } } : {}),
     ...(provider === 'anthropic' ? { effort: 'low' } : {}),
     fallbackProviders: fallbackChainFor(provider, providerApiKey, staysOnProvider(opts.stayOnProvider, opts.baseUrl)),
     name: colonist.name,

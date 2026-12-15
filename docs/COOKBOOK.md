@@ -1193,9 +1193,9 @@ const branch = await wm.forkFromArtifact(parent, 3);
 const child = await branch.simulate({ actor: otherActor, ...local, maxTurns: 6, seed: 42 });
 ```
 
-A compile on Ollama from a brief or a URL searches the web for the brief's facts only when you turn search on (`webSearch: true` on `run()`, `runMany()` and `compileScenario()`, `--web-search` on the command line) and a search key is set: by default the brief's search queries stay on your computer.
+A compile on Ollama from a brief or a URL searches the web for the brief's facts only when you turn search on (`webSearch: true` on `run()`, `runMany()` and `compileScenario()`, `--web-search` on the command line) and a search key is set: by default the brief's search queries stay on your computer. A brief compiled in the dashboard on Ollama is never searched for, and its progress list says **No web search for this brief**. Studio searches only when you tick **Search the web** under Ground it.
 
-In the dashboard, once a run from Settings has run on Ollama, Quickstart compiles a brief and writes leaders on that run's provider, model and address too, and a chat with a person of a saved run on Ollama runs on that run's model at the server's own Ollama address (`OLLAMA_BASE_URL`). A saved run whose calls went to another address is refused with what to set.
+In the dashboard, once a run from Settings has run on Ollama, Quickstart compiles a brief and writes leaders on that run's provider, model and address too, and a chat with a person of a saved run on Ollama runs on that run's model at the server's own Ollama address (`OLLAMA_BASE_URL`). A saved run whose calls went to another address is refused with what to set. Two parts of the dashboard do not follow Settings: the Digital twin tab and Studio, when it prepares a scenario, call OpenAI or Anthropic when one of their keys is set. Start the dashboard with neither key set to keep every model call on your computer.
 
 `baseUrl` points the calls at an Ollama on another address (a GPU box on the LAN); without it Paracosm reads `OLLAMA_BASE_URL`, else uses `http://localhost:11434`. A client from `createParacosmClient()` takes the call's own `baseUrl` first, then the client's `baseUrl` option, then `PARACOSM_BASE_URL`.
 
@@ -1228,7 +1228,30 @@ Paracosm sends every call to AgentOS with the provider, the model and the addres
 
 ### Which models
 
-*Untested:* we have not yet measured which local models finish a six-turn run cleanly, and this table will hold the measurements when they exist. Until then:
+**Measured on 15 December 2026, with no GPU.** Each model ran on a GitHub `ubuntu-latest` runner with 4 CPU cores (AMD EPYC 9V45) and 15.6 GiB of memory, on Ollama 0.40.22 started with `OLLAMA_CONTEXT_LENGTH=32768`, with every network but the loopback turned off and no hosted key set ([the run](https://github.com/framerslab/paracosm/actions/runs/49520888619)). Each compiled `scenarios/submarine.json` with `paracosm compile`, then ran Mars Genesis for two turns with `paracosm run 2`. Both finished on the local model alone, and each saved its run at $0.00.
+
+| | `qwen2.5:3b` | `qwen2.5:7b` |
+|---|---|---|
+| Speed on one short request | 82 tokens a second read, 20 written | 37 read, 9 written |
+| Compile | 205 seconds; 6 of its 7 parts written by the model, 1 on the compiler's fallback | 750 seconds; 4 written, 3 on the fallback |
+| Two-turn run | 55 minutes, 38 model calls | 50 minutes, 28 model calls |
+| Requests to Ollama | 55, all answered: median 140 seconds, longest 530, 34 over a minute | 42, all answered: median 120 seconds, longest 930, 32 over a minute |
+| Department reports the model wrote | 1 of 6; the other 5 empty fallbacks | 6 of 6 |
+| Commander decisions | 0 of 2; both took the safe fallback | 2 of 2 (one bold choice failed, one held) |
+| Reactions | 120 of 130 | 130 of 130 |
+| Forged tools approved | 1 | 1 |
+
+Before requests to Ollama could take longer than a minute, neither model finished either command: on a runner with 4 cores of an AMD EPYC 7763, the compile stopped after 62 seconds and the run before its first turn, with `timeout of 60000ms exceeded` ([the run](https://github.com/framerslab/paracosm/actions/runs/49518377567)).
+
+One request to Ollama may take up to an hour, the time it waits while Ollama answers others included. `requestTimeoutMs` on the call, or `PARACOSM_REQUEST_TIMEOUT_MS` in the environment, sets another limit in milliseconds:
+
+```bash
+PARACOSM_REQUEST_TIMEOUT_MS=600000 paracosm run 2 --provider ollama --model qwen2.5:3b   # ten minutes a request
+```
+
+A compile sends Ollama one request at a time. A run sends a turn's departments side by side, and Ollama answers them in turn unless you start it with a higher `OLLAMA_NUM_PARALLEL`. Stopping a run or a compile ends the request it waits on.
+
+So on CPU alone `qwen2.5:3b` is fast enough to finish but too small to write most of a run, and `qwen2.5:7b` wrote every part of it. *Untested:* no machine with a GPU, and no run longer than two turns, has been measured yet, so this table is advice:
 
 | Size | Examples | Expect |
 |---|---|---|

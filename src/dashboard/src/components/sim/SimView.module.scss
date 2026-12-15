@@ -196,6 +196,13 @@
   background: var(--bg-deep);
 }
 
+// The launch's words, read out as they change; the wait's clock stands under them, outside.
+.centerStateWords {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
 // "Simulation starting...", "Connecting...", "No simulation running" —
 // friendly sentence-case prose; preserve casing. Sibling
 // .centerStateHeadingAmber below stays sentence case for the same reason.

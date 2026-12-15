@@ -70,6 +70,10 @@ Options:
   --emotionality <0-1>
   --honesty <0-1>         HEXACO honesty-humility override
 
+Environment:
+  PARACOSM_REQUEST_TIMEOUT_MS  Longest one request to a model on this computer
+                               may take (default: 3600000, one hour)
+
 Positional turn count: a single trailing number is read as --turns
   paracosm run 5          # equivalent to: paracosm run --turns 5
 `;
@@ -93,6 +97,7 @@ Options:
 
 Environment:
   OLLAMA_BASE_URL       Where Ollama listens (default: http://localhost:11434)
+  PARACOSM_REQUEST_TIMEOUT_MS  Longest one request to a model on this computer may take (default: 3600000, one hour)
   PORT                  Dashboard port (default: 3456)
   HOST                  Address to listen on (default: 127.0.0.1; 0.0.0.0 for a container or a LAN)
   PARACOSM_ALLOWED_HOSTS Additional names a local server answers besides localhost, IP addresses and HOST (comma-separated, no port)

@@ -37,7 +37,7 @@ import {
   VISITOR_KEY_TRANSPORT_REFUSAL,
 } from '../engine/provider/credentials.js';
 import { hostedModelRouting, hostedRunModels } from './hosted-model-policy.js';
-import { addressDigest, baseUrlFor, isTextProvider, providerChoices, providerFacts, UnknownProviderError } from '../engine/provider/providers.js';
+import { addressDigest, baseUrlFor, isTextProvider, providerChoices, providerFacts, searchesByDefault, UnknownProviderError } from '../engine/provider/providers.js';
 import {
   describeCustomScenarioSource,
   type CustomScenarioEntry,
@@ -455,11 +455,16 @@ function refuseUnencryptedKeys(req: IncomingMessage, res: ServerResponse, namedP
   return true;
 }
 
-/** Uses the compiler's seed test, including truthy values that are not strings. */
-function compileUsesHostSearch(body: Record<string, unknown>, env: NodeJS.ProcessEnv): boolean {
+/**
+ * Whether a compile reads the web on the server's search or scraping keys.
+ * Uses the compiler's seed test, including truthy values that are not
+ * strings. `webSearch` is the value the compile runs with, its default
+ * already worked out for the provider it runs on.
+ */
+function compileUsesHostSearch(body: Record<string, unknown>, webSearch: unknown, env: NodeJS.ProcessEnv): boolean {
   const seeded = Boolean(body.seedText || body.seedUrl);
   const scrapes = Boolean(body.seedUrl) && normalizeCredential(env.FIRECRAWL_API_KEY) !== undefined;
-  return seeded && ((body.webSearch ?? true) !== false || scrapes);
+  return seeded && (webSearch !== false || scrapes);
 }
 
 /**
@@ -759,14 +764,35 @@ function writeJsonError(res: ServerResponse, error: unknown, fallbackStatus = 40
   res.end(JSON.stringify({ error: publicErrorWords(error) }));
 }
 
-/** Resolves when the response can take more, or when it has closed. */
-function waitForDrain(res: ServerResponse): Promise<void> {
-  return new Promise(resolveDrain => {
+/**
+ * Writes one frame of a stream. Returns nothing while the response has room,
+ * so frames written in one turn still go out together; otherwise a promise
+ * that resolves once this frame has gone to the socket, the response drains,
+ * or it closes.
+ *
+ * The frame's own write callback is what makes a full response go on, not
+ * 'drain' alone: from Node 24.22.0 and 26.9.0, until nodejs/node#66782, a
+ * chunked response counts its backpressure in bytes while the socket counts a
+ * string in UTF-16 code units, so after frames with characters outside ASCII
+ * the response can hold nothing and still never emit 'drain'
+ * (https://github.com/nodejs/node/issues/66781).
+ */
+function writeFrame(res: ServerResponse, frame: string): Promise<void> | undefined {
+  let flushed = false;
+  let wake: (() => void) | null = null;
+  const room = res.write(frame, () => {
+    flushed = true;
+    wake?.();
+  });
+  if (room || flushed) return undefined;
+  return new Promise(resolveWritten => {
     const done = () => {
+      wake = null;
       res.off('drain', done);
       res.off('close', done);
-      resolveDrain();
+      resolveWritten();
     };
+    wake = done;
     res.on('drain', done);
     res.on('close', done);
   });
@@ -833,7 +859,7 @@ export interface CreateMarsServerOptions {
    * absent on a host-paid run, which then uses the environment's key. A
    * call on the run's own key carries `fallbackProviders: []`.
    */
-  generateText?: (args: { provider: string; model: string; prompt: string; apiKey?: string; baseUrl?: string; fallbackProviders?: [] }) => Promise<{ text: string }>;
+  generateText?: (args: { provider: string; model: string; prompt: string; apiKey?: string; baseUrl?: string; requestTimeout?: number; fallbackProviders?: [] }) => Promise<{ text: string }>;
   compileScenario?: (scenarioJson: Record<string, unknown>, options: Record<string, unknown>) => Promise<ScenarioPackage>;
   /**
    * The compile behind POST /api/quickstart/compile-from-seed; defaults to
@@ -4399,6 +4425,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const compileProviderId = typeof requestedProvider === 'string' && requestedProvider.trim()
           ? requestedProvider.trim()
           : undefined;
+        // Only `true` turns a compile's search on, and only `false` turns it
+        // off: a request that sends anything else is refused, before the
+        // stream opens, rather than read by its truthiness.
+        if (webSearch !== undefined && webSearch !== null && typeof webSearch !== 'boolean') {
+          res.writeHead(400, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ error: 'webSearch is true or false.' }));
+          return;
+        }
         if (compileProviderId !== undefined && !isTextProvider(compileProviderId)) {
           res.writeHead(400, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: new UnknownProviderError(compileProviderId).message }));
@@ -4424,12 +4458,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           apiKey: normalizeCredential(apiKey),
           anthropicKey: normalizeCredential(anthropicKey),
         };
-        if (serverMode === 'hosted_demo' &&
-            (!hasProviderCredentials(compileCredentials) || compileUsesHostSearch(body, env)) &&
-            fromAnotherSite(req, allowedOrigins)) {
-          writeCrossSiteRefusal(res);
-          return;
-        }
         // The hosted demo's model policy (hosted-model-policy.ts), checked
         // before the compile limit counts the request: a host-paid compile
         // on OpenAI, a compile on the caller's key on that key's provider,
@@ -4440,6 +4468,22 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           credentials: compileCredentials,
           requestedProvider: compileProviderId,
         });
+        // The provider the compile runs on, which on the hosted demo is not
+        // always the one the request names.
+        const envDefaultProvider = env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY ? 'anthropic' : 'openai';
+        const provider = compileRouting && compileRouting.payer !== 'refused'
+          ? compileRouting.provider
+          : resolveProviderFromCredentials(compileProviderId, compileCredentials, envDefaultProvider);
+        // A compile on a model on this machine searches the web only when
+        // the request turns search on. Worked out once, so the checks and
+        // the day's count below read what the compile itself runs with.
+        let compileWebSearch: boolean = webSearch ?? searchesByDefault(provider);
+        if (serverMode === 'hosted_demo' &&
+            (!hasProviderCredentials(compileCredentials) || compileUsesHostSearch(body, compileWebSearch, env)) &&
+            fromAnotherSite(req, allowedOrigins)) {
+          writeCrossSiteRefusal(res);
+          return;
+        }
         if (compileRouting?.payer === 'refused') {
           console.log('  [demo-mode] /compile refused: a host-paid compile needs the host OpenAI key');
           writeHostedRefusal(res, compileRouting);
@@ -4511,7 +4555,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // past the limit it is refused.
         // Whether the compile reads a brief or a link besides the file: its maker's list says so.
         const compileGrounded = [seedText, seedUrl].some(seed => typeof seed === 'string' && seed.trim() !== '');
-        let compileWebSearch = webSearch ?? true;
         // True once the search asked for is left out: the answer says so, and the page does not take the result for a searched one.
         let searchSkipped = false;
         let compileMaxSearches = maxSearches;
@@ -4551,10 +4594,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           }
         }
 
-        const envDefaultProvider = env.ANTHROPIC_API_KEY && !env.OPENAI_API_KEY ? 'anthropic' : 'openai';
-        const provider = compileRouting
-          ? compileRouting.provider
-          : resolveProviderFromCredentials(compileProviderId, compileCredentials, envDefaultProvider);
         // Force the cheapest class only when the host is billing
         // (hosted-demo mode + no session key). Local dev and BYO-key
         // paths honor the requested model.
@@ -5889,14 +5928,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             prevTs = ev.ts;
           }
           try {
-            // A frame the reader has not taken yet waits for 'drain', so
-            // a reader that does not read holds a buffer's worth of the
-            // session, never the whole of it.
+            // A response with no room waits until its frame has gone to
+            // the reader's socket, so a reader that does not read holds a
+            // buffer's worth of the session, never the whole of it.
             const frame = publicResultFrame(ev.sse);
             const visible = hideBrief ? withoutBrief(frame) : frame;
             const outgoing = first ? withRunProvenance(visible, provenance) : visible;
             first = false;
-            if (!res.write(outgoing)) await waitForDrain(res);
+            const written = writeFrame(res, outgoing);
+            if (written) await written;
           } catch {
             return;
           }

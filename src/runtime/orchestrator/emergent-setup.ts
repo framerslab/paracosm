@@ -34,7 +34,7 @@ import {
 // sites continue to import from this module without churn.
 export { validateForgeShape, inferSchemaFromTestCases };
 import { DEFAULT_EXECUTION, type SimulationExecutionConfig } from '../../cli/sim-config.js';
-import { baseUrlFor, fallbackChainFor, providerFacts, staysOnProvider } from '../../engine/provider/providers.js';
+import { baseUrlFor, fallbackChainFor, localCallLimits, providerFacts, staysOnProvider, type ModelCallLimits } from '../../engine/provider/providers.js';
 import { refusedWordIn } from '../../engine/compiler/own-context.js';
 import {
   searchCredential,
@@ -161,6 +161,8 @@ export function createEmergentEngine(
   stayOnProvider?: boolean,
   /** The address judge calls go to, for a provider on this machine; see `RunOptions.baseUrl`. */
   baseUrl?: string,
+  /** How long a judge call may take on a model on this machine, and the run's stop signal. */
+  limits?: ModelCallLimits,
 ) {
   // A model on this machine takes no key, never falls back to another
   // provider, and is reached at its own address.
@@ -170,6 +172,7 @@ export function createEmergentEngine(
     provider,
     ...(callKey ? { apiKey: callKey } : {}),
     ...(callUrl ? { baseUrl: callUrl } : {}),
+    ...localCallLimits(provider, limits),
     fallbackProviders: fallbackChainFor(provider, callKey, staysOnProvider(stayOnProvider, baseUrl)),
   };
   const llmCb = async (model: string, prompt: string) => {

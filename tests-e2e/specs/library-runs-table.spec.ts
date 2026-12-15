@@ -2555,6 +2555,8 @@ test.describe('offline', () => {
     await page.route(url => url.pathname.startsWith('/api/v1/runs') || url.pathname === '/sessions', route => online ? route.continue() : route.abort('internetdisconnected'));
     await keepInBrowser(page);
     await open(page, RUNS, WIDE, 'light');
+    // The Library's module has loaded and its read of the list has failed before the connection drops: without the module the tab says that it loads later, not what its list holds.
+    await expect(panel(page).getByText('Your runs did not load.')).toBeVisible();
     await context.setOffline(true);
     await expect(panel(page).getByText('You are offline. Runs kept on the server show when you are back online.')).toBeVisible();
     await expect(panel(page).getByText(/did not load/)).toHaveCount(0);

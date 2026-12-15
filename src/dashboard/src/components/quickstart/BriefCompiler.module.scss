@@ -251,6 +251,7 @@
 .steps li::marker { content: '○  '; }
 .steps li[data-state='done']::marker { content: '●  '; }
 .steps li[data-state='generating']::marker { content: '◉  '; }
+.steps li[data-state='skipped']::marker { content: '–  '; }
 
 .steps li[data-state='done']::marker,
 .steps li[data-state='generating']::marker {
