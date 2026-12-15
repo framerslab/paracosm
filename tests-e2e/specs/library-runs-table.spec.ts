@@ -695,16 +695,15 @@ test.describe('one table, and a run open in a panel beside it', () => {
     await expect(run.getByText('The server keeps the last 10 replays for a browser, and this run\u2019s replay was let go.', { exact: true })).toBeVisible();
     await expect(run.getByText(/did not load/)).toHaveCount(0);
     await expect(run.getByRole('button', { name: 'Retry' })).toHaveCount(0);
-    // A first visit's example opens whole, with no load error either.
-    const first = await pageFor(page, 'light');
-    await open(first, EXAMPLES, WIDE, 'light');
-    await expect(runPanel(first).getByTestId('watch-grid-panel').first()).toBeVisible();
-    await expect(runPanel(first).getByText(/did not load/)).toHaveCount(0);
     // A read that fails is the one that says the file did not load, with Retry.
     await page.route(url => url.pathname === '/api/v1/runs/fixture-run-2-leader-1', route => route.fulfill({ status: 500, body: '{}' }));
     await rows(page).nth(1).click();
     await expect(run.getByText('This run\u2019s file did not load.')).toBeVisible();
     await expect(run.getByRole('button', { name: 'Retry' })).toBeVisible();
+    // A first visit's example opens whole, with no load error either.
+    await open(page, EXAMPLES, WIDE, 'light');
+    await expect(runPanel(page).getByTestId('watch-grid-panel').first()).toBeVisible();
+    await expect(runPanel(page).getByText(/did not load/)).toHaveCount(0);
   });
 });
 
