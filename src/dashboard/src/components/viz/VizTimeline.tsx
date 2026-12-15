@@ -17,7 +17,7 @@
  * @module paracosm/dashboard/viz/VizTimeline
  */
 import type { CSSProperties, MouseEvent, ReactNode } from 'react';
-import { KIND_GLYPHS, type ChronicleEvent } from './grid/EventChronicle';
+import { KIND_GLYPHS, type ChronicleEvent } from './grid/eventChronicle';
 import styles from './VizTimeline.module.scss';
 
 /** The playback speeds, slowest first. */
@@ -67,20 +67,38 @@ interface VizTimelineProps {
   onMarkHover?: (mark: { kind: ChronicleEvent['kind']; side: 'a' | 'b'; turn: number } | null) => void;
   /** The Latest key, while the turn on screen is not the newest. */
   latest?: ReactNode;
-  /** A phone: the speed stands in More, and the marks draw without counts. */
+  /** A phone: the speed stands in More, and the line carries its turn numbers alone, each naming its events. */
   compact: boolean;
 }
 
+/**
+ * Visualization's timeline under the fields: Previous, Play and Next, the
+ * line of turns with the current one ringed and a scrubber on it, each turn's
+ * events as marks with their counts (a press shows the turn, a forge mark in
+ * Forge; Shift and a press opens the turn in Reports; a pointer or focus on a
+ * mark shows it on its colony's field through `onMarkHover`), the speed, and
+ * the Latest key while a turn before the newest is on screen. On a phone
+ * (`compact`) the line keeps its numbers alone and the speed moves to More.
+ */
 export function VizTimeline({
   currentTurn, turns, time, playing, speed, onTurnChange, onPlayPause, onStepBack, onStepForward, onSpeedChange,
   events, onMark, onMarkHover, latest, compact,
 }: VizTimelineProps) {
   const count = Math.max(1, turns.length);
   const byTurn = new Map<number, Map<ChronicleEvent['kind'], ChronicleEvent[]>>();
+  // One pass, each turn's events of a kind appended to their own list.
   for (const event of events) {
-    const kinds = byTurn.get(event.turn) ?? new Map<ChronicleEvent['kind'], ChronicleEvent[]>();
-    kinds.set(event.kind, [...(kinds.get(event.kind) ?? []), event]);
-    byTurn.set(event.turn, kinds);
+    let kinds = byTurn.get(event.turn);
+    if (!kinds) {
+      kinds = new Map<ChronicleEvent['kind'], ChronicleEvent[]>();
+      byTurn.set(event.turn, kinds);
+    }
+    let these = kinds.get(event.kind);
+    if (!these) {
+      these = [] as ChronicleEvent[];
+      kinds.set(event.kind, these);
+    }
+    these.push(event);
   }
   // A long run names every few turns on its line, the turn on screen and the last always.
   const every = Math.max(1, Math.ceil(count / (compact ? 6 : 12)));
@@ -145,7 +163,8 @@ export function VizTimeline({
           onChange={event => onTurnChange(Number(event.target.value))}
           className={styles.scrub}
           aria-label="Scrub timeline"
-          aria-valuetext={`Turn ${currentTurn + 1} of ${turns.length}`}
+          // The recorded turn and the run's last, as the line shows them, though a turn may be missing from the record.
+          aria-valuetext={`Turn ${turns[currentTurn] ?? currentTurn + 1} of ${turns.at(-1) ?? turns.length}`}
         />
       </div>
       <div className={styles.end}>

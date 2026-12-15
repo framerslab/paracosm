@@ -52,23 +52,6 @@ $read-size: 15px;
   container-type: size;
 }
 
-// A screen under 500 px tall scrolls as one page (App.module.scss
-// .vizShortScroll): the tab takes its content's height, so the page's scroll
-// reaches the row, the fields, the timeline and the keyboard list, and a
-// field takes 61% of the window (VizField.module.scss: with no block-size
-// container round it, 61cqb is 61% of the window's height), or 200 px.
-@media (max-height: 500px) {
-  .root {
-    flex: 1 0 auto;
-    overflow: visible;
-    container-type: inline-size;
-  }
-
-  .body {
-    flex: none;
-    overflow: visible;
-  }
-}
 
 // The row: views, Find, the events menu and the tab's keys, one row from 320 px.
 .toolbar {
@@ -164,6 +147,24 @@ $read-size: 15px;
   scrollbar-color: var(--edge-control) transparent;
 
   > * { flex-shrink: 0; }
+}
+
+// A screen under 500 px tall scrolls as one page (App.module.scss
+// .vizShortScroll): the tab takes its content's height, so the page's scroll
+// reaches the row, the fields, the timeline and the keyboard list, and a
+// field takes 61% of the window (VizField.module.scss: with no block-size
+// container round it, 61cqb is 61% of the window's height), or 200 px.
+@media (max-height: 500px) {
+  .root {
+    flex: 1 0 auto;
+    overflow: visible;
+    container-type: inline-size;
+  }
+
+  .body {
+    flex: none;
+    overflow: visible;
+  }
 }
 
 // Find, the divergence panel and Ecology's notice: bands under the row, open when asked.

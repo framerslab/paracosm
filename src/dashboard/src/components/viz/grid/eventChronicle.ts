@@ -5,7 +5,7 @@
  *
  * Pure: the same events give the same list.
  *
- * @module paracosm/dashboard/viz/grid/EventChronicle
+ * @module paracosm/dashboard/viz/grid/eventChronicle
  */
 
 interface ChronicleEvent {

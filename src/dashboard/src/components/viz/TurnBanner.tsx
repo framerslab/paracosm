@@ -21,6 +21,8 @@ interface TurnBannerProps {
    * the view that shows every actor.
    */
   cohortGridShown?: boolean;
+  /** The leaders on screen, whose outcomes come first, so choosing a leader brings theirs into the story. */
+  first?: readonly string[];
 }
 
 interface LeaderTurnSummary {
@@ -141,7 +143,7 @@ const MAX_INLINE_OUTCOMES = 6;
  * `MAX_INLINE_OUTCOMES` lines and trail with a count chip for the rest
  * so the banner stays under a screen on large cohort runs.
  */
-export function TurnBanner({ state, currentTurn, linesTarget, cohortGridShown = true }: TurnBannerProps) {
+export function TurnBanner({ state, currentTurn, linesTarget, cohortGridShown = true, first }: TurnBannerProps) {
   // Cohort runs (3+ actors) render all per-actor outcome lines which
   // can eat 6+ rows of vertical space on the viz tab, squeezing the
   // cohort grid below to just its column headers with the bodies
@@ -153,12 +155,13 @@ export function TurnBanner({ state, currentTurn, linesTarget, cohortGridShown = 
 
   const summaries = useMemo(() => {
     const out: Array<{ actorId: string; summary: LeaderTurnSummary | null }> = [];
-    for (const actorId of state.actorIds) {
+    const order = first ? [...first.filter(id => state.actorIds.includes(id)), ...state.actorIds.filter(id => !first.includes(id))] : state.actorIds;
+    for (const actorId of order) {
       const side = state.actors[actorId];
       out.push({ actorId, summary: side ? summarize(side, currentTurn) : null });
     }
     return out;
-  }, [state.actorIds, state.actors, currentTurn]);
+  }, [state.actorIds, state.actors, currentTurn, first]);
 
   const populated = summaries.filter((entry): entry is { actorId: string; summary: LeaderTurnSummary } => entry.summary !== null);
   const headline = populated.find(p => p.summary.eventTitle)?.summary;
@@ -193,7 +196,7 @@ export function TurnBanner({ state, currentTurn, linesTarget, cohortGridShown = 
         <div className={styles.lineMore}>
           +{hidden} more {'\u00b7'} {cohortGridShown
             ? `see cohort grid ${linesTarget ? 'above' : 'below'} for the rest`
-            : `the list of ${state.actorIds.length} leaders beside the fields holds the rest`}
+            : `choose one in the list of ${state.actorIds.length} leaders to read their turn here`}
         </div>
       )}
     </>

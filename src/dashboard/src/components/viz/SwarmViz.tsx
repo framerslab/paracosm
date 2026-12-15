@@ -18,7 +18,7 @@ import { GridModePills, type GridMode } from './grid/GridModePills.js';
 import { GridHelpOverlay } from './grid/GridHelpOverlay.js';
 import { useMediaQuery, TOUCH_KEYS_QUERY } from './grid/useMediaQuery.js';
 import { TimelineSparkline } from './grid/TimelineSparkline.js';
-import { CHRONICLE_FILTERS, chronicleOf, type ChronicleFilter, type ChronicleEvent } from './grid/EventChronicle.js';
+import { CHRONICLE_FILTERS, chronicleOf, type ChronicleFilter, type ChronicleEvent } from './grid/eventChronicle.js';
 import { TurnProgress } from './grid/TurnProgress.js';
 import { ColonistSearch, type SearchMatch } from './grid/ColonistSearch.js';
 import {
@@ -247,7 +247,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
 
   const handlePlayPause = useCallback(() => {
     if (playhead) {
-      if (stoppedPair && !playing && currentTurn === maxTurn - 1) playhead.restart();
+      // Play on the last turn of a run that has ended plays it again from its first turn.
+      if ((stoppedPair || state.isComplete) && !playing && currentTurn === maxTurn - 1) playhead.restart();
       else playhead.toggle();
       return;
     }
@@ -256,7 +257,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       if (!p && currentTurn >= maxTurn - 1) setCurrentTurn(0);
       return !p;
     });
-  }, [currentTurn, maxTurn, playhead, playing, stoppedPair]);
+  }, [currentTurn, maxTurn, playhead, playing, stoppedPair, state.isComplete]);
 
   // Viz exposes indices to its controls. Shared playback uses the recorded
   // turn number, even when one side skipped a snapshot.
@@ -305,6 +306,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   >(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [findOpen, setFindOpen] = useState(false);
+  // Find opens at the top of the tab's scroll: it comes into view, where its field takes the keys.
+  useEffect(() => { if (findOpen) document.getElementById('viz-find')?.scrollIntoView({ block: 'nearest' }); }, [findOpen]);
   const [storyOpen, setStoryOpen] = useState(false);
   // A phone's key line folds behind the Key key in More, under the row.
   const [keyOpen, setKeyOpen] = useState(false);
@@ -876,13 +879,18 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       label: `Tool ${line.name}, ${departmentName(line.department)}, ${verdictWords(line)}, turn ${line.turn}`,
     }))), [runView.lines]);
   const forgeLinks = useMemo(() => (['a', 'b'] as const).map((side, place): RunFieldLink[] => {
+    // A line starts at the attempt that made the tool: the first the judge approved, or the first of any
+    // where the record names no approval.
+    const firstApproved = new Map<string, string>();
     const firstMark = new Map<string, string>();
     for (const line of runView.lines) {
-      if (line.kind === 'tool' && line.place === place && !firstMark.has(line.name)) firstMark.set(line.name, line.id);
+      if (line.kind !== 'tool' || line.place !== place) continue;
+      if (!firstMark.has(line.name)) firstMark.set(line.name, line.id);
+      if (line.approved && !firstApproved.has(line.name)) firstApproved.set(line.name, line.id);
     }
     const links = new Map<string, RunFieldLink>();
     for (const reuse of forgeFeeds[side].reuses) {
-      const from = firstMark.get(reuse.name);
+      const from = firstApproved.get(reuse.name) ?? firstMark.get(reuse.name);
       if (!from || reuse.turn > turnOnScreen || !reuse.callingDept) continue;
       const id = `${from}>${reuse.callingDept.toLowerCase()}`;
       links.set(id, { id, from, department: reuse.callingDept });
@@ -1014,7 +1022,9 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     : '';
 
   // A phone shows one field: the pair's tab picks it, a larger run's list picks its leader.
-  const effectiveFocusedSide: 'a' | 'b' | null = oneField ? (isCohort ? 'a' : focusedSide ?? 'a') : focusedSide;
+  // Full size on a second field that is no longer shown gives way, so the first is never left hidden.
+  const effectiveFocusedSide: 'a' | 'b' | null = oneField ? (isCohort ? 'a' : focusedSide ?? 'a')
+    : focusedSide === 'b' && shownIds.length < 2 ? null : focusedSide;
   // A phone's leader tab stands in the shown field's head, so a pressed tab
   // moves to the other field's head: focus follows it there.
   const tabToFocus = useRef<'a' | 'b' | null>(null);
@@ -1120,7 +1130,10 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     .filter(mood => histories.some(history => history.at(-1)?.cells.some(cell => cell.alive && (cell.mood || 'neutral') === mood)))
     .map(mood => ({ mood, color: `var(--mood-${mood})` })) : undefined;
   const keyNote = gridMode === 'divergence'
-    ? `${divergedCount} ${divergedCount === 1 ? 'person is' : 'people are'} alive in one colony and not in the other.`
+    ? shownIds.length < 2
+      // One colony on screen has nothing to differ from.
+      ? (oneField ? 'Divergence compares two colonies; a phone shows one of a larger run at a time.' : 'Divergence compares two colonies: set a leader beside the chosen one in the list.')
+      : `${divergedCount} ${divergedCount === 1 ? 'person is' : 'people are'} alive in one colony and not in the other.`
     : gridMode === 'ecology'
       ? 'Each quarter of a field is tinted by one reading: food, water, power and volume, stronger as it runs low.'
       : undefined;
@@ -1137,11 +1150,22 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     <LeadersKey count={state.actorIds.length} chosen={nameA} open={leadersOpen} controls={leadersId}
       onToggle={() => setLeadersOpen(open => !open)} />
   ) : oneField && sides.length > 1 ? (
-    <div role="tablist" aria-label="Leader panel selector" className={styles.leaderTabs}>
+    <div role="tablist" aria-label="Leader panel selector" className={styles.leaderTabs}
+      // The arrow keys, Home and End move between the two tabs; the tab's turn keys stay with the rest of the tab.
+      onKeyDown={event => {
+        if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const at = Math.max(0, sides.indexOf(effectiveFocusedSide ?? 'a'));
+        const to = event.key === 'Home' ? 0 : event.key === 'End' ? sides.length - 1
+          : (at + (event.key === 'ArrowRight' ? 1 : sides.length - 1)) % sides.length;
+        tabToFocus.current = sides[to];
+        setFocusedSide(sides[to]);
+      }}>
       {sides.map((side, index) => {
         const active = effectiveFocusedSide === side;
         return (
-          <button key={side} type="button" role="tab" aria-selected={active} onClick={() => { tabToFocus.current = side; setFocusedSide(side); }}
+          <button key={side} type="button" role="tab" aria-selected={active} tabIndex={active ? 0 : -1} onClick={() => { tabToFocus.current = side; setFocusedSide(side); }}
             className={styles.leaderTab} data-side={side}>
             <span className={styles.leaderTabNumber}>{(slots[index] ?? index) + 1}</span> {side === 'a' ? nameA : nameB}
           </button>
@@ -1195,7 +1219,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
                 lostIds={marksGaps ? aliveOnlyHere(other, shown) : undefined}
                 siblingHoveredId={index === 0 ? hoveredB : hoveredA}
                 onHoverChange={index === 0 ? setHoveredA : setHoveredB}
-                searchQuery={searchQuery}
+                // Find marks its matches only while it is open.
+                searchQuery={findOpen ? searchQuery : ''}
                 settings={gridSettings}
                 startTime={startingColony?.time ?? scenario.setup?.defaultStartTime}
                 focusedSide={effectiveFocusedSide}
@@ -1318,7 +1343,9 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
           )}
           {storyOpen && (
             <section id="viz-turn-story" role="region" aria-label="Turn story" className={styles.story}>
-              <TurnBanner state={state} currentTurn={currentTurn} linesTarget={null} cohortGridShown={false} />
+              {/* The story reads the recorded turn on screen (the banner counts from 0), the leaders on screen first. */}
+              <TurnBanner state={state} currentTurn={((playhead ? playhead.turns[currentTurn] : snapsA[currentTurn]?.turn) ?? currentTurn + 1) - 1}
+                linesTarget={null} cohortGridShown={false} first={shownIds} />
               <HighlightStrip text={highlight.text} turn={highlight.turn} />
               <TimelineSparkline
                 snapsA={snapsA}

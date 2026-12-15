@@ -81,6 +81,7 @@ function figuresOf(shown: TurnSnapshot, before: TurnSnapshot | undefined): Figur
   ];
 }
 
+/** One colony's column: its leader, its turn and the one before, and the field it holds. */
 interface VizFieldProps {
   /** The leader's number among the run's, from 1. */
   number: number;
@@ -107,6 +108,15 @@ interface VizFieldProps {
   children: ReactNode;
 }
 
+/**
+ * One colony's column on the Visualization tab: the head (number, name,
+ * archetype, turn and year, people alive, and the field's key to its mood mix,
+ * ages and departments), the field given as `children`, and the four figures
+ * under it. `side` gives the column the first leader's amber or the second's
+ * teal. On a phone the column of the leader not picked is `hidden`, and
+ * `picker` (the pair's tabs or a larger run's Leaders key) stands in the head
+ * in place of the number and name.
+ */
 export function VizField({ number, name, nameAuthored, archetype, archetypeAuthored, shown, before, turns, side, hidden = false, picker, children }: VizFieldProps) {
   const id = useId();
   const [open, setOpen] = useState(false);

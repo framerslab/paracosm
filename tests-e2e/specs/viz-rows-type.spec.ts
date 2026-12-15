@@ -837,7 +837,8 @@ for (const look of LOOKS) {
           const where = `${width}, ${look}, ${mode}`;
           // The toolbar, with the arrow keys it shows when it scrolls.
           const toolbar = vizToolbar(page).locator('xpath=..');
-          await moreKey(page).click();
+          // More may still be open from the key on a phone (showKey): open it only when it is shut.
+          if (!await morePanel(page).isVisible()) await moreKey(page).click();
           await expect(morePanel(page)).toBeVisible();
           await painted(page);
           await picture(page, `${width}-${look}-toolbar-${mode}-more-open`, toolbar, 200);

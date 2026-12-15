@@ -600,7 +600,8 @@ for (const size of WIDTHS) {
       await stepTurns(page, run.turns, run.turns - 1);
       await page.waitForTimeout(800);
       const oneBack = await Promise.all(sides.map(side => greysOf(page, fieldOf(page, side))));
-      expect(Math.max(...sides.map((_, i) => changedShare(atLast[i], oneBack[i]))), 'the tiles change with the turn').toBeGreaterThan(0.01);
+      // Each field shown draws its own turn's tiles.
+      for (const i of sides.keys()) expect(changedShare(atLast[i], oneBack[i]), `field ${i + 1}: the tiles change with the turn`).toBeGreaterThan(0.01);
 
       // A jump to turn 1 draws turn 1.
       await tab(page).getByRole('slider', { name: 'Scrub timeline' }).press('Home');

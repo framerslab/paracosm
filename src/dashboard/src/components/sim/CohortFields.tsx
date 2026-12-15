@@ -182,7 +182,7 @@ export function LeadersKey({ count, chosen, open, controls, onToggle }: {
 }
 
 /** One leader's row of Visualization's ranked list. */
-const LeaderRow = memo(function LeaderRow({ slot, rank, name, authored, figure, figureName, share, tone, stop, onChoose, onBeside, onStop }: {
+const LeaderRow = memo(function LeaderRow({ slot, rank, name, authored, figure, figureName, share, tone, pin, stop, onChoose, onBeside, onStop }: {
   slot: number;
   rank: number;
   name: string;
@@ -192,13 +192,15 @@ const LeaderRow = memo(function LeaderRow({ slot, rank, name, authored, figure, 
   /** The figure's share of the largest one shown, from 0 to 1, for its bar. */
   share: number;
   tone: 'a' | 'b' | 'n';
+  /** A leader on screen held in the list's view: the one higher in the list holds above the other. */
+  pin?: 'first' | 'second';
   stop: boolean;
   onChoose: (slot: number) => void;
   onBeside: (slot: number) => void;
   onStop: (slot: number) => void;
 }) {
   return (
-    <li className={styles.row} data-leader={slot + 1} data-tone={tone} aria-label={`Leader ${slot + 1}: ${name}`}>
+    <li className={styles.row} data-leader={slot + 1} data-tone={tone} data-pin={pin} aria-label={`Leader ${slot + 1}: ${name}`}>
       {/* Word spaces between the parts, which the grid leaves out, so the row's words read apart. */}
       <span className={styles.rank} aria-hidden="true">{rank}</span>{' '}
       <button type="button" className={styles.rowChoose} data-cohort-key={slot} tabIndex={stop ? 0 : -1} aria-pressed={tone === 'a'}
@@ -301,6 +303,8 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
   const at = shown.some(one => one.slot === stop) ? stop : shown.some(one => one.slot === slots[0]) ? slots[0] : shown[0]?.slot;
   const largest = Math.max(0, ...shown.map(one => Math.abs(one.value ?? 0)));
   const chosenName = readings.find(one => one.slot === slots[0])?.name ?? '';
+  // The leaders on screen as the list orders them: the higher of the two holds above the other at either end of its view.
+  const pinnedFirst = shown.findIndex(one => one.slot === slots[0] || one.slot === slots[1]);
 
   function move(event: KeyboardEvent<HTMLUListElement>) {
     const keys = Array.from(list.current?.querySelectorAll<HTMLButtonElement>('[data-cohort-key]') ?? []);
@@ -335,6 +339,7 @@ export function CohortFields({ state, snapshots, turn, slots, metrics, running, 
         </div>
         {look === 'list' ? <ul ref={list} className={styles.rows} data-testid="leader-list" onKeyDown={move}>
           {shown.map((one, index) => <LeaderRow key={one.actor} slot={one.slot} rank={index + 1} name={one.name} authored={one.authored}
+            pin={one.slot === slots[0] || one.slot === slots[1] ? (index === pinnedFirst ? 'first' : 'second') : undefined}
             figure={metric ? one.value === undefined ? 'n/a' : `${formatHeaderMetric(one.value, metric)}` : ''}
             figureName={metric ? figureLabel(metric) : ''} share={largest > 0 ? Math.abs(one.value ?? 0) / largest : 0}
             tone={one.slot === slots[0] ? 'a' : one.slot === slots[1] ? 'b' : 'n'} stop={one.slot === at}
