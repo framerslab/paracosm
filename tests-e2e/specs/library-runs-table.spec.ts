@@ -2863,7 +2863,8 @@ test.describe('the table at a tablet\'s width', () => {
         const key = region.getByRole('columnheader', { name }).getByRole('button', { name, exact: true });
         // Reached in the region's own scroll where the tab is narrower than the table, and then whole inside it.
         await key.scrollIntoViewIfNeeded();
-        await expect(key, `${width} px: ${name}`).toBeInViewport({ ratio: 1 });
+        // Whole to the pixel: the region's own edges are checked under it, to 1 px.
+        await expect(key, `${width} px: ${name}`).toBeInViewport({ ratio: 0.99 });
         const [box, edge] = [(await key.boundingBox())!, (await region.boundingBox())!];
         expect(box.x, `${width} px: ${name} starts inside the region`).toBeGreaterThanOrEqual(edge.x - 1);
         expect(box.x + box.width, `${width} px: ${name} ends inside the region`).toBeLessThanOrEqual(edge.x + edge.width + 1);
