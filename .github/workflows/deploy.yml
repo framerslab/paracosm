@@ -253,6 +253,11 @@ jobs:
           mkdir -p build/dist build/src/dashboard build/docs
           cp -a compiled/. build/dist/
           cp -a built/dist/dashboard build/dist/dashboard
+          # Every file this release ships is dated now and listed: the deploy
+          # removes a dashboard file only 3 days after the last release that
+          # served it was replaced.
+          find build/dist/dashboard/dist/assets -type f -exec touch {} +
+          (cd build/dist/dashboard/dist/assets && find . -type f ! -name '.shipped*' >.shipped)
           cp -a built/src/dashboard/dist build/src/dashboard/dist
           cp -a built/docs/api build/docs/api
           node -e "const fs=require('fs'); const p=JSON.parse(fs.readFileSync('build/package.json')); p.version=process.env.VERSION; fs.writeFileSync('build/package.json', JSON.stringify(p, null, 2) + '\n')"
@@ -338,6 +343,13 @@ jobs:
           #   /.rate-limit.json, /.rate-limit.json.tmp: per-IP limits,
           #                       kept so a deploy is no fresh quota.
           #   /.retry-stats.json: the retry, forge and cache stats ring.
+          #
+          # The P rule keeps the earlier releases' dashboard files: a page
+          # opened before this deploy asks for its own release's files when
+          # the visitor opens another tab. Their names carry a hash of their
+          # content, so releases stand side by side. The script below removes
+          # the ones no release has served for 3 days.
+          #
           # scripts/check-deploy-keeps-host-data.sh runs these options
           # against a stand-in host in CI. Never add --delete-excluded:
           # it deletes the excluded paths too.
@@ -354,6 +366,7 @@ jobs:
             --exclude='/.rate-limit.json' \
             --exclude='/.rate-limit.json.tmp' \
             --exclude='/.retry-stats.json' \
+            --filter='P /dist/dashboard/dist/assets/***' \
             -e "ssh -i ~/.ssh/deploy_key" \
             build/ "root@${SERVER_IP}:${app_dir}/"
 
@@ -444,6 +457,21 @@ jobs:
           " </dev/null
           echo "Trial load passed for version $version on port $port"
 
+          # A stop ends every run in flight, and on the demo that is the
+          # visitor's one free run of the day. Wait until none is, for 8
+          # minutes at most: a six-turn run takes about 3 and a half. A
+          # server that does not answer has no run to wait for.
+          checks=0
+          wait_until=$(( $(date +%s) + 480 ))
+          while [ "$checks" -lt 48 ] && [ "$(date +%s)" -lt "$wait_until" ]; do
+            health=$(curl -fsS --max-time 2 "http://127.0.0.1:$port/health" </dev/null 2>/dev/null) || break
+            running=$(node -e 'try { console.log(Number(JSON.parse(process.argv[1]).runsInFlight) || 0); } catch { console.log(0); }' "$health" </dev/null)
+            [ "$running" -gt 0 ] || break
+            echo "Runs in flight: $running. The restart waits."
+            checks=$((checks + 1))
+            sleep 10 </dev/null
+          done
+
           # Stop before moving state, so the prior process finishes writing.
           # Atomic saves and legacy-buffer cleanup use the writable targets;
           # the aliases in the application directory stay in place.
@@ -501,6 +529,19 @@ jobs:
             attempt=$((attempt + 1))
             sleep 2 </dev/null
           done
+
+          # The new release serves. The one it replaced was served until now,
+          # so its files are dated now, however long ago it shipped; files no
+          # release has served for 3 days go. .shipped came with this release,
+          # and .shipped-live is the list the last successful deploy kept.
+          assets=dist/dashboard/dist/assets
+          if [ -d "$assets" ]; then
+            if [ -f "$assets/.shipped-live" ]; then
+              (cd "$assets" && xargs -r -d '\n' touch -c -- <.shipped-live)
+            fi
+            find "$assets" -type f ! -name '.shipped*' -mtime +3 -delete </dev/null
+            if [ -f "$assets/.shipped" ]; then cp "$assets/.shipped" "$assets/.shipped-live" </dev/null; fi
+          fi
 
           # Ensure pm2 resurrects the app after a reboot. Without this
           # systemd unit, a host reboot (Linode maintenance) brings nginx
