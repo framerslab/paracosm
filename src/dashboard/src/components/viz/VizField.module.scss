@@ -206,17 +206,18 @@
 }
 
 // Four figures in a row, each its label and value over its change. Each
-// column takes the width of its words and the room left falls between them.
+// column takes the width of its words, never less, and the room left falls
+// between them; no figure is cut.
 .figures {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, auto));
+  grid-template-columns: repeat(4, minmax(min-content, auto));
   justify-content: space-between;
   gap: 0 16px;
   margin: 0;
 
   > div {
     display: grid;
-    grid-template-columns: auto minmax(0, auto);
+    grid-template-columns: auto auto;
     align-items: baseline;
     gap: 0 8px;
     min-inline-size: 0;
@@ -231,21 +232,16 @@
 }
 
 .value {
-  overflow: hidden;
   color: var(--text-1);
   font: 600 var(--font-read-body, 18px)/1.25 var(--mono);
   font-variant-numeric: tabular-nums;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .change {
   grid-column: 1 / -1;
-  overflow: hidden;
   color: var(--text-2);
   font: 400 var(--font-read)/1.25 var(--sans);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 // A column under 560 px (many leaders, or a tablet) sets its head on two
@@ -280,18 +276,20 @@
   }
 
   .figures {
-    grid-template-columns: repeat(2, minmax(0, auto));
+    grid-template-columns: repeat(2, minmax(min-content, auto));
     gap: 0 10px;
   }
 
+  // Label, value and change on one line; a change with no room beside its
+  // value takes the next line whole.
   .figures > div {
     display: flex;
+    flex-wrap: wrap;
     gap: 0 5px;
-    white-space: nowrap;
   }
 
-  .figures dt, .value { flex: none; }
-  .change { flex: 1 1 auto; min-inline-size: 0; }
+  .figures dt, .value { flex: none; white-space: nowrap; }
+  .change { flex: none; white-space: nowrap; }
 }
 
 // A phone: the field's key is a 44 px target and the field takes 60.5% of the

@@ -1652,9 +1652,6 @@ function AppContent() {
           {activeTab !== 'sim' && replaySessionId && sse.status === 'replay_not_found' ? (
             <ReplayNotFoundBanner replaySessionId={replaySessionId} />
           ) : null}
-          {activeTab !== 'sim' && replaySessionId && sse.status !== 'replay_not_found' ? (
-            <ReplayBanner replaySessionId={replaySessionId} />
-          ) : null}
           <TopBar
             activeTab={activeTab}
             onTabChange={changeFrameTab}
@@ -1681,6 +1678,10 @@ function AppContent() {
             runExists={runExists}
             canRunAgain={gameState.isComplete && !gameState.isRunning && !showsDigitalTwin}
           />
+          {/* The saved-run line under the header: Watch's own on every tab (Watch sets it in its panel), one row on a phone. */}
+          {activeTab !== 'sim' && replaySessionId && sse.status !== 'replay_not_found' ? (
+            <ReplayBanner watch replaySessionId={replaySessionId} compact={phoneHead} />
+          ) : null}
           {/* In the page's flow under the tabs, so it covers none of the top bar's keys. */}
           {shareLink.shared && (
             <ShareLinkNote shared={shareLink.shared} onClose={shareLink.clear} />

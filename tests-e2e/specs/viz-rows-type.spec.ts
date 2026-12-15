@@ -177,6 +177,19 @@ const vizToolbar = (page: Page) => moreKey(page).locator('xpath=..');
 const morePanel = (page: Page) => page.getByRole('toolbar', { name: 'Viz tools' });
 /** The timeline: the play keys, the turn line with its scrubber and marks, the speed and Latest, one row. */
 const playRow = (page: Page) => page.getByTestId('viz-timeline');
+/**
+ * On a phone the key line and the keyboard legend fold behind More's Key
+ * key, under the timeline: opens them there. Wider, they always stand.
+ */
+async function showKey(page: Page): Promise<void> {
+  const chip = page.locator('.viz-content kbd').first();
+  if (await chip.isVisible().catch(() => false)) return;
+  const key = viz(page).getByRole('button', { name: 'Key', exact: true });
+  if (!await key.isVisible()) await moreKey(page).click();
+  if ((await key.getAttribute('aria-expanded')) !== 'true') await key.click();
+  await expect(chip).toBeVisible();
+}
+
 /** The keyboard legend: the row that holds its first key chip. */
 const legend = (page: Page) => page.locator('.viz-content kbd').first().locator('xpath=../..');
 const helpDialog = (page: Page) => page.getByRole('dialog', { name: 'Grid viz help' });
@@ -427,6 +440,8 @@ for (const look of LOOKS) {
     // The keyboard legend is at the panel's end, before the page footer: the mouse wheel over the panel brings it into view.
     await scrollBack(page);
     await painted(page);
+    await showKey(page);
+    await scrollBack(page);
     await wheelUntil(page, () => inView(legend(page)));
     await painted(page);
     await picture(page, `390x339-${look}-panel-end`);
@@ -466,6 +481,8 @@ for (const look of LOOKS) {
     // The panel's end: the timeline and the legend.
     await scrollBack(page);
     await painted(page);
+    await showKey(page);
+    await scrollBack(page);
     await wheelUntil(page, () => inView(legend(page)));
     await painted(page);
     await picture(page, `844x339-${look}-panel-end`);
@@ -721,6 +738,7 @@ for (const look of LOOKS) {
       await test.step(`${width}`, async () => {
         await page.setViewportSize(sizeAt(width));
         await painted(page);
+        await showKey(page);
         const row = legend(page);
         await expect(row).toBeAttached();
         await row.evaluate((el) => { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
@@ -834,6 +852,7 @@ for (const look of LOOKS) {
         await chooseMode(page, 'living');
 
         // The play controls and the legend, scrolled into view.
+        await showKey(page);
         await playRow(page).evaluate((el) => { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
         await legend(page).evaluate((el) => { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
         await painted(page);

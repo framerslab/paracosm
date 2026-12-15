@@ -4,7 +4,7 @@ import { aliveOnlyHere, colonyHistory } from '../sim/watch-grid.helpers';
 import { RUN_SPEEDS, TURN_STEP_MS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
 import { useRunExportProvenance } from '../shared/RunReportDownloads';
 import { markRunPng } from '../../exports/media-metadata';
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { downloadBlob, downloadJson } from '../../download';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState.js';
 import styles from './SwarmViz.module.scss';
@@ -45,7 +45,7 @@ import { CohortFields, LeadersKey, type LeadersFold } from '../sim/CohortFields'
 import { useRunView } from '../sim/useRunView';
 import { departmentName, verdictWords, type ToolLine } from '../sim/trace';
 import { VizField } from './VizField';
-import { EventKey, SPEEDS, VizTimeline } from './VizTimeline';
+import { SPEEDS, VizTimeline } from './VizTimeline';
 import {
   computeDivergence,
   type CellSnapshot,
@@ -306,6 +306,11 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
   const [searchQuery, setSearchQuery] = useState('');
   const [findOpen, setFindOpen] = useState(false);
   const [storyOpen, setStoryOpen] = useState(false);
+  // A phone's key line folds behind the Key key in More, under the row.
+  const [keyOpen, setKeyOpen] = useState(false);
+  const keyBand = useRef<HTMLElement>(null);
+  // Opened from More at the top, the key comes into view under the timeline.
+  useEffect(() => { if (keyOpen) keyBand.current?.scrollIntoView({ block: 'nearest' }); }, [keyOpen]);
   // Latest crisis event that hasn't been dismissed: drives the toast
   // banner. Keyed by turn + category so the same crisis is announced
   // once per turn across both leaders.
@@ -1074,6 +1079,17 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       Turn story
     </button>
   );
+  const keyKey = (
+    <button
+      type="button"
+      onClick={() => setKeyOpen(open => !open)}
+      aria-expanded={keyOpen}
+      aria-controls="viz-key"
+      className={styles.rowKey}
+    >
+      Key
+    </button>
+  );
   const speedMenu = (
     <select aria-label="Playback speed" value={speed} onChange={event => setSpeed(Number(event.target.value))} className={styles.rowSelect}>
       {SPEEDS.map(s => <option key={s} value={s}>{s}x</option>)}
@@ -1108,6 +1124,11 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     : gridMode === 'ecology'
       ? 'Each quarter of a field is tinted by one reading: food, water, power and volume, stronger as it runs low.'
       : undefined;
+  // The key line: the run view's marks and what the view on screen adds, with what closes it.
+  const tileKey = (end?: ReactNode) => (
+    <TileKey featured={anyFeatured} gap={gapsShown} lost={gapsShown} rejected={runView.anyRejected}
+      sources={gridMode !== 'forge'} moods={moodSwatches} reuse={gridMode === 'forge'} note={keyNote} end={end} />
+  );
 
   const sides = (['a', 'b'] as const).slice(0, shownIds.length);
   // On a phone the pair's two names are tabs in the shown field's head, and a
@@ -1255,6 +1276,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
               {touchKeys && storyKey}
               {touchKeys && diffKey}
               {touchKeys && helpKey}
+              {oneField && keyKey}
               {oneField && speedMenu}
               <button
                 type="button"
@@ -1404,14 +1426,19 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             latest={latestKey || undefined}
             compact={oneField}
           />
-          {/* From 600 px the keyboard list closes the key line's last line, or takes the line under it; on a phone it keeps its band. */}
-          <div className={styles.keyRow}>
-            <TileKey featured={anyFeatured} gap={gapsShown} lost={gapsShown} rejected={runView.anyRejected}
-              sources={gridMode !== 'forge'} moods={moodSwatches} reuse={gridMode === 'forge'} note={keyNote}
-              end={oneField ? undefined : <KeyLegend inline hints={legendHints} onShowAll={showHelp} />} />
-            {oneField && <EventKey />}
-          </div>
-          {oneField && <KeyLegend hints={legendHints} onShowAll={showHelp} />}
+          {/* On a phone the key line and the keyboard list open under the timeline from More's Key key. */}
+          {oneField && keyOpen && (
+            <section id="viz-key" ref={keyBand} role="region" aria-label="Key" className={styles.keyBand}>
+              {tileKey()}
+              <KeyLegend hints={legendHints} onShowAll={showHelp} />
+            </section>
+          )}
+          {/* From 600 px the key line stands under the timeline, the keyboard list closing its last line or taking the line under it. */}
+          {!oneField && (
+            <div className={styles.keyRow}>
+              {tileKey(<KeyLegend inline hints={legendHints} onShowAll={showHelp} />)}
+            </div>
+          )}
           {/* Turn changes told to a screen reader, without a visual change. */}
           <div aria-live="polite" aria-atomic="true" className={styles.srOnly}>
             {snapA && snapB

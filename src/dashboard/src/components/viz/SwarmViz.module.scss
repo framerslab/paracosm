@@ -292,6 +292,23 @@ $read-size: 15px;
   > * { pointer-events: auto; }
 }
 
+// A phone's key under the timeline, open from More's Key key.
+.keyBand {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px var(--page-inset) 4px;
+  padding-inline-end: var(--viz-inset-end, var(--page-inset));
+  border-block-start: 1px solid var(--edge-control);
+
+  // The keyboard list in the band's own edges.
+  [data-testid='viz-keyboard-list'] {
+    padding-inline: 0;
+    border-top: 0;
+    background: none;
+  }
+}
+
 .keyRow {
   display: flex;
   flex-wrap: wrap;

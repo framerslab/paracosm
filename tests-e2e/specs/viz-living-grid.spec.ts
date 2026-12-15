@@ -323,6 +323,11 @@ test.describe('the decided screen', () => {
               expect(box.y + box.height, `${what} ends inside the tab`).toBeLessThanOrEqual(panel.bottom + 1);
             };
             await inTab(tab(page).getByRole('button', { name: /^(Play|Pause)$/ }), 'the play key');
+            // No figure under a field is cut: each label, value and change stands whole in its box.
+            const cut = await tab(page).getByTestId('viz-field-figures').locator('dt, dd').evaluateAll(parts => parts
+              .filter(part => (part as HTMLElement).offsetParent !== null && part.scrollWidth > part.clientWidth + 1)
+              .map(part => part.textContent ?? ''));
+            expect(cut, 'no figure is cut').toEqual([]);
             if (size === WIDE) {
               await inTab(tab(page).getByTestId('viz-timeline'), 'the timeline');
               await inTab(tab(page).getByTestId('tile-key'), 'the key line');
@@ -406,8 +411,12 @@ test.describe('the decided screen', () => {
       await expect(fieldOf(page, 'a').getByRole('button', { name: 'Focus this panel' })).toBeVisible();
       await expect(tab(page).locator('kbd', { hasText: 'space' })).toBeVisible();
       await expect(tab(page).getByRole('button', { name: /^Jump to latest turn/ })).toBeVisible();
-      // The saved-run line over the tab says the run is a replay of a saved one.
-      await expect(page.getByRole('status').filter({ hasText: /^REPLAYING/ })).toBeInViewport();
+      // The saved-run line under the header is Watch's: the run, when it was saved, and that no model is called.
+      const savedRun = page.getByRole('status').filter({ hasText: /^Watching a saved run/ });
+      await expect(savedRun).toBeInViewport();
+      await expect(savedRun).toContainText(/No model is called\.$/);
+      const header = (await page.locator('#root').getByRole('banner').boundingBox())!;
+      expect((await savedRun.boundingBox())!.y, 'the saved-run line stands under the header').toBeGreaterThanOrEqual(header.y + header.height - 1);
       await page.screenshot({ path: `${PICTURES}/timeline-turn-5-1440-dark.png` });
     } finally {
       await page.context().close();
@@ -510,6 +519,23 @@ test.describe('the decided screen', () => {
       const sizes = await list.evaluate(element => ({ scroll: element.scrollHeight, client: element.clientHeight }));
       expect(sizes.scroll, 'the list scrolls inside itself').toBeGreaterThan(sizes.client);
       expect((await fieldBoxes(page)).pageScroll, 'the page itself does not scroll').toBeLessThanOrEqual(0);
+      // The two leaders on screen stay in the list's view, framed in their colours with their rank, wherever it is scrolled.
+      for (const at of ['start', 'middle', 'end'] as const) {
+        await list.evaluate((element, where) => {
+          element.scrollTop = where === 'start' ? 0 : where === 'middle' ? element.scrollHeight / 2 : element.scrollHeight;
+        }, at);
+        await page.waitForTimeout(200);
+        const view = (await list.boundingBox())!;
+        for (const tone of ['a', 'b'] as const) {
+          const row = list.locator(`li[data-tone="${tone}"]`);
+          await expect(row).toHaveCount(1);
+          const box = (await row.boundingBox())!;
+          expect(box.y >= view.y - 1 && box.y + box.height <= view.y + view.height + 1,
+            `scrolled to its ${at}, the list shows the ${tone === 'a' ? 'first' : 'second'} chosen leader's row`).toBe(true);
+          await expect(row).toContainText(/^\s*\d+/);
+        }
+      }
+      await list.evaluate(element => { element.scrollTop = 0; });
       await page.screenshot({ path: `${PICTURES}/leaders-300-1440-dark.png` });
       await tab(page).getByRole('searchbox', { name: 'Find a leader' }).fill('Leader 217');
       await expect(leaderRows(page)).toHaveCount(1);

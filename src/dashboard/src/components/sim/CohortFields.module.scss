@@ -276,6 +276,20 @@
   &[data-tone='a'] { --row-tone: var(--field-tile-a); }
   &[data-tone='b'] { --row-tone: var(--field-tile-b); }
   &[data-tone='n'] { --row-tone: var(--text-3); }
+
+  // The leaders on screen stay in the list's view with their own rank: a
+  // chosen row scrolled past holds at the list's top, one not yet reached at
+  // its foot (the first chosen over the second at either end).
+  &[data-tone='a'],
+  &[data-tone='b'] {
+    position: sticky;
+    z-index: 1;
+    background: var(--bg-deep);
+    content-visibility: visible;
+  }
+
+  &[data-tone='a'] { inset-block: 0 45px; }
+  &[data-tone='b'] { inset-block: 45px 0; }
 }
 
 .rank {

@@ -114,12 +114,12 @@ export function VizTimeline({
                   : <button type="button" tabIndex={-1} className={styles.number} onClick={() => onTurnChange(index)}
                     data-quiet={index % every !== 0 && index !== currentTurn && index !== turns.length - 1 || undefined}
                     aria-label={`Turn ${turn}${words.length ? `: ${words.join(', ')}` : ''}`}>{turn}</button>}
-                <span className={styles.marks}>
+                {/* A phone's line carries no marks: their counts have no room there, and each number names its turn's events. */}
+                {!compact && <span className={styles.marks}>
                   {KIND_ORDER.map(kind => {
                     const these = kinds?.get(kind);
                     if (!these?.length) return null;
                     const label = `Turn ${turn}: ${countWords(kind, these.length)}`;
-                    if (compact) return <span key={kind} className={styles.mark} data-event-kind={kind} aria-hidden="true">{KIND_GLYPHS[kind]}</span>;
                     return (
                       <button key={kind} type="button" className={styles.mark} data-event-kind={kind} aria-label={label}
                         title={`${label}${kind === 'forge' ? ', in the Forge view' : ''} · Shift and press to open the turn in Reports`}
@@ -132,7 +132,7 @@ export function VizTimeline({
                       </button>
                     );
                   })}
-                </span>
+                </span>}
               </li>
             );
           })}
