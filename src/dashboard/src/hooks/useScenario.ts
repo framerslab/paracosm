@@ -34,6 +34,9 @@ export interface ScenarioClientPayload {
     actorNoun?: string;
     /** Plural form of `actorNoun`. Default "actors". */
     actorNounPlural?: string;
+    /** What one step of the scenario's time is called ("year"), and its plural; absent where it names none. */
+    timeUnitNoun?: string;
+    timeUnitNounPlural?: string;
     /** Optional 1-2 sentence "what is this scenario about" copy
      *  surfaced on the LoadedScenarioCTA. <=200 chars, plain prose. */
     tagline?: string;
@@ -77,6 +80,8 @@ export interface ScenarioClientPayload {
     /** `max` and `initial` are the world field's: a percent metric held on
      *  0 to 1 declares max 1, one held on 0 to 100 declares max 100. */
     headerMetrics: ScenarioHeaderMetric[];
+    /** Every measure a turn of the scenario records, the header metrics among them; absent from an older server. */
+    measures?: ScenarioHeaderMetric[];
     tooltipFields: string[];
     reportSections: Array<'crisis' | 'departments' | 'decision' | 'outcome' | 'quotes' | 'causality'>;
     departmentIcons: Record<string, string>;
@@ -192,20 +197,21 @@ export function useScenario() {
   return { scenario, ready, failed, retryNow };
 }
 
-/** Older recordings can resolve their own scenario by ID. Never use the current pick. */
-export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorded: ScenarioHeaderMetric[] | undefined) {
-  const [lookup, setLookup] = useState<{ id: string; metrics: ScenarioHeaderMetric[] }>();
+/**
+ * A scenario read by its id, for a saved run that is not of the current
+ * pick: undefined until it answers, and for one this server does not hold.
+ */
+export function useScenarioById(scenarioId: string | undefined): ScenarioClientPayload | undefined {
+  const [scenario, setScenario] = useState<ScenarioClientPayload>();
 
   useEffect(() => {
-    if (!scenarioId || recorded) return;
+    if (!scenarioId) return;
     const controller = new AbortController();
     const load = () => {
       void fetch(`/scenario?${new URLSearchParams({ id: scenarioId })}`, { signal: controller.signal })
         .then(response => response.ok ? response.json() as Promise<ScenarioClientPayload> : undefined)
-        .then(scenario => {
-          if (!controller.signal.aborted && scenario?.id === scenarioId && Array.isArray(scenario.ui?.headerMetrics)) {
-            setLookup({ id: scenarioId, metrics: scenario.ui.headerMetrics });
-          }
+        .then(found => {
+          if (!controller.signal.aborted && found && found.id === scenarioId && Array.isArray(found.ui?.headerMetrics)) setScenario(found);
         })
         .catch(() => { /* The recording's raw readings are still available. */ });
     };
@@ -215,7 +221,13 @@ export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorde
       controller.abort();
       window.removeEventListener('online', load);
     };
-  }, [scenarioId, recorded]);
+  }, [scenarioId]);
 
-  return recorded ?? (lookup?.id === scenarioId ? lookup?.metrics : undefined);
+  return scenario?.id === scenarioId ? scenario : undefined;
+}
+
+/** Older recordings can resolve their own scenario by ID. Never use the current pick. */
+export function useRecordedHeaderMetrics(scenarioId: string | undefined, recorded: ScenarioHeaderMetric[] | undefined) {
+  const own = useScenarioById(recorded ? undefined : scenarioId);
+  return recorded ?? own?.ui.headerMetrics;
 }

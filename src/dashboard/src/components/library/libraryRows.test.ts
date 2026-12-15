@@ -6,7 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserRow, exampleRow, rowInScenario, rowMatches, savedRow } from './libraryRows.js';
+import { browserRow, exampleRow, ownRow, ownTitle, resultName, resultWord, rowInScenario, rowMatches, rowName, savedRow, sortKeyWords, sortWords } from './libraryRows.js';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import type { SimEvent } from '../../hooks/useSSE';
 
@@ -74,4 +74,43 @@ test('an example of three leaders names two and is found by a search for the thi
   assert.equal(row.leaderCount, 3);
   assert.equal(rowMatches(row, 'priya'), true);
   assert.equal(rowMatches(row, 'nobody'), false);
+});
+
+test('an example leads its name with its own title, and its result line says whose population it draws', () => {
+  const row = exampleRow({
+    id: 'example-2', title: 'B Engineers Mars into Prosperity', scenarioName: 'Mars Genesis', createdAt: Date.parse('2026-11-18T18:10:00.000Z'),
+    leaders: ['Aria Chen', 'Dietrich Voss'], turns: 6, costUSD: 0.35, outcome: { kind: 'verdict', name: 'Dietrich Voss' }, trajectory: [30, 34, 37],
+  }, new Map());
+  assert.equal(ownTitle(row), 'B Engineers Mars into Prosperity');
+  assert.match(rowName(row), /^B Engineers Mars into Prosperity, Example run, Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, /);
+  assert.equal(resultName(row), 'Population of Aria Chen’s colony by turn, 3 points, from 30 to 37');
+  // A title that is only the scenario's name is no title of the run's own.
+  assert.equal(ownTitle({ title: 'Mars Genesis', scenario: 'Mars Genesis' }), undefined);
+});
+
+test('Sort by reads the date as newest or oldest first, and run time as longest or shortest first', () => {
+  assert.equal(sortKeyWords('date', 'desc'), 'Newest first');
+  assert.equal(sortKeyWords('date', 'asc'), 'Oldest first');
+  assert.equal(sortKeyWords('runtime', 'desc'), 'Run time, longest first');
+  assert.equal(sortWords('runtime', 'asc'), 'Run time, shortest first');
+  assert.equal(sortKeyWords('cost', 'desc'), 'Cost, highest first');
+});
+
+test('the result line names the metric it draws: population for a run the engine makes, a forecast\'s metric, else Trajectory', () => {
+  assert.equal(resultWord({ trajectoryMetric: 'population' }), 'Population');
+  assert.equal(resultWord({ trajectoryMetric: 'morale' }), 'Morale');
+  assert.equal(resultWord({ trajectoryMetric: 'food_reserve' }), 'Food reserve');
+  assert.equal(resultWord({}), 'Trajectory');
+  const run = {
+    runKey: 'b-1', runIds: ['b-1-0'], leaderCount: 1, leaders: [{ runId: 'b-1-0', name: 'Aria Chen' }], scenarioId: 'mars-genesis',
+    createdAt: '2026-12-08T09:14:00.000Z', outcome: { kind: 'none' as const }, trajectory: [0.5, 0.6],
+  };
+  // A turn loop's record from before the metric was kept drew population, which every turn loop records.
+  assert.equal(resultWord(ownRow({ ...run, mode: 'turn-loop' }, new Map())), 'Population');
+  assert.equal(resultWord(ownRow({ ...run, mode: 'batch-trajectory' }, new Map())), 'Trajectory');
+  assert.equal(resultName(ownRow({ ...run, mode: 'batch-trajectory', trajectoryMetric: 'morale', trajectoryLeader: 'Aria Chen' }, new Map())), 'Morale of Aria Chen’s colony by turn, 2 points, from 0.5 to 0.6');
+  // The line names whose colony it is only where the server says: the verdict's winner may not be whose line it is.
+  const won = { ...run, outcome: { kind: 'verdict' as const, name: 'Dietrich Voss' } };
+  assert.equal(resultName(ownRow(won, new Map())), 'Population by turn, 2 points, from 0.5 to 0.6');
+  assert.equal(resultName(ownRow({ ...won, trajectoryLeader: 'Aria Chen' }, new Map())), 'Population of Aria Chen’s colony by turn, 2 points, from 0.5 to 0.6');
 });

@@ -56,7 +56,7 @@ export interface LibraryRow {
   launchKey?: string;
   /** A browser-kept run's entry in this browser's ring. */
   entryId?: number;
-  /** The run's saved title, when it has one. */
+  /** The run's saved title, when it has one: a row leads with it, so two runs of one scenario read apart. */
   title?: string;
   /** The scenario's id, when the row's store names it (the scenario filter matches by it). */
   scenarioId?: string;
@@ -66,6 +66,14 @@ export interface LibraryRow {
    * the row itself names two leaders only.
    */
   searchLeaders?: string[];
+  /** Whose colony the result line draws: the winner's for a run of the visitor's, else the first leader's. */
+  lineLeader?: string;
+  /**
+   * What the result line draws, as a metric's id: "population" for every run
+   * the engine makes; undefined where it is not known (a forecast recorded
+   * before its record kept it).
+   */
+  trajectoryMetric?: string;
 }
 
 /** The address key of an example run: `example:` and its saved session's id. */
@@ -85,6 +93,7 @@ export function ownRow(run: RunGroupRow, names: ReadonlyMap<string, string>): Li
   return {
     key: run.runKey,
     kind: 'own',
+    scenarioId: run.scenarioId,
     scenario: scenarioName(run.scenarioId, names),
     leaders: run.leaders.map(leader => ({
       name: leader.name ?? 'Unnamed leader',
@@ -96,6 +105,10 @@ export function ownRow(run: RunGroupRow, names: ReadonlyMap<string, string>): Li
     costUSD: run.costUSD,
     outcome: run.outcome,
     trajectory: run.trajectory,
+    // The metric the record keeps; a turn loop's record from before it was kept drew population, which every turn loop records.
+    trajectoryMetric: run.trajectoryMetric ?? (run.mode === 'batch-trajectory' || run.mode === 'batch-point' ? undefined : 'population'),
+    // The leader whose record the server read the line from, as it names them; an older answer names none, and no name is guessed.
+    lineLeader: run.trajectoryLeader,
     openId: run.runIds[0] ?? run.runKey,
     sessionId: run.sessionId,
     durationMs: run.durationMs,
@@ -136,6 +149,8 @@ export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, str
     costUSD: meta.totalCostUSD,
     outcome: meta.outcome ?? { kind: 'none' },
     trajectory: meta.trajectory ?? [],
+    trajectoryMetric: 'population',
+    lineLeader: leaders[0],
     openId: meta.id,
     sessionId: meta.id,
     durationMs: meta.durationMs,
@@ -229,6 +244,8 @@ export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, 
     costUSD: entry.summary.totalCostUSD,
     outcome: outcomeOfEntry(entry, leaders.length),
     trajectory: trajectoryOfEntry(entry),
+    trajectoryMetric: 'population',
+    lineLeader: leaders[0],
     openId: String(entry.id),
     entryId: entry.id,
     launchKey: entry.runKey,
@@ -263,6 +280,7 @@ export function exampleRow(example: ExampleRun, names: ReadonlyMap<string, strin
   return {
     key: exampleKey(example.id),
     kind: 'example',
+    ...(example.scenarioId ? { scenarioId: example.scenarioId } : {}),
     scenario: example.scenarioName ?? scenarioName(example.scenarioId ?? 'run', names),
     leaders: example.leaders.slice(0, 2).map(name => ({ name, aiName: false })),
     // The row names two leaders; a search reads every one.
@@ -273,9 +291,12 @@ export function exampleRow(example: ExampleRun, names: ReadonlyMap<string, strin
     costUSD: example.costUSD,
     outcome: example.outcome,
     trajectory: example.trajectory,
+    trajectoryMetric: 'population',
+    lineLeader: example.leaders[0],
     openId: example.id,
     sessionId: example.id,
     durationMs: example.durationMs,
+    ...(example.title ? { title: example.title } : {}),
   };
 }
 
@@ -304,6 +325,14 @@ export function costWords(costUSD: number | undefined): string {
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(costUSD);
 }
 
+/**
+ * The cost where no column header names it (a list row's third line, the
+ * open run's facts): as the Cost cell says it, or "Cost not recorded".
+ */
+export function costFact(costUSD: number | undefined): string {
+  return costUSD === undefined || !Number.isFinite(costUSD) ? 'Cost not recorded' : costWords(costUSD);
+}
+
 /** The Turns cell's count, and its words in the phone's line ("6 turns"). */
 export function turnsWords(turns: number | undefined): { figure: string; words: string } {
   if (turns === undefined) return { figure: '–', words: 'Turns not recorded' };
@@ -329,9 +358,14 @@ function leadersSpoken(row: Pick<LibraryRow, 'leaders' | 'leaderCount'>): string
   return names.length === 2 ? `${names[0]} and ${names[1]}` : names.join('');
 }
 
-/** A row's name: "Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8 December 2026, $0.34, Verdict: Dietrich Voss". */
+/**
+ * A row's name: "Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8
+ * December 2026, $0.34, Verdict: Dietrich Voss", led by the run's title
+ * where it has one of its own.
+ */
 export function rowName(row: LibraryRow): string {
   return [
+    ownTitle(row) ?? '',
     row.kind === 'example' ? 'Example run' : row.kind === 'browser' ? 'Kept in this browser only' : '',
     row.scenario,
     leadersSpoken(row),
@@ -340,6 +374,12 @@ export function rowName(row: LibraryRow): string {
     costWords(row.costUSD),
     outcomeWords(row.outcome),
   ].filter(Boolean).join(', ');
+}
+
+/** The run's own title, when it has one that is more than its scenario's name. */
+export function ownTitle(row: Pick<LibraryRow, 'title' | 'scenario'>): string | undefined {
+  const title = row.title?.trim();
+  return title && title !== row.scenario ? title : undefined;
 }
 
 /** A run time in words: "4 min 9 s", "1 h 3 min". */
@@ -356,6 +396,35 @@ export function trajectoryName(points: readonly number[]): string {
   return `Trajectory, ${points.length} points, from ${pointWords(points[0]!)} to ${pointWords(points[points.length - 1]!)}`;
 }
 
+/** The word under a run's result line in the list: what it draws. */
+export const RESULT_WORD = 'Population';
+
+/**
+ * The word under a row's result line, naming what it draws: "Population"
+ * for every run the engine makes, a forecast's metric in words ("Food
+ * reserve" for `food_reserve`), and "Trajectory" where the record does not
+ * say.
+ */
+export function resultWord(row: Pick<LibraryRow, 'trajectoryMetric'>): string {
+  const metric = row.trajectoryMetric;
+  if (metric === undefined) return 'Trajectory';
+  if (metric === 'population') return RESULT_WORD;
+  const words = metric.replace(/[_-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().toLowerCase();
+  return words ? words[0]!.toUpperCase() + words.slice(1) : metric;
+}
+
+/**
+ * The name of a row's result line, which says what it measures: "Population
+ * of Dietrich Voss’s colony by turn, 6 points, from 30 to 43". The line is
+ * each run's population turn by turn (the server's summary picks population
+ * first), the winner's for a run of the visitor's and else the first leader's.
+ */
+export function resultName(row: Pick<LibraryRow, 'trajectory' | 'lineLeader' | 'trajectoryMetric'>): string {
+  const points = row.trajectory;
+  const whose = row.lineLeader ? ` of ${row.lineLeader}’s colony` : '';
+  return `${resultWord(row)}${whose} by turn, ${points.length} points, from ${pointWords(points[0]!)} to ${pointWords(points[points.length - 1]!)}`;
+}
+
 /** One point of a trajectory as a figure of two decimals at most. */
 export function pointWords(value: number): string {
   return value.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -367,7 +436,7 @@ export const HIDE_VALUES = 'Hide the values';
 
 /** Each column's name, as its header and the Sort by list write it. */
 export const COLUMN_WORDS: Record<RunSortKey, string> = {
-  scenario: 'Scenario', leaders: 'Leaders', turns: 'Turns', date: 'Date', cost: 'Cost', outcome: 'Outcome',
+  scenario: 'Scenario', leaders: 'Leaders', turns: 'Turns', date: 'Date', cost: 'Cost', outcome: 'Outcome', runtime: 'Run time',
 };
 
 /** An order in words: "Date, newest first", "Cost, lowest first", "Scenario, A to Z". */
@@ -375,7 +444,14 @@ export function sortWords(by: RunSortKey, order: RunSortOrder): string {
   const desc = order === 'desc';
   const how = by === 'date' ? (desc ? 'newest first' : 'oldest first')
     : by === 'cost' ? (desc ? 'highest first' : 'lowest first')
+      : by === 'runtime' ? (desc ? 'longest first' : 'shortest first')
       : by === 'turns' || by === 'leaders' ? (desc ? 'most first' : 'fewest first')
         : desc ? 'Z to A' : 'A to Z';
   return `${COLUMN_WORDS[by]}, ${how}`;
+}
+
+/** The order as the Sort by key shows it: "Newest first" for the date, else "Cost, highest first". */
+export function sortKeyWords(by: RunSortKey, order: RunSortOrder): string {
+  if (by === 'date') return order === 'desc' ? 'Newest first' : 'Oldest first';
+  return sortWords(by, order);
 }

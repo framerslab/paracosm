@@ -1105,9 +1105,10 @@ test('the words "digital twin API" in the home page\'s lead open /digital-twin',
 test('the FAQ\'s digital twin answer links the page, and the llms files list it with its line', async ({ browser, request }) => {
   const { page, errors, close } = await open(browser, 'light', { viewport: { width: 1440, height: 900 } });
   try {
-    await page.goto('/faq');
+    // The question's address opens its answer (site-pages.spec.ts).
+    await page.goto('/faq#q-twin');
     await ready(page);
-    const answer = page.locator('article.sp-qa').filter({ has: page.locator('h3#q-twin') });
+    const answer = page.locator('.sp-qa').filter({ has: page.locator('h3#q-twin') });
     await expect(answer.getByRole('link', { name: 'digital twin API page', exact: true })).toHaveAttribute('href', '/digital-twin');
     expect(errors).toEqual([]);
   } finally {

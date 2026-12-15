@@ -127,7 +127,10 @@ async function loadRecordArtifact(record: RunRecord, runsDir: string | undefined
       console.warn('[run-history] artifact path outside the runs directory refused:', runId);
       return { ok: false, status: 410, body: { error: 'artifact_outside_runs_dir', runId, message: OUTSIDE_RUNS_DIR_MESSAGE } };
     }
-    return { ok: false, status: 410, body: { error: 'artifact_unreadable', runId, message: 'Artifact file unreadable' } };
+    // A file that is not there is told from one a read failed on: only the second may read on another try.
+    return read.missing
+      ? { ok: false, status: 410, body: { error: 'artifact_unreadable', runId, message: 'Artifact file not found', missing: true } }
+      : { ok: false, status: 410, body: { error: 'artifact_unreadable', runId, message: 'Artifact file unreadable' } };
   }
   try {
     return { ok: true, artifact: JSON.parse(read.text) as unknown };
@@ -426,12 +429,13 @@ export async function handlePlatformApiRoute(
         return true;
       }
       const loaded = await loadRecordArtifact(record, options.runsDir);
+      const [linked] = await withSavedSessionLinks([record], options.savedSessionIds);
       if (!loaded.ok) {
+        // The record is held though its file is not: the answer carries the record, so a reader shows what it holds.
         res.writeHead(loaded.status, { 'Content-Type': 'application/json', ...options.corsHeaders });
-        res.end(JSON.stringify(loaded.body));
+        res.end(JSON.stringify({ ...loaded.body, record: publicRunRecord(linked) }));
         return true;
       }
-      const [linked] = await withSavedSessionLinks([record], options.savedSessionIds);
       const verdict = linked.sessionId ? await options.savedVerdict?.(linked.sessionId, linked.actorName) : undefined;
       res.writeHead(200, { 'Content-Type': 'application/json', ...options.corsHeaders });
       res.end(JSON.stringify({

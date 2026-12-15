@@ -2,7 +2,7 @@
 
 Screen: `/sim?tab=library`, framerslab/paracosm. Spec answered: the body of issue #510. Written 2026-12-08 from the code at master 3b3ea61, the live captures in `live/` and the research in `research/`. The feature list is [`FEATURES.md`](FEATURES.md).
 
-**Where this round stands.** What the screen holds is decided: every feature, control, state and word, the layouts at four widths, the readability figures and the acceptance steps. **The look is not decided, because no picture of this round has been drawn.** Both drawing engines were at their plan limits on the day (see "The picture round"). The prompts are written and wait for the first engine back; until its pictures are drawn, measured and judged, nothing in this file picks a direction, and no picture is shown as picked.
+**Where this round stands.** What the screen holds is decided: every feature, control, state and word, the layouts at four widths, the readability figures and the acceptance steps. **The look is decided too: the picture round was drawn on 14 December 2026 and structure 3, the list and the open run, is picked** (see "The picture round" and `DECISIONS-2.md`). On 8 December both drawing engines were at their plan limits, so the round waited for them.
 
 ## What is built today
 
@@ -99,8 +99,8 @@ The designer's own reading, which ranks nothing because the designer wrote the b
 | 18 | Every word is sentence case; the phone's strings were fitted at their real sizes before any picture | The search's placeholder and the Filters key's second line did not fit a 390 px screen as first written |
 | 19 | Title case for headings and keys, which the interface guidelines ask for, is not followed | The product's own words are sentence case ("Try again", "Go to Run") |
 
-**Not decided.**
-- The structure and finish of the screen's look: the picture round decides it.
+**Decided by the picture round (14 December 2026).**
+- The structure and finish of the screen's look: structure 3, the list and the open run, with the decisions of `DECISIONS-2.md`.
 - The phone's first visit when the server holds one example: rows alone, as the list says, or the first example open in place under its row. Both are briefed (`prompts/r2-first-visit-390-dark.txt` and `prompts/r3-first-visit-390-dark-open.txt`); the pictures and the simulated readers of them decide, and feature 2 is corrected if the second wins.
 
 ## What the personas changed
@@ -174,21 +174,19 @@ Library is an app screen inside `/sim` and not a page a search result opens on, 
 
 ## The picture round
 
-**Owed. No picture of this round exists.**
+**Drawn on 14 December 2026. Structure 3, the list and the open run, is picked.**
+
+- Round 1 drew the five structures of `prompts/` (`r1-d1-live-refined` to `r1-d5-run-field`) at 1440 px in the dark look, with gpt-6.3-astra. Structure 3 (`r1-d3-run-open`, kept as `pictures/structure-3-run-open.jpg`) was picked: it keeps the list and the open run on one screen, with the run's two living fields the largest thing on it.
+- Rounds 2 and 3 drew the picked structure as six screens: `pictures/library-full-dark.jpg` and `pictures/library-full-light.jpg` (a visitor with runs), `pictures/library-first-dark.jpg` (a first visit), `pictures/library-phone-dark.jpg` (390 px), `pictures/library-many-dark.jpg` (a run of 12 leaders open) and `pictures/library-table-dark.jpg` (the table view of 1,248 runs).
+- `DECISIONS-2.md` holds the decisions taken on the pictures; where a picture and a decision there differ, the decision wins, and `FEATURES.md` binds wherever it is silent. `PROVENANCE.md` lists each picture with its prompt, its engine, its time and its sha256.
+- The live screen the pictures were judged beside is in `live-2026-12-14/` (1440 and 390 px, both looks, a first visit, as served on 14 December 2026).
+- **Run time stays at a tablet's width.** Every table sorts both ways from its headers, so the table view keeps its seven columns, Run time among them, with their sort keys from 600 px. Where the tab is narrower than they need (under 704 px, as at a 600 px window), the table scrolls sideways inside its own region, never the page; wider, it fits, and its headers stay at the tab's top edge as the tab scrolls.
+
+The record of 8 December, when neither drawing engine had a seat, follows.
 
 - `seat missing: codex (weekly limit, resets 2026-12-10 07:27 UTC)`. Probed on 2026-12-08, again at 12:57 UTC: the tool answered that its usage limit was reached until that time.
 - `seat missing: gemini (weekly quota, resets about 2026-12-12 22:07 UTC)`. Probed on 2026-12-08 at 11:00 UTC: every Gemini model of the plan answered "Individual quota reached", and so did the image generator itself when one picture was asked for by hand. No picture came back. Probed again at 12:50 UTC: the same answer, "Resets in 105h16m".
-- No keyed image service was used and nothing was bought. A layout written in words or drawn in code is not a design of this screen, so none stands in for the pictures.
-
-What is ready (`prompts/`, each under 2,500 characters with every word quoted, and `PROVENANCE.md` for the references):
-
-1. Round 1, five structures of the full state at 1440 px in the dark look: `r1-d1-live-refined`, `r1-d2-trace-rows`, `r1-d3-run-open`, `r1-d4-day-spine`, `r1-d5-run-field`.
-2. Round 2, the picked structure as eight screens: the full state and the first visit, at 1440 and 390 px, dark and light (`r2-*`). They are written on structure 1's treatment, the neutral base; the paragraph that names the structure is swapped for the picked one before drawing.
-3. Round 3, the sizes and states the first two do not show: 1,248 runs with the pager at page 7 of 52, a run of 300 leaders open, two runs side by side, the phone's first visit with the example open in place, and the delete question on a phone (`r3-*`).
-
-How it is judged, in this order, when the pictures exist: a cold art director with the pictures and the live captures and nothing else scores appeal, currency and distinctness, and says of each picture whether it beats the live screen, holds at the largest sizes, reads as simulation software and carries the living grid with real data; a cold refuter sees only the leading picture beside the live screen and says whether it is boring, dated or generic, and a yes sends the look back; every picture is measured from its pixels for the readability floor, pass or fail, which ranks nothing; then the same nine simulated people read the leading screens. A picture that does not beat the live screen is not picked. The art director, the refuter and the readers are none of them the session that wrote these briefs.
-
-The contact sheet in `live/contact-sheet.jpg` holds today's four captures, the bar. A contact sheet of the round's own pictures is made when they are drawn.
+- No keyed image service was used and nothing was bought. A layout written in words or drawn in code is not a design of this screen, so none stood in for the pictures.
 
 ## Build rules that do not wait for the pictures
 
@@ -232,7 +230,7 @@ The list's "Short today", as steps. Steps 1 to 9 build to the list and do not wa
 7. Feature 9: the run's panel beside the list in place of the dialog, with Watch, Reports (in the panel once a replay was let go), Replay, Export and Copy link, each kind of run read from its own store.
 8. Feature 11: one run deleted whole after its question, through DELETE /api/v1/runs/by-key/:runKey, whose reach is set by the server's mode and never removes a pinned session.
 9. Feature 10, then feature 8: two runs side by side, either of them an example, and the leaders' comparison in the panel's place; the gallery on the shared order and pager. The five events and the docs page land with the step that adds each control.
-10. The picture round, when an engine is back: draw, measure and judge rounds 1 to 3; record the pick here. Then the look's components on the built page, read cold from CI's captures at 390 and 1,440 px in both looks beside the live screen.
+10. The picture round: drawn on 14 December 2026, structure 3 picked (see "The picture round"). Then the look's components on the built page, read cold from CI's captures at 390 and 1,440 px in both looks beside the live screen.
 
 ## Build notes: where the code changed the list
 

@@ -129,6 +129,7 @@ import { buildTwinRecording } from './digital-twin-recording.js';
 import { readTwinClip, TWIN_CLIP_FILES } from './digital-twin-clip.js';
 import { SITE_PAGE_PATHS, missingPageHtml, scenarioPickPageHtml, siteFooterHtml, sitePageAt, sitePageHtml } from './site-pages.js';
 import { blogRedirect } from './blog-redirects.js';
+import { readSavedRun } from './saved-run.js';
 import { handlePlatformApiRoute } from './routes/platform-api.js';
 import { validateForkSetupPreconditions } from './fork-preconditions.js';
 import { fetchSeedFromUrl } from '../cli/fetch-seed-url.js';
@@ -175,10 +176,38 @@ function hostedScenarioFacts(sc: ScenarioPackage): HostedScenarioFacts {
 
 function projectHeaderMetrics(sc: ScenarioPackage) {
   return sc.ui?.headerMetrics?.map(metric => {
-    const field = sc.world?.metrics?.[metric.id];
+    // A header metric can be a capacity: its ceiling tells a percent held as 65 of 100 from one held as 0.65.
+    const field = sc.world?.metrics?.[metric.id] ?? sc.world?.capacities?.[metric.id];
     return {
       ...metric,
       label: field?.label,
+      unit: field?.unit,
+      max: field?.max,
+      initial: typeof field?.initial === 'number' ? field.initial : undefined,
+    };
+  });
+}
+
+/**
+ * Every measure a turn of the scenario records, with its label, unit and how
+ * it reads: the header metrics as {@link projectHeaderMetrics} sends them,
+ * then the rest of the world's metrics and capacities, which the kernel
+ * keeps in one bag. A saved run's report names its measures by these.
+ */
+function projectMeasures(sc: ScenarioPackage) {
+  const header = new Map((projectHeaderMetrics(sc) ?? []).map(metric => [metric.id, metric]));
+  const fields = { ...sc.world?.metrics, ...sc.world?.capacities };
+  const scores = new Map((Array.isArray(sc.metrics) ? sc.metrics : []).filter(score => typeof score?.id === 'string').map(score => {
+    const [bag, key] = (score.source ?? '').split('.');
+    return [key && (bag === 'metrics' || bag === 'capacities') ? key : score.id, score] as const;
+  }));
+  return [...new Set([...header.keys(), ...Object.keys(fields), ...scores.keys()])].map(id => {
+    const field = fields[id];
+    const score = scores.get(id);
+    return header.get(id) ?? {
+      id,
+      format: score?.format ?? (field?.unit === 'frac' ? 'percent' as const : 'number' as const),
+      label: field?.label ?? score?.label,
       unit: field?.unit,
       max: field?.max,
       initial: typeof field?.initial === 'number' ? field.initial : undefined,
@@ -204,6 +233,7 @@ function projectScenarioForClient(sc: ScenarioPackage) {
     ui: {
       ...sc.ui,
       headerMetrics: projectHeaderMetrics(sc),
+      measures: projectMeasures(sc),
     },
     policies: {
       // Compiled scenarios can express policies either as
@@ -6665,6 +6695,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         twinRecording: sitePage === 'digital-twin' ? buildTwinRecording() : null,
         // The worked example's clip under the page's keys, from assets/demo/.
         twinClip: sitePage === 'digital-twin' ? readTwinClip(resolve(__dirname, '..', '..', 'assets', 'demo'), { hosted: serverMode === 'hosted_demo' }) : null,
+        // The saved run the home page plays, whose figures the FAQ and About pages show.
+        savedRun: sitePage === 'faq' || sitePage === 'about' ? readSavedRun(distDir) : null,
       });
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       res.end(siteAnalytics ? withSiteAnalytics(markup, analyticsPage(req, SITE_PAGE_PATHS[sitePage])) : markup);
@@ -6753,13 +6785,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   <button type="button" class="pdh-search" aria-label="Search the docs"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5.5" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="11" x2="15" y2="15" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg><span>Search</span></button>
 </div>`;
             if (home) {
+              // The docs home sets its own search under its heading and the
+              // reference's version beside its modules (scripts/docs-home-head.mjs,
+              // docs/design/small-pages-2026-12-14), so it takes no first row.
               html = html.replace(/<header class="pdh-home">([\s\S]*?)<\/header>/, (_header, content: string) =>
-                `<div class="pdh-home" id="sh-page" tabindex="-1">${content}${tools}</div>`);
+                `<div class="pdh-home" id="sh-page" tabindex="-1">${content}</div>`);
+              html = html.replace(/(<summary class="tsd-accordion-summary" data-key="section-Modules">[\s\S]*?<\/summary>)/, (summary: string) =>
+                `${summary}<p class="pdh-version">API reference v${PARACOSM_VERSION}</p>`);
             }
             // TypeDoc toolbar + page title hidden via CSS (kept in DOM so JS doesn't crash)
             // Add our CSS override + fonts + favicon + inline mobile styles
             html = html.replace('</head>',
-              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">
+              `<link rel="icon" href="/favicon.png" sizes="32x32"><link rel="icon" type="image/svg+xml" href="/icon.svg"><link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png"><link href="/brand/fonts/fonts.css" rel="stylesheet"><link rel="stylesheet" href="/docs/assets/paracosm-override.css"><link rel="stylesheet" href="/brand/site-header.css?v=${PARACOSM_VERSION}">${home ? `<script src="/brand/site-pages.js?v=${PARACOSM_VERSION}" defer></script>` : ''}
 ${siteLookScript('docs')}
 <style>
 @media(max-width:1100px){
@@ -6784,7 +6821,8 @@ if (foot) mountSiteFoot(foot);
             const docsBehavior = `<script>
 (function(){
   var search = document.getElementById('tsd-search');
-  var trigger = document.querySelector('.pdh-search');
+  // The key that opens the search: the first row's Search, or the docs home's search field.
+  var trigger = document.querySelector('.pdh-search') || document.querySelector('.pdh-home-search input');
   if (search && trigger) {
     var close = document.createElement('button');
     close.type = 'button';
@@ -6799,7 +6837,9 @@ if (foot) mountSiteFoot(foot);
           event.clientY < box.top || event.clientY > box.bottom) search.close();
     });
     search.addEventListener('close', function () { trigger.focus(); });
-    trigger.addEventListener('click', function () { document.getElementById('tsd-search-trigger')?.click(); });
+    if (trigger.classList.contains('pdh-search')) {
+      trigger.addEventListener('click', function () { document.getElementById('tsd-search-trigger')?.click(); });
+    }
   }
   // a11y: typedoc renders <details><summary><a>...</a></summary></details>
   // for module accordion entries in the left nav. axe flags this as
