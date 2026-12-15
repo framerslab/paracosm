@@ -3851,30 +3851,37 @@ const vizToolboxKey = (page: Page, tools: number): Locator =>
 /** The dashboard's dim over the run view, which the Viz tab's is lighter than. */
 const RUN_VIEW_DIM = 0.78;
 
+/** Every living grid the Viz tab shows: the chosen pair's, side by side. */
+const grids = (page: Page): Locator => page.locator('[data-testid^="living-colony-grid-"]');
+
 /**
  * A living grid with a dialog open over the Viz tab: in the window, part of
- * its box beside the dialog's, and the dim over that part, light enough to
- * leave the grid in view.
+ * one grid's box beside the dialog's, and the dim over that part, light enough
+ * to leave the grid in view. A larger run's list stands left of the pair, so
+ * the grid beside the dialog may be either of the two.
  */
-async function expectGridDimmedBeside(grid: Locator, dialog: Locator): Promise<void> {
-  await expect(grid, 'the living grid is rendered and in the window').toBeInViewport();
-  const seen = await dialog.evaluate((d, g) => {
-    if (!(g instanceof Element)) return null;
+async function expectGridDimmedBeside(shown: Locator, dialog: Locator): Promise<void> {
+  await expect(shown.first(), 'the living grid is rendered and in the window').toBeInViewport();
+  const seen = await dialog.evaluate((d, gs) => {
     const dialogBox = d.getBoundingClientRect();
-    const gridBox = g.getBoundingClientRect();
-    const top = Math.max(gridBox.top, 0);
-    const bottom = Math.min(gridBox.bottom, window.innerHeight);
-    // The grid's part on the window left of the dialog, else right of it.
-    const left = { from: Math.max(gridBox.left, 0), to: Math.min(gridBox.right, dialogBox.left) };
-    const right = { from: Math.max(gridBox.left, dialogBox.right), to: Math.min(gridBox.right, window.innerWidth) };
-    const side = left.to - left.from >= 1 ? left : right.to - right.from >= 1 ? right : null;
-    if (!side || bottom - top < 1) return { beside: false, dimmed: false, alpha: -1 };
-    const backdrop = d.parentElement;
-    const atSide = document.elementFromPoint((side.from + side.to) / 2, (top + bottom) / 2);
-    const ground = backdrop ? getComputedStyle(backdrop).backgroundColor : '';
-    const rgba = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(ground);
-    return { beside: true, dimmed: atSide === backdrop, alpha: rgba ? Number(rgba[1]) : ground.startsWith('rgb(') ? 1 : 0 };
-  }, await grid.elementHandle());
+    for (const g of gs) {
+      if (!(g instanceof Element)) continue;
+      const gridBox = g.getBoundingClientRect();
+      const top = Math.max(gridBox.top, 0);
+      const bottom = Math.min(gridBox.bottom, window.innerHeight);
+      // The grid's part on the window left of the dialog, else right of it.
+      const left = { from: Math.max(gridBox.left, 0), to: Math.min(gridBox.right, dialogBox.left) };
+      const right = { from: Math.max(gridBox.left, dialogBox.right), to: Math.min(gridBox.right, window.innerWidth) };
+      const side = left.to - left.from >= 1 ? left : right.to - right.from >= 1 ? right : null;
+      if (!side || bottom - top < 1) continue;
+      const backdrop = d.parentElement;
+      const atSide = document.elementFromPoint((side.from + side.to) / 2, (top + bottom) / 2);
+      const ground = backdrop ? getComputedStyle(backdrop).backgroundColor : '';
+      const rgba = /^rgba\([^,]+,[^,]+,[^,]+,\s*([\d.]+)\)$/.exec(ground);
+      return { beside: true, dimmed: atSide === backdrop, alpha: rgba ? Number(rgba[1]) : ground.startsWith('rgb(') ? 1 : 0 };
+    }
+    return { beside: false, dimmed: false, alpha: -1 };
+  }, await shown.elementHandles());
   expect(seen?.beside, 'part of the grid stands in the window beside the dialog').toBe(true);
   expect(seen?.dimmed, 'the dim lies over the grid at the dialog\'s side').toBe(true);
   expect(seen?.alpha, 'the dim lets the grid through').toBeGreaterThan(0);
@@ -3906,9 +3913,9 @@ test.describe('the Viz tab opens the forge view over the living grid', () => {
         if (entry.attempts.length > 1) {
           await expect(trace.getByRole('group', { name: `Attempt ${attempt} of ${entry.attempts.length}`, exact: true })).toBeVisible();
         }
-        // The chosen pair's grids: the left one is A1's, beside the dialog under the dim.
+        // The chosen pair's grids: the left one is A1's, and one of the two stands beside the dialog under the dim.
         await expect(leftGrid(page)).toHaveAccessibleName(/^Aria Chen \S+ viz$/);
-        await expectGridDimmedBeside(leftGrid(page), trace);
+        await expectGridDimmedBeside(grids(page), trace);
         await picture(page, `1440-${look}-f1-viz-mark-trace`);
 
         await closeTrace(trace);
@@ -3924,7 +3931,7 @@ test.describe('the Viz tab opens the forge view over the living grid', () => {
         const key = await openMarkTrace(page, mark);
         const trace = traceOf(page, RATION);
         await expect(trace.getByRole('group', { name: `Attempt ${i + 1} of 2`, exact: true })).toBeVisible();
-        await expectGridDimmedBeside(leftGrid(page), trace);
+        await expectGridDimmedBeside(grids(page), trace);
         await closeTrace(trace);
         await expect(key, 'Close returns focus to the card\'s key').toBeFocused();
         await page.keyboard.press('Escape');
@@ -3948,7 +3955,7 @@ test.describe('the Viz tab opens the forge view over the living grid', () => {
         await expect(toolbox).toBeVisible();
         // Every actor stays listed under the toolbox, and the chosen grid stands beside it under the dim.
         await expect(cohortGrids(page)).toHaveCount(24);
-        await expectGridDimmedBeside(leftGrid(page), toolbox);
+        await expectGridDimmedBeside(grids(page), toolbox);
         await picture(page, `1440-${look}-f10-viz-forge-toolbox`);
 
         await toolbox.getByRole('button', { name: 'Close the toolbox', exact: true }).click();
@@ -3971,7 +3978,7 @@ test.describe('the Viz tab opens the forge view over the living grid', () => {
     const strip = toolbox.locator('[data-forge-strip="0"]');
     await expect(strip).toBeAttached();
     await expect(strip.locator('[data-cell]')).toHaveCount(0);
-    await expectGridDimmedBeside(leftGrid(page), toolbox);
+    await expectGridDimmedBeside(grids(page), toolbox);
     await picture(page, '1100-dark-f10-viz-forge-toolbox-empty');
   });
 
