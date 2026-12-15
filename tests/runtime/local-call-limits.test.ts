@@ -286,7 +286,8 @@ test('run() passes its signal on: a stop ends the compile of a brief, and the le
         });
         const outcome = await endsPromptly(started.then(() => 'it resolved', (err: unknown) => err), `run() stopped at its ${step}`);
         assert.ok(controller.signal.aborted, `run() reached its ${step}; it ended first with: ${outcome instanceof Error ? outcome.stack : String(outcome)}`);
-        assert.ok(outcome instanceof Error, `run() rejects once stopped (it answered: ${String(outcome)})`);
+        // A stopped compile rejects with CompileStoppedError; a stopped call to the model, as AgentOS ends one, with the stop's reason.
+        assert.ok(step === 'draft' ? outcome instanceof CompileStoppedError : outcome === 'stopped_by_user', `run() rejects once stopped (it answered: ${String(outcome)})`);
       } finally {
         await stub.close();
         rmSync(cacheDir, { recursive: true, force: true });
