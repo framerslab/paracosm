@@ -181,8 +181,8 @@ function landingQuestions(): Group[] {
 
 /** The FAQ page's groups: each h2 and the h3 questions under it, each with the words up to the next heading. */
 function faqPageQuestions(): Group[] {
-  // The lines that fold the answers are no one's words.
-  const main = between(page('/faq'), '<main', '</main>').replace(/<script>[\s\S]*?<\/script>/g, '');
+  // The questions end where the lines that fold them begin.
+  const main = between(page('/faq'), '<main', '<script>');
   const groups: Group[] = [];
   const parts = main.split(/(?=<h2\b)/).slice(1);
   for (const part of parts) {
