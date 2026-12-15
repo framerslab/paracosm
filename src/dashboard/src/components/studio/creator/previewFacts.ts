@@ -84,7 +84,7 @@ function countOf(value: unknown): number | null {
  * writes as objects: the one whose id is `default`, else the first of
  * them; -1 for a file with none.
  */
-function startingPreset(presets: unknown[]): number {
+export function startingPreset(presets: readonly unknown[]): number {
   const named = presets.findIndex(preset => isObject(preset) && preset.id === 'default');
   return named >= 0 ? named : presets.findIndex(isObject);
 }

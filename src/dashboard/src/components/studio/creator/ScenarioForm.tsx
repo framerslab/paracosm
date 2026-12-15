@@ -28,6 +28,8 @@ import { pathKey, type JsonPath } from './jsonLines.js';
 import { fieldSentence, problemCount, type ScenarioCheck } from './scenarioCheck.js';
 import { SCENARIO_SOURCE_LIMITS } from '../../../../../engine/schema/scenario-source.js';
 import { LeadersEditor } from './LeadersEditor.js';
+import { referenceAt } from './scenarioReference.js';
+import { useOnline } from '../../quickstart/first-screen/useOnline.js';
 import { useServerFactsIfProvided } from '../../quickstart/first-screen/useServerFacts.js';
 import { payer, readLaunchSettings, safeLocalStorage } from '../../quickstart/first-screen/effectiveLaunch.js';
 
@@ -147,21 +149,40 @@ function Section({ name, count, problems, open, onToggle, children }: {
   children: React.ReactNode;
 }): JSX.Element {
   const id = React.useId();
+  const online = useOnline();
   return (
     <section className={styles.section} role="group" aria-labelledby={`${id}-name`} data-section={name}>
-      <h3 className={styles.sectionHead}>
-        <button type="button" className={styles.sectionKey} aria-expanded={open} aria-controls={`${id}-body`} onClick={onToggle}>
-          <span id={`${id}-name`} className={styles.sectionName}>
-            {name}{count !== undefined && ` · ${count}`}
-          </span>
-          {problems > 0 && (
-            <span className={styles.sectionProblems}>
-              <span aria-hidden="true" className={styles.glyph}>⚠ </span>{problemCount(problems).toLowerCase()}
+      <div className={styles.sectionRow}>
+        <h3 className={styles.sectionHead}>
+          <button type="button" className={styles.sectionKey} aria-expanded={open} aria-controls={`${id}-body`} onClick={onToggle}>
+            <span id={`${id}-name`} className={styles.sectionName}>
+              {name}{count !== undefined && ` · ${count}`}
             </span>
-          )}
-          <span aria-hidden="true" className={styles.chevron}>{open ? '−' : '+'}</span>
-        </button>
-      </h3>
+            {problems > 0 && (
+              <span className={styles.sectionProblems}>
+                <span aria-hidden="true" className={styles.glyph}>⚠ </span>{problemCount(problems).toLowerCase()}
+              </span>
+            )}
+            <span aria-hidden="true" className={styles.chevron}>{open ? '−' : '+'}</span>
+          </button>
+        </h3>
+        {/* The section in the scenario file reference, in a new tab. */}
+        {online ? (
+          <a
+            className={styles.help}
+            href={referenceAt(name)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`About ${name} in the reference, opens in a new tab`}
+          >
+            <span aria-hidden="true">?</span>
+          </a>
+        ) : (
+          <span className={styles.help} role="img" aria-label={`About ${name} in the reference. Opens when you are back online.`}>
+            <span aria-hidden="true">?</span>
+          </span>
+        )}
+      </div>
       <div id={`${id}-body`} className={styles.sectionBody} hidden={!open}>{open && children}</div>
     </section>
   );
@@ -305,8 +326,13 @@ export function ScenarioForm({ text, root, check, syntaxLine, onEdit, onTie, car
     const first = window.requestAnimationFrame(() => {
       second = window.requestAnimationFrame(() => {
         const field = nearestField(reach.path);
-        field?.scrollIntoView({ block: 'center' });
-        field?.querySelector<HTMLElement>('input, textarea, select, button')?.focus({ preventScroll: true });
+        if (!field) {
+          // A part no one field holds: its section comes into view.
+          if (section) document.querySelector<HTMLElement>(`[data-section="${CSS.escape(section)}"]`)?.scrollIntoView({ block: 'start' });
+          return;
+        }
+        field.scrollIntoView({ block: 'center' });
+        field.querySelector<HTMLElement>('input, textarea, select, button')?.focus({ preventScroll: true });
       });
     });
     return () => {
