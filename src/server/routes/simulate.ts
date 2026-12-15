@@ -50,7 +50,10 @@ const SimulateOptionsSchema = z.object({
   seed: z.number().int().optional(),
   startTime: z.number().int().optional(),
   captureSnapshots: z.boolean().optional(),
-  provider: z.enum(['openai', 'anthropic']).optional(),
+  // A provider by AgentOS's id: one of its text providers today, or one a
+  // later AgentOS adds. The hosted demo runs on its own provider whatever
+  // the request names (hosted-model-policy.ts).
+  provider: z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/).optional(),
   costPreset: z.enum(['quality', 'economy']).optional(),
   seedText: z.string().max(50_000).optional(),
   seedUrl: z.string().url().max(2048).optional(),

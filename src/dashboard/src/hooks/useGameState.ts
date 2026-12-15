@@ -155,6 +155,8 @@ export interface CostBreakdown {
   breakdown?: CostSiteBreakdown;
   schemaRetries?: Record<string, { attempts: number; calls: number; fallbacks: number }>;
   forgeStats?: { attempts: number; approved: number; rejected: number; approvedConfidenceSum: number };
+  /** True when every leader's run is on a model on this machine: the cost is $0 for that reason. */
+  localModel?: boolean;
 }
 
 export interface GameState {
@@ -376,6 +378,7 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
       breakdown?: CostSiteBreakdown;
       schemaRetries?: Record<string, { attempts: number; calls: number; fallbacks: number }>;
       forgeStats?: { attempts: number; approved: number; rejected: number; approvedConfidenceSum: number };
+      localModel?: boolean;
     } | undefined;
 
     if (evtCost && actorName) {
@@ -393,6 +396,7 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
         breakdown: evtCost.breakdown,
         schemaRetries: evtCost.schemaRetries,
         forgeStats: evtCost.forgeStats,
+        ...(evtCost.localModel === true ? { localModel: true } : {}),
       };
 
       // Recompute combined totals across ALL leaders. The old hook only
@@ -456,6 +460,7 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
         breakdown: Object.keys(mergedBreakdown).length > 0 ? mergedBreakdown : undefined,
         schemaRetries: Object.keys(mergedSchemaRetries).length > 0 ? mergedSchemaRetries : undefined,
         forgeStats: mergedForgeStats,
+        ...(leaderCosts.length > 0 && leaderCosts.every(c => c.localModel === true) ? { localModel: true } : {}),
       };
     }
 

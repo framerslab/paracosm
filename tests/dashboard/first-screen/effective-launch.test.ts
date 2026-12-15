@@ -37,6 +37,7 @@ import {
   type LaunchScenario,
   type LaunchScenarioWithLeaders,
 } from '../../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
+import { lastLaunchModelRoute } from '../../../src/dashboard/src/hooks/useLastLaunchConfig.js';
 import { demoCapLine, startSecondLine, startSpoken } from '../../../src/dashboard/src/components/quickstart/first-screen/words.js';
 import { parseAdminConfig, parseRateLimit, type ServerFacts } from '../../../src/dashboard/src/components/quickstart/first-screen/useServerFacts.js';
 
@@ -273,6 +274,30 @@ test('effectiveLaunch: the words name the last launch\'s provider and models onl
   const both = effectiveLaunch(facts(true), mars, { overrides: { openai: 'sk-test', anthropic: 'test-anthropic-key' }, lastLaunch: { ...last, provider: 'anthropic' } }, 24, 'own');
   assert.equal(both.provider, 'anthropic');
   assert.deepEqual(both.models, last.models);
+});
+
+test('effectiveLaunch: a last launch on a model on this machine posts its address with its provider and models, one on OpenAI or Anthropic none', () => {
+  const models = { commander: 'qwen2.5:14b', departments: 'qwen2.5:14b', judge: 'qwen2.5:14b', director: 'qwen2.5:14b', agentReactions: 'qwen2.5:14b' };
+  const onOllama = { scenarioId: 'mars-genesis', provider: 'ollama', models, baseUrl: 'http://192.168.1.20:11434' };
+  // The written leaders fill a pair: the body goes to /setup as it is.
+  const launch = effectiveLaunch(facts(false), mars, { overrides: {}, lastLaunch: onOllama }, 2, 'server');
+  assert.equal(launch.body.provider, 'ollama');
+  assert.deepEqual(launch.body.models, models);
+  assert.equal(launch.body.baseUrl, 'http://192.168.1.20:11434', 'the run goes to the address the last launch named');
+  // A last launch that named no address leaves the server's own.
+  const noAddress = effectiveLaunch(facts(false), mars, { overrides: {}, lastLaunch: { ...onOllama, baseUrl: '  ' } }, 2, 'server');
+  assert.equal('baseUrl' in noAddress.body, false);
+  // An address left over on a launch on OpenAI is not sent: the hosted providers take none from the page.
+  const onOpenai = effectiveLaunch(facts(false), mars, { overrides: { openai: 'sk-test' }, lastLaunch: { ...onOllama, provider: 'openai' } }, 2, 'own');
+  assert.equal('baseUrl' in onOpenai.body, false);
+});
+
+test('lastLaunchModelRoute: Quickstart writes leaders on the last launch’s model on this machine, at its address; on OpenAI or Anthropic by the keys alone', () => {
+  const onOllama = { provider: 'ollama', models: { commander: 'qwen2.5:14b', departments: 'qwen2.5:7b' }, baseUrl: 'http://192.168.1.20:11434' };
+  assert.deepEqual(lastLaunchModelRoute(onOllama), { provider: 'ollama', model: 'qwen2.5:14b', baseUrl: 'http://192.168.1.20:11434' });
+  assert.deepEqual(lastLaunchModelRoute({ provider: 'ollama', models: { departments: 'qwen2.5:7b' } }), { provider: 'ollama', model: 'qwen2.5:7b' });
+  assert.deepEqual(lastLaunchModelRoute({ ...onOllama, provider: 'anthropic' }), {});
+  assert.deepEqual(lastLaunchModelRoute(null), {});
 });
 
 test('effectiveLaunch: a run larger than the written leaders posts none, so the launch writes them', () => {

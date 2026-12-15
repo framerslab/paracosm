@@ -30,4 +30,7 @@ test('EventCard: an outcome shows the politics it moved beside its metrics', () 
   assert.match(html, /releaseReadiness/);
   assert.match(html, /boardConfidence/);
   assert.match(html, /investorPressure/);
+  // What came of it, in a sentence: no tag in capitals.
+  assert.match(html, /Cautious choice, it worked\./);
+  assert.doesNotMatch(html, /SAFE WIN/);
 });

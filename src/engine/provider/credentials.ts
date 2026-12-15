@@ -15,10 +15,22 @@ export const LOOPBACK_HOSTNAMES: ReadonlySet<string> = new Set(['localhost', '12
 
 /** Provider credentials accepted by hosted routes and runtime calls. */
 export interface ProviderCredentialOptions {
-  /** OpenAI API key. Historical dashboard field name. */
+  /**
+   * The API key of the provider the call names: OpenAI's under the
+   * dashboard's historical field name, and in code the key of any hosted
+   * provider other than Anthropic. A local provider (Ollama) takes none.
+   */
   apiKey?: string;
   /** Anthropic API key. */
   anthropicKey?: string;
+  /**
+   * The address model calls are sent to, for a provider on this machine or
+   * an endpoint of your own. For Ollama it defaults to `OLLAMA_BASE_URL`,
+   * else `http://localhost:11434`. For OpenAI, `OPENAI_BASE_URL` reaches an
+   * OpenAI-compatible server (LM Studio, a llama.cpp server, vLLM). The
+   * hosted demo never reads it from a request.
+   */
+  baseUrl?: string;
 }
 
 /** Search-provider credentials accepted by setup/run paths. */
@@ -87,16 +99,36 @@ export function inferProviderFromCredentials(
   return undefined;
 }
 
-/** Resolve provider, preferring unambiguous explicit-key intent. */
+/**
+ * True for a provider whose key has a field of its own (`apiKey` for
+ * OpenAI, `anthropicKey` for Anthropic), so a lone key in one of those
+ * fields can say which of the two a request means.
+ */
+export function hasKeyField(provider: LlmProvider | undefined): boolean {
+  return provider === 'openai' || provider === 'anthropic';
+}
+
+/**
+ * Resolve provider, preferring unambiguous explicit-key intent between
+ * OpenAI and Anthropic. A requested provider other than those two is kept
+ * as asked: a key in the OpenAI field never moves a run off Ollama or any
+ * other provider named on purpose.
+ */
 export function resolveProviderFromCredentials(
   requested: LlmProvider | undefined,
   credentials: ProviderCredentialOptions,
   fallback: LlmProvider = 'openai',
 ): LlmProvider {
+  if (requested !== undefined && !hasKeyField(requested)) return requested;
   return inferProviderFromCredentials(credentials) ?? requested ?? fallback;
 }
 
-/** Return the explicit API key for the selected provider, if present. */
+/**
+ * Return the explicit API key for the selected provider, if present:
+ * `anthropicKey` for Anthropic, `apiKey` for any other. A local provider
+ * takes no key; `apiKeyFor` in ./providers.ts, which every model call
+ * reads, leaves it out.
+ */
 export function apiKeyForProvider(
   provider: LlmProvider,
   credentials: ProviderCredentialOptions,

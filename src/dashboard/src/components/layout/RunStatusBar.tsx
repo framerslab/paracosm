@@ -14,7 +14,8 @@ interface RunStatusBarProviderError {
 
 interface RunStatusBarProps {
   progress: ComponentProps<typeof RunProgress>;
-  cost?: { totalTokens: number; totalCostUSD: number; llmCalls: number };
+  /** `localModel`: the run is on a model on this machine, so its cost is $0.00 for that reason. */
+  cost?: { totalTokens: number; totalCostUSD: number; llmCalls: number; localModel?: boolean };
   /**
    * Optional per-source split of the cost total. When provided, the
    * RunStatusBar's cost span gains a hover tooltip that breaks down the
@@ -152,7 +153,7 @@ function buildCostTooltip(
   breakdown: RunStatusBarProps['costBreakdown'],
 ): string {
   const lines: string[] = [
-    `Total: ${formatUsdShort(cost.totalCostUSD)} · ${cost.totalTokens.toLocaleString()} tokens · ${cost.llmCalls} calls`,
+    `Total: ${cost.localModel ? '$0.00, a local model' : formatUsdShort(cost.totalCostUSD)} · ${cost.totalTokens.toLocaleString()} tokens · ${cost.llmCalls} calls`,
   ];
   if (breakdown) {
     const sim = breakdown.simUSD ?? 0;
@@ -190,8 +191,9 @@ export function RunStatusBar({ cost, costBreakdown, progress, simStatus }: RunSt
       {cost && (cost.totalTokens > 0 || cost.llmCalls > 0) && (
         <span className={styles.cost} data-drop="cost" title={buildCostTooltip(cost, costBreakdown)}>
           <span className={styles.costAmount}>
-            ${cost.totalCostUSD < 0.01 ? cost.totalCostUSD.toFixed(4) : cost.totalCostUSD.toFixed(2)}
+            {cost.localModel ? '$0.00' : `$${cost.totalCostUSD < 0.01 ? cost.totalCostUSD.toFixed(4) : cost.totalCostUSD.toFixed(2)}`}
           </span>
+          {cost.localModel && <span className={styles.costMuted}>local model</span>}
           <span className={styles.costMuted}>
             {(cost.totalTokens / 1000).toFixed(0)}k tokens
           </span>

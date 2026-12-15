@@ -12,6 +12,7 @@ import { useScenarioLabels } from '../../hooks/useScenarioLabels';
 import { ForkModal, type ForkConfirmPayload } from './ForkModal';
 import { canForkAtTurn, forkFinalTurn, forkParentForPost, forkRunLimits } from './ForkModal.helpers';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
+import { forkModelRouting, recordedRunProvider } from '../../hooks/useLastLaunchConfig';
 import forkStyles from './ForkModal.module.scss';
 import { Badge } from '../shared/Badge';
 import { CitationPills } from '../shared/CitationPills';
@@ -352,6 +353,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
             actors: [payload.leader],
             turns: parentTurns,
             seed,
+            // A run on a model on this computer forks there too.
+            ...forkModelRouting(payload.parentArtifact),
             captureSnapshots: true,
             customEvents: payload.customEvents,
             forkFrom: {
@@ -995,7 +998,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           onePerTurn={forkLimits?.onePerTurn}
           limitsMessage={forkLimitsMessage}
           costPreset="economy"
-          provider="openai"
+          provider={recordedRunProvider(parentArtifact) ?? 'openai'}
           onConfirm={handleForkConfirm}
           onClose={() => setForkModalAtTurn(null)}
         />

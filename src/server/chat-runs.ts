@@ -31,6 +31,38 @@ export interface ChatRunSource {
   ended: boolean;
   /** Whether that frame says the run was stopped before its end. */
   stopped: boolean;
+  /**
+   * The model on this machine the run ran on, as its first frame records it
+   * (`localModelRouting` in src/cli/sim-config.ts): its provider, the models
+   * of its roles and the digest of its address. Absent for a run on OpenAI
+   * or Anthropic, and for a run saved before runs recorded it.
+   */
+  modelRouting?: ChatRunModelRouting;
+}
+
+/** The provider, role models and address digest a saved run's first frame records. */
+export interface ChatRunModelRouting {
+  provider: string;
+  models: Partial<Record<'commander' | 'departments' | 'judge' | 'director' | 'agentReactions', string>>;
+  addressDigest?: string;
+}
+
+/** The model routing a run's first frame records, read field by field: a frame from an import is not trusted to hold the right shapes. */
+function recordedModelRouting(value: unknown): ChatRunModelRouting | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const routing = value as { provider?: unknown; models?: unknown; addressDigest?: unknown };
+  if (typeof routing.provider !== 'string' || routing.provider === '') return undefined;
+  const models: ChatRunModelRouting['models'] = {};
+  const recorded = typeof routing.models === 'object' && routing.models !== null ? routing.models as Record<string, unknown> : {};
+  for (const role of ['commander', 'departments', 'judge', 'director', 'agentReactions'] as const) {
+    const model = recorded[role];
+    if (typeof model === 'string' && model !== '') models[role] = model;
+  }
+  return {
+    provider: routing.provider,
+    models,
+    ...(typeof routing.addressDigest === 'string' && routing.addressDigest !== '' ? { addressDigest: routing.addressDigest } : {}),
+  };
 }
 
 /** The six kinds of event a person is built from. */
@@ -89,7 +121,8 @@ function frameData(frame: string): unknown {
 /**
  * A saved run as the chat route reads it, from the SSE frames the session
  * store holds for it: the six kinds of event a person is built from, the
- * scenario its opening frame names, and whether it ended or was stopped.
+ * scenario its opening frame names, the model on this machine that frame
+ * records, and whether it ended or was stopped.
  * Null when the frames hold no such event.
  *
  * @param sessionId The saved run's id; the agent pool keys its agents by it.
@@ -102,15 +135,17 @@ export function chatRunOfFrames(sessionId: string, frames: readonly string[]): C
   let populationNoun: string | undefined;
   let ended = false;
   let stopped = false;
+  let modelRouting: ChatRunModelRouting | undefined;
   for (const frame of frames) {
     if (frame.startsWith('event: sim\n')) {
       const event = frameData(frame);
       if (isChatEvent(event)) events.push({ type: event.type, leader: event.leader, data: event.data });
     } else if (frame.startsWith('event: active_scenario\n')) {
-      const opening = frameData(frame) as { id?: unknown; settlementNoun?: unknown; populationNoun?: unknown } | undefined;
+      const opening = frameData(frame) as { id?: unknown; settlementNoun?: unknown; populationNoun?: unknown; modelRouting?: unknown } | undefined;
       if (typeof opening?.id === 'string') scenarioId = opening.id;
       if (typeof opening?.settlementNoun === 'string') settlementNoun = opening.settlementNoun;
       if (typeof opening?.populationNoun === 'string') populationNoun = opening.populationNoun;
+      modelRouting = recordedModelRouting(opening?.modelRouting) ?? modelRouting;
     } else if (frame.startsWith('event: complete\n')) {
       ended = true;
       if ((frameData(frame) as { aborted?: unknown } | undefined)?.aborted === true) stopped = true;
@@ -125,6 +160,7 @@ export function chatRunOfFrames(sessionId: string, frames: readonly string[]): C
     events,
     ended,
     stopped,
+    ...(modelRouting ? { modelRouting } : {}),
   };
 }
 
