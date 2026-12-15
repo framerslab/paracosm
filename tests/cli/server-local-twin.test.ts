@@ -294,6 +294,25 @@ test('a twin whose scenario still compiles never opens once it is stopped or a n
   }, { runner: held.runner, beforeReply: request => (isCompile(request) ? compiling : undefined) });
 });
 
+test('of one visitor’s twins the newest stays: one that opens ends the wait of those posted before it, and of none posted after', async () => {
+  let letGo: () => void = () => {};
+  const compiling = new Promise<void>(resolve => { letGo = resolve; });
+  await localTwin(async ({ api, stub, onOllama }) => {
+    const visitor = api.cookied();
+    // Both wait for a scenario: the first on one model, the second in a scenario the server holds ready.
+    const older = await visitor.post(TWIN, { ...TWIN_BODY, ...onOllama, runKey: 'twin-posted-first' });
+    await waitFor(() => chats(stub).some(isCompile), 'the compile to start', 10_000);
+    const newer = await visitor.post(TWIN, { ...TWIN_BODY, ...onOllama, scenarioId: 'mars-genesis', runKey: 'twin-posted-next' });
+    assert.equal((await older.json() as { code?: string }).code, 'run_left');
+    assert.ok((await newer.json() as { artifact?: unknown }).artifact, 'the newer twin ran to its end');
+
+    // Two that wait for one compile: the first to open leaves the one posted after it alone.
+    const [one, two] = await Promise.all(['twin-pair-one', 'twin-pair-two'].map(runKey => visitor.post(TWIN, { ...TWIN_BODY, ...onOllama, runKey })));
+    letGo();
+    for (const answer of [one, two]) assert.notEqual((await answer.json() as { code?: string }).code, 'run_left');
+  }, { beforeReply: request => (isCompile(request) ? compiling : undefined) });
+});
+
 test('a server with no room for a twin run says so before it compiles anything', async () => {
   const held = heldRun();
   await localTwin(async ({ api, stub, onOllama }) => {
@@ -320,10 +339,14 @@ test('no Quickstart route sends a hosted provider’s key to an address the requ
   process.env.GROQ_API_KEY = 'groq-not-a-real-key-for-a-test';
   try {
     await localTwin(async ({ api, stub, hosted, blocked }) => {
-      for (const [path, body] of ROUTES) {
-        const refused = await api.cookied().post(path, { ...body, provider: 'groq', model: 'llama-3.3-70b', baseUrl: stub.url });
-        assert.equal(refused.status, 400, path);
-        assert.match(String((await refused.json() as { error?: string }).error), /groq is a hosted provider, so this server sends its calls to no address a request names/, path);
+      for (const [path, body] of ROUTES) for (const provider of ['groq', 'openai', 'anthropic']) {
+        const refused = await api.cookied().post(path, { ...body, provider, baseUrl: stub.url });
+        assert.equal(refused.status, 400, `${path} on ${provider}`);
+        assert.match(
+          String((await refused.json() as { error?: string }).error),
+          new RegExp(`^${provider} is a hosted provider, so this server sends its calls to no address a request names`),
+          path,
+        );
       }
       assert.deepEqual(stub.seen, [], 'the address was sent nothing');
       assert.deepEqual([...hosted(), ...blocked()], []);
