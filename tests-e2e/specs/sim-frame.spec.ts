@@ -3,7 +3,8 @@ import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-
 import { ENTRY_SCRIPT, SERVERS, holdScript, lookOf, openTab, routeScenario, scaleText, sectionMenuItem as menuItem } from '../support/frame.js';
 import { keepOnlyInBrowser, keptRows, libraryHeading, openRun, runPanel } from '../support/library.js';
 import { FIGURES, measureText, spacingFaults } from '../support/readability.js';
-import { FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
+import { FOOT_KEY, FOOT_LINKS, expectFoldedFoot, expectFootHoldsLargeText, expectShortFoot, foldKey, openFoot } from '../support/site-foot.js';
+import { mkdirSync } from 'node:fs';
 
 const LOOKS = ['light', 'dark'] as const;
 type Look = typeof LOOKS[number];
@@ -358,8 +359,8 @@ test('the run actions leave the idle page and stay in Settings', async ({ page }
   }
 });
 
-test('feature 13: the foot ends every tab', async ({ page, context }) => {
-  test.setTimeout(120_000);
+test('feature 13: the foot ends every tab, folded until this browser opens it', async ({ page, context }) => {
+  test.setTimeout(180_000);
   const foot = page.getByRole('contentinfo');
   // The one short foot of every page of the site, with the same links in the same order.
   const nav = foot.getByRole('navigation', { name: 'Footer', exact: true });
@@ -368,6 +369,17 @@ test('feature 13: the foot ends every tab', async ({ page, context }) => {
     await page.emulateMedia({ colorScheme: look });
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 844 });
+      // A browser that has not chosen: the foot starts folded on every tab, so the tab's content keeps the screen.
+      await page.goto(SIM);
+      await page.evaluate(key => localStorage.removeItem(key), FOOT_KEY);
+      await page.reload();
+      for (const tab of width === 390 ? pages : (['quickstart'] as const)) {
+        await openTab(page, tab);
+        await expectFoldedFoot(page, width, `the ${tab} tab at ${width} px, ${look}`);
+      }
+      // Show links opens it, and it stays open on every tab and after a reload.
+      await openFoot(page);
+      expect(await page.evaluate(key => localStorage.getItem(key), FOOT_KEY)).toBe('open');
       await page.goto(SIM);
       for (const tab of pages) {
         await openTab(page, tab);
@@ -375,6 +387,7 @@ test('feature 13: the foot ends every tab', async ({ page, context }) => {
         await expect(page.getByRole('main').getByRole('contentinfo')).toHaveCount(0);
         await expect(foot).not.toContainText('Under 18?');
         await expect(foot).toContainText('Paracosm · Apache-2.0 · Frame.dev · Built on AgentOS');
+        await expect(foldKey(page)).toHaveAccessibleName('Hide foot');
         const before = (await foot.boundingBox())!.y;
         await foot.scrollIntoViewIfNeeded();
         expect((await foot.boundingBox())!.y).toBeLessThan(before);
@@ -394,20 +407,41 @@ test('feature 13: the foot ends every tab', async ({ page, context }) => {
     }
     await page.goto(SIM);
     await expect(foot).toHaveCount(1);
-    // Two columns under 900 px and one line from it, with the closing line and the social keys under the links.
+    // One row of links at every width, scrolling sideways with its arrow keys where it is wider than the foot,
+    // with the closing line and Hide foot under it.
     for (const width of [320, 360, 390, 430, 480, 600, 768, 1100, 1440]) {
       await page.setViewportSize({ width, height: 844 });
       await expectShortFoot(page, width, `the dashboard at ${width} px, ${look}`);
     }
-    // With text at twice its size on a phone the links take one column, and no word is cut or stands over another.
+    // With text at twice its size on a phone the row stays one row and each link whole, and no word is cut or stands over another.
     await page.setViewportSize({ width: 320, height: 844 });
     await scaleText(page, 2);
-    const boxes = await Promise.all((await nav.getByRole('link').all()).map(async link => (await link.boundingBox())!));
-    expect(boxes).toHaveLength(FOOT_LINKS.length);
-    expect(boxes.every(box => Math.abs(box.x - boxes[0].x) <= 1), 'the links share one left edge at twice the text size').toBe(true);
-    expect(boxes.every((box, index) => index === 0 || box.y >= boxes[index - 1].y + boxes[index - 1].height - 1), 'each link stands under the one before it').toBe(true);
+    await expectFootHoldsLargeText(page, `the dashboard at 320 px, ${look}`);
     expect(await spacingFaults(foot)).toEqual({ cut: [], overlaps: [] });
     expect(await foot.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+  }
+});
+
+test('feature 13: on Watch at 390 px a saved run keeps the screen, the foot folded to one line', async ({ browser }) => {
+  test.setTimeout(120_000);
+  mkdirSync('test-pictures/sim-frame', { recursive: true });
+  for (const look of LOOKS) {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, colorScheme: look, deviceScaleFactor: 2 });
+    try {
+      await page.goto(SERVERS.replay + '/sim?tab=library');
+      await (await savedPair(page)).click();
+      await expect(replayStatus(page)).toBeVisible();
+      await expectFoldedFoot(page, 390, `Watch at 390 px, ${look}`);
+      await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-pictures/sim-frame/foot-watch-390-${look}-folded.png` });
+      // Show links opens it where the visitor asks.
+      await openFoot(page);
+      await expectShortFoot(page, 390, `Watch at 390 px, ${look}, opened`);
+      await page.getByRole('contentinfo').scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-pictures/sim-frame/foot-watch-390-${look}-open.png` });
+    } finally {
+      await page.close();
+    }
   }
 });
 

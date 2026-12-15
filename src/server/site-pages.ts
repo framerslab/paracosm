@@ -826,7 +826,8 @@ ${siteFooterHtml(page)}
 `;
 }
 
-const mount = "const bar = document.querySelector('.sh-bar'); if (bar) mountSiteHeader(bar);";
+/** Mounts the header and the foot (assets/site-header.js) of a page the server writes. */
+const mount = "const bar = document.querySelector('.sh-bar'); if (bar) mountSiteHeader(bar); const foot = document.querySelector('footer.ft'); if (foot) mountSiteFoot(foot);";
 
 function linkedFrameAssets(version: string): string {
   const v = encodeURIComponent(version);
@@ -835,7 +836,7 @@ function linkedFrameAssets(version: string): string {
 <link rel="stylesheet" href="/brand/landing.css?v=${v}">
 <link rel="stylesheet" href="/brand/site-header.css?v=${v}">
 <script type="module">
-  import { mountSiteHeader } from '/brand/site-header.js?v=${v}';
+  import { mountSiteFoot, mountSiteHeader } from '/brand/site-header.js?v=${v}';
   ${mount}
 </script>`;
 }

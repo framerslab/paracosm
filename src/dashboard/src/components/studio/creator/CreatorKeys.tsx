@@ -115,16 +115,15 @@ export function KeysLines({ state, title, problems, broken, lineId, linkLine = n
       {note ? (
         <p className={styles.note} role="status" aria-live="polite">
           {!note.ok && <span aria-hidden="true" className={styles.glyph}>⚠ </span>}{note.text}{' '}
-          {note.action && ('href' in note.action ? (
-            <a className={styles.noteKey} href={note.action.href}>{note.action.label}</a>
-          ) : (
-            <button type="button" className={styles.noteKey} onClick={note.action.run}>{note.action.label}</button>
-          ))}
-          {note.second && (
-            <>
-              {' '}
-              <button type="button" className={styles.noteKey} onClick={note.second.run}>{note.second.label}</button>
-            </>
+          {(note.action || note.second) && (
+            <span className={styles.noteKeys}>
+              {note.action && ('href' in note.action ? (
+                <a className={styles.noteKey} href={note.action.href}>{note.action.label}</a>
+              ) : (
+                <button type="button" className={styles.noteKey} onClick={note.action.run}>{note.action.label}</button>
+              ))}
+              {note.second && <button type="button" className={styles.noteKey} onClick={note.second.run}>{note.second.label}</button>}
+            </span>
           )}
         </p>
       ) : (

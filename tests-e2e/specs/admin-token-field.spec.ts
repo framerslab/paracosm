@@ -17,7 +17,6 @@
  */
 import { test, expect, type Browser, type Locator, type Page, type Request } from '@playwright/test';
 import { openTab } from '../support/frame.js';
-import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
@@ -40,6 +39,23 @@ const SCENARIO_ID = 'e2e-disk-station';
 const SCENARIO_NAME = 'E2E Disk Station';
 const shipped = JSON.parse(readFileSync(path.resolve(__dirname, '../../scenarios/submarine.json'), 'utf-8')) as { labels: Record<string, unknown> };
 const submarine = JSON.stringify({ ...shipped, id: SCENARIO_ID, labels: { ...shipped.labels, name: SCENARIO_NAME } }, null, 2);
+
+/** A scenario file, as far as these tests read one. */
+type ScenarioFile = { id: string; labels: Record<string, unknown> & { name: string } } & Record<string, unknown>;
+
+/** The same file under an id and a title of a test's own: a draft, which holds less than a run needs. */
+const draftStation = (id: string, name: string): ScenarioFile => ({ ...shipped, id, labels: { ...shipped.labels, name } });
+
+/** And with everything a run needs, so a disk save of it enters the catalog every visitor picks from. */
+function runnableStation(id: string, name: string): ScenarioFile {
+  const draft = draftStation(id, name);
+  return {
+    ...draft,
+    effects: [{ id: 'station-effects', type: 'category_outcome', label: 'Station effects', categoryDefaults: draft.effects }],
+    ui: { ...(draft.ui as Record<string, unknown>), eventRenderers: {} },
+    hooks: {},
+  };
+}
 
 const WHERE = 'Enter it in Settings, under Admin Token, and press Save.';
 const REFUSED = `Disk write refused: the admin token is missing or wrong. ${WHERE}`;
@@ -111,15 +127,15 @@ async function openSettings(page: Page, base: string): Promise<void> {
   await expect(settingsLaunch(page)).toBeEnabled();
 }
 
-/** Opens the scenario in Studio's creator from its file, on `base`. */
-async function openInStudio(page: Page, base: string): Promise<void> {
+/** Opens a scenario in Studio's creator from its file, on `base`: the one these tests save to disk, or `file`. */
+async function openInStudio(page: Page, base: string, file: ScenarioFile = JSON.parse(submarine)): Promise<void> {
   await page.goto(`${base}/sim?tab=studio`);
   const [chooser] = await Promise.all([
     page.waitForEvent('filechooser'),
     page.getByRole('button', { name: 'Choose a file', exact: true }).click(),
   ]);
-  await chooser.setFiles({ name: `${SCENARIO_ID}.json`, mimeType: 'application/json', buffer: Buffer.from(submarine) });
-  await expect(creatorHead(page).getByRole('heading', { name: SCENARIO_NAME, level: 2, exact: true })).toBeVisible();
+  await chooser.setFiles({ name: `${file.id}.json`, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file, null, 2)) });
+  await expect(creatorHead(page).getByRole('heading', { name: file.labels.name, level: 2, exact: true })).toBeVisible();
 }
 
 /** Back to Studio in the same page, and the scenario open again from Your scenarios. */
@@ -307,25 +323,151 @@ test.describe('Admin token field @admin', () => {
     expect(requests.filter(isDiskWrite).map(request => request.headers()['x-admin-token'])).toEqual([undefined, TOKEN, undefined]);
   });
 
-  test('a scenario saved to disk ready to run is run as it stands, after a reload too: no save and no preparation under an id the catalog holds', async ({ page }) => {
+  /** The creator's Run, the pick of a scenario, and every save or preparation the page asked for. */
+  const runKey = (page: Page) => page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'Run', exact: true });
+  const pathOf = (request: Request) => new URL(request.url()).pathname;
+  const isPick = (request: Request) => request.method() === 'POST' && pathOf(request) === '/scenario/switch';
+  const isCompile = (request: Request) => request.method() === 'POST' && pathOf(request) === '/compile';
+  /** The line a disk save leaves for a file that enters the catalog. */
+  const published = (page: Page, id: string) => page.getByText(`Saved "${id}" to disk at scenarios/${id}.json and loaded it into the live scenario catalog.`);
+  /** Run's link opened the Run tab on the scenario named. */
+  const expectOnRun = (page: Page, name: string) => expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible({ timeout: 30_000 });
+
+  for (const webCrypto of [true, false]) {
+    test(`a scenario saved to disk ready to run is run as it stands, after a reload too${webCrypto ? '' : ', on a page with no Web Crypto'}: no save and no preparation under an id the catalog holds`, async ({ page }) => {
+      const id = `e2e-published-station${webCrypto ? '' : '-http'}`;
+      const name = `E2E Published Station${webCrypto ? '' : ' HTTP'}`;
+      // A server opened over plain http by its address is no secure context: its pages have no crypto.subtle.
+      if (!webCrypto) await page.addInitScript(() => Object.defineProperty(Crypto.prototype, 'subtle', { get: () => undefined, configurable: true }));
+      await saveTokenInSettings(page, TOKEN);
+      await openInStudio(page, ADMIN_BASE, runnableStation(id, name));
+      expect(await page.evaluate(() => typeof crypto.subtle)).toBe(webCrypto ? 'object' : 'undefined');
+      const requests = recordRequests(page);
+      await saveToDisk(page);
+      await expect(published(page, id)).toBeVisible();
+      // The server names it a disk scenario: the one every visitor's pick of the id opens.
+      const held = await (await page.request.get(`${ADMIN_BASE}/scenario/source?id=${id}&shipped=1`)).json() as { kind: string; digest: string };
+      expect(held.kind).toBe('disk');
+      await page.reload();
+      await expect(creatorHead(page).getByRole('heading', { name, level: 2, exact: true })).toBeVisible();
+      await runKey(page).click();
+      await expectOnRun(page, name);
+      expect(requests.filter(isDiskWrite), 'the disk save is the one write').toHaveLength(1);
+      // The pick names the version Run checked.
+      expect(requests.filter(isPick).map(request => request.postDataJSON())).toEqual([{ id, digest: held.digest }]);
+      expect(requests.filter(isCompile)).toEqual([]);
+    });
+  }
+
+  test('Run on a published scenario with a brief in Ground it says it runs without the brief, and opens it as published or puts the Id field in hand', async ({ page }) => {
+    const id = 'e2e-briefed-station';
+    const name = 'E2E Briefed Station';
     await saveTokenInSettings(page, TOKEN);
-    await openInStudio(page, ADMIN_BASE);
+    await openInStudio(page, ADMIN_BASE, runnableStation(id, name));
+    await page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+    await page.getByRole('region', { name: 'Ground it', exact: true }).getByRole('textbox', { name: 'Brief', exact: true }).fill('A storm closes the surface port for a month.');
     const requests = recordRequests(page);
-    // The server's answer for a file that holds everything a run needs, and the pick of it.
-    await page.route('**/scenario/store', route => route.fulfill({ json: { stored: true, id: SCENARIO_ID, savedToDisk: true, adminWrite: true, switchable: true } }));
-    await page.route('**/scenario/switch', route => route.fulfill({ json: { active: SCENARIO_ID } }));
-    const digest = `sha256:${createHash('sha256').update(JSON.stringify(JSON.parse(submarine))).digest('hex')}`;
-    await page.route(url => url.pathname === '/scenario/source' && url.searchParams.get('id') === SCENARIO_ID && url.searchParams.get('shipped') === '1',
-      route => route.fulfill({ json: { id: SCENARIO_ID, kind: 'file', digest, source: JSON.parse(submarine) } }));
     await saveToDisk(page);
-    await expect(page.getByText(`Saved "${SCENARIO_ID}" to disk at scenarios/${SCENARIO_ID}.json and loaded it into the live scenario catalog.`)).toBeVisible();
+    await expect(published(page, id)).toBeVisible();
+
+    const said = page.getByText(`This server publishes this version as ${id}, so it runs without Ground it. Change the id to prepare it with Ground it.`, { exact: false });
+    await runKey(page).click();
+    await expect(said).toBeVisible();
+    // On a phone the two keys of the line stand in one row, whatever row its words end on.
+    const desktop = page.viewportSize()!;
+    for (const width of [360, 390, 430]) {
+      await page.setViewportSize({ width, height: 800 });
+      const [first, second] = await Promise.all(['Run as published', 'Change the id'].map(key => page.getByRole('button', { name: key, exact: true }).boundingBox()));
+      expect(Math.abs(first!.y - second!.y), `${width}px: one row`).toBeLessThanOrEqual(1);
+      expect(second!.x + second!.width, `${width}px: inside the screen`).toBeLessThanOrEqual(width);
+    }
+    await page.setViewportSize(desktop);
+    await page.getByRole('button', { name: 'Change the id', exact: true }).click();
+    await expect(page.getByTestId('form-pane').getByRole('textbox', { name: 'Id', exact: true })).toBeFocused();
+    await expect(said).toHaveCount(0);
+
+    // The browser's copy opens again with its brief, and Run says the same.
+    await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem('paracosm:studioScenarios') ?? '{}')[key]?.grounding?.seedText, id))
+      .toBe('A storm closes the surface port for a month.');
     await page.reload();
-    await expect(creatorHead(page).getByRole('heading', { name: SCENARIO_NAME, level: 2, exact: true })).toBeVisible();
-    const opened = page.waitForRequest(request => new URL(request.url()).pathname === `/sim/scenario/${SCENARIO_ID}`);
-    await page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'Run', exact: true }).click();
-    await opened;
+    await expect(creatorHead(page).getByRole('heading', { name, level: 2, exact: true })).toBeVisible();
+    await runKey(page).click();
+    await expect(said).toBeVisible();
+    expect(requests.filter(isPick), 'nothing is picked before the press').toEqual([]);
+    await page.getByRole('button', { name: 'Run as published', exact: true }).click();
+    await expectOnRun(page, name);
     expect(requests.filter(isDiskWrite), 'the disk save is the one write').toHaveLength(1);
-    expect(requests.filter(request => new URL(request.url()).pathname === '/compile')).toEqual([]);
+    expect(requests.filter(isCompile)).toEqual([]);
+  });
+
+  test('a published scenario replaced while Run\'s line stands is not opened as the version Run checked', async ({ page }, testInfo) => {
+    const id = `e2e-replaced-station-${testInfo.repeatEachIndex}-${testInfo.retry}`;
+    const name = 'E2E Replaced Station';
+    await saveTokenInSettings(page, TOKEN);
+    await openInStudio(page, ADMIN_BASE, runnableStation(id, name));
+    await page.getByRole('group', { name: 'Save and run', exact: true }).getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitem', { name: /^Ground it/ }).click();
+    await page.getByRole('region', { name: 'Ground it', exact: true }).getByRole('textbox', { name: 'Brief', exact: true }).fill('A storm closes the surface port for a month.');
+    await saveToDisk(page);
+    await expect(published(page, id)).toBeVisible();
+    await runKey(page).click();
+    const open = page.getByRole('button', { name: 'Run as published', exact: true });
+    await expect(open).toBeVisible();
+    // An administrator publishes another version under the id before the press.
+    const replaced = await page.request.post(`${ADMIN_BASE}/scenario/store`, {
+      data: { scenario: runnableStation(id, 'E2E Replaced Station, second version'), saveToDisk: true }, headers: { 'X-Admin-Token': TOKEN },
+    });
+    expect(await replaced.json()).toMatchObject({ savedToDisk: true, switchable: true });
+    await open.click();
+    await expect(page.getByText('This server publishes another version of it now, so the Run tab did not open. Press Run again.')).toBeVisible();
+    await expect(creatorHead(page).getByRole('heading', { name, level: 2, exact: true })).toBeVisible();
+  });
+
+  test("Run on a draft saved to disk never opens an older runnable save of the visitor's own that has its id", async ({ page }, testInfo) => {
+    // An id of each attempt's own: the older save is kept for the visitor of one attempt.
+    const id = `e2e-shadowed-station-${testInfo.repeatEachIndex}-${testInfo.retry}`;
+    const name = 'E2E Shadowed Draft';
+    await saveTokenInSettings(page, TOKEN);
+    const older = await page.request.post(`${ADMIN_BASE}/scenario/store`, { data: { scenario: runnableStation(id, 'E2E Older Save') } });
+    expect(older.status()).toBe(200);
+    await openInStudio(page, ADMIN_BASE, draftStation(id, name));
+    await saveToDisk(page);
+    await expect(page.getByText(`Saved "${id}" draft JSON to disk at scenarios/${id}.json. Run prepares it to make it runnable.`)).toBeVisible();
+    // The file on disk is this very version, in no catalog; the pick of the id would open the older save.
+    const held = await (await page.request.get(`${ADMIN_BASE}/scenario/source?id=${id}&shipped=1`)).json() as { kind: string; source: ScenarioFile };
+    expect([held.kind, held.source.labels.name]).toEqual(['file', name]);
+
+    const requests = recordRequests(page);
+    await runKey(page).click();
+    await expect(page.getByText('You have a scenario with this id.', { exact: false })).toBeVisible();
+    expect(requests.filter(isPick)).toEqual([]);
+    await page.getByRole('button', { name: 'Save over it', exact: true }).click();
+    await expect(creatorHead(page)).toContainText('Saved just now');
+    // Run then prepares the draft in hand.
+    const asked = page.waitForRequest(isCompile);
+    await runKey(page).click();
+    expect((await asked).postDataJSON()).toMatchObject({ studio: true, scenario: { id, labels: { name } } });
+  });
+
+  test('a draft saved to disk over a live scenario says Run prepares it under another id, and offers a free one', async ({ page }, testInfo) => {
+    // An id of each attempt's own: the preparation under the id offered is the visitor's of one attempt.
+    const id = `e2e-live-station-${testInfo.repeatEachIndex}-${testInfo.retry}`;
+    const name = 'E2E Live Station Draft';
+    await saveTokenInSettings(page, TOKEN);
+    const live = await page.request.post(`${ADMIN_BASE}/scenario/store`, {
+      data: { scenario: runnableStation(id, 'E2E Live Station'), saveToDisk: true }, headers: { 'X-Admin-Token': TOKEN },
+    });
+    expect(await live.json()).toMatchObject({ savedToDisk: true, switchable: true });
+    await openInStudio(page, ADMIN_BASE, draftStation(id, name));
+    await saveToDisk(page);
+    await expect(page.getByText(`Saved "${id}" draft JSON to disk at scenarios/${id}.json. This server already holds a scenario with this id, so Run prepares the draft under another.`)).toBeVisible();
+    await expect(page.getByText('Run prepares it to make it runnable.')).toHaveCount(0);
+    await page.getByRole('button', { name: `Use ${id}-copy`, exact: true }).click();
+    await expect(page.getByTestId('form-pane').getByRole('textbox', { name: 'Id', exact: true })).toHaveValue(`${id}-copy`);
+    const asked = page.waitForRequest(isCompile);
+    await runKey(page).click();
+    expect((await asked).postDataJSON()).toMatchObject({ studio: true, scenario: { id: `${id}-copy`, labels: { name } } });
   });
 
   test('the field is one row from 320 px up, with phone-size targets and text of 13 px or more', async ({ page }) => {

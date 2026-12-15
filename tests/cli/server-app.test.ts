@@ -635,6 +635,7 @@ test('disk-saved runnable scenarios are reloaded into the live catalog on restar
       savedToDisk: true,
       adminWrite: true,
       switchable: true,
+      preparable: false,
     });
   } finally {
     firstServer.close();

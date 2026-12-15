@@ -34,6 +34,32 @@ function decisionLines(crises: PairTurnData['crises'], stopped = false, closed?:
   return lines;
 }
 
+/** The heading of a turn at the given time, as the page reads it. */
+function headingOf(turn: number, time: number | undefined, timeUnit?: string): string {
+  const page = renderToString(
+    <PairTurn
+      data={{ leaders, time, crises: [] }}
+      turn={turn}
+      maxTurns={6}
+      timeUnit={timeUnit}
+      noun="crisis"
+      place={0}
+      metrics={[]}
+      reportHref="/sim?tab=reports"
+      firstEvidence={false}
+    />,
+  );
+  return /watchPhoneHeading[^>]*>(.*?)<\/span>/.exec(page)?.[1].replace(/<!-- -->/g, '') ?? page;
+}
+
+test('PairTurn: the heading says the turn once, with its time only where that says more', () => {
+  assert.equal(headingOf(2, 2), 'Turn 2 of 6');
+  assert.equal(headingOf(2, 2, 'month'), 'Turn 2 of 6');
+  assert.equal(headingOf(2, 3, 'week'), 'Turn 2 of 6, Week 3');
+  assert.equal(headingOf(1, 2035, 'year'), 'Turn 1 of 6, Year 2035');
+  assert.equal(headingOf(1, undefined, 'year'), 'Turn 1 of 6');
+});
+
 test('PairTurn: before anything of a live turn is in, each leader is deciding', () => {
   assert.deepEqual(decisionLines([]), ['Decision Deciding…', 'Decision Deciding…']);
 });

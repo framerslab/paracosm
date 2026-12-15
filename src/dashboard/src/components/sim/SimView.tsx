@@ -30,7 +30,7 @@ import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots'
 import { VerdictPanel } from './VerdictCard';
 import { PairVerdict } from './PairVerdict';
 import { fictionNoteOf } from './fiction-notes';
-import { useRecordedHeaderMetrics } from '../../hooks/useScenario';
+import { useRecordedHeaderMetrics, useScenarioById } from '../../hooks/useScenario';
 import { PairFigures } from './PairFigures';
 import { figureValue, pairFigureRows } from './pair-figures';
 import { EmptyTab } from '../layout/EmptyTab';
@@ -243,10 +243,14 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const turnTitle = (number: number) => {
     const event = sideA?.events.find(event => event.turn === number && event.type === 'event_start') ??
       sideB?.events.find(event => event.turn === number && event.type === 'event_start');
-    const when = event?.time === undefined ? '' : `, ${event.time}`;
+    const when = event?.time === undefined || event.time === number ? '' : `, ${event.time}`;
     const title = typeof event?.data.title === 'string' ? `: ${event.data.title}` : '';
     return { label: `Turn ${number}${when}${title}`, authored: isAiWritten(event?.data, 'title') };
   };
+  // The run on Watch may be of another scenario than the page's pick: its turns read in its own unit, or as bare numbers until that is known.
+  const runScenarioId = runFacts?.scenarioId;
+  const otherScenario = useScenarioById(runScenarioId === scenario.id ? undefined : runScenarioId);
+  const timeUnit = (runScenarioId === scenario.id ? scenario : otherScenario)?.labels.timeUnitNoun;
   const headerMetrics = useRecordedHeaderMetrics(pair || cohort ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
   const figureTurn = playhead.selected === null ? 0 : turn;
   const figureRows = useMemo(() => pair || cohort ? pairFigureRows(watched, figureTurn, headerMetrics, runFacts?.startingColony) : [],
@@ -424,7 +428,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       </> : (!atEnd || !verdict) && <PairTurn
         // The verdict stands beside it under the run's own key.
         key={`turns:${shownRun}`}
-        turn={turn} maxTurns={state.maxTurns} data={data} place={place}
+        turn={turn} maxTurns={state.maxTurns} timeUnit={timeUnit} data={data} place={place}
         noun={scenario.labels.eventNounSingular ?? 'crisis'}
         metrics={headerMetrics ?? []}
         reportHref={reportHref}
@@ -453,7 +457,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     <Fragment key="cohort">
       {cohort && <PairTurn
         key={`turns:${shownRun}`}
-        turn={turn} maxTurns={state.maxTurns} data={data} place={watched.actorIds.length > 1 ? place : 0}
+        turn={turn} maxTurns={state.maxTurns} timeUnit={timeUnit} data={data} place={watched.actorIds.length > 1 ? place : 0}
         noun={scenario.labels.eventNounSingular ?? 'crisis'}
         metrics={headerMetrics ?? []}
         reportHref={reportHref}

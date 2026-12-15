@@ -169,7 +169,7 @@ import { test, expect, type Browser, type BrowserContext, type Locator, type Pag
 import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { spacingFaults } from '../support/readability.js';
-import { FOOT_LINE, FOOT_LINKS, expectShortFoot } from '../support/site-foot.js';
+import { FOOT_LINE, FOOT_LINKS, expectFootHoldsLargeText, expectShortFoot, openFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
 import { againItem } from '../support/run-again.js';
 
@@ -3195,31 +3195,29 @@ async function startAndWatch(page: Page, root: Locator, name: string | RegExp = 
 }
 
 /**
- * The finished Atlas Lab pair as its page shows it: the run's state, the
- * verdict banner, and each finish notice once. Answers the state line and
- * the notices' region for what a test checks next.
+ * The finished Atlas Lab pair as Watch shows it: the run's state and the
+ * verdict, with no finish notice over them. Answers the state line and the
+ * notices' region for what a test checks next.
  */
-async function expectAtlasVerdictAndNotices(page: Page): Promise<{ complete: Locator; notifications: Locator }> {
+async function expectAtlasVerdictOnWatch(page: Page): Promise<{ complete: Locator; notifications: Locator }> {
   const complete = page.getByRole('region', { name: 'Run status' })
     .getByRole('status', { name: /^Simulation status: Complete\./ });
   await expect(complete).toBeVisible();
   const banner = page.getByRole('status', { name: 'Simulation verdict' });
   await expect(banner).toHaveCount(0);
+  await expect(page.locator('#tabpanel-sim').getByRole('heading', { name: 'Priya Kapoor wins.', exact: true })).toBeVisible();
   await expect(page.locator('#tabpanel-sim').getByText('Priya ships a cleaner model', { exact: true })).toBeVisible();
 
   const notifications = page.getByRole('status', { name: 'Notifications' });
-  const titles = ['Simulation complete', 'Priya Kapoor wins', 'Saved to cache'];
-  for (const title of titles) {
-    const notice = notifications.getByText(title, { exact: true });
-    await expect(notice).toBeVisible();
-    await expect(notice).toHaveCount(1);
-  }
-  await expect(notifications.getByText('Priya ships a cleaner model', { exact: true })).toBeVisible();
+  // The page handles the finish and the save after it draws the verdict: read the notices after both.
+  await expect.poll(() => page.evaluate(() => ['terminal', 'simSaved']
+    .every(notice => sessionStorage.getItem(`paracosm:${notice}ToastFingerprint`) !== null))).toBe(true);
+  await expect(notifications).toBeEmpty();
   return { complete, notifications };
 }
 
 for (const launch of ['Start with the page hand-off', 'Launch simulation in place'] as const) {
-  screenTest(`an Atlas Lab pair shows its verdict and notices after ${launch}`, async ({ page }) => {
+  screenTest(`an Atlas Lab pair shows its verdict with no notice over it after ${launch}`, async ({ page }) => {
     await switchScenario(page, 'atlas-lab');
     try {
       const root = await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
@@ -3237,7 +3235,7 @@ for (const launch of ['Start with the page hand-off', 'Launch simulation in plac
         expect(await documentStart()).toBe(beforeLaunch);
       }
 
-      const { complete, notifications } = await expectAtlasVerdictAndNotices(page);
+      const { complete, notifications } = await expectAtlasVerdictOnWatch(page);
 
       // A separate page load of the finished run must not announce it again.
       await page.reload();
@@ -3262,7 +3260,7 @@ async function launchFromSettings(page: Page): Promise<string> {
 }
 
 for (const source of ['stored replay', 'saved file'] as const) {
-  screenTest(`Settings announces only the new run after opening a keyless ${source}`, async ({ page }) => {
+  screenTest(`a run from Settings ends on Watch with no notice after opening a keyless ${source}`, async ({ page }) => {
     await switchScenario(page, 'atlas-lab');
     try {
       const fixture = await page.request.get(`${ROSTERS}/legacy-notice-fixture`);
@@ -3293,10 +3291,9 @@ for (const source of ['stored replay', 'saved file'] as const) {
       });
 
       const runKey = await launchFromSettings(page);
-      await expectAtlasVerdictAndNotices(page);
+      await expectAtlasVerdictOnWatch(page);
       const messages = await recorded.jsonValue();
-      expect(messages.filter(message => message.includes('Simulation complete'))).toHaveLength(1);
-      expect(messages.join(' ')).not.toContain('Marcus leads the archived run');
+      expect(messages.filter(message => /Simulation complete|wins|Marcus leads the archived run/.test(message))).toEqual([]);
       expect(await page.evaluate(() => sessionStorage.getItem('paracosm:terminalToastFingerprint'))).toBe(runKey);
     } finally {
       await page.request.post(`${SERVER}/clear`).catch(() => undefined);
@@ -3310,7 +3307,7 @@ for (const reload of [false, true]) {
     try {
       await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
       const parentKey = await launchFromSettings(page);
-      await expectAtlasVerdictAndNotices(page);
+      await expectAtlasVerdictOnWatch(page);
       const forkPage = reload ? await context.newPage() : page;
       const notifications = forkPage.getByRole('status', { name: 'Notifications' });
       if (reload) {
@@ -3319,9 +3316,6 @@ for (const reload of [false, true]) {
         await answerConsent(forkPage);
         await expect(forkPage.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeVisible();
         await expect(notifications).toBeEmpty();
-      } else {
-        const dismiss = notifications.getByRole('button', { name: 'Dismiss', exact: true }).first();
-        while (await dismiss.isVisible()) await dismiss.click();
       }
       await secondAddress(context, info, reload ? 24 : 23);
       await openTab(forkPage, 'reports');
@@ -3335,12 +3329,10 @@ for (const reload of [false, true]) {
 
       const banner = forkPage.getByRole('status', { name: 'Verdict unavailable' });
       await expect(banner).toContainText('A fork runs one leader');
-      await expect(notifications.getByText('Saved to cache', { exact: true })).toBeVisible();
-      await expect(notifications.getByText('Simulation complete', { exact: true })).toHaveCount(1);
-      await expect(notifications.getByText('Priya Kapoor wins', { exact: true })).toHaveCount(0);
-      await expect(notifications.getByText('Run finished', { exact: false })).toHaveCount(0);
+      // The fork ends while Reports is open: one notice says so.
+      await expect(notifications.getByText('Simulation complete', { exact: true })).toBeVisible();
+      await expect(notifications.getByRole('button', { name: 'Dismiss', exact: true })).toHaveCount(1);
       expect(await forkPage.evaluate(() => sessionStorage.getItem('paracosm:terminalToastFingerprint'))).toBe(runKey);
-      expect(await forkPage.evaluate(() => sessionStorage.getItem('paracosm:verdictToastFingerprint'))).toBe(reload ? null : parentKey);
 
       // The fork ends with no verdict of its own, and the pair's verdict stays in Reports.
       await openTab(forkPage, 'reports');
@@ -3358,7 +3350,7 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
   try {
     await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
     const firstKey = await launchFromSettings(page);
-    await expectAtlasVerdictAndNotices(page);
+    await expectAtlasVerdictOnWatch(page);
     await openTab(page, 'settings');
     const banner = page.getByRole('status', { name: 'Simulation verdict' });
     await banner.getByRole('button', { name: 'Dismiss verdict banner' }).click();
@@ -3375,7 +3367,7 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
   }
 });
 
-screenTest('an Atlas Lab pair shows its verdict and notices after Run again', async ({ page, context }, info) => {
+screenTest('an Atlas Lab pair shows its verdict with no notice over it after Run again', async ({ page, context }, info) => {
   test.setTimeout(120_000);
   await switchScenario(page, 'atlas-lab');
   try {
@@ -3385,9 +3377,9 @@ screenTest('an Atlas Lab pair shows its verdict and notices after Run again', as
     await expect(launch).toBeEnabled();
     await launch.click();
     await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
-    // The first run ends as the in-place case above checks it. Its notices
-    // are on record in this tab when the second run ends.
-    await expectAtlasVerdictAndNotices(page);
+    // The first run ends as the in-place case above checks it. Its end is
+    // on record in this tab when the second run ends.
+    await expectAtlasVerdictOnWatch(page);
 
     // The day holds one run for an internet address, so the second run comes from another.
     await secondAddress(context, info, 2);
@@ -3395,6 +3387,8 @@ screenTest('an Atlas Lab pair shows its verdict and notices after Run again', as
     const beforeRerun = await documentStart();
     // The verdict's actions are for reading this run. Run again is in the header's run actions menu.
     await page.getByRole('button', { name: 'Watch it again', exact: true }).click();
+    // Atlas Lab counts a month to a turn: the heading says the number once.
+    await expect(page.locator('#watch-turn-heading')).toHaveText(/^Turn (\d+) of \d+(?:$|\.| )/, { useInnerText: true });
     const again = await againItem(page);
     await expect(again).toBeEnabled();
     await expect(again).toHaveText(/Run again/);
@@ -3404,8 +3398,8 @@ screenTest('an Atlas Lab pair shows its verdict and notices after Run again', as
     await loaded;
     expect(await documentStart()).not.toBe(beforeRerun);
 
-    // The second run ends with its own banner and each of its notices once.
-    const { complete, notifications } = await expectAtlasVerdictAndNotices(page);
+    // The second run ends with its own verdict, and no notice over it.
+    const { complete, notifications } = await expectAtlasVerdictOnWatch(page);
 
     // A separate page load of the finished run must not announce it again.
     await page.reload();
@@ -5310,6 +5304,8 @@ screenTest('feature 13: the notes and the foot', async ({ page }) => {
 
         // The foot ends the page and scrolls with it: the one short foot of every page of the site,
         // with the same links in the same order, and the page's Analytics choices as its last item.
+        // It starts folded until this browser opens it (Show links); it stays open from then on.
+        await openFoot(page);
         await expect(foot).toHaveRole('contentinfo');
         await expect(foot.getByTestId('foot-adults')).toHaveCount(0);
         await expect(foot).not.toContainText(NOTE_ADULTS);
@@ -5337,7 +5333,7 @@ screenTest('feature 13: the notes and the foot', async ({ page }) => {
     }
   }
 
-  // Feature 13, QA steps 6, 7 and 14: the foot's links stand in two columns under 900 px and on one line from it.
+  // Feature 13, QA steps 6, 7 and 14: the foot's links stand on one row at every width, scrolling sideways where the row is wider than the foot.
   for (const look of LOOKS) {
     for (const width of [320, 360, 390, 430, 480, 600, 768, 1100, 1440]) {
       await test.step(`the foot at ${width} in the ${look} look`, async () => {
@@ -5749,14 +5745,15 @@ screenTest('200 per cent text: the scenario line, Start, the scenario dropdown a
     await picture(page, 'run-scenario-dropdown-200-per-cent-320-light');
   });
 
-  // Feature 13, QA step 10: the notes wrap; the foot's links stand one under
-  // another, each whole on its own line, with no word cut.
+  // Feature 13, QA step 10: the notes wrap; the foot's links stay one row
+  // that scrolls sideways, each whole on one line, with no word cut.
   for (const look of LOOKS) {
     await test.step(`the notes and the foot, 320 in the ${look} look`, async () => {
       const root = await openReadyAt(page, '/sim', DOUBLE, look);
       const foot = page.getByTestId('page-foot');
       const nav = foot.getByRole('navigation', { name: 'Footer', exact: true });
-      // At 100 per cent text the links stand in two columns.
+      await openFoot(page);
+      // At 100 per cent text the links stand on one row.
       await expect(nav.getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
       await expectShortFoot(page, 320, `the Run tab at 320 px in the ${look} look`, { choices: true });
 
@@ -5770,17 +5767,11 @@ screenTest('200 per cent text: the scenario line, Start, the scenario dropdown a
       await doubleFootText(page);
       await foot.scrollIntoViewIfNeeded();
       expect.soft(await nav.getByRole('link').first().evaluate(el => parseFloat(getComputedStyle(el).fontSize)), 'the foot reads at twice its size').toBe(30);
-      // At twice the size a label no longer fits half the row, so the links take one column.
+      // At twice the size the row stays one row that scrolls inside itself, every link whole on one line.
       const controls = await Promise.all((await nav.locator('a, button:not([hidden])').all()).map((control) => box(control)));
       expect.soft(controls.length, 'every link and Analytics choices shows').toBe(FOOT_LINKS.length + 1);
-      for (const [i, control] of controls.entries()) {
-        expect.soft(Math.abs(control.x - controls[0].x), 'the links share one left edge').toBeLessThanOrEqual(1);
-        if (i > 0) expect.soft(control.y, 'each link stands under the one before it').toBeGreaterThanOrEqual(controls[i - 1].y + controls[i - 1].height - 1);
-        expect.soft(control.height).toBeGreaterThanOrEqual(44);
-      }
-      for (const link of await nav.getByRole('link').all()) {
-        expect.soft(await lineCount(link), 'each link reads on one line').toBe(1);
-      }
+      for (const control of controls) expect.soft(control.height).toBeGreaterThanOrEqual(44);
+      await expectFootHoldsLargeText(page, `the Run tab at 320 px in the ${look} look`);
       const footFaults = await spacingFaults(foot);
       expect.soft(footFaults.cut, 'no word of the foot is cut').toEqual([]);
       expect.soft(footFaults.overlaps, 'no word of the foot stands over another').toEqual([]);
@@ -5939,6 +5930,7 @@ screenTest('feature 13: the foot ends the Run tab while a pasted scenario is wri
     const foot = page.locator(FOOT);
     await expect(foot).toBeVisible();
     await expect(foot).toHaveRole('contentinfo');
+    await openFoot(page);
     await expect(foot.getByRole('navigation', { name: 'Footer', exact: true }).getByRole('link')).toHaveText(FOOT_LINKS.map(link => link.label));
     await expect(foot.getByRole('button', { name: 'Analytics choices', exact: true })).toBeVisible();
     await expect(foot.locator('.ft-copy')).toHaveText(FOOT_LINE);

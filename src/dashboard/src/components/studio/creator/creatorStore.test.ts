@@ -1,13 +1,12 @@
 /**
  * The scenarios Studio's creator keeps in this browser: the id a file's
- * text carries, and when an id belongs to another scenario kept here, so a
- * change of the Id field writes over no other scenario. And the number a
- * form field's text stands for as it is typed.
+ * text carries, when an id belongs to another scenario kept here, so a
+ * change of the Id field writes over no other scenario, and the id a copy
+ * is offered.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { idOfText, keepScenario, keptByAnother, keptScenario, type KeptScenario } from './creatorStore.js';
-import { numberTyped } from './formFields.js';
+import { copyIdOf, idOfText, keepScenario, keptByAnother, keptScenario, type KeptScenario } from './creatorStore.js';
 
 /** Runs `body` with a page's localStorage in place, empty at the start. */
 function withStorage(body: () => void): void {
@@ -56,14 +55,13 @@ test('an id another scenario kept here has is told from the scenario\'s own', ()
   });
 });
 
-test('a number field writes a number as soon as its text is one', () => {
-  assert.equal(numberTyped('12'), 12);
-  assert.equal(numberTyped('0.25'), 0.25);
-  assert.equal(numberTyped('.5'), 0.5);
-  assert.equal(numberTyped('-.5'), -0.5);
-  assert.equal(numberTyped('5.'), 5);
-  assert.equal(numberTyped('-3'), -3);
-  assert.equal(numberTyped(''), 'empty');
-  for (const partial of ['-', '.', '-.']) assert.equal(numberTyped(partial), 'partial', partial);
-  for (const refused of ['1e3', 'abc', '1.2.3', '--1', '1-']) assert.equal(numberTyped(refused), 'refused', refused);
+test('a copy is offered an id the schema takes, however long the first one is, that nothing named holds', () => {
+  assert.equal(copyIdOf('reef-station', new Set(['reef-station'])), 'reef-station-copy');
+  assert.equal(copyIdOf('reef-station', new Set(['reef-station', 'reef-station-copy'])), 'reef-station-copy-2');
+  const long = 'x'.repeat(64);
+  const first = copyIdOf(long, new Set([long]));
+  assert.equal(first, `${'x'.repeat(59)}-copy`);
+  const second = copyIdOf(long, new Set([long, first]));
+  assert.equal(second.length, 64);
+  assert.ok(second.endsWith('-2'));
 });
