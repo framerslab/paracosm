@@ -268,7 +268,7 @@ export function WatchGridPanels({
         </>);
         const href = createDashboardTabHref(createWatchPlaceHref(window.location.href, index), 'viz');
         return (
-          <div key={stage ? `${id}:${turn}` : id} className={styles.column} data-place={at + 1}
+          <div key={stage ? `${id}:${turn}` : id} className={styles.column} data-place={at + 1} data-failed={failed || undefined}
             id={`${gridId}-panel-${index}`} role={phone && onSelectPlace ? 'tabpanel' : undefined}
             aria-labelledby={phone && onSelectPlace ? `${gridId}-tab-${index}` : undefined}>
             <div className={styles.panel} data-testid="watch-grid-panel" data-place={at + 1}

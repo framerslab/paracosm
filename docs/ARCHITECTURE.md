@@ -729,9 +729,10 @@ and `SimView.module.scss`). A press asks the browser for its full screen where
 it has one; an iPhone gives a page none, and the address opens the view without
 a press, so both fill the window. Leaving the browser's full screen leaves the
 view. The bar fades after 3 s with no pointer move, touch or key and comes back
-at one; it stays while it holds focus and under reduced motion. Exit focus,
+at one; a tap that brings it back presses none of its keys. It stays while it
+holds focus and under reduced motion. Exit focus,
 Escape (once no card or menu is open) and F leave it at the same turn and
-speed. The dashboard counts `watch_focus_opened` (by the key, the shortcut or
+speed, with the page scrolled where it was. The dashboard counts `watch_focus_opened` (by the key, the shortcut or
 the address) and `watch_focus_closed` (by the key, the shortcut, Escape or the
 browser's full screen).
 

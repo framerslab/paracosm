@@ -351,8 +351,10 @@
   order: 1;
   transition: opacity 240ms ease-out;
 
-  // The bar never fades while it holds focus.
-  &[data-idle]:not(:focus-within) { opacity: 0; }
+  // Faded, or coming back under the press that woke it, the bar takes no press: that press shows it and does nothing
+  // else. It never fades while it holds focus.
+  &[data-sight]:not(:focus-within) { pointer-events: none; }
+  &[data-sight='faded']:not(:focus-within) { opacity: 0; }
 }
 
 // At the foot of the screen the speed menu opens upward, at every width.
@@ -365,5 +367,8 @@
 // Under reduced motion the bar stays.
 @media (prefers-reduced-motion: reduce) {
   .bar[data-focus] { transition: none; }
-  .bar[data-focus][data-idle]:not(:focus-within) { opacity: 1; }
+  .bar[data-focus][data-sight]:not(:focus-within) {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }

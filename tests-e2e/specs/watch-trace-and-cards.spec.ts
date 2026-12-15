@@ -967,6 +967,48 @@ for (const [size, name] of [[PHONE, '390 px'], [WIDE, '1440 px in focus']] as co
   });
 }
 
+test('at the verdict the focus view keeps both fields whole, side by side, at 1440 px', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const page = await openRun(browser, { at: 'watchTurn=end' });
+  try {
+    await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
+    await page.keyboard.press('f');
+    await frameAside(page);
+    const [a, b] = [(await field(page, 1).boundingBox())!, (await field(page, 2).boundingBox())!];
+    expect(Math.abs(a.y - b.y), 'the fields stand side by side').toBeLessThanOrEqual(1);
+    expect(b.x, 'the second field stands beside the first').toBeGreaterThanOrEqual(a.x + a.width);
+    for (const box of [a, b]) {
+      expect(box.height / WIDE.height, 'each takes at least 85% of the window\'s height').toBeGreaterThanOrEqual(0.85);
+      expect(box.y + box.height, 'each ends above the bar').toBeLessThanOrEqual((await line(page).boundingBox())!.y);
+    }
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#watch-verdict-outcome'), 'the verdict is back').toBeVisible();
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('leaving focus brings the reader back to where they were reading, and F from a key that stood aside lands on Exit focus', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const page = await openRun(browser, { at: 'watchTurn=2' });
+  try {
+    const body = page.locator('#tabpanel-sim [data-watch-body]');
+    await body.evaluate(element => { element.scrollTop = element.scrollHeight; });
+    const place = await body.evaluate(element => element.scrollTop);
+    expect(place, 'Watch scrolls at 1440 px').toBeGreaterThan(50);
+    const look = header(page).getByRole('button', { name: /^Switch to the (light|dark) look$/ });
+    await look.focus();
+    await page.keyboard.press('f');
+    await frameAside(page);
+    await expect(playKeys(page).getByRole('button', { name: 'Exit focus', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(header(page)).toBeVisible();
+    await expect.poll(() => body.evaluate(element => element.scrollTop), { message: 'the same place on the page' }).toBe(place);
+  } finally {
+    await page.context().close();
+  }
+});
+
 test('in focus 2x and 4x hold a turn for a half and a quarter of 1x, and Escape leaves at the same turn and speed', async ({ browser }) => {
   test.setTimeout(120_000);
   const page = await openRun(browser, { at: 'watchTurn=1' });
@@ -1007,6 +1049,30 @@ test('in focus 2x and 4x hold a turn for a half and a quarter of 1x, and Escape 
     await expect(line(page)).toHaveAttribute('aria-valuetext', held!);
     await expect(playKeys(page).getByRole('button', { name: 'Speed, 4x', exact: true })).toBeVisible();
     expect(new URL(page.url()).searchParams.has('watchFocus')).toBe(false);
+  } finally {
+    await page.context().close();
+  }
+});
+
+test('a tap where the faded bar stands brings it back and presses none of its keys, and the next tap does', async ({ browser }) => {
+  test.setTimeout(60_000);
+  const page = await openRun(browser, { size: PHONE, touch: true, at: 'watchTurn=2&watchFocus=1' });
+  try {
+    await frameAside(page);
+    const bar = page.locator('[data-run-bar]');
+    const opacity = () => bar.evaluate(element => Number(getComputedStyle(element).opacity));
+    const exit = playKeys(page).getByRole('button', { name: 'Exit focus', exact: true });
+    const key = (await exit.boundingBox())!;
+    const tap = () => page.touchscreen.tap(key.x + key.width / 2, key.y + key.height / 2);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    await expect.poll(opacity, { message: 'the bar fades after 3 s with no touch', timeout: 10_000 }).toBe(0);
+    await tap();
+    await expect.poll(opacity, { message: 'the tap brings the bar back' }).toBe(1);
+    await page.waitForTimeout(700);
+    await expect(header(page), 'the tap that woke the bar left nothing').toBeHidden();
+    await onTurn(page, 2);
+    await tap();
+    await expect(header(page), 'the next tap presses Exit focus').toBeVisible();
   } finally {
     await page.context().close();
   }

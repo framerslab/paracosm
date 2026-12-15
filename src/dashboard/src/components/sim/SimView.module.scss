@@ -785,15 +785,19 @@
   [data-testid='watch-grid-panel'] > [data-testid^='living-colony-grid-'] { flex: 1 1 0; min-block-size: 0; }
   [data-testid='watch-grid'] [data-testid^='living-colony-field-'] { min-block-size: 0; }
 
-  // The colony's own lines under its field and the key give their room to the fields.
-  [data-testid='watch-grid'] > [data-place] > :not([data-testid='watch-grid-panel']),
+  // The colony's own lines under its field and the key give their room to the fields. A colony that could not be
+  // drawn keeps its words and Try again, and its panel no tall empty field.
+  [data-testid='watch-grid'] > [data-place]:not([data-failed], [data-colony-absent]) > :not([data-testid='watch-grid-panel']),
   [data-testid='tile-key'] { display: none; }
+
+  [data-failed] > [data-testid='watch-grid-panel'] { block-size: auto; }
 }
 
 // A card pinned from a field, over the fields' end, where the trace's head stood. A phone's is a sheet (Trace.module.scss).
 .focusCard {
   position: absolute;
-  z-index: 3;
+  // Over the field's people, marks and hover cards, which stand on layers up to 11 (ClickPopover.module.scss).
+  z-index: 12;
   inset-block-start: var(--frame-gap);
   inset-inline-end: var(--page-inset);
   inline-size: min(380px, 40%);

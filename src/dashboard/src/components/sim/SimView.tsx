@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Fragment, useRef, useEffect, useState, useMemo, useCallback } from 'react';
+import { Fragment, useRef, useEffect, useLayoutEffect, useState, useMemo, useCallback } from 'react';
 import type { GameState } from '../../hooks/useGameState';
 import type { RunFacts } from '../../hooks/useSSE';
 import { TURN_STEP_MS, type RunPlayhead } from '../../hooks/useRunPlayhead';
@@ -271,7 +271,16 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     turn: playhead.selected === null ? 0 : turn, paused: paused || playhead.waitingToPlay, snapshots, start: startSnapshot, names: leaderNames, strip: runGetsScreen,
   });
   // The focus view: the fields fill the screen with the play bar alone at their foot (#615).
-  const focus = useWatchFocus(pair || cohort);
+  const body = useRef<HTMLDivElement>(null);
+  const readFrom = useRef(0);
+  const keepPlace = useCallback(() => { readFrom.current = body.current?.scrollTop ?? 0; }, []);
+  const focus = useWatchFocus(pair || cohort, keepPlace);
+  // Leaving the view brings the reader back to where they were reading.
+  const wasFocused = useRef(focus.on);
+  useLayoutEffect(() => {
+    if (wasFocused.current && !focus.on && body.current) body.current.scrollTop = readFrom.current;
+    wasFocused.current = focus.on;
+  }, [focus.on]);
   // The strip's key holds the turn, which gives the trace its whole list, and takes the reader to it.
   const openTrace = () => {
     playhead.toggle();
@@ -353,10 +362,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     strip={runGetsScreen ? { line: runView.stripLine, count: runView.ofTurn, onAll: openTrace } : undefined} over={state.isComplete || stoppedPair}
     evidence={<TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
       referencesOpen={referencesOpen} folded={runGetsScreen} />} />;
-  const grid = (words?: TurnWords) => <WatchGridPanels
+  const grid = (words?: TurnWords, focused = false) => <WatchGridPanels
     state={watched} slots={slots} place={watched.actorIds.length > 1 ? place : 0} onSelectPlace={watched.actorIds.length > 1 ? selectPlace : undefined} turn={playhead.selected === null ? 0 : turn} paused={paused}
     motion={!paused && turnFollows} runGetsScreen={runGetsScreen} turnHoldMs={TURN_STEP_MS / playhead.speed}
-    final={atEnd && !showingStack} startingColony={runFacts?.startingColony}
+    // At the verdict the fields stand one over the other beside the verdict; in focus they stay side by side.
+    final={!focused && atEnd && !showingStack} startingColony={runFacts?.startingColony}
     fieldOf={runView.fieldOf} crowd={runView.crowd} anyRejected={runView.anyRejected} vizLinks={!cohort} stage={words && {
       ...words, trace,
       figures: names.slice(0, Math.max(1, watched.actorIds.length)).map((name, side) => <StageFigures key={`${shownRun}:${turn}:${slots[side]}`} rows={figureRows} place={side === 0 ? 0 : 1} name={name}
@@ -653,7 +663,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // In focus the fields stand alone: no trace, figures or decisions. A card pinned from a field stands over them.
   const focusBody = (
     <div key="focus" className={styles.focusBody}>
-      {grid()}
+      {grid(undefined, true)}
       <div className={styles.focusCard}>{runView.card}</div>
     </div>
   );
@@ -668,7 +678,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         focus={{ on: focus.on, toggle: () => focus.on ? focus.close('key') : focus.open('key') }} />}
       {/* The evidence keys stand in the trace, and Run again in the header's run actions menu: nothing covers the
           foot of the screen. */}
-      <div className={styles.scrollableBody} data-watch-body={pair || cohort || undefined} data-one-leader={oneLeader || undefined}>
+      <div ref={body} className={styles.scrollableBody} data-watch-body={pair || cohort || undefined} data-one-leader={oneLeader || undefined}>
         {focus.on ? focusBody : pair ? pairBody : cohortBody}
       </div>
       {referencesOpen && <ReferencesDialog registry={citationRegistry} onClose={closeReferences} />}
