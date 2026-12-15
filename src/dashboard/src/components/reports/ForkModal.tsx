@@ -50,6 +50,8 @@ export interface ForkModalProps {
   provider: string;
   /** Session-custom leaders (optional; from SettingsPanel state). */
   sessionCustomLeaders?: ActorInput[];
+  /** The leaders of the run being forked: they lead the list, so a run of a scenario with no presets can be forked. */
+  runLeaders?: ActorInput[];
   /** Called with the validated payload when the user confirms. */
   onConfirm: (payload: ForkConfirmPayload) => void;
   /** Called when the user dismisses without confirming. */
@@ -59,14 +61,14 @@ export interface ForkModalProps {
 export function ForkModal(props: ForkModalProps) {
   const {
     parentArtifact, atTurn, maxTurns, onePerTurn = false, limitsMessage, costPreset, provider,
-    sessionCustomLeaders = [], onConfirm, onClose,
+    sessionCustomLeaders = [], runLeaders = [], onConfirm, onClose,
   } = props;
 
   const scenario = useScenarioContext();
   const labels = useScenarioLabels();
   const dialogRef = useFocusTrap<HTMLDivElement>(true);
 
-  const presets = resolveLeaderPresets(scenario as never, sessionCustomLeaders);
+  const presets = resolveLeaderPresets(scenario as never, sessionCustomLeaders, runLeaders);
   const [actorIndex, setLeaderIndex] = useState(0);
   const [seedText, setSeedText] = useState('');
   const [customEventsText, setCustomEventsText] = useState('');

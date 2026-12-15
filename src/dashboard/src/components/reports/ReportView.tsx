@@ -9,6 +9,7 @@ import { useToolContext } from '../../hooks/useToolRegistry';
 import { useBranchesContext } from '../branches/BranchesContext';
 import { useDashboardNavigation, useRunStart, useScenarioContext, useScenarioReady } from '../../App';
 import { useScenarioLabels } from '../../hooks/useScenarioLabels';
+import type { ActorInput } from '../../../../engine/types.js';
 import { ForkModal, type ForkConfirmPayload } from './ForkModal';
 import { canForkAtTurn, forkFinalTurn, forkParentForPost, forkRunLimits } from './ForkModal.helpers';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
@@ -999,6 +1000,10 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           limitsMessage={forkLimitsMessage}
           costPreset="economy"
           provider={recordedRunProvider(parentArtifact) ?? 'openai'}
+          runLeaders={state.actorIds.flatMap(id => {
+            const leader = state.actors[id]?.leader;
+            return leader ? [{ name: leader.name, archetype: leader.archetype, unit: leader.unit, hexaco: leader.hexaco as ActorInput['hexaco'], instructions: leader.instructions }] : [];
+          })}
           onConfirm={handleForkConfirm}
           onClose={() => setForkModalAtTurn(null)}
         />
