@@ -88,10 +88,22 @@ interface Watch {
   fonts: string[];
 }
 
-/** A context whose browser identifies itself uniquely, so the sink's events can be told apart by test. */
+/** The visitors this worker has opened. */
+let visitors = 0;
+
+/**
+ * A context whose browser identifies itself uniquely, so the sink's events
+ * can be told apart by test, and which has an internet address of its own:
+ * the server forwards so many count events a minute from one address, and
+ * the tests together send more than that.
+ */
 async function open(browser: Browser, name: string, options: BrowserContextOptions = {}): Promise<{ context: BrowserContext; page: Page; watch: Watch; agent: string }> {
   const agent = `paracosm-consent-e2e/${name.replace(/[^a-z0-9]+/gi, '-')}-${Math.random().toString(36).slice(2, 10)}`;
-  const context = await browser.newContext({ baseURL: BASE, userAgent: agent, ...options });
+  const address = `198.18.${1 + test.info().workerIndex % 250}.${1 + visitors++ % 250}`;
+  const context = await browser.newContext({
+    baseURL: BASE, userAgent: agent, ...options,
+    extraHTTPHeaders: { 'x-real-ip': address, ...options.extraHTTPHeaders },
+  });
   await context.route(ANSWERED_HOST, route => route.fulfill({ status: 200, contentType: 'text/javascript', body: '' }));
   const page = await context.newPage();
   const watch: Watch = { vendor: [], counts: [], fonts: [] };
