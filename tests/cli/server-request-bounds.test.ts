@@ -1,9 +1,10 @@
 /**
  * Bounds on what one caller can make the server hold, write or log.
  *
- * - A session replay writes as fast as the reader reads, and one address
- *   holds a bounded number of open event streams; a reader that leaves
- *   before its replay starts holds none.
+ * - A session replay writes as fast as the reader reads, whatever
+ *   characters its frames carry, and one address holds a bounded number of
+ *   open event streams; a reader that leaves before its replay starts holds
+ *   none.
  * - The run-history routes read a bounded body.
  * - A library import writes a compact copy, and one address imports a
  *   bounded number of new runs a day, told to retry at the next UTC
@@ -97,9 +98,9 @@ const post = (base: string, path: string, payload: unknown, headers: Record<stri
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
-/** A session store holding one large session. */
-function largeSessionStore(events: number, frameBytes: number): SessionStore {
-  const frame = `event: sim\ndata: ${JSON.stringify({ type: 'turn_done', pad: 'p'.repeat(frameBytes) })}\n\n`;
+/** A session store holding one large session, each frame padded with `frameBytes` of `fill`. */
+function largeSessionStore(events: number, frameBytes: number, fill = 'p'): SessionStore {
+  const frame = `event: sim\ndata: ${JSON.stringify({ type: 'turn_done', pad: fill.repeat(frameBytes) })}\n\n`;
   const meta = { id: 'big', createdAt: 0, eventCount: events } as unknown;
   return {
     saveSession: async () => ({ id: 'big' }),
@@ -127,6 +128,21 @@ test('a session replay to a reader that does not read holds a bounded amount of 
     } finally {
       socket.destroy();
     }
+  });
+});
+
+test('a session replay whose frames carry characters outside ASCII plays to its end', async () => {
+  // 200 frames of 1,000 three-byte characters (U+4E16): each frame is about
+  // 3 KB on the wire and about 1,000 UTF-16 code units. The frames a response
+  // takes in one turn before it pushes back pass 64 KiB in bytes while the
+  // socket counts them under its own 64 KiB, so the socket never drains on its
+  // own and the replay goes on only if the server waits on something it does.
+  await withServer({ sessionStore: largeSessionStore(200, 1000, '\u4e16') }, async ({ base }) => {
+    const res = await fetch(`${base}/sessions/big/replay`, { signal: AbortSignal.timeout(20_000) });
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    assert.equal(text.split('event: sim\n').length - 1, 200, 'every frame of the session is replayed');
+    assert.ok(text.endsWith('event: replay_done\ndata: {}\n\n'), 'the replay ends with replay_done');
   });
 });
 
