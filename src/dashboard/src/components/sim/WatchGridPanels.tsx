@@ -138,8 +138,8 @@ export function WatchGridPanels({
    */
   absent?: { place: number; name: string };
   /**
-   * With `layout="library"`: how the run's own scenario counts time, its unit
-   * ("year", "years") and where it starts. Without it the fields say the bare time.
+   * How the run's own scenario counts time: its unit ("year", "years") and
+   * where it starts. Without a unit the fields say the bare time.
    */
   clock?: { unit?: string; units?: string; start?: number };
   /** Each colony links to itself in Visualization. A run of 3 or more leaders cannot open Visualization on one of them, so it has no such link. */
@@ -231,7 +231,9 @@ export function WatchGridPanels({
         const people = alive.length;
         const figures = `${people} ${people === 1 ? 'person' : 'people'} in ${bands} ${bands === 1 ? 'department' : 'departments'}`;
         const named = <AiWritten authored={leader?.aiAuthorship?.fields.includes('name') === true}>{name}</AiWritten>;
-        const year = shown && startTime !== undefined ? ` · Year ${shown.time - startTime}` : '';
+        // The colony's own time in the run's unit, "Year 2035", kept short so the head stays one line.
+        // A scenario that counts its time by the turn says the turn alone.
+        const when = shown && shown.turn > 0 ? turnTime(shown.turn, shown.time, clock?.unit) : undefined;
         // A colony that could not be drawn keeps its full head and no tall field, so its line and Try again
         // stand under the head (#581).
         const mapGetsScreen = phone && runGetsScreen && shown !== undefined;
@@ -261,7 +263,7 @@ export function WatchGridPanels({
             {leader?.archetype && !(stage && shown && ownTurn) && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
               <span className={styles.archetype} data-type-role={stage ? 'quiet' : 'label'} title={leader.archetype}>{leader.archetype}</span>
             </AiWritten>}
-            {shown && ownTurn && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : `T${shown.turn}${shown.time === shown.turn ? '' : ` · ${shown.time}${year}`}`}</span>}
+            {shown && ownTurn && <span data-type-role="label">{shown.turn === 0 ? 'Turn 0' : [`T${shown.turn}`, when].filter(Boolean).join(' · ')}</span>}
             {shown && <span className={styles.people} data-type-role="quiet">{figures}</span>}
           </div>
           {stage && !phone && stage.crises[index]}

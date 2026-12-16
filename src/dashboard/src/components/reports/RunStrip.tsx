@@ -6,6 +6,7 @@
  */
 import type { RunStripCell } from './reports-shared';
 import { OneRowScroller } from '../shared/OneRowScroller';
+import { turnTime } from '../shared/turnTime';
 import styles from './RunStrip.module.scss';
 
 export interface RunStripProps {
@@ -13,6 +14,8 @@ export interface RunStripProps {
   leaderAName: string;
   leaderBName: string;
   onJumpToTurn?: (turn: number) => void;
+  /** The run's own word for one step of time ("year", "week"): each cell says its time in it. */
+  timeUnit?: string;
 }
 
 const OUTCOME_LABEL: Record<string, string> = {
@@ -28,7 +31,7 @@ function Badge({ outcome }: { outcome?: string }) {
 }
 
 export function RunStrip(props: RunStripProps) {
-  const { turns, leaderAName, leaderBName, onJumpToTurn } = props;
+  const { turns, leaderAName, leaderBName, onJumpToTurn, timeUnit } = props;
   if (turns.length === 0) return null;
 
   const handleClick = (turn: number) => {
@@ -42,23 +45,26 @@ export function RunStrip(props: RunStripProps) {
     <section aria-label="Run timeline strip" className={styles.section}>
       <div className={styles.title}>Run Strip</div>
       <OneRowScroller label="turns" role="list" rowClassName={styles.grid}>
-        {turns.map(cell => (
+        {turns.map(cell => {
+          const when = typeof cell.time === 'number' ? turnTime(cell.turn, cell.time, timeUnit) : undefined;
+          return (
           <button
             key={cell.turn}
             type="button"
             role="listitem"
             onClick={() => handleClick(cell.turn)}
-            aria-label={`Jump to turn ${cell.turn}${cell.time ? ', time ' + cell.time : ''}${cell.diverged ? ', divergent' : ''}`}
+            aria-label={`Jump to turn ${cell.turn}${when ? `, ${when}` : ''}${cell.diverged ? ', divergent' : ''}`}
             className={[styles.cell, cell.diverged ? styles.diverged : ''].filter(Boolean).join(' ')}
           >
             <div className={styles.cellHead}>
               <span className={styles.cellTurn}>T{cell.turn}</span>
-              {cell.time && <span>Y{cell.time}</span>}
+              {when && <span>{when}</span>}
             </div>
             <Badge outcome={cell.a.outcome} />
             <Badge outcome={cell.b.outcome} />
           </button>
-        ))}
+          );
+        })}
       </OneRowScroller>
       <div className={styles.legend}>
         <span>{leaderAName}</span>

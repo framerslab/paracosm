@@ -139,6 +139,16 @@ test('pair verdict on Atlas Lab judges the lab on its own scores, not colony num
   assert.equal(verdict.data.finalStats.a.population, 34);
 });
 
+test('the pair verdict names its winner as the run names that leader, whatever words the judge used', async () => {
+  const [a, b] = atlasRuns();
+  for (const [winner, named, expected] of [['A', 'the first one "The Bold"', a.leader.name], ['B', 'Dr. B', b.leader.name], ['tie', 'Both', 'Tie']] as const) {
+    const model = stubModel({ ...PAIR_RESPONSE, winner, winnerName: named });
+    const { events, broadcast } = captureBroadcast();
+    await judgePair({ credentials, verdictModel: 'stub', turns: 6, scenario: atlasLab, broadcast, a, b, generateObjectImpl: model.impl });
+    assert.equal(events.find(e => e.event === 'verdict')?.data.winnerName, expected);
+  }
+});
+
 test('pair verdict on Mars still weighs population, morale, food and power', async () => {
   const initial = Object.fromEntries(
     Object.entries(marsScenario.world.metrics).map(([id, def]) => [id, (def as { initial: number }).initial]),
