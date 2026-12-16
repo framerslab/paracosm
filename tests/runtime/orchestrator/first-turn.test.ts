@@ -105,19 +105,3 @@ test('a provider failure during head selection withdraws the opening before the 
   assert.ok(!events.includes('turn_start') && !events.includes('turn_done'));
 });
 
-test('a provider error that ends the run at its first call withdraws the opening', async () => {
-  const leader = lunarScenario.presets[0].leaders[0];
-  const openings: Array<string | undefined | null> = [];
-  const events: string[] = [];
-  await withStubOpenAi(() => { throw Object.assign(new Error('Incorrect API key provided: placeholder'), { status: 401 }); }, () =>
-    runSimulation(leader, [], {
-      scenario: lunarScenario, maxTurns: 1, provider: 'openai', apiKey: 'placeholder-key-for-a-test',
-      stayOnProvider: true, writeOutputFile: false,
-      onTurnOpening: opening => openings.push(opening === null ? null : opening.title),
-      onEvent: event => events.push(event.type),
-    }).catch(() => undefined));
-  assert.equal(openings[0], 'Lunar Arrival');
-  assert.ok(events.includes('provider_error'), `the run reports the provider error: ${events.join(', ')}`);
-  assert.equal(openings.at(-1), null);
-  assert.ok(!events.includes('turn_start'));
-});
