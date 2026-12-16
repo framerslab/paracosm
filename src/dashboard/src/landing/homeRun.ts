@@ -33,21 +33,27 @@ export const TURN_MS = 9_000;
  * How long people take to cross the field to a new department, to arrive or to
  * leave: the same share of a turn's hold as on Watch (moveDuration in
  * gridPositions.ts), so the field moves for most of the turn and stands still
- * for the rest of it. The tiles step a generation every twelfth of the hold,
- * which is Watch's 0.5 s of its 6 s.
+ * for the rest of it.
  */
 export const MOVE_MS = Math.round(TURN_MS * 0.7);
 /** How long turn 0, the colony both leaders start with, holds. */
 export const START_MS = 1_800;
-/** One generation of tiles. */
-const GENERATION_MS = TURN_MS / GENERATIONS_PER_TURN;
-/** How long a tile takes to change strength, inside its generation. */
-const TILE_FADE_MS = 320;
+/**
+ * How many times a turn's tiles change on screen. A turn still runs all
+ * GENERATIONS_PER_TURN generations (its people are seeded across them), but
+ * the field shows every third one, so it changes a few times while people
+ * cross it and then stands still, with the figures, for reading.
+ */
+export const TILE_STEPS = 4;
+/** The generations one step on screen moves on. */
+const STEP_GENERATIONS = GENERATIONS_PER_TURN / TILE_STEPS;
+/** One step of tiles: the steps share the time people take to cross the field. */
+const STEP_MS = MOVE_MS / TILE_STEPS;
+/** How long a tile takes to change strength, inside its step. */
+export const TILE_FADE_MS = 700;
 /** The first arrival in a turn, and the last. */
 const FIRST_ARRIVAL_MS = 350;
 const LAST_ARRIVAL_MS = 5_600;
-/** How long a figure takes to count from the turn before's value to its own. */
-const COUNT_MS = 900;
 /** The opacity of a tile by its strength, 0 (empty) to NEWEST_STRENGTH (born this turn). Watch draws the same. */
 const TILE_OPACITY = [0, 0.18, 0.32, 0.5, 1] as const;
 /** The gap between two tiles, in pixels. */
@@ -150,6 +156,72 @@ const ARROWS: Readonly<Record<string, readonly [number, number] | undefined>> = 
 };
 
 const easeOut = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 3;
+
+/**
+ * The generation a moment of a turn shows: a step of STEP_GENERATIONS every
+ * STEP_MS, reaching the turn's last generation as people arrive. Turn 0 opens
+ * grown, one step short of its last generation, so the first thing on screen
+ * is a whole field. A held moment, and the verdict, show the turn as it ends.
+ */
+export function shownGeneration(index: number, elapsed: number, held: boolean): number {
+  if (held) return GENERATIONS_PER_TURN;
+  return Math.min(GENERATIONS_PER_TURN, firstGeneration(index) + stepsTaken(index, elapsed) * STEP_GENERATIONS);
+}
+
+/** The generation a turn opens on: turn 0 one step short of whole, every other turn its first. */
+function firstGeneration(index: number): number {
+  return index === 0 ? GENERATIONS_PER_TURN - (Math.ceil(START_MS / STEP_MS) - 1) * STEP_GENERATIONS : 0;
+}
+
+/**
+ * The steps a turn has taken by a moment, never past its last generation. Each
+ * step starts a fade's length early, so the last one has faded in by MOVE_MS
+ * and the turn's hold stands still from there, and turn 0 is whole before it
+ * hands over.
+ */
+function stepsTaken(index: number, elapsed: number): number {
+  return Math.min((GENERATIONS_PER_TURN - firstGeneration(index)) / STEP_GENERATIONS, Math.floor((Math.max(0, elapsed) + TILE_FADE_MS) / STEP_MS));
+}
+
+/**
+ * How long ago the step on screen began, which its tiles fade in from. A turn
+ * opens a whole fade in, on the field the turn before ended with. Once the
+ * field is whole it keeps counting from that last step, so the whole field
+ * never fades in a second time while the turn holds.
+ */
+export function stepSince(index: number, elapsed: number): number {
+  return Math.max(0, elapsed) + TILE_FADE_MS - stepsTaken(index, elapsed) * STEP_MS;
+}
+
+/**
+ * How far through its turn a moment's tiles are, 0 to 1: the generation shown,
+ * less the part of its step still fading in. A figure counts by the same share,
+ * so a figure moves when the tiles do and stops when they stop.
+ */
+export function shownShare(generation: number, fade: number): number {
+  if (generation <= 0) return 0;
+  return Math.max(0, Math.min(1, (generation - STEP_GENERATIONS * (1 - fade)) / GENERATIONS_PER_TURN));
+}
+
+/** The decimal places a figure is written with, two at most. */
+function placesOf(value: number): number {
+  const text = String(value);
+  const dot = text.indexOf('.');
+  return dot === -1 || /e/i.test(text) ? 0 : Math.min(2, text.length - dot - 1);
+}
+
+/**
+ * A figure part of the way from the turn before's value to its own, kept to
+ * the places its two ends are written with, so a count of people never shows
+ * half a person on the way.
+ */
+export function countedValue(before: number, value: number, share: number): number {
+  if (share >= 1) return value;
+  if (share <= 0) return before;
+  const places = Math.max(placesOf(before), placesOf(value));
+  const scale = 10 ** places;
+  return Math.round((before + (value - before) * share) * scale) / scale;
+}
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className = '', text?: string): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -494,14 +566,9 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     return field;
   }
 
-  /**
-   * The generation a moment shows. Turn 0 opens grown, on the last of its
-   * generations, so the first thing on screen is a whole field.
-   */
+  /** The generation a moment shows: shownGeneration, with the verdict held as it ends. */
   function generationAt(index: number, elapsed: number, still: boolean): number {
-    if (still || index === last) return GENERATIONS_PER_TURN;
-    const first = index === 0 ? GENERATIONS_PER_TURN - Math.ceil(START_MS / GENERATION_MS) + 1 : 0;
-    return Math.min(GENERATIONS_PER_TURN, first + Math.floor(elapsed / GENERATION_MS));
+    return shownGeneration(index, elapsed, still || index === last);
   }
 
   // --------------------------------------------------------------- the tiles
@@ -762,15 +829,15 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     }
   }
 
-  /** The four figures, counting from the turn before's values as a turn opens; `fresh` writes their change and their lead. */
-  function drawGauges(index: number, side: SideIndex, elapsed: number, still: boolean, fresh: boolean): void {
+  /** The four figures, counting from the turn before's values by `share` (the tiles' own); `fresh` writes their change and their lead. */
+  function drawGauges(index: number, side: SideIndex, share: number, still: boolean, fresh: boolean): void {
     const turn = Math.min(index, digest.turns);
     views[side].gauges.forEach((view, order) => {
       const measure = gauges[order];
       const value = words.valueAt(order, turn, side);
       const before = turn > 0 && index !== last ? words.valueAt(order, turn - 1, side) : null;
-      const part = still || before === null || value === null ? 1 : easeOut(elapsed / COUNT_MS);
-      view.value.textContent = words.cellText(value === null || part === 1 ? value : before! + (value - before!) * part, measure);
+      const part = still || before === null || value === null ? 1 : share;
+      view.value.textContent = words.cellText(value === null || part >= 1 ? value : countedValue(before!, value, part), measure);
       if (!fresh) return;
       const ahead = turn > 0 && words.aheadOf(words.valueAt(order, turn, 0), words.valueAt(order, turn, 1), measure) === side;
       view.box.toggleAttribute('data-ahead', ahead);
@@ -1354,19 +1421,21 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       drawnTiles = '';
       drawnFrame = index;
     }
-    if (fresh || counting) for (const side of SIDES) drawGauges(index, side, elapsed, still, fresh);
-    counting = !still && elapsed < COUNT_MS;
+    const generation = generationAt(index, elapsed, still);
+    const since = stepSince(index, elapsed);
+    const part = still || index === last ? 1 : easeOut(since / TILE_FADE_MS);
+    // The figures count with the tiles: each step of the field moves them a step, and both stop together.
+    const share = still || index === last ? 1 : shownShare(generation, part);
+    if (fresh || counting) for (const side of SIDES) drawGauges(index, side, share, still, fresh);
+    counting = share < 1;
     drawTrace(index, moment);
 
-    const generation = generationAt(index, elapsed, still);
-    const since = elapsed % GENERATION_MS;
-    const part = still || index === last ? 1 : easeOut(since / TILE_FADE_MS);
     const tiles = `${index}|${generation}|${part}`;
     if (tiles === drawnTiles) return;
     drawnTiles = tiles;
     for (const side of SIDES) {
       const now = tilesAt(side, index, generation)!;
-      const before = generation > 0 ? tilesAt(side, index, generation - 1) : index > 0 ? tilesAt(side, index - 1, GENERATIONS_PER_TURN) : null;
+      const before = generation > 0 ? tilesAt(side, index, Math.max(0, generation - STEP_GENERATIONS)) : index > 0 ? tilesAt(side, index - 1, GENERATIONS_PER_TURN) : null;
       drawTiles(side, now, part < 1 ? before : null, part);
     }
     sides.setAttribute('data-generation', `${Math.min(index, digest.turns)}.${generation}`);

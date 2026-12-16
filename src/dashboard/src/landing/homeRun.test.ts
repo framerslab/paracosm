@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { TURN_MS, itemsOf, nameRoom, namedOnSide, peopleOfNoteIn, placePeople, stillFieldOf, tileTurns } from './homeRun';
+import { GENERATIONS_PER_TURN, MOVE_MS, START_MS, TILE_FADE_MS, TILE_STEPS, TURN_MS, countedValue, stepSince, itemsOf, nameRoom, namedOnSide, peopleOfNoteIn, placePeople, shownGeneration, shownShare, stillFieldOf, tileTurns } from './homeRun';
 import { buildLandingReplay, type ReplayPerson, type SavedRun } from './replayDigest';
 import { computeGameState } from '../hooks/useGameState';
 import type { SimEvent } from '../hooks/useSSE';
@@ -145,5 +145,54 @@ describe('stillFieldOf', () => {
       for (const place of still.people) assert.ok(place.x > 0 && place.x < 300 && place.y > 0 && place.y < 180, `${which}: inside the field`);
       assert.ok(still.field.strength.some(strength => strength > 0), `${which}: the field has tiles`);
     }
+  });
+});
+
+describe('the field and its figures move together', () => {
+  it('changes the tiles a few times a turn, while people cross, then holds them for reading', () => {
+    const shown = new Set<number>();
+    for (let at = 0; at < TURN_MS; at += 50) shown.add(shownGeneration(1, at, false));
+    assert.equal(shown.size, TILE_STEPS + 1, `${[...shown].join(', ')}: the turn before's last field, then ${TILE_STEPS} steps`);
+    assert.equal(shownGeneration(1, MOVE_MS, false), GENERATIONS_PER_TURN, 'the field is whole once people have arrived');
+    assert.equal(shownGeneration(1, TURN_MS - 1, false), GENERATIONS_PER_TURN);
+    assert.ok(MOVE_MS / TILE_STEPS >= 1_200, 'a step stays long enough to see');
+    assert.equal(shownGeneration(3, 100, true), GENERATIONS_PER_TURN, 'a held moment shows the turn as it ends');
+    // The last step has faded in by MOVE_MS, and nothing fades in again while the turn holds.
+    for (let at = MOVE_MS; at < TURN_MS; at += 50) {
+      assert.equal(shownGeneration(1, at, false), GENERATIONS_PER_TURN, `${at} ms`);
+      assert.ok(stepSince(1, at) >= TILE_FADE_MS, `${at} ms: no fade in the hold`);
+    }
+    for (let at = 0; at < MOVE_MS; at += 50) assert.ok(stepSince(1, at) < MOVE_MS / TILE_STEPS, `${at} ms`);
+    assert.ok(stepSince(1, 0) >= TILE_FADE_MS, 'a turn opens on the field the turn before ended with, not fading');
+  });
+
+  it('opens turn 0 grown and whole before it hands over', () => {
+    assert.ok(shownGeneration(0, 0, false) >= GENERATIONS_PER_TURN / 2);
+    assert.equal(shownGeneration(0, START_MS - 1, false), GENERATIONS_PER_TURN);
+    assert.ok(stepSince(0, START_MS - 1) >= TILE_FADE_MS, 'its last step has faded in before turn 1');
+    assert.ok(stepSince(0, 0) >= TILE_FADE_MS, 'it opens grown, not fading in');
+  });
+
+  it('counts the figures by the share of the field shown, and stops with it', () => {
+    let before = -1;
+    for (let at = 0; at < TURN_MS; at += 50) {
+      const share = shownShare(shownGeneration(1, at, false), 1);
+      assert.ok(share >= before, 'a figure never counts back');
+      before = share;
+    }
+    assert.equal(shownShare(0, 1), 0, 'the turn opens on the figures of the turn before');
+    assert.equal(shownShare(GENERATIONS_PER_TURN, 1), 1);
+    assert.ok(shownShare(GENERATIONS_PER_TURN, 0) < 1, 'a step still fading in has not finished its count');
+  });
+
+  it('keeps a figure to the places its two ends are written with', () => {
+    for (let share = 0; share <= 1; share += 0.05) {
+      const people = countedValue(30, 38, share);
+      assert.equal(people, Math.round(people), `${people} people at ${share.toFixed(2)}`);
+    }
+    assert.equal(countedValue(85, 94.9, 0.25), 87.5);
+    assert.equal(countedValue(20.1, 45.6, 0.2), 25.2);
+    assert.equal(countedValue(30, 38, 0), 30);
+    assert.equal(countedValue(30, 38, 1), 38);
   });
 });
