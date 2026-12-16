@@ -50,7 +50,7 @@ const STEP_GENERATIONS = GENERATIONS_PER_TURN / TILE_STEPS;
 /** One step of tiles: the steps share the time people take to cross the field. */
 const STEP_MS = MOVE_MS / TILE_STEPS;
 /** How long a tile takes to change strength, inside its step. */
-const TILE_FADE_MS = 700;
+export const TILE_FADE_MS = 700;
 /** The first arrival in a turn, and the last. */
 const FIRST_ARRIVAL_MS = 350;
 const LAST_ARRIVAL_MS = 5_600;
@@ -173,18 +173,24 @@ function firstGeneration(index: number): number {
   return index === 0 ? GENERATIONS_PER_TURN - (Math.ceil(START_MS / STEP_MS) - 1) * STEP_GENERATIONS : 0;
 }
 
-/** The steps a turn has taken by a moment, never past its last generation. */
+/**
+ * The steps a turn has taken by a moment, never past its last generation. Each
+ * step starts a fade's length early, so the last one has faded in by MOVE_MS
+ * and the turn's hold stands still from there, and turn 0 is whole before it
+ * hands over.
+ */
 function stepsTaken(index: number, elapsed: number): number {
-  return Math.min((GENERATIONS_PER_TURN - firstGeneration(index)) / STEP_GENERATIONS, Math.floor(Math.max(0, elapsed) / STEP_MS));
+  return Math.min((GENERATIONS_PER_TURN - firstGeneration(index)) / STEP_GENERATIONS, Math.floor((Math.max(0, elapsed) + TILE_FADE_MS) / STEP_MS));
 }
 
 /**
- * How long ago the step on screen began, which its tiles fade in from. Once
- * the field is whole it keeps counting from that last step, so the whole field
+ * How long ago the step on screen began, which its tiles fade in from. A turn
+ * opens a whole fade in, on the field the turn before ended with. Once the
+ * field is whole it keeps counting from that last step, so the whole field
  * never fades in a second time while the turn holds.
  */
 export function stepSince(index: number, elapsed: number): number {
-  return Math.max(0, elapsed) - stepsTaken(index, elapsed) * STEP_MS;
+  return Math.max(0, elapsed) + TILE_FADE_MS - stepsTaken(index, elapsed) * STEP_MS;
 }
 
 /**

@@ -2,7 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { GENERATIONS_PER_TURN, MOVE_MS, START_MS, TILE_STEPS, TURN_MS, countedValue, stepSince, itemsOf, nameRoom, namedOnSide, peopleOfNoteIn, placePeople, shownGeneration, shownShare, stillFieldOf, tileTurns } from './homeRun';
+import { GENERATIONS_PER_TURN, MOVE_MS, START_MS, TILE_FADE_MS, TILE_STEPS, TURN_MS, countedValue, stepSince, itemsOf, nameRoom, namedOnSide, peopleOfNoteIn, placePeople, shownGeneration, shownShare, stillFieldOf, tileTurns } from './homeRun';
 import { buildLandingReplay, type ReplayPerson, type SavedRun } from './replayDigest';
 import { computeGameState } from '../hooks/useGameState';
 import type { SimEvent } from '../hooks/useSSE';
@@ -157,14 +157,20 @@ describe('the field and its figures move together', () => {
     assert.equal(shownGeneration(1, TURN_MS - 1, false), GENERATIONS_PER_TURN);
     assert.ok(MOVE_MS / TILE_STEPS >= 1_200, 'a step stays long enough to see');
     assert.equal(shownGeneration(3, 100, true), GENERATIONS_PER_TURN, 'a held moment shows the turn as it ends');
-    // The whole field fades in once, at its last step, and is not faded in again while the turn holds.
-    for (let at = MOVE_MS; at < TURN_MS; at += 50) assert.equal(stepSince(1, at), at - MOVE_MS, `${at} ms`);
+    // The last step has faded in by MOVE_MS, and nothing fades in again while the turn holds.
+    for (let at = MOVE_MS; at < TURN_MS; at += 50) {
+      assert.equal(shownGeneration(1, at, false), GENERATIONS_PER_TURN, `${at} ms`);
+      assert.ok(stepSince(1, at) >= TILE_FADE_MS, `${at} ms: no fade in the hold`);
+    }
     for (let at = 0; at < MOVE_MS; at += 50) assert.ok(stepSince(1, at) < MOVE_MS / TILE_STEPS, `${at} ms`);
+    assert.ok(stepSince(1, 0) >= TILE_FADE_MS, 'a turn opens on the field the turn before ended with, not fading');
   });
 
   it('opens turn 0 grown and whole before it hands over', () => {
     assert.ok(shownGeneration(0, 0, false) >= GENERATIONS_PER_TURN / 2);
     assert.equal(shownGeneration(0, START_MS - 1, false), GENERATIONS_PER_TURN);
+    assert.ok(stepSince(0, START_MS - 1) >= TILE_FADE_MS, 'its last step has faded in before turn 1');
+    assert.ok(stepSince(0, 0) >= TILE_FADE_MS, 'it opens grown, not fading in');
   });
 
   it('counts the figures by the share of the field shown, and stops with it', () => {
