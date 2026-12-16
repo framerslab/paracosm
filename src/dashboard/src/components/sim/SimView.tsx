@@ -253,9 +253,12 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // The run on Watch may be of another scenario than the page's pick: its turns read in its own unit, or as bare numbers until that is known.
   const runScenarioId = runFacts?.scenarioId;
   const otherScenario = useScenarioById(runScenarioId === scenario.id ? undefined : runScenarioId);
-  const runLabels = (runScenarioId === scenario.id ? scenario : otherScenario)?.labels;
+  const runScenario = runScenarioId === scenario.id ? scenario : otherScenario;
+  const runLabels = runScenario?.labels;
   const timeUnit = runLabels?.timeUnitNoun;
-  const clock = useMemo(() => ({ unit: runLabels?.timeUnitNoun, units: runLabels?.timeUnitNounPlural }), [runLabels?.timeUnitNoun, runLabels?.timeUnitNounPlural]);
+  const runStart = runScenario?.setup?.defaultStartTime;
+  const clock = useMemo(() => ({ unit: runLabels?.timeUnitNoun, units: runLabels?.timeUnitNounPlural, start: runStart }),
+    [runLabels?.timeUnitNoun, runLabels?.timeUnitNounPlural, runStart]);
   const headerMetrics = useRecordedHeaderMetrics(pair || cohort ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
   const figureTurn = playhead.selected === null ? 0 : turn;
   const figureRows = useMemo(() => pair || cohort ? pairFigureRows(watched, figureTurn, headerMetrics, runFacts?.startingColony) : [],

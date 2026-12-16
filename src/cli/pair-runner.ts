@@ -906,11 +906,12 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
       const { decidingTurn: proposed, ...judged } = verdict;
       const decidingTurn = namesTurn && typeof proposed === 'number' && Number.isInteger(proposed) && proposed >= 1 && proposed <= turns
         ? proposed : undefined;
+      // The winner is named as the run names its leader: the judge picks A, B or a tie, and its own
+      // words for the name can drop a title or add a nickname ("Sarah Lindgren \"The Pioneer\"").
+      const winnerName = judged.winner === 'A' ? a.leader.name : judged.winner === 'B' ? b.leader.name : 'Tie';
       broadcast('verdict', {
         ...judged,
-        // The winner is named as the run names its leader: the judge picks A, B or a tie, and its own
-        // words for the name can drop a title or add a nickname ("Sarah Lindgren \"The Pioneer\"").
-        winnerName: judged.winner === 'A' ? a.leader.name : judged.winner === 'B' ? b.leader.name : 'Tie',
+        winnerName,
         ...(decidingTurn === undefined ? {} : { decidingTurn }),
         verdictModel: model ?? verdictModel,
         leaderA: { name: a.leader.name, archetype: a.leader.archetype, unit: a.leader.unit },
@@ -929,7 +930,7 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
         },
       });
       console.log(`\n  VERDICT: ${verdict.headline}`);
-      console.log(`  Winner: ${verdict.winnerName} (${verdict.winner})`);
+      console.log(`  Winner: ${winnerName} (${verdict.winner})`);
       console.log(`  ${verdict.summary}\n`);
     }
   } catch (verdictErr) {
