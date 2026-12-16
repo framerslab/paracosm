@@ -104,6 +104,12 @@
   padding-inline: var(--frame-gap);
 }
 
+// Off the stage the people count stands on a line of its own, so two heads side by side keep one height whatever
+// their names and times. The stage sets its own row below.
+@media (width >= 600px) {
+  .panelHead > .people { flex-basis: 100%; }
+}
+
 .leaderKey, .panelActions > * {
   display: inline-flex;
   align-items: center;
