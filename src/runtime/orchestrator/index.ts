@@ -939,6 +939,27 @@ async function runWithResearch(
   const cmdSess = commander.session(`${sid}-cmd`);
   const cmdCalls = withCallLimits(cmdSess, localLimits);
 
+  // Watch opens turn 1 before the run's first model call, so it shows while the leader is set up.
+  // Watch needs only the title and time. Keep the full turn_start after
+  // promotions and progression, with the figures and the crisis Chat reads.
+  // Read the hook once, including a null answer or a failure that the turn
+  // loop handles. A fork resumes on its own turn.
+  const getMilestone = sc.hooks.getMilestoneEvent;
+  let opening: { milestone: MilestoneEventDef | null } | { error: unknown } | undefined;
+  if (opts.onTurnOpening && !opts._resumeFrom && maxTurns >= 1 && !shouldStop()) {
+    try {
+      opening = { milestone: getMilestone?.(1, maxTurns) ?? null };
+    } catch (error) {
+      opening = { error };
+    }
+    if ('milestone' in opening) {
+      opts.onTurnOpening({
+        turn: 1, time: startTime, title: opening.milestone?.title,
+        aiWrittenFields: opening.milestone && compiledMilestones ? ['title'] : [],
+      });
+    }
+  }
+
   // Bootstrap the commander with a HEXACO-derived personality cue. This
   // is the FIRST LLM call in the run, so if the user's key is invalid
   // or credits are exhausted, the classifier fires here before we burn
@@ -957,29 +978,11 @@ async function runWithResearch(
       );
     } catch (err) {
       reportProviderError(err, 'commander-bootstrap');
+      // A provider error that ends the run withdraws the turn Watch opened.
+      if (isAborted() && opening && 'milestone' in opening) opts.onTurnOpening?.(null);
       // If this is a terminal provider error, isAborted() is now true; the
       // turn loop skips LLM work but continues so the end-of-run cleanup
       // path runs and the user gets a proper `complete` SSE event.
-    }
-  }
-
-  // Watch needs only the title and time. Keep the full turn_start after
-  // promotions and progression, with the figures and the crisis Chat reads.
-  // Read the hook once, including a null answer or a failure that the turn
-  // loop handles. A fork resumes on its own turn.
-  const getMilestone = sc.hooks.getMilestoneEvent;
-  let opening: { milestone: MilestoneEventDef | null } | { error: unknown } | undefined;
-  if (opts.onTurnOpening && !opts._resumeFrom && maxTurns >= 1 && !shouldStop()) {
-    try {
-      opening = { milestone: getMilestone?.(1, maxTurns) ?? null };
-    } catch (error) {
-      opening = { error };
-    }
-    if ('milestone' in opening) {
-      opts.onTurnOpening({
-        turn: 1, time: startTime, title: opening.milestone?.title,
-        aiWrittenFields: opening.milestone && compiledMilestones ? ['title'] : [],
-      });
     }
   }
 

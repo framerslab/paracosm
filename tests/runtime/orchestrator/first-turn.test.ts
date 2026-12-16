@@ -12,7 +12,7 @@ import { computeTurnDiff } from '../../../src/dashboard/src/components/sim/turn-
 import { collectMetricSeries } from '../../../src/dashboard/src/components/reports/reports-shared.js';
 import { withStubOpenAi } from '../helpers/stub-openai-transport.js';
 
-test('Watch opens Lunar Arrival before the first request for heads. Replay, Reports and Chat keep one turn.', async () => {
+test('Watch opens Lunar Arrival before the run\'s first model call. Replay, Reports and Chat keep one turn.', async () => {
   const config = normalizeSimulationConfig({
     actors: lunarScenario.presets[0].leaders.slice(0, 2), turns: 1, population: 30,
     provider: 'openai', apiKey: 'placeholder-key-for-a-test', liveSearch: false,
@@ -21,8 +21,9 @@ test('Watch opens Lunar Arrival before the first request for heads. Replay, Repo
   const frames: SimEvent[] = [];
   const lengths: number[] = [];
   let beforePicks: SimEvent[] | undefined;
-  await withStubOpenAi(request => {
-    if (request.lastUser.includes('You must promote')) beforePicks ??= frames.slice();
+  await withStubOpenAi(() => {
+    // The first request of the run is the first leader's set-up call.
+    beforePicks ??= frames.slice();
     return '{}';
   }, () => runPairSimulations(config, (event, data) => {
     if (event === 'status') frames.push({ type: 'status', leader: '', data: data as Record<string, unknown> });
@@ -31,7 +32,7 @@ test('Watch opens Lunar Arrival before the first request for heads. Replay, Repo
     lengths.push(artifact.trajectory?.timepoints?.length ?? 0);
   }, {}, (leader, personnel, options) => runSimulation(leader, personnel, { ...options, writeOutputFile: false })));
 
-  assert.ok(beforePicks, 'the stub received a promotion request');
+  assert.ok(beforePicks, 'the stub received a request');
   const opening = pairTurnAt(computeGameState(beforePicks, false), 1);
   assert.equal(opening.time, config.startTime);
   assert.equal(opening.crises[0]?.sides.find(side => side?.crisis)?.crisis?.title, 'Lunar Arrival');
@@ -102,4 +103,21 @@ test('a provider failure during head selection withdraws the opening before the 
   })));
   assert.deepEqual(openings, ['Lunar Arrival', null]);
   assert.ok(!events.includes('turn_start') && !events.includes('turn_done'));
+});
+
+test('a provider error that ends the run at its first call withdraws the opening', async () => {
+  const leader = lunarScenario.presets[0].leaders[0];
+  const openings: Array<string | undefined | null> = [];
+  const events: string[] = [];
+  await withStubOpenAi(() => { throw Object.assign(new Error('Incorrect API key provided: placeholder'), { status: 401 }); }, () =>
+    runSimulation(leader, [], {
+      scenario: lunarScenario, maxTurns: 1, provider: 'openai', apiKey: 'placeholder-key-for-a-test',
+      stayOnProvider: true, writeOutputFile: false,
+      onTurnOpening: opening => openings.push(opening === null ? null : opening.title),
+      onEvent: event => events.push(event.type),
+    }).catch(() => undefined));
+  assert.equal(openings[0], 'Lunar Arrival');
+  assert.ok(events.includes('provider_error'), `the run reports the provider error: ${events.join(', ')}`);
+  assert.equal(openings.at(-1), null);
+  assert.ok(!events.includes('turn_start'));
 });
