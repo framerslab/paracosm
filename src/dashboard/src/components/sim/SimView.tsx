@@ -242,8 +242,10 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     requestAnimationFrame(() => document.getElementById('watch-verdict-outcome')?.focus());
   };
   const turnTitle = (number: number) => {
+    // The run line announces the turn once, as soon as Watch opens it.
     const event = sideA?.events.find(event => event.turn === number && event.type === 'event_start') ??
-      sideB?.events.find(event => event.turn === number && event.type === 'event_start');
+      sideB?.events.find(event => event.turn === number && event.type === 'event_start') ??
+      (number === 1 ? sideA?.opening ?? sideB?.opening : undefined);
     const when = event?.time === undefined || event.time === number ? '' : `, ${event.time}`;
     const title = typeof event?.data.title === 'string' ? `: ${event.data.title}` : '';
     return { label: `Turn ${number}${when}${title}`, authored: isAiWritten(event?.data, 'title') };

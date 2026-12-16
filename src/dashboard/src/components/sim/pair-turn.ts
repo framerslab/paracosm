@@ -25,7 +25,7 @@ export function pairTurnAt(state: GameState, turn: number): PairTurnData {
   const closed: boolean[] = leaders.map(() => false);
   for (const [place, { name }] of leaders.entries()) {
     const actor = state.actors[name];
-    const events = actor?.events ?? [];
+    const events = actor?.opening ? [actor.opening, ...actor.events] : actor?.events ?? [];
     const decisions = actor?.decisionEvents?.values() ?? [];
     let prior: { turn: number; figures: Record<string, number> } | undefined;
     for (const event of [...events, ...decisions]) {

@@ -86,6 +86,8 @@ export interface ActorSideState {
   environment?: Record<string, number | string | boolean>;
   event: TurnEventInfo | null;
   events: ProcessedEvent[];
+  /** Only Watch reads the opening. Reports and the grid keep the recorded events. */
+  opening?: ProcessedEvent;
   /** Commander replies kept separately from the folded event list used by playback. */
   decisionEvents?: Map<string, ProcessedEvent>;
   popHistory: number[];
@@ -470,6 +472,18 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
     // populates actors for every entry it carries.
     if (evt.type === 'status') {
       if (dd.maxTurns) state.maxTurns = dd.maxTurns as number;
+      if (dd.phase === 'turn-opening' && typeof dd.leader === 'string' && Object.hasOwn(state.actors, dd.leader)) {
+        const actor = state.actors[dd.leader];
+        const opening = dd.opening as Record<string, unknown> | null;
+        if (opening?.turn === 1 && typeof opening.time === 'number') {
+          actor.opening = {
+            id: `${i}-opening`, type: 'turn_start', turn: 1, time: opening.time,
+            data: { opening: true, title: opening.title, aiWrittenFields: opening.aiWrittenFields },
+          };
+        } else {
+          delete actor.opening;
+        }
+      }
       if (dd.phase === 'parallel' && Array.isArray(dd.actors)) {
         const actors = dd.actors as LeaderInfo[];
         for (const actorInfo of actors) {
@@ -488,7 +502,10 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
         state.isRunning = true;
         for (const id of state.actorIds) {
           const actor = state.actors[id];
-          if (actor) clearPendingDecision(actor);
+          if (actor) {
+            delete actor.opening;
+            clearPendingDecision(actor);
+          }
         }
       }
       continue;
@@ -531,6 +548,7 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
       }
 
       case 'turn_start':
+        delete s.opening;
         s.currentEvents = [];
         // Defensive reset: a new turn means any prior pending decision
         // is stale by definition. Without this, an error mid-event-loop
@@ -658,6 +676,7 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
       }
 
       case 'turn_done':
+        delete s.opening;
         if (dd.metrics) {
           s.prevMetrics = s.metrics ? { ...s.metrics } : null;
           s.metrics = dd.metrics as MetricsState;
@@ -696,6 +715,7 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
     for (const id of state.actorIds) {
       const actor = state.actors[id];
       if (!actor) continue;
+      delete actor.opening;
       if (actor.pendingDecision || actor.pendingRationale || actor.pendingReasoning || actor.pendingPolicies.length) {
         clearPendingDecision(actor);
       }

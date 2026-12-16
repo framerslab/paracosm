@@ -11,6 +11,7 @@ import { useDashboardNavigation, useRunStart, useScenarioContext, useScenarioRea
 import { useScenarioLabels } from '../../hooks/useScenarioLabels';
 import { useScenarioById } from '../../hooks/useScenario';
 import { turnTime } from '../shared/turnTime';
+import type { ActorInput } from '../../../../engine/types.js';
 import { ForkModal, type ForkConfirmPayload } from './ForkModal';
 import { canForkAtTurn, forkFinalTurn, forkParentForPost, forkRunLimits } from './ForkModal.helpers';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
@@ -1007,6 +1008,16 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           limitsMessage={forkLimitsMessage}
           costPreset="economy"
           provider={recordedRunProvider(parentArtifact) ?? 'openai'}
+          // The run on screen lends its leaders only when the fork's parent is a run of the same scenario.
+          runLeaders={!runFacts?.scenarioId || parentArtifact.metadata.scenario?.id === runFacts.scenarioId ? state.actorIds.flatMap(id => {
+            const leader = state.actors[id]?.leader;
+            return leader ? [{
+              name: leader.name, archetype: leader.archetype, unit: leader.unit,
+              hexaco: leader.hexaco as unknown as ActorInput['hexaco'],
+              ...(leader.instructions ? { instructions: leader.instructions } : {}),
+              ...(leader.aiAuthorship ? { aiAuthorship: leader.aiAuthorship } : {}),
+            }] : [];
+          }) : []}
           onConfirm={handleForkConfirm}
           onClose={() => setForkModalAtTurn(null)}
         />
