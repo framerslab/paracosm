@@ -105,9 +105,15 @@
 }
 
 // Off the stage the people count stands on a line of its own, so two heads side by side keep one height whatever
-// their names and times. The stage sets its own row below.
+// their names and times. The stage sets its own row below. The panel keeps the colony's height and its field
+// takes what the head leaves, one row or more, so the panel stands in its loading placeholder's box.
 @media (width >= 600px) {
   .panelHead > .people { flex-basis: 100%; }
+
+  .pair:not([data-layout='library']) .panel {
+    > div[data-testid^='living-colony-grid-'] { flex: 1 1 auto; }
+    div[data-testid^='living-colony-field-'] { min-block-size: 0; }
+  }
 }
 
 .leaderKey, .panelActions > * {
