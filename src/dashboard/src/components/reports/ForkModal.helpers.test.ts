@@ -101,6 +101,13 @@ test('resolveLeaderPresets: a run\'s leader with no HEXACO profile is not offere
   assert.deepEqual(resolveLeaderPresets(compiled, [], [noProfile]).map(l => l.name), []);
 });
 
+test('resolveLeaderPresets: a run\'s leader keeps its recorded authorship, without the fork\'s own unit', () => {
+  const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
+  const written = { ...fakeCustom('Mayor Elena Maris'), aiAuthorship: { model: 'stub', fields: ['name', 'unit', 'archetype'] } } as unknown as ActorConfig;
+  const [leader] = resolveLeaderPresets(compiled, [], [written]);
+  assert.deepEqual((leader as { aiAuthorship?: { fields: string[] } }).aiAuthorship?.fields, ['name', 'archetype']);
+});
+
 test('estimateForkCost: 3 turns remaining on OpenAI economy', () => {
   const cost = estimateForkCost(3, 6, 'economy', 'openai');
   assert.match(cost, /^~\$0\.\d{2}$/, `expected "~$0.xx", got ${cost}`);

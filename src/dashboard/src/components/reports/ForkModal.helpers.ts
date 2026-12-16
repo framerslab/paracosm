@@ -58,9 +58,11 @@ export function resolveLeaderPresets(
   // its traits would be made up.
   const presetByName = new Map(presetLeaders.map(leader => [leader.name, leader]));
   const own = runLeaders.flatMap(leader => {
+    // The unit is the fork's own, so it is no field the run's author wrote.
+    const authored = leader.aiAuthorship ? { aiAuthorship: { ...leader.aiAuthorship, fields: leader.aiAuthorship.fields.filter(field => field !== 'unit') } } : {};
     const preset = presetByName.get(leader.name);
-    if (preset) return [preset];
-    return leader.hexaco ? [{ ...leader, unit: 'Forked Branch', hexaco: normalizeHexacoProfile(leader.hexaco as unknown as Record<string, number>) }] : [];
+    if (preset) return [preset.aiAuthorship ? preset : { ...preset, ...authored }];
+    return leader.hexaco ? [{ ...leader, ...authored, unit: 'Forked Branch', hexaco: normalizeHexacoProfile(leader.hexaco as unknown as Record<string, number>) }] : [];
   });
   const seen = new Set<string>();
   return [...own, ...presetLeaders, ...sessionCustoms]
