@@ -1636,9 +1636,9 @@ test('a run’s end is told once: by Watch where it shows, by one notice on anot
         if (tab === 'sim') {
           await expect(verdictRegion(page).getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible();
           if (width >= 600) {
-            // Each colony beside the verdict says its time in the scenario's own unit, and how far in that is.
+            // Each colony beside the verdict says its time in the scenario's own unit.
             const label = page.locator('#tabpanel-sim [data-testid="watch-grid-panel"] [data-type-role="label"]').filter({ hasText: /^T6/ });
-            await expect(label.first()).toHaveText(/^T6 · Year\s2075, 40\syears\sin$/);
+            await expect(label.first()).toHaveText(/^T6 · Year\s2075$/);
           }
           await expectNoEndNotice(page, runKey);
           // An end seen on Watch is not told again on the way to another tab.

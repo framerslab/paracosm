@@ -231,11 +231,9 @@ export function WatchGridPanels({
         const people = alive.length;
         const figures = `${people} ${people === 1 ? 'person' : 'people'} in ${bands} ${bands === 1 ? 'department' : 'departments'}`;
         const named = <AiWritten authored={leader?.aiAuthorship?.fields.includes('name') === true}>{name}</AiWritten>;
-        // The colony's own time, in the run's unit and from where its clock starts: "Year 2035, 5 years in".
+        // The colony's own time in the run's unit, "Year 2035", kept short so the head stays one line.
         // A scenario that counts its time by the turn says the turn alone.
-        const when = shown && shown.turn > 0
-          ? libraryTime(shown.turn, shown.time, { unit: clock?.unit, units: clock?.units, start: startTime })
-          : undefined;
+        const when = shown && shown.turn > 0 ? turnTime(shown.turn, shown.time, clock?.unit)?.replaceAll(' ', '\u00a0') : undefined;
         // A colony that could not be drawn keeps its full head and no tall field, so its line and Try again
         // stand under the head (#581).
         const mapGetsScreen = phone && runGetsScreen && shown !== undefined;
