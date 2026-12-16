@@ -9,9 +9,8 @@ import { useToolContext } from '../../hooks/useToolRegistry';
 import { useBranchesContext } from '../branches/BranchesContext';
 import { useDashboardNavigation, useRunStart, useScenarioContext, useScenarioReady } from '../../App';
 import { useScenarioLabels } from '../../hooks/useScenarioLabels';
-import type { ActorInput } from '../../../../engine/types.js';
 import { ForkModal, type ForkConfirmPayload } from './ForkModal';
-import { canForkAtTurn, forkFinalTurn, forkParentForPost, forkRunLimits } from './ForkModal.helpers';
+import { canForkAtTurn, forkFinalTurn, forkParentForPost, forkRunLimits, parentRunLeaders } from './ForkModal.helpers';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { forkModelRouting, recordedRunProvider } from '../../hooks/useLastLaunchConfig';
 import forkStyles from './ForkModal.module.scss';
@@ -1000,16 +999,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           limitsMessage={forkLimitsMessage}
           costPreset="economy"
           provider={recordedRunProvider(parentArtifact) ?? 'openai'}
-          // The run on screen lends its leaders only when the fork's parent is a run of the same scenario.
-          runLeaders={!runFacts?.scenarioId || parentArtifact.metadata.scenario?.id === runFacts.scenarioId ? state.actorIds.flatMap(id => {
-            const leader = state.actors[id]?.leader;
-            return leader ? [{
-              name: leader.name, archetype: leader.archetype, unit: leader.unit,
-              hexaco: leader.hexaco as unknown as ActorInput['hexaco'],
-              ...(leader.instructions ? { instructions: leader.instructions } : {}),
-              ...(leader.aiAuthorship ? { aiAuthorship: leader.aiAuthorship } : {}),
-            }] : [];
-          }) : []}
+          // The leader the forked run records, whatever run the page shows.
+          runLeaders={parentRunLeaders(parentArtifact)}
           onConfirm={handleForkConfirm}
           onClose={() => setForkModalAtTurn(null)}
         />

@@ -50,7 +50,7 @@ export interface ForkModalProps {
   provider: string;
   /** Session-custom leaders (optional; from SettingsPanel state). */
   sessionCustomLeaders?: ActorInput[];
-  /** The leaders of the run being forked: they lead the list, so a run of a scenario with no presets can be forked. */
+  /** The leader the run being forked records (see parentRunLeaders): it leads the list, so a run of a scenario with no presets can be forked. */
   runLeaders?: ActorInput[];
   /** Called with the validated payload when the user confirms. */
   onConfirm: (payload: ForkConfirmPayload) => void;
