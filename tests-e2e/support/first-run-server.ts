@@ -14,11 +14,10 @@
  * so a run key pressed with no free run left opens Lunar Outpost's own saved
  * run, and a scenario with none opens the Mars Genesis one.
  *
- * Only what would call a model is stubbed. The pair runner writes the frames
- * `runPairSimulations` in src/cli/pair-runner.ts writes before its first
- * model call (`status` with `phase: 'starting'`, then `status` with
- * `phase: 'parallel'` and the leaders, then each leader's `turn_start` of
- * turn 1), then each leader's `systems_snapshot` at turn 1 from the run's own
+ * The pair runner writes the starting status and the roster. On Lunar
+ * Outpost it holds both leaders at the request for heads. Only the opening
+ * status can put turn 1 on Watch. Other runs send each leader's
+ * `turn_start`, then a `systems_snapshot` at turn 1 from the run's own
  * kernel (tests-e2e/support/kernel-turn.ts), and holds the run open until the
  * server aborts it. The compile of a typed what-if waits 1.5 seconds and
  * answers Mars Genesis under the name Harbour Evacuation, so the page shows
@@ -112,6 +111,14 @@ const server = createMarsServer({
       phase: 'parallel',
       actors: actors.map(leader => ({ name: leader.name, archetype: leader.archetype, unit: leader.unit, hexaco: leader.hexaco })),
     });
+    if (!FINISHES && scenario?.id === 'lunar-outpost') {
+      const title = scenario.hooks.getMilestoneEvent?.(1, turns)?.title;
+      for (const leader of actors) {
+        broadcast('status', { phase: 'turn-opening', leader: leader.name, opening: { turn: 1, time: startTime, title } }, leader.name);
+      }
+      if (signal && !signal.aborted) await once(signal, 'abort');
+      return;
+    }
     for (const leader of actors) {
       broadcast('sim', { type: 'turn_start', leader: leader.name, data: { turn: 1, time: startTime, title: 'Director generating...', crisis: '', births: 0, deaths: 0, metrics: {} } }, leader.name);
     }

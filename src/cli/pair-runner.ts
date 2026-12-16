@@ -306,6 +306,7 @@ export async function runPairSimulations(
       liveSearch,
       activeDepartments: simConfig.activeDepartments,
       onEvent,
+      onTurnOpening: opening => broadcast('status', { phase: 'turn-opening', leader: leader.name, opening }, leader.name),
       customEvents,
       provider: simConfig.provider,
       models: simConfig.models,

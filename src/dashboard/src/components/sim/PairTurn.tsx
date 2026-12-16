@@ -270,7 +270,7 @@ function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, op
             {data.crises.length > 1 &&
               <h3 data-type-role="section-heading">{noun.charAt(0).toUpperCase() + noun.slice(1)} {index + 1} of {data.crises.length}</h3>}
             <div className={styles.watchEvents}>
-              {a && b && <p className={styles.watchMatch}>{shared ? `Same ${noun} for both colonies` : `Different ${plural} this turn`}</p>}
+              {a && b && !a.opening && !b.opening && <p className={styles.watchMatch}>{shared ? `Same ${noun} for both colonies` : `Different ${plural} this turn`}</p>}
               <div className={styles.watchColumns}>
                 {shared && a ? <div className={styles.watchShared}><Crisis info={a} noun={noun} titled={staged && a === onStage(0)} /></div> :
                   [a, b].map((info, i) => <div data-watch-side={i + 1} key={i}>{info && <Crisis info={info} noun={noun} titled={staged && info === onStage(i)} />}</div>)}
