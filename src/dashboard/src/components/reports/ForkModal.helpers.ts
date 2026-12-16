@@ -88,18 +88,32 @@ function readTraits(value: unknown): Record<string, number> | undefined {
 }
 
 /**
- * The leader a run's artifact records (`scenarioExtensions.paracosmInternal.leader`),
- * as the fork dialog offers it: the leader of the very run the fork starts from,
- * with its written orders, its authorship, its trait profile and the HEXACO traits
- * it started with. A record with no starting HEXACO traits lends the ones it holds,
- * unless it holds a trait profile, whose HEXACO view is a projection. A run that
- * records no leader lends none.
+ * The leaders of the run a fork starts from, as the fork dialog offers them:
+ * the parent's own leader first, then each other leader of its run, each read
+ * from the leader its own artifact records (`scenarioExtensions.paracosmInternal.leader`)
+ * with its written orders, its authorship, its trait profile and the HEXACO
+ * traits it started with. Each name stands once, its first entry kept.
  *
- * @param parent The run being forked.
- * @returns The run's leader, or an empty array.
+ * @param parent The artifact the fork starts from.
+ * @param run Every leader's artifact of the parent's run (each leader of a run writes its own).
+ * @returns The run's leaders, or an empty array when no artifact records one.
  */
-export function parentRunLeaders(parent: { scenarioExtensions?: unknown }): ActorInput[] {
-  const extensions = parent.scenarioExtensions as { paracosmInternal?: { leader?: unknown } } | undefined;
+export function parentRunLeaders(parent: { scenarioExtensions?: unknown }, run: Array<{ scenarioExtensions?: unknown }> = []): ActorInput[] {
+  const seen = new Set<string>();
+  return [parent, ...run].flatMap(artifact => recordedLeader(artifact)).filter(leader => {
+    if (seen.has(leader.name)) return false;
+    seen.add(leader.name);
+    return true;
+  });
+}
+
+/**
+ * The leader one artifact records. A record with no starting HEXACO traits
+ * lends the ones it holds, unless it holds a trait profile, whose HEXACO view
+ * is a projection. An artifact that records no leader lends none.
+ */
+function recordedLeader(artifact: { scenarioExtensions?: unknown }): ActorInput[] {
+  const extensions = artifact.scenarioExtensions as { paracosmInternal?: { leader?: unknown } } | undefined;
   const record = extensions?.paracosmInternal?.leader as Record<string, unknown> | undefined;
   if (!record || typeof record !== 'object') return [];
   const { name, archetype, unit, instructions, aiAuthorship, traitProfile } = record;

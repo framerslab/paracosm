@@ -133,7 +133,7 @@ Generated fresh, with model calls: every turn after the fork. That means the Eve
 
 The seed on a fork: each person's dice stay keyed by the trunk's seed, which the snapshot carries. The fork dialog's seed (the trunk's, unless you set an override) keys the events' outcome draws and noise ([`ReportView.tsx`, line 241](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/dashboard/src/components/reports/ReportView.tsx#L241)). An override changes the luck of the events and leaves the people's dice as they were.
 
-The fork dialog lists the leader of the run you fork first, with the written orders, authorship and traits that run recorded, on HEXACO or another trait model, then the scenario's preset leaders. A run saved without its leader's orders forks with orders written for the fork.
+The fork dialog lists the leaders of the run you fork first, each with the written orders, authorship and traits its own branch of the run recorded, on HEXACO or another trait model, then the scenario's preset leaders. Each name appears once. A run saved without its leader's orders forks with orders written for the fork.
 
 Reports waits for the server's limits before offering a fork and checks them again when the dialog opens. If the check fails, Fork stays disabled while Reports retries. If a new limit leaves no turns after the selected year, choose an earlier year.
 

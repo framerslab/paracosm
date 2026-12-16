@@ -999,8 +999,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           limitsMessage={forkLimitsMessage}
           costPreset="economy"
           provider={recordedRunProvider(parentArtifact) ?? 'openai'}
-          // The leader the forked run records, whatever run the page shows.
-          runLeaders={parentRunLeaders(parentArtifact)}
+          // The leaders the forked run's artifacts record, whatever run the page shows.
+          runLeaders={parentRunLeaders(parentArtifact, branchesState.parentRun)}
           onConfirm={handleForkConfirm}
           onClose={() => setForkModalAtTurn(null)}
         />
