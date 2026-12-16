@@ -2304,6 +2304,9 @@ async function runWithResearch(
           archetype: leader.archetype,
           unit: leader.unit,
           ...(leader.aiAuthorship ? { aiAuthorship: leader.aiAuthorship } : {}),
+          // The leader's orders and trait profile as the run was given them, so a fork of this run is led the same way.
+          ...(typeof leader.instructions === 'string' && leader.instructions.trim() ? { instructions: leader.instructions } : {}),
+          ...(leader.traitProfile ? { traitProfile: { modelId: leader.traitProfile.modelId, traits: { ...leader.traitProfile.traits } } } : {}),
           hexaco: commanderHexacoLive,
           hexacoBaseline: { ...leader.hexaco },
           hexacoHistory: commanderHexacoHistory,
