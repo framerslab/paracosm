@@ -253,7 +253,12 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // The run on Watch may be of another scenario than the page's pick: its turns read in its own unit, or as bare numbers until that is known.
   const runScenarioId = runFacts?.scenarioId;
   const otherScenario = useScenarioById(runScenarioId === scenario.id ? undefined : runScenarioId);
-  const timeUnit = (runScenarioId === scenario.id ? scenario : otherScenario)?.labels.timeUnitNoun;
+  const runScenario = runScenarioId === scenario.id ? scenario : otherScenario;
+  const runLabels = runScenario?.labels;
+  const timeUnit = runLabels?.timeUnitNoun;
+  const runStart = runScenario?.setup?.defaultStartTime;
+  const clock = useMemo(() => ({ unit: runLabels?.timeUnitNoun, units: runLabels?.timeUnitNounPlural, start: runStart }),
+    [runLabels?.timeUnitNoun, runLabels?.timeUnitNounPlural, runStart]);
   const headerMetrics = useRecordedHeaderMetrics(pair || cohort ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
   const figureTurn = playhead.selected === null ? 0 : turn;
   const figureRows = useMemo(() => pair || cohort ? pairFigureRows(watched, figureTurn, headerMetrics, runFacts?.startingColony) : [],
@@ -376,7 +381,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     state={watched} slots={slots} place={watched.actorIds.length > 1 ? place : 0} onSelectPlace={watched.actorIds.length > 1 ? selectPlace : undefined} turn={playhead.selected === null ? 0 : turn} paused={paused}
     motion={!paused && turnFollows} runGetsScreen={runGetsScreen} turnHoldMs={TURN_STEP_MS / playhead.speed}
     // At the verdict the fields stand one over the other beside the verdict; in focus they stay side by side.
-    final={!focused && atEnd && !showingStack} startingColony={runFacts?.startingColony}
+    final={!focused && atEnd && !showingStack} startingColony={runFacts?.startingColony} clock={clock}
     fieldOf={runView.fieldOf} crowd={runView.crowd} anyRejected={runView.anyRejected} vizLinks={!cohort} stage={words && {
       ...words, trace,
       figures: names.slice(0, Math.max(1, watched.actorIds.length)).map((name, side) => <StageFigures key={`${shownRun}:${turn}:${slots[side]}`} rows={figureRows} place={side === 0 ? 0 : 1} name={name}
