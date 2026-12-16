@@ -68,3 +68,21 @@ test('ForkModal: a run of another scenario on another trait model is offered wit
   assert.doesNotMatch(html, /No preset leaders available/);
   assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Fork<\/button>/);
 });
+
+test('ForkModal: a what-if pair run offers both of its leaders from their own artifacts, and Fork is on', () => {
+  const branch = (leader: typeof runLeaders[number], instructions: string) => ({
+    metadata: { runId: `what-if-${leader.archetype}`, seed: 42, scenario: { id: 'what-if-flood', name: 'What if flood' } },
+    scenarioExtensions: { paracosmInternal: { leader: { ...leader, hexacoBaseline: hexaco, instructions } } },
+  }) as unknown as RunArtifact;
+  const maris = branch(runLeaders[0], 'Keep the water ration until the pumps are fixed.');
+  const rook = branch(runLeaders[1], 'Open the port to relief ships first.');
+  const html = renderToString(
+    <ScenarioContext.Provider value={compiled}>
+      <ForkModal parentArtifact={maris} atTurn={1} maxTurns={6}
+        costPreset="economy" provider="openai" runLeaders={parentRunLeaders(maris, [maris, rook])} onConfirm={() => undefined} onClose={() => undefined} />
+    </ScenarioContext.Provider>,
+  ).replaceAll('<!-- -->', '');
+  assert.match(html, /Mayor Elena Maris \(Crisis Coordinator\)/);
+  assert.match(html, /Director Jonah Rook \(Continuity Operator\)/);
+  assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Fork<\/button>/);
+});

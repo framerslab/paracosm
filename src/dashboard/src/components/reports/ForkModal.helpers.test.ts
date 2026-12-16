@@ -166,6 +166,33 @@ test('parentRunLeaders: a leader on another trait model is lent with its trait p
   assert.equal(leader.hexaco, undefined, 'its HEXACO view was projected from the trait profile, not given');
 });
 
+test('parentRunLeaders: a parent run with two branch artifacts offers both leaders, each with its own orders', () => {
+  const maris = runOf('what-if-flood', {
+    name: 'Mayor Elena Maris', archetype: 'Crisis Coordinator', unit: 'City Hall', hexacoBaseline: startingHexaco,
+    instructions: 'Keep the water ration until the pumps are fixed.',
+  });
+  const rook = runOf('what-if-flood', {
+    name: 'Director Jonah Rook', archetype: 'Continuity Operator', unit: 'Port Authority', hexacoBaseline: startingHexaco,
+    instructions: 'Open the port to relief ships first.',
+  });
+  const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
+  // The parent is one branch's artifact; the run holds both, the parent's among them.
+  const leaders = resolveLeaderPresets(compiled, [], parentRunLeaders(rook, [maris, rook]));
+  assert.deepEqual(leaders.map(l => [l.name, l.instructions]), [
+    ['Director Jonah Rook', 'Open the port to relief ships first.'],
+    ['Mayor Elena Maris', 'Keep the water ration until the pumps are fixed.'],
+  ]);
+});
+
+test('parentRunLeaders: a run of the presets\' leaders lists each preset once', () => {
+  const [first, second] = resolveLeaderPresets(marsScenario);
+  const branch = (name: string) => runOf('mars-genesis', { name, archetype: 'Recorded', unit: 'Colony', hexacoBaseline: startingHexaco });
+  const leaders = resolveLeaderPresets(marsScenario, [], parentRunLeaders(branch(first.name), [branch(first.name), branch(second.name)]));
+  assert.equal(new Set(leaders.map(l => l.name)).size, leaders.length);
+  assert.deepEqual(leaders.slice(0, 2).map(l => l.name), [first.name, second.name]);
+  assert.equal(leaders.length, resolveLeaderPresets(marsScenario).length);
+});
+
 test('parentRunLeaders: a run that records no leader lends none', () => {
   assert.deepEqual(parentRunLeaders(runOf('mars-genesis', undefined)), []);
   assert.deepEqual(parentRunLeaders({ metadata: { runId: 'run-b' } } as unknown as Parameters<typeof parentRunLeaders>[0]), []);
