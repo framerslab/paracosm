@@ -1428,6 +1428,7 @@ function AppContent() {
     if (!pairWatch) return [];
     const turns = new Set<number>();
     for (const id of gameState.actorIds) {
+      if (gameState.actors[id].opening) turns.add(1);
       for (const event of gameState.actors[id].events) {
         if (event.turn !== undefined && event.turn > 0) turns.add(event.turn);
       }
