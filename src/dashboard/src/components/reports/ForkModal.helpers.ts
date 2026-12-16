@@ -57,7 +57,7 @@ export function resolveLeaderPresets(
   // authorship. A run's leader on another trait model is offered with its own trait profile. A run's
   // leader with neither a HEXACO nor a trait profile is not offered: its traits would be made up.
   const presetByName = new Map(presetLeaders.map(leader => [leader.name, leader]));
-  const own = runLeaders.flatMap(leader => {
+  const own = runLeaders.flatMap((leader): ActorInput[] => {
     // The unit is the fork's own, so it is no field the run's author wrote.
     const authored = leader.aiAuthorship ? { aiAuthorship: { ...leader.aiAuthorship, fields: leader.aiAuthorship.fields.filter(field => field !== 'unit') } } : {};
     const preset = presetByName.get(leader.name);
