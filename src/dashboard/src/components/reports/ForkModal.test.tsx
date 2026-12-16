@@ -1,0 +1,49 @@
+/**
+ * The fork dialog of a run whose scenario has no preset leaders, as a
+ * scenario compiled from a what-if has none: it offers the run's own leaders
+ * and lets the fork go ahead (issue #632).
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { renderToString } from 'react-dom/server';
+import * as React from 'react';
+
+import { ForkModal } from './ForkModal.js';
+import { ScenarioContext } from '../../App.js';
+import type { RunArtifact } from '../../../../engine/schema/index.js';
+
+// Some shared parts are compiled with the classic JSX transform under the test runner.
+(globalThis as { React?: unknown }).React = React;
+
+const mars = JSON.parse(readFileSync(new URL('../../../../../scenarios/mars.json', import.meta.url), 'utf-8')) as Record<string, unknown>;
+const compiled = { ...mars, presets: [] } as unknown as React.ContextType<typeof ScenarioContext>;
+const hexaco = { openness: 0.6, conscientiousness: 0.7, extraversion: 0.4, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.8 };
+const runLeaders = [
+  { name: 'Mayor Elena Maris', archetype: 'Crisis Coordinator', unit: 'City Hall', hexaco },
+  { name: 'Director Jonah Rook', archetype: 'Continuity Operator', unit: 'Port Authority', hexaco },
+];
+
+function render(leaders: typeof runLeaders) {
+  // React's server output marks where one text part meets the next; the page reads them as one line.
+  return renderToString(
+    <ScenarioContext.Provider value={compiled}>
+      <ForkModal parentArtifact={{ metadata: { seed: 42 } } as unknown as RunArtifact} atTurn={1} maxTurns={6}
+        costPreset="economy" provider="openai" runLeaders={leaders} onConfirm={() => undefined} onClose={() => undefined} />
+    </ScenarioContext.Provider>,
+  ).replaceAll('<!-- -->', '');
+}
+
+test('ForkModal: a run of a scenario with no presets offers its own leaders, and Fork is on', () => {
+  const html = render(runLeaders);
+  assert.match(html, /Mayor Elena Maris \(Crisis Coordinator\)/);
+  assert.match(html, /Director Jonah Rook \(Continuity Operator\)/);
+  assert.doesNotMatch(html, /No preset leaders available/);
+  assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Fork<\/button>/);
+});
+
+test('ForkModal: a run that holds no leader still says there is none to fork with', () => {
+  const html = render([]);
+  assert.match(html, /No preset leaders available/);
+  assert.match(html, /<button[^>]*disabled[^>]*>Fork<\/button>/);
+});

@@ -24,10 +24,12 @@ function normalizeHexacoProfile(hexaco: Record<string, number>): NonNullable<Act
 }
 
 /**
- * Build the leader preset list shown in the fork modal's picker.
- * Source order: scenario preset-bundle leaders first, then
- * session-custom leaders passed in by the caller (from Settings
- * panel state, when the user has configured non-preset leaders).
+ * Build the leader list shown in the fork modal's picker: the run's own
+ * leaders first, then the scenario's preset leaders, then session-custom
+ * leaders passed in by the caller (from Settings panel state, when the user
+ * has configured non-preset leaders). Each name stands once, its first
+ * entry kept. A scenario compiled from a what-if has no presets, so its run's
+ * leaders are the only ones it can be forked with.
  *
  * Preset leaders lack a `unit` field in the scenario JSON; we fill
  * it with "Forked Branch" so the forked run has a stable display
@@ -36,12 +38,14 @@ function normalizeHexacoProfile(hexaco: Record<string, number>): NonNullable<Act
  *
  * @param scenario Currently-active scenario.
  * @param sessionCustoms Extra leaders the user built this session.
+ * @param runLeaders The leaders of the run being forked.
  * @returns Array of {@link ActorInput}. Empty when scenario has
  *   no presets and no customs were supplied.
  */
 export function resolveLeaderPresets(
   scenario: ScenarioPackage,
   sessionCustoms: ActorInput[] = [],
+  runLeaders: ActorInput[] = [],
 ): ActorInput[] {
   const presetLeaders = (scenario.presets?.[0]?.leaders ?? []).map(leader => ({
     ...leader,
@@ -49,7 +53,23 @@ export function resolveLeaderPresets(
     hexaco: normalizeHexacoProfile(leader.hexaco),
     ...(leader.aiAuthorship ? { aiAuthorship: { ...leader.aiAuthorship, fields: leader.aiAuthorship.fields.filter(field => field !== 'unit') } } : {}),
   }));
-  return [...presetLeaders, ...sessionCustoms].map(actorForLaunch);
+  // A run's leader the presets also hold is the preset's own record, with its written orders and
+  // authorship. A run's leader with no HEXACO profile (a run on another trait model) is not offered:
+  // its traits would be made up.
+  const presetByName = new Map(presetLeaders.map(leader => [leader.name, leader]));
+  const own = runLeaders.flatMap(leader => {
+    const preset = presetByName.get(leader.name);
+    if (preset) return [preset];
+    return leader.hexaco ? [{ ...leader, unit: 'Forked Branch', hexaco: normalizeHexacoProfile(leader.hexaco as unknown as Record<string, number>) }] : [];
+  });
+  const seen = new Set<string>();
+  return [...own, ...presetLeaders, ...sessionCustoms]
+    .filter(leader => {
+      if (seen.has(leader.name)) return false;
+      seen.add(leader.name);
+      return true;
+    })
+    .map(actorForLaunch);
 }
 
 /** Per-turn cost envelope in USD. Rough numbers anchored to the

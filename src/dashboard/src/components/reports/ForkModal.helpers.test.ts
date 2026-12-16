@@ -71,6 +71,36 @@ test('resolveLeaderPresets: session customs are appended after presets', () => {
   assert.equal(presets[presets.length - 1].name, 'Custom Leader');
 });
 
+test('resolveLeaderPresets: a scenario with no presets is forked with the run\'s own leaders', () => {
+  const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
+  const leaders = resolveLeaderPresets(compiled, [], [fakeCustom('Mayor Elena Maris'), fakeCustom('Director Jonah Rook')]);
+  assert.deepEqual(leaders.map(l => l.name), ['Mayor Elena Maris', 'Director Jonah Rook']);
+  assert.ok(leaders.every(l => l.unit === 'Forked Branch'));
+});
+
+test('resolveLeaderPresets: the run\'s leaders come first, and a name the presets share stands once', () => {
+  const [first, second] = resolveLeaderPresets(marsScenario);
+  const leaders = resolveLeaderPresets(marsScenario, [fakeCustom(first.name)], [fakeCustom(second.name)]);
+  assert.equal(leaders[0].name, second.name);
+  assert.equal(new Set(leaders.map(l => l.name)).size, leaders.length);
+  assert.equal(leaders.filter(l => l.name === first.name).length, 1);
+});
+
+test('resolveLeaderPresets: a run\'s leader the presets hold keeps the preset\'s written orders', () => {
+  const [first] = resolveLeaderPresets(marsScenario);
+  const fromRun = { ...fakeCustom(first.name), instructions: undefined } as unknown as ActorConfig;
+  const [leader] = resolveLeaderPresets(marsScenario, [], [fromRun]);
+  assert.equal(leader.name, first.name);
+  assert.equal(leader.instructions, first.instructions);
+  assert.equal(leader.archetype, first.archetype);
+});
+
+test('resolveLeaderPresets: a run\'s leader with no HEXACO profile is not offered with made-up traits', () => {
+  const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
+  const noProfile = { ...fakeCustom('Trait Model Leader'), hexaco: undefined } as unknown as ActorConfig;
+  assert.deepEqual(resolveLeaderPresets(compiled, [], [noProfile]).map(l => l.name), []);
+});
+
 test('estimateForkCost: 3 turns remaining on OpenAI economy', () => {
   const cost = estimateForkCost(3, 6, 'economy', 'openai');
   assert.match(cost, /^~\$0\.\d{2}$/, `expected "~$0.xx", got ${cost}`);
