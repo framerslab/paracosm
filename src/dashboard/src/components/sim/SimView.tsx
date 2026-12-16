@@ -17,6 +17,7 @@ import { Timeline } from './Timeline';
 import { TurnGrid } from './TurnGrid';
 import { MultiActorTurnGrid } from './MultiActorTurnGrid';
 import { WatchGridPanels } from './WatchGridPanels';
+import { runClock } from './watch-grid.helpers';
 import { isAiWritten } from '../shared/AiWritten';
 import { PairTurn, type TurnWords } from './PairTurn';
 import { hasChoice, pairTurnAt } from './pair-turn';
@@ -256,9 +257,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const runScenario = runScenarioId === scenario.id ? scenario : otherScenario;
   const runLabels = runScenario?.labels;
   const timeUnit = runLabels?.timeUnitNoun;
-  const runStart = runScenario?.setup?.defaultStartTime;
-  const clock = useMemo(() => ({ unit: runLabels?.timeUnitNoun, units: runLabels?.timeUnitNounPlural, start: runStart }),
-    [runLabels?.timeUnitNoun, runLabels?.timeUnitNounPlural, runStart]);
+  // A run that names no scenario has no clock of its own: its colonies count from the page's scenario's start.
+  const clock = useMemo(() => runClock(runScenarioId, runScenario), [runScenarioId, runScenario]);
   const headerMetrics = useRecordedHeaderMetrics(pair || cohort ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
   const figureTurn = playhead.selected === null ? 0 : turn;
   const figureRows = useMemo(() => pair || cohort ? pairFigureRows(watched, figureTurn, headerMetrics, runFacts?.startingColony) : [],

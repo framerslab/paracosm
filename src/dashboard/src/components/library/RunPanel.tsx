@@ -27,6 +27,7 @@ import * as React from 'react';
 import { createPortal } from 'react-dom';
 import styles from './RunPanel.module.scss';
 import { COLONY_NOT_IN_REPLAY, WatchGridPanels } from '../sim/WatchGridPanels';
+import { runClock } from '../sim/watch-grid.helpers';
 import { useRunView } from '../sim/useRunView';
 import { useVizSnapshots } from '../viz/useVizSnapshots';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
@@ -553,7 +554,7 @@ function Colonies({ state, runKey, scenarioId, chosen, absent }: {
   const view = useRunView({ state: shown, slots, run: `${runKey}:${key}`, playhead: STILL, turn: last, paused: true, snapshots, names, embedded: true });
   const [place, setPlace] = React.useState(0);
   const scenario = useScenarioById(scenarioId);
-  const clock = scenario && { unit: scenario.labels.timeUnitNoun, units: scenario.labels.timeUnitNounPlural, start: scenario.setup?.defaultStartTime };
+  const clock = runClock(scenarioId, scenario);
   return (
     <>
       <WatchGridPanels state={shown} final paused layout="library" slots={slots} absent={absent} clock={clock}

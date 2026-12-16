@@ -44,10 +44,9 @@ import { LivingSwarmGrid, type RunField } from '../viz/grid/LivingSwarmGrid';
 import type { ColonyCrowd } from '../viz/grid/fieldCrowd';
 import { TileKey } from '../viz/grid/TileKey';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
-import { aliveOnlyHere, colonyHistory, latestTurn } from './watch-grid.helpers';
+import { aliveOnlyHere, colonyHistory, colonyStartTime, latestTurn, libraryTime, type RunClock } from './watch-grid.helpers';
 import styles from './WatchGridPanels.module.scss';
 import { turnTime } from '../shared/turnTime';
-import { pluralize } from '../../hooks/useScenarioLabels.helpers';
 
 /** The two sides of a pair: the grid's first colour and its second. */
 const PAIR_SIDES = [
@@ -81,18 +80,6 @@ export interface WatchStage {
   decisions: readonly ReactNode[];
   /** The trace, beside the fields. */
   trace: ReactNode;
-}
-
-/**
- * A turn's time on the Library's open run: "Year 2075, 40 years in". The
- * second part only where the scenario's clock starts at a date; one that
- * counts from 1 says how far in it is already.
- */
-function libraryTime(turn: number, time: number, clock: { unit?: string; units?: string; start?: number } | undefined): string | undefined {
-  const at = turnTime(turn, time, clock?.unit)?.replaceAll(' ', '\u00a0');
-  const past = clock?.start !== undefined && clock.start > 1 ? time - clock.start : 0;
-  if (!at || !clock?.unit || past <= 0) return at;
-  return `${at}, ${`${past} ${past === 1 ? clock.unit : clock.units ?? pluralize(clock.unit)} in`.replaceAll(' ', '\u00a0')}`;
 }
 
 /** What stands in a chosen leader's place when the run's replay holds no colony of theirs. */
@@ -140,9 +127,11 @@ export function WatchGridPanels({
   absent?: { place: number; name: string };
   /**
    * How the run's own scenario counts time: its unit ("year", "years") and
-   * where it starts. Without a unit the fields say the bare time.
+   * where it starts (`runClock`). Without a unit the fields say the bare time.
+   * Left out where the run's scenario is unknown: the colonies then count from
+   * the page's scenario's start.
    */
-  clock?: { unit?: string; units?: string; start?: number };
+  clock?: RunClock;
   /** Each colony links to itself in Visualization. A run of 3 or more leaders cannot open Visualization on one of them, so it has no such link. */
   vizLinks?: boolean;
 }) {
@@ -152,8 +141,7 @@ export function WatchGridPanels({
   const phone = useMediaQuery('(width < 600px)');
   const snapshotMap = useVizSnapshots(state);
   const { actorIds } = state;
-  // A run's own clock starts where its scenario does; the page's scenario's start is only for a run that names no clock.
-  const startTime = startingColony?.time ?? (clock ? clock.start : scenario.setup?.defaultStartTime);
+  const startTime = colonyStartTime(startingColony?.time, clock, scenario.setup?.defaultStartTime);
   const start = useMemo(
     () => startingColony ? startingColonySnapshot(startingColony) : undefined,
     [startingColony],
