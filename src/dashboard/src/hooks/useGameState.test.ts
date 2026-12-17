@@ -292,3 +292,25 @@ test("computeGameState: a leader the opening roster gives no orders takes those 
   (recorded.data!.actors as Array<Record<string, unknown>>)[0].instructions = 'You are Alice. Build the dome.';
   assert.equal(computeGameState([recorded], true, results).actors.Alice.leader?.instructions, 'You are Alice. Build the dome.');
 });
+
+test("computeGameState: a fork's own leader, with its orders and scores, stands from the fork's first frame", () => {
+  const history: SimEvent[] = [
+    { type: 'status', leader: '', data: { phase: 'parallel', actors: [{ name: 'Alice', archetype: 'P', unit: 'A', hexaco: { openness: 0.4 } }] } },
+  ];
+  const forkOf = (leader: Record<string, unknown>): SimEvent[] => [
+    { type: 'status', leader: '', data: { phase: 'starting', maxTurns: 3, fork: true } },
+    { type: 'status', leader: '', data: { phase: 'fork-running', leader, parentRunId: 'parent', atTurn: 1 } },
+  ];
+  // A fork led by another leader names them, their orders and their trait profile.
+  const carol = computeGameState([...history, ...forkOf({
+    name: 'Carol', archetype: 'Q', unit: 'Forked Branch', instructions: 'You are Carol. Hold the reserve.',
+    traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.2 } },
+  })], false);
+  assert.equal(carol.actors.Carol?.leader?.instructions, 'You are Carol. Hold the reserve.');
+  assert.deepEqual(carol.actors.Carol?.leader?.traitProfile, { modelId: 'ai-agent', traits: { exploration: 0.2 } });
+  assert.equal(carol.actors.Alice.leader?.instructions, undefined, "the recording's leader keeps its own record");
+  // A fork of the same leader takes the orders its frame carries, keeping what the recording named.
+  const alice = computeGameState([...history, ...forkOf({ name: 'Alice', archetype: 'P', unit: 'Forked Branch', hexaco: { openness: 0.4 }, instructions: 'You are Alice. Ration the water.' })], false);
+  assert.equal(alice.actors.Alice.leader?.instructions, 'You are Alice. Ration the water.');
+  assert.deepEqual(alice.actors.Alice.leader?.hexaco, { openness: 0.4 });
+});

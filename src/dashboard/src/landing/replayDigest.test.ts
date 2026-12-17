@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { buildLandingReplay, type SavedRun } from './replayDigest';
+import { leaderTraits } from '../components/shared/leaderTraits';
 
 const scenarios = fileURLToPath(new URL('../../../../scenarios/', import.meta.url));
 const scenarioFiles = readdirSync(scenarios).filter(name => name.endsWith('.json')).map(name => JSON.parse(readFileSync(scenarios + name, 'utf-8')) as unknown);
@@ -33,6 +34,8 @@ describe("each leader's orders in the digest", () => {
       assert.equal(leader.instructions, preset.instructions, leader.name);
     }
     assert.match(digest.leaders[0].instructions, /^You are Aria Chen, "The Visionary\."/);
+    // The card says these are the scenario's orders, not orders the run recorded.
+    assert.deepEqual(digest.leaders.map(leader => leader.instructionsFrom), ['scenario', 'scenario']);
   });
 
   it('are the orders the run records for a leader, whatever its scenario file says', () => {
@@ -40,6 +43,7 @@ describe("each leader's orders in the digest", () => {
     rosterOf(run)[1].instructions = 'You are Dietrich Voss. Build the second greenhouse before the first winter.';
     const digest = buildLandingReplay(run, scenarioFiles);
     assert.equal(digest.leaders[1].instructions, 'You are Dietrich Voss. Build the second greenhouse before the first winter.');
+    assert.equal(digest.leaders[1].instructionsFrom, 'run');
     assert.equal(digest.leaders[0].instructions, mars.presets[0].leaders[0].instructions);
   });
 
@@ -58,6 +62,25 @@ describe("each leader's orders in the digest", () => {
     (rosterOf(run)[0].hexaco as Record<string, number>).openness = 0.5;
     const digest = buildLandingReplay(run, scenarioFiles);
     assert.equal(digest.leaders[0].instructions, '');
+    assert.equal(digest.leaders[0].instructionsFrom, 'none');
     assert.equal(digest.leaders[1].instructions, mars.presets[0].leaders[1].instructions);
+  });
+});
+
+describe("each leader's trait scores in the digest", () => {
+  it("keep a leader's profile on another trait model, so its card shows that model's own axes", () => {
+    const run = structuredClone(pinned);
+    const profile = { modelId: 'ai-agent', traits: { exploration: 0.35, 'verification-rigor': 0.92, deference: 0.7, 'risk-tolerance': 0.2, transparency: 0.85, 'instruction-following': 0.6 } };
+    const actor = rosterOf(run)[1];
+    delete actor.hexaco;
+    actor.traitProfile = profile;
+    const digest = buildLandingReplay(run, scenarioFiles);
+    assert.deepEqual(digest.leaders[1].traitProfile, profile);
+    assert.deepEqual(digest.leaders[1].hexaco, {});
+    const traits = leaderTraits(digest.leaders[1]);
+    assert.equal(traits.modelName, 'AI Agent');
+    assert.deepEqual(traits.rows.map(row => row.label), ['Exploration', 'Verification rigor', 'Deference', 'Risk tolerance', 'Transparency', 'Instruction following']);
+    // A HEXACO leader carries no profile of another model.
+    assert.equal(digest.leaders[0].traitProfile, undefined);
   });
 });

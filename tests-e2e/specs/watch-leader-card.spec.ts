@@ -186,6 +186,8 @@ for (const look of LOOKS) {
       for (const place of [1, 2] as const) {
         const leader = roster[place - 1];
         const card = await readCard(page, headName(page, place), leader, presetOrders.get(leader.name)!, `1440-${look}-head-${place}`);
+        // The run records no orders: the card says these are the scenario's.
+        await expect(card).toContainText("The scenario's orders for this leader");
         await away(page);
         await expect(card).toBeHidden();
         await headName(page, place).hover();
@@ -325,6 +327,9 @@ test("a leader on another trait model shows that model's axes, a leader with no 
     await expect(first.locator('li')).toHaveCount(0);
     await expect(first).not.toContainText('scores');
     await expect(first.locator('[data-leader-orders]')).toHaveText(ORDERS_FIRST);
+    // Orders the run records are the run's own.
+    await expect(first).toContainText('Orders');
+    await expect(first).not.toContainText("The scenario's orders");
     await away(page);
     await expect(first).toBeHidden();
     // The second is on the ai-agent model: its own six axes by their names, never HEXACO's.
@@ -345,6 +350,25 @@ test("a leader on another trait model shows that model's axes, a leader with no 
     await expect(second).toBeVisible();
     expect(underFigures(await measureText(page, second))).toEqual([]);
     await page.screenshot({ path: `${PICTURES}/1440-dark-ai-agent-scrolled.png` });
+    await away(page);
+    await expect(second).toBeHidden();
+    // With no pointer: Tab to the name opens the card, and the arrow and page keys scroll its long orders.
+    await headName(page, 2).focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(headName(page, 2)).toBeFocused();
+    await expect(second).toBeVisible();
+    expect(await second.evaluate(box => box.scrollTop)).toBe(0);
+    await page.keyboard.press('PageDown');
+    await expect.poll(() => second.evaluate(box => box.scrollTop)).toBeGreaterThan(0);
+    const paged = await second.evaluate(box => box.scrollTop);
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => second.evaluate(box => box.scrollTop)).toBeGreaterThan(paged);
+    await page.keyboard.press('End');
+    await expect.poll(() => second.evaluate(box => Math.ceil(box.scrollTop + box.clientHeight) >= box.scrollHeight)).toBe(true);
+    await expect(headName(page, 2), 'focus stays on the name').toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(second).toBeHidden();
     expect(errors).toEqual([]);
   } finally {
     await page.context().close();

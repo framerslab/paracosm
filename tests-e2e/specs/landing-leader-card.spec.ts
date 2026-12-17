@@ -137,6 +137,8 @@ for (const viewport of VIEWPORTS) {
           expect(rows, "the card's rows are the traits table's").toEqual(await tableRows(page, side));
           for (const [key, , score] of rows) expect(score).toBe(leaders[side].hexaco[key].toFixed(2));
           await expect(card.locator('.lp-leader-orders')).toHaveText(leaders[side].instructions);
+          // The pinned run records no orders: the card says these are the scenario's.
+          await expect(card).toContainText("The scenario's orders for this leader");
           // Over the run, taking no room of its own, filling its width and scrolling only inside itself.
           expect(await pageHeight(page), 'the card adds no height to the page').toBe(height);
           const box = await cardBox(card);
@@ -176,6 +178,18 @@ for (const viewport of VIEWPORTS) {
           await expect(cardOf(page, side)).toBeVisible();
           await expect(cardOf(page, side).locator('.lp-leader-orders')).toHaveText(leaders[side].instructions);
           expect(await cardRows(cardOf(page, side))).toEqual(await tableRows(page, side));
+          if (viewport.width < 768) {
+            // On a phone the card is taller than its room: the arrow and page keys scroll it from the name.
+            const card = cardOf(page, side);
+            expect(await card.evaluate(box => box.scrollHeight > box.clientHeight + 1), 'the card scrolls inside itself').toBe(true);
+            await page.keyboard.press('PageDown');
+            await expect.poll(() => card.evaluate(box => box.scrollTop)).toBeGreaterThan(0);
+            await page.keyboard.press('End');
+            await expect.poll(() => card.evaluate(box => Math.ceil(box.scrollTop + box.clientHeight) >= box.scrollHeight)).toBe(true);
+            await page.keyboard.press('Home');
+            await expect.poll(() => card.evaluate(box => box.scrollTop)).toBe(0);
+            await expect(name, 'focus stays on the name').toBeFocused();
+          }
           await page.keyboard.press('Escape');
           await expect(cardOf(page, side)).toBeHidden();
           await expect(name, 'focus stays on the name').toBeFocused();
