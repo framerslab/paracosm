@@ -36,7 +36,7 @@ import { useRecordedHeaderMetrics, useScenarioById } from '../../hooks/useScenar
 import { PairFigures } from './PairFigures';
 import { figureValue, pairFigureRows } from './pair-figures';
 import { EmptyTab } from '../layout/EmptyTab';
-import { useOnePressStage, onePressWaitCarried, endOnePressWait } from '../quickstart/first-screen/onePress';
+import { useOnePressStage, onePressWaitCarried } from '../quickstart/first-screen/onePress';
 import { OnePressStatus } from './OnePressStatus';
 import { TabLoading } from '../layout/lazyTab';
 import { useReveal } from '../shared/Loading';
@@ -336,10 +336,6 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // browser stored, a run the feed may not hold.
   const hasRoster = state.actorIds.length > 0;
   const runDrawn = hasRoster || state.isComplete;
-  // The carried wait ends once this page has shown it and its run is drawn, so a later
-  // Run tab or Settings launch from the page shows its own wait, not the press's.
-  const carriedWaitShown = useRef(false);
-  useEffect(() => { if (runDrawn && carriedWaitShown.current) endOnePressWait(); }, [runDrawn]);
   const start = runTabStart({ runDrawn, feedRead, online });
   const waiting = start === 'loading' || Boolean(runStarting && !hasRoster);
   // The run's page fades in over the placeholder when the placeholder showed.
@@ -351,8 +347,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   if (onePress.kind !== 'idle') return <OnePressStatus stage={onePress} />;
   if (launching && !hasRoster && !state.isComplete) {
     // A run key's launch goes on in the words its press began with, from one page to the next, until turn 1.
+    // App ends that wait once its run draws, or a later launch from the page starts.
     if (onePressWaitCarried()) {
-      carriedWaitShown.current = true;
       return <OnePressStatus stage={{ kind: 'starting' }} />;
     }
     return (

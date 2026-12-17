@@ -289,7 +289,11 @@ export function onePressWaitCarried(): boolean {
   return carried !== null && !waitEnded;
 }
 
-/** Ends this page's launch wait once its run is drawn, so a later Run tab or Settings launch shows its own wait and clock. */
+/**
+ * Ends this page's launch wait, so a later launch from the page shows its own
+ * wait and clock. App calls it once the launch's run draws, whichever tab is
+ * open, and as a later launch from the page starts.
+ */
 export function endOnePressWait(): void {
   waitEnded = true;
 }
