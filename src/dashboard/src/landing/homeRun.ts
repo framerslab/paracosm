@@ -56,6 +56,8 @@ const LAST_ARRIVAL_MS = 5_600;
 const TILE_OPACITY = [0, 0.18, 0.32, 0.5, 1] as const;
 /** The gap between two tiles, in pixels. */
 const TILE_GAP = 2;
+/** The narrowest a person's or a tile's card goes to stand beside them. */
+const NARROW_CARD_PX = 260;
 /** How far a name stands from its person: the room crowd.ts keeps for it. */
 const NAME_GAP_PX = 12;
 /** How many of a turn's measures stand under each field. */
@@ -1124,8 +1126,9 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   /**
    * Stands the card on its own colony's field, so it never covers the other
    * colony, the figures or the words over the field: beside what it was opened
-   * on where the column has room, else over it or under it, else at the end of
-   * the field further from it. A trace line's card stands by the mark the line
+   * on where the column has room, else over it or under it, else (a person's
+   * or a tile's) narrowed to the room beside it, else at the end of the field
+   * further from it. A trace line's card stands by the mark the line
    * lights. A card that the window would cut there (a short window scrolled to
    * the trace), and every card on a phone, stands over or under what it was
    * opened on.
@@ -1155,9 +1158,22 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
         [at.left - 10 - w >= column.left, at.left - 10 - w, level],
         [at.top - 8 - h >= field.top, across, at.top - 8 - h],
         [at.bottom + 8 >= field.top && at.bottom + 8 + h <= field.bottom, across, at.bottom + 8],
-        [true, across, middle < field.top + field.height / 2 ? Math.max(field.top, field.bottom - h) : field.top],
       ];
-      const [, left, top] = spots.find(([fits]) => fits)!;
+      const spot = spots.find(([fits]) => fits);
+      // A person's or a tile's card with no room at its own width narrows to stand beside them: over them, it would take the pointer.
+      if (!spot && target.kind !== 'item') {
+        const [before, after] = [at.left - 10 - column.left, column.right - at.right - 10];
+        const beside = Math.floor(Math.max(before, after));
+        if (beside >= NARROW_CARD_PX) {
+          const wide = card.style.width;
+          card.style.width = `${beside}px`;
+          const tall = card.offsetHeight;
+          const top = Math.max(field.top, Math.min(field.bottom - tall, middle - tall / 2));
+          if (top >= header && top + tall <= window.innerHeight) return put(before >= after ? at.left - 10 - beside : at.right + 10, top);
+          card.style.width = wide;
+        }
+      }
+      const [left, top] = spot ? [spot[1], spot[2]] : [across, middle < field.top + field.height / 2 ? Math.max(field.top, field.bottom - h) : field.top];
       if (top >= header && top + h <= window.innerHeight) return put(left, top);
     }
     const left = Math.max(frame.left, Math.min(frame.right - w, anchor.left + Math.min(anchor.width, w) / 2 - w / 2));
