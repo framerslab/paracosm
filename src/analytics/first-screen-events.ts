@@ -50,6 +50,10 @@ const EVENTS = Object.freeze({
   grid_item_hovered: rule(false, { kind: ['person', 'tile', 'source', 'tool'] }, false),
   grid_item_pinned: rule(true, { kind: ['person', 'source', 'tool'] }, false),
   source_opened: rule(true, {}, false),
+  // A leader's card, opened from the leader's name on the home page's saved
+  // run or on Watch, once a leader a page view: where, and the trait model of
+  // the scores it shows (`none` for a leader with no recorded scores).
+  leader_card_open: rule(false, { surface: ['home', 'watch'], trait_model: ['hexaco', 'ai_agent', 'other', 'none'] }),
   watch_fold: rule(false, { fold: ['crisis', 'reasoning', 'judge'] }, false),
   watch_copy: rule(false, { result: ['copied', 'refused'] }, false),
   watch_report_open: rule(true, { from: ['verdict'] }, false),
@@ -177,15 +181,21 @@ const OWN_LANDING_EVENTS: Readonly<Record<string, readonly FirstScreenEventName[
   '/digital-twin': Object.freeze(['lp_demo_open', 'lp_copy'] as const),
 });
 
+/** The dashboard's events the landing page also sends, counted as the landing page's when it does. */
+const SHARED_WITH_LANDING: readonly FirstScreenEventName[] = Object.freeze(['leader_card_open'] as const);
+
 /**
  * The fixed public address attributed to each named event. `sentFrom` is the
  * page the event says it was sent from: a page that sends a landing event as
  * its own (the digital twin API page's demo and copy keys) counts it under
  * its own address; every other landing event counts as the landing page's.
+ * A dashboard event the landing page also sends (a leader's card opening)
+ * counts as the landing page's when the landing page sent it.
  */
 export function countedPageOf(name: FirstScreenEventName | RunEventName, sentFrom?: string): '/' | '/sim' | '/404' | '/digital-twin' {
   if (name === 'page_404') return '/404';
   if (sentFrom === '/digital-twin' && OWN_LANDING_EVENTS[sentFrom].some((own) => own === name)) return sentFrom;
+  if (sentFrom === '/' && SHARED_WITH_LANDING.some((shared) => shared === name)) return '/';
   return name.startsWith('lp_') ? '/' : '/sim';
 }
 

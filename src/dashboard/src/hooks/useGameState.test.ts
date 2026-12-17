@@ -289,6 +289,6 @@ test("computeGameState: a leader the opening roster gives no orders takes those 
   assert.deepEqual(state.actors.Alice.leader?.traitProfile, { modelId: 'hexaco', traits: { openness: 0.4 } });
   // The roster's own orders stand over the artifact's.
   const recorded = structuredClone(status);
-  (recorded.data.actors as Array<Record<string, unknown>>)[0].instructions = 'You are Alice. Build the dome.';
+  (recorded.data!.actors as Array<Record<string, unknown>>)[0].instructions = 'You are Alice. Build the dome.';
   assert.equal(computeGameState([recorded], true, results).actors.Alice.leader?.instructions, 'You are Alice. Build the dome.');
 });

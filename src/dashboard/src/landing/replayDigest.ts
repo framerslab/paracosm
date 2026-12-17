@@ -26,11 +26,16 @@
  * addresses; and each leader's decision. Each person carries their mood at
  * the turn, and the people who spoke carry their words.
  *
+ * Each leader carries its HEXACO scores and the orders it runs on, which the
+ * leader's card on the page shows: the orders the run records, else, for a
+ * leader who is one of its scenario file's preset leaders, the preset's.
+ *
  * A build whose pinned run is not a pair of 6 to 8 turns fails here and
  * names the run: the page's run line holds turn 0, each turn and the
  * verdict, 8 to 10 frames.
  */
 import { peopleOfNote } from '../components/viz/grid/crowd';
+import { leaderOrders, ordersText, presetLeadersOf } from '../components/shared/leaderOrders';
 
 /** One event of a saved run's replay stream, as the server sent it. */
 export interface SavedRunEvent {
@@ -153,6 +158,13 @@ export interface ReplayLeader {
   name: string;
   archetype: string;
   hexaco: Record<string, number>;
+  /**
+   * The orders the leader runs on, in full, which the leader's card on the
+   * page shows: those the run records (its opening roster's, else the
+   * leader's artifact's), else, for one of the scenario's preset leaders,
+   * the preset's (components/shared/leaderOrders.ts); '' when neither holds any.
+   */
+  instructions: string;
 }
 
 /**
@@ -316,6 +328,22 @@ function inputOf(scenario: Fields | null, file: Fields | null): ReplayInput | nu
 }
 
 /**
+ * The orders a leader's result records in its artifact
+ * (`scenarioExtensions.paracosmInternal.leader.instructions`), found by the
+ * name the artifact keeps for its leader; '' where no result records them.
+ */
+function artifactOrders(run: SavedRun, name: string): string {
+  for (const event of run.events) {
+    if (event.event !== 'result' || !isFields(event.data) || !isFields(event.data.artifact)) continue;
+    const extensions = event.data.artifact.scenarioExtensions;
+    const internal = isFields(extensions) ? extensions.paracosmInternal : null;
+    const leader = isFields(internal) ? internal.leader : null;
+    if (isFields(leader) && leader.name === name && ordersText(leader.instructions)) return ordersText(leader.instructions);
+  }
+  return '';
+}
+
+/**
  * The scenario file a run was played from: the one with its
  * `active_scenario` frame's id, or with the run's scenario name when the
  * frame names no id.
@@ -431,6 +459,7 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
     archetype: text(actor.archetype),
     hexaco: Object.fromEntries(Object.entries(isFields(actor.hexaco) ? actor.hexaco : {})
       .filter(([, value]) => typeof value === 'number')) as Record<string, number>,
+    instructions: ordersText(actor.instructions) || artifactOrders(run, text(actor.name)),
   })) as [ReplayLeader, ReplayLeader];
 
   const sim = simEvents(run);
@@ -533,6 +562,8 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
   const scenario = streamEvent(run, 'active_scenario');
   const scenarioName = run.scenario ?? (scenario ? text(scenario.name) : '');
   const file = scenarioFileOf(scenario, scenarioName, scenarioFiles);
+  // A leader the run records no orders for takes its scenario's, where it is one of the scenario's preset leaders.
+  for (const leader of leaders) leader.instructions = leaderOrders(leader.instructions, leader, presetLeadersOf(file));
   // What the run started from comes first: a run with no brief and no scenario file says so, before its measures need the file's starts.
   const input = inputOf(scenario, file);
   if (!input) throw new Error(`${named} has no brief, and its scenario file states no summary.`);

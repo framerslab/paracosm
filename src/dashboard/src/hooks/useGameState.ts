@@ -39,7 +39,10 @@ export interface LeaderInfo {
   archetype: string;
   unit: string;
   hexaco: Record<string, number>;
+  /** The orders the leader runs on, as the run's opening roster or the leader's artifact records them. */
   instructions?: string;
+  /** A leader's scores on its own trait model, as the run records them: another model's leader shows these, not HEXACO's. */
+  traitProfile?: { modelId: string; traits: Record<string, number> };
   quote?: string;
 }
 
@@ -286,6 +289,24 @@ function leaderNameOf(result: RunResultForState): string {
   const name = (result.artifact as { scenarioExtensions?: { paracosmInternal?: { leader?: { name?: unknown } } } } | undefined)
     ?.scenarioExtensions?.paracosmInternal?.leader?.name;
   return typeof name === 'string' && name.length > 0 ? name : result.leader;
+}
+
+/**
+ * The orders and the trait profile a result's artifact records for its
+ * leader (`scenarioExtensions.paracosmInternal.leader`), each left out where
+ * it records none. A fork's result carries its artifact; a pair's does not.
+ */
+function recordedLeaderOf(artifact: unknown): Pick<LeaderInfo, 'instructions' | 'traitProfile'> {
+  const leader = (artifact as { scenarioExtensions?: { paracosmInternal?: { leader?: unknown } } } | undefined)
+    ?.scenarioExtensions?.paracosmInternal?.leader as { instructions?: unknown; traitProfile?: unknown } | undefined;
+  const profile = leader?.traitProfile as { modelId?: unknown; traits?: unknown } | undefined;
+  const traits = profile?.traits;
+  const isTraits = typeof traits === 'object' && traits !== null && !Array.isArray(traits)
+    && Object.values(traits).every(value => typeof value === 'number' && Number.isFinite(value));
+  return {
+    ...(typeof leader?.instructions === 'string' && leader.instructions.trim() ? { instructions: leader.instructions } : {}),
+    ...(typeof profile?.modelId === 'string' && isTraits ? { traitProfile: { modelId: profile.modelId, traits: { ...(traits as Record<string, number>) } } } : {}),
+  };
 }
 
 /**
@@ -734,6 +755,12 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
     const name = leaderNameOf(result);
     const side = name ? state.actors[name] : undefined;
     if (!side) continue;
+    // The orders and trait profile the opening roster did not carry, from the leader's own artifact.
+    if (side.leader) {
+      const own = recordedLeaderOf(result.artifact);
+      if (own.instructions && !side.leader.instructions?.trim()) side.leader = { ...side.leader, instructions: own.instructions };
+      if (own.traitProfile && !side.leader.traitProfile) side.leader = { ...side.leader, traitProfile: own.traitProfile };
+    }
     const decisions = decisionsOf(result.artifact);
     const earlier = recorded.get(name) ?? new Set<string>();
     recorded.set(name, earlier);

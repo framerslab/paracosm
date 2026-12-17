@@ -127,6 +127,20 @@
   cursor: pointer;
 }
 
+// A leader's name with no press of its own: focus, hover or a press opens the
+// leader's card (shared/LeaderCard.tsx), so it is a stop of the keyboard's.
+.leaderName {
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: var(--focus-ring-width);
+
+  &:focus-visible {
+    outline: var(--frame-rule-width) solid var(--amber);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+}
+
 .panelActions {
   display: flex;
   gap: var(--frame-gap);

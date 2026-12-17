@@ -87,6 +87,16 @@
   font-weight: 800;
   color: var(--actor-color);
   white-space: nowrap;
+  // Hover, focus or a press opens the leader's card (shared/LeaderCard.tsx).
+  cursor: pointer;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
 }
 
 .unitTag {
@@ -146,45 +156,6 @@
   font-size: var(--font-2xs);
   white-space: nowrap;
   flex-shrink: 0;
-}
-
-// Tooltip inner chrome. The surrounding tooltip rows below
-// (.tooltipTraitBlock, .tooltipTraitLabel) are mono, so keep mono here
-// to avoid a sans-on-mono discontinuity. body-strong would have flipped.
-.tooltipHeading {
-  font-family: var(--mono);
-  font-size: var(--font-md);
-  font-weight: 700;
-  color: var(--actor-color);
-  display: block;
-  margin-bottom: 6px;
-}
-
-.tooltipInstructions {
-  font-size: var(--font-xs);
-  color: var(--text-2);
-  margin-top: 6px;
-  font-style: italic;
-}
-
-.tooltipTraitBlock {
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-  margin-top: 8px;
-  line-height: 1.8;
-}
-
-.tooltipTraitRow {
-  display: flex;
-  justify-content: space-between;
-}
-
-.tooltipTraitLabel {
-  color: var(--text-2);
-}
-
-.tooltipTraitValue {
-  color: var(--actor-color);
 }
 
 // Compact ActorBar — single-line sticky-header form for the SIM tab's

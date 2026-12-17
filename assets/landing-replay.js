@@ -225,15 +225,11 @@
   }
   /** How long Play waits on a turn already shown whole before it goes on to the next. */
   var GO_ON_MS = 1200;
-  /** The HEXACO traits in the order the dashboard lists them. */
-  var TRAITS = [
-    ['honestyHumility', 'Honesty-Humility'],
-    ['emotionality', 'Emotionality'],
-    ['extraversion', 'Extraversion'],
-    ['agreeableness', 'Agreeableness'],
-    ['conscientiousness', 'Conscientiousness'],
-    ['openness', 'Openness'],
-  ];
+  /**
+   * The HEXACO traits, each its key and its name, in the order the leaders'
+   * cards list them: the module's own list (HEXACO_TRAITS), read once it loads.
+   */
+  var TRAITS = [];
   /** How many measures the verdict names where the colonies end furthest apart. */
   var SPLITS = 3;
   var SVG = 'http://www.w3.org/2000/svg';
@@ -849,7 +845,10 @@
       watchHref: runHeld ? watchHref(1, true) : null,
       onHold: function (on) { held = on; },
       onOpen: function (kind) { send('lp_run_open', { kind: kind }, true); },
+      // A leader's card, the first time each leader's opens on this page.
+      onLeaderCard: function (traitModel) { send('leader_card_open', { surface: 'home', trait_model: traitModel }, false); },
     });
+    TRAITS = module.HEXACO_TRAITS;
     traitsBox.replaceChildren(traitsTable());
     figuresLine.textContent = run.scenario + ' · 2 leaders · ' + run.turns + ' turns · seed ' + run.seed;
     showPrompt();
