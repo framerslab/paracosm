@@ -35,7 +35,7 @@
  * verdict, 8 to 10 frames.
  */
 import { peopleOfNote } from '../components/viz/grid/crowd';
-import { leaderOrders, ordersText, presetLeadersOf, type OrdersFrom } from '../components/shared/leaderOrders';
+import { leaderOrders, ordersText, type OrdersFrom } from '../components/shared/leaderOrders';
 
 /** One event of a saved run's replay stream, as the server sent it. */
 export interface SavedRunEvent {
@@ -167,11 +167,11 @@ export interface ReplayLeader {
   /**
    * The orders the leader runs on, in full, which the leader's card on the
    * page shows: those the run records (its opening roster's, else the
-   * leader's artifact's), else, for one of the scenario's preset leaders,
-   * the preset's (components/shared/leaderOrders.ts); '' when neither holds any.
+   * leader's artifact's); '' when the run records none, and the card then
+   * shows the leader's scores alone.
    */
   instructions: string;
-  /** Where `instructions` come from: the run's record, the scenario's preset leader, or nowhere. The card says which. */
+  /** Where `instructions` come from: the run's record (`run`), or nowhere (`none`). The home page never takes a preset's orders. */
   instructionsFrom: OrdersFrom;
 }
 
@@ -582,9 +582,9 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
   const scenario = streamEvent(run, 'active_scenario');
   const scenarioName = run.scenario ?? (scenario ? text(scenario.name) : '');
   const file = scenarioFileOf(scenario, scenarioName, scenarioFiles);
-  // A leader the run records no orders for takes its scenario's, where it is one of the scenario's preset leaders.
+  // Only the orders the run records: a leader the run records none for shows its scores alone, never a preset's orders it may not have run on.
   for (const leader of leaders) {
-    const orders = leaderOrders(leader.instructions, leader, presetLeadersOf(file));
+    const orders = leaderOrders(leader.instructions, leader, []);
     leader.instructions = orders.text;
     leader.instructionsFrom = orders.from;
   }

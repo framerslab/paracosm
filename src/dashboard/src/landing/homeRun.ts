@@ -1396,7 +1396,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
 
   /**
    * Each leader's card: the name and archetype, the six trait scores, each a
-   * bar with its score, and the orders the leader runs on, in full. A card
+   * bar with its score, and the orders the run records the leader running
+   * on, in full (none when the run records none). A card
    * stands under the name it is opened from (the side's head from 768 px, the
    * switch on a phone), over the run and taking no room of its own, and
    * scrolls inside itself when the orders are long. Hover or focus opens it;
@@ -1439,8 +1440,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     if (orders) {
       const words = line('lp-peek-words lp-leader-orders', orders);
       words.setAttribute('data-text', 'body');
-      // Orders the run did not record are the scenario's, and the card says so.
-      parts.push(line('lp-peek-about', ORDERS_LABEL[leader.instructionsFrom === 'scenario' ? 'scenario' : 'run']), words);
+      // Only orders the run recorded reach the digest; a leader with none shows its scores alone.
+      parts.push(line('lp-peek-about', ORDERS_LABEL.run), words);
     }
     box.append(...parts);
     root.append(box);

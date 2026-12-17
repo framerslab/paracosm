@@ -1,18 +1,19 @@
 /**
  * A leader's card on the home page's saved run (issue #651): hovering or
  * focusing a leader's name shows the leader's name and archetype, the six
- * HEXACO scores, each a bar with its score, and the orders the leader runs
- * on, in full. Served by the real server at / with the real build's digest of
+ * HEXACO scores, each a bar with its score, and the orders the run records
+ * the leader running on, in full. The pinned run records no orders, so its
+ * cards show the scores alone, never a preset's orders the run may not have
+ * run on. Served by the real server at / with the real build's digest of
  * the pinned run (GET /landing-replay.json).
  *
  * What it proves, at 390 by 844 and 1,440 by 900 px in both looks:
  * - the name (each side's head from 768 px, the switch on a phone) names its
  *   card with aria-describedby, and hover opens the card with the same rows,
- *   words and scores as the traits table under the run, and the leader's
- *   orders as the digest holds them;
- * - the card overlays the run, adds no height to the page, fills its width,
- *   scrolls only inside itself, and its words are 15 px or larger, the
- *   orders at 12:1 and every other word at 7:1 or more;
+ *   words and scores as the traits table under the run, and no orders;
+ * - the card overlays the run, adds no height to the page, its scores fill
+ *   its width, it scrolls only inside itself, and its words are 15 px or
+ *   larger at 7:1 or more;
  * - leaving the name and the card closes it, and Escape closes it;
  * - Tab reaches each name and opens its card, and Escape closes it, with no
  *   pointer;
@@ -52,7 +53,7 @@ test.beforeAll(async ({ request }) => {
   leaders = (await response.json() as { leaders: Leader[] }).leaders;
   expect(leaders).toHaveLength(2);
   for (const leader of leaders) {
-    expect(leader.instructions, `${leader.name}'s orders are in the digest`).toMatch(new RegExp(`^You are ${leader.name}\\b`));
+    expect(leader.instructions, `the pinned run records no orders for ${leader.name}, and the digest takes none from the scenario`).toBe('');
   }
 });
 
@@ -103,12 +104,12 @@ function underFigures(words: TextMeasure[]): string[] {
 async function cardBox(card: Locator) {
   return card.evaluate(box => {
     const style = getComputedStyle(box);
-    const orders = box.querySelector('.lp-leader-orders') as HTMLElement;
+    const scores = box.querySelector('.lp-leader-traits') as HTMLElement;
     const inner = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
     return {
       position: style.position, overflowX: style.overflowX, overflowY: style.overflowY,
       scrollsSideways: box.scrollWidth > box.clientWidth,
-      ordersFill: Math.abs(orders.getBoundingClientRect().width - inner) <= 1,
+      scoresFill: Math.abs(scores.getBoundingClientRect().width - inner) <= 1,
       left: box.getBoundingClientRect().left, right: box.getBoundingClientRect().right,
     };
   });
@@ -118,7 +119,7 @@ const pageHeight = (page: Page) => page.evaluate(() => document.documentElement.
 
 for (const viewport of VIEWPORTS) {
   for (const look of LOOKS) {
-    test(`a leader's name opens the card with the traits table's scores and the leader's orders at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+    test(`a leader's name opens the card with the traits table's scores and no orders at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
       const { page, errors, close } = await open(browser, look, { viewport });
       try {
         for (const side of [0, 1] as const) {
@@ -136,13 +137,13 @@ for (const viewport of VIEWPORTS) {
           expect(rows, 'six trait rows').toHaveLength(6);
           expect(rows, "the card's rows are the traits table's").toEqual(await tableRows(page, side));
           for (const [key, , score] of rows) expect(score).toBe(leaders[side].hexaco[key].toFixed(2));
-          await expect(card.locator('.lp-leader-orders')).toHaveText(leaders[side].instructions);
-          // The pinned run records no orders: the card says these are the scenario's.
-          await expect(card).toContainText('The scenario’s orders for this leader');
+          // The pinned run records no orders: the card shows the scores alone.
+          await expect(card.locator('.lp-leader-orders')).toHaveCount(0);
+          await expect(card).not.toContainText('orders');
           // Over the run, taking no room of its own, filling its width and scrolling only inside itself.
           expect(await pageHeight(page), 'the card adds no height to the page').toBe(height);
           const box = await cardBox(card);
-          expect(box).toMatchObject({ position: 'absolute', overflowX: 'hidden', overflowY: 'auto', scrollsSideways: false, ordersFill: true });
+          expect(box).toMatchObject({ position: 'absolute', overflowX: 'hidden', overflowY: 'auto', scrollsSideways: false, scoresFill: true });
           expect(box.left).toBeGreaterThanOrEqual(0);
           expect(box.right).toBeLessThanOrEqual(viewport.width);
           expect(underFigures(await measureText(page, card))).toEqual([]);
@@ -176,12 +177,11 @@ for (const viewport of VIEWPORTS) {
           }
           await expect(name).toBeFocused();
           await expect(cardOf(page, side)).toBeVisible();
-          await expect(cardOf(page, side).locator('.lp-leader-orders')).toHaveText(leaders[side].instructions);
+          await expect(cardOf(page, side).locator('.lp-leader-orders')).toHaveCount(0);
           expect(await cardRows(cardOf(page, side))).toEqual(await tableRows(page, side));
-          if (viewport.width < 768) {
-            // On a phone the card is taller than its room: the arrow and page keys scroll it from the name.
-            const card = cardOf(page, side);
-            expect(await card.evaluate(box => box.scrollHeight > box.clientHeight + 1), 'the card scrolls inside itself').toBe(true);
+          const card = cardOf(page, side);
+          if (viewport.width < 768 && await card.evaluate(box => box.scrollHeight > box.clientHeight + 1)) {
+            // Where the card is taller than its room, the arrow and page keys scroll it from the name.
             await page.keyboard.press('PageDown');
             await expect.poll(() => card.evaluate(box => box.scrollTop)).toBeGreaterThan(0);
             await page.keyboard.press('End');
@@ -212,7 +212,7 @@ test("the card stays open while the run plays on to the next turn", async ({ bro
     const before = Number(await runLine(page).inputValue());
     await expect.poll(async () => Number(await runLine(page).inputValue()), { timeout: 20_000 }).toBeGreaterThan(before);
     await expect(cardOf(page, 0)).toBeVisible();
-    await expect(cardOf(page, 0).locator('.lp-leader-orders')).toHaveText(leaders[0].instructions);
+    await expect(cardOf(page, 0).locator('.lp-leader-trait')).toHaveCount(6);
     expect(errors).toEqual([]);
   } finally {
     await close();
@@ -246,7 +246,7 @@ test('on a touch screen a tap on the switch shows the colony and opens its leade
     await replay(page).locator('.lp-leader-key').nth(1).tap();
     await expect(replay(page).locator('.lp-sides'), 'the switch shows its colony, as it did').toHaveAttribute('data-shown', '1');
     await expect(cardOf(page, 1)).toBeVisible();
-    await expect(cardOf(page, 1).locator('.lp-leader-orders')).toHaveText(leaders[1].instructions);
+    await expect(cardOf(page, 1).locator('.lp-leader-trait')).toHaveCount(6);
     await page.locator('#lp-title').tap();
     await expect(cardOf(page, 1)).toBeHidden();
     expect(errors).toEqual([]);

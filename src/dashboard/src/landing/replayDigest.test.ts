@@ -24,18 +24,16 @@ function rosterOf(run: SavedRun): Array<Record<string, unknown>> {
 }
 
 describe("each leader's orders in the digest", () => {
-  it("are the scenario's own orders for a leader the run's stream records none for, when that leader is the scenario's preset leader", () => {
+  it("are empty for a leader the run's stream records none for, even when that leader is the scenario's preset leader", () => {
     // The pinned run's stream records each leader's name, archetype and scores, and no orders.
     assert.ok(rosterOf(pinned).every(actor => actor.instructions === undefined));
     const digest = buildLandingReplay(pinned, scenarioFiles);
     for (const leader of digest.leaders) {
-      const preset = mars.presets[0].leaders.find(candidate => candidate.name === leader.name);
-      assert.ok(preset, `Mars Genesis presets ${leader.name}`);
-      assert.equal(leader.instructions, preset.instructions, leader.name);
+      // Both are Mars Genesis's preset leaders, and the preset's orders are still not taken: the run may not have run on them.
+      assert.ok(mars.presets[0].leaders.some(candidate => candidate.name === leader.name), `Mars Genesis presets ${leader.name}`);
+      assert.equal(leader.instructions, '', leader.name);
     }
-    assert.match(digest.leaders[0].instructions, /^You are Aria Chen, "The Visionary\."/);
-    // The card says these are the scenario's orders, not orders the run recorded.
-    assert.deepEqual(digest.leaders.map(leader => leader.instructionsFrom), ['scenario', 'scenario']);
+    assert.deepEqual(digest.leaders.map(leader => leader.instructionsFrom), ['none', 'none']);
   });
 
   it('are the orders the run records for a leader, whatever its scenario file says', () => {
@@ -44,7 +42,7 @@ describe("each leader's orders in the digest", () => {
     const digest = buildLandingReplay(run, scenarioFiles);
     assert.equal(digest.leaders[1].instructions, 'You are Dietrich Voss. Build the second greenhouse before the first winter.');
     assert.equal(digest.leaders[1].instructionsFrom, 'run');
-    assert.equal(digest.leaders[0].instructions, mars.presets[0].leaders[0].instructions);
+    assert.equal(digest.leaders[0].instructions, '');
   });
 
   it("are read from a leader's result when its artifact records them and the stream's roster does not", () => {
@@ -63,7 +61,7 @@ describe("each leader's orders in the digest", () => {
     const digest = buildLandingReplay(run, scenarioFiles);
     assert.equal(digest.leaders[0].instructions, '');
     assert.equal(digest.leaders[0].instructionsFrom, 'none');
-    assert.equal(digest.leaders[1].instructions, mars.presets[0].leaders[1].instructions);
+    assert.equal(digest.leaders[1].instructions, '');
   });
 });
 
