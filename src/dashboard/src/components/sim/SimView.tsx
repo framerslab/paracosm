@@ -37,7 +37,7 @@ import { PairFigures } from './PairFigures';
 import { figureValue, pairFigureRows } from './pair-figures';
 import { EmptyTab } from '../layout/EmptyTab';
 import { useOnePressStage, onePressWaitCarried } from '../quickstart/first-screen/onePress';
-import { OnePressStatus, WaitClock } from './OnePressStatus';
+import { OnePressStatus } from './OnePressStatus';
 import { TabLoading } from '../layout/lazyTab';
 import { useReveal } from '../shared/Loading';
 import { runTabStart } from '../layout/runTabStart';
@@ -335,7 +335,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // then, named from the scenario's preset or from the last launch this
   // browser stored, a run the feed may not hold.
   const hasRoster = state.actorIds.length > 0;
-  const start = runTabStart({ runDrawn: hasRoster || state.isComplete, feedRead, online });
+  const runDrawn = hasRoster || state.isComplete;
+  const start = runTabStart({ runDrawn, feedRead, online });
   const waiting = start === 'loading' || Boolean(runStarting && !hasRoster);
   // The run's page fades in over the placeholder when the placeholder showed.
   const reveal = useReveal('tab:SimView', !waiting);
@@ -345,6 +346,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const onePress = useOnePressStage();
   if (onePress.kind !== 'idle') return <OnePressStatus stage={onePress} />;
   if (launching && !hasRoster && !state.isComplete) {
+    // A run key's launch goes on in the words its press began with, from one page to the next, until turn 1.
+    // App ends that wait once its run draws, or a later launch from the page starts.
+    if (onePressWaitCarried()) {
+      return <OnePressStatus stage={{ kind: 'starting' }} />;
+    }
     return (
       <div className={styles.centerState}>
         <div className={styles.centerStateWords} role="status" aria-live="polite">
@@ -354,8 +360,6 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
             Initializing the Event Director, departments, and agent personalities. First events will appear shortly.
           </div>
         </div>
-        {/* A run key's launch counts on from its press until turn 1, outside the status, so it is not read every second. */}
-        {onePressWaitCarried() && <WaitClock />}
       </div>
     );
   }

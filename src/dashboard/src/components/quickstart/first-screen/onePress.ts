@@ -281,14 +281,35 @@ export function onePressSince(): number {
   return waitSince ?? loadedAt;
 }
 
+/** Set once the launch this page's wait belongs to has drawn its run: a later launch from the page waits on its own. */
+let waitEnded = false;
+
 /** Whether the page before handed this page a launch's wait: the run's page that opens after Start shows it too. */
 export function onePressWaitCarried(): boolean {
-  return carried !== null;
+  return carried !== null && !waitEnded;
 }
 
-/** Hands this launch's wait on to the page about to load. A page no launch opened hands on nothing. */
+/**
+ * Ends this page's launch wait, so a later launch from the page shows its own
+ * wait and clock. App calls it once the launch's run draws, whichever tab is
+ * open, and as a later launch from the page starts.
+ */
+export function endOnePressWait(): void {
+  waitEnded = true;
+}
+
+/** Set once this page has handed its press's wait on: the press's own launch has left the page. */
+let handedOn = false;
+
+/**
+ * Hands the press's wait on to the page about to load, once, from the page a
+ * run key's address opened: that hand-off is the press's own launch. A later
+ * launch from any page, the run's page the press led to included, waits on
+ * its own, and so does a page no press opened or whose run is drawn.
+ */
 export function carryOnePressWait(): void {
-  if (waitSince === null) return;
+  if (!asked || handedOn || waitSince === null || waitEnded) return;
+  handedOn = true;
   try { window.sessionStorage.setItem(WAIT_KEY, JSON.stringify({ since: waitSince, carry: Date.now() })); } catch { /* storage is optional */ }
 }
 

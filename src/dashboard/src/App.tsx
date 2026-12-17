@@ -97,7 +97,7 @@ import {
   type RunSection,
 } from './tab-routing';
 import styles from './App.module.scss';
-import { readExamples, RUN_KEY_PRESSED_AT } from './components/quickstart/first-screen/onePress';
+import { endOnePressWait, onePressAsked, readExamples, RUN_KEY_PRESSED_AT } from './components/quickstart/first-screen/onePress';
 
 const ReportView = lazyTab(() => import('./components/reports/ReportView'), 'ReportView');
 const StudioTab = lazyTab<StudioTabProps, 'StudioTab'>(
@@ -336,6 +336,11 @@ function AppContent() {
   const gameState = useGameState(sse.events, shownRunComplete, sse.results);
   const runStarting = sse.runKey !== null && !shownRunComplete &&
     sse.events.some(event => event.type === 'status' && event.data?.phase === 'starting');
+  // A run key's wait, handed on to the run's page, ends once that run draws, whichever tab is open,
+  // so a later launch from the page shows its own wait and clock. The page a run key opened keeps
+  // its wait to hand on: a run it held before the press is not the press's.
+  const runDrawn = gameState.actorIds.length > 0 || gameState.isComplete;
+  useEffect(() => { if (runDrawn && !onePressAsked()) endOnePressWait(); }, [runDrawn]);
   // Names the run the page shows, the same saved file loaded twice as two
   // runs. The Chat tab's threads start afresh for each run, and the
   // verdict's export key drops what it said about the run before.
@@ -622,6 +627,8 @@ function AppContent() {
   // An accepted launch takes the visitor from saved playback to their
   // own live stream. Other tab changes keep the replay address intact.
   const showNewRun = useCallback((runKey?: string, usedVisitorKey = false) => {
+    // The new run waits on its own, not on a run key's wait the page was handed.
+    endOnePressWait();
     leaveDigitalTwin();
     setLaunchedRun(runKey ? { runKey, usedVisitorKey } : null);
     const url = new URL(window.location.href);
@@ -1193,6 +1200,7 @@ function AppContent() {
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }): Promise<void> => {
+    endOnePressWait();
     const cleared = resetRun();
     followRun(payload.runKey);
     twinRunKeyRef.current = payload.runKey;
