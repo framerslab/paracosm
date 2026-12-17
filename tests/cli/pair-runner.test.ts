@@ -669,6 +669,34 @@ test('a broadcast result artifact omits outputPath while the recording callback 
 });
 
 
+test("a pair's and a batch's opening roster carry each leader's orders and trait profile, which a leader's card on Watch shows", async () => {
+  const { runPairSimulations, runBatchSimulations } = await import('../../src/cli/pair-runner.js');
+  const { normalizeSimulationConfig } = await import('../../src/cli/sim-config.js');
+  const [first, second] = marsScenario.presets[0].leaders;
+  const agent = {
+    name: 'Rho', archetype: 'The Optimizer', unit: 'Colony Gamma', instructions: 'You are Rho. Verify every forecast before acting on it.',
+    traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.7, 'verification-rigor': 0.9 } },
+  };
+  const artifact = { finalState: { metrics: {} }, citations: [], fingerprint: null, aborted: true } as any;
+  for (const [kind, actors] of [['pair', [first, agent]], ['batch', [first, second, agent]]] as const) {
+    const config = normalizeSimulationConfig({ actors, turns: 1, economics: { batchConcurrency: 1 } } as any, marsScenario);
+    const { events, broadcast } = captureBroadcast();
+    if (kind === 'pair') {
+      await (runPairSimulations as (...args: any[]) => Promise<void>)(config, broadcast, undefined, marsScenario, undefined, {}, async () => artifact);
+    } else {
+      await (runBatchSimulations as (...args: any[]) => Promise<void>)(config, broadcast, undefined, marsScenario, undefined, async () => artifact);
+    }
+    const roster = events.find(event => event.event === 'status' && event.data.phase === 'parallel')?.data.actors as Array<Record<string, unknown>>;
+    assert.ok(roster, `${kind}: the opening roster`);
+    assert.equal(roster[0].instructions, first.instructions, `${kind}: the preset leader's own orders`);
+    assert.deepEqual(roster.at(-1), {
+      name: 'Rho', archetype: 'The Optimizer', unit: 'Colony Gamma', hexaco: undefined, aiAuthorship: undefined,
+      instructions: 'You are Rho. Verify every forecast before acting on it.',
+      traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.7, 'verification-rigor': 0.9 } },
+    }, `${kind}: a leader on another trait model keeps its own profile`);
+  }
+});
+
 for (const kind of ['pair', 'fork'] as const) {
   test(`a ${kind} broadcast result omits outputPath while the recording callback keeps it`, async () => {
     const { runPairSimulations, runForkSimulation } = await import('../../src/cli/pair-runner.js');

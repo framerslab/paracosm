@@ -253,3 +253,42 @@ test('computeGameState: terminal state (isComplete) clears every actor\'s linger
   assert.equal(state.actors.Alice.pendingDecision, '', 'Alice cleared via outcome');
   assert.equal(state.actors.Bob.pendingDecision, '', 'Bob cleared via isComplete reconciliation');
 });
+
+test("computeGameState: each leader keeps the orders and trait profile its run's opening roster records", () => {
+  const status: SimEvent = {
+    type: 'status',
+    leader: '',
+    data: {
+      phase: 'parallel',
+      actors: [
+        { name: 'Alice', archetype: 'Pragmatist', unit: 'Alpha', hexaco: { openness: 0.4 }, instructions: 'You are Alice. Ration the water.' },
+        { name: 'Bob', archetype: 'Optimizer', unit: 'Beta', traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.8 } } },
+      ],
+    },
+  };
+  const state = computeGameState([status], false);
+  assert.equal(state.actors.Alice.leader?.instructions, 'You are Alice. Ration the water.');
+  assert.deepEqual(state.actors.Bob.leader?.traitProfile, { modelId: 'ai-agent', traits: { exploration: 0.8 } });
+});
+
+test("computeGameState: a leader the opening roster gives no orders takes those its result's artifact records", () => {
+  const status: SimEvent = {
+    type: 'status',
+    leader: '',
+    data: { phase: 'parallel', actors: [{ name: 'Alice', archetype: 'Pragmatist', unit: 'Alpha', hexaco: { openness: 0.4 } }] },
+  };
+  const results = [{
+    leader: 'pragmatist',
+    artifact: { scenarioExtensions: { paracosmInternal: { leader: {
+      name: 'Alice', instructions: 'You are Alice. Ration the water.',
+      traitProfile: { modelId: 'hexaco', traits: { openness: 0.4 } },
+    } } } },
+  }];
+  const state = computeGameState([status], true, results);
+  assert.equal(state.actors.Alice.leader?.instructions, 'You are Alice. Ration the water.');
+  assert.deepEqual(state.actors.Alice.leader?.traitProfile, { modelId: 'hexaco', traits: { openness: 0.4 } });
+  // The roster's own orders stand over the artifact's.
+  const recorded = structuredClone(status);
+  (recorded.data.actors as Array<Record<string, unknown>>)[0].instructions = 'You are Alice. Build the dome.';
+  assert.equal(computeGameState([recorded], true, results).actors.Alice.leader?.instructions, 'You are Alice. Build the dome.');
+});

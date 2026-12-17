@@ -114,6 +114,23 @@ test('the digital twin API page sends the landing page\'s demo-open and copy as 
   assert.equal(countedPageOf('qs_view', '/digital-twin'), '/sim');
 });
 
+test("a leader's card opening names its surface and its leader's trait model alone, and counts on the page it was opened on", () => {
+  assert.deepEqual(checkedFirstScreenEvent('leader_card_open', { surface: 'home', trait_model: 'hexaco' }), {
+    name: 'leader_card_open', fields: { surface: 'home', trait_model: 'hexaco' }, record: false, count: true, measure: true,
+  });
+  for (const trait_model of ['ai_agent', 'other', 'none']) assert.ok(checkedFirstScreenEvent('leader_card_open', { surface: 'watch', trait_model }), trait_model);
+  // A leader's name, a trait model's own id, a surface off the list or a missing field: none is taken.
+  assert.equal(checkedFirstScreenEvent('leader_card_open', { surface: 'home', trait_model: 'ai-agent' }), null);
+  assert.equal(checkedFirstScreenEvent('leader_card_open', { surface: 'reports', trait_model: 'hexaco' }), null);
+  assert.equal(checkedFirstScreenEvent('leader_card_open', { surface: 'home', trait_model: 'hexaco', leader: 'Aria Chen' }), null);
+  assert.equal(checkedFirstScreenEvent('leader_card_open', { surface: 'home' }), null);
+  // The home page sends it as the landing page's, and Watch as the dashboard's.
+  assert.equal(countedPageOf('leader_card_open', '/'), '/');
+  assert.equal(countedPageOf('leader_card_open', '/sim'), '/sim');
+  assert.equal(countedPageOf('leader_card_open'), '/sim');
+  assert.equal(countedPageOf('leader_card_open', '/about'), '/sim');
+});
+
 test("Chat's five events take their fixed values alone, are counted and measured, and are never named to a recording", () => {
   const accepted: Array<[string, Record<string, string>]> = [
     ['chat_open', { from: 'address' }],
