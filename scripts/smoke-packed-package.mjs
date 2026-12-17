@@ -80,11 +80,11 @@ const REQUIRED_FILES = [
   'assets/favicons/favicon-32.png',
   'assets/demo/e2e-atlas-8-poster.jpg',
   'assets/demo/e2e-2026-12-03-poster.jpg',
-  'assets/demo/calm-2026-12-03-poster.jpg',
+  'assets/demo/press-2026-12-16-poster.jpg',
   'assets/demo/e2e-2026-12-03.vtt',
-  'assets/demo/calm-2026-12-03.vtt',
+  'assets/demo/press-2026-12-16.vtt',
   'assets/demo/e2e-2026-12-03-chapters.vtt',
-  'assets/demo/calm-2026-12-03-chapters.vtt',
+  'assets/demo/press-2026-12-16-chapters.vtt',
   // The digital twin API page's clip: its poster and captions track (the clip's address goes to the hosted copy).
   'assets/demo/digital-twin-first-week-poster.jpg',
   'assets/demo/digital-twin-first-week.vtt',
@@ -132,11 +132,11 @@ const PAGES = [
   ['/diagrams/paracosm-flow.svg', 'image/svg+xml', '<svg'],
   ['/favicon.png', 'image/png', null],
   ['/demo/e2e-2026-12-03-poster.jpg', 'image/jpeg', null],
-  ['/demo/calm-2026-12-03-poster.jpg', 'image/jpeg', null],
+  ['/demo/press-2026-12-16-poster.jpg', 'image/jpeg', null],
   ['/demo/e2e-2026-12-03.vtt', 'text/vtt', 'WEBVTT'],
-  ['/demo/calm-2026-12-03.vtt', 'text/vtt', 'WEBVTT'],
+  ['/demo/press-2026-12-16.vtt', 'text/vtt', 'WEBVTT'],
   ['/demo/e2e-2026-12-03-chapters.vtt', 'text/vtt', 'What-if'],
-  ['/demo/calm-2026-12-03-chapters.vtt', 'text/vtt', 'Write your own what-if'],
+  ['/demo/press-2026-12-16-chapters.vtt', 'text/vtt', 'Write your own what-if'],
 ];
 
 /**
@@ -151,7 +151,7 @@ const REDIRECTS = [
   ['/docs', 'https://docs.agentos.sh/paracosm'],
   ['/docs/modules.html', 'https://docs.agentos.sh/paracosm'],
   ['/demo/e2e-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/e2e-2026-12-03.mp4'],
-  ['/demo/calm-2026-12-03.mp4', 'https://paracosm.agentos.sh/demo/calm-2026-12-03.mp4'],
+  ['/demo/press-2026-12-16.mp4', 'https://paracosm.agentos.sh/demo/press-2026-12-16.mp4'],
 ];
 
 /**
