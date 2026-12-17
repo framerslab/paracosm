@@ -1,0 +1,24 @@
+name: trial-fork-632
+on:
+  push:
+    branches: [ci/632-fork-live]
+permissions:
+  contents: read
+jobs:
+  fork:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [whatif, mars]
+    steps:
+      - uses: actions/checkout@v4
+        with: { sparse-checkout: .github/trial }
+      - run: |
+          mkdir -p run && cp .github/trial/fork632.mjs run/ && cd run && npm init -y >/dev/null && npm pkg set type=module && npm i --no-audit --no-fund playwright@1.60 && npx playwright install --with-deps chromium-headless-shell
+      - run: cd run && node fork632.mjs
+        env: { KIND: "${{ matrix.kind }}" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "fork-${{ matrix.kind }}", path: run/out, retention-days: 3 }
