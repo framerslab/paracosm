@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { resolveLeaderPresets, estimateForkCost, parseCustomEvents, inspectCustomEventLines, canForkAtTurn, forkFinalTurn, forkRunLimits, forkParentForPost } from './ForkModal.helpers.js';
+import { resolveLeaderPresets, parentRunLeaders, estimateForkCost, parseCustomEvents, inspectCustomEventLines, canForkAtTurn, forkFinalTurn, forkRunLimits, forkParentForPost } from './ForkModal.helpers.js';
 import { marsScenario } from '../../../../engine/scenarios/index.js';
 import type { ActorConfig } from '../../../../engine/types.js';
 
@@ -95,10 +95,115 @@ test('resolveLeaderPresets: a run\'s leader the presets hold keeps the preset\'s
   assert.equal(leader.archetype, first.archetype);
 });
 
-test('resolveLeaderPresets: a run\'s leader with no HEXACO profile is not offered with made-up traits', () => {
+test('resolveLeaderPresets: a run\'s leader with neither a HEXACO nor a trait profile is not offered with made-up traits', () => {
   const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
   const noProfile = { ...fakeCustom('Trait Model Leader'), hexaco: undefined } as unknown as ActorConfig;
   assert.deepEqual(resolveLeaderPresets(compiled, [], [noProfile]).map(l => l.name), []);
+});
+
+const agentTraits = { exploration: 0.8, 'verification-rigor': 0.3, deference: 0.4, 'risk-tolerance': 0.7, transparency: 0.6, 'instruction-following': 0.5 };
+
+test('resolveLeaderPresets: a run\'s leader on another trait model is offered with its own trait profile', () => {
+  const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
+  const agent = { ...fakeCustom('Atlas'), hexaco: undefined, traitProfile: { modelId: 'ai-agent', traits: agentTraits } } as unknown as ActorConfig;
+  const [leader] = resolveLeaderPresets(compiled, [], [agent]);
+  assert.equal(leader?.name, 'Atlas');
+  assert.deepEqual(leader?.traitProfile, { modelId: 'ai-agent', traits: agentTraits });
+  assert.equal(leader?.hexaco, undefined, 'no HEXACO traits are made up for it');
+  assert.equal(leader?.unit, 'Forked Branch');
+});
+
+/** A run's artifact as the turn loop writes it, with the leader it records. */
+function runOf(scenarioId: string, leader: Record<string, unknown> | undefined) {
+  return {
+    metadata: { runId: 'run-a', scenario: { id: scenarioId, name: scenarioId }, mode: 'turn-loop', startedAt: '2026-12-15T09:00:00.000Z' },
+    scenarioExtensions: { paracosmInternal: { simulation: `${scenarioId}-v3`, ...(leader ? { leader } : {}) } },
+  } as unknown as Parameters<typeof parentRunLeaders>[0];
+}
+
+const startingHexaco = { openness: 0.6, conscientiousness: 0.7, extraversion: 0.4, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.8 };
+
+test('parentRunLeaders: the run being forked lends its recorded leader, written orders and authorship included', () => {
+  const parent = runOf('what-if-flood', {
+    name: 'Mayor Elena Maris', archetype: 'Crisis Coordinator', unit: 'City Hall',
+    aiAuthorship: { model: 'stub', fields: ['archetype', 'instructions'] },
+    hexaco: { ...startingHexaco, openness: 0.9 }, hexacoBaseline: startingHexaco,
+    instructions: 'Keep the water ration until the pumps are fixed.',
+  });
+  const [leader, ...rest] = parentRunLeaders(parent);
+  assert.equal(rest.length, 0);
+  assert.equal(leader.name, 'Mayor Elena Maris');
+  assert.equal(leader.archetype, 'Crisis Coordinator');
+  assert.equal(leader.instructions, 'Keep the water ration until the pumps are fixed.');
+  assert.deepEqual(leader.hexaco, startingHexaco, 'the leader starts the fork as the run was given it');
+  assert.deepEqual(leader.aiAuthorship, { model: 'stub', fields: ['archetype', 'instructions'] });
+});
+
+test('parentRunLeaders: a run\'s recorded orders reach the fork when the page\'s scenario has no presets', () => {
+  const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
+  const parent = runOf('what-if-flood', {
+    name: 'Mayor Elena Maris', archetype: 'Crisis Coordinator', unit: 'City Hall', hexacoBaseline: startingHexaco,
+    instructions: 'Keep the water ration until the pumps are fixed.',
+  });
+  const [leader] = resolveLeaderPresets(compiled, [], parentRunLeaders(parent));
+  assert.equal(leader?.instructions, 'Keep the water ration until the pumps are fixed.');
+});
+
+test('parentRunLeaders: a run of another scenario still lends its leader', () => {
+  const parent = runOf('lunar-outpost', { name: 'Director Jonah Rook', archetype: 'Continuity Operator', unit: 'Port Authority', hexaco: startingHexaco });
+  assert.deepEqual(parentRunLeaders(parent).map(l => l.name), ['Director Jonah Rook']);
+  assert.deepEqual(parentRunLeaders(parent)[0].hexaco, startingHexaco, 'a record with no starting profile lends the one it holds');
+});
+
+test('parentRunLeaders: a leader on another trait model is lent with its trait profile', () => {
+  const parent = runOf('what-if-ops', {
+    name: 'Atlas', archetype: 'Autonomous Planner', unit: 'Ops',
+    hexaco: startingHexaco, hexacoBaseline: {},
+    traitProfile: { modelId: 'ai-agent', traits: agentTraits },
+  });
+  const [leader] = parentRunLeaders(parent);
+  assert.deepEqual(leader.traitProfile, { modelId: 'ai-agent', traits: agentTraits });
+  assert.equal(leader.hexaco, undefined, 'its HEXACO view was projected from the trait profile, not given');
+});
+
+test('parentRunLeaders: a parent run with two branch artifacts offers both leaders, each with its own orders', () => {
+  const maris = runOf('what-if-flood', {
+    name: 'Mayor Elena Maris', archetype: 'Crisis Coordinator', unit: 'City Hall', hexacoBaseline: startingHexaco,
+    instructions: 'Keep the water ration until the pumps are fixed.',
+  });
+  const rook = runOf('what-if-flood', {
+    name: 'Director Jonah Rook', archetype: 'Continuity Operator', unit: 'Port Authority', hexacoBaseline: startingHexaco,
+    instructions: 'Open the port to relief ships first.',
+  });
+  const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
+  // The parent is one branch's artifact; the run holds both, the parent's among them.
+  const leaders = resolveLeaderPresets(compiled, [], parentRunLeaders(rook, [maris, rook]));
+  assert.deepEqual(leaders.map(l => [l.name, l.instructions]), [
+    ['Director Jonah Rook', 'Open the port to relief ships first.'],
+    ['Mayor Elena Maris', 'Keep the water ration until the pumps are fixed.'],
+  ]);
+});
+
+test('parentRunLeaders: a run of the presets\' leaders lists each preset once', () => {
+  const [first, second] = resolveLeaderPresets(marsScenario);
+  const branch = (name: string) => runOf('mars-genesis', { name, archetype: 'Recorded', unit: 'Colony', hexacoBaseline: startingHexaco });
+  const leaders = resolveLeaderPresets(marsScenario, [], parentRunLeaders(branch(first.name), [branch(first.name), branch(second.name)]));
+  assert.equal(new Set(leaders.map(l => l.name)).size, leaders.length);
+  assert.deepEqual(leaders.slice(0, 2).map(l => l.name), [first.name, second.name]);
+  assert.equal(leaders.length, resolveLeaderPresets(marsScenario).length);
+});
+
+test('parentRunLeaders: a run that records no leader lends none', () => {
+  assert.deepEqual(parentRunLeaders(runOf('mars-genesis', undefined)), []);
+  assert.deepEqual(parentRunLeaders({ metadata: { runId: 'run-b' } } as unknown as Parameters<typeof parentRunLeaders>[0]), []);
+  assert.deepEqual(parentRunLeaders(runOf('mars-genesis', { archetype: 'No Name' })), []);
+});
+
+test('resolveLeaderPresets: a run\'s leader keeps its recorded authorship, without the fork\'s own unit', () => {
+  const compiled = { ...marsScenario, presets: [] } as typeof marsScenario;
+  const written = { ...fakeCustom('Mayor Elena Maris'), aiAuthorship: { model: 'stub', fields: ['name', 'unit', 'archetype'] } } as unknown as ActorConfig;
+  const [leader] = resolveLeaderPresets(compiled, [], [written]);
+  assert.deepEqual((leader as { aiAuthorship?: { fields: string[] } }).aiAuthorship?.fields, ['name', 'archetype']);
 });
 
 test('estimateForkCost: 3 turns remaining on OpenAI economy', () => {

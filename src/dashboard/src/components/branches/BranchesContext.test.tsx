@@ -56,3 +56,24 @@ test('reducer: SET_PARENT replaces current parent and clears branches', () => {
   assert.equal(next.parent, secondArtifact);
   assert.deepEqual(next.branches, []);
 });
+
+/** One leader's artifact of a pair run: each leader's branch writes its own, with its own run id. */
+function leaderArtifact(runId: string, name: string): RunArtifact {
+  return {
+    metadata: { runId, scenario: { id: 'what-if-flood', name: 'What if flood' }, mode: 'turn-loop', startedAt: '2026-12-15T09:00:00.000Z' },
+    scenarioExtensions: { paracosmInternal: { leader: { name, archetype: 'Recorded', unit: 'City Hall' } } },
+  } as unknown as RunArtifact;
+}
+
+test('reducer: each leader\'s artifact of the parent run is kept, the first as the parent', () => {
+  const maris = leaderArtifact('flood-crisis-coordinator-1', 'Mayor Elena Maris');
+  const rook = leaderArtifact('flood-continuity-operator-2', 'Director Jonah Rook');
+  let state: BranchesState = { branches: [] };
+  state = branchesReducer(state, { type: 'PARENT_COMPLETE', artifact: maris });
+  state = branchesReducer(state, { type: 'PARENT_COMPLETE', artifact: rook });
+  state = branchesReducer(state, { type: 'PARENT_COMPLETE', artifact: rook });
+  assert.equal(state.parent, maris, 'the fork starts from the first leader\'s run');
+  assert.deepEqual(state.parentRun, [maris, rook]);
+  assert.deepEqual(branchesReducer(state, { type: 'PARENT_RESET' }).parentRun, undefined);
+  assert.deepEqual(branchesReducer(state, { type: 'SET_PARENT', artifact: rook }).parentRun, [rook]);
+});

@@ -152,7 +152,8 @@ describe('the field and its figures move together', () => {
   it('changes the tiles a few times a turn, while people cross, then holds them for reading', () => {
     const shown = new Set<number>();
     for (let at = 0; at < TURN_MS; at += 50) shown.add(shownGeneration(1, at, false));
-    assert.equal(shown.size, TILE_STEPS + 1, `${[...shown].join(', ')}: the turn before's last field, then ${TILE_STEPS} steps`);
+    assert.equal(shown.size, TILE_STEPS, `${[...shown].join(', ')}: ${TILE_STEPS} steps, the first as the turn opens`);
+    assert.equal(shownGeneration(1, 0, false), GENERATIONS_PER_TURN / TILE_STEPS, 'the first step starts with the turn');
     assert.equal(shownGeneration(1, MOVE_MS, false), GENERATIONS_PER_TURN, 'the field is whole once people have arrived');
     assert.equal(shownGeneration(1, TURN_MS - 1, false), GENERATIONS_PER_TURN);
     assert.ok(MOVE_MS / TILE_STEPS >= 1_200, 'a step stays long enough to see');
@@ -162,15 +163,14 @@ describe('the field and its figures move together', () => {
       assert.equal(shownGeneration(1, at, false), GENERATIONS_PER_TURN, `${at} ms`);
       assert.ok(stepSince(1, at) >= TILE_FADE_MS, `${at} ms: no fade in the hold`);
     }
-    for (let at = 0; at < MOVE_MS; at += 50) assert.ok(stepSince(1, at) < MOVE_MS / TILE_STEPS, `${at} ms`);
-    assert.ok(stepSince(1, 0) >= TILE_FADE_MS, 'a turn opens on the field the turn before ended with, not fading');
+    for (let at = 0; at < MOVE_MS; at += 50) assert.ok(stepSince(1, at) < (MOVE_MS - TILE_FADE_MS) / (TILE_STEPS - 1), `${at} ms`);
+    assert.equal(stepSince(1, 0), 0, 'a turn opens fading in from the field the turn before ended on');
   });
 
   it('opens turn 0 grown and whole before it hands over', () => {
     assert.ok(shownGeneration(0, 0, false) >= GENERATIONS_PER_TURN / 2);
     assert.equal(shownGeneration(0, START_MS - 1, false), GENERATIONS_PER_TURN);
     assert.ok(stepSince(0, START_MS - 1) >= TILE_FADE_MS, 'its last step has faded in before turn 1');
-    assert.ok(stepSince(0, 0) >= TILE_FADE_MS, 'it opens grown, not fading in');
   });
 
   it('counts the figures by the share of the field shown, and stops with it', () => {

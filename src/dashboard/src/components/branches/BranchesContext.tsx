@@ -7,8 +7,9 @@
  *
  * 1. SSE terminal result event ({@link RunArtifact} carried in
  *    `useSSE.results[i].artifact` when `captureSnapshots: true`) →
- *    {@link BranchesAction.PARENT_COMPLETE} when the result is the
- *    first non-fork artifact of the session.
+ *    {@link BranchesAction.PARENT_COMPLETE} for each non-fork artifact
+ *    of the session: the first is the parent, the rest are its run's
+ *    other leaders.
  * 2. {@link BranchesAction.BRANCH_OPTIMISTIC} dispatched from
  *    `ForkModal`'s confirm handler the instant the user submits
  *    the fork. Status starts `running`.
@@ -83,6 +84,13 @@ export interface BranchesState {
    * never lands here; those go into {@link branches}.
    */
   parent?: RunArtifact;
+  /**
+   * Every leader's artifact of the parent's run, the parent first. Each
+   * leader of a run writes its own artifact with its own run id, and the
+   * run's stream carries them all, so the fork dialog offers each of the
+   * run's leaders from its own record.
+   */
+  parentRun?: RunArtifact[];
   /** Forked branches, ordered oldest-first (insertion order). */
   branches: BranchState[];
 }
@@ -111,15 +119,20 @@ const initialState: BranchesState = { parent: undefined, branches: [] };
  */
 export function branchesReducer(state: BranchesState, action: BranchesAction): BranchesState {
   switch (action.type) {
-    case 'PARENT_COMPLETE':
-      return { ...state, parent: action.artifact };
+    case 'PARENT_COMPLETE': {
+      // The run's first artifact is the parent; each later one is another leader's of the same run.
+      if (!state.parent) return { ...state, parent: action.artifact, parentRun: [action.artifact] };
+      const run = state.parentRun ?? [state.parent];
+      if (run.some(artifact => artifact === action.artifact || artifact.metadata.runId === action.artifact.metadata.runId)) return state;
+      return { ...state, parentRun: [...run, action.artifact] };
+    }
     case 'PARENT_RESET':
       return { parent: undefined, branches: [] };
     case 'SET_PARENT':
       // Explicit user-initiated parent promotion (Quickstart leader
       // selected as fork root). Clears any existing branches so the
       // Branches tab shows a clean slate under the new parent.
-      return { parent: action.artifact, branches: [] };
+      return { parent: action.artifact, parentRun: [action.artifact], branches: [] };
     case 'BRANCH_OPTIMISTIC':
       return {
         ...state,

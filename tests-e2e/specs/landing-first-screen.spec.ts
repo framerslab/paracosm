@@ -1491,6 +1491,34 @@ for (const width of [390, 768, 1024, 1280, 1440]) {
   });
 }
 
+test('a featured person’s card never covers them, on any turn', async ({ browser }) => {
+  test.setTimeout(90_000);
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    await ready(page);
+    for (let turn = 1; turn <= digest.turns; turn += 1) {
+      await showFrame(page, turn);
+      for (const side of [0, 1] as const) {
+        const marks = colony(page, side).locator('.lp-person[data-named]');
+        const people = await marks.evaluateAll(all => all.map(mark => mark.getAttribute('data-person')));
+        expect(people.length, `turn ${turn}, colony ${side + 1} features someone`).toBeGreaterThan(0);
+        for (const person of people) {
+          const mark = colony(page, side).locator(`.lp-person[data-person="${person}"]`);
+          await mark.hover();
+          await expect(card(page)).toBeVisible();
+          const [over, under] = [(await card(page).boundingBox())!, (await mark.boundingBox())!];
+          const apart = over.x >= under.x + under.width || over.x + over.width <= under.x || over.y >= under.y + under.height || over.y + over.height <= under.y;
+          expect(apart, `turn ${turn}, colony ${side + 1}, ${digest.names[Number(person)]}: ${JSON.stringify({ over, under })}`).toBe(true);
+          await page.mouse.move(40, 500);
+          await expect(card(page)).toBeHidden();
+        }
+      }
+    }
+  } finally {
+    await close();
+  }
+});
+
 test('a card holds the field’s motion with the run, and the motion goes on from there when it closes', async ({ browser }) => {
   const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
   try {
