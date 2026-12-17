@@ -294,9 +294,18 @@ export function endOnePressWait(): void {
   waitEnded = true;
 }
 
-/** Hands this launch's wait on to the page about to load. A page no launch opened, or whose launch has drawn its run, hands on nothing. */
+/** Set once this page has handed its press's wait on: the press's own launch has left the page. */
+let handedOn = false;
+
+/**
+ * Hands the press's wait on to the page about to load, once, from the page a
+ * run key's address opened: that hand-off is the press's own launch. A later
+ * launch from any page, the run's page the press led to included, waits on
+ * its own, and so does a page no press opened or whose run is drawn.
+ */
 export function carryOnePressWait(): void {
-  if (waitSince === null || waitEnded) return;
+  if (!asked || handedOn || waitSince === null || waitEnded) return;
+  handedOn = true;
   try { window.sessionStorage.setItem(WAIT_KEY, JSON.stringify({ since: waitSince, carry: Date.now() })); } catch { /* storage is optional */ }
 }
 
