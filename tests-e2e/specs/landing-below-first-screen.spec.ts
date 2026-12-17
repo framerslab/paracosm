@@ -737,10 +737,10 @@ test('on a phone one key names the open example and opens a one-column list of a
 
 /** The demo's files, as the page names them. */
 const DEMO = {
-  video: '/demo/calm-2026-12-03.mp4',
-  poster: '/demo/calm-2026-12-03-poster.jpg',
-  captions: '/demo/calm-2026-12-03.vtt',
-  chapters: '/demo/calm-2026-12-03-chapters.vtt',
+  video: '/demo/press-2026-12-16.mp4',
+  poster: '/demo/press-2026-12-16-poster.jpg',
+  captions: '/demo/press-2026-12-16.vtt',
+  chapters: '/demo/press-2026-12-16-chapters.vtt',
 } as const;
 /**
  * A three-second VP8 clip the test browser can decode. Playwright's Chromium
