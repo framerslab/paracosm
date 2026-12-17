@@ -23,7 +23,7 @@
  * @module paracosm/dashboard/shared/LeaderCard
  */
 import * as React from 'react';
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent as NameKeyEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ScenarioContext } from '../../App';
 import { sendEvent } from '../../analytics/send';
@@ -78,7 +78,7 @@ export interface NameProps {
   onBlur(event: FocusEvent<HTMLElement>): void;
   onClick(event: MouseEvent<HTMLElement>): void;
   /** With the name focused and its card open, the arrow, page, Home and End keys scroll the card's long orders. */
-  onKeyDown(event: KeyboardEvent<HTMLElement>): void;
+  onKeyDown(event: NameKeyEvent<HTMLElement>): void;
 }
 
 interface Opened {
