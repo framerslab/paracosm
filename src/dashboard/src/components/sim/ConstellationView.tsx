@@ -6,7 +6,9 @@
  *
  * Pure SVG, no D3, no canvas. The position table + distance map are
  * memoized on actorIds.length so a 50-actor sim re-rendering at SSE
- * cadence stays under 16ms.
+ * cadence stays under 16ms. A run of more than 50 actors draws its
+ * edges bundled, one path for each level of opacity, so the page holds
+ * a hundred edge elements at most where 300 actors have 44,850 pairs.
  *
  * @module paracosm/dashboard/sim/ConstellationView
  */
@@ -31,6 +33,65 @@ const LABEL_MARGIN = 80;
 /** Hide per-edge HEXACO distance labels at this many actors or above.
  *  N=9 → 36 edges; labels start to visually pile up beyond that. */
 const EDGE_LABEL_CAP = 9;
+/**
+ * A run of more actors than this draws its edges bundled: one path for
+ * each level of opacity, holding every pair drawn at that level. Up to
+ * here each pair is a line of its own. The pairs grow with the square of
+ * the actors (1,225 at 50, 44,850 at 300), and as one element each, all
+ * under one parent, they were most of a 300-actor run's page: every
+ * pass over the page's elements paid for each of them.
+ */
+const EDGE_BUNDLE_ABOVE = 50;
+/** How much an edge outside the focused cohort keeps of its opacity. */
+const OFF_FOCUS_EDGE = 0.12;
+
+/** An edge's opacity: brighter the closer its pair, faded outside the focused cohort. */
+function edgeOpacity(normalized: number, focusMul: number): number {
+  return Math.max(0.06, Math.min(0.95, 1 - normalized)) * focusMul;
+}
+
+/** The edges drawn at one level of opacity, as one path. */
+interface EdgeBundle {
+  /** The opacity in hundredths, from 1. */
+  level: number;
+  /** How many pairs the path holds. */
+  pairs: number;
+  /** The path: one line segment for each pair. */
+  d: string;
+}
+
+/**
+ * Every pair's edge, gathered by its opacity rounded to a hundredth: one
+ * path for each level, in rising order. `inFocus` says, actor by actor,
+ * whether the actor is in the focused cohort; null when no cohort is
+ * focused.
+ */
+function bundleEdges(
+  actorIds: readonly string[],
+  positions: ReadonlyArray<{ cx: number; cy: number }>,
+  pairs: ReadonlyArray<{ a: string; b: string; normalized: number }>,
+  inFocus: readonly boolean[] | null,
+): EdgeBundle[] {
+  const indexOf = new Map(actorIds.map((id, index) => [id, index]));
+  const tenth = (value: number) => Math.round(value * 10) / 10;
+  const byLevel = new Map<number, string[]>();
+  for (const pair of pairs) {
+    const i = indexOf.get(pair.a);
+    const j = indexOf.get(pair.b);
+    const pa = i === undefined ? undefined : positions[i];
+    const pb = j === undefined ? undefined : positions[j];
+    if (i === undefined || j === undefined || !pa || !pb) continue;
+    const focusMul = inFocus === null || (inFocus[i] && inFocus[j]) ? 1 : OFF_FOCUS_EDGE;
+    const level = Math.max(1, Math.round(edgeOpacity(pair.normalized, focusMul) * 100));
+    const segment = `M${tenth(pa.cx)} ${tenth(pa.cy)}L${tenth(pb.cx)} ${tenth(pb.cy)}`;
+    const segments = byLevel.get(level);
+    if (segments) segments.push(segment);
+    else byLevel.set(level, [segment]);
+  }
+  return Array.from(byLevel)
+    .sort(([a], [b]) => a - b)
+    .map(([level, segments]) => ({ level, pairs: segments.length, d: segments.join('') }));
+}
 
 /** Polar layout. Actor 0 sits at 12 o'clock; rest fan clockwise. */
 function computePositions(actorCount: number): Array<{ cx: number; cy: number; angle: number }> {
@@ -70,14 +131,17 @@ export function ConstellationView({ state, onActorClick }: ConstellationViewProp
   const traitsSig = traits.map((t) => `${t.name}:${Object.values(t.hexaco).join(',')}`).join('|');
   const distances = React.useMemo(() => computeHexacoDistances(traits), [traitsSig]);
 
+  const bundled = actorIds.length > EDGE_BUNDLE_ABOVE;
+  // Read by the edges drawn one line a pair; bundled edges read the pairs themselves.
   const pairLookup = React.useMemo(() => {
     const m = new Map<string, number>();
+    if (bundled) return m;
     for (const p of distances.pairs) {
       m.set(`${p.a}|${p.b}`, p.normalized);
       m.set(`${p.b}|${p.a}`, p.normalized);
     }
     return m;
-  }, [distances]);
+  }, [distances, bundled]);
 
   const scenario = useScenarioContext();
   const nodeStats = React.useMemo(
@@ -99,6 +163,19 @@ export function ConstellationView({ state, onActorClick }: ConstellationViewProp
   }, [cohorts]);
   const isInFocus = (id: string): boolean =>
     focusedArchetype === null || archetypeById.get(id) === focusedArchetype;
+  // Which actors are in the focused cohort, actor by actor; empty when no
+  // cohort is focused.
+  const focusMask = focusedArchetype === null
+    ? ''
+    : actorIds.map(id => (isInFocus(id) ? '1' : '0')).join('');
+  // Kept while the actors, their traits and the focused cohort stay as
+  // they are: every event of the run re-renders this view with a new
+  // state, and `distances` is new only when an actor or a trait is.
+  const edgeBundles = React.useMemo(() => {
+    if (!bundled) return null;
+    const inFocus = focusMask === '' ? null : Array.from(focusMask, flag => flag === '1');
+    return bundleEdges(actorIds, positions, distances.pairs, inFocus);
+  }, [bundled, positions, distances, focusMask]);
 
   if (actorIds.length === 0) {
     return (
@@ -125,7 +202,17 @@ export function ConstellationView({ state, onActorClick }: ConstellationViewProp
         role="img"
         aria-label={`Constellation of ${actorIds.length} actors`}
       >
-        {actorIds.map((idA, i) => actorIds.slice(i + 1).map((idB) => {
+        {edgeBundles ? edgeBundles.map(bundle => (
+          <path
+            key={bundle.level}
+            data-edge-bundle={bundle.pairs}
+            className={styles.edge}
+            d={bundle.d}
+            fill="none"
+            strokeOpacity={bundle.level / 100}
+            strokeWidth={1.5}
+          />
+        )) : actorIds.map((idA, i) => actorIds.slice(i + 1).map((idB) => {
           const pa = positions[i];
           const pb = positions[actorIds.indexOf(idB)];
           if (!pa || !pb) return null;
@@ -134,8 +221,8 @@ export function ConstellationView({ state, onActorClick }: ConstellationViewProp
           // either endpoint outside is enough to fade. Cross-cohort
           // edges are inherently mixed, so we treat them as off-focus.
           const edgeInFocus = isInFocus(idA) && isInFocus(idB);
-          const focusMul = focusedArchetype === null ? 1 : (edgeInFocus ? 1 : 0.12);
-          const opacity = Math.max(0.06, Math.min(0.95, 1 - norm)) * focusMul;
+          const focusMul = focusedArchetype === null ? 1 : (edgeInFocus ? 1 : OFF_FOCUS_EDGE);
+          const opacity = edgeOpacity(norm, focusMul);
           // Suppress per-edge labels when there's no HEXACO spread —
           // either every actor has an empty hexaco map (status frame
           // in flight, or replayed sessions where it was never
