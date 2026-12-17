@@ -63,10 +63,16 @@ try {
   result.options = await leader.locator('option').allInnerTexts();
   log(`options: ${JSON.stringify(result.options)}`);
   result.forkOn = [];
+  const forkKey = dialog.getByRole('button', { name: 'Fork', exact: true });
+  result.forkOnAtOpen = await forkKey.isEnabled();
+  const opened = Date.now();
+  while (!(await forkKey.isEnabled()) && Date.now() - opened < 10000) await page.waitForTimeout(100);
+  result.forkOnAfterMs = Date.now() - opened;
   for (let i = 0; i < result.options.length; i++) {
     await leader.selectOption({ index: i });
-    result.forkOn.push(await dialog.getByRole('button', { name: 'Fork', exact: true }).isEnabled());
+    result.forkOn.push(await forkKey.isEnabled());
   }
+  result.costLine = await dialog.getByText(/Estimated cost/).first().innerText().catch(() => null);
   log(`Fork on per option: ${JSON.stringify(result.forkOn)}`);
   await leader.selectOption({ index: 0 });
   await shot('fork-dialog');
