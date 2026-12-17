@@ -36,7 +36,7 @@ import { useRecordedHeaderMetrics, useScenarioById } from '../../hooks/useScenar
 import { PairFigures } from './PairFigures';
 import { figureValue, pairFigureRows } from './pair-figures';
 import { EmptyTab } from '../layout/EmptyTab';
-import { useOnePressStage, onePressWaitCarried } from '../quickstart/first-screen/onePress';
+import { useOnePressStage, onePressWaitCarried, endOnePressWait } from '../quickstart/first-screen/onePress';
 import { OnePressStatus } from './OnePressStatus';
 import { TabLoading } from '../layout/lazyTab';
 import { useReveal } from '../shared/Loading';
@@ -335,7 +335,12 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // then, named from the scenario's preset or from the last launch this
   // browser stored, a run the feed may not hold.
   const hasRoster = state.actorIds.length > 0;
-  const start = runTabStart({ runDrawn: hasRoster || state.isComplete, feedRead, online });
+  const runDrawn = hasRoster || state.isComplete;
+  // The carried wait ends once this page has shown it and its run is drawn, so a later
+  // Run tab or Settings launch from the page shows its own wait, not the press's.
+  const carriedWaitShown = useRef(false);
+  useEffect(() => { if (runDrawn && carriedWaitShown.current) endOnePressWait(); }, [runDrawn]);
+  const start = runTabStart({ runDrawn, feedRead, online });
   const waiting = start === 'loading' || Boolean(runStarting && !hasRoster);
   // The run's page fades in over the placeholder when the placeholder showed.
   const reveal = useReveal('tab:SimView', !waiting);
@@ -346,7 +351,10 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   if (onePress.kind !== 'idle') return <OnePressStatus stage={onePress} />;
   if (launching && !hasRoster && !state.isComplete) {
     // A run key's launch goes on in the words its press began with, from one page to the next, until turn 1.
-    if (onePressWaitCarried()) return <OnePressStatus stage={{ kind: 'starting' }} />;
+    if (onePressWaitCarried()) {
+      carriedWaitShown.current = true;
+      return <OnePressStatus stage={{ kind: 'starting' }} />;
+    }
     return (
       <div className={styles.centerState}>
         <div className={styles.centerStateWords} role="status" aria-live="polite">

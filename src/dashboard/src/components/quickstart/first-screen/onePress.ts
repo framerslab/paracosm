@@ -281,14 +281,22 @@ export function onePressSince(): number {
   return waitSince ?? loadedAt;
 }
 
+/** Set once the launch this page's wait belongs to has drawn its run: a later launch from the page waits on its own. */
+let waitEnded = false;
+
 /** Whether the page before handed this page a launch's wait: the run's page that opens after Start shows it too. */
 export function onePressWaitCarried(): boolean {
-  return carried !== null;
+  return carried !== null && !waitEnded;
 }
 
-/** Hands this launch's wait on to the page about to load. A page no launch opened hands on nothing. */
+/** Ends this page's launch wait once its run is drawn, so a later Run tab or Settings launch shows its own wait and clock. */
+export function endOnePressWait(): void {
+  waitEnded = true;
+}
+
+/** Hands this launch's wait on to the page about to load. A page no launch opened, or whose launch has drawn its run, hands on nothing. */
 export function carryOnePressWait(): void {
-  if (waitSince === null) return;
+  if (waitSince === null || waitEnded) return;
   try { window.sessionStorage.setItem(WAIT_KEY, JSON.stringify({ since: waitSince, carry: Date.now() })); } catch { /* storage is optional */ }
 }
 
