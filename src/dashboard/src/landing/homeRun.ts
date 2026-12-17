@@ -1402,8 +1402,9 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
    * switch on a phone), over the run and taking no room of its own, and
    * scrolls inside itself when the orders are long. Hover or focus opens it;
    * a press on the side's name keeps it open until a second press, Escape or
-   * a press outside; on a touch screen a press on the switch opens it beside
-   * the colony it shows. It stays open while the run plays: unlike the other
+   * a press outside; on a touch screen a press on the switch of the colony
+   * already shown opens it beside that colony, and a press that changes the
+   * colony leaves the field uncovered. It stays open while the run plays: unlike the other
    * cards it holds no clock, and a turn's change leaves it open. Each name
    * names its card with aria-describedby, so a screen reader reads the card
    * as the name's description.
@@ -1452,6 +1453,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   let leaderOpen: { side: SideIndex; from: HTMLElement; pinned: boolean } | null = null;
   let leaderComing = 0;
   let leaderLeaving = 0;
+  /** Which colony the phone showed when the last press on a switch began: only a tap on the shown colony's switch opens its card. */
+  let shownAtPress: string | null = null;
   /** How the last press on a name came: a touch opens the switch's card too. */
   let leaderPress = '';
   const leaderSeen = new Set<SideIndex>();
@@ -1522,7 +1525,10 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     from.addEventListener('pointerleave', event => {
       if (event.pointerType !== 'touch') leaveLeaderSoon();
     });
-    from.addEventListener('pointerdown', event => { leaderPress = event.pointerType; });
+    from.addEventListener('pointerdown', event => {
+      leaderPress = event.pointerType;
+      shownAtPress = sides.getAttribute('data-shown');
+    });
     // With focus on the name, the arrow, page, Home and End keys scroll its open card's long orders.
     from.addEventListener('keydown', event => {
       if (leaderOpen?.side !== side || leaderOpen.from !== from) return;
@@ -1543,8 +1549,11 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
         else openLeaderCard(side, from, true);
         return;
       }
-      // The switch shows its colony, as it did; on a touch screen its leader's card opens beside it as well.
-      if (touch) openLeaderCard(side, from, true);
+      // The switch shows its colony, as it did. On a touch screen a tap on the switch of the colony already shown opens its leader's
+      // card, and a second tap closes it: a tap that changes the colony leaves the field uncovered, so its people and tools stay in reach.
+      if (!touch || shownAtPress !== String(side)) return;
+      if (leaderOpen?.side === side && leaderOpen.pinned) closeLeaderCard();
+      else openLeaderCard(side, from, true);
     });
   }
   for (const { box } of leaderCards) {

@@ -880,8 +880,10 @@ A fork's `fork-running` frame names the fork's own leader the same way.
 Hover or focus opens the card, and leaving both the name and the card, or
 Escape, closes it. A press on a name with no press of its own keeps the card
 open until a second press or a press outside; on a touch screen a tap on a
-colony's tab or the landing page's switch shows the colony and opens the card
-beside it, and a colony's name on Watch keeps its press, which opens the
+colony's tab on Watch shows the colony and opens the card beside it, a tap on
+the landing page's switch shows its colony and, on the colony already shown,
+opens the card (a second tap closes it), so a tap that changes the colony
+leaves its field uncovered, and a colony's name on Watch keeps its press, which opens the
 leader's report. The card stands over the page and takes no room, fills its
 width and scrolls inside itself, and with its name focused the arrow, page,
 Home and End keys scroll it, so focus stays on the name. It holds no clock

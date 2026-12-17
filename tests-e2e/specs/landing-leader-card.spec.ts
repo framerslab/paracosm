@@ -19,8 +19,9 @@
  *   pointer;
  * - the card stays open while the run plays on to the next turn;
  * - a press on a side's name keeps its card open, and a press outside closes
- *   it; on a touch screen a tap on the switch shows the colony and opens its
- *   leader's card, and a tap outside closes it;
+ *   it; on a touch screen a tap on the switch shows the colony, a tap on the
+ *   shown colony's switch opens its leader's card, and a second tap or a tap
+ *   outside closes it;
  * - on the hosted demo each leader's first card counts once a page view as
  *   leader_card_open, the landing page's (tests-e2e/support/consent-server.ts).
  *
@@ -240,14 +241,23 @@ test("a press on a side's name keeps its card open until a press outside or a se
   }
 });
 
-test('on a touch screen a tap on the switch shows the colony and opens its leader’s card, and a tap outside closes it', async ({ browser }) => {
+test('on a touch screen a tap on the switch shows the colony, a tap on the shown colony’s switch opens its leader’s card, and a tap outside closes it', async ({ browser }) => {
   const { page, errors, close } = await open(browser, 'light', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   try {
-    await replay(page).locator('.lp-leader-key').nth(1).tap();
+    const key = replay(page).locator('.lp-leader-key').nth(1);
+    await key.tap();
     await expect(replay(page).locator('.lp-sides'), 'the switch shows its colony, as it did').toHaveAttribute('data-shown', '1');
+    // A tap that changes the colony leaves its field uncovered.
+    await expect(cardOf(page, 1)).toBeHidden();
+    await key.tap();
     await expect(cardOf(page, 1)).toBeVisible();
     await expect(cardOf(page, 1).locator('.lp-leader-trait')).toHaveCount(6);
     await page.locator('#lp-title').tap();
+    await expect(cardOf(page, 1)).toBeHidden();
+    // A second tap on the shown colony's switch closes the card too.
+    await key.tap();
+    await expect(cardOf(page, 1)).toBeVisible();
+    await key.tap();
     await expect(cardOf(page, 1)).toBeHidden();
     expect(errors).toEqual([]);
   } finally {
