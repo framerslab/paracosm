@@ -306,6 +306,42 @@ for (const tab of ['sim', 'reports'] as const) {
   }
 }
 
+test('after a run key is pressed, Watch keeps the words the press began with until turn 1', async ({ page }) => {
+  const feed = await openHeldFeed(page, [frame('connected', {}), frame('replay_done', {})]);
+  // The page the press opened hands its wait on as it loads the run's page (onePress.ts, carryOnePressWait).
+  await page.addInitScript(actors => {
+    localStorage.setItem('paracosm:launchPending', '1');
+    localStorage.setItem('paracosm:activeRunActors', actors);
+    sessionStorage.setItem('paracosm:one-press-wait', JSON.stringify({ since: Date.now() - 2000, carry: Date.now() }));
+  }, JSON.stringify(LAUNCHED));
+  try {
+    await page.goto('/sim?tab=sim');
+    await expect.poll(() => frameCount(page, 'replay_done')).toBe(1);
+    const watch = page.locator('#tabpanel-sim');
+    const wait = watch.getByTestId('one-press-status');
+    await expect(wait).toHaveAttribute('data-stage', 'starting');
+    await expect(wait.getByText('Turn 1 shows here as soon as it arrives.', { exact: true })).toBeVisible();
+    await expect(wait.getByTestId('one-press-clock')).toHaveText(/^\d+ s so far\.$/);
+    await expect(watch.getByText('Launching Simulation...', { exact: true })).toHaveCount(0);
+
+    feed.send(frame('active_scenario', { id: 'mars-genesis', runKey: 'new-quickstart' }),
+      frame('status', { phase: 'starting', maxTurns: 2 }));
+    await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
+    await expect(wait).toBeVisible();
+    await expect(watch.getByText('Launching Simulation...', { exact: true })).toHaveCount(0);
+    const actors = [
+      { name: 'Mara Vale', archetype: 'The Engineer' },
+      { name: 'Ellis Shaw', archetype: 'The Medic' },
+    ];
+    feed.send(frame('status', { phase: 'parallel', actors }));
+    await expect(watch.getByRole('button', { name: actors[0].name, exact: true })).toBeVisible();
+    await expect(wait).toHaveCount(0);
+  } finally {
+    await page.close();
+    feed.close();
+  }
+});
+
 test('Watch shows only the launch indicator until the run sends its roster', async ({ page }) => {
   const feed = await openHeldFeed(page, [frame('connected', {}), frame('replay_done', {})]);
   await page.addInitScript(actors => {
