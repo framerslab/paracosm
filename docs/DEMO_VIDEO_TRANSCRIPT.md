@@ -11,9 +11,10 @@ The demo is a captioned screen recording of the live site with no narration. Its
 
 - `press-2026-12-16.mp4`: The full cut, 59 seconds, 1280 by 720, with `press-2026-12-16.vtt` (captions) and `press-2026-12-16-chapters.vtt` (chapters).
 - `press-2026-12-16-hero.mp4` and `press-2026-12-16-hero.gif`: The hero loop, 22 seconds, Watch and Reports only.
+- `press-2026-12-16-part-choose.mp4`, `-part-write`, `-part-watch`, `-part-reports` and `-part-fork`: One clip per chapter, cut from the same recording as the full cut.
 - `press-2026-12-16-poster.jpg`, `press-2026-12-16-hero-poster.jpg`, three stills (`-still-write`, `-still-watch`, `-still-reports`) and two contact sheets.
 
-The earlier `calm-2026-12-03` files stay in `assets/demo/` so links to them keep working.
+The earlier `calm-2026-12-03` files stay in `assets/demo/`, and the package keeps their poster and tracks, so links to them keep working.
 
 The recorder is `scripts/remotion/record-demo.mjs`, run by the `demo-video` workflow. See `docs/design/demo-video/README.md` for how a new cut is recorded and checked.
 
