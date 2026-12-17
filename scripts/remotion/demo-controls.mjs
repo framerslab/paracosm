@@ -1,7 +1,7 @@
-/** The saved-run links Run shows in the start band or on the latest run card. */
+/** The saved-run links Run shows in the start band or on the latest run card, and the one Watch offers when a press's run cannot start. */
 export function runReplayLink(page) {
   return page.getByRole('link', {
-    name: /^(?:Watch our team’s run|Watch your last run again|Replay last run:)/,
+    name: /^(?:Watch our team’s run|Watch your last run again|Replay last run:|Watch a saved run instead)/,
   }).first();
 }
 
