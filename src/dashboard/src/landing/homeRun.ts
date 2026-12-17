@@ -47,8 +47,6 @@ export const START_MS = 1_800;
 export const TILE_STEPS = 4;
 /** The generations one step on screen moves on. */
 const STEP_GENERATIONS = GENERATIONS_PER_TURN / TILE_STEPS;
-/** One step of tiles: the steps share the time people take to cross the field. */
-const STEP_MS = MOVE_MS / TILE_STEPS;
 /** How long a tile takes to change strength, inside its step. */
 export const TILE_FADE_MS = 700;
 /** The first arrival in a turn, and the last. */
@@ -58,6 +56,8 @@ const LAST_ARRIVAL_MS = 5_600;
 const TILE_OPACITY = [0, 0.18, 0.32, 0.5, 1] as const;
 /** The gap between two tiles, in pixels. */
 const TILE_GAP = 2;
+/** The narrowest a person's or a tile's card goes to stand beside them. */
+const NARROW_CARD_PX = 260;
 /** How far a name stands from its person: the room crowd.ts keeps for it. */
 const NAME_GAP_PX = 12;
 /** How many of a turn's measures stand under each field. */
@@ -159,38 +159,40 @@ const easeOut = (t: number): number => 1 - (1 - Math.max(0, Math.min(1, t))) ** 
 
 /**
  * The generation a moment of a turn shows: a step of STEP_GENERATIONS every
- * STEP_MS, reaching the turn's last generation as people arrive. Turn 0 opens
- * grown, one step short of its last generation, so the first thing on screen
- * is a whole field. A held moment, and the verdict, show the turn as it ends.
+ * STEP_GAP_MS from the turn's start, reaching the turn's last generation as
+ * people arrive. Turn 0 opens grown, one step short of its last generation,
+ * and takes that step at once, so the first thing on screen is a whole field.
+ * A held moment, and the verdict, show the turn as it ends.
  */
 export function shownGeneration(index: number, elapsed: number, held: boolean): number {
   if (held) return GENERATIONS_PER_TURN;
   return Math.min(GENERATIONS_PER_TURN, firstGeneration(index) + stepsTaken(index, elapsed) * STEP_GENERATIONS);
 }
 
-/** The generation a turn opens on: turn 0 one step short of whole, every other turn its first. */
+/** The generation a turn's steps start from: turn 0 one step short of whole, every other turn its first. */
 function firstGeneration(index: number): number {
-  return index === 0 ? GENERATIONS_PER_TURN - (Math.ceil(START_MS / STEP_MS) - 1) * STEP_GENERATIONS : 0;
+  return index === 0 ? GENERATIONS_PER_TURN - STEP_GENERATIONS : 0;
 }
 
 /**
- * The steps a turn has taken by a moment, never past its last generation. Each
- * step starts a fade's length early, so the last one has faded in by MOVE_MS
- * and the turn's hold stands still from there, and turn 0 is whole before it
- * hands over.
+ * The time between two steps on screen. A turn's first step starts with the
+ * turn, so its headline, tiles, people and figures all start moving together,
+ * and its last step has faded in by MOVE_MS, when people have arrived.
  */
+const STEP_GAP_MS = (MOVE_MS - TILE_FADE_MS) / (TILE_STEPS - 1);
+
+/** The steps a turn has taken by a moment, the first at its start, never past its last generation. */
 function stepsTaken(index: number, elapsed: number): number {
-  return Math.min((GENERATIONS_PER_TURN - firstGeneration(index)) / STEP_GENERATIONS, Math.floor((Math.max(0, elapsed) + TILE_FADE_MS) / STEP_MS));
+  return Math.min((GENERATIONS_PER_TURN - firstGeneration(index)) / STEP_GENERATIONS, Math.floor(Math.max(0, elapsed) / STEP_GAP_MS) + 1);
 }
 
 /**
- * How long ago the step on screen began, which its tiles fade in from. A turn
- * opens a whole fade in, on the field the turn before ended with. Once the
- * field is whole it keeps counting from that last step, so the whole field
+ * How long ago the step on screen began, which its tiles fade in from. Once
+ * the field is whole it keeps counting from that last step, so the whole field
  * never fades in a second time while the turn holds.
  */
 export function stepSince(index: number, elapsed: number): number {
-  return Math.max(0, elapsed) + TILE_FADE_MS - stepsTaken(index, elapsed) * STEP_MS;
+  return Math.max(0, elapsed) - (stepsTaken(index, elapsed) - 1) * STEP_GAP_MS;
 }
 
 /**
@@ -1124,8 +1126,9 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   /**
    * Stands the card on its own colony's field, so it never covers the other
    * colony, the figures or the words over the field: beside what it was opened
-   * on where the column has room, else over it or under it, else at the end of
-   * the field further from it. A trace line's card stands by the mark the line
+   * on where the column has room, else over it or under it, else (a person's
+   * or a tile's) narrowed to the room beside it, else at the end of the field
+   * further from it. A trace line's card stands by the mark the line
    * lights. A card that the window would cut there (a short window scrolled to
    * the trace), and every card on a phone, stands over or under what it was
    * opened on.
@@ -1155,9 +1158,22 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
         [at.left - 10 - w >= column.left, at.left - 10 - w, level],
         [at.top - 8 - h >= field.top, across, at.top - 8 - h],
         [at.bottom + 8 >= field.top && at.bottom + 8 + h <= field.bottom, across, at.bottom + 8],
-        [true, across, middle < field.top + field.height / 2 ? Math.max(field.top, field.bottom - h) : field.top],
       ];
-      const [, left, top] = spots.find(([fits]) => fits)!;
+      const spot = spots.find(([fits]) => fits);
+      // A person's or a tile's card with no room at its own width narrows to stand beside them: over them, it would take the pointer.
+      if (!spot && target.kind !== 'item') {
+        const [before, after] = [at.left - 10 - column.left, column.right - at.right - 10];
+        const beside = Math.floor(Math.max(before, after));
+        if (beside >= NARROW_CARD_PX) {
+          const wide = card.style.width;
+          card.style.width = `${beside}px`;
+          const tall = card.offsetHeight;
+          const top = Math.max(field.top, Math.min(field.bottom - tall, middle - tall / 2));
+          if (top >= header && top + tall <= window.innerHeight) return put(before >= after ? at.left - 10 - beside : at.right + 10, top);
+          card.style.width = wide;
+        }
+      }
+      const [left, top] = spot ? [spot[1], spot[2]] : [across, middle < field.top + field.height / 2 ? Math.max(field.top, field.bottom - h) : field.top];
       if (top >= header && top + h <= window.innerHeight) return put(left, top);
     }
     const left = Math.max(frame.left, Math.min(frame.right - w, anchor.left + Math.min(anchor.width, w) / 2 - w / 2));
@@ -1435,7 +1451,9 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     drawnTiles = tiles;
     for (const side of SIDES) {
       const now = tilesAt(side, index, generation)!;
-      const before = generation > 0 ? tilesAt(side, index, Math.max(0, generation - STEP_GENERATIONS)) : index > 0 ? tilesAt(side, index - 1, GENERATIONS_PER_TURN) : null;
+      // A step fades in from the step before; a turn's first step from the field the turn before ended on, so a turn opens without a jump.
+      const from = generation - STEP_GENERATIONS;
+      const before = index > 0 && from <= 0 ? tilesAt(side, index - 1, GENERATIONS_PER_TURN) : from >= 0 ? tilesAt(side, index, from) : null;
       drawTiles(side, now, part < 1 ? before : null, part);
     }
     sides.setAttribute('data-generation', `${Math.min(index, digest.turns)}.${generation}`);
