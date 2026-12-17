@@ -35,7 +35,7 @@
  * verdict, 8 to 10 frames.
  */
 import { peopleOfNote } from '../components/viz/grid/crowd';
-import { leaderOrders, ordersText, presetLeadersOf } from '../components/shared/leaderOrders';
+import { leaderOrders, ordersText, presetLeadersOf, type OrdersFrom } from '../components/shared/leaderOrders';
 
 /** One event of a saved run's replay stream, as the server sent it. */
 export interface SavedRunEvent {
@@ -159,12 +159,20 @@ export interface ReplayLeader {
   archetype: string;
   hexaco: Record<string, number>;
   /**
+   * The leader's profile on another trait model (`ai-agent`, say), as the
+   * run's roster or the leader's artifact records it: the card shows that
+   * model's axes. Left out for a HEXACO leader.
+   */
+  traitProfile?: { modelId: string; traits: Record<string, number> };
+  /**
    * The orders the leader runs on, in full, which the leader's card on the
    * page shows: those the run records (its opening roster's, else the
    * leader's artifact's), else, for one of the scenario's preset leaders,
    * the preset's (components/shared/leaderOrders.ts); '' when neither holds any.
    */
   instructions: string;
+  /** Where `instructions` come from: the run's record, the scenario's preset leader, or nowhere. The card says which. */
+  instructionsFrom: OrdersFrom;
 }
 
 /**
@@ -328,19 +336,29 @@ function inputOf(scenario: Fields | null, file: Fields | null): ReplayInput | nu
 }
 
 /**
- * The orders a leader's result records in its artifact
- * (`scenarioExtensions.paracosmInternal.leader.instructions`), found by the
- * name the artifact keeps for its leader; '' where no result records them.
+ * The leader a result's artifact records (`scenarioExtensions.paracosmInternal.leader`,
+ * with its orders and trait profile), found by the name the artifact keeps
+ * for its leader; null where no result records one.
  */
-function artifactOrders(run: SavedRun, name: string): string {
+function artifactLeader(run: SavedRun, name: string): Fields | null {
   for (const event of run.events) {
     if (event.event !== 'result' || !isFields(event.data) || !isFields(event.data.artifact)) continue;
     const extensions = event.data.artifact.scenarioExtensions;
     const internal = isFields(extensions) ? extensions.paracosmInternal : null;
     const leader = isFields(internal) ? internal.leader : null;
-    if (isFields(leader) && leader.name === name && ordersText(leader.instructions)) return ordersText(leader.instructions);
+    if (isFields(leader) && leader.name === name) return leader;
   }
-  return '';
+  return null;
+}
+
+/** A recorded profile on a trait model other than HEXACO, as `{ traitProfile }`, from the first source that holds one; else nothing. */
+function profileOf(...sources: unknown[]): Pick<ReplayLeader, 'traitProfile'> {
+  for (const source of sources) {
+    if (!isFields(source) || typeof source.modelId !== 'string' || source.modelId === 'hexaco' || !isFields(source.traits)) continue;
+    const traits = Object.entries(source.traits).filter((entry): entry is [string, number] => isNumber(entry[1]));
+    if (traits.length > 0) return { traitProfile: { modelId: source.modelId, traits: Object.fromEntries(traits) } };
+  }
+  return {};
 }
 
 /**
@@ -459,7 +477,9 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
     archetype: text(actor.archetype),
     hexaco: Object.fromEntries(Object.entries(isFields(actor.hexaco) ? actor.hexaco : {})
       .filter(([, value]) => typeof value === 'number')) as Record<string, number>,
-    instructions: ordersText(actor.instructions) || artifactOrders(run, text(actor.name)),
+    ...profileOf(actor.traitProfile, artifactLeader(run, text(actor.name))?.traitProfile),
+    instructions: ordersText(actor.instructions) || ordersText(artifactLeader(run, text(actor.name))?.instructions),
+    instructionsFrom: 'none' as OrdersFrom,
   })) as [ReplayLeader, ReplayLeader];
 
   const sim = simEvents(run);
@@ -563,7 +583,11 @@ export function buildLandingReplay(run: SavedRun, scenarioFiles: readonly unknow
   const scenarioName = run.scenario ?? (scenario ? text(scenario.name) : '');
   const file = scenarioFileOf(scenario, scenarioName, scenarioFiles);
   // A leader the run records no orders for takes its scenario's, where it is one of the scenario's preset leaders.
-  for (const leader of leaders) leader.instructions = leaderOrders(leader.instructions, leader, presetLeadersOf(file));
+  for (const leader of leaders) {
+    const orders = leaderOrders(leader.instructions, leader, presetLeadersOf(file));
+    leader.instructions = orders.text;
+    leader.instructionsFrom = orders.from;
+  }
   // What the run started from comes first: a run with no brief and no scenario file says so, before its measures need the file's starts.
   const input = inputOf(scenario, file);
   if (!input) throw new Error(`${named} has no brief, and its scenario file states no summary.`);

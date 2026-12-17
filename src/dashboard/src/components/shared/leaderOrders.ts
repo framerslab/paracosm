@@ -5,7 +5,8 @@
  * HEXACO scores), the orders the scenario gives that leader. A run recorded
  * before its opening roster carried orders records none, and a run of a
  * preset leader is given the preset's orders unless its launch wrote others.
- * Any other leader with no recorded orders has none to show.
+ * Any other leader with no recorded orders has none to show. A card heads the
+ * preset's orders with words that name the scenario as their source.
  *
  * The home page's digest (landing/replayDigest.ts) and Watch's leader card
  * read orders by this one rule, so a leader reads the same in both places.
@@ -60,7 +61,23 @@ export function presetOrdersFor(leader: NamedLeader, presetLeaders: readonly unk
   return isRecord(preset) ? ordersText(preset.instructions) : '';
 }
 
-/** A leader's orders: those the run records, else the preset's for a preset leader, else ''. */
-export function leaderOrders(recorded: unknown, leader: NamedLeader, presetLeaders: readonly unknown[]): string {
-  return ordersText(recorded) || presetOrdersFor(leader, presetLeaders);
+/** Where a card's orders come from: the run's record, the scenario's preset leader, or nowhere. */
+export type OrdersFrom = 'run' | 'scenario' | 'none';
+
+/** The words a card heads a leader's orders with, which say where they come from. */
+export const ORDERS_LABEL: Readonly<Record<Exclude<OrdersFrom, 'none'>, string>> = {
+  run: 'Orders',
+  scenario: 'The scenario\u2019s orders for this leader',
+};
+
+/**
+ * A leader's orders and where they come from: those the run records, else the
+ * preset's for a preset leader, else none. A card names the scenario as the
+ * source of a preset's orders, so they never read as orders the run recorded.
+ */
+export function leaderOrders(recorded: unknown, leader: NamedLeader, presetLeaders: readonly unknown[]): { text: string; from: OrdersFrom } {
+  const own = ordersText(recorded);
+  if (own) return { text: own, from: 'run' };
+  const preset = presetOrdersFor(leader, presetLeaders);
+  return preset ? { text: preset, from: 'scenario' } : { text: '', from: 'none' };
 }

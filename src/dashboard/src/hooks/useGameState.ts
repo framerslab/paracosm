@@ -521,6 +521,12 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
       // decisions come after this frame.
       if (dd.phase === 'fork-running') {
         state.isRunning = true;
+        // The fork's own leader, with the orders and scores the fork runs on, over what the recording named.
+        const forked = dd.leader as LeaderInfo | undefined;
+        if (forked && typeof forked === 'object' && typeof forked.name === 'string' && forked.name) {
+          const side = getActorSide(forked.name);
+          if (side) side.leader = { ...(side.leader ?? {}), ...forked };
+        }
         for (const id of state.actorIds) {
           const actor = state.actors[id];
           if (actor) {

@@ -187,7 +187,7 @@ for (const look of LOOKS) {
         const leader = roster[place - 1];
         const card = await readCard(page, headName(page, place), leader, presetOrders.get(leader.name)!, `1440-${look}-head-${place}`);
         // The run records no orders: the card says these are the scenario's.
-        await expect(card).toContainText("The scenario's orders for this leader");
+        await expect(card).toContainText('The scenario’s orders for this leader');
         await away(page);
         await expect(card).toBeHidden();
         await headName(page, place).hover();
@@ -329,7 +329,7 @@ test("a leader on another trait model shows that model's axes, a leader with no 
     await expect(first.locator('[data-leader-orders]')).toHaveText(ORDERS_FIRST);
     // Orders the run records are the run's own.
     await expect(first).toContainText('Orders');
-    await expect(first).not.toContainText("The scenario's orders");
+    await expect(first).not.toContainText('The scenario’s orders');
     await away(page);
     await expect(first).toBeHidden();
     // The second is on the ai-agent model: its own six axes by their names, never HEXACO's.

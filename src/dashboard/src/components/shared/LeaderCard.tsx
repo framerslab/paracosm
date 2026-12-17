@@ -7,7 +7,8 @@
  *
  * The card stands over the page, under its name or over it where the window
  * has more room there, and takes no room of its own; it fills its width and
- * scrolls inside itself when the orders are long. It is text, not a dialog:
+ * scrolls inside itself when the orders are long: with the name focused, the
+ * arrow, page, Home and End keys scroll it. It is text, not a dialog:
  * each name names its card with aria-describedby. It closes when the pointer
  * leaves both the name and the card, on Escape, and on a press outside. A
  * press on a name that has no press of its own keeps its card open until a
@@ -22,13 +23,14 @@
  * @module paracosm/dashboard/shared/LeaderCard
  */
 import * as React from 'react';
-import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { ScenarioContext } from '../../App';
 import { sendEvent } from '../../analytics/send';
 import type { LeaderInfo } from '../../hooks/useGameState';
 import { AiWritten } from './AiWritten';
-import { leaderOrders, presetLeadersOf } from './leaderOrders';
+import { leaderOrders, ORDERS_LABEL, presetLeadersOf } from './leaderOrders';
+import { scrollCard } from './scrollCard';
 import { barShare, leaderTraits, scoreText, traitModelField } from './leaderTraits';
 import styles from './LeaderCard.module.scss';
 
@@ -75,6 +77,8 @@ export interface NameProps {
   onFocus(event: FocusEvent<HTMLElement>): void;
   onBlur(event: FocusEvent<HTMLElement>): void;
   onClick(event: MouseEvent<HTMLElement>): void;
+  /** With the name focused and its card open, the arrow, page, Home and End keys scroll the card's long orders. */
+  onKeyDown(event: KeyboardEvent<HTMLElement>): void;
 }
 
 interface Opened {
@@ -111,9 +115,9 @@ export function useLeaderCards(leaders: readonly CardLeader[]): {
     const archetype = leader?.archetype ?? '';
     const traits = leaderTraits(leader ?? {});
     const recorded = leader?.instructions?.trim() ? leader.instructions : '';
-    const orders = leaderOrders(recorded, { name, archetype, hexaco: leader?.hexaco }, presets);
+    const { text: orders, from: ordersFrom } = leaderOrders(recorded, { name, archetype, hexaco: leader?.hexaco }, presets);
     const authored = (field: string) => leader?.aiAuthorship?.fields.includes(field) === true;
-    return { ...entry, name, archetype, traits, orders, authored: { name: authored('name'), archetype: authored('archetype'), orders: recorded !== '' && authored('instructions') } };
+    return { ...entry, name, archetype, traits, orders, ordersFrom, authored: { name: authored('name'), archetype: authored('archetype'), orders: recorded !== '' && authored('instructions') } };
   });
   const shownRef = useRef(shown);
   shownRef.current = shown;
@@ -164,7 +168,17 @@ export function useLeaderCards(leaders: readonly CardLeader[]): {
     box.style.left = `${Math.round(left)}px`;
     box.style.top = `${Math.round(Math.max(EDGE, top))}px`;
   }, []);
-  useBrowserLayoutEffect(() => { place(); });
+  // A card opens at the top of its orders.
+  const shownKey = useRef<string | null>(null);
+  useBrowserLayoutEffect(() => {
+    const key = open?.key ?? null;
+    if (key !== null && key !== shownKey.current) {
+      const box = boxes.current.get(key);
+      if (box) box.scrollTop = 0;
+    }
+    shownKey.current = key;
+    place();
+  });
 
   useEffect(() => {
     if (!open) return;
@@ -222,6 +236,12 @@ export function useLeaderCards(leaders: readonly CardLeader[]): {
         const into = event.relatedTarget instanceof Node && boxes.current.get(key)?.contains(event.relatedTarget);
         if (now?.key === key && now.anchor === anchor && !now.pinned && !into) close();
       },
+      onKeyDown: event => {
+        const now = opened.current;
+        const box = boxes.current.get(key);
+        if (now?.key !== key || now.anchor !== anchor || !box) return;
+        if (scrollCard(box, event.key)) event.preventDefault();
+      },
       onClick: event => {
         const touch = pressedBy.current === 'touch' || pressedBy.current === 'pen';
         pressedBy.current = '';
@@ -263,7 +283,8 @@ export function useLeaderCards(leaders: readonly CardLeader[]): {
           </ul>
         </>}
         {entry.orders && <>
-          <p className={styles.quiet} data-text="other">Orders</p>
+          {/* Orders the run did not record are the scenario's, and the card says so. */}
+          <p className={styles.quiet} data-text="other">{ORDERS_LABEL[entry.ordersFrom === 'scenario' ? 'scenario' : 'run']}</p>
           <p className={styles.orders} data-text="body" data-leader-orders=""><AiWritten authored={entry.authored.orders}>{entry.orders}</AiWritten></p>
         </>}
       </div>;

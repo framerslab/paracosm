@@ -871,16 +871,21 @@ frame carries each leader's `instructions` and, on another trait model, its
 `traitProfile`, and a leader's artifact records both. For a run whose record
 holds no orders for a leader who is one of its scenario's preset leaders (the
 same name, archetype and six HEXACO scores), the card shows the orders the
-scenario gives that leader, as the landing page's pinned run does
+scenario gives that leader under the words "The scenario’s orders for this
+leader", so they never read as orders the run recorded, as on the landing
+page's pinned run
 ([leaderOrders.ts](../src/dashboard/src/components/shared/leaderOrders.ts)).
+A fork's `fork-running` frame names the fork's own leader the same way.
 Hover or focus opens the card, and leaving both the name and the card, or
 Escape, closes it. A press on a name with no press of its own keeps the card
 open until a second press or a press outside; on a touch screen a tap on a
 colony's tab or the landing page's switch shows the colony and opens the card
 beside it, and a colony's name on Watch keeps its press, which opens the
 leader's report. The card stands over the page and takes no room, fills its
-width and scrolls inside itself, holds no clock and stays open while the run
-plays, and each name names its card with `aria-describedby`
+width and scrolls inside itself, and with its name focused the arrow, page,
+Home and End keys scroll it, so focus stays on the name. It holds no clock
+and stays open while the run plays, and each name names its card with
+`aria-describedby`
 ([LeaderCard.tsx](../src/dashboard/src/components/shared/LeaderCard.tsx) on
 Watch, `homeRun.ts` on the landing page). The first opening of each leader's
 card in a page view sends `leader_card_open`.

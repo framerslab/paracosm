@@ -21,6 +21,8 @@ import { GENERATIONS_PER_TURN, NEWEST_STRENGTH, tileFieldAt, tileGridFor, type T
 import { namedAt, placeCrowd, standKey, type Stander } from '../components/viz/grid/crowd';
 import { outcomeWords } from '../components/shared/outcomeWords';
 import { HEXACO_TRAITS, barShare, leaderTraits, scoreText, traitModelField } from '../components/shared/leaderTraits';
+import { ORDERS_LABEL } from '../components/shared/leaderOrders';
+import { scrollCard } from '../components/shared/scrollCard';
 import type { LandingReplay, ReplayMeasure, ReplayPerson, ReplaySide, ReplayTraceItem } from './replayDigest';
 
 // A static page that loads this module draws a field of its own with these and `paintTiles`.
@@ -1437,7 +1439,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     if (orders) {
       const words = line('lp-peek-words lp-leader-orders', orders);
       words.setAttribute('data-text', 'body');
-      parts.push(line('lp-peek-about', 'Orders'), words);
+      // Orders the run did not record are the scenario's, and the card says so.
+      parts.push(line('lp-peek-about', ORDERS_LABEL[leader.instructionsFrom === 'scenario' ? 'scenario' : 'run']), words);
     }
     box.append(...parts);
     root.append(box);
@@ -1477,10 +1480,13 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     window.clearTimeout(leaderComing);
     window.clearTimeout(leaderLeaving);
     if (leaderOpen && leaderOpen.side !== side) leaderCards[leaderOpen.side].box.hidden = true;
+    const opening = leaderOpen?.side !== side;
     // One card at a time: a person's, a tool's or a source's goes.
     closeCard(false);
     leaderOpen = { side, from, pinned: pinned || (leaderOpen?.side === side && leaderOpen.pinned) };
     leaderCards[side].box.hidden = false;
+    // A card opens at the top of its orders.
+    if (opening) leaderCards[side].box.scrollTop = 0;
     placeLeaderCard();
     if (!leaderSeen.has(side)) {
       leaderSeen.add(side);
@@ -1516,6 +1522,11 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       if (event.pointerType !== 'touch') leaveLeaderSoon();
     });
     from.addEventListener('pointerdown', event => { leaderPress = event.pointerType; });
+    // With focus on the name, the arrow, page, Home and End keys scroll its open card's long orders.
+    from.addEventListener('keydown', event => {
+      if (leaderOpen?.side !== side || leaderOpen.from !== from) return;
+      if (scrollCard(leaderCards[side].box, event.key)) event.preventDefault();
+    });
     from.addEventListener('focus', () => {
       if (from.matches(':focus-visible')) openLeaderCard(side, from, false);
     });

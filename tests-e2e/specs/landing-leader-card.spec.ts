@@ -138,7 +138,7 @@ for (const viewport of VIEWPORTS) {
           for (const [key, , score] of rows) expect(score).toBe(leaders[side].hexaco[key].toFixed(2));
           await expect(card.locator('.lp-leader-orders')).toHaveText(leaders[side].instructions);
           // The pinned run records no orders: the card says these are the scenario's.
-          await expect(card).toContainText("The scenario's orders for this leader");
+          await expect(card).toContainText('The scenario’s orders for this leader');
           // Over the run, taking no room of its own, filling its width and scrolling only inside itself.
           expect(await pageHeight(page), 'the card adds no height to the page').toBe(height);
           const box = await cardBox(card);

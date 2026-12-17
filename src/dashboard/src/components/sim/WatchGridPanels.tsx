@@ -189,11 +189,14 @@ export function WatchGridPanels({
         {actorIds.map((id, index) => {
           const leader = state.actors[id]?.leader;
           const select = () => onSelectPlace(index);
+          const card = onWatch && index < colonies ? leaderCards.nameProps(String(index), 'tab', 'shared', select) : null;
           return <button key={id} type="button" role="tab" id={`${gridId}-tab-${index}`} className={styles.placeKey}
             aria-controls={`${gridId}-panel-${index}`} aria-selected={place === index}
-            {...(onWatch && index < colonies ? leaderCards.nameProps(String(index), 'tab', 'shared', select) : { onClick: select })}
+            {...(card ?? { onClick: select })}
             tabIndex={place === index ? 0 : -1}
             onKeyDown={event => {
+              // The arrow keys move between the tabs; Up, Down and the page keys scroll an open leader's card.
+              if (card && !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) card.onKeyDown(event);
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
               event.preventDefault();
               const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
