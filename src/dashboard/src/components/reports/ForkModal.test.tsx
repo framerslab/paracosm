@@ -10,6 +10,7 @@ import { renderToString } from 'react-dom/server';
 import * as React from 'react';
 
 import { ForkModal } from './ForkModal.js';
+import { parentRunLeaders } from './ForkModal.helpers.js';
 import { ScenarioContext } from '../../App.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 
@@ -46,4 +47,42 @@ test('ForkModal: a run that holds no leader still says there is none to fork wit
   const html = render([]);
   assert.match(html, /No preset leaders available/);
   assert.match(html, /<button[^>]*disabled[^>]*>Fork<\/button>/);
+});
+
+test('ForkModal: a run of another scenario on another trait model is offered with its recorded leader, and Fork is on', () => {
+  const parent = {
+    metadata: { runId: 'run-a', seed: 42, scenario: { id: 'what-if-ops', name: 'What if ops' } },
+    scenarioExtensions: { paracosmInternal: { leader: {
+      name: 'Atlas', archetype: 'Autonomous Planner', unit: 'Ops', hexacoBaseline: {}, hexaco,
+      traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.8, 'verification-rigor': 0.3, deference: 0.4, 'risk-tolerance': 0.7, transparency: 0.6, 'instruction-following': 0.5 } },
+      instructions: 'Ship the fix before the audit.',
+    } } },
+  } as unknown as RunArtifact;
+  const html = renderToString(
+    <ScenarioContext.Provider value={compiled}>
+      <ForkModal parentArtifact={parent} atTurn={1} maxTurns={6}
+        costPreset="economy" provider="openai" runLeaders={parentRunLeaders(parent)} onConfirm={() => undefined} onClose={() => undefined} />
+    </ScenarioContext.Provider>,
+  ).replaceAll('<!-- -->', '');
+  assert.match(html, /Atlas \(Autonomous Planner\)/);
+  assert.doesNotMatch(html, /No preset leaders available/);
+  assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Fork<\/button>/);
+});
+
+test('ForkModal: a what-if pair run offers both of its leaders from their own artifacts, and Fork is on', () => {
+  const branch = (leader: typeof runLeaders[number], instructions: string) => ({
+    metadata: { runId: `what-if-${leader.archetype}`, seed: 42, scenario: { id: 'what-if-flood', name: 'What if flood' } },
+    scenarioExtensions: { paracosmInternal: { leader: { ...leader, hexacoBaseline: hexaco, instructions } } },
+  }) as unknown as RunArtifact;
+  const maris = branch(runLeaders[0], 'Keep the water ration until the pumps are fixed.');
+  const rook = branch(runLeaders[1], 'Open the port to relief ships first.');
+  const html = renderToString(
+    <ScenarioContext.Provider value={compiled}>
+      <ForkModal parentArtifact={maris} atTurn={1} maxTurns={6}
+        costPreset="economy" provider="openai" runLeaders={parentRunLeaders(maris, [maris, rook])} onConfirm={() => undefined} onClose={() => undefined} />
+    </ScenarioContext.Provider>,
+  ).replaceAll('<!-- -->', '');
+  assert.match(html, /Mayor Elena Maris \(Crisis Coordinator\)/);
+  assert.match(html, /Director Jonah Rook \(Continuity Operator\)/);
+  assert.doesNotMatch(html, /<button[^>]*disabled[^>]*>Fork<\/button>/);
 });

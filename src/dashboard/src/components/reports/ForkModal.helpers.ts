@@ -54,13 +54,16 @@ export function resolveLeaderPresets(
     ...(leader.aiAuthorship ? { aiAuthorship: { ...leader.aiAuthorship, fields: leader.aiAuthorship.fields.filter(field => field !== 'unit') } } : {}),
   }));
   // A run's leader the presets also hold is the preset's own record, with its written orders and
-  // authorship. A run's leader with no HEXACO profile (a run on another trait model) is not offered:
-  // its traits would be made up.
+  // authorship. A run's leader on another trait model is offered with its own trait profile. A run's
+  // leader with neither a HEXACO nor a trait profile is not offered: its traits would be made up.
   const presetByName = new Map(presetLeaders.map(leader => [leader.name, leader]));
-  const own = runLeaders.flatMap(leader => {
+  const own = runLeaders.flatMap((leader): ActorInput[] => {
+    // The unit is the fork's own, so it is no field the run's author wrote.
+    const authored = leader.aiAuthorship ? { aiAuthorship: { ...leader.aiAuthorship, fields: leader.aiAuthorship.fields.filter(field => field !== 'unit') } } : {};
     const preset = presetByName.get(leader.name);
-    if (preset) return [preset];
-    return leader.hexaco ? [{ ...leader, unit: 'Forked Branch', hexaco: normalizeHexacoProfile(leader.hexaco as unknown as Record<string, number>) }] : [];
+    if (preset) return [preset.aiAuthorship ? preset : { ...preset, ...authored }];
+    if (leader.hexaco) return [{ ...leader, ...authored, unit: 'Forked Branch', hexaco: normalizeHexacoProfile(leader.hexaco as unknown as Record<string, number>) }];
+    return leader.traitProfile ? [{ ...leader, ...authored, unit: 'Forked Branch' }] : [];
   });
   const seen = new Set<string>();
   return [...own, ...presetLeaders, ...sessionCustoms]
@@ -70,6 +73,67 @@ export function resolveLeaderPresets(
       return true;
     })
     .map(actorForLaunch);
+}
+
+/** A trait's value: a finite number. */
+function isTraitValue(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+/** A recorded trait map, or undefined when it holds no trait or a value that is not one. */
+function readTraits(value: unknown): Record<string, number> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  const entries = Object.entries(value as Record<string, unknown>);
+  return entries.length > 0 && entries.every(([, trait]) => isTraitValue(trait)) ? Object.fromEntries(entries) as Record<string, number> : undefined;
+}
+
+/**
+ * The leaders of the run a fork starts from, as the fork dialog offers them:
+ * the parent's own leader first, then each other leader of its run, each read
+ * from the leader its own artifact records (`scenarioExtensions.paracosmInternal.leader`)
+ * with its written orders, its authorship, its trait profile and the HEXACO
+ * traits it started with. Each name stands once, its first entry kept.
+ *
+ * @param parent The artifact the fork starts from.
+ * @param run Every leader's artifact of the parent's run (each leader of a run writes its own).
+ * @returns The run's leaders, or an empty array when no artifact records one.
+ */
+export function parentRunLeaders(parent: { scenarioExtensions?: unknown }, run: Array<{ scenarioExtensions?: unknown }> = []): ActorInput[] {
+  const seen = new Set<string>();
+  return [parent, ...run].flatMap(artifact => recordedLeader(artifact)).filter(leader => {
+    if (seen.has(leader.name)) return false;
+    seen.add(leader.name);
+    return true;
+  });
+}
+
+/**
+ * The leader one artifact records. A record with no starting HEXACO traits
+ * lends the ones it holds, unless it holds a trait profile, whose HEXACO view
+ * is a projection. An artifact that records no leader lends none.
+ */
+function recordedLeader(artifact: { scenarioExtensions?: unknown }): ActorInput[] {
+  const extensions = artifact.scenarioExtensions as { paracosmInternal?: { leader?: unknown } } | undefined;
+  const record = extensions?.paracosmInternal?.leader as Record<string, unknown> | undefined;
+  if (!record || typeof record !== 'object') return [];
+  const { name, archetype, unit, instructions, aiAuthorship, traitProfile } = record;
+  if (typeof name !== 'string' || !name.trim()) return [];
+  const profile = traitProfile as { modelId?: unknown; traits?: unknown } | undefined;
+  const profileTraits = readTraits(profile?.traits);
+  const recordedProfile = typeof profile?.modelId === 'string' && profileTraits
+    ? { modelId: profile.modelId, traits: profileTraits } : undefined;
+  const hexaco = readTraits(record.hexacoBaseline) ?? (recordedProfile ? undefined : readTraits(record.hexaco));
+  const authorship = aiAuthorship as { model?: unknown; fields?: unknown } | undefined;
+  return [{
+    name,
+    archetype: typeof archetype === 'string' ? archetype : '',
+    unit: typeof unit === 'string' ? unit : '',
+    ...(hexaco ? { hexaco: hexaco as unknown as NonNullable<ActorInput['hexaco']> } : {}),
+    ...(recordedProfile ? { traitProfile: recordedProfile as NonNullable<ActorInput['traitProfile']> } : {}),
+    ...(typeof instructions === 'string' && instructions.trim() ? { instructions } : {}),
+    ...(typeof authorship?.model === 'string' && Array.isArray(authorship.fields) && authorship.fields.every(field => typeof field === 'string')
+      ? { aiAuthorship: { model: authorship.model, fields: authorship.fields as string[] } } : {}),
+  }];
 }
 
 /** Per-turn cost envelope in USD. Rough numbers anchored to the

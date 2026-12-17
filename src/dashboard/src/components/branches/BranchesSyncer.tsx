@@ -6,8 +6,9 @@
  *
  * Dispatch mapping:
  *
- * - First sse.result with an `artifact` and no `forkedFrom` →
- *   `PARENT_COMPLETE` (the trunk run).
+ * - Each sse.result with an `artifact` and no `forkedFrom` →
+ *   `PARENT_COMPLETE`: the first is the trunk run, the rest are its
+ *   other leaders' artifacts.
  * - sse.result with an `artifact` and a `forkedFrom.atTurn` that
  *   matches a currently-running branch's `forkedAtTurn` →
  *   `BRANCH_COMPLETE` for that branch.
@@ -66,8 +67,9 @@ export function BranchesSyncer({ sse }: { sse: BranchesSyncerSSEShape }) {
     }
   }, [sse.events.length, sse.results.length, state.parent, state.branches.length, dispatch]);
 
-  // Walk new result events. PARENT_COMPLETE fires once per session
-  // (the first non-fork result with an artifact); BRANCH_COMPLETE
+  // Walk new result events. PARENT_COMPLETE fires for each non-fork
+  // result with an artifact: the first is the parent, the rest are the
+  // run's other leaders (see BranchesState.parentRun); BRANCH_COMPLETE
   // targets the running branch matching `forkedFrom.atTurn`.
   useEffect(() => {
     const results = sse.results;
@@ -82,7 +84,8 @@ export function BranchesSyncer({ sse }: { sse: BranchesSyncerSSEShape }) {
         if (match) {
           dispatch({ type: 'BRANCH_COMPLETE', localId: match.localId, artifact: r.artifact });
         }
-      } else if (!state.parent) {
+      } else {
+        // The first sets the parent; each later one is another leader's artifact of its run.
         dispatch({ type: 'PARENT_COMPLETE', artifact: r.artifact });
       }
     }
