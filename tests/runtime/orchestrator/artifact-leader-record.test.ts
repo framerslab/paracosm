@@ -29,6 +29,7 @@ async function recordedLeader(leader: ActorConfig): Promise<LeaderRecord | undef
       apiKey: 'placeholder-key-for-a-test',
       signal: controller.signal,
       scenario: marsScenario,
+      writeOutputFile: false,
     });
     return (artifact.scenarioExtensions as { paracosmInternal?: { leader?: LeaderRecord } } | undefined)?.paracosmInternal?.leader;
   } finally {
