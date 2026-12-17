@@ -230,7 +230,7 @@ test('on a touch screen a tap on the switch shows the colony and opens its leade
   const { page, errors, close } = await open(browser, 'light', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   try {
     await replay(page).locator('.lp-leader-key').nth(1).tap();
-    await expect(replay(page).locator('.lp-sides'), 'the switch still shows the colony').toHaveAttribute('data-shown', '1');
+    await expect(replay(page).locator('.lp-sides'), 'the switch shows its colony, as it did').toHaveAttribute('data-shown', '1');
     await expect(cardOf(page, 1)).toBeVisible();
     await expect(cardOf(page, 1).locator('.lp-leader-orders')).toHaveText(leaders[1].instructions);
     await page.locator('#lp-title').tap();

@@ -24,8 +24,8 @@
  *   with no pointer.
  * - The card stays open while the run plays on to the next turn.
  * - On a touch screen a tap on a colony's tab selects it and opens its card,
- *   a tap outside closes it, and a tap on the colony's name still opens the
- *   leader's report.
+ *   and a tap outside closes it. A press on a colony's name opens the
+ *   leader's report, as it did, and the card goes.
  * - A leader on the ai-agent model shows that model's axes and never HEXACO's;
  *   a leader with no scores shows its orders alone, and one with no orders its
  *   scores alone.
@@ -288,7 +288,7 @@ test("on a touch screen a tap on a colony's tab selects it and opens its card, a
     const tab = tabName(page, 2);
     const card = await cardOf(tab);
     await tab.tap();
-    await expect(tab, 'the tab still shows its colony').toHaveAttribute('aria-selected', 'true');
+    await expect(tab, 'the tab shows its colony').toHaveAttribute('aria-selected', 'true');
     await expect(card).toBeVisible();
     await expect(card.locator('[data-leader-orders]')).toHaveText(presetOrders.get(roster[1].name)!);
     await page.getByRole('slider', { name: 'Run line' }).tap();
@@ -299,7 +299,7 @@ test("on a touch screen a tap on a colony's tab selects it and opens its card, a
   }
 });
 
-test("a press on a colony's name still opens the leader's report, and its card goes", async ({ browser }) => {
+test("a press on a colony's name opens the leader's report, as it did, and its card goes", async ({ browser }) => {
   const { page, errors } = await openRun(browser, {});
   try {
     const name = headName(page, 2);
@@ -336,13 +336,15 @@ test("a leader on another trait model shows that model's axes, a leader with no 
     for (const [, label] of HEXACO) await expect(second).not.toContainText(label);
     await expect(second.locator('[data-leader-orders]')).toHaveText(ORDERS_SECOND);
     expect(await boxOf(second)).toMatchObject({ overflowY: 'auto', scrollsDown: true, scrollsSideways: false, ordersFill: true, inWindow: true });
+    await page.waitForTimeout(300);
+    await page.screenshot({ path: `${PICTURES}/1440-dark-ai-agent.png` });
     // The pointer reaches the card and scrolls it; the card stays.
     await second.hover();
     await page.mouse.wheel(0, 400);
     await expect.poll(() => second.evaluate(box => box.scrollTop)).toBeGreaterThan(0);
     await expect(second).toBeVisible();
     expect(underFigures(await measureText(page, second))).toEqual([]);
-    await page.screenshot({ path: `${PICTURES}/1440-dark-ai-agent.png` });
+    await page.screenshot({ path: `${PICTURES}/1440-dark-ai-agent-scrolled.png` });
     expect(errors).toEqual([]);
   } finally {
     await page.context().close();
