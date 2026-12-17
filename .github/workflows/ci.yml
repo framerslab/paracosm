@@ -743,6 +743,27 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # A leader's card on Watch: each colony's head and tab and the actor bar
+      # open it with the run's scores and orders at 390 and 1440 px in both
+      # looks, by hover, Tab and a tap, Escape and a press outside close it, it
+      # stays open as the turn changes, an ai-agent leader shows its own axes,
+      # and each leader's first card counts once.
+      - name: Watch leader card end-to-end test
+        if: ${{ !cancelled() }}
+        env:
+          RUN_VIEW_FIXTURE: '1'
+        run: npx playwright test tests-e2e/specs/watch-leader-card.spec.ts --project=chromium-desktop
+
+      # The pictures that spec takes of each card at 390 and 1440 in both looks.
+      - name: Upload the Watch leader card pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: watch-leader-card-pictures
+          path: test-pictures/watch-leader-card/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: First screen end-to-end test
         if: ${{ !cancelled() }}
         run: npx playwright test tests-e2e/specs/sim-first-screen.spec.ts --project=chromium-desktop
@@ -966,6 +987,26 @@ jobs:
         if: ${{ !cancelled() }}
         timeout-minutes: 10
         run: npx playwright test tests-e2e/specs/landing-first-screen.spec.ts --project=chromium-desktop
+
+      # A leader's card on the landing page's saved run at 390 and 1,440 px in
+      # both looks: the traits table's scores and the leader's orders by hover,
+      # Tab and a tap, Escape and a press outside close it, it stays open as
+      # the run plays, and each leader's first card counts once as the landing
+      # page's on the hosted demo's server.
+      - name: Landing page leader card end-to-end test
+        if: ${{ !cancelled() }}
+        timeout-minutes: 10
+        run: npx playwright test tests-e2e/specs/landing-leader-card.spec.ts --project=chromium-desktop
+
+      # The pictures that spec takes of each leader's card at 390 and 1,440 px in both looks.
+      - name: Upload the landing page leader card pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: landing-leader-card-pictures
+          path: test-pictures/landing-leader-card/
+          if-no-files-found: ignore
+          retention-days: 14
 
       # The landing page below its first screen at 390 and 1,440 px in both
       # looks: the sections' words, every link, code sample and fact heading

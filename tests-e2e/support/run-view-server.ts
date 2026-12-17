@@ -17,7 +17,12 @@
  *   recorded colonies in turn, under each leader's own name, with a morale of
  *   its own so a sort has an order;
  * - a run of one leader over three turns, as a fork is: the first leader's
- *   colony alone.
+ *   colony alone;
+ * - the example run with each leader's orders on its opening roster, as a
+ *   run's first frame carries them: the first leader with orders of its own
+ *   and no scores, the second on the ai-agent trait model with long orders;
+ * - the example run whose first leader is not the scenario's preset leader
+ *   (one score differs) and has no orders recorded.
  *
  * Each run is saved under its label as the scenario name, so a test finds its
  * id in the server's own GET /sessions; /sim?replay=<id> plays it.
@@ -31,7 +36,7 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { openSessionStore, type TimestampedEvent } from '../../src/server/stores/session.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
-import { REJECTED_REASON, REJECTED_TOOL, RUN_LABELS } from './run-view.js';
+import { AI_AGENT_TRAITS, NOT_PRESET_OPENNESS, ORDERS_FIRST, ORDERS_SECOND, REJECTED_REASON, REJECTED_TOOL, RUN_LABELS } from './run-view.js';
 import { frame } from './run-frames.js';
 
 type Frame = [event: string, data: Record<string, unknown>];
@@ -59,6 +64,27 @@ function withRejectedTool(): Frame[] {
     return entry;
   });
 }
+
+/** The example run with its opening roster's leaders recast: the rest of the run as recorded. */
+function withRoster(recast: (actor: Record<string, unknown>, index: number) => Record<string, unknown>): Frame[] {
+  return recorded.map(([event, data]): Frame => event === 'status' && data.phase === 'parallel'
+    ? [event, { ...data, actors: (data.actors as Array<Record<string, unknown>>).map(recast) }]
+    : [event, data]);
+}
+
+/** Leaders with their own orders and trait models: the first with orders and no scores, the second on the ai-agent model. */
+const ordersAndModels = () => withRoster((actor, index) => {
+  if (index === 0) return { ...actor, hexaco: {}, instructions: ORDERS_FIRST };
+  // A leader on another trait model records its profile and no HEXACO scores.
+  const onModel = { ...actor, archetype: 'The Verifier', traitProfile: { modelId: 'ai-agent', traits: { ...AI_AGENT_TRAITS } }, instructions: ORDERS_SECOND };
+  delete onModel.hexaco;
+  return onModel;
+});
+
+/** The first leader is not the scenario's preset leader (one score differs) and the run records no orders for it. */
+const noOrders = () => withRoster((actor, index) => index === 0
+  ? { ...actor, hexaco: { ...(actor.hexaco as Record<string, number>), openness: NOT_PRESET_OPENNESS } }
+  : actor);
 
 const KEPT = new Set(['turn_start', 'event_start', 'forge_attempt', 'specialist_done', 'decision_made', 'outcome', 'turn_done', 'systems_snapshot', 'agent_reactions']);
 
@@ -111,6 +137,8 @@ for (const [label, frames, turnCount] of [
   [RUN_LABELS.leaders24, cohort(24, 3), 3],
   [RUN_LABELS.leaders300, cohort(300, 2), 2],
   [RUN_LABELS.single, cohort(1, 3), 3],
+  [RUN_LABELS.ordersAndModels, ordersAndModels(), 6],
+  [RUN_LABELS.noOrders, noOrders(), 6],
 ] as const) {
   const events: TimestampedEvent[] = frames.map(([event, data], i) => ({ ts: startTs + i * 250, sse: frame(event, data) }));
   const { id } = await sessionStore.saveSession(events, {
