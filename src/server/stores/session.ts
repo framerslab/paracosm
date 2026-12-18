@@ -250,6 +250,8 @@ export interface OpenSessionStoreOptions {
    * carry (a local server, whose operator is its only visitor).
    */
   ownerRings?: boolean;
+  /** Sessions pinned as the store opens, before its first eviction, where it holds them. */
+  pinnedIds?: readonly string[];
 }
 
 function isSqliteAdapter(adapter: StorageAdapter): boolean {
@@ -379,6 +381,7 @@ export function openSessionStore(
       adapterPromise = (async () => {
         const adapter = await createDatabase(options.databaseOptions ?? { file: dbPath });
         await bootstrapSchema(adapter);
+        for (const id of options.pinnedIds ?? []) await adapter.run('UPDATE sessions SET pinned = 1 WHERE id = ?', [id]);
         // Rows saved under wider bounds, or by a save cut before its
         // evictions, are brought within the bounds before any read.
         await adapter.transaction(trx => enforceBounds(trx, bounds, null));

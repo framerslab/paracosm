@@ -188,6 +188,22 @@ test('opening a store brings every owner\'s rows back within the bounds', async 
   }
 });
 
+test('a session named as the store opens is pinned before the rows over the bounds go', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paracosm-session-pin-'));
+  const file = join(dir, 'sessions.db');
+  try {
+    const wide = openSessionStore(file, 20);
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push((await wide.saveSession(baseEvents, undefined, { owner: 'a' })).id);
+    await wide.close();
+    const store = openSessionStore(file, 2, { pinnedIds: [ids[0], 'no-such-session'] });
+    assert.deepEqual((await store.listSessions()).map(s => s.id), [ids[4], ids[3], ids[0]], 'the oldest run stays, being pinned');
+    await store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('a save under a run key already saved returns the saved row and adds none', async () => {
   const store = openSessionStore(':memory:');
   const first = await store.saveSession(baseEvents, undefined, { owner: 'a', runKey: 'run-1' });
