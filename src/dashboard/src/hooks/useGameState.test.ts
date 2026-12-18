@@ -314,3 +314,25 @@ test("computeGameState: a fork's own leader, with its orders and scores, stands 
   assert.equal(alice.actors.Alice.leader?.instructions, 'You are Alice. Ration the water.');
   assert.deepEqual(alice.actors.Alice.leader?.hexaco, { openness: 0.4 });
 });
+
+test("computeGameState: a fork's leader with no orders or trait profile shows none of the recording's", () => {
+  const events: SimEvent[] = [
+    { type: 'status', leader: '', data: { phase: 'parallel', actors: [{
+      name: 'Alice', archetype: 'P', unit: 'A', hexaco: { openness: 0.4 },
+      instructions: 'You are Alice. Build the dome.', traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.2 } },
+    }] } },
+    { type: 'status', leader: '', data: { phase: 'starting', maxTurns: 3, fork: true } },
+    { type: 'status', leader: '', data: { phase: 'fork-running', leader: { name: 'Alice', archetype: 'P', unit: 'Forked Branch', hexaco: { openness: 0.9 } }, parentRunId: 'parent', atTurn: 1 } },
+  ];
+  // The forked-from run's result comes under the same name.
+  const results = [{
+    leader: 'Alice',
+    artifact: { scenarioExtensions: { paracosmInternal: { leader: {
+      name: 'Alice', instructions: 'You are Alice. Build the dome.', traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.2 } },
+    } } } },
+  }];
+  const leader = computeGameState(events, true, results).actors.Alice.leader;
+  assert.equal(leader?.instructions, undefined);
+  assert.equal(leader?.traitProfile, undefined);
+  assert.deepEqual(leader?.hexaco, { openness: 0.9 });
+});

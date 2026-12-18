@@ -383,6 +383,9 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
     return s;
   };
 
+  /** The leaders a fork's own frame named: no result refills the orders or profile that frame leaves out. */
+  const forkLed = new Set<string>();
+
   for (let i = 0; i < sseEvents.length; i++) {
     const evt = sseEvents[i];
     const dd = evt.data || {};
@@ -525,7 +528,14 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
         const forked = dd.leader as LeaderInfo | undefined;
         if (forked && typeof forked === 'object' && typeof forked.name === 'string' && forked.name) {
           const side = getActorSide(forked.name);
-          if (side) side.leader = { ...(side.leader ?? {}), ...forked };
+          if (side) {
+            // The frame leaves out orders and a trait profile the fork's leader has none of, so the recording's go with it.
+            const kept: Partial<LeaderInfo> = { ...(side.leader ?? {}) };
+            delete kept.instructions;
+            delete kept.traitProfile;
+            side.leader = { ...kept, ...forked };
+            forkLed.add(forked.name);
+          }
         }
         for (const id of state.actorIds) {
           const actor = state.actors[id];
@@ -761,8 +771,9 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
     const name = leaderNameOf(result);
     const side = name ? state.actors[name] : undefined;
     if (!side) continue;
-    // The orders and trait profile the opening roster did not carry, from the leader's own artifact.
-    if (side.leader) {
+    // The orders and trait profile the opening roster did not carry, from the leader's own artifact. A fork's leader keeps
+    // what its frame says: a result under the same name can be the forked-from run's.
+    if (side.leader && !forkLed.has(name)) {
       const own = recordedLeaderOf(result.artifact);
       if (own.instructions && !side.leader.instructions?.trim()) side.leader = { ...side.leader, instructions: own.instructions };
       if (own.traitProfile && !side.leader.traitProfile) side.leader = { ...side.leader, traitProfile: own.traitProfile };

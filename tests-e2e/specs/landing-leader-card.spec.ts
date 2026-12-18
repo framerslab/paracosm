@@ -259,6 +259,13 @@ test('on a touch screen a tap on the switch shows the colony, a tap on the shown
     await expect(cardOf(page, 1)).toBeVisible();
     await key.tap();
     await expect(cardOf(page, 1)).toBeHidden();
+    // With a card open, a tap on the other colony's switch shows that colony with no card over it.
+    await key.tap();
+    await expect(cardOf(page, 1)).toBeVisible();
+    await replay(page).locator('.lp-leader-key').nth(0).tap();
+    await expect(replay(page).locator('.lp-sides')).toHaveAttribute('data-shown', '0');
+    await expect(cardOf(page, 1)).toBeHidden();
+    await expect(cardOf(page, 0)).toBeHidden();
     expect(errors).toEqual([]);
   } finally {
     await close();

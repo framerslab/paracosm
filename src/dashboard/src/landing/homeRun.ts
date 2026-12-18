@@ -1551,7 +1551,12 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
       }
       // The switch shows its colony, as it did. On a touch screen a tap on the switch of the colony already shown opens its leader's
       // card, and a second tap closes it: a tap that changes the colony leaves the field uncovered, so its people and tools stay in reach.
-      if (!touch || shownAtPress !== String(side)) return;
+      if (!touch) return;
+      if (shownAtPress !== String(side)) {
+        // The colony changed: the other leader's card, kept open by a tap, goes with its colony.
+        closeLeaderCard();
+        return;
+      }
       if (leaderOpen?.side === side && leaderOpen.pinned) closeLeaderCard();
       else openLeaderCard(side, from, true);
     });
