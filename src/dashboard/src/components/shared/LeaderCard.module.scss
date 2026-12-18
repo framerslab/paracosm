@@ -1,0 +1,92 @@
+// A leader's card (LeaderCard.tsx): the surface, edge and type of the card
+// beside what a person points at on a colony's field (Field.module.scss),
+// over the page from the name it is opened by. Its words are 15 px or larger:
+// the name 18 px, the orders, which are body text, 15 px at 12:1 or more, and
+// every other word 15 px at 7:1 or more, in both looks.
+
+.card {
+  position: fixed;
+  z-index: calc(var(--z-modal-top) + 1);
+  box-sizing: border-box;
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  inline-size: min(440px, calc(100vw - 16px));
+  max-block-size: min(480px, 70vh);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 14px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  box-shadow: var(--shadow-md);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  text-align: start;
+
+  &[hidden] { display: none; }
+
+  p { margin: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card:not([hidden]) { animation: card-in 120ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.name {
+  font: 600 var(--font-read-body)/1.35 var(--sans);
+  color: var(--text-1);
+}
+
+.quiet { color: var(--text-2); }
+
+.traits {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.trait {
+  display: grid;
+  grid-template-columns: minmax(0, 10.5em) minmax(48px, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.traitName { min-width: 0; }
+
+.bar {
+  block-size: 8px;
+  border: 1px solid var(--edge-control);
+  border-radius: 4px;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.fill {
+  display: block;
+  block-size: 100%;
+  background: var(--leader-color, var(--amber));
+}
+
+.score {
+  min-inline-size: 4ch;
+  text-align: end;
+  font-family: var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.orders {
+  white-space: pre-line;
+  color: var(--text-1);
+}

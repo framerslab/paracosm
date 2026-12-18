@@ -857,6 +857,42 @@ was born in, which sets its strength, and the person it grew from, whom its
 card names. The tiles a turn ends with stay under the next three turns',
 fainter each turn.
 
+A leader's name opens the leader's card, on the landing page's run (each
+colony's head from 768 px, the switch on a phone) and on Watch (each colony's
+head and tab, and the actor bar): the name and archetype, the scores on the
+leader's trait model, each a bar with its score, then the orders the leader
+runs on, in full. A HEXACO leader shows the six traits in the order and words
+of the traits table under the landing page's run; a leader on another model,
+such as `ai-agent`, shows that model's own axes and never HEXACO's
+([leaderTraits.ts](../src/dashboard/src/components/shared/leaderTraits.ts)).
+A leader with no recorded scores shows its orders alone, and one with no
+orders its scores alone. The orders are the run's: a run's opening `status`
+frame carries each leader's `instructions` and, on another trait model, its
+`traitProfile`, and a leader's artifact records both. For a run whose record
+holds no orders for a leader who is one of its scenario's preset leaders (the
+same name, archetype and six HEXACO scores), the card shows the orders the
+scenario gives that leader under the words "The scenario’s orders for this
+leader", so they never read as orders the run recorded
+([leaderOrders.ts](../src/dashboard/src/components/shared/leaderOrders.ts)).
+The landing page's card takes only the orders its pinned run records, never a
+preset's: that run records none, so its cards show the scores alone.
+A fork's `fork-running` frame names the fork's own leader the same way.
+Hover or focus opens the card, and leaving both the name and the card, or
+Escape, closes it. A press on a name with no press of its own keeps the card
+open until a second press or a press outside; on a touch screen a tap on a
+colony's tab on Watch shows the colony and opens the card beside it, a tap on
+the landing page's switch shows its colony and, on the colony already shown,
+opens the card (a second tap closes it), so a tap that changes the colony
+leaves its field uncovered, and a colony's name on Watch keeps its press, which opens the
+leader's report. The card stands over the page and takes no room, fills its
+width and scrolls inside itself, and with its name focused the arrow, page,
+Home and End keys scroll it, so focus stays on the name. It holds no clock
+and stays open while the run plays, and each name names its card with
+`aria-describedby`
+([LeaderCard.tsx](../src/dashboard/src/components/shared/LeaderCard.tsx) on
+Watch, `homeRun.ts` on the landing page). The first opening of each leader's
+card in a page view sends `leader_card_open`.
+
 Between two turns that come by playback, Watch moves rather than swaps:
 each colony's people move from their places at the turn before to their
 new ones over 70% of the turn's hold (`MOVE_MS`, 4.2 s at 1x,

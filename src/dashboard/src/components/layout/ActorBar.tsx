@@ -2,8 +2,8 @@ import { AiWritten } from '../shared/AiWritten';
 import * as React from 'react';
 import type { LeaderInfo, TurnEventInfo } from '../../hooks/useGameState';
 import { getActorColorVar } from '../../hooks/useGameState';
+import { useLeaderCards } from '../shared/LeaderCard';
 import { SparkLine } from '../shared/SparkLine';
-import { Tooltip } from '../shared/Tooltip';
 import styles from './ActorBar.module.scss';
 
 interface ActorBarProps {
@@ -133,6 +133,8 @@ export function ActorBar({
   // generic "Leader A/B/C" placeholder keyed off actorIndex.
   const fallbackLabel = `Leader ${String.fromCharCode(65 + actorIndex)}`;
   const name = leader?.name || nameFallback || fallbackLabel;
+  // The leader's card: hovering, focusing or pressing the name in the full bar shows its scores and orders.
+  const leaderCard = useLeaderCards(compact ? [] : [{ key: 'leader', leader, name, color: sideColor }]);
   // A/B/C/... slot letter — kept as a small badge alongside the name so
   // visitors can scan for "which actor is column 3" without reading the
   // full name. Useful for cross-referencing with the constellation
@@ -265,33 +267,8 @@ export function ActorBar({
             {verdictPlacement === 'winner' ? '★ WINNER' : verdictPlacement === 'tie' ? '= TIE' : '2ND'}
           </span>
         )}
-        <Tooltip dot content={
-          <div>
-            <b className={styles.tooltipHeading}>
-              {archetype ? `${archetype}: ` : ''}{name}
-            </b>
-            {unit && <div>Unit: {unit}</div>}
-            {leader?.instructions && (
-              <AiWritten as="div" className={styles.tooltipInstructions} authored={leader.aiAuthorship?.fields.includes("instructions") === true}>{leader.instructions}</AiWritten>
-            )}
-            {hasHexaco && (
-              <div className={styles.tooltipTraitBlock}>
-                {keys.map((trait) => (
-                  <div key={trait} className={styles.tooltipTraitRow}>
-                    <span className={styles.tooltipTraitLabel}>
-                      {trait.charAt(0).toUpperCase() + trait.slice(1).replace(/([A-Z])/g, ' $1')}
-                    </span>
-                    <span className={styles.tooltipTraitValue}>
-                      {(h[trait] ?? 0).toFixed(2)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        }>
-          <span className={styles.name}>{name}</span>
-        </Tooltip>
+        <span className={styles.name} tabIndex={0} {...leaderCard.nameProps('leader', 'bar', 'card')}>{name}</span>
+        {leaderCard.cards}
         {unit && <span className={styles.unitTag}>{unit}</span>}
         {traitLine && (
           <span className={`leader-traits ${styles.traits}`}>

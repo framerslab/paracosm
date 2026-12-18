@@ -1387,7 +1387,12 @@ test('the keyboard walks a field: one stop, the arrow keys between its marks, En
     await replay(page).getByRole('button', { name: /^Next turn/ }).focus();
     await page.keyboard.press('Tab');
     await expect(runLine(page)).toBeFocused();
+    // The leader's name over the field comes first, and opens the leader's card.
     await page.keyboard.press('Tab');
+    await expect(colony(page, 0).locator('.lp-leader-name')).toBeFocused();
+    await expect(replay(page).locator('#lp-leader-card-a')).toBeVisible();
+    await page.keyboard.press('Tab');
+    await expect(replay(page).locator('#lp-leader-card-a')).toBeHidden();
     await expect(marks.locator('.lp-mark[tabindex="0"]')).toBeFocused();
     await expect(card(page), 'focus opens the mark’s card').toBeVisible();
     const at = () => page.evaluate(() => ({ label: document.activeElement!.getAttribute('aria-label')!, x: document.activeElement!.getBoundingClientRect().x }));
@@ -2058,8 +2063,9 @@ for (const viewport of VIEWPORTS) {
           if (!focused || !focused.closest('.lp-col')) return null;
           return {
             name: focused.getAttribute('aria-label') || focused.textContent?.trim() || focused.tagName,
-            // The two fields stand side by side and the trace scrolls inside itself, so what they hold counts where they begin.
-            top: Math.round((focused.closest('.lp-colony, .lp-trace-list') ?? focused).getBoundingClientRect().top + window.scrollY),
+            // The two colonies stand side by side, each its leader's name over its field, and the trace scrolls inside
+            // itself, so what they hold counts where they begin.
+            top: Math.round((focused.closest('.lp-side, .lp-trace-list') ?? focused).getBoundingClientRect().top + window.scrollY),
             field: !!focused.closest('.lp-colony'),
           };
         });

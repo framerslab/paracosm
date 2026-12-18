@@ -20,12 +20,15 @@
 import { GENERATIONS_PER_TURN, NEWEST_STRENGTH, tileFieldAt, tileGridFor, type TileField, type TileTurn } from '../components/viz/grid/golAges';
 import { namedAt, placeCrowd, standKey, type Stander } from '../components/viz/grid/crowd';
 import { outcomeWords } from '../components/shared/outcomeWords';
+import { HEXACO_TRAITS, barShare, leaderTraits, scoreText, traitModelField } from '../components/shared/leaderTraits';
+import { ORDERS_LABEL } from '../components/shared/leaderOrders';
+import { scrollCard } from '../components/shared/scrollCard';
 import type { LandingReplay, ReplayMeasure, ReplayPerson, ReplaySide, ReplayTraceItem } from './replayDigest';
 
 // A static page that loads this module draws a field of its own with these and `paintTiles`.
 export { GENERATIONS_PER_TURN, tileFieldAt, tileGridFor };
-// The page's script says an outcome in the same words.
-export { outcomeWords };
+// The page's script says an outcome in the same words, and lists the traits table's rows in the leaders' cards' order and words.
+export { outcomeWords, HEXACO_TRAITS };
 
 /** How long a turn holds while the run plays: its sources and tools arrive in the first part, and the rest is for reading. */
 export const TURN_MS = 9_000;
@@ -91,6 +94,8 @@ export interface HomeRunOptions {
   onHold(held: boolean): void;
   /** Called when a visitor presses a person, a tool, a source or its link. */
   onOpen(kind: 'person' | 'tool' | 'source' | 'link'): void;
+  /** Called the first time each leader's card opens, with the trait model its scores are on (`none` for no scores). */
+  onLeaderCard?(traitModel: 'hexaco' | 'ai_agent' | 'other' | 'none'): void;
 }
 
 /** The replay on the page, which the page's script moves by its own clock. */
@@ -447,6 +452,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
 
   interface SideView {
     card: HTMLElement;
+    /** The leader's name in the side's head: hover, focus or a press opens the leader's card. */
+    nameKey: HTMLButtonElement;
     figures: HTMLElement;
     event: HTMLElement;
     field: HTMLElement;
@@ -470,7 +477,9 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     name.setAttribute('data-text', 'body');
     const archetype = el('span', 'lp-archetype', leader.archetype);
     archetype.setAttribute('data-text', 'other');
-    name.append(swatch(side), el('span', 'lp-name-words', `${side + 1} ${leader.name}`), archetype);
+    const nameKey = el('button', 'lp-name-words lp-leader-name', `${side + 1} ${leader.name}`);
+    nameKey.type = 'button';
+    name.append(swatch(side), nameKey, archetype);
     const figures = el('p', 'lp-figures');
     head.append(name, figures);
     const event = el('p', 'lp-event');
@@ -503,7 +512,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     });
     const act = el('div', 'lp-act');
     card.append(head, event, act, field, list);
-    return { card, figures, event, field, canvas, names, marks, people: new Map(), items: new Map(), gauges: gaugeViews, act, stop: null };
+    return { card, nameKey, figures, event, field, canvas, names, marks, people: new Map(), items: new Map(), gauges: gaugeViews, act, stop: null };
   }
 
   const views = SIDES.map(buildSide);
@@ -553,6 +562,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     }
     closeCard(false);
     draw(true);
+    placeLeaderCard();
   }
 
   function tilesAt(side: SideIndex, index: number, generation: number): TileField | null {
@@ -1195,6 +1205,8 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     window.clearTimeout(leaving);
     window.clearTimeout(coming);
     comingKey = '';
+    // One card at a time: a leader's goes.
+    closeLeaderCard();
     const key = targetKey(target);
     const said = cardWords(target);
     const anchor = anchorOf(target, from);
@@ -1330,7 +1342,7 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
   };
 
   root.addEventListener('pointermove', event => {
-    if (event.pointerType === 'touch' || open?.pinned) return;
+    if (event.pointerType === 'touch' || open?.pinned || leaderOpen?.pinned) return;
     // A page that moves under a resting pointer is no one pointing.
     if (event.clientX === pointer.x && event.clientY === pointer.y) return;
     pointer.x = event.clientX;
@@ -1378,6 +1390,194 @@ export function mountHomeRun(options: HomeRunOptions): HomeRun {
     if (event.key !== 'Escape' || !open) return;
     event.preventDefault();
     closeCard(true);
+  });
+
+  // ------------------------------------------------------- the leaders' cards
+
+  /**
+   * Each leader's card: the name and archetype, the six trait scores, each a
+   * bar with its score, and the orders the run records the leader running
+   * on, in full (none when the run records none). A card
+   * stands under the name it is opened from (the side's head from 768 px, the
+   * switch on a phone), over the run and taking no room of its own, and
+   * scrolls inside itself when the orders are long. Hover or focus opens it;
+   * a press on the side's name keeps it open until a second press, Escape or
+   * a press outside; on a touch screen a press on the switch of the colony
+   * already shown opens it beside that colony, and a press that changes the
+   * colony leaves the field uncovered. It stays open while the run plays: unlike the other
+   * cards it holds no clock, and a turn's change leaves it open. Each name
+   * names its card with aria-describedby, so a screen reader reads the card
+   * as the name's description.
+   */
+  const leaderCards = SIDES.map(side => {
+    const leader = leaderOf(side);
+    const box = el('div', 'lp-leader-card');
+    box.id = `lp-leader-card-${side === 0 ? 'a' : 'b'}`;
+    box.setAttribute('role', 'tooltip');
+    box.setAttribute('data-side', side === 0 ? 'a' : 'b');
+    box.hidden = true;
+    const name = line('lp-peek-name', leader.name);
+    name.setAttribute('data-text', 'heading');
+    const parts: HTMLElement[] = [name];
+    if (leader.archetype) parts.push(line('lp-peek-about', leader.archetype));
+    const traits = leaderTraits(leader);
+    if (traits.rows.length > 0) {
+      parts.push(line('lp-peek-about', `${traits.modelName} scores, 0 to 1`));
+      const list = el('ul', 'lp-leader-traits');
+      for (const row of traits.rows) {
+        const item = el('li', 'lp-leader-trait');
+        item.setAttribute('data-trait', row.key);
+        const bar = el('span', 'lp-leader-bar');
+        bar.setAttribute('aria-hidden', 'true');
+        const fill = el('span', 'lp-leader-fill');
+        fill.style.width = `${barShare(row.value)}%`;
+        bar.append(fill);
+        item.append(el('span', 'lp-leader-trait-name', row.label), bar, el('span', 'lp-leader-score', scoreText(row.value)));
+        list.append(item);
+      }
+      parts.push(list);
+    }
+    const orders = leader.instructions ?? '';
+    if (orders) {
+      const words = line('lp-peek-words lp-leader-orders', orders);
+      words.setAttribute('data-text', 'body');
+      // Only orders the run recorded reach the digest; a leader with none shows its scores alone.
+      parts.push(line('lp-peek-about', ORDERS_LABEL.run), words);
+    }
+    box.append(...parts);
+    root.append(box);
+    return { box, model: traitModelField(traits) };
+  });
+  /** The names that open each card: the side's head, and the switch on a phone. */
+  const leaderTriggers = SIDES.flatMap(side => [[views[side].nameKey, side], [switchKeys[side], side]] as Array<[HTMLButtonElement, SideIndex]>);
+  let leaderOpen: { side: SideIndex; from: HTMLElement; pinned: boolean } | null = null;
+  let leaderComing = 0;
+  let leaderLeaving = 0;
+  /** Which colony the phone showed when the last press on a switch began: only a tap on the shown colony's switch opens its card. */
+  let shownAtPress: string | null = null;
+  /** How the last press on a name came: a touch opens the switch's card too. */
+  let leaderPress = '';
+  const leaderSeen = new Set<SideIndex>();
+
+  /** Stands the open card under its name, or over it where the window has more room there, inside the name's column. */
+  function placeLeaderCard(): void {
+    if (!leaderOpen) return;
+    const { side, from } = leaderOpen;
+    if (!from.isConnected || from.getClientRects().length === 0) return closeLeaderCard();
+    const { box } = leaderCards[side];
+    const frame = root.getBoundingClientRect();
+    const anchor = from.getBoundingClientRect();
+    const header = document.querySelector('.sh-bar')?.getBoundingClientRect().bottom ?? 0;
+    const room = views.every(view => view.card.getClientRects().length > 0) ? views[side].card.getBoundingClientRect() : frame;
+    const width = Math.min(440, room.width);
+    box.style.width = `${Math.floor(width)}px`;
+    const below = window.innerHeight - anchor.bottom - 20;
+    const above = anchor.top - Math.max(0, header) - 20;
+    const under = below >= 240 || below >= above;
+    box.style.maxHeight = `${Math.round(Math.max(160, Math.min(480, under ? below : above)))}px`;
+    const left = Math.max(room.left, Math.min(room.right - width, anchor.left));
+    const top = under ? anchor.bottom + 8 : anchor.top - 8 - box.offsetHeight;
+    box.style.transform = `translate(${Math.round(left - frame.left)}px, ${Math.round(top - frame.top)}px)`;
+  }
+
+  function openLeaderCard(side: SideIndex, from: HTMLElement, pinned: boolean): void {
+    window.clearTimeout(leaderComing);
+    window.clearTimeout(leaderLeaving);
+    if (leaderOpen && leaderOpen.side !== side) leaderCards[leaderOpen.side].box.hidden = true;
+    const opening = leaderOpen?.side !== side;
+    // One card at a time: a person's, a tool's or a source's goes.
+    closeCard(false);
+    leaderOpen = { side, from, pinned: pinned || (leaderOpen?.side === side && leaderOpen.pinned) };
+    leaderCards[side].box.hidden = false;
+    // A card opens at the top of its orders.
+    if (opening) leaderCards[side].box.scrollTop = 0;
+    placeLeaderCard();
+    if (!leaderSeen.has(side)) {
+      leaderSeen.add(side);
+      options.onLeaderCard?.(leaderCards[side].model);
+    }
+  }
+
+  function closeLeaderCard(): void {
+    window.clearTimeout(leaderComing);
+    window.clearTimeout(leaderLeaving);
+    if (!leaderOpen) return;
+    leaderCards[leaderOpen.side].box.hidden = true;
+    leaderOpen = null;
+  }
+
+  /** The pointer left a name or its card: the card goes unless the pointer comes to the other. */
+  function leaveLeaderSoon(): void {
+    window.clearTimeout(leaderComing);
+    window.clearTimeout(leaderLeaving);
+    if (leaderOpen && !leaderOpen.pinned) leaderLeaving = window.setTimeout(closeLeaderCard, 140);
+  }
+
+  for (const [from, side] of leaderTriggers) {
+    from.setAttribute('aria-describedby', leaderCards[side].box.id);
+    from.addEventListener('pointerenter', event => {
+      if (event.pointerType === 'touch' || open?.pinned) return;
+      window.clearTimeout(leaderLeaving);
+      if (leaderOpen?.side === side) return;
+      window.clearTimeout(leaderComing);
+      leaderComing = window.setTimeout(() => openLeaderCard(side, from, false), 120);
+    });
+    from.addEventListener('pointerleave', event => {
+      if (event.pointerType !== 'touch') leaveLeaderSoon();
+    });
+    from.addEventListener('pointerdown', event => {
+      leaderPress = event.pointerType;
+      shownAtPress = sides.getAttribute('data-shown');
+    });
+    // With focus on the name, the arrow, page, Home and End keys scroll its open card's long orders.
+    from.addEventListener('keydown', event => {
+      if (leaderOpen?.side !== side || leaderOpen.from !== from) return;
+      if (scrollCard(leaderCards[side].box, event.key)) event.preventDefault();
+    });
+    from.addEventListener('focus', () => {
+      if (from.matches(':focus-visible')) openLeaderCard(side, from, false);
+    });
+    from.addEventListener('blur', event => {
+      if (leaderOpen?.from === from && !leaderOpen.pinned && !leaderCards[side].box.contains(event.relatedTarget as Node | null)) closeLeaderCard();
+    });
+    from.addEventListener('click', () => {
+      const touch = leaderPress === 'touch' || leaderPress === 'pen';
+      leaderPress = '';
+      // The side's name has no press of its own: a press keeps its card open, and a second closes it.
+      if (from === views[side].nameKey) {
+        if (leaderOpen?.side === side && leaderOpen.pinned) closeLeaderCard();
+        else openLeaderCard(side, from, true);
+        return;
+      }
+      // The switch shows its colony, as it did. On a touch screen a tap on the switch of the colony already shown opens its leader's
+      // card, and a second tap closes it: a tap that changes the colony leaves the field uncovered, so its people and tools stay in reach.
+      if (!touch) return;
+      if (shownAtPress !== String(side)) {
+        // The colony changed: the other leader's card, kept open by a tap, goes with its colony.
+        closeLeaderCard();
+        return;
+      }
+      if (leaderOpen?.side === side && leaderOpen.pinned) closeLeaderCard();
+      else openLeaderCard(side, from, true);
+    });
+  }
+  for (const { box } of leaderCards) {
+    box.addEventListener('pointerenter', () => window.clearTimeout(leaderLeaving));
+    box.addEventListener('pointerleave', event => {
+      if (event.pointerType !== 'touch') leaveLeaderSoon();
+    });
+  }
+  // A press anywhere but a name or the open card closes it, and so does Escape.
+  document.addEventListener('pointerdown', event => {
+    if (!leaderOpen) return;
+    const node = event.target as Node | null;
+    if (leaderCards[leaderOpen.side].box.contains(node) || leaderTriggers.some(([from]) => from.contains(node))) return;
+    closeLeaderCard();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape' || !leaderOpen) return;
+    event.preventDefault();
+    closeLeaderCard();
   });
 
   // The arrow keys move between a field's marks, to the nearest that way.

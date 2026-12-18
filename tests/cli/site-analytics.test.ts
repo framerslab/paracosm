@@ -468,6 +468,16 @@ test('POST /api/event limits the addresses of one IPv6 /64 together, and forward
   assert.equal((await send('2001:db8:5:8::1')).status, 202);
 });
 
+test("the count endpoint forwards a leader's card opening as the page that sent it", () => {
+  const sent = (u: string, surface: string) => countedEvent(JSON.stringify({ n: 'leader_card_open', u, p: { surface, trait_model: 'hexaco' } }));
+  assert.deepEqual(sent('/', 'home'), {
+    name: 'leader_card_open', url: 'https://paracosm.agentos.sh/', domain: 'paracosm.agentos.sh', props: { surface: 'home', trait_model: 'hexaco' },
+  });
+  assert.equal(sent('/sim', 'watch')?.url, 'https://paracosm.agentos.sh/sim');
+  // A page with no leader card does not send one.
+  assert.equal(sent('/about', 'home'), 'unlisted');
+});
+
 test('the count endpoint does not forward Watch disclosures', () => {
   assert.equal(countedEvent(JSON.stringify({ n: 'watch_fold', u: '/sim', p: { fold: 'crisis' } })), null);
   assert.equal(countedEvent(JSON.stringify({ n: 'watch_fold', u: '/sim', p: { fold: 'judge' } })), null);

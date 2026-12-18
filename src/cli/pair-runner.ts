@@ -175,6 +175,24 @@ function formatActorSummary(
 export type BroadcastFn = (event: string, data: unknown, actorId?: string) => void;
 
 /**
+ * A leader as the run's opening frames name it: who they are, their HEXACO
+ * scores, the orders they run on and, for a leader on another trait model,
+ * that model's profile. Watch's leader card reads the orders and the scores
+ * from here, so a run shows them from its first frame.
+ */
+function rosterEntry(leader: ActorConfig) {
+  return {
+    name: leader.name,
+    archetype: leader.archetype,
+    unit: leader.unit,
+    hexaco: leader.hexaco,
+    aiAuthorship: leader.aiAuthorship,
+    ...(typeof leader.instructions === 'string' && leader.instructions.trim() ? { instructions: leader.instructions } : {}),
+    ...(leader.traitProfile ? { traitProfile: { modelId: leader.traitProfile.modelId, traits: { ...leader.traitProfile.traits } } } : {}),
+  };
+}
+
+/**
  * Derive a stable kebab-case tag for a leader from archetype, name, and
  * (last-resort) index. Hardened against missing/non-string fields so a
  * sparse LLM-generated actor never crashes the runner with a bare
@@ -285,13 +303,7 @@ export async function runPairSimulations(
   };
   broadcast('status', {
     phase: 'parallel',
-    actors: actors.map(leader => ({
-      name: leader.name,
-      archetype: leader.archetype,
-      unit: leader.unit,
-      hexaco: leader.hexaco,
-      aiAuthorship: leader.aiAuthorship,
-    })),
+    actors: actors.map(rosterEntry),
   });
 
   console.log(`  Running: ${actors[0].name} vs ${actors[1].name} | ${turns} turns | seed ${seed}\n`);
@@ -440,13 +452,7 @@ export async function runForkSimulation(
 
   broadcast('status', {
     phase: 'fork-running',
-    leader: {
-      name: leader.name,
-      archetype: leader.archetype,
-      unit: leader.unit,
-      hexaco: leader.hexaco,
-      aiAuthorship: leader.aiAuthorship,
-    },
+    leader: rosterEntry(leader),
     parentRunId: simConfig.forkFrom.parentArtifact.metadata.runId,
     atTurn: simConfig.forkFrom.atTurn,
   });
@@ -568,13 +574,7 @@ export async function runBatchSimulations(
   broadcast('status', {
     phase: 'parallel',
     batch: true,
-    actors: actors.map(leader => ({
-      name: leader.name,
-      archetype: leader.archetype,
-      unit: leader.unit,
-      hexaco: leader.hexaco,
-      aiAuthorship: leader.aiAuthorship,
-    })),
+    actors: actors.map(rosterEntry),
   });
 
   console.log(`  Running batch: ${actors.map(l => l.name).join(' vs ')} | ${turns} turns | seed ${seed}

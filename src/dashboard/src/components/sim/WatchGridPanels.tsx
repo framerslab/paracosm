@@ -39,6 +39,7 @@ import type { RunFacts } from '../../hooks/useSSE';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState';
 import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { AiWritten } from '../shared/AiWritten';
+import { useLeaderCards } from '../shared/LeaderCard';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { LivingSwarmGrid, type RunField } from '../viz/grid/LivingSwarmGrid';
 import type { ColonyCrowd } from '../viz/grid/fieldCrowd';
@@ -163,6 +164,13 @@ export function WatchGridPanels({
     return aliveOnlyHere(one, other).size > 0 || aliveOnlyHere(other, one).size > 0;
   }), [first, second]);
 
+  // On Watch each leader's name, on its tab and over its colony, opens the leader's card. The cards are kept
+  // here, over the columns, so one stays open while the run plays and each turn draws its columns again.
+  const onWatch = !layout;
+  const leaderCards = useLeaderCards(onWatch ? actorIds.slice(0, colonies).map((id, index) => ({
+    key: String(index), leader: state.actors[id]?.leader, name: state.actors[id]?.leader?.name ?? id, color: PAIR_SIDES[index].color,
+  })) : []);
+
   // One leader alone shows once its roster has arrived; a pair stands from its starting colony on.
   if (!stage && actorIds.length !== 2 && !actorIds.some(id => (snapshotMap[id]?.length ?? 0) > 0)) return null;
 
@@ -180,10 +188,15 @@ export function WatchGridPanels({
       {onSelectPlace && <OneRowScroller label="leaders" role="tablist" ariaLabel="Shown colony" className={styles.placeSwitch} rowClassName={styles.placeRow}>
         {actorIds.map((id, index) => {
           const leader = state.actors[id]?.leader;
+          const select = () => onSelectPlace(index);
+          const card = onWatch && index < colonies ? leaderCards.nameProps(String(index), 'tab', 'shared', select) : null;
           return <button key={id} type="button" role="tab" id={`${gridId}-tab-${index}`} className={styles.placeKey}
             aria-controls={`${gridId}-panel-${index}`} aria-selected={place === index}
-            tabIndex={place === index ? 0 : -1} onClick={() => onSelectPlace(index)}
+            {...(card ?? { onClick: select })}
+            tabIndex={place === index ? 0 : -1}
             onKeyDown={event => {
+              // The arrow keys move between the tabs; Up, Down and the page keys scroll an open leader's card.
+              if (card && !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) card.onKeyDown(event);
               if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
               event.preventDefault();
               const next = event.key === 'Home' ? 0 : event.key === 'End' ? 1 : 1 - index;
@@ -248,7 +261,10 @@ export function WatchGridPanels({
           <div className={styles.panelHead}>
             <span data-type-role="label">{(slots?.[index] ?? index) + 1}</span>
             {onLeader ? <button type="button" className={styles.leaderKey} data-type-role="leader-name"
-              onClick={() => onLeader(id)}>{named}</button> : <span data-type-role="leader-name">{named}</span>}
+              {...(onWatch ? leaderCards.nameProps(String(index), 'head', 'own', () => onLeader(id)) : { onClick: () => onLeader(id) })}>{named}</button>
+              : onWatch ? <span className={styles.leaderName} data-type-role="leader-name" tabIndex={0}
+                {...leaderCards.nameProps(String(index), 'head', 'card')}>{named}</span>
+                : <span data-type-role="leader-name">{named}</span>}
             {/* A colony that lags says its own turn in the archetype's place. */}
             {leader?.archetype && !(stage && shown && ownTurn) && <AiWritten authored={leader.aiAuthorship?.fields.includes('archetype') === true}>
               <span className={styles.archetype} data-type-role={stage ? 'quiet' : 'label'} title={leader.archetype}>{leader.archetype}</span>
@@ -318,6 +334,7 @@ export function WatchGridPanels({
         <span><span aria-hidden="true">◎</span> Featured person</span>
       </p>}
       {stage && <div className={styles.traceSlot}>{stage.trace}</div>}
+      {leaderCards.cards}
     </div>
   );
 }

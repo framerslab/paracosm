@@ -1981,8 +1981,10 @@ button.lp-words-key:hover, .lp-words-key[data-lit] { text-decoration: underline;
 /* The lead takes one line from here. */
 @media (min-width: 1250px) { .lp-run { --lp-above: 226px; } }
 
-/* What a press, a hover or focus opens: a card beside a person, a tile, a tool or a source. */
-.lp-peek {
+/* What a press, a hover or focus opens: a card beside a person, a tile, a
+   tool or a source, and in the same surface a leader's card under the
+   leader's name. */
+.lp-peek, .lp-leader-card {
   position: absolute;
   top: 0;
   left: 0;
@@ -2004,7 +2006,7 @@ button.lp-words-key:hover, .lp-words-key[data-lit] { text-decoration: underline;
   scrollbar-width: thin;
   text-align: left;
 }
-.lp-peek[hidden] { display: none; }
+.lp-peek[hidden], .lp-leader-card[hidden] { display: none; }
 .lp-peek-name { font: var(--lp-type-heading); color: var(--lp-ink); }
 .lp-peek-tool { font-family: var(--mono); }
 .lp-peek[data-pinned] .lp-peek-name { padding-right: 36px; }
@@ -2018,6 +2020,34 @@ button.lp-words-key:hover, .lp-words-key[data-lit] { text-decoration: underline;
 .lp-peek-sources { display: grid; gap: 8px; font: var(--lp-type-note); color: var(--lp-ink); }
 .lp-peek-close { position: absolute; top: 0; right: 0; width: 44px; height: 44px; background: none; border: 0; border-radius: 6px; color: var(--lp-ink); font: 400 24px/1 var(--sans); cursor: pointer; }
 .lp-peek-close:hover { background: var(--lp-ground); }
+
+/* A leader's card: the name, the archetype, one row a trait with its bar and
+   score, and the orders in full, scrolling inside the card when they are
+   long (homeRun.ts sets its width and height where it stands). */
+.lp-leader-card { width: min(440px, 100%); max-height: min(480px, 70vh); }
+.lp-leader-traits { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.lp-leader-trait { display: grid; grid-template-columns: minmax(0, 10.5em) minmax(48px, 1fr) auto; align-items: center; gap: 10px; font: var(--lp-type-note); color: var(--lp-ink); }
+.lp-leader-trait-name { min-width: 0; }
+.lp-leader-bar { height: 8px; border: 1px solid var(--lp-rule); border-radius: 4px; background: var(--lp-ground); overflow: hidden; }
+.lp-leader-fill { display: block; height: 100%; background: var(--lp-side-a); }
+.lp-leader-card[data-side="b"] .lp-leader-fill { background: var(--lp-side-b); }
+.lp-leader-score { min-width: 4ch; text-align: right; font: var(--lp-type-data); color: var(--lp-ink); }
+.lp-leader-orders { white-space: pre-line; }
+/* The name in a side's head opens its leader's card: it reads as the name, with a dotted line under it. */
+.lp-leader-name {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline dotted 1px var(--lp-edge);
+  text-underline-offset: 5px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lp-leader-name:hover { text-decoration-style: solid; }
 
 /* Under the run: every measure, both leaders' trait scores and what the run started from. */
 .lp-more { margin-top: 8px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px 32px; align-items: start; }

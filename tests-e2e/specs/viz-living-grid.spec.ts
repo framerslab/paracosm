@@ -228,6 +228,8 @@ const SHAPES: Record<keyof typeof RUN_LABELS, { leaders: number; turns: number }
   leaders24: { leaders: 24, turns: 3 },
   leaders300: { leaders: 300, turns: 2 },
   single: { leaders: 1, turns: 3 },
+  ordersAndModels: { leaders: 2, turns: 6 },
+  noOrders: { leaders: 2, turns: 6 },
 };
 
 /** Opens one of the run view server's stored runs on the Viz tab, in a context of its own. */

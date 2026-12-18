@@ -253,3 +253,86 @@ test('computeGameState: terminal state (isComplete) clears every actor\'s linger
   assert.equal(state.actors.Alice.pendingDecision, '', 'Alice cleared via outcome');
   assert.equal(state.actors.Bob.pendingDecision, '', 'Bob cleared via isComplete reconciliation');
 });
+
+test("computeGameState: each leader keeps the orders and trait profile its run's opening roster records", () => {
+  const status: SimEvent = {
+    type: 'status',
+    leader: '',
+    data: {
+      phase: 'parallel',
+      actors: [
+        { name: 'Alice', archetype: 'Pragmatist', unit: 'Alpha', hexaco: { openness: 0.4 }, instructions: 'You are Alice. Ration the water.' },
+        { name: 'Bob', archetype: 'Optimizer', unit: 'Beta', traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.8 } } },
+      ],
+    },
+  };
+  const state = computeGameState([status], false);
+  assert.equal(state.actors.Alice.leader?.instructions, 'You are Alice. Ration the water.');
+  assert.deepEqual(state.actors.Bob.leader?.traitProfile, { modelId: 'ai-agent', traits: { exploration: 0.8 } });
+});
+
+test("computeGameState: a leader the opening roster gives no orders takes those its result's artifact records", () => {
+  const status: SimEvent = {
+    type: 'status',
+    leader: '',
+    data: { phase: 'parallel', actors: [{ name: 'Alice', archetype: 'Pragmatist', unit: 'Alpha', hexaco: { openness: 0.4 } }] },
+  };
+  const results = [{
+    leader: 'pragmatist',
+    artifact: { scenarioExtensions: { paracosmInternal: { leader: {
+      name: 'Alice', instructions: 'You are Alice. Ration the water.',
+      traitProfile: { modelId: 'hexaco', traits: { openness: 0.4 } },
+    } } } },
+  }];
+  const state = computeGameState([status], true, results);
+  assert.equal(state.actors.Alice.leader?.instructions, 'You are Alice. Ration the water.');
+  assert.deepEqual(state.actors.Alice.leader?.traitProfile, { modelId: 'hexaco', traits: { openness: 0.4 } });
+  // The roster's own orders stand over the artifact's.
+  const recorded = structuredClone(status);
+  (recorded.data!.actors as Array<Record<string, unknown>>)[0].instructions = 'You are Alice. Build the dome.';
+  assert.equal(computeGameState([recorded], true, results).actors.Alice.leader?.instructions, 'You are Alice. Build the dome.');
+});
+
+test("computeGameState: a fork's own leader, with its orders and scores, stands from the fork's first frame", () => {
+  const history: SimEvent[] = [
+    { type: 'status', leader: '', data: { phase: 'parallel', actors: [{ name: 'Alice', archetype: 'P', unit: 'A', hexaco: { openness: 0.4 } }] } },
+  ];
+  const forkOf = (leader: Record<string, unknown>): SimEvent[] => [
+    { type: 'status', leader: '', data: { phase: 'starting', maxTurns: 3, fork: true } },
+    { type: 'status', leader: '', data: { phase: 'fork-running', leader, parentRunId: 'parent', atTurn: 1 } },
+  ];
+  // A fork led by another leader names them, their orders and their trait profile.
+  const carol = computeGameState([...history, ...forkOf({
+    name: 'Carol', archetype: 'Q', unit: 'Forked Branch', instructions: 'You are Carol. Hold the reserve.',
+    traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.2 } },
+  })], false);
+  assert.equal(carol.actors.Carol?.leader?.instructions, 'You are Carol. Hold the reserve.');
+  assert.deepEqual(carol.actors.Carol?.leader?.traitProfile, { modelId: 'ai-agent', traits: { exploration: 0.2 } });
+  assert.equal(carol.actors.Alice.leader?.instructions, undefined, "the recording's leader keeps its own record");
+  // A fork of the same leader takes the orders its frame carries, keeping what the recording named.
+  const alice = computeGameState([...history, ...forkOf({ name: 'Alice', archetype: 'P', unit: 'Forked Branch', hexaco: { openness: 0.4 }, instructions: 'You are Alice. Ration the water.' })], false);
+  assert.equal(alice.actors.Alice.leader?.instructions, 'You are Alice. Ration the water.');
+  assert.deepEqual(alice.actors.Alice.leader?.hexaco, { openness: 0.4 });
+});
+
+test("computeGameState: a fork's leader with no orders or trait profile shows none of the recording's", () => {
+  const events: SimEvent[] = [
+    { type: 'status', leader: '', data: { phase: 'parallel', actors: [{
+      name: 'Alice', archetype: 'P', unit: 'A', hexaco: { openness: 0.4 },
+      instructions: 'You are Alice. Build the dome.', traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.2 } },
+    }] } },
+    { type: 'status', leader: '', data: { phase: 'starting', maxTurns: 3, fork: true } },
+    { type: 'status', leader: '', data: { phase: 'fork-running', leader: { name: 'Alice', archetype: 'P', unit: 'Forked Branch', hexaco: { openness: 0.9 } }, parentRunId: 'parent', atTurn: 1 } },
+  ];
+  // The forked-from run's result comes under the same name.
+  const results = [{
+    leader: 'Alice',
+    artifact: { scenarioExtensions: { paracosmInternal: { leader: {
+      name: 'Alice', instructions: 'You are Alice. Build the dome.', traitProfile: { modelId: 'ai-agent', traits: { exploration: 0.2 } },
+    } } } },
+  }];
+  const leader = computeGameState(events, true, results).actors.Alice.leader;
+  assert.equal(leader?.instructions, undefined);
+  assert.equal(leader?.traitProfile, undefined);
+  assert.deepEqual(leader?.hexaco, { openness: 0.9 });
+});
