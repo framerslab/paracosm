@@ -92,7 +92,7 @@ import {
 } from './launchFailure';
 import { BrokenLinkMark, WarningGlyph } from './marks';
 import { useOnline } from './useOnline';
-import { noFreeRunLeft, useServerFacts, type RateLimitState, type ServerFacts, type SessionRow } from './useServerFacts';
+import { limitScope, noFreeRunLeft, readLimitScope, useServerFacts, type LimitScope, type RateLimitState, type ServerFacts, type SessionRow } from './useServerFacts';
 import {
   LINK_SCENARIO_MISSING,
   askOnePressConfirm,
@@ -134,6 +134,7 @@ import {
   atLimitReset,
   estimateLine,
   heldDraft,
+  noRunLeftWords,
   noticeAfter,
   noticeCount,
   noticeOwnKey,
@@ -383,6 +384,7 @@ function hostCountLine(rateLimit: RateLimitState): string {
   if (status === 'loading') return NOTICE_COUNT_LOADING;
   if (status === 'unlimited') return NOTICE_COUNT_UNLIMITED;
   if (status !== 'ready' || !answer) return NOTICE_COUNT_UNAVAILABLE;
+  if (answer.scope === 'demo') return atLimitReset(formatResetTime(answer.resetAt) || undefined, answer.scope);
   return noticeCount({
     remaining: answer.remaining,
     limit: answer.limit,
@@ -573,7 +575,7 @@ function useRunImpressions(entry: RunEntry | null, state: BandState, shown: bool
 }
 
 function launchFailureReason(failure: LaunchFailureInput, kind: LaunchFailureKind, who: Payer) {
-  if (kind === 'limit' && who === 'host') return 'no_run_left';
+  if (kind === 'limit' && who === 'host') return readLimitScope(failure.body?.scope) === 'demo' ? 'demo_limit' : 'no_run_left';
   if (kind === 'busy' || kind === 'slots') return 'capacity';
   if (kind === 'offline') return 'network';
   if (who === 'own' && (failure.status === 401 || failure.status === 403)) return 'key_refused';
@@ -626,9 +628,10 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   }, [stage]);
 
   // With no free run left, a run key's press plays the scenario's saved run: none left is said only when there is none.
-  const noRunLeftWords = () => atLimitReset(rateLimit.status === 'ready' && rateLimit.answer ? formatResetTime(rateLimit.answer.resetAt) || undefined : undefined);
-  const savedRunInstead = () => {
-    void playSavedRunInstead({ id: scenario.id }, noRunLeftWords());
+  // `met` is the limit a press has just been told of; without it, the one the page holds.
+  const savedRunInstead = (met: { resetAt?: number; scope?: LimitScope } = { resetAt: rateLimit.status === 'ready' ? rateLimit.answer?.resetAt : undefined, scope: limitScope(facts) }) => {
+    const time = met.resetAt === undefined ? undefined : formatResetTime(met.resetAt) || undefined;
+    void playSavedRunInstead({ id: scenario.id, scope: met.scope }, noRunLeftWords(time, met.scope));
   };
 
   const press = async (forKey = false) => {
@@ -655,11 +658,11 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
         const fresh = await rateLimit.refresh();
         if (fresh.status === 'ready') dayResetAt = fresh.answer?.resetAt;
         if (fresh.status === 'ready' && fresh.answer?.remaining === 0) {
-          sendEvent('run_failed', { reason: 'no_run_left' });
+          sendEvent('run_failed', { reason: fresh.answer.scope === 'demo' ? 'demo_limit' : 'no_run_left' });
           sendRunEvent('simulation_failed', performance.now() - started);
           setStage(null);
           onBusy?.(false);
-          if (forKey) savedRunInstead();
+          if (forKey) savedRunInstead(fresh.answer);
           return;
         }
         if (fresh.status === 'ready') {
@@ -702,9 +705,11 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
         // The day's limit was met since the count was read: say it as the limit, with the reset time read again.
         // The refusal names when the day's count resets; a server that leaves it out leaves the count read before the press.
         const named = outcome.failure.body?.resetAt;
-        facts.markLimitMet(typeof named === 'number' && Number.isInteger(named) && named > 0 ? named : dayResetAt);
+        const resetAt = typeof named === 'number' && Number.isInteger(named) && named > 0 ? named : dayResetAt;
+        const scope = readLimitScope(outcome.failure.body?.scope);
+        facts.markLimitMet(resetAt, scope);
         void rateLimit.refresh();
-        if (forKey) savedRunInstead();
+        if (forKey) savedRunInstead({ resetAt, scope });
       } else {
         setFailure(visible);
         if (forKey) void failOnePress(scenario.id, FAILURE_WORDS[visible]);
@@ -761,7 +766,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     const resetAt = rateLimit.status === 'ready' ? rateLimit.answer?.resetAt : undefined;
     const time = resetAt === undefined ? undefined : formatResetTime(resetAt) || undefined;
     const clock = resetAt !== undefined && time ? resetClockTime(resetAt) : null;
-    const reset = atLimitReset(time);
+    const reset = atLimitReset(time, limitScope(facts));
     const retry = () => {
       if (trying) return;
       if (sessions.status !== 'error') {

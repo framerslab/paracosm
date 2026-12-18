@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { sendEvent } from '../../../analytics/send';
 import { INSTEAD_WHAT_IF_PARAM } from './insteadAddress';
+import { DEMO_RUNS_USED_UP, OWN_KEY_STARTS } from './words';
 
 /** The address parameter a run key sets: `start=1`. */
 export const ONE_PRESS_PARAM = 'start';
@@ -140,15 +141,19 @@ export function readInstead(href: string): { asked: string | null; whatIf: boole
  * no free run was left: it says so, says the visitor's typed what-if did not
  * run when the press carried one (`whatIf`), else names the scenario asked
  * for when the run is of another, names the saved run, and says when free
- * runs return when the day's count names it. Settings' API key field is
- * linked beside it.
+ * runs return when the day's count names it. Once the demo's free runs
+ * across every address are used up (`scope`), it says that instead, and that
+ * the visitor's own key starts a run. Settings' API key field is linked
+ * beside it.
  */
-export function savedRunInsteadWords(o: { scenario?: string; asked?: string | null; resetTime?: string; whatIf?: boolean }): string {
+export function savedRunInsteadWords(o: { scenario?: string; asked?: string | null; resetTime?: string; whatIf?: boolean; scope?: 'address' | 'demo' }): string {
   const run = o.scenario ? `a saved run of ${o.scenario}` : 'a saved run';
-  const back = o.resetTime ? ` Free runs return at ${o.resetTime}.` : '';
-  if (o.whatIf) return `No free run is left today, so your what-if did not run. This is ${run}.${back}`;
+  const demo = o.scope === 'demo';
+  const none = demo ? DEMO_RUNS_USED_UP : 'No free run is left today';
+  const back = `${o.resetTime ? ` Free runs return at ${o.resetTime}.` : ''}${demo ? ` ${OWN_KEY_STARTS}` : ''}`;
+  if (o.whatIf) return `${none}, so your what-if did not run. This is ${run}.${back}`;
   const missing = o.asked && o.asked !== o.scenario ? `, and ${o.asked} has no saved run,` : ',';
-  return `No free run is left today${missing} so this is ${run}.${back}`;
+  return `${none}${missing} so this is ${run}.${back}`;
 }
 
 /** How long the server's example runs may take to answer before the read counts as failed. */
@@ -401,7 +406,7 @@ export function useOnePressStage(): OnePressStage {
  * typed what-if (`whatIf`). With no saved run on the server, Watch says the
  * run did not start, with `words`.
  */
-export async function playSavedRunInstead(scenario: { id: string | null; whatIf?: boolean }, words: string): Promise<void> {
+export async function playSavedRunInstead(scenario: { id: string | null; whatIf?: boolean; scope?: 'address' | 'demo' }, words: string): Promise<void> {
   forgetOnePressAddress();
   forgetPressTime();
   let chosen: { run: SavedRun; fallback: boolean } | null = null;
@@ -414,7 +419,7 @@ export async function playSavedRunInstead(scenario: { id: string | null; whatIf?
     setOnePressStage({ kind: 'failed', words, savedRun: null });
     return;
   }
-  sendEvent('saved_run_shown_instead', { reason: INSTEAD_NO_FREE_RUN });
+  sendEvent('saved_run_shown_instead', { reason: scenario.scope === 'demo' ? 'demo_limit' : INSTEAD_NO_FREE_RUN });
   const askedId = chosen.fallback && scenario.id ? scenario.id : undefined;
   window.location.replace(savedRunHref(window.location.origin, chosen.run.id, { asked: askedId, whatIf: scenario.whatIf }));
 }

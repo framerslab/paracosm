@@ -314,7 +314,7 @@ function SavedRunInsteadLine({ scenario, asked, whatIf }: { scenario?: string; a
   return (
     <p data-testid="saved-run-instead">
       <span role="status" aria-atomic="true">
-        {savedRunInsteadWords({ scenario, asked: askedName, resetTime, whatIf })}
+        {savedRunInsteadWords({ scenario, asked: askedName, resetTime, whatIf, scope: count?.scope })}
       </span>{' '}
       <a href={createSettingsKeyHref(window.location.href)}>{ADD_KEY_IN_SETTINGS}</a>
     </p>
