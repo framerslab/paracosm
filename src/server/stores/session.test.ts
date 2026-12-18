@@ -61,6 +61,21 @@ test('saveSession evicts the oldest row when over capacity', async () => {
   assert.deepEqual(remaining.sort(), ids.slice(2).sort());
 });
 
+test('a pinned session outlives every later save and no visitor deletes it', async () => {
+  const store = openSessionStore(':memory:', 2, { maxTotalSessions: 3 });
+  const home = await store.saveSession(baseEvents, undefined, { owner: 'first' });
+  const second = await store.saveSession(baseEvents, undefined, { owner: 'second' });
+  assert.equal(await store.pinSession(home.id), true);
+  for (const owner of ['a', 'b', 'c', 'd']) await store.saveSession(baseEvents, undefined, { owner });
+  const held = await store.existingIds([home.id, second.id]);
+  assert.deepEqual([...held], [home.id], 'the pinned run stays and the oldest unpinned one went');
+  assert.equal(await store.count(), 4, 'the pinned run takes no place in the bound');
+  assert.equal(await store.deleteSession(home.id, 'first'), false);
+  assert.ok((await store.listSessions({ owner: 'b' })).some(meta => meta.id === home.id && meta.pinned), 'every visitor is listed it');
+  assert.equal(await store.pinSession('no-such-session'), false);
+  await store.close();
+});
+
 test('saveSession returns evictedId only when capacity is exceeded', async () => {
   const store = openSessionStore(':memory:', 2);
   const a = await store.saveSession(baseEvents);
@@ -167,6 +182,22 @@ test('opening a store brings every owner\'s rows back within the bounds', async 
     const store = openSessionStore(file, 10);
     assert.equal(await store.count(), 10, 'the bucket over its bound is trimmed at open, before any save');
     assert.deepEqual((await store.listSessions({ owner: 'a' })).map(s => s.id), ids.slice(2).reverse());
+    await store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a session named as the store opens is pinned before the rows over the bounds go', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paracosm-session-pin-'));
+  const file = join(dir, 'sessions.db');
+  try {
+    const wide = openSessionStore(file, 20);
+    const ids: string[] = [];
+    for (let i = 0; i < 5; i++) ids.push((await wide.saveSession(baseEvents, undefined, { owner: 'a' })).id);
+    await wide.close();
+    const store = openSessionStore(file, 2, { pinnedIds: [ids[0], 'no-such-session'] });
+    assert.deepEqual((await store.listSessions()).map(s => s.id), [ids[4], ids[3], ids[0]], 'the oldest run stays, being pinned');
     await store.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });

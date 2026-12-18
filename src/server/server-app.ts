@@ -2360,10 +2360,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // server keeps one ring of 10, whoever saved them (stores/session.ts).
   // The store is opened once at server start so the SQLite handle and
   // prepared statements stay warm across requests.
+  // The run the home page plays stays openable on the hosted demo: unpinned,
+  // later saves would evict it, and the page's link and the example run with it.
+  const homeRun = serverMode === 'hosted_demo' ? landingSessionId(resolve(__dirname, '../dashboard/dist')) : null;
   let sessionStore: SessionStore | null = options.sessionStore ?? null;
   const sessionsDbPath = resolve(env.APP_DIR || '.', 'data', 'sessions.db');
   if (!sessionStore) try {
-    sessionStore = openSessionStore(sessionsDbPath, DEFAULT_MAX_SESSIONS, { ownerRings: serverMode === 'hosted_demo' });
+    sessionStore = openSessionStore(sessionsDbPath, DEFAULT_MAX_SESSIONS, {
+      ownerRings: serverMode === 'hosted_demo',
+      pinnedIds: homeRun !== null ? [homeRun] : [],
+    });
     // The store opens its underlying adapter lazily — fire-and-forget
     // an initial count() so we surface the stored-rows hint at boot
     // without forcing createMarsServer itself to be async.
@@ -2375,6 +2381,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // disk full, etc) — sims still run, the /sessions and /admin/sessions
     // routes just return 503.
     console.log(`  [sessions] Failed to open session store: ${err}`);
+  }
+  // A store the caller opened is pinned here too, and a missing run is named once.
+  if (sessionStore && homeRun !== null) {
+    sessionStore.pinSession(homeRun)
+      .then((held) => { if (!held) console.warn(`  [sessions] The home page's saved run ${homeRun} is not in the session store: its link opens the demo instead.`); })
+      .catch((err) => console.warn(`  [sessions] The home page's saved run was not pinned: ${err}`));
   }
   const runHistoryStore = options.runHistoryStore ?? resolveRunHistoryStore(env);
   /**

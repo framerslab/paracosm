@@ -202,6 +202,11 @@ export interface SessionStore {
    * string) only a session saved under that owner key. True when it went.
    */
   deleteSession(id: string, owner?: string): Promise<boolean>;
+  /**
+   * Pins one saved session, as an admin save does: listed to every visitor,
+   * never evicted and never deleted by one. True when the store holds it.
+   */
+  pinSession(id: string): Promise<boolean>;
   /** The ids of the sessions saved under any of `keys` (their runs' keys). */
   idsForRunKeys(keys: readonly string[]): Promise<string[]>;
   /** Each of `ids`' run key, for the sessions that have one. */
@@ -245,6 +250,8 @@ export interface OpenSessionStoreOptions {
    * carry (a local server, whose operator is its only visitor).
    */
   ownerRings?: boolean;
+  /** Sessions pinned as the store opens, before its first eviction, where it holds them. */
+  pinnedIds?: readonly string[];
 }
 
 function isSqliteAdapter(adapter: StorageAdapter): boolean {
@@ -374,6 +381,7 @@ export function openSessionStore(
       adapterPromise = (async () => {
         const adapter = await createDatabase(options.databaseOptions ?? { file: dbPath });
         await bootstrapSchema(adapter);
+        for (const id of options.pinnedIds ?? []) await adapter.run('UPDATE sessions SET pinned = 1 WHERE id = ?', [id]);
         // Rows saved under wider bounds, or by a save cut before its
         // evictions, are brought within the bounds before any read.
         await adapter.transaction(trx => enforceBounds(trx, bounds, null));
@@ -506,6 +514,12 @@ export function openSessionStore(
       const result = owner === undefined
         ? await adapter.run('DELETE FROM sessions WHERE id = ? AND pinned = 0', [id])
         : await adapter.run('DELETE FROM sessions WHERE id = ? AND pinned = 0 AND owner = ?', [id, owner]);
+      return result.changes > 0;
+    },
+
+    async pinSession(id) {
+      const adapter = await getAdapter();
+      const result = await adapter.run('UPDATE sessions SET pinned = 1 WHERE id = ?', [id]);
       return result.changes > 0;
     },
 
