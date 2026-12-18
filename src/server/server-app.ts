@@ -2370,6 +2370,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     sessionStore.count()
       .then((n) => console.log(`  [sessions] Opened session store at ${sessionsDbPath} (${n} stored)`))
       .catch((err) => console.log(`  [sessions] Initial count failed: ${err}`));
+    // The run the home page plays stays openable: unpinned, later saves
+    // would evict it, and the page's link and the example run with it.
+    const homeRun = serverMode === 'hosted_demo' ? landingSessionId(resolve(__dirname, '../dashboard/dist')) : null;
+    if (homeRun !== null) {
+      sessionStore.pinSession(homeRun)
+        .then((held) => { if (!held) console.warn(`  [sessions] The home page's saved run ${homeRun} is not in the session store: its link opens the demo instead.`); })
+        .catch((err) => console.warn(`  [sessions] The home page's saved run was not pinned: ${err}`));
+    }
   } catch (err) {
     // Don't crash the server if SQL backend init fails (missing native binary,
     // disk full, etc) — sims still run, the /sessions and /admin/sessions

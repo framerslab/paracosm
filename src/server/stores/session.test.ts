@@ -61,6 +61,21 @@ test('saveSession evicts the oldest row when over capacity', async () => {
   assert.deepEqual(remaining.sort(), ids.slice(2).sort());
 });
 
+test('a pinned session outlives every later save and no visitor deletes it', async () => {
+  const store = openSessionStore(':memory:', 2, { maxTotalSessions: 3 });
+  const home = await store.saveSession(baseEvents, undefined, { owner: 'first' });
+  const second = await store.saveSession(baseEvents, undefined, { owner: 'second' });
+  assert.equal(await store.pinSession(home.id), true);
+  for (const owner of ['a', 'b', 'c', 'd']) await store.saveSession(baseEvents, undefined, { owner });
+  const held = await store.existingIds([home.id, second.id]);
+  assert.deepEqual([...held], [home.id], 'the pinned run stays and the oldest unpinned one went');
+  assert.equal(await store.count(), 4, 'the pinned run takes no place in the bound');
+  assert.equal(await store.deleteSession(home.id, 'first'), false);
+  assert.ok((await store.listSessions({ owner: 'b' })).some(meta => meta.id === home.id && meta.pinned), 'every visitor is listed it');
+  assert.equal(await store.pinSession('no-such-session'), false);
+  await store.close();
+});
+
 test('saveSession returns evictedId only when capacity is exceeded', async () => {
   const store = openSessionStore(':memory:', 2);
   const a = await store.saveSession(baseEvents);
