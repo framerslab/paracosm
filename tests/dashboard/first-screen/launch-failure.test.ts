@@ -16,6 +16,8 @@ import {
   formatResetTime,
   resetClockTime,
 } from '../../../src/dashboard/src/components/quickstart/first-screen/launchFailure.js';
+import { limitScope, parseRateLimit } from '../../../src/dashboard/src/components/quickstart/first-screen/useServerFacts.js';
+import { atLimitReset, noRunLeftWords } from '../../../src/dashboard/src/components/quickstart/first-screen/words.js';
 
 /** Midnight UTC on 22 Nov 2026, when a day's count resets. */
 const RESET = Date.UTC(2026, 10, 22, 0, 0, 0);
@@ -122,4 +124,25 @@ test('resetClockTime and clockHands: the clock face set to the reset time in the
   assert.deepEqual(clockHands({ hour: 1, minute: 30 }), { hour: 45, minute: 180 });
   assert.deepEqual(clockHands({ hour: 0, minute: 0 }), { hour: 0, minute: 0 });
   assert.deepEqual(clockHands({ hour: 23, minute: 59 }), { hour: 359.5, minute: 354 });
+});
+
+test('the limit names whose it is: the address’s own, or every free run of the demo', () => {
+  const count = { allowed: false, remaining: 0, limit: 40, resetAt: RESET };
+  assert.equal(parseRateLimit({ ...count, scope: 'demo' }).answer?.scope, 'demo');
+  assert.equal(parseRateLimit({ ...count, scope: 'address' }).answer?.scope, 'address');
+  assert.equal(parseRateLimit({ ...count, scope: 'elsewhere' }).answer?.scope, undefined);
+  // The count's own answer holds; a refusal's is kept while the count has none to give.
+  const ready = parseRateLimit({ ...count, scope: 'demo' });
+  assert.equal(limitScope({ rateLimit: ready, limitMetScope: 'address' } as never), 'demo');
+  assert.equal(limitScope({ rateLimit: { status: 'error' }, limitMetScope: 'demo' } as never), 'demo');
+  assert.equal(limitScope({ rateLimit: { status: 'error' } } as never), undefined);
+});
+
+test('the words at the limit: the address’s as they were, the demo’s with a run on the visitor’s own key', () => {
+  assert.equal(atLimitReset(undefined), 'Your internet address has no free runs left today.');
+  assert.equal(atLimitReset(undefined, 'address'), 'Your internet address has no free runs left today.');
+  assert.equal(atLimitReset('4:00 PM PST', 'demo').replace(/\u00a0/g, ' '), 'The demo’s free runs for today are used up. They return at 4:00 PM PST.');
+  assert.equal(noRunLeftWords('4:00 PM PST', 'demo').replace(/\u00a0/g, ' '),
+    'The demo’s free runs for today are used up. They return at 4:00 PM PST. You can start a run on your own API key.');
+  assert.equal(noRunLeftWords(undefined), 'Your internet address has no free runs left today.');
 });

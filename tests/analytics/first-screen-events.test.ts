@@ -29,6 +29,9 @@ test('the time from a run key’s press to its first turn on Watch is a run even
   assert.equal(countedPageOf('first_turn_seen'), '/sim');
   assert.deepEqual(checkedFirstScreenEvent('saved_run_shown_instead', { reason: 'no_free_run' })?.fields, { reason: 'no_free_run' });
   assert.equal(checkedFirstScreenEvent('saved_run_shown_instead', { reason: 'compile_failed' }), null);
+  // Past the demo's ceiling on the day's free runs, the two events name that limit and not the address's.
+  assert.deepEqual(checkedFirstScreenEvent('saved_run_shown_instead', { reason: 'demo_limit' })?.fields, { reason: 'demo_limit' });
+  assert.deepEqual(checkedFirstScreenEvent('run_failed', { reason: 'demo_limit' })?.fields, { reason: 'demo_limit' });
 });
 
 test('a run playing on Watch says how it started, each turn it reached with the time watched, and the verdict, in fixed values', () => {

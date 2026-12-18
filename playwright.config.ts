@@ -376,6 +376,17 @@ export default defineConfig({
           stdout: 'pipe',
           stderr: 'pipe',
         },
+        // The same server past its ceiling on the day's free runs: one across
+        // every address, which the spec spends first. Only that spec's CI
+        // step sets FREE_RUN_CEILING_FIXTURE.
+        ...(process.env.FREE_RUN_CEILING_FIXTURE ? [{
+          command: 'PORT=3508 RATE_LIMIT_GLOBAL=1 npx tsx tests-e2e/support/first-run-server.ts',
+          url: 'http://127.0.0.1:3508/health',
+          timeout: 180_000,
+          reuseExistingServer: !process.env.CI,
+          stdout: 'pipe' as const,
+          stderr: 'pipe' as const,
+        }] : []),
         // The same server whose runs end after turn 1, for the spec of the
         // copies a browser keeps of example runs; only that spec's CI step
         // sets REPLAY_COPY_FIXTURE, so no other step waits for it to start.

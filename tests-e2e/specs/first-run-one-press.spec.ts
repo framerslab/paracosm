@@ -40,6 +40,12 @@
  *    on the home page, by the back key or a new visit, the box still holds
  *    the what-if; another browser's box is empty.
  * 7. On the visitor's own key the same press compiles the what-if at once.
+ * 8. On a server whose ceiling of one free run a day across every address is
+ *    spent by another address (PORT 3508, RATE_LIMIT_GLOBAL=1): a press of
+ *    Start the server refuses says the demo's free runs are used up and when
+ *    they return, beside a saved run and the API key field; a run key's press
+ *    plays the saved run and says the same, and says it on Watch when no
+ *    saved run can be read; and a run on the visitor's own key starts.
  *
  * Each case saves pictures into test-pictures/first-run-one-press/, which
  * CI uploads.
@@ -575,5 +581,94 @@ for (const look of LOOKS) {
     await row.focus();
     await page.keyboard.press('Enter');
     await expect(runPanel(page)).toBeVisible();
+  });
+}
+
+// Done when 8.
+/** The server whose one free run a day is every address's together. */
+const CEILING_SERVER = 'http://127.0.0.1:3508';
+const USED_UP = 'The demo’s free runs for today are used up';
+
+/** Spends the day's one free run from another address, or finds it spent by an earlier test. */
+async function spendTheCeiling(page: Page): Promise<void> {
+  const leader = (name: string) => ({
+    name, archetype: 'Planner', unit: 'Base', instructions: 'Keep the stores full.',
+    hexaco: { openness: 0.5, conscientiousness: 0.5, extraversion: 0.5, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.5 },
+  });
+  const other = await page.context().browser()!.newContext({ baseURL: CEILING_SERVER, extraHTTPHeaders: { 'x-real-ip': '192.0.2.200' } });
+  try {
+    const answer = await other.request.post('/setup', { data: { actors: [leader('Ada'), leader('Bo')], turns: 1, scenarioId: 'mars-genesis' } });
+    expect([200, 429]).toContain(answer.status());
+    await other.request.post('/clear');
+  } finally {
+    await other.close();
+  }
+  const count = await (await page.request.get(`${CEILING_SERVER}/rate-limit`)).json() as { allowed: boolean; remaining: number; scope?: string };
+  expect({ allowed: count.allowed, remaining: count.remaining, scope: count.scope }).toEqual({ allowed: false, remaining: 0, scope: 'demo' });
+}
+
+for (const [width, look] of [[390, 'light'], [390, 'dark'], [1440, 'light'], [1440, 'dark']] as const) {
+  firstRunTest(`Done when 8: past the demo’s ceiling, a refused Start says the free runs are used up, and the visitor’s own key starts a run, at ${width} px in the ${look} look`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await spendTheCeiling(page);
+    await page.setViewportSize(sizeAt(width));
+    await useLook(page, look);
+    // The page's reads before the press say a run is left, as they do when another visitor takes the last one just then.
+    let refused = false;
+    await page.route('**/rate-limit', async (route: Route) => {
+      if (refused) return route.continue();
+      return route.fulfill({ json: { allowed: true, remaining: 1, limit: 1, resetAt: Date.now() + 60 * 60 * 1000 } });
+    });
+    await page.goto(`${CEILING_SERVER}/sim`);
+    await rejectConsent(page);
+    const root = page.locator(FIRST_SCREEN);
+    const start = root.getByRole('button', { name: /^Start Mars Genesis/ });
+    await expect(start).toBeEnabled();
+    const answer = page.waitForResponse(res => res.request().method() === 'POST' && new URL(res.url()).pathname === '/setup');
+    page.on('request', request => { if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') refused = true; });
+    await start.click();
+    const refusal = await answer;
+    expect(refusal.status()).toBe(429);
+    expect((await refusal.json() as { scope?: string }).scope).toBe('demo');
+
+    const reset = root.getByTestId('at-limit-reset');
+    await expect(reset).toHaveText(new RegExp(`^${USED_UP}\\. They return at \\d`));
+    await expect(root.getByTestId('at-limit-after')).toContainText('To start a new run now, add your own API key in Settings');
+    await expect(root.getByTestId('replay-key')).toBeVisible();
+    await expect(root.getByTestId('add-key-link')).toBeVisible();
+    await reset.scrollIntoViewIfNeeded();
+    await picture(page, `demo-ceiling-run-tab-${width}-${look}`);
+
+    // The visitor's own key is outside both limits.
+    await page.evaluate(() => { window.sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-first-run-own-key"}'); });
+    await page.reload();
+    await expect(start).toBeEnabled();
+    await start.click();
+    await expect(runLine(page)).toHaveAttribute('aria-valuetext', /^Turn 1 of \d+ on screen/, { timeout: 30_000 });
+    await page.request.post(`${CEILING_SERVER}/clear`);
+  });
+
+  firstRunTest(`Done when 8: past the demo’s ceiling, a run key plays the saved run and says why, at ${width} px in the ${look} look`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await spendTheCeiling(page);
+    await page.setViewportSize(sizeAt(width));
+    await useLook(page, look);
+    await page.goto(`${CEILING_SERVER}/`);
+    await rejectConsent(page);
+    await runKey(page, 'lunar-outpost').click();
+    const line = page.getByTestId('saved-run-instead');
+    await expect(line).toContainText(`${USED_UP}, so this is a saved run of Lunar Outpost.`);
+    await expect(line).toContainText(/Free runs return at \d.* You can start a run on your own API key\./);
+    await savedRunLineShown(page, width, 'No free run left', 'Lunar Outpost');
+    await picture(page, `demo-ceiling-saved-run-${width}-${look}`);
+
+    // With no saved run to play, Watch says it itself, beside the API key field.
+    await page.route('**/sessions/examples', (route: Route) => route.abort());
+    await page.goto(`${CEILING_SERVER}/sim/scenario/lunar-outpost?start=1`);
+    const failed = page.getByTestId('one-press-status');
+    await expect(failed).toHaveAttribute('data-stage', 'failed');
+    await expect(failed).toContainText(new RegExp(`${USED_UP}\\. They return at \\d.* You can start a run on your own API key\\.`));
+    await expect(failed.getByRole('link', { name: 'Add your API key in Settings', exact: true })).toBeVisible();
+    await picture(page, `demo-ceiling-watch-${width}-${look}`);
   });
 }

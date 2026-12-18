@@ -148,6 +148,8 @@ const server = createMarsServer({
     PARACOSM_OUTPUT_DIR: runsDir,
     PARACOSM_HOSTED_DEMO: 'true',
     PARACOSM_CLIENT_IP_HEADER: 'x-real-ip',
+    // Each test brings an address of its own, so the day's ceiling across them all is off.
+    RATE_LIMIT_GLOBAL: '0',
     PARACOSM_DISABLE_RUN_HISTORY: '1',
     OPENAI_API_KEY: 'sk-first-screen-stand-in',
   },
