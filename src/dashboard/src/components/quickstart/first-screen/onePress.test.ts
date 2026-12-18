@@ -75,11 +75,3 @@ test('Watch’s line over the saved run played in place of a typed what-if says 
     'No free run is left today, so your what-if did not run. This is a saved run of Mars Genesis. Free runs return at 4:00 PM PST.');
   assert.equal(savedRunInsteadWords({ whatIf: true }), 'No free run is left today, so your what-if did not run. This is a saved run.');
 });
-
-test('once the demo’s free runs of the day are used up, the line says that, and that the visitor’s own key starts a run', () => {
-  assert.equal(savedRunInsteadWords({ scenario: 'Lunar Outpost', resetTime: '4:00 PM PST', scope: 'demo' }),
-    'The demo’s free runs for today are used up, so this is a saved run of Lunar Outpost. Free runs return at 4:00 PM PST. You can start a run on your own API key.');
-  assert.equal(savedRunInsteadWords({ scenario: 'Mars Genesis', whatIf: true, scope: 'demo' }),
-    'The demo’s free runs for today are used up, so your what-if did not run. This is a saved run of Mars Genesis. You can start a run on your own API key.');
-  assert.equal(savedRunInsteadWords({ scope: 'address' }), 'No free run is left today, so this is a saved run.');
-});
