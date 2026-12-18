@@ -97,7 +97,7 @@ const server = createMarsServer({
     PARACOSM_OUTPUT_DIR: runsDir,
     PARACOSM_HOSTED_DEMO: HOSTED ? 'true' : '',
     ...(HOSTED
-      ? { PARACOSM_CLIENT_IP_HEADER: 'x-real-ip', PARACOSM_DISABLE_RUN_HISTORY: '1', OPENAI_API_KEY: 'sk-twin-hosted-stand-in' }
+      ? { PARACOSM_CLIENT_IP_HEADER: 'x-real-ip', RATE_LIMIT_GLOBAL: '0', PARACOSM_DISABLE_RUN_HISTORY: '1', OPENAI_API_KEY: 'sk-twin-hosted-stand-in' }
       : { ADMIN_WRITE: 'true', ADMIN_TOKEN }),
   },
   // The hosted demo counts its visits: this one's go to the specs' own sink.

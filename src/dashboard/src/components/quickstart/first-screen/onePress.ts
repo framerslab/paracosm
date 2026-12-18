@@ -27,6 +27,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { sendEvent } from '../../../analytics/send';
 import { INSTEAD_WHAT_IF_PARAM } from './insteadAddress';
+import { DEMO_RUNS_USED_UP, OWN_KEY_STARTS } from './words';
 
 /** The address parameter a run key sets: `start=1`. */
 export const ONE_PRESS_PARAM = 'start';
@@ -34,6 +35,8 @@ export const ONE_PRESS_PARAM = 'start';
 const FALLBACK_SCENARIO = 'mars-genesis';
 /** The address value that marks a saved run played in place of a run: no free run was left. */
 export const INSTEAD_NO_FREE_RUN = 'no_free_run';
+/** The same, where the limit met was the demo's across every address. */
+export const INSTEAD_DEMO_LIMIT = 'demo_limit';
 
 /** What Watch shows from the press until the run draws. */
 export type OnePressStage =
@@ -106,14 +109,14 @@ export function chooseSavedRun(examples: readonly SavedRun[], scenarioId: string
  * the page holds, so the address carries no words of its own to show. In
  * place of a typed what-if it says that (`whatif=1`), never the what-if.
  */
-export function savedRunHref(origin: string, id: string, instead?: { asked?: string; whatIf?: boolean }): string {
+export function savedRunHref(origin: string, id: string, instead?: { asked?: string; whatIf?: boolean; scope?: 'address' | 'demo' }): string {
   const url = new URL('/sim', origin);
   url.searchParams.set('tab', 'sim');
   url.searchParams.set('replay', id);
   url.searchParams.set('watchTurn', '1');
   url.searchParams.set('watchPlay', '1');
   if (instead) {
-    url.searchParams.set('instead', INSTEAD_NO_FREE_RUN);
+    url.searchParams.set('instead', instead.scope === 'demo' ? INSTEAD_DEMO_LIMIT : INSTEAD_NO_FREE_RUN);
     if (instead.asked) url.searchParams.set('asked', instead.asked);
     if (instead.whatIf) url.searchParams.set(INSTEAD_WHAT_IF_PARAM, '1');
   }
@@ -124,12 +127,18 @@ export function savedRunHref(origin: string, id: string, instead?: { asked?: str
  * What an address says of a saved run played in place of a run, `asked`
  * being a scenario id and `whatIf` whether the run asked for was the
  * visitor's typed what-if: null when it was not played in place of one.
+ * `scope` is `demo` where the demo's limit across every address was met.
  */
-export function readInstead(href: string): { asked: string | null; whatIf: boolean } | null {
+export function readInstead(href: string): { asked: string | null; whatIf: boolean; scope?: 'demo' } | null {
   try {
     const url = new URL(href);
-    if (url.searchParams.get('instead') !== INSTEAD_NO_FREE_RUN) return null;
-    return { asked: url.searchParams.get('asked'), whatIf: url.searchParams.get(INSTEAD_WHAT_IF_PARAM) === '1' };
+    const why = url.searchParams.get('instead');
+    if (why !== INSTEAD_NO_FREE_RUN && why !== INSTEAD_DEMO_LIMIT) return null;
+    return {
+      asked: url.searchParams.get('asked'),
+      whatIf: url.searchParams.get(INSTEAD_WHAT_IF_PARAM) === '1',
+      ...(why === INSTEAD_DEMO_LIMIT ? { scope: 'demo' as const } : {}),
+    };
   } catch {
     return null;
   }
@@ -140,15 +149,19 @@ export function readInstead(href: string): { asked: string | null; whatIf: boole
  * no free run was left: it says so, says the visitor's typed what-if did not
  * run when the press carried one (`whatIf`), else names the scenario asked
  * for when the run is of another, names the saved run, and says when free
- * runs return when the day's count names it. Settings' API key field is
- * linked beside it.
+ * runs return when the day's count names it. Once the demo's free runs
+ * across every address are used up (`scope`), it says that instead, and that
+ * the visitor's own key starts a run. Settings' API key field is linked
+ * beside it.
  */
-export function savedRunInsteadWords(o: { scenario?: string; asked?: string | null; resetTime?: string; whatIf?: boolean }): string {
+export function savedRunInsteadWords(o: { scenario?: string; asked?: string | null; resetTime?: string; whatIf?: boolean; scope?: 'address' | 'demo' }): string {
   const run = o.scenario ? `a saved run of ${o.scenario}` : 'a saved run';
-  const back = o.resetTime ? ` Free runs return at ${o.resetTime}.` : '';
-  if (o.whatIf) return `No free run is left today, so your what-if did not run. This is ${run}.${back}`;
+  const demo = o.scope === 'demo';
+  const none = demo ? DEMO_RUNS_USED_UP : 'No free run is left today';
+  const back = `${o.resetTime ? ` Free runs return at ${o.resetTime}.` : ''}${demo ? ` ${OWN_KEY_STARTS}` : ''}`;
+  if (o.whatIf) return `${none}, so your what-if did not run. This is ${run}.${back}`;
   const missing = o.asked && o.asked !== o.scenario ? `, and ${o.asked} has no saved run,` : ',';
-  return `No free run is left today${missing} so this is ${run}.${back}`;
+  return `${none}${missing} so this is ${run}.${back}`;
 }
 
 /** How long the server's example runs may take to answer before the read counts as failed. */
@@ -401,7 +414,7 @@ export function useOnePressStage(): OnePressStage {
  * typed what-if (`whatIf`). With no saved run on the server, Watch says the
  * run did not start, with `words`.
  */
-export async function playSavedRunInstead(scenario: { id: string | null; whatIf?: boolean }, words: string): Promise<void> {
+export async function playSavedRunInstead(scenario: { id: string | null; whatIf?: boolean; scope?: 'address' | 'demo' }, words: string): Promise<void> {
   forgetOnePressAddress();
   forgetPressTime();
   let chosen: { run: SavedRun; fallback: boolean } | null = null;
@@ -414,9 +427,9 @@ export async function playSavedRunInstead(scenario: { id: string | null; whatIf?
     setOnePressStage({ kind: 'failed', words, savedRun: null });
     return;
   }
-  sendEvent('saved_run_shown_instead', { reason: INSTEAD_NO_FREE_RUN });
+  sendEvent('saved_run_shown_instead', { reason: scenario.scope === 'demo' ? INSTEAD_DEMO_LIMIT : INSTEAD_NO_FREE_RUN });
   const askedId = chosen.fallback && scenario.id ? scenario.id : undefined;
-  window.location.replace(savedRunHref(window.location.origin, chosen.run.id, { asked: askedId, whatIf: scenario.whatIf }));
+  window.location.replace(savedRunHref(window.location.origin, chosen.run.id, { asked: askedId, whatIf: scenario.whatIf, scope: scenario.scope }));
 }
 
 /**

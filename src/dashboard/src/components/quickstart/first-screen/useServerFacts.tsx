@@ -19,6 +19,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { savedSessions, useSessions, type SessionsStatus, type StoredSessionMeta } from '../../../hooks/useSessions';
 
+/** Whose limit a refused free run met: this internet address's own, or the demo's ceiling across every address. */
+export type LimitScope = 'address' | 'demo';
+
+/** Reads a refusal's `scope`; undefined where it names none this page knows. */
+export const readLimitScope = (value: unknown): LimitScope | undefined => (value === 'address' || value === 'demo' ? value : undefined);
+
 /** The day's count of free runs for this internet address. */
 export interface RateLimitAnswer {
   allowed: boolean;
@@ -26,6 +32,8 @@ export interface RateLimitAnswer {
   limit: number;
   /** When the count resets, in milliseconds since the epoch. */
   resetAt: number;
+  /** Whose limit is met, while no run is left. */
+  scope?: LimitScope;
   turns?: number;
   provider?: string;
   models?: Record<string, string>;
@@ -68,12 +76,21 @@ export interface ServerFacts {
   sessions: { status: SessionsStatus; rows: SessionRow[]; refresh(): Promise<void> };
   /** True once a press of Start was refused at the day's limit (POST /setup answered 429 with none left). */
   limitMet: boolean;
+  /** Whose limit that refusal named. */
+  limitMetScope?: LimitScope;
   /**
    * Keeps that the day's limit was met, until a count read after that day's
    * reset says a run is left, or the page leaves. `resetAt` is that day's
    * reset time: the refusal's own, or the count's read before the press.
+   * `scope` is whose limit it named.
    */
-  markLimitMet(resetAt?: number): void;
+  markLimitMet(resetAt?: number, scope?: LimitScope): void;
+}
+
+/** Whose limit is met: what the count says while it has no run left, else what the kept refusal said. */
+export function limitScope(facts: Pick<ServerFacts, 'rateLimit' | 'limitMetScope'>): LimitScope | undefined {
+  const count = facts.rateLimit.status === 'ready' ? facts.rateLimit.answer : undefined;
+  return count?.remaining === 0 ? count.scope : facts.limitMetScope;
 }
 
 /** Whether this internet address has no free run left today: the count says none, or a press was refused at the limit. */
@@ -107,6 +124,7 @@ export function parseRateLimit(body: unknown): RateLimitState {
   if (typeof allowed !== 'boolean' || !isWhole(remaining) || !isWhole(limit) || !isWhole(resetAt)) return { status: 'error' };
   const provider = typeof body.provider === 'string' ? body.provider.trim() : '';
   const models = runModels(body.models);
+  const scope = readLimitScope(body.scope);
   const compile = isObject(body.compile) && isWhole(body.compile.remaining) && isWhole(body.compile.limit) && isWhole(body.compile.resetAt)
     ? { remaining: body.compile.remaining, limit: body.compile.limit, resetAt: body.compile.resetAt }
     : undefined;
@@ -114,6 +132,7 @@ export function parseRateLimit(body: unknown): RateLimitState {
     status: 'ready',
     answer: {
       allowed, remaining, limit, resetAt,
+      ...(scope ? { scope } : {}),
       ...(isPositiveCount(body.turns) ? { turns: body.turns } : {}),
       ...(provider ? { provider } : {}),
       ...(models ? { models } : {}),
@@ -193,11 +212,13 @@ export function ServerFactsProvider({ children }: { children: ReactNode }) {
     setAdminConfigRequest(request => request + 1);
   }, []);
   const [limitMet, setLimitMet] = useState(false);
+  const [limitMetScope, setLimitMetScope] = useState<LimitScope | undefined>(undefined);
   const sessions = useSessions();
   // The reset time of the day the kept refusal belongs to, when a count was read before it.
   const refusedDay = useRef<number | undefined>(undefined);
-  const markLimitMet = useCallback((resetAt?: number) => {
+  const markLimitMet = useCallback((resetAt?: number, scope?: LimitScope) => {
     refusedDay.current = resetAt;
+    setLimitMetScope(scope);
     setLimitMet(true);
   }, []);
   const refreshSessions = useCallback(() => savedSessions.refresh(), []);
@@ -326,8 +347,9 @@ export function ServerFactsProvider({ children }: { children: ReactNode }) {
     refreshAdminConfig,
     sessions: { status: sessions.status, rows: sessions.sessions as SessionRow[], refresh: refreshSessions },
     limitMet,
+    limitMetScope,
     markLimitMet,
-  }), [rateLimit, refreshRateLimit, adminConfig, refreshAdminConfig, sessions.status, sessions.sessions, refreshSessions, limitMet, markLimitMet]);
+  }), [rateLimit, refreshRateLimit, adminConfig, refreshAdminConfig, sessions.status, sessions.sessions, refreshSessions, limitMet, limitMetScope, markLimitMet]);
 
   return <ServerFactsContext.Provider value={value}>{children}</ServerFactsContext.Provider>;
 }

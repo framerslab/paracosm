@@ -18,7 +18,7 @@ import {
 import { resolveEconomicsProfile } from '../runtime/economics/economics-profile.js';
 import { WorldModel } from '../runtime/world-model/index.js';
 import { projectStartingColony, type StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
-import { handleSimulate, type SimulateDeps } from './routes/simulate.js';
+import { handleSimulate, SimulateRequestSchema, type SimulateDeps } from './routes/simulate.js';
 import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, writtenLeaderCount } from './routes/leader-prompt.js';
 import { compileScenario as compileScenarioReal, defaultCompileModel } from '../engine/compiler/index.js';
 import { marsScenario } from '../engine/scenarios/index.js';
@@ -53,7 +53,7 @@ import {
   SCENARIO_ID_RULE,
   type PersistedCompiledMeta,
 } from '../cli/persisted-compiled-scenarios.js';
-import { IpRateLimiter, readLimitFromEnv, readClientIpHeader } from './rate-limiter.js';
+import { IpRateLimiter, readLimitFromEnv, readClientIpHeader, type RateLimitDecision } from './rate-limiter.js';
 import {
   canonicalScenarioJson,
   checkScenarioSource,
@@ -1255,6 +1255,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // env var or maxSimsPerDay option when hosting on your own infra. A
   // RATE_LIMIT that is not a whole number keeps the default, with a warning.
   const maxSims = options.maxSimsPerDay ?? readLimitFromEnv(env, 'RATE_LIMIT', 1);
+  // The day's ceiling on those runs across every address, since a pool of
+  // rotating addresses has no bound from a per-address limit. The hosted
+  // demo's 40 is about $25 a day at the $0.62 a pair docs/FAQ.md measures.
+  // Any other server has none unless it sets one. 0 turns it off, and with
+  // RATE_LIMIT=0 there is no limiter, so it does not apply.
+  const maxSimsGlobal = readLimitFromEnv(env, 'RATE_LIMIT_GLOBAL', serverMode === 'hosted_demo' ? 40 : 0);
   const adminWrite = (env.ADMIN_WRITE || 'false').toLowerCase() === 'true';
   // Per-request token gate for /admin/* routes and the disk write of
   // POST /scenario/store. When ADMIN_WRITE=true, ADMIN_TOKEN must be set
@@ -1337,11 +1343,40 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // per hour. Override via CHAT_RATE_LIMIT_GLOBAL.
   const chatGlobalPerHour = readLimitFromEnv(env, 'CHAT_RATE_LIMIT_GLOBAL', 500);
   const rateLimiter = maxSims > 0
-    ? new IpRateLimiter(maxSims, 5, chatPerHour, rateLimitStatePath, chatGlobalPerHour)
+    ? new IpRateLimiter(maxSims, 5, chatPerHour, rateLimitStatePath, chatGlobalPerHour, undefined, maxSimsGlobal)
     : null;
   // The header the proxy in front of the server sets to the client's
   // address (PARACOSM_CLIENT_IP_HEADER). Unset: the connection's address.
   const clientIpHeader = readClientIpHeader(env);
+
+  /**
+   * The 429 of a run past a day's limit, as every route that starts a run on
+   * the host's keys answers it. `scope` says which limit it met: the
+   * caller's address or the ceiling across every address. `ownKey` is how
+   * this route's caller brings a key, which neither limit holds.
+   */
+  const runLimitRefusal = (
+    { scope, limit, resetAt }: Pick<RateLimitDecision, 'scope' | 'limit' | 'resetAt'>,
+    ownKey: { address: string; demo: string },
+  ): { headers: Record<string, string>; body: Record<string, unknown> } => ({
+    headers: {
+      'Retry-After': scope === 'demo' ? String(Math.max(1, Math.ceil((resetAt - Date.now()) / 1000))) : '86400',
+      'X-RateLimit-Limit': String(limit),
+      'X-RateLimit-Remaining': '0',
+    },
+    body: {
+      error: scope === 'demo'
+        ? `The demo's free runs for today are used up. They return at 00:00 UTC. ${ownKey.demo}`
+        : `Rate limit exceeded. Maximum ${limit} simulations per day.${ownKey.address}`,
+      ...(scope ? { scope } : {}),
+      limit,
+      remaining: 0,
+      // When the day's count resets, as GET /rate-limit says it: the page
+      // keeps the refusal until a count for a later day has a run.
+      resetAt,
+    },
+  });
+  const OWN_KEY_IN_SETTINGS = 'To start a run now, add your own API key in Settings.';
 
   /** The most web searches one /compile runs on the hosted demo. */
   const HOSTED_COMPILE_MAX_SEARCHES = 5;
@@ -1382,8 +1417,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         admit: () => {
           const decision = limiter.check(ip);
           if (!decision.allowed) {
-            console.log(`  [rate-limit] Digital Twin run blocked (${decision.limit}/${decision.limit} used)`);
-            return refusal(decision, 'simulations', '86400');
+            console.log(`  [rate-limit] Digital Twin run blocked (${decision.limit}/${decision.limit} used, ${decision.scope})`);
+            const { headers, body } = runLimitRefusal(decision, { address: '', demo: OWN_KEY_IN_SETTINGS });
+            return { status: 429, headers: { ...headers, 'X-RateLimit-Reset': String(Math.floor(decision.resetAt / 1000)) }, body };
           }
           limiter.record(ip);
           return null;
@@ -4448,23 +4484,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         // Rate limit with BYO-key bypass, matching the /setup pattern.
-        // `.check()` alone is advisory; `.record()` consumes the slot.
-        if (rateLimiter && !hasUserKeys) {
+        // `.check()` alone is advisory; `.record()` consumes the slot, in the
+        // same step. A body the route refuses below starts no run and is not
+        // counted. A run whose compile or engine fails has spent the host's
+        // key, so it keeps its charge.
+        if (rateLimiter && !hasUserKeys && SimulateRequestSchema.safeParse(body).success) {
           const ip = IpRateLimiter.getIp(req, clientIpHeader);
-          const { allowed, remaining, limit } = rateLimiter.check(ip);
+          const decision = rateLimiter.check(ip);
+          const { allowed, remaining, limit } = decision;
           if (!allowed) {
-            res.writeHead(429, {
-              ...corsHeaders,
-              'Content-Type': 'application/json',
-              'Retry-After': '86400',
-              'X-RateLimit-Limit': String(limit),
-              'X-RateLimit-Remaining': '0',
+            const refused = runLimitRefusal(decision, {
+              address: ' Set X-API-Key or X-Anthropic-Key to bypass.',
+              demo: 'To start a run now, set X-API-Key or X-Anthropic-Key to a key of your own.',
             });
-            res.end(JSON.stringify({
-              error: `Rate limit exceeded. Maximum ${limit} simulations per day. Set X-API-Key or X-Anthropic-Key to bypass.`,
-              limit,
-              remaining: 0,
-            }));
+            res.writeHead(429, { ...corsHeaders, 'Content-Type': 'application/json', ...refused.headers });
+            res.end(JSON.stringify(refused.body));
             return;
           }
           rateLimiter.record(ip);
@@ -6133,26 +6167,19 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         const rateIp = rateLimiter && !hasUserKeys ? IpRateLimiter.getIp(req, clientIpHeader) : null;
-        /** Answers 429 and returns true when the caller's IP has used its runs of the day. */
+        /** Answers 429 and returns true when the caller's IP, or every IP together, has used the day's runs. */
         const overTheDay = (): boolean => {
           if (!rateLimiter || rateIp === null) return false;
-          const { allowed, limit, resetAt } = rateLimiter.check(rateIp);
+          const decision = rateLimiter.check(rateIp);
+          const { allowed, limit, scope } = decision;
           if (allowed) return false;
-          console.log(`  [rate-limit] /setup blocked (${limit}/${limit} used)`);
-          res.writeHead(429, {
-            'Content-Type': 'application/json',
-            'Retry-After': '86400',
-            'X-RateLimit-Limit': String(limit),
-            'X-RateLimit-Remaining': '0',
+          console.log(`  [rate-limit] /setup blocked (${limit}/${limit} used, ${scope})`);
+          const refused = runLimitRefusal(decision, {
+            address: ' Add your own API keys in Settings to remove this limit.',
+            demo: OWN_KEY_IN_SETTINGS,
           });
-          res.end(JSON.stringify({
-            error: `Rate limit exceeded. Maximum ${limit} simulations per day. Add your own API keys in Settings to remove this limit.`,
-            limit,
-            remaining: 0,
-            // When the day's count resets, as GET /rate-limit says it: the
-            // page keeps the refusal until a count for a later day has a run.
-            resetAt,
-          }));
+          res.writeHead(429, { 'Content-Type': 'application/json', ...refused.headers });
+          res.end(JSON.stringify(refused.body));
           return true;
         };
         // Fork setups take exactly one actor (the override for the

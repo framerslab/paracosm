@@ -20,18 +20,18 @@ import {
 } from './first-screen/onePress';
 import type { Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
-import { noFreeRunLeft, useServerFacts } from './first-screen/useServerFacts';
+import { limitScope, noFreeRunLeft, useServerFacts } from './first-screen/useServerFacts';
 import {
   CHOOSE_ANOTHER,
   DOMAIN_HELP,
   DOMAIN_LABEL,
   DOMAIN_PLACEHOLDER,
   LOADED_LOADING,
-  atLimitReset,
   countOf,
   loadedNoText,
   loadedShown,
   loadedWithDraft,
+  noRunLeftWords,
   readyLoaded,
   replacedByScenario,
 } from './first-screen/words';
@@ -483,7 +483,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     if (!takeOnePress()) return;
     if (payer === 'host' && noFreeRunLeft(facts)) {
       const answer = facts.rateLimit.answer;
-      void playSavedRunInstead({ id: null, whatIf: true }, atLimitReset(answer ? formatResetTime(answer.resetAt) || undefined : undefined));
+      const scope = limitScope(facts);
+      void playSavedRunInstead({ id: null, whatIf: true, scope }, noRunLeftWords(answer ? formatResetTime(answer.resetAt) || undefined : undefined, scope));
       return;
     }
     if (payer !== 'host' && !pressedInThisTab()) {

@@ -520,11 +520,11 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | `qs_view` | The Run screen's input shows, once its state is known | `state`: `ready`, `no_run_left`. `entry`: `direct`, `from_landing`, `from_tab` | Yes |
 | `qs_start` | An enabled Start takes a press | `picked`: `yes`, `no`. `key`: `host`, `own`, `server`. `size`: `2`, `3_8`, `9_24`, `25_100`, `101_300` | Yes |
 | `run_started` | A launch from the Run screen opens Watch | `key`: `host`, `own` | Yes |
-| `run_failed` | That launch ends before its run opens | `reason`: `no_run_left`, `capacity`, `network`, `key_refused`, `other` | Yes |
+| `run_failed` | That launch ends before its run opens | `reason`: `no_run_left` (the address's free runs of the day), `demo_limit` (the demo's across every address), `capacity`, `network`, `key_refused`, `other` | Yes |
 | `qs_how_open` | The header opens How it works | none | No |
 | `qs_no_run_left_view` | The Start band shows the daily limit | none | Yes |
 | `qs_no_run_left_action` | At that limit, a visitor picks the offered replay or Settings | `action`: `replay_last`, `add_key` | Yes |
-| `saved_run_shown_instead` | A home page run key or Run this what-if, pressed with no free run left, plays a saved run on Watch in place of a run (the what-if is not compiled) | `reason`: `no_free_run` | Yes |
+| `saved_run_shown_instead` | A home page run key or Run this what-if, pressed with no free run left, plays a saved run on Watch in place of a run (the what-if is not compiled) | `reason`: `no_free_run`, `demo_limit` (the demo's free runs across every address are used up) | Yes |
 | `qs_pair_switch` | The narrow layout shows the other leader of a pair | `to`: `1`, `2` | No |
 | `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |
 | `tab_change` | A visitor picks a different section in the header's section row or its More menu; links inside a page that open another section are not counted | `to`: `quickstart`, `sim`, `reports`, `studio`, `viz`, `chat`, `library`, `settings`, `about` | No |
@@ -729,7 +729,7 @@ The record of the example run, the saved Mars Genesis pair run the landing page 
 
 ## `GET /rate-limit`
 
-The Run tab reads this for the notice beside Start, and the Chat tab for the line under its message field. It reports the day's run allowance for the caller's internet address: `allowed`, `remaining`, `limit` and `resetAt` (Unix time in milliseconds), with `resetAtISO` for the same instant. `chat` holds the hour's chat messages of the same address (`limit`, `remaining` and `resetAt`), read without spending one; while they are spent it also holds `scope`, `address` when the caller's own hour is spent and `demo` when the hour's total across every address is. On the hosted demo it also names what a run on the host's keys uses: `turns`, the most turns such a run takes, `provider`, and `models`. The address below is a documentation address and the reset time is an example.
+The Run tab reads this for the notice beside Start, and the Chat tab for the line under its message field. It reports the day's run allowance for the caller's internet address: `allowed`, `remaining`, `limit` and `resetAt` (Unix time in milliseconds), with `resetAtISO` for the same instant. While no run is left it also holds `scope`: `address` when the address's own runs of the day (`RATE_LIMIT`) are spent, and `demo` when the day's total across every address (`RATE_LIMIT_GLOBAL`, 40 on the hosted demo unless set, 0 for none) is; `limit` is then that total. `remaining` is never more than the total has left, and both counts reset at 00:00 UTC. `chat` holds the hour's chat messages of the same address (`limit`, `remaining` and `resetAt`), read without spending one; while they are spent it also holds `scope`, `address` when the caller's own hour is spent and `demo` when the hour's total across every address is. On the hosted demo it also names what a run on the host's keys uses: `turns`, the most turns such a run takes, `provider`, and `models`. The address below is a documentation address and the reset time is an example.
 
 ```json
 {
@@ -754,7 +754,7 @@ The Run tab reads this for the notice beside Start, and the Chat tab for the lin
 
 `models` gives the model each simulation role runs on: `commander`, `departments`, `judge`, `director` and `agentReactions`. Several roles can share a model. The notice beside Start names the provider and each model once. A run on the visitor's own provider key runs on that key's provider and does not use the allowance.
 
-A local or platform server with a limiter answers with the two allowances alone.
+A local or platform server with a limiter answers with the two allowances alone. It has a total across every address only when `RATE_LIMIT_GLOBAL` sets one.
 
 ```json
 {
@@ -763,6 +763,7 @@ A local or platform server with a limiter answers with the two allowances alone.
   "remaining": 0,
   "limit": 1,
   "resetAt": 1795478400000,
+  "scope": "address",
   "resetAtISO": "2026-11-24T00:00:00.000Z",
   "chat": { "limit": 30, "remaining": 30, "resetAt": 1795395600000 }
 }
@@ -772,6 +773,20 @@ A server with no limiter, in any mode, answers with exactly these two fields.
 
 ```json
 { "unlimited": true, "ip": "192.0.2.1" }
+```
+
+### A run past a limit
+
+`POST /setup` (a fork too), a Digital Twin run and `POST /simulate` on the server's keys answer `429` past either limit, with `scope`, `limit`, `remaining: 0`, `resetAt` and a `Retry-After` header. A run that does not start is counted on neither limit; a `/simulate` whose compile fails has spent the server's key and stays counted. A run on the caller's own provider key meets neither limit and is not counted.
+
+```json
+{
+  "error": "The demo's free runs for today are used up. They return at 00:00 UTC. To start a run now, add your own API key in Settings.",
+  "scope": "demo",
+  "limit": 40,
+  "remaining": 0,
+  "resetAt": 1795478400000
+}
 ```
 
 ## `GET /admin-config`
@@ -1196,7 +1211,7 @@ On a model on your own computer the server checks the model, then starts the ans
 - `404 Scenario '<id>' not found.`: `scenarioId` names no scenario on this server
 - `409 That run key has already opened a run.`: `runKey` names a run this server has had
 - `409` with `code: "run_left"`: the caller stopped the run (`POST /clear` with its `runKey`) or started another before the run's world was compiled, so it opened none
-- `429 Rate limit exceeded. Maximum <n> simulations per day.`: on the hosted demo, a host-paid run past the address's runs for the day, with `limit`, `remaining`, `resetAt` and a `Retry-After` header. Runs on the caller's key are outside the daily allowance
+- `429 Rate limit exceeded. Maximum <n> simulations per day.`: on the hosted demo, a host-paid run past the address's runs for the day, with `limit`, `remaining`, `resetAt`, `scope` and a `Retry-After` header. Past the day's total across every address, `scope` is `demo` and `error` says the demo's free runs are used up ([A run past a limit](#a-run-past-a-limit)). Runs on the caller's key are outside the daily allowance
 - `500 Intervention run failed: <message>`: the run failed
 - `502 Failed to prepare digital-twin scenario.`: compiling the Digital Twin's world failed
 - `503`: the host holds no OpenAI key and the request brings no key of its own, the Digital Twin's world is not available, or the server is running as many runs as it holds (with a `Retry-After` header)

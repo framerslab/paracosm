@@ -7,7 +7,9 @@
  *
  * Four buckets keyed by IP:
  *   - simStore / maxPerDay:        /setup and a hosted Digital Twin run
- *                                  (most expensive action, daily)
+ *                                  (most expensive action, daily); across
+ *                                  every address, simGlobal /
+ *                                  maxSimGlobalPerDay
  *   - compileStore / maxCompilePerDay: /compile and a hosted Quickstart
  *                                  compile (~$0.10 per call, daily)
  *   - chatStore / maxChatPerHour:  /chat (hourly, users legitimately
@@ -23,7 +25,7 @@
  *
  * When a persistencePath is supplied, state is loaded on construct and
  * flushed on every mutation via a 500ms-debounced atomic write
- * (tmp + rename). pm2 restarts preserve user quotas. Missing or corrupt
+ * (tmp + rename); a run's charge or refund is written at once. pm2 restarts preserve user quotas. Missing or corrupt
  * files self-heal at next mutation.
  *
  * @module paracosm/cli/rate-limiter
@@ -111,9 +113,10 @@ export interface RateLimitDecision {
   resetAt: number;
   limit: number;
   /**
-   * Which chat limit a refusal comes from: the caller's own address
-   * (`address`) or the hour's total across every address (`demo`). Set by
-   * `consumeChat` and `checkChat` on a refusal.
+   * Which limit a refusal comes from: the caller's own address (`address`)
+   * or the total across every address (`demo`), the day's for a run and the
+   * hour's for a chat message. Set by `check`, `consumeChat` and `checkChat`
+   * on a refusal.
    */
   scope?: 'address' | 'demo';
 }
@@ -145,7 +148,12 @@ export class IpRateLimiter {
    *  across all IPs. When this budget is exhausted, every non-keyed
    *  request gets 429'd until the hour rolls over. */
   private chatGlobal: RateLimitEntry = { count: 0, resetAt: 0 };
+  /** The day's runs charged across every address, under each address's
+   *  own count in simStore: rotating addresses does not get past it. */
+  private simGlobal: RateLimitEntry = { count: 0, resetAt: 0 };
   private maxPerDay: number;
+  /** The most runs a day across every address; 0 is no ceiling. */
+  private maxSimGlobalPerDay: number;
   private maxCompilePerDay: number;
   private maxChatPerHour: number;
   private maxChatGlobalPerHour: number;
@@ -162,7 +170,9 @@ export class IpRateLimiter {
     persistencePath: string | null = null,
     maxChatGlobalPerHour: number = 500,
     maxQuickstartPerDay: number = 20,
+    maxSimGlobalPerDay: number = 0,
   ) {
+    this.maxSimGlobalPerDay = maxSimGlobalPerDay;
     this.maxQuickstartPerDay = maxQuickstartPerDay;
     this.maxPerDay = maxPerDay;
     this.maxCompilePerDay = maxCompilePerDay;
@@ -189,6 +199,7 @@ export class IpRateLimiter {
         compile?: Record<string, RateLimitEntry>;
         chat?: Record<string, RateLimitEntry>;
         quickstart?: Record<string, RateLimitEntry>;
+        simGlobal?: RateLimitEntry | null;
       };
       const now = Date.now();
       let skipped = false;
@@ -203,6 +214,15 @@ export class IpRateLimiter {
       hydrate(this.compileStore, data.compile);
       hydrate(this.chatStore, data.chat);
       hydrate(this.quickstartStore, data.quickstart);
+      const total = data.simGlobal;
+      if (total && Number.isInteger(total.count) && total.count >= 0 && Number.isFinite(total.resetAt)) {
+        if (total.resetAt > now) this.simGlobal = { count: total.count, resetAt: total.resetAt };
+      } else {
+        // A file written before the ceiling holds no total: the day's is what its addresses have started.
+        const resetAt = this.nextReset('daily');
+        const started = [...this.simStore.values()].filter(entry => entry.resetAt === resetAt && entry.count > 0);
+        this.simGlobal = { count: started.reduce((sum, entry) => sum + entry.count, 0), resetAt };
+      }
       if (skipped) this.persist();
     } catch {
       // Missing file, permission denied, corrupt JSON — start fresh.
@@ -213,32 +233,40 @@ export class IpRateLimiter {
   private persist(): void {
     if (!this.persistencePath) return;
     if (this.persistTimer) return;
-    this.persistTimer = setTimeout(() => {
-      this.persistTimer = null;
-      if (!this.persistencePath) return;
-      try {
-        const dump = (s: Map<string, RateLimitEntry>): Record<string, RateLimitEntry> => {
-          const out: Record<string, RateLimitEntry> = {};
-          for (const [ip, e] of s) out[ip] = e;
-          return out;
-        };
-        const payload = JSON.stringify({
-          sim: dump(this.simStore),
-          compile: dump(this.compileStore),
-          chat: dump(this.chatStore),
-          quickstart: dump(this.quickstartStore),
-        });
-        const tmp = `${this.persistencePath}.tmp`;
-        writeFileSync(tmp, payload, 'utf-8');
-        renameSync(tmp, this.persistencePath);
-        this.saveWarningLogged = false;
-      } catch (error) {
-        if (!this.saveWarningLogged) {
-          console.warn(`  [rate-limit] Could not save limits: ${error instanceof Error ? error.message : String(error)}`);
-          this.saveWarningLogged = true;
-        }
+    this.persistTimer = setTimeout(() => this.save(), 500);
+  }
+
+  /**
+   * Writes the state now, a pending debounced flush included. A run's charge
+   * and its refund use it, so a restart right after one keeps the day's count.
+   */
+  private save(): void {
+    if (this.persistTimer) clearTimeout(this.persistTimer);
+    this.persistTimer = null;
+    if (!this.persistencePath) return;
+    try {
+      const dump = (s: Map<string, RateLimitEntry>): Record<string, RateLimitEntry> => {
+        const out: Record<string, RateLimitEntry> = {};
+        for (const [ip, e] of s) out[ip] = e;
+        return out;
+      };
+      const payload = JSON.stringify({
+        sim: dump(this.simStore),
+        compile: dump(this.compileStore),
+        chat: dump(this.chatStore),
+        quickstart: dump(this.quickstartStore),
+        simGlobal: this.simGlobal,
+      });
+      const tmp = `${this.persistencePath}.tmp`;
+      writeFileSync(tmp, payload, 'utf-8');
+      renameSync(tmp, this.persistencePath);
+      this.saveWarningLogged = false;
+    } catch (error) {
+      if (!this.saveWarningLogged) {
+        console.warn(`  [rate-limit] Could not save limits: ${error instanceof Error ? error.message : String(error)}`);
+        this.saveWarningLogged = true;
       }
-    }, 500);
+    }
   }
 
   /** The client's address: the connection's, or, when the server trusts
@@ -302,22 +330,48 @@ export class IpRateLimiter {
     return { allowed, remaining, resetAt: entry.resetAt, limit };
   }
 
-  /** Check the simulation-per-day quota without consuming it. */
+  /**
+   * Check the simulation-per-day quota without consuming it: the address's
+   * own count, then the day's total across every address. The runs left are
+   * never more than that total has left, so a page promises none it would be
+   * refused. While the total is spent, the answer is that refusal
+   * (`scope: 'demo'`).
+   */
   check(ip: string): RateLimitDecision {
-    return this.bump(this.simStore, ip, this.maxPerDay, 'daily', false);
+    const ipResult = this.bump(this.simStore, ip, this.maxPerDay, 'daily', false);
+    if (!ipResult.allowed) return { ...ipResult, scope: 'address' };
+    if (this.maxSimGlobalPerDay <= 0) return ipResult;
+    // Before the day's first run the total kept is an earlier day's: nothing is spent.
+    const spent = this.simGlobal.resetAt > Date.now() ? this.simGlobal.count : 0;
+    const left = this.maxSimGlobalPerDay - spent;
+    if (left <= 0) {
+      return { allowed: false, remaining: 0, resetAt: this.simGlobal.resetAt, limit: this.maxSimGlobalPerDay, scope: 'demo' };
+    }
+    return { ...ipResult, remaining: Math.min(ipResult.remaining, left) };
   }
 
-  /** Record a simulation start. Prefer `check` + `record` for legacy callers. */
+  /**
+   * Record a simulation start, on the address's count and the day's total.
+   * Call it in the same step as the `check` that admitted the run, with no
+   * await between them: then of two starts at the last slot one gets it.
+   */
   record(ip: string): void {
     this.bump(this.simStore, ip, Number.POSITIVE_INFINITY, 'daily', true);
+    if (this.simGlobal.resetAt <= Date.now()) {
+      this.simGlobal = { count: 0, resetAt: this.nextReset('daily') };
+    }
+    this.simGlobal.count++;
+    this.save();
   }
 
-  /** Gives back a simulation charged by `record` for a run that did not start. */
+  /** Gives back a simulation charged by `record` for a run that did not start, to both counts. */
   unrecord(ip: string): void {
     const entry = this.simStore.get(ip);
     if (entry && entry.count > 0) {
       entry.count--;
-      this.persist();
+      // A run charged the day before gives nothing back to the new day's total.
+      if (entry.resetAt === this.simGlobal.resetAt && this.simGlobal.count > 0) this.simGlobal.count--;
+      this.save();
     }
   }
 

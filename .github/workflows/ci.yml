@@ -490,9 +490,12 @@ jobs:
       # typed what-if shows its compile on Watch first, with no free run left
       # the press plays the scenario's saved run from turn 1, Start stands on
       # screen on the Run tab at 390 px, and the Library's example run is a
-      # link that opens it.
+      # link that opens it. Past the demo's ceiling on the day's free runs, a
+      # refused press says so and the visitor's own key starts a run.
       - name: First run one press end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          FREE_RUN_CEILING_FIXTURE: '1'
         run: npx playwright test tests-e2e/specs/first-run-one-press.spec.ts --project=chromium-desktop
 
       # Watch on turn 1, the saved run in place of a run, the compile stage,

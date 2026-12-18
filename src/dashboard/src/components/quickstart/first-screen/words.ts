@@ -346,10 +346,25 @@ export function estimateLine(o: { who: 'own' | 'server'; usd: string; provider?:
   return `Estimated cost: about ${o.usd}${NBSP}USD on your key, from the mean cost of four pair runs measured on this demo’s economy models.${uses}`;
 }
 
-/** Said in Start's place while this internet address has no free run left today. */
-export const atLimitReset = (resetTime?: string): string => (resetTime
-  ? `Your internet address has no free runs left today. They reset at ${resetTime.replace(/ /g, NBSP)}.`
-  : 'Your internet address has no free runs left today.');
+/**
+ * Said in Start's place while no free run is left today: this internet
+ * address's own are spent, or (`demo`) the demo's across every address are.
+ */
+export const atLimitReset = (resetTime?: string, scope?: 'address' | 'demo'): string => {
+  const time = resetTime?.replace(/ /g, NBSP);
+  if (scope === 'demo') return `${DEMO_RUNS_USED_UP}.${time ? ` They return at ${time}.` : ''}`;
+  return `Your internet address has no free runs left today.${time ? ` They reset at ${time}.` : ''}`;
+};
+
+/** The demo's ceiling on the day's free runs, across every address, is reached. */
+export const DEMO_RUNS_USED_UP = 'The demo’s free runs for today are used up';
+
+/** Said with it where no line after it says how to start a run now. */
+export const OWN_KEY_STARTS = 'You can start a run on your own API key.';
+
+/** Why a run key's press started no run, on Watch, where the API key field is linked beside it. */
+export const noRunLeftWords = (resetTime?: string, scope?: 'address' | 'demo'): string =>
+  `${atLimitReset(resetTime, scope)}${scope === 'demo' ? ` ${OWN_KEY_STARTS}` : ''}`;
 
 /** The second paragraph at the limit; its first sentence shows only while the saved-run list holds a run. */
 export const atLimitAfter = (hasSavedRun: boolean): string =>

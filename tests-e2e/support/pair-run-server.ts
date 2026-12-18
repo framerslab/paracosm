@@ -69,6 +69,7 @@ const server = createMarsServer({
     ...(scripted ? {
       OPENAI_API_KEY: 'sk-watch-fixture',
       PARACOSM_CLIENT_IP_HEADER: 'x-real-ip',
+      RATE_LIMIT_GLOBAL: '0',
       PARACOSM_SCENARIO_STORE_DIR: appDir,
     } : {}),
   },
