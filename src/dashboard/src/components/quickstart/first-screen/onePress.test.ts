@@ -83,3 +83,12 @@ test('once the demo’s free runs of the day are used up, the line says that, an
     'The demo’s free runs for today are used up, so your what-if did not run. This is a saved run of Mars Genesis. You can start a run on your own API key.');
   assert.equal(savedRunInsteadWords({ scope: 'address' }), 'No free run is left today, so this is a saved run.');
 });
+
+test('a saved run played at the demo’s ceiling carries that limit in its address, what-if or not', () => {
+  const href = savedRunHref(ORIGIN, 'l', { scope: 'demo' });
+  assert.equal(new URL(href).searchParams.get('instead'), 'demo_limit');
+  assert.deepEqual(readInstead(href), { asked: null, whatIf: false, scope: 'demo' });
+  assert.deepEqual(readInstead(savedRunHref(ORIGIN, 'm', { whatIf: true, scope: 'demo' })), { asked: null, whatIf: true, scope: 'demo' });
+  assert.equal(new URL(savedRunHref(ORIGIN, 'l', { scope: 'address' })).searchParams.get('instead'), 'no_free_run');
+  assert.equal(readInstead(`${ORIGIN}/sim?tab=sim&replay=m&instead=elsewhere`), null);
+});

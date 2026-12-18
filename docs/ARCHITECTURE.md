@@ -881,7 +881,8 @@ one forged tool first, then more tools, then sources (`stripPicks` in
 and opens the whole trace. A screen reader hears every line as it comes, the
 ones the strip leaves out too. Under 600 px the line over a saved run is one row
 on every tab ("Saved run of <scenario>", or "No free run left: a saved run of
-<scenario>" when it plays in place of a run, or "Your what-if did not run: a
+<scenario>" when it plays in place of a run, or "Demo’s free runs used up: a
+saved run of <scenario>" at the demo's ceiling across every address, or "Your what-if did not run: a
 saved run of <scenario>" when it plays in place of a typed what-if), and its
 full sentence opens from it in place. Once a pair's result can be told, the row
 names it in the scenario's place ("Saved run: Aria Chen wins"), on Watch at the

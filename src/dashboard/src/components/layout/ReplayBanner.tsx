@@ -210,7 +210,7 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
     const label = roster && meta?.scenarioName
       ? `${roster} on ${meta.scenarioName}` : meta?.title ?? meta?.scenarioName ?? roster;
     const sentence = instead
-      ? <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} />
+      ? <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} scope={instead.scope} />
       : <p role="status" aria-atomic="true">
         Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
       </p>;
@@ -218,7 +218,7 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
     // The compact line leads with what a saved run played in place of a run has to say, as a phone cuts its end:
     // that the typed what-if did not run when the press carried one, else that no free run is left. Once the run's
     // result can be told, its words take the scenario's place: a phone's row has room for one of the two.
-    const why = instead && (instead.whatIf ? 'Your what-if did not run' : 'No free run left');
+    const why = instead && (instead.whatIf ? 'Your what-if did not run' : instead.scope === 'demo' ? 'Demo’s free runs used up' : 'No free run left');
     const line = why ? `${why}: a saved run${result ? `, ${result.short}` : ofScenario}`
       : result ? `Saved run: ${result.short}` : `Saved run${ofScenario}`;
     // One section for both looks. On a phone (`compact`) the line and its keys stand on one
@@ -298,13 +298,14 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
 
 /**
  * The line over a saved run a run key played in place of a run (onePress.ts):
- * that no free run is left, that the visitor's typed what-if did not run when
+ * that no free run is left, or that the demo's are used up across every
+ * address (`scope`, as the address says it), that the visitor's typed what-if did not run when
  * the press carried one, the run's scenario, the scenario asked for when
  * it is another and is the one the page holds (the address names it by id,
  * so it shows no words of its own), when free runs return, and the link to
  * Settings' API key field.
  */
-function SavedRunInsteadLine({ scenario, asked, whatIf }: { scenario?: string; asked: string | null; whatIf: boolean }) {
+function SavedRunInsteadLine({ scenario, asked, whatIf, scope }: { scenario?: string; asked: string | null; whatIf: boolean; scope?: 'demo' }) {
   const facts = useServerFactsIfProvided();
   const picked = useScenarioContext();
   const ready = useScenarioReady();
@@ -314,7 +315,7 @@ function SavedRunInsteadLine({ scenario, asked, whatIf }: { scenario?: string; a
   return (
     <p data-testid="saved-run-instead">
       <span role="status" aria-atomic="true">
-        {savedRunInsteadWords({ scenario, asked: askedName, resetTime, whatIf, scope: count?.scope })}
+        {savedRunInsteadWords({ scenario, asked: askedName, resetTime, whatIf, scope })}
       </span>{' '}
       <a href={createSettingsKeyHref(window.location.href)}>{ADD_KEY_IN_SETTINGS}</a>
     </p>

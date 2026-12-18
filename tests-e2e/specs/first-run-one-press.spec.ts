@@ -659,7 +659,7 @@ for (const [width, look] of [[390, 'light'], [390, 'dark'], [1440, 'light'], [14
     const line = page.getByTestId('saved-run-instead');
     await expect(line).toContainText(`${USED_UP}, so this is a saved run of Lunar Outpost.`);
     await expect(line).toContainText(/Free runs return at \d.* You can start a run on your own API key\./);
-    await savedRunLineShown(page, width, 'No free run left', 'Lunar Outpost');
+    await savedRunLineShown(page, width, 'Demo’s free runs used up', 'Lunar Outpost');
     await picture(page, `demo-ceiling-saved-run-${width}-${look}`);
 
     // With no saved run to play, Watch says it itself, beside the API key field.

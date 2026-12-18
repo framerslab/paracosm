@@ -52,6 +52,9 @@ test('the runs left are never more than the ceiling has left', () => {
   const limiter = limiterWith(3, 4);
   try {
     assert.equal(limiter.check('198.51.100.9').remaining, 3);
+    const tight = limiterWith(3, 1);
+    assert.equal(tight.check('198.51.100.9').remaining, 1, 'before the first run of the day too');
+    tight.destroy();
     limiter.record('198.51.100.1');
     limiter.record('198.51.100.2');
     limiter.record('198.51.100.3');
@@ -121,7 +124,7 @@ test('the ceiling is kept in the state file, so a restart does not reset it', t 
     const first = start();
     first.record('198.51.100.1');
     first.record('198.51.100.2');
-    t.mock.timers.tick(500);
+    // Written with the charge: a restart right after a start finds it.
     assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')).simGlobal, { count: 2, resetAt: MIDNIGHT });
     assert.equal(start().check('198.51.100.3').scope, 'demo');
     // Read back on a later day, the count is over.
@@ -152,6 +155,26 @@ test('a state file with no ceiling, or one that does not read, loads with the ad
       }
     }
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a state file from before the ceiling counts the runs its addresses have started that day', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'paracosm-ceiling-upgrade-'));
+  const path = join(dir, 'limits.json');
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
+  writeFileSync(path, JSON.stringify({ sim: {
+    '198.51.100.1': { count: 2, resetAt: MIDNIGHT },
+    '198.51.100.2': { count: 1, resetAt: MIDNIGHT },
+    '198.51.100.3': { count: 3, resetAt: MIDNIGHT - DAY },
+  } }));
+  const limiter = limiterWith(3, 4, path);
+  try {
+    assert.equal(limiter.check('198.51.100.9').remaining, 1);
+    limiter.record('198.51.100.9');
+    assert.equal(limiter.check('198.51.100.8').scope, 'demo');
+  } finally {
+    limiter.destroy();
     rmSync(dir, { recursive: true, force: true });
   }
 });
