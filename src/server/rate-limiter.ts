@@ -137,6 +137,36 @@ export function readLimitFromEnv(env: NodeJS.ProcessEnv, name: string, fallback:
   return fallback;
 }
 
+/**
+ * A day's total across every address. `scripted` is the part of `count`
+ * charged by requests no page of this site sent; left out, it is 0.
+ */
+interface DayTotal extends RateLimitEntry {
+  scripted?: number;
+}
+
+/**
+ * The most of a day's total that requests no page of this site sent may
+ * use: a quarter, and 10 at least. A script on a pool of rotating addresses
+ * then leaves the rest of the day to the visitors on the pages.
+ */
+function scriptedShare(ceiling: number): number {
+  return Math.min(ceiling, Math.max(10, Math.floor(ceiling / 4)));
+}
+
+/** The total kept, or a new day's when the one kept is over. */
+function totalOfToday(total: DayTotal): DayTotal {
+  return total.resetAt > Date.now() ? total : { count: 0, resetAt: 0 };
+}
+
+/** How many more of the day's `ceiling` this caller may use; no ceiling is Infinity. */
+function leftOfTotal(total: DayTotal, ceiling: number, fromPage: boolean): number {
+  if (ceiling <= 0) return Number.POSITIVE_INFINITY;
+  const { count, scripted = 0 } = totalOfToday(total);
+  const left = ceiling - count;
+  return Math.max(0, fromPage ? left : Math.min(left, scriptedShare(ceiling) - scripted));
+}
+
 export class IpRateLimiter {
   private simStore = new Map<string, RateLimitEntry>();
   private compileStore = new Map<string, RateLimitEntry>();
@@ -150,11 +180,17 @@ export class IpRateLimiter {
   private chatGlobal: RateLimitEntry = { count: 0, resetAt: 0 };
   /** The day's runs charged across every address, under each address's
    *  own count in simStore: rotating addresses does not get past it. */
-  private simGlobal: RateLimitEntry = { count: 0, resetAt: 0 };
+  private simGlobal: DayTotal = { count: 0, resetAt: 0 };
+  /** The day's compiles and Quickstart calls across every address, held the same way. */
+  private compileGlobal: DayTotal = { count: 0, resetAt: 0 };
+  private quickstartGlobal: DayTotal = { count: 0, resetAt: 0 };
   private maxPerDay: number;
   /** The most runs a day across every address; 0 is no ceiling. */
   private maxSimGlobalPerDay: number;
   private maxCompilePerDay: number;
+  /** The most compiles, and Quickstart calls, a day across every address; 0 is no ceiling. */
+  private maxCompileGlobalPerDay: number;
+  private maxQuickstartGlobalPerDay: number;
   private maxChatPerHour: number;
   private maxChatGlobalPerHour: number;
   private maxQuickstartPerDay: number;
@@ -171,7 +207,11 @@ export class IpRateLimiter {
     maxChatGlobalPerHour: number = 500,
     maxQuickstartPerDay: number = 20,
     maxSimGlobalPerDay: number = 0,
+    maxCompileGlobalPerDay: number = 0,
+    maxQuickstartGlobalPerDay: number = 0,
   ) {
+    this.maxCompileGlobalPerDay = maxCompileGlobalPerDay;
+    this.maxQuickstartGlobalPerDay = maxQuickstartGlobalPerDay;
     this.maxSimGlobalPerDay = maxSimGlobalPerDay;
     this.maxQuickstartPerDay = maxQuickstartPerDay;
     this.maxPerDay = maxPerDay;
@@ -199,7 +239,9 @@ export class IpRateLimiter {
         compile?: Record<string, RateLimitEntry>;
         chat?: Record<string, RateLimitEntry>;
         quickstart?: Record<string, RateLimitEntry>;
-        simGlobal?: RateLimitEntry | null;
+        simGlobal?: DayTotal | null;
+        compileGlobal?: DayTotal | null;
+        quickstartGlobal?: DayTotal | null;
       };
       const now = Date.now();
       let skipped = false;
@@ -214,15 +256,24 @@ export class IpRateLimiter {
       hydrate(this.compileStore, data.compile);
       hydrate(this.chatStore, data.chat);
       hydrate(this.quickstartStore, data.quickstart);
-      const total = data.simGlobal;
-      if (total && Number.isInteger(total.count) && total.count >= 0 && Number.isFinite(total.resetAt)) {
-        if (total.resetAt > now) this.simGlobal = { count: total.count, resetAt: total.resetAt };
-      } else {
+      const hydrateTotal = (total: DayTotal | null | undefined, store: Map<string, RateLimitEntry>): DayTotal => {
+        if (total && Number.isInteger(total.count) && total.count >= 0 && Number.isFinite(total.resetAt)) {
+          if (total.resetAt <= now) return { count: 0, resetAt: 0 };
+          const { scripted } = total;
+          return {
+            count: total.count,
+            resetAt: total.resetAt,
+            ...(Number.isInteger(scripted) && Number(scripted) > 0 ? { scripted } : {}),
+          };
+        }
         // A file written before the ceiling holds no total: the day's is what its addresses have started.
         const resetAt = this.nextReset('daily');
-        const started = [...this.simStore.values()].filter(entry => entry.resetAt === resetAt && entry.count > 0);
-        this.simGlobal = { count: started.reduce((sum, entry) => sum + entry.count, 0), resetAt };
-      }
+        const started = [...store.values()].filter(entry => entry.resetAt === resetAt && entry.count > 0);
+        return { count: started.reduce((sum, entry) => sum + entry.count, 0), resetAt };
+      };
+      this.simGlobal = hydrateTotal(data.simGlobal, this.simStore);
+      this.compileGlobal = hydrateTotal(data.compileGlobal, this.compileStore);
+      this.quickstartGlobal = hydrateTotal(data.quickstartGlobal, this.quickstartStore);
       if (skipped) this.persist();
     } catch {
       // Missing file, permission denied, corrupt JSON — start fresh.
@@ -256,6 +307,8 @@ export class IpRateLimiter {
         chat: dump(this.chatStore),
         quickstart: dump(this.quickstartStore),
         simGlobal: this.simGlobal,
+        compileGlobal: this.compileGlobal,
+        quickstartGlobal: this.quickstartGlobal,
       });
       const tmp = `${this.persistencePath}.tmp`;
       writeFileSync(tmp, payload, 'utf-8');
@@ -335,19 +388,35 @@ export class IpRateLimiter {
    * own count, then the day's total across every address. The runs left are
    * never more than that total has left, so a page promises none it would be
    * refused. While the total is spent, the answer is that refusal
-   * (`scope: 'demo'`).
+   * (`scope: 'demo'`). `fromPage` is false for a request no page of this
+   * site sent, which meets its share of the total first (scriptedShare).
    */
-  check(ip: string): RateLimitDecision {
+  check(ip: string, fromPage = true): RateLimitDecision {
     const ipResult = this.bump(this.simStore, ip, this.maxPerDay, 'daily', false);
     if (!ipResult.allowed) return { ...ipResult, scope: 'address' };
-    if (this.maxSimGlobalPerDay <= 0) return ipResult;
-    // Before the day's first run the total kept is an earlier day's: nothing is spent.
-    const spent = this.simGlobal.resetAt > Date.now() ? this.simGlobal.count : 0;
-    const left = this.maxSimGlobalPerDay - spent;
+    return this.underTotal(ipResult, this.simGlobal, this.maxSimGlobalPerDay, fromPage);
+  }
+
+  /** An address's decision held to what the day's total leaves this caller. */
+  private underTotal(ipResult: RateLimitDecision, total: DayTotal, ceiling: number, fromPage: boolean): RateLimitDecision {
+    if (ceiling <= 0) return ipResult;
+    const left = leftOfTotal(total, ceiling, fromPage);
     if (left <= 0) {
-      return { allowed: false, remaining: 0, resetAt: this.simGlobal.resetAt, limit: this.maxSimGlobalPerDay, scope: 'demo' };
+      const limit = fromPage ? ceiling : scriptedShare(ceiling);
+      return { allowed: false, remaining: 0, resetAt: this.nextReset('daily'), limit, scope: 'demo' };
     }
     return { ...ipResult, remaining: Math.min(ipResult.remaining, left) };
+  }
+
+  /** The day's total with one more charged to it. */
+  private charged(total: DayTotal, fromPage: boolean): DayTotal {
+    const { count, resetAt, scripted = 0 } = totalOfToday(total);
+    const scriptedNow = scripted + (fromPage ? 0 : 1);
+    return {
+      count: count + 1,
+      resetAt: resetAt || this.nextReset('daily'),
+      ...(scriptedNow > 0 ? { scripted: scriptedNow } : {}),
+    };
   }
 
   /**
@@ -355,40 +424,53 @@ export class IpRateLimiter {
    * Call it in the same step as the `check` that admitted the run, with no
    * await between them: then of two starts at the last slot one gets it.
    */
-  record(ip: string): void {
+  record(ip: string, fromPage = true): void {
     this.bump(this.simStore, ip, Number.POSITIVE_INFINITY, 'daily', true);
-    if (this.simGlobal.resetAt <= Date.now()) {
-      this.simGlobal = { count: 0, resetAt: this.nextReset('daily') };
-    }
-    this.simGlobal.count++;
+    this.simGlobal = this.charged(this.simGlobal, fromPage);
     this.save();
   }
 
   /** Gives back a simulation charged by `record` for a run that did not start, to both counts. */
-  unrecord(ip: string): void {
+  unrecord(ip: string, fromPage = true): void {
     const entry = this.simStore.get(ip);
     if (entry && entry.count > 0) {
       entry.count--;
       // A run charged the day before gives nothing back to the new day's total.
-      if (entry.resetAt === this.simGlobal.resetAt && this.simGlobal.count > 0) this.simGlobal.count--;
+      if (entry.resetAt === this.simGlobal.resetAt && this.simGlobal.count > 0) {
+        const scripted = (this.simGlobal.scripted ?? 0) - (fromPage ? 0 : 1);
+        this.simGlobal = { count: this.simGlobal.count - 1, resetAt: this.simGlobal.resetAt, ...(scripted > 0 ? { scripted } : {}) };
+      }
       this.save();
     }
   }
 
-  /** Read the daily compile allowance without consuming it. */
-  checkCompile(ip: string): RateLimitDecision {
-    return this.bump(this.compileStore, ip, this.maxCompilePerDay, 'daily', false);
+  /** Read the daily compile allowance without consuming it: the address's, held to the day's total. */
+  checkCompile(ip: string, fromPage = true): RateLimitDecision {
+    const ipResult = this.bump(this.compileStore, ip, this.maxCompilePerDay, 'daily', false);
+    if (!ipResult.allowed) return ipResult;
+    return this.underTotal(ipResult, this.compileGlobal, this.maxCompileGlobalPerDay, fromPage);
   }
 
-  /** Check AND consume a slot for /compile (daily bucket, ~$0.10/call). */
-  consumeCompile(ip: string): RateLimitDecision {
-    return this.bump(this.compileStore, ip, this.maxCompilePerDay, 'daily', true);
+  /** Check AND consume a slot for /compile (daily bucket, ~$0.10/call). A refusal charges neither count. */
+  consumeCompile(ip: string, fromPage = true): RateLimitDecision {
+    const open = this.checkCompile(ip, fromPage);
+    if (!open.allowed) return open;
+    this.bump(this.compileStore, ip, this.maxCompilePerDay, 'daily', true);
+    this.compileGlobal = this.charged(this.compileGlobal, fromPage);
+    return { ...open, remaining: open.remaining - 1 };
   }
 
   /** Check AND consume a slot for the hosted Quickstart's grounding, actor
-   *  and URL routes (daily bucket of their own). */
-  consumeQuickstart(ip: string): RateLimitDecision {
-    return this.bump(this.quickstartStore, ip, this.maxQuickstartPerDay, 'daily', true);
+   *  and URL routes (daily bucket of their own). A refusal charges neither count. */
+  consumeQuickstart(ip: string, fromPage = true): RateLimitDecision {
+    const ipResult = this.bump(this.quickstartStore, ip, this.maxQuickstartPerDay, 'daily', false);
+    const open = ipResult.allowed
+      ? this.underTotal(ipResult, this.quickstartGlobal, this.maxQuickstartGlobalPerDay, fromPage)
+      : ipResult;
+    if (!open.allowed) return open;
+    this.bump(this.quickstartStore, ip, this.maxQuickstartPerDay, 'daily', true);
+    this.quickstartGlobal = this.charged(this.quickstartGlobal, fromPage);
+    return { ...open, remaining: open.remaining - 1 };
   }
 
   /** Check AND consume a slot for /chat (hourly bucket).
