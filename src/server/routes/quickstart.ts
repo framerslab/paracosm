@@ -520,8 +520,8 @@ export interface QuickstartDeps {
    * Each refusal function returns the answer to write, or null to go on.
    */
   hostLimits?: {
-    /** Charges a new compile-from-seed against the caller's compile limit. */
-    admitCompile: () => QuickstartRefusal | null;
+    /** Charges a new compile-from-seed against the caller's compile limit; `hostPaid` is false where the caller's own key pays for the model. */
+    admitCompile: (hostPaid: boolean) => QuickstartRefusal | null;
     /** Charges a grounding, actor or URL request against the caller's Quickstart limit. */
     admitCall: () => QuickstartRefusal | null;
     /** Charges the caller's run of the day; `refund` gives it back when the run cannot open. */
@@ -865,7 +865,7 @@ export async function handleCompileFromSeed(
   // A seed compile counts against the compile limit whoever pays for the
   // model: its research reads the web on the server's search keys.
   if (deps.hostLimits) {
-    const refused = deps.hostLimits.admitCompile();
+    const refused = deps.hostLimits.admitCompile(calls.hostPaid);
     if (refused) {
       writeRefusal(res, refused);
       return;

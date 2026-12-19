@@ -84,11 +84,12 @@ export interface CompileStatus {
  * Thrown when the server refuses a compile or reports its job failed.
  * `status` is the HTTP status (422 for a job that ended in an error).
  * `body.resetAt` is when the daily compile limit resets, in milliseconds
- * since the epoch; `body.retryAfter` is how long to wait, in seconds, when
+ * since the epoch, and `body.scope` is `demo` when the limit met is the
+ * demo's across every address; `body.retryAfter` is how long to wait, in seconds, when
  * the server is compiling `body.capacity` jobs already.
  */
 export class CompileRequestError extends Error {
-  constructor(message: string, readonly status: number, readonly body: { error?: string; capacity?: number; retryAfter?: number; resetAt?: number } = {}) {
+  constructor(message: string, readonly status: number, readonly body: { error?: string; capacity?: number; retryAfter?: number; resetAt?: number; scope?: string } = {}) {
     super(message);
   }
 }
