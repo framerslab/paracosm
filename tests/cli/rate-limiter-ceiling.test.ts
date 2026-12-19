@@ -211,8 +211,7 @@ test('compiles and Quickstart calls have a total a day across every address, kep
     }
     assert.equal(first.checkCompile('198.51.100.3').remaining, 0);
     assert.equal(first.stats().compile.some(entry => entry.ip === '198.51.100.3'), false, 'a refusal charges no address');
-    // A run's charge writes the whole state at once.
-    first.record('198.51.100.9');
+    // Written with the charge: a restart right after one finds it.
     const second = start();
     try {
       assert.equal(second.consumeCompile('198.51.100.4').scope, 'demo');
@@ -223,5 +222,19 @@ test('compiles and Quickstart calls have a total a day across every address, kep
   } finally {
     first.destroy();
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a compile on the caller\'s own key draws on the web reading total and leaves the free compiles', () => {
+  const limiter = new IpRateLimiter(3, 5, 30, null, 500, 20, 40, 1, 2);
+  try {
+    assert.equal(limiter.consumeCompile('198.51.100.1', true, false).allowed, true);
+    assert.equal(limiter.consumeCompile('198.51.100.2', true, false).allowed, true);
+    assert.equal(limiter.consumeCompile('198.51.100.3', true, false).scope, 'demo');
+    assert.equal(limiter.checkCompile('198.51.100.3').allowed, true);
+    assert.equal(limiter.consumeCompile('198.51.100.3').allowed, true);
+    assert.equal(limiter.consumeCompile('198.51.100.4').scope, 'demo');
+  } finally {
+    limiter.destroy();
   }
 });

@@ -781,7 +781,9 @@ A server with no limiter, in any mode, answers with exactly these two fields.
 
 On the hosted demo, compiles (`POST /compile` and `/api/quickstart/compile-from-seed`) and the Quickstart grounding, actor and URL requests have a total a day across every address too: 40 (`COMPILE_LIMIT_GLOBAL`) and 200 (`QUICKSTART_LIMIT_GLOBAL`) unless set. Past one they answer `429` with `scope: "demo"`.
 
-A request that no page of the site sent, one with neither the site's own `Origin` nor `Sec-Fetch-Site: same-origin`, uses at most a quarter of each of the three totals, and 10 at least: 10 runs, 10 compiles and 50 Quickstart requests a day, shared by every such caller. Past that it answers the same `429`, with that share as `limit`, while the pages still start runs. A script that needs more brings its own provider key.
+A request that no page of the site sent, one with neither the site's own `Origin` nor `Sec-Fetch-Site: same-origin`, uses at most a quarter of each of the three totals, and 10 at least: 10 runs, 10 compiles and 50 Quickstart requests a day, shared by every such caller. Past that it answers the same `429`, with that share as `limit`, while the pages still start runs. A script that needs more runs or leaders brings its own provider key.
+
+An own key pays for the model, and the host still pays for the web reading. On the hosted demo a compile with a brief or a link on an own key counts against the address's compiles of the day and the Quickstart requests' total, and leaves the free compiles alone; grounding and URL requests count whoever pays. Past a limit, `/compile` with a `seedText` goes on without web search, and with a `seedUrl` it answers `429`. An own-key compile with neither counts against nothing.
 
 ```json
 {
@@ -1071,7 +1073,7 @@ A `text/event-stream`: `status`, one `progress` event per hook, a `compile_valid
 - `403 no_visitor`: a Studio preparation from a request with no visitor cookie
 - `403 cross_site_refused`: on the hosted demo, a request from a page on another site with no key of its own, or with a seed the host's search or scraping keys would read
 - `409 "<id>" is taken on this server. Give your scenario an id of its own.`: the id is taken, as above
-- `429`: on the hosted demo, the address is past its compiles for the day, or the demo's total across every address is spent (`scope: "demo"`), and the request carries no API key of its own
+- `429`: on the hosted demo, the address is past its compiles for the day, or the demo's total across every address is spent (`scope: "demo"`), and the request carries no API key of its own; or an own-key request with a `seedUrl` is past the limits above
 - `503`: on the hosted demo, a request with no key of its own on a host that holds no OpenAI key; refused before the day's compiles count it
 
 ---

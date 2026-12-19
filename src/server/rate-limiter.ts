@@ -289,7 +289,8 @@ export class IpRateLimiter {
 
   /**
    * Writes the state now, a pending debounced flush included. A run's charge
-   * and its refund use it, so a restart right after one keeps the day's count.
+   * and its refund use it, and so do a compile's and a Quickstart request's,
+   * so a restart right after one keeps the day's count.
    */
   private save(): void {
     if (this.persistTimer) clearTimeout(this.persistTimer);
@@ -451,12 +452,24 @@ export class IpRateLimiter {
     return this.underTotal(ipResult, this.compileGlobal, this.maxCompileGlobalPerDay, fromPage);
   }
 
-  /** Check AND consume a slot for /compile (daily bucket, ~$0.10/call). A refusal charges neither count. */
-  consumeCompile(ip: string, fromPage = true): RateLimitDecision {
-    const open = this.checkCompile(ip, fromPage);
+  /**
+   * Check AND consume a slot for /compile (daily bucket, ~$0.10/call). A
+   * refusal charges neither count. With `hostPaid` false the caller's own
+   * key pays for the model and only the web reading is the host's: it draws
+   * on the Quickstart requests' total, so a request with any text for a key
+   * cannot use up the free compiles.
+   */
+  consumeCompile(ip: string, fromPage = true, hostPaid = true): RateLimitDecision {
+    const ipResult = this.bump(this.compileStore, ip, this.maxCompilePerDay, 'daily', false);
+    if (!ipResult.allowed) return ipResult;
+    const open = hostPaid
+      ? this.underTotal(ipResult, this.compileGlobal, this.maxCompileGlobalPerDay, fromPage)
+      : this.underTotal(ipResult, this.quickstartGlobal, this.maxQuickstartGlobalPerDay, fromPage);
     if (!open.allowed) return open;
     this.bump(this.compileStore, ip, this.maxCompilePerDay, 'daily', true);
-    this.compileGlobal = this.charged(this.compileGlobal, fromPage);
+    if (hostPaid) this.compileGlobal = this.charged(this.compileGlobal, fromPage);
+    else this.quickstartGlobal = this.charged(this.quickstartGlobal, fromPage);
+    this.save();
     return { ...open, remaining: open.remaining - 1 };
   }
 
@@ -470,6 +483,7 @@ export class IpRateLimiter {
     if (!open.allowed) return open;
     this.bump(this.quickstartStore, ip, this.maxQuickstartPerDay, 'daily', true);
     this.quickstartGlobal = this.charged(this.quickstartGlobal, fromPage);
+    this.save();
     return { ...open, remaining: open.remaining - 1 };
   }
 

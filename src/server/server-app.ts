@@ -1427,11 +1427,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       },
     });
     return {
-      admitCompile: () => {
-        const decision = limiter.consumeCompile(ip, fromPage);
+      admitCompile: hostPaid => {
+        const decision = limiter.consumeCompile(ip, fromPage, hostPaid);
         if (decision.allowed) return null;
         console.log(`  [rate-limit] Quickstart compile blocked (${decision.limit}/${decision.limit} used)`);
-        return refusal(decision, 'compiles', String(Math.max(1, Math.ceil((decision.resetAt - Date.now()) / 1000))));
+        return refusal(decision, hostPaid || decision.scope !== 'demo' ? 'compiles' : 'web reading requests', String(Math.max(1, Math.ceil((decision.resetAt - Date.now()) / 1000))));
       },
       admitCall: () => {
         const decision = limiter.consumeQuickstart(ip, fromPage);
@@ -4726,7 +4726,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           const scrapesOnHostKey = hasSeedUrl && normalizeCredential(env.FIRECRAWL_API_KEY) !== undefined;
           if (userSuppliedKey && hasSeed && (compileWebSearch !== false || scrapesOnHostKey) && rateLimiter) {
             const ip = IpRateLimiter.getIp(req, clientIpHeader);
-            const decision = rateLimiter.consumeCompile(ip, sentByOwnPage(req, allowedOrigins));
+            const decision = rateLimiter.consumeCompile(ip, sentByOwnPage(req, allowedOrigins), false);
             if (!decision.allowed && scrapesOnHostKey) {
               console.log(`  [rate-limit] /compile: own model key past the compile limit; seed URL refused`);
               res.writeHead(429, {
@@ -4737,7 +4737,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
                 'X-RateLimit-Reset': String(Math.floor(decision.resetAt / 1000)),
               });
               res.end(JSON.stringify({
-                error: `Compile rate limit exceeded. Maximum ${decision.limit} compiles a day read a seed URL through this server's keys; send the seed as seedText instead.`,
+                error: decision.scope === 'demo'
+                  ? "The demo's free web reading requests for today are used up. They return at 00:00 UTC. To compile now, send the seed as seedText instead."
+                  : `Compile rate limit exceeded. Maximum ${decision.limit} compiles a day read a seed URL through this server's keys; send the seed as seedText instead.`,
+                ...(decision.scope ? { scope: decision.scope } : {}),
                 limit: decision.limit,
                 remaining: 0,
                 resetAt: decision.resetAt,
@@ -5640,7 +5643,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
       const fromPage = sentByOwnPage(req, allowedOrigins);
       const status = rateLimiter.check(clientIp, fromPage);
-      const { remaining, limit, resetAt } = rateLimiter.checkCompile(clientIp, fromPage);
+      const compile = rateLimiter.checkCompile(clientIp, fromPage);
       // The hour's chat messages of this address, read without spending
       // one, so Chat can say them before the first question.
       const chat = rateLimiter.checkChat(clientIp);
@@ -5659,7 +5662,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           turns: DEMO_EXECUTION.maxTurns,
           provider: DEMO_PROVIDER,
           models: hostedRunModels(),
-          compile: { remaining, limit, resetAt },
+          compile: {
+            remaining: compile.remaining,
+            limit: compile.limit,
+            resetAt: compile.resetAt,
+            ...(compile.scope ? { scope: compile.scope } : {}),
+          },
         } : {}),
       }));
       return;

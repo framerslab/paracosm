@@ -20,7 +20,7 @@ import {
 } from './first-screen/onePress';
 import type { Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
-import { limitScope, noFreeRunLeft, useServerFacts } from './first-screen/useServerFacts';
+import { limitScope, noFreeRunLeft, readLimitScope, useServerFacts, type LimitScope } from './first-screen/useServerFacts';
 import {
   CHOOSE_ANOTHER,
   DOMAIN_HELP,
@@ -62,6 +62,9 @@ const waitWords = (ms: number) => ms >= 3_600_000 ? `${ms / 3_600_000} hours` : 
 const COMPILE_NOT_STARTED = `A what-if needs at least ${MIN} characters to build a scenario from it.`;
 /** What a compile refused at the day's limit says on Watch. */
 const COMPILE_LIMIT = 'No scenario compile is left today for your internet address. Add your own API key in Settings to compile more.';
+/** The same where the limit met is the demo's across every address. */
+const COMPILE_LIMIT_DEMO = "The demo's free scenario compiles for today are used up. Add your own API key in Settings to compile now.";
+const compileLimitWords = (scope: LimitScope | undefined) => scope === 'demo' ? COMPILE_LIMIT_DEMO : COMPILE_LIMIT;
 /** What a compile the page stopped waiting for says. */
 const COMPILE_STOPPED = 'The compile was stopped.';
 
@@ -139,7 +142,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const [status, setStatus] = useState<CompileStatus>({});
   const [since, setSince] = useState<number>();
   const [elapsed, setElapsed] = useState(0);
-  const [limitRefusal, setLimitRefusal] = useState<number>();
+  /** The last refusal at a limit: when it resets, whose limit it was, and who was paying. */
+  const [limitRefusal, setLimitRefusal] = useState<{ resetAt: number; scope?: LimitScope; payer: Payer; words: string }>();
   /** The job the server acknowledged, when, and how long it may be picked up again. */
   const job = useRef<{ id: string; at: number; keptMs: number } | null>(null);
   const waiting = useRef<AbortController | null>(null);
@@ -156,7 +160,11 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const facts = useServerFacts();
   const quota = facts.rateLimit.answer?.compile;
   const refreshCount = facts.rateLimit.refresh;
-  const resetAt = quota?.remaining === 0 ? quota.resetAt : limitRefusal;
+  // An address's own limit holds whoever pays. The demo's free compiles are the host's, so a
+  // visitor on their own key is stopped only by a refusal their own key met.
+  const spent = quota?.remaining === 0 && (quota.scope !== 'demo' || payer === 'host') ? quota : undefined;
+  const refusal = limitRefusal && (limitRefusal.scope !== 'demo' || limitRefusal.payer === payer) ? limitRefusal : undefined;
+  const resetAt = spent?.resetAt ?? refusal?.resetAt;
   const limited = resetAt !== undefined && resetAt > Date.now();
   const compiling = since !== undefined;
   const held = locked || compiling || loading || reading !== '';
@@ -361,7 +369,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     if (held || waiting.current || !validateSeedText(brief).ok) return COMPILE_NOT_STARTED;
     const saved = job.current;
     const resume = saved && Date.now() - saved.at < saved.keptMs ? saved : null;
-    if (limited && !resume) return COMPILE_LIMIT;
+    if (limited && !resume) return spent || !refusal ? compileLimitWords(spent?.scope) : refusal.words;
     const callFields = modelCallFields(sessionProviderKeys(readTabKeyOverrides()), window.localStorage);
     const transport = visitorKeyTransportError(callFields);
     if (transport) { setProblem(transport); return transport; }
@@ -402,9 +410,12 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
       if (error instanceof CompileRequestError) {
         job.current = null;
         if (error.status === 429) {
-          setLimitRefusal(error.body.resetAt ?? quota?.resetAt ?? Date.now() + RESUME_MS);
+          const scope = readLimitScope(error.body.scope);
+          // On an own key the demo's limit is its web reading, which the server's answer names.
+          const words = scope === 'demo' && payer !== 'host' ? error.message : compileLimitWords(scope);
+          setLimitRefusal({ resetAt: error.body.resetAt ?? quota?.resetAt ?? Date.now() + RESUME_MS, scope, payer, words });
           sendEvent('mk_compiled', { result: 'refused_limit' });
-          return COMPILE_LIMIT;
+          return words;
         }
         words = error.status === 503 && error.body.capacity
           ? `The server is compiling ${error.body.capacity} other scenarios. Try again in a minute.`

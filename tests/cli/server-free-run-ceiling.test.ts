@@ -20,7 +20,7 @@ const TWIN = { subject: { id: 's', name: 'S' }, intervention: { id: 'i', name: '
 const USED_UP = /free runs for today are used up/;
 
 interface Refusal { error: string; scope?: string; limit: number; remaining: number; resetAt: number }
-interface Allowance { allowed: boolean; remaining: number; limit: number; resetAt: number; resetAtISO: string; scope?: string }
+interface Allowance { compile?: { remaining: number; scope?: string }; allowed: boolean; remaining: number; limit: number; resetAt: number; resetAtISO: string; scope?: string }
 
 /** What a browser adds to a request one of this site's pages sends. */
 const FROM_PAGE = { 'sec-fetch-site': 'same-origin' };
@@ -218,6 +218,8 @@ test('the hosted demo compiles for pages and scripts under one total a day, and 
     const body = await refused.json() as Refusal;
     assert.deepEqual([body.scope, body.limit, body.remaining], ['demo', 2, 0]);
     assert.match(body.error, /free compiles for today are used up/);
+    const { compile: left } = await at('198.51.100.3').allowance();
+    assert.deepEqual([left?.remaining, left?.scope], [0, 'demo']);
     assert.equal(await statusOf(at('198.51.100.3').post('/compile', compile('total-own', { apiKey: 'sk-visitor-key-of-this-test' }))), 200);
   }, { compileScenario: async json => ({ ...marsScenario, id: String(json.id) }) as never });
 });
