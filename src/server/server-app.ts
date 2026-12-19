@@ -434,6 +434,19 @@ function fromAnotherSite(req: IncomingMessage, allowedOrigins: ReadonlySet<strin
 }
 
 /**
+ * True when a page of this site sent the request, as a browser says it: an
+ * Origin that is this site's, or `Sec-Fetch-Site: same-origin`. A script
+ * sends neither unless it copies them, so this only decides which share of
+ * the day's free totals a request draws on and never lets one past a limit.
+ */
+function sentByOwnPage(req: IncomingMessage, allowedOrigins: ReadonlySet<string>): boolean {
+  if (fromAnotherSite(req, allowedOrigins)) return false;
+  const origin = req.headers.origin;
+  if (origin !== undefined && origin.trim().toLowerCase() !== 'null') return true;
+  return req.headers['sec-fetch-site'] === 'same-origin';
+}
+
+/**
  * Keys travel over TLS or stay on this computer. A request came over HTTPS
  * when its own connection is TLS, or when `X-Forwarded-Proto: https` comes
  * from a proxy on this computer or from the proxy the operator named
@@ -1261,6 +1274,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // Any other server has none unless it sets one. 0 turns it off, and with
   // RATE_LIMIT=0 there is no limiter, so it does not apply.
   const maxSimsGlobal = readLimitFromEnv(env, 'RATE_LIMIT_GLOBAL', serverMode === 'hosted_demo' ? 40 : 0);
+  // The same ceiling on the compiles and the Quickstart calls the host's keys
+  // pay for. A compile costs about $0.10, so the hosted demo's 40 is about $4 a day.
+  const maxCompilesGlobal = readLimitFromEnv(env, 'COMPILE_LIMIT_GLOBAL', serverMode === 'hosted_demo' ? 40 : 0);
+  const maxQuickstartGlobal = readLimitFromEnv(env, 'QUICKSTART_LIMIT_GLOBAL', serverMode === 'hosted_demo' ? 200 : 0);
   const adminWrite = (env.ADMIN_WRITE || 'false').toLowerCase() === 'true';
   // Per-request token gate for /admin/* routes and the disk write of
   // POST /scenario/store. When ADMIN_WRITE=true, ADMIN_TOKEN must be set
@@ -1343,7 +1360,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // per hour. Override via CHAT_RATE_LIMIT_GLOBAL.
   const chatGlobalPerHour = readLimitFromEnv(env, 'CHAT_RATE_LIMIT_GLOBAL', 500);
   const rateLimiter = maxSims > 0
-    ? new IpRateLimiter(maxSims, 5, chatPerHour, rateLimitStatePath, chatGlobalPerHour, undefined, maxSimsGlobal)
+    ? new IpRateLimiter(maxSims, 5, chatPerHour, rateLimitStatePath, chatGlobalPerHour, undefined, maxSimsGlobal, maxCompilesGlobal, maxQuickstartGlobal)
     : null;
   // The header the proxy in front of the server sets to the client's
   // address (PARACOSM_CLIENT_IP_HEADER). Unset: the connection's address.
@@ -1390,7 +1407,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     const limiter = rateLimiter;
     if (serverMode !== 'hosted_demo' || !limiter) return undefined;
     const ip = IpRateLimiter.getIp(req, clientIpHeader);
-    const refusal = (decision: { limit: number; resetAt: number }, what: string, retryAfter: string): QuickstartRefusal => ({
+    const fromPage = sentByOwnPage(req, allowedOrigins);
+    const refusal = (decision: Pick<RateLimitDecision, 'scope' | 'limit' | 'resetAt'>, what: string, retryAfter: string): QuickstartRefusal => ({
       status: 429,
       headers: {
         'Retry-After': retryAfter,
@@ -1398,33 +1416,41 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         'X-RateLimit-Remaining': '0',
         'X-RateLimit-Reset': String(Math.floor(decision.resetAt / 1000)),
       },
-      body: { error: `Rate limit exceeded. Maximum ${decision.limit} ${what} per day.`, limit: decision.limit, remaining: 0, resetAt: decision.resetAt },
+      body: {
+        error: decision.scope === 'demo'
+          ? `The demo's free ${what} for today are used up. They return at 00:00 UTC.`
+          : `Rate limit exceeded. Maximum ${decision.limit} ${what} per day.`,
+        ...(decision.scope ? { scope: decision.scope } : {}),
+        limit: decision.limit,
+        remaining: 0,
+        resetAt: decision.resetAt,
+      },
     });
     return {
-      admitCompile: () => {
-        const decision = limiter.consumeCompile(ip);
+      admitCompile: hostPaid => {
+        const decision = limiter.consumeCompile(ip, fromPage, hostPaid);
         if (decision.allowed) return null;
         console.log(`  [rate-limit] Quickstart compile blocked (${decision.limit}/${decision.limit} used)`);
-        return refusal(decision, 'compiles', String(Math.max(1, Math.ceil((decision.resetAt - Date.now()) / 1000))));
+        return refusal(decision, hostPaid || decision.scope !== 'demo' ? 'compiles' : 'web reading requests', String(Math.max(1, Math.ceil((decision.resetAt - Date.now()) / 1000))));
       },
       admitCall: () => {
-        const decision = limiter.consumeQuickstart(ip);
+        const decision = limiter.consumeQuickstart(ip, fromPage);
         if (decision.allowed) return null;
         console.log(`  [rate-limit] Quickstart call blocked (${decision.limit}/${decision.limit} used)`);
         return refusal(decision, 'Quickstart grounding, actor and URL requests', String(Math.max(1, Math.ceil((decision.resetAt - Date.now()) / 1000))));
       },
       run: {
         admit: () => {
-          const decision = limiter.check(ip);
+          const decision = limiter.check(ip, fromPage);
           if (!decision.allowed) {
             console.log(`  [rate-limit] Digital Twin run blocked (${decision.limit}/${decision.limit} used, ${decision.scope})`);
             const { headers, body } = runLimitRefusal(decision, { address: '', demo: OWN_KEY_IN_SETTINGS });
             return { status: 429, headers: { ...headers, 'X-RateLimit-Reset': String(Math.floor(decision.resetAt / 1000)) }, body };
           }
-          limiter.record(ip);
+          limiter.record(ip, fromPage);
           return null;
         },
-        refund: () => limiter.unrecord(ip),
+        refund: () => limiter.unrecord(ip, fromPage),
       },
       maxTurns: DEMO_EXECUTION.maxTurns,
       maxActors: DEMO_EXECUTION.maxActors,
@@ -4490,7 +4516,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // key, so it keeps its charge.
         if (rateLimiter && !hasUserKeys && SimulateRequestSchema.safeParse(body).success) {
           const ip = IpRateLimiter.getIp(req, clientIpHeader);
-          const decision = rateLimiter.check(ip);
+          const fromPage = sentByOwnPage(req, allowedOrigins);
+          const decision = rateLimiter.check(ip, fromPage);
           const { allowed, remaining, limit } = decision;
           if (!allowed) {
             const refused = runLimitRefusal(decision, {
@@ -4501,7 +4528,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             res.end(JSON.stringify(refused.body));
             return;
           }
-          rateLimiter.record(ip);
+          rateLimiter.record(ip, fromPage);
           console.log(`  [rate-limit] /simulate: ${remaining - 1} remaining of ${limit}`);
         } else if (hasUserKeys) {
           console.log(`  [rate-limit] /simulate bypassed. BYO key present.`);
@@ -4654,7 +4681,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const hostBilled = !userSuppliedKey && isHostedDemoCompile;
         if (rateLimiter && hostBilled) {
           const ip = IpRateLimiter.getIp(req, clientIpHeader);
-          const { allowed, remaining, resetAt, limit } = rateLimiter.consumeCompile(ip);
+          const { allowed, remaining, resetAt, limit, scope } = rateLimiter.consumeCompile(ip, sentByOwnPage(req, allowedOrigins));
           if (!allowed) {
             res.writeHead(429, {
               'Content-Type': 'application/json',
@@ -4663,7 +4690,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               'X-RateLimit-Reset': String(Math.floor(resetAt / 1000)),
             });
             res.end(JSON.stringify({
-              error: `Compile rate limit exceeded. Maximum ${limit} compiles per day. Add your own API keys to bypass.`,
+              error: scope === 'demo'
+                ? "The demo's free compiles for today are used up. They return at 00:00 UTC. To compile now, add your own API key in Settings."
+                : `Compile rate limit exceeded. Maximum ${limit} compiles per day. Add your own API keys to bypass.`,
+              ...(scope ? { scope } : {}),
               limit,
               remaining: 0,
               resetAt,
@@ -4696,7 +4726,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           const scrapesOnHostKey = hasSeedUrl && normalizeCredential(env.FIRECRAWL_API_KEY) !== undefined;
           if (userSuppliedKey && hasSeed && (compileWebSearch !== false || scrapesOnHostKey) && rateLimiter) {
             const ip = IpRateLimiter.getIp(req, clientIpHeader);
-            const decision = rateLimiter.consumeCompile(ip);
+            const decision = rateLimiter.consumeCompile(ip, sentByOwnPage(req, allowedOrigins), false);
             if (!decision.allowed && scrapesOnHostKey) {
               console.log(`  [rate-limit] /compile: own model key past the compile limit; seed URL refused`);
               res.writeHead(429, {
@@ -4707,7 +4737,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
                 'X-RateLimit-Reset': String(Math.floor(decision.resetAt / 1000)),
               });
               res.end(JSON.stringify({
-                error: `Compile rate limit exceeded. Maximum ${decision.limit} compiles a day read a seed URL through this server's keys; send the seed as seedText instead.`,
+                error: decision.scope === 'demo'
+                  ? "The demo's free web reading requests for today are used up. They return at 00:00 UTC. To compile now, send the seed as seedText instead."
+                  : `Compile rate limit exceeded. Maximum ${decision.limit} compiles a day read a seed URL through this server's keys; send the seed as seedText instead.`,
+                ...(decision.scope ? { scope: decision.scope } : {}),
                 limit: decision.limit,
                 remaining: 0,
                 resetAt: decision.resetAt,
@@ -5608,8 +5641,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(JSON.stringify({ unlimited: true, ip: clientIp }));
         return;
       }
-      const status = rateLimiter.check(clientIp);
-      const { remaining, limit, resetAt } = rateLimiter.checkCompile(clientIp);
+      const fromPage = sentByOwnPage(req, allowedOrigins);
+      const status = rateLimiter.check(clientIp, fromPage);
+      const compile = rateLimiter.checkCompile(clientIp, fromPage);
       // The hour's chat messages of this address, read without spending
       // one, so Chat can say them before the first question.
       const chat = rateLimiter.checkChat(clientIp);
@@ -5628,7 +5662,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           turns: DEMO_EXECUTION.maxTurns,
           provider: DEMO_PROVIDER,
           models: hostedRunModels(),
-          compile: { remaining, limit, resetAt },
+          compile: {
+            remaining: compile.remaining,
+            limit: compile.limit,
+            resetAt: compile.resetAt,
+            ...(compile.scope ? { scope: compile.scope } : {}),
+          },
         } : {}),
       }));
       return;
@@ -6167,10 +6206,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         const rateIp = rateLimiter && !hasUserKeys ? IpRateLimiter.getIp(req, clientIpHeader) : null;
+        const fromPage = sentByOwnPage(req, allowedOrigins);
         /** Answers 429 and returns true when the caller's IP, or every IP together, has used the day's runs. */
         const overTheDay = (): boolean => {
           if (!rateLimiter || rateIp === null) return false;
-          const decision = rateLimiter.check(rateIp);
+          const decision = rateLimiter.check(rateIp, fromPage);
           const { allowed, limit, scope } = decision;
           if (allowed) return false;
           console.log(`  [rate-limit] /setup blocked (${limit}/${limit} used, ${scope})`);
@@ -6490,8 +6530,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           console.warn('[setup] simulation failed:', error);
         });
         if (rateLimiter && rateIp !== null) {
-          rateLimiter.record(rateIp);
-          const { remaining } = rateLimiter.check(rateIp);
+          rateLimiter.record(rateIp, fromPage);
+          const { remaining } = rateLimiter.check(rateIp, fromPage);
           console.log(`  [rate-limit] /setup: ${remaining} remaining of ${maxSims}`);
         } else if (hasUserKeys) {
           console.log(`  [rate-limit] Bypassed — user provided API keys`);

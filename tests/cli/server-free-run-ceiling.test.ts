@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import type { WorldModel } from '../../src/runtime/world-model/index.js';
 import { atlasLab, withVisitors, type RunServerOptions } from './helpers/run-server.js';
+import { templateScenario } from './helpers/scenario-template.js';
 
 const HOSTED = {
   PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: 'host-openai-key-of-this-test', ANTHROPIC_API_KEY: '',
@@ -19,19 +20,22 @@ const TWIN = { subject: { id: 's', name: 'S' }, intervention: { id: 'i', name: '
 const USED_UP = /free runs for today are used up/;
 
 interface Refusal { error: string; scope?: string; limit: number; remaining: number; resetAt: number }
-interface Allowance { allowed: boolean; remaining: number; limit: number; resetAt: number; resetAtISO: string; scope?: string }
+interface Allowance { compile?: { remaining: number; scope?: string }; allowed: boolean; remaining: number; limit: number; resetAt: number; resetAtISO: string; scope?: string }
 
-/** Runs `body` with a caller at each address: what it posts, and the day's allowance it reads. */
+/** What a browser adds to a request one of this site's pages sends. */
+const FROM_PAGE = { 'sec-fetch-site': 'same-origin' };
+
+/** Runs `body` with a caller at each address: what it posts, and the day's allowance it reads. A caller is a page of the site unless `headers` says otherwise. */
 async function withCallers(
   env: NodeJS.ProcessEnv,
-  body: (at: (address: string) => { post(path: string, payload: unknown): Promise<Response>; allowance(): Promise<Allowance> }) => Promise<void>,
+  body: (at: (address: string, headers?: Record<string, string>) => { post(path: string, payload: unknown): Promise<Response>; allowance(): Promise<Allowance> }) => Promise<void>,
   options: RunServerOptions = {},
 ): Promise<void> {
   const log = mock.method(console, 'log', () => {});
   try {
     await withVisitors(async api => {
-      await body(address => {
-        const caller = api.cookied({ 'x-real-ip': address });
+      await body((address, headers = FROM_PAGE) => {
+        const caller = api.cookied({ 'x-real-ip': address, ...headers });
         return { post: (path, payload) => caller.post(path, payload), allowance: () => caller.json<Allowance>('/rate-limit') };
       });
     }, { maxSimsPerDay: 3, maxRuns: 50, ...options, env: { ...HOSTED, ...env } as Record<string, string> });
@@ -189,4 +193,33 @@ test('with RATE_LIMIT=0 there is no limiter, and the ceiling does not apply', as
     assert.equal(await statusOf(at('198.51.100.2').post('/setup', RUN)), 200);
     assert.deepEqual(await at('198.51.100.2').allowance(), { unlimited: true, ip: '198.51.100.2' });
   }, { maxSimsPerDay: 0 });
+});
+
+test('requests no page sent use 10 of the 40 runs a day, and a page still starts one', async () => {
+  await withCallers({ RATE_LIMIT_GLOBAL: undefined }, async at => {
+    for (let i = 1; i <= 10; i++) assert.equal(await statusOf(at(`198.51.100.${i}`, {}).post('/setup', RUN)), 200, `script ${i}`);
+    const refused = await at('198.51.100.11', {}).post('/setup', RUN);
+    assert.equal(refused.status, 429);
+    const body = await refused.json() as Refusal;
+    assert.deepEqual([body.scope, body.limit], ['demo', 10]);
+    const page = at('198.51.100.11');
+    assert.deepEqual([(await page.allowance()).allowed, (await page.allowance()).remaining], [true, 3]);
+    assert.equal(await statusOf(page.post('/setup', RUN)), 200);
+  });
+});
+
+test('the hosted demo compiles for pages and scripts under one total a day, and an own key needs none of it', async () => {
+  const compile = (id: string, extra = {}) => ({ scenario: templateScenario(id), webSearch: false, ...extra });
+  await withCallers({ COMPILE_LIMIT_GLOBAL: '2' }, async at => {
+    assert.equal(await statusOf(at('198.51.100.1').post('/compile', compile('total-one'))), 200);
+    assert.equal(await statusOf(at('198.51.100.2').post('/compile', compile('total-two'))), 200);
+    const refused = await at('198.51.100.3').post('/compile', compile('total-three'));
+    assert.equal(refused.status, 429);
+    const body = await refused.json() as Refusal;
+    assert.deepEqual([body.scope, body.limit, body.remaining], ['demo', 2, 0]);
+    assert.match(body.error, /free compiles for today are used up/);
+    const { compile: left } = await at('198.51.100.3').allowance();
+    assert.deepEqual([left?.remaining, left?.scope], [0, 'demo']);
+    assert.equal(await statusOf(at('198.51.100.3').post('/compile', compile('total-own', { apiKey: 'sk-visitor-key-of-this-test' }))), 200);
+  }, { compileScenario: async json => ({ ...marsScenario, id: String(json.id) }) as never });
 });

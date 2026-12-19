@@ -178,3 +178,63 @@ test('a state file from before the ceiling counts the runs its addresses have st
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('requests no page sent stop at their share, and the pages keep the rest of the day', () => {
+  const limiter = limiterWith(3, 48);
+  try {
+    for (let i = 1; i <= 12; i++) {
+      assert.equal(limiter.check(`198.51.100.${i}`, false).allowed, true, `script ${i}`);
+      limiter.record(`198.51.100.${i}`, false);
+    }
+    const refused = limiter.check('198.51.100.13', false);
+    assert.deepEqual([refused.allowed, refused.scope, refused.limit], [false, 'demo', 12]);
+    assert.deepEqual([limiter.check('198.51.100.13').allowed, limiter.check('198.51.100.13').remaining], [true, 3]);
+    // A refund of a script's run opens its share again, by one.
+    limiter.unrecord('198.51.100.1', false);
+    assert.equal(limiter.check('198.51.100.13', false).remaining, 1);
+  } finally {
+    limiter.destroy();
+  }
+});
+
+test('compiles and Quickstart calls have a total a day across every address, kept over a restart', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paracosm-ceiling-compile-'));
+  const path = join(dir, 'limits.json');
+  const start = () => new IpRateLimiter(3, 5, 30, path, 500, 20, 40, 2, 2);
+  const first = start();
+  try {
+    for (const charge of ['consumeCompile', 'consumeQuickstart'] as const) {
+      assert.equal(first[charge]('198.51.100.1').allowed, true);
+      assert.equal(first[charge]('198.51.100.2').allowed, true);
+      const refused = first[charge]('198.51.100.3');
+      assert.deepEqual([refused.allowed, refused.remaining, refused.limit, refused.scope], [false, 0, 2, 'demo'], charge);
+    }
+    assert.equal(first.checkCompile('198.51.100.3').remaining, 0);
+    assert.equal(first.stats().compile.some(entry => entry.ip === '198.51.100.3'), false, 'a refusal charges no address');
+    // Written with the charge: a restart right after one finds it.
+    const second = start();
+    try {
+      assert.equal(second.consumeCompile('198.51.100.4').scope, 'demo');
+      assert.equal(second.consumeQuickstart('198.51.100.4').scope, 'demo');
+    } finally {
+      second.destroy();
+    }
+  } finally {
+    first.destroy();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('a compile on the caller\'s own key draws on the web reading total and leaves the free compiles', () => {
+  const limiter = new IpRateLimiter(3, 5, 30, null, 500, 20, 40, 1, 2);
+  try {
+    assert.equal(limiter.consumeCompile('198.51.100.1', true, false).allowed, true);
+    assert.equal(limiter.consumeCompile('198.51.100.2', true, false).allowed, true);
+    assert.equal(limiter.consumeCompile('198.51.100.3', true, false).scope, 'demo');
+    assert.equal(limiter.checkCompile('198.51.100.3').allowed, true);
+    assert.equal(limiter.consumeCompile('198.51.100.3').allowed, true);
+    assert.equal(limiter.consumeCompile('198.51.100.4').scope, 'demo');
+  } finally {
+    limiter.destroy();
+  }
+});

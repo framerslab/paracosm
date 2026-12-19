@@ -37,7 +37,7 @@ export interface RateLimitAnswer {
   turns?: number;
   provider?: string;
   models?: Record<string, string>;
-  compile?: { remaining: number; limit: number; resetAt: number };
+  compile?: { remaining: number; limit: number; resetAt: number; scope?: LimitScope };
 }
 
 /** The host's caps on a run on its keys. */
@@ -125,8 +125,9 @@ export function parseRateLimit(body: unknown): RateLimitState {
   const provider = typeof body.provider === 'string' ? body.provider.trim() : '';
   const models = runModels(body.models);
   const scope = readLimitScope(body.scope);
+  const compileScope = isObject(body.compile) ? readLimitScope(body.compile.scope) : undefined;
   const compile = isObject(body.compile) && isWhole(body.compile.remaining) && isWhole(body.compile.limit) && isWhole(body.compile.resetAt)
-    ? { remaining: body.compile.remaining, limit: body.compile.limit, resetAt: body.compile.resetAt }
+    ? { remaining: body.compile.remaining, limit: body.compile.limit, resetAt: body.compile.resetAt, ...(compileScope ? { scope: compileScope } : {}) }
     : undefined;
   return {
     status: 'ready',
