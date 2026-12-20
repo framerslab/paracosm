@@ -8,9 +8,10 @@
  * - The first check ever records the examples already published and sends
  *   nothing: they are not news.
  * - At most one message an hour. Runs published meanwhile go out together
- *   with the next one. A run is recorded as told before its message goes
- *   out, so a restart in between never tells it twice; a message Discord
- *   refuses is forgotten again and goes out with the next hour's.
+ *   with the next one, ten at most; the rest wait for the message after. A
+ *   run is recorded as told before its message goes out, so a restart in
+ *   between never tells it twice; the runs of a message Discord refuses are
+ *   given back to the record and go out with the next hour's.
  * - A message tags nobody and holds a run's title and its replay link, no
  *   visitor's data. Sending never throws; a failure is logged by its kind
  *   alone, never with the webhook address.
@@ -125,17 +126,31 @@ function linkTitle(meta: SessionMeta, limit: number): string {
 const replayLink = (id: string): string => `${SITE_ORIGIN}/sim?replay=${encodeURIComponent(id)}&tab=sim`;
 const host = new URL(SITE_ORIGIN).host;
 
-/** The message for `runs`, oldest first. */
-export function staffPostsText(runs: readonly SessionMeta[]): string {
-  if (runs.length === 1) return `**New example run**\n[${linkTitle(runs[0], 200)}](${replayLink(runs[0].id)}) · ${host}`;
-  const shown: string[] = [];
+/**
+ * The message for `runs`, oldest first, and the runs it links: ten at most,
+ * within Discord's length. The runs it leaves out go with the next message.
+ */
+export function staffPostsMessage(runs: readonly SessionMeta[]): { text: string; told: SessionMeta[] } {
+  if (runs.length === 1) {
+    return { text: `**New example run**\n[${linkTitle(runs[0], 200)}](${replayLink(runs[0].id)}) · ${host}`, told: [runs[0]] };
+  }
+  const told: SessionMeta[] = [];
+  const lines: string[] = [];
   for (const run of runs.slice(0, MAX_LINES)) {
     const line = `• [${linkTitle(run, 70)}](${replayLink(run.id)})`;
-    if (shown.join('\n').length + line.length > MAX_LIST_CHARS) break;
-    shown.push(line);
+    if (lines.join('\n').length + line.length > MAX_LIST_CHARS) break;
+    lines.push(line);
+    told.push(run);
   }
-  if (shown.length < runs.length) shown.push(`and ${runs.length - shown.length} more`);
-  return [`**${runs.length} new example runs** · ${host}`, ...shown].join('\n');
+  const left = runs.length - told.length;
+  if (left > 0) lines.push(`${left} more in the next message`);
+  return { text: [`**${told.length} new example runs** · ${host}`, ...lines].join('\n'), told };
+}
+
+/** What a feed carries from one check to the next. */
+interface FeedState {
+  /** Runs a refused message could not give back to the record, given back before the next check. */
+  unforgotten: string[];
 }
 
 /** One check: what it found and did. */
@@ -144,23 +159,33 @@ async function check(
   told: StaffFeedStore,
   send: (content: string) => Promise<boolean>,
   nowMs: number,
+  state: FeedState,
 ): Promise<StaffPostsOutcome> {
+  if (state.unforgotten.length > 0) {
+    await told.forget(state.unforgotten);
+    state.unforgotten = [];
+  }
   // Newest first from the store; told oldest first.
   const examples = (await sessions.listSessions({ owner: null })).filter(meta => meta.pinned).reverse();
   const at = new Date(nowMs).toISOString();
   if ((await told.lastMessageAt(STAFF_POSTS_CHANNEL)) === null) {
-    await told.markTold(examples.map(meta => toldName(meta.id)), at);
-    await told.markTold([staffFeedMarker(STAFF_POSTS_CHANNEL)], at);
+    await told.markTold([...examples.map(meta => toldName(meta.id)), staffFeedMarker(STAFF_POSTS_CHANNEL)], at);
     return 'first-run';
   }
   const already = await told.told(examples.map(meta => toldName(meta.id)));
   const fresh = examples.filter(meta => !already.has(toldName(meta.id)));
   if (fresh.length === 0) return 'none';
   if (!(await told.takeTurn(STAFF_POSTS_CHANNEL, at, new Date(nowMs - STAFF_POSTS_WINDOW_MS).toISOString()))) return 'waiting';
-  const names = fresh.map(meta => toldName(meta.id));
+  const message = staffPostsMessage(fresh);
+  const names = message.told.map(meta => toldName(meta.id));
   await told.markTold(names, at);
-  if (await send(staffPostsText(fresh))) return 'sent';
-  await told.forget(names);
+  if (await send(message.text)) return 'sent';
+  try {
+    await told.forget(names);
+  } catch (err) {
+    state.unforgotten = names;
+    throw err;
+  }
   return 'refused';
 }
 
@@ -179,12 +204,13 @@ export function startStaffPosts(options: StartStaffPostsOptions): StaffPosts | n
   const told = openStaffFeedStore({ dbPath: options.dbPath });
   const now = options.now ?? Date.now;
   const send = (content: string) => sendStaffMessage(webhookUrl, content, options.fetch);
+  const state: FeedState = { unforgotten: [] };
   let stopped = false;
   let running: Promise<void> | null = null;
 
   const tick = (): void => {
     if (stopped || running) return;
-    running = check(options.sessions, told, send, now())
+    running = check(options.sessions, told, send, now(), state)
       .catch((err: unknown) => {
         console.warn(`[staff-feed] The example-run check failed: ${failureKind(err)}`);
         return 'failed' as const;

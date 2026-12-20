@@ -19,7 +19,7 @@ import { dirname } from 'node:path';
 export interface StaffFeedStore {
   /** The names among `names` told already. */
   told(names: readonly string[]): Promise<Set<string>>;
-  /** Records `names` as told at `at` (an ISO time); a name told already keeps its first time. */
+  /** Records `names` as told at `at` (an ISO time), all or none; a name told already keeps its first time. */
   markTold(names: readonly string[], at: string): Promise<void>;
   /** Forgets `names`, so the next message tells them. */
   forget(names: readonly string[]): Promise<void>;
@@ -48,19 +48,30 @@ const marker = (channel: string): string => `last:${channel}`;
 export function openStaffFeedStore(options: OpenStaffFeedStoreOptions): StaffFeedStore {
   const { dbPath, databaseOptions } = options;
   let adapterPromise: Promise<StorageAdapter> | null = null;
+  // An open that fails is not kept: the next call tries again.
   const getAdapter = (): Promise<StorageAdapter> => {
-    adapterPromise ??= (async () => {
+    if (adapterPromise) return adapterPromise;
+    const opening = (async () => {
       if (dbPath && dbPath !== ':memory:' && !databaseOptions?.type) mkdirSync(dirname(dbPath), { recursive: true });
       const adapter = await createDatabase(databaseOptions ?? { file: dbPath ?? ':memory:' });
-      await adapter.exec(`
-        CREATE TABLE IF NOT EXISTS staff_feed_told (
-          name TEXT PRIMARY KEY,
-          told_at TEXT NOT NULL
-        );
-      `);
+      try {
+        await adapter.exec(`
+          CREATE TABLE IF NOT EXISTS staff_feed_told (
+            name TEXT PRIMARY KEY,
+            told_at TEXT NOT NULL
+          );
+        `);
+      } catch (err) {
+        await adapter.close().catch(() => {});
+        throw err;
+      }
       return adapter;
     })();
-    return adapterPromise;
+    adapterPromise = opening;
+    opening.catch(() => {
+      if (adapterPromise === opening) adapterPromise = null;
+    });
+    return opening;
   };
 
   return {
@@ -83,15 +94,20 @@ export function openStaffFeedStore(options: OpenStaffFeedStoreOptions): StaffFee
     async markTold(names, at) {
       if (names.length === 0) return;
       const adapter = await getAdapter();
-      for (const name of names) {
-        await adapter.run('INSERT INTO staff_feed_told (name, told_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING', [name, at]);
-      }
+      // All or none, so a batch that fails part way leaves every name to tell.
+      await adapter.transaction(async (trx) => {
+        for (const name of names) {
+          await trx.run('INSERT INTO staff_feed_told (name, told_at) VALUES (?, ?) ON CONFLICT (name) DO NOTHING', [name, at]);
+        }
+      });
     },
 
     async forget(names) {
       if (names.length === 0) return;
       const adapter = await getAdapter();
-      for (const name of names) await adapter.run('DELETE FROM staff_feed_told WHERE name = ?', [name]);
+      await adapter.transaction(async (trx) => {
+        for (const name of names) await trx.run('DELETE FROM staff_feed_told WHERE name = ?', [name]);
+      });
     },
 
     async lastMessageAt(channel) {
