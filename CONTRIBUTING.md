@@ -89,6 +89,8 @@ Each release's changes are in the notes of its [GitHub release](https://github.c
 
 Never edit `CHANGELOG.md` or the version in `package.json` to release, and never run `npm publish` by hand.
 
+After each deploy run that succeeds, the [Release post](https://github.com/framerslab/paracosm/blob/master/.github/workflows/release-notes.yml) workflow posts one message to the staff Discord channel. It says in plain words what went live, links the site and the npm package, and tags nobody. Its script, `.github/scripts/release-notes.mjs`, waits until the site answers, then sums up the pull requests merged since the last announced commit with a model call, or lists their titles when the call fails. The ref `refs/release-notes/last-announced` holds that commit; the first run records the deployed commit and posts nothing. It reads the repository secrets `DISCORD_RELEASES_WEBHOOK_URL` (unset: nothing is posted) and `RELEASE_NOTES_OPENAI_API_KEY`. A maintainer can start it by hand with the deployed commit as `head`: a dry run writes the message to the run's summary, and `dry_run=false` with a `base` posts that range again.
+
 To deprecate a published version, such as one whose install fails, run the [Deprecate a version](https://github.com/framerslab/paracosm/blob/master/.github/workflows/deprecate.yml) workflow by hand with the version and a message that says why and which version to use instead; an empty message clears the mark. A published version is never unpublished, so every lockfile that names it stays installable.
 
 ## Code of Conduct
