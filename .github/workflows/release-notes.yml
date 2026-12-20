@@ -1,0 +1,99 @@
+name: Release post
+
+# After each deploy of paracosm.agentos.sh, one message in the staff Discord channel says in plain words what went live,
+# with links to the site and the npm package. It tags nobody. The site names no commit, so what is live is the commit
+# of the deploy run that succeeded, and the message goes out once the site answers. The first run records that commit
+# and posts from the next release on; the record is the ref refs/release-notes/last-announced.
+#
+# .github/scripts/release-notes.mjs does the work. Secrets: DISCORD_RELEASES_WEBHOOK_URL (unset: nothing is posted)
+# and RELEASE_NOTES_OPENAI_API_KEY (unset: the message lists the pull request titles).
+#
+#   gh workflow run release-notes.yml -R framerslab/paracosm -f head=<sha>                                   # dry run: the message in the run's summary
+#   gh workflow run release-notes.yml -R framerslab/paracosm -f head=<sha> -f base=<sha> -f dry_run=false    # post a range again
+on:
+  workflow_run:
+    workflows: ['Build, Deploy & Publish']
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      head:
+        description: 'The deployed commit, all 40 characters'
+        required: true
+      base:
+        description: 'Commit after which the range starts (empty: the last announced commit)'
+        required: false
+        default: ''
+      dry_run:
+        description: 'Write the message to the run summary and post nothing'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write # moves refs/release-notes/last-announced
+  pull-requests: read
+
+concurrency:
+  group: release-notes-${{ inputs.dry_run && github.run_id || 'post' }}
+  cancel-in-progress: false
+
+jobs:
+  announce:
+    name: Post the release to the staff channel
+    # A deploy of this repository's own commit that succeeded, or a run started by hand.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts/release-notes.mjs
+            package.json
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Install AgentOS for the summary call
+        run: |
+          agentos="$(node -p "require('./package.json').dependencies['@framers/agentos']")"
+          mkdir "$RUNNER_TEMP/notes"
+          cp .github/scripts/release-notes.mjs "$RUNNER_TEMP/notes/"
+          cd "$RUNNER_TEMP/notes"
+          printf '{"private":true,"type":"module"}\n' > package.json
+          # The version package.json names. No install scripts run: the summary call needs none. Without AgentOS the
+          # summary call fails inside the script and the message lists the pull request titles.
+          npm install --no-save --omit=optional --legacy-peer-deps --ignore-scripts --no-audit --no-fund --loglevel=error "@framers/agentos@${agentos}" \
+            || echo "::warning::AgentOS did not install; the message will list the pull request titles"
+
+      - name: The commit that was deployed
+        env:
+          WANTED: ${{ inputs.head }}
+          HEAD: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          sha="${WANTED:-$HEAD}"
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::the deployed commit must be a full 40-character id"; exit 1
+          fi
+          echo "EXPECT_SHA=$sha" >> "$GITHUB_ENV"
+
+      - name: Summarize what is live and post it
+        env:
+          PRODUCT: Paracosm
+          ABOUT: paracosm.agentos.sh is the hosted dashboard of Paracosm, an open-source engine that runs AI agent simulations, records each run so it can be replayed and forked, and ships to npm as the paracosm package.
+          SITES: paracosm.agentos.sh=https://paracosm.agentos.sh, npm=https://www.npmjs.com/package/paracosm
+          LIVE_URL: https://paracosm.agentos.sh/health
+          SITE_NAMES_NO_COMMIT: 'true'
+          LIVE_WAIT_MINUTES: '10'
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BASE_SHA: ${{ inputs.base }}
+          DRY_RUN: ${{ inputs.dry_run && 'true' || 'false' }}
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_RELEASES_WEBHOOK_URL }}
+          RELEASE_NOTES_OPENAI_API_KEY: ${{ secrets.RELEASE_NOTES_OPENAI_API_KEY }}
+        run: node "$RUNNER_TEMP/notes/release-notes.mjs"

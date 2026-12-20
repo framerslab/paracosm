@@ -22,7 +22,7 @@ Instructions for coding agents working in this repository. People contributing b
 - `scenarios/`: built-in scenario JSON; `schema/`: JSON schemas for RunArtifact and stream events; `config/`: example actor configuration
 - `scripts/`: the boundary check, the doc-example check, the changelog generator and schema exporters
 - `docs/`: guides (architecture, cookbook, HTTP API, migration); `assets/`: images and the API docs theme
-- `.github/workflows/`: CI, the deploy workflow, the weekly dependency bump and the link check
+- `.github/workflows/`: CI, the deploy workflow, the release post, the weekly dependency bump and the link check
 
 ## Toolchain
 

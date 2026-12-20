@@ -120,6 +120,7 @@ import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-hi
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
 import type { RunScope } from './stores/run-history.js';
 import { createWaitlistStore } from './stores/waitlist.js';
+import { startStaffPosts, type StaffPostsSeams } from './services/staff-posts.js';
 import { handleWaitlistClosed } from './routes/waitlist.js';
 import { handleUnsubscribeRoute } from './routes/unsubscribe.js';
 import { mailDbPath } from './stores/mail-suppression.js';
@@ -968,6 +969,13 @@ export interface CreateMarsServerOptions {
    * local sink, so nothing it sends is counted.
    */
   countEventUrl?: string;
+  /**
+   * Stands in for Discord, the clock and the timers of the staff channel's
+   * checks (services/staff-posts.ts), and looks at each check. Absent: the
+   * global fetch, Date.now, a first check after a minute and one every
+   * five minutes.
+   */
+  staffPosts?: StaffPostsSeams;
 }
 
 /**
@@ -2450,6 +2458,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       .then((held) => { if (!held) console.warn(`  [sessions] The home page's saved run ${homeRun} is not in the session store: its link opens the demo instead.`); })
       .catch((err) => console.warn(`  [sessions] The home page's saved run was not pinned: ${err}`));
   }
+  // The hosted demo tells its staff channel of each example run published
+  // for the first time, when PARACOSM_STAFF_POSTS_WEBHOOK_URL holds the
+  // channel's Discord webhook (services/staff-posts.ts). It reads the
+  // session store on a timer, so no request waits for it.
+  const staffPosts = serverMode === 'hosted_demo' && sessionStore
+    ? startStaffPosts({
+      ...options.staffPosts,
+      webhookUrl: env.PARACOSM_STAFF_POSTS_WEBHOOK_URL,
+      sessions: sessionStore,
+      dbPath: resolve(env.APP_DIR || '.', 'data', 'staff-feed.db'),
+    })
+    : null;
   const runHistoryStore = options.runHistoryStore ?? resolveRunHistoryStore(env);
   /**
    * The session ids the session store holds; with no store, or a store that
@@ -7264,6 +7284,7 @@ if (foot) mountSiteFoot(foot);
   // pending writes (flushed, so a restart reads every run back) and timers.
   (server as Server).on('close', () => {
     clearInterval(importCleanupTimer);
+    staffPosts?.stop();
     promptReadLimit.close();
     if (rateLimiter) rateLimiter.destroy();
     linkRetriesStopped = true;
