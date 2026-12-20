@@ -8,6 +8,8 @@
  *   link, tagging nobody; a visitor's own saved run is not told. At most one
  *   message goes out an hour, and a run is never told twice, after a restart
  *   too.
+ * - A message links ten runs at most; runs past ten go out with the next
+ *   message, so every run is told with its link.
  * - A message Discord refuses throws nothing and is logged by its kind alone,
  *   never with the webhook address, and its runs go out with the next one.
  * - Without the setting the server sends nothing and keeps no record.
@@ -33,8 +35,12 @@ const HOSTED = { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: 'host-openai-key-
 const HOUR = 60 * 60_000;
 const SITE = 'https://paracosm.agentos.sh';
 
-/** A finished run is titled by a model call; this stands in for it. */
-const NO_MODEL = { generateText: async () => ({ text: 'A saved run' }) };
+/**
+ * A finished run is titled by a model call, and the server's boot compiles
+ * the Digital Twin world; these stand in for both, so no model is called
+ * whatever keys the shell holds.
+ */
+const NO_MODEL = { generateText: async () => ({ text: 'A saved run' }), getDigitalTwinWorld: async () => null };
 
 const memoryStore = (): SessionStore => openSessionStore(':memory:', 10, { databaseOptions: { type: 'memory' } });
 
@@ -154,6 +160,35 @@ test('each example run an admin publishes is told once, at most one message an h
   }
 });
 
+test('eleven example runs published within the hour: ten go out with their links, the eleventh with the next message', async () => {
+  const store = memoryStore();
+  const discord = discordStub();
+  const seen = checks();
+  let clock = Date.parse('2026-12-20T12:00:00.000Z');
+  await withVisitors(async () => {
+    await seen.after(0, 'first-run', 'the first check');
+    // Pinned as an admin save pins: straight into the store the check reads.
+    const ids: string[] = [];
+    for (let i = 1; i <= 11; i++) {
+      ids.push((await store.saveSession([], { scenarioName: `Example ${i}` }, { pinned: true })).id);
+    }
+    clock += HOUR;
+    const first = await waitFor(() => discord.sent[0], 'the first message', 5000);
+    const linked = (content: string) => [...content.matchAll(/sim\?replay=([^&)\s]+)/g)].map(m => m[1]);
+    assert.deepEqual(linked(first.body.content), ids.slice(0, 10), first.body.content);
+    clock += HOUR;
+    const next = await waitFor(() => discord.sent[1], 'the message with the eleventh', 5000);
+    assert.deepEqual(linked(next.body.content), [ids[10]], next.body.content);
+    clock += HOUR;
+    const mark = seen.seen.length;
+    await seen.after(mark, 'none', 'a check with nothing new');
+    assert.equal(discord.sent.length, 2);
+  }, {
+    env: { ...HOSTED, PARACOSM_STAFF_POSTS_WEBHOOK_URL: WEBHOOK },
+    extra: { ...NO_MODEL, sessionStore: store, staffPosts: { fetch: discord.fetch, firstCheckMs: 0, checkEveryMs: 20, now: () => clock, onCheck: seen.onCheck } },
+  });
+});
+
 test('a message Discord refuses throws nothing, is logged by its kind alone, and goes out with the next', async (t) => {
   const warn = t.mock.method(console, 'warn', () => {});
   const discord = discordStub();
@@ -173,7 +208,7 @@ test('a message Discord refuses throws nothing, is logged by its kind alone, and
     const lines = warn.mock.calls.map(call => call.arguments.map(String).join(' ')).filter(line => line.includes('[staff-feed]'));
     assert.ok(lines.some(line => line.includes('HTTP 500')), `the refusal is logged by its kind: ${JSON.stringify(lines)}`);
     for (const line of lines) {
-      assert.ok(!line.includes('staff-posts-test-webhook-token') && !line.includes('discord.com'), `no webhook address in the log: ${line}`);
+      assert.ok(!line.includes(WEBHOOK) && !line.includes('staff-posts-test-webhook-token') && !line.includes('/api/webhooks/'), `no webhook address in the log: ${line}`);
     }
     assert.equal((await fetch(`${server.base}/health`)).status, 200, 'the server goes on answering');
 
