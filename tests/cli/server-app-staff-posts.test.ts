@@ -208,7 +208,8 @@ test('a message Discord refuses throws nothing, is logged by its kind alone, and
     const lines = warn.mock.calls.map(call => call.arguments.map(String).join(' ')).filter(line => line.includes('[staff-feed]'));
     assert.ok(lines.some(line => line.includes('HTTP 500')), `the refusal is logged by its kind: ${JSON.stringify(lines)}`);
     for (const line of lines) {
-      assert.ok(!line.includes(WEBHOOK) && !line.includes('staff-posts-test-webhook-token') && !line.includes('/api/webhooks/'), `no webhook address in the log: ${line}`);
+      // The address holds both its path and its token: a line with neither holds no address.
+      assert.ok(!line.includes('staff-posts-test-webhook-token') && !line.includes('/api/webhooks/'), `no webhook address in the log: ${line}`);
     }
     assert.equal((await fetch(`${server.base}/health`)).status, 200, 'the server goes on answering');
 
