@@ -16,7 +16,11 @@
   gap: 12px;
   box-sizing: border-box;
   min-inline-size: 0;
-  margin-inline: calc(-1 * (var(--file-pad) + var(--file-edge-width)));
+  // At its right it reaches no further than the Studio tab's right inset,
+  // which a classic scrollbar narrows (--page-inset-end,
+  // assets/site-header.css), so the tab never scrolls sideways.
+  margin-inline: calc(-1 * (var(--file-pad) + var(--file-edge-width)))
+    calc(-1 * min(var(--file-pad) + var(--file-edge-width), var(--page-inset-end)));
   padding: var(--file-pad);
   border: var(--file-edge-width) dashed var(--file-edge);
   border-radius: 8px;
