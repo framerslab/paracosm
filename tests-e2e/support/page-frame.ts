@@ -14,7 +14,9 @@
  * measured inside the band's padding. An element's own words count where
  * they are drawn as well as its box, so words that overflow the box into
  * the gutter read as outside. A box that runs past the window's
- * edges is no band. What a scrolling row clips is measured as clipped. The
+ * edges is no band. What a scrolling row clips is measured as clipped. A box
+ * that scrolls is measured to its scrollbar, which may stand in the gutter
+ * beside the frame where the desktop draws classic scrollbars. The
  * header, the site's foot, the consent bar and anything fixed to the window
  * are left out.
  */
@@ -167,6 +169,12 @@ function measureFrame(options) {
         bottom: outer.bottom,
       }
       : { left: outer.left, right: outer.right, top: outer.top, bottom: outer.bottom };
+    // A box that scrolls is measured to its scrollbar: on a desktop that draws classic
+    // scrollbars, a panel's scrollbar may stand in the gutter beside the frame.
+    if (!band && /(auto|scroll)/.test(style.overflowY) && el.clientWidth > 0) {
+      const scrollbar = outer.width - el.clientLeft - el.clientWidth - parseFloat(style.borderRightWidth);
+      if (scrollbar > 0.5 && scrollbar < 40) box.right = Math.min(box.right, outer.right - scrollbar);
+    }
     const words = ownWordsReach(el, style, outer);
     if (words) {
       box.left = Math.min(box.left, words.left);

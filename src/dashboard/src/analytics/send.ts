@@ -105,6 +105,25 @@ export function sendEvent(name: FirstScreenEventName, fields: Readonly<Record<st
   if (checked) deliverEvent({ ...checked, dashboard: countedPageOf(checked.name) === '/sim', countPath: countedPageOf(checked.name) }, w);
 }
 
+/**
+ * A saved run's spend, read from its session's meta (GET /sessions/:id):
+ * its total cost in dollars (`totalCostUSD`, or `costUSD` as the examples
+ * list names it) and its tokens (`totalTokens`) where the meta holds them.
+ * A replay's frames carry no cost of their own, so its event takes these.
+ * Any other field of the meta, its seed text and title among them, is never
+ * read.
+ */
+export function savedRunUsage(meta: unknown): { totalCostUSD?: number; totalTokens?: number } {
+  if (typeof meta !== 'object' || meta === null) return {};
+  const field = (key: string): unknown => Object.getOwnPropertyDescriptor(meta, key)?.value;
+  const usage: { totalCostUSD?: number; totalTokens?: number } = {};
+  const cost = [field('totalCostUSD'), field('costUSD')].find(value => typeof value === 'number' && Number.isFinite(value) && value >= 0);
+  if (typeof cost === 'number') usage.totalCostUSD = cost;
+  const tokens = field('totalTokens');
+  if (typeof tokens === 'number' && Number.isSafeInteger(tokens) && tokens >= 0) usage.totalTokens = tokens;
+  return usage;
+}
+
 /** Sends a run action using only elapsed milliseconds and reported usage totals. */
 export function sendRunEvent(
   name: RunEventName,

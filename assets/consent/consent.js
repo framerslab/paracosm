@@ -320,6 +320,146 @@
     capturePostHog('$pageview', {});
   }
 
+  /** The hosts Google's tag sends its hits to. */
+  var GOOGLE_HIT_HOST = /(^|\.)(google-analytics\.com|analytics\.google\.com|google\.com)$/i;
+
+  /**
+   * A hit's page fields, cleaned: the page address (dl) becomes the public
+   * page's, with no query or fragment, the page path (dp) its path, and the
+   * referring address (dr) goes. Returns whether anything changed.
+   */
+  function cleanHitParams(params) {
+    var changed = false;
+    if (params.has('dl') && params.get('dl') !== location.origin + publicPath) {
+      params.set('dl', location.origin + publicPath);
+      changed = true;
+    }
+    if (params.has('dp') && params.get('dp') !== publicPath) {
+      params.set('dp', publicPath);
+      changed = true;
+    }
+    if (params.has('dr')) {
+      params.delete('dr');
+      changed = true;
+    }
+    return changed;
+  }
+
+  /** The cleaned address of a hit to Google's collect endpoint, or null for any other request. */
+  function cleanHitUrl(url) {
+    if (typeof Request === 'function' && url instanceof Request) url = url.url;
+    if (typeof url !== 'string' && !(url instanceof URL)) return null;
+    var text = String(url);
+    if (text.indexOf('collect') === -1) return null;
+    try {
+      var address = new URL(text, location.href);
+      if (!GOOGLE_HIT_HOST.test(address.hostname) || !/\/collect$/.test(address.pathname)) return null;
+      return cleanHitParams(address.searchParams) ? address.toString() : text;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /** A hit's body, its events one a line ("\r\n" between them), each line's page fields cleaned. */
+  function cleanHitBody(body) {
+    if (typeof URLSearchParams === 'function' && body instanceof URLSearchParams) body = body.toString();
+    if (typeof body !== 'string' || body === '') return body;
+    return body.split('\r\n').map(function (line) {
+      var params = new URLSearchParams(line);
+      return cleanHitParams(params) ? params.toString() : line;
+    }).join('\r\n');
+  }
+
+  /** Whether a hit's body has to be read before it can be cleaned: a Blob, whose words come only by a promise. */
+  function bodyToRead(body) {
+    return typeof Blob === 'function' && body instanceof Blob;
+  }
+
+  var hitsCleaned = false;
+
+  /**
+   * Every hit Google's tag sends from this page carries the public page's
+   * address, the one page_location names, whatever the address bar holds:
+   * a replay's run id, its turn or a tab. The tag reads the address bar
+   * itself for the hits it sends on its own (a page change from the
+   * browser's history among them), so its hits are cleaned as they leave,
+   * by fetch, sendBeacon, XMLHttpRequest or an image, the ways gtag.js
+   * sends them. Every other request passes as it was.
+   */
+  function cleanGoogleHits() {
+    if (hitsCleaned) return;
+    hitsCleaned = true;
+    var fetchFirst = window.fetch;
+    if (typeof fetchFirst === 'function') {
+      window.fetch = function (input, init) {
+        var clean = cleanHitUrl(input);
+        if (clean === null) return fetchFirst.apply(window, arguments);
+        var request = typeof Request === 'function' && input instanceof Request ? input : null;
+        // A Request carries its own method, headers and body; the init given beside it wins, as fetch's own rule has it.
+        var base = request ? {
+          method: request.method, headers: request.headers, credentials: request.credentials,
+          mode: request.mode, keepalive: request.keepalive, referrerPolicy: request.referrerPolicy,
+        } : {};
+        var options = Object.assign(base, init && typeof init === 'object' ? init : {});
+        var body = init && typeof init === 'object' && 'body' in init ? init.body : null;
+        var read = body !== null && body !== undefined
+          ? (bodyToRead(body) ? body.text() : Promise.resolve(body))
+          : (request && request.method !== 'GET' && request.method !== 'HEAD' ? request.clone().text() : Promise.resolve(undefined));
+        return read.then(function (words) {
+          if (words !== undefined) options.body = cleanHitBody(words);
+          else delete options.body;
+          return fetchFirst.call(window, clean, options);
+        });
+      };
+    }
+    if (typeof navigator.sendBeacon === 'function') {
+      var beaconFirst = navigator.sendBeacon;
+      navigator.sendBeacon = function (url, data) {
+        var clean = cleanHitUrl(url);
+        if (clean === null) return beaconFirst.apply(navigator, arguments);
+        // A Blob's words come only by a promise: the beacon leaves once they are read and cleaned, and is reported queued.
+        if (bodyToRead(data)) {
+          data.text().then(function (words) { beaconFirst.call(navigator, clean, cleanHitBody(words)); });
+          return true;
+        }
+        return beaconFirst.call(navigator, clean, cleanHitBody(data));
+      };
+    }
+    if (typeof XMLHttpRequest === 'function') {
+      var openFirst = XMLHttpRequest.prototype.open;
+      var sendFirst = XMLHttpRequest.prototype.send;
+      XMLHttpRequest.prototype.open = function (method, url) {
+        var clean = cleanHitUrl(url);
+        this.__pccGoogleHit = clean !== null;
+        if (clean === null) return openFirst.apply(this, arguments);
+        var args = Array.prototype.slice.call(arguments);
+        args[1] = clean;
+        return openFirst.apply(this, args);
+      };
+      XMLHttpRequest.prototype.send = function (body) {
+        if (!this.__pccGoogleHit) return sendFirst.apply(this, arguments);
+        if (bodyToRead(body)) {
+          var self = this;
+          body.text().then(function (words) { sendFirst.call(self, cleanHitBody(words)); });
+          return undefined;
+        }
+        return sendFirst.call(this, cleanHitBody(body));
+      };
+    }
+    var image = typeof HTMLImageElement === 'function' && Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');
+    if (image && image.set && image.configurable) {
+      Object.defineProperty(HTMLImageElement.prototype, 'src', {
+        configurable: true,
+        enumerable: image.enumerable,
+        get: image.get,
+        set: function (value) {
+          var clean = cleanHitUrl(value);
+          image.set.call(this, clean === null ? value : clean);
+        },
+      });
+    }
+  }
+
   function canRecord(url) {
     if (missing) return false;
     if (!simDocument && url.pathname !== '/sim' && !url.pathname.startsWith('/sim/')) return true;
@@ -330,6 +470,25 @@
   var posthogLoading = false;
   var pendingMeasures = [];
 
+  /** The run metrics PostHog keeps as numbers. */
+  var METRICS = ['count', 'duration_ms', 'cost_usd', 'tokens'];
+  /**
+   * The shape of a fixed field PostHog keeps beside the metrics: a short
+   * lower-case key, and a short value from a fixed list, such as `pair`,
+   * `13_plus`, `0.5`, `2-4` or `25+`. The lists themselves are the
+   * dashboard's (src/analytics/first-screen-events.ts and
+   * src/dashboard/src/analytics/forgeEvents.ts), which checks each event's
+   * fields before it hands them here, as it does for Google Analytics;
+   * tests/analytics/first-screen-events.test.ts holds every listed value to
+   * this shape. A value with a capital, a space, a slash, a colon or more
+   * than 32 characters (a prompt, a seed, a name as typed, an address) is
+   * never kept.
+   */
+  var FIXED_KEY = /^[a-z][a-z0-9_]{0,31}$/;
+  var FIXED_VALUE = /^[a-z0-9][a-z0-9_.+-]{0,31}$/;
+  /** The event capturePostHog is handing PostHog's SDK now, and its fields: before_send keeps those alone. */
+  var handed = null;
+
   function capturePostHog(name, fields) {
     if (!POSTHOG_KEY || !active.measure || !effective().measure) return;
     if (!posthogClient) {
@@ -337,9 +496,28 @@
       if (name !== '$pageview' && pendingMeasures.length < 32) pendingMeasures.push([name, fields]);
       return;
     }
+    // The SDK runs before_send inside capture, before it returns (posthog-js,
+    // packages/browser/src/posthog-core.ts, _captureEvent and _runBeforeSend),
+    // so the fields are known to it there and to no other event.
+    handed = { name: name, fields: fields && typeof fields === 'object' ? fields : {} };
     try {
       posthogClient.capture(name, fields);
     } catch (error) { /* measurement is optional */ }
+    handed = null;
+  }
+
+  /** What PostHog keeps of an event's properties: the metrics as numbers, and the fixed fields handed with it. */
+  function keptFields(event, props, safe) {
+    METRICS.forEach(function (key) {
+      if (typeof props[key] === 'number' && Number.isFinite(props[key]) && props[key] >= 0) safe[key] = props[key];
+    });
+    var given = handed && handed.name === event.event ? handed.fields : {};
+    Object.keys(given).forEach(function (key) {
+      if (Object.prototype.hasOwnProperty.call(safe, key) || METRICS.indexOf(key) !== -1 || !FIXED_KEY.test(key)) return;
+      var value = props[key];
+      if (typeof value === 'string' && value === given[key] && FIXED_VALUE.test(value)) safe[key] = value;
+    });
+    return safe;
   }
 
   function loadPostHog() {
@@ -370,17 +548,13 @@
         // token is the project key: the SDK drops an event whose before_send
         // removed it, since ingest refuses one without it (posthog-js,
         // packages/browser/src/posthog-core.ts, _runBeforeSend).
-        var safe = {
+        event.properties = keptFields(event, props, {
           token: props.token,
           distinct_id: props.distinct_id,
           $process_person_profile: false,
           $geoip_disable: true,
           $current_url: location.origin + publicPath,
-        };
-        ['count', 'duration_ms', 'cost_usd', 'tokens'].forEach(function (key) {
-          if (typeof props[key] === 'number' && Number.isFinite(props[key]) && props[key] >= 0) safe[key] = props[key];
         });
-        event.properties = safe;
         return event;
       },
       loaded: function (client) {
@@ -410,9 +584,14 @@
       return;
     }
     loaded.measure = true;
+    cleanGoogleHits();
     window.gtag = window.gtag || gtag;
     gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' });
     gtag('js', new Date());
+    // set names the public page for every later event on the page, those the
+    // tag sends on its own included; config names it for this tag
+    // (https://developers.google.com/tag-platform/gtagjs/reference).
+    gtag('set', measureContext());
     gtag('config', GA_ID, Object.assign(measureContext(), {
       send_page_view: false,
       allow_google_signals: false,

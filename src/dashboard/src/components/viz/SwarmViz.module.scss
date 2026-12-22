@@ -41,6 +41,8 @@ $read-size: 15px;
 
 .root {
   --viz-read-size: #{$read-size};
+  // A row's right inset in the page frame (assets/site-header.css): the
+  // frame's own, less the scroll area's scrollbar inside it (.body).
   --viz-inset-end: var(--page-inset);
 
   position: relative;
@@ -145,6 +147,11 @@ $read-size: 15px;
   overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--edge-control) transparent;
+  // The scroll area keeps its scrollbar's gutter, and its rows give the
+  // gutter's width back from their right inset, so they end where the
+  // header's row does, scrolling or not.
+  scrollbar-gutter: var(--scrollbar-gutter);
+  --viz-inset-end: var(--page-inset-end);
 
   > * { flex-shrink: 0; }
 }
@@ -162,6 +169,8 @@ $read-size: 15px;
   }
 
   .body {
+    --viz-inset-end: var(--page-inset);
+
     flex: none;
     overflow: visible;
   }

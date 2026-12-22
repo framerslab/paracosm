@@ -321,8 +321,8 @@
     position: sticky;
     z-index: 5;
     inset-block-end: 0;
-    margin-inline: calc(-1 * var(--page-inset));
-    padding-inline: var(--page-inset);
+    margin-inline: calc(-1 * var(--page-inset)) calc(-1 * var(--page-inset-end));
+    padding-inline: var(--page-inset) var(--page-inset-end);
     border-block-start: 1px solid var(--edge-control);
     background: var(--bg-deep);
   }

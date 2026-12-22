@@ -18,11 +18,27 @@
      wide as the window in that column.
    - --space-section is the space between a page's sections and above its
      first one, --space-card the padding inside a card or a panel, and
-     --space-heading the space between a heading and its text. */
+     --space-heading the space between a heading and its text.
+   - --scrollbar-w is the width a scrollbar takes from the box that scrolls:
+     a classic scrollbar's, on a desktop that draws them, and 0 under
+     overlay scrollbars. --scrollbar-gutter is stable where it is more than
+     0 and auto otherwise. The dashboard measures both
+     (src/dashboard/src/theme/scrollbarWidth.ts).
+   - --page-inset-end is the right inset of a panel that scrolls across the
+     window, or of a block inside one: --page-inset less the scrollbar, so
+     the panel's content still ends where the header's row does and only
+     its scrollbar stands in the gutter. Such a panel keeps its gutter
+     (scrollbar-gutter: var(--scrollbar-gutter)), so its content stands in
+     the same place whether it is taller than the panel or not. A panel that
+     scrolls inside the frame reaches into the gutter by --scrollbar-w
+     instead. */
 :root {
   --page-max: 1200px;
   --page-gutter: 16px;
   --page-inset: max(var(--page-gutter), calc((100vw - var(--page-max)) / 2));
+  --scrollbar-w: 0px;
+  --scrollbar-gutter: auto;
+  --page-inset-end: max(0px, calc(var(--page-inset) - var(--scrollbar-w)));
   --space-section: 24px;
   --space-card: 16px;
   --space-heading: 8px;
