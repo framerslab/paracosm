@@ -347,6 +347,7 @@
 
   /** The cleaned address of a hit to Google's collect endpoint, or null for any other request. */
   function cleanHitUrl(url) {
+    if (typeof Request === 'function' && url instanceof Request) url = url.url;
     if (typeof url !== 'string' && !(url instanceof URL)) return null;
     var text = String(url);
     if (text.indexOf('collect') === -1) return null;
@@ -361,11 +362,17 @@
 
   /** A hit's body, its events one a line ("\r\n" between them), each line's page fields cleaned. */
   function cleanHitBody(body) {
+    if (typeof URLSearchParams === 'function' && body instanceof URLSearchParams) body = body.toString();
     if (typeof body !== 'string' || body === '') return body;
     return body.split('\r\n').map(function (line) {
       var params = new URLSearchParams(line);
       return cleanHitParams(params) ? params.toString() : line;
     }).join('\r\n');
+  }
+
+  /** Whether a hit's body has to be read before it can be cleaned: a Blob, whose words come only by a promise. */
+  function bodyToRead(body) {
+    return typeof Blob === 'function' && body instanceof Blob;
   }
 
   var hitsCleaned = false;
@@ -387,8 +394,22 @@
       window.fetch = function (input, init) {
         var clean = cleanHitUrl(input);
         if (clean === null) return fetchFirst.apply(window, arguments);
-        var options = init && typeof init === 'object' ? Object.assign({}, init, { body: cleanHitBody(init.body) }) : init;
-        return fetchFirst.call(window, clean, options);
+        var request = typeof Request === 'function' && input instanceof Request ? input : null;
+        // A Request carries its own method, headers and body; the init given beside it wins, as fetch's own rule has it.
+        var base = request ? {
+          method: request.method, headers: request.headers, credentials: request.credentials,
+          mode: request.mode, keepalive: request.keepalive, referrerPolicy: request.referrerPolicy,
+        } : {};
+        var options = Object.assign(base, init && typeof init === 'object' ? init : {});
+        var body = init && typeof init === 'object' && 'body' in init ? init.body : null;
+        var read = body !== null && body !== undefined
+          ? (bodyToRead(body) ? body.text() : Promise.resolve(body))
+          : (request && request.method !== 'GET' && request.method !== 'HEAD' ? request.clone().text() : Promise.resolve(undefined));
+        return read.then(function (words) {
+          if (words !== undefined) options.body = cleanHitBody(words);
+          else delete options.body;
+          return fetchFirst.call(window, clean, options);
+        });
       };
     }
     if (typeof navigator.sendBeacon === 'function') {
@@ -396,6 +417,11 @@
       navigator.sendBeacon = function (url, data) {
         var clean = cleanHitUrl(url);
         if (clean === null) return beaconFirst.apply(navigator, arguments);
+        // A Blob's words come only by a promise: the beacon leaves once they are read and cleaned, and is reported queued.
+        if (bodyToRead(data)) {
+          data.text().then(function (words) { beaconFirst.call(navigator, clean, cleanHitBody(words)); });
+          return true;
+        }
         return beaconFirst.call(navigator, clean, cleanHitBody(data));
       };
     }
@@ -411,8 +437,13 @@
         return openFirst.apply(this, args);
       };
       XMLHttpRequest.prototype.send = function (body) {
-        if (this.__pccGoogleHit) return sendFirst.call(this, cleanHitBody(body));
-        return sendFirst.apply(this, arguments);
+        if (!this.__pccGoogleHit) return sendFirst.apply(this, arguments);
+        if (bodyToRead(body)) {
+          var self = this;
+          body.text().then(function (words) { sendFirst.call(self, cleanHitBody(words)); });
+          return undefined;
+        }
+        return sendFirst.call(this, cleanHitBody(body));
       };
     }
     var image = typeof HTMLImageElement === 'function' && Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, 'src');

@@ -1394,8 +1394,10 @@ for (const width of [390, 1440]) {
  * address bar for the page (dl, dp) and the address before it for the
  * referrer (dr), as a page change from the browser's history does. One hit
  * goes by each way the tag sends one: fetch, sendBeacon with two events in
- * its body ("\r\n" between them), XMLHttpRequest and an image. Each names
- * its way in its event name (en), so the test knows all four left.
+ * its body ("\r\n" between them), XMLHttpRequest and an image, and again as
+ * a Request, a Blob body to sendBeacon and XMLHttpRequest, and a
+ * URLSearchParams body. Each names its way in its event name (en), so the
+ * test knows every one left.
  */
 const GTAG_HITS = `(function () {
   var last = document.referrer;
@@ -1407,6 +1409,10 @@ const GTAG_HITS = `(function () {
     if (how === 'beacon') navigator.sendBeacon(url, line + '\\r\\n' + new URLSearchParams({ en: 'via_beacon_second', dr: last }).toString());
     else if (how === 'xhr') { var request = new XMLHttpRequest(); request.open('POST', url); request.send(line); }
     else if (how === 'image') new Image().src = url + '&en=via_image';
+    else if (how === 'request') fetch(new Request(url, { method: 'POST', mode: 'no-cors', body: line })).catch(function () {});
+    else if (how === 'beacon_blob') navigator.sendBeacon(url, new Blob([line], { type: 'text/plain' }));
+    else if (how === 'xhr_blob') { var blobbed = new XMLHttpRequest(); blobbed.open('POST', url); blobbed.send(new Blob([line])); }
+    else if (how === 'params') fetch(url, { method: 'POST', mode: 'no-cors', body: new URLSearchParams(line) }).catch(function () {});
     else fetch(url, { method: 'POST', keepalive: true, mode: 'no-cors', body: line }).catch(function () {});
     last = location.href;
   }
@@ -1417,6 +1423,10 @@ const GTAG_HITS = `(function () {
     hit('beacon');
     hit('xhr');
     hit('image');
+    hit('request');
+    hit('beacon_blob');
+    hit('xhr_blob');
+    hit('params');
     return result;
   };
 })();`;
@@ -1438,7 +1448,10 @@ test('every Google hit on a replay carries the public page address, with no run 
     await expect.poll(() => hits.length).toBeGreaterThan(0);
     await page.evaluate(() => history.pushState(null, '', '/sim?tab=sim&replay=private-replay&watchTurn=3'));
     const names = () => hits.flatMap(hit => [hit.url.searchParams.get('en'), ...hit.lines.map(line => line.get('en'))]).filter(Boolean);
-    await expect.poll(() => new Set(names())).toEqual(new Set(['via_fetch', 'via_beacon', 'via_beacon_second', 'via_xhr', 'via_image']));
+    await expect.poll(() => new Set(names())).toEqual(new Set([
+      'via_fetch', 'via_beacon', 'via_beacon_second', 'via_xhr', 'via_image',
+      'via_request', 'via_beacon_blob', 'via_xhr_blob', 'via_params',
+    ]));
     for (const hit of hits) {
       expect(hit.url.searchParams.get('dl')).toBe(BASE + '/sim');
       expect(hit.url.searchParams.has('dr')).toBe(false);
