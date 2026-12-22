@@ -75,3 +75,14 @@ test('on 61 Mars seeds a leader who gains 0.3 of morale a turn gets more births 
   }
   assert.ok(total(low, 'despair') > total(high, 'despair'), `despair: the lower-morale colony loses no more people to it. ${seen}`);
 });
+
+test('on 61 Mars seeds the births, partnerships and despair deaths of five leaders, printed', (t) => {
+  // The rows of the issue's table: a morale change after every turn, from a
+  // gain of 0.3 to a loss of 0.3. Printed for the docs; the test above holds
+  // the claim.
+  for (const change of [0.3, 0.15, 0, -0.15, -0.3]) {
+    const rows = SEEDS.map(seed => run(seed, change));
+    const total = (k: keyof Counts) => sum(rows.map(r => r[k]));
+    t.diagnostic(`${change > 0 ? '+' : ''}${change} a turn: mean final morale ${mean(rows.map(r => r.finalMorale)).toFixed(3)}, births ${total('births')}, partnerships ${total('partnerships')}, deaths ${total('deaths')}, despair ${total('despair')}`);
+  }
+});
