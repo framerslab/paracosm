@@ -101,6 +101,30 @@ test('SimulationKernel: Mars Genesis keeps the roster it has always had at a giv
   assert.ok(roster(marsScenario).some(([, department]) => department === 'agriculture'));
 });
 
+test('SimulationKernel: with no initialPopulation the roster holds the people the scenario declares (#555)', () => {
+  // Both bundled digital twin scenarios declare one person. The kernel built
+  // 100 for any run that named no number, so a twin of one person held 100.
+  for (const file of ['product-first-week.json', 't2d-glp1-protocol.json']) {
+    const json = JSON.parse(readFileSync(new URL(`../../../scenarios/${file}`, import.meta.url), 'utf-8')) as ScenarioPackage;
+    assert.equal(json.setup.defaultPopulation, 1, file);
+    const state = new SimulationKernel(11, 'x', [], { startTime: 1, scenario: json }).getState();
+    assert.equal(state.agents.length, 1, `${file}: one person on the roster`);
+    assert.equal(state.metrics.population, 1, `${file}: the head count is the roster`);
+  }
+  const declares = (defaultPopulation: unknown) => ({
+    ...lunarScenario,
+    setup: { ...lunarScenario.setup, defaultPopulation },
+  }) as unknown as ScenarioPackage;
+  const people = (scenario?: ScenarioPackage, initialPopulation?: number) =>
+    new SimulationKernel(11, 'x', [], { startTime: 1, scenario, ...(initialPopulation ? { initialPopulation } : {}) }).getState().agents.length;
+  assert.equal(people(declares(40)), 40, 'a declared 40 is 40');
+  assert.equal(people(declares(40), 7), 7, 'a number the caller names wins');
+  assert.equal(people(), 100, 'with no scenario the roster is 100');
+  for (const none of [undefined, 0, -3, 2.5, Number.NaN, '12']) {
+    assert.equal(people(declares(none)), 100, `a declared ${String(none)} counts as none`);
+  }
+});
+
 test('SimulationKernel: initial state always has statuses and environment as empty objects when no scenario provided', () => {
   const kernel = new SimulationKernel(42, 'test-leader', []);
   const state = kernel.getState();

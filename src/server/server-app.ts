@@ -1462,6 +1462,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       },
       maxTurns: DEMO_EXECUTION.maxTurns,
       maxActors: DEMO_EXECUTION.maxActors,
+      maxPopulation: DEMO_EXECUTION.maxPopulation,
     };
   };
 
@@ -4337,7 +4338,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // draft, its hook compile, the actors, a Digital Twin run and the
           // compile of the Digital Twin's world when no request has compiled it: on
           // the visitor's key and its provider, else on the host's keys on
-          // OpenAI with the demo's models, turn cap and leader cap (whether
+          // OpenAI with the demo's models, turn cap, leader cap and people cap (whether
           // or not the limiter is on), never with a fallback to another
           // provider; a host-paid request on a host with no OpenAI key is
           // refused.
@@ -4357,6 +4358,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
                 runModels: hostedRunModels(),
                 maxTurns: DEMO_EXECUTION.maxTurns,
                 maxActors: DEMO_EXECUTION.maxActors,
+                maxPopulation: DEMO_EXECUTION.maxPopulation,
               };
             }
             return {
