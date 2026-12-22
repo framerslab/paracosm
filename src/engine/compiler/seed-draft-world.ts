@@ -788,15 +788,14 @@ function addToClosingTable(
  * scale in its better direction, with a note. `scenario` is the JSON
  * `seedDraftToScenarioJson` returns, and is not changed; `opening` and
  * `closing` are the categories turn 1's and the final turn's milestones
- * declare. With no table, or a `setup.defaultTurns` of 1, the tables are
- * returned as they are.
+ * declare; one absent runs under the first table or the last. With no
+ * table, the tables are returned as they are.
  */
 export function coverMilestoneTables(
   scenario: Record<string, unknown>,
   milestones: { opening?: string; closing?: string },
 ): { effects: Record<string, Record<string, number>>; notes: DraftNote[] } {
   const json = scenario as {
-    setup?: { defaultTurns?: unknown };
     metrics?: Array<{ id?: unknown; better?: unknown }>;
     world?: { metrics?: Record<string, { initial: number; min?: number; max?: number }> };
     effects?: Record<string, Record<string, number>>;
@@ -805,7 +804,7 @@ export function coverMilestoneTables(
   for (const [key, table] of Object.entries(json.effects ?? {})) effects[key] = { ...table };
   const keys = Object.keys(effects);
   const notes: DraftNote[] = [];
-  if (keys.length === 0 || json.setup?.defaultTurns === 1) return { effects, notes };
+  if (keys.length === 0) return { effects, notes };
 
   const opening = milestoneCategory(milestones.opening ?? '', 1, keys);
   const closing = milestoneCategory(milestones.closing ?? '', 2, keys);

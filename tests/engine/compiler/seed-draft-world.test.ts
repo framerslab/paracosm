@@ -431,6 +431,13 @@ test('a milestone that declares a table runs under it: a score neither milestone
   assert.deepEqual(validateSeedWorld({ ...compiled, effects: covered.effects }).errors, []);
   assert.deepEqual(n.effects.labour, { harvest: 5 }, 'the scenario JSON keeps its own tables');
   assert.deepEqual(coverMilestoneTables(n.scenario, {}).notes, [], 'milestones with no table of their own run under the first and the last, which name both');
+  // A run can be longer than the scenario's default, so a default of one
+  // turn still has its final turn's milestone run under the last table.
+  const oneTurn = { ...n.scenario, setup: { ...n.scenario.setup, defaultTurns: 1 } };
+  assert.deepEqual(validateSeedWorld({ ...oneTurn, hooks }).errors, [
+    'soil-health: neither the table turn 1\'s milestone runs under ("market") nor the final turn\'s ("labour") names the declared score',
+  ]);
+  assert.deepEqual(coverMilestoneTables(oneTurn, declaredMilestoneCategories({ ...oneTurn, hooks })).effects, covered.effects);
 });
 
 test('the seed compile covers the tables its milestones run under: the turn 1 milestone the compile falls back to runs under an "infrastructure" table', async () => {
