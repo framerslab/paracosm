@@ -677,6 +677,7 @@ for (const look of LOOKS) {
           });
         });
       }
+      mkdirSync(PICTURES, { recursive: true });
       writeFileSync(`${PICTURES}/scrolling-${look}.txt`, seen.join('\n') + '\n');
       // The pass shows panels with their scrollbar: a pass where none scrolls could not tell the edges apart.
       expect(seen.filter(line => line.includes(', scrolling,')).length, seen.join('\n')).toBeGreaterThan(3);
