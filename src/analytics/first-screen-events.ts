@@ -175,6 +175,15 @@ export function checkedRunEvent(name: unknown, fields: unknown): {
 export type FirstScreenEventName = keyof typeof EVENTS;
 
 /**
+ * Each named event's fields and the values each may hold, read-only. The
+ * consent script's PostHog filter (assets/consent/consent.js, FIXED_VALUE)
+ * keeps a field only in the shape these values take.
+ */
+export const FIRST_SCREEN_EVENT_FIELDS: Readonly<Record<FirstScreenEventName, Readonly<Record<string, readonly string[]>>>> = Object.freeze(
+  Object.fromEntries(Object.entries(EVENTS).map(([name, rule]) => [name, rule.fields])) as Record<FirstScreenEventName, Readonly<Record<string, readonly string[]>>>,
+);
+
+/**
  * The pages beside the landing page that send one of its events as their
  * own, by event: the digital twin API page's demo key and copy keys.
  */

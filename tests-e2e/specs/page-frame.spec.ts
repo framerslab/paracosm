@@ -26,17 +26,30 @@
  *    its edges: Reports and Watch with no run, Watch with a replay that
  *    is not found (one empty state, layout/EmptyTab.tsx), and Studio's
  *    Author panel under its tab row, at 1,440 px in both looks and 390 px.
+ * 7. On a desktop that draws classic scrollbars, which take their width
+ *    from the panel that scrolls (issue #588), every panel keeps the same
+ *    edges at 1,440 px in both looks, only its scrollbar in the gutter: Run,
+ *    Watch at its verdict and on a turn, Studio, Visualization, the Library
+ *    with one run and with sixteen, Reports with a report and with none,
+ *    Chat's first screen and a long conversation, and Settings. Each is
+ *    measured in a 900 px tall window, where most of them scroll, and in a
+ *    2,400 px one, where most do not. The panel that scrolls at the frame's
+ *    right edge is also measured inside itself against the same page under
+ *    overlay scrollbars, so a framed bar above it cannot stand in for its
+ *    edges. Chromium draws classic scrollbars when it is launched without
+ *    --hide-scrollbars, which Playwright passes to a headless browser.
  *
  * What a page draws is measured by tests-e2e/support/page-frame.ts. Each
  * page's picture at each width and look, and every measure, are saved in
  * test-pictures/page-frame/, which CI uploads.
  *
  * Servers: the dashboard (3456), one finished six-turn pair run stored as a
- * session (3468), Chat's first visit (3490) and the Library's first visit
- * with one example run (3493), all started by playwright.config.ts.
+ * session (3468), Chat's first visit (3490), a visitor's sixteen runs in the
+ * Library (3492) and the Library's first visit with one example run (3493),
+ * all started by playwright.config.ts.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { test, expect, type Browser, type Page } from '@playwright/test';
+import { test, expect, type Browser, type BrowserType, type Page } from '@playwright/test';
 import { frameOf, frameWords, type FrameEdges, type FrameScope } from '../support/page-frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pages read stored runs on local servers of their own.');
@@ -47,13 +60,14 @@ test.beforeEach(({}, info) => {
 const DASHBOARD = 'http://127.0.0.1:3456';
 const RUN = 'http://127.0.0.1:3468';
 const CHAT = 'http://127.0.0.1:3490';
+const RUNS = 'http://127.0.0.1:3492';
 const EXAMPLES = 'http://127.0.0.1:3493';
 const PICTURES = 'test-pictures/page-frame';
 const LOOKS = ['light', 'dark'] as const;
 type Look = typeof LOOKS[number];
 const WIDE = { width: 1440, height: 900 };
 const PHONE = { width: 390, height: 844 };
-type Size = typeof WIDE | typeof PHONE;
+type Size = { width: number; height: number };
 /** How far an edge may be from the header's, in pixels. */
 const SLACK = 1;
 
@@ -121,10 +135,16 @@ const PAGES: PageCase[] = [
   { name: 'docs', address: () => `${DASHBOARD}/docs/modules.html`, ready: page => expect(page.locator('.pdh-home-title')).toBeVisible() },
 ];
 
-/** A page at one width and look, the look stored as the header's switch stores it. */
-async function openPage(browser: Browser, size: Size, look: Look, address: string): Promise<Page> {
+/**
+ * A page at one width and look, the look stored as the header's switch stores
+ * it, and what `kept` names kept in the browser's session as the page keeps it.
+ */
+async function openPage(browser: Browser, size: Size, look: Look, address: string, kept: Record<string, string> = {}): Promise<Page> {
   const context = await browser.newContext({ viewport: size, deviceScaleFactor: 1, locale: 'en-GB', timezoneId: 'Europe/London', reducedMotion: 'reduce' });
   await context.addInitScript(theme => { window.localStorage.setItem('paracosm-theme', theme); }, look);
+  await context.addInitScript(entries => {
+    for (const [name, value] of Object.entries(entries)) if (!window.sessionStorage.getItem(name)) window.sessionStorage.setItem(name, value);
+  }, kept);
   const page = await context.newPage();
   await page.goto(address);
   return page;
@@ -449,3 +469,245 @@ for (const size of [PHONE, WIDE]) {
     }
   });
 }
+
+/**
+ * Chromium as a desktop that draws classic scrollbars, which take their
+ * width from the box that scrolls: Playwright passes --hide-scrollbars to a
+ * headless browser, and without it Chromium draws them.
+ */
+async function withClassicScrollbars<T>(browserType: BrowserType, use: (browser: Browser) => Promise<T>): Promise<T> {
+  const browser = await browserType.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] });
+  try {
+    return await use(browser);
+  } finally {
+    await browser.close();
+  }
+}
+
+/** The width a thin scrollbar takes from a box that scrolls: the dashboard draws every scrollbar thin. */
+const scrollbarWidth = (page: Page) => page.evaluate(() => {
+  const probe = document.createElement('div');
+  probe.style.cssText = 'position:absolute;top:0;left:0;width:100px;height:100px;overflow-y:scroll;scrollbar-width:thin;visibility:hidden';
+  document.body.appendChild(probe);
+  const width = probe.offsetWidth - probe.clientWidth;
+  probe.remove();
+  return width;
+});
+
+/** The panel that scrolls at the frame's right edge, as `markScroller` found it. */
+interface Scroller {
+  /** The box, as "tag.class", or empty where the page has no such panel. */
+  name: string;
+  /** Whether its content is taller than it, so it shows its scrollbar. */
+  scrolls: boolean;
+  /** The width its scrollbar takes from it, in pixels. */
+  scrollbar: number;
+}
+
+/**
+ * Marks the panel that scrolls at the frame's right edge with
+ * `data-frame-scroller`: the outermost box below the header that scrolls on
+ * its own with a scrollbar, at least 200 px wide and 100 px tall, whose right
+ * edge reaches the header's last key. A row that scrolls sideways is too low
+ * to be one, a column beside the list or the people ends short of the edge,
+ * and the page that scrolls to the site's foot draws no scrollbar.
+ */
+async function markScroller(page: Page): Promise<Scroller> {
+  return page.evaluate(() => {
+    for (const marked of Array.from(document.querySelectorAll('[data-frame-scroller]'))) marked.removeAttribute('data-frame-scroller');
+    const bar = document.querySelector('.sh-bar');
+    const keys = Array.from(document.querySelectorAll('.sh-bar .sh-row a, .sh-bar .sh-row button'))
+      .filter(key => key.getBoundingClientRect().width > 2 && getComputedStyle(key).visibility !== 'hidden');
+    if (!bar || keys.length === 0) throw new Error('The page has no site header.');
+    const edge = Math.max(...keys.map(key => key.getBoundingClientRect().right));
+    const top = bar.getBoundingClientRect().bottom;
+    for (const el of Array.from(document.querySelectorAll('body *'))) {
+      if (el.closest('.sh-bar, footer.ft')) continue;
+      const style = getComputedStyle(el);
+      if (!/(auto|scroll)/.test(style.overflowY) || style.getPropertyValue('scrollbar-width') === 'none' || style.position === 'fixed' || style.visibility === 'hidden') continue;
+      const box = el.getBoundingClientRect();
+      if (box.width < 200 || box.height < 100 || box.right < edge - 1 || box.bottom <= top) continue;
+      el.setAttribute('data-frame-scroller', '');
+      const borders = parseFloat(style.borderLeftWidth) + parseFloat(style.borderRightWidth);
+      const classes = typeof el.className === 'string' ? el.className.trim().split(/\s+/).filter(Boolean).slice(0, 2) : [];
+      return {
+        name: el.tagName.toLowerCase() + classes.map(c => '.' + c).join(''),
+        scrolls: el.scrollHeight > el.clientHeight + 1,
+        scrollbar: Math.round((el as HTMLElement).offsetWidth - el.clientWidth - borders),
+      };
+    }
+    return { name: '', scrolls: false, scrollbar: 0 };
+  });
+}
+
+/** A panel the classic-scrollbar pass opens. */
+interface ScrollCase extends PageCase {
+  /** Where the page is measured: the whole page when it names none. */
+  frame?: FrameScope;
+  /** What the browser's session keeps before the page opens. */
+  kept?: Record<string, string>;
+}
+
+const pageCase = (name: string): PageCase => PAGES.find(entry => entry.name === name)!;
+const ERIK = `${CHAT}/sim?tab=chat&run=example&colony=1&agent=col-erik-lindqvist`;
+/** Erik's conversation, kept in the session as Chat keeps it: twenty messages, taller than the conversation's panel. */
+const LONG_CONVERSATION = {
+  'paracosm:chat:v1:example': JSON.stringify([{
+    key: ['example', 'Aria Chen', 'col-erik-lindqvist'].join('\u0000'),
+    at: Date.now(),
+    conversation: 'page-frame-long-conversation',
+    messages: Array.from({ length: 20 }, (_, index) => (index % 2 === 0
+      ? { role: 'user', text: `Question ${index / 2 + 1}: what did the colony decide about the water that year, and who argued against it?` }
+      : { role: 'person', text: `Answer ${(index + 1) / 2}. We rationed the water from the north wells and rebuilt the filters by hand. The engineers argued for a new dig, the medics for rationing, and the leader chose rationing for two turns before the dig.` })),
+  }]),
+};
+
+const SCROLL_CASES: ScrollCase[] = [
+  pageCase('run'),
+  pageCase('watch'),
+  {
+    name: 'watch-turn', address: id => `${replayOf(id, 'sim')}&watchTurn=3`,
+    ready: async page => {
+      await expect(runComplete(page)).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator('#tabpanel-sim section[aria-label^="Turn 3"]')).toBeVisible({ timeout: 30_000 });
+    },
+  },
+  pageCase('studio'),
+  pageCase('visualization'),
+  pageCase('library'),
+  {
+    name: 'library-sixteen-runs', address: () => `${RUNS}/sim?tab=library`,
+    ready: page => expect(page.locator('#tabpanel-library tbody tr[data-run-card]').first()).toBeVisible({ timeout: 30_000 }),
+  },
+  pageCase('reports'),
+  { ...PANELS.find(entry => entry.name === 'reports-no-run')!, frame: { scope: '#tabpanel-reports' } },
+  pageCase('chat'),
+  {
+    name: 'chat-long-conversation', address: () => ERIK, kept: LONG_CONVERSATION,
+    ready: page => expect(page.locator('#tabpanel-chat').getByRole('log').getByText(/^Question 10:/).first()).toBeVisible({ timeout: 30_000 }),
+  },
+  pageCase('settings'),
+];
+
+/** A 900 px tall window, where most panels scroll, and a 2,400 px one, where most do not. */
+const HEIGHTS = [900, 2400] as const;
+
+/** One panel at one window height: the page's edges, and those of the panel that scrolls at the frame's right edge. */
+interface ScrollMeasure {
+  page: FrameEdges;
+  scroller: Scroller;
+  inside: FrameEdges | null;
+}
+
+/** Opens the case once and measures it at each height, the window resized between them. */
+async function measureScrolling(browser: Browser, look: Look, scrollCase: ScrollCase, id: string, label: string): Promise<ScrollMeasure[] | null> {
+  const page = await openPage(browser, { width: WIDE.width, height: HEIGHTS[0] }, look, scrollCase.address(id), scrollCase.kept);
+  try {
+    const drawn = await scrollCase.ready(page).then(() => true, (error: unknown) => {
+      expect.soft(String(error).split('\n')[0], `${label} drew what it shows first`).toBe('');
+      return false;
+    });
+    if (!drawn) return null;
+    const measures: ScrollMeasure[] = [];
+    for (const height of HEIGHTS) {
+      if (height !== HEIGHTS[0]) await page.setViewportSize({ width: WIDE.width, height });
+      await settle(page, look);
+      await page.screenshot({ path: `${PICTURES}/${label.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}-${height}.png` });
+      const scroller = await markScroller(page);
+      measures.push({
+        page: await frameOf(page, scrollCase.frame),
+        scroller,
+        inside: scroller.name ? await frameOf(page, { scope: '[data-frame-scroller]' }) : null,
+      });
+    }
+    return measures;
+  } finally {
+    await page.context().close();
+  }
+}
+
+for (const look of LOOKS) {
+  test(`with classic scrollbars every panel keeps the header's edges at 1440 px, scrolling or not, ${look}`, async ({ browser, playwright }) => {
+    test.setTimeout(900_000);
+    const id = await runId(browser);
+    await withClassicScrollbars(playwright.chromium, async (classic) => {
+      // The two browsers draw what they are meant to: overlay scrollbars take no width, classic ones do.
+      const probe = await openPage(classic, WIDE, look, `${DASHBOARD}/sim?tab=settings`);
+      const overlayProbe = await openPage(browser, WIDE, look, `${DASHBOARD}/sim?tab=settings`);
+      try {
+        expect(await scrollbarWidth(probe), 'a classic scrollbar takes its width from the box that scrolls').toBeGreaterThan(0);
+        expect(await scrollbarWidth(overlayProbe), 'an overlay scrollbar takes none').toBe(0);
+      } finally {
+        await probe.context().close();
+        await overlayProbe.context().close();
+      }
+
+      const seen: string[] = [];
+      for (const scrollCase of SCROLL_CASES) {
+        await test.step(`${scrollCase.name}, ${look}`, async () => {
+          const label = `${scrollCase.name} at 1440 px, ${look}`;
+          const overlay = await measureScrolling(browser, look, scrollCase, id, `${label}, overlay scrollbars`);
+          const drawn = await measureScrolling(classic, look, scrollCase, id, `${label}, classic scrollbars`);
+          if (!overlay || !drawn) return;
+          HEIGHTS.forEach((height, index) => {
+            const at = `${label}, ${height} px tall`;
+            const was = overlay[index];
+            const is = drawn[index];
+            keep(`${at}, overlay scrollbars`, was.page);
+            keep(`${at}, classic scrollbars`, is.page);
+            if (is.inside) keep(`${at}, classic scrollbars, inside ${is.scroller.name}`, is.inside);
+            seen.push(`${at}, classic scrollbars: ${is.scroller.name || 'no panel scrolls at the edge'}${is.scroller.scrolls ? ', scrolling' : ''}, scrollbar ${is.scroller.scrollbar} px`);
+            // In the window the first screen fills, the page's content starts and ends at the header's edges.
+            if (index === 0) {
+              expectFramed(`${at}, overlay scrollbars`, was.page);
+              expectFramed(`${at}, classic scrollbars`, is.page);
+            }
+            // At each height the page and the panel that scrolls at the frame's edge draw what they
+            // hold where they do under overlay scrollbars, so content shorter than the panel stands
+            // where content taller than it does.
+            const pageMoved = `${at}: the page's content ${frameWords('under classic scrollbars', is.page)}; ${frameWords('under overlay scrollbars', was.page)}`;
+            expect.soft(Math.abs(is.page.content.left - was.page.content.left), pageMoved).toBeLessThanOrEqual(SLACK);
+            expect.soft(Math.abs(is.page.content.right - was.page.content.right), pageMoved).toBeLessThanOrEqual(SLACK);
+            expect.soft(is.page.outside.length, pageMoved).toBeLessThanOrEqual(was.page.outside.length);
+            expect.soft(is.scroller.name, `${at}: the same panel scrolls at the frame's edge`).toBe(was.scroller.name);
+            if (!is.inside || !was.inside) return;
+            const moved = `${at}: inside ${is.scroller.name}, ${frameWords('under classic scrollbars', is.inside)}; ${frameWords('under overlay scrollbars', was.inside)}`;
+            expect.soft(Math.abs(is.inside.content.left - was.inside.content.left), moved).toBeLessThanOrEqual(SLACK);
+            expect.soft(Math.abs(is.inside.content.right - was.inside.content.right), moved).toBeLessThanOrEqual(SLACK);
+            expect.soft(is.inside.outside.length, moved).toBeLessThanOrEqual(was.inside.outside.length);
+          });
+        });
+      }
+      mkdirSync(PICTURES, { recursive: true });
+      writeFileSync(`${PICTURES}/scrolling-${look}.txt`, seen.join('\n') + '\n');
+      // The pass shows panels with their scrollbar: a pass where none scrolls could not tell the edges apart.
+      expect(seen.filter(line => line.includes(', scrolling,')).length, seen.join('\n')).toBeGreaterThan(3);
+    });
+  });
+}
+
+test("with classic scrollbars Studio's Author tab never scrolls sideways, its file area inside the tab's right inset", async ({ playwright }) => {
+  test.setTimeout(120_000);
+  await withClassicScrollbars(playwright.chromium, async (classic) => {
+    // Under 600 px the frame's inset is the 16 px gutter, less the scrollbar: narrower than the file area's reach.
+    for (const width of [560, 1100]) {
+      await test.step(`${width} px`, async () => {
+        const page = await openPage(classic, { width, height: 900 }, 'dark', `${DASHBOARD}/sim?tab=studio`);
+        try {
+          await emptyHeading(page, '#studio-panel-author', 'Make a scenario');
+          await settle(page, 'dark');
+          await page.screenshot({ path: `${PICTURES}/studio-author-classic-scrollbars-${width}.png` });
+          const tab = await page.locator('#tabpanel-studio').evaluate((panel) => {
+            const scroller = Array.from(panel.querySelectorAll('*')).find(el => /(auto|scroll)/.test(getComputedStyle(el).overflowY));
+            return scroller ? { sideways: scroller.scrollWidth - scroller.clientWidth, scrollbar: (scroller as HTMLElement).offsetWidth - scroller.clientWidth } : null;
+          });
+          expect(tab, "Studio's tab scrolls").not.toBeNull();
+          expect(tab!.scrollbar, 'the tab keeps a classic scrollbar\'s gutter').toBeGreaterThan(0);
+          expect(tab!.sideways, `Studio's tab at ${width} px holds what it draws across its width`).toBeLessThanOrEqual(0);
+        } finally {
+          await page.context().close();
+        }
+      });
+    }
+  });
+});
