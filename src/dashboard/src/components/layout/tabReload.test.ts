@@ -16,7 +16,7 @@ function page(answer: number | Error, stored = new Map<string, string>(), at = 1
   let reloads = 0;
   let now = at;
   const reload = createTabReload({
-    origin: 'https://paracosm.example',
+    origin: () => 'https://paracosm.example',
     head: async url => {
       asked.push(url);
       if (answer instanceof Error) throw answer;
@@ -108,7 +108,7 @@ test('a file on another site is not asked about', async () => {
 test('without session storage there is no guard, so the page does not reload', async () => {
   let reloads = 0;
   const reload = createTabReload({
-    origin: 'https://paracosm.example',
+    origin: () => 'https://paracosm.example',
     head: async () => 404,
     storage: () => { throw new DOMException('denied', 'SecurityError'); },
     reload: () => { reloads += 1; },

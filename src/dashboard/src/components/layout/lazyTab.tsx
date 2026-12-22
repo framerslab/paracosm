@@ -4,6 +4,7 @@ import { useOnline } from '../quickstart/first-screen/useOnline';
 import { LoadProblem, PlaceholderFrame, Placeholder, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
 import { WatchPlaceholder } from '../sim/WatchPlaceholder';
 import { ReportsPlaceholder } from '../reports/ReportsPlaceholder';
+import { entryScriptUrl, reloadIfTabFileGone } from './tabReload';
 import { TAB_LOADING, TAB_OFFLINE, TAB_FAILED, TAB_RUN_FAILED, TAB_STALLED, TAB_SCENARIO_RETRYING, TRY_AGAIN, TRYING } from './frameWords';
 import styles from './lazyTab.module.scss';
 
@@ -78,7 +79,10 @@ function reloadStylesheet(link: HTMLLinkElement): Promise<void> {
  * exports. While the module loads the tab shows its loading shapes; offline
  * it says it loads once the page is back online; after a failure it offers
  * Try again, which fetches a failed module again from a new module URL and
- * puts back any stylesheet that failed with it.
+ * puts back any stylesheet that failed with it. A failure whose file the
+ * server answers is gone (a page open across releases, older than the files
+ * a release keeps) reloads the page once instead, on the same tab, so the
+ * page asks for the current release's files (./tabReload.ts).
  */
 export function lazyTab<P extends object, Name extends string>(
   load: () => Promise<Record<Name, ComponentType<P>>>,
@@ -107,8 +111,10 @@ export function lazyTab<P extends object, Name extends string>(
       attempted = true;
       pending = request.then(
         module => (loaded = module),
-        error => {
+        async error => {
           failedUrl = failedModuleUrl(error) ?? failedUrl;
+          // The page is going away: the tab keeps its loading view until it does.
+          if (await reloadIfTabFileGone(failedUrl ?? entryScriptUrl())) return new Promise<never>(() => {});
           throw error;
         },
       ).finally(() => { pending = undefined; });
