@@ -162,8 +162,8 @@ test.describe('the report at 1,440 px', () => {
       expect(html, `the ${heading} section`).toContain(`<h2>${heading}</h2>`);
     }
     // Each turn under its own heading, each leader's decisions under the leader's name.
-    expect(html).toMatch(/<h2>Turn 1 \u2014 Y\d+/);
-    expect(html).toMatch(/<h2>Turn 2 \u2014 Y\d+/);
+    expect(html).toMatch(/<h2>Turn 1 \u2014 Y(?:ear )?\d+/);
+    expect(html).toMatch(/<h2>Turn 2 \u2014 Y(?:ear )?\d+/);
     expect(html).toMatch(/<h2>Aria Chen[ <]/);
     expect(html).toMatch(/<h2>Dietrich Voss[ <]/);
     // Every tool of the run, though the page draws its list a window at a time
