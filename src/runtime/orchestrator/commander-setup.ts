@@ -136,7 +136,13 @@ export interface RunPromotionArgs {
  * has no living head, and its agent is alive and heads no other department.
  * Anything else is refused with one log line. The fallback then promotes
  * the top kernel candidate for each department still without a head, so
- * every department enters turn 1 with exactly one living head.
+ * every department enters turn 1 with exactly one living head while the
+ * roster has an adult no other department took. A roster smaller than the
+ * department list (a digital twin of one person) leaves the rest without a
+ * head, and each of those reports without one. The rule reads the roster
+ * and the departments alone, never a twin's subject or intervention, so
+ * two arms of a twin from one seed start from the same roster and are sent
+ * the same promotions prompt.
  *
  * A fork restores its heads with the snapshot and comes through here too.
  * The commander is asked only about a department whose head has died, and

@@ -1208,7 +1208,7 @@ On a model on your own computer the server checks the model, then starts the ans
 { "artifact": { "metadata": { "mode": "turn-loop" } }, "durationMs": 48211, "runKey": "a1b2c3d4", "visitorId": "..." }
 ```
 
-`artifact` is the run's whole `RunArtifact`, with `subject` and `intervention` recorded and `scenarioExtensions.outputPath` left out. The route writes no output file. The run is the arm with the intervention. Its control arm, the same subject, leader and seed with no intervention, runs from TypeScript with `twin.simulate()`. The run keeps no turn snapshots, so `forkFromArtifact()` and `replay()` refuse its artifact; run the twin from TypeScript with `captureSnapshots: true` to fork or replay it.
+`artifact` is the run's whole `RunArtifact`, with `subject` and `intervention` recorded and `scenarioExtensions.outputPath` left out. The run holds the population its scenario declares (`setup.defaultPopulation`): 1 person in `product-first-week` and 1 patient in the clinic world, so `finalState.metrics.population` and each turn's `metrics.population` count that roster. A host-paid run on the hosted demo holds at most the demo's people cap of 30. Every department the scenario declares still reports: a roster smaller than the department list heads as many departments as it has people, and each of the others reports without a head. The route writes no output file. The run is the arm with the intervention. Its control arm, the same subject, leader and seed with no intervention, runs from TypeScript with `twin.simulate()`. The run keeps no turn snapshots, so `forkFromArtifact()` and `replay()` refuse its artifact; run the twin from TypeScript with `captureSnapshots: true` to fork or replay it.
 
 **Status codes**
 
