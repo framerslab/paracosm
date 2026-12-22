@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sizeBucket } from '../../../analytics/first-screen-events.js';
-import { sendEvent } from './send';
+import { savedRunUsage, sendEvent } from './send';
 
 type Purpose = 'count' | 'measure' | 'record';
 
@@ -259,5 +259,33 @@ test('the pair verdict measures its judge fold and copy, and records its report 
       ['event', 'watch_report_open', { from: 'verdict', ...context }],
     ] : []);
     assert.deepEqual(page.recordings, choices?.includes('record') ? [['event', 'watch_report_open']] : []);
+  }
+});
+
+test('PostHog is handed the same checked fields Google Analytics gets, without the page context, and nothing off the lists', () => {
+  const page = browser(['measure']);
+  const handed: unknown[][] = [];
+  Object.assign(page.target.paracosmConsent!, { capturePostHog: (...args: unknown[]) => { handed.push(args); } });
+  sendEvent('watch_view', { size: 'pair', state: 'saved' }, page.window);
+  sendEvent('replay_played', { source: 'link', speed: '0.5' }, page.window);
+  sendEvent('turn_reached', { turn: '13_plus', seconds: '180_plus' }, page.window);
+  sendEvent('watch_view', { size: 'pair', state: 'saved', seed: 'private-marker' }, page.window);
+  sendEvent('turn_reached', { turn: '3', seconds: '17' }, page.window);
+  assert.deepEqual(handed, [
+    ['watch_view', { size: 'pair', state: 'saved' }],
+    ['replay_played', { source: 'link', speed: '0.5' }],
+    ['turn_reached', { turn: '13_plus', seconds: '180_plus' }],
+  ]);
+  assert.equal(page.measures.length, 3);
+});
+
+test("a saved run's replay takes its cost and tokens from the session's meta, and nothing else of it", () => {
+  assert.deepEqual(savedRunUsage({ id: 'run-1', totalCostUSD: 0.68, seedText: 'private-marker', title: 'private-title' }), { totalCostUSD: 0.68 });
+  assert.deepEqual(savedRunUsage({ costUSD: 0.68, totalTokens: 41_200 }), { totalCostUSD: 0.68, totalTokens: 41_200 });
+  assert.deepEqual(savedRunUsage({ totalCostUSD: 0.5, costUSD: 0.7 }), { totalCostUSD: 0.5 });
+  assert.deepEqual(savedRunUsage({ totalCostUSD: 0 }), { totalCostUSD: 0 });
+  for (const meta of [null, undefined, 'meta', 7, {}, { totalCostUSD: '0.68' }, { totalCostUSD: -1 }, { totalCostUSD: Infinity },
+    { totalCostUSD: NaN }, { totalTokens: 1.5 }, { totalTokens: -3 }, { totalTokens: '900' }]) {
+    assert.deepEqual(savedRunUsage(meta), {}, JSON.stringify(meta));
   }
 });

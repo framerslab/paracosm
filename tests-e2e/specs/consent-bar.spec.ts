@@ -1389,6 +1389,114 @@ for (const width of [390, 1440]) {
   }
 }
 
+/**
+ * Google's tag as it sends hits of its own (gtag.js): each reads the
+ * address bar for the page (dl, dp) and the address before it for the
+ * referrer (dr), as a page change from the browser's history does. One hit
+ * goes by each way the tag sends one: fetch, sendBeacon with two events in
+ * its body ("\r\n" between them), XMLHttpRequest and an image. Each names
+ * its way in its event name (en), so the test knows all four left.
+ */
+const GTAG_HITS = `(function () {
+  var last = document.referrer;
+  function hit(how) {
+    var url = 'https://region1.google-analytics.com/g/collect?' + new URLSearchParams({
+      v: '2', tid: '${GA_ID}', dl: location.href, dr: last, dt: document.title,
+    }).toString();
+    var line = new URLSearchParams({ en: 'via_' + how, dl: location.href, dp: location.pathname + location.search }).toString();
+    if (how === 'beacon') navigator.sendBeacon(url, line + '\\r\\n' + new URLSearchParams({ en: 'via_beacon_second', dr: last }).toString());
+    else if (how === 'xhr') { var request = new XMLHttpRequest(); request.open('POST', url); request.send(line); }
+    else if (how === 'image') new Image().src = url + '&en=via_image';
+    else fetch(url, { method: 'POST', keepalive: true, mode: 'no-cors', body: line }).catch(function () {});
+    last = location.href;
+  }
+  hit('fetch');
+  var push = history.pushState;
+  history.pushState = function () {
+    var result = push.apply(this, arguments);
+    hit('beacon');
+    hit('xhr');
+    hit('image');
+    return result;
+  };
+})();`;
+
+test('every Google hit on a replay carries the public page address, with no run id, turn or tab, the hits the tag sends on its own included', async ({ browser }) => {
+  const { context, page } = await open(browser, 'google-hits');
+  try {
+    await context.route(url => url.hostname === 'www.googletagmanager.com' && url.pathname === '/gtag/js',
+      route => route.fulfill({ contentType: 'text/javascript', body: GTAG_HITS }));
+    const hits: Array<{ url: URL; lines: URLSearchParams[] }> = [];
+    context.on('request', request => {
+      const url = new URL(request.url());
+      if (!/(^|\.)google-analytics\.com$/.test(url.hostname) || url.pathname !== '/g/collect') return;
+      const body = request.postData() ?? '';
+      hits.push({ url, lines: body === '' ? [] : body.split('\r\n').map(line => new URLSearchParams(line)) });
+    });
+    await page.goto('/sim?tab=sim&replay=private-replay&watchTurn=2');
+    await keys(page)[2].click();
+    await expect.poll(() => hits.length).toBeGreaterThan(0);
+    await page.evaluate(() => history.pushState(null, '', '/sim?tab=sim&replay=private-replay&watchTurn=3'));
+    const names = () => hits.flatMap(hit => [hit.url.searchParams.get('en'), ...hit.lines.map(line => line.get('en'))]).filter(Boolean);
+    await expect.poll(() => new Set(names())).toEqual(new Set(['via_fetch', 'via_beacon', 'via_beacon_second', 'via_xhr', 'via_image']));
+    for (const hit of hits) {
+      expect(hit.url.searchParams.get('dl')).toBe(BASE + '/sim');
+      expect(hit.url.searchParams.has('dr')).toBe(false);
+      for (const line of hit.lines) {
+        if (line.has('dl')) expect(line.get('dl')).toBe(BASE + '/sim');
+        if (line.has('dp')) expect(line.get('dp')).toBe('/sim');
+        expect(line.has('dr')).toBe(false);
+      }
+    }
+    expect(JSON.stringify(hits.map(hit => [hit.url.toString(), hit.lines.map(line => line.toString())])))
+      .not.toMatch(/private-replay|watchTurn|tab%3Dsim|tab=sim/);
+    // The public page is set for every event on the page before the tag's config.
+    const rows = await page.evaluate(() => (window as unknown as { dataLayer: ArrayLike<unknown>[] }).dataLayer.map(row => Array.from(row)));
+    const set = rows.findIndex(row => row[0] === 'set' && (row[1] as { page_location?: string }).page_location === BASE + '/sim');
+    expect(set).toBeGreaterThanOrEqual(0);
+    expect(set).toBeLessThan(rows.findIndex(row => row[0] === 'config'));
+  } finally {
+    await context.close();
+  }
+});
+
+test('PostHog gets the fixed fields of a dashboard event that Google Analytics gets, and no free-form text', async ({ browser }) => {
+  const { context, page } = await open(browser, 'posthog-fields', { viewport: { width: 390, height: 844 } });
+  try {
+    await observeVendorCalls(context);
+    const posthog = await withPostHogSdk(context);
+    await page.goto('/sim');
+    await keys(page)[2].click();
+    await expect(bar(page)).toBeHidden();
+    await expect.poll(() => posthog.filter(sent => sent.event === '$pageview')).toHaveLength(1);
+    await useRunControls(page);
+    const frames = [
+      ['tab_change', { to: 'sim' }], ['tab_change', { to: 'quickstart' }],
+      ['qs_view', runVisit], ['qs_pair_switch', pairChange],
+    ] as const;
+    const ingest = {
+      token: POSTHOG_KEY, distinct_id: 'fixture-visitor',
+      $current_url: BASE + '/sim', $process_person_profile: false, $geoip_disable: true,
+    };
+    await expect.poll(() => posthog.filter(sent => sent.event !== '$pageview'))
+      .toEqual(frames.map(([event, fields]) => ({ event, properties: { ...fields, ...ingest } })));
+    expect((await vendorCalls(page)).measure).toEqual(frames.map(([name, fields]) => ['event', name, { ...fields, ...gaContext }]));
+
+    // Text a visitor typed, a seed, an address with a run id or a key off
+    // the lists' shape never reaches PostHog, even from a caller that hands it.
+    await page.evaluate(() => (window as unknown as {
+      paracosmConsent: { capturePostHog: (name: string, fields: Record<string, string | number>) => void };
+    }).paracosmConsent.capturePostHog('watch_view', {
+      size: 'pair', state: 'Typed by a visitor', seed: 'Mars colony brief',
+      link: 'https://paracosm.agentos.sh/sim?replay=private-replay', Name: 'erik', $set: 'pair', count: 1,
+    }));
+    await expect.poll(() => posthog.filter(sent => sent.event === 'watch_view'))
+      .toEqual([{ event: 'watch_view', properties: { size: 'pair', count: 1, ...ingest } }]);
+  } finally {
+    await context.close();
+  }
+});
+
 for (const width of [390, 1440]) {
   for (const look of ['dark', 'light'] as const) {
     test(`a finished simulation reports only its metrics at ${width}px in ${look}`, async ({ browser }) => {
@@ -1438,10 +1546,18 @@ for (const width of [390, 1440]) {
         };
         const launchStream = held(run, sse([['connected', {}], ['replay_done', {}], ...run]));
         await page.route('**/events', route => (launched ? launchStream(route) : route.continue()));
-        await page.route('**/sessions/private-replay', route => route.fulfill({ json: { meta: {} } }));
+        // A saved run's meta lists its cost (GET /sessions/:id); its replay's
+        // frames carry none, as the server's replay of a saved run does.
+        await page.route('**/sessions/private-replay', route => route.fulfill({
+          json: { meta: { id: 'private-replay', totalCostUSD: 0.68, seedText: 'private-marker', title: 'private-marker' } },
+        }));
         await page.route('**/sessions/private-replay/replay**', route => route.fulfill({
           contentType: 'text/event-stream',
-          body: sse([['sim', usageFrame], ['complete', {}], ['replay_done', {}]]),
+          body: sse([
+            ['sim', { type: 'turn_done', leader: 'Fixture leader', turn: 1, data: { title: 'private-marker' } }],
+            ['complete', {}],
+            ['replay_done', {}],
+          ]),
         }));
         await page.goto('/sim');
         await bar(page).getByRole('button', { name: 'Accept all' }).click();
@@ -1477,10 +1593,19 @@ for (const width of [390, 1440]) {
         expect(JSON.stringify(posts)).not.toContain('private-marker');
 
         await page.goto('/sim?tab=sim&replay=private-replay');
+        // The replay reports the saved run's cost, from its meta, as a number.
+        const replayed = { count: 1, duration_ms: expect.any(Number), cost_usd: 0.68 };
         await expect.poll(() => namedPosts(watch, 0).filter(event => event.n === 'simulation_replayed')).toEqual([
-          { n: 'simulation_replayed', u: '/sim', p: metrics },
+          { n: 'simulation_replayed', u: '/sim', p: replayed },
         ]);
         expect(JSON.stringify(namedPosts(watch, 0))).not.toContain('private-replay');
+        await expect.poll(() => posthog.filter(sent => sent.event === 'simulation_replayed')).toEqual([{
+          event: 'simulation_replayed', properties: {
+            ...replayed, token: POSTHOG_KEY, distinct_id: 'fixture-visitor',
+            $current_url: BASE + '/sim', $process_person_profile: false, $geoip_disable: true,
+          },
+        }]);
+        expect(JSON.stringify(posthog)).not.toMatch(/private-marker|private-replay/);
 
         // A new tab finds the finished run in the server's replay, which
         // the page that watched it has counted already. The run after it,

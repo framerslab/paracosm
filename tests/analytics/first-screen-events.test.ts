@@ -5,7 +5,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { RUN_EVENT_LIMITS, checkedFirstScreenEvent, checkedRunEvent, countedPageOf, turnBucket, watchedBucket } from '../../src/analytics/first-screen-events.js';
+import { readFileSync } from 'node:fs';
+import { RUN_EVENT_LIMITS, FIRST_SCREEN_EVENT_FIELDS, checkedFirstScreenEvent, checkedRunEvent, countedPageOf, turnBucket, watchedBucket } from '../../src/analytics/first-screen-events.js';
+import { FORGE_EVENT_FIELDS } from '../../src/dashboard/src/analytics/forgeEvents';
 
 test('a run event with one count and a duration is accepted and copied', () => {
   const fields = { count: 1, duration_ms: 1_200 };
@@ -154,4 +156,30 @@ test("Chat's five events take their fixed values alone, are counted and measured
   assert.equal(checkedFirstScreenEvent('chat_answer', { result: 'ok' }), null);
   assert.equal(checkedFirstScreenEvent('chat_source_follow', { where: 'turn 2' }), null);
   assert.equal(checkedFirstScreenEvent('chat_open', {}), null);
+});
+
+/** A regular expression literal the consent script names, read from its source. */
+function consentPattern(name: string): RegExp {
+  const source = readFileSync(new URL('../../assets/consent/consent.js', import.meta.url), 'utf8');
+  const found = new RegExp(`var ${name} = /(.+)/;`).exec(source);
+  assert.ok(found, `assets/consent/consent.js names ${name}`);
+  return new RegExp(found[1]);
+}
+
+test('PostHog keeps every listed field the dashboard sends, and no free-form text', () => {
+  const key = consentPattern('FIXED_KEY');
+  const value = consentPattern('FIXED_VALUE');
+  const lists = [...Object.entries(FIRST_SCREEN_EVENT_FIELDS), ...Object.entries(FORGE_EVENT_FIELDS)];
+  assert.ok(lists.length > 60);
+  for (const [name, fields] of lists) {
+    for (const [field, values] of Object.entries(fields)) {
+      assert.match(field, key, `${name}.${field}`);
+      for (const allowed of values) assert.match(allowed, value, `${name}.${field} = ${allowed}`);
+    }
+  }
+  for (const typed of [
+    'What happened on turn 2?', 'Erik Lindqvist', 'Mars colony brief', 'https://paracosm.agentos.sh/sim?replay=run-1',
+    '/sim?tab=sim&replay=run-1', 'run:abc', 'a'.repeat(33), '', '_hidden',
+  ]) assert.doesNotMatch(typed, value, typed);
+  for (const typed of ['$current_url', 'Name', 'seed text', 'a'.repeat(33)]) assert.doesNotMatch(typed, key, typed);
 });
