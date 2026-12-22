@@ -418,6 +418,7 @@ test("on a phone a key of the saved-run line that has focus keeps it, and its ac
     const opener = runHead.getByRole('button', { name: /^Saved run/ });
     const closeKey = runHead.getByRole('button', { name: 'Close replay banner', exact: true });
     const minimize = runHead.getByRole('button', { name: 'Minimize replay banner', exact: true });
+    const menuKey = page.getByRole('button', { name: 'Open run actions menu', exact: true });
     await expect(opener).toBeVisible({ timeout: 30_000 });
 
     await test.step('Close keeps focus, and stays Close, as the window widens past 600 px and narrows again', async () => {
@@ -438,21 +439,23 @@ test("on a phone a key of the saved-run line that has focus keeps it, and its ac
       await expect(runHead.getByRole('button', { name: 'Leave the replay', exact: true })).toBeFocused();
     });
 
-    await test.step('Minimize, then the Replay chip on a phone, puts focus on the one-row line', async () => {
+    await test.step("Minimize hands focus to the run actions key, and on a phone that menu's Show the replay line brings the one-row line back", async () => {
       await minimize.click();
-      const replayChip = page.getByRole('button', { name: 'Show replay banner', exact: true });
-      await expect(replayChip).toBeFocused();
+      await expect(runHead).toHaveCount(0);
+      await expect(menuKey).toBeFocused();
       await page.setViewportSize({ width: 390, height: 844 });
-      await replayChip.click();
+      await menuKey.click();
+      await page.getByRole('menuitem', { name: 'Show the replay line', exact: true }).click();
       await expect(opener).toBeVisible();
-      await expect(opener).toBeFocused();
+      await expect(menuKey).toBeFocused();
     });
 
-    await test.step("Close on the one-row line puts focus on the closed line's Leave key", async () => {
+    await test.step('Close on the one-row line takes it away whole and puts focus on the run actions key', async () => {
       await expect(opener).toBeVisible();
       await closeKey.click();
       await expect(runHead).toHaveCount(0);
-      await expect(page.getByRole('button', { name: 'Leave the replay', exact: true })).toBeFocused();
+      await expect(page.getByRole('button', { name: 'Leave the replay', exact: true })).toHaveCount(0);
+      await expect(menuKey).toBeFocused();
     });
   } finally {
     await page.context().close();

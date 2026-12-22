@@ -43,7 +43,7 @@ import { isPairVerdict } from './components/sim/PairVerdict';
 import { isJudgedPairVerdict } from './components/sim/verdict-stats';
 import { pairResultWords, VerdictBanner } from './components/layout/VerdictBanner';
 import { VerdictModal } from './components/layout/VerdictModal';
-import { ReplayBanner, ReplayNotFoundBanner } from './components/layout/ReplayBanner';
+import { leaveReplay, ReplayBanner, ReplayNotFoundBanner, useReplayLine } from './components/layout/ReplayBanner';
 // EventLogPanel + BranchesTab are now rendered inside SettingsPanel +
 // StudioTab as sub-tabs; App.tsx no longer needs them at top level.
 import { BranchesProvider } from './components/branches/BranchesContext';
@@ -664,6 +664,9 @@ function AppContent() {
     && !(loadedOverReplay?.replay === replaySessionId && loadedOverReplay.runs === sse.loadedRuns)
     ? replaySessionId
     : null;
+  // The line over a saved run, one state for its place on every tab and the run actions menu that shows it again.
+  const { shown: replayLineShown, change: changeReplayLine } = useReplayLine(replaySessionId);
+  const showReplayLine = useCallback(() => changeReplayLine('open'), [changeReplayLine]);
 
   // Hold a Studio file until the live feed ends. A subsequent file
   // selection clears the queue before it reads or opens the new file.
@@ -1689,10 +1692,13 @@ function AppContent() {
             onShareViz={currentSessionId ? handleShareViz : undefined}
             runExists={runExists}
             canRunAgain={gameState.isComplete && !gameState.isRunning && !showsDigitalTwin}
+            replayLine={replaySessionId && sse.status !== 'replay_not_found' && replayLineShown !== 'open'
+              ? { onShow: showReplayLine, onLeave: leaveReplay } : undefined}
           />
           {/* The saved-run line under the header: Watch's own on every tab (Watch sets it in its panel), one row on a phone. */}
           {activeTab !== 'sim' && replaySessionId && sse.status !== 'replay_not_found' ? (
             <ReplayBanner watch replaySessionId={replaySessionId} compact={phoneHead}
+              shown={replayLineShown} onShown={changeReplayLine}
               // Reports opens on the result itself.
               result={savedRunResult && activeTab !== 'reports' ? { ...savedRunResult, onSeeOnWatch: seePairVerdict } : null} />
           ) : null}
@@ -1796,7 +1802,7 @@ function AppContent() {
                 >
                   {replaySessionId && sse.status !== 'replay_not_found' &&
                     <ReplayBanner watch replaySessionId={replaySessionId}
-                      compact={phoneHead}
+                      compact={phoneHead} shown={replayLineShown} onShown={changeReplayLine}
                       // Watch names the result once the reader is at it, never over a turn before it.
                       result={watchPlayhead.selected === 'end' ? savedRunResult : null} />}
                   {showRunHead &&
