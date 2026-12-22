@@ -230,6 +230,33 @@ test('simulate: captureSnapshots option is forwarded verbatim', async () => {
   assert.equal(capture, true);
 });
 
+test('simulate: the run holds the population its compiled scenario declares, at most 100 people (#555)', async () => {
+  // A run that names no population holds its scenario's own. The scenario
+  // comes from the body, so a body that declares 2000 runs 100, the roster
+  // every /simulate run held before.
+  const declares = (defaultPopulation: number | undefined): ScenarioPackage =>
+    ({ ...marsScenario, setup: { ...marsScenario.setup, defaultPopulation } }) as ScenarioPackage;
+  const cases: Array<[number | undefined, number]> = [[1, 1], [40, 40], [100, 100], [2000, 100], [undefined, 100]];
+  for (const [declared, expected] of cases) {
+    const { res, get } = fakeRes();
+    let population: number | undefined;
+    await handleSimulate(
+      {} as IncomingMessage,
+      res,
+      { scenario: marsScenario, leader: fakeLeader() },
+      fakeDeps({
+        compileScenario: async () => declares(declared),
+        runSimulation: async (_leader, _personnel, opts) => {
+          population = opts.initialPopulation;
+          return fakeArtifact();
+        },
+      }),
+    );
+    assert.equal(get().status, 200);
+    assert.equal(population, expected, `a scenario declaring ${String(declared)}`);
+  }
+});
+
 test('simulate: pre-compiled-looking scenario is still routed through compileScenario (no unsafe pass-through)', async () => {
   const { res, get } = fakeRes();
   let compileCalls = 0;
