@@ -74,6 +74,8 @@ const SpecialistDoneDataSchema = z.object({
   recommendedActions: z.array(z.string()).optional(),
   /** Optional full detail payload — populated when scenario emits rich reports. */
   deptSummary: z.string().optional(),
+  /** The department's whole summary; `summary` is the event's one-line form, cut to 80 characters. */
+  reportSummary: z.string().optional(),
   aiWrittenFields: ReportAiWrittenFieldsSchema,
 });
 
