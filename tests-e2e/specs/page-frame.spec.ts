@@ -507,9 +507,10 @@ interface Scroller {
 /**
  * Marks the panel that scrolls at the frame's right edge with
  * `data-frame-scroller`: the outermost box below the header that scrolls on
- * its own, at least 200 px wide and 100 px tall, whose right edge reaches the
- * header's last key. A row that scrolls sideways is too low to be one, and a
- * column beside the list or the people ends short of the edge.
+ * its own with a scrollbar, at least 200 px wide and 100 px tall, whose right
+ * edge reaches the header's last key. A row that scrolls sideways is too low
+ * to be one, a column beside the list or the people ends short of the edge,
+ * and the page that scrolls to the site's foot draws no scrollbar.
  */
 async function markScroller(page: Page): Promise<Scroller> {
   return page.evaluate(() => {
@@ -523,7 +524,7 @@ async function markScroller(page: Page): Promise<Scroller> {
     for (const el of Array.from(document.querySelectorAll('body *'))) {
       if (el.closest('.sh-bar, footer.ft')) continue;
       const style = getComputedStyle(el);
-      if (!/(auto|scroll)/.test(style.overflowY) || style.position === 'fixed' || style.visibility === 'hidden') continue;
+      if (!/(auto|scroll)/.test(style.overflowY) || style.getPropertyValue('scrollbar-width') === 'none' || style.position === 'fixed' || style.visibility === 'hidden') continue;
       const box = el.getBoundingClientRect();
       if (box.width < 200 || box.height < 100 || box.right < edge - 1 || box.bottom <= top) continue;
       el.setAttribute('data-frame-scroller', '');
