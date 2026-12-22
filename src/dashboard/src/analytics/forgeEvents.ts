@@ -39,7 +39,7 @@ export type ForgeEvent =
   | { name: 'forge_actor_picker_open'; where: 'toolbox' | 'compare' | 'event_log' };
 
 /** Each event's fields and the values each may hold. Nothing else is sent. */
-const FIELDS: Record<ForgeEvent['name'], Record<string, readonly string[]>> = {
+export const FORGE_EVENT_FIELDS: Readonly<Record<ForgeEvent['name'], Readonly<Record<string, readonly string[]>>>> = {
   forge_toolbox_open: { from: ['sim', 'reports', 'viz'] },
   forge_trace_open: { from: ['toolbox', 'inspect', 'viz', 'link'] },
   forge_station_open: { station: STATIONS, via: ['press', 'open_all', 'kept'] },
@@ -67,8 +67,8 @@ export function actorRange(chosen: number): ActorRange | null {
  * yes. It never throws: an analytics failure leaves the page as it was.
  */
 export function sendForgeEvent(event: ForgeEvent, w?: Window): void {
-  if (!Object.hasOwn(FIELDS, event.name)) return;
-  const fields = FIELDS[event.name];
+  if (!Object.hasOwn(FORGE_EVENT_FIELDS, event.name)) return;
+  const fields = FORGE_EVENT_FIELDS[event.name];
   const sent: Record<string, string> = {};
   const given = event as unknown as Record<string, unknown>;
   for (const [field, values] of Object.entries(fields)) {
