@@ -61,7 +61,7 @@ import { SimulationKernel } from '../../src/engine/core/kernel.js';
 import { SeededRng } from '../../src/engine/core/rng.js';
 import { classifyOutcomeById } from '../../src/engine/core/progression.js';
 import type { SimulationState } from '../../src/engine/core/state.js';
-import { EffectRegistry } from '../../src/engine/registries/effects.js';
+import { EffectRegistry, milestoneCategory } from '../../src/engine/registries/effects.js';
 import { lunarScenario, marsScenario } from '../../src/engine/scenarios/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
 import { compileScenario } from '../../src/engine/compiler/index.js';
@@ -88,9 +88,10 @@ interface StreamEvent {
 function eventFor(sc: ScenarioPackage, registry: EffectRegistry, seed: number, turn: number, maxTurns: number): StreamEvent {
   const milestone = sc.hooks?.getMilestoneEvent?.(turn, maxTurns) as StreamEvent | null | undefined;
   if (milestone) {
-    // As the orchestrator: a milestone takes the first or the last category the knowledge bundle maps.
-    const keys = Object.keys(sc.knowledge?.categoryMapping ?? {});
-    const category = keys.length > 0 ? (turn === 1 ? keys[0] : keys[keys.length - 1]) : milestone.category;
+    // As the orchestrator: a milestone runs under the category it declares
+    // where a table holds it, else the first or the last category the
+    // knowledge bundle maps.
+    const category = milestoneCategory(milestone.category, turn, registry.categories(), Object.keys(sc.knowledge?.categoryMapping ?? {}));
     return { category, options: milestone.options, riskyOptionId: milestone.riskyOptionId, riskSuccessProbability: milestone.riskSuccessProbability };
   }
   const tables = registry.categories();
