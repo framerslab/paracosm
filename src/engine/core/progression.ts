@@ -317,6 +317,21 @@ export function yearlyDespairRate(psychScore: number, morale: unknown, emotional
   return 0.05 * (0.5 + emotionality) * Math.pow(low, 5);
 }
 
+/**
+ * How a despair death reads in the event log. The chance reads the lower
+ * of psych and morale ({@link yearlyDespairRate}), so the description names
+ * the one that drove it: the colony's morale where it is under the
+ * person's psych, else the person's own decline. A morale that is not a
+ * number leaves the person's decline.
+ */
+export function despairDeathDescription(age: number, psychScore: number, morale: unknown): string {
+  const psych = psychScore.toFixed(2);
+  if (typeof morale === 'number' && Number.isFinite(morale) && morale < psychScore) {
+    return `died at age ${age} of despair in a colony at morale ${morale.toFixed(2)} (psych ${psych})`;
+  }
+  return `died at age ${age} of prolonged psychological decline (psych ${psych})`;
+}
+
 /** Accident weight by department: who is more often in harm's way. */
 const ROLE_ACCIDENT_WEIGHT: Record<string, number> = {
   engineering: 1.5,
@@ -748,8 +763,7 @@ function progressStep(input: StepInput): number {
     // Covered as a real phenomenon in long-duration isolation studies
     // (Antarctic, submarine crews, ISS).
     if (dies('despair')) {
-      killColonist(c, 'despair',
-        `died at age ${age} of prolonged psychological decline (psych ${c.health.psychScore.toFixed(2)})`);
+      killColonist(c, 'despair', despairDeathDescription(age, c.health.psychScore, metrics.morale));
       continue;
     }
 
