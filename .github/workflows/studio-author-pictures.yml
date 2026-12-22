@@ -3,6 +3,7 @@ name: Studio Author checks and pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - src/dashboard/src/App.tsx
       - src/dashboard/src/components/studio/**
       - tests-e2e/specs/studio-author.spec.ts

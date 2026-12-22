@@ -3,6 +3,7 @@ name: Fork event pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - src/dashboard/src/components/reports/ForkModal*
       - tests-e2e/specs/scenario-per-visitor.spec.ts
       - .github/workflows/fork-event-pictures.yml

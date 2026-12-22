@@ -3,6 +3,7 @@ name: Digital Twin pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - src/dashboard/src/App.tsx
       - src/dashboard/src/components/digital-twin/DigitalTwinPanel*
       - src/dashboard/src/components/digital-twin/InterventionDemoCard*

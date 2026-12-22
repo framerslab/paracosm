@@ -3,6 +3,7 @@ name: Settings provider pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - src/dashboard/src/components/settings/SettingsPanel*
       - src/engine/provider/**
       - tests-e2e/specs/settings-provider.spec.ts

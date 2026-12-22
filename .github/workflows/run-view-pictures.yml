@@ -6,6 +6,7 @@ name: Run view checks and pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - .github/workflows/run-view-pictures.yml
       - playwright.config.ts
       - src/dashboard/src/components/sim/**
