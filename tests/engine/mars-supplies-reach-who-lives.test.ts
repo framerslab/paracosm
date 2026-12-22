@@ -14,7 +14,7 @@
  * both leaders (#184): on Mars Genesis, which keeps one death die for each
  * person and cause for a life (#243), the same die for life. So in a pair
  * alike in everything else the rates read (the same department heads, more
- * than a month of food and psych above the despair range), none of the
+ * than a month of food, and the same morale and psych), none of the
  * people the colony began with, while
  * they stay on both rosters, dies only on the side that holds at least the
  * other's modules and supply level. These tests move nobody off a roster
@@ -245,17 +245,35 @@ test('habitat modules built late reach who lives in the years left', (t) => {
   assertFloors(t, [{ ...late, floor: 38 }]);
 });
 
-test('food, morale and science feed no death rate at the states the live pairs reached, and two equal colonies lose the same people', (t) => {
-  // Food reaches starvation only under a month, and morale reaches despair
-  // only through psych under 0.2 (#226); science reads into nothing.
+test('food and science feed no death rate at the states the live pairs reached, and two equal colonies lose the same people', (t) => {
+  // Food reaches starvation only under a month; science reads into nothing.
   const sweeps = [
     sweep('food 19.19 against 103.576 months', flat('foodMonthsReserve', 19.19), flat('foodMonthsReserve', 103.576)),
-    sweep('morale 0.873047 against 1', flat('morale', 0.873047), flat('morale', 1)),
     sweep('science 0 against 51.52', flat('scienceOutput', 0), flat('scienceOutput', 51.52)),
     sweep('5 against 5 modules', flat('infrastructureModules', 5), flat('infrastructureModules', 5)),
   ];
   t.diagnostic(report(sweeps));
   assert.deepEqual(sweeps.filter(s => s.differ !== 0).map(s => s.label), [], report(sweeps));
+});
+
+test('morale at the levels the live pairs reached moves births, and the founders die alike', (t) => {
+  // Morale reaches births and partnerships over its whole range (#239), so
+  // a colony held at 0.873047 has fewer children than one held at 1, and a
+  // child born on one side only changes the ids of the children born after
+  // it in that turn. Morale reaches the founders' deaths only through the
+  // despair chance, which at mood 0.87 is about one in a million a year.
+  const less = flat('morale', 0.873047);
+  const more = flat('morale', 1);
+  const foundersApart: string[] = [];
+  for (const seed of SEEDS) {
+    const a = run(seed, ARIA, less);
+    const b = run(seed, DIETRICH, more);
+    const deadFounders = (r: Run) => [...r.dead].filter(id => r.founders.has(id)).sort();
+    if (JSON.stringify(deadFounders(a)) !== JSON.stringify(deadFounders(b))) foundersApart.push(`seed ${seed}`);
+  }
+  const s = sweep('morale 0.873047 against 1', less, more);
+  t.diagnostic(`${report([s])}; founders apart on ${foundersApart.length}`);
+  assert.deepEqual(foundersApart, [], `founders who died on one side only: ${report([s])}`);
 });
 
 test('Mars Genesis keeps the five supplies it marks as they stood on landing day, after the caller\'s starting resources', () => {
