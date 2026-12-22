@@ -118,6 +118,9 @@ function storedLineShown(replaySessionId: string | null): ReplayLineShown {
  */
 export function useReplayLine(replaySessionId: string | null): { shown: ReplayLineShown; change: (next: ReplayLineShown) => void } {
   const [state, setState] = useState(() => ({ id: replaySessionId, shown: storedLineShown(replaySessionId) }));
+  // Another replay takes its own stored state in this same render, as React's
+  // "adjusting state when a prop changes" pattern does: an effect would paint
+  // one frame of the previous replay's line first.
   let now = state;
   if (state.id !== replaySessionId) {
     now = { id: replaySessionId, shown: storedLineShown(replaySessionId) };
@@ -163,10 +166,24 @@ function ReplayBannerContent({
   const [instead] = useState(() => (typeof window === 'undefined' ? null : readInstead(window.location.href)));
   // Minimize and Close take the line away whole, so focus goes to the key of the menu that shows it again.
   const moveFocus = useRef(false);
+  const lastShown = useRef(shown);
   useLayoutEffect(() => {
-    if (!moveFocus.current) return;
-    moveFocus.current = false;
-    if (shown !== 'open') runActionsAnchor()?.focus();
+    const was = lastShown.current;
+    lastShown.current = shown;
+    if (moveFocus.current) {
+      moveFocus.current = false;
+      if (shown !== 'open') runActionsAnchor()?.focus();
+      return;
+    }
+    if (was === 'open' || shown !== 'open') return;
+    // Shown again from the run actions menu. Before the replay has a run, that
+    // menu's key leaves with the line's return, and the menu hands focus back
+    // to a key no longer in the page: focus goes on to the line's Leave.
+    const timer = window.setTimeout(() => {
+      const now = document.activeElement;
+      if (now === null || now === document.body) leaveKey.current?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, [shown]);
 
   // The run line's element that has focus, kept while focus stays in the line. The compact row and the full
