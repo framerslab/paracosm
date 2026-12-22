@@ -281,7 +281,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
     }),
     // The same server with a Library to read, for the runs table spec:
     // sixteen runs of a visitor (3492), a first visit with one pinned
-    // example run (3493, which the page frame spec opens too), a first
+    // example run (3493; the page frame spec opens both), a first
     // visit with no example (3494), and 1,248 runs (3498; 3495 is Studio's
     // scripted runner), and a first visit with two examples (3499). The
     // delete spec's two servers (3496, 3497) each hold the sixteen runs in
@@ -290,7 +290,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       name: `library ${fixture} ${port}`,
       command: `PORT=${port} LIBRARY_FIXTURE=${fixture} npx tsx tests-e2e/support/library-runs-server.ts`,
       ports: [port],
-      specs: port === 3493 ? ['library-runs-table.spec.ts', 'page-frame.spec.ts'] : ['library-runs-table.spec.ts'],
+      specs: port === 3492 || port === 3493 ? ['library-runs-table.spec.ts', 'page-frame.spec.ts'] : ['library-runs-table.spec.ts'],
       // A delete server's runs go as the spec deletes them: each run of the spec starts it afresh.
       fresh: fixture === 'delete',
     })),
