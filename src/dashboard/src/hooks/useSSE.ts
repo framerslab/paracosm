@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { sendRunEvent } from '../analytics/send';
+import { savedRunUsage, sendRunEvent } from '../analytics/send';
 import { migrateLegacyEventShape } from './migrateLegacyEventShape';
 import { eventKey } from './sseEventKey';
 import { createFeedHold, opensRunToJudge, type FeedHold } from './feedHold';
@@ -771,11 +771,14 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       }
       return total;
     };
+    // A saved run's spend from its session's meta, read by the replay's
+    // probe below: its frames carry no cost, so its replay reports the run's.
+    let savedUsage: Usage = {};
     const terminal = (failed: boolean) => {
       if (terminalSent || (!replaySessionId && observedRun === null)) return;
       terminalSent = true;
       sendRunEvent(replaySessionId ? 'simulation_replayed' : failed ? 'simulation_failed' : 'simulation_finished',
-        Date.now() - startedAt, totals());
+        Date.now() - startedAt, replaySessionId ? { ...totals(), ...savedUsage } : totals());
     };
     // Each frame's key (sseEventKey.ts) tells a repeat from a new event.
 
@@ -802,6 +805,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           }
           const answer = await probe.json().catch(() => null);
           if (cancelled) return;
+          savedUsage = savedRunUsage(answer?.meta);
           const provenance = RunProvenanceSchema.safeParse(answer?.meta?.provenance).data;
           if (provenance && !shownFromFileRef.current) setState(prev => ({ ...prev, provenance }));
         } catch {

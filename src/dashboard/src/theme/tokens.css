@@ -810,7 +810,7 @@
     .about-content { padding: 16px !important; }
 
     /* Settings padding: the page frame's inset at the sides (assets/site-header.css) */
-    .settings-content { padding: 16px var(--page-inset) !important; }
+    .settings-content { padding: 16px var(--page-inset-end) 16px var(--page-inset) !important; }
 
     /* Timeline stacks */
     .timeline-row { flex-direction: column !important; max-height: 200px !important; }
