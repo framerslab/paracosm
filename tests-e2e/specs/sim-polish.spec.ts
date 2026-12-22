@@ -204,9 +204,34 @@ for (const width of [390, 1440]) {
         const [first, second] = await replays(page);
         await page.goto(first);
         const banner = savedRunLine(page);
-        const chip = page.getByRole('button', { name: 'Show replay banner' });
-        const leave = page.getByRole('button', { name: 'Leave the replay', exact: true });
+        const line = page.getByRole('region', { name: 'Run', exact: true });
+        const menuKey = page.getByRole('button', { name: 'Open run actions menu', exact: true });
+        const show = page.getByRole('menuitem', { name: 'Show the replay line', exact: true });
         await expect(banner).toBeVisible();
+        // The row under the line, and where the line starts: a line taken away leaves nothing in its place, so
+        // that row moves up to where the line stood.
+        const top = await line.evaluate(section => {
+          let next = section.nextElementSibling;
+          while (next && next.getBoundingClientRect().height === 0) next = next.nextElementSibling;
+          next?.setAttribute('data-under-run-line', '');
+          return section.getBoundingClientRect().top + window.scrollY;
+        });
+        const under = page.locator('[data-under-run-line]');
+        await expect(under).toHaveCount(1);
+        const goneWhole = async (how: string) => {
+          await expect(line, `${how}: the line's row is gone`).toHaveCount(0);
+          await expect(page.getByRole('button', { name: 'Leave the replay', exact: true }), `${how}: no Leave left on the page`).toHaveCount(0);
+          await expect(page.getByRole('button', { name: 'Show replay banner' }), `${how}: no Replay chip`).toHaveCount(0);
+          await expect.poll(() => under.evaluate(row => row.getBoundingClientRect().top + window.scrollY),
+            { message: `${how}: the next row moves up` }).toBeLessThanOrEqual(top + 1);
+          await expect(menuKey, `${how}: focus goes to the run actions key`).toBeFocused();
+        };
+        const showAgain = async () => {
+          await menuKey.click();
+          await show.click();
+          await expect(banner).toBeVisible();
+          await expect(menuKey).toBeFocused();
+        };
         if (width === 390) {
           // One row already on a phone: its sentence folds in place, and it has no Minimize.
           await expect(page.getByRole('button', { name: 'Minimize replay banner' })).toHaveCount(0);
@@ -217,22 +242,23 @@ for (const width of [390, 1440]) {
           await expect(sentence).toBeHidden();
         } else {
           await page.getByRole('button', { name: 'Minimize replay banner' }).click();
-          await expect(banner).toBeHidden();
-          await expect(chip).toBeFocused();
-          await expect(leave).toBeVisible();
-          await chip.click();
-          await expect(banner).toBeVisible();
+          await goneWhole('Minimize');
+          await showAgain();
         }
         await page.getByRole('button', { name: 'Close replay banner' }).press('Enter');
-        await expect(banner).toBeHidden();
-        await expect(chip).toBeHidden();
-        await expect(leave).toBeFocused();
+        await goneWhole('Close');
         await expect(page).toHaveURL(first);
+        await showAgain();
+        await page.getByRole('button', { name: 'Close replay banner' }).click();
+        await expect(line).toHaveCount(0);
         const replayRequested = page.waitForResponse(response => response.url().endsWith('/replay') && response.ok());
         await page.reload();
         await replayRequested;
-        await expect(banner).toBeHidden();
-        await leave.click();
+        // Closed stays closed for this replay, and the menu leaves it.
+        await expect(menuKey).toBeVisible();
+        await expect(line).toHaveCount(0);
+        await menuKey.click();
+        await page.getByRole('menuitem', { name: 'Leave the replay', exact: true }).click();
         await expect(page).toHaveURL(url => !url.searchParams.has('replay'));
         await page.goto(second);
         await expect(banner).toBeVisible();

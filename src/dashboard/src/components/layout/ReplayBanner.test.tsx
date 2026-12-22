@@ -50,6 +50,18 @@ test('ReplayBanner: the one-row line names the run, or its result once it can be
   assert.match(ended, /See it on Watch/);
 });
 
+test('ReplayBanner: a line minimized or closed leaves nothing on the page, on a phone or wider, with or without its result', () => {
+  const result = { ...pairResultWords({ mode: 'pair', winner: 'B', winnerName: 'Dietrich Voss' })!, onSeeOnWatch: () => undefined };
+  for (const shown of ['minimized', 'closed'] as const) {
+    for (const compact of [false, true]) {
+      assert.equal(renderToString(<ReplayBanner watch compact={compact} replaySessionId="abc" shown={shown} result={result} />), '',
+        `${shown}, ${compact ? 'phone' : 'wider'}`);
+    }
+    assert.equal(renderToString(<ReplayBanner replaySessionId="abc" shown={shown} />), '', `${shown}, the old banner`);
+  }
+  assert.match(renderToString(<ReplayBanner watch replaySessionId="abc" shown="open" />), /Leave the replay/);
+});
+
 test('pairResultWords: a tie, a run with no verdict, and none yet', () => {
   assert.deepEqual(pairResultWords({ winner: 'tie' }), { short: 'a tie', sentence: 'The verdict is in: a tie.' });
   assert.deepEqual(pairResultWords({ skipped: true }), { short: 'no verdict', sentence: 'No verdict came back for this run.' });

@@ -909,12 +909,14 @@ test.describe('the table\'s headers while it scrolls', () => {
     await expect(page.getByRole('region', { name: 'Run', exact: true })).toBeVisible();
     await expect(verdict).toBeVisible();
     await headersAtTheTop(page, 'both lines shown');
+    const line = page.getByRole('region', { name: 'Run', exact: true });
     await page.getByRole('button', { name: 'Minimize replay banner' }).click();
-    await expect(page.getByRole('button', { name: 'Show replay banner' })).toBeVisible();
+    await expect(line).toHaveCount(0);
     await headersAtTheTop(page, 'the saved-run line minimized');
-    await page.getByRole('button', { name: 'Show replay banner' }).click();
+    await page.getByRole('button', { name: 'Open run actions menu', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Show the replay line', exact: true }).click();
     await page.getByRole('button', { name: 'Close replay banner' }).click();
-    await expect(page.getByRole('button', { name: 'Show replay banner' })).toHaveCount(0);
+    await expect(line).toHaveCount(0);
     await headersAtTheTop(page, 'the saved-run line closed');
     await verdict.getByRole('button', { name: 'Dismiss verdict banner' }).click();
     await expect(verdict).toHaveCount(0);

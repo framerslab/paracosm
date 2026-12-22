@@ -608,7 +608,7 @@ Reports, Studio, Visualization, Library and Settings load on demand through `laz
 
 The active section and one shared `PageFoot` sit in the same page scroller, and the page ends at the foot. The Run tab's panel scrolls inside itself and holds everything it places, its spoken-only names included, so nothing in it lengthens the page past the foot. `PageFoot` renders the one foot of every page from `src/server/site-footer-links.ts`, the markup the server writes into its own pages, and gives it the same keys (`mountSiteFoot`). It starts folded to its one line, so a tab's content keeps the screen, unless this browser chose Show links on any page. When the consent bar is present, it moves the page's Analytics choices button into the foot's last item, which the folded line still shows. While a run is open, `RunStatusBar` below the scroller shows its progress, status and cost on one line, 32 px high at the default text size and taller only when text is enlarged, so nothing in it is cut off. What a narrow window cannot hold goes as whole parts, in order: the cost, the seed, the in-sim time and the turn's figure (`fitRunStatus`). The progress track and the fallback pill always stay whole, and the status is cut with an ellipsis last, keeping its full words in its accessible name. The page scroller and each panel that scrolls on its own carry thin scrollbars in the look's tones (`scrollbar-width` and `scrollbar-color`, with the WebKit parts for browsers that read those); a row that scrolls sideways is a one-row scroller with arrow keys and no bar. On Watch the run's head takes the header row's side insets.
 
-Library holds server-saved replays and runs kept in the browser. Studio opens saved run files, and the dashboard accepts those files by drop on any tab. While a run is running, Library's Restore waits, Studio shows no Open a run file key and a dropped run file does not load, so the live stream's events never join a loaded run. Settings holds the stored-data controls. The header's run actions menu appears while a run is open.
+Library holds server-saved replays and runs kept in the browser. Studio opens saved run files, and the dashboard accepts those files by drop on any tab. While a run is running, Library's Restore waits, Studio shows no Open a run file key and a dropped run file does not load, so the live stream's events never join a loaded run. Settings holds the stored-data controls. The header's run actions menu appears while a run is open, and while a saved run's line is minimized or closed.
 
 CI sweeps the frame in both looks at phone and desktop widths and at 200 per cent text. It checks readability and accessibility across the banner, More and the footer, runs the mobile layout and top bar suites, and saves 2× browser captures with the frame checks. The one header suite (`tests-e2e/specs/site-header.spec.ts`) holds the landing page's, the dashboard's and the docs' rows to one another at eight widths from 320 to 1,440 px in both looks.
 
@@ -925,7 +925,10 @@ names it in the scenario's place ("Saved run: Aria Chen wins"), on Watch at the
 verdict and on the other tabs but Reports, so the verdict's own line does not
 stand under it (`ReplayBanner.tsx`). The trace's keys stand while a dialog they opened is
 open and while focus is on them, and a key of the saved-run line that has focus
-keeps it as the line changes. The dashboard counts `replay_played`,
+keeps it as the line changes. The line's Close, and its Minimize from 600 px,
+take the line away whole and leave no row in its place; focus goes to the
+header's run actions key, whose menu then holds Show the replay line and Leave
+the replay. A line minimized or closed stays so for that replay in the session. The dashboard counts `replay_played`,
 `turn_reached` and `verdict_seen` (src/analytics/first-screen-events.ts).
 Playback reaches its
 end at the run's `complete`: a verdict the run sends comes before it, and a

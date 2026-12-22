@@ -128,7 +128,7 @@
   flex-wrap: wrap;
 }
 
-.bannerKey, .chip {
+.bannerKey {
   min-inline-size: 44px;
   min-block-size: 44px;
   padding-inline: 10px;
@@ -145,13 +145,6 @@
 
 .bannerKey {
   font-size: var(--font-read-body);
-}
-
-.chipRow {
-  display: flex;
-  justify-content: flex-end;
-  gap: 4px;
-  padding: 4px var(--page-inset);
 }
 
 // On a phone (the `compact` prop): the line and its keys stand on one row, the
@@ -190,15 +183,6 @@
   padding-block: var(--frame-gap);
 
   p { font: 400 var(--font-read-body)/1.55 var(--sans); }
-}
-
-// The result beside the keys of a line the visitor minimized or closed.
-.chipResult {
-  flex: 1 1 auto;
-  align-self: center;
-  min-inline-size: 0;
-  margin: 0;
-  font: 400 var(--font-read)/1.4 var(--sans);
 }
 
 .seeResult {

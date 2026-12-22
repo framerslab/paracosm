@@ -11,7 +11,7 @@
  * neutral background and AA-compliant token colors for muted text.
  */
 import * as React from 'react';
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../App';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import { createSettingsKeyHref } from '../../tab-routing';
@@ -21,14 +21,26 @@ import { readInstead, savedRunInsteadWords } from '../quickstart/first-screen/on
 import type { PairResultWords } from './VerdictBanner';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
+import { runActionsAnchor } from './TopBar';
 import styles from './ReplayBanner.module.scss';
 import watchStyles from '../sim/SimView.module.scss';
 
 void React; // dashboard SSR tests run without the automatic JSX runtime
 
+/** How the line over a saved run stands: open, or taken away by its Minimize or its Close key. */
+export type ReplayLineShown = 'open' | 'minimized' | 'closed';
+
 interface ReplayBannerProps {
   replaySessionId: string;
   watch?: boolean;
+  /**
+   * How the line stands, from `useReplayLine`. Minimized and closed, the line
+   * leaves nothing in its place: the header's run actions menu holds Show the
+   * replay line and Leave the replay while it is away.
+   */
+  shown?: ReplayLineShown;
+  /** Called with `minimized` or `closed` when the line's Minimize or Close key is pressed. */
+  onShown?: (next: ReplayLineShown) => void;
   /**
    * On a phone the line is one row, "Saved run of <scenario>" with its keys
    * (#581, #594), and its full sentence opens from it in place.
@@ -37,9 +49,8 @@ interface ReplayBannerProps {
   /**
    * The run's result, which the one-row line names ("Saved run: Aria Chen
    * wins") and its opened part says in full, with a key to it on Watch when
-   * `onSeeOnWatch` is set. The line stands in for the verdict's own line, so
-   * a line the visitor minimized or closed still says the result beside its
-   * keys, and a screen reader hears it as it comes.
+   * `onSeeOnWatch` is set. The line stands in for the verdict's own line, and
+   * a screen reader hears the result as it comes while the line is shown.
    */
   result?: PairResultWords & { onSeeOnWatch?: () => void } | null;
 }
@@ -81,6 +92,61 @@ export function formatRoster(
   return '';
 }
 
+function lineStorageKey(replaySessionId: string): string {
+  return `paracosm:replay-banner:${replaySessionId}`;
+}
+
+function storedLineShown(replaySessionId: string | null): ReplayLineShown {
+  if (replaySessionId === null || typeof window === 'undefined') return 'open';
+  // A saved run played in place of a run says so: an earlier visit's closed line does not hide that line.
+  if (readInstead(window.location.href)) return 'open';
+  try {
+    const saved = sessionStorage.getItem(lineStorageKey(replaySessionId));
+    if (saved === 'closed' || saved === 'minimized') return saved;
+  } catch {
+    // Session storage can be unavailable.
+  }
+  return 'open';
+}
+
+/**
+ * How the line over the replay on screen stands, and the change to it. The
+ * page holds it, so the line on any tab and the header's run actions menu
+ * read the same state. A line minimized or closed stays so for that replay in
+ * this session (`paracosm:replay-banner:<id>` in session storage); another
+ * replay opens with its line shown.
+ */
+export function useReplayLine(replaySessionId: string | null): { shown: ReplayLineShown; change: (next: ReplayLineShown) => void } {
+  const [state, setState] = useState(() => ({ id: replaySessionId, shown: storedLineShown(replaySessionId) }));
+  // Another replay takes its own stored state in this same render, as React's
+  // "adjusting state when a prop changes" pattern does: an effect would paint
+  // one frame of the previous replay's line first.
+  let now = state;
+  if (state.id !== replaySessionId) {
+    now = { id: replaySessionId, shown: storedLineShown(replaySessionId) };
+    setState(now);
+  }
+  const change = useCallback((next: ReplayLineShown) => {
+    if (replaySessionId === null) return;
+    setState({ id: replaySessionId, shown: next });
+    try {
+      if (next === 'open') sessionStorage.removeItem(lineStorageKey(replaySessionId));
+      else sessionStorage.setItem(lineStorageKey(replaySessionId), next);
+    } catch {
+      // The current view still responds when storage is unavailable.
+    }
+  }, [replaySessionId]);
+  return { shown: now.shown, change };
+}
+
+/** Leaves the saved run for the live dashboard: the address drops the replay and what it held. */
+export function leaveReplay(): void {
+  const url = forgetInstead(new URL(window.location.href));
+  for (const name of ['replay', 'watchTurn', 'watchPlay', 'watchPin']) url.searchParams.delete(name);
+  window.history.pushState({}, '', url.toString());
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 /** Shown when the replay session was resolved and the stored event
  *  stream is playing back. Fetches /sessions/:id on mount so the
  *  banner can name which run is replaying instead of just saying
@@ -90,32 +156,35 @@ export function ReplayBanner(props: ReplayBannerProps) {
   return <ReplayBannerContent key={props.replaySessionId} {...props} />;
 }
 
-function ReplayBannerContent({ replaySessionId, watch = false, compact = false, result = null }: ReplayBannerProps) {
+function ReplayBannerContent({
+  replaySessionId, watch = false, shown = 'open', onShown, compact = false, result = null,
+}: ReplayBannerProps) {
   // The compact row's full sentence, opened from the row.
   const [sentenceOpen, setSentenceOpen] = useState(false);
   const sentenceId = useId();
-  const storageKey = `paracosm:replay-banner:${replaySessionId}`;
   // A saved run a run key played in place of a run, as the address says, read once.
   const [instead] = useState(() => (typeof window === 'undefined' ? null : readInstead(window.location.href)));
-  const [presentation, setPresentation] = useState<'open' | 'minimized' | 'closed'>(() => {
-    // A saved run played in place of a run says so: an earlier visit's closed banner does not hide that line.
-    if (instead) return 'open';
-    try {
-      const saved = sessionStorage.getItem(storageKey);
-      if (saved === 'closed' || saved === 'minimized') return saved;
-    } catch {
-      // Session storage can be unavailable.
-    }
-    return 'open';
-  });
-  const presentationKey = useRef<HTMLButtonElement>(null);
+  // Minimize and Close take the line away whole, so focus goes to the key of the menu that shows it again.
   const moveFocus = useRef(false);
+  const lastShown = useRef(shown);
   useLayoutEffect(() => {
+    const was = lastShown.current;
+    lastShown.current = shown;
     if (moveFocus.current) {
       moveFocus.current = false;
-      presentationKey.current?.focus();
+      if (shown !== 'open') runActionsAnchor()?.focus();
+      return;
     }
-  }, [presentation]);
+    if (was === 'open' || shown !== 'open') return;
+    // Shown again from the run actions menu. Before the replay has a run, that
+    // menu's key leaves with the line's return, and the menu hands focus back
+    // to a key no longer in the page: focus goes on to the line's Leave.
+    const timer = window.setTimeout(() => {
+      const now = document.activeElement;
+      if (now === null || now === document.body) leaveKey.current?.focus({ preventScroll: true });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [shown]);
 
   // The run line's element that has focus, kept while focus stays in the line. The compact row and the full
   // line trade the sentence's opener and Minimize as the window widens past a phone or narrows: when the element that had focus is one of those, focus goes on to Leave and not to the page (#581).
@@ -137,15 +206,11 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
     if (now === null || now === document.body) leaveKey.current?.focus({ preventScroll: true });
   }, [compact]);
 
-  const changePresentation = (next: typeof presentation) => {
+  const hide = (next: 'minimized' | 'closed') => {
+    // The key pressed leaves the page with the line: that is not a key to hand focus on from.
+    focused.current = null;
     moveFocus.current = true;
-    setPresentation(next);
-    try {
-      if (next === 'open') sessionStorage.removeItem(storageKey);
-      else sessionStorage.setItem(storageKey, next);
-    } catch {
-      // The current view still responds when storage is unavailable.
-    }
+    onShown?.(next);
   };
   const [meta, setMeta] = useState<StoredSessionMeta | null>(null);
   useEffect(() => {
@@ -169,38 +234,18 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
   useEffect(() => { setSaid(resultNow); }, [resultNow]);
   const spoken = <span className="sr-only" role="status">{said}</span>;
 
-  const leaveReplay = () => {
-    const url = forgetInstead(new URL(window.location.href));
-    for (const name of ['replay', 'watchTurn', 'watchPlay', 'watchPin']) url.searchParams.delete(name);
-    window.history.pushState({}, '', url.toString());
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  };
   const leaveLabel = watch ? 'Leave the replay' : 'EXIT REPLAY';
-  if (presentation !== 'open') {
-    return (
-      <div className={styles.chipRow}>
-        {spoken}
-        {result?.onSeeOnWatch && <p className={styles.chipResult}>
-          {result.sentence}{' '}
-          <button type="button" className={styles.seeResult} onClick={result.onSeeOnWatch}>See it on Watch</button>.
-        </p>}
-        {presentation === 'minimized' && (
-          <button ref={presentationKey} type="button" className={styles.chip}
-            aria-label="Show replay banner" onClick={() => changePresentation('open')}>Replay</button>
-        )}
-        <button ref={presentation === 'closed' ? presentationKey : undefined} type="button"
-          className={styles.chip} onClick={leaveReplay}>{leaveLabel}</button>
-      </div>
-    );
-  }
+  // Minimized or closed, the line leaves no row behind: Show the replay line and Leave the replay stand in the
+  // header's run actions menu, and the result is on Watch's verdict and in Reports.
+  if (shown !== 'open') return null;
 
   const actions = (leaveClass: string) => (
     <div className={styles.actions}>
       <button type="button" className={leaveClass} onClick={leaveReplay}>{leaveLabel}</button>
-      <button ref={presentationKey} type="button" className={styles.bannerKey} aria-label="Minimize replay banner"
-        onClick={() => changePresentation('minimized')}>−</button>
+      <button type="button" className={styles.bannerKey} aria-label="Minimize replay banner"
+        onClick={() => hide('minimized')}>−</button>
       <button type="button" className={styles.bannerKey} aria-label="Close replay banner"
-        onClick={() => changePresentation('closed')}>×</button>
+        onClick={() => hide('closed')}>×</button>
     </div>
   );
 
@@ -229,8 +274,7 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
         {spoken}
         <div className={compact ? styles.compactRow : watchStyles.savedRun}>
           {compact
-            // The compact line takes focus when the banner opens from its Replay chip, as Minimize does in the full line.
-            ? <button ref={presentationKey} type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
+            ? <button type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
               // Folded, the sentence is still read with the line; open, it is read where it stands.
               aria-describedby={sentenceOpen ? undefined : sentenceId}
               onClick={() => setSentenceOpen(open => !open)}>{line}</button>
@@ -238,10 +282,10 @@ function ReplayBannerContent({ replaySessionId, watch = false, compact = false, 
           <div className={styles.actions}>
             <button key="leave" ref={leaveKey} type="button" className={watchStyles.runKey}
               aria-label={compact ? leaveLabel : undefined} onClick={leaveReplay}>{compact ? 'Leave' : leaveLabel}</button>
-            {!compact && <button key="minimize" ref={presentationKey} type="button" className={styles.bannerKey}
-              aria-label="Minimize replay banner" onClick={() => changePresentation('minimized')}>−</button>}
+            {!compact && <button key="minimize" type="button" className={styles.bannerKey}
+              aria-label="Minimize replay banner" onClick={() => hide('minimized')}>−</button>}
             <button key="close" type="button" className={styles.bannerKey} aria-label="Close replay banner"
-              onClick={() => changePresentation('closed')}>×</button>
+              onClick={() => hide('closed')}>×</button>
           </div>
         </div>
         {compact && <div id={sentenceId} className={styles.compactSentence} hidden={!sentenceOpen}>

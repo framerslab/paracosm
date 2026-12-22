@@ -52,6 +52,12 @@ interface TopBarProps {
   runExists: boolean;
   /** The run on screen is over: the menu offers to run it again with the next seed. */
   canRunAgain?: boolean;
+  /**
+   * A saved run on screen whose line is minimized or closed: the menu holds
+   * the line's Show and Leave in its place, and its key stands while the run
+   * loads too, so the line can always come back.
+   */
+  replayLine?: { onShow: () => void; onLeave: () => void };
 }
 
 /** The visible header control that opens run actions, for restoring focus. */
@@ -65,11 +71,12 @@ export function runActionsAnchor(): HTMLElement | null {
  * The dashboard's header: the one header of every page (assets/site-header.js),
  * the same markup the server writes into the landing page and the API docs,
  * with the dashboard's tabs, How it works and the look moved through its hooks. The run's actions stand in its slot while a run
- * is on screen.
+ * is on screen, or while a saved run's line is minimized or closed.
  */
 export function TopBar({
   activeTab, onTabChange, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
   onWatchStop, onRunDetails, onEditScenario, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists, canRunAgain = false,
+  replayLine,
 }: TopBarProps) {
   const { setTheme } = useTheme();
   const host = useRef<HTMLDivElement>(null);
@@ -140,10 +147,11 @@ export function TopBar({
 
   const [overflowOpen, setOverflowOpen] = useState(false);
   const overflowRootRef = useRef<HTMLDivElement | null>(null);
-  const overflowMenuRef = useFocusTrap<HTMLDivElement>(overflowOpen && runExists);
+  const hasRunActions = runExists || replayLine !== undefined;
+  const overflowMenuRef = useFocusTrap<HTMLDivElement>(overflowOpen && hasRunActions);
   useEffect(() => {
-    if (!runExists) setOverflowOpen(false);
-  }, [runExists]);
+    if (!hasRunActions) setOverflowOpen(false);
+  }, [hasRunActions]);
   useEffect(() => {
     if (overflowOpen) onRunActionsOpen?.();
   }, [overflowOpen, onRunActionsOpen]);
@@ -191,7 +199,7 @@ export function TopBar({
     actions[next]?.focus();
   }
 
-  const runActions = runExists ? (
+  const runActions = hasRunActions ? (
     <div ref={overflowRootRef} className={styles.overflowAnchor}>
       <button
         type="button"
@@ -214,6 +222,18 @@ export function TopBar({
           className={styles.overflowMenu}
           onKeyDown={moveInRunActions}
         >
+          {replayLine && (
+            <>
+              <button role="menuitem" type="button" className={styles.overflowItem}
+                onClick={() => { setOverflowOpen(false); replayLine.onShow(); }}>
+                Show the replay line
+              </button>
+              <button role="menuitem" type="button" className={styles.overflowItem}
+                onClick={() => { setOverflowOpen(false); replayLine.onLeave(); }}>
+                Leave the replay
+              </button>
+            </>
+          )}
           {onWatchStop && (
             <button role="menuitem" type="button" className={styles.overflowItem}
               onClick={() => { setOverflowOpen(false); onWatchStop(); }}>

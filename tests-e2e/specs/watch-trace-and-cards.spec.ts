@@ -879,17 +879,20 @@ for (const look of LOOKS) {
         expect(new URL(page.url()).searchParams.get('tab')).toBe('sim');
       });
 
-      await test.step('with the saved-run line closed, Visualization still says the result and opens it on Watch', async () => {
+      await test.step('closed on Visualization, the saved-run line leaves nothing in its place, and the run actions menu brings it back with its result', async () => {
         const address = new URL(page.url());
         address.searchParams.set('tab', 'viz');
         await page.goto(address.href);
         await expect(savedRunLine(page)).toHaveText('Saved run: Dietrich Voss wins', { timeout: 30_000 });
         await run.getByRole('button', { name: 'Close replay banner', exact: true }).tap();
         await expect(run).toHaveCount(0);
-        const kept = page.locator('#root p').filter({ hasText: 'The verdict is in: Dietrich Voss wins.' });
-        await expect(kept).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Leave the replay', exact: true })).toBeVisible();
-        await kept.getByRole('button', { name: 'See it on Watch', exact: true }).tap();
+        await expect(page.locator('#root p').filter({ hasText: 'The verdict is in: Dietrich Voss wins.' })).toHaveCount(0);
+        await expect(page.getByRole('button', { name: 'Leave the replay', exact: true })).toHaveCount(0);
+        await page.getByRole('button', { name: 'Open run actions menu', exact: true }).tap();
+        await page.getByRole('menuitem', { name: 'Show the replay line', exact: true }).tap();
+        await expect(savedRunLine(page)).toHaveText('Saved run: Dietrich Voss wins');
+        await savedRunLine(page).tap();
+        await run.getByRole('button', { name: 'See it on Watch', exact: true }).tap();
         await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
       });
     } finally {
