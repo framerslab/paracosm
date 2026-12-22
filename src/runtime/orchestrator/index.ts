@@ -477,6 +477,13 @@ export interface RunOptions extends RuntimeCredentialOptions {
    */
   costPreset?: CostPreset;
   economics?: ResolvedEconomicsProfile;
+  /**
+   * The people on the starting roster. Absent, the run holds the
+   * population its scenario declares (`setup.defaultPopulation`: 1 for
+   * each built-in digital twin), or 100 for a scenario that declares none.
+   * A roster smaller than the departments the run keeps still hears from
+   * every department: each one without a head reports without one.
+   */
   initialPopulation?: number;
   /**
    * Caller overlay on the kernel's starting metrics: only the values
@@ -1059,7 +1066,7 @@ async function runWithResearch(
     });
   };
 
-  // Create department agent sessions from promoted agents
+  // Create a department agent session for each department the run keeps
   const deptAgents = new Map<Department, any>();
   const deptSess = new Map<Department, any>();
   // The keys a department's effects may move are the numbers the run
@@ -1070,11 +1077,17 @@ async function runWithResearch(
   const runState = kernel.getState();
   const deptHeldKeys = effectKeys(runState, sc.world).map(k => k.id);
   const deptReportSchema = departmentReportSchemaFor(deptHeldKeys);
-  const promoted = kernel.getState().agents.filter(c => c.promotion);
-  for (const p of promoted) {
-    const dept = p.promotion!.department;
-    const cfg = sc.departments.find(c => c.id === dept);
-    if (!cfg) continue;
+  const promoted = kernel.getState().agents.filter(c => c.promotion && c.health.alive);
+  // Every department the run keeps gets a session, with a head or without
+  // one, in the scenario's order; the promotions above and the turn loop
+  // below read the same list. A roster smaller than that list (a digital
+  // twin of one person) heads only as many departments as it has people,
+  // and each of the others reports without a head and so without a head's
+  // personality profile: the run loses no department's report, and its
+  // roster stays the size the scenario declares.
+  const activeDepartments = new Set<Department>(resolveActiveDepartments(opts.activeDepartments, sc.departments) as Department[]);
+  for (const cfg of sc.departments.filter(d => activeDepartments.has(d.id as Department))) {
+    const dept = cfg.id as Department;
     const wrapped = wrapForgeTool(forgeTool, `${sid}-${dept}`, sid, dept, captureForge(dept), { twinRun: !!twinContext });
     // call_forged_tool lets this dept execute any tool another dept
     // (or this one) forged in a prior turn. Reuse costs ~zero vs a
@@ -1117,7 +1130,7 @@ async function runWithResearch(
     deptAgents.set(dept, a);
     deptSess.set(dept, withCallLimits(a.session(`${sid}-${dept}`), localLimits));
   }
-  console.log(`  Promoted ${promoted.length} department heads. Agents created.\n`);
+  console.log(`  Promoted ${promoted.length} department heads. Agents created for ${deptSess.size} departments.\n`);
 
   const artifacts: TurnArtifact[] = [];
   const timeSchedule = buildTimeSchedule(startTime, maxTurns, timePerTurn);
@@ -1148,7 +1161,6 @@ async function runWithResearch(
   const policyTables: PolicyEffectTables = policyEffectTablesFor(sc, effectRegistry);
   // Department memory: stores previous turn summaries per department for session continuity
   const deptMemory = new Map<Department, import('./departments.js').DepartmentTurnMemory[]>();
-  const activeDepartments = new Set<Department>(resolveActiveDepartments(opts.activeDepartments, sc.departments) as Department[]);
 
   // Track whether the run was cancelled by an external AbortSignal so
   // the final result object can carry an `aborted: true` flag and the
