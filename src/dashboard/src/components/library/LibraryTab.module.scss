@@ -20,7 +20,7 @@
   flex: 1;
   overflow-y: auto;
   scrollbar-width: thin;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: var(--scrollbar-gutter);
   min-height: 0;
   font-family: var(--sans);
   color: var(--text-1);
@@ -190,7 +190,7 @@
     min-height: 0;
     margin-inline-end: calc(-1 * var(--scrollbar-w));
     overflow-y: auto;
-    scrollbar-gutter: stable;
+    scrollbar-gutter: var(--scrollbar-gutter);
   }
 
   > .deleted {

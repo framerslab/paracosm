@@ -12,7 +12,7 @@
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: var(--scrollbar-gutter);
   // The page frame (assets/site-header.css): Settings starts and ends where
   // the header's row does, the scrollbar's width given back from the right
   // inset.

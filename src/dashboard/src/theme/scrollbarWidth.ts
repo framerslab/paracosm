@@ -6,6 +6,11 @@
  * scrollbars. Overlay scrollbars take no width, so it is 0px on a phone and
  * on a desktop that draws them.
  *
+ * --scrollbar-gutter, which the panels that scroll take as their
+ * scrollbar-gutter, is stable where a scrollbar takes width and auto where
+ * none does: a browser that hides its scrollbars may keep a stable gutter
+ * as wide as a classic scrollbar all the same.
+ *
  * The probe scrolls as every panel does: thin, as tokens.css draws every
  * scrollbar. A browser that keeps no stable gutter (scrollbar-gutter) gets
  * 0px, so a panel there keeps the frame's inset whether its scrollbar shows
@@ -24,12 +29,15 @@ export function scrollbarWidth(doc: Document = document): number {
   return Math.max(0, width);
 }
 
-/** Sets --scrollbar-w on the root now and whenever the window resizes; returns what stops it. */
+/** Sets --scrollbar-w and --scrollbar-gutter on the root now and whenever the window resizes; returns what stops it. */
 export function keepScrollbarWidth(view: Window = window): () => void {
   const root = view.document.documentElement;
   const set = () => {
-    const width = `${scrollbarWidth(view.document)}px`;
+    const measured = scrollbarWidth(view.document);
+    const width = `${measured}px`;
+    const gutter = measured > 0 ? 'stable' : 'auto';
     if (root.style.getPropertyValue('--scrollbar-w') !== width) root.style.setProperty('--scrollbar-w', width);
+    if (root.style.getPropertyValue('--scrollbar-gutter') !== gutter) root.style.setProperty('--scrollbar-gutter', gutter);
   };
   set();
   view.addEventListener('resize', set);

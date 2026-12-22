@@ -12,7 +12,7 @@
   padding: var(--run-view-pad-top) var(--page-inset-end) 24px var(--page-inset);
   height: 100%;
   overflow-y: auto;
-  scrollbar-gutter: stable;
+  scrollbar-gutter: var(--scrollbar-gutter);
   // The view holds what it places: a spoken-only name (.sr-only, placed
   // absolutely) stays inside this scroller instead of lengthening the
   // document past the page's foot.

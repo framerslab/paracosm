@@ -736,7 +736,7 @@ button.link {
   // stands in the gutter beside it (--scrollbar-w, assets/site-header.css).
   @media (min-width: $tablet) {
     margin-inline-end: calc(-1 * var(--scrollbar-w));
-    scrollbar-gutter: stable;
+    scrollbar-gutter: var(--scrollbar-gutter);
   }
 
   // On a phone the three people stand in the people column, between the
@@ -1173,7 +1173,7 @@ button.link {
   // stands in the gutter beside it (--scrollbar-w, assets/site-header.css).
   @media (min-width: $tablet) {
     margin-inline-end: calc(-1 * var(--scrollbar-w));
-    scrollbar-gutter: stable;
+    scrollbar-gutter: var(--scrollbar-gutter);
   }
 
   @media (max-width: $phone) { padding: 16px; }

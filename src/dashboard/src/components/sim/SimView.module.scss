@@ -39,7 +39,7 @@
   // gutter's width back from its right inset (--page-inset-end,
   // assets/site-header.css): it ends where the header's row does, scrolling
   // or not.
-  scrollbar-gutter: stable;
+  scrollbar-gutter: var(--scrollbar-gutter);
 
   // A pair's turn takes the height there is under the play bar: its stage is
   // sized by this body's own height (`cqb`, WatchGridPanels.module.scss).

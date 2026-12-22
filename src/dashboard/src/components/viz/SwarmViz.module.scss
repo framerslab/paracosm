@@ -150,7 +150,7 @@ $read-size: 15px;
   // The scroll area keeps its scrollbar's gutter, and its rows give the
   // gutter's width back from their right inset, so they end where the
   // header's row does, scrolling or not.
-  scrollbar-gutter: stable;
+  scrollbar-gutter: var(--scrollbar-gutter);
   --viz-inset-end: var(--page-inset-end);
 
   > * { flex-shrink: 0; }
