@@ -626,10 +626,10 @@ async function measureScrolling(browser: Browser, look: Look, scrollCase: Scroll
 }
 
 for (const look of LOOKS) {
-  test(`with classic scrollbars every panel keeps the header's edges at 1440 px, scrolling or not, ${look}`, async ({ browser, browserType }) => {
+  test(`with classic scrollbars every panel keeps the header's edges at 1440 px, scrolling or not, ${look}`, async ({ browser, playwright }) => {
     test.setTimeout(900_000);
     const id = await runId(browser);
-    await withClassicScrollbars(browserType, async (classic) => {
+    await withClassicScrollbars(playwright.chromium, async (classic) => {
       // The two browsers draw what they are meant to: overlay scrollbars take no width, classic ones do.
       const probe = await openPage(classic, WIDE, look, `${DASHBOARD}/sim?tab=settings`);
       const overlayProbe = await openPage(browser, WIDE, look, `${DASHBOARD}/sim?tab=settings`);
