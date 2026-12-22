@@ -58,15 +58,20 @@ test('a server behind a flag or a build starts only when the step gives it and n
   assert.deepEqual(urlPorts(serversFor(suiteServers({ RUN_VIEW_FIXTURE: '1' }), [spec('chat-keep.spec.ts')])), [3456, 3490]);
 
   const screen = [spec('run-screen.spec.ts')];
-  assert.deepEqual(urlPorts(serversFor(suiteServers({}), screen)), [3456, 3461, 3462, 3464, 3470, 3476, 3477]);
-  assert.deepEqual(urlPorts(serversFor(suiteServers({ WATCH_BASE_DIST: '/tmp/base' }), screen)), [3456, 3461, 3462, 3464, 3470, 3476, 3477, 3478, 3479]);
+  assert.deepEqual(urlPorts(serversFor(suiteServers({}), screen)), [3456, 3476, 3477]);
+  assert.deepEqual(urlPorts(serversFor(suiteServers({ WATCH_BASE_DIST: '/tmp/base' }), screen)), [3456, 3476, 3477, 3478, 3479]);
 });
 
 /* The check that keeps the list whole: every port a spec's code names is
  * served by a server that lists the spec. */
 
 const FIXTURE_PORT = /(?<![\w.])(3[45]\d\d)(?!\w)/g;
-const RELATIVE_IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]+)['"]/g;
+const STATIC_IMPORT = /(?:^|[;\n])\s*(import|export)\s+(?:type\s+)?([^'";]*?)\s*from\s*['"](\.{1,2}\/[^'"]+)['"]/g;
+const BARE_IMPORT = /(?:\bimport\s*\(\s*|^\s*import\s+)['"](\.{1,2}\/[^'"]+)['"]/gm;
+
+function fixturePorts(text: string): number[] {
+  return [...text.matchAll(FIXTURE_PORT)].map(([, digits]) => Number(digits)).filter(port => port >= 3456 && port <= 3599);
+}
 
 function importedFile(from: string, path: string): string | undefined {
   const target = resolve(dirname(from), path);
@@ -75,19 +80,81 @@ function importedFile(from: string, path: string): string | undefined {
   return [target, target.replace(/\.js$/, '.ts'), `${target}.ts`].find(file => existsSync(file) && statSync(file).isFile());
 }
 
-/** Each fixture port the file names, and the files it imports name, with the first file that names it. */
-function reachedPorts(file: string, found = new Map<number, string>(), seen = new Set<string>()): Map<number, string> {
-  if (seen.has(file)) return found;
-  seen.add(file);
+/**
+ * The ports a module names, split in two: those of each exported constant
+ * the rest of the module never uses (`export const SERVERS = {...}`), which
+ * count only for a module that imports that name, and all the others.
+ */
+function modulePorts(source: string): { always: number[]; byExport: Map<string, number[]> } {
+  const lines = source.split('\n');
+  const blocks: { name: string; from: number; to: number }[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const name = /^export const (\w+)/.exec(lines[i])?.[1];
+    if (!name) continue;
+    let depth = 0;
+    for (let j = i; j < lines.length; j++) {
+      depth += (lines[j].match(/[({[]/g)?.length ?? 0) - (lines[j].match(/[)}\]]/g)?.length ?? 0);
+      if (depth <= 0 && /;\s*$/.test(lines[j])) {
+        blocks.push({ name, from: i, to: j });
+        i = j;
+        break;
+      }
+    }
+  }
+  const inBlock = (k: number) => blocks.some(({ from, to }) => k >= from && k <= to);
+  const always = fixturePorts(lines.filter((_, k) => !inBlock(k)).join('\n'));
+  const byExport = new Map<string, number[]>();
+  for (const { name, from, to } of blocks) {
+    const ports = fixturePorts(lines.slice(from, to + 1).join('\n'));
+    const elsewhere = lines.filter((_, k) => k < from || k > to).join('\n');
+    if (new RegExp(`\\b${name}\\b`).test(elsewhere)) always.push(...ports);
+    else byExport.set(name, ports);
+  }
+  return { always, byExport };
+}
+
+/** The names an import clause brings in, or 'all' for a namespace, a default import or a re-export. */
+function importedNames(kind: string, clause: string): Set<string> | 'all' {
+  if (kind === 'export' || clause.includes('*')) return 'all';
+  if (clause.split('{')[0].trim().replace(/,$/, '').trim()) return 'all';
+  const braces = /\{([^}]*)\}/.exec(clause)?.[1] ?? '';
+  return new Set(braces.split(',').map(part => part.trim().replace(/^type\s+/, '').split(/\s+as\s+/)[0].trim()).filter(Boolean));
+}
+
+/**
+ * Each fixture port a file names, and the parts of the modules it imports
+ * from tests-e2e/ and tests/ name, with the first file that names it.
+ */
+function reachedPorts(
+  file: string,
+  names: Set<string> | 'all' = 'all',
+  found = new Map<number, string>(),
+  seen = new Map<string, Set<string> | 'all'>(),
+): Map<number, string> {
   const source = readFileSync(file, 'utf8');
-  for (const [, digits] of source.matchAll(FIXTURE_PORT)) {
-    const port = Number(digits);
-    if (port >= 3456 && port <= 3599 && !found.has(port)) found.set(port, relative(root, file));
+  const { always, byExport } = modulePorts(source);
+  const where = relative(root, file);
+  let done = seen.get(file);
+  if (!done) {
+    done = new Set();
+    seen.set(file, done);
+    for (const port of always) if (!found.has(port)) found.set(port, where);
+    for (const [, kind, clause, path] of source.matchAll(STATIC_IMPORT)) {
+      const imported = importedFile(file, path);
+      if (imported) reachedPorts(imported, importedNames(kind, clause), found, seen);
+    }
+    for (const [, path] of source.matchAll(BARE_IMPORT)) {
+      const imported = importedFile(file, path);
+      if (imported) reachedPorts(imported, 'all', found, seen);
+    }
   }
-  for (const [, path] of source.matchAll(RELATIVE_IMPORT)) {
-    const imported = importedFile(file, path);
-    if (imported) reachedPorts(imported, found, seen);
+  if (done === 'all') return found;
+  for (const name of names === 'all' ? byExport.keys() : names) {
+    if (done.has(name)) continue;
+    done.add(name);
+    for (const port of byExport.get(name) ?? []) if (!found.has(port)) found.set(port, `${where} (${name})`);
   }
+  if (names === 'all') seen.set(file, 'all');
   return found;
 }
 
@@ -145,4 +212,21 @@ test('every server lists the specs it serves, by the name of a spec file that ex
   }
   assert.deepEqual(problems, []);
   assert.deepEqual(servers.filter(({ specs }) => specs === 'every').map(({ name }) => name), ['dashboard']);
+});
+
+test('an exported constant\'s ports count only for a module that imports it by name', () => {
+  const { always, byExport } = modulePorts([
+    "export const SERVERS = {",
+    "  admin: 'http://127.0.0.1:3461',",
+    "} as const;",
+    "export const USED = 'http://127.0.0.1:3462';",
+    "export const open = () => fetch(USED);",
+    "const OWN = 3470;",
+  ].join('\n'));
+  assert.deepEqual(always.sort(), [3462, 3470]);
+  assert.deepEqual([...byExport], [['SERVERS', [3461]], ['open', []]]);
+  assert.deepEqual(importedNames('import', '{ SERVERS, type Page, open as go }'), new Set(['SERVERS', 'Page', 'open']));
+  assert.equal(importedNames('import', '* as frame'), 'all');
+  assert.equal(importedNames('import', 'frame, { SERVERS }'), 'all');
+  assert.equal(importedNames('export', '{ SERVERS }'), 'all');
 });

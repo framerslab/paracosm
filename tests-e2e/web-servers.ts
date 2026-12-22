@@ -15,9 +15,11 @@ import type { PlaywrightTestConfig } from '@playwright/test';
  *
  * A new server lists, in `specs`, the spec files it serves by file name. A
  * new spec that reaches a server adds its file name to that server's list.
- * tests/scripts/e2e-web-servers.test.ts fails when a spec's code, or a
- * support module it imports, names a port (3456 to 3599) that no server
- * listing the spec answers on.
+ * tests/scripts/e2e-web-servers.test.ts fails when a spec's code, or the
+ * part of a support module it uses, names a port (3456 to 3599) that no
+ * server listing the spec answers on. A support module's exported constant
+ * counts for the specs that import it by name; the rest of the module
+ * counts for every spec that imports it.
  */
 
 type WebServer = Extract<NonNullable<PlaywrightTestConfig['webServer']>, unknown[]>[number];
@@ -112,22 +114,13 @@ export function serversFor(servers: readonly SuiteServer[], specs: readonly stri
   return servers.filter(({ on, specs: serves }) => on && (!names || serves === 'every' || names.some(name => serves.includes(name))));
 }
 
-// The specs that import tests-e2e/support/frame.ts, directly or through
-// start-run.ts: its SERVERS names the dashboard, the admin server (3461),
-// the shared run server (3462), the consent server (3464) and the hosted
-// demo's first screen server (3470), so each of those serves them.
-const FRAME_SPECS = [
-  'admin-token-field.spec.ts', 'ai-marks.spec.ts', 'builder-compile.spec.ts', 'builder-tabs.spec.ts',
-  'chat-address.spec.ts', 'chat-per-run.spec.ts', 'consent-bar.spec.ts', 'dashboard-downloads.spec.ts',
-  'digital-twin-events.spec.ts', 'digital-twin-page.spec.ts', 'example-replay-copy.spec.ts',
-  'first-screen-events.spec.ts', 'full-prompt.spec.ts', 'load-link.spec.ts', 'quickstart-leaders.spec.ts',
-  'reports-layout.spec.ts', 'run-control.spec.ts', 'run-per-visitor.spec.ts', 'run-screen.spec.ts',
-  'run-status-events.spec.ts', 'saved-run-replay.spec.ts', 'scenario-per-visitor.spec.ts',
-  'settings-key-field.spec.ts', 'settings-provider.spec.ts', 'sim-first-screen.spec.ts', 'sim-frame.spec.ts',
-  'sim-polish.spec.ts', 'simulation-provenance-pictures.spec.ts', 'site-header-pictures.spec.ts',
+// The specs that use SERVERS from tests-e2e/support/frame.ts: it names the
+// dashboard, the admin server (3461), the shared run server (3462), the
+// consent server (3464) and the hosted demo's first screen server (3470).
+const FRAME_SERVERS_SPECS = [
+  'first-screen-events.spec.ts', 'full-prompt.spec.ts', 'quickstart-leaders.spec.ts', 'reports-layout.spec.ts',
+  'settings-key-field.spec.ts', 'settings-provider.spec.ts', 'sim-frame.spec.ts', 'sim-polish.spec.ts',
   'site-header.spec.ts', 'site-pages.spec.ts', 'site-polish.spec.ts', 'studio-author.spec.ts',
-  'toolbox-log-and-share-link.spec.ts', 'visitor-keys-and-age.spec.ts', 'viz-rows-type.spec.ts',
-  'watch-reports-first-paint.spec.ts',
 ];
 
 const CHAT_SPECS = [
@@ -237,7 +230,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       name: 'admin write',
       command: 'PORT=3461 npx tsx tests-e2e/support/admin-write-server.ts',
       ports: [3461],
-      specs: FRAME_SPECS,
+      specs: [...FRAME_SERVERS_SPECS, 'admin-token-field.spec.ts'],
     }),
     // The same server with a scripted runner, for the spec that starts
     // real runs from several browsers at once through the real /setup.
@@ -275,9 +268,12 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       command: 'PORT=3462 npx tsx tests-e2e/support/shared-run-server.ts',
       ports: [3462],
       specs: [
-        ...FRAME_SPECS, 'forged-tool-view.spec.ts', 'library-runs-table.spec.ts', 'loading-placeholders.spec.ts',
-        'phone-rows-and-grid-window.spec.ts', 'phone-rows-more.spec.ts', 'visitor-legal-pictures.spec.ts',
-      ].filter((name, index, names) => names.indexOf(name) === index),
+        ...FRAME_SERVERS_SPECS,
+        'forged-tool-view.spec.ts', 'library-runs-table.spec.ts', 'loading-placeholders.spec.ts',
+        'phone-rows-and-grid-window.spec.ts', 'phone-rows-more.spec.ts', 'saved-run-replay.spec.ts',
+        'toolbox-log-and-share-link.spec.ts', 'visitor-keys-and-age.spec.ts', 'visitor-legal-pictures.spec.ts',
+        'viz-rows-type.spec.ts', 'watch-reports-first-paint.spec.ts',
+      ],
     }),
     // The same server with a Library to read, for the runs table spec:
     // sixteen runs of a visitor (3492), a first visit with one pinned
@@ -300,7 +296,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       name: 'cohort runs',
       command: 'PORT=3467 npx tsx tests-e2e/support/cohort-run-server.ts',
       ports: [3467],
-      specs: ['forged-tool-view.spec.ts', 'phone-rows-and-grid-window.spec.ts', 'phone-rows-more.spec.ts', 'viz-rows-type.spec.ts'],
+      specs: ['forged-tool-view.spec.ts', 'phone-rows-and-grid-window.spec.ts', 'phone-rows-more.spec.ts'],
     }),
     // The same server with one finished Mars Genesis pair run stored as a
     // session, built from the engine's kernel and the hosted demo's
@@ -318,7 +314,10 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       name: 'first screen',
       command: 'PORT=3470 npx tsx tests-e2e/support/first-screen-server.ts',
       ports: [3470, 3472],
-      specs: FRAME_SPECS,
+      specs: [
+        ...FRAME_SERVERS_SPECS, 'builder-tabs.spec.ts', 'sim-first-screen.spec.ts', 'site-header-pictures.spec.ts',
+        'visitor-keys-and-age.spec.ts',
+      ],
     }),
     // The first screen server with a compile fixture and its roster on
     // 3486, and the cohort run server with the builder's cohort, for the
@@ -468,7 +467,11 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       command: 'PORT=3464 CONSENT_SINK_PORT=3465 npx tsx tests-e2e/support/consent-server.ts',
       ports: [3464, 3465],
       specs: [
-        ...FRAME_SPECS, 'landing-below-first-screen.spec.ts', 'landing-first-screen.spec.ts', 'landing-leader-card.spec.ts',
+        ...FRAME_SERVERS_SPECS,
+        'builder-compile.spec.ts', 'builder-tabs.spec.ts', 'consent-bar.spec.ts', 'digital-twin-events.spec.ts',
+        'digital-twin-page.spec.ts', 'landing-below-first-screen.spec.ts', 'landing-first-screen.spec.ts',
+        'landing-leader-card.spec.ts', 'sim-first-screen.spec.ts', 'site-header-pictures.spec.ts',
+        'visitor-keys-and-age.spec.ts',
       ],
     }),
   ];
