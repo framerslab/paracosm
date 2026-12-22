@@ -911,3 +911,34 @@ button.foldHead {
     grid-row: 1;
   }
 }
+
+// ── Reports' page: the keys follow the list's own width ───────────────────
+//
+// Reports sets the list in a column far narrower than the window (about
+// 508 px at 1440 px), so the window's widths above would put the three
+// segments, Find a tool and, from 1440 px, Group and Actors on one row that
+// does not fit: the segments ran over Find a tool's label and its field
+// shrank to a few letters. On the page the filter is the one-row menu until
+// the list itself is 768 px wide, and Group and Actors keep their own row
+// until it is 1100 px wide. The dialog keeps the window's layout above.
+
+@container (max-width: 767px) {
+  [data-toolbox-list='page'] {
+    .segments { display: none; }
+
+    .menu { display: inline-grid; }
+
+    .find {
+      flex: 1 1 0;
+      margin-left: 0;
+    }
+  }
+}
+
+@container (max-width: 1099px) {
+  [data-toolbox-list='page'] {
+    .keyRows { display: grid; }
+
+    .lead .key { white-space: normal; }
+  }
+}

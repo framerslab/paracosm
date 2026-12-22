@@ -405,6 +405,9 @@
             "deptSummary": {
               "type": "string"
             },
+            "reportSummary": {
+              "type": "string"
+            },
             "aiWrittenFields": {
               "type": "array",
               "items": {
