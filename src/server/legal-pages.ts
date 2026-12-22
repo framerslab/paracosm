@@ -26,7 +26,7 @@ export type LegalPage = 'privacy' | 'terms';
  * tests/cli/server-app-site-pages.test.ts holds to this record.
  */
 export const LEGAL_UPDATED: Readonly<Record<LegalPage, string>> = Object.freeze({
-  privacy: '2026-12-05',
+  privacy: '2026-12-12',
   terms: '2026-12-05',
 });
 
