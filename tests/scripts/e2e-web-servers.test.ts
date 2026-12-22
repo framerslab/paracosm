@@ -25,6 +25,13 @@ test('option values are not read as spec names', () => {
   assert.deepEqual(builder, [spec('builder-compile.spec.ts')]);
   const screen = namedSpecs([...cli, 'test', 'tests-e2e/specs/run-screen.spec.ts', '-g', 'chat', '--reporter', 'list', '--project', 'chromium-desktop'], files);
   assert.deepEqual(screen, [spec('run-screen.spec.ts')]);
+  const debug = namedSpecs([...cli, 'test', '--debug', 'tests-e2e/specs/chat-keep.spec.ts', 'tests-e2e/specs/run-screen.spec.ts'], files);
+  assert.deepEqual(debug, [spec('chat-keep.spec.ts'), spec('run-screen.spec.ts')]);
+});
+
+test('words after -- are not spec names, as Playwright passes them to the tests', () => {
+  assert.deepEqual(namedSpecs([...cli, 'test', 'tests-e2e/specs/chat-keep.spec.ts', '--', 'run-screen'], files), [spec('chat-keep.spec.ts')]);
+  assert.equal(namedSpecs([...cli, 'test', '--', 'tests-e2e/specs/chat-keep.spec.ts'], files), undefined);
 });
 
 test('several specs named start the servers of each', () => {

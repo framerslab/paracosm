@@ -24,6 +24,7 @@ import type { PlaywrightTestConfig } from '@playwright/test';
 
 type WebServer = Extract<NonNullable<PlaywrightTestConfig['webServer']>, unknown[]>[number];
 
+/** One web server of the suite: its ports, the specs it serves, and whether this step may start it. */
 export interface SuiteServer {
   /** A short name for messages. */
   name: string;
@@ -36,6 +37,7 @@ export interface SuiteServer {
   webServer: WebServer;
 }
 
+/** The absolute path of tests-e2e/specs/, where Playwright finds the spec files. */
 export const SPECS_DIR = fileURLToPath(new URL('./specs/', import.meta.url));
 
 /** Every spec file Playwright runs, as absolute paths, in name order. */
@@ -48,13 +50,14 @@ export function specFiles(): string[] {
 
 // Options of `playwright test` that take the next word as their value, so
 // that word is not a spec name. --project takes every word up to the next
-// option. Options with an optional value take the next word too, as the
-// command line parser does.
+// option. A word after an option whose value is optional (--debug,
+// --shuffle, --update-snapshots) counts as a spec name: if it is the
+// option's value instead, its servers start for nothing, and none is missed.
 const VALUE_OPTIONS = new Set([
   '-c', '--config', '--add-reporter', '--browser', '--global-timeout', '-g', '--grep', '-G', '--grep-invert',
   '--last-failed-file', '--max-failures', '--output', '--repeat-each', '--reporter', '--retries', '--run-agents',
   '--shard', '--timeout', '--trace', '--tsconfig', '--ui-host', '--ui-port', '--update-source-method',
-  '-j', '--workers', '--debug', '--shuffle', '-u', '--update-snapshots',
+  '-j', '--workers',
 ]);
 // Options with which Playwright picks the files itself.
 const PICKING_OPTIONS = /^--(?:last-failed|only-changed|test-list|test-list-invert)(?:=|$)/;
@@ -72,10 +75,8 @@ export function namedSpecs(argv: readonly string[], files: readonly string[]): s
   const words: string[] = [];
   for (let i = at + 1; i < argv.length; i++) {
     const word = argv[i];
-    if (word === '--') {
-      words.push(...argv.slice(i + 1));
-      break;
-    }
+    // Playwright passes the words after -- on to the tests, not to its file filter.
+    if (word === '--') break;
     if (PICKING_OPTIONS.test(word)) return undefined;
     if (word.startsWith('-')) {
       if (word === '--project') {
