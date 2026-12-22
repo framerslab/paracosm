@@ -223,7 +223,9 @@ function buildSideTurnMap(
         const approvedCount = filtered.filter((tool) => tool?.approved !== false).length;
         block.depts[dept] = {
           aiWrittenFields: evt.data?.aiWrittenFields,
-          summary: (evt.data?.summary as string) || '',
+          // reportSummary holds the department's whole summary; runs saved
+          // before it existed carry only summary, the event's one-line form.
+          summary: (evt.data?.reportSummary as string) || (evt.data?.summary as string) || '',
           tools: approvedCount,
           citations: Number(evt.data?.citations ?? 0),
           citationList: (evt.data?.citationList as Array<{ text: string; url: string; doi?: string }>) || [],

@@ -717,9 +717,9 @@ export function extractColonistMemories(
       add({
         type: 'department',
         turn, time,
-        text: `Turn ${turn} (${TimeNoun} ${time}): ${d.department} department report: ${String(d.summary || '').slice(0, 300)}`,
+        text: `Turn ${turn} (${TimeNoun} ${time}): ${d.department} department report: ${String(d.reportSummary || d.summary || '').slice(0, 300)}`,
         tags: ['department', String(d.department), `turn-${turn}`],
-        words: String(d.summary || '').slice(0, 300),
+        words: String(d.reportSummary || d.summary || '').slice(0, 300),
       });
     }
 

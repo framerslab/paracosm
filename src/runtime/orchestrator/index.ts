@@ -172,7 +172,10 @@ export interface SimEventPayloadMap {
   /** Department finished analyzing. `citationList` is truncated to 5; full list lives on the returned report. */
   specialist_done: {
     department: string;
+    /** The event's one-line log summary (buildEventSummary), which cuts the report to 80 characters. */
     summary: string;
+    /** The department's whole summary, as its report wrote it. */
+    reportSummary: string;
     eventIndex: number;
     citations: number;
     citationList: Array<{ text: string; url: string; doi?: string }>;
@@ -1351,7 +1354,7 @@ async function runWithResearch(
     console.log(`  Turn ${turn}/${maxTurns}. ${TimeNoun} ${time}: ${turnEvents.length} event(s) [${milestone ? 'MILESTONE' : 'EMERGENT'}]`);
     console.log(`${'─'.repeat(50)}`);
 
-    emit('turn_start', { turn, time, title: turnEvents[0]?.title || '', crisis: turnEvents[0]?.description?.slice(0, 200) || '', category: turnEvents[0]?.category || '', births, deaths, metrics: state.metrics, emergent: !milestone, turnSummary: turnEvents[0]?.turnSummary || '', totalEvents: turnEvents.length, pacing: batchPacing,
+    emit('turn_start', { turn, time, title: turnEvents[0]?.title || '', crisis: turnEvents[0]?.description || '', category: turnEvents[0]?.category || '', births, deaths, metrics: state.metrics, emergent: !milestone, turnSummary: turnEvents[0]?.turnSummary || '', totalEvents: turnEvents.length, pacing: batchPacing,
       aiWrittenFields: eventsAuthored ? ['title', 'description', 'turnSummary'] : [],
     });
 
@@ -1677,7 +1680,7 @@ async function runWithResearch(
               history: ledgerEntry.history,
             };
           });
-          emit('specialist_done', { turn, time, department: dept, summary: report.summary, eventIndex: ei, citations: report.citations.length, citationList: report.citations.slice(0, 5).map(c => ({ text: c.text, url: c.url, doi: c.doi })), risks: report.risks, forgedTools: validTools, recommendedActions: report.recommendedActions?.slice(0, 2), aiWrittenFields });
+          emit('specialist_done', { turn, time, department: dept, summary: report.summary, reportSummary: report.summary, eventIndex: ei, citations: report.citations.length, citationList: report.citations.slice(0, 5).map(c => ({ text: c.text, url: c.url, doi: c.doi })), risks: report.risks, forgedTools: validTools, recommendedActions: report.recommendedActions?.slice(0, 2), aiWrittenFields });
           if (validTools.length) {
             const names = validTools.map(t => t.name).filter(Boolean);
             if (names.length) toolRegs[dept] = [...(toolRegs[dept] || []), ...names];

@@ -1895,9 +1895,14 @@ const PAIR_COUNT_LINE = '12 tools from 13 forges (1 re-forge) · 9 passed · 4 d
 /** Aria Chen's tool whose only forge did not pass, and that no report lists. */
 const SHELTER = 'dust_storm_shelter_plan';
 
-/** Chooses one filter: a segment from 768 px, the one-row menu below it. */
+/**
+ * Chooses one filter: a segment where the list shows them (the dialog from
+ * 768 px), the one-row menu otherwise (below 768 px, and Reports' column,
+ * which keeps the menu until the list itself is 768 px wide).
+ */
 async function chooseShow(toolbox: Locator, width: number, label: string): Promise<void> {
-  if (width >= 768) await toolbox.getByRole('radiogroup', { name: 'Show' }).getByRole('radio', { name: label, exact: true }).check();
+  const segments = toolbox.getByRole('radiogroup', { name: 'Show' });
+  if (width >= 768 && await segments.count()) await segments.getByRole('radio', { name: label, exact: true }).check();
   else await toolbox.getByRole('combobox', { name: 'Show' }).selectOption({ label });
 }
 
@@ -2508,6 +2513,12 @@ test.describe('the forged toolbox on the run\'s record', () => {
         expect(await rowLine(rowOf(section, RADIATION))).toEqual(REQUEST_ALONE);
         await expect(rowOf(section, LANDING).locator('[data-row-meta]')).toHaveText('A1 Aria Chen · engineering · turn 1 · used 1 time');
         await expect(section.locator('[data-toolbox-stations] > *')).toHaveText(['Request', 'Code', 'Tests', 'Judge', 'Added']);
+        // Reports' column is narrower than the window: the filter is the one-row
+        // menu there, and Find a tool keeps room for its words beside it.
+        await expect(section.getByRole('combobox', { name: 'Show' })).toBeVisible();
+        await expect(section.getByRole('radiogroup', { name: 'Show' })).toHaveCount(0);
+        const find = (await section.getByLabel('Find a tool').first().boundingBox())!;
+        expect(find.width, 'Find a tool keeps room for its words').toBeGreaterThanOrEqual(120);
         await chooseShow(section, size.width, 'Did not pass 3');
         expect(await namesOf(rowsOf(section))).toEqual([SHELTER, RADIATION, MORALE]);
         await chooseShow(section, size.width, 'All 12');
