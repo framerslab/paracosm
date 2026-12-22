@@ -14,32 +14,47 @@
  * The probe scrolls as every panel does: thin, as tokens.css draws every
  * scrollbar. A browser that keeps no stable gutter (scrollbar-gutter) gets
  * 0px, so a panel there keeps the frame's inset whether its scrollbar shows
- * or not. The width is measured again when the window resizes, as a page
- * zoom changes a scrollbar's width in CSS pixels.
+ * or not. The probe stays on the page, out of sight, and the width is
+ * measured again whenever the probe's inner width changes: a page zoom
+ * changes a scrollbar's width in CSS pixels, and a desktop can switch
+ * between overlay and classic scrollbars while the page is open (a mouse
+ * plugged in, or the system's setting changed).
  */
-export function scrollbarWidth(doc: Document = document): number {
-  const view = doc.defaultView;
+const PROBE_STYLE = 'position:fixed;top:0;left:-200px;width:100px;height:100px;overflow-y:scroll;scrollbar-width:thin;visibility:hidden;pointer-events:none';
+
+/** The width the probe's scrollbar takes, or 0 where the browser keeps no stable gutter. */
+function probeWidth(probe: HTMLElement): number {
+  const view = probe.ownerDocument.defaultView;
   if (!view?.CSS?.supports('scrollbar-gutter', 'stable')) return 0;
-  const probe = doc.createElement('div');
-  probe.setAttribute('aria-hidden', 'true');
-  probe.style.cssText = 'position:absolute;top:0;left:0;width:100px;height:100px;overflow-y:scroll;scrollbar-width:thin;visibility:hidden;pointer-events:none';
-  doc.body.appendChild(probe);
-  const width = probe.offsetWidth - probe.clientWidth;
-  probe.remove();
-  return Math.max(0, width);
+  return Math.max(0, probe.offsetWidth - probe.clientWidth);
 }
 
-/** Sets --scrollbar-w and --scrollbar-gutter on the root now and whenever the window resizes; returns what stops it. */
+/**
+ * Sets --scrollbar-w and --scrollbar-gutter on the root now and whenever a
+ * scrollbar's width changes; returns what stops it.
+ */
 export function keepScrollbarWidth(view: Window = window): () => void {
-  const root = view.document.documentElement;
+  const doc = view.document;
+  const root = doc.documentElement;
+  const probe = doc.createElement('div');
+  probe.setAttribute('aria-hidden', 'true');
+  probe.style.cssText = PROBE_STYLE;
+  doc.body.appendChild(probe);
   const set = () => {
-    const measured = scrollbarWidth(view.document);
+    const measured = probeWidth(probe);
     const width = `${measured}px`;
     const gutter = measured > 0 ? 'stable' : 'auto';
     if (root.style.getPropertyValue('--scrollbar-w') !== width) root.style.setProperty('--scrollbar-w', width);
     if (root.style.getPropertyValue('--scrollbar-gutter') !== gutter) root.style.setProperty('--scrollbar-gutter', gutter);
   };
   set();
+  // The probe's inner width changes with its scrollbar's: a zoom, or a switch between overlay and classic scrollbars.
+  const observer = typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(set) : null;
+  observer?.observe(probe);
   view.addEventListener('resize', set);
-  return () => view.removeEventListener('resize', set);
+  return () => {
+    observer?.disconnect();
+    view.removeEventListener('resize', set);
+    probe.remove();
+  };
 }
