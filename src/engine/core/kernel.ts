@@ -188,8 +188,23 @@ export interface PolicyEffect {
   events: TurnEvent[];
 }
 
+/** The people a run holds when neither its caller nor its scenario names a number. */
+export const DEFAULT_POPULATION = 100;
+
+/**
+ * The people a run of `scenario` holds when its caller names no number: the
+ * population the scenario declares (`setup.defaultPopulation`, 1 for a
+ * digital twin of one person), else {@link DEFAULT_POPULATION}. A declared
+ * value that is not a whole number of at least 1 counts as none.
+ */
+export function declaredPopulation(scenario?: { setup?: { defaultPopulation?: number } }): number {
+  const declared = scenario?.setup?.defaultPopulation;
+  return typeof declared === 'number' && Number.isInteger(declared) && declared >= 1 ? declared : DEFAULT_POPULATION;
+}
+
 export interface SimulationInitOverrides {
   startTime?: number;
+  /** The people on the starting roster. Absent: {@link declaredPopulation} of `scenario`. */
   initialPopulation?: number;
   /**
    * Source for scenario-declared world bag initials. When present, the
@@ -227,7 +242,7 @@ export class SimulationKernel {
     const yearsPerUnit = typeof init.yearsPerUnit === 'number' && Number.isFinite(init.yearsPerUnit) && init.yearsPerUnit > 0
       ? init.yearsPerUnit
       : init.scenario ? yearsPerTimeUnit(init.scenario.labels, init.scenario.setup) : 1;
-    const agents = generateInitialPopulation(seed, startTime, keyPersonnel, init.initialPopulation ?? 100, rosterDepartments, yearsPerUnit);
+    const agents = generateInitialPopulation(seed, startTime, keyPersonnel, init.initialPopulation ?? declaredPopulation(init.scenario), rosterDepartments, yearsPerUnit);
 
     // Layer sources: Mars-heritage defaults (the ones the scenario
     // declares) → scenario declarations → caller overlays (last writer

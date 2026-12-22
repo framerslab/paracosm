@@ -21,6 +21,7 @@ import type { ScenarioPackage, ActorInput, LlmProvider, SimulationModelConfig } 
 import type { RunArtifact } from '../../engine/schema/index.js';
 import type { CompileOptions } from '../../engine/compiler/types.js';
 import type { KeyPersonnel } from '../../engine/core/agent-generator.js';
+import { declaredPopulation } from '../../engine/core/kernel.js';
 import type { CostPreset } from '../../cli/sim-config.js';
 import {
   normalizeCredential,
@@ -94,6 +95,8 @@ export interface SimulateResponse {
  */
 export interface SimulateRunOptions {
   maxTurns?: number;
+  /** The people on the starting roster: see {@link SIMULATE_MAX_POPULATION}. */
+  initialPopulation?: number;
   seed?: number;
   startTime?: number;
   captureSnapshots?: boolean;
@@ -136,6 +139,15 @@ export interface SimulateDeps {
   /** Run one leader against a scenario and return a RunArtifact. */
   runSimulation: (leader: ActorInput, keyPersonnel: KeyPersonnel[], options: SimulateRunOptions) => Promise<RunArtifact>;
 }
+
+/**
+ * The most people a /simulate run holds. The run holds the population its
+ * scenario declares, and the scenario comes from the request's body, so the
+ * body would otherwise set the size of a run the server's keys can pay for.
+ * 100 is the roster every /simulate run held before a run read its
+ * scenario's population.
+ */
+export const SIMULATE_MAX_POPULATION = 100;
 
 function writeJson(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
@@ -197,6 +209,7 @@ export async function handleSimulate(
     artifact = await deps.runSimulation(leader, [], {
       scenario: scenarioPkg,
       maxTurns: options.maxTurns,
+      initialPopulation: Math.min(declaredPopulation(scenarioPkg), SIMULATE_MAX_POPULATION),
       seed: options.seed,
       startTime: options.startTime,
       captureSnapshots: options.captureSnapshots ?? false,

@@ -24,6 +24,8 @@ import { z } from 'zod';
 import { AiAuthorshipInputSchema } from '../../engine/ai-authorship.js';
 import { compileFromSeed } from '../../engine/compiler/compile-from-seed.js';
 import { defaultCompileModel } from '../../engine/compiler/index.js';
+import { declaredPopulation } from '../../engine/core/kernel.js';
+
 import { TWIN_RUN_TURNS } from '../digital-twin-example.js';
 import { generateQuickstartActors, QuickstartActorShortfallError } from '../../runtime/world-model/index.js';
 import { WorldModel } from '../../runtime/world-model/index.js';
@@ -45,6 +47,9 @@ import type { BroadcastFn } from '../../cli/pair-runner.js';
 import { RunCapacityError, RUN_CAPACITY_RETRY_AFTER_SECONDS } from '../live-runs.js';
 import { UrlRefusedError } from '../../engine/compiler/public-url-fetch.js';
 import { classifyProviderError } from '../../runtime/util/provider-errors.js';
+
+/** The most people a digital twin run holds, on any server and any key: the 100 a twin always ran. */
+export const TWIN_MAX_POPULATION = 100;
 
 /** A run the server opened for a digital-twin request. */
 export interface OpenedRun {
@@ -282,6 +287,8 @@ export interface QuickstartModelCalls {
   runModels?: SimulationModelConfig;
   /** The most turns a Digital Twin run takes. */
   maxTurns?: number;
+  /** The most people a Digital Twin run holds. */
+  maxPopulation?: number;
   /** The most leaders an actor call writes. */
   maxActors?: number;
 }
@@ -526,9 +533,10 @@ export interface QuickstartDeps {
     admitCall: () => QuickstartRefusal | null;
     /** Charges the caller's run of the day; `refund` gives it back when the run cannot open. */
     run: { admit: () => QuickstartRefusal | null; refund: () => void };
-    /** The hosted demo's caps on a run: its turns and its leaders. */
+    /** The hosted demo's caps on a run: its turns, its leaders and its people. */
     maxTurns: number;
     maxActors: number;
+    maxPopulation?: number;
   };
 }
 
@@ -1181,6 +1189,9 @@ export async function handleGroundScenario(
  *   if the body does not supply one.
  * - Options default to maxTurns=2, seed=11, costPreset='economy' so a
  *   single intervention run completes in ~30-90s on prod.
+ * - The run holds the population its scenario declares
+ *   (`setup.defaultPopulation`: 1 for both built-in twin scenarios), within
+ *   the hosted demo's people cap on the host's keys.
  *
  * Response shape: `{ artifact, durationMs }` on success.
  *
@@ -1378,6 +1389,15 @@ async function runTwin(
   // routing's, which hold with the limiter off too), else the limits' turn
   // cap and the economy tier.
   const maxTurns = Math.min(options.maxTurns ?? TWIN_RUN_TURNS, calls.maxTurns ?? hostLimits?.maxTurns ?? Number.POSITIVE_INFINITY);
+  // The people the scenario declares (one for each built-in twin), within the
+  // hosted demo's people cap on a host-paid run, and never more than the 100 a
+  // twin always ran: a scenario compiled from a seed may declare up to 1,000,
+  // and every person costs a model reaction on the first turn.
+  const initialPopulation = Math.min(
+    declaredPopulation(world.scenario),
+    calls.maxPopulation ?? hostLimits?.maxPopulation ?? TWIN_MAX_POPULATION,
+    TWIN_MAX_POPULATION,
+  );
   send('status', {
     phase: 'parallel',
     maxTurns,
@@ -1402,6 +1422,7 @@ async function runTwin(
         intervention: intervention as InterventionConfig,
         actor: effectiveLeader,
         maxTurns,
+        initialPopulation,
         seed: options.seed ?? 11,
         costPreset,
         provider: calls.provider,
