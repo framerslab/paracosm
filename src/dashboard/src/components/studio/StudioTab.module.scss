@@ -7,10 +7,13 @@
   flex: 1;
   // The page frame (assets/site-header.css): the scroll spans the window and
   // its padding puts the tab row and the panels in the header's column, so
-  // the Author tab's file area can draw its drop edge in the gutter.
+  // the Author tab's file area can draw its drop edge in the gutter. The tab
+  // keeps its scrollbar's gutter and gives its width back from the right
+  // inset.
   padding-block: 20px 24px;
-  padding-inline: var(--page-inset);
+  padding-inline: var(--page-inset) var(--page-inset-end);
   overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 
 .errorBanner {

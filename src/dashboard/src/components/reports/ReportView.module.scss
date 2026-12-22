@@ -5,8 +5,10 @@
 .empty {
   flex: 1;
   overflow-y: auto;
-  // The page frame (assets/site-header.css).
-  padding: var(--space-section) var(--page-inset);
+  scrollbar-gutter: stable;
+  // The page frame (assets/site-header.css), the scrollbar's width given
+  // back from the right inset.
+  padding: var(--space-section) var(--page-inset-end) var(--space-section) var(--page-inset);
   background: var(--bg-deep);
 }
 
@@ -67,6 +69,14 @@
   background: var(--bg-deep);
 
   @media (width >= 1024px) { scroll-padding-block-start: 16px; }
+
+  // Under 1,024 px the report is the frame's last column: its scrollbar
+  // stands in the gutter beside the frame (--scrollbar-w,
+  // assets/site-header.css). From 1,024 px the contents rail ends the row.
+  @media (width < 1024px) {
+    margin-inline-end: calc(-1 * var(--scrollbar-w));
+    scrollbar-gutter: stable;
+  }
 }
 
 .reportHead {

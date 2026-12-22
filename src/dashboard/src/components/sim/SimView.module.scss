@@ -35,6 +35,11 @@
   // One vertical scrollbar and never a sideways one inside the page: a row
   // that scrolls sideways is a one-row scroller with its own arrow keys.
   overflow-x: hidden;
+  // The body keeps its scrollbar's gutter, and what it holds gives the
+  // gutter's width back from its right inset (--page-inset-end,
+  // assets/site-header.css): it ends where the header's row does, scrolling
+  // or not.
+  scrollbar-gutter: stable;
 
   // A pair's turn takes the height there is under the play bar: its stage is
   // sized by this body's own height (`cqb`, WatchGridPanels.module.scss).
@@ -330,7 +335,7 @@
   min-width: 0;
   // The page frame (assets/site-header.css): a turn's panels start and end
   // where the header's row does, as the verdict's do.
-  padding: 0 var(--page-inset) var(--frame-side-padding);
+  padding: 0 var(--page-inset-end) var(--frame-side-padding) var(--page-inset);
   font: 400 var(--font-read)/1.4 var(--sans);
   color: var(--text-1);
   background: var(--bg-deep);
@@ -732,7 +737,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--frame-gap) var(--frame-side-padding);
-  padding: var(--frame-gap) var(--page-inset);
+  padding: var(--frame-gap) var(--page-inset-end) var(--frame-gap) var(--page-inset);
   color: var(--text-2);
   font: 400 var(--font-read)/1.4 var(--sans);
 }
@@ -743,7 +748,7 @@
   display: grid;
   flex: none;
   gap: var(--frame-gap);
-  padding: var(--frame-side-padding) var(--page-inset);
+  padding: var(--frame-side-padding) var(--page-inset-end) var(--frame-side-padding) var(--page-inset);
 }
 
 // SimView marks the body itself. A :has() asked of the body would be checked again on each change inside it, and a
@@ -756,7 +761,7 @@
   flex: none;
   grid-template-rows: minmax(0, 1fr);
   block-size: 420px;
-  padding: var(--frame-side-padding) var(--page-inset);
+  padding: var(--frame-side-padding) var(--page-inset-end) var(--frame-side-padding) var(--page-inset);
 
   // A phone's lines scroll in a box of their own (Trace.module.scss).
   @media (width < 600px) {
@@ -778,7 +783,7 @@
   --focus-switch: calc(var(--frame-target-size) + var(--frame-rule-width) + var(--frame-gap));
 
   position: relative;
-  padding-inline: var(--page-inset);
+  padding-inline: var(--page-inset) var(--page-inset-end);
 
   @media (width >= 600px) { --focus-switch: 0px; }
 }
@@ -806,7 +811,7 @@
   // Over the field's people, marks and hover cards, which stand on layers up to 11 (ClickPopover.module.scss).
   z-index: 12;
   inset-block-start: var(--frame-gap);
-  inset-inline-end: var(--page-inset);
+  inset-inline-end: var(--page-inset-end);
   inline-size: min(380px, 40%);
   max-block-size: calc(100cqb - 2 * var(--frame-gap));
   overflow-y: auto;

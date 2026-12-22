@@ -11,6 +11,8 @@ They live in `assets/site-header.css`, the sheet every page reads (the dashboard
 | `--page-max` | 1200 px | The column every page's content stands in, centred |
 | `--page-gutter` | 16 px under 600 px, 24 px from 600 px | The least space at each side of the column |
 | `--page-inset` | `max(--page-gutter, (100vw - --page-max) / 2)` | The side padding that puts the content of a block as wide as the window in the column |
+| `--scrollbar-w` | 0 px, or a classic scrollbar's width | The width a scrollbar takes from the box that scrolls, measured by the dashboard (`src/dashboard/src/theme/scrollbarWidth.ts`) |
+| `--page-inset-end` | `max(0px, --page-inset - --scrollbar-w)` | The right inset of a panel that scrolls across the window, or of a block inside one |
 | `--space-section` | 24 px | The space between a page's sections and above its first |
 | `--space-card` | 16 px | The padding inside a card or a panel |
 | `--space-heading` | 8 px | The space between a heading and its text |
@@ -23,11 +25,20 @@ The header's row is `--page-max` plus a gutter at each side, centred, so its hom
 - A block that stands in the column, such as the Run tab's first screen, takes `max-inline-size: var(--page-max)` and `margin-inline: auto` inside a parent padded by the gutter.
 - A block that stands in the column and carries its own padding, such as the empty state of Watch and Reports (`layout/EmptyTab.module.scss`), is sized as the header's row is: `max-inline-size: calc(var(--frame-column) + 2 * var(--frame-side-padding))`, `margin-inline: auto` and the gutter as its padding. Its words then start at the column's edge, not a padding inside it.
 - Studio's tab scrolls across the window and takes `padding-inline: var(--page-inset)`. The Author tab's file area reaches its 12 px padding and its 2 px drop edge out into the gutter with a negative inline margin, so its words stand on the column's edges, and the dashed edge, drawn only while a file is held over the area, stands in the gutter.
-- Visualization's scrolling area keeps a scrollbar gutter, so its grid does not resize when a scrollbar comes and goes. Its rows give that gutter's width back from their right inset (`--viz-inset-end` in `SwarmViz.module.scss`).
+- Visualization's scrolling area keeps a scrollbar gutter, so its grid does not resize when a scrollbar comes and goes. Its rows give that gutter's width back from their right inset (`--viz-inset-end` in `SwarmViz.module.scss`, set to `--page-inset-end` inside the scrolling area).
 - Watch draws its play bar, the turn on screen, the verdict and its foot bars in the column, so the panels keep their edges whether the run plays or stands at its verdict.
 - Chat's people column starts and its conversation ends at the column's edges from 600 px; the conversation keeps no padding of its own at its right there.
 - The API docs' container is the column; TypeDoc's content keeps its own padding at its left, beside the menu's rule, and none at its right.
 - The Library's tab is never wider than the column, so its "wide" layout (the open run at 60 per cent, from 1,440 px of tab) no longer applies: from 1,100 px the list and the open run stand at 44 and 56 per cent.
+
+## Under a classic scrollbar
+
+A desktop that draws classic scrollbars (Windows with a mouse, macOS set to always show scrollbars, most Linux desktops) takes each scrollbar's width from the box that scrolls. Every dashboard panel that scrolls gives that width back, so its content starts and ends at the header's edges and only the scrollbar stands in the right gutter (#588):
+
+- `src/dashboard/src/theme/scrollbarWidth.ts` measures a thin scrollbar, as the dashboard draws every scrollbar, and sets `--scrollbar-w` on the root when the page opens and when the window resizes. Overlay scrollbars take no width, so on a phone and on a desktop that draws them it is 0 px and every panel keeps the layout it has there. A browser without `scrollbar-gutter` gets 0 px too.
+- A panel that scrolls across the window keeps its scrollbar's gutter (`scrollbar-gutter: stable`) and takes `--page-inset-end` as its right inset in place of `--page-inset`: Run (`QuickstartView.module.scss` `.view`), Studio (`StudioTab.module.scss` `.tab`), the Library (`LibraryTab.module.scss` `.tab`), Reports with no run (`ReportView.module.scss` `.empty`) and Settings (`SettingsPanel.module.scss` `.content`). A panel that carries no padding of its own, Watch's body (`SimView.module.scss` `.scrollableBody`) and Visualization's scrolling area, keeps the gutter, and each block inside it takes `--page-inset-end` at its right: a turn, the verdict, the trace, the focus view and its card, and Visualization's rows.
+- A panel that scrolls inside the frame, at its right edge, keeps the gutter and reaches into the frame's gutter by the scrollbar's width (`margin-inline-end: calc(-1 * var(--scrollbar-w))`): Chat's conversation and first screen from 600 px, the Library's open run beside the list, and the report under 1,024 px, where no contents rail ends the row. The Library's tab does not scroll while a run is open beside the list, so it keeps no gutter then.
+- With the gutter kept, a panel's content stands in the same place whether it is taller than the panel or not, so it does not move sideways when its scrollbar appears.
 
 ## The Library's one run
 
@@ -40,4 +51,4 @@ The three-line table now draws the header's rule above its first row and the sam
 
 ## The check
 
-`tests-e2e/specs/page-frame.spec.ts` measures what each page's first screen draws below the header (words, pictures, fields, edges and filled boxes) against the header's edges at 1,440 and 390 px in both looks, Watch at its verdict and while it plays, and the Library's one example run. Reports and Watch with no run, Watch with a replay that is not found and Studio's Author panel are each measured inside their own element, so a framed row beside them cannot stand in for their edges. `tests-e2e/support/page-frame.ts` holds the measure.
+`tests-e2e/specs/page-frame.spec.ts` measures what each page's first screen draws below the header (words, pictures, fields, edges and filled boxes) against the header's edges at 1,440 and 390 px in both looks, Watch at its verdict and while it plays, and the Library's one example run. Reports and Watch with no run, Watch with a replay that is not found and Studio's Author panel are each measured inside their own element, so a framed row beside them cannot stand in for their edges. A second pass opens Chromium without `--hide-scrollbars`, so it draws classic scrollbars, and measures each panel at 1,440 px in both looks, in a 900 px tall window and a 2,400 px one, against the same page under overlay scrollbars: Run, Watch at its verdict and on a turn, Studio, Visualization, the Library with one run and with sixteen, Reports with a report and with none, Chat's first screen and a long conversation, and Settings. The panel that scrolls at the frame's right edge is measured inside itself as well. `tests-e2e/support/page-frame.ts` holds the measure; it measures a box that scrolls to its scrollbar.

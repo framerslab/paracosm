@@ -732,6 +732,13 @@ button.link {
   overflow-y: auto;
   scrollbar-width: thin;
 
+  // From 600 px the first screen ends at the frame's edge and its scrollbar
+  // stands in the gutter beside it (--scrollbar-w, assets/site-header.css).
+  @media (min-width: $tablet) {
+    margin-inline-end: calc(-1 * var(--scrollbar-w));
+    scrollbar-gutter: stable;
+  }
+
   // On a phone the three people stand in the people column, between the
   // map and the list, and the page is the one scroller.
   @media (max-width: $phone) {
@@ -1161,6 +1168,13 @@ button.link {
   overflow-y: auto;
   padding: 16px var(--chat-pad-end) 16px 24px;
   scrollbar-width: thin;
+
+  // From 600 px the conversation ends at the frame's edge and its scrollbar
+  // stands in the gutter beside it (--scrollbar-w, assets/site-header.css).
+  @media (min-width: $tablet) {
+    margin-inline-end: calc(-1 * var(--scrollbar-w));
+    scrollbar-gutter: stable;
+  }
 
   @media (max-width: $phone) { padding: 16px; }
 }

@@ -7,10 +7,12 @@
   flex-direction: column;
   gap: 20px;
   // The page frame (assets/site-header.css): the Run page starts and ends
-  // where the header's row does at every width.
-  padding: var(--run-view-pad-top) var(--page-inset) 24px;
+  // where the header's row does at every width. The view keeps its
+  // scrollbar's gutter and gives its width back from the right inset.
+  padding: var(--run-view-pad-top) var(--page-inset-end) 24px var(--page-inset);
   height: 100%;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   // The view holds what it places: a spoken-only name (.sr-only, placed
   // absolutely) stays inside this scroller instead of lengthening the
   // document past the page's foot.

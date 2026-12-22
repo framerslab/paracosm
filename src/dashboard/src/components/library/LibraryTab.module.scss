@@ -11,12 +11,16 @@
   flex-direction: column;
   gap: 1rem;
   // The page frame (assets/site-header.css): the list starts and ends where
-  // the header's row does, the section space above and below it.
+  // the header's row does, the section space above and below it. The tab
+  // keeps its scrollbar's gutter and gives its width back from the right
+  // inset (--page-inset-end).
   padding: var(--space-section) var(--page-inset);
+  padding-inline-end: var(--page-inset-end);
   background: var(--bg-deep);
   flex: 1;
   overflow-y: auto;
   scrollbar-width: thin;
+  scrollbar-gutter: stable;
   min-height: 0;
   font-family: var(--sans);
   color: var(--text-1);
@@ -157,6 +161,10 @@
   column-gap: 1.5rem;
   row-gap: 1rem;
   overflow: hidden;
+  // The tab does not scroll here, so it keeps no gutter: the open run's
+  // column scrolls at the frame's edge and reaches into the gutter instead.
+  padding-inline-end: var(--page-inset);
+  scrollbar-gutter: auto;
 
   > .header {
     grid-column: 1;
@@ -175,11 +183,14 @@
   }
 
   // The open run, the two runs compared, or the line that says the second run did not load.
+  // Its scrollbar stands in the gutter beside the frame (--scrollbar-w, assets/site-header.css).
   > .split > :not(.listColumn) {
     grid-column: 2;
     grid-row: 1 / span 2;
     min-height: 0;
+    margin-inline-end: calc(-1 * var(--scrollbar-w));
     overflow-y: auto;
+    scrollbar-gutter: stable;
   }
 
   > .deleted {

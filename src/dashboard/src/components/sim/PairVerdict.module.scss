@@ -2,7 +2,8 @@
   min-inline-size: 0;
   // The page frame (assets/site-header.css): the verdict's panels start and
   // end where the header's row does, as a turn's do while the run plays.
-  padding: var(--frame-side-padding) var(--page-inset);
+  // They stand in Watch's body, whose scrollbar --page-inset-end gives back.
+  padding: var(--frame-side-padding) var(--page-inset-end) var(--frame-side-padding) var(--page-inset);
   color: var(--text-1);
   background: var(--bg-deep);
   overflow-wrap: anywhere;
