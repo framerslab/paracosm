@@ -162,8 +162,8 @@ test.describe('the report at 1,440 px', () => {
       expect(html, `the ${heading} section`).toContain(`<h2>${heading}</h2>`);
     }
     // Each turn under its own heading, each leader's decisions under the leader's name.
-    expect(html).toMatch(/<h2>Turn 1 \u2014 Y\d+/);
-    expect(html).toMatch(/<h2>Turn 2 \u2014 Y\d+/);
+    expect(html).toMatch(/<h2>Turn 1 \u2014 Y(?:ear )?\d+/);
+    expect(html).toMatch(/<h2>Turn 2 \u2014 Y(?:ear )?\d+/);
     expect(html).toMatch(/<h2>Aria Chen[ <]/);
     expect(html).toMatch(/<h2>Dietrich Voss[ <]/);
     // Every tool of the run, though the page draws its list a window at a time
@@ -267,7 +267,9 @@ test.describe('the report at 1,440 px', () => {
     await field.fill('7');
     await field.press('Enter');
     await expect(pager.getByText('Page 7 of 12', { exact: true })).toBeVisible();
-    await expect(table.locator('tbody tr').first().locator('td').first()).toHaveText('151');
+    await expect(table.locator('tbody tr').first().locator('td').first()).toHaveText('A151');
+    // The first column is the leader's actor number in the run, never a rank the verdict could contradict.
+    await expect(table.getByRole('columnheader').first()).toHaveText('Actor');
     await expect(page).toHaveURL(/[?&]leaders-page=7\b/);
     await page.reload();
     await expect(report.getByRole('form', { name: 'Pages of the end table' }).getByText('Page 7 of 12', { exact: true }))
