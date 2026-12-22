@@ -266,6 +266,7 @@ test('a turn of a year or less runs as it did before long turns settled morale e
     'mars-genesis, seed 101, 100 people, 17 one-year turns': shortTurns(marsScenario, 101, 100, 17, 1),
     'mars-genesis, seed 950, 30 people, 17 one-year turns': shortTurns(marsScenario, 950, 30, 17, 1),
   };
+  t.diagnostic(`atlas lab and digital twin rows: ${JSON.stringify(unshielded)}`);
   t.diagnostic(`mars rows: ${JSON.stringify(mars)}`);
   const pick = (keys: string[]) => Object.fromEntries(keys.map(k => [k, pinned[k]]));
   assert.deepEqual(unshielded, pick(Object.keys(unshielded)), 'Atlas Lab and the Digital Twin');

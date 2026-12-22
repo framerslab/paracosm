@@ -255,6 +255,83 @@ export function turnHazard(pYear: number, years: number): number {
   return 1 - Math.pow(1 - pYear, years);
 }
 
+/**
+ * How far a colony's morale stands between collapse (0.2 and under) and
+ * full content (1), as a share from 0 to 1 that the birth and partnership
+ * rates read. It follows a smooth S-curve, `3t^2 - 2t^3` with
+ * `t = (morale - 0.2) / 0.8`: flat at both ends, so a collapsing colony
+ * and a thriving one keep close to the rates they had when these rolls
+ * read morale against a single level, and steepest in the middle, where a
+ * leader's choices move morale most (a colony losing 0.15 of morale a turn
+ * ends near 0.6, one gaining 0.3 a turn ends near 1). Morale 0.4 gives
+ * 0.156, 0.6 gives 0.5, 0.8 gives 0.844 and 0.9 gives 0.957. A morale that
+ * is not a number reads as collapse, as it did against the old levels.
+ */
+export function moraleShare(morale: number): number {
+  if (!Number.isFinite(morale)) return 0;
+  const t = Math.max(0, Math.min(1, (morale - 0.2) / 0.8));
+  return t * t * (3 - 2 * t);
+}
+
+/**
+ * The base yearly birth rate: 0.02 in a colony short of food (six months
+ * of food or less), else from 0.02 at collapse to 0.08 at full morale
+ * along {@link moraleShare}. Morale 0.6 gives 0.05 and 0.9 gives 0.077.
+ * It replaces a rate of 0.08 over morale 0.4 and 0.02 under it, a level
+ * a colony reached only near collapse, so births read morale over the whole range a
+ * run reaches with no step anywhere in it.
+ */
+export function yearlyBirthRate(morale: number, fedEnough: boolean): number {
+  return fedEnough ? 0.02 + 0.06 * moraleShare(morale) : 0.02;
+}
+
+/**
+ * The base yearly partnership rate: from 0.03 at collapse to 0.10 at full
+ * morale along {@link moraleShare}. Morale 0.6 gives 0.065 and 0.9 gives
+ * 0.097. It replaces a rate of 0.10 over morale 0.35 and 0.03 under it, a
+ * level a colony reached only near collapse, so partnerships read morale over the whole range a run reaches with no
+ * step anywhere in it.
+ */
+export function yearlyPartnershipRate(morale: number): number {
+  return 0.03 + 0.07 * moraleShare(morale);
+}
+
+/**
+ * A person's yearly chance of dying of despair, from age 18:
+ * `0.05 * (0.5 + emotionality) * (1 - mood)^5`, where `mood` is the lower
+ * of the person's psych score and the colony's morale. A person despairs
+ * from their own low psych or from living in a colony whose morale is
+ * low, whichever is worse, and emotional people more readily. The fifth
+ * power keeps the chance near zero while mood is high and lets it climb
+ * as mood falls: about one in two million a year at 0.9, one in two
+ * thousand at 0.6, 0.004 at 0.4, 0.016 at 0.2 and 0.05 at 0 (for an
+ * emotionality of one half). At psych 0.1 and under it stays close to the
+ * old `(0.2 - psych) * 0.25` (0.0295 against 0.025 at 0.1, 0.05 for both
+ * at 0), and it opens with no step where the old rate began at psych 0.2.
+ * A morale that is not a number leaves psych alone to set the mood.
+ */
+export function yearlyDespairRate(psychScore: number, morale: unknown, emotionality: number): number {
+  const psych = Number.isFinite(psychScore) ? psychScore : 1;
+  const mood = typeof morale === 'number' && Number.isFinite(morale) ? Math.min(psych, morale) : psych;
+  const low = 1 - Math.max(0, Math.min(1, mood));
+  return 0.05 * (0.5 + emotionality) * Math.pow(low, 5);
+}
+
+/**
+ * How a despair death reads in the event log. The chance reads the lower
+ * of psych and morale ({@link yearlyDespairRate}), so the description names
+ * the one that drove it: the colony's morale where it is under the
+ * person's psych, else the person's own decline. A morale that is not a
+ * number leaves the person's decline.
+ */
+export function despairDeathDescription(age: number, psychScore: number, morale: unknown): string {
+  const psych = psychScore.toFixed(2);
+  if (typeof morale === 'number' && Number.isFinite(morale) && morale < psychScore) {
+    return `died at age ${age} of despair in a colony at morale ${morale.toFixed(2)} (psych ${psych})`;
+  }
+  return `died at age ${age} of prolonged psychological decline (psych ${psych})`;
+}
+
 /** Accident weight by department: who is more often in harm's way. */
 const ROLE_ACCIDENT_WEIGHT: Record<string, number> = {
   engineering: 1.5,
@@ -321,8 +398,9 @@ export function supplyRateFactor(level: number): number {
  *   above 0.5, from age 30;
  * - starvation: `(1 - foodMonthsReserve) * 0.15` a year while the colony
  *   holds under a month of food;
- * - despair: `(0.2 - psychScore) * 0.25 * (0.5 + emotionality)` a year
- *   while psych is under 0.2, from age 18;
+ * - despair: `0.05 * (0.5 + emotionality) * (1 - mood)^5` a year, where
+ *   mood is the lower of psych and the colony's morale, from age 18
+ *   ({@link yearlyDespairRate});
  * - fracture: `(60 - boneDensityPct) * 0.003` a year under 60 percent
  *   bone density, from age 40;
  * - accident: 0.003 a year times the department's weight, from age 18,
@@ -352,8 +430,8 @@ export function causeHazards(
   const food = metrics.foodMonthsReserve;
   const starvation = typeof food === 'number' && food < 1 ? (1 - food) * 0.15 : 0;
 
-  const despair = ageYears >= 18 && health.psychScore < 0.2
-    ? (0.2 - health.psychScore) * 0.25 * (0.5 + agent.hexaco.emotionality)
+  const despair = ageYears >= 18
+    ? yearlyDespairRate(health.psychScore, metrics.morale, agent.hexaco.emotionality)
     : 0;
 
   const bone = health.boneDensityPct;
@@ -680,12 +758,12 @@ function progressStep(input: StepInput): number {
       continue;
     }
 
-    // 2d. Despair: a psych score under 0.2, weighted by emotionality.
+    // 2d. Despair: the lower of psych and colony morale, weighted by
+    // emotionality (yearlyDespairRate).
     // Covered as a real phenomenon in long-duration isolation studies
     // (Antarctic, submarine crews, ISS).
     if (dies('despair')) {
-      killColonist(c, 'despair',
-        `died at age ${age} of prolonged psychological decline (psych ${c.health.psychScore.toFixed(2)})`);
+      killColonist(c, 'despair', despairDeathDescription(age, c.health.psychScore, metrics.morale));
       continue;
     }
 
@@ -718,13 +796,14 @@ function progressStep(input: StepInput): number {
   // every unpartnered colonist stays unpartnered for the whole run.
   // Compatibility is scored off HEXACO similarity (closer = higher
   // affinity) with a small Extraversion boost (extraverts initiate
-  // more readily) and morale floor (low-morale colonies form fewer
-  // relationships). Deterministic from seed.
+  // more readily), at a rate that rises with morale (low-morale colonies
+  // form fewer relationships; yearlyPartnershipRate). Deterministic from
+  // seed.
   const unpartneredAdults = colonists.filter(c => c.health.alive
     && ageOf(c) >= 20
     && ageOf(c) <= 60
     && !c.social.partnerId);
-  const partnerRate = metrics.morale > 0.35 ? 0.10 : 0.03;
+  const partnerRate = yearlyPartnershipRate(metrics.morale);
   for (let i = 0; i < unpartneredAdults.length; i++) {
     const a = unpartneredAdults[i];
     if (a.social.partnerId) continue;
@@ -787,7 +866,9 @@ function progressStep(input: StepInput): number {
   // A run that carries no food store (its scenario declares none) is not
   // short of food.
   const fedEnough = typeof metrics.foodMonthsReserve !== 'number' || metrics.foodMonthsReserve > 6;
-  const baseBirthRate = metrics.morale > 0.4 && fedEnough ? 0.08 : 0.02;
+  // The base rate rises with morale and drops to 0.02 when food is short
+  // (yearlyBirthRate).
+  const baseBirthRate = yearlyBirthRate(metrics.morale, fedEnough);
   // Partnered couples: 3x the base rate (stable relationships, higher
   // intentional birth decisions). Unpartnered pairs: 0.3x the base rate.
   const partneredBirthProb = per(baseBirthRate * 3);

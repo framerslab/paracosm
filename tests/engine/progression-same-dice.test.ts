@@ -110,10 +110,12 @@ test('the dose a colonist takes reads the habitat', () => {
 });
 
 test('the colony\'s morale reaches its people', (t) => {
-  // Morale pulls each person's psych a little every year. A colony held at
-  // 0.2 for forty years wears its people down until despair takes some of
-  // them, partners and outside contacts notwithstanding; one held at 0.8,
-  // on the same seed, loses nobody to despair. A long turn settles morale
+  // Morale pulls each person's psych a little every year, and the despair
+  // chance reads the lower of psych and morale. A colony held at 0.2 for
+  // forty years wears its people down and loses some of them to despair,
+  // partners and outside contacts notwithstanding; one held at 0.8, where
+  // the despair chance is under 0.00003 a year, on the same seed loses
+  // nobody to despair. A long turn settles morale
   // each year it spans, so the test holds it each year, on one-year turns.
   const run = (morale: number) => {
     const k = mars();

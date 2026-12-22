@@ -50,7 +50,8 @@ test('each cause reads its own part of the person and the world', () => {
   const hungry = { population: 30, morale: 0.8, foodMonthsReserve: 0.2 };
   const h = causeHazards(person({ psychScore: 0.1, boneDensityPct: 50 }, 'engineering'), fed, 65, 8);
   near(h.natural, turnHazard(0.01, 8), 'natural at 65');
-  near(h.despair, turnHazard(0.1 * 0.25 * 1.0, 8), 'despair at psych 0.1');
+  // Despair reads the lower of psych (0.1) and morale (0.8): 0.05 * (1 - 0.1)^5 a year.
+  near(h.despair, turnHazard(0.05 * 0.9 ** 5, 8), 'despair at psych 0.1');
   near(h.fracture, turnHazard(10 * 0.003, 8), 'fracture at 50 percent bone');
   near(h.accident, turnHazard(0.003 * 1.5, 8), 'an engineer\'s accident');
   assert.equal(h.starvation, 0, 'a fed colony');
