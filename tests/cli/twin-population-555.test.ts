@@ -27,7 +27,7 @@ import { compileScenario } from '../../src/engine/compiler/index.js';
 import { loadDiskCustomScenarios } from '../../src/cli/custom-scenarios.js';
 import { DEMO_EXECUTION } from '../../src/cli/sim-config.js';
 import { WorldModel } from '../../src/runtime/world-model/index.js';
-import { DEFAULT_DIGITAL_TWIN_LEADER } from '../../src/server/routes/quickstart.js';
+import { DEFAULT_DIGITAL_TWIN_LEADER, TWIN_MAX_POPULATION } from '../../src/server/routes/quickstart.js';
 import { TWIN_REQUEST, TWIN_SCENARIO_ID } from '../../src/server/digital-twin-example.js';
 import { InterventionConfigSchema, SubjectConfigSchema, type RunArtifact } from '../../src/engine/schema/index.js';
 import type { MilestoneEventDef, ScenarioPackage } from '../../src/engine/types.js';
@@ -236,6 +236,7 @@ async function askedFor(
   t: TestContext,
   hosted: boolean,
   bodies: Array<Record<string, unknown>>,
+  world: ScenarioPackage = clinic,
 ): Promise<Array<{ scenario: string; initialPopulation: unknown; maxTurns: unknown }>> {
   const asked: Array<{ scenario: string; initialPopulation: unknown; maxTurns: unknown }> = [];
   t.mock.method(WorldModel.prototype, 'intervene', async function (this: WorldModel, opts: { initialPopulation?: number; maxTurns?: number }) {
@@ -252,7 +253,7 @@ async function askedFor(
       }
     }, {
       env: { PARACOSM_HOSTED_DEMO: hosted ? 'true' : '', OPENAI_API_KEY: HOST_KEY },
-      extra: { getDigitalTwinWorld: async () => WorldModel.fromScenario(clinic) },
+      extra: { getDigitalTwinWorld: async () => WorldModel.fromScenario(world) },
     });
   } finally {
     restore();
@@ -293,4 +294,11 @@ test('#555: on the hosted demo a host-paid twin holds its scenario\'s people wit
     ['product-first-week', 1],
     ['corporate-quarterly', 40],
   ]);
+});
+
+test('#555: a twin never holds more than 100 people, whatever its scenario declares, on any server and any key', async (t) => {
+  const crowd = { ...clinic, setup: { ...clinic.setup, defaultPopulation: 1000 } } as ScenarioPackage;
+  const asked = await askedFor(t, false, [noScenario, { ...noScenario, apiKey: 'sk-visitor-not-real-555' }], crowd);
+  assert.equal(TWIN_MAX_POPULATION, 100);
+  assert.deepEqual(asked.map(a => a.initialPopulation), [100, 100]);
 });

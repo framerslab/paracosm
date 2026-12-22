@@ -25,6 +25,7 @@ import { AiAuthorshipInputSchema } from '../../engine/ai-authorship.js';
 import { compileFromSeed } from '../../engine/compiler/compile-from-seed.js';
 import { defaultCompileModel } from '../../engine/compiler/index.js';
 import { declaredPopulation } from '../../engine/core/kernel.js';
+
 import { TWIN_RUN_TURNS } from '../digital-twin-example.js';
 import { generateQuickstartActors, QuickstartActorShortfallError } from '../../runtime/world-model/index.js';
 import { WorldModel } from '../../runtime/world-model/index.js';
@@ -46,6 +47,9 @@ import type { BroadcastFn } from '../../cli/pair-runner.js';
 import { RunCapacityError, RUN_CAPACITY_RETRY_AFTER_SECONDS } from '../live-runs.js';
 import { UrlRefusedError } from '../../engine/compiler/public-url-fetch.js';
 import { classifyProviderError } from '../../runtime/util/provider-errors.js';
+
+/** The most people a digital twin run holds, on any server and any key: the 100 a twin always ran. */
+export const TWIN_MAX_POPULATION = 100;
 
 /** A run the server opened for a digital-twin request. */
 export interface OpenedRun {
@@ -1386,10 +1390,13 @@ async function runTwin(
   // cap and the economy tier.
   const maxTurns = Math.min(options.maxTurns ?? TWIN_RUN_TURNS, calls.maxTurns ?? hostLimits?.maxTurns ?? Number.POSITIVE_INFINITY);
   // The people the scenario declares (one for each built-in twin), within the
-  // hosted demo's people cap on a host-paid run.
+  // hosted demo's people cap on a host-paid run, and never more than the 100 a
+  // twin always ran: a scenario compiled from a seed may declare up to 1,000,
+  // and every person costs a model reaction on the first turn.
   const initialPopulation = Math.min(
     declaredPopulation(world.scenario),
-    calls.maxPopulation ?? hostLimits?.maxPopulation ?? Number.POSITIVE_INFINITY,
+    calls.maxPopulation ?? hostLimits?.maxPopulation ?? TWIN_MAX_POPULATION,
+    TWIN_MAX_POPULATION,
   );
   send('status', {
     phase: 'parallel',
