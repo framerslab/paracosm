@@ -12,12 +12,20 @@
   color: var(--text-1);
 }
 
+// The tab's panel and the site's foot under it. The page scrolls to the foot
+// but draws no scrollbar of its own: its content is always taller than it,
+// so a classic scrollbar would take its width from every panel at all times,
+// and the panel that scrolls draws the one scrollbar at the window's edge
+// (--page-inset-end, assets/site-header.css).
 .page {
   display: flex;
   flex: 1;
   min-height: 0;
   flex-direction: column;
   overflow: auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar { display: none; }
 }
 
 .main {
