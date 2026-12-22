@@ -685,3 +685,29 @@ for (const look of LOOKS) {
     });
   });
 }
+
+test("with classic scrollbars Studio's Author tab never scrolls sideways, its file area inside the tab's right inset", async ({ playwright }) => {
+  test.setTimeout(120_000);
+  await withClassicScrollbars(playwright.chromium, async (classic) => {
+    // Under 600 px the frame's inset is the 16 px gutter, less the scrollbar: narrower than the file area's reach.
+    for (const width of [560, 1100]) {
+      await test.step(`${width} px`, async () => {
+        const page = await openPage(classic, { width, height: 900 }, 'dark', `${DASHBOARD}/sim?tab=studio`);
+        try {
+          await emptyHeading(page, '#studio-panel-author', 'Make a scenario');
+          await settle(page, 'dark');
+          await page.screenshot({ path: `${PICTURES}/studio-author-classic-scrollbars-${width}.png` });
+          const tab = await page.locator('#tabpanel-studio').evaluate((panel) => {
+            const scroller = Array.from(panel.querySelectorAll('*')).find(el => /(auto|scroll)/.test(getComputedStyle(el).overflowY));
+            return scroller ? { sideways: scroller.scrollWidth - scroller.clientWidth, scrollbar: (scroller as HTMLElement).offsetWidth - scroller.clientWidth } : null;
+          });
+          expect(tab, "Studio's tab scrolls").not.toBeNull();
+          expect(tab!.scrollbar, 'the tab keeps a classic scrollbar\'s gutter').toBeGreaterThan(0);
+          expect(tab!.sideways, `Studio's tab at ${width} px holds what it draws across its width`).toBeLessThanOrEqual(0);
+        } finally {
+          await page.context().close();
+        }
+      });
+    }
+  });
+});
