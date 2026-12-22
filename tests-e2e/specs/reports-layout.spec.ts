@@ -267,7 +267,9 @@ test.describe('the report at 1,440 px', () => {
     await field.fill('7');
     await field.press('Enter');
     await expect(pager.getByText('Page 7 of 12', { exact: true })).toBeVisible();
-    await expect(table.locator('tbody tr').first().locator('td').first()).toHaveText('151');
+    await expect(table.locator('tbody tr').first().locator('td').first()).toHaveText('A151');
+    // The first column is the leader's actor number in the run, never a rank the verdict could contradict.
+    await expect(table.getByRole('columnheader').first()).toHaveText('Actor');
     await expect(page).toHaveURL(/[?&]leaders-page=7\b/);
     await page.reload();
     await expect(report.getByRole('form', { name: 'Pages of the end table' }).getByText('Page 7 of 12', { exact: true }))

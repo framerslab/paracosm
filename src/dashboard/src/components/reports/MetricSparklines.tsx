@@ -145,7 +145,12 @@ export function MetricSparklines({ metrics, leaderAName, leaderBName, cohort }: 
   );
 }
 
-/** Every leader's figures at the end as lines of a download, whatever page or search the table shows. */
+/**
+ * Every leader's figures at the end as lines of a download, whatever page or
+ * search the table shows. Each line opens with the leader's actor number (A1,
+ * A2, as the run names them), which is their slot in the run and not a rank:
+ * the verdict says who won.
+ */
 export function finalFigureLines(metrics: MetricSeries[], actorIds: string[]): string[] {
   return (metrics[0]?.series ?? []).map(row => {
     const place = actorIds.indexOf(row.actorId);
@@ -153,7 +158,7 @@ export function finalFigureLines(metrics: MetricSeries[], actorIds: string[]): s
       const last = metric.series?.[place]?.points.at(-1);
       return `${metric.label} ${last ? formatValue(metric, last.value) : 'not recorded'}`;
     });
-    return `${place + 1} ${row.name}: ${figures.join(', ')}.`;
+    return `A${place + 1} ${row.name}: ${figures.join(', ')}.`;
   });
 }
 
@@ -214,12 +219,12 @@ export function ReportFinalFigures({ metrics, actorIds }: { metrics: MetricSerie
         </label>}
       </div>
       <table aria-label="Final leader figures">
-        <thead><tr><th scope="col">Place</th><th scope="col">Leader</th>
+        <thead><tr><th scope="col">Actor</th><th scope="col">Leader</th>
           {columns.map(metric => <th scope="col" key={metric.id}>{metric.label}</th>)}
         </tr></thead>
         <tbody>{rows.slice((shown - 1) * perPage, shown * perPage).map(row => {
           const place = actorIds.indexOf(row.actorId);
-          return <tr key={row.actorId}><td>{place + 1}</td><th scope="row">{row.name}</th>
+          return <tr key={row.actorId}><td>A{place + 1}</td><th scope="row">{row.name}</th>
             {columns.map(metric => {
               const last = metric.series?.[place]?.points.at(-1);
               return <td key={metric.id}>{last ? formatValue(metric, last.value) : '—'}</td>;
