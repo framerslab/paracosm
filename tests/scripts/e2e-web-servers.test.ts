@@ -45,6 +45,10 @@ test('a name that matches several spec files picks each of them, as Playwright d
   const chats = files.filter(file => basename(file).includes('chat-'));
   assert.ok(chats.length > 10);
   assert.deepEqual(named, chats);
+  assert.deepEqual(namedSpecs([...cli, 'test', 'CHAT.KEEP'], files), [spec('chat-keep.spec.ts')]);
+  for (const pattern of ['chat-(keep|look)', '/chat-keep/', 'chat-ke*p', 'tests-e2e\\specs']) {
+    assert.equal(namedSpecs([...cli, 'test', pattern], files), undefined, pattern);
+  }
 });
 
 test('a run with no spec named, or one Playwright picks files for, starts every server', () => {

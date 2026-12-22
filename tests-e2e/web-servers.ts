@@ -63,11 +63,32 @@ const VALUE_OPTIONS = new Set([
 const PICKING_OPTIONS = /^--(?:last-failed|only-changed|test-list|test-list-invert)(?:=|$)/;
 
 /**
+ * A test for the files a word picks. Playwright reads the word as a regular
+ * expression, any case, tried on the file's absolute path. This reads a word
+ * of plain characters and dots, a dot standing for any one character, which
+ * is every spec path; for a word with any other pattern character, or a
+ * `/pattern/`, it gives no test, and every server starts.
+ */
+function fileMatcher(pattern: string): ((file: string) => boolean) | undefined {
+  if (/[*+?^$|()[\]{}\\]/.test(pattern) || /^\/.*\/[gi]*$/.test(pattern)) return undefined;
+  const word = pattern.toLowerCase();
+  return file => {
+    const path = file.toLowerCase();
+    for (let at = 0; at + word.length <= path.length; at++) {
+      let k = 0;
+      while (k < word.length && (word[k] === '.' || word[k] === path[at + k])) k++;
+      if (k === word.length) return true;
+    }
+    return false;
+  };
+}
+
+/**
  * The spec files a `playwright test` command line names, matched the way
  * Playwright matches them (each word a pattern tried on the file's absolute
  * path, any `:line:column` dropped). Undefined when it names none, when
- * Playwright picks the files, or when a word matches no spec file: every
- * server starts then.
+ * Playwright picks the files, or when a word matches no spec file or is a
+ * pattern fileMatcher does not read: every server starts then.
  */
 export function namedSpecs(argv: readonly string[], files: readonly string[]): string[] | undefined {
   const at = argv.indexOf('test', 2);
@@ -92,17 +113,9 @@ export function namedSpecs(argv: readonly string[], files: readonly string[]): s
   const named = new Set<string>();
   for (const word of words) {
     const pattern = /^(.*?):(\d+):?(\d+)?$/.exec(word)?.[1] ?? word;
-    let re: RegExp;
-    try {
-      const literal = /^\/(.*)\/([gi]*)$/.exec(pattern);
-      re = literal ? new RegExp(literal[1], literal[2]) : new RegExp(pattern, 'gi');
-    } catch {
-      return undefined;
-    }
-    const matched = files.filter(file => {
-      re.lastIndex = 0;
-      return re.test(file);
-    });
+    const matches = fileMatcher(pattern);
+    if (!matches) return undefined;
+    const matched = files.filter(matches);
     if (matched.length === 0) return undefined;
     for (const file of matched) named.add(file);
   }
