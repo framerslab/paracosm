@@ -49,7 +49,7 @@ export function keepScrollbarWidth(view: Window = window): () => void {
   };
   set();
   // The probe's inner width changes with its scrollbar's: a zoom, or a switch between overlay and classic scrollbars.
-  const observer = typeof view.ResizeObserver === 'function' ? new view.ResizeObserver(set) : null;
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(set) : null;
   observer?.observe(probe);
   view.addEventListener('resize', set);
   return () => {
