@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { TAB_RELOAD_GUARD_MS, TAB_RELOAD_KEY, createTabReload } from './tabReload';
+import { TAB_FILE_CHECK_MS, TAB_RELOAD_GUARD_MS, TAB_RELOAD_KEY, createTabReload } from './tabReload';
 
 const FILE = new URL('https://paracosm.example/assets/ReportView-abc123.js#tab-retry-1');
 
@@ -91,6 +91,29 @@ test('no answer at all (offline, a dropped connection) keeps the page', async ()
   const tab = page(new TypeError('Failed to fetch'));
   assert.equal(await tab.reload(FILE), false);
   assert.equal(tab.reloads, 0);
+});
+
+test('a check the server never answers gives up after its deadline, so the tab shows its failure', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let signal: AbortSignal | undefined;
+  let reloads = 0;
+  const reload = createTabReload({
+    origin: () => 'https://paracosm.example',
+    head: (_url, abort) => { signal = abort; return new Promise<number>(() => {}); },
+    storage: () => ({ getItem: () => null, setItem: () => {} }),
+    reload: () => { reloads += 1; },
+    now: () => 0,
+  });
+  let answer: boolean | undefined;
+  const asked = reload(FILE).then(value => { answer = value; });
+  t.mock.timers.tick(TAB_FILE_CHECK_MS - 1);
+  await Promise.resolve();
+  assert.equal(answer, undefined, 'still waiting before the deadline');
+  t.mock.timers.tick(1);
+  await asked;
+  assert.equal(answer, false);
+  assert.equal(reloads, 0);
+  assert.equal(signal?.aborted, true, 'the request is cancelled');
 });
 
 test('without a file to ask about, the page stays', async () => {

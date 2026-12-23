@@ -22,11 +22,14 @@ export const TAB_RELOAD_KEY = 'paracosm:tab-reload-at';
 /** A page that reloaded for a missing file this recently does not reload again. */
 export const TAB_RELOAD_GUARD_MS = 5 * 60_000;
 
+/** How long the check waits for the server's answer about a file. */
+export const TAB_FILE_CHECK_MS = 5_000;
+
 export interface TabReloadDeps {
   /** The page's own origin: a file on another site is not judged. */
   origin: () => string;
   /** Asks the server for a file's headers and answers its status. */
-  head: (url: string) => Promise<number>;
+  head: (url: string, signal: AbortSignal) => Promise<number>;
   /** The browser tab's session storage; may throw where storage is off. */
   storage: () => Pick<Storage, 'getItem' | 'setItem'>;
   reload: () => void;
