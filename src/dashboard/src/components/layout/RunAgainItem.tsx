@@ -21,6 +21,7 @@ import {
   type PersistedActor,
 } from '../../hooks/useLastLaunchConfig';
 import { resolveSetupRedirectHref } from '../../tab-routing';
+import { sendRunEvent } from '../../analytics/send';
 import { emitLaunched, markRunLaunchHandoff } from '../../scenario-sync';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { readLaunchSettings, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
@@ -48,6 +49,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
         setNotice(transportError);
         return;
       }
+      const started = performance.now();
       const res = await fetch('/setup', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -72,6 +74,8 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
         return;
       }
       if (data.redirect) {
+        // The page that opens next sends this run's finish, so its start is sent here, as Start's is.
+        sendRunEvent('simulation_started', performance.now() - started);
         emitLaunched(window, data.visitorId);
         // The server took the run: it replaces the Digital Twin views.
         runStart();

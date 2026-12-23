@@ -334,6 +334,13 @@ export interface UseSSEOptions {
    * a run the page does not show, nor for the page's own reset().
    */
   onRunCleared?: (runKey: string) => void;
+  /**
+   * The key of the run the page before this one launched in this tab
+   * (scenario-sync.ts, readRunLaunchHandoff), null for none. That run is
+   * already open when this page's stream connects, so it arrives in the
+   * stream's replay, and its run events are still this page's to send.
+   */
+  launchedRunKey?: string | null;
 }
 
 /** The run fields of SSEState, empty: a page that holds no run. */
@@ -355,6 +362,9 @@ export function useSSE(options: UseSSEOptions = {}) {
   // Read when run_cleared arrives, so the stream is not reopened for a new callback.
   const onRunClearedRef = useRef(options.onRunCleared);
   onRunClearedRef.current = options.onRunCleared;
+  // Read when a run opens, as above.
+  const launchedRunKeyRef = useRef<string | null>(null);
+  launchedRunKeyRef.current = options.launchedRunKey ?? null;
   const [state, setState] = useState<SSEState>({
     status: 'connecting',
     ...emptyRun(),
@@ -750,7 +760,8 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     // The run whose metrics this page sends. A page counts a run it saw
     // open: its active_scenario came live, after the first connection's
     // replay_done or on a reconnect after that point, or the page launched
-    // the run. The page that watched a historical run already counted it.
+    // the run, or the page before it in this tab did and handed it over. The
+    // page that watched a historical run already counted it.
     let observedRun: string | null = null;
     let startedAt = Date.now();
     let terminalSent = false;
@@ -979,7 +990,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         const previousRunKey = runKeyRef.current;
         const newRun = runKey !== null && (fromFile || runKey !== previousRunKey);
         if (!replaySessionId && newRun) {
-          const sawOpen = caughtUp || runKey === ownRunKeyRef.current;
+          const sawOpen = caughtUp || runKey === ownRunKeyRef.current || runKey === launchedRunKeyRef.current;
           observedRun = sawOpen ? runKey : null;
           startedAt = runFacts?.startedAt ?? Date.now();
           terminalSent = false;
