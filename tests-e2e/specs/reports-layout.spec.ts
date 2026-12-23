@@ -328,7 +328,7 @@ test.describe('the report at 1,440 px', () => {
 test('with Sources open the report fits a phone, long addresses and all', async ({ page }) => {
   test.skip(before, 'the base build lets Sources run past the report');
   await page.setViewportSize({ width: 390, height: 844 });
-  // The stored run cites no source, so its reports are given two, one of them an address with no place to break.
+  // The stored run cites no source, so its reports are given twelve, one of them an address with no place to break.
   await page.route('**/sessions/*/replay', async route => {
     const answer = await route.fetch();
     const body = (await answer.text()).split('\n').map(line => {
@@ -336,6 +336,7 @@ test('with Sources open the report fits a phone, long addresses and all', async 
       const frame = JSON.parse(line.slice(5));
       if (frame?.type !== 'specialist_done') return line;
       frame.data.citationList = [
+        ...Array.from({ length: 10 }, (_, n) => ({ text: `Source ${n + 1}`, url: `https://example.org/source-${n + 1}` })),
         { text: 'Mars Express MARSIS detected subsurface ice deposits across Arcadia Planitia', url: 'https://example.org/marsis' },
         { text: '', url: `https://example.org/${'subsurface'.repeat(12)}` },
       ];
@@ -348,9 +349,15 @@ test('with Sources open the report fits a phone, long addresses and all', async 
   const fold = report.locator('#references details').first();
   await expect(fold).toBeAttached();
   await fold.evaluate(node => { (node as HTMLDetailsElement).open = true; });
-  await expect(fold.locator('li')).toHaveCount(2);
+  await expect(fold.locator('li')).toHaveCount(12);
   await expect(fold.locator('li').first()).toBeVisible();
   expect(await report.evaluate(node => node.scrollWidth - node.clientWidth), 'the report with Sources open').toBeLessThanOrEqual(0);
+  // A two-digit number stands on one line, as a one-digit one does.
+  const numberHeight = (at: number) => fold.locator('li').nth(at).locator('span').first().evaluate(node => {
+    const range = document.createRange(); range.selectNodeContents(node);
+    return Math.round(range.getBoundingClientRect().height);
+  });
+  expect(await numberHeight(11), 'the height of [12]').toBe(await numberHeight(0));
 });
 
 test('on a finished run, a leader with fewer events in a turn is said to have had no further one', async ({ page }) => {
