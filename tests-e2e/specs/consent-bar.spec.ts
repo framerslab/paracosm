@@ -1887,3 +1887,44 @@ test('a run launched from the page before is counted to its finish, once, though
     await context.close();
   }
 });
+
+test('Run again counts its run once at the start and once at the finish', async ({ browser }) => {
+  const { context, page } = await open(browser, 'run-again');
+  try {
+    const scenario = await (await context.request.get('/scenario')).json();
+    await page.goto('/');
+    await bar(page).getByRole('button', { name: 'Accept all' }).click();
+    // The launch Run again repeats (useLastLaunchConfig.ts).
+    await page.evaluate(id => localStorage.setItem('paracosm:lastLaunchConfig', JSON.stringify({ scenarioId: id, seed: 950, turns: 1, actors: [] })), scenario.id);
+    const counts: Request[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/event' && request.url().startsWith(BASE)) counts.push(request);
+    });
+    // The page opens on a finished run, seen before; the launch's page finds the new run already open.
+    let launched = false;
+    await page.route('**/setup', route => { launched = true; return route.fulfill({ json: { redirect: '/sim', runKey: 'fixture-again' } }); });
+    await page.route('**/events', route => {
+      const frames: Array<[string, unknown]> = [
+        ['connected', {}], ['active_scenario', { id: scenario.id, runKey: launched ? 'fixture-again' : 'fixture-first' }],
+        ['sim', { type: 'turn_done', leader: 'Fixture leader', turn: 1, data: { title: 'one', _cost: { totalTokens: 900, totalCostUSD: 0.009, llmCalls: 1 } } }],
+        ['complete', {}], ['replay_done', {}],
+      ];
+      return route.fulfill({
+        contentType: 'text/event-stream',
+        body: frames.map(([event, data]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`).join(''),
+      });
+    });
+    await page.goto('/sim?tab=sim');
+    await page.getByRole('button', { name: 'Open run actions menu', exact: true }).click();
+    const again = page.getByRole('menuitem', { name: /^Run again with seed\+1/ });
+    await expect(again).toBeVisible();
+    await again.click();
+    const run = () => namedPosts({ vendor: [], counts, fonts: [] }, 0)
+      .filter(event => /^simulation_(started|finished|failed)$/.test(event.n)).map(event => event.n);
+    await expect.poll(run).toEqual(['simulation_started', 'simulation_finished']);
+    await page.waitForTimeout(SETTLE_MS);
+    expect(run()).toEqual(['simulation_started', 'simulation_finished']);
+  } finally {
+    await context.close();
+  }
+});
