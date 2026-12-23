@@ -129,7 +129,7 @@ export function MetricSparklines({ metrics, leaderAName, leaderBName, cohort }: 
 
   return (
     <div className={styles.section} aria-label="Leader figures">
-      {phone && <OneRowScroller label="figures" role="group" ariaLabel="Choose a figure">
+      {phone && <OneRowScroller label="figures" className={styles.keys} role="group" ariaLabel="Choose a figure">
         {populated.map(metric => (
           <button key={metric.id} type="button" aria-pressed={metric === active}
             onClick={() => setSelected(metric.id)}>{metric.label}</button>
