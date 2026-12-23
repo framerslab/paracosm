@@ -533,6 +533,16 @@ export function useSSE(options: UseSSEOptions = {}) {
     if (waitedFor !== null && waitingRunKeyRef.current === null) reconnectRef.current?.();
   }, [clearLocalRun]);
 
+  /**
+   * The server has let go of a run, and the page has emptied its view of it.
+   * A stream opened with that run's token was that run's: opened again, it is
+   * the visitor's, whose own run can have opened before this one went. A
+   * launch that waits for its run opens its stream itself.
+   */
+  const leaveRunStream = useCallback((runKey: string) => {
+    if (streamRunKeyRef.current === runKey && waitingRunKeyRef.current === null) reconnectRef.current?.();
+  }, []);
+
   const stopRun = useCallback(async (runKey: string): Promise<StopResult> => {
     if (replaySessionId || shownFromFileRef.current || runKeyRef.current !== runKey || pendingStopRef.current) return 'stale';
     const pending = { key: runKey, cleared: false };
@@ -567,9 +577,10 @@ export function useSSE(options: UseSSEOptions = {}) {
       // did not receive a matching success for the run.
       clearLocalRun();
       onRunClearedRef.current?.(runKey);
+      leaveRunStream(runKey);
     }
     return result;
-  }, [clearLocalRun, replaySessionId]);
+  }, [clearLocalRun, leaveRunStream, replaySessionId]);
 
   /**
    * Show the run that opens with this key as this page's own, whichever
@@ -1008,24 +1019,27 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // (idle, or over its held-run caps). The page that holds that run
       // empties its view, as reset() does, without posting /clear; a page
       // that holds another run, or none, or shows a run loaded from a file,
-      // ignores it.
+      // keeps its view.
       on('run_cleared', (e: MessageEvent) => {
         let runKey: string | null = null;
         try {
           const data = JSON.parse(e.data) as { runKey?: unknown } | null;
           runKey = typeof data?.runKey === 'string' ? data.runKey : null;
         } catch { /* no key: not this page's run */ }
-        if (runKey !== null) forgetTabRun(runKey);
-        if (runKey === null || runKey !== runKeyRef.current) return;
-        // A run loaded from a file is not the feed's: it stays.
-        if (shownFromFileRef.current || runKey === retainedStopRef.current) return;
-        const pending = pendingStopRef.current;
-        if (pending?.key === runKey) {
-          pending.cleared = true;
-          return;
+        if (runKey === null) return;
+        forgetTabRun(runKey);
+        if (runKey === runKeyRef.current) {
+          // A run loaded from a file is not the feed's: it stays.
+          if (shownFromFileRef.current || runKey === retainedStopRef.current) return;
+          const pending = pendingStopRef.current;
+          if (pending?.key === runKey) {
+            pending.cleared = true;
+            return;
+          }
+          clearLocalRun();
+          onRunClearedRef.current?.(runKey);
         }
-        clearLocalRun();
-        onRunClearedRef.current?.(runKey);
+        leaveRunStream(runKey);
       });
 
       // Every run opens with active_scenario, which names its scenario; the

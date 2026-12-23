@@ -267,6 +267,26 @@ test('a tab whose run went while it was away shows the run of the id its browser
   });
 });
 
+test('a tab that watches its run as the server lets it go shows the run of the id its browser holds', async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart', async tabs => {
+    const { first, second, id, secondArrives } = tabs;
+    await startPairRun(first);
+    await secondArrives();
+    await startPairRun(second);
+    await first.reload();
+    await expect(running(first)).toBeVisible();
+    expect(await tabRun(first), 'the tab is on the run it started').not.toBeNull();
+
+    expect(await clearRunOf(id)).toMatchObject({ cleared: true });
+    await expect.poll(() => tabRun(first), 'the tab let its token go').toBeNull();
+    await expect(running(first)).toBeVisible();
+    // It is the second tab's run: Stop in the first tab reaches that one.
+    await stop(first).click();
+    await stop(first).click();
+    await expect.poll(async () => runHeldFor(await newerId(tabs))).toBeNull();
+  });
+});
+
 test("a Digital Twin's progress shows its events as they arrive, though its tab's stream opened under another id", async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart&make=twin', async ({ first, secondArrives }, line) => {
     await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');
