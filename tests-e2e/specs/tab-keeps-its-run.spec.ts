@@ -112,7 +112,8 @@ async function openTwoFirstTabs(browser: Browser, line: Line, address: string): 
   const first = await context.newPage();
   const second = await context.newPage();
   const page = line.keepBack('/sim');
-  const opening = second.goto('/sim?tab=sim');
+  // An address of its own: the browser holds a request for an address back while one for the same address is out.
+  const opening = second.goto('/sim?tab=sim&second=1');
   // A test that fails before the page is let in closes the tab under it.
   opening.catch(() => undefined);
   await page.answered;
