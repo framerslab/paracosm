@@ -187,12 +187,13 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
     }),
     // The same server with a stub Digital Twin engine, for the spec that
     // runs one: a run replaces its server's event buffer, so it gets a
-    // server of its own.
+    // server of its own. The spec of a browser's two first tabs runs a twin
+    // and a pair run on it, each as a visitor of its own.
     server({
       name: 'digital twin',
       command: 'PORT=3457 npx tsx tests-e2e/support/digital-twin-server.ts',
       ports: [3457],
-      specs: ['digital-twin-events.spec.ts'],
+      specs: ['digital-twin-events.spec.ts', 'tab-keeps-its-run.spec.ts'],
       health: '',
     }),
     // The stub Digital Twin engine once more, as the hosted demo runs it:
@@ -485,7 +486,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
         'builder-compile.spec.ts', 'builder-tabs.spec.ts', 'consent-bar.spec.ts', 'digital-twin-events.spec.ts',
         'digital-twin-page.spec.ts', 'landing-below-first-screen.spec.ts', 'landing-first-screen.spec.ts',
         'landing-leader-card.spec.ts', 'sim-first-screen.spec.ts', 'site-header-pictures.spec.ts',
-        'visitor-keys-and-age.spec.ts',
+        'tab-keeps-its-run.spec.ts', 'visitor-keys-and-age.spec.ts',
       ],
     }),
   ];
