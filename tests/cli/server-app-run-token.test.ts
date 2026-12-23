@@ -107,11 +107,15 @@ const twinBody = {
 /** The key and the token a page makes for the Digital Twin it is about to start. */
 const newTwin = (): StartedRun => ({ runKey: randomUUID(), runToken: newToken() });
 
-/** A Digital Twin engine that writes one turn, then holds the run until `finish()`. A request waits for its scenario until `compiled` settles, and `waits()` says one does. */
-function heldTwin(compiled: Promise<void> = Promise.resolve()): { extra: Record<string, unknown>; finish: () => void; waits: () => boolean } {
+/**
+ * A Digital Twin engine that writes one turn, then holds the run until
+ * `finish()`. A request waits for its scenario until `compiled` settles;
+ * `asked()` counts the times that was asked for, the server's start included.
+ */
+function heldTwin(compiled: Promise<void> = Promise.resolve()): { extra: Record<string, unknown>; finish: () => void; asked: () => number } {
   let finish = () => {};
   const finished = new Promise<void>(resolve => { finish = resolve; });
-  let waits = false;
+  let asked = 0;
   const scenario = readScenario('t2d-glp1-protocol.json');
   const intervene = async ({ onEvent }: { onEvent?: (event: unknown) => void }) => {
     onEvent?.({ type: 'turn_start', leader: TWIN_LEADER, data: { turn: 1, time: 1, title: 'Week 4 labs' } });
@@ -119,11 +123,11 @@ function heldTwin(compiled: Promise<void> = Promise.resolve()): { extra: Record<
     return { metadata: { runId: 'twin-1' } };
   };
   const getDigitalTwinWorld = async () => {
-    waits = true;
+    asked += 1;
     await compiled;
     return { scenario, intervene };
   };
-  return { extra: { getDigitalTwinWorld }, finish: () => finish(), waits: () => waits };
+  return { extra: { getDigitalTwinWorld }, finish: () => finish(), asked: () => asked };
 }
 
 /** One person's reaction under each leader, then whatever `runner` does: a run Chat can answer for. */
@@ -252,18 +256,27 @@ test('Clear on the Chat tab and Forget my keys reach the run the tab started und
       const run = await start(older, { ...settingsBody(mars), apiKey: key });
       const newer = cookied();
       await waitFor(async () => (await readReplay(newer, '', fromItsTab(run))).some(f => f.event === 'complete'), "the run's end, by its token");
-      const talk = async () => {
+      const talk = async (on: StartedRun) => {
         const chat = await post(newer, '/chat', {
-          agentId: 'col-bruno-morales', leader: 'Aria Chen', message: 'What happened?', runKey: run.runKey, conversation: 'a-talk', apiKey: key,
-        }, fromItsTab(run));
+          agentId: 'col-bruno-morales', leader: 'Aria Chen', message: 'What happened?', runKey: on.runKey, conversation: 'a-talk', apiKey: key,
+        }, fromItsTab(on));
         assert.equal(chat.status, 200, JSON.stringify(chat.answer));
-        assert.equal(getPoolStats().active, 1);
       };
-      await talk();
+      await talk(run);
+      assert.equal(getPoolStats().active, 1);
       assert.deepEqual((await post(newer, '/chat/forget', { conversation: 'a-talk' }, fromItsTab(run))).answer, { dropped: 1 });
       assert.equal(getPoolStats().active, 0, 'no agent holds what was said');
 
-      await talk();
+      const own = await start(newer);
+      await waitFor(async () => (await readReplay(newer)).some(f => f.event === 'complete'), "the newer id's own run to end");
+      await talk(run);
+      await talk(own);
+      assert.equal(getPoolStats().active, 2, 'the conversation is on both runs');
+      assert.deepEqual((await post(newer, '/chat/forget', { conversation: 'a-talk' }, fromItsTab(run))).answer, { dropped: 2 });
+      assert.equal(getPoolStats().active, 0, "the token leaves out none of the newer id's own");
+      assert.equal((await post(newer, '/clear', { runKey: own.runKey })).answer.cleared, true);
+
+      await talk(run);
       const example = await post(older, '/chat', { ...asksErik, apiKey: key });
       assert.equal(example.status, 200, JSON.stringify(example.answer));
       assert.equal(getPoolStats().active, 2, 'the older id had an agent on the example run too');
@@ -397,9 +410,10 @@ test('a Digital Twin whose scenario still compiles is stopped by its token under
   const twin = heldTwin(new Promise<void>(resolve => { compiled = resolve; }));
   await withVisitors(async ({ cookied }) => {
     const run = newTwin();
+    const atStart = twin.asked();
     const answer = post(cookied(), TWIN_ROUTE, { ...twinBody, ...run });
     try {
-      await waitFor(twin.waits, 'the twin to wait for its scenario');
+      await waitFor(() => twin.asked() > atStart, 'the twin to wait for its scenario');
       const newer = cookied();
       const stop = (headers: Record<string, string>) => post(newer, '/clear', { runKey: run.runKey, stop: true }, headers);
       const lesser: Array<Record<string, string>> = [{}, fromItsTab({ ...run, runToken: newToken() })];

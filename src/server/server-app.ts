@@ -5095,12 +5095,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // one this tab started, by its token: the anonymous run a server
         // shares with every browser that watches it is not one visitor's to
         // clear.
-        const dropped = visitorId === ANONYMOUS_VISITOR && !claimed
-          ? 0
-          : chatAgentPool?.clearPoolOfConversation(conversation, {
-            visitor: visitorId,
-            runKey: (claimed ?? liveRuns.current(visitorId))?.key,
-          }) ?? 0;
+        const owners = [
+          ...(visitorId === ANONYMOUS_VISITOR ? [] : [{ visitor: visitorId, runKey: liveRuns.current(visitorId)?.key }]),
+          ...(claimed ? [{ runKey: claimed.key }] : []),
+        ];
+        let dropped = 0;
+        for (const owner of owners) dropped += chatAgentPool?.clearPoolOfConversation(conversation, owner) ?? 0;
         res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
         res.end(JSON.stringify({ dropped }));
       } catch (err) {
