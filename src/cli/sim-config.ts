@@ -227,7 +227,10 @@ export const DEFAULT_KEY_PERSONNEL: KeyPersonnel[] = [
  *
  * Measured 2026-12-23 on Mars Genesis, seed 950, 3 turns, 5 departments, 100
  * people, one leader a run: 0.27 and 0.32 USD, every forge approved, no
- * answer that failed its format.
+ * answer that failed its format (0.64 and 0.64 on the GPT-5.4 set before).
+ * Sol forges fewer tools than gpt-5.4 did (2 or 3 a run, 7 before) and uses
+ * one in every report. gpt-6-luna in the departments forges 3 or 4 for
+ * about 0.10 USD a run, and uses one in 15 of 19 reports.
  */
 export const DEFAULT_MODELS: Readonly<Partial<Record<LlmProvider, SimulationModelConfig>>> = {
   openai: {
