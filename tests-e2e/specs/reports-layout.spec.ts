@@ -113,8 +113,20 @@ for (const viewport of sizes) {
         await expect(report.getByRole('heading', { name: 'Colonies at the end', exact: true })).toBeAttached();
         await expect(report.getByRole('heading', { name: 'Details', exact: true })).toBeAttached();
         // With Sources open, the report still fits its column, and a finished run waits for nothing.
+        // Each element past the report's right edge that no scrolling parent holds, by its section, class and words.
+        const pastTheEdge = () => report.evaluate(node => {
+          const right = node.getBoundingClientRect().left + node.clientLeft + node.clientWidth;
+          const held = (el: Element) => {
+            for (let up = el.parentElement; up && up !== node; up = up.parentElement) if (getComputedStyle(up).overflowX !== 'visible') return true;
+            return false;
+          };
+          return Array.from(node.querySelectorAll('*'))
+            .filter(el => el.getBoundingClientRect().right > right + 0.5 && !held(el))
+            .map(el => `${el.closest('section')?.id} ${el.tagName}.${el.getAttribute('class')} +${Math.round(el.getBoundingClientRect().right - right)} ${el.textContent?.trim().slice(0, 40)}`);
+        });
+        expect.soft(await pastTheEdge(), 'the report before Sources opens').toEqual([]);
         await report.locator('#references').evaluate(node => { for (const fold of node.querySelectorAll('details')) fold.open = true; });
-        expect.soft(await report.evaluate(node => node.scrollWidth - node.clientWidth), 'the report with Sources open').toBeLessThanOrEqual(0);
+        expect.soft(await pastTheEdge(), 'the report with Sources open').toEqual([]);
         await expect.soft(report.getByText('Awaiting data...')).toHaveCount(0);
         // A section's own line reads at the body size, never the phone base's 11 px.
         expect(await report.locator('#references > p').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize)))
