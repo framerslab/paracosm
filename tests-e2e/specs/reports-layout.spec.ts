@@ -352,3 +352,28 @@ test('with Sources open the report fits a phone, long addresses and all', async 
   await expect(fold.locator('li').first()).toBeVisible();
   expect(await report.evaluate(node => node.scrollWidth - node.clientWidth), 'the report with Sources open').toBeLessThanOrEqual(0);
 });
+
+test('on a finished run, a leader with fewer events in a turn is said to have had no further one', async ({ page }) => {
+  test.skip(before, 'the base build says it awaits data');
+  // The stored run gives each leader one event a turn, so Dietrich Voss is given a second on turn 2.
+  const second = { type: 'event_start', leader: 'Dietrich Voss', data: { turn: 2, eventIndex: 1, totalEvents: 2, title: 'A second event', description: 'Only one colony met this.' } };
+  let given = false;
+  await page.route('**/sessions/*/replay', async route => {
+    const answer = await route.fetch();
+    given = false;
+    const body = (await answer.text()).split('\n').map(line => {
+      if (given || !line.startsWith('data:')) return line;
+      const frame = JSON.parse(line.slice(5));
+      if (frame?.type !== 'outcome' || frame.leader !== second.leader || frame.data?.turn !== 2) return line;
+      given = true;
+      return `${line}\n\nevent: sim\ndata: ${JSON.stringify(second)}`;
+    }).join('\n');
+    await route.fulfill({ response: answer, body });
+  });
+  const report = await openReport(page, SERVERS.replay);
+  const turn = report.locator('#turn-2');
+  await expect(turn.getByText('A second event', { exact: true })).toBeAttached();
+  expect(given).toBe(true);
+  await expect(turn.getByText('No further event this turn.', { exact: true })).toHaveCount(1);
+  await expect(report.getByText('Awaiting data...')).toHaveCount(0);
+});
