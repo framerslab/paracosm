@@ -42,8 +42,6 @@ interface Line {
   url: string;
   /** Keeps back the answer to the next request for `path`: `answered` resolves once the server has answered, and `letIn()` passes it on. */
   keepBack(path: string): { answered: Promise<void>; letIn: () => void };
-  /** Cuts every open event stream. */
-  cutStreams(): void;
   /** Cuts every open event stream and lets none through until it is called with false. */
   keepStreamsDown(down: boolean): void;
   /** Answers each stream that carries a run's token with a page of its own from here on, as a filter between a browser and its server can. */
@@ -56,9 +54,6 @@ async function openLine(): Promise<Line> {
   const streams = new Set<ServerResponse>();
   let refusesTokenStreams = false;
   let streamsDown = false;
-  const cutStreams = () => {
-    for (const res of streams) res.destroy();
-  };
   const line = createServer((req, res) => {
     const path = new URL(req.url ?? '/', SERVER).pathname;
     if (streamsDown && path === '/events') {
@@ -100,10 +95,9 @@ async function openLine(): Promise<Line> {
       kept.set(path, { answered, letIn: isLetIn });
       return { answered: isAnswered, letIn };
     },
-    cutStreams,
     keepStreamsDown(down) {
       streamsDown = down;
-      if (down) cutStreams();
+      if (down) for (const res of streams) res.destroy();
     },
     refuseTokenStreams() {
       refusesTokenStreams = true;
@@ -172,12 +166,14 @@ async function clearRunOf(id: string | undefined): Promise<unknown> {
 }
 
 /**
- * Starts a pair run from the Run tab's Start and waits until its page is on
- * the run: until then the browser holds the launch, and a tab that opens
- * meanwhile opens on it.
+ * Starts a pair run from the Run tab's Start and waits until the page Start
+ * opens is on the run. The page it was pressed on can read Running from its
+ * stream before it goes, and until the new one has the run the browser holds
+ * the launch: a tab that opens meanwhile opens on it.
  */
 async function startPairRun(page: Page): Promise<void> {
   await pressStart(page);
+  await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
   await expect(running(page)).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.localStorage.getItem('paracosm:launchPending'))).toBeNull();
 }
@@ -244,9 +240,10 @@ test('a connection that drops comes back to the run the tab started', async ({ b
     await secondArrives();
     await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');
 
-    line.cutStreams();
-    await expect(connection(first)).not.toHaveAttribute('data-run-connection', 'connected');
-    await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');
+    line.keepStreamsDown(true);
+    await expect(connection(first)).toHaveAttribute('data-run-connection', 'error');
+    line.keepStreamsDown(false);
+    await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected', { timeout: 20_000 });
     await expect(running(first)).toBeVisible();
     // The server lets the run go and tells whoever watches it.
     expect(await clearRunOf(id)).toMatchObject({ cleared: true });
@@ -310,6 +307,26 @@ test("a run another tab starts shows in a tab whose Digital Twin it replaced, al
     answer.letIn();
     await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
     await first.getByRole('button', { name: 'Clear · run another' }).click();
+    await expect(running(first)).toBeVisible();
+  });
+});
+
+test('a tab whose Digital Twin opened and went while its connection was down shows the run another tab starts next', async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart&make=twin', async (tabs, line) => {
+    const { first, second, secondArrives } = tabs;
+    await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');
+    await secondArrives();
+    const answer = line.keepBack(TWIN_ROUTE);
+    line.keepStreamsDown(true);
+    await runTwin(first, answer);
+    expect(await clearRunOf(await newerId(tabs))).toMatchObject({ cleared: true });
+    line.keepStreamsDown(false);
+    await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected', { timeout: 20_000 });
+
+    answer.letIn();
+    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
+    await first.getByRole('button', { name: 'Clear · run another' }).click();
+    await startPairRun(second);
     await expect(running(first)).toBeVisible();
   });
 });

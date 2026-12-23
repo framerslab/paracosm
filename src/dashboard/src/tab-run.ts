@@ -8,7 +8,8 @@
  * days. So a run has a token, which only the tab that started it is given
  * (`/setup` answers it; for a Digital Twin, whose answer comes once its run is
  * over, the page makes it and names it in the request). The tab keeps it here,
- * in its session storage, which a reload keeps and no other tab reads, and
+ * in its session storage, which a reload keeps and no other tab reads (a
+ * duplicate of the tab starts with a copy, and so follows the same run), and
  * brings it with the requests that are about that run: the stream that does
  * not find it by the cookie, Stop and Clear, chat, Forget my keys.
  *

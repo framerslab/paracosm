@@ -1436,9 +1436,10 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
 
     // A launch answered for another visitor than the stream's (two first-time
     // tabs, each given an id by its own load, the browser keeping the
-    // second), or while the stream is on the run this tab started before it:
-    // reopen the stream, which then carries the cookie the browser holds now.
-    // The page keeps its events, as on any reconnect.
+    // second), while the stream is on the run this tab started before it, or
+    // while it waits for a run that is over: reopen the stream, which then
+    // carries the cookie the browser holds now. The page keeps its events, as
+    // on any reconnect.
     const reopen = (withToken = false) => {
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
@@ -1452,11 +1453,14 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     reconnectRef.current = () => reopen();
     followTabRunRef.current = replaySessionId ? null : () => reopen(true);
     const unsubscribeLaunched = replaySessionId ? () => {} : subscribeLaunched(window, launch => {
-      // A Digital Twin's launch is answered once its run is over: nothing is left to wait for.
-      if (launch.runKey === waitingRunKeyRef.current) waitingRunKeyRef.current = null;
+      // A Digital Twin's launch is answered once its run is over. Where its
+      // opening has not come by then, the stream that waits for it may have
+      // missed it: nothing is left to wait for.
+      const missed = launch.runKey === waitingRunKeyRef.current;
+      if (missed) waitingRunKeyRef.current = null;
       if (cancelled || streamVisitorIdRef.current === null) return;
       const follows = streamRunKeyRef.current !== null
-        ? launch.runKey === streamRunKeyRef.current
+        ? launch.runKey === streamRunKeyRef.current && !missed
         : launch.visitorId === streamVisitorIdRef.current;
       if (follows) return;
       streamVisitorIdRef.current = null;
