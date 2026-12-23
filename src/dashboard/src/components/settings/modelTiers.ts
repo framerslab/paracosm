@@ -17,6 +17,7 @@ export const MODEL_OPTIONS: Record<'openai' | 'anthropic', Array<{ value: string
   ],
 };
 
+/** The five roles of a run whose model Settings lets a person choose, by the key a launch posts. */
 export type ModelTier = 'departments' | 'commander' | 'director' | 'judge' | 'agentReactions';
 
 /**
@@ -42,6 +43,7 @@ export const DEFAULT_TIER_MODELS: Record<'openai' | 'anthropic', Record<ModelTie
   },
 };
 
+/** Each role's name in Settings and the line of help under its select. */
 export const TIER_LABELS: Record<ModelTier, { label: string; help: string }> = {
   departments:    { label: 'Departments (forges)',   help: 'Writes code, schemas, test cases. Quality matters — cheap tier produces broken forges.' },
   commander:      { label: 'Commander',              help: 'Picks an option from the department reports. Needs a model that keeps to a long structured answer.' },
