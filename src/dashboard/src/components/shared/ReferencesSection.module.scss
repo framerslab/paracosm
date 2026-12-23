@@ -5,13 +5,15 @@
   padding: 0;
   list-style: none;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  // A column never asks for more than the list has: 360 px alone ran past a phone's report.
+  grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr));
   gap: 6px;
 }
 
 .item {
   display: grid;
-  grid-template-columns: 28px 1fr;
+  grid-template-columns: 28px minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: 8px;
   font-size: var(--font-sm);
   line-height: 1.55;

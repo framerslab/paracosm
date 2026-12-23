@@ -3,6 +3,11 @@
   color: var(--text-1);
 }
 
+// The row of keys reaches 4 px past its box for a key's focus ring
+// (OneRowScroller.module.scss). The box stands in by as much on the right, so
+// a row with no Next key ends inside the report on a phone.
+.keys { margin-inline-end: 4px; }
+
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

@@ -112,6 +112,20 @@ for (const viewport of sizes) {
         await expect(contents.getByRole('link')).toHaveText(['Verdict', 'Turns', 'Leaders', 'Tools', 'Sources', 'Details']);
         await expect(report.getByRole('heading', { name: 'Colonies at the end', exact: true })).toBeAttached();
         await expect(report.getByRole('heading', { name: 'Details', exact: true })).toBeAttached();
+        // The report fits its column, and a finished run waits for nothing.
+        // Each element past the report's right edge that no scrolling parent holds, by its section, class and words.
+        const pastTheEdge = () => report.evaluate(node => {
+          const right = node.getBoundingClientRect().left + node.clientLeft + node.clientWidth;
+          const held = (el: Element) => {
+            for (let up = el.parentElement; up && up !== node; up = up.parentElement) if (getComputedStyle(up).overflowX !== 'visible') return true;
+            return false;
+          };
+          return Array.from(node.querySelectorAll('*'))
+            .filter(el => el.getBoundingClientRect().right > right + 0.5 && !held(el))
+            .map(el => `${el.closest('section')?.id} ${el.tagName}.${el.getAttribute('class')} +${Math.round(el.getBoundingClientRect().right - right)} ${el.textContent?.trim().slice(0, 40)}`);
+        });
+        expect.soft(await pastTheEdge(), 'the report').toEqual([]);
+        await expect.soft(report.getByText('Awaiting data...')).toHaveCount(0);
         // A section's own line reads at the body size, never the phone base's 11 px.
         expect(await report.locator('#references > p').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize)))
           .toBeGreaterThanOrEqual(15);
@@ -309,4 +323,57 @@ test.describe('the report at 1,440 px', () => {
     await expect(report.getByRole('heading', { name: 'Colonies at the end', exact: true })).toHaveCount(0);
     await expect(report.locator('#leaders [data-testid="watch-grid"]')).toHaveAttribute('data-final', 'false');
   });
+});
+
+test('with Sources open the report fits a phone, long addresses and all', async ({ page }) => {
+  test.skip(before, 'the base build lets Sources run past the report');
+  await page.setViewportSize({ width: 390, height: 844 });
+  // The stored run cites no source, so its reports are given two, one of them an address with no place to break.
+  await page.route('**/sessions/*/replay', async route => {
+    const answer = await route.fetch();
+    const body = (await answer.text()).split('\n').map(line => {
+      if (!line.startsWith('data:')) return line;
+      const frame = JSON.parse(line.slice(5));
+      if (frame?.type !== 'specialist_done') return line;
+      frame.data.citationList = [
+        { text: 'Mars Express MARSIS detected subsurface ice deposits across Arcadia Planitia', url: 'https://example.org/marsis' },
+        { text: '', url: `https://example.org/${'subsurface'.repeat(12)}` },
+      ];
+      return `data: ${JSON.stringify(frame)}`;
+    }).join('\n');
+    await route.fulfill({ response: answer, body });
+  });
+  const report = await openReport(page, SERVERS.replay);
+  await expect(report.locator('#turn-2')).toBeAttached();
+  const fold = report.locator('#references details').first();
+  await expect(fold).toBeAttached();
+  await fold.evaluate(node => { (node as HTMLDetailsElement).open = true; });
+  await expect(fold.locator('li')).toHaveCount(2);
+  await expect(fold.locator('li').first()).toBeVisible();
+  expect(await report.evaluate(node => node.scrollWidth - node.clientWidth), 'the report with Sources open').toBeLessThanOrEqual(0);
+});
+
+test('on a finished run, a leader with fewer events in a turn is said to have had no further one', async ({ page }) => {
+  test.skip(before, 'the base build says it awaits data');
+  // The stored run gives each leader one event a turn, so Dietrich Voss is given a second on turn 2.
+  const second = { type: 'event_start', leader: 'Dietrich Voss', data: { turn: 2, eventIndex: 1, totalEvents: 2, title: 'A second event', description: 'Only one colony met this.' } };
+  let given = false;
+  await page.route('**/sessions/*/replay', async route => {
+    const answer = await route.fetch();
+    given = false;
+    const body = (await answer.text()).split('\n').map(line => {
+      if (given || !line.startsWith('data:')) return line;
+      const frame = JSON.parse(line.slice(5));
+      if (frame?.type !== 'outcome' || frame.leader !== second.leader || frame.data?.turn !== 2) return line;
+      given = true;
+      return `${line}\n\nevent: sim\ndata: ${JSON.stringify(second)}`;
+    }).join('\n');
+    await route.fulfill({ response: answer, body });
+  });
+  const report = await openReport(page, SERVERS.replay);
+  const turn = report.locator('#turn-2');
+  await expect(turn.getByText('A second event', { exact: true })).toBeAttached();
+  expect(given).toBe(true);
+  await expect(turn.getByText('No further event this turn.', { exact: true })).toHaveCount(1);
+  await expect(report.getByText('Awaiting data...')).toHaveCount(0);
 });
