@@ -1850,3 +1850,40 @@ test('forking a saved scenario counts the launch without its input', async ({ br
     await context.close();
   }
 });
+
+test('a run launched from the page before is counted to its finish, once, though its opening arrives in the stream\'s replay', async ({ browser }) => {
+  const { context, page } = await open(browser, 'launched-run-handed-over');
+  try {
+    const scenario = await (await context.request.get('/scenario')).json();
+    await page.goto('/');
+    await bar(page).getByRole('button', { name: 'Accept all' }).click();
+    // What a launch leaves for the page it opens (scenario-sync.ts, markRunLaunchHandoff).
+    await page.evaluate(() => sessionStorage.setItem('paracosm:runLaunchHandoff', JSON.stringify({ runKey: 'fixture-launched', usedVisitorKey: false })));
+    const counts: Request[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/event' && request.url().startsWith(BASE)) counts.push(request);
+    });
+    const frame = ([event, data]: [string, unknown]) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    // The run opened before this page's stream did, so its opening comes before replay_done; its turn and its end come live.
+    // Every later connection replays the whole run again.
+    const opening: [string, unknown] = ['active_scenario', { id: scenario.id, runKey: 'fixture-launched' }];
+    const rest: Array<[string, unknown]> = [['sim', {
+      type: 'turn_done', leader: 'Fixture leader', turn: 1,
+      data: { title: 'one', _cost: { totalTokens: 900, totalCostUSD: 0.009, llmCalls: 1 } },
+    }], ['complete', {}]];
+    const bodies = [[['connected', {}], opening, ['replay_done', {}], ...rest] as Array<[string, unknown]>];
+    await page.route('**/events', route => route.fulfill({
+      contentType: 'text/event-stream',
+      body: (bodies.shift() ?? [['connected', {}], opening, ...rest, ['replay_done', {}]] as Array<[string, unknown]>).map(frame).join(''),
+    }));
+    await page.goto('/sim');
+    const ends = () => namedPosts({ vendor: [], counts, fonts: [] }, 0)
+      .filter(event => event.n === 'simulation_finished' || event.n === 'simulation_failed');
+    const finish = { n: 'simulation_finished', u: '/sim', p: { count: 1, duration_ms: expect.any(Number), cost_usd: 0.009, tokens: 900 } };
+    await expect.poll(ends).toEqual([finish]);
+    await page.waitForTimeout(SETTLE_MS);
+    expect(ends()).toEqual([finish]);
+  } finally {
+    await context.close();
+  }
+});
