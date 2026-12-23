@@ -140,10 +140,13 @@ import {
   LiveRunRegistry,
   RUN_CAPACITY_RETRY_AFTER_SECONDS,
   RunCapacityError,
+  newRunToken,
+  readRunClaim,
   readVisitorId,
   runRecording,
   visitorCookie,
   type LiveRun,
+  type RunClaim,
 } from './live-runs.js';
 
 /** The refusal of an address a request names, anywhere but a dashboard on this computer. */
@@ -1023,6 +1026,8 @@ export interface StartConfigHooks {
   searchEnv?: NodeJS.ProcessEnv;
   /** The run's key, which its `active_scenario` event carries; minted when absent. */
   runKey?: string;
+  /** The run's token, which the answer to its launch hands the tab that started it. */
+  runToken?: string;
   /**
    * Fired once per completed leader artifact. Failures inside the hook
    * are caught and logged by the runner; they do not abort the run.
@@ -1268,6 +1273,17 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     const fresh = randomUUID();
     return { visitorId: fresh, setCookie: visitorCookie(fresh, pickCookieSecure) };
   };
+  /**
+   * What a request says of the run its tab started, whose token reaches it
+   * whichever visitor cookie the request carries: two tabs opened before the
+   * browser held an id leave it with the last one, and the run the first tab
+   * started is the other's. A page on another site says nothing here. Its
+   * browser would ask first, and the preflight's answer names no such header.
+   */
+  const runClaimOf = (req: IncomingMessage): RunClaim | null =>
+    fromAnotherSite(req, allowedOrigins) ? null : readRunClaim(req);
+  /** The run a request's token reaches, while the server holds it. */
+  const claimedRun = (req: IncomingMessage): LiveRun | undefined => liveRuns.claimed(runClaimOf(req));
   // Rate limit default: 1 simulation per IP per day for the public-demo
   // path. Even on DEMO_MODELS + DEMO_EXECUTION a run costs ~$0.40 against
   // the host's keys, so 1/day caps worst-case monthly spend at roughly
@@ -3437,6 +3453,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // stream of another visitor's run carries none of the brief that
       // visitor compiled, as the saved replay and GET /sessions/:id do.
       //
+      // A stream that brings the token of the run its tab started follows
+      // that run, whichever visitor's it is, from the opening on when the run
+      // has yet to open. `connected` names the run it follows, so the page
+      // sees whether the server still holds its own.
+      //
       // Per-actor channel: /events?actor=<leaderName> filters the stream to
       // events tagged with that leader plus all global events (status,
       // active_scenario, complete, etc.). Without it the stream carries
@@ -3454,6 +3475,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
       const visitorId = readVisitorId(req);
       const runKey = namedRunKey(req.url);
+      const claim = runKey === null ? runClaimOf(req) : null;
       // A run nobody has read or watched for the idle time goes before a
       // stream attaches, so its visitor gets the empty state instead of an
       // "Interrupted" badge and a frozen turn counter as their first paint.
@@ -3462,7 +3484,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         writeUnknownRun(res, runKey);
         return;
       }
-      const run = runKey !== null ? liveRuns.get(runKey) : liveRuns.watched(visitorId);
+      const run = runKey !== null ? liveRuns.get(runKey) : liveRuns.claimed(claim) ?? liveRuns.watched(visitorId);
       if (!admitStream(req, res, { 'Access-Control-Allow-Origin': '*' })) return;
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -3486,7 +3508,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       try { res.write('event: replay_done\ndata: {}\n\n'); } catch {}
       // Attaching disarms the watchdog of the run the stream watches, so a
       // returning viewer keeps the run going.
-      liveRuns.attach(res, { visitorId, runKey, actorFilter, hideBrief });
+      liveRuns.attach(res, { visitorId, runKey, claim, actorFilter, hideBrief });
       // A run whose last viewer leaves starts its grace-period countdown; if
       // no viewer comes back before it fires, the watchdog stops that run.
       req.on('close', () => liveRuns.detach(res));
@@ -4382,7 +4404,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // alone, and it holds a capacity slot until `finish`. Its events go
           // through the broadcast bound to it, so a late event of a twin its
           // visitor has since replaced is discarded.
-          openRun: (scenario, runKey, calls, costPreset) => {
+          openRun: (scenario, runKey, calls, costPreset, runToken) => {
             noteRunSourceDigest(scenario);
             // A twin on the caller's own key skips the day limit, as a /setup
             // run on one does, so its address holds all but one of the run
@@ -4415,6 +4437,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               // A twin on a model on this machine says which, and a digest of where, as a /setup run does.
               modelRouting: localModelRouting({ provider: calls.provider, models: calls.runModels, baseUrl: calls.baseUrl }, env),
               runKey,
+              token: runToken,
               ownKeyAddress: ownKeys?.apiKey || ownKeys?.anthropicKey ? IpRateLimiter.getIp(req, clientIpHeader) : null,
               ownKeys,
             });
@@ -4929,8 +4952,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // body names the run the page held: a page posts /clear and its next
     // run together, and a /clear that lands after the new run opened names
     // the old one, so it stops nothing. A key of another visitor's run is
-    // refused. A caller with no run of their own clears nothing: the
-    // anonymous run they may be watching is not theirs.
+    // refused, unless the request brings that run's token: it comes from the
+    // tab that started it. A caller with no run of their own clears nothing:
+    // the anonymous run they may be watching is not theirs.
     if (req.url === '/clear' && req.method === 'POST') {
       let body: { runKey?: unknown; stop?: unknown } = {};
       try {
@@ -4947,12 +4971,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // Not JSON: read as the empty body the dashboard sends.
       }
       const visitorId = readVisitorId(req);
-      const own = liveRuns.current(visitorId);
       const answer = (status: number, payload: Record<string, unknown>) => {
         res.writeHead(status, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify(payload));
       };
       const named = typeof body.runKey === 'string' && body.runKey.length > 0 ? body.runKey : null;
+      const claimed = claimedRun(req);
+      const own = claimed && claimed.key === named ? claimed : liveRuns.current(visitorId);
       if (body.stop === true && named === null) {
         answer(400, { error: 'Stop requires a run key' });
         return;
@@ -4990,16 +5015,20 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // A chat agent being built for this visitor right now is not in the
       // pool yet: the count tells its request to close it once it is.
       if (visitorId !== ANONYMOUS_VISITOR) keysForgotten.set(visitorId, (keysForgotten.get(visitorId) ?? 0) + 1);
-      const run = visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId);
-      // The run their chats went to: their own, else on a local server the
+      // The visitor's own run, and the one this tab started where another id
+      // than the browser's holds it: either can hold a key of theirs.
+      const claimed = claimedRun(req);
+      const runs = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId), claimed]);
+      // The runs their chats went to: those, else on a local server the
       // shared run they watch, whose agents go and which stays.
-      const chatRun = visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.watched(visitorId);
-      const runConfigsDropped = run && (run.config || run.ownKeys) ? 1 : 0;
+      const chatRuns = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.watched(visitorId), claimed]);
+      let runConfigsDropped = 0;
+      for (const run of runs) if (run && (run.config || run.ownKeys)) runConfigsDropped += 1;
       // Agents built for this visitor on the example run or a saved run
       // hold the key the chat brought as well: they go with the rest.
-      const chatAgentsDropped = (chatRun ? chatAgentPool?.clearPool(chatRun.key) ?? 0 : 0)
-        + (visitorId === ANONYMOUS_VISITOR ? 0 : chatAgentPool?.clearPoolOfVisitor(visitorId) ?? 0);
-      if (run) liveRuns.clear(run, 'keys_forgotten');
+      let chatAgentsDropped = visitorId === ANONYMOUS_VISITOR ? 0 : chatAgentPool?.clearPoolOfVisitor(visitorId) ?? 0;
+      for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key) ?? 0;
+      for (const run of runs) if (run) liveRuns.clear(run, 'keys_forgotten');
       res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
       res.end(JSON.stringify({ runConfigsDropped, chatAgentsDropped }));
       return;
@@ -5031,12 +5060,17 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           for (const request of chatsInFlight.get(clearedMark(visitorId, conversation)) ?? []) request.cleared = true;
         }
         // A caller with no cookie holds no agent past its answer. A live
-        // run's agents are the visitor's where the run is their own: the
-        // anonymous run a server shares with every browser that watches it
-        // is not one visitor's to clear.
-        const dropped = visitorId === ANONYMOUS_VISITOR
+        // run's agents are the visitor's where the run is their own, or the
+        // one this tab started, by its token: the anonymous run a server
+        // shares with every browser that watches it is not one visitor's to
+        // clear.
+        const claimed = claimedRun(req);
+        const dropped = visitorId === ANONYMOUS_VISITOR && !claimed
           ? 0
-          : chatAgentPool?.clearPoolOfConversation(conversation, { visitor: visitorId, runKey: liveRuns.current(visitorId)?.key }) ?? 0;
+          : chatAgentPool?.clearPoolOfConversation(conversation, {
+            visitor: visitorId,
+            runKey: (claimed ?? liveRuns.current(visitorId))?.key,
+          }) ?? 0;
         res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
         res.end(JSON.stringify({ dropped }));
       } catch (err) {
@@ -5118,12 +5152,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
         // The run the chat reads: the caller's own current run, else, while
         // they have none, the anonymous run they watch. A `runKey` in the
-        // body may name only that run: a key read out of a public session
-        // replay must not reach another visitor's characters, their
-        // memories or their histories. The dashboard sends the key of the
-        // run it shows, so a page that shows one run is never answered from
-        // another the server holds for the same visitor.
+        // body may name only that run, or the one the request brings the
+        // token of: a key read out of a public session replay must not reach
+        // another visitor's characters, their memories or their histories.
+        // The dashboard sends the key of the run it shows, so a page that
+        // shows one run is never answered from another the server holds for
+        // the same visitor.
         const chatVisitor = readVisitorId(req);
+        const claimed = claimedRun(req);
+        const liveChatRun = claimed && claimed.key === chatRunKey ? claimed : liveRuns.watched(chatVisitor);
         // Whether this visitor has asked the server to forget their keys since this request arrived.
         const forgottenBefore = keysForgotten.get(chatVisitor) ?? 0;
         const keysForgottenSince = (): boolean => (keysForgotten.get(chatVisitor) ?? 0) !== forgottenBefore;
@@ -5135,14 +5172,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           inFlight = { mark, request };
         }
         const conversationClearedSince = (): boolean => inFlight?.request.cleared ?? false;
-        if (chatRunKey !== undefined && chatRunKey !== null && chatRunKey !== liveRuns.watched(chatVisitor)?.key) {
+        if (chatRunKey !== undefined && chatRunKey !== null && chatRunKey !== liveChatRun?.key) {
           res.writeHead(403, { 'Content-Type': 'application/json', ...corsHeaders });
           res.end(JSON.stringify({ error: 'Not your run', code: 'not_your_run' }));
           return;
         }
         // A named run is nobody's live run: its people answer on the keys
         // the request brings, else the host's, never on a run's own.
-        const chatRun = namedRun === null ? liveRuns.watched(chatVisitor) : undefined;
+        const chatRun = namedRun === null ? liveChatRun : undefined;
 
         const ownChatCredentials = {
           apiKey: normalizeCredential(apiKey),
@@ -5154,11 +5191,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         }
         // On the hosted demo a chat that brings no key of its own, on a run
         // the visitor's own key paid for, runs on that run's key and
-        // provider: the run is the visitor's (their cookie names it) and its
-        // people are the run's, so the chat is billed as the run was. A chat
-        // on a host-paid run is host-paid. Elsewhere a chat runs on the keys
-        // it brings, else the environment's. A /setup run's keys are in its
-        // config; a Digital Twin run, which has none, keeps its own.
+        // provider: the run is the visitor's (their cookie names it, or it
+        // is the one their tab started, by its token) and its people are the
+        // run's, so the chat is billed as the run was. A chat on a host-paid
+        // run is host-paid. Elsewhere a chat runs on the keys it brings,
+        // else the environment's. A /setup run's keys are in its config; a
+        // Digital Twin run, which has none, keeps its own.
         const runOwnKeys = chatRun?.config ?? chatRun?.ownKeys;
         const runChatCredentials = {
           apiKey: normalizeCredential(runOwnKeys?.apiKey),
@@ -6404,8 +6442,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // 400s; it is this request's own now.
         const launchConfig = simConfig;
         // The run's key, minted here so the answer and the run's
-        // `active_scenario` event carry the same one.
+        // `active_scenario` event carry the same one, and its token, which
+        // the answer alone carries.
         const launchRunKey = randomUUID();
+        const launchRunToken = newRunToken();
 
         // Build a base RunRecord for the /setup response (line ~1830). The
         // record is NOT inserted at run-start; instead, server-app inserts
@@ -6529,6 +6569,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               onVerdict: recordLaunchWinner,
               visitorId,
               runKey: launchRunKey,
+              runToken: launchRunToken,
               payer,
               ownKeyAddress: hasUserKeys ? IpRateLimiter.getIp(req, clientIpHeader) : null,
               searchEnv: isHostedDemo ? {} : undefined,
@@ -6570,15 +6611,23 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           ? null
           : pickCookie(runScenario.id, pickCookieSecure);
         const setupCookies = [runPickCookie, visitorSetCookie].filter((c): c is string => typeof c === 'string');
-        res.writeHead(200, { 'Content-Type': 'application/json', ...(setupCookies.length > 0 ? { 'Set-Cookie': setupCookies } : {}) });
+        res.writeHead(200, {
+          'Content-Type': 'application/json',
+          // The answer holds the run's token: no cache keeps it.
+          'Cache-Control': 'no-store',
+          ...(setupCookies.length > 0 ? { 'Set-Cookie': setupCookies } : {}),
+        });
         res.end(JSON.stringify({
           redirect: '/sim',
           scenarioId: runScenario.id,
           scenarioName: runScenario.labels?.name,
           // The run's key (its active_scenario event's runKey) and the
           // visitor it belongs to. A page whose stream was opened under
-          // another visitor id reopens it (two tabs opened at once).
+          // another visitor id reopens it (two tabs opened at once). The
+          // token is the tab's alone: with it the tab reaches this run
+          // whichever id its browser holds by then.
           runKey: launchRunKey,
+          runToken: launchRunToken,
           visitorId,
           run: {
             id: runRecord.runId,
@@ -7330,6 +7379,7 @@ if (foot) mountSiteFoot(foot);
       const run = liveRuns.open({
         visitorId,
         runKey: hooks?.runKey,
+        token: hooks?.runToken,
         payer: hooks?.payer,
         startingColony: hooks?.startingColony,
         headerMetrics: !config.forkFrom && config.actors.length === 2 ? projectHeaderMetrics(runScenario) : undefined,
