@@ -256,13 +256,13 @@ export const DEFAULT_DIGITAL_TWIN_LEADER: ActorConfig = {
 
 /** The model a Quickstart draft, its hook compile's caller and its actors run on, by provider. */
 export const QUICKSTART_MODELS: Readonly<Partial<Record<LlmProvider, string>>> = {
-  openai: 'gpt-5.4-mini',
+  openai: 'gpt-6.1-terra',
   anthropic: 'claude-sonnet-5-5',
 };
 
 /** The model a Quickstart draft and its actors run on for `provider`: its row above, else the compiler's default for it. */
 export function quickstartModel(provider: LlmProvider): string {
-  return QUICKSTART_MODELS[provider] ?? defaultCompileModel(provider) ?? 'gpt-5.4-mini';
+  return QUICKSTART_MODELS[provider] ?? defaultCompileModel(provider) ?? 'gpt-6.1-terra';
 }
 
 /** How one Quickstart request's model calls run. */

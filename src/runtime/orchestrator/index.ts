@@ -86,6 +86,7 @@ import {
 } from '../../cli/sim-config.js';
 import { hasKeyField, type RuntimeCredentialOptions } from '../../engine/provider/credentials.js';
 import { addressDigest, localCallLimits, providerFacts, type ModelCallLimits } from '../../engine/provider/providers.js';
+import { replyEffort } from '../../engine/provider/reply-effort.js';
 import { checkLocalModels } from '../../engine/provider/local-check.js';
 import { applyCustomEventToCrisis, buildTimeSchedule } from '../util/runtime-helpers.js';
 import { classifyProviderError, shouldAbortRun, type ClassifiedProviderError } from '../util/provider-errors.js';
@@ -460,20 +461,18 @@ export interface RunOptions extends RuntimeCredentialOptions {
   _resumeFrom?: import('../../engine/core/snapshot.js').KernelSnapshot;
   /**
    * Cost-vs-quality switch for model routing. Defaults to `'quality'`
-   * which keeps department agents on the flagship tier (gpt-5.4 /
-   * claude-sonnet-5-5) for reliable tool forging — ~$1-3 per 6-turn run
+   * which keeps department agents on the flagship tier (gpt-6.2-sol /
+   * claude-sonnet-5-5) for reliable tool forging — ~$0.60 per 6-turn run
    * on OpenAI. Set to `'economy'` to drop every role to mid/cheap
-   * (gpt-4o departments, gpt-5.4-nano everything else; haiku on
-   * Anthropic) — ~$0.20-0.60 per 6-turn run on OpenAI, ~5-10× cheaper.
+   * (on OpenAI the commander and judge on gpt-6.1-terra and the rest on
+   * gpt-6-luna) — ~$0.10 per 6-turn run on OpenAI.
    *
-   * Economy mode drops forge approval rate by roughly 10-20pp because
-   * the mid-tier model occasionally violates structured-output schemas
-   * the judge rejects. Use it for quick iteration / debugging / CI;
+   * Use it for quick iteration / debugging / CI;
    * use `'quality'` (default) for publishable or production runs.
    *
    * Explicit `models` entries always win over the preset, so you can
    * mix and match: `{ costPreset: 'economy', models: { departments:
-   * 'gpt-5.4' } }` gives you cheap everything except departments.
+   * 'gpt-6.2-sol' } }` gives you cheap everything except departments.
    */
   costPreset?: CostPreset;
   economics?: ResolvedEconomicsProfile;
@@ -937,6 +936,7 @@ async function runWithResearch(
   const commander = agent({
     ...call,
     model: modelConfig.commander,
+    ...replyEffort(provider, modelConfig.commander),
     ...commanderAgentOptions(leader, leaderHexaco),
     maxSteps: opts.execution?.commanderMaxSteps ?? DEFAULT_EXECUTION.commanderMaxSteps,
     // Commander outputs CommanderDecision JSON: rationale + reasoning +
@@ -1116,6 +1116,7 @@ async function runWithResearch(
     const a = agent({
       ...call,
       model: modelConfig.departments || cfg.defaultModel,
+      ...replyEffort(provider, modelConfig.departments || cfg.defaultModel),
       systemBlocks: [{ text: deptSystemPrompt, cacheBreakpoint: true }],
       tools,
       maxSteps: opts.execution?.departmentMaxSteps ?? DEFAULT_EXECUTION.departmentMaxSteps,

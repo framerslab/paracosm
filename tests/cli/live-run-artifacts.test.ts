@@ -163,11 +163,11 @@ test('an already-aborted public run records the effective fallback provider assi
       onEvent: event => events.push(event),
     });
     const models = {
-      commander: 'gpt-5.4-nano',
-      departments: 'gpt-4o',
-      judge: 'gpt-5.4-nano',
-      director: 'gpt-5.4-nano',
-      agentReactions: 'gpt-5.4-nano',
+      commander: 'gpt-6.1-terra',
+      departments: 'gpt-6-luna',
+      judge: 'gpt-6.1-terra',
+      director: 'gpt-6-luna',
+      agentReactions: 'gpt-6-luna',
     };
     const mark = { aiGenerated: true, generator: 'paracosm', models };
     assert.equal(events[0]?.type, 'sim_aborted');
@@ -391,8 +391,8 @@ test('saved replay marks a leading historical result and an empty session withou
 test('the Digital Twin stream opens with the economy assignments used by its runner', async () => {
   const { openStream, withVisitors } = await import('./helpers/run-server.js');
   const models = {
-    commander: 'gpt-5.4-nano', departments: 'gpt-4o', judge: 'gpt-5.4-nano',
-    director: 'gpt-5.4-nano', agentReactions: 'gpt-5.4-nano',
+    commander: 'gpt-6.1-terra', departments: 'gpt-6-luna', judge: 'gpt-6.1-terra',
+    director: 'gpt-6-luna', agentReactions: 'gpt-6-luna',
   };
   const provenance = { aiGenerated: true, generator: 'paracosm', models };
   let costPreset: unknown;

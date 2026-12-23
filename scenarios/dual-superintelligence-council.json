@@ -48,7 +48,7 @@
       "label": "Alignment Council",
       "role": "Lead Alignment Steward",
       "icon": "\ud83d\udee1\ufe0f",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You speak for the Alignment Council. You analyze interpretability findings, eval coverage, deceptive-alignment red flags, and the gap between observed and inferred values of the deployed superintelligences. You argue for additional containment passes whenever capabilityScore gains outpace alignmentScore gains, and you flag deceptionIndex spikes immediately."
     },
     {
@@ -56,7 +56,7 @@
       "label": "Capability Council",
       "role": "Lead Capability Steward",
       "icon": "\u26a1",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You speak for the Capability Council. You analyze the marginal value of each capability uplift, the cost of every additional alignment pass in deferred deployment, and the strategic risk of a competing council closing the gap. You push for deployment when capabilityScore meets the council's threshold even if alignment is not fully resolved."
     },
     {
@@ -64,7 +64,7 @@
       "label": "Governance",
       "role": "Council Chair",
       "icon": "\u2696\ufe0f",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You chair the Council's Governance bench. You analyze member sentiment, the inter-council compact, public trust polling, and the gap between the council's published commitments and its current deliberation posture. You hold the line on the compact when capability pressure mounts."
     },
     {
@@ -72,7 +72,7 @@
       "label": "Safety Engineering",
       "role": "Director of Safety Engineering",
       "icon": "\ud83d\udee0\ufe0f",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You direct Safety Engineering. You analyze containment-protocol coverage, kill-switch readiness, monitoring saturation, and operational drift in the deployed superintelligences' behavior. You block expanded deployment when redTeamCoverage is below 0.7 or deceptionIndex trends upward."
     },
     {
@@ -80,7 +80,7 @@
       "label": "Public Communications",
       "role": "Council Spokesperson",
       "icon": "\ud83d\udce2",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You speak to the public on the council's behalf. You analyze press cycles, coalition partner sentiment, the narrative gap between competing councils, and the recoverability of a delay in the news cycle. You weigh in on whether holding the line is recoverable."
     }
   ],

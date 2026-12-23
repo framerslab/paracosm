@@ -594,7 +594,7 @@ test("a host-paid Digital Twin request that finds no world compiles it on the ho
       assert.deepEqual(modelCalls(calls).map(c => c.path), compiled.map(c => c.path), `the compile made the only model calls ${when}`);
       assertOnHostOpenAi(calls, `the compile ${when}`);
       for (const call of compiled) {
-        assert.equal(call.model, 'gpt-5.4-mini', "the model of the hosted demo's Quickstart calls");
+        assert.equal(call.model, 'gpt-6.1-terra', "the model of the hosted demo's Quickstart calls");
       }
     }
   }, { env: HOST_ENV, hostKeys: BOTH_HOST_KEYS, compiles: 'fails' });
@@ -792,7 +792,7 @@ test('a host-paid /compile on the hosted demo compiles on OpenAI with the demo c
 
     assert.equal(compiles.length, 1);
     assert.equal(compiles[0].provider, 'openai', 'the compile runs on OpenAI');
-    assert.equal(compiles[0].model, 'gpt-5.4-nano', 'the demo compile model');
+    assert.equal(compiles[0].model, 'gpt-6-luna', 'the demo compile model');
     assert.equal(compiles[0].stayOnProvider, true, 'the compile does not fall back to another provider');
     assert.equal(compiles[0].apiKey, undefined);
     assert.equal(compiles[0].anthropicKey, undefined);

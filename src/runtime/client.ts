@@ -19,7 +19,7 @@
  *   4. Per-call overrides on `client.runSimulation(leader, [], { ... })`
  *
  * Each higher layer merges over the lower one; `models` merges at the
- * per-role level so you can pin `departments: 'gpt-5.4'` at the client
+ * per-role level so you can pin `departments: 'gpt-6.2-sol'` at the client
  * and still override `judge` per call.
  *
  * @module paracosm/runtime/client
@@ -62,7 +62,7 @@ export interface ParacosmClientOptions {
    *   PARACOSM_MODEL_JUDGE, PARACOSM_MODEL_DIRECTOR,
    *   PARACOSM_MODEL_AGENT_REACTIONS
    * Merged at the per-role level, not whole-object: setting
-   * `models: { departments: 'gpt-5.4' }` pins departments but leaves
+   * `models: { departments: 'gpt-6.2-sol' }` pins departments but leaves
    * commander / director / judge / agentReactions flowing from the
    * preset as before.
    */
@@ -76,7 +76,7 @@ export interface ParacosmClientOptions {
   /**
    * Model to use for compile-time LLM calls. Env fallback:
    * `PARACOSM_COMPILER_MODEL`. If omitted the compiler picks a
-   * provider-default (gpt-5.4-mini on OpenAI, claude-sonnet-5-5 on
+   * provider-default (gpt-6.1-terra on OpenAI, claude-sonnet-5-5 on
    * Anthropic).
    */
   compilerModel?: string;
@@ -167,7 +167,7 @@ function readEnvClientOptions(): ParacosmClientOptions {
  * const client = createParacosmClient({
  *   provider: 'openai',
  *   costPreset: 'economy',
- *   models: { departments: 'gpt-5.4' },  // pin only departments to flagship
+ *   models: { departments: 'gpt-6.2-sol' },  // pin only departments to flagship
  * });
  *
  * const scenario = await client.compileScenario(worldJson);

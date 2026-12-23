@@ -22,6 +22,7 @@ import {
   resolveProviderFromCredentials,
 } from '../../engine/provider/credentials.js';
 import { apiKeyFor, baseUrlFor, fallbackChainFor, localCallLimits, providerFacts, staysOnProvider } from '../../engine/provider/providers.js';
+import { replyEffort } from '../../engine/provider/reply-effort.js';
 
 // ============================================================================
 // Types
@@ -90,7 +91,7 @@ export interface ChatAgentOptions {
   provider?: LlmProvider;
   /**
    * The model the character speaks with. Omitted: a low-cost model of the
-   * provider (gpt-4o-mini on OpenAI, Haiku on Anthropic, AgentOS's low-cost
+   * provider (gpt-6-luna on OpenAI, Haiku on Anthropic, AgentOS's low-cost
    * model for any other); a run on a model on this machine passes its own.
    */
   model?: string;
@@ -219,7 +220,7 @@ interface PoolEntry {
  * the user's perspective even though messages still live on the client.
  *
  * 50 is comfortable for typical 100-colonist runs without blowing memory:
- * with `gpt-4o-mini` chat model + sqlite-in-memory store, each agent is
+ * with `gpt-6-luna` chat model + sqlite-in-memory store, each agent is
  * ~few MB. Tune via PARACOSM_CHAT_POOL_SIZE.
  */
 const MAX_POOL_SIZE = Math.max(10, parseInt(process.env.PARACOSM_CHAT_POOL_SIZE || '50', 10));
@@ -345,8 +346,8 @@ export async function getOrCreateChatAgent(
   const instructions = `${GENERAL_AUDIENCE_GUIDANCE}\n\n${buildChatAgentInstructions(colonist, opts)}`;
 
   const model = opts.model
-    ?? (provider === 'anthropic' ? 'claude-haiku-5-5' : provider === 'openai' ? 'gpt-4o-mini' : providerFacts(provider).cheapModel)
-    ?? 'gpt-4o-mini';
+    ?? (provider === 'anthropic' ? 'claude-haiku-5-5' : provider === 'openai' ? 'gpt-6-luna' : providerFacts(provider).cheapModel)
+    ?? 'gpt-6-luna';
 
   if (opts.isRunDropped?.()) throw new Error('This run has been cleared.');
 
@@ -371,7 +372,7 @@ export async function getOrCreateChatAgent(
     apiKey: providerApiKey,
     ...(providerBaseUrl ? { baseUrl: providerBaseUrl } : {}),
     ...(localLimits ? { controls: { maxDurationMs: localLimits.requestTimeout } } : {}),
-    ...(provider === 'anthropic' ? { effort: 'low' } : {}),
+    ...(provider === 'anthropic' ? { effort: 'low' } : replyEffort(provider, model)),
     fallbackProviders: fallbackChainFor(provider, providerApiKey, staysOnProvider(opts.stayOnProvider, opts.baseUrl)),
     name: colonist.name,
     instructions,

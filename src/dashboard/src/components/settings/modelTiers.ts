@@ -5,11 +5,10 @@
  */
 export const MODEL_OPTIONS: Record<'openai' | 'anthropic', Array<{ value: string; label: string }>> = {
   openai: [
-    { value: 'gpt-5.4-nano',  label: 'gpt-5.4-nano  ($0.20 / $1.25 per 1M)' },
-    { value: 'gpt-5.4-mini',  label: 'gpt-5.4-mini  ($0.75 / $4.50 per 1M)' },
-    { value: 'gpt-4o',        label: 'gpt-4o        ($2.50 / $10.00 per 1M)' },
-    { value: 'gpt-5.4',       label: 'gpt-5.4       ($2.50 / $15.00 per 1M)' },
-    { value: 'gpt-5.4-pro',   label: 'gpt-5.4-pro   ($30 / $180 per 1M — avoid)' },
+    { value: 'gpt-6-luna',    label: 'gpt-6-luna     ($0.10 / $0.50 per 1M)' },
+    { value: 'gpt-6.1-terra', label: 'gpt-6.1-terra  ($1 / $5 per 1M)' },
+    { value: 'gpt-6.2-sol',   label: 'gpt-6.2-sol    ($2 / $10 per 1M)' },
+    { value: 'gpt-6.3-astra', label: 'gpt-6.3-astra  ($8 / $40 per 1M)' },
   ],
   anthropic: [
     { value: 'claude-haiku-5-5',  label: 'Haiku 5.5    ($0.10 / $0.50 per 1M)' },
@@ -28,13 +27,11 @@ export type ModelTier = 'departments' | 'commander' | 'director' | 'judge' | 'ag
  */
 export const DEFAULT_TIER_MODELS: Record<'openai' | 'anthropic', Record<ModelTier, string>> = {
   openai: {
-    departments:    'gpt-5.4',
-    // The server's own default. gpt-5.4-mini kept failing the decision's
-    // schema, which left a turn with no decision from its leader.
-    commander:      'gpt-4o',
-    director:       'gpt-5.4-mini',
-    judge:          'gpt-5.4-mini',
-    agentReactions: 'gpt-5.4-nano',
+    departments:    'gpt-6.2-sol',
+    commander:      'gpt-6.2-sol',
+    director:       'gpt-6.1-terra',
+    judge:          'gpt-6.1-terra',
+    agentReactions: 'gpt-6-luna',
   },
   anthropic: {
     departments:    'claude-sonnet-5-5',

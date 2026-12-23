@@ -32,19 +32,19 @@ interface ResolveEconomicsProfileInput {
 }
 
 const OPENAI_ECONOMY_MODELS: SimulationModelConfig = {
-  departments: 'gpt-5.4-mini',
-  commander: 'gpt-5.4-nano',
-  director: 'gpt-5.4-nano',
-  judge: 'gpt-5.4-mini',
-  agentReactions: 'gpt-5.4-nano',
+  departments: 'gpt-6-luna',
+  commander: 'gpt-6.1-terra',
+  director: 'gpt-6-luna',
+  judge: 'gpt-6.1-terra',
+  agentReactions: 'gpt-6-luna',
 };
 
 const OPENAI_QUALITY_MODELS: SimulationModelConfig = {
-  departments: 'gpt-5.4-pro',
-  commander: 'gpt-5.4',
-  director: 'gpt-5.4',
-  judge: 'gpt-5.4',
-  agentReactions: 'gpt-5.4-mini',
+  departments: 'gpt-6.2-sol',
+  commander: 'gpt-6.2-sol',
+  director: 'gpt-6.2-sol',
+  judge: 'gpt-6.2-sol',
+  agentReactions: 'gpt-6.1-terra',
 };
 
 const ANTHROPIC_ECONOMY_MODELS: SimulationModelConfig = {

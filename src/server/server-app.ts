@@ -4329,7 +4329,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // default. A request with the visitor's key runs on that key's
           // provider (defaultModelCalls, modelCalls below).
           defaultProvider: 'openai',
-          defaultModel: 'gpt-5.4-mini',
+          defaultModel: 'gpt-6.1-terra',
           // A dashboard on this computer takes the model on this machine a
           // compile, leader or Digital Twin request names (Settings' choice),
           // so each runs where Settings says.
@@ -4344,7 +4344,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           // refused.
           modelCalls: (credentials, requestedProvider) => {
             const routing = hostedModelRouting({ hostedDemo: serverMode === 'hosted_demo', env, credentials, requestedProvider });
-            if (!routing) return defaultModelCalls({ defaultProvider: 'openai', defaultModel: 'gpt-5.4-mini' }, credentials, requestedProvider);
+            if (!routing) return defaultModelCalls({ defaultProvider: 'openai', defaultModel: 'gpt-6.1-terra' }, credentials, requestedProvider);
             if (routing.payer === 'refused') {
               console.log('  [demo-mode] Quickstart request refused: a host-paid request needs the host OpenAI key');
               return { status: routing.status, headers: {}, body: { error: routing.error } };
@@ -4780,9 +4780,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // Force the cheapest class only when the host is billing
         // (hosted-demo mode + no session key). Local dev and BYO-key
         // paths honor the requested model.
-        const demoCompileModel = provider === 'anthropic' ? 'claude-haiku-5-5' : 'gpt-5.4-nano';
+        const demoCompileModel = provider === 'anthropic' ? 'claude-haiku-5-5' : 'gpt-6-luna';
         const model = !hostBilled
-          ? (requestedModel || defaultCompileModel(provider) || 'gpt-5.4-mini')
+          ? (requestedModel || defaultCompileModel(provider) || 'gpt-6.1-terra')
           : demoCompileModel;
 
         // SSE progress stream

@@ -85,7 +85,7 @@ async function main(): Promise<void> {
   const scenarioPath = join(ROOT, 'scenarios', 'corporate-quarterly.json');
   const worldJson = JSON.parse(readFileSync(scenarioPath, 'utf8')) as Record<string, unknown>;
   const scenario = await compileScenario(worldJson, {
-    provider: 'openai', model: 'gpt-5.4-nano', cache: true,
+    provider: 'openai', model: 'gpt-6-luna', cache: true,
   });
   process.stdout.write(`  scenario: ${scenario.labels.name} (${scenario.id})\n`);
 

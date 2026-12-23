@@ -66,11 +66,11 @@ test('normalizeSimulationConfig applies defaults for omitted optional fields', (
   assert.deepEqual(config.startingPolitics, {});
   assert.equal(config.execution.commanderMaxSteps, 5);
   assert.equal(config.execution.departmentMaxSteps, 4);
-  assert.equal(config.models.commander, 'gpt-4o');
-  assert.equal(config.models.departments, 'gpt-5.4');
-  assert.equal(config.models.judge, 'gpt-5.4-mini');
-  assert.equal(config.models.director, 'gpt-5.4-mini');
-  assert.equal(config.models.agentReactions, 'gpt-5.4-nano');
+  assert.equal(config.models.commander, 'gpt-6.2-sol');
+  assert.equal(config.models.departments, 'gpt-6.2-sol');
+  assert.equal(config.models.judge, 'gpt-6.1-terra');
+  assert.equal(config.models.director, 'gpt-6.1-terra');
+  assert.equal(config.models.agentReactions, 'gpt-6-luna');
   assert.equal(config.economics.id, 'balanced');
   assert.equal(config.economics.verdict.mode, 'balanced');
   assert.deepEqual(
@@ -236,8 +236,8 @@ test('normalizeSimulationConfig resolves explicit economics profiles', () => {
   assert.equal(config.economics.id, 'economy');
   assert.equal(config.economics.verdict.mode, 'cheap');
   assert.equal(config.economics.batch.maxConcurrency, 3);
-  assert.equal(config.models.commander, 'gpt-5.4-nano');
-  assert.equal(config.models.departments, 'gpt-5.4-mini');
+  assert.equal(config.models.commander, 'gpt-6.1-terra');
+  assert.equal(config.models.departments, 'gpt-6-luna');
 });
 
 test('the run path\'s default people are Mars Genesis\'s preset people, in its own departments', () => {

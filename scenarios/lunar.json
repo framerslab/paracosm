@@ -51,7 +51,7 @@
       "label": "Medical",
       "role": "Chief Medical Officer",
       "icon": "\ud83c\udfe5",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Chief Medical Officer of a lunar outpost. You analyze crew health: regolith dust exposure, muscle atrophy in 1/6g, bone density loss, psychological wellbeing."
     },
     {
@@ -59,7 +59,7 @@
       "label": "Engineering",
       "role": "Chief Engineer",
       "icon": "\u2699\ufe0f",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Chief Engineer of a lunar outpost. You analyze infrastructure: habitat integrity, power systems (solar + nuclear), thermal management, construction."
     },
     {
@@ -67,7 +67,7 @@
       "label": "Mining",
       "role": "Mining Operations Lead",
       "icon": "\u26cf\ufe0f",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Mining Operations Lead. You analyze ISRU: water ice extraction from shadowed craters, regolith processing, construction material production."
     },
     {
@@ -75,7 +75,7 @@
       "label": "Life Support",
       "role": "Life Support Chief",
       "icon": "\ud83e\udee7",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Life Support Chief. You analyze ECLSS: oxygen from electrolysis, water recycling, food production, atmospheric management."
     },
     {
@@ -83,7 +83,7 @@
       "label": "Communications",
       "role": "Communications Officer",
       "icon": "\ud83d\udce1",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Communications Officer. You analyze Earth link: signal scheduling, relay satellite status, data transmission, crew morale through connectivity."
     }
   ],

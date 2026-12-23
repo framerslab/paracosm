@@ -8,6 +8,8 @@
  * that the bold option's chance cleared her bar and chose a safe option on
  * 5 of her 6 events. One pair at 08:51 UTC, the same body and seed with the
  * commander alone on gpt-5.4-mini, followed the bar on all 12 decisions.
+ * The commander has been a model up from the smallest since; on GPT-6 that
+ * is gpt-6.1-terra over gpt-6-luna.
  *
  * These go through the server's own /setup handler with Mars Genesis's
  * preset leaders from scenarios/mars.json, and read the config the server
@@ -97,10 +99,10 @@ async function withHostedDemo(
   }
 }
 
-test('POST /setup on the hosted demo with no key of its own runs the commander on gpt-5.4-mini, and the director, departments, judge and reactions stay on the economy models (#252)', async () => {
+test('POST /setup on the hosted demo with no key of its own runs the commander on gpt-6.1-terra, as the economy profile has it (#252)', async () => {
   await withHostedDemo(async (post, launches) => {
     // The client's own model picks are overwritten by the cap, as before.
-    const setup = await post(marsPairBody({ models: { commander: 'gpt-5.4', director: 'gpt-5.4', departments: 'gpt-5.4' } }));
+    const setup = await post(marsPairBody({ models: { commander: 'gpt-6.2-sol', director: 'gpt-6.2-sol', departments: 'gpt-6.2-sol' } }));
     assert.equal(setup.status, 200);
     const { config } = await waitFor(() => launches[0] ?? null);
 
@@ -109,13 +111,13 @@ test('POST /setup on the hosted demo with no key of its own runs the commander o
     assert.equal(config.turns, Math.min(mars.setup.defaultTurns, DEMO_EXECUTION.maxTurns), 'the demo cap ran');
     assert.equal(config.initialPopulation, 30, 'the demo cap ran');
     assert.equal(config.economics.id, 'economy');
-    assert.equal(config.models.commander, 'gpt-5.4-mini', 'the commander one model up from gpt-5.4-nano');
-    assert.equal(config.models.director, 'gpt-5.4-nano', 'the director as it was');
-    assert.equal(config.models.departments, 'gpt-5.4-mini', 'the departments as they were');
-    assert.equal(config.models.judge, 'gpt-5.4-mini', 'the judge as it was');
-    assert.equal(config.models.agentReactions, 'gpt-5.4-nano', 'the reactions as they were');
+    assert.equal(config.models.commander, 'gpt-6.1-terra', 'the commander one model up from gpt-6-luna');
+    assert.equal(config.models.director, 'gpt-6-luna', 'the director');
+    assert.equal(config.models.departments, 'gpt-6-luna', 'the departments');
+    assert.equal(config.models.judge, 'gpt-6.1-terra', 'the judge');
+    assert.equal(config.models.agentReactions, 'gpt-6-luna', 'the reactions');
     assert.deepEqual(config.economics.models, config.models, 'the run and its economics profile name the same models');
-    assert.match(config.economics.compileSignature, /"commander":"gpt-5\.4-mini"/, 'the profile signature names the commander it runs');
+    assert.match(config.economics.compileSignature, /"commander":"gpt-6\.1-terra"/, 'the profile signature names the commander it runs');
   });
 });
 
