@@ -29,7 +29,7 @@ export interface TabReloadDeps {
   /** The page's own origin: a file on another site is not judged. */
   origin: () => string;
   /** Asks the server for a file's headers and answers its status. */
-  head: (url: string, signal: AbortSignal) => Promise<number>;
+  head: (url: string, signal?: AbortSignal) => Promise<number>;
   /** The browser tab's session storage; may throw where storage is off. */
   storage: () => Pick<Storage, 'getItem' | 'setItem'>;
   reload: () => void;
