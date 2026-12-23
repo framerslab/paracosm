@@ -723,8 +723,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
                 key={ei}
                 className={`responsive-grid-2 ${ei < eventCount - 1 ? styles.eventGridSpaced : styles.eventGrid}`}
               >
-                <EventSide block={a.events.get(ei)} eventIndex={ei} totalEvents={eventCount} name={nameA} sideColor="var(--vis)" sections={reportPlan.eventSections} />
-                <EventSide block={b.events.get(ei)} eventIndex={ei} totalEvents={eventCount} name={nameB} sideColor="var(--eng)" sections={reportPlan.eventSections} />
+                <EventSide block={a.events.get(ei)} eventIndex={ei} totalEvents={eventCount} name={nameA} sideColor="var(--vis)" sections={reportPlan.eventSections} runOver={!state.isRunning} />
+                <EventSide block={b.events.get(ei)} eventIndex={ei} totalEvents={eventCount} name={nameB} sideColor="var(--eng)" sections={reportPlan.eventSections} runOver={!state.isRunning} />
               </div>
             ))}
 
@@ -801,6 +801,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
                       name={actorName}
                       sideColor={sideColor}
                       sections={reportPlan.eventSections}
+                      runOver={!state.isRunning}
                     />
                   );
                 })}
@@ -1026,13 +1027,15 @@ const moodColors: Record<string, string> = {
   defiant: 'var(--rust)', hopeful: 'var(--green)', resigned: 'var(--text-3)', neutral: 'var(--text-2)',
 };
 
-function EventSide({ block, eventIndex, totalEvents, name, sideColor, sections }: {
+function EventSide({ block, eventIndex, totalEvents, name, sideColor, sections, runOver }: {
   block: EventBlock | undefined;
   eventIndex: number;
   totalEvents: number;
   name: string;
   sideColor: string;
   sections: EventReportSection[];
+  /** The run has ended, so an event this leader has not met will not come. */
+  runOver: boolean;
 }) {
   const sideStyle = { '--side-color': sideColor } as CSSProperties;
 
@@ -1045,7 +1048,9 @@ function EventSide({ block, eventIndex, totalEvents, name, sideColor, sections }
             <span className={styles.eventSubLabel}>Event {eventIndex + 1}/{totalEvents}</span>
           )}
         </h4>
-        <span className={styles.eventAwaiting}>Awaiting data...</span>
+        <span className={styles.eventAwaiting}>
+          {!runOver ? 'Awaiting data...' : eventIndex > 0 ? 'No further event this turn.' : 'No event this turn.'}
+        </span>
       </div>
     );
   }

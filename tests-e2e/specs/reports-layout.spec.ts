@@ -112,6 +112,10 @@ for (const viewport of sizes) {
         await expect(contents.getByRole('link')).toHaveText(['Verdict', 'Turns', 'Leaders', 'Tools', 'Sources', 'Details']);
         await expect(report.getByRole('heading', { name: 'Colonies at the end', exact: true })).toBeAttached();
         await expect(report.getByRole('heading', { name: 'Details', exact: true })).toBeAttached();
+        // With Sources open, the report still fits its column, and a finished run waits for nothing.
+        await report.locator('#references').evaluate(node => { for (const fold of node.querySelectorAll('details')) fold.open = true; });
+        expect.soft(await report.evaluate(node => node.scrollWidth - node.clientWidth), 'the report with Sources open').toBeLessThanOrEqual(0);
+        await expect.soft(report.getByText('Awaiting data...')).toHaveCount(0);
         // A section's own line reads at the body size, never the phone base's 11 px.
         expect(await report.locator('#references > p').first().evaluate(node => parseFloat(getComputedStyle(node).fontSize)))
           .toBeGreaterThanOrEqual(15);
