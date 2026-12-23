@@ -86,7 +86,8 @@ export function newRunToken(): string {
   return randomBytes(32).toString('base64url');
 }
 
-const digestOf = (token: string): Buffer => createHash('sha256').update(token).digest();
+/** What the server keeps of a run's token: its SHA-256. */
+export const tokenDigestOf = (token: string): Buffer => createHash('sha256').update(token).digest();
 
 /** What a request says of the run its tab started: the run's key, and the SHA-256 of the token that came with it. */
 export interface RunClaim {
@@ -104,11 +105,11 @@ export function readRunClaim(req: IncomingMessage): RunClaim | null {
   if (typeof header !== 'string') return null;
   const dot = header.lastIndexOf('.');
   const token = header.slice(dot + 1);
-  return dot > 0 && RUN_TOKEN.test(token) ? { key: header.slice(0, dot), tokenDigest: digestOf(token) } : null;
+  return dot > 0 && RUN_TOKEN.test(token) ? { key: header.slice(0, dot), tokenDigest: tokenDigestOf(token) } : null;
 }
 
-/** Whether a claim is this run's: its key, and its token, compared by digest in constant time. */
-function isClaimed(run: LiveRun, claim: RunClaim | null | undefined): boolean {
+/** Whether a claim is this run's, open or yet to open: its key, and its token, compared by digest in constant time. */
+export function isClaimed(run: { readonly key: string | undefined; readonly tokenDigest: Buffer | null }, claim: RunClaim | null | undefined): boolean {
   return !!claim && claim.key === run.key && run.tokenDigest !== null && timingSafeEqual(run.tokenDigest, claim.tokenDigest);
 }
 
@@ -726,7 +727,7 @@ export class LiveRunRegistry {
     const run: LiveRun = {
       key,
       visitorId: input.visitorId,
-      tokenDigest: input.token !== undefined ? digestOf(input.token) : null,
+      tokenDigest: input.token !== undefined ? tokenDigestOf(input.token) : null,
       kind: input.kind,
       scenarioId: input.scenario.id,
       scenarioName: input.scenario.labels?.name ?? input.scenario.id,

@@ -140,10 +140,12 @@ import {
   LiveRunRegistry,
   RUN_CAPACITY_RETRY_AFTER_SECONDS,
   RunCapacityError,
+  isClaimed,
   newRunToken,
   readRunClaim,
   readVisitorId,
   runRecording,
+  tokenDigestOf,
   visitorCookie,
   type LiveRun,
   type RunClaim,
@@ -1284,17 +1286,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     fromAnotherSite(req, allowedOrigins) ? null : readRunClaim(req);
   /** The run a request's token reaches, while the server holds it. */
   const claimedRun = (req: IncomingMessage): LiveRun | undefined => liveRuns.claimed(runClaimOf(req));
-  /**
-   * The visitor ids a request's browser has chatted under, as far as the
-   * request shows: its cookie's, and the one the run its tab started is held
-   * for, which it held when it asked before. The callers with no cookie are
-   * one visitor between them, and none of these.
-   */
-  const chattedAs = (visitorId: string, claimed: LiveRun | undefined): Set<string> => {
-    const ids = new Set([visitorId, claimed?.visitorId ?? visitorId]);
-    ids.delete(ANONYMOUS_VISITOR);
-    return ids;
-  };
   // Rate limit default: 1 simulation per IP per day for the public-demo
   // path. Even on DEMO_MODELS + DEMO_EXECUTION a run costs ~$0.40 against
   // the host's keys, so 1/day caps worst-case monthly spend at roughly
@@ -1684,18 +1675,25 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const STALE_BUFFER_MS = options.staleBufferMs ?? 30 * 60 * 1000;
   const visitorKeyIdleMinutes = STALE_BUFFER_MS / 60_000;
   let chatAgentPool: typeof import('../runtime/agents/chat-agents.js') | undefined;
-  /** How many times each visitor has asked the server to forget their keys: a chat reads it before and after it builds an agent. */
-  const keysForgotten = new Map<string, number>();
+  /** A `/chat` request from its question to its answer. */
+  interface ChatInFlight {
+    readonly visitorId: string;
+    /** The live run it is on, which that run's token reaches; null on a run that answers for every visitor. */
+    readonly runKey: string | null;
+    readonly conversation: string | null;
+    /** Set when its conversation is cleared. */
+    cleared: boolean;
+    /** Set when its visitor has the server forget their keys. */
+    keysForgotten: boolean;
+  }
   /**
-   * The `/chat` requests in flight for each conversation of a visitor, by
-   * visitor and id. A clear marks every one of them, and a request still
-   * building the conversation's agent when it is marked closes that agent
-   * rather than keep it. A request leaves its set as it ends, so the map
-   * holds no more than the requests in flight, nothing is kept once they
-   * end, and a clear reaches a request at any moment of its life.
+   * The `/chat` requests in flight. A clear of a conversation and Forget my
+   * keys mark the ones they reach, and a request still building its agent
+   * when it is marked closes that agent rather than keep it. A request
+   * leaves the set as it ends, so nothing is kept of it after its answer,
+   * and a mark reaches it at any moment of its life.
    */
-  const chatsInFlight = new Map<string, Set<{ cleared: boolean }>>();
-  const clearedMark = (visitor: string, conversation: string): string => `${visitor}\u0000${conversation}`;
+  const chatsInFlight = new Set<ChatInFlight>();
 
   // Bound each run's event buffer. At 300 actors × 20 turns a buffer
   // approaches 100k events at ~1-3KB per SSE message: 150MB+ resident in
@@ -2335,10 +2333,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   /** The most worlds a dashboard on this computer keeps, one for each provider and model; the oldest leaves first. */
   const MAX_DIGITAL_TWIN_WORLDS = 8;
   /** The Digital Twin requests that have opened no run yet, oldest first: a stop or a newer run of their visitor's is noted here. */
-  const waitingTwins = new Set<{ visitorId: string; runKey: string | undefined; leave: AbortController }>();
-  /** Ends the wait of a visitor's Digital Twin requests, the one `runKey` names or all of them; true when there was one. */
-  const leaveWaitingTwins = (visitorId: string, runKey?: string): boolean => {
-    const leaving = [...waitingTwins].filter(twin => twin.visitorId === visitorId && (runKey === undefined || twin.runKey === runKey));
+  const waitingTwins = new Set<{ visitorId: string; key: string | undefined; tokenDigest: Buffer | null; leave: AbortController }>();
+  /**
+   * Ends the wait of a visitor's Digital Twin requests, the one `runKey`
+   * names or all of them; true when there was one. A request that brings the
+   * token of the one it names ends that one whoever's it is.
+   */
+  const leaveWaitingTwins = (visitorId: string, runKey?: string, claim: RunClaim | null = null): boolean => {
+    const leaving = [...waitingTwins].filter(twin => (runKey === undefined || twin.key === runKey)
+      && (twin.visitorId === visitorId || isClaimed(twin, claim)));
     for (const twin of leaving) twin.leave.abort();
     return leaving.length > 0;
   };
@@ -4470,8 +4473,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           },
           isRunKeyUsed: (runKey) => liveRuns.isKeyUsed(runKey),
           checkRoom: () => liveRuns.checkCapacity(quickstartVisitor),
-          waitToOpen: (runKey) => {
-            const twin = { visitorId: runVisitorFor(req).visitorId, runKey, leave: new AbortController() };
+          waitToOpen: (runKey, runToken) => {
+            const twin = {
+              visitorId: runVisitorFor(req).visitorId,
+              key: runKey,
+              tokenDigest: runToken === undefined ? null : tokenDigestOf(runToken),
+              leave: new AbortController(),
+            };
             ownTwin = twin;
             waitingTwins.add(twin);
             return { left: twin.leave.signal, done: () => { waitingTwins.delete(twin); } };
@@ -4989,7 +4997,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         res.end(JSON.stringify(payload));
       };
       const named = typeof body.runKey === 'string' && body.runKey.length > 0 ? body.runKey : null;
-      const claimed = claimedRun(req);
+      const claim = named === null ? null : runClaimOf(req);
+      const claimed = liveRuns.claimed(claim);
       const own = claimed && claimed.key === named ? claimed : liveRuns.current(visitorId);
       if (body.stop === true && named === null) {
         answer(400, { error: 'Stop requires a run key' });
@@ -4997,7 +5006,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       }
       // A Digital Twin request whose scenario still compiles has opened no
       // run: ending its wait is what stops it.
-      if (leaveWaitingTwins(visitorId, named ?? undefined) && named !== null) {
+      if (leaveWaitingTwins(visitorId, named ?? undefined, claim) && named !== null) {
         answer(200, { cleared: true, runKey: named });
         return;
       }
@@ -5026,23 +5035,25 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     if (req.url === '/forget-keys' && req.method === 'POST') {
       const visitorId = readVisitorId(req);
       // The visitor's own run, and the one this tab started where another id
-      // than the browser's holds it: either can hold a key of theirs.
+      // than the browser's holds it: either can hold a key of theirs, and so
+      // can the chats of either id.
       const claimed = claimedRun(req);
+      const ids = new Set([visitorId, claimed?.visitorId ?? visitorId]);
+      ids.delete(ANONYMOUS_VISITOR);
       const runs = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId), claimed]);
       // The runs their chats went to: those, else on a local server the
       // shared run they watch, whose agents go and which stays.
       const chatRuns = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.watched(visitorId), claimed]);
       let runConfigsDropped = 0;
       for (const run of runs) if (run && (run.config || run.ownKeys)) runConfigsDropped += 1;
-      let chatAgentsDropped = 0;
-      for (const id of chattedAs(visitorId, claimed)) {
-        // A chat agent being built right now is not in the pool yet: the
-        // count tells its request to close it once it is.
-        keysForgotten.set(id, (keysForgotten.get(id) ?? 0) + 1);
-        // Agents built on the example run or a saved run hold the key the
-        // chat brought as well: they go with the rest.
-        chatAgentsDropped += chatAgentPool?.clearPoolOfVisitor(id) ?? 0;
+      // A chat agent being built right now is not in the pool yet: its request closes it once it is.
+      for (const chat of chatsInFlight) {
+        if (ids.has(chat.visitorId) || (claimed && chat.runKey === claimed.key)) chat.keysForgotten = true;
       }
+      // Agents built on the example run or a saved run hold the key the chat
+      // brought as well: they go with the rest.
+      let chatAgentsDropped = 0;
+      for (const id of ids) chatAgentsDropped += chatAgentPool?.clearPoolOfVisitor(id) ?? 0;
       for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key) ?? 0;
       for (const run of runs) if (run) liveRuns.clear(run, 'keys_forgotten', visitorId);
       res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
@@ -5072,9 +5083,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         }
         const visitorId = readVisitorId(req);
         const claimed = claimedRun(req);
-        // Each request of the conversation still in flight is told: one still building its agent closes it.
-        for (const id of chattedAs(visitorId, claimed)) {
-          for (const request of chatsInFlight.get(clearedMark(id, conversation)) ?? []) request.cleared = true;
+        // Each request of the conversation still in flight is told, and one
+        // still building its agent closes it: the visitor's own, and those
+        // on the run this tab started, whichever id they were asked under.
+        for (const chat of chatsInFlight) {
+          const own = visitorId !== ANONYMOUS_VISITOR && chat.visitorId === visitorId;
+          if (chat.conversation === conversation && (own || (claimed && chat.runKey === claimed.key))) chat.cleared = true;
         }
         // A caller with no cookie holds no agent past its answer. A live
         // run's agents are the visitor's where the run is their own, or the
@@ -5097,8 +5111,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
     if (req.url === '/chat' && req.method === 'POST') {
       let inflightSlot = false;
-      /** This request among its conversation's requests in flight, while it is. */
-      let inFlight: { mark: string; request: { cleared: boolean } } | null = null;
+      /** This request among those in flight, while it is. */
+      let inFlight: ChatInFlight | null = null;
       try {
         const parsed = JSON.parse(await readBody(req, maxRequestBodyBytes));
         const {
@@ -5177,17 +5191,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const chatVisitor = readVisitorId(req);
         const claimed = claimedRun(req);
         const liveChatRun = claimed && claimed.key === chatRunKey ? claimed : liveRuns.watched(chatVisitor);
-        // Whether this visitor has asked the server to forget their keys since this request arrived.
-        const forgottenBefore = keysForgotten.get(chatVisitor) ?? 0;
-        const keysForgottenSince = (): boolean => (keysForgotten.get(chatVisitor) ?? 0) !== forgottenBefore;
-        // Whether this visitor has cleared this conversation since this request arrived.
-        if (typeof conversationId === 'string' && chatVisitor !== ANONYMOUS_VISITOR) {
-          const mark = clearedMark(chatVisitor, conversationId);
-          const request = { cleared: false };
-          chatsInFlight.set(mark, (chatsInFlight.get(mark) ?? new Set()).add(request));
-          inFlight = { mark, request };
-        }
-        const conversationClearedSince = (): boolean => inFlight?.request.cleared ?? false;
         if (chatRunKey !== undefined && chatRunKey !== null && chatRunKey !== liveChatRun?.key) {
           res.writeHead(403, { 'Content-Type': 'application/json', ...corsHeaders });
           res.end(JSON.stringify({ error: 'Not your run', code: 'not_your_run' }));
@@ -5196,6 +5199,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // A named run is nobody's live run: its people answer on the keys
         // the request brings, else the host's, never on a run's own.
         const chatRun = namedRun === null ? liveChatRun : undefined;
+        const asking: ChatInFlight = {
+          visitorId: chatVisitor, runKey: chatRun?.key ?? null, conversation: conversationId, cleared: false, keysForgotten: false,
+        };
+        inFlight = asking;
+        chatsInFlight.add(asking);
+        // Whether the keys it runs on were forgotten, or its conversation cleared, since this request arrived.
+        const keysForgottenSince = (): boolean => asking.keysForgotten;
+        const conversationClearedSince = (): boolean => asking.cleared;
 
         const ownChatCredentials = {
           apiKey: normalizeCredential(apiKey),
@@ -5678,12 +5689,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // exit before chatInflight++, so we'd otherwise decrement
         // somebody else's slot.
         if (inflightSlot) chatInflight--;
-        // The request leaves its conversation's set; an empty set leaves the map.
-        if (inFlight) {
-          const held = chatsInFlight.get(inFlight.mark);
-          held?.delete(inFlight.request);
-          if (held?.size === 0) chatsInFlight.delete(inFlight.mark);
-        }
+        if (inFlight) chatsInFlight.delete(inFlight);
       }
       return;
     }

@@ -107,17 +107,23 @@ const twinBody = {
 /** The key and the token a page makes for the Digital Twin it is about to start. */
 const newTwin = (): StartedRun => ({ runKey: randomUUID(), runToken: newToken() });
 
-/** A Digital Twin engine that writes one turn, then holds the run until `finish()`. */
-function heldTwin(): { extra: Record<string, unknown>; finish: () => void } {
+/** A Digital Twin engine that writes one turn, then holds the run until `finish()`. A request waits for its scenario until `compiled` settles, and `waits()` says one does. */
+function heldTwin(compiled: Promise<void> = Promise.resolve()): { extra: Record<string, unknown>; finish: () => void; waits: () => boolean } {
   let finish = () => {};
   const finished = new Promise<void>(resolve => { finish = resolve; });
+  let waits = false;
   const scenario = readScenario('t2d-glp1-protocol.json');
   const intervene = async ({ onEvent }: { onEvent?: (event: unknown) => void }) => {
     onEvent?.({ type: 'turn_start', leader: TWIN_LEADER, data: { turn: 1, time: 1, title: 'Week 4 labs' } });
     await finished;
     return { metadata: { runId: 'twin-1' } };
   };
-  return { extra: { getDigitalTwinWorld: async () => ({ scenario, intervene }) }, finish: () => finish() };
+  const getDigitalTwinWorld = async () => {
+    waits = true;
+    await compiled;
+    return { scenario, intervene };
+  };
+  return { extra: { getDigitalTwinWorld }, finish: () => finish(), waits: () => waits };
 }
 
 /** One person's reaction under each leader, then whatever `runner` does: a run Chat can answer for. */
@@ -140,7 +146,25 @@ function stubChat() {
   };
   return { runs, chatAgent };
 }
+/** A chat agent that is not ready until `build()`: `waits()` says a question waits for it, and `sent` holds what it was asked. */
+function heldChat() {
+  let build = () => {};
+  const building = new Promise<void>(resolve => { build = resolve; });
+  let waits = false;
+  const sent: string[] = [];
+  const chatAgent = async () => {
+    waits = true;
+    await building;
+    return { session: { send: async (message: string) => { sent.push(message); return { text: 'The year was long.', usage: {} }; } }, isNew: true };
+  };
+  return { chatAgent, sent, waits: () => waits, build: () => build() };
+}
 const asksLena = (runKey: string) => ({ agentId: 'col-lena-ortiz', message: 'How was the year?', runKey });
+/** A question on the example run, which answers for every visitor. */
+const asksErik = { run: 'example', agentId: 'col-erik-lindqvist', leader: 'Aria Chen', message: 'What happened?' };
+const chatExampleRunPath = fileURLToPath(new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url));
+/** A run whose people can be asked, over as soon as it starts. */
+const shortRun = withPeople(async (_config, broadcast) => broadcast('complete', {}));
 
 test("a tab that reloads under a newer visitor id is handed the run it started, and follows it to its end", async () => {
   const held = heldRun();
@@ -240,7 +264,7 @@ test('Clear on the Chat tab and Forget my keys reach the run the tab started und
       assert.equal(getPoolStats().active, 0, 'no agent holds what was said');
 
       await talk();
-      const example = await post(older, '/chat', { run: 'example', agentId: 'col-erik-lindqvist', leader: 'Aria Chen', message: 'What happened?', apiKey: key });
+      const example = await post(older, '/chat', { ...asksErik, apiKey: key });
       assert.equal(example.status, 200, JSON.stringify(example.answer));
       assert.equal(getPoolStats().active, 2, 'the older id had an agent on the example run too');
       assert.deepEqual((await post(newer, '/forget-keys', {}, fromItsTab(run))).answer, { runConfigsDropped: 1, chatAgentsDropped: 2 });
@@ -251,11 +275,7 @@ test('Clear on the Chat tab and Forget my keys reach the run the tab started und
         for (const event of events) broadcast('sim', event, event.leader);
         broadcast('complete', {});
       },
-      extra: {
-        ...NO_TWIN,
-        generateText: async () => ({ text: 'A saved run' }),
-        chatExampleRunPath: fileURLToPath(new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url)),
-      },
+      extra: { ...NO_TWIN, generateText: async () => ({ text: 'A saved run' }), chatExampleRunPath },
     });
   }, () => 'The engineering team kept the power on.');
 });
@@ -264,39 +284,47 @@ for (const [control, path, body, code] of [
   ['Clear on the Chat tab', '/chat/forget', { conversation: 'a-talk' }, 'conversation_cleared'],
   ['Forget my keys', '/forget-keys', {}, 'keys_forgotten'],
 ] as const) {
-  test(`${control} reaches a question asked before the visitor id changed, while its agent is being built`, async () => {
-    let build = () => {};
-    const building = new Promise<void>(resolve => { build = resolve; });
-    let asked = false;
-    const sent: string[] = [];
-    await withVisitors(async ({ cookied }) => {
-      const older = cookied();
-      const run = await start(older);
-      const newer = cookied();
-      await waitFor(async () => (await readReplay(newer, '', fromItsTab(run))).some(f => f.event === 'complete'), "the run's end, by its token");
-      const answer = post(older, '/chat', { ...asksLena(run.runKey), conversation: 'a-talk' });
-      try {
-        await waitFor(() => asked, 'the question to reach its agent');
-        assert.equal((await post(newer, path, body, fromItsTab(run))).status, 200);
-      } finally {
-        build();
-      }
-      const { status, answer: told } = await answer;
-      assert.deepEqual([status, told.code], [409, code]);
-      assert.deepEqual(sent, [], 'its agent is sent nothing');
-    }, {
-      runner: withPeople(async (_config, broadcast) => broadcast('complete', {})),
-      extra: {
-        ...NO_TWIN,
-        chatAgent: async () => {
-          asked = true;
-          await building;
-          return { session: { send: async (message: string) => { sent.push(message); return { text: 'The year was long.', usage: {} }; } }, isNew: true };
-        },
-      },
+  for (const asker of ['before the visitor id changed', 'with no visitor id'] as const) {
+    test(`${control} reaches a question the tab asked ${asker}, while its agent is being built`, async () => {
+      const chat = heldChat();
+      await withVisitors(async ({ cookied, visitor }) => {
+        const older = cookied();
+        const run = await start(older);
+        const newer = cookied();
+        await waitFor(async () => (await readReplay(newer, '', fromItsTab(run))).some(f => f.event === 'complete'), "the run's end, by its token");
+        const asks = asker === 'with no visitor id' ? visitor() : older;
+        const answer = post(asks, '/chat', { ...asksLena(run.runKey), conversation: 'a-talk' }, fromItsTab(run));
+        try {
+          await waitFor(chat.waits, 'the question to reach its agent');
+          assert.equal((await post(newer, path, body, fromItsTab(run))).status, 200);
+        } finally {
+          chat.build();
+        }
+        const { status, answer: told } = await answer;
+        assert.deepEqual([status, told.code], [409, code]);
+        assert.deepEqual(chat.sent, [], 'its agent is sent nothing');
+      }, { runner: shortRun, extra: { ...NO_TWIN, chatAgent: chat.chatAgent } });
     });
-  });
+  }
 }
+
+test("Clear on the Chat tab, by a run's token, leaves a question on another run alone", async () => {
+  const chat = heldChat();
+  await withVisitors(async ({ cookied }) => {
+    const older = cookied();
+    const run = await start(older);
+    const newer = cookied();
+    const answer = post(older, '/chat', { ...asksErik, conversation: 'a-talk' });
+    try {
+      await waitFor(chat.waits, 'the question to reach its agent');
+      assert.equal((await post(newer, '/chat/forget', { conversation: 'a-talk' }, fromItsTab(run))).status, 200);
+    } finally {
+      chat.build();
+    }
+    const { status, answer: told } = await answer;
+    assert.equal(status, 200, JSON.stringify(told));
+  }, { runner: shortRun, extra: { ...NO_TWIN, chatAgent: chat.chatAgent, chatExampleRunPath } });
+});
 
 test("a run's key, a wrong token and another run's token reach nothing of another visitor's run", async () => {
   const held = heldRun();
@@ -360,6 +388,33 @@ test('a Digital Twin is reached by its own token alone, whoever waits for its ke
       twin.finish();
       await answer.catch(() => undefined);
       waiting.close();
+    }
+  }, { extra: twin.extra });
+});
+
+test('a Digital Twin whose scenario still compiles is stopped by its token under a newer visitor id, and by nothing less', async () => {
+  let compiled = () => {};
+  const twin = heldTwin(new Promise<void>(resolve => { compiled = resolve; }));
+  await withVisitors(async ({ cookied }) => {
+    const run = newTwin();
+    const answer = post(cookied(), TWIN_ROUTE, { ...twinBody, ...run });
+    try {
+      await waitFor(twin.waits, 'the twin to wait for its scenario');
+      const newer = cookied();
+      const stop = (headers: Record<string, string>) => post(newer, '/clear', { runKey: run.runKey, stop: true }, headers);
+      const lesser: Array<Record<string, string>> = [{}, fromItsTab({ ...run, runToken: newToken() })];
+      for (const claim of lesser) {
+        assert.deepEqual((await stop(claim)).answer, { cleared: false, reason: 'no_run' });
+      }
+      assert.deepEqual((await stop(fromItsTab(run))).answer, { cleared: true, runKey: run.runKey });
+      const { status, answer: told } = await answer;
+      assert.deepEqual([status, told.code], [409, 'run_left']);
+      compiled();
+      assert.deepEqual(await reached(newer, run), [], 'it opens no run once its scenario is ready');
+    } finally {
+      compiled();
+      twin.finish();
+      await answer.catch(() => undefined);
     }
   }, { extra: twin.extra });
 });
