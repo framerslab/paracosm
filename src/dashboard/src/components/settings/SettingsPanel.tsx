@@ -13,6 +13,7 @@ import { EventLogPanel } from '../log/EventLogPanel';
 import { SubTabNav } from '../shared/SubTabNav';
 import { createDashboardTabHref, getDashboardTabFromHref, requestsRunSettingsFocus, resolveSetupRedirectHref, setSubTabUrlParam, settingsKeyFocusField, SETTINGS_KEY_REQUEST } from '../../tab-routing';
 import { emitLaunched, markScenarioSwitched, subscribeScenarioUpdates } from '../../scenario-sync';
+import { keepTabRun, readTabRun, tabRunHeader } from '../../tab-run';
 import type { SimEvent } from '../../hooks/useSSE';
 import {
   ECONOMICS_PROFILE_OPTIONS,
@@ -571,7 +572,9 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
     setKeyOverrides({});
     setKeyNotice('');
     try {
-      const response = await fetch('/forget-keys', { method: 'POST' });
+      // The run this tab started holds a key of the visitor's too, also where
+      // the browser's visitor id is not the one it was started under.
+      const response = await fetch('/forget-keys', { method: 'POST', headers: tabRunHeader(readTabRun()?.runKey) });
       if (!response.ok) throw new Error('Server cleanup failed');
       setKeyNotice('Keys forgotten. Your held run and chat agents have been cleared.');
     } catch {
@@ -762,7 +765,8 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
         // The server took the run: it replaces the Digital Twin views.
         runStart(typeof data.runKey === 'string' ? data.runKey : undefined, hasSessionLlmKey);
         setStatus('Running...');
-        emitLaunched(window, data.visitorId);
+        keepTabRun(data.runKey, data.runToken);
+        emitLaunched(window, data);
         const targetHref = resolveSetupRedirectHref(window.location.href, data.redirect);
         const resolvedTab = getDashboardTabFromHref(targetHref);
         navigateTab(resolvedTab === 'about' ? 'sim' : resolvedTab as Exclude<typeof resolvedTab, 'about'>);

@@ -23,6 +23,7 @@ import {
 import { resolveSetupRedirectHref } from '../../tab-routing';
 import { sendRunEvent } from '../../analytics/send';
 import { emitLaunched, markRunLaunchHandoff } from '../../scenario-sync';
+import { keepTabRun } from '../../tab-run';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { readLaunchSettings, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 
@@ -62,6 +63,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
         error?: string;
         visitorId?: string;
         runKey?: string;
+        runToken?: string;
       };
       if (res.status === 429) {
         setNotice(data.error || 'Rate limit hit. Add an API key in Settings to bypass.');
@@ -76,7 +78,8 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
       if (data.redirect) {
         // The page that opens next sends this run's finish, so its start is sent here, as Start's is.
         sendRunEvent('simulation_started', performance.now() - started);
-        emitLaunched(window, data.visitorId);
+        keepTabRun(data.runKey, data.runToken);
+        emitLaunched(window, data);
         // The server took the run: it replaces the Digital Twin views.
         runStart();
         // Persist the new seed so a subsequent Re-run bumps from THIS
