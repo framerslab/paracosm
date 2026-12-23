@@ -29,10 +29,12 @@
 #   - the remote script changes APP_DIR in the host's environment: the server
 #     pm2 starts reads APP_DIR for where it keeps its state.
 #
-# Last, it runs the remote script against stand-in npm, pm2, curl and sleep,
-# and fails when, among others:
+# Last, it runs the remote script against stand-in npm, pm2, curl, sleep and
+# date, and fails when, among others:
 #   - the server is stopped while /health counts a run in flight, or a run
-#     that never ends holds the deploy for more than 48 checks;
+#     that never ends holds the deploy for more than 48 checks or 8 minutes;
+#   - a wait does not print how many runs are in flight;
+#   - a server that does not answer /health before the stop holds the deploy;
 #   - a dashboard file no release served for 3 days is still there after a
 #     successful start, or a newer one, or one the replaced release served
 #     until now, is gone;
@@ -316,6 +318,18 @@ cat >"$remote_bin/sleep" <<'STUB'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$REMOTE_DIR/sleep.calls"
 STUB
+# In slow-checks, each reading of the clock before the stop is a minute after
+# the one before, as on a host whose checks take that long.
+real_date=$(command -v date)
+cat >"$remote_bin/date" <<'STUB'
+#!/usr/bin/env bash
+if [ "$INSTALL_CASE" = slow-checks ] && [ "$*" = +%s ] && [ ! -e "$REMOTE_DIR/pm2.calls" ]; then
+  echo minute >>"$REMOTE_DIR/date.calls"
+  echo $((1700000000 + 60 * $(wc -l <"$REMOTE_DIR/date.calls")))
+  exit 0
+fi
+exec "$REAL_DATE" "$@"
+STUB
 real_node=$(command -v node)
 cat >"$remote_bin/node" <<'STUB'
 #!/usr/bin/env bash
@@ -331,11 +345,13 @@ cat >"$remote_bin/curl" <<'STUB'
 case "$INSTALL_CASE" in
   unavailable) exit 7 ;;
   wrong-version) echo '{"version":"0.0.1"}' ;;
-  live-run|endless-run)
-    # A run is in flight: for the first two checks, or for as long as the server stands.
+  # The earlier server does not answer; the one the deploy starts does.
+  silent-health) if [ ! -e "$REMOTE_DIR/pm2.calls" ]; then exit 7; fi; echo '{"version":"1.2.3"}' ;;
+  live-run|endless-run|slow-checks)
+    # Two runs are in flight: for the first two checks, or for as long as the server stands.
     echo health >>"$REMOTE_DIR/curl.calls"
     running=0
-    if [ ! -e "$REMOTE_DIR/pm2.calls" ] && { [ "$INSTALL_CASE" = endless-run ] || [ "$(wc -l <"$REMOTE_DIR/curl.calls")" -le 2 ]; }; then running=1; fi
+    if [ ! -e "$REMOTE_DIR/pm2.calls" ] && { [ "$INSTALL_CASE" != live-run ] || [ "$(wc -l <"$REMOTE_DIR/curl.calls")" -le 2 ]; }; then running=2; fi
     echo "{\"version\":\"1.2.3\",\"runsInFlight\":$running}" ;;
   *) echo '{"version":"1.2.3"}' ;;
 esac
@@ -360,7 +376,7 @@ done
 for cmd in npm pm2 sleep node; do ln -s "$remote_bin/$cmd" "$without_curl/$cmd"; done
 
 check_remote 'the remote script parses under dash' dash -n "$remote_script"
-for install_case in always-fails retry success import-failure unavailable wrong-version shell-dir dotenv-dir missing-curl shell-host dotenv-host live-run endless-run; do
+for install_case in always-fails retry success import-failure unavailable wrong-version shell-dir dotenv-dir missing-curl shell-host dotenv-host live-run endless-run slow-checks silent-health; do
   remote_dir="$work/remote-$install_case"
   mkdir -p "$remote_dir/src" "$remote_dir/node_modules" "$remote_dir/dist/cli"
   printf 'PRIVATE_SETTING=test-value\n' >"$remote_dir/.env"
@@ -408,7 +424,7 @@ for install_case in always-fails retry success import-failure unavailable wrong-
   echo ./ReportView-next.js >"$assets/.shipped"
   { printf "deploy_dir='%s'\n" "$remote_dir"; tail -n +2 "$remote_script"; } >"$remote_dir/remote.sh"
   status=0
-  env "${extra_env[@]}" PM2_HOME="$pm2_home" PATH="$remote_path" REAL_NODE="$real_node" REMOTE_DIR="$remote_dir" INSTALL_CASE="$install_case" \
+  env "${extra_env[@]}" PM2_HOME="$pm2_home" PATH="$remote_path" REAL_NODE="$real_node" REAL_DATE="$real_date" REMOTE_DIR="$remote_dir" INSTALL_CASE="$install_case" \
     bash -es <"$remote_dir/remote.sh" >"$remote_dir/remote-output.log" 2>&1 || status=$?
   calls=$(cat "$remote_dir/npm.calls" 2>/dev/null || true)
   pm2_calls=$(cat "$remote_dir/pm2.calls" 2>/dev/null || true)
@@ -453,10 +469,16 @@ for install_case in always-fails retry success import-failure unavailable wrong-
     case "$install_case" in
       live-run) expected_waits=2 ;;
       endless-run) expected_waits=48 ;;
+      # The clock reads a minute later at each check: the wait ends 8 minutes
+      # after it began, at the check that reads 8 minutes, after 7 waits.
+      slow-checks) expected_waits=7 ;;
       *) expected_waits=0 ;;
     esac
     check_remote "$install_case stops the server after $expected_waits waits for a live run, not ${waits:-0}" \
       test "${waits:-0}" -eq "$expected_waits"
+    told=$(grep -cFx 'Runs in flight: 2. The restart waits.' "$remote_dir/remote-output.log" || true)
+    check_remote "$install_case says how many runs are in flight at each of its $expected_waits waits, not ${told:-0}" \
+      test "${told:-0}" -eq "$expected_waits"
     check_remote 'a dashboard file no release served for 3 days goes after the start' test ! -e "$assets/ReportView-old.js"
     check_remote 'a file of the release served until this deploy stays, however old' test -e "$assets/ReportView-live.js"
     check_remote 'the deploy keeps the list of the files it now serves' grep -Fxq ./ReportView-next.js "$assets/.shipped-live"
@@ -515,7 +537,7 @@ for install_case in always-fails retry success import-failure unavailable wrong-
     check_remote 'other users cannot read .env' runuser -u nobody -- test ! -r "$remote_dir/.env"
   fi
   expected_calls=2
-  case "$install_case" in success|live-run|endless-run) expected_calls=1 ;; esac
+  case "$install_case" in success|live-run|endless-run|slow-checks|silent-health) expected_calls=1 ;; esac
   check_remote 'the remote script installs only from the lockfile: at most one retry' \
     test "$(grep -c '^ci ' "$remote_dir/npm.calls")" -eq "$expected_calls"
 done

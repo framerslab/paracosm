@@ -1149,6 +1149,33 @@ test('feature 2: a tab that did not load, and Try again', async ({ page }) => {
   await expect(emptyTitle(page, 'No report yet.')).toBeVisible();
 });
 
+test('a tab whose file a release removed reloads the page once, on that tab', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(SIM);
+  await expect(start(page)).toBeVisible();
+  const loads: string[] = [];
+  page.on('request', request => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame()) loads.push(request.url());
+  });
+  // The page came from a release whose Reports file the server no longer has.
+  const reportScript = '**/assets/ReportView-*.js';
+  await page.route(reportScript, route => route.fulfill({ status: 404, contentType: 'text/plain', body: 'Not found' }));
+  await openTab(page, 'reports');
+
+  // The page reloads on Reports. The reloaded page finds the file gone too
+  // and says so instead of reloading again: it shows the failure only once
+  // it has decided not to reload.
+  const problem = page.getByRole('status').filter({ hasText: tabFailure });
+  await expect(problem).toBeVisible();
+  expect(loads, 'one reload').toHaveLength(1);
+  expect(new URL(loads[0]).searchParams.get('tab')).toBe('reports');
+
+  await page.unroute(reportScript);
+  await page.getByRole('button', { name: 'Try again', exact: true }).click();
+  await expect(emptyTitle(page, 'No report yet.')).toBeVisible();
+  expect(loads).toHaveLength(1);
+});
+
 test('feature 2: a slow tab shows its shapes, offline says so', async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const [i, look] of LOOKS.entries()) {
