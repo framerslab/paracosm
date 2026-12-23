@@ -47,11 +47,23 @@ export function createTabReload(deps: TabReloadDeps): (file: URL | undefined) =>
 
   return async function reloadIfGone(file) {
     if (!file || file.origin !== deps.origin()) return false;
+    // A server that takes the request and never answers would leave the tab on
+    // its loading view for good, so the check gives up after TAB_FILE_CHECK_MS.
+    const check = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
     let status: number;
     try {
-      status = await deps.head(file.origin + file.pathname + file.search);
+      const deadline = new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          check.abort();
+          reject(new Error('The server did not answer about the file in time.'));
+        }, TAB_FILE_CHECK_MS);
+      });
+      status = await Promise.race([deps.head(file.origin + file.pathname + file.search, check.signal), deadline]);
     } catch {
       return false;
+    } finally {
+      clearTimeout(timer);
     }
     if (status !== 404 && status !== 410) return false;
     if (reloading) return true;
@@ -74,7 +86,7 @@ export function createTabReload(deps: TabReloadDeps): (file: URL | undefined) =>
 /** The check as the browser runs it. */
 export const reloadIfTabFileGone = createTabReload({
   origin: () => window.location.origin,
-  head: url => fetch(url, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin' }).then(response => response.status),
+  head: (url, signal) => fetch(url, { method: 'HEAD', cache: 'no-store', credentials: 'same-origin', signal }).then(response => response.status),
   storage: () => window.sessionStorage,
   reload: () => window.location.reload(),
   now: () => Date.now(),
