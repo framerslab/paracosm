@@ -422,6 +422,10 @@ export function useSSE(options: UseSSEOptions = {}) {
   // whichever scenario it is in, and every other page goes on judging it by
   // its scenario. Read when an event arrives, as above.
   const ownRunKeyRef = useRef<string | null>(null);
+  // The page's own run while it is yet to open: from followRun until the run
+  // opens, its request is answered or the page leaves it. A stream opened
+  // with its token meanwhile is on no run, and waits for it.
+  const waitingRunKeyRef = useRef<string | null>(null);
   // True while the page shows a run loaded from a file (loadEvents), the
   // visitor's own pick, rather than the run the live feed delivered.
   const shownFromFileRef = useRef(false);
@@ -480,6 +484,7 @@ export function useSSE(options: UseSSEOptions = {}) {
     pendingStopRef.current = null;
     retainedStopRef.current = null;
     ownRunKeyRef.current = null;
+    waitingRunKeyRef.current = null;
     shownFromFileRef.current = false;
     setState(prev => ({
       // Preserve current connection status so the UI doesn't flash
@@ -572,6 +577,7 @@ export function useSSE(options: UseSSEOptions = {}) {
    */
   const followRun = useCallback(async (runKey: string, runToken: string, cleared: Promise<void>): Promise<void> => {
     ownRunKeyRef.current = runKey;
+    waitingRunKeyRef.current = runKey;
     keepTabRun(runKey, runToken);
     await cleared;
     if (ownRunKeyRef.current === runKey) followTabRunRef.current?.();
@@ -580,11 +586,18 @@ export function useSSE(options: UseSSEOptions = {}) {
   /**
    * Stop showing the page's own run as its own. A run in the page's scenario
    * stays, as any run the feed delivered; a run in another scenario goes, and
-   * the feed's scenario check keeps it out from here on.
+   * the feed's scenario check keeps it out from here on. A run that is yet to
+   * open (its launch was refused, or the page left it first) is waited for no
+   * more: the stream is opened again on the visitor's runs.
    */
   const leaveOwnRun = useCallback(() => {
     if (ownRunKeyRef.current === null) return;
     ownRunKeyRef.current = null;
+    if (waitingRunKeyRef.current !== null) {
+      forgetTabRun(waitingRunKeyRef.current);
+      waitingRunKeyRef.current = null;
+      reconnectRef.current?.();
+    }
     const runScenarioId = runScenarioIdRef.current;
     const elsewhere = runScenarioId !== null && runScenarioId !== pageScenarioIdRef.current;
     if (elsewhere) seenEventKeysRef.current.clear();
@@ -644,6 +657,7 @@ export function useSSE(options: UseSSEOptions = {}) {
     pendingStopRef.current = null;
     retainedStopRef.current = null;
     ownRunKeyRef.current = null;
+    waitingRunKeyRef.current = null;
     setState(prev => ({
       status: 'connected',
       events,
@@ -895,12 +909,12 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         // tab started, the server holds the tab's run for another visitor id
         // than the browser's, or holds it no more: a stream opened with its
         // token tells which. Told of no run there too, the tab lets the token
-        // go and opens its visitor's stream, unless the run is a Digital Twin
-        // yet to open, which that stream waits for.
+        // go and opens its visitor's stream, unless the run is yet to open,
+        // which that stream waits for.
         const started = replaySessionId ? null : readTabRun();
         if (started && started.runKey !== lostRunKey && data && 'runKey' in data && data.runKey !== started.runKey) {
           const asked = tabRun?.runKey === started.runKey;
-          if (!asked || ownRunKeyRef.current !== started.runKey) {
+          if (!asked || waitingRunKeyRef.current !== started.runKey) {
             if (asked) loseTabRun(started.runKey);
             es.close();
             void open(!asked);
@@ -1029,6 +1043,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           runKey = typeof data?.runKey === 'string' ? data.runKey : null;
           fork = data?.forkedFrom != null;
         } catch { /* no id: the run is shown, as one from before runs named it */ }
+        if (runKey !== null && runKey === waitingRunKeyRef.current) waitingRunKeyRef.current = null;
         const fromFile = shownFromFileRef.current;
         if (fromFile) {
           if (historical || fileSelection !== fileSelectionRef.current || runKey === null) return;
@@ -1437,6 +1452,8 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     reconnectRef.current = () => reopen();
     followTabRunRef.current = replaySessionId ? null : () => reopen(true);
     const unsubscribeLaunched = replaySessionId ? () => {} : subscribeLaunched(window, launch => {
+      // A Digital Twin's launch is answered once its run is over: nothing is left to wait for.
+      if (launch.runKey === waitingRunKeyRef.current) waitingRunKeyRef.current = null;
       if (cancelled || streamVisitorIdRef.current === null) return;
       const follows = streamRunKeyRef.current !== null
         ? launch.runKey === streamRunKeyRef.current

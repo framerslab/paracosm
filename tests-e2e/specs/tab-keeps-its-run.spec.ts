@@ -24,10 +24,12 @@ import { createServer, request, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { twinEvents, twinRows } from '../support/digital-twin-run.js';
+import { openTab } from '../support/frame.js';
 import { noRunOnPage, pressStart } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stub engine runs on a local server of its own.');
-const SERVER = 'http://127.0.0.1:3457';
+const PORT = 3457;
+const SERVER = `http://127.0.0.1:${PORT}`;
 const TWIN_ROUTE = '/api/quickstart/simulate-intervention';
 const TWIN_ROWS = twinRows(twinEvents('Cautious Methodical Evaluator'));
 
@@ -42,6 +44,8 @@ interface Line {
   keepBack(path: string): { answered: Promise<void>; letIn: () => void };
   /** Cuts every open event stream. */
   cutStreams(): void;
+  /** Cuts every open event stream and lets none through until it is called with false. */
+  keepStreamsDown(down: boolean): void;
   /** Answers each stream that carries a run's token with a page of its own from here on, as a filter between a browser and its server can. */
   refuseTokenStreams(): void;
   close(): Promise<void>;
@@ -51,15 +55,23 @@ async function openLine(): Promise<Line> {
   const kept = new Map<string, { answered: () => void; letIn: Promise<void> }>();
   const streams = new Set<ServerResponse>();
   let refusesTokenStreams = false;
+  let streamsDown = false;
+  const cutStreams = () => {
+    for (const res of streams) res.destroy();
+  };
   const line = createServer((req, res) => {
     const path = new URL(req.url ?? '/', SERVER).pathname;
+    if (streamsDown && path === '/events') {
+      res.destroy();
+      return;
+    }
     if (refusesTokenStreams && path === '/events' && req.headers['x-paracosm-run-token'] !== undefined) {
       res.writeHead(403, { 'Content-Type': 'text/html' }).end('<p>Refused by a filter.</p>');
       return;
     }
     const keep = kept.get(path);
     kept.delete(path);
-    const up = request(new URL(req.url ?? '/', SERVER), { method: req.method, headers: req.headers }, async answer => {
+    const up = request({ host: '127.0.0.1', port: PORT, path: req.url, method: req.method, headers: req.headers }, async answer => {
       keep?.answered();
       await keep?.letIn;
       if (res.destroyed) return;
@@ -88,8 +100,10 @@ async function openLine(): Promise<Line> {
       kept.set(path, { answered, letIn: isLetIn });
       return { answered: isAnswered, letIn };
     },
-    cutStreams() {
-      for (const res of streams) res.destroy();
+    cutStreams,
+    keepStreamsDown(down) {
+      streamsDown = down;
+      if (down) cutStreams();
     },
     refuseTokenStreams() {
       refusesTokenStreams = true;
@@ -115,6 +129,9 @@ interface Tabs {
   /** The second tab's page arrives, and its id takes the place of the first one's in the browser. */
   secondArrives: () => Promise<void>;
 }
+
+/** The id the browser holds now, once the second tab's page has arrived. */
+const newerId = async ({ context }: Tabs) => String(await visitorId(context));
 
 /** Two tabs of one browser, both asked for before it held a visitor id: the first is on `address`, the second one's page is on its way. */
 async function openTwoFirstTabs(browser: Browser, line: Line, address: string): Promise<Tabs> {
@@ -154,6 +171,17 @@ async function clearRunOf(id: string | undefined): Promise<unknown> {
   return res.json();
 }
 
+/**
+ * Starts a pair run from the Run tab's Start and waits until its page is on
+ * the run: until then the browser holds the launch, and a tab that opens
+ * meanwhile opens on it.
+ */
+async function startPairRun(page: Page): Promise<void> {
+  await pressStart(page);
+  await expect(running(page)).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem('paracosm:launchPending'))).toBeNull();
+}
+
 const tabRun = (page: Page) => page.evaluate(() => window.sessionStorage.getItem('paracosm:tabRun'));
 
 /** Runs the Digital Twin card's first example and waits until the server has answered, while `answer` keeps that from the page. */
@@ -191,8 +219,7 @@ async function withTabs(browser: Browser, address: string, body: (tabs: Tabs, li
 
 test("a reload shows the run the tab started before another tab's id replaced its own, and Stop reaches it", async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async ({ first, second, id, secondArrives }) => {
-    await pressStart(first);
-    await expect(running(first)).toBeVisible();
+    await startPairRun(first);
     const runKey = await runHeldFor(id);
     expect(runKey).toBeTruthy();
     await secondArrives();
@@ -213,8 +240,7 @@ test("a reload shows the run the tab started before another tab's id replaced it
 
 test('a connection that drops comes back to the run the tab started', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }, line) => {
-    await pressStart(first);
-    await expect(running(first)).toBeVisible();
+    await startPairRun(first);
     await secondArrives();
     await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');
 
@@ -231,14 +257,12 @@ test('a connection that drops comes back to the run the tab started', async ({ b
 
 test('a tab whose run went while it was away shows the run of the id its browser holds', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async ({ first, second, id, secondArrives }) => {
-    await pressStart(first);
-    await expect(running(first)).toBeVisible();
+    await startPairRun(first);
     await secondArrives();
     expect(await tabRun(first)).not.toBeNull();
     await first.goto('about:blank');
     expect(await clearRunOf(id)).toMatchObject({ cleared: true });
-    await pressStart(second);
-    await expect(running(second)).toBeVisible();
+    await startPairRun(second);
 
     await first.goto('/sim?tab=sim');
     await expect(running(first)).toBeVisible();
@@ -261,6 +285,51 @@ test("a Digital Twin's progress shows its events as they arrive, though its tab'
   });
 });
 
+test("a run another tab starts shows in a tab whose Digital Twin it replaced, also when it opened while the connection was down", async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart&make=twin', async (tabs, line) => {
+    const { first, second, secondArrives } = tabs;
+    await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');
+    await secondArrives();
+    const id = await newerId(tabs);
+    const answer = line.keepBack(TWIN_ROUTE);
+    await runTwin(first, answer);
+    await expectTwinProgress(first);
+    const twinKey = await runHeldFor(id);
+
+    line.keepStreamsDown(true);
+    await pressStart(second);
+    // Start lets the twin's run go first: the run is there once the server names another key.
+    await expect.poll(async () => {
+      const key = await runHeldFor(id);
+      return typeof key === 'string' && key !== twinKey;
+    }, "the second tab's run takes the twin's place").toBe(true);
+    line.keepStreamsDown(false);
+    // The page tries again after a pause that doubles each time.
+    await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected', { timeout: 20_000 });
+    // The twin's own views keep its events, and its result; closed, they leave the tab the run its feed holds.
+    answer.letIn();
+    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
+    await first.getByRole('button', { name: 'Clear · run another' }).click();
+    await expect(running(first)).toBeVisible();
+  });
+});
+
+test('a tab whose Digital Twin the server refused shows the run another tab starts next', async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart&make=twin', async ({ first, second, secondArrives }) => {
+    await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');
+    await secondArrives();
+    await first.route(`**${TWIN_ROUTE}`, route => route.fulfill({ status: 503, json: { error: 'The server is running 3 simulations right now.' } }));
+    await first.getByRole('button', { name: 'Patient · treatment' }).click();
+    await first.getByRole('button', { name: 'Run digital twin' }).click();
+    await expect(first.getByRole('alert').filter({ hasText: 'The server is running 3 simulations right now.' }).first()).toBeVisible();
+
+    await startPairRun(second);
+    await openTab(first, 'sim');
+    await expect(running(first)).toBeVisible();
+    expect(await tabRun(first), 'the tab keeps no token of a run that never opened').toBeNull();
+  });
+});
+
 test('where the stream with the token will not open, a Digital Twin shows its events by the visitor cookie', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart&make=twin', async ({ first }, line) => {
     await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');
@@ -275,8 +344,7 @@ test('where the stream with the token will not open, a Digital Twin shows its ev
 
 test('where the stream with the token will not open, a reload comes up on the id the browser holds', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async ({ first, secondArrives }, line) => {
-    await pressStart(first);
-    await expect(running(first)).toBeVisible();
+    await startPairRun(first);
     await secondArrives();
     line.refuseTokenStreams();
     await first.reload();
@@ -293,8 +361,7 @@ test("the run's token goes with the tab's own requests alone: in no address, no 
         asked.push({ page, url: sent.url(), headers: JSON.stringify(sent.headers()), body: sent.postData() ?? '' });
       });
     }
-    await pressStart(first);
-    await expect(running(first)).toBeVisible();
+    await startPairRun(first);
     await secondArrives();
     await first.reload();
     await expect(running(first)).toBeVisible();

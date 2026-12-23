@@ -5007,7 +5007,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         answer(200, { cleared: false, reason: 'ended' });
         return;
       }
-      liveRuns.clear(own);
+      liveRuns.clear(own, 'cleared', visitorId);
       answer(200, { cleared: true, runKey: own.key });
       return;
     }
@@ -5030,7 +5030,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // hold the key the chat brought as well: they go with the rest.
       let chatAgentsDropped = visitorId === ANONYMOUS_VISITOR ? 0 : chatAgentPool?.clearPoolOfVisitor(visitorId) ?? 0;
       for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key) ?? 0;
-      for (const run of runs) if (run) liveRuns.clear(run, 'keys_forgotten');
+      for (const run of runs) if (run) liveRuns.clear(run, 'keys_forgotten', visitorId);
       res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
       res.end(JSON.stringify({ runConfigsDropped, chatAgentsDropped }));
       return;

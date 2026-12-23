@@ -18,7 +18,7 @@ export interface EventStream {
   close(): void;
 }
 
-/** The event a block of the stream carries, or null for one with no data (a comment, a field alone). */
+/** The event a block of the stream carries, or null for one with no data (a comment, a field alone). This site's server ends its lines with a line feed. */
 function eventOf(block: string): MessageEvent | null {
   let type = 'message';
   const data: string[] = [];
@@ -32,6 +32,11 @@ function eventOf(block: string): MessageEvent | null {
   return data.length > 0 ? new MessageEvent(type, { data: data.join('\n') }) : null;
 }
 
+/**
+ * A stream of server-sent events read with fetch, so its request can carry a
+ * header. It is heard as an EventSource is, by event name, says it is over
+ * through `onerror`, once, and does not reconnect.
+ */
 export class FetchEventStream extends EventTarget implements EventStream {
   onerror: ((event: Event) => void) | null = null;
   private readonly closing = new AbortController();

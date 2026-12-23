@@ -87,7 +87,7 @@ A run belongs to the visitor whose `paracosm_visitor` cookie its launch carried.
 | Request | With the token of a run the server holds |
 |--------|------|
 | `GET /events` | Follows that run, the brief it was compiled from included, and once it goes the runs the visitor starts next. While the server holds no such run the stream is handed none: it waits for a run that is yet to open and follows it from its opening. The `connected` frame's `runKey` names the run the stream follows, or is null. |
-| `POST /clear` | Reaches the run when `runKey` names it, with `stop` or without |
+| `POST /clear` | Reaches the run when `runKey` names it, with `stop` or without. The caller's next run is let in beside it while it settles, once, as beside a run of their own they cleared |
 | `POST /chat` | Reads the run when `runKey` names it |
 | `POST /chat/forget` and `POST /forget-keys` | Reach the run as they reach the visitor's own |
 

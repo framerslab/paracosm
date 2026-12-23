@@ -428,6 +428,32 @@ test('a token is no allowance: runs, slots, streams and messages count as withou
   }));
 });
 
+test('a run the tab stopped by its token makes room for the next run it starts, once', async () => {
+  // Start while a run is in flight stops that run first. Its last model call
+  // is out until its runner settles, and the visitor's next run is let in
+  // beside it: also where the run stopped is held for another visitor id.
+  const held = heldRun({ untilReleased: true });
+  await withVisitors(async ({ cookied }) => {
+    const run = await start(cookied());
+    await waitFor(() => held.runs[0], 'the run');
+    const newer = cookied();
+    const launch = async (v: Visitor) => (await post(v, '/setup', settingsBody(mars))).status;
+    assert.equal((await post(newer, '/clear', { runKey: run.runKey }, fromItsTab(run))).answer.cleared, true);
+    assert.equal(held.runs[0].signal?.aborted, true);
+    assert.equal(await launch(cookied()), 503, "another visitor's run finds the slot taken");
+
+    const next = await start(newer);
+    await waitFor(() => held.runs[1], 'the next run');
+    assert.equal((await post(newer, '/clear', { runKey: next.runKey })).answer.cleared, true);
+    assert.equal(await launch(newer), 503, 'two of their runs settle by now');
+    for (const settling of held.runs) settling.release();
+    await waitFor(() => held.runs.every(r => r.settled), 'both to settle');
+    assert.equal(await launch(newer), 200);
+    await waitFor(() => held.runs[2], 'the last run');
+    held.runs[2].release();
+  }, { runner: held.runner, maxRuns: 1, extra: NO_TWIN });
+});
+
 test('a token ends with its run: cleared, replaced or let go of', async () => {
   const held = heldRun();
   await withVisitors(async ({ cookied }) => {
@@ -595,7 +621,8 @@ test("once the tab's run goes, its stream is handed no other run from the middle
 test("a stream that waits for its tab's Digital Twin is handed no other run meanwhile", async () => {
   // On a server of one's own a visitor with no run of theirs watches the one
   // the CLI started. A page that launches a twin has emptied its view for it:
-  // handed the CLI's run again, its progress would count that run's turns.
+  // handed the CLI's run again, or one that another tab opens before the
+  // twin's scenario is ready, its progress would count that run's turns.
   const twin = heldTwin();
   const held = heldRun();
   await withVisitors(async ({ visitor, cookied }) => {
@@ -607,6 +634,10 @@ test("a stream that waits for its tab's Digital Twin is handed no other run mean
     const tab = await openStream(v, '', fromItsTab(run));
     held.runs[0].release();
     await waitFor(() => held.runs[0].settled, 'its end');
+    await start(visitor());
+    await waitFor(() => held.runs[1], 'the next shared run');
+    await start(v);
+    await waitFor(() => held.runs[2], "a run of the visitor's from another tab");
     await sleep(50);
     assert.equal(tab.frames[0].data.runKey, null);
     assert.deepEqual(tab.frames.map(f => f.event), ['connected', 'replay_done']);

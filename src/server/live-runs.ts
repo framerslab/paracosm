@@ -269,11 +269,12 @@ export interface LiveRun {
   /** True until the run's runner settles; the run holds a capacity slot until then. */
   inFlight: boolean;
   /**
-   * Set when its visitor's Clear stopped it in flight and its runner takes
-   * the signal: the visitor's next run is admitted as if it had settled,
-   * once. From then it holds its slot until its runner settles.
+   * The visitor whose Clear stopped it in flight, when its runner takes the
+   * signal, else null: that visitor's next run is admitted as if it had
+   * settled, once. From then it holds its slot until its runner settles. It
+   * is the run's own visitor, or the one whose Clear brought the run's token.
    */
-  stoppedByVisitor: boolean;
+  stoppedBy: string | null;
   /** Non-null while the run is in flight. */
   controller: AbortController | null;
   readonly startedAt: number;
@@ -679,9 +680,9 @@ export class LiveRunRegistry {
    * the server over its cap. Every run whose runner has not settled counts,
    * a run its visitor stopped included, except two of the visitor's own:
    * their current run, which their next run replaces and stops as it opens,
-   * and a run their Clear stopped whose runner is still settling, which their
-   * next run alone counts as settled (the dashboard's Run while a run is in
-   * flight clears it first). A Digital Twin run counts until its engine
+   * and a run their Clear stopped, by their cookie or by its token, whose
+   * runner is still settling, which their next run alone counts as settled
+   * (the dashboard's Run while a run is in flight clears it first). A Digital Twin run counts until its engine
    * returns: on a hosted provider the engine takes no signal, so replacing it
    * stops nothing.
    */
@@ -690,8 +691,7 @@ export class LiveRunRegistry {
     let count = 0;
     let fromAddress = 0;
     for (const run of this.unsettled) {
-      const stops = run.visitorId === visitorId && run.kind !== 'intervention';
-      if (stops && (run === current || run.stoppedByVisitor)) continue;
+      if (run.kind !== 'intervention' && (run === current || run.stoppedBy === visitorId)) continue;
       count++;
       if (ownKeyAddress !== null && run.ownKeyAddress === ownKeyAddress) fromAddress++;
     }
@@ -714,7 +714,7 @@ export class LiveRunRegistry {
     const watchedBefore = new Map([...this.streams.values()].map(info => [info, this.watchedBy(info)]));
     // This admission counted the runs the visitor stopped as settled; from
     // here they hold their slots until their runners settle.
-    for (const run of this.unsettled) if (run.visitorId === input.visitorId) run.stoppedByVisitor = false;
+    for (const run of this.unsettled) if (run.stoppedBy === input.visitorId) run.stoppedBy = null;
     const previous = this.current(input.visitorId);
     if (previous) {
       const wasInFlight = previous.inFlight;
@@ -763,7 +763,7 @@ export class LiveRunRegistry {
       savedSessionId: null,
       capWarned: false,
       inFlight: true,
-      stoppedByVisitor: false,
+      stoppedBy: null,
       controller: new AbortController(),
       startedAt: now,
       lastActivity: now,
@@ -1019,13 +1019,15 @@ export class LiveRunRegistry {
   /**
    * A visitor's Clear (or anything else that lets their run go): the run's
    * viewers are told (`run_cleared`), so a second tab of the visitor empties
-   * its view, then the run is dropped and, in flight, stopped.
+   * its view, then the run is dropped and, in flight, stopped. `by` is the
+   * visitor who asked: another one than the run's where the request brought
+   * the run's token.
    */
-  clear(run: LiveRun, reason = 'cleared'): void {
+  clear(run: LiveRun, reason = 'cleared', by = run.visitorId): void {
     if (run.dropped) return;
     const wasInFlight = run.inFlight;
     this.evict(run, reason, null);
-    if (wasInFlight) this.stopForVisitor(run, 'user_aborted');
+    if (wasInFlight) this.stopForVisitor(run, by, 'user_aborted');
   }
 
   /** Drops every finished run, files included, naming each to `onDrop`; returns how many runs in flight were kept. */
@@ -1106,10 +1108,16 @@ export class LiveRunRegistry {
     this.closed = true;
   }
 
-  /** The run a stream follows: the one it named, else the one its tab started, else its visitor's. */
+  /**
+   * The run a stream follows: the one it named, else the one its tab
+   * started, else its visitor's. A stream that waits for its tab's run to
+   * open follows none until then.
+   */
   private subjectOf(info: StreamInfo): LiveRun | undefined {
     if (info.runKey !== null) return this.runs.get(info.runKey);
-    return this.claimed(info.claim) ?? (info.ownOnly ? this.current(info.visitorId) : this.watched(info.visitorId));
+    const started = this.claimed(info.claim);
+    if (started || (info.claim && info.opened === null)) return started;
+    return info.ownOnly ? this.current(info.visitorId) : this.watched(info.visitorId);
   }
 
   /** The run a stream is sent frames of: the one it follows, from its opening on. */
@@ -1147,9 +1155,9 @@ export class LiveRunRegistry {
     if (wasInFlight && abortReason !== null) this.abort(run, abortReason);
   }
 
-  /** Stops a run its visitor cleared; their next run counts it as settled, once. */
-  private stopForVisitor(run: LiveRun, reason: AbortReason): void {
-    if (run.inFlight && run.kind !== 'intervention') run.stoppedByVisitor = true;
+  /** Stops a run a visitor cleared; their next run counts it as settled, once. */
+  private stopForVisitor(run: LiveRun, visitorId: string, reason: AbortReason): void {
+    if (run.inFlight && run.kind !== 'intervention') run.stoppedBy = visitorId;
     this.abort(run, reason);
   }
 
@@ -1531,7 +1539,7 @@ export class LiveRunRegistry {
       savedSessionId: typeof p.savedSessionId === 'string' && p.savedSessionId.length > 0 ? p.savedSessionId : null,
       capWarned: false,
       inFlight: false,
-      stoppedByVisitor: false,
+      stoppedBy: null,
       controller: null,
       startedAt: timestamps.find(t => t > 0) ?? mtimeMs,
       lastActivity: mtimeMs,
