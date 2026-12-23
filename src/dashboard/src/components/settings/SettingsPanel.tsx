@@ -9,6 +9,7 @@ import { ActorConfig, type ActorFormData } from './ActorConfig';
 import { actorForLaunch } from '../../run-payload';
 import { AdminTokenField } from './AdminTokenField';
 import { LoadPriorRunsCTA } from './LoadPriorRunsCTA';
+import { DEFAULT_TIER_MODELS, MODEL_OPTIONS, TIER_LABELS, type ModelTier } from './modelTiers';
 import { EventLogPanel } from '../log/EventLogPanel';
 import { SubTabNav } from '../shared/SubTabNav';
 import { createDashboardTabHref, getDashboardTabFromHref, requestsRunSettingsFocus, resolveSetupRedirectHref, setSubTabUrlParam, settingsKeyFocusField, SETTINGS_KEY_REQUEST } from '../../tab-routing';
@@ -44,56 +45,6 @@ const SETTINGS_SUB_TABS = [
 const DEFAULT_HEXACO: Record<string, number> = {
   openness: 0.5, conscientiousness: 0.5, extraversion: 0.5,
   agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.5,
-};
-
-/**
- * Model options per provider, ordered cheapest first. Labels include a
- * rough price hint so users can eyeball the cost impact before they pick.
- * Values mirror the keys in the server-side MODEL_PRICING table.
- */
-const MODEL_OPTIONS: Record<'openai' | 'anthropic', Array<{ value: string; label: string }>> = {
-  openai: [
-    { value: 'gpt-5.4-nano',  label: 'gpt-5.4-nano  ($0.20 / $1.25 per 1M)' },
-    { value: 'gpt-5.4-mini',  label: 'gpt-5.4-mini  ($0.75 / $4.50 per 1M)' },
-    { value: 'gpt-5.4',       label: 'gpt-5.4       ($2.50 / $15.00 per 1M)' },
-    { value: 'gpt-5.4-pro',   label: 'gpt-5.4-pro   ($30 / $180 per 1M — avoid)' },
-  ],
-  anthropic: [
-    { value: 'claude-haiku-5-5',  label: 'Haiku 5.5    ($0.10 / $0.50 per 1M)' },
-    { value: 'claude-sonnet-5-5', label: 'Sonnet 5.5   ($2 / $10 per 1M)' },
-    { value: 'claude-opus-5-5',   label: 'Opus 5.5     ($4 / $20 per 1M)' },
-  ],
-};
-
-type ModelTier = 'departments' | 'commander' | 'director' | 'judge' | 'agentReactions';
-
-/**
- * Default BYO-key tier selections: flagship for forging, mid-tier for
- * structured output, cheapest for high-volume reactions.
- */
-const DEFAULT_TIER_MODELS: Record<'openai' | 'anthropic', Record<ModelTier, string>> = {
-  openai: {
-    departments:    'gpt-5.4',
-    commander:      'gpt-5.4-mini',
-    director:       'gpt-5.4-mini',
-    judge:          'gpt-5.4-mini',
-    agentReactions: 'gpt-5.4-nano',
-  },
-  anthropic: {
-    departments:    'claude-sonnet-5-5',
-    commander:      'claude-haiku-5-5',
-    director:       'claude-haiku-5-5',
-    judge:          'claude-haiku-5-5',
-    agentReactions: 'claude-haiku-5-5',
-  },
-};
-
-const TIER_LABELS: Record<ModelTier, { label: string; help: string }> = {
-  departments:    { label: 'Departments (forges)',   help: 'Writes code, schemas, test cases. Quality matters — cheap tier produces broken forges.' },
-  commander:      { label: 'Commander',              help: 'Picks option from department reports. Mid-tier is fine.' },
-  director:       { label: 'Event Director',         help: 'Generates crisis events as structured JSON batches.' },
-  judge:          { label: 'Judge (code review)',    help: 'Reviews forged tool code for safety + correctness.' },
-  agentReactions: { label: 'Agent Reactions',        help: 'One to two sentences per colonist per turn. Highest volume — pick cheapest.' },
 };
 
 /**
