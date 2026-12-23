@@ -29,6 +29,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { request, type IncomingHttpHeaders } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { format } from 'node:util';
 import { clearPool, getPoolStats } from '../../src/runtime/agents/chat-agents.js';
 import type { NormalizedSimulationConfig } from '../../src/cli/sim-config.js';
@@ -223,7 +224,8 @@ test('Clear on the Chat tab and Forget my keys reach the run the tab started und
   };
   await withProviderWire(async () => {
     await withVisitors(async ({ cookied }) => {
-      const run = await start(cookied(), { ...settingsBody(mars), apiKey: key });
+      const older = cookied();
+      const run = await start(older, { ...settingsBody(mars), apiKey: key });
       const newer = cookied();
       await waitFor(async () => (await readReplay(newer, '', fromItsTab(run))).some(f => f.event === 'complete'), "the run's end, by its token");
       const talk = async () => {
@@ -238,7 +240,10 @@ test('Clear on the Chat tab and Forget my keys reach the run the tab started und
       assert.equal(getPoolStats().active, 0, 'no agent holds what was said');
 
       await talk();
-      assert.deepEqual((await post(newer, '/forget-keys', {}, fromItsTab(run))).answer, { runConfigsDropped: 1, chatAgentsDropped: 1 });
+      const example = await post(older, '/chat', { run: 'example', agentId: 'col-erik-lindqvist', leader: 'Aria Chen', message: 'What happened?', apiKey: key });
+      assert.equal(example.status, 200, JSON.stringify(example.answer));
+      assert.equal(getPoolStats().active, 2, 'the older id had an agent on the example run too');
+      assert.deepEqual((await post(newer, '/forget-keys', {}, fromItsTab(run))).answer, { runConfigsDropped: 1, chatAgentsDropped: 2 });
       assert.equal(getPoolStats().active, 0, 'no agent holds the key');
       assert.deepEqual(await reached(newer, run), [], 'nor does the run');
     }, {
@@ -246,10 +251,52 @@ test('Clear on the Chat tab and Forget my keys reach the run the tab started und
         for (const event of events) broadcast('sim', event, event.leader);
         broadcast('complete', {});
       },
-      extra: { ...NO_TWIN, generateText: async () => ({ text: 'A saved run' }) },
+      extra: {
+        ...NO_TWIN,
+        generateText: async () => ({ text: 'A saved run' }),
+        chatExampleRunPath: fileURLToPath(new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url)),
+      },
     });
   }, () => 'The engineering team kept the power on.');
 });
+
+for (const [control, path, body, code] of [
+  ['Clear on the Chat tab', '/chat/forget', { conversation: 'a-talk' }, 'conversation_cleared'],
+  ['Forget my keys', '/forget-keys', {}, 'keys_forgotten'],
+] as const) {
+  test(`${control} reaches a question asked before the visitor id changed, while its agent is being built`, async () => {
+    let build = () => {};
+    const building = new Promise<void>(resolve => { build = resolve; });
+    let asked = false;
+    const sent: string[] = [];
+    await withVisitors(async ({ cookied }) => {
+      const older = cookied();
+      const run = await start(older);
+      const newer = cookied();
+      await waitFor(async () => (await readReplay(newer, '', fromItsTab(run))).some(f => f.event === 'complete'), "the run's end, by its token");
+      const answer = post(older, '/chat', { ...asksLena(run.runKey), conversation: 'a-talk' });
+      try {
+        await waitFor(() => asked, 'the question to reach its agent');
+        assert.equal((await post(newer, path, body, fromItsTab(run))).status, 200);
+      } finally {
+        build();
+      }
+      const { status, answer: told } = await answer;
+      assert.deepEqual([status, told.code], [409, code]);
+      assert.deepEqual(sent, [], 'its agent is sent nothing');
+    }, {
+      runner: withPeople(async (_config, broadcast) => broadcast('complete', {})),
+      extra: {
+        ...NO_TWIN,
+        chatAgent: async () => {
+          asked = true;
+          await building;
+          return { session: { send: async (message: string) => { sent.push(message); return { text: 'The year was long.', usage: {} }; } }, isNew: true };
+        },
+      },
+    });
+  });
+}
 
 test("a run's key, a wrong token and another run's token reach nothing of another visitor's run", async () => {
   const held = heldRun();

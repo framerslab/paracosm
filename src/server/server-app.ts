@@ -1284,6 +1284,17 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     fromAnotherSite(req, allowedOrigins) ? null : readRunClaim(req);
   /** The run a request's token reaches, while the server holds it. */
   const claimedRun = (req: IncomingMessage): LiveRun | undefined => liveRuns.claimed(runClaimOf(req));
+  /**
+   * The visitor ids a request's browser has chatted under, as far as the
+   * request shows: its cookie's, and the one the run its tab started is held
+   * for, which it held when it asked before. The callers with no cookie are
+   * one visitor between them, and none of these.
+   */
+  const chattedAs = (visitorId: string, claimed: LiveRun | undefined): Set<string> => {
+    const ids = new Set([visitorId, claimed?.visitorId ?? visitorId]);
+    ids.delete(ANONYMOUS_VISITOR);
+    return ids;
+  };
   // Rate limit default: 1 simulation per IP per day for the public-demo
   // path. Even on DEMO_MODELS + DEMO_EXECUTION a run costs ~$0.40 against
   // the host's keys, so 1/day caps worst-case monthly spend at roughly
@@ -5014,9 +5025,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
     if (req.url === '/forget-keys' && req.method === 'POST') {
       const visitorId = readVisitorId(req);
-      // A chat agent being built for this visitor right now is not in the
-      // pool yet: the count tells its request to close it once it is.
-      if (visitorId !== ANONYMOUS_VISITOR) keysForgotten.set(visitorId, (keysForgotten.get(visitorId) ?? 0) + 1);
       // The visitor's own run, and the one this tab started where another id
       // than the browser's holds it: either can hold a key of theirs.
       const claimed = claimedRun(req);
@@ -5026,9 +5034,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const chatRuns = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.watched(visitorId), claimed]);
       let runConfigsDropped = 0;
       for (const run of runs) if (run && (run.config || run.ownKeys)) runConfigsDropped += 1;
-      // Agents built for this visitor on the example run or a saved run
-      // hold the key the chat brought as well: they go with the rest.
-      let chatAgentsDropped = visitorId === ANONYMOUS_VISITOR ? 0 : chatAgentPool?.clearPoolOfVisitor(visitorId) ?? 0;
+      let chatAgentsDropped = 0;
+      for (const id of chattedAs(visitorId, claimed)) {
+        // A chat agent being built right now is not in the pool yet: the
+        // count tells its request to close it once it is.
+        keysForgotten.set(id, (keysForgotten.get(id) ?? 0) + 1);
+        // Agents built on the example run or a saved run hold the key the
+        // chat brought as well: they go with the rest.
+        chatAgentsDropped += chatAgentPool?.clearPoolOfVisitor(id) ?? 0;
+      }
       for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key) ?? 0;
       for (const run of runs) if (run) liveRuns.clear(run, 'keys_forgotten', visitorId);
       res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
@@ -5057,16 +5071,16 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         const visitorId = readVisitorId(req);
+        const claimed = claimedRun(req);
         // Each request of the conversation still in flight is told: one still building its agent closes it.
-        if (visitorId !== ANONYMOUS_VISITOR) {
-          for (const request of chatsInFlight.get(clearedMark(visitorId, conversation)) ?? []) request.cleared = true;
+        for (const id of chattedAs(visitorId, claimed)) {
+          for (const request of chatsInFlight.get(clearedMark(id, conversation)) ?? []) request.cleared = true;
         }
         // A caller with no cookie holds no agent past its answer. A live
         // run's agents are the visitor's where the run is their own, or the
         // one this tab started, by its token: the anonymous run a server
         // shares with every browser that watches it is not one visitor's to
         // clear.
-        const claimed = claimedRun(req);
         const dropped = visitorId === ANONYMOUS_VISITOR && !claimed
           ? 0
           : chatAgentPool?.clearPoolOfConversation(conversation, {
