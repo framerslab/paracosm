@@ -89,7 +89,7 @@ import { addressDigest, localCallLimits, providerFacts, type ModelCallLimits } f
 import { checkLocalModels } from '../../engine/provider/local-check.js';
 import { applyCustomEventToCrisis, buildTimeSchedule } from '../util/runtime-helpers.js';
 import { classifyProviderError, shouldAbortRun, type ClassifiedProviderError } from '../util/provider-errors.js';
-import { EffectRegistry } from '../../engine/registries/effects.js';
+import { EffectRegistry, milestoneCategory } from '../../engine/registries/effects.js';
 import { applyOutcomeEffects, systemsSnapshotTotals } from './outcome-effects.js';
 import { marsScenario } from '../../engine/scenarios/index.js';
 import type { ActorConfig } from '../../engine/types.js';
@@ -1250,22 +1250,21 @@ async function runWithResearch(
     if (first && 'error' in first) throw first.error;
     const milestone = first ? first.milestone : getMilestone?.(turn, maxTurns);
     if (milestone) {
-      // Milestone events are LLM-generated at compile time with freeform
-      // category strings (e.g. "founding", "legacy", "Strategy & Launch")
-      // that almost never match the scenario's effects map keys. The
-      // EffectRegistry then falls through to its morale-only default and
-      // the run's declared metrics never move under the milestone turn.
-      // Force the category to a scenario-effects-map key so milestones
-      // actually exercise the scenario's declared effects: turn 1 uses
-      // the first effects key (typical "founding" feel — set the stage),
-      // final turn uses the last (typical "legacy" feel — close the
-      // arc). Falls through to the LLM-generated category when the
-      // scenario declares no categoryMapping (legacy scenarios).
-      const effectKeys = Object.keys(sc.knowledge?.categoryMapping ?? {});
-      const forcedCategory = effectKeys.length > 0
-        ? (turn === 1 ? effectKeys[0] : effectKeys[effectKeys.length - 1])
-        : milestone.category;
-      turnEvents = [{ ...milestone, category: forcedCategory, description: (milestone as any).description || (milestone as any).crisis || '' } as DirectorEvent];
+      // A milestone runs under the category its scenario declares where
+      // the scenario has a table for it: Mars Genesis's Landfall reads the
+      // `infrastructure` table, its Legacy Assessment the `political` one.
+      // A compiled milestone can carry a category no table holds, which
+      // would fall to the registry's morale-only default; that one runs
+      // under the first category the knowledge bundle maps on turn 1 and
+      // the last on any later turn, and under its own category when the
+      // bundle maps none.
+      const category = milestoneCategory(
+        milestone.category,
+        turn,
+        effectRegistry.categories(),
+        Object.keys(sc.knowledge?.categoryMapping ?? {}),
+      );
+      turnEvents = [{ ...milestone, category, description: (milestone as any).description || (milestone as any).crisis || '' } as DirectorEvent];
       eventsAuthored = compiledMilestones !== undefined;
     } else {
       const preState = kernel.getState();

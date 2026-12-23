@@ -14,6 +14,7 @@ import { resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadDiskCustomScenarios } from '../../../src/cli/custom-scenarios.js';
 import { lunarScenario, marsScenario } from '../../../src/engine/scenarios/index.js';
+import { EffectRegistry, milestoneCategory } from '../../../src/engine/registries/effects.js';
 import type { KnowledgeBundle, ScenarioPackage } from '../../../src/engine/types.js';
 import type { CrisisResearchPacket } from '../../../src/runtime/contracts.js';
 import { createResearchMemory, researchEmergentEvent, type EmergentEventResearch } from '../../../src/runtime/research/research-memory.js';
@@ -131,10 +132,14 @@ test('a scenario with no knowledge at all gets an empty packet, not Mars facts',
 
 for (const scenario of [marsScenario, lunarScenario]) {
   test(`${scenario.labels.name}: both milestone categories find facts in the scenario's own knowledge`, () => {
-    // runSimulation forces turn 1 to the first categoryMapping key and the
-    // final turn to the last.
-    const keys = Object.keys(scenario.knowledge.categoryMapping);
-    for (const category of [keys[0], keys[keys.length - 1]]) {
+    // As runSimulation: a milestone runs under the category it declares
+    // where a table holds it (infrastructure and political), else the
+    // first or the last category the bundle maps.
+    const tables = EffectRegistry.forScenario(scenario).categories();
+    const mapped = Object.keys(scenario.knowledge.categoryMapping);
+    const categories = [1, 2].map(turn => milestoneCategory(scenario.hooks.getMilestoneEvent!(turn, 2)!.category, turn, tables, mapped));
+    assert.deepEqual(categories, ['infrastructure', 'political']);
+    for (const category of categories) {
       const packet = getResearchFromBundle(scenario.knowledge, category);
       assert.ok(packet.canonicalFacts.length > 0, `${category} finds facts`);
     }

@@ -27,6 +27,30 @@ export function costMultiple(effective: number): number {
   return Math.max(0, 2 - effective);
 }
 
+/**
+ * The category a milestone runs under, which its outcome reads the table
+ * of: the category the milestone declares, where `tableKeys` (the
+ * scenario's category tables, `EffectRegistry.categories()`) holds it.
+ * A milestone whose category has no table runs under the first of
+ * `fallbackKeys` on turn 1 and the last on any later turn, and under its
+ * own category when `fallbackKeys` is empty. The turn loop passes the
+ * categories the knowledge bundle maps as `fallbackKeys`; a scenario
+ * compiled from a seed maps the tables' keys.
+ *
+ * Mars Genesis declares Landfall `infrastructure` and Legacy Assessment
+ * `political`, and has a table for each, so they run under those two.
+ */
+export function milestoneCategory(
+  declared: string,
+  turn: number,
+  tableKeys: readonly string[],
+  fallbackKeys: readonly string[] = tableKeys,
+): string {
+  if (typeof declared === 'string' && tableKeys.includes(declared)) return declared;
+  if (fallbackKeys.length === 0) return declared;
+  return turn === 1 ? fallbackKeys[0] : fallbackKeys[fallbackKeys.length - 1];
+}
+
 export interface OutcomeModifiers {
   personalityBonus: number;
   noise: number;

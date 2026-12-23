@@ -7,7 +7,8 @@
  */
 
 import type { ProgressionHookContext, ScenarioHooks } from '../types.js';
-import { MAX_MAGNITUDE, MIN_TABLES, entryBounds, sustainsVeto } from './seed-draft-world.js';
+import { MAX_MAGNITUDE, MIN_TABLES, declaredMilestoneCategories, entryBounds, sustainsVeto } from './seed-draft-world.js';
+import { milestoneCategory } from '../registries/effects.js';
 import type { SustainsFinding } from './seed-draft-world.js';
 
 /** Minimal synthetic colonist for validation. */
@@ -145,8 +146,13 @@ export function validateReactionContext(fn: ScenarioHooks['reactionContextHook']
  * a finite start inside its bounds; no start, floor or ceiling is larger
  * than 1e15 in size; there are three category tables or more, with the
  * same keys as `knowledge.categoryMapping`; every declared score other than
- * the head count is named by a table, and by the first table or the last
- * (a milestone takes those two, so a run of two turns applies no other);
+ * the head count is named by a table, and by the table turn 1's milestone
+ * runs under or the final turn's (a run of two turns applies no other). A
+ * milestone runs under the category it declares where a table holds it,
+ * else under the first table on turn 1 and the last on the final turn
+ * (`milestoneCategory`); the milestones are read from a compiled package's
+ * `hooks.getMilestoneEvent`, and a scenario JSON, which carries none, is
+ * held to the first table and the last;
  * every entry is on a declared score or on `morale`, never on the head
  * count, is not 0, is no larger than 1e15 in size and lies inside its
  * score's bounds; the header names declared scores; every supply marked as
@@ -250,11 +256,17 @@ export function validateSeedWorld(scenarioJson: Record<string, unknown>): { ok: 
   }
 
   if (keys.length > 0) {
-    const first = tables[keys[0]] ?? {};
-    const last = tables[keys[keys.length - 1]] ?? {};
+    // The tables turn 1's and the final turn's milestones run under, as the
+    // turn loop picks them: a scenario JSON carries no milestones, and its
+    // milestones run under the first table and the last.
+    const declaredCategories = declaredMilestoneCategories(scenarioJson);
+    const opening = milestoneCategory(declaredCategories.opening ?? '', 1, keys);
+    const closing = milestoneCategory(declaredCategories.closing ?? '', 2, keys);
+    const atOpening = tables[opening] ?? {};
+    const atClosing = tables[closing] ?? {};
     for (const id of mayName) {
       if (!keys.some(key => own(tables[key], id))) errors.push(`${id}: no category table names the declared score`);
-      else if (!own(first, id) && !own(last, id)) errors.push(`${id}: neither the first table ("${keys[0]}") nor the last ("${keys[keys.length - 1]}") names the declared score`);
+      else if (!own(atOpening, id) && !own(atClosing, id)) errors.push(`${id}: neither the table turn 1's milestone runs under ("${opening}") nor the final turn's ("${closing}") names the declared score`);
     }
   }
 

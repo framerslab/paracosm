@@ -26,6 +26,7 @@
  */
 import type { DraftScenario } from './compile-from-seed.js';
 import { unitsToYears, yearsPerTimeUnit } from '../core/time-unit.js';
+import { milestoneCategory } from '../registries/effects.js';
 
 /** One default or repair the normalizer applied to a draft. */
 export interface DraftNote {
@@ -709,15 +710,16 @@ export function seedDraftToScenarioJson(draft: DraftScenario): { scenario: Recor
     note('effects', 'score-added-to-every-table', `no category table names ${id}; it is added to every table at ${defaultEntry(id)}`);
   }
 
-  // 6. A milestone takes the first table on turn 1 and the last on the
-  // final turn, so in a run of two turns those are the only tables
-  // applied: between them they name every declared score.
+  // 6. A milestone whose category has no table takes the first table on
+  // turn 1 and the last on the final turn, so in a run of two turns with
+  // such milestones those are the only tables applied: between them they
+  // name every declared score. A milestone the compile writes later with a
+  // category a table holds runs under that table, and `coverMilestoneTables`
+  // covers that pair once the milestones are known.
   const first = keys[0];
   const last = keys[keys.length - 1];
-  for (const id of scored) {
-    if (names(first, id) || names(last, id)) continue;
-    effects[last][id] = defaultEntry(id);
-    note('effects', 'score-added-to-last-table', `neither the first table ("${first}") nor the last ("${last}") names ${id}; it is added to "${last}" at ${defaultEntry(id)}`);
+  for (const [id, entry] of addToClosingTable(effects, first, last, scored, defaultEntry)) {
+    note('effects', 'score-added-to-last-table', `neither the first table ("${first}") nor the last ("${last}") names ${id}; it is added to "${last}" at ${entry}`);
   }
 
   const worldMetrics: Record<string, SeedWorldField> = {};
@@ -747,4 +749,105 @@ export function seedDraftToScenarioJson(draft: DraftScenario): { scenario: Recor
     },
   };
   return { scenario, notes };
+}
+
+/**
+ * Add each of `scored` that neither the `opening` table nor the `closing`
+ * one names to the closing table at its default entry, and return what was
+ * added. `effects` is changed in place.
+ */
+function addToClosingTable(
+  effects: Record<string, Record<string, number>>,
+  opening: string,
+  closing: string,
+  scored: readonly string[],
+  defaultEntry: (id: string) => number,
+): Array<[id: string, entry: number]> {
+  const names = (key: string, id: string) => Object.prototype.hasOwnProperty.call(effects[key] ?? {}, id);
+  const added: Array<[string, number]> = [];
+  for (const id of scored) {
+    if (names(opening, id) || names(closing, id)) continue;
+    effects[closing] = { ...effects[closing], [id]: defaultEntry(id) };
+    added.push([id, effects[closing][id]]);
+  }
+  return added;
+}
+
+/**
+ * The tables of a scenario compiled from a seed draft once its milestones
+ * are known, so that in a run of two turns the two tables applied name
+ * every declared score between them.
+ *
+ * A milestone runs under the category it declares where a table holds it,
+ * else under the first table on turn 1 and the last on the final turn
+ * (`milestoneCategory`). `seedDraftToScenarioJson` covers the first and
+ * the last table; a milestone the compile wrote with a category a table
+ * holds can run under another. Each declared score other than the head
+ * count that neither of the two tables the milestones run under names is
+ * added to the final turn's table at its default entry, a twentieth of its
+ * scale in its better direction, with a note. `scenario` is the JSON
+ * `seedDraftToScenarioJson` returns, and is not changed; `opening` and
+ * `closing` are the categories turn 1's and the final turn's milestones
+ * declare; one absent runs under the first table or the last. With no
+ * table, the tables are returned as they are.
+ */
+export function coverMilestoneTables(
+  scenario: Record<string, unknown>,
+  milestones: { opening?: string; closing?: string },
+): { effects: Record<string, Record<string, number>>; notes: DraftNote[] } {
+  const json = scenario as {
+    metrics?: Array<{ id?: unknown; better?: unknown }>;
+    world?: { metrics?: Record<string, { initial: number; min?: number; max?: number }> };
+    effects?: Record<string, Record<string, number>>;
+  };
+  const effects: Record<string, Record<string, number>> = {};
+  for (const [key, table] of Object.entries(json.effects ?? {})) effects[key] = { ...table };
+  const keys = Object.keys(effects);
+  const notes: DraftNote[] = [];
+  if (keys.length === 0) return { effects, notes };
+
+  const opening = milestoneCategory(milestones.opening ?? '', 1, keys);
+  const closing = milestoneCategory(milestones.closing ?? '', 2, keys);
+  const definitions = Array.isArray(json.metrics) ? json.metrics : [];
+  const scored = definitions
+    .map(m => m?.id)
+    .filter((id): id is string => typeof id === 'string' && id !== 'population');
+  const lowerIsBetter = new Set(definitions.filter(m => m?.better === 'lower').map(m => m.id));
+  const fields = json.world?.metrics ?? {};
+  const defaultEntry = (id: string): number => {
+    const { standard } = entryBounds(id, fields[id] ?? { initial: MORALE_START, min: 0, max: 1 });
+    return lowerIsBetter.has(id) ? -standard : standard;
+  };
+  for (const [id, entry] of addToClosingTable(effects, opening, closing, scored, defaultEntry)) {
+    notes.push({
+      path: 'effects',
+      rule: 'score-added-to-milestone-table',
+      message: `neither the table turn 1's milestone runs under ("${opening}") nor the final turn's ("${closing}") names ${id}; it is added to "${closing}" at ${entry}`,
+    });
+  }
+  return { effects, notes };
+}
+
+/**
+ * The categories turn 1's and the final turn's milestones declare, read
+ * from a compiled package's `hooks.getMilestoneEvent` at
+ * `setup.defaultTurns` turns (2 when it gives none). A scenario JSON
+ * carries no hooks and gives neither; neither does a hook that throws.
+ */
+export function declaredMilestoneCategories(
+  scenario: { setup?: unknown; hooks?: unknown },
+): { opening?: string; closing?: string } {
+  const hook = (scenario.hooks as { getMilestoneEvent?: unknown } | undefined)?.getMilestoneEvent;
+  if (typeof hook !== 'function') return {};
+  const given = (scenario.setup as { defaultTurns?: unknown } | undefined)?.defaultTurns;
+  const turns = typeof given === 'number' && Number.isInteger(given) && given >= 1 ? given : 2;
+  const categoryAt = (turn: number): string | undefined => {
+    try {
+      const category = (hook(turn, turns) as { category?: unknown } | null | undefined)?.category;
+      return typeof category === 'string' ? category : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+  return { opening: categoryAt(1), ...(turns > 1 ? { closing: categoryAt(turns) } : {}) };
 }

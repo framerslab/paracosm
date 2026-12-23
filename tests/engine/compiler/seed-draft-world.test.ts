@@ -20,6 +20,8 @@ import {
   MAX_MAGNITUDE,
   SUSTAINS_MAX_MARKS,
   SUSTAINS_MIN_YEARS,
+  coverMilestoneTables,
+  declaredMilestoneCategories,
   scoreScale,
   seedDraftToScenarioJson,
   sustainsVeto,
@@ -30,7 +32,7 @@ import { compileScenario } from '../../../src/engine/compiler/index.js';
 import { SimulationKernel } from '../../../src/engine/core/kernel.js';
 import { EffectRegistry } from '../../../src/engine/registries/effects.js';
 import { scenarioKeyPersonnel } from '../../../src/cli/sim-config.js';
-import { loadCompilerFixture } from './helpers/stub-model-compile.js';
+import { compileSeedOnStub, loadCompilerFixture } from './helpers/stub-model-compile.js';
 
 type Json = Record<string, any>;
 
@@ -397,6 +399,65 @@ test('a declared score that neither the first nor the last table names is added 
     closing: { morale: 0.05, harvest: 5, 'soil-health': 2.5 },
   });
   assert.equal(n.notes.filter(note => note.rule === 'score-added-to-last-table').length, 2);
+});
+
+test('a milestone that declares a table runs under it: a score neither milestone table names goes into the final turn\'s table', () => {
+  const n = normalize({
+    setup: { defaultTurns: 2, defaultPopulation: 20, defaultStartTime: 1 },
+    metrics: [{ id: 'harvest', initial: 100 }, { id: 'soil-health', format: 'percent', initial: 50 }],
+    effects: [
+      { category: 'weather', entries: [{ metric: 'harvest', change: 5 }, { metric: 'soil-health', change: 2.5 }] },
+      { category: 'market', entries: [{ metric: 'harvest', change: 5 }] },
+      { category: 'labour', entries: [{ metric: 'harvest', change: 5 }] },
+    ],
+  });
+  assert.deepEqual(n.rules.filter(rule => rule === 'score-added-to-last-table'), [], 'the first table names both scores, so the normalizer adds none');
+  // Turn 1's milestone declares "market", which has a table; the final
+  // turn's declares a category no table holds, so it runs under the last.
+  const hooks = { getMilestoneEvent: (turn: number, maxTurns: number) => (turn === 1 ? { category: 'market' } : turn === maxTurns ? { category: 'legacy' } : null) };
+  const compiled = { ...n.scenario, hooks };
+  assert.deepEqual(declaredMilestoneCategories(compiled), { opening: 'market', closing: 'legacy' });
+  assert.deepEqual(validateSeedWorld(compiled).errors, [
+    'soil-health: neither the table turn 1\'s milestone runs under ("market") nor the final turn\'s ("labour") names the declared score',
+  ]);
+
+  const covered = coverMilestoneTables(n.scenario, declaredMilestoneCategories(compiled));
+  assert.deepEqual(covered.effects, {
+    weather: { harvest: 5, 'soil-health': 2.5 },
+    market: { harvest: 5 },
+    labour: { harvest: 5, 'soil-health': 2.5 },
+  });
+  assert.deepEqual(covered.notes.map(note => note.rule), ['score-added-to-milestone-table']);
+  assert.deepEqual(validateSeedWorld({ ...compiled, effects: covered.effects }).errors, []);
+  assert.deepEqual(n.effects.labour, { harvest: 5 }, 'the scenario JSON keeps its own tables');
+  assert.deepEqual(coverMilestoneTables(n.scenario, {}).notes, [], 'milestones with no table of their own run under the first and the last, which name both');
+  // A run can be longer than the scenario's default, so a default of one
+  // turn still has its final turn's milestone run under the last table.
+  const oneTurn = { ...n.scenario, setup: { ...n.scenario.setup, defaultTurns: 1 } };
+  assert.deepEqual(validateSeedWorld({ ...oneTurn, hooks }).errors, [
+    'soil-health: neither the table turn 1\'s milestone runs under ("market") nor the final turn\'s ("labour") names the declared score',
+  ]);
+  assert.deepEqual(coverMilestoneTables(oneTurn, declaredMilestoneCategories({ ...oneTurn, hooks })).effects, covered.effects);
+});
+
+test('the seed compile covers the tables its milestones run under: the turn 1 milestone the compile falls back to runs under an "infrastructure" table', async () => {
+  // The orchard draft with its second table named "infrastructure", the
+  // category of the compiler's own turn 1 milestone, and its last table
+  // naming harvest alone. The stub answers no milestone, so the compile
+  // keeps its own two: "infrastructure" on turn 1, and on the final turn
+  // "political", which no table holds, so that one runs under "labour".
+  const draft = loadCompilerFixture('draft-orchard-with-tables.json') as Json;
+  draft.effects[1].category = 'infrastructure';
+  draft.effects[2].entries = [{ metric: 'harvest', change: 15 }];
+  const { scenario } = await compileSeedOnStub({ draft, hooks: 'working' });
+
+  assert.deepEqual(declaredMilestoneCategories(scenario), { opening: 'infrastructure', closing: 'political' });
+  const tables = scenario.effects[0].categoryDefaults;
+  assert.deepEqual(Object.keys(tables), ['weather', 'infrastructure', 'labour']);
+  assert.ok(!('soil-health' in tables.infrastructure), 'the infrastructure table names harvest and morale');
+  assert.ok((tables.labour['soil-health'] ?? 0) > 0, `soil-health is added to the final turn's table (read ${JSON.stringify(tables.labour)})`);
+  assert.equal(tables.labour.harvest, 15, 'the final turn\'s table keeps its own entry');
+  assert.deepEqual(validateSeedWorld(scenario as unknown as Record<string, unknown>).errors, []);
 });
 
 // ---- Leniency ----------------------------------------------------------------------

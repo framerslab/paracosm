@@ -23,7 +23,7 @@
  */
 import { z } from 'zod';
 import { compileScenario, defaultCompileModel } from './index.js';
-import { seedDraftToScenarioJson } from './seed-draft-world.js';
+import { coverMilestoneTables, declaredMilestoneCategories, seedDraftToScenarioJson } from './seed-draft-world.js';
 import { readSeedPage } from './seed-ingestion.js';
 import { validateSeedWorld } from './validate.js';
 import { CompileStoppedError, type CompileOptions } from './types.js';
@@ -355,6 +355,16 @@ export async function compileFromSeed(
     readSeedUrl,
   });
 
+  // A milestone runs under the category it declares where a table holds
+  // it, so the two tables a run of two turns applies are known only once
+  // the compile has written the milestones. Each declared score neither of
+  // them names goes into the final turn's table, with a line as above.
+  const covered = coverMilestoneTables(scenario, declaredMilestoneCategories({ setup: scenario.setup, hooks: compiled.hooks }));
+  if (!options.onProgress) for (const note of covered.notes) console.log(`  [draft] ${note.message}`);
+  const effects = covered.notes.length > 0 && compiled.effects?.[0]
+    ? [{ ...compiled.effects[0], categoryDefaults: covered.effects }, ...compiled.effects.slice(1)]
+    : compiled.effects;
+
   // The director is told its category must be one the knowledge bundle
   // maps, and an event reaches a table by exact key. The seed extraction
   // adds categories in free text, which no table carries, so the mapping is
@@ -375,6 +385,7 @@ export async function compileFromSeed(
       ...(typeof summary === 'string' && summary.trim() ? { summary } : {}),
       ...(typeof fictionNote === 'string' && fictionNote.trim() ? { fictionNote } : {}),
     },
+    effects,
     knowledge: { ...compiled.knowledge, categoryMapping },
   };
 }

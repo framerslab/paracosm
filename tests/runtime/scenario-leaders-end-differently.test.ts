@@ -61,7 +61,7 @@ import { SimulationKernel } from '../../src/engine/core/kernel.js';
 import { SeededRng } from '../../src/engine/core/rng.js';
 import { classifyOutcomeById } from '../../src/engine/core/progression.js';
 import type { SimulationState } from '../../src/engine/core/state.js';
-import { EffectRegistry } from '../../src/engine/registries/effects.js';
+import { EffectRegistry, milestoneCategory } from '../../src/engine/registries/effects.js';
 import { lunarScenario, marsScenario } from '../../src/engine/scenarios/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
 import { compileScenario } from '../../src/engine/compiler/index.js';
@@ -88,9 +88,10 @@ interface StreamEvent {
 function eventFor(sc: ScenarioPackage, registry: EffectRegistry, seed: number, turn: number, maxTurns: number): StreamEvent {
   const milestone = sc.hooks?.getMilestoneEvent?.(turn, maxTurns) as StreamEvent | null | undefined;
   if (milestone) {
-    // As the orchestrator: a milestone takes the first or the last category the knowledge bundle maps.
-    const keys = Object.keys(sc.knowledge?.categoryMapping ?? {});
-    const category = keys.length > 0 ? (turn === 1 ? keys[0] : keys[keys.length - 1]) : milestone.category;
+    // As the orchestrator: a milestone runs under the category it declares
+    // where a table holds it, else the first or the last category the
+    // knowledge bundle maps.
+    const category = milestoneCategory(milestone.category, turn, registry.categories(), Object.keys(sc.knowledge?.categoryMapping ?? {}));
     return { category, options: milestone.options, riskyOptionId: milestone.riskyOptionId, riskSuccessProbability: milestone.riskSuccessProbability };
   }
   const tables = registry.categories();
@@ -208,9 +209,11 @@ const firstWeek = fromDisk('product-first-week');
 
 // The counts beside the rows at the hosted shape were read in CI run
 // 43060543910 (job 130661614497), on the scenarios and kernel of master
-// e70e4f88.
+// e70e4f88, and those of Mars Genesis and Lunar Outpost in CI run
+// 51177117490 (job 158061717802), on commit 09e3b7b6, where each milestone
+// runs under the category it declares (#274).
 const ROWS: Row[] = [
-  // A declared score 61 of 61, the death records 61, the dead 35.
+  // A declared score 61 of 61, the death records 61, the dead 59.
   { id: 'mars-genesis', label: 'Mars Genesis', scenario: marsScenario, shape: hosted(marsScenario), floors: { declared: 58, records: 58, dead: 28 } },
   // A declared score 61 of 61 in each of these six.
   { id: 'lunar-outpost', label: 'Lunar Outpost', scenario: lunarScenario, shape: hosted(lunarScenario), floors: { declared: 58 } },
@@ -225,9 +228,10 @@ const ROWS: Row[] = [
   { id: 'product-first-week', label: 'First Week With a Tool', scenario: firstWeek, shape: hosted(firstWeek), floors: { declared: 58 } },
   // Lunar Outpost and the deep-ocean station mark the supplies that sustain
   // their crews and keep one death die for a life. At their own population
-  // and turns (50 people, 8 one-year turns) the death records differ on 23
-  // and 26 of 61 seeds with both settings, against 1 and 13 with neither
-  // (CI run 43061258861, job 130664143877, and run 43060543910).
+  // and turns (50 people, 8 one-year turns) the death records differ on 36
+  // and 26 of 61 seeds with both settings (CI run 51177117490 for Lunar
+  // Outpost, run 43061258861 for the station), against 1 and 13 with
+  // neither (CI run 43061258861, job 130664143877, and run 43060543910).
   { id: 'lunar-outpost', label: 'Lunar Outpost at its own size', scenario: lunarScenario, shape: own(lunarScenario), floors: { records: 15 } },
   { id: 'deep-ocean-station', label: 'the deep-ocean station at its own size', scenario: station, shape: own(station), floors: { records: 18 } },
   // A scenario compiled from a seed draft holds every score its draft
