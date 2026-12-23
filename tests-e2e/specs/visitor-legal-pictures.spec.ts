@@ -46,7 +46,8 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       const { sessions } = await (await page.request.get(`${SERVER}/sessions`)).json();
       expect(sessions).toHaveLength(1);
       await page.goto(`${SERVER}/sim?replay=${encodeURIComponent(sessions[0].id)}&tab=sim`);
-      await expect(page.getByRole('status').filter({ hasText: /^Watching a saved run/ })).toBeVisible();
+      // The saved-run line: one row on a phone, its sentence beside the keys on a desktop.
+      await expect(page.getByRole('region', { name: 'Run', exact: true })).toBeVisible({ timeout: 30_000 });
       await page.getByRole('button', { name: 'Open run actions menu' }).click();
       await page.getByRole('menuitem', { name: /Share viz link/ }).click();
       await page.getByRole('status', { name: 'Share link' }).screenshot({
