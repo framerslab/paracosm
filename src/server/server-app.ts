@@ -3454,9 +3454,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // visitor compiled, as the saved replay and GET /sessions/:id do.
       //
       // A stream that brings the token of the run its tab started follows
-      // that run, whichever visitor's it is, from the opening on when the run
-      // has yet to open. `connected` names the run it follows, so the page
-      // sees whether the server still holds its own.
+      // that run, whichever visitor's it is. While the server holds no such
+      // run it is handed none, its visitor's included: the run may be yet to
+      // open, as a Digital Twin's is at its launch, and its page is empty for
+      // it. `connected` names the run the stream follows, so the page sees
+      // whether the server holds its own.
       //
       // Per-actor channel: /events?actor=<leaderName> filters the stream to
       // events tagged with that leader plus all global events (status,
@@ -3484,7 +3486,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         writeUnknownRun(res, runKey);
         return;
       }
-      const run = runKey !== null ? liveRuns.get(runKey) : liveRuns.claimed(claim) ?? liveRuns.watched(visitorId);
+      const run = runKey !== null ? liveRuns.get(runKey) : claim ? liveRuns.claimed(claim) : liveRuns.watched(visitorId);
       if (!admitStream(req, res, { 'Access-Control-Allow-Origin': '*' })) return;
       res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -3508,7 +3510,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       try { res.write('event: replay_done\ndata: {}\n\n'); } catch {}
       // Attaching disarms the watchdog of the run the stream watches, so a
       // returning viewer keeps the run going.
-      liveRuns.attach(res, { visitorId, runKey, claim, actorFilter, hideBrief });
+      liveRuns.attach(res, run, { visitorId, runKey, claim, actorFilter, hideBrief });
       // A run whose last viewer leaves starts its grace-period countdown; if
       // no viewer comes back before it fires, the watchdog stops that run.
       req.on('close', () => liveRuns.detach(res));

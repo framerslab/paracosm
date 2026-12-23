@@ -14,8 +14,9 @@
  * started under: two tabs opened before it held one are each given an id,
  * and it keeps the last. So the tab that starts a run holds that run's
  * token, and a request that brings it ({@link readRunClaim}) reaches the run
- * whichever cookie it carries. The key of a run is no secret and reaches
- * nothing by itself; the token is its run's alone and ends with it.
+ * whichever cookie it carries. A run's key is no secret, and nobody stops,
+ * clears or talks with the run by it; the token is its run's alone and ends
+ * with it.
  *
  * Each run has its own event buffer, viewers, disconnect watchdog, flags and
  * abort controller, and a broadcast of its own that the runners write
@@ -379,16 +380,17 @@ interface StreamInfo {
   runKey: string | null;
   /**
    * The run the stream's tab started, by its token: the stream follows it
-   * before any run of its visitor's while the server holds it. It can come
-   * before the run opens, as a Digital Twin's does.
+   * while the server holds it, and waits for one that is yet to open, as a
+   * Digital Twin's is at its launch. Once the run goes, the stream follows
+   * the runs its visitor starts next.
    */
   claim?: RunClaim | null;
   /**
-   * The key of the last run whose opening the stream was sent. It is sent no
-   * later frame of any other: once its tab's run goes, a run of its visitor's
-   * already under way would reach its page from the middle.
+   * The key of the last run whose opening the stream was sent, the one run
+   * it is sent frames of: a stream that waits for its tab's run, or whose
+   * run went, would be sent another one of its visitor's from the middle.
    */
-  opened?: string | null;
+  opened: string | null;
   actorFilter: string | null;
   /**
    * Set once the stream has followed a run of its visitor's own: from then it
@@ -962,16 +964,13 @@ export class LiveRunRegistry {
     }
   }
 
-  /**
-   * Adds a stream the caller has just replayed its run to; returns the run
-   * it watches, whose watchdog it disarms.
-   */
-  attach(res: ServerResponse, stream: Omit<StreamInfo, 'opened' | 'ownOnly'>): LiveRun | undefined {
+  /** Adds a stream, which was just replayed `opened`, or no run; returns the run it watches, whose watchdog it disarms. */
+  attach(res: ServerResponse, opened: LiveRun | undefined, stream: Omit<StreamInfo, 'opened' | 'ownOnly'>): LiveRun | undefined {
     const info: StreamInfo = {
       ...stream,
+      opened: opened?.key ?? null,
       ownOnly: stream.runKey === null && (this.claimed(stream.claim) ?? this.current(stream.visitorId)) !== undefined,
     };
-    info.opened = this.subjectOf(info)?.key ?? null;
     this.streams.set(res, info);
     const run = this.watchedBy(info);
     if (run) {

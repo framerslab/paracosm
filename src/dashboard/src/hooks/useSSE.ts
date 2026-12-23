@@ -718,6 +718,13 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
     let tokenStreamFailures = 0;
+    // The tab's run this page goes on without: the server holds it no more,
+    // or the stream that carries its token would not open.
+    let lostRunKey: string | null = null;
+    const loseTabRun = (runKey: string) => {
+      lostRunKey = runKey;
+      forgetTabRun(runKey);
+    };
     let bound: { runKey: string; provenance: RunProvenance } | null = null;
     // The frames of this subscription that wait for the page's scenario.
     const hold = createFeedHold();
@@ -886,20 +893,18 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         } catch { /* a stream that names neither its visitor nor its run */ }
         // The stream says which run it follows. When that is not the run this
         // tab started, the server holds the tab's run for another visitor id
-        // than the browser's, or holds it no more: the token tells which. The
-        // stream opened with it follows the run in the first case; in the
-        // second the tab lets go of the token and stays on that stream, which
-        // is its visitor's. A Digital Twin yet to open is the tab's still.
+        // than the browser's, or holds it no more: a stream opened with its
+        // token tells which. Told of no run there too, the tab lets the token
+        // go and opens its visitor's stream, unless the run is a Digital Twin
+        // yet to open, which that stream waits for.
         const started = replaySessionId ? null : readTabRun();
-        if (started && data && 'runKey' in data && data.runKey !== started.runKey) {
-          if (tabRun?.runKey !== started.runKey) {
+        if (started && started.runKey !== lostRunKey && data && 'runKey' in data && data.runKey !== started.runKey) {
+          const asked = tabRun?.runKey === started.runKey;
+          if (!asked || ownRunKeyRef.current !== started.runKey) {
+            if (asked) loseTabRun(started.runKey);
             es.close();
-            void open(true);
+            void open(!asked);
             return;
-          }
-          if (ownRunKeyRef.current !== started.runKey) {
-            forgetTabRun(started.runKey);
-            streamRunKeyRef.current = null;
           }
         }
         connected = true;
@@ -1404,7 +1409,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         // the page goes on by its cookie, as it does with no token.
         if (tabRun && !connected) {
           tokenStreamFailures += 1;
-          if (tokenStreamFailures >= TOKEN_STREAM_TRIES) forgetTabRun(tabRun.runKey);
+          if (tokenStreamFailures >= TOKEN_STREAM_TRIES) loseTabRun(tabRun.runKey);
         }
         attempt += 1;
         const delay = Math.min(10_000, 500 * Math.pow(2, attempt - 1));

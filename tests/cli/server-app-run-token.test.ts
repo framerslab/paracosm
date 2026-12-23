@@ -592,6 +592,36 @@ test("once the tab's run goes, its stream is handed no other run from the middle
   }, { runner: held.runner, extra: NO_TWIN });
 });
 
+test("a stream that waits for its tab's Digital Twin is handed no other run meanwhile", async () => {
+  // On a server of one's own a visitor with no run of theirs watches the one
+  // the CLI started. A page that launches a twin has emptied its view for it:
+  // handed the CLI's run again, its progress would count that run's turns.
+  const twin = heldTwin();
+  const held = heldRun();
+  await withVisitors(async ({ visitor, cookied }) => {
+    const shared = await start(visitor());
+    await waitFor(() => held.runs[0], 'the shared run');
+    const v = cookied();
+    assert.deepEqual(keysOf(await readReplay(v)), [shared.runKey]);
+    const run = newTwin();
+    const tab = await openStream(v, '', fromItsTab(run));
+    held.runs[0].release();
+    await waitFor(() => held.runs[0].settled, 'its end');
+    await sleep(50);
+    assert.equal(tab.frames[0].data.runKey, null);
+    assert.deepEqual(tab.frames.map(f => f.event), ['connected', 'replay_done']);
+    const answer = v.post(TWIN_ROUTE, { ...twinBody, ...run });
+    try {
+      const opening = await tab.next(f => f.event === 'active_scenario', "the twin's opening");
+      assert.equal(opening.data.runKey, run.runKey);
+    } finally {
+      twin.finish();
+      await answer.catch(() => undefined);
+      tab.close();
+    }
+  }, { runner: held.runner, extra: twin.extra });
+});
+
 test("a visitor's next run takes the stream their Digital Twin was on, from its start", async () => {
   const twin = heldTwin();
   const held = heldRun();

@@ -86,12 +86,12 @@ A run belongs to the visitor whose `paracosm_visitor` cookie its launch carried.
 
 | Request | With the token of a run the server holds |
 |--------|------|
-| `GET /events` | Follows that run, the brief it was compiled from included, and the visitor's own runs once it goes. A token that comes before its run opens is kept with the stream, which follows the run from its opening. The `connected` frame's `runKey` names the run the stream follows. |
+| `GET /events` | Follows that run, the brief it was compiled from included, and once it goes the runs the visitor starts next. While the server holds no such run the stream is handed none: it waits for a run that is yet to open and follows it from its opening. The `connected` frame's `runKey` names the run the stream follows, or is null. |
 | `POST /clear` | Reaches the run when `runKey` names it, with `stop` or without |
 | `POST /chat` | Reads the run when `runKey` names it |
 | `POST /chat/forget` and `POST /forget-keys` | Reach the run as they reach the visitor's own |
 
-The token gives nothing else. A run's key is no secret, since the opening frame of a saved run's replay carries it, and by itself it stops, clears and talks with nobody's run. A token that is not the run's, or of a run the server does not hold, is read as if the header were absent, and so is one sent by a page on another site; the request is then answered by its cookie. Another site's page cannot send the header from a browser either: the preflight's answer does not allow it. No limit reads the token: a run, a stream or a message counts as it does without one.
+The token gives nothing else. A run's key is no secret, since the opening frame of a saved run's replay carries it, and by itself it stops, clears and talks with nobody's run. With a token that is not the run's, or of a run the server does not hold, a stream is handed no run and every other request is answered by its cookie. A token sent by a page on another site is read as absent. Another site's page cannot send the header from a browser either: the preflight's answer does not allow it. No limit reads the token: a run, a stream or a message counts as it does without one.
 
 The server keeps the token's SHA-256 alone, in memory: neither goes to disk or into a log. The token ends with its run, when the run is cleared, replaced or let go of, and at a restart, after which the run is its visitor cookie's alone.
 
