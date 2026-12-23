@@ -12,7 +12,8 @@
 
 .item {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr);
+  // Room for "[19]"; a longer number takes what it needs.
+  grid-template-columns: minmax(34px, max-content) minmax(0, 1fr);
   overflow-wrap: anywhere;
   gap: 8px;
   font-size: var(--font-sm);
@@ -28,6 +29,8 @@
   font-weight: 800;
   color: var(--amber);
   text-align: right;
+  // The item's words may break anywhere; its number may not.
+  white-space: nowrap;
 }
 
 .itemLink {
