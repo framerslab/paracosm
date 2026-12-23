@@ -802,8 +802,9 @@ function AppContent() {
       'Cannot be undone.',
     )) return;
     persistence.clearCache();
-    leaveDigitalTwin();
+    // Before the twin's views go: the reset names the twin the page waits for.
     sse.reset();
+    leaveDigitalTwin();
     setUserTriggeredRun(false);
     setLaunchedRun(null);
     toast('info', 'Local data cleared', 'In-browser caches wiped. Server-stored runs are unchanged.');
@@ -1946,8 +1947,8 @@ function AppContent() {
                     onClear: () => {
                       history.clear();
                       persistence.clearCache();
-                      leaveDigitalTwin();
                       void sse.reset();
+                      leaveDigitalTwin();
                       setUserTriggeredRun(false);
                       setLaunchedRun(null);
                     },

@@ -347,6 +347,34 @@ test('a tab whose Digital Twin the server refused shows the run another tab star
   });
 });
 
+test('Clear local data lets go of the Digital Twin a tab waits for by its key and token, and the tab shows the run another tab starts next', async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart&make=twin', async ({ first, second, secondArrives }) => {
+    await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');
+    await secondArrives();
+    // The launch gets no answer and opens no run, as while the server compiles the twin's scenario.
+    await first.route(`**${TWIN_ROUTE}`, () => undefined);
+    const launch = first.waitForRequest(`**${TWIN_ROUTE}`);
+    await first.getByRole('button', { name: 'Patient · treatment' }).click();
+    await first.getByRole('button', { name: 'Run digital twin' }).click();
+    const { runKey, runToken } = (await launch).postDataJSON() as { runKey: string; runToken: string };
+    await expect(first.getByRole('heading', { name: /Digital Twin · Running/ })).toBeVisible();
+
+    first.once('dialog', dialog => { void dialog.accept(); });
+    // The page also posts a /clear that names no run, for the one its browser's id has.
+    const clear = first.waitForRequest(sent => new URL(sent.url()).pathname === '/clear' && sent.postData() !== null);
+    await first.getByRole('button', { name: 'Open run actions menu' }).click();
+    await first.getByRole('menuitem', { name: 'Clear local data' }).click();
+    const sent = await clear;
+    expect(sent.postDataJSON()).toEqual({ runKey });
+    expect(sent.headers()['x-paracosm-run-token']).toBe(`${runKey}.${runToken}`);
+
+    await startPairRun(second);
+    await openTab(first, 'sim');
+    await expect(running(first)).toBeVisible();
+    expect(await tabRun(first), 'the tab keeps no token of a run it let go of').toBeNull();
+  });
+});
+
 test('where the stream with the token will not open, a Digital Twin shows its events by the visitor cookie', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart&make=twin', async ({ first }, line) => {
     await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected');

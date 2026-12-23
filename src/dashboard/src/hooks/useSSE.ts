@@ -510,11 +510,13 @@ export function useSSE(options: UseSSEOptions = {}) {
    * that named no run and landed after the new run opened would stop it.
    * It brings the run's token when this tab started the run, which can be
    * held for another visitor id than the browser's; the tab then keeps none.
-   * A page that holds no run posts none, and the server clears the
-   * visitor's current run.
+   * A page that waits for its own run to open names that one, which then
+   * opens none. A page that holds no run posts none, and the server clears
+   * the visitor's current run.
    */
   const reset = useCallback(async () => {
-    const heldRunKey = runKeyRef.current;
+    const waitedFor = waitingRunKeyRef.current;
+    const heldRunKey = runKeyRef.current ?? waitedFor;
     const token = tabRunHeader(heldRunKey);
     clearLocalRun();
     forgetTabRun();
@@ -526,6 +528,9 @@ export function useSSE(options: UseSSEOptions = {}) {
       // Server unreachable — local state is still cleared so the user
       // sees the empty state regardless.
     }
+    // The stream that waited for that run is on none: it is opened again on
+    // the visitor's runs, unless the page has started another one since.
+    if (waitedFor !== null && waitingRunKeyRef.current === null) reconnectRef.current?.();
   }, [clearLocalRun]);
 
   const stopRun = useCallback(async (runKey: string): Promise<StopResult> => {
