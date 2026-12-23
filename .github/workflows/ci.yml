@@ -607,9 +607,10 @@ jobs:
           retention-days: 14
 
   # The second half of the end-to-end specs, from the full prompt to the
-  # consent bar, on a runner of their own beside the main job: each Playwright
-  # step starts the suite's web servers, about 100 seconds a spec, and with
-  # every spec in one job a green run took 147 of its 150 minutes. This job
+  # consent bar, on a runner of their own beside the main job: with every
+  # spec in one job, and each step starting every web server of the suite,
+  # a green run took 147 of its 150 minutes. Each step starts only the servers
+  # its spec lists in tests-e2e/web-servers.ts. This job
   # installs and builds what those specs serve, builds the API docs that
   # several of them open, and runs each spec and its picture upload as the
   # main job ran them.

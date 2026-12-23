@@ -6,6 +6,7 @@ name: Visualization checks and pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - .github/workflows/viz-pictures.yml
       - playwright.config.ts
       - src/dashboard/src/components/viz/**

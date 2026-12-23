@@ -3,6 +3,7 @@ name: One header pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - assets/site-header.*
       - assets/docs-theme/**
       - src/dashboard/landing.html

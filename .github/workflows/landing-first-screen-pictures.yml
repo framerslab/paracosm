@@ -3,6 +3,7 @@ name: Landing first screen pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - src/dashboard/landing.html
       - assets/landing.css
       - assets/landing-replay.js

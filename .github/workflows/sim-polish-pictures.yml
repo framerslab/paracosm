@@ -3,6 +3,7 @@ name: Simulation polish pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - .github/workflows/sim-polish-pictures.yml
       - tests-e2e/specs/sim-polish.spec.ts
 

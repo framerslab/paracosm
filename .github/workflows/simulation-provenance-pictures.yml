@@ -3,6 +3,7 @@ name: Simulation provenance pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - tests-e2e/specs/simulation-provenance-pictures.spec.ts
       - .github/workflows/simulation-provenance-pictures.yml
 

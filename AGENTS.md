@@ -53,6 +53,8 @@ The build job of the deploy workflow ([`.github/workflows/deploy.yml`](https://g
 
 To run one test file: `node --import tsx --import ./scripts/test-css-stub.mjs --test <path>`.
 
+The end-to-end web servers are listed in `tests-e2e/web-servers.ts`, each with the spec files it serves. `npx playwright test <spec>` starts the dashboard on 3456 and the servers that list that spec; `npm run test:e2e`, which names no spec, starts every server. A new fixture server names the specs it serves, and a spec that reaches a server joins that server's list: `tests/scripts/e2e-web-servers.test.ts`, which `npm test` runs, fails when a spec, or the part of a support module it uses, names a port from 3456 to 3599 that no server listing the spec answers on. A support module's exported constant, such as `SERVERS` in `tests-e2e/support/frame.ts`, counts only for the specs that import it by name.
+
 Available scripts that CI does not run: `npm run test:e2e` (Playwright; `npm run test:e2e:install` first), `npm run dashboard`, `npm run dashboard:dev`, `npm run compile`, `npm run run`, `npm run smoke`, `npm run export:json-schema`, `npm run snapshot:schema`.
 
 ## Conventions

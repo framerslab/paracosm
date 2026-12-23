@@ -3,6 +3,7 @@ name: Quickstart leaders pictures
 on:
   pull_request:
     paths:
+      - tests-e2e/web-servers.ts
       - scripts/check-doc-examples.ts
       - src/dashboard/src/components/digital-twin/InterventionDemoCard.module.scss
       - src/dashboard/src/components/quickstart/ActorPresetPicker.module.scss
