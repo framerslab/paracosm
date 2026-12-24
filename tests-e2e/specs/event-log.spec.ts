@@ -28,9 +28,10 @@
  * - A run of 33,150 events shows its first rows within a second and renders
  *   under 200, wherever it is scrolled.
  *
- * Pictures go to test-pictures/event-log/, which CI uploads.
+ * Pictures, and what the large run measured, go to test-pictures/event-log/,
+ * which CI uploads.
  */
-import { mkdirSync, readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
@@ -742,6 +743,7 @@ test.describe('a run of 33,150 events', () => {
       }
       return { blank, most, each: (performance.now() - from) / stops.length };
     });
+    writeFileSync(`${PICTURES}/33150-events.json`, JSON.stringify({ firstRowsMs: Math.round(opened), mostRowsRendered: seen.most, blankStops: seen.blank, msAStop: Math.round(seen.each) }, null, 2));
     expect(seen.blank, 'stops with no row in the middle').toBe(0);
     expect(seen.most, 'the most rows rendered').toBeLessThan(200);
     expect(seen.each, 'ms a stop took to draw, on average').toBeLessThan(150);

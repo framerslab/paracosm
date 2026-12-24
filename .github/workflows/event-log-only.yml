@@ -50,3 +50,33 @@ jobs:
             playwright-report/
           if-no-files-found: ignore
           retention-days: 14
+
+  # The same checks several times over: one that passes by luck shows here.
+  repeat:
+    name: Event log, repeated
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - run: cd src/dashboard && npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Event log, six times
+        env:
+          RUN_VIEW_FIXTURE: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: report-repeat
+        run: npx playwright test tests-e2e/specs/event-log.spec.ts --project=chromium-desktop --retries=0 --repeat-each=6
+      - name: Report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: event-log-repeat
+          path: |
+            report-repeat/
+            test-pictures/event-log/33150-events.json
+          if-no-files-found: ignore
+          retention-days: 14
