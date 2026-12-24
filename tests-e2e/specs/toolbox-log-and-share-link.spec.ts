@@ -126,9 +126,9 @@ async function expectLogFilteredToLandingTool(page: Page): Promise<void> {
   // Its forge in turn 1, the report that used it in turn 1, the report that used it again in turn 2.
   await expect(logRows(page)).toHaveCount(3);
   for (const [place, name] of [
-    new RegExp(`Turn 1, Aria Chen, Engineering forged ${LANDING}\\. The judge approved it\\. forge_attempt$`),
-    /Turn 1, Aria Chen, Engineering: engineering report for turn 1\. specialist_done$/,
-    /Turn 2, Aria Chen, Engineering: engineering report for turn 2\. specialist_done$/,
+    new RegExp(`Engineering forged ${LANDING}\\. The judge approved it\\. , Turn 1 , Aria Chen , forge_attempt$`),
+    /Engineering: engineering report for turn 1\. , Turn 1 , Aria Chen , specialist_done$/,
+    /Engineering: engineering report for turn 2\. , Turn 2 , Aria Chen , specialist_done$/,
   ].entries()) await expect(logRows(page).nth(place)).toHaveAccessibleName(name);
   await expect(log).not.toContainText(WATER);
 }
@@ -673,8 +673,8 @@ for (const size of WIDTHS) {
       await expect(logCount(page)).toHaveText(/^2 of \d+ events$/);
       // Its forge in turn 1 and the one report that used it.
       await expect(logRows(page)).toHaveCount(2);
-      await expect(logRows(page).first()).toHaveAccessibleName(new RegExp(`Turn 1, Dietrich Voss, Medical forged ${WATER}\\. The judge approved it\\. forge_attempt$`));
-      await expect(logRows(page).last()).toHaveAccessibleName(/Turn 1, Dietrich Voss, Medical: medical report for turn 1\. specialist_done$/);
+      await expect(logRows(page).first()).toHaveAccessibleName(new RegExp(`Medical forged ${WATER}\\. The judge approved it\\. , Turn 1 , Dietrich Voss , forge_attempt$`));
+      await expect(logRows(page).last()).toHaveAccessibleName(/Medical: medical report for turn 1\. , Turn 1 , Dietrich Voss , specialist_done$/);
       await expect(log).not.toContainText(LANDING);
       // The dialog left with its tab.
       await expect(toolboxDialog(page)).toHaveCount(0);

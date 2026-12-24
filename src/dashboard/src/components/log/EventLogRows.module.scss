@@ -173,17 +173,14 @@
   min-inline-size: 0;
   white-space: nowrap;
 
-  > * + *::before {
-    content: ' · ';
-    font-family: var(--sans);
-    white-space: pre;
-  }
+  @include any-table { display: contents; }
+}
 
-  @include any-table {
-    display: contents;
+.dot {
+  flex: none;
+  white-space: pre;
 
-    > * + *::before { content: none; }
-  }
+  @include any-table { display: none; }
 }
 
 .no {

@@ -102,16 +102,22 @@ function Waiting({ feed }: { feed: LogFeed }) {
 }
 
 /**
- * What a screen reader hears of the log: the events that came since it was
- * read, gathered a second at a time, and the count once a filter settles.
+ * What a screen reader hears of the log: the events the list gained since it
+ * was read, gathered a second at a time, and the count once a filter settles.
  */
-function useSpoken(events: readonly SimEvent[], read: boolean, filters: LogFilters, count: string): string {
+function useSpoken({ events, shown, read, filters, count }: {
+  events: readonly SimEvent[];
+  shown: readonly number[];
+  read: boolean;
+  filters: LogFilters;
+  count: string;
+}): string {
   const [spoken, setSpoken] = useState('');
   // The same words twice running are two announcements: a space tells them apart.
   const say = useCallback((words: string) => setSpoken(was => (was === words ? `${words}\u00a0` : words)), []);
 
-  const latest = useRef(events);
-  latest.current = events;
+  const latest = useRef({ events, shown });
+  latest.current = { events, shown };
   const run = useRef(events[0]);
   const heard = useRef(events.length);
   const gathering = useRef<number | undefined>(undefined);
@@ -127,8 +133,9 @@ function useSpoken(events: readonly SimEvent[], read: boolean, filters: LogFilte
     if (events.length <= heard.current || gathering.current !== undefined) return;
     gathering.current = window.setTimeout(() => {
       gathering.current = undefined;
-      const fresh = latest.current.slice(heard.current);
-      heard.current = latest.current.length;
+      const now = latest.current;
+      const fresh = now.shown.filter(place => place >= heard.current).map(place => now.events[place]);
+      heard.current = now.events.length;
       if (fresh.length > 0) say(newEventsSaid(fresh));
     }, GATHER_MS);
   }, [events, read, say]);
@@ -179,11 +186,12 @@ export function EventLogPanel({ events, feed = READ_FEED, countSlot = null }: Ev
   const shown = useMemo(() => shownPlaces(events, filters), [events, filters]);
   const filtered = hasLogFilter(filters);
   const count = countWords(shown.length, events.length, filtered);
-  const spoken = useSpoken(events, feed.read, filters, count);
+  const spoken = useSpoken({ events, shown, read: feed.read, filters, count });
   // Another filter, or another run, is another list: its rows start from the top.
   const first = events[0];
   const listOf = useMemo(() => ({ filters, first }), [filters, first]);
 
+  const log = useRef<HTMLDivElement>(null);
   const counted = <p className={styles.count} data-log-count>{count}</p>;
   const inTabRow = countSlot !== null && !phone;
   const offline = !online && (
@@ -201,12 +209,13 @@ export function EventLogPanel({ events, feed = READ_FEED, countSlot = null }: Ev
         <EventLogFilterBar events={events} filters={filters} onFiltersChange={change} count={inTabRow ? undefined : counted} />
         {offline}
         {/* The rows come and go as the list scrolls, so they are no live region: the first line says what is new. */}
-        <div className={styles.log} role="log" aria-label={LOG_WORDS.name} aria-live="off">
+        <div ref={log} className={styles.log} role="log" aria-label={LOG_WORDS.name} aria-live="off" tabIndex={-1}>
           <p className="sr-only" role="status" data-log-spoken>{spoken}</p>
           {shown.length > 0 ? <EventLogRows events={events} shown={shown} listOf={listOf} /> : (
             <div className={styles.state}>
               <p data-text="body">{LOG_WORDS.noMatch}</p>
-              <button type="button" className={styles.key} onClick={() => change(emptyFilters())}>{LOG_WORDS.reset}</button>
+              {/* The key goes as the rows come back: focus stands on the log, with its rows next. */}
+              <button type="button" className={styles.key} onClick={() => { change(emptyFilters()); log.current?.focus(); }}>{LOG_WORDS.reset}</button>
             </div>
           )}
         </div>

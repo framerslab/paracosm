@@ -187,14 +187,6 @@ export function eventTurn(event: SimEvent): string {
   return turn === null || turn === undefined ? '' : String(turn);
 }
 
-/** What a screen reader hears a row as: "24, Turn 1, Aria Chen, Risky choice, it worked. outcome". */
-export function rowName(event: SimEvent, place: number): string {
-  const { lead, text } = eventWords(event);
-  const turn = eventTurn(event);
-  const cells = [String(place), turn ? `Turn ${turn}` : '', event.leader, lead + text].filter(Boolean).join(', ');
-  return `${cells}${/[.!?…]$/.test(cells) ? ' ' : ', '}${event.type}`;
-}
-
 /**
  * Whether an event's data holds words a model wrote, which marks the open
  * data. A record that lists its model-written fields answers from the list.

@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import type { SimEvent } from '../../hooks/useSSE';
-import { SPOKEN_EACH, countWords, eventTurn, eventWords, holdsModelWords, kindsWords, newEventsSaid, rowName } from './eventLogWords.js';
+import { SPOKEN_EACH, countWords, eventTurn, eventWords, holdsModelWords, kindsWords, newEventsSaid } from './eventLogWords.js';
 
 /** The example run's events as the page holds them: its `sim` frames, and its `status` frames as events with no leader. */
 const example: SimEvent[] = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
@@ -99,13 +99,6 @@ test('the turn an event belongs to, and none for an event outside the turns', ()
   assert.equal(eventTurn(example[24]), '1');
   assert.equal(eventTurn(example[0]), '');
   assert.equal(eventTurn(event('promotion', { turn: 0 })), '0');
-});
-
-test('a row is named by its number, turn, leader, what happened and kind, leaving out what an event has none of', () => {
-  assert.equal(rowName(example[25], 25), '25, Turn 1, Aria Chen, Risky choice, it worked. outcome');
-  assert.equal(rowName(example[5], 5), '5, Turn 1, Aria Chen, Landfall, turn_start');
-  assert.equal(rowName(example[3], 3), '3, Aria Chen, Engineering: Chief Engineer named. promotion');
-  assert.equal(rowName(example[0], 0), '0, The run is starting: 6 turns. status');
 });
 
 test('the counts read in words, singular for one, with a comma at a thousand', () => {

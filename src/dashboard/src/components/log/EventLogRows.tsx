@@ -19,7 +19,7 @@ import { useWindowedLines, type WindowLine } from '../forge/useWindowedLines';
 import { OVERSCAN } from '../forge/windowedLines';
 import { AiWritten } from '../shared/AiWritten';
 import { rowOf } from './EventLogPanel.helpers';
-import { LOG_COLUMNS, LOG_WORDS, eventTurn, eventWords, holdsModelWords, rowName } from './eventLogWords';
+import { LOG_COLUMNS, LOG_WORDS, eventTurn, eventWords, holdsModelWords } from './eventLogWords';
 import styles from './EventLogRows.module.scss';
 
 /** A row's height, and an open one's, before any is measured, in px. */
@@ -67,6 +67,11 @@ function CopyData({ text, place }: { text: string; place: number }) {
   );
 }
 
+/** Between two cells of a row: a pause for a screen reader, which reads a row's cells as its name, */
+const PAUSE = <span className="sr-only">, </span>;
+/** and, where the cells share a line, a dot for the eye. */
+const BETWEEN = <><span className={styles.dot} aria-hidden="true"> · </span>{PAUSE}</>;
+
 interface RowProps {
   event: SimEvent;
   /** The event's place in the run, from 0: its number, whatever the filter. */
@@ -96,19 +101,18 @@ const EventRow = memo(function EventRow({ event, place, line, open, stop, onTogg
       <button
         type="button"
         className={styles.row}
-        aria-label={rowName(event, place)}
         aria-expanded={open}
         aria-controls={open ? dataId : undefined}
         tabIndex={stop ? 0 : -1}
         data-log-row={place}
         onClick={() => onToggle(place)}
       >
-        <span className={styles.no}>{place}</span>
-        <span className={styles.what} data-text="body">{lead}<AiWritten authored={authored}>{text}</AiWritten></span>
+        <span className={styles.no}>{place}{PAUSE}</span>
+        <span className={styles.what} data-text="body">{lead}<AiWritten authored={authored}>{text}</AiWritten></span>{PAUSE}
         {/* The second line on a phone; in the table each cell stands in its column. */}
         <span className={styles.meta}>
-          {turn && <span className={styles.turn}><span className={styles.turnWord}>{LOG_COLUMNS.turn} </span>{turn}</span>}
-          {event.leader && <span className={styles.leader} translate="no">{event.leader}</span>}
+          {turn && <><span className={styles.turn}><span className={styles.turnWord}>{LOG_COLUMNS.turn} </span>{turn}</span>{BETWEEN}</>}
+          {event.leader && <><span className={styles.leader} translate="no">{event.leader}</span>{BETWEEN}</>}
           <span className={styles.kind} translate="no">{event.type}</span>
         </span>
       </button>

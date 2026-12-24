@@ -38,6 +38,12 @@
   flex-direction: column;
   min-block-size: 0;
 
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
   @media (max-height: 500px) { flex: none; }
 }
 

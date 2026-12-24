@@ -1107,9 +1107,9 @@ async function expectLogFilteredToLandingTool(page: Page): Promise<void> {
   const rows = log.getByRole('log', { name: 'Event log' }).locator('[data-log-row]');
   await expect(rows).toHaveCount(3);
   for (const [place, name] of [
-    new RegExp(`Turn 1, Aria Chen, Engineering forged ${LANDING}\\. The judge approved it\\. forge_attempt$`),
-    /Turn 1, Aria Chen, Engineering: .* specialist_done$/,
-    /Turn 2, Aria Chen, Engineering: .* specialist_done$/,
+    new RegExp(`Engineering forged ${LANDING}\\. The judge approved it\\. , Turn 1 , Aria Chen , forge_attempt$`),
+    /Engineering: .* , Turn 1 , Aria Chen , specialist_done$/,
+    /Engineering: .* , Turn 2 , Aria Chen , specialist_done$/,
   ].entries()) await expect(rows.nth(place)).toHaveAccessibleName(name);
   await expect(log).not.toContainText(WATER);
 }

@@ -63,6 +63,8 @@ const KINDS = [...EXAMPLE.reduce((counts, { type }) => counts.set(type, (counts.
 /** Aria Chen's decision of turn 1, event 24: a model's own words. */
 const DECISION = 24;
 const DECIDED = 'Land at Valles Marineris rim and force the colony onto the high-upside frontier position.';
+/** A row's name: its cells with a pause between two, as a screen reader reads them. */
+const named = (...cells: Array<string | number>): string => cells.join(' , ');
 
 test.use({ baseURL: SERVER, deviceScaleFactor: 2, locale: 'en-US', timezoneId: 'UTC' });
 test.beforeAll(() => { mkdirSync(PICTURES, { recursive: true }); });
@@ -193,7 +195,8 @@ test.describe('the example run', () => {
         kind: kind.width > 2 ? { top: kind.top, left: kind.left } : null,
         what: { bottom: what.bottom, right: what.right },
         cut: ['Aria Chen', 'decision_made'].filter(text => cell(text).scrollWidth > cell(text).clientWidth),
-        past: words.filter(one => one.getBoundingClientRect().right > row.right).map(one => one.textContent),
+        // What happened, and each cell beside or under it; what a cell cuts inside itself is not past the row.
+        past: [...el.querySelectorAll('[data-text], [data-text] ~ span > span')].filter(one => one.getBoundingClientRect().right > row.right).map(one => one.textContent),
       };
     });
     for (const width of [320, 360, 390, 599, 600, 767, 768, 1024, 1100, 1440]) {
@@ -262,13 +265,14 @@ test.describe('the example run', () => {
   test('an event opens in place on its data, copies it and carries its mark, and shuts again', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SERVER });
     await openLog(page);
-    await expect(row(page, 5), 'a title has no full stop of its own').toHaveAccessibleName('5, Turn 1, Aria Chen, Landfall, turn_start');
+    await expect(row(page, 5)).toHaveAccessibleName(named(5, 'Landfall', 'Turn 1', 'Aria Chen', 'turn_start'));
+    await expect(row(page, 0), 'an event with no turn and no leader').toHaveAccessibleName(named(0, 'The run is starting: 6 turns.', 'status'));
     const event = await reach(page, DECISION);
     await expect(event).toHaveAttribute('aria-expanded', 'false');
-    await expect(event).toHaveAccessibleName(`${DECISION}, Turn 1, Aria Chen, ${DECIDED} decision_made`);
+    await expect(event).toHaveAccessibleName(named(DECISION, DECIDED, 'Turn 1', 'Aria Chen', 'decision_made'));
     await expect(event.locator('[data-ai-generated="true"]')).toHaveText(DECIDED);
     // The outcome is Paracosm's sentence, and carries no mark.
-    await expect(row(page, DECISION + 1)).toHaveAccessibleName(`${DECISION + 1}, Turn 1, Aria Chen, Risky choice, it worked. outcome`);
+    await expect(row(page, DECISION + 1)).toHaveAccessibleName(named(DECISION + 1, 'Risky choice, it worked.', 'Turn 1', 'Aria Chen', 'outcome'));
     await expect(row(page, DECISION + 1).locator('[data-ai-generated]')).toHaveCount(0);
 
     await event.click();
@@ -418,7 +422,7 @@ test.describe('the example run', () => {
     await turn(panel(page), 'From').fill('2');
     await turn(panel(page), 'To').fill('3');
     await expect.poll(() => new URL(page.url()).search).toContain('logTurnMin=2&logTurnMax=3');
-    await expect(rows(page).first()).toHaveAccessibleName(/, Turn 2, Dietrich Voss, /);
+    await expect(rows(page).first()).toHaveAccessibleName(/ , Turn 2 , Dietrich Voss , /);
     await panel(page).getByRole('button', { name: 'Clear turn range', exact: true }).click();
     await expect(turn(panel(page), 'To')).toHaveValue('6');
     await expect(count(page)).toHaveText('110 of 221 events');
@@ -521,9 +525,14 @@ test.describe('what the log says with no rows to show', () => {
     await expect(count(page)).toHaveText('0 of 221 events');
     await expect(spoken(page)).toHaveText('0 of 221 events');
     await page.screenshot({ path: `${PICTURES}/1440-dark-no-match.png` });
-    await log(page).getByRole('button', { name: 'Reset filters', exact: true }).click();
+    // The key goes with the message: focus stands on the log, and its rows are next.
+    await log(page).getByRole('button', { name: 'Reset filters', exact: true }).focus();
+    await page.keyboard.press('Enter');
     await expect(count(page)).toHaveText('221 events');
     await expect(row(page, 0)).toBeVisible();
+    await expect(log(page)).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(row(page, 0)).toBeFocused();
   });
 
   test('no run: it says how one gets there, with a link to Run', async ({ page }) => {
@@ -656,6 +665,11 @@ test.describe('a run in flight', () => {
       await expect(spoken(page)).toHaveText('Turn 4, Aria Chen: Decision 4. Turn 5, Aria Chen: Decision 5.');
       feed.send(...through(6, 25));
       await expect(spoken(page)).toHaveText('20 new events');
+      // Events a filter leaves out are not the list's, and are not said.
+      await find(page).fill('Decision 27');
+      await expect(spoken(page)).toHaveText('0 of 26 events');
+      feed.send(...through(26, 27));
+      await expect(spoken(page)).toHaveText('Turn 27, Aria Chen: Decision 27.');
     } finally {
       feed.close();
     }
