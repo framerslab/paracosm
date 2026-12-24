@@ -29,6 +29,7 @@ import { DEFAULT_PROFILE, handPicked, onHostKeys, runProvider, searchHeldBy, typ
 import { hasSessionProviderKey, sessionProviderKeys, type SavedProviderKeys } from '../../settings/sessionProviderKeys.js';
 import { readRunFigures, type ChosenFigures } from './runFigures.js';
 import { placedLeaders, readRunLeaders, writtenLeaders, type ChosenLeaders } from './runLeaders.js';
+import { keyPeopleOf } from './startingColony.js';
 import { isPositiveCount as isCount, type ServerFacts } from './useServerFacts.js';
 import { NBSP, countOf, minutesFigure } from './words.js';
 
@@ -195,14 +196,19 @@ const DEFAULT_PEOPLE = 100;
  * run is posted (normalizeSimulationConfig, then applyDemoCaps on the host's
  * keys): the figure the visitor set, else the scenario's, raised to its count
  * of departments, since each department needs a person to head it; on the
- * host's keys, the smaller of that and the host's cap.
+ * host's keys, the smaller of that and the host's cap. Off them, a figure set
+ * under the count of the scenario's key people is that count.
  */
-export function effectivePeople(facts: ServerFacts, scenario: LaunchScenario, who: Payer, chosen: ChosenFigures = {}): number {
+export function effectivePeople(facts: ServerFacts, scenario: LaunchScenario & Partial<Pick<ScenarioClientPayload, 'presets'>>, who: Payer, chosen: ChosenFigures = {}): number {
   const own = scenarioFigures(scenario, chosen).people;
-  if (who !== 'host') return own;
+  if (who !== 'host') return chosen.population === undefined ? own : Math.max(own, fewestPeople(scenario, who));
   const cap = facts.adminConfig.demoCaps?.maxPopulation;
   return isCount(cap) ? Math.min(own, cap) : own;
 }
+
+/** The fewest people a run can be set to: every key person is in a run off the host's keys, however few people it is given. */
+export const fewestPeople = ({ presets }: Partial<Pick<ScenarioClientPayload, 'presets'>>, who: Payer): number =>
+  (who === 'host' ? 1 : Math.max(1, keyPeopleOf({ presets: presets ?? [] }, 0, false).length));
 
 /**
  * The departments the run uses: on the host's keys, the smaller of the

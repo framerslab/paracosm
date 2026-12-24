@@ -31,6 +31,7 @@ export interface FigureField {
   held?: boolean;
 }
 
+/** What the form shows and whom it tells: the page keeps the figures (ScenarioLine.tsx). */
 export interface RunFiguresFormProps {
   id: string;
   fields: Record<FigureKey, FigureField>;
@@ -43,11 +44,12 @@ export interface RunFiguresFormProps {
   focusFirst?: boolean;
 }
 
+/** The five fields, the refusal of a figure out of range, and Put back. */
 export function RunFiguresForm({ id, fields, onFigure, onPutBack, locked = false, focusFirst = false }: RunFiguresFormProps) {
   const fieldId = useId();
   const first = useRef<HTMLInputElement>(null);
-  /** The field being typed in, with its text; null while every field shows its figure. */
-  const [typing, setTyping] = useState<{ key: FigureKey; text: string } | null>(null);
+  /** The field being typed in, with its text and the figure it held before; null while every field shows its figure. */
+  const [typing, setTyping] = useState<{ key: FigureKey; text: string; before?: number } | null>(null);
 
   useEffect(() => {
     if (focusFirst) first.current?.focus();
@@ -60,10 +62,11 @@ export function RunFiguresForm({ id, fields, onFigure, onPutBack, locked = false
 
   const type = (key: FigureKey, text: string) => {
     if (locked) return;
-    setTyping({ key, text });
+    const before = typing?.key === key ? typing.before : fields[key].value;
+    setTyping({ key, text, before });
     if (key === 'timePerTurn' && text.trim() === '') return onFigure(key, undefined);
-    const value = figureFrom(text, fields[key].bounds);
-    if (value !== null) onFigure(key, value);
+    // A refused figure gives back the one before it, not the digits typed on the way: 12 passes through 1.
+    onFigure(key, figureFrom(text, fields[key].bounds) ?? before);
   };
 
   const changed = FIGURE_KEYS.filter(key => fields[key].changed).map(key => fields[key].label);

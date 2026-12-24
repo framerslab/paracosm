@@ -22,6 +22,10 @@ export const RUN_FIGURES_KEY = 'paracosm:runFigures';
 
 /** The most people a run starts with (MAX_SIMULATION_POPULATION in src/cli/sim-config.ts). */
 export const MAX_PEOPLE = 2000;
+/** The largest seed: the random draws read 32 bits, and Run again still counts on from it. */
+const MAX_SEED = 4_294_967_295;
+/** The latest a run begins, in the scenario's own unit of time. */
+const MAX_START = 999_999;
 /** The longest a turn covers, in the scenario's own unit of time. */
 const MAX_TIME_A_TURN = 50;
 
@@ -31,13 +35,13 @@ export interface FigureBounds {
   max: number;
 }
 
-/** Each figure's widest bounds. A seed and a start are any whole number that is not negative. */
+/** Each figure's widest bounds; the server names the most turns, and a scenario the fewest people. */
 export const FIGURE_BOUNDS: Readonly<Record<FigureKey, FigureBounds>> = {
   turns: { min: 1, max: Number.MAX_SAFE_INTEGER },
   timePerTurn: { min: 1, max: MAX_TIME_A_TURN },
-  startTime: { min: 0, max: Number.MAX_SAFE_INTEGER },
+  startTime: { min: 0, max: MAX_START },
   population: { min: 1, max: MAX_PEOPLE },
-  seed: { min: 0, max: Number.MAX_SAFE_INTEGER },
+  seed: { min: 0, max: MAX_SEED },
 };
 
 const inBounds = (value: unknown, { min, max }: FigureBounds): value is number =>

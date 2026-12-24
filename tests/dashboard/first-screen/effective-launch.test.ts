@@ -442,6 +442,10 @@ test('the figures set on Run go into the words and the body, for their own scena
   const free = effectiveLaunch(facts(true), mars, { ...settings, overrides: {} }, 2, 'host');
   assert.deepEqual([free.turns, free.people], [4, 30]);
   const fewer = { ...saved(), figures: { 'mars-genesis': { turns: 40, population: 12 } } };
+  // One person, set on a free run: a run on a key of one's own holds the scenario's five key people all the same.
+  const one = { ...saved({ overrides: { openai: 'sk-test' } }), figures: { 'mars-genesis': { population: 1 } } };
+  assert.equal(effectiveLaunch(facts(true), mars, one, 2, 'own').body.population, 5);
+  assert.equal(effectiveLaunch(facts(true), mars, one, 2, 'host').body.population, 1);
   assert.deepEqual([effectiveLaunch(facts(true), mars, fewer, 2, 'host').turns, effectiveLaunch(facts(true), mars, fewer, 2, 'host').people], [6, 12]);
 });
 

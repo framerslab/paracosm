@@ -105,9 +105,14 @@
     align-self: center;
   }
 
-  // The button's 44 px reach into the gaps over and under the figures.
+  // The button's 44 px reach into the space over and under the figures, so the line is as tall as its words.
   .change {
-    margin-block: -8px;
+    margin-block: -12px;
+  }
+
+  // The open fields stand clear of it.
+  .form {
+    margin-block-start: 12px;
   }
 }
 

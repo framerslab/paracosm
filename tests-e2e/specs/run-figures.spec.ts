@@ -126,7 +126,7 @@ test('a figure out of range says its range and keeps the last good one', async (
     ['turns', '0', 'Turns: choose 1 to 100.', '10'],
     ['timePerTurn', '51', 'Years a turn: choose 1 to 50.', '5'],
     ['population', '4', 'Colonists: choose 5 to 2,000.', '100'],
-    ['seed', 'x', 'Seed: write a whole number.', '950'],
+    ['seed', 'x', 'Seed: choose 0 to 4,294,967,295.', '950'],
   ] as const) {
     await field(page, name).fill(text);
     await expect(refused).toHaveText(words);
@@ -141,6 +141,19 @@ test('a figure out of range says its range and keeps the last good one', async (
   await pressStart(page);
   await expect.poll(() => runs.length).toBe(1);
   expect(runs[0]).toMatchObject({ turns: 10, timePerTurn: 5, population: 100, seed: 950 });
+});
+
+test('a refused figure gives back the one before it, not the digits typed on the way', async ({ page }) => {
+  await openRun(page, { key: false });
+  await change(page).click();
+  await field(page, 'turns').fill('4');
+  await field(page, 'turns').blur();
+  await field(page, 'turns').press('ControlOrMeta+a');
+  await field(page, 'turns').pressSequentially('12');
+  await expect(page.getByTestId('run-figures-refused')).toHaveText('Turns: choose 1 to 6.');
+  await expect(startKey(page)).toContainText('4 turns, about');
+  await field(page, 'turns').blur();
+  await expect(field(page, 'turns')).toHaveValue('4');
 });
 
 test('a free run stops at the demo’s turns and people, and takes less', async ({ page }) => {
@@ -230,6 +243,11 @@ for (const look of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: look, reducedMotion: 'reduce' });
     await page.addInitScript(theme => localStorage.setItem('paracosm-theme', theme), look);
     await openRun(page);
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: width < 1100 ? 844 : 900 });
+      await page.getByTestId('scenario-sentences').evaluate(el => el.scrollIntoView({ block: 'start' }));
+      await page.screenshot({ path: `test-pictures/run-figures/closed-${width}-${look}.png`, animations: 'disabled' });
+    }
     await change(page).click();
     await field(page, 'timePerTurn').fill('4');
     await field(page, 'turns').fill('0');
@@ -250,7 +268,7 @@ for (const look of ['light', 'dark'] as const) {
         expect.soft(beside.y).toBeLessThan(button.y + button.height);
         expect.soft(button.x).toBeGreaterThanOrEqual(beside.x + beside.width - 1);
         if (width === 390 || width === 1440) {
-          await page.getByTestId('scenario-line').evaluate(el => el.scrollIntoView({ block: 'start' }));
+          await page.getByTestId('scenario-figures').evaluate(el => el.scrollIntoView({ block: 'center' }));
           await page.screenshot({ path: `test-pictures/run-figures/open-${width}-${look}.png`, animations: 'disabled' });
         }
       });

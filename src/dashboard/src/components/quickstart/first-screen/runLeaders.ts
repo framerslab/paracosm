@@ -91,6 +91,13 @@ export function withPlace(chosen: ChosenLeaders, index: number, leader?: RunLead
   return { ...chosen, places: leader ? { ...others, [index]: leader } : others };
 }
 
+/** The visitor's leaders with an edit of one place; an edit that leaves the leader as it was unset is no change. */
+export function withEdit(scenario: LeadersOf, size: number, chosen: ChosenLeaders, index: number, leader: RunLeader): ChosenLeaders {
+  const unset = withPlace(chosen, index);
+  const own = placedLeaders(scenario, size, unset)?.[index]?.leader;
+  return JSON.stringify(own) === JSON.stringify(leader) ? unset : withPlace(chosen, index, leader);
+}
+
 /**
  * The visitor's leaders once the one at `index` of a run of `size` is taken
  * out: those after it move up a place and stay as they are. One still named by

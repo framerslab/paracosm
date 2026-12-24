@@ -29,6 +29,7 @@ import {
 } from './words';
 import styles from './LeaderForm.module.scss';
 
+/** What the form shows and whom it tells: the page keeps the leaders (LeaderPair.tsx). */
 export interface LeaderFormProps {
   placed: PlacedLeader;
   /** The run's other leaders' names, none of which this one may take. */
@@ -70,8 +71,9 @@ function Text({ label, value, wrong, onText, onLeave, focus }: {
 /** One score: its name and figure over its bar. Up and Down move it by 0.05. */
 function Score({ trait, name, value, onScore }: { trait: HexacoTrait; name: string; value?: number; onScore: (value: number) => void }) {
   const id = useId();
-  const [typed, setTyped] = useState<string | null>(null);
-  const write = typed === null ? null : traitWrite(typed);
+  /** The text being typed, with the score held before it. */
+  const [typing, setTyping] = useState<{ text: string; before?: number } | null>(null);
+  const write = typing === null ? null : traitWrite(typing.text);
   const wrong = write !== null && write !== 'clear' && write.figure > 1;
   return (
     <div className={styles.score} data-score={trait}>
@@ -83,23 +85,26 @@ function Score({ trait, name, value, onScore }: { trait: HexacoTrait; name: stri
         autoComplete="off"
         aria-label={`${TRAIT_NAMES[trait]}, ${name}`}
         className={styles.scoreInput}
-        value={typed ?? (value === undefined ? '' : value.toFixed(2))}
+        value={typing?.text ?? (value === undefined ? '' : value.toFixed(2))}
         aria-invalid={wrong || undefined}
         aria-describedby={wrong ? `${id}-wrong` : undefined}
         onChange={(event) => {
           const raw = event.target.value.trim();
           if (!/^\d*\.?\d*$/.test(raw)) return;
-          setTyped(raw);
+          const before = typing ? typing.before : value;
+          setTyping({ text: raw, before });
           const next = traitWrite(raw);
-          if (next !== null && next !== 'clear' && next.figure <= 1) onScore(next.figure);
+          // A refused score gives back the one before it, not what was typed on the way: 1.2 passes through 1.
+          const score = next !== null && next !== 'clear' && next.figure <= 1 ? next.figure : before;
+          if (score !== undefined) onScore(score);
         }}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
           event.preventDefault();
-          setTyped(null);
+          setTyping(null);
           onScore(steppedTrait(value ?? 0.5, event.key === 'ArrowUp' ? 1 : -1));
         }}
-        onBlur={() => setTyped(null)}
+        onBlur={() => setTyping(null)}
       />
       <ScoreBar score={value} />
       {wrong && <p id={`${id}-wrong`} className={styles.wrong} role="status"><WarningGlyph className={styles.glyph} /><span>{LEADER_FORM.scoreRange(TRAIT_NAMES[trait])}</span></p>}
@@ -107,12 +112,14 @@ function Score({ trait, name, value, onScore }: { trait: HexacoTrait; name: stri
   );
 }
 
+/** One leader's fields, with Done and, once changed, Put back. */
 export function LeaderForm({ placed: { leader, changed }, others, place, free, onLeader, onPutBack, onDone }: LeaderFormProps) {
   const ordersId = useId();
   const profileId = useId();
   const root = useRef<HTMLDivElement>(null);
-  /** The name's text while the run cannot take it. */
+  /** The name's text while the run cannot take it, and the name held when the typing began. */
   const [name, setName] = useState<string | null>(null);
+  const nameBefore = useRef<string | null>(null);
   const change = (part: Partial<RunLeader>) => onLeader(editedLeader(leader, part));
   const scores = readScores(leader.hexaco);
   const orders = leader.instructions ?? '';
@@ -128,11 +135,16 @@ export function LeaderForm({ placed: { leader, changed }, others, place, free, o
           focus
           onText={(text) => {
             const taken = others.some(other => other.trim().toLowerCase() === text.trim().toLowerCase());
-            if (text.trim() === '' || taken) return setName(text);
-            setName(null);
-            change({ name: text });
+            nameBefore.current ??= leader.name;
+            const refused = text.trim() === '' || taken;
+            setName(refused ? text : null);
+            // A refused name gives back the one before it, not the letters typed on the way.
+            change({ name: refused ? nameBefore.current : text });
           }}
-          onLeave={() => setName(null)}
+          onLeave={() => {
+            setName(null);
+            nameBefore.current = null;
+          }}
         />
         <Text label={LEADER_FORM.title} value={leader.archetype ?? ''} onText={archetype => change({ archetype })} />
         <Text label={place.label} value={leader.unit ?? place.unit} onText={unit => change({ unit })} />
@@ -179,6 +191,7 @@ export function LeaderForm({ placed: { leader, changed }, others, place, free, o
           <button type="button" className={styles.key} aria-label={putBackLeader(leader.name)}
             onClick={() => {
               setName(null);
+              nameBefore.current = null;
               onPutBack();
               // This button goes with the change: the focus stays in the form.
               root.current?.querySelector('input')?.focus();

@@ -84,10 +84,9 @@ export const DONE_SPOKEN = 'Done with the run’s figures';
 /** Beside a figure a free run holds. */
 export const freeRunLimit = (max: number): string => `Up to ${max} on a free${NBSP}run`;
 
-/** Said while a field holds what it cannot take: "Turns: choose 1 to 100." A figure with no upper bound of its own takes any whole number. */
-export const figureRange = (label: string, { min, max }: { min: number; max: number }): string => (max === Number.MAX_SAFE_INTEGER
-  ? `${label}: write a whole number${min > 0 ? ` from ${min}` : ''}.`
-  : `${label}: choose ${min} to ${max.toLocaleString('en-US')}.`);
+/** Said while a field holds what it cannot take: "Turns: choose 1 to 100." */
+export const figureRange = (label: string, { min, max }: { min: number; max: number }): string =>
+  `${label}: choose ${min} to ${max.toLocaleString('en-US')}.`;
 
 /** Names the figures that are the visitor's, by their fields' labels. */
 export const changedFigures = (labels: readonly string[]): string =>

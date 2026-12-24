@@ -39,6 +39,7 @@ import {
   effectivePeople,
   effectiveTurns,
   eventsPerTurn,
+  fewestPeople,
   figureParts,
   figuresSpoken,
   hostTurnCap,
@@ -51,7 +52,6 @@ import {
 } from './effectiveLaunch';
 import { FIGURE_BOUNDS, FIGURE_KEYS, writeRunFigures, type ChosenFigures, type FigureKey } from './runFigures';
 import { RunFiguresForm, type FigureField } from './RunFiguresForm';
-import { keyPeopleOf } from './startingColony';
 import { useOnline } from './useOnline';
 import { noFreeRunLeft, useServerFacts } from './useServerFacts';
 import {
@@ -262,8 +262,6 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
   const now: ChosenFigures = { ...plain, ...chosen, turns, population: runs.people };
   const turnCap = who === 'host' ? hostTurnCap(facts) : undefined;
   const peopleCap = who === 'host' ? facts.adminConfig.demoCaps?.maxPopulation : undefined;
-  // Every key person is in a run off the host's keys, however few people it is given.
-  const fewest = who === 'host' ? 1 : Math.max(1, keyPeopleOf(scenario, 0, false).length);
   const field = (key: FigureKey, label: string, more: Partial<FigureField> = {}): FigureField =>
     ({ label, value: now[key], changed: now[key] !== plain[key], bounds: FIGURE_BOUNDS[key], ...more });
   const fields: Record<FigureKey, FigureField> = {
@@ -271,7 +269,7 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
     timePerTurn: field('timePerTurn', `${labels.Times} a turn`),
     startTime: field('startTime', `Start ${labels.time}`),
     population: field('population', labels.People, {
-      bounds: { min: fewest, max: peopleCap ?? FIGURE_BOUNDS.population.max }, held: peopleCap !== undefined,
+      bounds: { min: fewestPeople(scenario, who), max: peopleCap ?? FIGURE_BOUNDS.population.max }, held: peopleCap !== undefined,
     }),
     seed: field('seed', 'Seed'),
   };

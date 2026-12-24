@@ -35,7 +35,7 @@ import { useMediaQuery } from '../../viz/grid/useMediaQuery';
 import { FullPromptDialog } from './FullPromptDialog';
 import { chosenLeaders, readLaunchSettings, safeLocalStorage, type Payer } from './effectiveLaunch';
 import { LeaderForm } from './LeaderForm';
-import { MOST_OWN_LEADERS, placedLeaders, withPlace, withoutPlace, writeRunLeaders, writtenLeaders, type ChosenLeaders, type PlacedLeader } from './runLeaders';
+import { MOST_OWN_LEADERS, placedLeaders, withEdit, withPlace, withoutPlace, writeRunLeaders, writtenLeaders, type ChosenLeaders, type PlacedLeader } from './runLeaders';
 import { useLeaderPrompt, type PromptSelection } from './useLeaderPrompt';
 import { SectionMark } from './marks';
 import { ScoreBar, ScoreRows, TRAIT_ORDER, readScores, scoreFigure, traitShown, type HexacoTrait } from './ScoreRows';
@@ -450,7 +450,7 @@ export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders 
         others={cards.flatMap((other, i) => (i !== index && other ? [other.leader.name] : []))}
         place={{ label: labels.Place, unit: leaderUnit(scenario, index) }}
         free={payer === 'host'}
-        onLeader={leader => keep(withPlace(chosen, index, leader))}
+        onLeader={leader => keep(withEdit(scenario, size, chosen, index, leader))}
         onPutBack={() => keep(withPlace(chosen, index))}
         onDone={() => {
           setEditing(null);

@@ -2419,6 +2419,9 @@ screenTest('feature 10: a keyed run of 3 writes its leaders, then starts', async
     actors: three,
     turns: 6,
     seed: 950,
+    population: 100,
+    startTime: 2035,
+    timePerTurn: 8,
     captureSnapshots: true,
     quickstart: { scenarioId: 'mars-genesis' },
   });

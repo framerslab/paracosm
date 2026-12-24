@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { MAX_ORDER_CHARS } from '../../../src/engine/presets/fill-instructions.js';
 import { effectiveLaunch, readLaunchSettings, type LaunchScenarioWithLeaders } from '../../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
 import {
-  editedLeader, placedLeaders, readRunLeaders, RUN_LEADERS_KEY, withPlace, withoutPlace, writeRunLeaders, type ChosenLeaders, type RunLeader,
+  editedLeader, placedLeaders, readRunLeaders, RUN_LEADERS_KEY, withEdit, withPlace, withoutPlace, writeRunLeaders, type ChosenLeaders, type RunLeader,
 } from '../../../src/dashboard/src/components/quickstart/first-screen/runLeaders.js';
 import type { ServerFacts } from '../../../src/dashboard/src/components/quickstart/first-screen/useServerFacts.js';
 import { FREE_ORDER_CHARS } from '../../../src/dashboard/src/components/quickstart/first-screen/words.js';
@@ -85,5 +85,10 @@ test('an edited part is no longer marked as written by a model, and Put back rem
   assert.deepEqual(editedLeader(written, { name: 'Ada' }).aiAuthorship, { model: 'gpt-6-luna', fields: ['instructions'] });
   assert.equal('aiAuthorship' in editedLeader(editedLeader(written, { name: 'Ada' }), { instructions: 'Go.' }), false);
   assert.deepEqual(withPlace(withPlace({}, 0, mine), 0), { places: {} });
+  // A name typed and typed back is no change.
+  const [{ leader }] = placedLeaders(mars, 2)!;
+  const typed = withEdit(mars, 2, {}, 0, editedLeader(leader, { name: 'Ada' }));
+  assert.equal(typed.places?.[0].name, 'Ada');
+  assert.deepEqual(withEdit(mars, 2, typed, 0, editedLeader(typed.places![0], { name: leader.name })), { places: {} });
   assert.equal(FREE_ORDER_CHARS, MAX_ORDER_CHARS);
 });
