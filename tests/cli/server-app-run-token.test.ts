@@ -464,6 +464,28 @@ for (const { who, ask, ends } of TWIN_ENDS) {
   });
 }
 
+test("Forget my keys with a run's token leaves the Digital Twin another tab of its visitor's waits for", async () => {
+  let compiled = () => {};
+  const twin = heldTwin(new Promise<void>(resolve => { compiled = resolve; }));
+  await withVisitors(async ({ cookied }) => {
+    const older = cookied();
+    const run = await start(older);
+    const waiting = newTwin();
+    const atStart = twin.asked();
+    const answer = post(older, TWIN_ROUTE, { ...twinBody, ...waiting });
+    try {
+      await waitFor(() => twin.asked() > atStart, 'the twin to wait for its scenario');
+      assert.equal((await post(cookied(), '/forget-keys', {}, fromItsTab(run))).status, 200);
+      assert.deepEqual(await reached(cookied(), run), [], 'the run the token is of is gone');
+    } finally {
+      twin.finish();
+      compiled();
+    }
+    assert.equal((await answer).status, 200);
+    assert.deepEqual(await reached(cookied(), waiting), [waiting.runKey]);
+  }, { extra: twin.extra, runner: shortRun });
+});
+
 test('a Digital Twin request whose token is too short or not one opens no run', async () => {
   const scenario = readScenario('t2d-glp1-protocol.json');
   let engines = 0;
