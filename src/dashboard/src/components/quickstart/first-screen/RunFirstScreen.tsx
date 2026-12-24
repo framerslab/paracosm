@@ -101,8 +101,9 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   const goToDraft = useRef<() => void>(() => undefined);
   const [compiling, setCompiling] = useState(false);
 
-  // Drawn again when a key is saved or a figure of the run is set: every part below reads both from the browser.
+  // Drawn again when a key is saved, or a figure or a leader of the run is set: every part below reads them from the browser.
   const [, refreshPayer] = useState(0);
+  const redraw = useCallback(() => refreshPayer(revision => revision + 1), []);
   useEffect(() => {
     const refresh = () => refreshPayer(revision => revision + 1);
     window.addEventListener(KEY_OVERRIDES_CHANGED, refresh);
@@ -139,14 +140,14 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
     <div className={styles.screen} data-testid="run-first-screen">
       <LinkedScenarioNote />
       <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} onLoaded={setLoaded} onChosen={onChosen}
-        onFigures={() => refreshPayer(revision => revision + 1)} />
+        onFigures={redraw} />
       <BriefCompiler brief={draft} own={own} loaded={scenarioReady ? loaded : null} link={link} payer={who} size={runSize} locked={starting}
         onBrief={setBrief} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}
         focusCompile={shown && prompt !== ''} onePress={onePress === 'compile'} />
       <SharedColonyPanel size={runSize} />
       <RunSize size={runSize} limits={limits} mode={mode} onSize={setSize} locked={starting} />
       <FictionalNote />
-      <LeaderPair size={runSize} payer={who} />
+      <LeaderPair size={runSize} payer={who} locked={starting} onSize={setSize} onLeaders={redraw} />
       <FirstScreenNotes />
       <StartBand entry={entry} shown={shown} impressions={impressions} size={runSize} onStart={onStart} onBusy={setStarting} draft={held}
         onePress={onePress === 'start'} />

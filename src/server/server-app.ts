@@ -19,7 +19,7 @@ import { resolveEconomicsProfile } from '../runtime/economics/economics-profile.
 import { WorldModel } from '../runtime/world-model/index.js';
 import { projectStartingColony, type StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import { handleSimulate, SimulateRequestSchema, type SimulateDeps } from './routes/simulate.js';
-import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, writtenLeaderCount } from './routes/leader-prompt.js';
+import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, readLeaderPromptBody, writtenLeaderCount } from './routes/leader-prompt.js';
 import { compileScenario as compileScenarioReal, defaultCompileModel } from '../engine/compiler/index.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { lunarScenario, BUILTIN_SCENARIO_SOURCES, SCENARIO_KNOWLEDGE_BUNDLES } from '../engine/scenarios/index.js';
@@ -3713,7 +3713,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
-    if (req.method === 'GET' && (req.url === '/leader-prompt' || req.url?.startsWith('/leader-prompt?'))) {
+    // A GET reads the leader the scenario writes for a place; a POST carries one a visitor changed or wrote on Run.
+    if ((req.method === 'GET' && (req.url === '/leader-prompt' || req.url?.startsWith('/leader-prompt?')))
+      || (req.method === 'POST' && req.url === '/leader-prompt')) {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Vary', `Cookie, ${PROMPT_MODE_HEADER}`);
       res.setHeader('Content-Type', 'application/json');
@@ -3723,13 +3725,23 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       };
 
       const query = new URL(req.url, 'http://localhost').searchParams;
-      const [id, ...otherIds] = query.getAll('scenario');
-      const [rawPlace, ...otherPlaces] = query.getAll('place');
+      let [id, ...otherIds] = query.getAll('scenario');
+      let [rawPlace, ...otherPlaces] = query.getAll('place');
+      let sent: ReturnType<typeof readLeaderPromptBody> | null = null;
+      if (req.method === 'POST') {
+        try {
+          sent = readLeaderPromptBody(JSON.parse(await readBody(req, maxRequestBodyBytes)));
+        } catch {
+          return refuse(400, 'invalid_body');
+        }
+        [id, rawPlace] = [sent.scenarioId ?? '', String(sent.place ?? '')];
+      }
       if (!id?.trim() || otherIds.length) return refuse(400, 'invalid_scenario');
       const place = Number(rawPlace);
       if (otherPlaces.length || !/^\d+$/.test(rawPlace ?? '') || place < 1 || place > MAX_SIMULATION_ACTORS) {
         return refuse(400, 'invalid_place');
       }
+      if (sent && !sent.leader) return refuse(400, 'invalid_leader');
       if (!promptReadLimit.take(IpRateLimiter.getIp(req, clientIpHeader))) {
         res.setHeader('Retry-After', '60');
         return refuse(429, 'prompt_read_limit');
@@ -3739,14 +3751,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       if (!('scenario' in resolved)) return writeScenarioRefusal(res, resolved);
       if (id !== resolved.scenario.id) return refuse(409, 'scenario_changed');
       const written = writtenLeaderCount(resolved.scenario);
-      if (written === 0) return refuse(404, 'no_written_leaders');
-      if (place > written) return refuse(400, 'invalid_place');
+      if (!sent && written === 0) return refuse(404, 'no_written_leaders');
+      if (!sent && place > written) return refuse(400, 'invalid_place');
 
       const hostedDemo = serverMode === 'hosted_demo';
       const own = req.headers[PROMPT_MODE_HEADER.toLowerCase()] === 'own';
       const mode = !hostedDemo ? 'server' : own ? 'own' : 'host';
       try {
-        const answer = buildWrittenLeaderPrompt(resolved.scenario, place, mode, hostedDemo);
+        const answer = buildWrittenLeaderPrompt(resolved.scenario, place, mode, hostedDemo, sent?.leader ?? undefined);
         res.end(JSON.stringify(answer));
       } catch {
         refuse(500, 'prompt_unavailable');

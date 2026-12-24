@@ -16,6 +16,12 @@ import { AiWritten } from '../../shared/AiWritten';
  * A leader's orders are shown byte for byte as the scenario holds them. A
  * scenario with no written leaders shows two cards named Leader 1 and
  * Leader 2 with empty score tracks, and says Paracosm writes them on Start.
+ *
+ * Edit on a card turns it into its form (LeaderForm.tsx), and a changed
+ * leader's card says so. Where Paracosm would write the run's leaders, up to
+ * eight, the visitor can write them instead: every leader of the run then has
+ * a card, each with Edit and, from three, Remove.
+ *
  * Until the scenario has loaded, shapes of the cards' size stand in their
  * place.
  *
@@ -23,24 +29,35 @@ import { AiWritten } from '../../shared/AiWritten';
  */
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../../App';
-import type { ScenarioClientPayload } from '../../../hooks/useScenario';
+import { useScenarioLabels } from '../../../hooks/useScenarioLabels';
+import { leaderUnit } from '../../../hooks/useScenarioLabels.helpers';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
 import { FullPromptDialog } from './FullPromptDialog';
-import { writtenLeaders, type Payer } from './effectiveLaunch';
+import { chosenLeaders, readLaunchSettings, safeLocalStorage, type Payer } from './effectiveLaunch';
+import { LeaderForm } from './LeaderForm';
+import { MOST_OWN_LEADERS, placedLeaders, withPlace, withoutPlace, writeRunLeaders, writtenLeaders, type ChosenLeaders, type PlacedLeader } from './runLeaders';
 import { useLeaderPrompt, type PromptSelection } from './useLeaderPrompt';
 import { SectionMark } from './marks';
 import { ScoreBar, ScoreRows, TRAIT_ORDER, readScores, scoreFigure, traitShown, type HexacoTrait } from './ScoreRows';
 import {
+  CHANGED_LEADER,
+  EDIT,
   FULL_PROMPT,
   HEXACO_NOTE,
   LEADERS_SPOKEN,
+  LET_PARACOSM_WRITE,
   LOADING_LEADER,
   MIDDLE_BAND,
   NO_WRITTEN_LEADERS,
   ORDERS_MARK,
+  REMOVE,
   SCORES_MARK,
   SEE_FULL_PROMPT,
+  WRITE_LEADERS,
+  editLeader,
+  ownLeaders,
   placeSpoken,
+  removeLeader,
   showLeader,
   unnamedLeader,
   writesAllLeaders,
@@ -61,18 +78,15 @@ interface PairLeader {
   scores: Partial<Record<HexacoTrait, number>> | null;
   orders: string;
   ordersAuthored?: boolean;
+  /** Whether the visitor changed it. */
+  changed?: boolean;
 }
 
-/**
- * The pair a run of this scenario starts with: the first two leaders of the
- * scenario's first preset, as the launch reads them. A place the scenario
- * writes no leader for is named by its place.
- */
-export function pairOf(scenario: Pick<ScenarioClientPayload, 'presets'>): PairLeader[] {
-  const written = scenario.presets[0]?.leaders ?? scenario.presets[0]?.actors ?? [];
-  return [0, 1].map((i) => {
-    const leader = written[i];
+/** The leaders as their cards show them. A place with no leader yet is named by its place. */
+function shownLeaders(placed: ReadonlyArray<PlacedLeader | undefined>): PairLeader[] {
+  return placed.map((item, i) => {
     const place = i + 1;
+    const leader = item?.leader;
     if (!leader) return { place, name: unnamedLeader(place), written: false, title: '', scores: null, orders: '' };
     return {
       place,
@@ -82,6 +96,7 @@ export function pairOf(scenario: Pick<ScenarioClientPayload, 'presets'>): PairLe
       scores: readScores(leader.hexaco),
       orders: leader.instructions ?? '',
       ordersAuthored: leader.aiAuthorship?.fields.includes('instructions'),
+      changed: item.changed,
     };
   });
 }
@@ -113,8 +128,11 @@ function Orders({ leader, noneWritten }: { leader: PairLeader; noneWritten: bool
   );
 }
 
-/** A leader's card from the desktop width: an article named by the leader's name. */
-export function LeaderCard({ leader, noneWritten, promptKey }: { leader: PairLeader; noneWritten: boolean; promptKey: ReactNode }) {
+/** On a changed leader's card, under its title. */
+const Changed = ({ leader }: { leader: PairLeader }) => (leader.changed ? <p className={styles.changed} data-testid="leader-changed">{CHANGED_LEADER}</p> : null);
+
+/** A leader's card from the desktop width: an article named by the leader's name, with its keys at its foot. */
+function LeaderCard({ leader, noneWritten, keys }: { leader: PairLeader; noneWritten: boolean; keys: ReactNode }) {
   const nameId = useId();
   return (
     <article className={styles.card} aria-labelledby={nameId}>
@@ -124,6 +142,7 @@ export function LeaderCard({ leader, noneWritten, promptKey }: { leader: PairLea
         {leader.written && <span className="sr-only">{placeSpoken(leader.place)}</span>}
         <h2 id={nameId} className={styles.name} data-text="heading" translate="no">{leader.name}</h2>
         {leader.title && <p className={styles.title} data-testid="leader-title">{leader.title}</p>}
+        <Changed leader={leader} />
       </header>
       <div className={styles.scores}>
         <Mark>{SCORES_MARK}</Mark>
@@ -132,14 +151,14 @@ export function LeaderCard({ leader, noneWritten, promptKey }: { leader: PairLea
       </div>
       <div className={styles.orders}>
         <Orders leader={leader} noneWritten={noneWritten} />
-        {promptKey}
+        {keys}
       </div>
     </article>
   );
 }
 
 /** The two keys that choose which leader's card shows, under 1,100 px. */
-export function LeaderSwitch({ pair, shown, onShow, tabId, panelId }: {
+function LeaderSwitch({ pair, shown, onShow, tabId, panelId }: {
   pair: PairLeader[];
   shown: number;
   onShow: (index: number) => void;
@@ -190,7 +209,7 @@ export function LeaderSwitch({ pair, shown, onShow, tabId, panelId }: {
  * column a leader. As a loading shape (`shape`), the same table with every
  * word drawn over, so it keeps the table's size.
  */
-export function PairScoreTable({ pair, shape = false }: { pair: PairLeader[]; shape?: boolean }) {
+function PairScoreTable({ pair, shape = false }: { pair: PairLeader[]; shape?: boolean }) {
   const markId = useId();
   const word = (text: string) => (shape ? <span className={styles.shape} data-shape>{text}</span> : text);
   return (
@@ -277,14 +296,24 @@ export interface LeaderPairProps {
   size?: number;
   /** The payer Start would use with the current settings. */
   payer: Payer;
+  /** True from Start's press until the run opens or fails: the run posted keeps its leaders. */
+  locked?: boolean;
+  /** Asks for another number of leaders: one fewer once a leader is removed. */
+  onSize?: (size: number) => void;
+  /** Told the leaders were changed, once the browser holds them: the rest of the screen reads them there. */
+  onLeaders?: () => void;
 }
 
-/** The pair of leaders: two cards side by side from 1,100 px, one card under a switch below it. */
-export function LeaderPair({ size = 2, payer }: LeaderPairProps) {
+/** The run's leaders: two cards side by side from 1,100 px, one card under a switch below it; a card each for three to eight the visitor writes. */
+export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders }: LeaderPairProps) {
   const scenario = useScenarioContext();
   const ready = useScenarioReady();
   const sideBySide = useMediaQuery(SIDE_BY_SIDE_QUERY);
+  const labels = useScenarioLabels();
   const [shown, setShown] = useState(0);
+  /** The place whose card is open as its form. */
+  const [editing, setEditing] = useState<number | null>(null);
+  const part = useRef<HTMLElement>(null);
   const [selection, setSelection] = useState<PromptSelection | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const { state, retry, online } = useLeaderPrompt(selection, payer);
@@ -300,8 +329,11 @@ export function LeaderPair({ size = 2, payer }: LeaderPairProps) {
         onClick={event => {
           if (opener.current) return;
           opener.current = event.currentTarget;
-          sendEvent('qs_prompt_open', { side: leader.place === 1 ? 'left' : 'right' });
-          setSelection({ scenarioId: scenario.id, place: leader.place, name: leader.name });
+          if (leader.place <= 2) sendEvent('qs_prompt_open', { side: leader.place === 1 ? 'left' : 'right' });
+          const item = placed?.[leader.place - 1];
+          // The server reads the scenario's own leader by its place; any other is sent to it.
+          const own = item && (item.changed || writtenLeaders(scenario).length < leader.place) ? item.leader : undefined;
+          setSelection({ scenarioId: scenario.id, place: leader.place, name: leader.name, ...(own ? { leader: own } : {}) });
         }}
       >
         <span>{pending ? FULL_PROMPT.opening : SEE_FULL_PROMPT}</span>
@@ -309,6 +341,19 @@ export function LeaderPair({ size = 2, payer }: LeaderPairProps) {
       </button>
     );
   };
+  // Read on each render: a change below, or in another tab, is in the browser.
+  const chosen = chosenLeaders(scenario.id, readLaunchSettings(safeLocalStorage()));
+  const placed = placedLeaders(scenario, size, chosen);
+  const keep = (leaders: ChosenLeaders) => {
+    writeRunLeaders(safeLocalStorage(), scenario.id, leaders);
+    onLeaders?.();
+  };
+  /** Moves the focus once the cards are drawn again: to a leader's Edit, or to the leaders' part of the screen. */
+  const focusPart = () => requestAnimationFrame(() => part.current?.focus({ preventScroll: true }));
+  const focusEdit = (index: number) => requestAnimationFrame(() => {
+    const edit = part.current?.querySelector<HTMLElement>(`[data-edit-place="${index + 1}"]`) ?? part.current?.querySelector<HTMLElement>('[data-edit-place]');
+    edit?.focus();
+  });
   const baseId = useId();
   const tabId = (index: number) => `${baseId}-leader-${index + 1}`;
   const panelId = `${baseId}-card`;
@@ -336,12 +381,84 @@ export function LeaderPair({ size = 2, payer }: LeaderPairProps) {
     );
   }
 
-  const pair = pairOf(scenario);
+  // Every leader of the run has a card once they are known and few enough for one each. A run whose leaders Paracosm
+  // writes keeps the scenario's two on the screen and says what the run does with them.
+  const written = writtenLeaders(scenario).length;
+  const cards = placed && size <= MOST_OWN_LEADERS ? placed
+    : [0, 1].map(i => (i < written ? placedLeaders(scenario, i + 1, { places: chosen.places })?.[i] : undefined));
+  const many = cards.length > 2;
+  const pair = shownLeaders(cards);
   const noneWritten = pair.every((leader) => !leader.written);
-  // A run of 3 or more keeps the two written leaders on the screen and says what the run does with them.
-  const writesAll = size > 2
-    ? <p className={styles.writesAll} data-text="body" data-testid="writes-all">{writesAllLeaders(size)}</p>
-    : null;
+  const canWrite = placed === null && size <= MOST_OWN_LEADERS && !locked;
+  const writeKey = canWrite && (
+    <button type="button" className={styles.wordKey} onClick={() => {
+      keep({ ...chosen, own: true });
+      // The key goes with its sentence: the focus goes to the first leader's Edit.
+      focusEdit(0);
+    }}>{WRITE_LEADERS}</button>
+  );
+  const visitorWrites = placed !== null && written < size;
+  const lead = visitorWrites ? (
+    <div className={styles.lead}>
+      <p className={styles.writesAll} data-text="body" data-testid="own-leaders">{ownLeaders(size)}</p>
+      {!locked && (
+        <button type="button" className={styles.wordKey} onClick={() => {
+          setEditing(null);
+          keep({ ...chosen, own: false });
+          focusPart();
+        }}>{LET_PARACOSM_WRITE}</button>
+      )}
+    </div>
+  ) : size > 2 && !many ? (
+    <div className={styles.lead}>
+      <p className={styles.writesAll} data-text="body" data-testid="writes-all">{writesAllLeaders(size)}</p>
+      {writeKey}
+    </div>
+  ) : null;
+
+  /** A card's keys, in one row: the prompt, Edit and, from three leaders, Remove. */
+  const cardKeys = (leader: PairLeader) => {
+    // A pair the scenario does not fill: the key that has the visitor write it stands on the first card with no leader.
+    if (!leader.written) return size === 2 && (!sideBySide || leader === pair.find(item => !item.written)) ? writeKey : null;
+    return (
+      <div className={styles.keys}>
+        {promptKey(leader)}
+        {!locked && placed !== null && (
+          <button type="button" className={styles.edit} aria-label={editLeader(leader.name)} data-edit-place={leader.place}
+            onClick={() => setEditing(leader.place - 1)}>{EDIT}</button>
+        )}
+        {!locked && many && visitorWrites && (
+          <button type="button" className={styles.edit} aria-label={removeLeader(leader.name)}
+            onClick={() => {
+              keep(withoutPlace(scenario, size, chosen, leader.place - 1));
+              setEditing(null);
+              onSize?.(size - 1);
+              focusEdit(Math.min(leader.place - 1, size - 2));
+            }}>{REMOVE}</button>
+        )}
+      </div>
+    );
+  };
+  /** The form in a card's place, or null while it is shut. */
+  const formOf = (index: number) => {
+    const item = cards[index];
+    if (editing !== index || locked || !item) return null;
+    return (
+      <LeaderForm
+        key={index}
+        placed={item}
+        others={cards.flatMap((other, i) => (i !== index && other ? [other.leader.name] : []))}
+        place={{ label: labels.Place, unit: leaderUnit(scenario, index) }}
+        free={payer === 'host'}
+        onLeader={leader => keep(withPlace(chosen, index, leader))}
+        onPutBack={() => keep(withPlace(chosen, index))}
+        onDone={() => {
+          setEditing(null);
+          focusEdit(index);
+        }}
+      />
+    );
+  };
 
   const at = Math.min(shown, pair.length - 1);
   const leader = pair[at];
@@ -351,31 +468,40 @@ export function LeaderPair({ size = 2, payer }: LeaderPairProps) {
     setShown(index);
   };
   return (
-    <section className={styles.leaders} data-testid="leaders" aria-label={LEADERS_SPOKEN}>
-      {writesAll}
-      {sideBySide ? (
-        <div className={styles.pair}>
-          {pair.map(item => <LeaderCard key={item.place} leader={item} noneWritten={noneWritten} promptKey={promptKey(item)} />)}
+    <section ref={part} tabIndex={-1} className={styles.leaders} data-testid="leaders" aria-label={LEADERS_SPOKEN}>
+      {lead}
+      {sideBySide || many ? (
+        <div className={many ? `${styles.pair} ${styles.many}` : styles.pair}>
+          {pair.map((item, index) => {
+            const form = formOf(index);
+            return form ? <div key={item.place} className={`${styles.card} ${styles.editing}`}>{form}</div>
+              : <LeaderCard key={item.place} leader={item} noneWritten={noneWritten} keys={cardKeys(item)} />;
+          })}
         </div>
       ) : (
         <>
           <LeaderSwitch pair={pair} shown={at} onShow={showLeaderAt} tabId={tabId} panelId={panelId} />
           <div className={`${styles.card} ${styles.shown}`} role="tabpanel" id={panelId} aria-label={leader.name}>
-            {leader.title && (
-              <div className={styles.head} data-testid="leader-head">
-                <p className={styles.title} data-testid="leader-title">{leader.title}</p>
-              </div>
+            {formOf(at) ?? (
+              <>
+                {leader.title && (
+                  <div className={styles.head} data-testid="leader-head">
+                    <p className={styles.title} data-testid="leader-title">{leader.title}</p>
+                    <Changed leader={leader} />
+                  </div>
+                )}
+                <PairScoreTable pair={pair} />
+                <div className={styles.orders}>
+                  <Orders leader={leader} noneWritten={noneWritten} />
+                  {cardKeys(leader)}
+                </div>
+              </>
             )}
-            <PairScoreTable pair={pair} />
-            <div className={styles.orders}>
-              <Orders leader={leader} noneWritten={noneWritten} />
-              {promptKey(leader)}
-            </div>
           </div>
         </>
       )}
       {selection && (
-        <FullPromptDialog selection={selection} payer={payer} inRun={writtenLeaders(scenario).length >= size} state={state}
+        <FullPromptDialog selection={selection} payer={payer} inRun={placed !== null} state={state}
           opener={opener.current} onClose={closePrompt} onRetry={retry} online={online} />
       )}
     </section>

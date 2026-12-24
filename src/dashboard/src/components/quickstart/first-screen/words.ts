@@ -219,6 +219,46 @@ export const COLONY_KEY = { department: 'Department', person: 'Person', featured
 
 /* The run's size. */
 
+/** The key on a leader's card that opens its form, by the leader's name to a screen reader. */
+export const EDIT = 'Edit';
+export const editLeader = (name: string): string => `Edit ${name}`;
+export const doneWithLeader = (name: string): string => `Done with ${name}`;
+export const putBackLeader = (name: string): string => `Put back ${name}`;
+export const REMOVE = 'Remove';
+export const removeLeader = (name: string): string => `Remove ${name}`;
+export const editingLeader = (name: string): string => `${name}, editing`;
+
+/** On the card of a leader the visitor changed. */
+export const CHANGED_LEADER = 'Changed for your runs';
+
+/** A leader's form. */
+export const LEADER_FORM = {
+  name: 'Name',
+  title: 'Title',
+  orders: 'Orders',
+  startFrom: 'Start from',
+  chooseProfile: 'Choose a profile',
+  noName: 'A leader needs a name.',
+  nameTaken: 'Another leader of this run has that name.',
+  noOrders: 'Left empty, Paracosm writes them from the title and the scores.',
+  scoreRange: (trait: string) => `${trait}: choose 0 to 1.`,
+} as const;
+
+/** The most characters of a leader's orders a free run reads (MAX_ORDER_CHARS in src/engine/presets/fill-instructions.ts). */
+export const FREE_ORDER_CHARS = 400;
+
+/** Under the orders of a leader a free run plays. */
+export const orderCount = (length: number): string => (length > FREE_ORDER_CHARS
+  ? `${length} characters. A free run reads the first ${FREE_ORDER_CHARS}.`
+  : `${length} of ${FREE_ORDER_CHARS} characters on a free${NBSP}run`);
+
+/** The two keys that say who writes a run's leaders. */
+export const WRITE_LEADERS = 'Write them yourself';
+export const LET_PARACOSM_WRITE = 'Let Paracosm write them';
+
+/** Said over the cards of a run whose leaders the visitor writes. */
+export const ownLeaders = (n: number): string => `This run takes these ${n}${NBSP}leaders.`;
+
 /** The short capital mark over the leaders, beside the run's size. */
 export const LEADERS_MARK = 'LEADERS';
 

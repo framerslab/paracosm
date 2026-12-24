@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import type { LeaderPromptAnswer } from '../../../../../api/leader-prompt.js';
 import type { Payer } from './effectiveLaunch';
+import type { RunLeader } from './runLeaders';
 import { useOnline } from './useOnline';
 import { LOAD_STALL_MS } from '../../shared/Loading';
 
 type Retryable = 'failed' | 'offline' | 'limited';
 
-/** The written leader selected from the scenario on screen. */
+/** The leader selected on the screen. */
 export interface PromptSelection {
   scenarioId: string;
   place: number;
   name: string;
+  /** The leader itself where it is not the one the scenario writes for that place. */
+  leader?: RunLeader;
 }
 
 /** The current read's result, with no result retained after Close. */
@@ -62,10 +65,16 @@ export function useLeaderPrompt(selection: PromptSelection | null, payer: Payer)
     const query = new URLSearchParams({ scenario: selection.scenarioId, place: String(selection.place) });
     void (async () => {
       try {
-        const response = await fetch(`/leader-prompt?${query}`, {
+        const { leader } = selection;
+        const response = await fetch(leader ? '/leader-prompt' : `/leader-prompt?${query}`, {
           credentials: 'same-origin',
           cache: 'no-store',
-          headers: { Accept: 'application/json', ...(payer === 'own' ? { 'X-Paracosm-Prompt-Mode': 'own' } : {}) },
+          headers: {
+            Accept: 'application/json',
+            ...(leader ? { 'Content-Type': 'application/json' } : {}),
+            ...(payer === 'own' ? { 'X-Paracosm-Prompt-Mode': 'own' } : {}),
+          },
+          ...(leader ? { method: 'POST', body: JSON.stringify({ scenario: selection.scenarioId, place: selection.place, leader }) } : {}),
           signal: controller.signal,
         });
         if (response.status === 409) return finish({ status: 'changed' });

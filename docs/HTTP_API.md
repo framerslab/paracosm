@@ -151,6 +151,7 @@ A local server and `platform_api` mode answer every caller that reaches the rout
 | GET    | `/chat-example-run.json` | The record of the example run Chat lists and talks with when a visitor has no run on screen |
 | GET    | `/admin-config` | What the dashboard may show: server mode, run caps and bounds, batch concurrency, key presence, the key idle time |
 | GET    | `/leader-prompt` | The exact opening inputs and a sample turn for a written leader in the selected scenario |
+| POST   | `/leader-prompt` | The same for a leader the body carries, changed or written on Run |
 | GET    | `/scenarios` | The scenarios this visitor can run, with their figures, leaders and labels |
 | POST   | `/chat/forget` | Close the chat agents that hold one conversation of this visitor's |
 | POST   | `/forget-keys` | Drop the run and chat agents that hold this visitor's keys |
@@ -886,6 +887,8 @@ Example with shortened prompt text and one of the six scores:
   "model": null
 }
 ```
+
+`POST /leader-prompt` answers the same for a leader the scenario does not write, as Run sends one the visitor changed or wrote: `{ "scenario": "mars-genesis", "place": 3, "leader": { "name", "archetype", "instructions", "hexaco" } }`, with `instructions` and `hexaco` optional and each score from 0 to 1. It starts nothing and stores nothing. A body that is not JSON answers **400 `invalid_body`**, and one with no leader a run could take **400 `invalid_leader`**. The other refusals are the GET's, and both count toward one limit.
 
 `filled` reports when the run would supply deterministic orders. `parts.system` and `parts.opening` are the exact initial inputs to the commander. `parts.sampleTurn` uses example options and placeholders for the event and reports. `scores[].line` is the corresponding personality directive or `null`. `speaking` lists the traits with directives in prompt order. `bar` gives the starting decision threshold as an integer out of 100. For a leader on another trait model, `scores` and `speaking` are empty and `bar` is `null`. The hosted demo returns the free-run commander's `{ provider, model }` in both preview modes. A self-hosted server returns `null`.
 

@@ -248,7 +248,8 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       return;
     }
 
-    const presetActors = presetLeadersForLaunch(scenario, actorCount);
+    // The first screen's body holds the run's leaders where they are known: the scenario's, with the visitor's changes.
+    const presetActors = Array.isArray(opts?.body?.actors) ? opts.body.actors as ActorConfig[] : presetLeadersForLaunch(scenario, actorCount);
     const presetCount = presetActors.length;
 
     // Fast path: scenario has enough presets to fill the requested

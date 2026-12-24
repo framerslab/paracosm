@@ -75,7 +75,6 @@ import {
   providerName,
   readLaunchSettings,
   safeLocalStorage,
-  writtenLeaders,
   type EffectiveLaunch,
   type LaunchFailureInput,
   type LoadedRunOptions,
@@ -670,7 +669,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           body = { ...body, turns };
         }
       }
-      if (writtenLeaders(scenario).length < size) {
+      if (!launch.body.actors) {
         setWriting(size);
         setStage('writing');
       } else {

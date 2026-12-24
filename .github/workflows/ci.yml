@@ -835,6 +835,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The run's leaders set on Run: a leader's form, its edited prompt, and
+      # three to eight leaders the visitor writes, at six widths in both looks.
+      - name: Run leaders end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/run-leaders.spec.ts --project=chromium-desktop
+
+      - name: Upload the Run leaders pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-leaders-pictures
+          path: test-pictures/run-leaders/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # Settings' own screen on the hosted demo and on a dashboard someone runs
       # themselves: the keys, the models with what each role cost in the run on
       # screen, web search and the run form, each state at six widths in both

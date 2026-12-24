@@ -7,6 +7,7 @@
  *
  * @module paracosm/dashboard/quickstart/first-screen/runFigures
  */
+import { scenarioStore } from './scenarioStore.js';
 
 /** The figures of a run a visitor can set, in the order Run shows their fields. */
 export const FIGURE_KEYS = ['turns', 'timePerTurn', 'startTime', 'population', 'seed'] as const;
@@ -49,23 +50,6 @@ export function figureFrom(text: string, bounds: FigureBounds): number | null {
   return inBounds(value, bounds) ? value : null;
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
-
-/** The figures as the page last wrote them, for a browser that did not store them. */
-let heldByPage: string | null = null;
-
-/** The figures set for each scenario; a stored value that is no figure is left out. */
-export function readRunFigures(storage: Pick<Storage, 'getItem'> | null): Record<string, ChosenFigures> {
-  let saved: unknown;
-  try {
-    saved = JSON.parse(heldByPage ?? storage?.getItem(RUN_FIGURES_KEY) ?? 'null');
-  } catch {
-    return {};
-  }
-  if (!isRecord(saved)) return {};
-  return Object.fromEntries(Object.entries(saved).flatMap(([scenarioId, figures]) => (isRecord(figures) ? [[scenarioId, figuresOf(figures)]] : [])));
-}
-
 /** The stored figures that hold what they should. */
 function figuresOf(saved: Record<string, unknown>): ChosenFigures {
   const figures: ChosenFigures = {};
@@ -76,14 +60,5 @@ function figuresOf(saved: Record<string, unknown>): ChosenFigures {
   return figures;
 }
 
-/** Keeps the figures set for one scenario. An empty set is kept too: the visitor put the scenario's own back. */
-export function writeRunFigures(storage: Pick<Storage, 'getItem' | 'setItem'> | null, scenarioId: string, figures: ChosenFigures): void {
-  const value = JSON.stringify({ ...readRunFigures(storage), [scenarioId]: figures });
-  heldByPage = value;
-  try {
-    storage?.setItem(RUN_FIGURES_KEY, value);
-    if (storage) heldByPage = null;
-  } catch {
-    // The page holds them.
-  }
-}
+/** The figures set for each scenario. An empty set is kept too: the visitor put the scenario's own back. */
+export const { read: readRunFigures, write: writeRunFigures } = scenarioStore(RUN_FIGURES_KEY, figuresOf);

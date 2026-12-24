@@ -28,6 +28,7 @@ import { isTieredProvider, MODEL_TIERS, tierModels } from '../../settings/modelT
 import { DEFAULT_PROFILE, handPicked, onHostKeys, runProvider, searchHeldBy, type ServerKeys } from '../../settings/runChoices.js';
 import { hasSessionProviderKey, sessionProviderKeys, type SavedProviderKeys } from '../../settings/sessionProviderKeys.js';
 import { readRunFigures, type ChosenFigures } from './runFigures.js';
+import { placedLeaders, readRunLeaders, writtenLeaders, type ChosenLeaders } from './runLeaders.js';
 import { isPositiveCount as isCount, type ServerFacts } from './useServerFacts.js';
 import { NBSP, countOf, minutesFigure } from './words.js';
 
@@ -42,6 +43,8 @@ export interface LaunchSettings {
   choice: ModelChoice;
   /** The figures set on Run, by the scenario they were set for; absent where none was. */
   figures?: Record<string, ChosenFigures>;
+  /** The leaders set on Run, by the scenario they were set for; absent where none was. */
+  leaders?: Record<string, ChosenLeaders>;
 }
 
 /** The parts of the scenario the run's figures come from. */
@@ -77,13 +80,19 @@ export function readLaunchSettings(storage: Storage | null): LaunchSettings {
     delete overrides.anthropic;
   }
   const figures = readRunFigures(storage);
+  const leaders = readRunLeaders(storage);
   return {
     overrides,
     lastLaunch: storage ? readLastLaunchConfig(storage) : null,
     choice,
     ...(Object.keys(figures).length > 0 ? { figures } : {}),
+    ...(Object.keys(leaders).length > 0 ? { leaders } : {}),
   };
 }
+
+/** The leaders the visitor set for a scenario on Run. */
+export const chosenLeaders = (scenarioId: string, { leaders }: LaunchSettings): ChosenLeaders =>
+  (leaders && Object.hasOwn(leaders, scenarioId) ? leaders[scenarioId] : {});
 
 /**
  * The figures the visitor set for a scenario on Run. Where they set none, the
@@ -315,11 +324,6 @@ const SECONDS_A_TURN = 34;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 
-/** The leaders a scenario writes: its first preset's, as the launch reads them. */
-export function writtenLeaders(scenario: Pick<ScenarioClientPayload, 'presets'>): NonNullable<ScenarioClientPayload['presets'][number]['leaders']> {
-  return scenario.presets[0]?.leaders ?? scenario.presets[0]?.actors ?? [];
-}
-
 /** Project the scenario's leaders for Start. The server assigns units by slot. */
 export function presetLeadersForLaunch(scenario: Pick<ScenarioClientPayload, 'presets'>, count: number) {
   return writtenLeaders(scenario).slice(0, count).map(({ unit: _unit, ...leader }) => actorForLaunch(leader));
@@ -413,8 +417,9 @@ export function effectiveBatch(facts: ServerFacts, settings: LaunchSettings): nu
 /**
  * The run Start launches, worked out once. Its body is what the launch has
  * always posted, with the run's own turns: the visitor's provider keys and
- * search keys, what Settings holds ({@link chosenRunFields}), the
- * scenario's written leaders when they fill the run, its people, seed, start
+ * search keys, what Settings holds ({@link chosenRunFields}), the leaders
+ * the scenario or the visitor wrote when they fill the run (none has Paracosm
+ * write them first), its people, seed, start
  * and time a turn as the visitor set them or as the scenario has them,
  * snapshots on, and the scenario's id. A start or a time a turn that neither
  * names is left to the server.
@@ -438,10 +443,8 @@ export function effectiveLaunch(
   if (overrides.cohere) body.cohereKey = overrides.cohere;
   const chosen = chosenRunFields(facts.adminConfig, settings);
   Object.assign(body, chosen);
-  const written = writtenLeaders(scenario);
-  if (written.length >= size) {
-    body.actors = presetLeadersForLaunch(scenario, size);
-  }
+  const leaders = placedLeaders(scenario, size, chosenLeaders(scenario.id, settings));
+  if (leaders) body.actors = leaders.map(({ leader }) => actorForLaunch(leader));
   body.turns = turns;
   body.seed = figures.seed ?? scenario.setup.defaultSeed ?? DEFAULT_SEED;
   body.population = people;
