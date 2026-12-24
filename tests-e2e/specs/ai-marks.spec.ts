@@ -7,6 +7,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { settle } from '../support/readability.js';
 import { openTab } from '../support/frame.js';
 import { exportRun, runPanel } from '../support/library.js';
+import { openRunForm } from '../support/settings.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The marking spec uses a writable fixture server.');
 
@@ -619,6 +620,7 @@ test('editing generated instructions clears their source and preserves the other
     await route.fulfill({ response, json: { ...body, presets: [{ id: 'default', leaders: actors }] } });
   });
   await page.reload();
+  await openRunForm(page);
   const instructions = page.getByRole('textbox', { name: 'Instructions', exact: true }).first();
   await expect(instructions).toHaveValue(actors[0].instructions);
   await instructions.fill('Leave half the water in storage today.');
@@ -656,6 +658,7 @@ test('applying a personality preset to a generated leader clears the source of i
     await route.fulfill({ response, json: { ...body, presets: [{ id: 'default', leaders: actors }] } });
   });
   await page.reload();
+  await openRunForm(page);
   await page.getByRole('combobox', { name: 'Personality', exact: true }).first().selectOption('balanced');
   const launch = page.waitForRequest(request => request.url() === origin + '/setup' && request.method() === 'POST');
   await page.getByRole('button', { name: 'Launch simulation' }).click();
@@ -791,7 +794,7 @@ test('Watch, the event log and the Reports verdict each expose ownership on the 
   await expect(page.locator(meta)).toHaveCount(1);
 
   await openTab(page, 'settings');
-  await page.getByRole('tab', { name: 'Event Log', exact: true }).click();
+  await page.getByRole('tab', { name: 'Event log', exact: true }).click();
   const log = page.getByRole('log', { name: 'Event log' });
   const row = log.locator('details').filter({ hasText: 'Keep a reserve of water.' }).first();
   await row.locator('summary').click();

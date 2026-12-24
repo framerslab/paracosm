@@ -16,10 +16,11 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
       await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: SERVER });
 
       await page.goto(`${SERVER}/sim?tab=settings`);
-      const settings = page.getByRole('group', { name: 'API Keys', exact: true });
+      // The base's group and the head's differ in one capital: the before capture runs this same file.
+      const settings = page.getByRole('group', { name: /^API keys$/i });
       await expect(settings).toBeVisible();
       if (phase === 'after') {
-        await expect(settings.getByTestId('visitor-key-notes').locator('p')).toHaveCount(5);
+        await expect(settings.getByTestId('visitor-key-notes').locator('p')).toContainText('This browser tab keeps your key until you close it.');
       }
       // The Settings scroll pane clips a fieldset taller than the viewport.
       // Keep the requested width and fit the whole section for this crop.

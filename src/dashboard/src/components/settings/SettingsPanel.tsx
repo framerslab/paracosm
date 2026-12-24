@@ -97,6 +97,24 @@ function holdRunSettingsFocus(): () => void {
   return release;
 }
 
+/** sessionStorage key: the run form stands open in this tab. A scenario picked in it reloads the page, which finds it open. */
+const FORM_OPEN_KEY = 'paracosm:settingsRunForm';
+
+function formWasOpen(): boolean {
+  try {
+    return window.sessionStorage.getItem(FORM_OPEN_KEY) === 'open';
+  } catch {
+    return false;
+  }
+}
+
+function keepFormOpen(open: boolean): void {
+  try {
+    if (open) window.sessionStorage.setItem(FORM_OPEN_KEY, 'open');
+    else window.sessionStorage.removeItem(FORM_OPEN_KEY);
+  } catch { /* storage unavailable: the form is shut after a reload */ }
+}
+
 /** What an address asks of Settings as it opens: a provider's key row, or the run's figures. */
 function askedByAddress(): { key: KeyName | null; run: boolean } {
   const { href } = window.location;
@@ -130,8 +148,13 @@ export function SettingsPanel({
   }, [chooseView]);
 
   // The form keeps what was typed in it once it was opened, shut again or behind the event log.
-  const [formOpen, setFormOpen] = useState(address.run);
-  const [formSeen, setFormSeen] = useState(address.run);
+  const [formOpen, setFormOpen] = useState(() => address.run || formWasOpen());
+  const [formSeen, setFormSeen] = useState(formOpen);
+  const turnForm = () => {
+    setFormSeen(true);
+    setFormOpen(!formOpen);
+    keepFormOpen(!formOpen);
+  };
   const runAsked = useRef(address.run);
   useEffect(() => {
     if (!runAsked.current) return undefined;
@@ -250,7 +273,7 @@ export function SettingsPanel({
               aria-controls={formId}
               aria-labelledby={`${formId}-name`}
               aria-describedby={`${formId}-holds`}
-              onClick={() => { setFormSeen(true); setFormOpen(!formOpen); }}
+              onClick={turnForm}
             >
               <span id={`${formId}-name`} className={styles.name}>{RUN_FORM}</span>
               <span id={`${formId}-holds`} className={styles.quiet}>{RUN_FORM_HOLDS}</span>

@@ -80,7 +80,7 @@ test.describe('Run status events @status', () => {
     // However often the page was handed the run, it holds each frame once:
     // the two status frames and each leader's turn_start.
     await openTab(page, 'settings');
-    await page.getByRole('tab', { name: 'Event Log', exact: true }).click();
+    await page.getByRole('tab', { name: 'Event log', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Event Log (4 events)' })).toBeVisible();
   });
 });

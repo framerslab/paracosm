@@ -22,6 +22,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { keptRows } from '../support/library.js';
+import { runStatus } from '../support/settings.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The admin-write server runs locally, on a port of its own.');
 
@@ -108,7 +109,6 @@ const wipeStoppedOnError = (error: string) =>
 const COMPILED_ID = 'e2e-compiled-scenario';
 const COMPILED_NAME = 'E2E Compiled Scenario';
 
-const settingsLaunch = (page: Page) => page.getByRole('button', { name: /Launch simulation|Loading scenario/i });
 const scenariosLine = (page: Page) => page.getByTestId('settings-scenarios-line');
 const creatorHead = (page: Page) => page.getByRole('region', { name: 'Scenario in the creator', exact: true });
 const tokenGroup = (page: Page) => page.getByRole('group', { name: 'Admin Token' });
@@ -121,10 +121,10 @@ const clearLocal = (page: Page) => storedData(page).getByRole('button', { name: 
 const deleteServerData = (page: Page) => storedData(page).getByRole('button', { name: 'Delete server data' });
 const storedToken = (page: Page) => page.evaluate(key => window.localStorage.getItem(key), TOKEN_KEY);
 
-/** Opens Settings on `base` and waits for the form, which follows GET /scenario. */
+/** Opens Settings on `base` and waits for its rows, the admin token's among them where the server takes one. */
 async function openSettings(page: Page, base: string): Promise<void> {
   await page.goto(`${base}/sim?tab=settings`);
-  await expect(settingsLaunch(page)).toBeEnabled();
+  await expect(clearLocal(page)).toBeVisible();
 }
 
 /** Opens a scenario in Studio's creator from its file, on `base`: the one these tests save to disk, or `file`. */
@@ -498,8 +498,8 @@ test.describe('Admin token field @admin', () => {
       // Inside its panel, which the row does not stretch.
       expect(input.x, `${width}px: starts inside the group`).toBeGreaterThanOrEqual(group.x);
       expect(clear.x + clear.width, `${width}px: ends inside the group`).toBeLessThanOrEqual(group.x + group.width);
-      const apiKeys = await box(page.getByRole('group', { name: 'API Keys' }), `${width}px: the API Keys group`);
-      expect(group.width, `${width}px: no wider than the API Keys panel above it`).toBeLessThanOrEqual(apiKeys.width + 0.5);
+      const apiKeys = await box(page.getByRole('group', { name: 'API keys', exact: true }), `${width}px: the API keys group`);
+      expect(group.width, `${width}px: no wider than the API keys above it`).toBeLessThanOrEqual(apiKeys.width + 0.5);
       // Room to type in.
       expect(input.width, `${width}px: input width`).toBeGreaterThanOrEqual(80);
 
@@ -899,9 +899,8 @@ test.describe('Admin token field @admin', () => {
       return failing ? route.abort() : route.continue();
     });
     await page.goto(`${ADMIN_BASE}/sim?tab=settings`);
-    await expect(settingsLaunch(page)).toBeEnabled();
-    await expect.poll(() => asked, 'the page, Settings and the editor each asked').toBeGreaterThanOrEqual(3);
     await expect(clearLocal(page)).toBeVisible();
+    await expect.poll(() => asked, 'the page asks again by itself').toBeGreaterThanOrEqual(3);
     await expect(deleteServerData(page)).toHaveCount(0);
 
     // The server answers again when the visitor returns to Settings.
@@ -1025,7 +1024,7 @@ test.describe('Admin token field @admin', () => {
     const config = await (await page.request.get('/admin-config')).json() as { adminWrite: boolean };
     test.skip(config.adminWrite, 'This server runs with admin writes on; the check reads one with them off.');
     await page.goto('/sim?tab=settings');
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await expect(runStatus(page)).toHaveText('No key, so runs cannot start');
     await expect(scenariosLine(page)).toHaveText('Scenarios are made and edited in Studio. Open Studio');
     await expect(tokenGroup(page)).toHaveCount(0);
     await expect(tokenInput(page)).toHaveCount(0);
@@ -1033,7 +1032,7 @@ test.describe('Admin token field @admin', () => {
     // A token left in this browser does not bring the server action into Settings.
     await page.evaluate(key => window.localStorage.setItem(key, 'a-token-from-elsewhere'), TOKEN_KEY);
     await page.reload();
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await expect(runStatus(page)).toHaveText('No key, so runs cannot start');
     await expect(clearLocal(page)).toBeVisible();
     await expect(deleteServerData(page)).toHaveCount(0);
   });

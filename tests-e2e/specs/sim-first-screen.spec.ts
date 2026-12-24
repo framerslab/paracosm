@@ -173,6 +173,7 @@ import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectFootHoldsLargeText, expectShortFoot, openFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
 import { againItem } from '../support/run-again.js';
+import { openRunForm } from '../support/settings.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -3232,9 +3233,7 @@ for (const launch of ['Start with the page hand-off', 'Launch simulation in plac
         expect(await documentStart()).not.toBe(beforeLaunch);
       } else {
         await openTab(page, 'settings');
-        const button = page.getByRole('button', { name: 'Launch simulation', exact: true });
-        await expect(button).toBeEnabled();
-        await button.click();
+        await (await openRunForm(page)).click();
         await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
         expect(await documentStart()).toBe(beforeLaunch);
       }
@@ -3254,8 +3253,9 @@ for (const launch of ['Start with the page hand-off', 'Launch simulation in plac
 /** Starts a run from Settings and returns its key from the accepted setup. */
 async function launchFromSettings(page: Page): Promise<string> {
   await openTab(page, 'settings');
+  const launch = await openRunForm(page);
   const setup = page.waitForResponse(response => new URL(response.url()).pathname === '/setup');
-  await page.getByRole('button', { name: 'Launch simulation', exact: true }).click();
+  await launch.click();
   const response = await setup;
   expect(response.ok()).toBe(true);
   const { runKey } = await response.json() as { runKey: string };
@@ -3377,9 +3377,7 @@ screenTest('an Atlas Lab pair shows its verdict with no notice over it after Run
   try {
     await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
     await openTab(page, 'settings');
-    const launch = page.getByRole('button', { name: 'Launch simulation', exact: true });
-    await expect(launch).toBeEnabled();
-    await launch.click();
+    await (await openRunForm(page)).click();
     await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
     // The first run ends as the in-place case above checks it. Its end is
     // on record in this tab when the second run ends.

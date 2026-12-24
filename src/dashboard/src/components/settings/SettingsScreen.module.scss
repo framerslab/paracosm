@@ -93,6 +93,7 @@
   @include quiet-tone;
   margin: 0;
   min-inline-size: 0;
+  overflow-wrap: anywhere;
 }
 
 @container settings-tabs (min-width: 36em) {
@@ -375,6 +376,7 @@
   margin: 0;
   color: var(--text-1);
   font: 600 var(--font-read-body)/1.4 var(--sans);
+  overflow-wrap: anywhere;
 }
 
 .inUse,
@@ -488,7 +490,8 @@
 
 .answers {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
 }
 
 .askAll {
@@ -557,6 +560,18 @@
 // With Use for runs beside the name the row needs more room for its three keys.
 @container settings-keys (min-width: 32em) {
   .row[data-state='saved'][data-use='button'] { @include wide-row; }
+}
+
+// Three words of 200 per cent text do not share a phone's width: each key takes a line of the outline.
+@container (max-width: 13em) {
+  .joined {
+    grid-auto-flow: row;
+
+    > button + button {
+      border-inline-start: 0;
+      border-block-start: 1px solid var(--edge-control);
+    }
+  }
 }
 
 // The placeholder's words fit a 320 px screen's field.

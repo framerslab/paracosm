@@ -4,6 +4,7 @@ import { expect, test, type Page, type Request } from '@playwright/test';
 import { mars, settingsBody } from '../../tests/cli/helpers/run-server.js';
 import { pressStart } from '../support/start-run.js';
 import { againItem } from '../support/run-again.js';
+import { keyButton, keyField, keyGroup, keyRow, openKeyField, removeKey, saveKey, type KeyName } from '../support/settings.js';
 
 const RUN_SERVER = 'http://127.0.0.1:3470';
 const CONSENT_SERVER = 'http://127.0.0.1:3464';
@@ -15,11 +16,25 @@ const SEARCH_MARKER = 'visitor-search-browser-fixture';
 const AGE = "Under 18? You need a parent's or guardian's permission to use this. Not for children under 13.";
 const TEACHERS = "For teachers: run a simulation yourself and show it to your class, or share its replay link. A replay only plays back a finished run, and sends nothing new to an AI model.";
 const TERMS = "If you add your own API key, you confirm it is yours and that your provider's terms let you use it here.";
-const PRIVACY = "If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you select Forget my keys. Our server holds them in memory while in use and for up to 30 minutes afterward, then drops them. Each key is sent only to the provider it belongs to.";
+const PRIVACY = "If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you remove them in Settings. Our server holds them in memory while in use and for up to 30 minutes afterward, then drops them. Each key is sent only to the provider it belongs to.";
 const CHILDREN = 'Paracosm is for a general audience. It is not directed to children under 13, and we do not knowingly collect personal information from them. If you believe a child under 13 has used it, write to team@frame.dev and we will delete what we hold.';
-const PROVIDERS = ['openai', 'anthropic', 'serper', 'firecrawl', 'tavily', 'cohere'];
-const field = (page: Page, provider: string) => page.locator(`#key-${provider}`);
-const keyGroup = (page: Page) => page.getByRole('group', { name: 'API Keys', exact: true });
+const PROVIDERS = ['openai', 'anthropic', 'serper', 'firecrawl', 'tavily', 'cohere'] as const satisfies readonly KeyName[];
+/** The answer to Remove all keys, once the server let go of what it held. */
+const ALL_REMOVED = 'Keys removed. Free runs use our key again.';
+
+/** Takes every saved key away with one press and one answer. */
+async function removeAllKeys(page: Page): Promise<void> {
+  await keyGroup(page).getByRole('button', { name: 'Remove all keys', exact: true }).click();
+  await page.getByRole('group', { name: /^Remove all \d keys\?/ }).getByRole('button', { name: 'Remove all keys', exact: true }).click();
+}
+
+/** Shows a saved key whole in its row, and hides it again. */
+async function expectSavedKey(page: Page, name: KeyName, key: string): Promise<void> {
+  await keyButton(page, 'Show', name).click();
+  await expect(keyRow(page, name)).toContainText(key);
+  await keyButton(page, 'Hide', name).click();
+  await expect(keyRow(page, name)).not.toContainText(key);
+}
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'These checks need the fixture servers.');
 
@@ -34,7 +49,7 @@ async function savedLaunch(page: Page): Promise<unknown> {
   return page.evaluate(slot => JSON.parse(localStorage.getItem(slot) ?? 'null'), LAST_LAUNCH);
 }
 
-test('editing a key stores it for this tab and masks all key inputs from recordings and analytics', async ({ page }) => {
+test('saving a key stores it for this tab and masks every key from recordings and analytics', async ({ page }) => {
   const analytics: string[] = [];
   const vendors = /(?:clarity\.ms|posthog\.com|googletagmanager\.com|google-analytics\.com|plausible\.io|analytics\.manic\.agency)(?::\d+)?\//;
   page.on('request', request => {
@@ -48,22 +63,27 @@ test('editing a key stores it for this tab and masks all key inputs from recordi
   await page.getByRole('button', { name: 'Accept all', exact: true }).click();
   await clarity;
 
-  await field(page, 'openai').pressSequentially(MARKER);
-  await field(page, 'serper').fill(SEARCH_MARKER);
-  await field(page, 'serper').blur();
+  await keyField(page, 'openai').pressSequentially(MARKER);
+  expect((await stores(page)).session, 'a key half typed is stored nowhere').toBeNull();
+  await keyField(page, 'openai').press('Enter');
+  await saveKey(page, 'serper', SEARCH_MARKER);
   await expect.poll(() => stores(page)).toEqual({
     local: null,
     session: JSON.stringify({ openai: MARKER, serper: SEARCH_MARKER }),
   });
-  for (const provider of PROVIDERS) {
-    await expect(field(page, provider)).toHaveAttribute('type', 'password');
-    await expect(field(page, provider)).toHaveAttribute('autocomplete', 'off');
-    await expect(field(page, provider)).toHaveAttribute('data-clarity-mask', 'True');
-    await expect(field(page, provider)).toHaveClass(/\bph-no-capture\b/);
+  // Masked, neither key is in any attribute or word of the page.
+  const markup = await page.evaluate(() => document.documentElement.outerHTML);
+  for (const key of [MARKER, SEARCH_MARKER]) expect(markup).not.toContain(key);
+  for (const provider of PROVIDERS.filter(name => name !== 'openai' && name !== 'serper')) {
+    const field = await openKeyField(page, provider);
+    await expect(field).toHaveAttribute('type', 'password');
+    await expect(field).toHaveAttribute('autocomplete', 'off');
+    await expect(field).toHaveAttribute('data-clarity-mask', 'True');
+    await expect(field).toHaveClass(/\bph-no-capture\b/);
   }
   await page.reload();
-  await expect(field(page, 'openai')).toHaveValue(MARKER);
-  await expect(field(page, 'serper')).toHaveValue(SEARCH_MARKER);
+  await expectSavedKey(page, 'openai', MARKER);
+  await expectSavedKey(page, 'serper', SEARCH_MARKER);
   expect(analytics.length).toBeGreaterThan(0);
   expect(analytics.join('\n')).not.toContain(MARKER);
   expect(analytics.join('\n')).not.toContain(SEARCH_MARKER);
@@ -82,8 +102,8 @@ test('the first dashboard load moves an old model and search key to tab storage'
   await expect.poll(() => stores(page)).toEqual({ local: null, session: old });
   expect(await savedLaunch(page)).toEqual(settingsBody(mars));
   await openTab(page, 'settings');
-  await expect(field(page, 'openai')).toHaveValue(MARKER);
-  await expect(field(page, 'tavily')).toHaveValue(SEARCH_MARKER);
+  await expectSavedKey(page, 'openai', MARKER);
+  await expectSavedKey(page, 'tavily', SEARCH_MARKER);
 });
 
 test('Run again sends the tab keys and keeps them out of the launch this device saves', async ({ page }) => {
@@ -100,8 +120,8 @@ test('Run again sends the tab keys and keeps them out of the launch this device 
   }));
   await page.goto(`${RUN_SERVER}/sim?tab=settings`);
   await page.getByRole('button', { name: 'Reject all', exact: true }).click();
-  await field(page, 'openai').fill(MARKER);
-  await field(page, 'serper').fill(SEARCH_MARKER);
+  await saveKey(page, 'openai', MARKER);
+  await saveKey(page, 'serper', SEARCH_MARKER);
   await page.evaluate(({ launchSlot, launch }) => { localStorage.setItem(launchSlot, launch); },
     { launchSlot: LAST_LAUNCH, launch: JSON.stringify({ ...settingsBody(mars), seed: 7 }) });
 
@@ -128,10 +148,10 @@ test('Run again sends the tab keys and keeps them out of the launch this device 
     session: JSON.stringify({ openai: MARKER, serper: SEARCH_MARKER }),
   });
 
-  // Forgotten keys never ride along on the next Run again.
+  // Keys taken away never ride along on the next Run again.
   await page.goto(`${RUN_SERVER}/sim?tab=settings`);
-  await keyGroup(page).getByRole('button', { name: 'Forget my keys', exact: true }).click();
-  await expect(keyGroup(page).getByRole('status')).toHaveText('Keys forgotten. Your held run and chat agents have been cleared.');
+  await removeAllKeys(page);
+  await expect(keyGroup(page).getByText(ALL_REMOVED, { exact: true })).toBeVisible();
   await page.goto(`${RUN_SERVER}/sim?tab=sim`);
   await expect(await againItem(page)).toBeEnabled();
   await runAgain.click();
@@ -141,11 +161,11 @@ test('Run again sends the tab keys and keeps them out of the launch this device 
   expect(JSON.stringify(bodies[1])).not.toContain(SEARCH_MARKER);
 });
 
-test('Forget my keys empties the fields and both stores and drops the held run', async ({ page }) => {
+test('Remove all keys empties the rows and both stores and drops the held run', async ({ page }) => {
   await page.goto(`${RUN_SERVER}/sim?tab=settings`);
   await page.getByRole('button', { name: 'Reject all', exact: true }).click();
-  await field(page, 'openai').fill(MARKER);
-  await field(page, 'serper').fill(SEARCH_MARKER);
+  await saveKey(page, 'openai', MARKER);
+  await saveKey(page, 'serper', SEARCH_MARKER);
   const run = await page.request.post(`${RUN_SERVER}/setup`, {
     data: { ...settingsBody(mars), apiKey: MARKER, serperKey: SEARCH_MARKER },
   });
@@ -168,12 +188,13 @@ test('Forget my keys empties the fields and both stores and drops the held run',
     forgotten = { status: answer.status(), body: await answer.json() };
     await route.fulfill({ response: answer });
   });
-  await keyGroup(page).getByRole('button', { name: 'Forget my keys', exact: true }).click();
+  await removeAllKeys(page);
   await expect.poll(() => forgotten).toEqual({
     status: 200, body: { runConfigsDropped: 1, chatAgentsDropped: 1 },
   });
-  await expect(keyGroup(page).getByRole('status')).toHaveText('Keys forgotten. Your held run and chat agents have been cleared.');
-  for (const provider of PROVIDERS) await expect(field(page, provider)).toHaveValue('');
+  await expect(keyGroup(page).getByText(ALL_REMOVED, { exact: true })).toBeVisible();
+  for (const provider of ['openai', 'anthropic'] as const) await expect(keyField(page, provider)).toHaveValue('');
+  await expect(keyRow(page, 'serper')).toHaveCount(0);
   expect(await stores(page)).toEqual({ local: null, session: null });
   const results = await page.request.get(`${RUN_SERVER}/results`);
   expect((await results.json()).runKey).toBeNull();
@@ -181,15 +202,12 @@ test('Forget my keys empties the fields and both stores and drops the held run',
 
 test('Settings, Terms, Privacy, the start path, footer and share help show the agreed words', async ({ page }) => {
   await page.goto(`${RUN_SERVER}/sim?tab=settings`);
-  const lines = keyGroup(page).locator('[data-testid="visitor-key-notes"] p');
-  await expect(lines).toHaveText([
-    'Runs on your key are billed to your OpenAI or Anthropic account, under your agreement with them.',
-    "We send your key to our server for each run and chat you start. It stays in our server's memory while they are in use, for 30 minutes at most after you stop, and is never written to disk or to a log.",
-    'This browser tab keeps your key until you close it. "Forget my keys" removes it now.',
-    'Use a separate key with a spending limit, and delete it at your provider when you are done.',
-    'Or run paracosm on your own computer, and your key never leaves it.',
-  ]);
-  await expect(lines.getByRole('link')).toHaveAttribute('href', '/#get-started');
+  // Until a key is saved, where one goes and for how long stands open under its field.
+  const notes = keyGroup(page).getByTestId('visitor-key-notes');
+  await expect(notes.locator('p')).toHaveText(
+    'This browser tab keeps your key until you close it. We send your key to our server for each run and chat you start. It stays in our server’s memory while they are in use, for 30 minutes at most after you stop, and is never written to disk or to a log. Use a separate key with a spending limit, and delete it at your provider when you are done. Or run Paracosm on your own computer, and your key never leaves it.',
+  );
+  await expect(notes.getByRole('link', { name: 'Run it yourself', exact: true })).toHaveAttribute('href', '/#get-started');
 
   await page.goto(`${RUN_SERVER}/sim`);
   // The age terms live on the Terms page alone, never on the app's screens.
@@ -268,7 +286,7 @@ const chatRegion = (page: Page) => page.getByRole('region', { name: 'Talk with t
 
 async function enterVisitorKey(page: Page): Promise<void> {
   await openTab(page, 'settings');
-  await field(page, 'openai').fill(VISITOR_KEY);
+  await saveKey(page, 'openai', VISITOR_KEY);
 }
 
 async function saveLastLaunch(page: Page): Promise<void> {
@@ -283,24 +301,38 @@ async function typeChat(page: Page): Promise<void> {
   await chatRegion(page).getByRole('textbox', { name: 'Message to Lena', exact: true }).fill('How is the greenhouse?');
 }
 
-test('network HTTP keeps the visitor key in Settings through Start, Run again and chat', async ({ page }) => {
+test('on network HTTP a key field takes no key, and one the tab holds goes with no Start, Run again or chat', async ({ page }) => {
   const requests = recordRequests(page);
   await page.goto(`${networkDashboard()}/sim?tab=sim`);
   expect(await page.evaluate(() => window.isSecureContext)).toBe(false);
 
-  // A search field that holds only spaces is no key to the server, so it
-  // holds no run back here either.
+  // The fields are inactive, and the notice above them says why.
   await openTab(page, 'settings');
-  await field(page, 'serper').fill('   ');
+  const settingsRefusal = keyGroup(page).getByText(REFUSAL, { exact: true });
+  await expect.soft(settingsRefusal).toBeVisible();
+  await expect(keyField(page, 'openai')).toHaveAttribute('aria-disabled', 'true');
+  await expect(keyField(page, 'openai')).toHaveAccessibleDescription(REFUSAL);
+  await expect(keyField(page, 'openai')).not.toBeEditable();
+  await keyField(page, 'openai').focus();
+  await page.keyboard.type(VISITOR_KEY);
+  await page.keyboard.press('Enter');
+  await expect(keyField(page, 'openai')).toHaveValue('');
+
+  // A search key that holds only spaces is no key to the server, so it
+  // holds no run back here either.
+  await page.evaluate(slot => sessionStorage.setItem(slot, JSON.stringify({ serper: '   ' })), SLOT);
+  await page.reload();
 
   // Make a finished Mars Genesis run without a visitor key, using the real
   // scenario and /setup. That supplies both Run again and the Chat roster.
   await pressStart(page);
   await expect(await againItem(page)).toBeEnabled();
-  await enterVisitorKey(page);
+  // A key this tab holds from a release that took one here.
+  await page.evaluate(({ slot, key }) => {
+    sessionStorage.setItem(slot, JSON.stringify({ openai: key }));
+    window.dispatchEvent(new Event('paracosm:key-overrides-changed'));
+  }, { slot: SLOT, key: VISITOR_KEY });
   await saveLastLaunch(page);
-  const settingsRefusal = keyGroup(page).getByText(REFUSAL, { exact: true });
-  await expect.soft(settingsRefusal).toBeVisible();
 
   await typeChat(page);
   await chatRegion(page).getByRole('button', { name: 'Send', exact: true }).click();
@@ -314,7 +346,7 @@ test('network HTTP keeps the visitor key in Settings through Start, Run again an
   await pressStart(page);
   await expect.soft(page.getByTestId('start-band').getByText(REFUSAL, { exact: true })).toBeVisible();
   await openTab(page, 'settings');
-  await expect(field(page, 'openai')).toHaveValue(VISITOR_KEY);
+  await expectSavedKey(page, 'openai', VISITOR_KEY);
   expectNoVisitorKey(requests);
 });
 
@@ -347,7 +379,7 @@ test('loopback HTTP still sends the visitor key on Start, Run again and chat', a
   for (const request of keyRequests) expect(request.postDataJSON()).toMatchObject({ apiKey: VISITOR_KEY });
 });
 
-test('a key forgotten while a Digital Twin run waits on its reset never reaches that run', async ({ page }) => {
+test('a key taken away while a Digital Twin run waits on its reset never reaches that run', async ({ page }) => {
   // The twin run's own answer is not under test: the request's body is.
   const twinBodies: string[] = [];
   await page.route('**/api/quickstart/simulate-intervention', route => {
@@ -355,8 +387,7 @@ test('a key forgotten while a Digital Twin run waits on its reset never reaches 
     return route.fulfill({ status: 500, json: { error: 'The twin run is not under test here.' } });
   });
   await page.goto(`http://localhost:${SCRIPTED_SERVER_PORT}/sim?tab=settings`);
-  await field(page, 'openai').fill(VISITOR_KEY);
-  await field(page, 'openai').blur();
+  await saveKey(page, 'openai', VISITOR_KEY);
   await expect.poll(async () => (await stores(page)).session ?? '').toContain(VISITOR_KEY);
   // The twin's card is on the Run tab's Digital twin tab.
   await page.goto(`http://localhost:${SCRIPTED_SERVER_PORT}/sim?tab=quickstart&make=twin`);
@@ -376,7 +407,7 @@ test('a key forgotten while a Digital Twin run waits on its reset never reaches 
   await clearArrived;
 
   await openTab(page, 'settings');
-  await page.getByRole('button', { name: 'Forget my keys', exact: true }).click();
+  await removeKey(page, 'openai');
   await expect.poll(async () => (await stores(page)).session ?? '').not.toContain(VISITOR_KEY);
   releaseClear();
 

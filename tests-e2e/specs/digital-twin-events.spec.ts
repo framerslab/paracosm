@@ -689,7 +689,12 @@ test('a transport check after reset reports that the twin POST did not reach the
   await clearArrived;
   try {
     await openTab(page, 'settings');
-    await page.locator('#key-openai').fill('test-provider-credential');
+    // A page that may not send a key takes none in its field: the tab holds one from a release that did.
+    await expect(page.locator('#key-openai')).toHaveAttribute('aria-disabled', 'true');
+    await page.evaluate(() => {
+      sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ openai: 'test-provider-credential' }));
+      window.dispatchEvent(new Event('paracosm:key-overrides-changed'));
+    });
   } finally {
     releaseClear();
   }
