@@ -1,0 +1,50 @@
+# For the branch that redraws the Event Log alone: the log's own checks, minutes after a push. It goes before the pull request merges.
+name: Event log only
+
+on:
+  push:
+    branches: [feat/event-log-look]
+
+permissions:
+  contents: read
+
+jobs:
+  log:
+    name: Event log only
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - run: cd src/dashboard && npm ci
+      - name: Types
+        if: ${{ !cancelled() }}
+        run: npm run typecheck:dashboard
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: node --import tsx --import ./scripts/test-css-stub.mjs --test 'src/dashboard/src/components/log/*.test.ts' 'src/dashboard/src/components/forge/forgeUrl.test.ts' 'src/dashboard/src/components/library/*.test.ts' 'src/dashboard/src/tab-routing.test.ts' 'tests/scripts/e2e-web-servers.test.ts' 'tests/scripts/workflow-action-pins.test.ts'
+      - name: Install Chromium
+        if: ${{ !cancelled() }}
+        run: npx playwright install --with-deps chromium
+      - name: Event log
+        if: ${{ !cancelled() }}
+        env:
+          RUN_VIEW_FIXTURE: '1'
+        run: npx playwright test tests-e2e/specs/event-log.spec.ts --project=chromium-desktop --retries=0
+      - name: Specs that open the log
+        if: ${{ !cancelled() }}
+        run: npx playwright test tests-e2e/specs/run-view-toast-and-log-chip.spec.ts tests-e2e/specs/toolbox-log-and-share-link.spec.ts tests-e2e/specs/run-status-events.spec.ts tests-e2e/specs/settings-key-field.spec.ts tests-e2e/specs/ai-marks.spec.ts --project=chromium-desktop --retries=1
+      - name: Pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: event-log-only
+          path: |
+            test-pictures/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 14

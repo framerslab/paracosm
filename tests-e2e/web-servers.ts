@@ -396,13 +396,13 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
     }),
     // The hosted demo's example run, the same run with a rejected tool, and
     // runs of 24 and 300 leaders made from it, for the spec of Watch's
-    // fields, trace and cards and the specs that open its decided runs
-    // (RUN_VIEW_FIXTURE=1).
+    // fields, trace and cards, the Event Log's, and the specs that open its
+    // decided runs (RUN_VIEW_FIXTURE=1).
     server({
       name: 'run view',
       command: 'PORT=3507 npx tsx tests-e2e/support/run-view-server.ts',
       ports: [3507],
-      specs: ['viz-living-grid.spec.ts', 'watch-leader-card.spec.ts', 'watch-trace-and-cards.spec.ts'],
+      specs: ['event-log.spec.ts', 'viz-living-grid.spec.ts', 'watch-leader-card.spec.ts', 'watch-trace-and-cards.spec.ts'],
       on: !!env.RUN_VIEW_FIXTURE,
     }),
     // The Viz tab's two stored runs with each turn's event_start frame, as
