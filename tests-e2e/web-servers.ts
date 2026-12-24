@@ -259,12 +259,14 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
     // tests that start runs from a network address and from localhost.
     // It is theirs alone, so they take no place on the capped server
     // above. Each of the three projects runs the two tests that start a
-    // run, one run in flight each: six at once at most.
+    // run, one run in flight each: six at once at most. The spec of a
+    // browser's two first tabs is on it for what a tab does with a run that
+    // is over, in a step of its own.
     server({
       name: 'visitor key runner',
       command: 'PORT=3475 PARACOSM_MAX_RUNS=6 npx tsx tests-e2e/support/stub-runner-server.ts',
       ports: [3475],
-      specs: ['visitor-keys-and-age.spec.ts'],
+      specs: ['tab-keeps-its-run.spec.ts', 'visitor-keys-and-age.spec.ts'],
     }),
     // The same server with three stored Mars Genesis runs in its Library,
     // for the specs that replay them and read the replay counters.

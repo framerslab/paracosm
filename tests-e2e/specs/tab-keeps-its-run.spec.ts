@@ -16,7 +16,9 @@
  * answer back until the test lets it in and cuts the event streams, as a slow
  * or a dropped connection does. The server is the Digital Twin spec's
  * (tests-e2e/support/digital-twin-server.ts): the real one, with a stub
- * engine and a pair run that holds until it is stopped.
+ * engine and a pair run that holds until it is stopped. What a tab does with
+ * a run that is over is on the scripted runner's
+ * (tests-e2e/support/stub-runner-server.ts), whose runs end by themselves.
  */
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
@@ -25,21 +27,27 @@ import type { AddressInfo } from 'node:net';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { twinEvents, twinRows } from '../support/digital-twin-run.js';
 import { openTab } from '../support/frame.js';
+import { againItem, finishedRun } from '../support/run-again.js';
 import { noRunOnPage, pressStart } from '../support/start-run.js';
+import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stub engine runs on a local server of its own.');
-const PORT = 3457;
-const SERVER = `http://127.0.0.1:${PORT}`;
+const SERVER = 'http://127.0.0.1:3457';
+/** The server whose runs end by themselves, a few seconds after they start. */
+const RUNS_END_SERVER = 'http://127.0.0.1:3475';
 const TWIN_ROUTE = '/api/quickstart/simulate-intervention';
 const TWIN_ROWS = twinRows(twinEvents('Cautious Methodical Evaluator'));
 
 const running = (page: Page) => page.getByRole('status', { name: /^Simulation status: Running\./ });
+const interrupted = (page: Page) => page.getByRole('status', { name: /^Simulation status: Interrupted\./ });
 const connection = (page: Page) => page.locator('#main-content');
 const stop = (page: Page) => page.getByRole('button', { name: 'Stop the run', exact: true });
 
 /** What stands between the browser and the server. */
 interface Line {
   url: string;
+  /** The server behind it. */
+  server: string;
   /** Keeps back the answer to the next request for `path`: `answered` resolves once the server has answered, and `letIn()` passes it on. */
   keepBack(path: string): { answered: Promise<void>; letIn: () => void };
   /** Cuts every open event stream and lets none through until it is called with false. */
@@ -49,13 +57,14 @@ interface Line {
   close(): Promise<void>;
 }
 
-async function openLine(): Promise<Line> {
+async function openLine(server: string): Promise<Line> {
+  const { hostname: host, port } = new URL(server);
   const kept = new Map<string, { answered: () => void; letIn: Promise<void> }>();
   const streams = new Set<ServerResponse>();
   let refusesTokenStreams = false;
   let streamsDown = false;
   const line = createServer((req, res) => {
-    const path = new URL(req.url ?? '/', SERVER).pathname;
+    const path = new URL(req.url ?? '/', server).pathname;
     if (streamsDown && path === '/events') {
       res.destroy();
       return;
@@ -66,7 +75,7 @@ async function openLine(): Promise<Line> {
     }
     const keep = kept.get(path);
     kept.delete(path);
-    const up = request({ host: '127.0.0.1', port: PORT, path: req.url, method: req.method, headers: req.headers }, async answer => {
+    const up = request({ host, port, path: req.url, method: req.method, headers: req.headers }, async answer => {
       keep?.answered();
       await keep?.letIn;
       if (res.destroyed) return;
@@ -87,6 +96,7 @@ async function openLine(): Promise<Line> {
   await once(line, 'listening');
   return {
     url: `http://127.0.0.1:${(line.address() as AddressInfo).port}`,
+    server,
     keepBack(path) {
       let answered = () => {};
       let letIn = () => {};
@@ -154,14 +164,14 @@ async function openTwoFirstTabs(browser: Browser, line: Line, address: string): 
 }
 
 /** The key of the run the server holds for a visitor id, read as that id's own browser reads it. */
-async function runHeldFor(id: string): Promise<unknown> {
-  const res = await fetch(`${SERVER}/results`, { headers: { Cookie: `paracosm_visitor=${id}` } });
+async function runHeldFor(id: string, server = SERVER): Promise<unknown> {
+  const res = await fetch(`${server}/results`, { headers: { Cookie: `paracosm_visitor=${id}` } });
   return (await res.json() as { runKey?: unknown }).runKey;
 }
 
 /** Lets go of the run the server holds for a visitor id, as another page of that id's would. */
-async function clearRunOf(id: string | undefined): Promise<unknown> {
-  const res = await fetch(`${SERVER}/clear`, { method: 'POST', headers: { Cookie: `paracosm_visitor=${id}` } });
+async function clearRunOf(id: string | undefined, server = SERVER): Promise<unknown> {
+  const res = await fetch(`${server}/clear`, { method: 'POST', headers: { Cookie: `paracosm_visitor=${id}` } });
   return res.json();
 }
 
@@ -179,6 +189,55 @@ async function startPairRun(page: Page): Promise<void> {
 }
 
 const tabRun = (page: Page) => page.evaluate(() => window.sessionStorage.getItem('paracosm:tabRun'));
+/** The run a tab holds the token of, and the header that says so. */
+async function heldByTab(page: Page): Promise<{ runKey: string; header: string }> {
+  const { runKey, runToken } = JSON.parse(await tabRun(page) ?? '{}') as { runKey: string; runToken: string };
+  expect(runToken, 'the tab holds the token of the run it started').toBeTruthy();
+  return { runKey, header: `${runKey}.${runToken}` };
+}
+
+/** The page's next request for `path`, a POST. */
+const sentTo = (page: Page, path: string) =>
+  page.waitForRequest(sent => sent.method() === 'POST' && new URL(sent.url()).pathname === path);
+
+/** Clear local data, from the run actions menu. */
+async function clearLocalData(page: Page): Promise<void> {
+  page.once('dialog', dialog => { void dialog.accept(); });
+  await page.getByRole('button', { name: 'Open run actions menu' }).click();
+  await page.getByRole('menuitem', { name: 'Clear local data' }).click();
+}
+
+/** The connection of each page given drops, `meanwhile` happens, and it comes back. */
+async function whileDown(line: Line, pages: Page[], meanwhile: () => Promise<void>): Promise<void> {
+  line.keepStreamsDown(true);
+  for (const page of pages) await expect(connection(page)).toHaveAttribute('data-run-connection', 'error');
+  await meanwhile();
+  line.keepStreamsDown(false);
+  // The page tries again after a pause that doubles each time.
+  for (const page of pages) await expect(connection(page)).toHaveAttribute('data-run-connection', 'connected', { timeout: 20_000 });
+}
+
+/** Starts a run on the server whose runs end by themselves, and waits until the page Start opens has its end. */
+async function startShortRun(page: Page): Promise<void> {
+  await pressStart(page);
+  await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
+  await expect(finishedRun(page)).toBeVisible({ timeout: 30_000 });
+  await expect.poll(() => page.evaluate(() => window.localStorage.getItem('paracosm:launchPending'))).toBeNull();
+}
+
+/**
+ * The tab has let go of the run its older id held and is on the one it has
+ * just started, which the id its browser holds now has.
+ */
+async function expectNextRun(tabs: Tabs, before: string, server = SERVER): Promise<void> {
+  // Run again loads the page anew: a read while it goes is a read to make again.
+  await expect.poll(async () => {
+    const kept = await tabRun(tabs.first).catch(() => null);
+    return kept === null ? before : (JSON.parse(kept) as { runKey: string }).runKey;
+  }, 'the tab keeps the token of its new run').not.toBe(before);
+  expect(await runHeldFor(tabs.id, server), 'the run before it is let go of').toBeNull();
+  await expect.poll(async () => (await heldByTab(tabs.first)).runKey).toBe(await runHeldFor(await newerId(tabs), server));
+}
 
 /** Runs the Digital Twin card's first example and waits until the server has answered, while `answer` keeps that from the page. */
 async function runTwin(page: Page, answer: { answered: Promise<void> }): Promise<void> {
@@ -196,8 +255,8 @@ async function expectTwinProgress(page: Page): Promise<void> {
   await expect(page.getByText('Waiting for the first server event')).toHaveCount(0);
 }
 
-async function withTabs(browser: Browser, address: string, body: (tabs: Tabs, line: Line) => Promise<void>): Promise<void> {
-  const line = await openLine();
+async function withTabs(browser: Browser, address: string, body: (tabs: Tabs, line: Line) => Promise<void>, server = SERVER): Promise<void> {
+  const line = await openLine(server);
   try {
     const tabs = await openTwoFirstTabs(browser, line, address);
     try {
@@ -206,7 +265,7 @@ async function withTabs(browser: Browser, address: string, body: (tabs: Tabs, li
       const newer = await visitorId(tabs.context);
       await tabs.context.close();
       // A pair run on this server holds until it is stopped.
-      for (const id of new Set([tabs.id, newer])) await clearRunOf(id);
+      for (const id of new Set([tabs.id, newer])) await clearRunOf(id, server);
     }
   } finally {
     await line.close();
@@ -379,11 +438,9 @@ test('Clear local data lets go of the Digital Twin a tab waits for by its key an
     const { runKey, runToken } = (await launch).postDataJSON() as { runKey: string; runToken: string };
     await expect(first.getByRole('heading', { name: /Digital Twin · Running/ })).toBeVisible();
 
-    first.once('dialog', dialog => { void dialog.accept(); });
     // The page also posts a /clear that names no run, for the one its browser's id has.
     const clear = first.waitForRequest(sent => new URL(sent.url()).pathname === '/clear' && sent.postData() !== null);
-    await first.getByRole('button', { name: 'Open run actions menu' }).click();
-    await first.getByRole('menuitem', { name: 'Clear local data' }).click();
+    await clearLocalData(first);
     const sent = await clear;
     expect(sent.postDataJSON()).toEqual({ runKey });
     expect(sent.headers()['x-paracosm-run-token']).toBe(`${runKey}.${runToken}`);
@@ -450,5 +507,204 @@ test("the run's token goes with the tab's own requests alone: in no address, no 
     expect(first.url()).not.toContain(runToken);
     expect(await first.evaluate(() => JSON.stringify({ ...window.localStorage }))).not.toContain(runToken);
     expect(await tabRun(first), 'a stopped run leaves no token').toBeNull();
+  });
+});
+
+test('a run that went while the connection was down reads as interrupted, in the tab that started it and in one that watched', async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart', async (tabs, line) => {
+    const { first, second, secondArrives } = tabs;
+    await secondArrives();
+    await startPairRun(second);
+    await first.goto('/sim?tab=sim');
+    await expect(running(first)).toBeVisible();
+    expect(await tabRun(first), 'the first tab only watches').toBeNull();
+
+    await whileDown(line, [first, second], async () => {
+      expect(await clearRunOf(await newerId(tabs))).toMatchObject({ cleared: true });
+    });
+    for (const page of [first, second]) {
+      await expect(interrupted(page)).toBeVisible();
+      await expect(running(page)).toHaveCount(0);
+      await expect(stop(page), 'there is nothing left to stop').toHaveCount(0);
+      await expect(page.getByText('Aria Chen').filter({ visible: true }).first(), 'what the run did stays').toBeVisible();
+    }
+  });
+});
+
+test("a run held for the tab's older visitor id reads as interrupted once it is gone, and not while the page only cannot ask", async ({ browser }) => {
+  test.setTimeout(120_000);
+  await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }, line) => {
+    await startPairRun(first);
+    await secondArrives();
+    await whileDown(line, [first], async () => {
+      expect(await clearRunOf(id)).toMatchObject({ cleared: true });
+    });
+    await expect(interrupted(first)).toBeVisible();
+  });
+  await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }, line) => {
+    await startPairRun(first);
+    await secondArrives();
+    // The stream with the token does not open: that says nothing of the run, which goes on.
+    line.refuseTokenStreams();
+    line.keepStreamsDown(true);
+    line.keepStreamsDown(false);
+    await expect.poll(() => tabRun(first), { message: 'the tab goes on without its token', timeout: 20_000 }).toBeNull();
+    await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected', { timeout: 20_000 });
+    expect(await runHeldFor(id)).toBeTruthy();
+    await expect(running(first)).toBeVisible();
+    await expect(interrupted(first)).toHaveCount(0);
+  });
+});
+
+test('a finished run the server let go of stays finished on the page', async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }, line) => {
+    await startShortRun(first);
+    await secondArrives();
+    await whileDown(line, [first], async () => {
+      expect(await clearRunOf(id, line.server)).toMatchObject({ cleared: true });
+    });
+    await expect.poll(() => tabRun(first), 'the server said the run is gone').toBeNull();
+    await expect(first.getByRole('status', { name: /^Simulation status: Complete\./ }).first()).toBeVisible();
+    await expect(interrupted(first)).toHaveCount(0);
+  }, RUNS_END_SERVER);
+});
+
+test("Settings' Launch and Forget my keys reach the run the tab started under its older visitor id", async ({ browser }) => {
+  test.setTimeout(120_000);
+  await withTabs(browser, '/sim?tab=quickstart', async tabs => {
+    const { first, secondArrives } = tabs;
+    await startPairRun(first);
+    const { runKey } = await heldByTab(first);
+    await secondArrives();
+    await openTab(first, 'settings');
+    await first.getByRole('button', { name: 'Launch simulation', exact: true }).click();
+    await expect(first).toHaveURL(/[?&]tab=sim\b/);
+    await expectNextRun(tabs, runKey);
+    await expect(running(first)).toBeVisible();
+  });
+  await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }) => {
+    await startPairRun(first);
+    await secondArrives();
+    await openTab(first, 'settings');
+    await first.getByRole('button', { name: 'Forget my keys', exact: true }).click();
+    await expect(first.getByText('Keys forgotten. Your held run and chat agents have been cleared.', { exact: true })).toBeVisible();
+    expect(await runHeldFor(id), 'the run that can hold a key is gone').toBeNull();
+  });
+});
+
+test('Run again and a fork let go of the run the tab started under its older visitor id', async ({ browser }) => {
+  test.setTimeout(120_000);
+  // Run again reads the launch Settings saved, so the run before it starts there.
+  await withTabs(browser, '/sim?tab=settings', async tabs => {
+    const { first, secondArrives } = tabs;
+    await first.getByRole('button', { name: 'Launch simulation', exact: true }).click();
+    await expect(finishedRun(first)).toBeVisible({ timeout: 30_000 });
+    const { runKey } = await heldByTab(first);
+    await secondArrives();
+    await (await againItem(first)).click();
+    await expectNextRun(tabs, runKey, RUNS_END_SERVER);
+  }, RUNS_END_SERVER);
+
+  await withTabs(browser, '/sim?tab=quickstart', async tabs => {
+    const { first, secondArrives } = tabs;
+    await startShortRun(first);
+    const { runKey } = await heldByTab(first);
+    await secondArrives();
+    // The scripted runs hold no snapshot to fork from; a run file's do.
+    const preview = first.getByRole('dialog', { name: 'Load simulation' });
+    const file = JSON.stringify({ ...watchPairReplay(3, true), results: [watchPairForkableResult('Aria Chen', 3)] });
+    await first.evaluate(text => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([text], 'saved-pair.json', { type: 'application/json' }));
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        window.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true, cancelable: true }));
+      }
+    }, file);
+    await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
+    await expect(preview).toHaveCount(0);
+    await openTab(first, 'reports');
+    await first.getByRole('button', { name: 'Fork at Year 1' }).first().click();
+    await first.getByRole('dialog', { name: 'Fork at Year 1' }).getByRole('button', { name: 'Fork', exact: true }).click();
+    await expectNextRun(tabs, runKey, RUNS_END_SERVER);
+  }, RUNS_END_SERVER);
+});
+
+test("a question on the run the tab started, and Clear on the Chat tab, bring the run's token", async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart', async ({ first, secondArrives }) => {
+    await startShortRun(first);
+    await secondArrives();
+    const { runKey, header } = await heldByTab(first);
+    // Answered here, so no model is asked.
+    await first.route('**/chat', route => (route.request().method() === 'POST'
+      ? route.fulfill({ json: { reply: 'The greenhouse held.', colonist: 'Lena Ortiz' } })
+      : route.fallback()));
+    await openTab(first, 'chat');
+    const chat = first.getByRole('region', { name: 'Talk with the people of this run', exact: true });
+    await chat.getByRole('option', { name: /^Lena Ortiz,/ }).first().click();
+    const field = chat.getByRole('textbox', { name: 'Message to Lena', exact: true });
+    await field.fill('How was the year?');
+    const asked = sentTo(first, '/chat');
+    await field.press('Enter');
+    const question = await asked;
+    expect(question.postDataJSON()).toMatchObject({ runKey });
+    expect(question.headers()['x-paracosm-run-token']).toBe(header);
+    await expect(chat.getByRole('log').getByText('The greenhouse held.')).toBeVisible();
+
+    await chat.getByRole('button', { name: 'Clear', exact: true }).click();
+    const forgets = sentTo(first, '/chat/forget');
+    await chat.getByRole('group', { name: 'Clear this conversation with Lena?', exact: true }).getByRole('button', { name: 'Clear it', exact: true }).click();
+    expect((await forgets).headers()['x-paracosm-run-token']).toBe(header);
+  }, RUNS_END_SERVER);
+});
+
+test('a Clear that does not reach the server keeps the run in reach of the tab, and the next Clear lets it go', async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }) => {
+    await startPairRun(first);
+    const { runKey } = await heldByTab(first);
+    await secondArrives();
+    await first.route('**/clear', route => route.abort());
+    const failed = first.waitForEvent('requestfailed', sent => new URL(sent.url()).pathname === '/clear' && sent.postData() !== null);
+    await clearLocalData(first);
+    await failed;
+    expect(await runHeldFor(id)).toBe(runKey);
+    expect((await heldByTab(first)).runKey, 'the tab keeps the token of a run that goes on').toBe(runKey);
+
+    await first.unroute('**/clear');
+    // The page holds no run now, so the header offers no run actions: Settings, which Clear opened, has the control too.
+    first.once('dialog', dialog => { void dialog.accept(); });
+    await first.getByRole('button', { name: 'Clear local data', exact: true }).click();
+    await expect.poll(() => runHeldFor(id), 'the server let the run go').toBeNull();
+    await expect.poll(() => tabRun(first)).toBeNull();
+  });
+});
+
+test('Clear on a saved replay leaves the run the tab started in its reach', async ({ browser }) => {
+  await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }) => {
+    await startPairRun(first);
+    const { runKey } = await heldByTab(first);
+    await secondArrives();
+
+    const session = 'a-saved-run';
+    const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    await first.route(url => url.pathname === `/sessions/${session}`, route => route.fulfill({ json: {} }));
+    await first.route(url => url.pathname === `/sessions/${session}/replay`, route => route.fulfill({
+      headers: { 'Content-Type': 'text/event-stream' },
+      body: [
+        sse('active_scenario', { id: 'mars-genesis', name: 'Mars Genesis', runKey: 'the-replayed-run', forkedFrom: null }),
+        ...watchPairReplay(1).events.map(event => sse('sim', event)),
+        sse('complete', {}),
+        sse('replay_done', {}),
+      ].join(''),
+    }));
+    await first.goto(`/sim?tab=sim&replay=${session}`);
+    await expect(first.getByText('Aria Chen').filter({ visible: true }).first()).toBeVisible();
+    const cleared = first.waitForResponse(answer => new URL(answer.url()).pathname === '/clear' && answer.request().postData() !== null);
+    await clearLocalData(first);
+    expect((await cleared).request().postDataJSON()).toEqual({ runKey: 'the-replayed-run' });
+    expect(await (await cleared).json()).toMatchObject({ cleared: false });
+    expect(await runHeldFor(id)).toBe(runKey);
+    expect((await heldByTab(first)).runKey).toBe(runKey);
+    await first.goto('/sim?tab=sim');
+    await expect(running(first)).toBeVisible();
   });
 });
