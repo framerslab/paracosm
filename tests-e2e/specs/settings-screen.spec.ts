@@ -454,7 +454,8 @@ test('a role put on another model says what the run on screen used, keeps that r
   await expect(modelGroup(page).getByText(/^was /)).toHaveCount(1);
   await expect(judge.getByRole('cell', { name: '$0.0094', exact: true })).toBeVisible();
   const rate = MODEL_PRICING[other];
-  await expect(judge.getByRole('cell', { name: `$${rate.input.toFixed(2)}` })).toBeVisible();
+  // The model's own cell lists the price too: the price's cell is the one that begins with it.
+  await expect(judge.getByRole('cell', { name: new RegExp(`^\\$${rate.input.toFixed(2).replace('.', '\\.')}`) })).toBeVisible();
   await expect(modelGroup(page).getByText(`${foot}. A change holds from your next run.`, { exact: true })).toBeVisible();
 
   await judge.getByRole('button', { name: 'Put back Judge', exact: true }).click();
@@ -560,7 +561,8 @@ test('on a server of one’s own its keys are named as its own, and a key added 
 for (const look of LOOKS) test(`the run form is whole behind one shut row, and keeps what was typed when it is shut or the event log opens, ${look}`, async ({ page }) => {
   await openSettings(page, { keys: ['openai'], look });
   await expect(runFormRow(page)).toHaveAttribute('aria-expanded', 'false');
-  await expect(runFormRow(page)).toHaveAccessibleDescription('The scenario, its leaders, the turns and the seed.');
+  // The row is named by all it shows, so its name holds every word a visitor reads on it.
+  await expect(runFormRow(page)).toHaveAccessibleName(/^Set up a run here\s*The scenario, its leaders, the turns and the seed\.$/);
   await expect(page.getByTestId('settings-run-form')).toHaveCount(0);
   await openRunForm(page);
   const form = page.getByTestId('settings-run-form');

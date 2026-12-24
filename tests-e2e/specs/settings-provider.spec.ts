@@ -12,7 +12,7 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
-import { keyGroup, keyRow, launchKey, modelGroup, openRunForm, runStatus, searchGroup } from '../support/settings.js';
+import { keyGroup, keyRow, launchKey, modelGroup, openRunForm, runStatus, searchGroup, statusWords } from '../support/settings.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'These checks need the local server.');
 test.use({ baseURL: SERVERS.dashboard });
@@ -50,7 +50,8 @@ test('Settings lists AgentOS’s providers, and Ollama takes a model and an addr
   await expect(ollama(page)).toContainText('Pull it first: ollama pull qwen2.5:14b');
   await address(page).fill('localhost:11434');
   await address(page).blur();
-  await expect(runStatus(page)).toHaveText('Runs use Ollama on this computer');
+  await expect(statusWords(page)).toHaveText('Runs use Ollama on this computer');
+  await expect(runStatus(page)).toContainText('Runs now use Ollama on this computer.');
 
   // No key goes anywhere, and the paragraph on keys gives way to the line that says so.
   await expect(page.getByTestId('settings-provider-key-note')).toHaveText('Ollama needs no key. With web search off, nothing leaves this computer.');
@@ -67,7 +68,7 @@ test('Settings lists AgentOS’s providers, and Ollama takes a model and an addr
   await address(page).blur();
   await expect(ollama(page)).toContainText('Prompts go to 192.168.1.20.');
   await expect(page.getByTestId('settings-provider-key-note')).toHaveText('Ollama needs no key. Prompts go to 192.168.1.20.');
-  await expect(runStatus(page)).toHaveText('Runs use Ollama at 192.168.1.20');
+  await expect(statusWords(page)).toHaveText('Runs use Ollama at 192.168.1.20');
 });
 
 test('another provider says where its key is read from, and a run waits for it', async ({ page }) => {
@@ -83,14 +84,14 @@ test('another provider says where its key is read from, and a run waits for it',
   const groq = page.getByRole('group', { name: 'Groq', exact: true });
   await expect(groq).toContainText('Groq reads its key from GROQ_API_KEY in this server’s .env, which is not set.');
   await expect(groq.getByText('In use', { exact: true })).toHaveCount(0);
-  await expect(runStatus(page)).toHaveText('No key, so runs cannot start');
+  await expect(statusWords(page)).toHaveText('No key, so runs cannot start');
 
   await others(page).selectOption('mistral');
   const mistral = page.getByRole('group', { name: 'Mistral', exact: true });
   await expect(mistral).toContainText('Mistral reads its key from MISTRAL_API_KEY in this server’s .env, which is set.');
   await expect(mistral.getByText('In use', { exact: true })).toBeVisible();
   await expect(groq).toHaveCount(0);
-  await expect(runStatus(page)).toHaveText('Runs use this server’s Mistral key');
+  await expect(statusWords(page)).toHaveText('Runs use this server’s Mistral key');
 
   // The choice is this browser's: a reload finds it, and Choose one lets go of it.
   await page.reload();

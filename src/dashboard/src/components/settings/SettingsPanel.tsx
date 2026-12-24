@@ -271,12 +271,10 @@ export function SettingsPanel({
               className={styles.formRow}
               aria-expanded={formOpen}
               aria-controls={formId}
-              aria-labelledby={`${formId}-name`}
-              aria-describedby={`${formId}-holds`}
               onClick={turnForm}
             >
-              <span id={`${formId}-name`} className={styles.name}>{RUN_FORM}</span>
-              <span id={`${formId}-holds`} className={styles.quiet}>{RUN_FORM_HOLDS}</span>
+              <span className={styles.name}>{RUN_FORM}</span>
+              <span className={styles.quiet}>{RUN_FORM_HOLDS}</span>
               <Chevron className={styles.chevron} />
             </button>
           </h2>

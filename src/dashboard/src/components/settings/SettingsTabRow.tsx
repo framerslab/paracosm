@@ -84,7 +84,7 @@ export function SettingsTabRow({ view, onView, status, spoken, onRetry }: Settin
           <p role="status" className={styles.statusWords} data-testid="settings-status">
             {status ? (
               <>
-                <span aria-hidden={spoken ? true : undefined}>{status}</span>
+                <span data-part="words" aria-hidden={spoken ? true : undefined}>{status}</span>
                 {spoken && <span className="sr-only">{spoken}</span>}
               </>
             ) : <span className={styles.shape} aria-hidden="true">Runs use your OpenAI key</span>}

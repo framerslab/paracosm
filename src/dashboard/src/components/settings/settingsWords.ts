@@ -108,7 +108,6 @@ export function keyStory({ hosted, idleMinutes }: { hosted?: boolean; idleMinute
 export const setLimitAt = (provider: string): string => `Set a limit at ${provider}`;
 export const checkItAt = (provider: string): string => `Check it at ${provider}`;
 export const refusedKey = (provider: string): string => `${provider} refused this key.`;
-export const USE_FOR_RUNS = 'Use for runs';
 /** Said once the provider in use changes, from what the runs use then: "Runs now use your Anthropic key." */
 export const runsNow = (use: string): string => `${use.replace(/^Runs use/, 'Runs now use')}.`;
 
@@ -118,7 +117,7 @@ export function maskedKey(key: string): string {
 }
 
 /** A key's last four characters; undefined for one so short that four would give most of it away. */
-export const lastFour = (key: string): string | undefined => (key.length >= 12 ? key.slice(-4) : undefined);
+const lastFour = (key: string): string | undefined => (key.length >= 12 ? key.slice(-4) : undefined);
 
 /** The masked key as a screen reader says it: "OpenAI key ending in w7Qd". */
 export function maskedKeySpoken(name: string, key: string): string {

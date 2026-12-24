@@ -20,6 +20,8 @@ export const searchGroup = (page: Page): Locator => page.getByRole('group', { na
 export const modelGroup = (page: Page): Locator => page.getByRole('group', { name: 'Models and cost', exact: true });
 /** What the next runs use, at the tab row's end. */
 export const runStatus = (page: Page): Locator => page.getByTestId('settings-status');
+/** The status as it is drawn. Once a press here changed it, the change is said to a screen reader in a sentence beside these words. */
+export const statusWords = (page: Page): Locator => runStatus(page).locator('[data-part="words"]');
 
 /** A key's row. */
 export const keyRow = (page: Page, name: KeyName): Locator => page.locator(`[data-key="${name}"]`);
@@ -98,7 +100,7 @@ export async function expectCost(page: Page, choice: CostChoice): Promise<void> 
 export const searchSwitch = (page: Page): Locator => page.getByRole('switch', { name: 'Web search', exact: true });
 
 /** The shut row the run form stands behind. */
-export const runFormRow = (page: Page): Locator => page.getByRole('button', { name: 'Set up a run here', exact: true });
+export const runFormRow = (page: Page): Locator => page.getByRole('button', { name: /^Set up a run here/ });
 /** The run form's Launch, whichever word it says while the scenario loads. */
 export const launchKey = (page: Page): Locator => page.getByRole('button', { name: /Launch simulation|Loading scenario/i });
 

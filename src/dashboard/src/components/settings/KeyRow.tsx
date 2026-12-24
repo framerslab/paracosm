@@ -21,7 +21,7 @@ import { sendRunEvent } from '../../analytics/send';
 import { writeClipboardText } from '../../hooks/writeClipboardText';
 import { WarningGlyph } from '../quickstart/first-screen/marks';
 import {
-  ANTHROPIC_KEY_HERE, askRemove, checkItAt, COPY_REFUSED, IN_USE, MASKED_KEY, maskedKey, maskedKeySpoken, refusedKey, USE_FOR_RUNS,
+  ANTHROPIC_KEY_HERE, askRemove, checkItAt, COPY_REFUSED, IN_USE, MASKED_KEY, maskedKey, maskedKeySpoken, refusedKey,
 } from './settingsWords';
 import type { KeyName, TabKeys } from './useTabKeys';
 import styles from './SettingsScreen.module.scss';
@@ -30,7 +30,7 @@ import styles from './SettingsScreen.module.scss';
 const COPIED_MS = 2_000;
 
 /** Why what a field holds cannot be saved under its name, in words; null when it can. */
-export function keyFault(name: KeyName, key: string): string | null {
+function keyFault(name: KeyName, key: string): string | null {
   // A mask pasted back: a saved placeholder ("sk-..."), or this page's own dots.
   if (normalizeCredential(key) === undefined || /[•…]/.test(key)) return MASKED_KEY;
   return name === 'openai' && key.startsWith('sk-ant-') ? ANTHROPIC_KEY_HERE : null;
@@ -192,7 +192,7 @@ export function UseForRuns({ label, inUse, onUse }: { label: string; inUse: bool
   // The words take the button's place and its focus, so they can hold it.
   if (inUse) return <span className={styles.inUse} data-part="use" tabIndex={-1}>{IN_USE}</span>;
   return onUse
-    ? <button type="button" className={`${styles.button} ${styles.use}`} data-part="use" aria-label={`Use ${label} for runs`} onClick={onUse}>{USE_FOR_RUNS}</button>
+    ? <button type="button" className={`${styles.button} ${styles.use}`} data-part="use" onClick={onUse}>Use <span className="sr-only">{label} </span>for runs</button>
     : null;
 }
 
@@ -337,7 +337,7 @@ export function KeyRow({
         <>
           {none && <p className={styles.none}>{none}</p>}
           <div className={styles.controls}>
-            <button type="button" id={id} className={styles.button} aria-label={`Add ${label} key`} onClick={openField}>Add key</button>
+            <button type="button" id={id} className={styles.button} onClick={openField}>Add <span className="sr-only">{label} </span>key</button>
           </div>
         </>
       )}
