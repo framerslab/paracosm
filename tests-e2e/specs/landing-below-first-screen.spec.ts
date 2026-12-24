@@ -166,11 +166,14 @@ const RENAMED: Record<string, string> = {
   'Same world, same kernel, same seed, divergent events and futures.': CLOSING.heading,
 };
 
-/** Master's code samples as the page serves them now: the Quickstart's first comment is the decided one, and the command line prints the running version. */
+/**
+ * Master's code samples as the page serves them now: the Quickstart's first comment is the decided one, the command line
+ * prints the running version, and the models named are the ones a run defaults to since the move to GPT-6.
+ */
 const EXPECTED_CODE = MASTER_CODE.map(({ id, text }) => {
   if (id === 'quickstart-code') return { id, text: text.replace(/^\/\/[^\n]*/, '// A brief in. Three leaders and three runs out.') };
   if (id === 'cli-code') return { id, text: text.replace('paracosm 0.7.x', `paracosm ${VERSION}`) };
-  return { id, text };
+  return { id, text: text.replaceAll("'gpt-5.4'", "'gpt-6.2-sol'").replace('(gpt-5.4-mini)', '(gpt-6.1-terra)') };
 });
 
 /**
