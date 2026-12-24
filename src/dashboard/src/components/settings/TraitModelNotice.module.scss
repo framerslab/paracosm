@@ -34,7 +34,7 @@
     padding: 1px 5px;
     border-radius: 3px;
     font-size: var(--font-xs);
-    color: var(--amber);
+    color: var(--text-1);
   }
 }
 
@@ -45,13 +45,9 @@
 }
 
 .link {
-  color: var(--rust);
-  text-decoration: none;
+  color: var(--text-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
   font-weight: 600;
   font-size: var(--font-xs);
-
-  &:hover {
-    text-decoration: underline;
-    text-underline-offset: 2px;
-  }
 }

@@ -9,8 +9,6 @@
  * made, with no launch.
  *
  * Runs against the local server (port 3456, local mode).
- * .github/workflows/settings-pictures.yml runs it on the head of a pull
- * request that changes Settings or the providers.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';

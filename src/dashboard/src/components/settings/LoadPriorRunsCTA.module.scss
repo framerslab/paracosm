@@ -31,7 +31,7 @@
   font-size: var(--font-2xs);
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--amber);
+  color: var(--text-1);
   font-family: var(--mono);
   font-weight: 800;
   margin-bottom: 2px;
@@ -49,7 +49,7 @@
 
 .leadMuted { color: var(--text-3); }
 
-.leadCount { color: var(--amber); }
+.leadCount { color: var(--text-1); }
 
 .refreshBtn {
   padding: 4px 10px;
@@ -114,7 +114,7 @@
 .tileCta {
   margin-top: 6px;
   font-size: var(--font-3xs);
-  color: var(--amber);
+  color: var(--text-1);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   font-weight: 800;
