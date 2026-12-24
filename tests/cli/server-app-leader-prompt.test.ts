@@ -332,40 +332,38 @@ function getWithBody(base: string, path: string, visitor: Visitor, body: object)
 }
 
 test('a leader sent with the request is previewed in the place of the scenario’s, and starts nothing', async () => {
-  await withPromptRuns(async calls => {
-    await withVisitors(async api => {
-      const visitor = api.cookied(clientAddress(41));
-      const leader = { name: 'Noor Haddad', archetype: 'The Surveyor', instructions: 'Map the ground first.', hexaco: { ...aria.hexaco, openness: 0.1 } };
-      const ask = (body: unknown) => visitor.post('/leader-prompt', body);
-      // The scenario's own leader sent back reads as the GET's.
-      const { unit: _unit, ...same } = aria as typeof aria & { unit?: string };
-      const [sent, read] = [await ask({ scenario: marsDraft.id, place: 1, leader: same }), await readPrompt(visitor, marsDraft.id)];
-      assert.equal(sent.status, 200);
-      assertPromptHeaders(sent);
-      assert.deepEqual(await sent.json(), read);
-      // A place past the written pair takes a sent leader too.
-      const answer = await (await ask({ scenario: marsDraft.id, place: 5, leader })).json() as LeaderPromptAnswer;
-      assert.equal(answer.name, leader.name);
-      assert.equal(answer.place, 5);
-      assert.ok(answer.parts.system.includes(leader.instructions));
-      assert.equal(answer.scores.find(({ trait }) => trait === 'openness')?.value, 0.1);
+  await withPromptRuns(async (api, calls) => {
+    const visitor = api.cookied(clientAddress(41));
+    const leader = { name: 'Noor Haddad', archetype: 'The Surveyor', instructions: 'Map the ground first.', hexaco: { ...aria.hexaco, openness: 0.1 } };
+    const ask = (body: unknown) => visitor.post('/leader-prompt', body);
+    // The scenario's own leader sent back reads as the GET's.
+    const { unit: _unit, ...same } = aria as typeof aria & { unit?: string };
+    const [sent, read] = [await ask({ scenario: marsDraft.id, place: 1, leader: same }), await readPrompt(visitor, marsDraft.id)];
+    assert.equal(sent.status, 200);
+    assertPromptHeaders(sent);
+    assert.deepEqual(await sent.json(), read);
+    // A place past the written pair takes a sent leader too.
+    const answer = await (await ask({ scenario: marsDraft.id, place: 5, leader })).json() as LeaderPromptAnswer;
+    assert.equal(answer.name, leader.name);
+    assert.equal(answer.place, 5);
+    assert.ok(answer.parts.system.includes(leader.instructions));
+    assert.equal(answer.scores.find(({ trait }) => trait === 'openness')?.value, 0.1);
 
-      for (const [body, error] of [
-        [{ scenario: marsDraft.id, place: 1 }, 'invalid_leader'],
-        [{ scenario: marsDraft.id, place: 1, leader: { ...leader, name: ' ' } }, 'invalid_leader'],
-        [{ scenario: marsDraft.id, place: 1, leader: { ...leader, hexaco: { openness: 2 } } }, 'invalid_leader'],
-        [{ scenario: marsDraft.id, place: 0, leader }, 'invalid_place'],
-        [{ place: 1, leader }, 'invalid_scenario'],
-      ] as const) {
-        const refused = await ask(body);
-        assert.equal(refused.status, 400, error);
-        assert.deepEqual(await refused.json(), { error });
-      }
-      assert.equal((await ask({ scenario: lunar.id, place: 1, leader })).status, 409);
-      assert.equal(api.launches.length, 0);
-      assert.equal(calls.length, 0);
-    }, { env: trustedAddress });
-  });
+    for (const [body, error] of [
+      [{ scenario: marsDraft.id, place: 1 }, 'invalid_leader'],
+      [{ scenario: marsDraft.id, place: 1, leader: { ...leader, name: ' ' } }, 'invalid_leader'],
+      [{ scenario: marsDraft.id, place: 1, leader: { ...leader, hexaco: { openness: 2 } } }, 'invalid_leader'],
+      [{ scenario: marsDraft.id, place: 0, leader }, 'invalid_place'],
+      [{ place: 1, leader }, 'invalid_scenario'],
+    ] as const) {
+      const refused = await ask(body);
+      assert.equal(refused.status, 400, error);
+      assert.deepEqual(await refused.json(), { error });
+    }
+    assert.equal((await ask({ scenario: lunar.id, place: 1, leader })).status, 409);
+    assert.equal(api.launches.length, 0);
+    assert.equal(calls.length, 0);
+  }, { env: trustedAddress });
 });
 
 test('prompt refusals, visitor changes and the minute limit leave the run path untouched', async () => {

@@ -88,6 +88,16 @@
   column-gap: 16px;
 }
 
+// Beside a taller head in its row, a name and its title stay together.
+.pair > .card > .head {
+  align-content: start;
+}
+
+// Three keys share a card's row: the prompt's is set in the smaller size.
+.many .promptKey {
+  font-size: var(--font-read);
+}
+
 // Said under a changed leader's title.
 .changed {
   grid-column: 2;
@@ -102,6 +112,16 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
+
+  .many & {
+    column-gap: 8px;
+  }
+}
+
+// Edit and Remove go to a second row together where the three do not fit one.
+.editKeys {
+  display: flex;
+  gap: 8px;
 }
 
 .edit {
@@ -114,6 +134,10 @@
   color: var(--text-1);
   font: 400 var(--font-read)/1.4 var(--sans);
   cursor: pointer;
+
+  .many & {
+    padding: 0 12px;
+  }
 
   &:hover {
     background: var(--bg-panel);

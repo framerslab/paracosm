@@ -75,7 +75,12 @@
     'cap change'
     'form form';
   column-gap: 8px;
-  row-gap: 8px;
+
+  // Each part brings its own space over it: a gap of the grid would stand
+  // round the row of the shut form too.
+  > :not(.figures) {
+    margin-block-start: 8px;
+  }
 }
 
 .figures {
@@ -106,13 +111,13 @@
   }
 
   // The button's 44 px reach into the space over and under the figures, so the line is as tall as its words.
-  .change {
+  .runGrid > .change {
     margin-block: -12px;
   }
 
   // The open fields stand clear of it.
-  .form {
-    margin-block-start: 12px;
+  .runGrid > .form {
+    margin-block-start: 20px;
   }
 }
 

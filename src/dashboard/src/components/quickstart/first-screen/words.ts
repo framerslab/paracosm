@@ -230,6 +230,9 @@ export const editingLeader = (name: string): string => `${name}, editing`;
 /** On the card of a leader the visitor changed. */
 export const CHANGED_LEADER = 'Changed for your runs';
 
+/** On the card of a leader with no orders of its own. */
+export const NO_ORDERS_YET = 'No orders yet. Paracosm writes them from the title and the scores.';
+
 /** A leader's form. */
 export const LEADER_FORM = {
   name: 'Name',

@@ -1045,7 +1045,8 @@ screenTest('feature 5: no written leaders', async ({ page }) => {
         await expect(card.getByTestId('score-figure')).toHaveCount(0);
         await expect(card.getByTestId('no-written-leaders')).toHaveText(NO_WRITTEN_LEADERS);
         await expect(card.getByTestId('leader-orders')).toHaveCount(0);
-        await expect(card.getByRole('button')).toHaveCount(0);
+        // The first card offers to write the pair oneself; neither has a prompt to show or a leader to edit.
+        await expect(card.getByRole('button')).toHaveText(name === 'Leader 1' ? ['Write them yourself'] : []);
       }
       await leaders.scrollIntoViewIfNeeded();
       await picture(page, `leaders-none-written-1440-${look}`);

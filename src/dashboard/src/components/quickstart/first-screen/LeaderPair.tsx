@@ -48,6 +48,7 @@ import {
   LET_PARACOSM_WRITE,
   LOADING_LEADER,
   MIDDLE_BAND,
+  NO_ORDERS_YET,
   NO_WRITTEN_LEADERS,
   ORDERS_MARK,
   REMOVE,
@@ -118,7 +119,7 @@ function Orders({ leader, noneWritten }: { leader: PairLeader; noneWritten: bool
       ? <p className={styles.noLeaders} data-text="body" data-testid="no-written-leaders">{NO_WRITTEN_LEADERS}</p>
       : null;
   }
-  if (!leader.orders) return null;
+  if (!leader.orders) return <p className={styles.note} data-testid="leader-no-orders">{NO_ORDERS_YET}</p>;
   return (
     <>
       <Mark>{ORDERS_MARK}</Mark>
@@ -424,17 +425,19 @@ export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders 
       <div className={styles.keys}>
         {promptKey(leader)}
         {!locked && placed !== null && (
-          <button type="button" className={styles.edit} aria-label={editLeader(leader.name)} data-edit-place={leader.place}
-            onClick={() => setEditing(leader.place - 1)}>{EDIT}</button>
-        )}
-        {!locked && many && visitorWrites && (
-          <button type="button" className={styles.edit} aria-label={removeLeader(leader.name)}
-            onClick={() => {
-              keep(withoutPlace(scenario, size, chosen, leader.place - 1));
-              setEditing(null);
-              onSize?.(size - 1);
-              focusEdit(Math.min(leader.place - 1, size - 2));
-            }}>{REMOVE}</button>
+          <span className={styles.editKeys}>
+            <button type="button" className={styles.edit} aria-label={editLeader(leader.name)} data-edit-place={leader.place}
+              onClick={() => setEditing(leader.place - 1)}>{EDIT}</button>
+            {many && visitorWrites && (
+              <button type="button" className={styles.edit} aria-label={removeLeader(leader.name)}
+                onClick={() => {
+                  keep(withoutPlace(scenario, size, chosen, leader.place - 1));
+                  setEditing(null);
+                  onSize?.(size - 1);
+                  focusEdit(Math.min(leader.place - 1, size - 2));
+                }}>{REMOVE}</button>
+            )}
+          </span>
         )}
       </div>
     );
