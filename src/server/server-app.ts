@@ -5046,8 +5046,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const ids = new Set([visitorId, claimed?.visitorId ?? visitorId]);
       ids.delete(ANONYMOUS_VISITOR);
       // A Digital Twin whose scenario still compiles holds the key its request
-      // brought, and would open and run on it: it opens none.
-      for (const id of [...ids, null]) leaveWaitingTwins(id, undefined, runClaimOf(req));
+      // brought, and would open and run on it: it opens none. The visitor's
+      // own go, and the one whose token this brings.
+      leaveWaitingTwins(visitorId === ANONYMOUS_VISITOR ? null : visitorId, undefined, runClaimOf(req));
       const runs = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId), claimed]);
       // The runs their chats went to: those, else on a local server the
       // shared run they watch, whose agents go and which stays.
