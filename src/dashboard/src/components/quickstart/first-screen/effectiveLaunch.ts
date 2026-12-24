@@ -35,7 +35,8 @@ export type Payer = 'host' | 'own' | 'server';
 export interface LaunchSettings {
   overrides: KeyOverrides;
   lastLaunch: Record<string, unknown> | null;
-  choice?: ModelChoice;
+  /** What Settings holds, the last launch's own where nothing was chosen (readModelChoice): a run's choices are read here, never from `lastLaunch`. */
+  choice: ModelChoice;
 }
 
 /** The parts of the scenario the run's figures come from. */
@@ -325,12 +326,16 @@ function batchForEconomics(facts: ServerFacts, economics: Record<string, unknown
   return undefined;
 }
 
-/** The cost profile a run is sent: the one Settings holds, with the last launch's batch size where that launch ran on it. */
-function chosenEconomics({ choice, lastLaunch }: LaunchSettings): Record<string, unknown> | undefined {
+/**
+ * The cost profile a run is sent: the one Settings holds, with the last
+ * launch's batch size where that launch ran on the same profile. Where
+ * Settings holds none, that is the server's default, sent with a batch size
+ * alone.
+ */
+function chosenEconomics({ choice: { profileId }, lastLaunch }: LaunchSettings): Record<string, unknown> | undefined {
   const last = launchEconomics(lastLaunch?.economics);
-  const profileId = choice?.profileId;
-  if (!profileId) return last;
-  return last && (last.profileId ?? DEFAULT_PROFILE) === profileId ? { ...last, profileId } : { profileId };
+  const chosen = profileId ? { profileId } : undefined;
+  return last && (last.profileId ?? DEFAULT_PROFILE) === (profileId ?? DEFAULT_PROFILE) ? { ...last, ...chosen } : chosen;
 }
 
 /** The fields of a run's body that {@link chosenRunFields} sets. */
@@ -346,7 +351,7 @@ const CHOSEN_FIELDS = ['provider', 'baseUrl', 'models', 'economics', 'liveSearch
  * server's defaults.
  */
 export function chosenRunFields(server: ServerKeys, settings: LaunchSettings): SetupBody {
-  const { overrides, choice = {} } = settings;
+  const { overrides, choice } = settings;
   if (onHostKeys(overrides, server)) return {};
   const provider = runProvider(choice, overrides, server);
   const { model, baseUrl } = choiceModelRoute({ ...choice, provider });
@@ -391,7 +396,7 @@ export function effectiveLaunch(
   who: Payer,
 ): EffectiveLaunch {
   const turns = effectiveTurns(facts, scenario, settings, who);
-  const { overrides, choice = {} } = settings;
+  const { overrides, choice } = settings;
 
   const body: SetupBody = { ...sessionProviderKeys(overrides) };
   if (overrides.serper) body.serperKey = overrides.serper;
@@ -462,7 +467,7 @@ export function keyProviderName(settings: LaunchSettings): string | undefined {
   const keys = sessionProviderKeys(settings.overrides);
   if (keys.apiKey && !keys.anthropicKey) return providerName('openai');
   if (keys.anthropicKey && !keys.apiKey) return providerName('anthropic');
-  const chosen = settings.choice?.provider;
+  const chosen = settings.choice.provider;
   if (keys.apiKey && keys.anthropicKey && (chosen === 'openai' || chosen === 'anthropic')) return providerName(chosen);
   return undefined;
 }

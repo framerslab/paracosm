@@ -554,9 +554,7 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
   const effectiveEconomicsProfile = isLocked ? 'economy' : choice.profileId ?? DEFAULT_PROFILE;
   const searchHeld = searchHeldBy(choice, keyOverrides, server);
   const searches = searchHeld === null && choice.webSearch === true;
-  // Which search keys the server holds is not known until it has answered.
-  const searchNote = searchHeld === null ? (searches ? `${SEARCH_WORDS} ${SEARCH_BILLED}` : SEARCH_WORDS)
-    : searchHeld === 'key' && !envKeys ? SEARCH_WORDS : SEARCH_HELD[searchHeld];
+  const searchNote = searchHeld ? SEARCH_HELD[searchHeld] : searches ? `${SEARCH_WORDS} ${SEARCH_BILLED}` : SEARCH_WORDS;
   // The provider's facts as the server gave them; a provider other than
   // OpenAI and Anthropic takes a model name, and one on this computer an
   // address, in place of the key fields and the tier picker.

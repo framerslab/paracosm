@@ -13,7 +13,11 @@ import { hasSessionProviderKey, sessionProviderKeys, type SavedProviderKeys } fr
 import { isTieredProvider, MODEL_TIERS, OFFERED_MODELS, profileSearches, tierModels, type ModelTier, type TieredProvider, type TierModels } from './modelTiers.js';
 import type { DashboardEconomicsProfileId } from './economicsProfiles.js';
 
-/** What the server says of itself (GET /admin-config): whether it is the hosted demo, and which keys its environment holds. */
+/**
+ * What the server says of itself (GET /admin-config): whether it is the
+ * hosted demo, and which keys its environment holds. Neither is there until
+ * it has answered.
+ */
 export interface ServerKeys {
   hostedDemo?: boolean;
   keys?: Partial<Record<keyof KeyOverrides | 'brave', boolean>>;
@@ -74,13 +78,19 @@ export function withRole(choice: ModelChoice, provider: TieredProvider, tier: Mo
 /** Why a run cannot search the web: it is a free run, its profile never searches, or there is no search key it can use. */
 export type SearchHeld = 'free' | 'profile' | 'key';
 
-/** What keeps a run from searching the web, or null when it can. A server's own search keys count on a server of one's own alone. */
+/**
+ * What keeps a run from searching the web, or null when it can. A server's own
+ * search keys count on a server of one's own alone. Until the server has said
+ * which it holds, a missing key holds nothing back: the choice stands, and a run
+ * with nothing to search with uses the scenario's own sources.
+ */
 export function searchHeldBy(choice: ModelChoice, overrides: KeyOverrides, server: ServerKeys = {}): SearchHeld | null {
   if (onHostKeys(overrides, server)) return 'free';
   if (!profileSearches(choice.profileId ?? DEFAULT_PROFILE)) return 'profile';
   if ([overrides.serper, overrides.tavily, overrides.firecrawl].some(key => normalizeCredential(key) !== undefined)) return null;
-  const held: NonNullable<ServerKeys['keys']> = server.hostedDemo ? {} : server.keys ?? {};
-  return held.serper || held.tavily || held.firecrawl || held.brave ? null : 'key';
+  if (server.hostedDemo) return 'key';
+  const { keys } = server;
+  return !keys || keys.serper || keys.tavily || keys.firecrawl || keys.brave ? null : 'key';
 }
 
 /** The address typed for a model on this computer, written out in full: `localhost:11434` is http://localhost:11434. Null for what is no address. */

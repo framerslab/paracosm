@@ -9,6 +9,8 @@
  * the key overrides that provider takes, through `readLaunchSettings`, as
  * Start does, so the localStorage contract lives in one place. What keeps a
  * press from starting a run is said under the item, with the menu still open.
+ * With no key of the visitor's, it waits as Start does until the server has said
+ * whose keys a run uses and which it holds.
  *
  * @module paracosm/dashboard/layout/RunAgainItem
  */
@@ -25,8 +27,8 @@ import { resolveSetupRedirectHref } from '../../tab-routing';
 import { sendRunEvent } from '../../analytics/send';
 import { emitLaunched, markRunLaunchHandoff } from '../../scenario-sync';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
-import { readLaunchSettings, relaunchConfig, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
-import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
+import { payer, readLaunchSettings, relaunchConfig, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
+import { useServerFacts } from '../quickstart/first-screen/useServerFacts';
 
 export function RunAgainItem({ className, wordsClassName }: { className: string; wordsClassName: string }) {
   const [launching, setLaunching] = useState(false);
@@ -34,10 +36,15 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
   const runStart = useRunStart();
-  const adminConfig = useServerFactsIfProvided()?.adminConfig;
+  const { adminConfig } = useServerFacts();
+  const settingsKnown = adminConfig.status === 'ready'
+    || payer({ adminConfig }, readLaunchSettings(safeLocalStorage()).overrides) === 'own';
+  const waits = !scenarioReady ? 'Loading scenario…'
+    : settingsKnown ? null
+      : adminConfig.status === 'loading' ? 'Reading the server’s settings…' : 'The server’s settings could not be read. Asking again…';
 
   const handleClick = useCallback(async () => {
-    if (launching || !scenarioReady) return;
+    if (launching || waits) return;
     setNotice(undefined);
     setLaunching(true);
     try {
@@ -47,7 +54,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
         setNotice(`No previous launch config found for ${scenario.labels.name}. Run once from Settings first.`);
         return;
       }
-      const next = buildNextRunConfig(relaunchConfig(adminConfig ?? {}, prev, settings), overrides);
+      const next = buildNextRunConfig(relaunchConfig(adminConfig, prev, settings), overrides);
       const transportError = visitorKeyTransportError(next);
       if (transportError) {
         setNotice(transportError);
@@ -116,7 +123,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
     } finally {
       setLaunching(false);
     }
-  }, [launching, scenarioReady, scenario.id, scenario.labels.name, runStart, adminConfig]);
+  }, [launching, waits, scenario.id, scenario.labels.name, runStart, adminConfig]);
 
   return (
     <>
@@ -126,9 +133,9 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
         className={className}
         onClick={() => { void handleClick(); }}
         // Not `disabled`: the menu's arrow keys still reach it, and its words say what it waits for.
-        aria-disabled={launching || !scenarioReady || undefined}
+        aria-disabled={launching || waits !== null || undefined}
       >
-        {launching ? 'Launching…' : scenarioReady ? 'Run again with seed+1' : 'Loading scenario…'}
+        {launching ? 'Launching…' : waits ?? 'Run again with seed+1'}
         <span className={wordsClassName}>Spin up a new run with the same leaders + scenario, seed bumped by one.</span>
       </button>
       {notice && <p className={wordsClassName} role="alert">{notice}</p>}

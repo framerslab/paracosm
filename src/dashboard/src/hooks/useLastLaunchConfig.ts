@@ -184,6 +184,16 @@ function launchedProvider(last: Record<string, unknown>): Pick<ModelChoice, 'pro
 }
 
 /**
+ * The cost profile a last launch chose. Economy is read as none: Settings
+ * saved it with every free run, whatever the visitor had chosen, and a saved
+ * launch does not say who paid. Economy chosen in Settings is saved there.
+ */
+function launchedProfile(last: Record<string, unknown>): DashboardEconomicsProfileId | undefined {
+  const profileId = isRecord(last.economics) ? last.economics.profileId : undefined;
+  return isEconomicsProfileId(profileId) && profileId !== 'economy' ? profileId : undefined;
+}
+
+/**
  * What Settings holds, for Settings and for everything that runs on it: Start,
  * Run again, the leaders a run writes, a brief's compile, Studio and the
  * Digital twin. It is what a person chose there, saved as they chose it; what
@@ -195,11 +205,11 @@ export function readModelChoice(storage: StorageLike | null): ModelChoice {
   const last = storage ? readLastLaunchConfig(storage) : null;
   if (!last) return saved;
   const launched: Pick<ModelChoice, 'provider' | 'byProvider'> = saved.provider ? {} : launchedProvider(last);
-  const profileId = isRecord(last.economics) ? last.economics.profileId : undefined;
+  const profileId = launchedProfile(last);
   const byProvider = { ...launched.byProvider, ...saved.byProvider };
   return {
     ...launched,
-    ...(isEconomicsProfileId(profileId) ? { profileId } : {}),
+    ...(profileId ? { profileId } : {}),
     ...(typeof last.liveSearch === 'boolean' ? { webSearch: last.liveSearch } : {}),
     ...saved,
     ...(Object.keys(byProvider).length ? { byProvider } : {}),

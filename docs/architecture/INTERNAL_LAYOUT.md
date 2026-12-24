@@ -44,7 +44,7 @@ Per-turn simulation execution. LLM-driven, async, stateful. Subfolders:
 - `swarm/` — pure projection functions over `RunArtifact` swarm view
 - `research/` — citation/research memory
 - `validators/` — Zod validators for LLM responses (commander, department, director, reactions, verdict)
-- `economics/` — cost-tracker, pricing, economics-profile
+- `economics/` — cost-tracker, pricing, default-models, economics-profile
 - `io/` — output-writer, build-artifact, sse-envelope, citations-catalog, canonical-json, world-snapshot
 - `util/` — parsers, runtime-helpers, provider-errors, generic-fingerprint
 

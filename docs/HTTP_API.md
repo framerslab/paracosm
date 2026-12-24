@@ -811,7 +811,7 @@ Reports what the dashboard may show: whether the server takes admin writes (`adm
   "batch": { "maxConcurrency": 8 },
   "compile": { "maxSearches": 5 },
   "memoryScenarios": [],
-  "keys": { "openai": true, "anthropic": false, "serper": false, "firecrawl": false, "tavily": false, "cohere": false }
+  "keys": { "openai": true, "anthropic": false, "serper": false, "firecrawl": false, "tavily": false, "brave": false, "cohere": false }
 }
 ```
 
@@ -819,6 +819,7 @@ Reports what the dashboard may show: whether the server takes admin writes (`adm
 - `run` gives the bounds of a run's leader count and turns. The size control on Run offers 2 to 300 leaders on the visitor's own key.
 - `batch.maxConcurrency` is how many leaders of a run of more than two the server runs at once by default. On the hosted demo `PARACOSM_BATCH_CONCURRENCY` (a whole number above 0) sets it for the site, for runs on the default economics profile. Another profile runs at its own concurrency, and `economics.batchConcurrency` on `POST /setup` sets it for one run. How it works names the figure a launch from Run takes.
 - `visitorKeyIdleMinutes` is the server's idle limit for the keys a finished run or a visitor-key chat agent holds. Settings and the Privacy page (`/privacy#keys`) print it. **Forget my keys** in Settings clears this tab's keys at once and asks the server to drop them with [`POST /forget-keys`](#post-forget-keys).
+- `keys` names each provider and search key the server's environment sets. On a server of your own the dashboard sends a run to the provider whose key it holds, and offers web search when it holds a Serper, Tavily, Firecrawl or Brave key. On the hosted demo those keys are the host's, so a run searches on a search key of the visitor's alone.
 - A local or platform answer leaves out `demoCaps.maxActors`, `run` and `batch`.
 
 The answer carries `Cache-Control: no-store` and `Vary: Cookie`.
