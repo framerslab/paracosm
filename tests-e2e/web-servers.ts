@@ -489,7 +489,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
         ...FRAME_SERVERS_SPECS,
         'builder-compile.spec.ts', 'builder-tabs.spec.ts', 'consent-bar.spec.ts', 'digital-twin-events.spec.ts',
         'digital-twin-page.spec.ts', 'landing-below-first-screen.spec.ts', 'landing-first-screen.spec.ts',
-        'landing-leader-card.spec.ts', 'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
+        'landing-leader-card.spec.ts', 'run-figures.spec.ts', 'run-leaders.spec.ts', 'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
         'site-header-pictures.spec.ts', 'tab-keeps-its-run.spec.ts', 'visitor-keys-and-age.spec.ts',
       ],
     }),

@@ -442,7 +442,7 @@ export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders 
   /** The form in a card's place, or null while it is shut. */
   const formOf = (index: number) => {
     const item = cards[index];
-    if (editing !== index || locked || !item) return null;
+    if (editing !== index || locked || placed === null || !item) return null;
     return (
       <LeaderForm
         key={index}
