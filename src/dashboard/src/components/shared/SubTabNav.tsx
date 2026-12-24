@@ -20,29 +20,34 @@ export interface SubTabNavProps<T extends string> {
   active: T;
   onChange: (id: T) => void;
   ariaLabel: string;
+  /** What stands at the row's right end, beside the tabs and outside their list: the Event Log's count. */
+  end?: React.ReactNode;
 }
 
-export function SubTabNav<T extends string>({ options, active, onChange, ariaLabel }: SubTabNavProps<T>): JSX.Element {
+export function SubTabNav<T extends string>({ options, active, onChange, ariaLabel, end }: SubTabNavProps<T>): JSX.Element {
   return (
-    <div role="tablist" aria-label={ariaLabel} className={styles.tablist}>
-      {options.map((opt) => {
-        const isActive = opt.id === active;
-        const className = isActive
-          ? `${styles.tab} ${styles.tabActive}`
-          : styles.tab;
-        return (
-          <button
-            key={opt.id}
-            role="tab"
-            aria-selected={isActive}
-            onClick={() => onChange(opt.id)}
-            type="button"
-            className={className}
-          >
-            {opt.label}
-          </button>
-        );
-      })}
+    <div className={styles.band}>
+      <div role="tablist" aria-label={ariaLabel} className={styles.tablist}>
+        {options.map((opt) => {
+          const isActive = opt.id === active;
+          const className = isActive
+            ? `${styles.tab} ${styles.tabActive}`
+            : styles.tab;
+          return (
+            <button
+              key={opt.id}
+              role="tab"
+              aria-selected={isActive}
+              onClick={() => onChange(opt.id)}
+              type="button"
+              className={className}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+      {end}
     </div>
   );
 }

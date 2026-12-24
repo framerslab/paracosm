@@ -5,14 +5,22 @@
 // light mode, so a hard-coded near-black color (the previous inline
 // value) produced unreadable brown-on-brown in light mode.
 
-.tablist {
+// A band across its tab; its keys in the page frame (assets/site-header.css),
+// and at its right end what the tab shown says there.
+.band {
   display: flex;
-  gap: 4px;
-  // A band across its tab; its keys in the page frame (assets/site-header.css).
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   padding: 8px var(--page-inset);
   border-bottom: 1px solid var(--border);
   background: var(--bg-deep);
   flex-shrink: 0;
+}
+
+.tablist {
+  display: flex;
+  gap: 4px;
 }
 
 .tab {

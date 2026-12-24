@@ -1881,6 +1881,7 @@ function AppContent() {
                 >
                   <SettingsPanel
                     events={sse.events}
+                    logFeed={{ read: sse.feedRead, failed: sse.status === 'error', missing: sse.status === 'replay_not_found', retry: sse.reconnect }}
                     initialSubTab={settingsInitialSubTab}
                     onClearLocal={handleClear}
                     onWipeServer={wipeServer}

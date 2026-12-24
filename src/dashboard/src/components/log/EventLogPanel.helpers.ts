@@ -5,11 +5,12 @@
  * @module paracosm/cli/dashboard/components/log/EventLogPanel.helpers
  */
 import type { SimEvent } from '../../hooks/useSSE';
+import { eventWords } from './eventLogWords';
 
 /**
  * Filter state owned by EventLogPanel. Every axis is independently
  * optional; the empty value for each means "do not filter on this
- * axis". {@link applyLogFilters} applies them conjunctively.
+ * axis". {@link shownPlaces} applies them conjunctively.
  */
 export interface LogFilters {
   /** Free-text substring, lower-cased on compare. `''` = no filter. */
@@ -42,39 +43,61 @@ export function emptyFilters(): LogFilters {
   };
 }
 
+/** Whether any filter is set. */
+export function hasLogFilter(filters: LogFilters): boolean {
+  return sheetFilterCount(filters) > 0 || filters.query !== '' || filters.toolHash !== '';
+}
+
+/** How many of the three filters behind a phone's Filters key are set: the kinds, the leader and the turns. */
+export function sheetFilterCount(filters: LogFilters): number {
+  return Number(filters.types.size > 0) + Number(filters.leader !== null) + Number(filters.turnRange !== null);
+}
+
 /**
- * Apply the filter set to the event stream. Returns a new array
- * preserving order. Axes are AND'd together: an event must pass
- * every active filter.
+ * Whether an event passes the filter set. Axes are AND'd together: an
+ * event must pass every active filter.
  */
-export function applyLogFilters(
-  events: SimEvent[],
-  filters: LogFilters,
-): SimEvent[] {
-  const q = filters.query.toLowerCase();
+function logMatcher(filters: LogFilters): (event: SimEvent) => boolean {
+  const q = filters.query.trim().toLowerCase();
   const typesActive = filters.types.size > 0;
-  const hasRange = filters.turnRange !== null;
   const range = filters.turnRange;
   const hash = filters.toolHash.toLowerCase();
 
-  return events.filter((e) => {
+  return (e) => {
     if (typesActive && !filters.types.has(e.type)) return false;
 
-    if (filters.leader !== null) {
-      if (e.leader !== filters.leader) return false;
-    }
+    if (filters.leader !== null && e.leader !== filters.leader) return false;
 
-    if (hasRange && range) {
+    if (range) {
       const t = extractTurn(e);
       if (t === undefined || t < range[0] || t > range[1]) return false;
     }
 
     if (hash && !matchesToolHash(e, hash, filters.toolExact)) return false;
 
-    if (q && !matchesQuery(e, q)) return false;
+    return !q || searchedWords(e).includes(q);
+  };
+}
 
-    return true;
-  });
+/** The places in `events` of the events that pass the filter set, in their order: a row keeps its event's own number. */
+export function shownPlaces(events: readonly SimEvent[], filters: LogFilters): number[] {
+  const matches = logMatcher(filters);
+  const places: number[] = [];
+  events.forEach((event, place) => { if (matches(event)) places.push(place); });
+  return places;
+}
+
+/** Where `place` stands in `places`, which run upward; -1 when it is not among them. */
+export function rowOf(places: readonly number[], place: number): number {
+  let low = 0;
+  let high = places.length - 1;
+  while (low <= high) {
+    const middle = (low + high) >> 1;
+    if (places[middle] === place) return middle;
+    if (places[middle] < place) low = middle + 1;
+    else high = middle - 1;
+  }
+  return -1;
 }
 
 function extractTurn(e: SimEvent): number | undefined {
@@ -82,15 +105,25 @@ function extractTurn(e: SimEvent): number | undefined {
   return typeof t === 'number' ? t : undefined;
 }
 
-function matchesQuery(e: SimEvent, query: string): boolean {
-  if (e.type.toLowerCase().includes(query)) return true;
-  if (typeof e.leader === 'string' && e.leader.toLowerCase().includes(query)) return true;
+/** What a search reads of each event, kept so that typing on a large run reads each event once. */
+const searched = new WeakMap<SimEvent, string>();
+
+/**
+ * The words a search looks through, lower-cased: the event's kind, leader,
+ * title, summary, department, tool name and outcome, and what its row says,
+ * so a person finds what they can read.
+ */
+function searchedWords(e: SimEvent): string {
+  const known = searched.get(e);
+  if (known !== undefined) return known;
   const d = (e.data ?? {}) as Record<string, unknown>;
-  for (const key of ['title', 'summary', 'department', 'name'] as const) {
-    const v = d[key];
-    if (typeof v === 'string' && v.toLowerCase().includes(query)) return true;
-  }
-  return false;
+  const { lead, text } = eventWords(e);
+  const words = [e.type, e.leader, d.title, d.summary, d.department, d.name, d.outcome, lead + text]
+    .filter((v): v is string => typeof v === 'string')
+    .join('\n')
+    .toLowerCase();
+  searched.set(e, words);
+  return words;
 }
 
 /**
@@ -115,22 +148,29 @@ function matchesToolHash(e: SimEvent, wanted: string, whole: boolean): boolean {
   return false;
 }
 
-/**
- * Derive the universe of filter facets from the events currently in
- * view. Used to populate the checkbox list, leader dropdown, and
- * turn-range slider bounds.
- */
-export function extractAvailableFacets(events: SimEvent[]): {
+/** What a run's events can be narrowed by. */
+export interface LogFacets {
+  /** The kinds of event, by name. */
   types: string[];
+  /** How many events there are of each kind. */
+  counts: ReadonlyMap<string, number>;
+  /** The leaders, in the order they first speak. */
   actors: string[];
   maxTurn: number;
-} {
-  const types = new Set<string>();
+}
+
+/**
+ * Derive the universe of filter facets from the events currently in
+ * view. Used to populate the tick boxes with their counts, the leader
+ * dropdown, and the turn fields' bounds.
+ */
+export function extractAvailableFacets(events: readonly SimEvent[]): LogFacets {
+  const counts = new Map<string, number>();
   const actors: string[] = [];
   const seenActors = new Set<string>();
   let maxTurn = 0;
   for (const e of events) {
-    if (e.type) types.add(e.type);
+    if (e.type) counts.set(e.type, (counts.get(e.type) ?? 0) + 1);
     if (typeof e.leader === 'string' && e.leader && !seenActors.has(e.leader)) {
       seenActors.add(e.leader);
       actors.push(e.leader);
@@ -139,10 +179,21 @@ export function extractAvailableFacets(events: SimEvent[]): {
     if (t !== undefined && t > maxTurn) maxTurn = t;
   }
   return {
-    types: [...types].sort(),
+    types: [...counts.keys()].sort(),
+    counts,
     actors,
     maxTurn,
   };
+}
+
+/**
+ * The turn filter that two typed ends stand for, whichever is the larger;
+ * null when they span every turn the run has, which filters nothing.
+ */
+export function turnRangeOf(from: number, to: number, maxTurn: number): [number, number] | null {
+  const low = Math.min(from, to);
+  const high = Math.max(from, to);
+  return low <= 0 && high >= maxTurn ? null : [low, high];
 }
 
 /**

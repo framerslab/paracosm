@@ -6,14 +6,22 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { SimEvent } from '../../hooks/useSSE';
 import {
-  applyLogFilters,
   emptyFilters,
   extractAvailableFacets,
+  hasLogFilter,
   hrefWithLogFilters,
   parseFiltersFromUrl,
+  rowOf,
   serializeFiltersToUrl,
+  sheetFilterCount,
+  shownPlaces,
+  turnRangeOf,
   type LogFilters,
 } from './EventLogPanel.helpers.js';
+
+/** The events the log lists under a filter set, in its order. */
+const applyLogFilters = (events: SimEvent[], filters: LogFilters): SimEvent[] =>
+  shownPlaces(events, filters).map(place => events[place]);
 
 const mk = (
   type: string,
@@ -77,6 +85,33 @@ test('applyLogFilters: query matches tool name', () => {
 test('applyLogFilters: empty query matches all', () => {
   const filters = { ...emptyFilters(), query: '' };
   assert.deepEqual(applyLogFilters(sample, filters), sample);
+});
+
+test('applyLogFilters: a search finds what a row says, not only the fields it came from', () => {
+  const events: SimEvent[] = [
+    mk('decision_made', { leader: 'Aria', data: { turn: 1, decision: 'Land at Valles Marineris rim.' } }),
+    mk('outcome', { leader: 'Aria', data: { turn: 1, outcome: 'risky_success' } }),
+    mk('specialist_done', { leader: 'Aria', data: { turn: 1, department: 'food-systems', reportSummary: 'Store a year of grain.' } }),
+  ];
+  const found = (query: string) => shownPlaces(events, { ...emptyFilters(), query });
+  assert.deepEqual(found('valles marineris'), [0]);
+  assert.deepEqual(found('it worked'), [1]);
+  assert.deepEqual(found('Food systems: store'), [2]);
+  // The engine's own words find it as well, and spaces typed at either end change nothing.
+  assert.deepEqual(found('risky_success'), [1]);
+  assert.deepEqual(found(' outcome '), [1]);
+});
+
+test('shownPlaces: a row keeps its event\'s own number under a filter', () => {
+  assert.deepEqual(shownPlaces(sample, { ...emptyFilters(), types: new Set(['turn_done']) }), [5, 6]);
+  assert.deepEqual(shownPlaces(sample, emptyFilters()), sample.map((_, place) => place));
+});
+
+test('rowOf: finds an event\'s row among the rows shown, and none for an event the filter leaves out', () => {
+  const places = [0, 3, 5, 6, 40];
+  assert.deepEqual(places.map(place => rowOf(places, place)), [0, 1, 2, 3, 4]);
+  for (const absent of [-1, 1, 4, 41]) assert.equal(rowOf(places, absent), -1, String(absent));
+  assert.equal(rowOf([], 0), -1);
 });
 
 // -- applyLogFilters: types ----------------------------------------------
@@ -220,6 +255,32 @@ test('extractAvailableFacets: collects unique types + actors + max turn', () => 
   assert.deepEqual(f.types.sort(), ['decision_made', 'outcome', 'specialist_done', 'turn_done', 'turn_start']);
   assert.deepEqual(f.actors, ['Aria', 'Vik']);
   assert.equal(f.maxTurn, 6);
+  assert.deepEqual(Object.fromEntries(f.counts), { turn_start: 2, specialist_done: 2, decision_made: 1, turn_done: 2, outcome: 1 });
+});
+
+// -- the turns typed ------------------------------------------------------
+
+test('turnRangeOf: two typed turns filter in either order, and every turn of the run filters nothing', () => {
+  assert.deepEqual(turnRangeOf(2, 4, 6), [2, 4]);
+  assert.deepEqual(turnRangeOf(4, 2, 6), [2, 4]);
+  assert.deepEqual(turnRangeOf(1, 6, 6), [1, 6]);
+  assert.equal(turnRangeOf(0, 6, 6), null);
+  assert.equal(turnRangeOf(0, 12, 6), null);
+});
+
+test('hasLogFilter and sheetFilterCount: what counts as set, and what a phone\'s Filters key counts', () => {
+  assert.equal(hasLogFilter(emptyFilters()), false);
+  const set: Array<[Partial<LogFilters>, number]> = [
+    [{ query: 'food' }, 0],
+    [{ toolHash: 'radiation' }, 0],
+    [{ types: new Set(['outcome']) }, 1],
+    [{ leader: 'Aria', turnRange: [2, 4] }, 2],
+  ];
+  for (const [patch, sheet] of set) {
+    const filters = { ...emptyFilters(), ...patch };
+    assert.equal(hasLogFilter(filters), true, JSON.stringify(patch));
+    assert.equal(sheetFilterCount(filters), sheet, JSON.stringify(patch));
+  }
 });
 
 // -- URL round-trip -------------------------------------------------------

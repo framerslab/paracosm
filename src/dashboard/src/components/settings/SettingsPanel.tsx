@@ -12,7 +12,7 @@ import { LoadPriorRunsCTA } from './LoadPriorRunsCTA';
 import { ModelRoles } from './ModelRoles';
 import { isTieredProvider } from './modelTiers';
 import { chosenProviderPart, DEFAULT_PROFILE, modelAddress, runProvider, searchHeldBy, withProviderChoice, type SearchHeld, type ServerKeys } from './runChoices';
-import { EventLogPanel } from '../log/EventLogPanel';
+import { EventLogPanel, type LogFeed } from '../log/EventLogPanel';
 import { SubTabNav } from '../shared/SubTabNav';
 import { createDashboardTabHref, getDashboardTabFromHref, requestsRunSettingsFocus, resolveSetupRedirectHref, setSubTabUrlParam, settingsKeyFocusField, SETTINGS_KEY_REQUEST } from '../../tab-routing';
 import { emitLaunched, markScenarioSwitched, subscribeScenarioUpdates } from '../../scenario-sync';
@@ -220,6 +220,9 @@ export interface SettingsPanelProps {
    *  SSE pipe is ready) can omit it; the sub-tab just renders an empty
    *  log in that case. */
   events?: SimEvent[];
+  /** What the page knows of the feed those events come from, which the log's
+   *  waiting, failed and missing states read. */
+  logFeed?: LogFeed;
   /** Sub-tab to land on. Used by tab-routing redirects: `?tab=log`
    *  lands on `settings?subTab=log` for backward compat with deep
    *  links from before the merge. */
@@ -318,8 +321,10 @@ function holdRunSettingsFocus(): () => void {
   return release;
 }
 
-export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLocal, onWipeServer, onOpenStoredData }: SettingsPanelProps = {}) {
+export function SettingsPanel({ events = [], logFeed, initialSubTab = 'config', onClearLocal, onWipeServer, onOpenStoredData }: SettingsPanelProps = {}) {
   const [subTab, setSubTab] = useState<SettingsSubTab>(initialSubTab);
+  // The tab row's right end, where the open Event Log writes its count.
+  const [logCount, setLogCount] = useState<HTMLElement | null>(null);
   const openAiField = useRef<HTMLInputElement>(null);
   const anthropicField = useRef<HTMLInputElement>(null);
   const focusedKeyField = useRef(false);
@@ -712,8 +717,9 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
         active={subTab}
         onChange={handleSubTabChange}
         ariaLabel="Settings sub-navigation"
+        end={subTab === 'log' && <div ref={setLogCount} />}
       />
-      {subTab === 'log' && <EventLogPanel events={events} />}
+      {subTab === 'log' && <EventLogPanel events={events} feed={logFeed} countSlot={logCount} />}
       {subTab === 'config' && (
     <div className={`settings-content ${styles.content}`}>
       {/* Prior-runs CTA — surfaces saved sessions at the top so users
