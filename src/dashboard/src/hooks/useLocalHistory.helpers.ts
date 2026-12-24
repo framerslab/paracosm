@@ -32,7 +32,7 @@ export interface LocalHistorySummary {
   actorNames: string[];
   turnCount: number;
   eventCount: number;
-  /** Total run cost USD when `_cost.totalCostUSD` was present on the last event. */
+  /** What the run cost in USD: every leader's last `_cost.totalCostUSD` and the verdict's; absent when no event carried one. */
   totalCostUSD?: number;
 }
 
@@ -97,7 +97,8 @@ export function keptRunKind(
 
 /**
  * Read the ring from storage. Returns `[]` on missing / malformed /
- * non-array payloads — never throws.
+ * non-array payloads — never throws. A run's cost is read from its events
+ * again: a run kept before every leader's was added up holds one leader's.
  */
 export function readHistory(storage: StorageLike): LocalHistoryEntry[] {
   try {
@@ -105,7 +106,10 @@ export function readHistory(storage: StorageLike): LocalHistoryEntry[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed as LocalHistoryEntry[];
+    return (parsed as LocalHistoryEntry[]).map(entry => {
+      const cost = entry?.summary ? runCost((entry.events ?? []) as unknown as EventLike[], entry.verdict) : undefined;
+      return cost === undefined ? entry : { ...entry, summary: { ...entry.summary, totalCostUSD: cost } };
+    });
   } catch {
     return [];
   }
@@ -161,17 +165,17 @@ interface EventLike {
 /**
  * Compute a ring-summary snapshot from the event stream. Same
  * inference rules as F9's `extractPreviewMetadata`: unique leader
- * names in first-seen order, max turn across events, event count,
- * cost from `_cost.totalCostUSD` on the last event that carried it.
+ * names in first-seen order, max turn across events, event count.
+ * The cost is the run's, as Reports adds it up ({@link runCost}).
  */
 export function summarizeEvents(
   events: SimEvent[],
   _results: unknown[],
+  verdict?: Record<string, unknown> | null,
 ): LocalHistorySummary {
   const actorNames: string[] = [];
   const seen = new Set<string>();
   let maxTurn = 0;
-  let totalCostUSD: number | undefined;
 
   const list = (events ?? []) as unknown as EventLike[];
   for (const e of list) {
@@ -181,8 +185,6 @@ export function summarizeEvents(
     }
     const turn = extractTurn(e);
     if (turn > maxTurn) maxTurn = turn;
-    const cost = extractCost(e);
-    if (cost !== undefined) totalCostUSD = cost;
   }
 
   const summary: LocalHistorySummary = {
@@ -190,8 +192,25 @@ export function summarizeEvents(
     turnCount: maxTurn,
     eventCount: list.length,
   };
+  const totalCostUSD = runCost(list, verdict);
   if (totalCostUSD !== undefined) summary.totalCostUSD = totalCostUSD;
   return summary;
+}
+
+/**
+ * What a run cost in USD. Each leader's `_cost` is the leader's spend so
+ * far, so its last one is its total; the totals are added up, with what the
+ * verdict cost where its frame says so. Undefined when no event carries one.
+ */
+function runCost(events: readonly EventLike[], verdict: Record<string, unknown> | null | undefined): number | undefined {
+  const byLeader = new Map<string, number>();
+  for (const event of events) {
+    const cost = extractCost(event);
+    if (cost !== undefined) byLeader.set(typeof event.leader === 'string' ? event.leader : '', cost);
+  }
+  if (byLeader.size === 0) return undefined;
+  const judged = extractCost({ data: verdict }) ?? 0;
+  return Math.round([...byLeader.values()].reduce((sum, cost) => sum + cost, judged) * 10000) / 10000;
 }
 
 function extractTurn(e: EventLike): number {
@@ -242,7 +261,7 @@ export function migrateLegacySlot(
     results,
     verdict,
     scenarioShortName,
-    summary: summarizeEvents(events, results),
+    summary: summarizeEvents(events, results, verdict),
   };
 }
 

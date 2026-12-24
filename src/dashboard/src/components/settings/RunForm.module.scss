@@ -1,0 +1,200 @@
+// The run form behind its shut row in Settings. Its parts (the leader cards,
+// the replay card) take their sizes and tones from the type scale's tokens,
+// so the scale is read here at the site's reading sizes: nothing in the form
+// is smaller than --font-read, and its quiet words clear 7 to 1 on its
+// grounds.
+.form {
+  --font-3xs: var(--font-read);
+  --font-2xs: var(--font-read);
+  --font-xs: var(--font-read);
+  --font-sm: var(--font-read);
+  --font-md: var(--font-read);
+  --font-lg: var(--font-read);
+  --font-xl: var(--font-read-body);
+  --font-2xl: var(--font-read-body);
+  --text-3: var(--text-2);
+  --text-4: var(--text-2);
+  --border: var(--edge-control);
+
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+  padding-block: 16px;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.label {
+  display: block;
+  margin-block-end: 4px;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+}
+
+.held {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.input {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--frame-target-size);
+  padding: 8px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  // A figure a free run is held to is read, not dimmed: the words beside its name say why it is shut.
+  &:disabled {
+    background-color: var(--bg-card);
+    -webkit-text-fill-color: currentColor;
+    opacity: 1;
+    cursor: not-allowed;
+  }
+}
+
+.scenarioRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px 12px;
+  align-items: center;
+
+  .label { margin: 0; }
+
+  @media (min-width: 768px) {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+  }
+}
+
+.scenarioActive {
+  color: var(--text-2);
+  overflow-wrap: anywhere;
+
+  strong { color: var(--text-1); }
+}
+
+.scenarioName {
+  margin: 0;
+  font: 600 var(--font-read-body)/1.4 var(--sans);
+}
+
+.lead {
+  margin: 0;
+  max-inline-size: 72ch;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--frame-target-size);
+    color: var(--text-1);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+.leadersGrid {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.cohortGrid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+}
+
+.leaderCard {
+  position: relative;
+  min-inline-size: 0;
+}
+
+.leaderRemove {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 4px;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  inline-size: var(--frame-target-size);
+  block-size: var(--frame-target-size);
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1 var(--sans);
+  cursor: pointer;
+
+  &:hover { border-color: var(--rust); }
+}
+
+.leadersAdd {
+  min-inline-size: 0;
+}
+
+.button {
+  min-block-size: var(--frame-target-size);
+  padding-inline: 14px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
+
+  &:hover { border-color: var(--amber); }
+}
+
+.fieldset {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  margin: 0;
+  padding: 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-xl);
+}
+
+.legend {
+  padding-inline: 8px;
+  font: 600 var(--font-read-body)/1.4 var(--sans);
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  align-items: end;
+}
+
+.launchRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.launch {
+  min-block-size: var(--frame-target-size);
+  padding-inline: 24px;
+  border: 1px solid var(--rust);
+  border-radius: var(--radius-lg);
+  background: var(--rust);
+  color: var(--text-contrast);
+  font: 600 var(--font-read-body)/1.4 var(--sans);
+  cursor: pointer;
+
+  &:disabled {
+    border-color: var(--edge-control);
+    background: transparent;
+    color: var(--text-1);
+    cursor: wait;
+  }
+}
+
+.form :is(a, button, input, select, textarea, fieldset):focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}

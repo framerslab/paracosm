@@ -56,12 +56,25 @@ export function BrokenLinkMark({ className }: MarkProps) {
   );
 }
 
-/** A triangle with a bar and a dot, in the accent: beside every failure sentence that is not a lost load. */
-export function WarningGlyph({ className }: MarkProps) {
+/** A chevron, in the words' own colour: beside a control that opens a list or a part under it. */
+export function Chevron({ className }: MarkProps) {
+  return (
+    <svg className={className} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+/**
+ * A triangle with a bar and a dot, in the accent: beside every failure
+ * sentence that is not a lost load. In --rust (`tone`) where the part it
+ * stands in is edged in it, as a refused key's row is.
+ */
+export function WarningGlyph({ className, tone = 'amber' }: MarkProps & { tone?: 'amber' | 'rust' }) {
   return (
     <svg
       className={className}
-      style={{ color: 'var(--amber)' }}
+      style={{ color: `var(--${tone})` }}
       width="20"
       height="20"
       viewBox="0 0 20 20"

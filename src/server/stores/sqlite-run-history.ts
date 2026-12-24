@@ -70,6 +70,7 @@ interface RunRow {
   turns?: number | null;
   end_state?: string | null;
   winner?: string | null;
+  verdict_cost_usd?: number | null;
 }
 
 function rowToRecord(row: RunRow): RunRecord {
@@ -103,6 +104,7 @@ function rowToRecord(row: RunRow): RunRecord {
   if (row.turns != null) record.turns = Number(row.turns);
   if (row.end_state === 'completed' || row.end_state === 'stopped' || row.end_state === 'failed') record.endState = row.end_state;
   if (row.winner != null) record.winner = row.winner;
+  if (row.verdict_cost_usd != null) record.verdictCostUSD = Number(row.verdict_cost_usd);
   if (row.summary_metric != null) record.summaryMetric = row.summary_metric;
   if (row.summary_trajectory !== null) {
     try {
@@ -191,6 +193,9 @@ async function ensureRunsColumns(adapter: StorageAdapter): Promise<void> {
     ['turns', 'INTEGER'],
     ['end_state', 'TEXT'],
     ['winner', 'TEXT'],
+    // What the launch's verdict cost, on the launch's first record alone
+    // (RunRecord.verdictCostUSD). NULL on every other record.
+    ['verdict_cost_usd', 'REAL'],
   ];
   for (const [name, type] of newCols) {
     try {
@@ -216,6 +221,7 @@ async function ensureRunsOwnerColumnOnPostgres(adapter: StorageAdapter): Promise
   await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS end_state TEXT');
   await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS winner TEXT');
   await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS summary_metric TEXT');
+  await adapter.exec('ALTER TABLE runs ADD COLUMN IF NOT EXISTS verdict_cost_usd REAL');
 }
 
 async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
@@ -246,7 +252,8 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
       run_key             TEXT,
       turns               INTEGER,
       end_state           TEXT,
-      winner              TEXT
+      winner              TEXT,
+      verdict_cost_usd    REAL
     );
   `);
   await adapter.exec(`CREATE INDEX IF NOT EXISTS idx_runs_created_at        ON runs (created_at DESC);`);
@@ -301,6 +308,7 @@ function buildInsertParams(run: RunRecord, options: InsertRunOptions | undefined
     turns: run.turns ?? null,
     endState: run.endState ?? null,
     winner: run.winner ?? null,
+    verdictCostUSD: run.verdictCostUSD ?? null,
   };
 }
 
@@ -309,12 +317,12 @@ const INSERT_RUN_SQL = `
     (run_id, created_at, scenario_id, scenario_version, actor_config_hash,
      economics_profile, source_mode, created_by,
      artifact_path, cost_usd, duration_ms, mode, actor_name, actor_archetype, ai_authorship,
-     bundle_id, summary_trajectory, summary_metric, session_id, owner, run_key, turns, end_state, winner)
+     bundle_id, summary_trajectory, summary_metric, session_id, owner, run_key, turns, end_state, winner, verdict_cost_usd)
   VALUES
     (@runId, @createdAt, @scenarioId, @scenarioVersion, @actorConfigHash,
      @economicsProfile, @sourceMode, @createdBy,
      @artifactPath, @costUSD, @durationMs, @mode, @actorName, @actorArchetype, @aiAuthorship,
-     @bundleId, @summaryTrajectory, @summaryMetric, @sessionId, @owner, @runKey, @turns, @endState, @winner)
+     @bundleId, @summaryTrajectory, @summaryMetric, @sessionId, @owner, @runKey, @turns, @endState, @winner, @verdictCostUSD)
 `;
 
 /** The filters a WHERE clause is built from. */
@@ -322,6 +330,12 @@ type WhereFilters = Omit<ListRunsFilters, 'limit' | 'offset' | 'sortBy' | 'sortO
 
 /** A run's key: the `bundleId` of a run of two leaders and more, the `runId` of a run of one. */
 const RUN_KEY_SQL = 'COALESCE(bundle_id, run_id)';
+/**
+ * What the records of a group cost: every leader's cost and the verdict's,
+ * which one record of its launch holds. NULL while no record holds a leader's
+ * cost, whatever the verdict's says.
+ */
+const COST_SQL = 'CASE WHEN COUNT(cost_usd) = 0 THEN NULL ELSE SUM(cost_usd) + COALESCE(SUM(verdict_cost_usd), 0) END';
 /** The search over a leader record: its scenario, its leader's name and archetype. */
 const SEARCH_SQL = '(scenario_id LIKE @q OR actor_name LIKE @q OR actor_archetype LIKE @q)';
 
@@ -436,7 +450,7 @@ function groupedRunsSql(filters: WhereFilters | undefined): { sql: string; param
       MIN(scenario_id)                     AS scenario_id,
       COUNT(*)                             AS leader_count,
       MAX(turns)                           AS turns,
-      SUM(cost_usd)                        AS cost_usd,
+      ${COST_SQL}                          AS cost_usd,
       MAX(duration_ms)                     AS duration_ms,
       MAX(winner)                          AS winner,
       MIN(CASE WHEN end_state = 'failed' THEN COALESCE(turns, 0) + 1 END) AS failed_at,
@@ -668,7 +682,7 @@ export function createSqliteRunHistoryStore(options: SqliteRunHistoryStoreOption
         sql = `
           SELECT
             COUNT(*)                          AS total_runs,
-            COALESCE(SUM(cost_usd), 0)        AS total_cost_usd,
+            COALESCE(${COST_SQL}, 0)          AS total_cost_usd,
             COALESCE(SUM(duration_ms), 0)     AS total_duration_ms,
             COALESCE(SUM(replay_attempts), 0) AS replays_attempted,
             COALESCE(SUM(replay_matches), 0)  AS replays_matched
@@ -787,6 +801,18 @@ export function createSqliteRunHistoryStore(options: SqliteRunHistoryStoreOption
     async recordWinner(runKey: string, winner: string): Promise<void> {
       const adapter = await getAdapter();
       await adapter.run(`UPDATE runs SET winner = ? WHERE run_key = ?`, [winner, runKey]);
+    },
+
+    async recordVerdictCost(runKey: string, costUSD: number): Promise<void> {
+      const adapter = await getAdapter();
+      await adapter.run(
+        `UPDATE runs
+         SET verdict_cost_usd = CASE
+           WHEN run_id = (SELECT run_id FROM runs WHERE run_key = ? ORDER BY created_at ASC, run_id ASC LIMIT 1) THEN CAST(? AS REAL)
+         END
+         WHERE run_key = ?`,
+        [runKey, costUSD, runKey],
+      );
     },
 
     async recordReplayResult(runId: string, matches: boolean): Promise<void> {

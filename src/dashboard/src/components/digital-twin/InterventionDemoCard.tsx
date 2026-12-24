@@ -507,7 +507,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         },
       });
 
-      // Forget my keys may have run while /clear was out.
+      // The keys may have been removed in Settings while /clear was out.
       const modelFields = callFields();
       if (visitorKeyTransportError(modelFields)) {
         reportFailure(CONNECTION_ERROR);

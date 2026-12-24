@@ -154,7 +154,7 @@ export function useLocalHistory(
         ...(params.runKey ? { runKey: params.runKey } : {}),
         ...(params.replayId ? { replayId: params.replayId } : {}),
         scenarioShortName: opts.scenarioShortName,
-        summary: summarizeEvents(params.events, params.results),
+        summary: summarizeEvents(params.events, params.results, params.verdict),
       };
       setEntries((current) => {
         const next = pushHistoryEntry(current, entry, maxSize);

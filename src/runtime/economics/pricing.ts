@@ -19,6 +19,8 @@ export type CostSite =
   | 'departments'
   | 'judge'
   | 'reactions'
+  /** The one call that compares a run's leaders once they have finished. */
+  | 'verdict'
   | 'other';
 
 export interface ModelRate {
@@ -78,6 +80,8 @@ export function buildPriceForSite(modelConfig: SimulationModelConfig): (site: Co
     departments: modelConfig.departments,
     judge: modelConfig.judge,
     reactions: modelConfig.agentReactions ?? modelConfig.commander,
+    // No leader's run makes this call: verdictCost prices it on a config of the verdict's own model.
+    verdict: modelConfig.commander,
     other: modelConfig.commander,
   };
   const fallback = getDefaultPricing(modelConfig);

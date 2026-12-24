@@ -91,8 +91,9 @@
   padding: 4px 8px;
 }
 
+// As many columns as a slider with its name, its figure and its word fits.
 .hexacoGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 6px 14px;
 }

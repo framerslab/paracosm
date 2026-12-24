@@ -72,6 +72,7 @@ import { ChatPanel } from './components/chat/ChatPanel';
 import { ChatLinksContext, type ChatLinks } from './components/chat/TalkWithLink';
 import { noteLinkOrigin } from './components/chat/chatEvents';
 import type { SettingsPanelProps } from './components/settings/SettingsPanel';
+import { markKeyRefused } from './components/settings/refusedKeys';
 import type { StudioTabProps } from './components/studio/StudioTab';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
 import { PageFoot } from './components/layout/PageFoot';
@@ -333,7 +334,11 @@ function AppContent() {
   // state, so a fork of a reopened or ended run is live until its own end.
   // A loaded file has neither key, and its finish is its own.
   const shownRunComplete = sse.isComplete && sse.finishRunKey === sse.runKey;
-  const gameState = useGameState(sse.events, shownRunComplete, sse.results);
+  // The verdict of the run the page shows. A fork that ran to its end has
+  // none of its own: its banner says so, and `sse.verdict` stays its
+  // parent's for Reports, the SIM tab and a saved file.
+  const ownVerdict = sse.verdictRunKey === sse.runKey ? sse.verdict : null;
+  const gameState = useGameState(sse.events, shownRunComplete, sse.results, ownVerdict);
   const runStarting = sse.runKey !== null && !shownRunComplete &&
     sse.events.some(event => event.type === 'status' && event.data?.phase === 'starting');
   // A run key's wait, handed on to the run's page, ends once that run draws, whichever tab is open,
@@ -1306,10 +1311,6 @@ function AppContent() {
     ? [...new Set(sse.results.flatMap(result => result.artifact?.metadata.runId ? [result.artifact.metadata.runId] : []))]
     : [];
   const cohortRunId = cohortResultIds.length > 2 ? cohortResultIds[0] : undefined;
-  // The verdict of the run the page shows. A fork that ran to its end has
-  // none of its own: its banner says so, and `sse.verdict` stays its
-  // parent's for Reports, the SIM tab and a saved file.
-  const ownVerdict = sse.verdictRunKey === sse.runKey ? sse.verdict : null;
   const forkEnded = sse.forkOutcome !== null && sse.forkOutcome.runKey === sse.runKey;
   const shownRunVerdict = ownVerdict ?? (forkEnded ? FORK_ENDED : null);
   // A Digital Twin can run in a different scenario and use its own event feed.
@@ -1419,6 +1420,21 @@ function AppContent() {
     && launchedRun?.usedVisitorKey === true
     && launchedRun.runKey === sse.runKey
     && sse.providerError?.kind === 'auth';
+  // The provider that refused the visitor's own key, on the run or the twin this tab started: Settings says so in the
+  // key's row. Marked once a run, since the feed sends a run's frames again when it reconnects, and by then the tab may
+  // hold another key.
+  const markedRun = useRef<string | null>(null);
+  const refusedRun = launchedRun?.usedVisitorKey === true && launchedRun.runKey === sse.runKey && sse.providerError?.kind === 'auth'
+    ? { runKey: launchedRun.runKey, provider: sse.providerError.provider } : null;
+  const twinRefusal = stoppedArtifact?.providerError as { kind?: unknown; provider?: unknown } | undefined;
+  const refusedTwin = twinLaunchHeld?.payer === 'own' && twinRefusal?.kind === 'auth'
+    ? { runKey: twinLaunchHeld.runKey, provider: typeof twinRefusal.provider === 'string' ? twinRefusal.provider : undefined } : null;
+  const refusal = refusedTwin ?? refusedRun;
+  useEffect(() => {
+    if (!refusal || markedRun.current === refusal.runKey) return;
+    markedRun.current = refusal.runKey;
+    markKeyRefused(refusal.provider);
+  }, [refusal?.runKey]);
   // The status bar's spend is the run its progress shows: a Digital Twin's
   // own when the page shows one.
   const shownRunCost = (showsDigitalTwin ? interventionState : gameState).cost;
@@ -1885,6 +1901,9 @@ function AppContent() {
                     onClearLocal={handleClear}
                     onWipeServer={wipeServer}
                     onOpenStoredData={handleRunActionsOpen}
+                    // What a run cost shows as Reports shows it: to the visitor whose key paid, and on a server of one's own.
+                    runOnScreen={showPairUsage || sse.runFacts?.payer === 'server'
+                      ? { cost: gameState.cost, models: sse.provenance?.models, verdict: ownVerdict } : null}
                   />
                 </section>
               )}

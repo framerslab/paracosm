@@ -110,6 +110,12 @@ export interface RunHistoryStore {
    */
   recordWinner?(runKey: string, winner: string): Promise<void>;
   /**
+   * Writes what a launch's verdict cost on the launch's first record alone
+   * (`runKey`, the key `/setup` minted), so the run's cost, its totals and its
+   * bundle's each count it once. Written again, the figure is replaced.
+   */
+  recordVerdictCost?(runKey: string, costUSD: number): Promise<void>;
+  /**
    * The session ids and run keys among those given that a record the scope
    * reaches holds (its `session_id`, its `run_key`): which saved replays
    * and which runs kept in a browser the list already has a row for.
@@ -157,6 +163,7 @@ export function createNoopRunHistoryStore(): RunHistoryStore {
     async listRunGroups() { return []; },
     async countRunGroups() { return 0; },
     async recordWinner() {},
+    async recordVerdictCost() {},
     async scenarioCounts() { return []; },
     async recordedFor() { return { sessionIds: new Set<string>(), runKeys: new Set<string>() }; },
     async recordReplayResult() {},

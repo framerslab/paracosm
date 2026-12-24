@@ -19,6 +19,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { savedSessions, useSessions, type SessionsStatus, type StoredSessionMeta } from '../../../hooks/useSessions';
 import type { ServerKeys } from '../../settings/runChoices';
+import { readListedProviders, type ListedProvider } from '../../settings/providers';
 
 /** Whose limit a refused free run met: this internet address's own, or the demo's ceiling across every address. */
 export type LimitScope = 'address' | 'demo';
@@ -58,21 +59,30 @@ export type RateLimitState = { status: 'loading' | 'ready' | 'unlimited' | 'erro
  * hosted demo and the host's caps on a run on its keys (`demoCaps`), the
  * bounds on a run's leaders and turns (`run`), the default number of
  * runs a batch starts at once (`batch.maxConcurrency`), and which keys the
- * server's environment holds (`keys`).
+ * server's environment holds (`keys`). Settings reads the rest: whether the
+ * server takes admin writes, the minutes it keeps a visitor's key after its
+ * last use, and the providers it runs on.
  */
 export interface AdminConfigState extends ServerKeys {
   status: 'loading' | 'ready' | 'error';
   demoCaps?: DemoCaps;
   run?: { minActors?: number; maxActors?: number; maxTurns?: number };
   batch?: { maxConcurrency: number };
+  adminWrite?: boolean;
+  visitorKeyIdleMinutes?: number;
+  providers?: readonly ListedProvider[];
 }
 
 export interface ServerFacts {
   /** `refresh` asks again and answers what the server said, so a press of Start reads the count it acts on. */
   rateLimit: RateLimitState & { refresh(): Promise<RateLimitState> };
   adminConfig: AdminConfigState;
-  /** Checks settings again before a fork can be submitted. */
-  refreshAdminConfig(): void;
+  /**
+   * Asks for the server's settings again. The fork dialog waits for the new
+   * answer before a fork can be submitted; with `keep`, the answer in hand
+   * stands until another comes, as when Settings opens.
+   */
+  refreshAdminConfig(options?: { keep?: boolean }): void;
   /** `refresh` asks again and settles once the answer is in. */
   sessions: { status: SessionsStatus; rows: SessionRow[]; refresh(): Promise<void> };
   /** True once a press of Start was refused at the day's limit (POST /setup answered 429 with none left). */
@@ -174,6 +184,11 @@ export function parseAdminConfig(body: unknown): AdminConfigState {
   if (isObject(body.batch) && isPositiveCount(body.batch.maxConcurrency)) {
     out.batch = { maxConcurrency: body.batch.maxConcurrency };
   }
+  if (typeof body.adminWrite === 'boolean') out.adminWrite = body.adminWrite;
+  const idle = body.visitorKeyIdleMinutes;
+  if (typeof idle === 'number' && Number.isFinite(idle) && idle > 0) out.visitorKeyIdleMinutes = idle;
+  const providers = readListedProviders(body.providers);
+  if (providers.length > 0) out.providers = providers;
   return out;
 }
 
@@ -212,8 +227,8 @@ export function ServerFactsProvider({ children }: { children: ReactNode }) {
   const [rateLimit, setRateLimit] = useState<RateLimitState>({ status: 'loading' });
   const [adminConfig, setAdminConfig] = useState<AdminConfigState>({ status: 'loading' });
   const [adminConfigRequest, setAdminConfigRequest] = useState(0);
-  const refreshAdminConfig = useCallback(() => {
-    setAdminConfig({ status: 'loading' });
+  const refreshAdminConfig = useCallback(({ keep = false }: { keep?: boolean } = {}) => {
+    if (!keep) setAdminConfig({ status: 'loading' });
     setAdminConfigRequest(request => request + 1);
   }, []);
   const [limitMet, setLimitMet] = useState(false);
@@ -332,7 +347,8 @@ export function ServerFactsProvider({ children }: { children: ReactNode }) {
         .catch(() => ({ status: 'error' } as const))
         .then((state) => {
           if (cancelled) return;
-          setAdminConfig(state);
+          // An answer kept while it was asked for again stands over a read that failed.
+          setAdminConfig(kept => (state.status === 'error' && kept.status === 'ready' ? kept : state));
           if (state.status !== 'error') return;
           // The read failed: the page says so where it matters, and asks again by itself.
           timer = window.setTimeout(read, wait);

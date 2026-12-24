@@ -12,7 +12,7 @@
  * @module paracosm/server/services/example-runs
  */
 import type { SessionMeta, SessionStore, StoredSession } from '../stores/session.js';
-import { runOutcome, verdictWinner, type ExampleRun } from './run-groups.js';
+import { runOutcome, verdictCostUSD, verdictWinner, type ExampleRun } from './run-groups.js';
 
 export type { ExampleRun };
 
@@ -51,6 +51,7 @@ export function summariseExampleRun(session: StoredSession): ExampleRun {
   let aborted = false;
   let failedAt: number | undefined;
   const costByLeader = new Map<string, number>();
+  let judged = 0;
   const populationByTurn = new Map<number, number>();
   const firstLeader = leaders[0];
   for (const { sse } of session.events) {
@@ -59,6 +60,7 @@ export function summariseExampleRun(session: StoredSession): ExampleRun {
     const { event, data } = frame;
     const named = verdictWinner(event, data);
     if (named !== undefined) winner = named;
+    judged = verdictCostUSD(event, data) ?? judged;
     if (event === 'complete' && data.aborted === true) aborted = true;
     // A run's event comes wrapped in a `sim` frame; a run saved before the
     // wrapping sent it as a frame of its own name.
@@ -84,7 +86,7 @@ export function summariseExampleRun(session: StoredSession): ExampleRun {
   const turns = maxTurn > 0 ? maxTurn : meta.turnCount;
   const costs = [...costByLeader.values()];
   const costUSD = typeof meta.totalCostUSD === 'number' ? meta.totalCostUSD
-    : costs.length > 0 ? costs.reduce((sum, value) => sum + value, 0) : undefined;
+    : costs.length > 0 ? costs.reduce((sum, value) => sum + value, judged) : undefined;
   const example: ExampleRun = {
     id: meta.id,
     createdAt: meta.createdAt,

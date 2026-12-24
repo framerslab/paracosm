@@ -190,7 +190,11 @@ export interface LiveRun {
    * disk before this count was written.
    */
   readonly expectedActorTurns: number | null;
-  /** Each actor's final artifact cost, by the actor's place in the launch (`actor:<index>`), else the artifact's run id. */
+  /**
+   * Each actor's final artifact cost, by the actor's place in the launch
+   * (`actor:<index>`), else the artifact's run id; and, once the run is
+   * judged, what the verdict's call cost, under {@link VERDICT_COST_KEY}.
+   */
   readonly artifactCosts: Map<string, number>;
   aborted: boolean;
   errored: boolean;
@@ -338,6 +342,20 @@ interface StreamInfo {
    * the hosted demo for a stream that names another visitor's run by key.
    */
   hideBrief?: boolean;
+}
+
+/** The entry of {@link LiveRun.artifactCosts} that holds the verdict's cost: no actor's place and no run id reads so. */
+export const VERDICT_COST_KEY = 'verdict';
+
+/**
+ * What a run cost in all: its actors' final artifacts and its verdict.
+ * Undefined while no artifact has said what it cost, as with a runner that
+ * hands none back: the verdict alone is not the run's cost.
+ */
+export function runCostUSD(costs: ReadonlyMap<string, number>): number | undefined {
+  const actors = [...costs].filter(([key]) => key !== VERDICT_COST_KEY);
+  if (actors.length === 0) return undefined;
+  return actors.reduce((sum, [, cost]) => sum + cost, costs.get(VERDICT_COST_KEY) ?? 0);
 }
 
 /** How many run keys are remembered, so no request opens a run under a key another run has had. */

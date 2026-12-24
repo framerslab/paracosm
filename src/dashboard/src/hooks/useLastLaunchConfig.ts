@@ -62,6 +62,9 @@ export interface KeyOverrides {
   cohere?: string;
 }
 
+/** The fields a visitor's keys are kept under: two model providers and four search services. */
+export const KEY_NAMES = ['openai', 'anthropic', 'serper', 'firecrawl', 'tavily', 'cohere'] as const satisfies ReadonlyArray<keyof KeyOverrides>;
+
 /** Default seed used when the stored config lacks a numeric `seed`. */
 const DEFAULT_SEED = 950;
 
@@ -414,7 +417,7 @@ export function readKeyOverrides(storage: Pick<StorageLike, 'getItem'>): KeyOver
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     const overrides: KeyOverrides = {};
-    for (const provider of ['openai', 'anthropic', 'serper', 'firecrawl', 'tavily', 'cohere'] as const) {
+    for (const provider of KEY_NAMES) {
       if (typeof parsed[provider] === 'string') overrides[provider] = parsed[provider];
     }
     return overrides;
@@ -489,9 +492,11 @@ export function writeTabKeyOverrides(overrides: KeyOverrides): void {
   window.dispatchEvent(new Event(KEY_OVERRIDES_CHANGED));
 }
 
-/** Removes keys from the tab and discards any legacy copy still present. */
-export function forgetTabKeyOverrides(): void {
-  writeTabKeyOverrides({});
+/** Removes the named keys from the tab, every one with none named, and discards any legacy copy still present. */
+export function forgetTabKeyOverrides(names: ReadonlyArray<keyof KeyOverrides> = KEY_NAMES): void {
+  const left = readTabKeyOverrides();
+  for (const name of names) delete left[name];
+  writeTabKeyOverrides(left);
   try {
     window.localStorage.removeItem(KEY_OVERRIDES_KEY);
     dropKeysFromLastLaunch(window.localStorage);

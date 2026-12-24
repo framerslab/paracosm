@@ -757,6 +757,16 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     const seenEventKeys = seenEventKeysRef.current;
     type Usage = { totalCostUSD?: number; totalTokens?: number };
     const usage = new Map<string, Usage>();
+    // What the run's verdict cost, which its own frame carries: no leader's, so it stands beside theirs.
+    let judged: Usage | null = null;
+    const countVerdict = (data: { _cost?: Usage } | null) => {
+      const cost = data?._cost;
+      if (!cost) return;
+      judged = {
+        ...(Number.isFinite(cost.totalCostUSD) ? { totalCostUSD: cost.totalCostUSD } : {}),
+        ...(Number.isSafeInteger(cost.totalTokens) ? { totalTokens: cost.totalTokens } : {}),
+      };
+    };
     // The run whose metrics this page sends. A page counts a run it saw
     // open: its active_scenario came live, after the first connection's
     // replay_done or on a reconnect after that point, or the page launched
@@ -776,7 +786,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
 
     const totals = (): Usage => {
       const total: Usage = {};
-      for (const leader of usage.values()) {
+      for (const leader of judged ? [...usage.values(), judged] : usage.values()) {
         if (leader.totalCostUSD !== undefined) total.totalCostUSD = (total.totalCostUSD ?? 0) + leader.totalCostUSD;
         if (leader.totalTokens !== undefined) total.totalTokens = (total.totalTokens ?? 0) + leader.totalTokens;
       }
@@ -997,6 +1007,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           observedFork = fork;
           leaderFailed = false;
           usage.clear();
+          judged = null;
         }
         const isOwnRun = runKey !== null && runKey === ownRunKeyRef.current;
         const tookOwnRun = newRun && previousRunKey !== null && previousRunKey === ownRunKeyRef.current;
@@ -1206,6 +1217,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         if (skipped()) return;
         try {
           const data = JSON.parse(e.data);
+          countVerdict(data);
           // Tag the pair-mode shape so VerdictBanner can branch
           // cleanly between pair and cohort rendering instead of
           // sniffing the payload shape.
@@ -1218,6 +1230,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         if (skipped()) return;
         try {
           const data = JSON.parse(e.data);
+          countVerdict(data);
           const verdictRunKey = runKeyRef.current;
           setState(prev => ({ ...prev, verdictRunKey, verdict: { ...data, mode: 'cohort' } }));
         } catch {}

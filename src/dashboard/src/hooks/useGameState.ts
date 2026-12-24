@@ -132,7 +132,8 @@ export interface ProcessedEvent {
 /**
  * Per-call-site spend within a run. Keys are pipeline-stage labels the
  * orchestrator tags (director, commander, departments, judge, reactions,
- * other). Empty when the run hasn't reported any calls yet.
+ * other), and `verdict` once a run has been judged. Empty when the run
+ * hasn't reported any calls yet.
  *
  * cacheReadTokens / cacheCreationTokens are present when a stage used
  * Anthropic prompt caching.
@@ -182,10 +183,11 @@ export interface GameState {
    *  should label per-turn empty cells as "interrupted" rather than
    *  "catching up", which implies the LLM is still working. */
   isAborted: boolean;
-  /** Combined cost across all actors. */
+  /** Combined cost across all actors, and the verdict's where its frame says what it cost. */
   cost: CostBreakdown;
   /** Per-actor cost. Keyed by actor name so N-actor arena mode (P2)
-   *  inherits per-actor accounting without another refactor. */
+   *  inherits per-actor accounting without another refactor. The verdict's
+   *  is no actor's and is in {@link cost} alone. */
   costByActor: Record<string, CostBreakdown>;
 }
 
@@ -266,6 +268,25 @@ export interface DecisionBarCheck {
   departureFact: string;
   /** A departure whose reply named no fact for it. */
   unexplained: boolean;
+}
+
+/**
+ * The run's cost with what its verdict cost added, as a stage of its own
+ * (`breakdown.verdict`): the verdict's frame carries it (`_cost`), since the
+ * call is no leader's. The cost as it is for a run with no verdict, and for
+ * one judged before the frame said so.
+ */
+function withVerdictCost(cost: CostBreakdown, verdict: Readonly<Record<string, unknown>> | null | undefined): CostBreakdown {
+  const own = verdict?._cost as Partial<CostBreakdown> | null | undefined;
+  if (typeof own?.totalCostUSD !== 'number' || !Number.isFinite(own.totalCostUSD)) return cost;
+  const spent = { totalTokens: own.totalTokens ?? 0, totalCostUSD: own.totalCostUSD, calls: own.llmCalls ?? 1 };
+  return {
+    ...cost,
+    totalTokens: cost.totalTokens + spent.totalTokens,
+    totalCostUSD: Math.round((cost.totalCostUSD + spent.totalCostUSD) * 10000) / 10000,
+    llmCalls: cost.llmCalls + spent.calls,
+    breakdown: { ...cost.breakdown, verdict: spent },
+  };
 }
 
 /** What the game state reads from a leader's `result` event. */
@@ -355,8 +376,14 @@ function readBarCheck(value: unknown): DecisionBarCheck | undefined {
  * the bar its prompt stated. Older outcomes can recover it from the
  * result at the matching turn and event index. A result names its
  * leader by the runner's tag; the join goes by the name its artifact keeps.
+ * `verdict` is the run's own verdict, whose cost joins its leaders'.
  */
-export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, results?: ReadonlyArray<RunResultForState>): GameState {
+export function computeGameState(
+  sseEvents: SimEvent[],
+  isComplete: boolean,
+  results?: ReadonlyArray<RunResultForState>,
+  verdict?: Readonly<Record<string, unknown>> | null,
+): GameState {
   const state: GameState = {
     actors: {},
     actorIds: [],
@@ -791,9 +818,15 @@ export function computeGameState(sseEvents: SimEvent[], isComplete: boolean, res
     for (const key of decisions.keys()) earlier.add(key);
   }
 
+  state.cost = withVerdictCost(state.cost, verdict);
   return state;
 }
 
-export function useGameState(sseEvents: SimEvent[], isComplete: boolean, results?: ReadonlyArray<RunResultForState>): GameState {
-  return useMemo(() => computeGameState(sseEvents, isComplete, results), [sseEvents, isComplete, results]);
+export function useGameState(
+  sseEvents: SimEvent[],
+  isComplete: boolean,
+  results?: ReadonlyArray<RunResultForState>,
+  verdict?: Readonly<Record<string, unknown>> | null,
+): GameState {
+  return useMemo(() => computeGameState(sseEvents, isComplete, results, verdict), [sseEvents, isComplete, results, verdict]);
 }

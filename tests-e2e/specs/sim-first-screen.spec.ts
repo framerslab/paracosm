@@ -6719,7 +6719,7 @@ screenTest('served privacy explains tab keys and the server idle time', async ({
   await expect(page.locator('h1')).toHaveText('Privacy');
   const paragraphs = page.locator('main p').filter({ hasText: 'If you add API keys' });
   await expect(paragraphs).toHaveCount(1);
-  await expect(paragraphs).toHaveText(`If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you select Forget my keys. Our server holds them in memory while in use and for up to ${minutes} minutes afterward, then drops them. Each key is sent only to the provider it belongs to.`);
+  await expect(paragraphs).toHaveText(`If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you remove them in Settings. Our server holds them in memory while in use and for up to ${minutes} minutes afterward, then drops them. Each key is sent only to the provider it belongs to.`);
 });
 
 test('committed hosted Run and Settings pictures have their device width', () => {

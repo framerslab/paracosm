@@ -11,6 +11,7 @@ import type { KeptScenario } from './creatorStore.js';
 import { GROUNDED_ELSEWHERE } from './grounding.js';
 import { modelCallFields } from '../../../hooks/useLastLaunchConfig.js';
 import { safeLocalStorage } from '../../quickstart/first-screen/effectiveLaunch.js';
+import { markKeyRefused } from '../../settings/refusedKeys.js';
 
 /** What a save answered. */
 export type SaveOutcome =
@@ -254,6 +255,7 @@ export async function prepareScenario(
           lastPart = data.hook;
           onPart(data.hook, partState(data.status));
         } else if (event === 'error') {
+          if (data.code === 'key_refused') markKeyRefused(textOf(data.provider));
           return { kind: 'failed', message: textOf(data.error) ?? 'The server stopped preparing.', part: lastPart };
         } else if (event === 'complete' && typeof data.id === 'string') {
           return { kind: 'prepared', id: data.id, searchSkipped: data.searchSkipped === true, revision: textOf(data.revision) };

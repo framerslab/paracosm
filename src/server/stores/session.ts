@@ -38,7 +38,7 @@ import { dirname } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { RunProvenance } from '../../engine/schema/index.js';
 import { readRunProvenance, recordedFrameProvenance } from '../services/run-record.js';
-import { SAVED_REPLAYS_A_BROWSER } from '../services/run-groups.js';
+import { SAVED_REPLAYS_A_BROWSER, verdictCostUSD } from '../services/run-groups.js';
 
 /** Default ring size of one owner's saved runs — pinned to the spec's "last 10 or so". */
 export const DEFAULT_MAX_SESSIONS = SAVED_REPLAYS_A_BROWSER;
@@ -756,13 +756,14 @@ function rowToMeta(row: SessionMetaRow): SessionMeta {
  * The cost: a `complete` frame's aggregate `cost.totalCostUSD`, as older
  * runs wrote it, when one is present. Otherwise each actor's last
  * cumulative `_cost.totalCostUSD` (one tracker per actor, carried inside a
- * sim frame's `data` or at its top), summed over the actors; a verdict's
- * cost is not an actor's and is left out.
+ * sim frame's `data` or at its top), summed over the actors, with what the
+ * run's verdict cost, which its own frame carries.
  */
 function deriveMetadata(events: TimestampedEvent[]): SessionMetaOverride {
   const out: SessionMetaOverride = {};
   const actorCosts = new Map<string, number>();
   let aggregateCost: number | undefined;
+  let judged = 0;
   for (const { sse } of events) {
     const lines = sse.split('\n');
     if (lines.length < 2) continue;
@@ -845,7 +846,10 @@ function deriveMetadata(events: TimestampedEvent[]): SessionMetaOverride {
       if (typeof aggregate === 'number') aggregateCost = aggregate;
       continue;
     }
-    if (innerType === 'verdict') continue;
+    if (innerType === 'verdict' || innerType === 'cohort_verdict') {
+      judged = verdictCostUSD(innerType, data) ?? judged;
+      continue;
+    }
     // Each actor's tracker is cumulative, so its highest value is its last.
     const nested = data.data && typeof data.data === 'object'
       ? (data.data as { _cost?: { totalCostUSD?: unknown } })._cost?.totalCostUSD
@@ -859,6 +863,6 @@ function deriveMetadata(events: TimestampedEvent[]): SessionMetaOverride {
   }
   const actorSum = [...actorCosts.values()].reduce((sum, cost) => sum + cost, 0);
   if (aggregateCost !== undefined) out.totalCostUSD = aggregateCost;
-  else if (actorSum > 0) out.totalCostUSD = actorSum;
+  else if (actorSum > 0) out.totalCostUSD = actorSum + judged;
   return out;
 }

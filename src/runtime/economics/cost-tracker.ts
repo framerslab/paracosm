@@ -284,6 +284,7 @@ export function createCostTracker(modelConfig: SimulationModelConfig, options: C
     departments: newBucket(),
     judge: newBucket(),
     reactions: newBucket(),
+    verdict: newBucket(),
     other: newBucket(),
   };
 
@@ -441,4 +442,28 @@ export function createCostTracker(modelConfig: SimulationModelConfig, options: C
   };
 
   return { trackUsage, recordSchemaAttempt, recordForgeAttempt, recordProviderError, buildCostPayload, finalCost };
+}
+
+/**
+ * What a run's verdict cost: the `_cost` its frame carries, a payload of the
+ * same shape as a leader's, holding one call under a stage of its own
+ * (`breakdown.verdict`). The call is no leader's, so no leader's tracker
+ * counts it; a reader adds it to the leaders' to have the run's cost. It is
+ * priced as every other call is: the provider's own figure where it sends
+ * one, else its tokens at `model`'s rate, and nothing for a model on this
+ * machine.
+ *
+ * Undefined when the provider reported no usage for the call: its cost is not
+ * known, and no figure is made up for it.
+ */
+export function verdictCost(usage: CallUsage | undefined, model: string, options: CostTrackerOptions = {}): CostPayload | undefined {
+  const reported = [usage?.costUSD, usage?.totalTokens, usage?.promptTokens, usage?.completionTokens]
+    .some(figure => typeof figure === 'number' && Number.isFinite(figure) && figure > 0);
+  if (!reported && !options.free) return undefined;
+  const tracker = createCostTracker(
+    { commander: model, departments: model, judge: model, director: model, agentReactions: model },
+    options,
+  );
+  tracker.trackUsage({ usage: usage ?? {} }, 'verdict');
+  return tracker.buildCostPayload();
 }

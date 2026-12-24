@@ -532,7 +532,7 @@ test('the served Privacy page carries one release date and keeps the standing di
   for (const cookie of ['_ga', '_ga_*', '_clck', '_clsk']) assert.ok(privacy.includes(`<code>${cookie}</code>`), cookie);
   assert.match(privacy, /server keeps your IP address with a count of your requests/);
   assert.match(privacy, /If you add API keys, we use them for the runs and chats you start/);
-  assert.match(privacy, /This tab keeps them until it closes or you select Forget my keys/);
+  assert.match(privacy, /This tab keeps them until it closes or you remove them in Settings\./);
   assert.match(privacy, /Our server holds them in memory while in use and for up to \d+ minutes afterward, then drops them/);
   assert.match(privacy, /Each key is sent only to the provider it belongs to/);
   assert.match(privacy, /Paracosm is for a general audience.*children under 13.*delete what we hold/);

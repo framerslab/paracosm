@@ -12,7 +12,7 @@ import { runPairSimulations, runForkSimulation, runBatchSimulations, type Broadc
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
   handleGenerateActors, handleGroundScenario, handleSimulateIntervention,
-  QUICKSTART_SCENARIO_ID_MAX, quickstartModel, defaultModelCalls, endFinishedJobsOf,
+  QUICKSTART_SCENARIO_ID_MAX, quickstartModel, defaultModelCalls, endFinishedJobsOf, KEY_REFUSED_WORDS, refusesKey,
   type QuickstartDeps, type QuickstartModelCalls,
 } from './routes/quickstart.js';
 import { resolveEconomicsProfile } from '../runtime/economics/economics-profile.js';
@@ -112,7 +112,7 @@ import {
 } from './services/run-record.js';
 import { makeRunProvenance } from '../engine/schema/index.js';
 import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
-import { verdictWinner } from './services/run-groups.js';
+import { verdictCostUSD, verdictWinner } from './services/run-groups.js';
 import { unlink } from 'node:fs/promises';
 import { createExampleRunsReader, createSessionSummaries } from './services/example-runs.js';
 import { isRunOutputFileName, removableRunFile, resolveRunsDir } from './services/run-artifact-file.js';
@@ -140,7 +140,9 @@ import {
   LiveRunRegistry,
   RUN_CAPACITY_RETRY_AFTER_SECONDS,
   RunCapacityError,
+  VERDICT_COST_KEY,
   readVisitorId,
+  runCostUSD,
   runRecording,
   visitorCookie,
   type LiveRun,
@@ -1032,10 +1034,11 @@ export interface StartConfigHooks {
     leader: import('../runtime/orchestrator/index.js').ActorConfig,
   ) => void | Promise<void>;
   /**
-   * Fired when the run's verdict names a winner: a pair's (`''` for a tie)
-   * or the first of a ranking. A failure inside it is caught and logged.
+   * Fired when the run's verdict comes: the winner it names, a pair's (`''`
+   * for a tie) or the first of a ranking, and what its call cost, each where
+   * the verdict says so. A failure inside it is caught and logged.
    */
-  onVerdict?: (winner: string) => void | Promise<void>;
+  onVerdict?: (verdict: { winner?: string; costUSD?: number }) => void | Promise<void>;
 }
 
 export interface MarsServer extends Server {
@@ -2827,13 +2830,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           ts: recording.timestamps[i] || now,
           sse,
         }));
-        // Each actor's final artifact cost, once each, summed; the verdict
-        // and title calls are not an actor's. A run with no artifact costs
-        // (a runner that hands none back) takes the cost its frames carry.
-        const artifactCosts = [...run.artifactCosts.values()];
+        // Each actor's final artifact cost, once each, and the verdict's,
+        // summed; the title call below is the server's own and is not
+        // counted. A run with no artifact costs (a runner that hands none
+        // back) takes the cost its frames carry.
+        const totalCostUSD = runCostUSD(run.artifactCosts);
         const override = {
           provenance: run.provenance,
-          ...(artifactCosts.length > 0 ? { totalCostUSD: artifactCosts.reduce((sum, cost) => sum + cost, 0) } : {}),
+          ...(totalCostUSD === undefined ? {} : { totalCostUSD }),
         };
         result = await sessionStore.saveSession(events, override, { owner: sessionOwner(run.visitorId), runKey: run.key });
       } finally {
@@ -4018,7 +4022,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // all, Ollama among them.
         providers: providerChoices()
           .filter(choice => !hostedDemo || hasKeyField(choice.id))
-          .map(choice => ({ ...choice, ...(choice.keyEnv ? { keySet: !!normalizeCredential(env[choice.keyEnv]) } : {}) })),
+          .map(choice => ({
+            ...choice,
+            ...(choice.keyEnv ? { keySet: !!normalizeCredential(env[choice.keyEnv]) } : {}),
+            // Whether an address is named there, never the address.
+            ...(choice.urlEnv ? { urlSet: !!env[choice.urlEnv]?.trim() } : {}),
+          })),
         keys: {
           openai: !!env.OPENAI_API_KEY,
           anthropic: !!env.ANTHROPIC_API_KEY,
@@ -4585,6 +4594,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
 
     // Compile a custom scenario JSON into a ScenarioPackage
     if (req.url === '/compile' && req.method === 'POST') {
+      /** The provider the compile runs at on the caller's own key, once that is known. */
+      let ownKeyAt: string | null = null;
       try {
         const body = JSON.parse(await readBody(req, maxRequestBodyBytes));
         const { scenario: scenarioJson, provider: requestedProvider, model: requestedModel, seedText, seedUrl, webSearch, maxSearches, apiKey, anthropicKey, studio } = body;
@@ -4700,6 +4711,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // server is in local mode (PARACOSM_HOSTED_DEMO unset) where
         // env keys belong to the operator.
         const userSuppliedKey = hasProviderCredentials(compileCredentials);
+        if (userSuppliedKey && hasKeyField(provider)) ownKeyAt = provider;
         const isHostedDemoCompile = serverMode === 'hosted_demo';
         const hostBilled = !userSuppliedKey && isHostedDemoCompile;
         if (rateLimiter && hostBilled) {
@@ -4917,7 +4929,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         if (!res.headersSent) {
           writeJsonError(res, err, 500);
         } else if (!res.destroyed && !res.writableEnded) {
-          res.write(`event: error\ndata: ${JSON.stringify({ error: String(err) })}\n\n`);
+          res.write(`event: error\ndata: ${JSON.stringify(ownKeyAt !== null && refusesKey(err)
+            ? { error: KEY_REFUSED_WORDS, code: 'key_refused', provider: ownKeyAt }
+            : { error: String(err) })}\n\n`);
           res.end();
         }
       }
@@ -5050,6 +5064,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       let inflightSlot = false;
       /** This request among its conversation's requests in flight, while it is. */
       let inFlight: { mark: string; request: { cleared: boolean } } | null = null;
+      /** The provider the answer is asked of on a visitor's own key, once that is known. */
+      let ownKeyAt: string | null = null;
       try {
         const parsed = JSON.parse(await readBody(req, maxRequestBodyBytes));
         const {
@@ -5448,6 +5464,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           : savedLocalChat
             ? savedLocalChat.provider
             : resolveProviderFromCredentials(chatRun?.config?.provider, chatCredentials, envDefaultProvider);
+        if (chatUserKey && !savedLocalChat && hasKeyField(provider)) ownKeyAt = provider;
         // A named run answers for every visitor, so its conversation is the
         // visitor's own: the pool keys the agent by the visitor and by the
         // conversation's id. A caller with no cookie shares the anonymous
@@ -5609,14 +5626,21 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           res.end(JSON.stringify(answer));
         }
       } catch (err) {
+        // The provider refused the visitor's own key: said as that, with the provider's name, so the page can say so where the key is kept.
+        const refused = ownKeyAt !== null && refusesKey(err) ? { error: KEY_REFUSED_WORDS, code: 'key_refused', provider: ownKeyAt } : null;
         if (!res.headersSent) {
-          writeJsonError(res, err, 500);
+          if (refused) {
+            res.writeHead(401, { ...corsHeaders, 'Content-Type': 'application/json' });
+            res.end(JSON.stringify(refused));
+          } else {
+            writeJsonError(res, err, 500);
+          }
         } else if (!res.writableEnded) {
           // A streamed answer failed after its head went out: the stream
           // says so in a fixed sentence and ends; what went wrong (a
           // provider's own error text among it) is logged here only.
           console.error('[chat] streamed answer failed:', err);
-          res.write(`event: failed\ndata: ${JSON.stringify({ error: 'The answer could not be finished.', code: 'failed' })}\n\n`);
+          res.write(`event: failed\ndata: ${JSON.stringify(refused ?? { error: 'The answer could not be finished.', code: 'failed' })}\n\n`);
           res.end();
         }
       } finally {
@@ -6446,9 +6470,17 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // written after it carries it, and the records written before it
         // are updated (recordWinner), so every leader of the run has it.
         let launchWinner: string | undefined;
-        const recordLaunchWinner = async (winner: string): Promise<void> => {
-          launchWinner = winner;
-          await runHistoryStore.recordWinner?.(launchRunKey, winner);
+        // What the verdict's call cost, which one record of the launch keeps.
+        let launchVerdictCost: number | undefined;
+        const recordLaunchVerdict = async ({ winner, costUSD }: { winner?: string; costUSD?: number }): Promise<void> => {
+          if (winner !== undefined) {
+            launchWinner = winner;
+            await runHistoryStore.recordWinner?.(launchRunKey, winner);
+          }
+          if (costUSD !== undefined) {
+            launchVerdictCost = costUSD;
+            await runHistoryStore.recordVerdictCost?.(launchRunKey, costUSD);
+          }
         };
         const onArtifactPersist = async (
           artifact: import('../engine/schema/index.js').RunArtifact,
@@ -6490,6 +6522,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             if (launchWinner !== undefined && enriched.winner !== launchWinner) {
               await runHistoryStore.recordWinner?.(launchRunKey, launchWinner);
             }
+            if (launchVerdictCost !== undefined) await runHistoryStore.recordVerdictCost?.(launchRunKey, launchVerdictCost);
             // Remember the runId so autoSaveOnComplete can backfill
             // session_id once the broadcast's sessionStore.saveSession
             // returns. The push happens AFTER insertRun resolves so a
@@ -6527,7 +6560,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               scenario: runScenario,
               seedText: runScenarioSeedText,
               onArtifact: onArtifactPersist,
-              onVerdict: recordLaunchWinner,
+              onVerdict: recordLaunchVerdict,
               visitorId,
               runKey: launchRunKey,
               payer,
@@ -7353,19 +7386,23 @@ if (foot) mountSiteFoot(foot);
       // The run writes to its own buffer and viewers. Once its visitor has
       // replaced or cleared it, its last events and its end go nowhere.
       const liveBroadcast = liveRuns.broadcastFor(run);
-      // The verdict's winner goes to the run's records too, so the Library
-      // can say how the run came out.
+      // What the verdict's call cost joins its leaders' for the saved run,
+      // and goes with the winner to the run's records, so the Library can say
+      // how the run came out and what all of it cost.
       const onVerdict = hooks?.onVerdict;
-      const runBroadcast: typeof liveBroadcast = onVerdict
-        ? (event, data, actorId) => {
-          liveBroadcast(event, data, actorId);
-          const winner = verdictWinner(event, data);
-          if (winner === undefined || run.dropped) return;
-          void Promise.resolve().then(() => onVerdict(winner)).catch(error => {
-            console.warn('[run-history] the verdict\'s winner was not recorded:', error);
-          });
-        }
-        : liveBroadcast;
+      const runBroadcast: typeof liveBroadcast = (event, data, actorId) => {
+        const costUSD = verdictCostUSD(event, data);
+        if (costUSD !== undefined) run.artifactCosts.set(VERDICT_COST_KEY, costUSD);
+        liveBroadcast(event, data, actorId);
+        const winner = verdictWinner(event, data);
+        if (!onVerdict || run.dropped || (winner === undefined && costUSD === undefined)) return;
+        void Promise.resolve().then(() => onVerdict({
+          ...(winner === undefined ? {} : { winner }),
+          ...(costUSD === undefined ? {} : { costUSD }),
+        })).catch(error => {
+          console.warn('[run-history] the verdict was not recorded:', error);
+        });
+      };
       const signal = run.controller!.signal;
       return (async () => {
         try {

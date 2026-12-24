@@ -73,6 +73,13 @@ const PROVIDER_TABLE: Readonly<Record<string, ProviderTableRow>> = {
   ollama: { label: 'Ollama', local: true, defaultBaseUrl: 'http://localhost:11434', free: true },
   openai: { label: 'OpenAI', fallsBack: true },
   anthropic: { label: 'Anthropic', fallsBack: true },
+  // Their names as Settings writes them; every other fact is the safe default.
+  gemini: { label: 'Gemini' },
+  groq: { label: 'Groq' },
+  mistral: { label: 'Mistral' },
+  openrouter: { label: 'OpenRouter' },
+  together: { label: 'Together AI' },
+  xai: { label: 'xAI' },
 };
 
 /** AgentOS's registry entry for `id`, when it has one. */

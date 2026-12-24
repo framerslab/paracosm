@@ -20,6 +20,7 @@ import {
 } from './first-screen/onePress';
 import { safeLocalStorage, type Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
+import { markKeyRefused } from '../settings/refusedKeys';
 import { limitScope, noFreeRunLeft, readLimitScope, useServerFacts, type LimitScope } from './first-screen/useServerFacts';
 import {
   CHOOSE_ANOTHER,
@@ -417,9 +418,11 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
           sendEvent('mk_compiled', { result: 'refused_limit' });
           return words;
         }
+        if (error.body.code === 'key_refused') markKeyRefused(error.body.provider);
         words = error.status === 503 && error.body.capacity
           ? `The server is compiling ${error.body.capacity} other scenarios. Try again in a minute.`
-          : `The compile failed: ${error.message} Press Compile to try again.`;
+          : error.body.code === 'key_refused' ? `The compile failed: ${error.message} Check it in Settings.`
+            : `The compile failed: ${error.message} Press Compile to try again.`;
         setProblem(words);
       } else if (error instanceof Error && error.message.startsWith('Compile is taking longer')) {
         words = `The compile is taking longer than ${waitWords(waitMs)}. The server keeps working; press Compile again in a minute to pick up its result.`;
