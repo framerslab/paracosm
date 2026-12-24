@@ -11,7 +11,9 @@ import { canUse, inUse, runsOn, runsUse, type SettingsServer } from './runsOn.js
 const OLLAMA: ListedProvider = { id: 'ollama', label: 'Ollama', local: true, needsKey: false, urlEnv: 'OLLAMA_BASE_URL', defaultBaseUrl: 'http://localhost:11434', urlSet: false };
 const GROQ: ListedProvider = { id: 'groq', label: 'Groq', local: false, needsKey: true, keyEnv: 'GROQ_API_KEY', keySet: false };
 const hosted: SettingsServer = { status: 'ready', hostedDemo: true, keys: { openai: true } };
-const own = (keys: SettingsServer['keys'] = {}, providers: ListedProvider[] = [OLLAMA, GROQ]): SettingsServer => ({ status: 'ready', hostedDemo: false, keys, providers });
+/** A server of one's own, which says of each key whether it holds it. */
+const own = (held: SettingsServer['keys'] = {}, providers: ListedProvider[] = [OLLAMA, GROQ]): SettingsServer =>
+  ({ status: 'ready', hostedDemo: false, keys: { openai: false, anthropic: false, ...held }, providers });
 const OPENAI = { openai: 'made-up-openai-key' };
 const BOTH = { ...OPENAI, anthropic: 'made-up-anthropic-key' };
 

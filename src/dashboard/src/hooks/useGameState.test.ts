@@ -361,7 +361,7 @@ test('computeGameState: the verdict joins the run\'s cost as a stage of its own,
   assert.equal(cost.llmCalls, 9);
   assert.deepEqual(Object.fromEntries(Object.entries(cost.breakdown ?? {}).map(([stage, spend]) => [stage, spend.totalCostUSD])),
     { departments: 0.5, judge: 0.03, verdict: 0.05 });
-  assert.deepEqual(Object.values(costByActor).map(leader => leader.totalCostUSD), [0.21, 0.32]);
+  assert.deepEqual(Object.values(costByActor).map(leader => leader.totalCostUSD), [0.2 + 0.01, 0.3 + 0.02]);
 
   // A run saved before the verdict was counted reads as it did, and says nothing of the verdict's cost.
   const older = computeGameState(events, true, [], { winner: 'A' });
