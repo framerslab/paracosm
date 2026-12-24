@@ -7,7 +7,7 @@ import { PAGE_TITLE } from './components/quickstart/first-screen/words';
 import { clearRunLaunchHandoff, readRunLaunchHandoff } from './scenario-sync';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, adminTokenState, clearAdminToken, dropUnsendableAdminToken, readAdminToken, subscribeAdminToken } from './admin-token';
 import { deriveLabels } from './hooks/useScenarioLabels.helpers';
-import { useSSE, type SimEvent } from './hooks/useSSE';
+import { RUN_LET_GO, useSSE, type SimEvent } from './hooks/useSSE';
 import { ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
 import { useRunPlayhead } from './hooks/useRunPlayhead';
 import { usePlaybackEvents } from './hooks/usePlaybackEvents';
@@ -1593,6 +1593,7 @@ function AppContent() {
     const explanation = sse.providerError || reason === 'provider_error' ? 'the model provider returned an error'
       : reason === 'another_run_started' ? 'you started another run'
       : reason === 'server_restarted' ? 'the server restarted before the run finished'
+      : reason === RUN_LET_GO ? 'the server let it go'
       : reason === 'quota_exhausted' ? 'the provider ran out of credits'
       : reason === 'client_disconnected' ? 'the browser disconnected before the run finished'
       : 'the server interrupted it';

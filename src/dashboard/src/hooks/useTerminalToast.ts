@@ -20,7 +20,7 @@
 import { useEffect, useRef } from 'react';
 import { useToast } from '../components/shared/Toast';
 import { finishSignal, noticeOwner, type NoticeOwner } from './noticeOwner';
-import type { AbortReasonState } from './useSSE';
+import { RUN_LET_GO, type AbortReasonState } from './useSSE';
 
 const STORAGE_KEY = 'paracosm:terminalToastFingerprint';
 
@@ -77,7 +77,10 @@ export function useTerminalToast({
       /* silent: the notice is told once per mount */
     }
     if (isAborted) {
-      toast('info', 'Simulation ended early', 'Partial results saved. Reload to resume from the abort point.');
+      // A reload finds nothing of a run the server let go of.
+      toast('info', 'Simulation ended early', abortReason?.reason === RUN_LET_GO
+        ? 'The server has let this run go. What it did stays on this page.'
+        : 'Partial results saved. Reload to resume from the abort point.');
     } else if (!onWatch) {
       toast('success', 'Simulation complete', 'Watch and Reports show how it went.');
     }

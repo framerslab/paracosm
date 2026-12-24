@@ -345,6 +345,9 @@ export interface UseSSEOptions {
   launchedRunKey?: string | null;
 }
 
+/** The reason of a run the server let go of before the page saw its end: the page's own, no frame of a run carries it. */
+export const RUN_LET_GO = 'run_let_go';
+
 /** The run fields of SSEState, empty: a page that holds no run. */
 function emptyRun(): Omit<SSEState, 'status' | 'replayDone' | 'feedRead' | 'ownRunScenarioId' | 'heldOwnRun' | 'runKey' | 'loadedRuns'> {
   return {
@@ -1008,7 +1011,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           setState(prev => ({
             ...prev, status: 'connected', replayDone: false,
             ...(shownRunGone && prev.runKey !== null && prev.finishRunKey !== prev.runKey
-              ? { isComplete: true, isAborted: true, finishRunKey: prev.runKey, abortReason: { reason: 'unknown' } }
+              ? { isComplete: true, isAborted: true, finishRunKey: prev.runKey, abortReason: { reason: RUN_LET_GO } }
               : {}),
           }));
         }
