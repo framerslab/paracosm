@@ -23,6 +23,7 @@ import { keepActiveRunActors, modelCallFields, writeActiveRunActors } from '../.
 import { useToast } from '../shared/Toast';
 import { resolveSetupRedirectHref, type RunSection } from '../../tab-routing';
 import { markRunLaunchHandoff } from '../../scenario-sync';
+import { keepTabRun } from '../../tab-run';
 import { markKeyRefused } from '../settings/refusedKeys';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { atLimitAfter, atLimitReset } from './first-screen/words';
@@ -84,6 +85,7 @@ export interface QuickstartViewProps {
    *  flight. Carries the prefilled subject + intervention. */
   onInterventionStart?: (payload: {
     runKey: string;
+    runToken: string;
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }) => void | Promise<void>;
@@ -92,10 +94,14 @@ export interface QuickstartViewProps {
   onInterventionError?: (message: string, runKey: string) => boolean | void;
 }
 
-function handOffLaunch(redirect: string, runKey: unknown, body: Record<string, unknown>): void {
+/** The fields of /setup's answer a launch reads: where the run opens, its key and the token this tab keeps of it. */
+type SetupAnswer = { redirect?: string; runKey?: string; runToken?: string };
+
+function handOffLaunch(redirect: string, { runKey, runToken }: SetupAnswer, body: Record<string, unknown>): void {
   // The receiving page uses the pending flag for the launch spinner and
   // the run key to show that run's verdict and notices when it finishes.
   try { window.localStorage.setItem('paracosm:launchPending', '1'); } catch { /* private mode */ }
+  keepTabRun(runKey, runToken);
   markRunLaunchHandoff(runKey, Boolean(normalizeCredential(body.apiKey) || normalizeCredential(body.anthropicKey)));
   // A run key's launch keeps counting on the run's page.
   carryOnePressWait();
@@ -292,10 +298,10 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
         // bare /sim lands on the QUICKSTART tab (the URL parser's
         // default), which is exactly where the user just came from,
         // making the click look silently broken.
-        const setupData = (await setupRes.json().catch(() => ({}))) as { redirect?: string; runKey?: string };
+        const setupData = (await setupRes.json().catch(() => ({}))) as SetupAnswer;
         if (setupData.redirect) {
           opts?.onAccepted?.();
-          handOffLaunch(setupData.redirect, setupData.runKey, setupBody);
+          handOffLaunch(setupData.redirect, setupData, setupBody);
           return;
         }
         // An answer that opens no run is a run that did not start.
@@ -377,10 +383,10 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
         }
         throw new Error(body.error ?? `Setup failed: HTTP ${setupRes.status}`);
       }
-      const setupData = (await setupRes.json().catch(() => ({}))) as { redirect?: string; runKey?: string };
+      const setupData = (await setupRes.json().catch(() => ({}))) as SetupAnswer;
       if (setupData.redirect) {
         opts?.onAccepted?.();
-        handOffLaunch(setupData.redirect, setupData.runKey, setupBody);
+        handOffLaunch(setupData.redirect, setupData, setupBody);
         return;
       }
       restoreActors();

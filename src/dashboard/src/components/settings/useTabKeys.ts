@@ -17,6 +17,7 @@ import {
   forgetTabKeyOverrides, KEY_NAMES, KEY_OVERRIDES_CHANGED, readStoredTabKeys, readTabKeyOverrides, writeTabKeyOverrides,
   type KeyOverrides,
 } from '../../hooks/useLastLaunchConfig';
+import { readTabRun, tabRunHeader } from '../../tab-run';
 import { isKeyRefused, REFUSED_KEYS_CHANGED } from './refusedKeys';
 
 /** A field a visitor's key is kept under. */
@@ -85,7 +86,9 @@ export function useTabKeys(): TabKeys {
     say('asked');
     let answered = false;
     try {
-      answered = (await fetch('/forget-keys', { method: 'POST' })).ok;
+      // The run this tab started holds a key of the visitor's too, also where
+      // the browser's visitor id is not the one it was started under.
+      answered = (await fetch('/forget-keys', { method: 'POST', headers: tabRunHeader(readTabRun()?.runKey) })).ok;
     } catch {
       // Unanswered: Try again asks once more.
     }

@@ -50,6 +50,7 @@ import type { RunArtifact } from '../../../../engine/schema/index.js';
 import styles from './InterventionDemoCard.module.scss';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { emitLaunched } from '../../scenario-sync';
+import { newRunToken } from '../../tab-run';
 import { modelCallFields, readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { safeLocalStorage, twinLaunch, type TwinLaunch } from '../quickstart/first-screen/effectiveLaunch';
@@ -67,6 +68,8 @@ export interface InterventionDemoCardProps {
   onRunStart?: (payload: {
     /** The key the run opens with on the event stream. */
     runKey: string;
+    /** The run's token, which its request names beside the key: with both, this tab's stream follows the run from its opening. */
+    runToken: string;
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }) => void | Promise<void>;
@@ -490,6 +493,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
     }, 500);
 
     const runKey = newRunKey();
+    const runToken = newRunToken();
     const reportFailure = (message: string) => {
       if (onError?.(message, runKey) !== false) setRunError(message);
     };
@@ -498,6 +502,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
       // Wait for the previous run's reset so its /clear cannot stop this run.
       await onRunStart?.({
         runKey,
+        runToken,
         subject: { id: subjectPayload.id, name: subjectPayload.name, profile: subjectPayload.profile },
         intervention: {
           id: interventionPayload.id,
@@ -524,6 +529,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
           // The chosen example's world, where the server holds it.
           ...(scenarioId ? { scenarioId } : {}),
           runKey,
+          runToken,
           options: { maxTurns: TWIN_TURNS, seed: 11, costPreset: 'economy' },
           // Where Settings says the run goes: a model on this machine, else the visitor's own key.
           ...modelFields,
@@ -545,7 +551,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         reportFailure(typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : RUN_ERROR);
         return;
       }
-      emitLaunched(window, body.visitorId);
+      emitLaunched(window, body);
       onResult(body.artifact, runKey, typeof body.runKey === 'string' ? body.runKey : null);
     } catch {
       reportFailure(RUN_ERROR);

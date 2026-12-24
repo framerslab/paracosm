@@ -185,20 +185,20 @@ function parseFrames(text: string): Frame[] {
   });
 }
 
-function openEvents(target: string | Visitor, query: string, signal: AbortSignal): Promise<Response> {
+function openEvents(target: string | Visitor, query: string, signal: AbortSignal, headers: Record<string, string>): Promise<Response> {
   return typeof target === 'string'
-    ? fetch(`${target}/events${query}`, { signal })
-    : target.get(`/events${query}`, { signal });
+    ? fetch(`${target}/events${query}`, { signal, headers })
+    : target.get(`/events${query}`, { signal, headers });
 }
 
 /**
  * Connects to /events as `target` (a visitor's jar, or a base URL for a
- * caller that sends no cookie) and returns what it replays before
- * replay_done.
+ * caller that sends no cookie), with any `headers`, and returns what it
+ * replays before replay_done.
  */
-export async function readReplay(target: string | Visitor, query = ''): Promise<Replay> {
+export async function readReplay(target: string | Visitor, query = '', headers: Record<string, string> = {}): Promise<Replay> {
   const ac = new AbortController();
-  const res = await openEvents(target, query, ac.signal);
+  const res = await openEvents(target, query, ac.signal, headers);
   assert.equal(res.status, 200, `GET /events${query}: ${res.status}`);
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();
@@ -229,9 +229,9 @@ export interface Stream {
   close: () => void;
 }
 
-export async function openStream(target: string | Visitor, query = ''): Promise<Stream> {
+export async function openStream(target: string | Visitor, query = '', headers: Record<string, string> = {}): Promise<Stream> {
   const ac = new AbortController();
-  const res = await openEvents(target, query, ac.signal);
+  const res = await openEvents(target, query, ac.signal, headers);
   assert.equal(res.status, 200);
   const reader = res.body!.getReader();
   const decoder = new TextDecoder();

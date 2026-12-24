@@ -20,6 +20,7 @@ import { leaderUnit, type ScenarioLabelsInput } from '../../hooks/useScenarioLab
 import { actorForLaunch } from '../../run-payload';
 import { emitLaunched, markScenarioSwitched, subscribeScenarioUpdates } from '../../scenario-sync';
 import { getDashboardTabFromHref, resolveSetupRedirectHref } from '../../tab-routing';
+import { keepTabRun } from '../../tab-run';
 import { chosenRunFields, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import type { AdminConfigState } from '../quickstart/first-screen/useServerFacts';
 import { ActorConfig, type ActorFormData } from './ActorConfig';
@@ -346,7 +347,8 @@ export function RunForm({ overrides, choice, server }: RunFormProps) {
         // The server took the run: it replaces the Digital Twin views.
         runStart(typeof data.runKey === 'string' ? data.runKey : undefined, ownKey);
         setStatus('Running...');
-        emitLaunched(window, data.visitorId);
+        keepTabRun(data.runKey, data.runToken);
+        emitLaunched(window, data);
         const targetHref = resolveSetupRedirectHref(window.location.href, data.redirect);
         const resolvedTab = getDashboardTabFromHref(targetHref);
         navigateTab(resolvedTab === 'about' ? 'sim' : resolvedTab as Exclude<typeof resolvedTab, 'about'>);

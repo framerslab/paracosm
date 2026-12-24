@@ -5,6 +5,8 @@ import { eventKey } from './sseEventKey';
 import { createFeedHold, opensRunToJudge, type FeedHold } from './feedHold';
 import { ownAbort, ownEvent } from './forkHistory';
 import { consumeScenarioSwitched, subscribeLaunched } from '../scenario-sync';
+import { forgetTabRun, keepTabRun, readTabRun, tabRunHeader } from '../tab-run';
+import { FetchEventStream, type EventStream } from './fetchEventStream';
 import { refreshOnSimSaved, savedSessions } from './useSessions';
 import { RunProvenanceSchema } from '../../../engine/schema/primitives.js';
 import type { RunArtifact, RunProvenance } from '../../../engine/schema/index.js';
@@ -355,6 +357,9 @@ function emptyRun(): Omit<SSEState, 'status' | 'replayDone' | 'feedRead' | 'ownR
 /** What every view but the Digital Twin's reads while the page's own run is in another scenario. */
 const NO_RUN = emptyRun();
 
+/** How many times in a row the stream opened with the tab's run token may fail before the page goes on without it. */
+const TOKEN_STREAM_TRIES = 3;
+
 export function useSSE(options: UseSSEOptions = {}) {
   const replaySessionId = options.replaySessionId ?? null;
   const replaySpeed = options.replaySpeed;
@@ -375,7 +380,7 @@ export function useSSE(options: UseSSEOptions = {}) {
     runKey: null,
     loadedRuns: 0,
   });
-  const esRef = useRef<EventSource | null>(null);
+  const esRef = useRef<EventStream | null>(null);
   // Dedupe set used by the connection effect. Lifted to a ref so reset()
   // can clear it — otherwise the same events that we just nuked locally
   // would be filtered out on the server's buffer replay (or its absence
@@ -417,6 +422,10 @@ export function useSSE(options: UseSSEOptions = {}) {
   // whichever scenario it is in, and every other page goes on judging it by
   // its scenario. Read when an event arrives, as above.
   const ownRunKeyRef = useRef<string | null>(null);
+  // The page's own run while it is yet to open: from followRun until the run
+  // opens, its request is answered or the page leaves it. A stream opened
+  // with its token meanwhile is on no run, and waits for it.
+  const waitingRunKeyRef = useRef<string | null>(null);
   // True while the page shows a run loaded from a file (loadEvents), the
   // visitor's own pick, rather than the run the live feed delivered.
   const shownFromFileRef = useRef(false);
@@ -431,6 +440,11 @@ export function useSSE(options: UseSSEOptions = {}) {
   // The visitor the open stream belongs to (its `connected` frame), null
   // before it connects. A launch answered for another visitor reopens it.
   const streamVisitorIdRef = useRef<string | null>(null);
+  // The run the open stream was opened with the token of, null for a stream
+  // that follows the visitor cookie alone. A launch of another run reopens it.
+  const streamRunKeyRef = useRef<string | null>(null);
+  // Opens the live feed again with the token of the tab's run; null on a saved replay.
+  const followTabRunRef = useRef<(() => void) | null>(null);
 
   // The run's events can arrive before GET /scenario answers. Once the page
   // knows its scenario, a run it holds from another scenario is dropped;
@@ -470,6 +484,7 @@ export function useSSE(options: UseSSEOptions = {}) {
     pendingStopRef.current = null;
     retainedStopRef.current = null;
     ownRunKeyRef.current = null;
+    waitingRunKeyRef.current = null;
     shownFromFileRef.current = false;
     setState(prev => ({
       // Preserve current connection status so the UI doesn't flash
@@ -493,21 +508,40 @@ export function useSSE(options: UseSSEOptions = {}) {
    * replay the same events we just cleared. The /clear names the run the
    * page held: a launch awaits this and posts its run next, and a /clear
    * that named no run and landed after the new run opened would stop it.
-   * A page that holds no run posts none, and the server clears the
-   * visitor's current run.
+   * It brings the run's token when this tab started the run, which can be
+   * held for another visitor id than the browser's; the tab then keeps none.
+   * A page that waits for its own run to open names that one, which then
+   * opens none. A page that holds no run posts none, and the server clears
+   * the visitor's current run.
    */
   const reset = useCallback(async () => {
-    const heldRunKey = runKeyRef.current;
+    const waitedFor = waitingRunKeyRef.current;
+    const heldRunKey = runKeyRef.current ?? waitedFor;
+    const token = tabRunHeader(heldRunKey);
     clearLocalRun();
+    forgetTabRun();
     try {
       await fetch('/clear', heldRunKey
-        ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ runKey: heldRunKey }) }
+        ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...token }, body: JSON.stringify({ runKey: heldRunKey }) }
         : { method: 'POST' });
     } catch {
       // Server unreachable — local state is still cleared so the user
       // sees the empty state regardless.
     }
+    // The stream that waited for that run is on none: it is opened again on
+    // the visitor's runs, unless the page has started another one since.
+    if (waitedFor !== null && waitingRunKeyRef.current === null) reconnectRef.current?.();
   }, [clearLocalRun]);
+
+  /**
+   * The server has let go of a run, and the page has emptied its view of it.
+   * A stream opened with that run's token was that run's: opened again, it is
+   * the visitor's, whose own run can have opened before this one went. A
+   * launch that waits for its run opens its stream itself.
+   */
+  const leaveRunStream = useCallback((runKey: string) => {
+    if (streamRunKeyRef.current === runKey && waitingRunKeyRef.current === null) reconnectRef.current?.();
+  }, []);
 
   const stopRun = useCallback(async (runKey: string): Promise<StopResult> => {
     if (replaySessionId || shownFromFileRef.current || runKeyRef.current !== runKey || pendingStopRef.current) return 'stale';
@@ -517,7 +551,7 @@ export function useSSE(options: UseSSEOptions = {}) {
     try {
       const response = await fetch('/clear', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...tabRunHeader(runKey) },
         body: JSON.stringify({ runKey, stop: true }),
       });
       if (response.ok) {
@@ -533,6 +567,7 @@ export function useSSE(options: UseSSEOptions = {}) {
     pendingStopRef.current = null;
     if (result === 'stopped') {
       retainedStopRef.current = runKey;
+      forgetTabRun(runKey);
       setState(prev => ({
         ...prev, isComplete: true, isAborted: true, stoppedByReader: true,
         finishRunKey: runKey, abortReason: { reason: 'user_aborted' },
@@ -542,27 +577,43 @@ export function useSSE(options: UseSSEOptions = {}) {
       // did not receive a matching success for the run.
       clearLocalRun();
       onRunClearedRef.current?.(runKey);
+      leaveRunStream(runKey);
     }
     return result;
-  }, [clearLocalRun, replaySessionId]);
+  }, [clearLocalRun, leaveRunStream, replaySessionId]);
 
   /**
    * Show the run that opens with this key as this page's own, whichever
-   * scenario it is in. Called right after reset(), before the request that
-   * starts the run.
+   * scenario it is in. Called with the reset() before it, ahead of the
+   * request that starts the run, which carries the same key and token.
+   * Resolves once the server let go of the run before; the stream is then
+   * opened again with the token, so it follows this run from its opening
+   * whichever visitor id the browser holds when the run opens. Opened
+   * sooner, it would be handed the run before once more.
    */
-  const followRun = useCallback((runKey: string) => {
+  const followRun = useCallback(async (runKey: string, runToken: string, cleared: Promise<void>): Promise<void> => {
     ownRunKeyRef.current = runKey;
+    waitingRunKeyRef.current = runKey;
+    keepTabRun(runKey, runToken);
+    await cleared;
+    if (ownRunKeyRef.current === runKey) followTabRunRef.current?.();
   }, []);
 
   /**
    * Stop showing the page's own run as its own. A run in the page's scenario
    * stays, as any run the feed delivered; a run in another scenario goes, and
-   * the feed's scenario check keeps it out from here on.
+   * the feed's scenario check keeps it out from here on. A run that is yet to
+   * open (its launch was refused, or the page left it first) is waited for no
+   * more: the stream is opened again on the visitor's runs.
    */
   const leaveOwnRun = useCallback(() => {
     if (ownRunKeyRef.current === null) return;
     ownRunKeyRef.current = null;
+    if (waitingRunKeyRef.current !== null) {
+      forgetTabRun(waitingRunKeyRef.current);
+      waitingRunKeyRef.current = null;
+      reconnectRef.current?.();
+    }
     const runScenarioId = runScenarioIdRef.current;
     const elsewhere = runScenarioId !== null && runScenarioId !== pageScenarioIdRef.current;
     if (elsewhere) seenEventKeysRef.current.clear();
@@ -622,6 +673,7 @@ export function useSSE(options: UseSSEOptions = {}) {
     pendingStopRef.current = null;
     retainedStopRef.current = null;
     ownRunKeyRef.current = null;
+    waitingRunKeyRef.current = null;
     setState(prev => ({
       status: 'connected',
       events,
@@ -695,6 +747,14 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     let cancelled = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
+    let tokenStreamFailures = 0;
+    // The tab's run this page goes on without: the server holds it no more,
+    // or the stream that carries its token would not open.
+    let lostRunKey: string | null = null;
+    const loseTabRun = (runKey: string) => {
+      lostRunKey = runKey;
+      forgetTabRun(runKey);
+    };
     let bound: { runKey: string; provenance: RunProvenance } | null = null;
     // The frames of this subscription that wait for the page's scenario.
     const hold = createFeedHold();
@@ -803,7 +863,10 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     };
     // Each frame's key (sseEventKey.ts) tells a repeat from a new event.
 
-    const open = async () => {
+    // The live feed opens by the visitor cookie. It opens with the token of
+    // the run this tab started (`withToken`) where the cookie does not find
+    // that run, and at a Digital Twin's launch, before the run opens.
+    const open = async (withToken = false) => {
       if (cancelled) return;
       // For replay mode, pre-check that the session exists via a
       // lightweight GET /sessions/:id. A bogus ?replay=X URL would
@@ -843,8 +906,13 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             replaySpeed != null ? `?speed=${encodeURIComponent(String(replaySpeed))}` : ''
           }`
         : '/events';
-      const es = new EventSource(sourceUrl);
+      const tabRun = withToken && !replaySessionId ? readTabRun() : null;
+      const es: EventStream = tabRun
+        ? new FetchEventStream(sourceUrl, tabRunHeader(tabRun.runKey))
+        : new EventSource(sourceUrl);
       esRef.current = es;
+      streamRunKeyRef.current = tabRun?.runKey ?? null;
+      let connected = false;
       // Every frame goes through the hold, which runs it at once unless a run
       // that opened before the page knew its scenario is waiting.
       const on = (type: string, listener: (event: MessageEvent) => void) => {
@@ -858,17 +926,34 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       let receivedReplayDone = false;
 
       on('connected', (e: MessageEvent) => {
+        type Connected = { visitorId?: unknown; runKey?: unknown; provenance?: unknown } | null;
+        let data: Connected = null;
+        try {
+          data = JSON.parse(e.data) as Connected;
+        } catch { /* a stream that names neither its visitor nor its run */ }
+        // The stream says which run it follows. When that is not the run this
+        // tab started, the server holds the tab's run for another visitor id
+        // than the browser's, or holds it no more: a stream opened with its
+        // token tells which. Told of no run there too, the tab lets the token
+        // go and opens its visitor's stream, unless the run is yet to open,
+        // which that stream waits for.
+        const started = replaySessionId ? null : readTabRun();
+        if (started && started.runKey !== lostRunKey && data && 'runKey' in data && data.runKey !== started.runKey) {
+          const asked = tabRun?.runKey === started.runKey;
+          if (!asked || waitingRunKeyRef.current !== started.runKey) {
+            if (asked) loseTabRun(started.runKey);
+            es.close();
+            void open(!asked);
+            return;
+          }
+        }
+        connected = true;
+        tokenStreamFailures = 0;
         attempt = 0;
         connectCount += 1;
-        try {
-          const data = JSON.parse(e.data) as { visitorId?: unknown; runKey?: unknown; provenance?: unknown } | null;
-          streamVisitorIdRef.current = typeof data?.visitorId === 'string' ? data.visitorId : null;
-          const provenance = RunProvenanceSchema.safeParse(data?.provenance).data;
-          bound = provenance && typeof data?.runKey === 'string' ? { runKey: data.runKey, provenance } : null;
-        } catch {
-          streamVisitorIdRef.current = null;
-          bound = null;
-        }
+        streamVisitorIdRef.current = typeof data?.visitorId === 'string' ? data.visitorId : null;
+        const provenance = RunProvenanceSchema.safeParse(data?.provenance).data;
+        bound = provenance && typeof data?.runKey === 'string' ? { runKey: data.runKey, provenance } : null;
         // The replay starts at the buffer's first event, which names the
         // run when the run named its scenario.
         runScenarioIdRef.current = null;
@@ -944,23 +1029,27 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // (idle, or over its held-run caps). The page that holds that run
       // empties its view, as reset() does, without posting /clear; a page
       // that holds another run, or none, or shows a run loaded from a file,
-      // ignores it.
+      // keeps its view.
       on('run_cleared', (e: MessageEvent) => {
         let runKey: string | null = null;
         try {
           const data = JSON.parse(e.data) as { runKey?: unknown } | null;
           runKey = typeof data?.runKey === 'string' ? data.runKey : null;
         } catch { /* no key: not this page's run */ }
-        if (runKey === null || runKey !== runKeyRef.current) return;
-        // A run loaded from a file is not the feed's: it stays.
-        if (shownFromFileRef.current || runKey === retainedStopRef.current) return;
-        const pending = pendingStopRef.current;
-        if (pending?.key === runKey) {
-          pending.cleared = true;
-          return;
+        if (runKey === null) return;
+        forgetTabRun(runKey);
+        if (runKey === runKeyRef.current) {
+          // A run loaded from a file is not the feed's: it stays.
+          if (shownFromFileRef.current || runKey === retainedStopRef.current) return;
+          const pending = pendingStopRef.current;
+          if (pending?.key === runKey) {
+            pending.cleared = true;
+            return;
+          }
+          clearLocalRun();
+          onRunClearedRef.current?.(runKey);
         }
-        clearLocalRun();
-        onRunClearedRef.current?.(runKey);
+        leaveRunStream(runKey);
       });
 
       // Every run opens with active_scenario, which names its scenario; the
@@ -983,6 +1072,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           runKey = typeof data?.runKey === 'string' ? data.runKey : null;
           fork = data?.forkedFrom != null;
         } catch { /* no id: the run is shown, as one from before runs named it */ }
+        if (runKey !== null && runKey === waitingRunKeyRef.current) waitingRunKeyRef.current = null;
         const fromFile = shownFromFileRef.current;
         if (fromFile) {
           if (historical || fileSelection !== fileSelectionRef.current || runKey === null) return;
@@ -1362,6 +1452,12 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         try { es.close(); } catch {}
         esRef.current = null;
         if (cancelled) return;
+        // Where the stream that carries the token cannot be opened at all,
+        // the page goes on by its cookie, as it does with no token.
+        if (tabRun && !connected) {
+          tokenStreamFailures += 1;
+          if (tokenStreamFailures >= TOKEN_STREAM_TRIES) loseTabRun(tabRun.runKey);
+        }
         attempt += 1;
         const delay = Math.min(10_000, 500 * Math.pow(2, attempt - 1));
         reconnectTimer = setTimeout(() => { void open(); }, delay);
@@ -1372,9 +1468,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
 
     // A launch answered for another visitor than the stream's (two first-time
     // tabs, each given an id by its own load, the browser keeping the
-    // second): reopen the stream, which then carries the cookie the browser
-    // holds now. The page keeps its events, as on any reconnect.
-    const reopen = () => {
+    // second), while the stream is on the run this tab started before it, or
+    // while it waits for a run that is over: reopen the stream, which then
+    // carries the cookie the browser holds now. The page keeps its events, as
+    // on any reconnect.
+    const reopen = (withToken = false) => {
       if (reconnectTimer) {
         clearTimeout(reconnectTimer);
         reconnectTimer = null;
@@ -1382,11 +1480,21 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       esRef.current?.close();
       esRef.current = null;
       hold.drop();
-      void open();
+      void open(withToken);
     };
-    reconnectRef.current = reopen;
-    const unsubscribeLaunched = replaySessionId ? () => {} : subscribeLaunched(window, visitorId => {
-      if (cancelled || streamVisitorIdRef.current === null || visitorId === streamVisitorIdRef.current) return;
+    reconnectRef.current = () => reopen();
+    followTabRunRef.current = replaySessionId ? null : () => reopen(true);
+    const unsubscribeLaunched = replaySessionId ? () => {} : subscribeLaunched(window, launch => {
+      // A Digital Twin's launch is answered once its run is over. Where its
+      // opening has not come by then, the stream that waits for it may have
+      // missed it: nothing is left to wait for.
+      const missed = launch.runKey === waitingRunKeyRef.current;
+      if (missed) waitingRunKeyRef.current = null;
+      if (cancelled || streamVisitorIdRef.current === null) return;
+      const follows = streamRunKeyRef.current !== null
+        ? launch.runKey === streamRunKeyRef.current && !missed
+        : launch.visitorId === streamVisitorIdRef.current;
+      if (follows) return;
       streamVisitorIdRef.current = null;
       reopen();
     });
@@ -1397,6 +1505,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       if (feedHoldRef.current === hold) feedHoldRef.current = null;
       unsubscribeLaunched();
       reconnectRef.current = null;
+      followTabRunRef.current = null;
       if (reconnectTimer) clearTimeout(reconnectTimer);
       const es = esRef.current;
       if (es) { try { es.close(); } catch {} }

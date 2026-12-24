@@ -53,6 +53,7 @@ import { useOnline } from '../quickstart/first-screen/useOnline';
 import { TalkWithLink } from '../chat/TalkWithLink';
 import styles from './ReportView.module.scss';
 import { emitLaunched } from '../../scenario-sync';
+import { keepTabRun } from '../../tab-run';
 
 /**
  * Tiny hook for booleans persisted to localStorage. Used here to remember
@@ -382,11 +383,12 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           });
           return;
         }
-        const launched = (await res.json().catch(() => ({}))) as { visitorId?: string; runKey?: string };
+        const launched = (await res.json().catch(() => ({}))) as { visitorId?: string; runKey?: string; runToken?: string };
         sendRunEvent('simulation_forked', performance.now() - started);
         // The fork opens under its own key, including when launched from playback.
         runStart(typeof launched.runKey === 'string' ? launched.runKey : undefined);
-        emitLaunched(window, launched.visitorId);
+        keepTabRun(launched.runKey, launched.runToken);
+        emitLaunched(window, launched);
         // Branches is a sub-tab of Studio after the merge.
         navigate('studio');
       } catch (err) {

@@ -12,30 +12,37 @@ export function subscribeScenarioUpdates(target: EventTarget, callback: () => vo
 
 const LAUNCHED_EVENT = 'paracosm:launched';
 
-/**
- * Tells the page's event stream that a run started for `visitorId`, the
- * visitor the server answered the launch with (`/setup` and
- * simulate-intervention answer it). Two tabs opened at once are each given a
- * visitor id by their own load of the dashboard and the browser keeps the
- * second, so the first tab's stream can belong to an id its launches no
- * longer carry; the stream reopens when the ids differ. Anything but a
- * non-empty string is ignored.
- */
-export function emitLaunched(target: EventTarget, visitorId: unknown): void {
-  if (typeof visitorId !== 'string' || visitorId.length === 0) return;
-  target.dispatchEvent(new CustomEvent(LAUNCHED_EVENT, { detail: { visitorId } }));
+/** The run a launch opened, as the server's answer names it: its visitor and its key. */
+export interface LaunchedRun {
+  visitorId: string;
+  runKey?: string;
 }
 
 /**
- * Calls `callback` with the visitor id of each launch {@link emitLaunched}
- * reports on `target` (the page's `window`); a launch event that names no
- * string id is skipped. Returns the function that removes the listener,
+ * Tells the page's event stream which run a launch opened, and for which
+ * visitor (`/setup` and simulate-intervention answer both). Two tabs opened
+ * at once are each given a visitor id by their own load of the dashboard and
+ * the browser keeps the second, so the first tab's stream can belong to an
+ * id its launches no longer carry, or be on the run the tab started before;
+ * the stream reopens then. An answer whose visitor is anything but a
+ * non-empty string is ignored.
+ */
+export function emitLaunched(target: EventTarget, { visitorId, runKey }: { visitorId?: unknown; runKey?: unknown }): void {
+  if (typeof visitorId !== 'string' || visitorId.length === 0) return;
+  const launch: LaunchedRun = { visitorId, ...(typeof runKey === 'string' ? { runKey } : {}) };
+  target.dispatchEvent(new CustomEvent(LAUNCHED_EVENT, { detail: launch }));
+}
+
+/**
+ * Calls `callback` with the run of each launch {@link emitLaunched} reports
+ * on `target` (the page's `window`); a launch event that names no string
+ * visitor id is skipped. Returns the function that removes the listener,
  * which the page's event stream calls when it closes.
  */
-export function subscribeLaunched(target: EventTarget, callback: (visitorId: string) => void): () => void {
+export function subscribeLaunched(target: EventTarget, callback: (launch: LaunchedRun) => void): () => void {
   const handler = (event: Event) => {
-    const visitorId = (event as CustomEvent<{ visitorId?: unknown }>).detail?.visitorId;
-    if (typeof visitorId === 'string') callback(visitorId);
+    const launch = (event as CustomEvent<LaunchedRun>).detail;
+    if (typeof launch?.visitorId === 'string') callback(launch);
   };
   target.addEventListener(LAUNCHED_EVENT, handler);
   return () => target.removeEventListener(LAUNCHED_EVENT, handler);
