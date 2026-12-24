@@ -1,15 +1,17 @@
 import { hasKeyField, VISITOR_KEY_FIELDS } from '../../../engine/provider/credentials.js';
 import type { ActorAuthorship } from '../../../engine/types.js';
+import { isEconomicsProfileId, type DashboardEconomicsProfileId } from '../components/settings/economicsProfiles.js';
+import { MODEL_TIERS, type TierModels } from '../components/settings/modelTiers.js';
 /**
- * Centralized reader/writer for the dashboard's two launch-related
- * storage contracts. Keeping the key strings + payload shape in
- * one file prevents the kind of drift audit F22 flagged (multiple
- * call sites hand-rolling the same parse with subtly different
- * error handling).
+ * Centralized reader/writer for the dashboard's launch-related storage
+ * contracts: the last launch, what Settings holds and the keys. Keeping
+ * the key strings + payload shape in one file prevents the kind of drift
+ * audit F22 flagged (multiple call sites hand-rolling the same parse with
+ * subtly different error handling).
  *
- * Used by: SettingsPanel.launch (writes after successful /setup),
- * RunAgainItem (reads on click), ChatPanel (reads keyOverrides for
- * chat requests).
+ * Used by: SettingsPanel (writes each choice as it is made, and the last
+ * launch), readLaunchSettings for Start and Run again, ChatPanel (reads
+ * keyOverrides for chat requests).
  *
  * @module paracosm/cli/dashboard/hooks/useLastLaunchConfig
  */
@@ -95,109 +97,141 @@ export function isLastLaunchFor(
   return config.scenarioId === scenarioId;
 }
 
-/**
- * The address a last launch on a provider other than OpenAI and Anthropic
- * (a model on this machine) sent its calls to: the Address field of
- * Settings, as the launch posted it. A body that restores that launch's
- * provider and models restores it too, so the run goes where the last one
- * went. Undefined for a launch on OpenAI or Anthropic, or one that named no
- * address (the server's own for the provider).
- */
-export function lastLaunchAddress(config: Record<string, unknown> | null | undefined): string | undefined {
-  const provider = config?.provider;
-  if (typeof provider !== 'string' || !provider || hasKeyField(provider)) return undefined;
-  const baseUrl = config?.baseUrl;
-  return typeof baseUrl === 'string' && baseUrl.trim() ? baseUrl.trim() : undefined;
-}
-
-/**
- * The provider, model and address Quickstart's own model calls (a brief's
- * compile, the leaders it writes for a scenario) take from a last launch on
- * a provider other than OpenAI and Anthropic (a model on this machine), so
- * they run where the launch they lead to runs. The model is the launch's
- * commander model, else its departments'. Empty for a launch on OpenAI or
- * Anthropic, or none: those calls are routed by the keys they carry.
- */
-export function lastLaunchModelRoute(
-  config: Record<string, unknown> | null | undefined,
-): { provider?: string; model?: string; baseUrl?: string } {
-  const provider = config?.provider;
-  if (typeof provider !== 'string' || !provider || hasKeyField(provider)) return {};
-  const models = config?.models && typeof config.models === 'object' ? config.models as Record<string, unknown> : {};
-  const model = [models.commander, models.departments].find((m): m is string => typeof m === 'string' && m.trim() !== '');
-  const baseUrl = lastLaunchAddress(config);
-  return { provider, ...(model ? { model } : {}), ...(baseUrl ? { baseUrl } : {}) };
-}
-
-/** localStorage key holding the provider, model and address chosen in Settings, saved as they are chosen. */
-export const MODEL_CHOICE_KEY = 'paracosm:modelChoice';
-
-/** The provider Settings names, and for one with no tiers of its own there the model and the address typed for it. */
-export interface ModelChoice {
-  provider: string;
-  model?: string;
-  baseUrl?: string;
-}
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const trimmedText = (value: unknown): string | undefined => (typeof value === 'string' && value.trim() ? value.trim() : undefined);
 
-/** What a person chose in Settings, launched or not; null for nothing, or a storage that throws. */
-function savedModelChoice(storage: StorageLike): ModelChoice | null {
-  try {
-    const saved: unknown = JSON.parse(storage.getItem(MODEL_CHOICE_KEY) ?? 'null');
-    if (!saved || typeof saved !== 'object') return null;
-    const { provider, model, baseUrl } = saved as Record<string, unknown>;
-    const [named, onModel, address] = [provider, model, baseUrl].map(trimmedText);
-    return named ? { provider: named, ...(onModel ? { model: onModel } : {}), ...(address ? { baseUrl: address } : {}) } : null;
-  } catch {
-    return null;
-  }
-}
-
 /**
- * The provider, model and address Settings opens with: what a person chose
- * there, else the last launch's when it was on a model on this machine (one
- * saved before choices were). Null for neither.
+ * What this page holds for a browser that refused to store it, by storage
+ * key, until the page is left. A browser refuses storage as a whole (reading
+ * the property throws) or one write (a full quota). A held value is newer than
+ * anything stored: a write that succeeds lets go of it.
  */
-export function readModelChoice(storage: StorageLike): ModelChoice | null {
-  const { provider, ...rest } = lastLaunchModelRoute(readLastLaunchConfig(storage));
-  return savedModelChoice(storage) ?? (provider ? { provider, ...rest } : null);
+const heldByPage = new Map<string, string>();
+
+/** localStorage key holding what a person chose in Settings, saved as it is chosen. */
+export const MODEL_CHOICE_KEY = 'paracosm:modelChoice';
+
+/** What a person chose for one provider. It stays while another provider is in use. */
+export interface ProviderChoice {
+  /** The roles put on a model by hand, by the key a launch posts: on OpenAI and Anthropic, whose roles take a model each. */
+  roles?: TierModels;
+  /** The model every role runs on, on any other provider. */
+  model?: string;
+  /** The address of a model on this machine. */
+  baseUrl?: string;
 }
 
-/** Saves what a person chose in Settings. A browser that stores nothing keeps it in the form alone. */
-export function writeModelChoice(storage: StorageLike, choice: ModelChoice): void {
-  try {
-    storage.setItem(MODEL_CHOICE_KEY, JSON.stringify(choice));
-  } catch {
-    // Best-effort.
-  }
+/** What a person chose in Settings. What they never chose is absent, and the server's default stands for it. */
+export interface ModelChoice {
+  provider?: string;
+  /** The cost profile, which sets the model of every role not changed by hand. */
+  profileId?: DashboardEconomicsProfileId;
+  /** Whether departments may search the web while a run plays. */
+  webSearch?: boolean;
+  byProvider?: Record<string, ProviderChoice>;
 }
 
-/**
- * The last launch as the next run takes it: its own settings, on the
- * provider, model and address chosen in Settings. Its models stay only when
- * they are for that provider. Null with neither a launch nor a choice.
- */
-export function readRoutedLaunch(storage: StorageLike): Record<string, unknown> | null {
-  const last = readLastLaunchConfig(storage);
-  const choice = savedModelChoice(storage);
-  if (!choice) return last;
-  const { models, baseUrl: _address, ...rest } = last ?? {};
-  const routed: Record<string, unknown> = { ...rest, provider: choice.provider };
-  if (hasKeyField(choice.provider)) {
-    return last?.provider === choice.provider && models ? { ...routed, models } : routed;
-  }
-  const { model, baseUrl } = choice;
-  return {
-    ...routed,
-    ...(model ? { models: { commander: model, departments: model, director: model, judge: model, agentReactions: model } } : {}),
+/** The parts of a provider's choice that hold what they should; undefined for none. */
+function readProviderChoice(saved: unknown): ProviderChoice | undefined {
+  if (!isRecord(saved)) return undefined;
+  const { roles } = saved;
+  const named = MODEL_TIERS.flatMap(tier => {
+    const model = isRecord(roles) ? trimmedText(roles[tier]) : undefined;
+    return model ? [[tier, model]] : [];
+  });
+  const [model, baseUrl] = [saved.model, saved.baseUrl].map(trimmedText);
+  const choice: ProviderChoice = {
+    ...(named.length ? { roles: Object.fromEntries(named) as TierModels } : {}),
+    ...(model ? { model } : {}),
     ...(baseUrl ? { baseUrl } : {}),
+  };
+  return Object.keys(choice).length ? choice : undefined;
+}
+
+/** What a person chose in Settings, launched or not, as the browser or this page keeps it. */
+function savedModelChoice(storage: StorageLike | null): ModelChoice {
+  let saved: unknown;
+  try {
+    saved = JSON.parse(heldByPage.get(MODEL_CHOICE_KEY) ?? storage?.getItem(MODEL_CHOICE_KEY) ?? 'null');
+  } catch {
+    return {};
+  }
+  if (!isRecord(saved)) return {};
+  const { profileId, webSearch } = saved;
+  const provider = trimmedText(saved.provider);
+  // A choice saved before this one held more than the provider has its model and address beside it.
+  const each = { ...(provider ? { [provider]: saved } : {}), ...(isRecord(saved.byProvider) ? saved.byProvider : {}) };
+  const byProvider: Record<string, ProviderChoice> = Object.fromEntries(Object.entries(each).flatMap(([id, value]) => {
+    const choice = readProviderChoice(value);
+    return choice ? [[id, choice]] : [];
+  }));
+  return {
+    ...(provider ? { provider } : {}),
+    ...(isEconomicsProfileId(profileId) ? { profileId } : {}),
+    ...(typeof webSearch === 'boolean' ? { webSearch } : {}),
+    ...(Object.keys(byProvider).length ? { byProvider } : {}),
   };
 }
 
-/** The provider, model and address {@link lastLaunchModelRoute} reads, as Settings names them now. */
-export function settingsModelRoute(storage: StorageLike): ReturnType<typeof lastLaunchModelRoute> {
-  return lastLaunchModelRoute(readRoutedLaunch(storage));
+/** The provider of a last launch, with the model and the address of one on this machine. */
+function launchedProvider(last: Record<string, unknown>): Pick<ModelChoice, 'provider' | 'byProvider'> {
+  const provider = trimmedText(last.provider);
+  if (!provider || hasKeyField(provider)) return provider ? { provider } : {};
+  const models = isRecord(last.models) ? last.models : {};
+  const own = readProviderChoice({ model: trimmedText(models.commander) ?? models.departments, baseUrl: last.baseUrl });
+  return { provider, ...(own ? { byProvider: { [provider]: own } } : {}) };
+}
+
+/**
+ * What Settings holds, for Settings and for everything that runs on it: Start,
+ * Run again, the leaders a run writes, a brief's compile, Studio and the
+ * Digital twin. It is what a person chose there, saved as they chose it; what
+ * they never chose is the last launch's: its provider, its cost profile and
+ * its web search. Empty for neither, and the server's defaults stand.
+ */
+export function readModelChoice(storage: StorageLike | null): ModelChoice {
+  const saved = savedModelChoice(storage);
+  const last = storage ? readLastLaunchConfig(storage) : null;
+  if (!last) return saved;
+  const launched: Pick<ModelChoice, 'provider' | 'byProvider'> = saved.provider ? {} : launchedProvider(last);
+  const profileId = isRecord(last.economics) ? last.economics.profileId : undefined;
+  const byProvider = { ...launched.byProvider, ...saved.byProvider };
+  return {
+    ...launched,
+    ...(isEconomicsProfileId(profileId) ? { profileId } : {}),
+    ...(typeof last.liveSearch === 'boolean' ? { webSearch: last.liveSearch } : {}),
+    ...saved,
+    ...(Object.keys(byProvider).length ? { byProvider } : {}),
+  };
+}
+
+/** Saves what a person chose in Settings. Where the browser does not store it, this page holds it. */
+export function writeModelChoice(storage: StorageLike | null, choice: ModelChoice): void {
+  const value = JSON.stringify(choice);
+  heldByPage.set(MODEL_CHOICE_KEY, value);
+  try {
+    storage?.setItem(MODEL_CHOICE_KEY, value);
+    if (storage) heldByPage.delete(MODEL_CHOICE_KEY);
+  } catch {
+    // The page holds it.
+  }
+}
+
+/**
+ * The provider, model and address a choice sends model calls to when that is
+ * a provider other than OpenAI and Anthropic (a model on this machine). Empty
+ * for those two, whose calls are routed by the keys they carry.
+ */
+export function choiceModelRoute({ provider, byProvider }: ModelChoice): { provider?: string; model?: string; baseUrl?: string } {
+  if (!provider || hasKeyField(provider)) return {};
+  const own: ProviderChoice = byProvider?.[provider] ?? {};
+  return { provider, ...(own.model ? { model: own.model } : {}), ...(own.baseUrl ? { baseUrl: own.baseUrl } : {}) };
+}
+
+/** Where Settings sends model calls now, as {@link choiceModelRoute} reads it. */
+export function settingsModelRoute(storage: StorageLike | null): ReturnType<typeof choiceModelRoute> {
+  return choiceModelRoute(readModelChoice(storage));
 }
 
 /**
@@ -210,11 +244,10 @@ export function modelCallFields(
   keys: { apiKey?: string; anthropicKey?: string },
   storage: StorageLike | null,
 ): { apiKey?: string; anthropicKey?: string; provider?: string; model?: string; baseUrl?: string } {
-  const launch = storage ? readRoutedLaunch(storage) : null;
-  const route = lastLaunchModelRoute(launch);
+  const choice = readModelChoice(storage);
+  const route = choiceModelRoute(choice);
   if (route.provider) return route;
-  const named = launch?.provider;
-  return typeof named === 'string' && hasKeyField(named) ? { ...keys, provider: named } : keys;
+  return choice.provider ? { ...keys, provider: choice.provider } : keys;
 }
 
 /** The provider a run's file records: one on neither OpenAI nor Anthropic (a model on this machine). */
@@ -364,7 +397,7 @@ export function readActiveRunActors(
  * Read provider-key overrides. Returns `{}` for missing / malformed
  * payloads so consumers can spread directly into request bodies.
  */
-export function readKeyOverrides(storage: StorageLike): KeyOverrides {
+export function readKeyOverrides(storage: Pick<StorageLike, 'getItem'>): KeyOverrides {
   try {
     const raw = storage.getItem(KEY_OVERRIDES_KEY);
     if (!raw) return {};
@@ -403,13 +436,19 @@ export function migrateLegacyKeyOverrides(): void {
   }
 }
 
-/** Reads the key overrides available to this tab. */
-export function readTabKeyOverrides(): KeyOverrides {
+/** The keys this tab's storage holds, without those the page alone holds. */
+export function readStoredTabKeys(): KeyOverrides {
   try {
     return readKeyOverrides(window.sessionStorage);
   } catch {
     return {};
   }
+}
+
+/** The key overrides a request from this tab goes out on: its storage's, or the page's own where the browser refused to store them. */
+export function readTabKeyOverrides(): KeyOverrides {
+  const held = heldByPage.get(KEY_OVERRIDES_KEY);
+  return held === undefined ? readStoredTabKeys() : readKeyOverrides({ getItem: () => held });
 }
 
 /**
@@ -420,16 +459,22 @@ export function readTabKeyOverrides(): KeyOverrides {
  */
 export const KEY_OVERRIDES_CHANGED = 'paracosm:key-overrides-changed';
 
-/** Saves key fields to this tab, removing the entry when the fields are empty, and tells this tab's readers. */
+/**
+ * Saves key fields to this tab, removing the entry when the fields are empty,
+ * and tells this tab's readers. Where the browser refuses, the page holds the
+ * keys as they are now, so a key taken away there is not read back.
+ */
 export function writeTabKeyOverrides(overrides: KeyOverrides): void {
+  const filled = Object.fromEntries(Object.entries(overrides).filter(([, key]) => typeof key === 'string' && key !== ''));
+  const value = JSON.stringify(filled);
+  heldByPage.set(KEY_OVERRIDES_KEY, value);
   try {
     const storage = window.sessionStorage;
-    const filled = Object.fromEntries(Object.entries(overrides).filter(([, key]) => typeof key === 'string' && key !== ''));
-    if (Object.keys(filled).length) storage.setItem(KEY_OVERRIDES_KEY, JSON.stringify(filled));
+    if (Object.keys(filled).length) storage.setItem(KEY_OVERRIDES_KEY, value);
     else storage.removeItem(KEY_OVERRIDES_KEY);
+    heldByPage.delete(KEY_OVERRIDES_KEY);
   } catch {
-    // The current form still works when the browser disables storage.
-    return;
+    // The page holds them.
   }
   window.dispatchEvent(new Event(KEY_OVERRIDES_CHANGED));
 }

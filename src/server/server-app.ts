@@ -4025,6 +4025,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           serper: !!env.SERPER_API_KEY,
           firecrawl: !!env.FIRECRAWL_API_KEY,
           tavily: !!env.TAVILY_API_KEY,
+          brave: !!env.BRAVE_API_KEY,
           cohere: !!env.COHERE_API_KEY,
         },
       }));

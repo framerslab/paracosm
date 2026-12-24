@@ -4,10 +4,11 @@
  * so the outcome shifts deterministically without sending the visitor back to
  * Settings.
  *
- * Reads the last-launch config, on the provider Settings names now, and the
- * key overrides that provider takes through `readLaunchSettings`, as Start
- * does, so the localStorage contract lives in one place. What keeps a press from starting
- * a run is said under the item, with the menu still open.
+ * Reads the last-launch config, with the provider, cost profile, models and
+ * web search Settings holds now in place of its own (`relaunchConfig`), and
+ * the key overrides that provider takes, through `readLaunchSettings`, as
+ * Start does, so the localStorage contract lives in one place. What keeps a
+ * press from starting a run is said under the item, with the menu still open.
  *
  * @module paracosm/dashboard/layout/RunAgainItem
  */
@@ -24,7 +25,8 @@ import { resolveSetupRedirectHref } from '../../tab-routing';
 import { sendRunEvent } from '../../analytics/send';
 import { emitLaunched, markRunLaunchHandoff } from '../../scenario-sync';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
-import { readLaunchSettings, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
+import { readLaunchSettings, relaunchConfig, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
+import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 
 export function RunAgainItem({ className, wordsClassName }: { className: string; wordsClassName: string }) {
   const [launching, setLaunching] = useState(false);
@@ -32,18 +34,20 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
   const runStart = useRunStart();
+  const adminConfig = useServerFactsIfProvided()?.adminConfig;
 
   const handleClick = useCallback(async () => {
     if (launching || !scenarioReady) return;
     setNotice(undefined);
     setLaunching(true);
     try {
-      const { overrides, lastLaunch: prev } = readLaunchSettings(safeLocalStorage());
+      const settings = readLaunchSettings(safeLocalStorage());
+      const { overrides, lastLaunch: prev } = settings;
       if (!prev || !isLastLaunchFor(prev, scenario.id)) {
         setNotice(`No previous launch config found for ${scenario.labels.name}. Run once from Settings first.`);
         return;
       }
-      const next = buildNextRunConfig(prev, overrides);
+      const next = buildNextRunConfig(relaunchConfig(adminConfig ?? {}, prev, settings), overrides);
       const transportError = visitorKeyTransportError(next);
       if (transportError) {
         setNotice(transportError);
@@ -112,7 +116,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
     } finally {
       setLaunching(false);
     }
-  }, [launching, scenarioReady, scenario.id, scenario.labels.name, runStart]);
+  }, [launching, scenarioReady, scenario.id, scenario.labels.name, runStart, adminConfig]);
 
   return (
     <>

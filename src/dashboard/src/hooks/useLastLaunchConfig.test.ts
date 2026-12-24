@@ -11,7 +11,6 @@ import {
   MODEL_CHOICE_KEY,
   modelCallFields,
   readModelChoice,
-  readRoutedLaunch,
   settingsModelRoute,
   writeModelChoice,
   readLastLaunchConfig,
@@ -20,6 +19,7 @@ import {
   buildNextRunConfig,
   isLastLaunchFor,
   type KeyOverrides,
+  type ModelChoice,
 } from './useLastLaunchConfig.js';
 
 function fakeStorage(seed: Record<string, string> = {}) {
@@ -142,39 +142,54 @@ test('the provider chosen in Settings routes every model call, before any launch
   const storage = fakeStorage();
   assert.deepEqual(settingsModelRoute(storage), {}, 'nothing chosen: the keys route the call');
 
-  writeModelChoice(storage, { provider: 'ollama', model: ' qwen2.5:7b ', baseUrl: 'http://gpu-box:11434' });
+  const ollama = { model: ' qwen2.5:7b ', baseUrl: 'http://gpu-box:11434' };
+  writeModelChoice(storage, { provider: 'ollama', byProvider: { ollama } });
   const route = { provider: 'ollama', model: 'qwen2.5:7b', baseUrl: 'http://gpu-box:11434' };
   assert.deepEqual(settingsModelRoute(storage), route, 'chosen and not launched yet');
 
-  writeLastLaunchConfig(storage, { scenarioId: 'mars-genesis', provider: 'openai', models: { commander: 'gpt-5.4-mini' }, turns: 4 });
+  writeLastLaunchConfig(storage, { scenarioId: 'mars-genesis', provider: 'openai', turns: 4 });
   assert.deepEqual(settingsModelRoute(storage), route, 'a launch on OpenAI before it does not win');
 
-  writeModelChoice(storage, { provider: 'openai' });
+  writeModelChoice(storage, { provider: 'openai', byProvider: { ollama } });
   writeLastLaunchConfig(storage, { scenarioId: 'mars-genesis', provider: 'ollama', baseUrl: 'http://gpu-box:11434', turns: 4 });
   assert.deepEqual(settingsModelRoute(storage), {}, 'nor does a launch on Ollama, once a person picks OpenAI');
 });
 
-test('with no choice saved, a last launch on a model on this machine still routes the calls and fills the form', () => {
+test('with no choice saved, the last launch is what Settings holds: its provider, its profile and its web search', () => {
   const storage = fakeStorage();
   writeLastLaunchConfig(storage, { provider: 'ollama', models: { commander: 'qwen2.5:14b' } });
   assert.deepEqual(settingsModelRoute(storage), { provider: 'ollama', model: 'qwen2.5:14b' });
-  assert.deepEqual(readModelChoice(storage), { provider: 'ollama', model: 'qwen2.5:14b' });
-  writeLastLaunchConfig(storage, { provider: 'anthropic' });
-  assert.equal(readModelChoice(storage), null);
+  assert.deepEqual(readModelChoice(storage), { provider: 'ollama', byProvider: { ollama: { model: 'qwen2.5:14b' } } });
+
+  writeLastLaunchConfig(storage, {
+    provider: 'anthropic', economics: { profileId: 'quality' }, liveSearch: true, models: { commander: 'gpt-4o' },
+  });
+  // A launch on OpenAI or Anthropic never saved the models it was posted with, so none is read as changed by hand.
+  assert.deepEqual(readModelChoice(storage), { provider: 'anthropic', profileId: 'quality', webSearch: true });
+
+  // What a person chose since stands over it, one choice at a time.
+  writeModelChoice(storage, { profileId: 'economy' });
+  assert.deepEqual(readModelChoice(storage), { provider: 'anthropic', profileId: 'economy', webSearch: true });
+  writeModelChoice(storage, { provider: 'ollama' });
+  assert.deepEqual(settingsModelRoute(storage), { provider: 'ollama' }, 'no model named: the provider’s default');
 });
 
-test('readRoutedLaunch: the last launch keeps its other settings, and its models only on the provider they are for', () => {
+test('every choice is read back as it was saved, each provider with its own', () => {
   const storage = fakeStorage();
-  assert.equal(readRoutedLaunch(storage), null);
-  const last = { scenarioId: 'mars-genesis', provider: 'openai', models: { commander: 'gpt-5.4-mini' }, seed: 950 };
-  writeLastLaunchConfig(storage, last);
-  assert.deepEqual(readRoutedLaunch(storage), last);
-  writeModelChoice(storage, { provider: 'openai' });
-  assert.deepEqual(readRoutedLaunch(storage), last);
-  writeModelChoice(storage, { provider: 'anthropic' });
-  assert.deepEqual(readRoutedLaunch(storage), { scenarioId: 'mars-genesis', provider: 'anthropic', seed: 950 });
-  writeModelChoice(storage, { provider: 'ollama' });
-  assert.deepEqual(readRoutedLaunch(storage), { scenarioId: 'mars-genesis', provider: 'ollama', seed: 950 }, 'no model named: the provider’s default');
+  const choice: ModelChoice = {
+    provider: 'anthropic', profileId: 'economy', webSearch: false,
+    byProvider: { openai: { roles: { judge: 'gpt-6.2-sol' } }, ollama: { model: 'qwen2.5:7b', baseUrl: 'http://localhost:11434' } },
+  };
+  writeModelChoice(storage, choice);
+  assert.deepEqual(readModelChoice(storage), choice);
+});
+
+test('a choice saved while it held a provider, a model and an address alone is still read', () => {
+  const old = { provider: 'ollama', model: 'qwen2.5:7b', baseUrl: 'http://192.168.1.20:11434' };
+  assert.deepEqual(readModelChoice(fakeStorage({ [MODEL_CHOICE_KEY]: JSON.stringify(old) })), {
+    provider: 'ollama', byProvider: { ollama: { model: 'qwen2.5:7b', baseUrl: 'http://192.168.1.20:11434' } },
+  });
+  assert.deepEqual(readModelChoice(fakeStorage({ [MODEL_CHOICE_KEY]: '{"provider":"openai"}' })), { provider: 'openai' });
 });
 
 test('modelCallFields: a request on a model on this machine names it and carries no hosted key', () => {
@@ -182,7 +197,7 @@ test('modelCallFields: a request on a model on this machine names it and carries
   const storage = fakeStorage();
   assert.deepEqual(modelCallFields(keys, storage), keys);
   assert.deepEqual(modelCallFields(keys, null), keys, 'a browser with no storage sends the keys');
-  writeModelChoice(storage, { provider: 'ollama', model: 'qwen2.5:7b' });
+  writeModelChoice(storage, { provider: 'ollama', byProvider: { ollama: { model: 'qwen2.5:7b' } } });
   assert.deepEqual(modelCallFields(keys, storage), { provider: 'ollama', model: 'qwen2.5:7b' });
 });
 
@@ -194,8 +209,26 @@ test('modelCallFields: a request on OpenAI or Anthropic names the one Settings n
   assert.deepEqual(settingsModelRoute(storage), {}, 'it is no model on this machine');
 });
 
-test('a saved choice that is not one reads as none', () => {
-  for (const raw of ['not json', '[]', '{}', '{"provider":4}', '{"provider":"  "}']) {
-    assert.equal(readModelChoice(fakeStorage({ [MODEL_CHOICE_KEY]: raw })), null, raw);
+test('a saved choice, or a part of one, that is not one reads as none', () => {
+  for (const raw of ['not json', '[]', '{}', '"openai"', '{"provider":4}', '{"provider":"  "}', '{"profileId":"cheapest","webSearch":"yes"}',
+    '{"byProvider":{"openai":{"roles":{"judge":7,"verdict":"gpt-6.2-sol"}},"ollama":[]}}']) {
+    assert.deepEqual(readModelChoice(fakeStorage({ [MODEL_CHOICE_KEY]: raw })), {}, raw);
   }
+});
+
+test('a choice the browser does not store is held by the page, until one is stored again', () => {
+  const refusing = {
+    getItem: () => { throw new Error('The operation is insecure.'); },
+    setItem: () => { throw new Error('The operation is insecure.'); },
+  };
+  // No storage at all (reading the property throws), then a storage that refuses each write.
+  for (const storage of [null, refusing]) {
+    writeModelChoice(storage, { provider: 'anthropic', profileId: 'quality' });
+    assert.deepEqual(readModelChoice(storage), { provider: 'anthropic', profileId: 'quality' });
+  }
+  // A full quota: the older choice still stored does not come back over the newer one.
+  const stored = fakeStorage({ [MODEL_CHOICE_KEY]: '{"profileId":"economy"}' });
+  assert.equal(readModelChoice({ ...stored, setItem: refusing.setItem }).profileId, 'quality');
+  writeModelChoice(stored, { profileId: 'balanced' });
+  assert.deepEqual(readModelChoice(fakeStorage()), {}, 'once stored, the page holds nothing');
 });

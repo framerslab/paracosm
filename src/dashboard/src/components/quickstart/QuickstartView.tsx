@@ -13,12 +13,13 @@ import { RunFirstScreen } from './first-screen/RunFirstScreen';
 import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
 import { readDraftObject } from './builder-draft';
 import { noRunImpressions, type RunEntry, type RunImpressions } from './first-screen/StartBand';
-import { presetLeadersForLaunch, readLaunchSettings, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
+import { chosenRunFields, presetLeadersForLaunch, readLaunchSettings, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
+import { useServerFacts } from './first-screen/useServerFacts';
 import type { ActorConfig } from '../../../../engine/types.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import { normalizeCredential } from '../../../../engine/provider/credentials.js';
 import { useScenarioContext } from '../../App';
-import { keepActiveRunActors, lastLaunchAddress, modelCallFields, writeActiveRunActors } from '../../hooks/useLastLaunchConfig';
+import { keepActiveRunActors, modelCallFields, writeActiveRunActors } from '../../hooks/useLastLaunchConfig';
 import { useToast } from '../shared/Toast';
 import { resolveSetupRedirectHref, type RunSection } from '../../tab-routing';
 import { markRunLaunchHandoff } from '../../scenario-sync';
@@ -139,6 +140,7 @@ function mapLaunchErrorToMessage(raw: string): string {
 /** Keeps Run drafts and compile state mounted while Watch receives events. */
 export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, twinOpening, onSimulationStarting }: QuickstartViewProps) {
   const scenario = useScenarioContext();
+  const { adminConfig } = useServerFacts();
   const { toast } = useToast();
   // The first screen's views counted for this entry to Run. Kept here, past the
   // screen itself: the screen a failed compile brings back counts none again,
@@ -186,14 +188,12 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
    */
   const handleLoadedScenarioRun = useCallback(async (actorCount: number, opts?: LoadedRunOptions) => {
     setErrorBanner(null);
-    // Inherit the user's Settings-tab choices (API keys, provider,
-    // model picks, economics profile) so the CTA respects what the
-    // user configured and bypasses the hosted-demo rate limit when
-    // their own keys are available. Mirrors how RunAgainItem composes
-    // the next-run body — the same /setup endpoint reads the same
-    // field names (apiKey, anthropicKey, provider, models, economics).
+    // The keys and the choices Settings holds, so the run respects what the
+    // user configured and bypasses the hosted-demo rate limit when their
+    // own keys are available.
     const readSettings = () => {
-      const { overrides, lastLaunch } = readLaunchSettings(safeLocalStorage());
+      const settings = readLaunchSettings(safeLocalStorage());
+      const { overrides } = settings;
       // The provider keys as the server reads them: also sent to actor
       // generation, so the leaders are written on the visitor's key too.
       const keys = sessionProviderKeys(overrides);
@@ -202,19 +202,9 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       if (overrides.firecrawl) spread.firecrawlKey = overrides.firecrawl;
       if (overrides.tavily) spread.tavilyKey = overrides.tavily;
       if (overrides.cohere) spread.cohereKey = overrides.cohere;
-      if (lastLaunch?.provider) spread.provider = lastLaunch.provider;
-      if (lastLaunch?.models && typeof lastLaunch.models === 'object') {
-        spread.models = lastLaunch.models;
-      }
-      // A last launch on a model on this machine went to the address it
-      // named: the run goes there too, with its provider and models.
-      const address = lastLaunchAddress(lastLaunch);
-      if (address) spread.baseUrl = address;
-      if (lastLaunch?.economics && typeof lastLaunch.economics === 'object') {
-        spread.economics = lastLaunch.economics;
-      }
-      // The leaders are written where the run goes: on that launch's model
-      // on this machine, else on the keys sent.
+      Object.assign(spread, chosenRunFields(adminConfig, settings));
+      // The leaders are written where the run goes: on the model on this
+      // machine Settings names, else on the keys sent.
       return { settingsSpread: spread, leaderFields: modelCallFields(keys, safeLocalStorage()) };
     };
     const refuseTransport = (error: string) => {
@@ -266,9 +256,10 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       // names against state.actorIds. A launch the server refuses puts
       // back the leaders stored before it.
       let restoreActors: () => void = () => undefined;
-      if (typeof window !== 'undefined') {
-        restoreActors = keepActiveRunActors(window.localStorage);
-        writeActiveRunActors(window.localStorage, actors, scenario.id);
+      const storage = safeLocalStorage();
+      if (storage) {
+        restoreActors = keepActiveRunActors(storage);
+        writeActiveRunActors(storage, actors, scenario.id);
       }
       opts?.onStage?.('starting');
       try {
@@ -356,9 +347,10 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       }
 
       if (!keepsTwin) await resetRun();
-      if (typeof window !== 'undefined') {
-        restoreActors = keepActiveRunActors(window.localStorage);
-        writeActiveRunActors(window.localStorage, actors, scenario.id);
+      const storage = safeLocalStorage();
+      if (storage) {
+        restoreActors = keepActiveRunActors(storage);
+        writeActiveRunActors(storage, actors, scenario.id);
       }
       opts?.onStage?.('starting');
       const setupBody = opts?.body ? { ...opts.body, actors } : {
@@ -402,7 +394,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       setErrorBanner(friendly);
       toast('error', 'Launch failed', friendly, 8000);
     }
-  }, [scenario, resetRun, onRunStarted, showsDigitalTwin, toast]);
+  }, [scenario, adminConfig, resetRun, onRunStarted, showsDigitalTwin, toast]);
 
   // A twin's launch holds the row from its press until the server opens its
   // run: a run started from either tab before then would be replaced by it.
