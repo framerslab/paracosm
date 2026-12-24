@@ -97,6 +97,8 @@ export function searchHeldBy(choice: ModelChoice, overrides: KeyOverrides, serve
 export function modelAddress(text: string): string | null {
   const typed = text.trim();
   if (!typed) return '';
+  // A browser takes a space inside a host name and writes it out as %20.
+  if (/\s/.test(typed)) return null;
   const scheme = /^([a-z][a-z0-9+.-]*):\/\//i.exec(typed)?.[1];
   if (scheme && !/^https?$/i.test(scheme)) return null;
   const address = scheme ? typed : `http://${typed}`;

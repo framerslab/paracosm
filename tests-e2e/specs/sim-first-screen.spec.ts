@@ -163,6 +163,7 @@
  * which CI uploads.
  */
 import { readFileSync, readdirSync } from 'node:fs';
+import { DEFAULT_MODELS } from '../../src/cli/sim-config.js';
 import { compileScenario } from '../../src/engine/compiler/index.js';
 import { QUICKSTART_TEMPLATES } from '../../src/dashboard/src/components/quickstart/quickstart-templates.js';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
@@ -2338,10 +2339,13 @@ screenTest('feature 10: own key and self-hosted', async ({ page }) => {
     await expect(root.getByTestId('start-estimate')).toContainText('about 180.10 USD on your key');
   });
 
-  await test.step('the estimate names the provider and models the visitor saved', async () => {
+  await test.step('the estimate names the provider Settings holds and the models its roles run on', async () => {
+    // Models an earlier launch was saved with are no choice made in Settings: the run is on the provider's own.
     await saveLastLaunch(page, { scenarioId: 'mars-genesis', provider: 'openai', models: { commander: 'model-a', departments: 'model-b' } });
+    const { commander, departments, judge, director, agentReactions } = DEFAULT_MODELS.openai!;
+    const models = [...new Set([commander, departments, judge, director, agentReactions])].join(', ');
     const root = await openReadyAt(page, '/sim?size=24', WIDE, 'dark');
-    await expect(root.getByTestId('start-estimate')).toHaveText('Estimated cost: about 14.50 USD on your key, from the mean cost of four pair runs measured on this demo’s economy models. Your run uses OpenAI (model-a, model-b) from your Settings, which set the real price.');
+    await expect(root.getByTestId('start-estimate')).toHaveText(`Estimated cost: about 14.50 USD on your key, from the mean cost of four pair runs measured on this demo’s economy models. Your run uses OpenAI (${models}) from your Settings, which set the real price.`);
   });
 
   // The server runs on the provider whose one key the visitor saved, whatever their last launch named. With that
