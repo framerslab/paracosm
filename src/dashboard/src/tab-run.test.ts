@@ -44,22 +44,18 @@ test('a launch answered with no token, or with something that is not one, leaves
   }
 });
 
-test('a tab lets go of the run named, and of whichever it holds when none is', () => {
+test('a tab lets go of the run named, and of no other', () => {
   const { held, storage } = tabStorage();
   keepTabRun('run-1', TOKEN, storage);
   forgetTabRun('run-0', storage);
   assert.equal(readTabRun(storage)?.runKey, 'run-1', 'the end of another run is not its own');
   forgetTabRun('run-1', storage);
   assert.equal(held.size, 0);
-  keepTabRun('run-2', TOKEN, storage);
-  forgetTabRun(undefined, storage);
-  assert.equal(held.size, 0);
 });
 
 test('storage that is blocked, or holds no run, reads as none', () => {
   keepTabRun('run-1', TOKEN, blocked);
   forgetTabRun('run-1', blocked);
-  forgetTabRun(undefined, blocked);
   assert.equal(readTabRun(blocked), null);
   assert.deepEqual(tabRunHeader('run-1', blocked), {});
   for (const entry of ['', 'not json', 'null', '7', '{"runKey":"run-1"}', `{"runKey":7,"runToken":"${TOKEN}"}`]) {

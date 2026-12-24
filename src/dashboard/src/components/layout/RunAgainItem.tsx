@@ -26,7 +26,7 @@ import {
 import { resolveSetupRedirectHref } from '../../tab-routing';
 import { sendRunEvent } from '../../analytics/send';
 import { emitLaunched, markRunLaunchHandoff } from '../../scenario-sync';
-import { keepTabRun } from '../../tab-run';
+import { keepTabRun, readTabRun, tabRunHeader } from '../../tab-run';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { payer, readLaunchSettings, relaunchConfig, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import { useServerFacts } from '../quickstart/first-screen/useServerFacts';
@@ -64,7 +64,8 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
       const started = performance.now();
       const res = await fetch('/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // The token of the run this tab started before, which this one replaces.
+        headers: { 'Content-Type': 'application/json', ...tabRunHeader(readTabRun()?.runKey) },
         // Tier 2 Spec 2B: dashboard UI runs always capture snapshots
         // so forking from any past turn is available after the run.
         body: JSON.stringify({ ...next, captureSnapshots: true }),

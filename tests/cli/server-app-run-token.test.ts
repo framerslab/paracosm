@@ -15,9 +15,9 @@
  * request, as it does the run's key, since that answer comes only once the
  * run is over. A request that carries it, in the `X-Paracosm-Run-Token`
  * header as `<run key>.<token>`, reaches that run: its stream, its Stop and
- * Clear, its chat and the keys it runs on. The key alone reaches none of
- * them, nor does a token sent by a page on another site; no limit reads a
- * token; and it ends with its run.
+ * Clear, its chat and the keys it runs on; and the tab's next launch takes
+ * its place. The key alone reaches none of them, nor does a token sent by a
+ * page on another site; a token is no allowance; and it ends with its run.
  *
  * Every test goes through createMarsServer over HTTP with stub runners and a
  * stub engine, so no model is called.
@@ -433,6 +433,59 @@ test('a Digital Twin whose scenario still compiles is stopped by its token under
   }, { extra: twin.extra });
 });
 
+const TWIN_ENDS: Array<{ who: string; ends: boolean; ask: (older: Visitor, newer: Visitor, run: StartedRun) => Promise<Answer> }> = [
+  { who: 'Forget my keys under its visitor id ends', ends: true, ask: older => post(older, '/forget-keys', {}) },
+  { who: 'Forget my keys with its token under a newer visitor id ends', ends: true, ask: (_older, newer, run) => post(newer, '/forget-keys', {}, fromItsTab(run)) },
+  { who: 'a run its tab starts under a newer visitor id ends', ends: true, ask: (_older, newer, run) => post(newer, '/setup', settingsBody(mars), fromItsTab(run)) },
+  { who: "another visitor's Forget my keys leaves", ends: false, ask: (_older, newer) => post(newer, '/forget-keys', {}) },
+];
+for (const { who, ask, ends } of TWIN_ENDS) {
+  test(`${who} a Digital Twin whose scenario still compiles`, async () => {
+    let compiled = () => {};
+    const twin = heldTwin(new Promise<void>(resolve => { compiled = resolve; }));
+    await withVisitors(async ({ cookied }) => {
+      const run = newTwin();
+      const older = cookied();
+      const atStart = twin.asked();
+      // On the visitor's own key, which the run would keep and its people would answer on.
+      const answer = post(older, TWIN_ROUTE, { ...twinBody, ...run, apiKey: 'visitor-model-key-fixture' });
+      try {
+        await waitFor(() => twin.asked() > atStart, 'the twin to wait for its scenario');
+        assert.equal((await ask(older, cookied(), run)).status, 200);
+      } finally {
+        // Its scenario is ready: a twin nobody ended opens its run now, and ends it.
+        twin.finish();
+        compiled();
+      }
+      const { status, answer: told } = await answer;
+      assert.deepEqual([status, told.code], ends ? [409, 'run_left'] : [200, undefined], JSON.stringify(told));
+      assert.deepEqual(await reached(cookied(), run), ends ? [] : [run.runKey]);
+    }, { extra: twin.extra, runner: shortRun });
+  });
+}
+
+test("Forget my keys with a run's token leaves the Digital Twin another tab of its visitor's waits for", async () => {
+  let compiled = () => {};
+  const twin = heldTwin(new Promise<void>(resolve => { compiled = resolve; }));
+  await withVisitors(async ({ cookied }) => {
+    const older = cookied();
+    const run = await start(older);
+    const waiting = newTwin();
+    const atStart = twin.asked();
+    const answer = post(older, TWIN_ROUTE, { ...twinBody, ...waiting });
+    try {
+      await waitFor(() => twin.asked() > atStart, 'the twin to wait for its scenario');
+      assert.equal((await post(cookied(), '/forget-keys', {}, fromItsTab(run))).status, 200);
+      assert.deepEqual(await reached(cookied(), run), [], 'the run the token is of is gone');
+    } finally {
+      twin.finish();
+      compiled();
+    }
+    assert.equal((await answer).status, 200);
+    assert.deepEqual(await reached(cookied(), waiting), [waiting.runKey]);
+  }, { extra: twin.extra, runner: shortRun });
+});
+
 test('a Digital Twin request whose token is too short or not one opens no run', async () => {
   const scenario = readScenario('t2d-glp1-protocol.json');
   let engines = 0;
@@ -500,7 +553,7 @@ test('a token sent by a page on another site reaches no run on the hosted demo',
   }, { runner: withPeople(held.runner), env: HOSTED, extra: NO_TWIN });
 });
 
-test('a token is no allowance: runs, slots, streams and messages count as without it', async t => {
+test("a token is no allowance: the day's runs, streams and messages count as without it", async t => {
   /** One run in flight, its token shown to work, and what a request that carries it is answered. */
   const withToken = async (options: Parameters<typeof withVisitors>[1], ask: (v: Visitor, headers: Record<string, string>, run: StartedRun) => Promise<void>) => {
     const held = heldRun();
@@ -514,10 +567,6 @@ test('a token is no allowance: runs, slots, streams and messages count as withou
   };
   await t.test("the day's runs", () => withToken({ maxSimsPerDay: 1 }, async (v, headers) => {
     assert.equal((await post(v, '/setup', settingsBody(mars), headers)).status, 429);
-  }));
-  await t.test('the runs in flight', () => withToken({ maxRuns: 1 }, async (v, headers) => {
-    // The tab's run is another id's, so this run does not replace it and takes a slot of its own.
-    assert.equal((await post(v, '/setup', settingsBody(mars), headers)).status, 503);
   }));
   await t.test('the streams one address holds', () => withToken({ env: { PARACOSM_MAX_STREAMS_PER_ADDRESS: '1' } }, async (v, headers) => {
     // The stream read just before gives its place back once its connection closes.
@@ -542,6 +591,50 @@ test('a token is no allowance: runs, slots, streams and messages count as withou
     const statuses = [await post(v, '/chat', asksLena(run.runKey), headers), await post(v, '/chat', asksLena(run.runKey), headers)].map(({ status }) => status);
     assert.deepEqual(statuses, [200, 429]);
   }));
+});
+
+test("a tab's next run takes the place of the one it started under an older visitor id, as it opens and not before", async () => {
+  // Settings' Launch, Run again and a fork post /setup and nothing before it.
+  // The run the tab started was the older id's: it went on beside the new
+  // one, on its key and in its slot, and no request could reach it any more.
+  const held = heldRun();
+  await withVisitors(async ({ cookied }) => {
+    const run = await start(cookied(), { ...settingsBody(mars), apiKey: 'visitor-model-key-fixture' });
+    await waitFor(() => held.runs[0], 'the run');
+    const newer = cookied();
+    const launch = (body: unknown, claim: StartedRun) => post(newer, '/setup', body, fromItsTab(claim));
+    assert.equal((await launch(settingsBody(mars), { ...run, runToken: newToken() })).status, 503, 'a token that is not its own lets nothing off');
+    assert.equal((await launch({ actors: [] }, run)).status, 400);
+    assert.equal(held.runs[0].signal?.aborted, false, 'a refused launch stops nothing');
+    assert.deepEqual(await reached(newer, run), [run.runKey]);
+
+    const { status, answer } = await launch(settingsBody(mars), run);
+    assert.equal(status, 200, JSON.stringify(answer));
+    assert.equal(held.runs[0].signal?.reason, 'another_run_started');
+    assert.deepEqual(await reached(newer, run), [], 'the server holds the older run no more, nor its key');
+    const next = { runKey: String(answer.runKey), runToken: String(answer.runToken) };
+    assert.deepEqual(await reached(newer, next), [next.runKey]);
+    await waitFor(() => held.runs[1], 'the next run');
+    held.runs[1].release();
+  }, { runner: held.runner, maxRuns: 1, extra: NO_TWIN });
+});
+
+test('of the runs one visitor stopped or replaces, a launch counts one as settled', async () => {
+  const held = heldRun({ untilReleased: true });
+  await withVisitors(async ({ cookied }) => {
+    const older = [await start(cookied()), await start(cookied()), await start(cookied())];
+    await waitFor(() => held.runs.length === 3, 'three runs, the most the server runs');
+    const newer = cookied();
+    const stop = async (run: StartedRun) => assert.equal((await post(newer, '/clear', { runKey: run.runKey }, fromItsTab(run))).answer.cleared, true);
+    await stop(older[0]);
+    await start(newer);
+    await waitFor(() => held.runs.length === 4, 'the run let in beside the one that settles');
+    await stop(older[1]);
+    await stop(older[2]);
+    const refused = await post(newer, '/setup', settingsBody(mars));
+    for (const run of held.runs) run.release();
+    assert.equal(refused.status, 503, 'four runs still make model calls');
+  }, { runner: held.runner, maxRuns: 3, extra: NO_TWIN });
 });
 
 test('a run the tab stopped by its token makes room for the next run it starts, once', async () => {

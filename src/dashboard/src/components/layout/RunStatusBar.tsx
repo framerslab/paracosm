@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type ComponentProps, type CSSProperties } from 'react';
+import { RUN_LET_GO } from '../../hooks/useSSE';
 import { RunProgress } from './RunProgress';
 import { PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../shared/Loading';
 import styles from './RunStatusBar.module.scss';
@@ -47,6 +48,7 @@ function abortReasonLabel(raw: string): string {
     case 'provider_error': return 'provider returned an unrecoverable error';
     case 'another_run_started': return 'you started another run';
     case 'server_restarted': return 'the server restarted before the run finished';
+    case RUN_LET_GO: return 'the server let the run go';
     case 'unknown': return 'reason not recorded by the server';
     default: return raw;
   }

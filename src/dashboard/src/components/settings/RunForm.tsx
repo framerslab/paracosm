@@ -20,7 +20,7 @@ import { leaderUnit, type ScenarioLabelsInput } from '../../hooks/useScenarioLab
 import { actorForLaunch } from '../../run-payload';
 import { emitLaunched, markScenarioSwitched, subscribeScenarioUpdates } from '../../scenario-sync';
 import { getDashboardTabFromHref, resolveSetupRedirectHref } from '../../tab-routing';
-import { keepTabRun } from '../../tab-run';
+import { keepTabRun, readTabRun, tabRunHeader } from '../../tab-run';
 import { chosenRunFields, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import type { AdminConfigState } from '../quickstart/first-screen/useServerFacts';
 import { ActorConfig, type ActorFormData } from './ActorConfig';
@@ -329,7 +329,8 @@ export function RunForm({ overrides, choice, server }: RunFormProps) {
       if (launchStorage) writeActiveRunActors(launchStorage, actors, scenario.id);
       const res = await fetch('/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // The token of the run this tab started before, which this one replaces.
+        headers: { 'Content-Type': 'application/json', ...tabRunHeader(readTabRun()?.runKey) },
         // Tier 2 Spec 2B: UI-initiated runs capture kernel snapshots
         // so every turn is fork-eligible from the Reports tab.
         body: JSON.stringify({ ...config, ...keys, captureSnapshots: true }),
