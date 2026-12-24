@@ -822,10 +822,12 @@ jobs:
       # Settings' own screen on the hosted demo and on a dashboard someone runs
       # themselves: the keys, the models with what each role cost in the run on
       # screen, web search and the run form, each state at six widths in both
-      # looks, by keyboard alone and with text at 200 per cent.
+      # looks, by keyboard alone and with text at 200 per cent. Then its Stored
+      # data: the runs the browser keeps, the run on screen, the admin token and
+      # the server's data, with the question each row asks.
       - name: Settings screen end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
-        run: npx playwright test tests-e2e/specs/settings-screen.spec.ts tests-e2e/specs/settings-provider.spec.ts --project=chromium-desktop
+        run: npx playwright test tests-e2e/specs/settings-screen.spec.ts tests-e2e/specs/settings-stored-data.spec.ts tests-e2e/specs/settings-provider.spec.ts --project=chromium-desktop
 
       - name: Upload the Settings screen pictures
         if: always()

@@ -10,6 +10,8 @@
  * - Each state says what is true of it, with the server's own figures: no
  *   key, no free run left, one key, two, a key its provider refused, a key
  *   being taken away, settings that did not load, and no connection.
+ * - What the browser keeps and the admin token are rows of their own
+ *   (settings-stored-data.spec.ts).
  * - The amounts are the ones Reports breaks the run down by, the verdict's
  *   call among them, each with a bar as long as its share of the dearest.
  * - At 320, 390, 600, 768, 1,100 and 1,440 px in both looks every word is
@@ -28,7 +30,8 @@
  * spec writes, with made-up amounts; no request here reaches a model.
  *
  * With SETTINGS_PICTURES set to `before` or `after` the last test pictures
- * the tab as it opens at 390 and 1,440 px in both looks, for a pull request:
+ * the tab as it opens, and its Stored data in view, on a server that takes
+ * admin writes at 390 and 1,440 px in both looks, for a pull request:
  * .github/workflows/settings-pictures.yml runs it on the base and the head.
  * It reads nothing of the layout, so an older Settings is pictured too.
  */
@@ -43,8 +46,8 @@ import { frameCount, openHeldFeed } from '../support/held-feed.js';
 import { measureTargets, settle, spacingFaults } from '../support/readability.js';
 import { frame, sim } from '../support/run-frames.js';
 import {
-  answerConsent, chooseCost, KEY_LABELS, keyButton, keyControl, keyField, keyGroup, keyRow, modelGroup, openRunForm, removeKey, runFormRow, runStatus, saveKey,
-  searchGroup, searchSwitch, SETTINGS_SCREEN, useForRuns, type KeyName,
+  answerConsent, chooseCost, clearRunOnScreen, KEY_LABELS, keyButton, keyControl, keyField, keyGroup, keyRow, modelGroup, openRunForm, removeKey, runFormRow, runStatus, saveKey,
+  searchGroup, searchSwitch, SETTINGS_SCREEN, storedLine, storedRow, useForRuns, type KeyName,
 } from '../support/settings.js';
 import { watchPairVerdict } from '../support/watch-pair-frames.js';
 
@@ -231,7 +234,7 @@ test('with no key: the free runs first, with the server’s own figures, a field
   await expect(link(page, /^Set a limit at OpenAI/)).toBeVisible();
   await expect(keyGroup(page).getByRole('button', { name: 'What happens to my key' })).toHaveCount(0);
   // The screen is one page heading and a heading a part.
-  await expect(page.locator(SETTINGS_SCREEN).getByRole('heading', { level: 2 })).toHaveText(['API keys', 'Models and cost', 'Web search', 'Set up a run hereThe scenario, its leaders, the turns and the seed.']);
+  await expect(page.locator(SETTINGS_SCREEN).getByRole('heading', { level: 2 })).toHaveText(['API keys', 'Models and cost', 'Web search', 'Stored data', 'Set up a run hereThe scenario, its leaders, the turns and the seed.']);
 });
 
 test('with no free run left the sentence says when they return, in the visitor’s own hour, and that a key starts one now', async ({ page }) => {
@@ -413,8 +416,8 @@ test('the panel shows what the run on screen cost, role by role, as Reports brea
   feeds.at(-1)!.replay(frame('connected', {}), frame('replay_done', {}));
   await page.route('**/clear', route => route.fulfill({ status: 200, json: { ok: true } }));
   await openTab(page, 'settings');
-  page.once('dialog', dialog => { void dialog.accept(); });
-  await page.getByRole('group', { name: 'Stored data' }).getByRole('button', { name: 'Clear local data', exact: true }).click();
+  await expect(storedLine(page, 'run-on-screen')).toHaveText('Mars Genesis, turn 2 of 2');
+  await clearRunOnScreen(page);
   await expect(page.getByTestId('settings-run-cost')).toHaveCount(0);
   await expect(page.getByTestId('cost-bar')).toHaveCount(0);
   await expect(modelGroup(page).getByRole('columnheader')).toHaveText(['Role', 'Model', 'In', 'Out']);
@@ -694,10 +697,10 @@ test('at 1440 by 900 the whole tab fits one screen with a key saved, but for the
     await test.step(run ? 'with a run on screen' : 'with no run', async () => {
       // The tallest of it: a server that takes admin writes, as the hosted demo does.
       await openSettings(page, { keys: ['openai'], run, config: { adminWrite: true } });
-      await expect(page.locator('#admin-token')).toBeVisible();
+      await expect(storedRow(page, 'admin-token')).toBeVisible();
       const line = page.getByTestId('settings-scenarios-line');
       await expect(line).toBeInViewport({ ratio: 1 });
-      for (const part of [page.locator('#admin-token-status'), searchGroup(page), modelGroup(page)]) await expect(part).toBeInViewport({ ratio: 1 });
+      for (const part of [storedRow(page, 'admin-token'), searchGroup(page), modelGroup(page)]) await expect(part).toBeInViewport({ ratio: 1 });
       expect(await page.locator(SETTINGS_SCREEN).evaluate(el => el.scrollTop)).toBe(0);
       const [group, formTop] = [(await line.boundingBox())!, (await runFormRow(page).boundingBox())!.y];
       expect(formTop, 'only the shut row stands under it').toBeGreaterThanOrEqual(group.y + group.height);
@@ -744,7 +747,13 @@ for (const width of [390, 1440]) {
       await page.addInitScript(({ look, key }) => {
         localStorage.setItem('paracosm-theme', look);
         sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ openai: key }));
+        // Five runs this browser keeps; the one on screen joins them as it ends, and the oldest goes.
+        localStorage.setItem('paracosm-local-history-v2', JSON.stringify(Array.from({ length: 5 }, (_, at) => ({
+          id: at + 1, createdAt: '2026-12-20T12:00:00.000Z', scenarioShortName: 'mars', results: ['x'.repeat(810_000)], verdict: null, events: [],
+          summary: { actorNames: ['Aria Chen', 'Dietrich Voss'], turnCount: 6, eventCount: 0 },
+        }))));
       }, { look, key: KEYS.openai });
+      await layOver(page, '/admin-config', { adminWrite: true });
       feeds.push(await openHeldFeed(page, runFrames()));
       await page.goto('/sim?tab=settings');
       await answerConsent(page);
@@ -753,6 +762,8 @@ for (const width of [390, 1440]) {
       await dismissVerdictLine(page);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await page.screenshot({ path: `${PICTURES}/${phase}-${width}-${look}.png`, animations: 'disabled' });
+      await page.getByRole('group', { name: 'Stored data' }).evaluate(el => el.scrollIntoView({ block: 'center' }));
+      await page.screenshot({ path: `${PICTURES}/${phase}-stored-${width}-${look}.png`, animations: 'disabled' });
     });
   }
 }

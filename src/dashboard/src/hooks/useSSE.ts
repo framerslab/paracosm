@@ -526,7 +526,7 @@ export function useSSE(options: UseSSEOptions = {}) {
         answered = response.ok;
         if (answered && heldRunKey) forgetTabRun(heldRunKey);
       } catch {
-        // Server unreachable — local state is still cleared so the user
+        // Server unreachable: local state is cleared all the same, so the user
         // sees the empty state regardless.
       }
       // The stream that waited for that run is on none: it is opened again on

@@ -578,6 +578,18 @@
   }
 }
 
+// The longest pair of answers shares a 320 px screen's row: the words of a key take a second line in it.
+@container settings-keys (min-width: 16em) and (max-width: 23em) {
+  .stored {
+    .answers { flex-wrap: nowrap; }
+
+    .answers .button {
+      padding-inline: 10px;
+      white-space: normal;
+    }
+  }
+}
+
 // At 200 per cent text on a phone a row's button goes under its line, and Save under the token's field.
 @container settings-keys (max-width: 16em) {
   .stored {

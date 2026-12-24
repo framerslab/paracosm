@@ -1678,8 +1678,11 @@ function AppContent() {
   // The run on screen as Settings names it: a Digital Twin by the one it is of, and its turn once one has begun.
   const twinName = interventionRunning?.subject.name ?? interventionArtifact?.subject?.name;
   const screenState = showsDigitalTwin ? interventionState : gameState;
+  // A run file can be of another scenario than the page's, and names it by its id alone.
+  const fileScenarioId = sse.runFacts?.scenarioId;
+  const scenarioName = fileScenarioId && fileScenarioId !== scenario.id ? fileScenarioId : scenario.labels.name;
   const runNamed = runExists ? {
-    name: showsDigitalTwin ? `Digital twin${twinName ? `, ${twinName}` : ''}` : sse.runFacts?.name ?? scenario.labels.name,
+    name: showsDigitalTwin ? `Digital twin${twinName ? `, ${twinName}` : ''}` : sse.runFacts?.name ?? scenarioName,
     turn: screenState.turn,
     turns: (showsDigitalTwin ? sse.ownRun?.runFacts : sse.runFacts)?.turns ?? screenState.maxTurns,
   } : null;

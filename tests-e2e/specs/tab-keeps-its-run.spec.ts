@@ -28,7 +28,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 import { twinEvents, twinRows } from '../support/digital-twin-run.js';
 import { dropRunFile, openTab } from '../support/frame.js';
 import { againItem, finishedRun } from '../support/run-again.js';
-import { openRunForm, removeKey, saveKey } from '../support/settings.js';
+import { clearRunOnScreen, openRunForm, removeKey, saveKey } from '../support/settings.js';
 import { noRunOnPage, pressStart } from '../support/start-run.js';
 import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
 
@@ -686,8 +686,7 @@ test('a Clear that does not reach the server keeps the run in reach of the tab, 
 
     await first.unroute('**/clear');
     // The page holds no run now, so the header offers no run actions: Settings, which Clear opened, has the control too.
-    first.once('dialog', dialog => { void dialog.accept(); });
-    await first.getByRole('button', { name: 'Clear local data', exact: true }).click();
+    await clearRunOnScreen(first);
     await expect.poll(() => runHeldFor(id), 'the server let the run go').toBeNull();
     await expect.poll(() => tabRun(first)).toBeNull();
   });

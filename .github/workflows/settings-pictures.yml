@@ -17,8 +17,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # Settings as it opens with one key saved and a finished run on screen, at
-  # 390 and 1,440 px in both looks, on the base and on the head. The spec's
+  # Settings as it opens with one key saved and a finished run on screen, and
+  # its Stored data, at 390 and 1,440 px in both looks, on the base and on the
+  # head. The spec's
   # pictures test reads nothing of the layout, so the base is pictured by the
   # head's own spec, with the module it imports and the list that starts its
   # server.

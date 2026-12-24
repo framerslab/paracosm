@@ -133,7 +133,8 @@ export function serversFor(servers: readonly SuiteServer[], specs: readonly stri
 // consent server (3464) and the hosted demo's first screen server (3470).
 const FRAME_SERVERS_SPECS = [
   'first-screen-events.spec.ts', 'full-prompt.spec.ts', 'quickstart-leaders.spec.ts', 'reports-layout.spec.ts',
-  'settings-key-field.spec.ts', 'settings-provider.spec.ts', 'settings-screen.spec.ts', 'sim-frame.spec.ts', 'sim-polish.spec.ts',
+  'settings-key-field.spec.ts', 'settings-provider.spec.ts', 'settings-screen.spec.ts', 'settings-stored-data.spec.ts',
+  'sim-frame.spec.ts', 'sim-polish.spec.ts',
   'site-header.spec.ts', 'site-pages.spec.ts', 'site-polish.spec.ts', 'studio-author.spec.ts',
 ];
 
