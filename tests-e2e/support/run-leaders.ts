@@ -15,9 +15,17 @@ export const editLeaderKey = (page: Page, place: number): Locator => leadersPart
 export const leaderField = (page: Page, label: string): Locator =>
   leadersPart(page).getByTestId('leader-form').getByRole('textbox', { name: label, exact: true });
 
-/** Opens the form of the leader in a place of the run. A form open on another card shuts. */
+/**
+ * Opens the form of the leader in a place of the run. A form open on another
+ * card shuts. Under 1,100 px a pair shows one card at a time, under a switch
+ * of two keys: the leader's own is pressed first.
+ */
 export async function openLeaderForm(page: Page, place: number): Promise<void> {
-  await editLeaderKey(page, place).click();
+  const edit = editLeaderKey(page, place);
+  const show = leadersPart(page).getByRole('tab').nth(place - 1);
+  await expect(edit.or(show).first()).toBeVisible();
+  if (!(await edit.isVisible())) await show.click();
+  await edit.click();
   await expect(leaderField(page, 'Name')).toBeFocused();
 }
 

@@ -108,13 +108,8 @@ for (const { width, look, reducedMotion } of [...orderSweeps, reducedSweep]) {
 
     // Orders typed on a leader's card and emptied again are no orders, and the other leader's are untouched.
     await page.goto('/sim?tab=quickstart');
-    // Under 1,100 px one card shows at a time, under a switch of two keys.
-    const second = comparison.getByRole('tab', { name: /Dietrich Voss/ });
-    if (width < 1100) await second.click();
     await openLeaderForm(page, 2);
     await expect(leaderField(page, 'Orders')).toHaveValue(instructions);
-    await comparison.getByRole('button', { name: 'Done with Dietrich Voss', exact: true }).click();
-    if (width < 1100) await comparison.getByRole('tab', { name: /Aria Chen/ }).click();
     await openLeaderForm(page, 1);
     await expect(leaderField(page, 'Orders')).toHaveValue('');
     await leaderField(page, 'Orders').fill('Check the water.');
