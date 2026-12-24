@@ -27,12 +27,13 @@
   .panel {
     --log-inset-end: var(--page-inset-end);
 
-    overflow-y: auto;
+    overflow: hidden auto;
     overflow-anchor: none;
     scrollbar-gutter: var(--scrollbar-gutter);
-    // A row the keyboard reaches stops over the foot, which holds to the window's (EventLogRows.module.scss).
-    scroll-padding-block-end: 64px;
   }
+
+  // A row the keyboard reaches stops over Go to latest, which holds to the panel's foot while it shows (EventLogRows.module.scss).
+  .panel:has([data-log-foot]) { scroll-padding-block-end: 64px; }
 }
 
 .log {

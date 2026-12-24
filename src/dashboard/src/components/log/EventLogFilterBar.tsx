@@ -289,6 +289,7 @@ export function EventLogControlsOutline() {
   );
 }
 
+/** The row of controls over the log's rows, and under it on a phone the count and what is set. */
 export function EventLogFilterBar({ events, filters, onFiltersChange, count }: EventLogFilterBarProps) {
   const facets = useMemo(() => extractAvailableFacets(events), [events]);
   const row = useRef<HTMLDivElement>(null);

@@ -43,8 +43,10 @@ export interface LogFeed {
 /** A log whose events are all there is to know: a caller with no feed. */
 const READ_FEED: LogFeed = { read: true, failed: false, missing: false, retry: () => undefined };
 
+/** What the log is handed: the run's events and what is known of their feed. */
 export interface EventLogPanelProps {
   events: SimEvent[];
+  /** The feed the events come from; without one, the events are all there is. */
   feed?: LogFeed;
   /** Where the tab row holds the log's count. On a phone, and without one, the count stands under the controls. */
   countSlot?: HTMLElement | null;
@@ -153,6 +155,11 @@ function useSpoken({ events, shown, read, filters, count }: {
   return spoken;
 }
 
+/**
+ * The Event Log of the run on screen: its controls, its count and its rows,
+ * or what it says while there are none. It owns the filters and keeps them
+ * in the address.
+ */
 export function EventLogPanel({ events, feed = READ_FEED, countSlot = null }: EventLogPanelProps) {
   const [filters, setFilters] = useState<LogFilters>(readFiltersFromWindow);
   const online = useOnline();

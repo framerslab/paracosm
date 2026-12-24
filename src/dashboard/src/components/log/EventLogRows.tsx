@@ -10,7 +10,9 @@
  * The rows scroll inside themselves, with the controls and the column heads
  * standing over them; on a window too short for that the whole panel scrolls.
  * A list opens at its top. Scrolled to its end it follows new events as they
- * come, and while its end is out of view a key goes there.
+ * come, and while its end is out of view a key goes there. Where the panel
+ * scrolls whole the key holds to the panel's foot, over the rows, so a panel
+ * under 150 px tall goes without it: End and a scroll reach the end there.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import type { SimEvent } from '../../hooks/useSSE';
@@ -28,6 +30,8 @@ const ROW_ESTIMATE = 50;
 const OPEN_ESTIMATE = 320;
 /** How near its end a list counts as at its end, in px. */
 const AT_END = 40;
+/** How tall a panel that scrolls whole must be for Go to latest to hold to its foot, in px: the key with a row or two over it. */
+const FOOT_ROOM = 150;
 /** How long "Copied" stays beside its key. */
 const COPIED_FOR_MS = 5_000;
 
@@ -177,7 +181,9 @@ export function EventLogOutlines() {
   );
 }
 
+/** What the rows are drawn from. */
 export interface EventLogRowsProps {
+  /** Every event of the run, in its order. */
   events: readonly SimEvent[];
   /** The places in `events` of the events listed, in their order. */
   shown: readonly number[];
@@ -185,6 +191,7 @@ export interface EventLogRowsProps {
   listOf: unknown;
 }
 
+/** The events listed, one row each, under the column heads, with Go to latest at the foot while the list's end is out of view. */
 export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
   const scroller = useRef<HTMLDivElement>(null);
   const [inner, setInner] = useState<HTMLDivElement | null>(null);
@@ -220,7 +227,9 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
       else if (box.scrollTop < stoodAt.current) following.current = false;
     }
     stoodAt.current = box.scrollTop;
-    setEndOut(long && left >= AT_END && !following.current);
+    // The key takes room from the rows' own box, and holds over the rows of a panel that scrolls whole.
+    const room = box === scroller.current || box.clientHeight >= FOOT_ROOM;
+    setEndOut(long && left >= AT_END && !following.current && room);
   }, [scrollBox]);
 
   /** Holds the list at its end while it follows. */
@@ -237,7 +246,7 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
     return () => panel.removeEventListener('scroll', onScroll, { capture: true });
   }, [scrollBox, readEnd]);
 
-  // New events, a row's measure and a new size all change where the end is.
+  // New events, a row's measure and a new size, the rows' or the panel's, all change where the end is.
   useEffect(() => {
     if (!inner || typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(() => {
@@ -245,7 +254,10 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
       readEnd(false);
     });
     observer.observe(inner);
-    if (scroller.current) observer.observe(scroller.current);
+    const rows = scroller.current;
+    const panel = rows?.closest('[data-event-log]');
+    if (rows) observer.observe(rows);
+    if (panel) observer.observe(panel);
     return () => observer.disconnect();
   }, [inner, holdEnd, readEnd]);
 
@@ -372,7 +384,7 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
         </div>
       </div>
       {endOut && (
-        <div className={styles.foot}>
+        <div className={styles.foot} data-log-foot>
           <div className={styles.footRow}>
             <button type="button" className={styles.key} onClick={goToLatest}>{LOG_WORDS.latest}</button>
           </div>

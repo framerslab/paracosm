@@ -15,7 +15,8 @@
  * - From 320 to 1440 px the controls are one row and nothing scrolls
  *   sideways: every column from 768 px, no kind column from 600, two lines a
  *   row below that and at 200 per cent text. On a phone on its side the panel
- *   scrolls whole, so its rows have the height the controls held.
+ *   scrolls whole, so its rows have the height the controls held, and Go to
+ *   latest holds to its foot once the panel is 150 px tall.
  * - A row opens in place on its data, with Copy, by press and by key; the
  *   words a model wrote carry their mark. The rows are one stop of the Tab
  *   key, with the arrow keys, Page Up, Page Down, Home and End between them.
@@ -264,30 +265,54 @@ test.describe('the example run', () => {
     expect(await sideways(page)).toEqual([]);
   });
 
-  test('on a phone on its side the panel scrolls whole, and the keyboard and Go to latest reach its end', async ({ page }) => {
+  test('on a phone on its side the panel scrolls whole, the keyboard reaches its end, and Go to latest holds to its foot where a row fits over it', async ({ page }) => {
+    /** A row stands whole in the panel, and over Go to latest while that key shows. */
+    const inView = (place: number) => expect(async () => {
+      const box = (await row(page, place).boundingBox({ timeout: 2_000 }))!;
+      const within = (await panel(page).boundingBox({ timeout: 2_000 }))!;
+      const key = (await latest(page).count()) > 0 ? await latest(page).boundingBox({ timeout: 2_000 }) : null;
+      expect(box.y, `row ${place} under the panel's top`).toBeGreaterThanOrEqual(within.y - 1);
+      expect(box.y + box.height, `row ${place} over the panel's foot`).toBeLessThanOrEqual((key?.y ?? within.y + within.height) + 1);
+    }).toPass({ timeout: 5_000 });
+    const focused = (): Promise<number> => page.evaluate(() => Number((document.activeElement as HTMLElement).dataset.logRow));
+
+    // 390 px tall, with a saved run's line and its verdict over the tabs: the
+    // panel is too short for a key over its rows, so it shows none.
     await openLog(page, { size: { width: 844, height: 390 } });
     await page.screenshot({ path: `${PICTURES}/844x390-dark-as-it-opens.png` });
-    const tab = (await page.locator('#tabpanel-settings').boundingBox())!;
-    const inView = async (place: number) => {
-      const box = (await row(page, place).boundingBox())!;
-      const foot = await latest(page).boundingBox().catch(() => null);
-      expect(box.y, `row ${place} under the tab row`).toBeGreaterThanOrEqual(tab.y - 1);
-      expect(box.y + box.height, `row ${place} over the foot`).toBeLessThanOrEqual((foot?.y ?? tab.y + tab.height) + 1);
-    };
-    await expect(latest(page)).toBeInViewport({ ratio: 0.9 });
+    expect((await panel(page).boundingBox())!.height, 'the panel is too short for Go to latest').toBeLessThan(150);
     await row(page, 0).focus();
     await page.keyboard.press('PageDown');
-    const paged = await page.evaluate(() => Number((document.activeElement as HTMLElement).dataset.logRow));
-    expect(paged).toBeGreaterThan(1);
+    const paged = await focused();
+    expect(paged).toBeGreaterThan(0);
     await inView(paged);
     await expect(find(page), 'the controls scroll away with the rows').not.toBeInViewport();
+    await expect(latest(page), 'no key over a panel this short').toHaveCount(0);
     expect(await rows(page).count(), 'rows in the page').toBeLessThan(60);
+    await page.keyboard.press('End');
+    await expect(row(page, 220)).toBeFocused();
+    await inView(220);
+    await page.keyboard.press('Home');
+    await expect(row(page, 0)).toBeFocused();
+    await inView(0);
+    expect(await sideways(page)).toEqual([]);
+
+    // The same short window with more room: the key holds to the panel's
+    // foot, and a row the keyboard reaches stops over it.
+    await page.setViewportSize({ width: 844, height: 500 });
+    await expect(latest(page)).toBeInViewport({ ratio: 0.9 });
+    await page.screenshot({ path: `${PICTURES}/844x500-dark-go-to-latest.png` });
+    await page.keyboard.press('PageDown');
+    const further = await focused();
+    expect(further).toBeGreaterThan(1);
+    await inView(further);
     await latest(page).click();
     await expect(row(page, 220)).toBeFocused();
     await expect(latest(page)).toHaveCount(0);
     await inView(220);
     await page.keyboard.press('Home');
     await expect(row(page, 0)).toBeFocused();
+    await expect(latest(page)).toBeInViewport({ ratio: 0.9 });
     await inView(0);
     expect(await sideways(page)).toEqual([]);
   });
