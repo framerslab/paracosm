@@ -13,6 +13,11 @@
   min-width: 0;
   color: var(--text-1);
   font-family: var(--sans);
+
+  // Focused by script alone, once the key that was pressed is gone.
+  &:focus {
+    outline: none;
+  }
 }
 
 // Two equal columns. The rows are shared by both cards (the head, the
@@ -52,6 +57,113 @@
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: subgrid;
   row-gap: 16px;
+}
+
+// Three to eight cards: two in a row from the desktop width, one under
+// another below it. Each pair of cards in a row shares its rows as the pair does.
+.many {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: none;
+  row-gap: 24px;
+
+  @media (min-width: 1100px) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  > .card {
+    grid-row: span 3;
+  }
+}
+
+// A card open as its form takes the card's rows as one.
+.pair > .editing {
+  display: block;
+}
+
+// The sentence over the cards that says who writes the leaders, with the key that changes it.
+.lead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 16px;
+}
+
+// Beside a taller head in its row, a name and its title stay together.
+.pair > .card > .head {
+  align-content: start;
+}
+
+// Three keys share a card's row: the prompt's is set in the smaller size.
+.many .promptKey {
+  font-size: var(--font-read);
+}
+
+// Said under a changed leader's title.
+.changed {
+  grid-column: 2;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+// A card's keys, in one row where they fit.
+.keys {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+
+  .many & {
+    column-gap: 8px;
+  }
+}
+
+// Edit and Remove go to a second row together where the three do not fit one.
+.editKeys {
+  display: flex;
+  gap: 8px;
+}
+
+.edit {
+  min-width: 72px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
+
+  .many & {
+    padding: 0 12px;
+  }
+
+  &:hover {
+    background: var(--bg-panel);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.wordKey {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: 400 var(--font-read-body)/1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
 }
 
 // The head: the place figure in a column three figures wide, so every name

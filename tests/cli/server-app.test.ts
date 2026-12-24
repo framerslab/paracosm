@@ -207,7 +207,7 @@ test('GET /setup redirects to the live dashboard settings surface', async () => 
   try {
     const response = await fetch(`http://127.0.0.1:${port}/setup`, { redirect: 'manual' });
     assert.equal(response.status, 302);
-    assert.equal(response.headers.get('location'), '/sim?tab=settings');
+    assert.equal(response.headers.get('location'), '/sim?tab=quickstart&focus=run-settings');
   } finally {
     server.close();
     await once(server, 'close');

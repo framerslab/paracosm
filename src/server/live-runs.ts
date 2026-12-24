@@ -355,6 +355,8 @@ export interface OpenRunInput {
   runKey?: string;
   /** The run's token, for the tab that starts it (see {@link RunClaim}); only its digest is kept. */
   token?: string;
+  /** What the request says of the run its tab started before, which this run replaces (see {@link LiveRunRegistry.replacedBy}). */
+  claim?: RunClaim | null;
   /**
    * The client address of a run on the caller's own key, which the day
    * limit does not count; null or absent for any other run. One address
@@ -697,20 +699,24 @@ export class LiveRunRegistry {
   /**
    * Throws {@link RunCapacityError} when a run for this visitor would take
    * the server over its cap. Every run whose runner has not settled counts,
-   * a run its visitor stopped included, except two of the visitor's own:
-   * their current run, which their next run replaces and stops as it opens,
-   * and a run their Clear stopped, by their cookie or by its token, whose
-   * runner is still settling, which their next run alone counts as settled
-   * (the dashboard's Run while a run is in flight clears it first). A Digital Twin run counts until its engine
-   * returns: on a hosted provider the engine takes no signal, so replacing it
-   * stops nothing.
+   * a run its visitor stopped included, except one: a run the new one
+   * replaces and stops as it opens ({@link replacedBy}), or one their Clear
+   * stopped, by their cookie or by its token, whose runner is still settling,
+   * which their next run alone counts as settled (the dashboard's Run while a
+   * run is in flight clears it first). One alone, however many runs a caller
+   * holds the tokens of: each run stopped still makes its last calls. A
+   * Digital Twin run counts until its engine returns: on a hosted provider the
+   * engine takes no signal, so replacing it stops nothing.
    */
-  checkCapacity(visitorId: string, ownKeyAddress: string | null = null): void {
-    const current = this.current(visitorId);
+  checkCapacity(visitorId: string, ownKeyAddress: string | null = null, claim: RunClaim | null = null): void {
+    const replaced = this.replacedBy(visitorId, claim);
+    const settling = [...this.unsettled].filter(run => run.kind !== 'intervention' && (replaced.has(run) || run.stoppedBy === visitorId));
+    // One of the address's own, where there is one, so that it is let off that count as well.
+    const letOff = settling.find(run => ownKeyAddress !== null && run.ownKeyAddress === ownKeyAddress) ?? settling[0];
     let count = 0;
     let fromAddress = 0;
     for (const run of this.unsettled) {
-      if (run.kind !== 'intervention' && (run === current || run.stoppedBy === visitorId)) continue;
+      if (run === letOff) continue;
       count++;
       if (ownKeyAddress !== null && run.ownKeyAddress === ownKeyAddress) fromAddress++;
     }
@@ -722,20 +728,29 @@ export class LiveRunRegistry {
   }
 
   /**
-   * Opens a run for its visitor, replacing their current run, and writes the
-   * run's `active_scenario` frame. Throws {@link RunCapacityError}, before
-   * anything changes, when the server is at its cap.
+   * The runs a visitor's next run takes the place of: their current one, and
+   * the one the tab that starts it started before, by its token, where that
+   * run is held for another visitor id.
+   */
+  replacedBy(visitorId: string, claim: RunClaim | null | undefined): Set<LiveRun> {
+    return new Set([this.current(visitorId), this.claimed(claim)].filter((run): run is LiveRun => run !== undefined));
+  }
+
+  /**
+   * Opens a run for its visitor, replacing their current run and the one the
+   * input's claim names, and writes the run's `active_scenario` frame. Throws
+   * {@link RunCapacityError}, before anything changes, when the server is at
+   * its cap.
    */
   open(input: OpenRunInput): LiveRun {
     if (this.closed) throw new Error('The server is closed.');
-    this.checkCapacity(input.visitorId, input.ownKeyAddress ?? null);
+    this.checkCapacity(input.visitorId, input.ownKeyAddress ?? null, input.claim);
     const key = input.runKey ?? randomUUID();
     const watchedBefore = new Map([...this.streams.values()].map(info => [info, this.watchedBy(info)]));
     // This admission counted the runs the visitor stopped as settled; from
     // here they hold their slots until their runners settle.
     for (const run of this.unsettled) if (run.stoppedBy === input.visitorId) run.stoppedBy = null;
-    const previous = this.current(input.visitorId);
-    if (previous) {
+    for (const previous of this.replacedBy(input.visitorId, input.claim)) {
       const wasInFlight = previous.inFlight;
       this.drop(previous, 'another_run_started');
       if (wasInFlight) this.abort(previous, 'another_run_started');

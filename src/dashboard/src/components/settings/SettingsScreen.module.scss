@@ -26,7 +26,8 @@
     overflow: hidden auto;
     scrollbar-gutter: var(--scrollbar-gutter);
     padding-inline: var(--page-inset) var(--page-inset-end);
-    padding-block-end: calc(24px + var(--consent-cover, 0px));
+    // The last line's links are 44 px tall, which leaves room under its words.
+    padding-block-end: calc(8px + var(--consent-cover, 0px));
     scroll-padding-block: 16px calc(16px + var(--consent-cover, 0px));
 
     // The tab row stays at the top from here, over what scrolls under it.
@@ -151,23 +152,7 @@
   }
 }
 
-.leftFoot {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-}
-
 /* What the sections share. */
-
-// The server's admin token, a group of its own under Stored data.
-.group {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-
-  legend { padding: 0; }
-}
 
 .keys {
   container: settings-keys / inline-size;
@@ -419,7 +404,7 @@
 
   .row[data-state='none'][data-use] & { grid-row: 2; }
 
-  .row[data-state='refused'] & > * { flex: 1; }
+  .row:is([data-state='refused'], [data-state='token']) & > * { flex: 1; }
 }
 
 .joined {
@@ -451,7 +436,8 @@
 .refusal,
 .note,
 .providerFields,
-.fieldNote {
+.fieldNote,
+.whole {
   grid-column: 1 / -1;
   min-inline-size: 0;
 }
@@ -566,6 +552,59 @@
 // With Use for runs beside the name the row needs more room for its three keys.
 @container settings-keys (min-width: 32em) {
   .row[data-state='saved'][data-use='button'] { @include wide-row; }
+}
+
+/* Stored data: the rows of API keys, with a link to Library in the first. */
+
+.openLibrary {
+  grid-column: 1;
+  justify-self: start;
+}
+
+// On a desktop the link stands beside its Clear, where the name keeps its one line.
+@media (min-width: 1100px) {
+  @container settings-keys (min-width: 29em) {
+    .stored .row[data-stored='runs'][data-state='none'] {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+
+      .none { grid-column: 1; }
+
+      .openLibrary {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+      }
+
+      .controls { grid-column: 3; }
+    }
+  }
+}
+
+// The longest pair of answers shares a 320 px screen's row: the words of a key take a second line in it.
+@container settings-keys (min-width: 16em) and (max-width: 23em) {
+  .stored {
+    .answers { flex-wrap: nowrap; }
+
+    .answers .button {
+      padding-inline: 10px;
+      white-space: normal;
+    }
+  }
+}
+
+// At 200 per cent text on a phone a row's button goes under its line, and Save under the token's field.
+@container settings-keys (max-width: 16em) {
+  .stored {
+    .row[data-state='none'] .controls {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      justify-self: start;
+    }
+
+    .controls,
+    .fieldRow { flex-wrap: wrap; }
+
+    .field { flex-basis: 100%; }
+  }
 }
 
 // Three words of 200 per cent text do not share a phone's width: each key takes a line of the outline.
@@ -1039,7 +1078,7 @@
   }
 }
 
-/* The page's last lines: where scenarios are made, and the run form behind its shut row. */
+/* The page's last line: where a run is set, and where scenario files are edited. */
 
 .scenariosLine {
   @include quiet-tone;
@@ -1056,41 +1095,4 @@
   }
 
   @media (min-width: 1100px) { max-inline-size: none; }
-}
-
-.formPart {
-  max-inline-size: 720px;
-  margin: 8px auto 0;
-  border-block-start: 1px solid var(--edge-control);
-
-  @media (min-width: 1100px) { max-inline-size: none; }
-}
-
-.formHead { margin: 0; }
-
-.formRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 12px;
-  inline-size: 100%;
-  min-block-size: var(--frame-target-size);
-  margin: 0;
-  padding: 12px 0;
-  border: 0;
-  background: none;
-  color: var(--text-1);
-  text-align: start;
-  cursor: pointer;
-
-  .chevron {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    inline-size: 20px;
-    block-size: 20px;
-  }
-
-  .quiet { font: 400 var(--font-read)/1.4 var(--sans); }
-
-  &[aria-expanded='true'] .chevron { transform: rotate(180deg); }
 }

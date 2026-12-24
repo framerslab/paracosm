@@ -32,7 +32,7 @@ import { installWatchMedicalScenario } from '../../tests-e2e/support/watch-pair-
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-interface SetupAnswer { runKey?: string; visitorId?: string; scenarioId?: string; error?: string }
+interface SetupAnswer { runKey?: string; runToken?: string; visitorId?: string; scenarioId?: string; error?: string }
 interface Results {
   results: unknown[];
   isComplete: boolean;
@@ -680,9 +680,17 @@ test("a fork is refused only while the visitor's own run is in flight", async ()
     assert.equal(opening?.data.kind, 'fork');
 
     // With a run of A's own in flight, the same fork is refused.
-    assert.equal((await setup(a, quickstartBody(atlasLab))).status, 200);
+    const { runKey, runToken } = (await setup(a, quickstartBody(atlasLab))).answer;
     await waitFor(() => held.runs[2], "A's second run");
     assert.equal((await setup(a, forkBody())).status, 409);
+    // So is one from the tab that started that run, by the run's token, once its browser holds a newer id.
+    const newer = await cookied().get('/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Paracosm-Run-Token': `${runKey}.${runToken}` },
+      body: JSON.stringify(forkBody()),
+    });
+    await newer.body?.cancel();
+    assert.equal(newer.status, 409);
     held.runs[1].release();
     held.runs[2].release();
   }, { runner: held.runner });

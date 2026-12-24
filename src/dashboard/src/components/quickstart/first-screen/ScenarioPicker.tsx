@@ -53,6 +53,7 @@ import { BrokenLinkMark, Chevron } from './marks';
 import {
   CHOOSE_WHEN_ONLINE,
   DETAILS,
+  FILE_ON_GITHUB,
   FROM_COMPILED_BRIEF,
   FROM_SCENARIO_FILE,
   LOADING_NAME,
@@ -256,13 +257,15 @@ export function ScenarioPickerShape({ headingClassName, shapeClassName, words, s
 }
 
 /** Full scenario text in the same place as its preview. */
-function ScenarioReader({ id, scenarioId, name, prompt, fictionNote, onDetails, onClose }: {
+function ScenarioReader({ id, scenarioId, name, prompt, fictionNote, fileHref, onDetails, onClose }: {
   id: string;
   /** The scenario's own id, for Edit this scenario. */
   scenarioId: string;
   name: string;
   prompt: ScenarioPrompt;
   fictionNote?: string;
+  /** A built-in scenario's file in the public repository. */
+  fileHref?: string;
   /** Present on a scenario of Yours: opens its details. */
   onDetails?: () => void;
   onClose: () => void;
@@ -291,6 +294,7 @@ function ScenarioReader({ id, scenarioId, name, prompt, fictionNote, onDetails, 
         >
           Edit this scenario
         </a>
+        {fileHref && <a className={styles.readerKey} href={fileHref} target="_blank" rel="noopener noreferrer">{FILE_ON_GITHUB}</a>}
       </div>
       <p className={styles.readerSource} data-testid="scenario-reader-source">
         {prompt.from === 'brief' ? FROM_COMPILED_BRIEF : FROM_SCENARIO_FILE}
@@ -516,6 +520,8 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
     onLoaded?.({ name, text: loadedText, canChoose });
   }, [onLoaded, name, loadedText, canChoose]);
   const mine = onScreen !== undefined && isYours(onScreen);
+  // A copy someone edited still names the file it came from, which no longer says what the copy does.
+  const fileHref = onScreen?.source === 'builtin' ? scenario.sourceUrl : undefined;
   const chooses = choices !== 'one';
   const keyName = scenarioKeySpoken(name);
   // The name's last word carries the chevron, so the two never part across lines.
@@ -667,7 +673,7 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
 
       <div hidden={reading && !!prompt}>
         {prompt
-          ? <PromptBlock text={prompt.text} keyAlways={mine} readerId={`${id}-reader`}
+          ? <PromptBlock text={prompt.text} keyAlways={mine || fileHref !== undefined} readerId={`${id}-reader`}
               onRead={() => setReading(true)} keyRef={readKey} />
           : mine && onScreen && <DetailsKey onDetails={() => setDetail(onScreen)} />}
         {fictionNote && <p className={styles.note} data-testid="scenario-fiction-note">{fictionNote}</p>}
@@ -680,6 +686,7 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
           name={name}
           prompt={prompt}
           fictionNote={fictionNote}
+          fileHref={fileHref}
           onClose={() => {
             restoreReadFocus.current = true;
             setReading(false);

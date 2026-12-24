@@ -7,7 +7,7 @@ import { PAGE_TITLE } from './components/quickstart/first-screen/words';
 import { clearRunLaunchHandoff, readRunLaunchHandoff } from './scenario-sync';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, adminTokenState, clearAdminToken, dropUnsendableAdminToken, readAdminToken, subscribeAdminToken } from './admin-token';
 import { deriveLabels } from './hooks/useScenarioLabels.helpers';
-import { useSSE, type SimEvent } from './hooks/useSSE';
+import { RUN_LET_GO, useSSE, type AskToLetGo, type SimEvent } from './hooks/useSSE';
 import { ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
 import { useRunPlayhead } from './hooks/useRunPlayhead';
 import { usePlaybackEvents } from './hooks/usePlaybackEvents';
@@ -72,6 +72,7 @@ import { ChatPanel } from './components/chat/ChatPanel';
 import { ChatLinksContext, type ChatLinks } from './components/chat/TalkWithLink';
 import { noteLinkOrigin } from './components/chat/chatEvents';
 import type { SettingsPanelProps } from './components/settings/SettingsPanel';
+import type { WipeOutcome } from './components/settings/StoredData';
 import { markKeyRefused } from './components/settings/refusedKeys';
 import type { StudioTabProps } from './components/studio/StudioTab';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
@@ -173,13 +174,13 @@ export function useDashboardNavigation() {
   return ctx;
 }
 
-const RunStartContext = createContext<(runKey?: string, usedVisitorKey?: boolean) => void>(() => {});
+const RunStartContext = createContext<(runKey?: string) => void>(() => {});
 /**
  * What a Run control calls once the server has taken its run (the /setup
  * answer carries a redirect, or its status is ok): App leaves the Digital
  * Twin views, which the new run replaces on the SIM tab. A run the server
- * refuses replaces nothing, so the control does not call it then. An
- * in-place launch can pass its run key to enable the finish notices.
+ * refuses replaces nothing, so the control does not call it then. A fork,
+ * which opens in this page, passes its run key for the finish notices.
  */
 export function useRunStart() {
   return useContext(RunStartContext);
@@ -631,11 +632,11 @@ function AppContent() {
 
   // An accepted launch takes the visitor from saved playback to their
   // own live stream. Other tab changes keep the replay address intact.
-  const showNewRun = useCallback((runKey?: string, usedVisitorKey = false) => {
+  const showNewRun = useCallback((runKey?: string) => {
     // The new run waits on its own, not on a run key's wait the page was handed.
     endOnePressWait();
     leaveDigitalTwin();
-    setLaunchedRun(runKey ? { runKey, usedVisitorKey } : null);
+    setLaunchedRun(runKey ? { runKey, usedVisitorKey: false } : null);
     const url = new URL(window.location.href);
     const wasReplay = url.searchParams.has('replay');
     url.searchParams.delete('replay');
@@ -799,7 +800,8 @@ function AppContent() {
     // is running, so a reload does not replay the events just
     // cleared. The question says so. Run history, saved sessions and
     // output files are Delete server data's, a separate item in the same
-    // menu (handleWipeServer below).
+    // menu (handleWipeServer below). Settings asks in its own row and calls
+    // clearRunOnScreen.
     if (!confirm(
       'Clear local data? This wipes the in-browser simulation buffer + cached events for this dashboard.\n\n' +
       "It also lets go of this browser's run on the server, and stops it if it is running.\n\n" +
@@ -815,6 +817,20 @@ function AppContent() {
     toast('info', 'Local data cleared', 'In-browser caches wiped. Server-stored runs are unchanged.');
     setActiveTab('settings');
   }, [persistence, sse, toast, leaveDigitalTwin]);
+
+  // Clear on the run on screen, in Settings: the row has asked, and says what
+  // became of it, so there is no dialog and no toast here. The page's view
+  // empties now; the answer is the one request to the server, for the row to
+  // send, and to send again when it was not answered.
+  const clearRunOnScreen = useCallback((): AskToLetGo => {
+    persistence.forgetCache();
+    // Before the twin's views go: it names the twin the page waits for.
+    const letGo = sse.emptyPage();
+    leaveDigitalTwin();
+    setUserTriggeredRun(false);
+    setLaunchedRun(null);
+    return letGo;
+  }, [persistence, sse.emptyPage, leaveDigitalTwin]);
 
   // Delete server data shows only where the server takes admin writes and
   // this browser holds an admin token. The token is watched (Settings saves
@@ -865,29 +881,21 @@ function AppContent() {
     setAdminConfigAsk(n => n + 1);
   }, []);
 
-  const handleWipeServer = useCallback(async () => {
-    // The server wipe, POST /admin/data/wipe with the admin token: the
-    // server's stored runs, saved sessions and run output files, for every
-    // visitor. It also drops every finished run the server holds for the
-    // live feed, and tells each page showing one (run_cleared), this page
-    // included, so those views empty: a page left showing a run the server
-    // has deleted would show data the wipe was asked to remove, and could
-    // not reload it. The question says so. Runs in progress are kept.
-    // This browser's cached data is Clear local data's.
-    const adminToken = readAdminToken();
-    if (!adminToken) return;
-    if (!confirm(
-      'Delete server data? This asks the server to delete its stored runs, saved sessions and run output files, for every visitor of this server, not only this browser.\n\n' +
-      'Pages showing a finished run this server holds, this one included, empty their view of it. A run in progress keeps running.\n\n' +
-      "Clear local data, a separate item, clears this browser's cached data.\n\n" +
-      'Cannot be undone.',
-    )) return;
+  /**
+   * The server wipe, POST /admin/data/wipe with the admin token: the
+   * server's stored runs, saved sessions and run output files, for every
+   * visitor. It also drops every finished run the server holds for the
+   * live feed, and tells each page showing one (run_cleared), this page
+   * included, so those views empty: a page left showing a run the server
+   * has deleted would show data the wipe was asked to remove, and could
+   * not reload it. Runs in progress are kept. Answers what became of it, in
+   * words, for the menu's toast and for the row in Settings; the question is
+   * asked before.
+   */
+  const wipeServerData = useCallback(async (adminToken: string): Promise<WipeOutcome> => {
+    const kept = (words: string, refused = false): WipeOutcome => ({ tone: 'info', title: 'Server data kept', words, refused });
     const unsendable = dropUnsendableAdminToken(adminToken);
-    if (unsendable) {
-      toast('info', 'Server data kept', unsendable);
-      setActiveTab('settings');
-      return;
-    }
+    if (unsendable) return kept(unsendable);
     try {
       const res = await fetch('/admin/data/wipe', {
         method: 'POST',
@@ -896,55 +904,62 @@ function AppContent() {
       });
       if (res.ok) {
         const body = await res.json() as { wiped: { runs: number; sessions: number; outputFiles: number } };
-        toast(
-          'info',
-          'Server data deleted',
-          `${body.wiped.runs} runs, ${body.wiped.sessions} sessions and ${body.wiped.outputFiles} files deleted on the server.`,
-        );
-      } else if (res.status === 401) {
+        return {
+          tone: 'info',
+          title: 'Server data deleted',
+          words: `${body.wiped.runs} runs, ${body.wiped.sessions} sessions and ${body.wiped.outputFiles} files deleted on the server.`,
+        };
+      }
+      if (res.status === 401) {
         // The token no longer matches the server's ADMIN_TOKEN: drop it and
         // say where it is entered. A token entered since the request went
         // out is not the refused one, and stays; the words say which.
         clearAdminToken(adminToken);
-        toast(
-          'info',
-          'Server data kept',
-          readAdminToken()
-            ? 'Server data not deleted: the server refused the admin token this request was sent with. A newer token is saved in this browser; choose Delete server data again to try with it.'
-            : `Server data not deleted: the admin token was refused and has been cleared. ${ADMIN_TOKEN_WHERE}`,
-        );
-      } else if (res.status === 403) {
-        toast('info', 'Server data kept', 'Admin writes are off on this server.');
-      } else if (res.status === 503) {
-        toast('info', 'Server data kept', 'Admin writes are on but no ADMIN_TOKEN is set on the server.');
-      } else {
-        const err = await res.json().catch(() => ({} as { error?: string }));
-        const detail = err.error ?? `HTTP ${res.status}`;
-        if (res.status >= 500) {
-          // An error of the server's own. The wipe deletes store by store
-          // and restores nothing, so what it deleted before the error
-          // stays deleted: the data is not reported as kept.
-          toast(
-            'error',
-            'Server error while deleting',
-            `The server reported an error while deleting (${detail}). It may have deleted some of its data before the error.`,
-          );
-        } else {
-          toast('info', 'Server data kept', `Server data not deleted: ${detail}`);
-        }
+        return readAdminToken()
+          ? kept('Server data not deleted: the server refused the admin token this request was sent with. A newer token is saved in this browser; choose Delete server data again to try with it.')
+          : kept(`Server data not deleted: the admin token was refused and has been cleared. ${ADMIN_TOKEN_WHERE}`, true);
       }
+      if (res.status === 403) return kept('Admin writes are off on this server.');
+      if (res.status === 503) return kept('Admin writes are on but no ADMIN_TOKEN is set on the server.');
+      const err = await res.json().catch(() => ({} as { error?: string }));
+      const detail = err.error ?? `HTTP ${res.status}`;
+      // An error of the server's own. The wipe deletes store by store
+      // and restores nothing, so what it deleted before the error
+      // stays deleted: the data is not reported as kept.
+      return res.status >= 500
+        ? {
+          tone: 'error',
+          title: 'Server error while deleting',
+          words: `The server reported an error while deleting (${detail}). It may have deleted some of its data before the error.`,
+        }
+        : kept(`Server data not deleted: ${detail}`);
     } catch (err) {
       // The request did not complete, or its answer could not be read. The
       // server may have deleted its data all the same, so neither outcome
       // is claimed.
-      toast(
-        'info',
-        'Deletion not confirmed',
-        `Whether the server's data was deleted is not known: its answer did not arrive or could not be read (${err instanceof Error ? err.message : String(err)}).`,
-      );
+      return {
+        tone: 'info',
+        title: 'Deletion not confirmed',
+        words: `Whether the server's data was deleted is not known: its answer did not arrive or could not be read (${err instanceof Error ? err.message : String(err)}).`,
+      };
     }
+  }, []);
+
+  const sayWiped = useCallback(({ tone, title, words }: WipeOutcome) => toast(tone, title, words), [toast]);
+
+  // Delete server data in the run actions menu: asked in a dialog, answered in a toast.
+  const handleWipeServer = useCallback(async () => {
+    const adminToken = readAdminToken();
+    if (!adminToken) return;
+    if (!confirm(
+      'Delete server data? This asks the server to delete its stored runs, saved sessions and run output files, for every visitor of this server, not only this browser.\n\n' +
+      'Pages showing a finished run this server holds, this one included, empty their view of it. A run in progress keeps running.\n\n' +
+      "Clear local data, a separate item, clears this browser's cached data.\n\n" +
+      'Cannot be undone.',
+    )) return;
+    sayWiped(await wipeServerData(adminToken));
     setActiveTab('settings');
-  }, [toast]);
+  }, [sayWiped, wipeServerData]);
 
   // Local dismiss flag for the provider-error banner. Lives outside useSSE
   // so dismissing hides the current banner without clearing the underlying
@@ -1183,7 +1198,7 @@ function AppContent() {
   });
 
   const [runStartedInPage, setUserTriggeredRun] = useState(false);
-  // The hand-off and Settings launch both name the exact live run that may
+  // The hand-off and a fork both name the exact live run that may
   // show finish notices. A cold load, a saved replay or a replacement run
   // from another tab does not inherit that permission.
   const userTriggeredRun = runStartedInPage || (
@@ -1358,7 +1373,7 @@ function AppContent() {
     const copy = {
       events: sse.events,
       results: sse.results,
-      verdict: sse.verdict,
+      verdict: ownVerdict,
       provenance: sse.provenance,
       runFacts: sse.runFacts,
       // The Library joins the copy with the run's records and saved replay by this key.
@@ -1395,7 +1410,7 @@ function AppContent() {
     sse.isAborted,
     sse.events,
     sse.results,
-    sse.verdict,
+    ownVerdict,
     sse.runFacts,
     scenario.labels.shortName,
     history,
@@ -1609,6 +1624,7 @@ function AppContent() {
     const explanation = sse.providerError || reason === 'provider_error' ? 'the model provider returned an error'
       : reason === 'another_run_started' ? 'you started another run'
       : reason === 'server_restarted' ? 'the server restarted before the run finished'
+      : reason === RUN_LET_GO ? 'the server let it go'
       : reason === 'quota_exhausted' ? 'the provider ran out of credits'
       : reason === 'client_disconnected' ? 'the browser disconnected before the run finished'
       : 'the server interrupted it';
@@ -1658,7 +1674,19 @@ function AppContent() {
   // A run playing on Watch: how its playback started, each turn it reached and its verdict.
   // Its milestones last while Watch is hidden, and nothing the playhead holds before a restore's turn 1 counts.
   usePlaybackEvents(playhead, pairIdentity, viewingPair, isJudgedPairVerdict(ownVerdict), playbackSource, restoredToPlay !== null);
-  const wipeServer = adminTokenSaved && serverAdminWrite === true ? handleWipeServer : undefined;
+  const wipesServer = adminTokenSaved && serverAdminWrite === true;
+  // The run on screen as Settings names it: a Digital Twin by the one it is of, and its turn once one has begun.
+  const twinName = interventionRunning?.subject.name ?? interventionArtifact?.subject?.name;
+  const screenState = showsDigitalTwin ? interventionState : gameState;
+  // A run file can be of another scenario than the page's, and names it by its id alone.
+  const fileScenarioId = sse.runFacts?.scenarioId;
+  const scenarioName = fileScenarioId && fileScenarioId !== scenario.id ? fileScenarioId : scenario.labels.name;
+  const runNamed = runExists ? {
+    key: sse.runKey ?? replaySessionId ?? '',
+    name: showsDigitalTwin ? `Digital twin${twinName ? `, ${twinName}` : ''}` : sse.runFacts?.name ?? scenarioName,
+    turn: screenState.turn,
+    turns: (showsDigitalTwin ? sse.ownRun?.runFacts : sse.runFacts)?.turns ?? screenState.maxTurns,
+  } : null;
 
   return (
     <BranchesProvider>
@@ -1692,7 +1720,7 @@ function AppContent() {
             hasEvents={Object.values(gameState.actors).some(actor => actor.events.length > 0)}
             onSave={handleSave}
             onClear={handleClear}
-            onWipeServer={wipeServer}
+            onWipeServer={wipesServer ? handleWipeServer : undefined}
             onRunActionsOpen={handleRunActionsOpen}
             onWatchStop={canStop && action !== 'stop' && phoneHead && sse.runFacts?.payer !== 'own' ? askStop : undefined}
             onRunDetails={showRunHead && sse.runKey ? () => openRunHeadPanel('details') : undefined}
@@ -1899,10 +1927,16 @@ function AppContent() {
                 >
                   <SettingsPanel
                     events={sse.events}
+                    logFeed={{ read: sse.feedRead, failed: sse.status === 'error', missing: sse.status === 'replay_not_found', retry: sse.reconnect }}
                     initialSubTab={settingsInitialSubTab}
-                    onClearLocal={handleClear}
-                    onWipeServer={wipeServer}
-                    onOpenStoredData={handleRunActionsOpen}
+                    storedData={{
+                      kept: history,
+                      runOnScreen: runNamed,
+                      onClearRun: clearRunOnScreen,
+                      onWipeServer: wipesServer ? () => wipeServerData(readAdminToken()) : undefined,
+                      onWipedAway: sayWiped,
+                      onOpen: handleRunActionsOpen,
+                    }}
                     // What a run cost shows as Reports shows it: to the visitor whose key paid, and on a server of one's own.
                     runOnScreen={showPairUsage || sse.runFacts?.payer === 'server'
                       ? { cost: gameState.cost, models: sse.provenance?.models, verdict: ownVerdict } : null}

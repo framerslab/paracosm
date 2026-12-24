@@ -650,6 +650,16 @@ jobs:
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/tab-keeps-its-run.spec.ts --project=chromium-desktop
 
+      # A run that went while the page's connection was down, at 1440 and 390 px.
+      - name: Upload pictures of a run that is gone
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tab-keeps-its-run-pictures
+          path: test-pictures/tab-keeps-its-run/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # The doc examples and the API docs come first here: the full prompt,
       # first screen, first screen events and frame specs below link to the
       # docs, and the site specs after them open the pages this build writes.
@@ -793,9 +803,8 @@ jobs:
 
       # What is chosen in Settings holds with no launch from it: the provider,
       # the cost profile, a role's model changed by hand and web search, as
-      # Start, Run again, a launch from Settings, the leaders and a compile
-      # post them, and a free run posts none. The roles at 320, 390 and 1440
-      # in both looks.
+      # Start, Run again, the leaders and a compile post them, and a free run
+      # posts none. The roles at 320, 390 and 1440 in both looks.
       - name: Settings choices end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/settings-choices-hold.spec.ts --project=chromium-desktop
@@ -809,13 +818,46 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The run's figures set on Run: the five fields, their ranges, what a free
+      # run holds, their old addresses, Run again after Start and the link to a
+      # built-in scenario's file, at six widths in both looks.
+      - name: Run figures end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/run-figures.spec.ts --project=chromium-desktop
+
+      - name: Upload the Run figures pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-figures-pictures
+          path: test-pictures/run-figures/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The run's leaders set on Run: a leader's form, its edited prompt, and
+      # three to eight leaders the visitor writes, at six widths in both looks.
+      - name: Run leaders end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/run-leaders.spec.ts --project=chromium-desktop
+
+      - name: Upload the Run leaders pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-leaders-pictures
+          path: test-pictures/run-leaders/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # Settings' own screen on the hosted demo and on a dashboard someone runs
       # themselves: the keys, the models with what each role cost in the run on
-      # screen, web search and the run form, each state at six widths in both
-      # looks, by keyboard alone and with text at 200 per cent.
+      # screen and web search, each state at six widths in both looks, by
+      # keyboard alone and with text at 200 per cent. Then its Stored
+      # data: the runs the browser keeps, the run on screen, the admin token and
+      # the server's data, with the question each row asks.
       - name: Settings screen end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
-        run: npx playwright test tests-e2e/specs/settings-screen.spec.ts tests-e2e/specs/settings-provider.spec.ts --project=chromium-desktop
+        run: npx playwright test tests-e2e/specs/settings-screen.spec.ts tests-e2e/specs/settings-stored-data.spec.ts tests-e2e/specs/settings-provider.spec.ts --project=chromium-desktop
 
       - name: Upload the Settings screen pictures
         if: always()
@@ -823,6 +865,26 @@ jobs:
         with:
           name: settings-screen-pictures
           path: test-pictures/settings-screen/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # The Event Log on the example run at 390 and 1440 in both looks: its
+      # rows in the page's column, one row of controls from 320 to 1440, an
+      # event opened in place, the kinds, the leader and the turns, every
+      # address it had, what it says with no rows, a live run followed at its
+      # end, and a run of 33,150 events with only the rows in view rendered.
+      - name: Event log end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          RUN_VIEW_FIXTURE: '1'
+        run: npx playwright test tests-e2e/specs/event-log.spec.ts --project=chromium-desktop
+
+      - name: Upload the Event log pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: event-log-pictures
+          path: test-pictures/event-log/
           if-no-files-found: ignore
           retention-days: 14
 

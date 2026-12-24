@@ -60,14 +60,14 @@ export async function runDashboard(argv: readonly string[]): Promise<number> {
         process.stdout.write(`\n  Listening on ${HOST}:${PORT}\n`);
       }
       process.stdout.write(`\n  Paracosm dashboard: http://localhost:${PORT}\n`);
-      process.stdout.write(`  Settings route:     http://localhost:${PORT}/sim?tab=settings\n`);
+      process.stdout.write(`  Set up a run:       http://localhost:${PORT}/sim?tab=quickstart\n`);
       process.stdout.write(`  SSE endpoint:       http://localhost:${PORT}/events\n\n`);
       resolveServer();
     });
   });
 
   if (!cliOptions.maxTurns) {
-    process.stdout.write('  Waiting for setup at /sim?tab=settings or /setup. No simulation started yet.\n');
+    process.stdout.write('  Waiting for setup at /sim?tab=quickstart or /setup. No simulation started yet.\n');
     return 0;
   }
 
@@ -100,6 +100,6 @@ export async function runDashboard(argv: readonly string[]): Promise<number> {
 
   await server.startWithConfig(simConfig, { filledOrderCount: countMissingOrders(actors) });
   process.stdout.write(`\n  Simulations complete. Dashboard at http://localhost:${PORT}\n`);
-  process.stdout.write(`  Run again at http://localhost:${PORT}/sim?tab=settings\n\n`);
+  process.stdout.write(`  Run again at http://localhost:${PORT}/sim?tab=quickstart\n\n`);
   return 0;
 }

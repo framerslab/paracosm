@@ -5,9 +5,10 @@
  *
  * Who pays for the run decides its figures: a run on the host's keys (the
  * hosted demo with no key saved) is cut to the host's caps, and a run on
- * the visitor's own key or on a self-hosted server takes the scenario's own
- * figures, the turns the visitor last launched with, and the provider, cost
- * profile, models and web search Settings holds.
+ * the visitor's own key or on a self-hosted server takes the provider, cost
+ * profile, models and web search Settings holds. Either takes the figures the
+ * visitor set for the scenario on Run (runFigures.ts), and the scenario's own
+ * for the rest.
  *
  * @module paracosm/dashboard/quickstart/first-screen/effectiveLaunch
  */
@@ -19,12 +20,16 @@ import {
   readLastLaunchConfig,
   readModelChoice,
   readTabKeyOverrides,
+  writeLastLaunchConfig,
   type KeyOverrides,
   type ModelChoice,
 } from '../../../hooks/useLastLaunchConfig.js';
 import { isTieredProvider, MODEL_TIERS, tierModels } from '../../settings/modelTiers.js';
 import { DEFAULT_PROFILE, handPicked, onHostKeys, runProvider, searchHeldBy, type ServerKeys } from '../../settings/runChoices.js';
 import { hasSessionProviderKey, sessionProviderKeys, type SavedProviderKeys } from '../../settings/sessionProviderKeys.js';
+import { readRunFigures, type ChosenFigures } from './runFigures.js';
+import { placedLeaders, readRunLeaders, writtenLeaders, type ChosenLeaders } from './runLeaders.js';
+import { keyPeopleOf } from './startingColony.js';
 import { isPositiveCount as isCount, type ServerFacts } from './useServerFacts.js';
 import { NBSP, countOf, minutesFigure } from './words.js';
 
@@ -37,6 +42,10 @@ export interface LaunchSettings {
   lastLaunch: Record<string, unknown> | null;
   /** What Settings holds, the last launch's own where nothing was chosen (readModelChoice): a run's choices are read here, never from `lastLaunch`. */
   choice: ModelChoice;
+  /** The figures set on Run, by the scenario they were set for; absent where none was. */
+  figures?: Record<string, ChosenFigures>;
+  /** The leaders set on Run, by the scenario they were set for; absent where none was. */
+  leaders?: Record<string, ChosenLeaders>;
 }
 
 /** The parts of the scenario the run's figures come from. */
@@ -71,7 +80,32 @@ export function readLaunchSettings(storage: Storage | null): LaunchSettings {
     delete overrides.openai;
     delete overrides.anthropic;
   }
-  return { overrides, lastLaunch: storage ? readLastLaunchConfig(storage) : null, choice };
+  const figures = readRunFigures(storage);
+  const leaders = readRunLeaders(storage);
+  return {
+    overrides,
+    lastLaunch: storage ? readLastLaunchConfig(storage) : null,
+    choice,
+    ...(Object.keys(figures).length > 0 ? { figures } : {}),
+    ...(Object.keys(leaders).length > 0 ? { leaders } : {}),
+  };
+}
+
+/** The leaders the visitor set for a scenario on Run. */
+export const chosenLeaders = (scenarioId: string, { leaders }: LaunchSettings): ChosenLeaders =>
+  (leaders && Object.hasOwn(leaders, scenarioId) ? leaders[scenarioId] : {});
+
+/**
+ * The figures the visitor set for a scenario on Run. Where they set none, the
+ * turns of their last launch from Settings on it, on a run off the host's
+ * keys: Run took those before it had fields of its own. A run Start launched
+ * (its body names `quickstart`) sets nothing here.
+ */
+export function chosenFigures(scenarioId: string, settings: LaunchSettings, who: Payer): ChosenFigures {
+  const { figures, lastLaunch } = settings;
+  if (figures && Object.hasOwn(figures, scenarioId)) return figures[scenarioId];
+  if (who === 'host' || !lastLaunch || !isLastLaunchFor(lastLaunch, scenarioId) || lastLaunch.quickstart !== undefined) return {};
+  return isCount(lastLaunch.turns) ? { turns: lastLaunch.turns } : {};
 }
 
 /**
@@ -135,34 +169,24 @@ export function hostTurnCap(facts: ServerFacts): number | undefined {
 }
 
 /**
- * The run's turns. On the host's keys, the smaller of the scenario's turns
- * and the host's cap. Otherwise the turns of the visitor's last launch on
- * this scenario when it holds a whole number from 1 to 100, else the
- * scenario's own.
+ * The run's turns: the ones the visitor set for this scenario, else the
+ * scenario's own. On the host's keys, the smaller of that and the host's cap.
+ * Otherwise a set figure over the server's bound is not a run's, and the
+ * scenario's own is cut to that bound.
  */
 export function effectiveTurns(facts: ServerFacts, scenario: LaunchScenario, settings: LaunchSettings, who: Payer): number {
+  const { turns: chosen } = chosenFigures(scenario.id, settings, who);
   const own = scenario.setup.defaultTurns;
   if (who === 'host') {
     const cap = hostTurnCap(facts);
-    return isCount(cap) ? Math.min(own, cap) : own;
+    return isCount(cap) ? Math.min(chosen ?? own, cap) : chosen ?? own;
   }
-  return turnsOffTheHostsKeys(facts, scenario.id, own, settings);
+  const max = mostTurns(facts);
+  return chosen !== undefined && chosen <= max ? chosen : Math.min(own, max);
 }
 
-/**
- * A run's turns off the host's keys: the visitor's last launch on this
- * scenario when it holds a whole number up to the server's bound, else the
- * scenario's own, cut to that bound.
- */
-function turnsOffTheHostsKeys(facts: ServerFacts, scenarioId: string, own: number, settings: LaunchSettings): number {
-  const maxTurns = facts.adminConfig.run?.maxTurns ?? MAX_TURNS;
-  const last = settings.lastLaunch;
-  if (last && isLastLaunchFor(last, scenarioId)) {
-    const turns = last.turns;
-    if (isCount(turns) && turns <= maxTurns) return turns;
-  }
-  return Math.min(own, maxTurns);
-}
+/** The most turns a run takes off the host's keys. */
+export const mostTurns = (facts: ServerFacts): number => facts.adminConfig.run?.maxTurns ?? MAX_TURNS;
 
 /** The people a scenario that names none starts with (normalizeSimulationConfig in src/cli/sim-config.ts). */
 const DEFAULT_PEOPLE = 100;
@@ -170,16 +194,21 @@ const DEFAULT_PEOPLE = 100;
 /**
  * The people the colony starts with, as the server works them out when the
  * run is posted (normalizeSimulationConfig, then applyDemoCaps on the host's
- * keys): the scenario's figure, raised to its count of departments, since
- * each department needs a person to head it; on the host's keys, the smaller
- * of that and the host's cap.
+ * keys): the figure the visitor set, else the scenario's, raised to its count
+ * of departments, since each department needs a person to head it; on the
+ * host's keys, the smaller of that and the host's cap. Off them, a figure set
+ * under the count of the scenario's key people is that count.
  */
-export function effectivePeople(facts: ServerFacts, scenario: LaunchScenario, who: Payer): number {
-  const own = Math.max(scenario.setup.defaultPopulation ?? DEFAULT_PEOPLE, scenario.departments.length);
-  if (who !== 'host') return own;
+export function effectivePeople(facts: ServerFacts, scenario: LaunchScenario & Partial<Pick<ScenarioClientPayload, 'presets'>>, who: Payer, chosen: ChosenFigures = {}): number {
+  const own = scenarioFigures(scenario, chosen).people;
+  if (who !== 'host') return chosen.population === undefined ? own : Math.max(own, fewestPeople(scenario, who));
   const cap = facts.adminConfig.demoCaps?.maxPopulation;
   return isCount(cap) ? Math.min(own, cap) : own;
 }
+
+/** The fewest people a run can be set to: every key person is in a run off the host's keys, however few people it is given. */
+export const fewestPeople = ({ presets }: Partial<Pick<ScenarioClientPayload, 'presets'>>, who: Payer): number =>
+  (who === 'host' ? 1 : Math.max(1, keyPeopleOf({ presets: presets ?? [] }, 0, false).length));
 
 /**
  * The departments the run uses: on the host's keys, the smaller of the
@@ -204,14 +233,15 @@ export function eventsPerTurn(scenario: LaunchScenario): number {
  * people it starts with, its departments, its turns and its events a turn.
  * The figures line states these, so it agrees with the home page's row and
  * the scenario's brief; a run on the host's keys that is held to fewer is
- * said in one line beside it (demoCapLine).
+ * said in one line beside it (demoCapLine). A figure the visitor set on Run
+ * stands in place of the scenario's.
  */
-export function scenarioFigures(scenario: LaunchScenario): RunFigures {
+export function scenarioFigures(scenario: LaunchScenario, chosen: ChosenFigures = {}): RunFigures {
   const departments = scenario.departments.length;
   return {
-    people: Math.max(scenario.setup.defaultPopulation ?? DEFAULT_PEOPLE, departments),
+    people: chosen.population ?? Math.max(scenario.setup.defaultPopulation ?? DEFAULT_PEOPLE, departments),
     departments: departments > 0 ? departments : undefined,
-    turns: scenario.setup.defaultTurns,
+    turns: chosen.turns ?? scenario.setup.defaultTurns,
     events: eventsPerTurn(scenario),
   };
 }
@@ -294,16 +324,11 @@ export interface EffectiveLaunch {
 }
 
 /** The seed a scenario that names none runs on. */
-const DEFAULT_SEED = 42;
+export const DEFAULT_SEED = 42;
 /** The measured seconds a turn of a pair's run on the host's keys takes. */
 const SECONDS_A_TURN = 34;
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
-
-/** The leaders a scenario writes: its first preset's, as the launch reads them. */
-export function writtenLeaders(scenario: Pick<ScenarioClientPayload, 'presets'>): NonNullable<ScenarioClientPayload['presets'][number]['leaders']> {
-  return scenario.presets[0]?.leaders ?? scenario.presets[0]?.actors ?? [];
-}
 
 /** Project the scenario's leaders for Start. The server assigns units by slot. */
 export function presetLeadersForLaunch(scenario: Pick<ScenarioClientPayload, 'presets'>, count: number) {
@@ -376,6 +401,20 @@ export function relaunchConfig(server: ServerKeys, lastLaunch: Record<string, un
   return { ...figures, ...chosenRunFields(server, settings) };
 }
 
+/**
+ * Keeps a run the server took from Start, without its keys, so Run again can
+ * start it with its seed raised by one. What an earlier launch says of the
+ * provider, the models, the cost profile and web search stays where this one
+ * names none, as a free run does: a visitor who never opened Settings since
+ * has those choices nowhere else.
+ */
+export function rememberLaunch(storage: Storage | null, scenarioId: string, body: SetupBody): void {
+  if (!storage) return;
+  const before = readLastLaunchConfig(storage) ?? {};
+  const choices = Object.fromEntries(CHOSEN_FIELDS.flatMap(field => (before[field] === undefined ? [] : [[field, before[field]]])));
+  writeLastLaunchConfig(storage, { ...choices, ...body, scenarioId });
+}
+
 /** The batch shown in How it works, using the same settings Start posts. */
 export function effectiveBatch(facts: ServerFacts, settings: LaunchSettings): number | undefined {
   return batchForEconomics(facts, onHostKeys(settings.overrides, facts.adminConfig) ? undefined : chosenEconomics(settings));
@@ -384,9 +423,12 @@ export function effectiveBatch(facts: ServerFacts, settings: LaunchSettings): nu
 /**
  * The run Start launches, worked out once. Its body is what the launch has
  * always posted, with the run's own turns: the visitor's provider keys and
- * search keys, what Settings holds ({@link chosenRunFields}), the
- * scenario's written leaders when they fill the run, the scenario's seed,
- * snapshots on, and the scenario's id.
+ * search keys, what Settings holds ({@link chosenRunFields}), the leaders
+ * the scenario or the visitor wrote when they fill the run (none has Paracosm
+ * write them first), its people, seed, start
+ * and time a turn as the visitor set them or as the scenario has them,
+ * snapshots on, and the scenario's id. A start or a time a turn that neither
+ * names is left to the server.
  */
 export function effectiveLaunch(
   facts: ServerFacts,
@@ -396,6 +438,8 @@ export function effectiveLaunch(
   who: Payer,
 ): EffectiveLaunch {
   const turns = effectiveTurns(facts, scenario, settings, who);
+  const figures = chosenFigures(scenario.id, settings, who);
+  const people = effectivePeople(facts, scenario, who, figures);
   const { overrides, choice } = settings;
 
   const body: SetupBody = { ...sessionProviderKeys(overrides) };
@@ -405,12 +449,15 @@ export function effectiveLaunch(
   if (overrides.cohere) body.cohereKey = overrides.cohere;
   const chosen = chosenRunFields(facts.adminConfig, settings);
   Object.assign(body, chosen);
-  const written = writtenLeaders(scenario);
-  if (written.length >= size) {
-    body.actors = presetLeadersForLaunch(scenario, size);
-  }
+  const leaders = placedLeaders(scenario, size, chosenLeaders(scenario.id, settings));
+  if (leaders) body.actors = leaders.map(({ leader }) => actorForLaunch(leader));
   body.turns = turns;
-  body.seed = scenario.setup.defaultSeed ?? DEFAULT_SEED;
+  body.seed = figures.seed ?? scenario.setup.defaultSeed ?? DEFAULT_SEED;
+  body.population = people;
+  const startTime = figures.startTime ?? scenario.setup.defaultStartTime;
+  const timePerTurn = figures.timePerTurn ?? scenario.setup.defaultTimePerTurn;
+  if (startTime !== undefined) body.startTime = startTime;
+  if (timePerTurn !== undefined) body.timePerTurn = timePerTurn;
   body.captureSnapshots = true;
   body.quickstart = { scenarioId: scenario.id };
 
@@ -429,7 +476,7 @@ export function effectiveLaunch(
     payer: who,
     size,
     turns,
-    people: effectivePeople(facts, scenario, who),
+    people,
     departments: effectiveDepartments(facts, scenario, who),
     events: eventsPerTurn(scenario),
     ...(shaped ? { provider } : {}),

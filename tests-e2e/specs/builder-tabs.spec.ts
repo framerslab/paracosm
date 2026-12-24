@@ -50,6 +50,7 @@ import { test, expect, type Browser, type BrowserContext, type Locator, type Pag
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { openTab, scaleText } from '../support/frame.js';
 import { pressStart } from '../support/start-run.js';
+import { clearRunOnScreen, storedNote } from '../support/settings.js';
 import { firstScreen, measureTargets, measureText, spacingFaults, targetFailures } from '../support/readability.js';
 import {
   BUILDER_CAPTURE, BUILDER_LAYOUTS, BUILDER_LOOKS, BUILDER_SIDES,
@@ -484,28 +485,28 @@ tabsTest('a compile leaves the Digital twin tab and the current world available'
 });
 
 
-tabsTest('Run settings opens Settings on the real Simulation fields', async ({ page }) => {
+tabsTest('Run settings opens the run’s figures on Run and keeps the focus in them', async ({ page }) => {
   await open(page, '/sim', 1440, 'light');
   // A slow phone's processor: the tab loads, renders and settles over seconds, as it does on a busy device.
   const cpu = await page.context().newCDPSession(page);
   await cpu.send('Emulation.setCPUThrottlingRate', { rate: 4 });
-  // The answers Settings asks for as it opens, which may disable or redraw its fields.
+  // The answers Run asks for as it opens, which may redraw its fields.
   const answers = Promise.all(['/admin-config', '/scenarios'].map((path) =>
     page.waitForResponse((response) => new URL(response.url()).pathname === path)));
   await page.goto('/sim?tab=settings&focus=run-settings');
-  const fields = page.locator('#run-settings');
+  const fields = page.getByTestId('run-figures');
   await expect(fields).toContainText('Turns');
-  // Focus is on the first Simulation setting the visitor can change, or on the settings themselves where the demo locks them.
+  // Focus is on the first figure.
   const focusAt = () => page.evaluate(() => {
     const active = document.activeElement;
-    if (active?.closest('#run-settings')) return 'in the Simulation settings';
+    if (active?.closest('[data-testid="run-figures"]')) return 'in the figures';
     return `on ${active ? active.tagName.toLowerCase() + (active.id ? '#' + active.id : '') : 'nothing'}`;
   });
-  await expect.poll(focusAt).toBe('in the Simulation settings');
+  await expect.poll(focusAt).toBe('in the figures');
   await expect(fields).toBeInViewport();
   // It stays there once the tab has settled, until the visitor moves it: both answers in and the panel unchanged for half a second.
   await answers;
-  await page.locator('#tabpanel-settings').evaluate((panel) => new Promise<void>((resolve) => {
+  await page.locator('#tabpanel-quickstart').evaluate((panel) => new Promise<void>((resolve) => {
     let quiet = window.setTimeout(done, 500);
     const watch = new MutationObserver(() => {
       window.clearTimeout(quiet);
@@ -520,7 +521,7 @@ tabsTest('Run settings opens Settings on the real Simulation fields', async ({ p
       resolve();
     }
   }));
-  expect(await focusAt()).toBe('in the Simulation settings');
+  expect(await focusAt()).toBe('in the figures');
   await cpu.send('Emulation.setCPUThrottlingRate', { rate: 1 });
 });
 
@@ -960,10 +961,10 @@ test('a twin\'s launch locks both Run tabs until the server opens its run', asyn
   }
 });
 
-test('a twin still opening keeps both Run tabs locked after Clear local data, and a twin launched from a saved replay frees them once its run opens', async ({ browser }) => {
+test('a twin still opening keeps both Run tabs locked after the run on screen is cleared, and a twin launched from a saved replay frees them once its run opens', async ({ browser }) => {
   test.setTimeout(180_000);
 
-  await test.step('Clear local data leaves the twin\'s views, and its request is still out', async () => {
+  await test.step('Clear in Settings leaves the twin\'s views, and its request is still out', async () => {
     const { context, page } = await openTwin(browser, { width: 1440, look: 'dark' });
     try {
       const reach = gate();
@@ -976,10 +977,9 @@ test('a twin still opening keeps both Run tabs locked after Clear local data, an
       });
       await runTwin(page);
       await expect(twinRunning(page)).toBeVisible();
-      page.once('dialog', (dialog) => { void dialog.accept(); });
       await openTab(page, 'settings');
-      await page.getByRole('group', { name: 'Stored data' }).getByRole('button', { name: 'Clear local data', exact: true }).click();
-      await expect(page.getByText('Local data cleared', { exact: true })).toBeVisible();
+      await clearRunOnScreen(page);
+      await expect(storedNote(page, 'run-on-screen')).toHaveText('Cleared.');
       // The twin's run may still open on the server and replace a run started now.
       await openTab(page, 'quickstart');
       await expect(simulationTab(page)).toHaveAttribute('aria-disabled', 'true');

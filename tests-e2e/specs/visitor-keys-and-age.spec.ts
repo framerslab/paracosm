@@ -290,7 +290,7 @@ async function enterVisitorKey(page: Page): Promise<void> {
 }
 
 async function saveLastLaunch(page: Page): Promise<void> {
-  // Run again uses the saved Settings launch, which Start does not write.
+  // Run again starts the last launch this browser keeps.
   await page.evaluate(({ slot, launch }) => localStorage.setItem(slot, launch),
     { slot: LAST_LAUNCH, launch: JSON.stringify(settingsBody(mars)) });
 }

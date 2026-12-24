@@ -1,7 +1,7 @@
 /**
  * What Settings says, as constants and as functions of what the page knows:
- * whose key a run uses, what a free run is held to, where a key goes and what
- * became of one taken away. Every figure is the server's own; a figure the
+ * whose key a run uses, what a free run is held to, where a key goes, what
+ * became of one taken away and what this browser keeps. Every figure is the server's own; a figure the
  * server has not given is left out of the sentence, never made up. Quotes and
  * apostrophes are curly, as on Run.
  *
@@ -248,7 +248,64 @@ export const SEARCH_SERVICES: ReadonlyArray<{ name: Extract<KeyName, 'serper' | 
   { name: 'cohere', label: 'Cohere', does: 'Ranks what the others find', keys: 'https://dashboard.cohere.com/api-keys' },
 ];
 
-/* The run form, until Run can do all it does. */
+/* Stored data. */
 
-export const RUN_FORM = 'Set up a run here';
-export const RUN_FORM_HOLDS = 'The scenario, its leaders, the turns and the seed.';
+export const STORED_DATA = 'Stored data';
+export const RUNS_KEPT = 'Runs kept in this browser';
+export const OPEN_LIBRARY = 'Open Library';
+export const RUN_ON_SCREEN = 'The run on screen';
+export const CLEAR = 'Clear';
+export const CLEARED = 'Cleared.';
+/** Where the browser blocks this site's storage. */
+export const KEEPS_NOTHING = 'This browser keeps nothing for this site.';
+export const OUT_OF_ROOM = 'This browser is out of room, so your last run was not kept.';
+export const OLDEST_GOES = 'The oldest goes when you finish another.';
+export const noneKept = (cap: number): string => `None yet. The last ${cap} runs you finish are kept here.`;
+/** The runs kept, out of how many the browser keeps, and the room they take: "5 of 5 · 3.1 MB". */
+export const keptAmount = (count: number, cap: number, size: string): string => `${count} of ${cap} · ${size}`;
+
+/** The server a visitor's runs are on: ours on the hosted demo, the reader's own on theirs, and nobody's by name until it has said which. */
+export type ServerWords = 'our server' | 'this server' | 'the server';
+export const serverWords = (hosted: boolean | undefined): ServerWords => (hosted === undefined ? 'the server' : hosted ? 'our server' : 'this server');
+
+/** The question before the kept runs go, for one run or for several: what goes, then what stays. */
+export const askClearKept = (count: number, server: ServerWords): { what: string; stops: string } => ({
+  what: count === 1 ? 'Clear the run kept in this browser?' : `Clear the ${count} runs kept in this browser?`,
+  stops: `Runs saved on ${server} stay in Library.`,
+});
+/** The answer that clears them, with their number, and the one that keeps them. */
+export const clearKept = (count: number): string => `Clear ${countOf(count, 'run', 'runs')}`;
+export const keepKept = (count: number): string => (count === 1 ? 'Keep it' : 'Keep them');
+
+/** The run on screen by its name and turn: "Mars Genesis, turn 6 of 6", and its name alone until a turn begins. */
+export const runNamed = ({ name, turn, turns }: { name: string; turn: number; turns: number }): string =>
+  (turn > 0 ? `${name}, turn ${turn} of ${Math.max(turn, turns)}` : name);
+export const nothingOnScreen = (server: ServerWords): string => `Nothing on screen. Clear also lets go of a run ${server} holds for you.`;
+export const ASK_CLEAR_RUN = { what: 'Clear the run on screen?', stops: 'A run that is playing stops. A finished run stays in Library.' };
+
+/** What became of a run cleared here: gone from the page at once, and let go by the server when it answers. */
+export function clearedWords(server: 'asked' | 'done' | 'failed' | 'offline'): string {
+  if (server === 'asked') return 'Cleared here.';
+  if (server === 'failed') return 'Cleared here. The server did not answer.';
+  if (server === 'offline') return 'Cleared here. The server lets go of it when you are back online.';
+  return CLEARED;
+}
+
+/* The server's admin token. */
+
+export const ADMIN_TOKEN = 'Admin token';
+export const NO_TOKEN = 'None saved. For the person who runs this server.';
+export const TOKEN_SAVED = 'Saved in this browser. It is not shown back.';
+export const TOKEN_HELD = 'Kept until this page reloads: the browser could not store it.';
+export const TOKEN_REFUSED = 'The server refused this token, so it was removed. Enter it again.';
+export const ASK_REMOVE_TOKEN = {
+  what: 'Remove the admin token?',
+  stops: 'Saving to this server’s disk, deleting its data, and renaming or deleting a scenario need it.',
+};
+
+export const DELETE_SERVER_DATA = 'Delete server data';
+export const SERVER_DATA_IS = 'Every visitor’s runs, saved replays and files.';
+export const ASK_DELETE_SERVER_DATA = {
+  what: 'Delete every run, saved replay and run file on this server, for every visitor?',
+  stops: 'A run that is playing goes on. This cannot be undone.',
+};

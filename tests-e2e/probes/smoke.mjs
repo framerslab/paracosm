@@ -179,28 +179,16 @@ const SURFACES = [
       }
     },
   },
-  // Open the scenario picker in Settings and capture the dropdown
+  // Open the scenario list on the Run tab and capture the dropdown
   // state so we can verify the scenario list renders cleanly with the
   // built-in pack (Mars / Lunar / Frontier AI Lab / Submarine /
   // Corporate / T2D Protocol).
   {
-    name: 'settings-scenario-picker-open',
-    url: '/sim',
-    clickTab: 'settings',
+    name: 'run-scenario-picker-open',
+    url: '/sim?tab=quickstart',
     interaction: async (page) => {
-      // The scenario list is in the run form, behind its shut row.
-      await page.getByRole('button', { name: 'Set up a run here' }).click({ timeout: 4_000 }).catch(() => {});
-      // The picker is a button summary that toggles a list of scenario
-      // cards. Match by aria-label or by visible "Scenario" trigger.
-      const trigger = page.getByRole('button', { name: /scenario|change scenario/i }).first();
-      if (await trigger.count() > 0) {
-        await trigger.click({ force: true }).catch(() => {});
-        await page.waitForTimeout(600);
-      } else {
-        // Fall back: click on the SCENARIO label area.
-        const label = page.locator('text=/^Scenario$/i').first();
-        await label.click({ force: true }).catch(() => {});
-      }
+      // The scenario's name is the list's key from 600 px; a phone shows its own select, which is left shut.
+      await page.getByRole('button', { name: /^Scenario: / }).click({ timeout: 4_000 }).catch(() => {});
       await page.waitForTimeout(700);
     },
   },
@@ -355,7 +343,7 @@ async function captureSurface(browser, surface, viewportName) {
   let violations = 0;
   if (
     !surface.skipTourSeen &&
-    surface.name !== 'settings-scenario-picker-open' &&
+    surface.name !== 'run-scenario-picker-open' &&
     viewportName !== 'mobile'
   ) {
     try {

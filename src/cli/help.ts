@@ -83,7 +83,7 @@ const DASHBOARD_HELP = `paracosm dashboard [turns] [options]
 Start the SSE web dashboard at http://localhost:3456 (override with PORT).
 The dashboard exposes the Setup, Reports, Library, Branches, Viz, and Chat
 tabs over a streaming connection. Without [turns], waits for setup at
-/sim?tab=settings; with [turns], auto-launches a simulation on boot.
+/sim?tab=quickstart; with [turns], auto-launches a simulation on boot.
 
 Options:
   [turns]               Auto-launch with N turns. Omit to wait for setup.

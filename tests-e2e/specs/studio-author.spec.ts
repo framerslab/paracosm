@@ -1842,12 +1842,12 @@ for (const width of [390, 1440]) {
         await expect(page.getByRole('link', { name: named, exact: true })).toBeVisible();
       });
 
-      test('Settings says where scenarios are made, and Ground it holds what a preparation reads besides the file', async ({ page }) => {
+      test('Settings says where scenario files are edited, and Ground it holds what a preparation reads besides the file', async ({ page }) => {
         await page.goto('/sim?tab=settings');
         const line = page.getByTestId('settings-scenarios-line');
-        await expect(line).toHaveText('Scenarios are made and edited in Studio. Open Studio');
+        await expect(line).toHaveText('The scenario, its leaders, the turns and the seed are set on Run. Scenario files are edited in Studio.');
         await expect(page.getByRole('textbox', { name: 'Scenario JSON editor' })).toHaveCount(0);
-        await line.getByRole('link', { name: 'Open Studio', exact: true }).click();
+        await line.getByRole('link', { name: 'Studio', exact: true }).click();
         await expect(page.getByRole('tab', { name: 'Author', exact: true })).toHaveAttribute('aria-selected', 'true');
         await startRow(page, 'Template').click();
         await keys(page).getByRole('button', { name: 'More', exact: true }).click();
@@ -2162,7 +2162,7 @@ for (const width of [390, 1440]) {
       test('captures where Settings held the scenario editor @studio-author-picture', async ({ page }) => {
         test.skip(!capture, 'Capture workflow only');
         await page.goto('/sim?tab=settings');
-        // Before, the editor stands in Settings; after, one line that says where scenarios are made.
+        // Before, the editor stands in Settings; after, one line that says where scenario files are edited.
         if (capture === 'after') {
           const line = page.getByTestId('settings-scenarios-line');
           await expect(line).toBeVisible();

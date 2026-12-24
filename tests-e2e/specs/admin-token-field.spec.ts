@@ -4,9 +4,10 @@
  * On a server with admin writes on (ADMIN_WRITE=true and an ADMIN_TOKEN) the
  * dashboard sends the token this browser keeps under the localStorage key
  * paracosm:adminToken on four kinds of call: Save to Disk, Delete server data
- * in the run actions menu, and Rename and Delete in a scenario's details.
- * Settings holds an Admin Token field, shown only where admin writes are on,
- * and a refused call says where that field is.
+ * in Settings and the run actions menu, and Rename and Delete in a scenario's
+ * details. The last rows of Stored data in Settings take the token and delete
+ * the server's data, shown only where admin writes are on, and a refused call
+ * says where the token goes.
  *
  * The pages talk to a real server of their own with admin writes on
  * (tests-e2e/support/admin-write-server.ts). Its scenarios folder is a
@@ -22,7 +23,9 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { keptRows } from '../support/library.js';
-import { runStatus } from '../support/settings.js';
+import {
+  clearRunButton, clearRunOnScreen, deleteServerButton, deleteServerData, openTokenButton, openTokenField, runStatus, storedGroup, storedLine, storedRow, tokenField,
+} from '../support/settings.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The admin-write server runs locally, on a port of its own.');
 
@@ -69,31 +72,15 @@ const REFUSED_IN_DRAWER = `Admin token refused and cleared. ${WHERE}`;
 const UNSENDABLE_TOKEN = 'tok\u20ACen';
 const UNSENDABLE = 'This token holds a character a request header cannot carry, so it is not kept. '
   + 'A token may hold only printable ASCII and Latin-1 characters: U+0020 to U+007E and U+00A0 to U+00FF.';
-/**
- * The question Clear local data asks, with a token saved or not. Its POST
- * /clear lets go of this browser's own run on the server and stops it when
- * it is running, so the question says so.
- */
-const CLEAR_QUESTION = 'Clear local data? This wipes the in-browser simulation buffer + cached events for this dashboard.\n\n'
-  + "It also lets go of this browser's run on the server, and stops it if it is running.\n\n"
-  + 'Run history, saved sessions, and on-disk artifact files are kept.\n\n'
-  + 'Cannot be undone.';
-/**
- * Clear local data in the RUN menu's local history: its tooltip and its
- * question. It posts the same POST /clear, so both say so.
- */
 /** What a scenario's details say when the server refused an older token and a newer one is saved. */
 const refusedWithNewerToken = (call: string, button: string) =>
   `The server refused the admin token this ${call} was sent with. A newer token is saved in this browser; press ${button} to try again with it.`;
-/**
- * The question Delete server data asks. The wipe drops every finished run
- * the server holds, and the pages showing one are told, so the question
- * says what happens to this page's view and to every other page's.
- */
-const WIPE_QUESTION = 'Delete server data? This asks the server to delete its stored runs, saved sessions and run output files, for every visitor of this server, not only this browser.\n\n'
-  + 'Pages showing a finished run this server holds, this one included, empty their view of it. A run in progress keeps running.\n\n'
-  + "Clear local data, a separate item, clears this browser's cached data.\n\n"
-  + 'Cannot be undone.';
+/** What the token's row says with none, with one saved, and with one the browser could not store. */
+const NO_TOKEN = 'None saved. For the person who runs this server.';
+const TOKEN_SAVED = 'Saved in this browser. It is not shown back.';
+const TOKEN_HELD = 'Kept until this page reloads: the browser could not store it.';
+/** And once the server refused the one saved. */
+const TOKEN_REFUSED = 'The server refused this token, so it was removed. Enter it again.';
 /** Delete server data refused for an older token while a newer one is saved. */
 const WIPE_REFUSED_WITH_NEWER_TOKEN = 'Server data not deleted: the server refused the admin token this request was sent with. '
   + 'A newer token is saved in this browser; choose Delete server data again to try with it.';
@@ -111,20 +98,16 @@ const COMPILED_NAME = 'E2E Compiled Scenario';
 
 const scenariosLine = (page: Page) => page.getByTestId('settings-scenarios-line');
 const creatorHead = (page: Page) => page.getByRole('region', { name: 'Scenario in the creator', exact: true });
-const tokenGroup = (page: Page) => page.getByRole('group', { name: 'Admin Token' });
-const tokenInput = (page: Page) => page.locator('#admin-token');
-const saveToken = (page: Page) => page.getByRole('button', { name: 'Save admin token' });
-const clearToken = (page: Page) => page.getByRole('button', { name: 'Clear admin token' });
-const tokenStatus = (page: Page) => page.locator('#admin-token-status');
-const storedData = (page: Page) => page.getByRole('group', { name: 'Stored data' });
-const clearLocal = (page: Page) => storedData(page).getByRole('button', { name: 'Clear local data' });
-const deleteServerData = (page: Page) => storedData(page).getByRole('button', { name: 'Delete server data' });
+const tokenRow = (page: Page) => storedRow(page, 'admin-token');
+const saveToken = (page: Page) => tokenRow(page).getByRole('button', { name: 'Save admin token', exact: true });
+const removeToken = (page: Page) => tokenRow(page).getByRole('button', { name: 'Remove admin token', exact: true });
+const tokenStatus = (page: Page) => storedLine(page, 'admin-token');
 const storedToken = (page: Page) => page.evaluate(key => window.localStorage.getItem(key), TOKEN_KEY);
 
 /** Opens Settings on `base` and waits for its rows, the admin token's among them where the server takes one. */
 async function openSettings(page: Page, base: string): Promise<void> {
   await page.goto(`${base}/sim?tab=settings`);
-  await expect(clearLocal(page)).toBeVisible();
+  await expect(clearRunButton(page)).toBeVisible();
 }
 
 /** Opens a scenario in Studio's creator from its file, on `base`: the one these tests save to disk, or `file`. */
@@ -163,12 +146,17 @@ const isServerWipe = (request: Request) => new URL(request.url()).pathname === '
 const isRename = (request: Request) => request.method() === 'POST' && new URL(request.url()).pathname === `/scenarios/${COMPILED_ID}/rename`;
 const isScenarioDelete = (request: Request) => request.method() === 'DELETE' && new URL(request.url()).pathname === `/admin/scenarios/${COMPILED_ID}`;
 
-/** Saves `token` through the field in Settings. */
+/** Types `token` in its row and saves it. */
+async function enterToken(page: Page, token: string): Promise<void> {
+  await (await openTokenField(page)).fill(token);
+  await saveToken(page).click();
+}
+
+/** Saves `token` through its row in Settings. */
 async function saveTokenInSettings(page: Page, token: string): Promise<void> {
   await openSettings(page, ADMIN_BASE);
-  await tokenInput(page).fill(token);
-  await saveToken(page).click();
-  await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
+  await enterToken(page, token);
+  await expect(tokenStatus(page)).toHaveText(TOKEN_SAVED);
 }
 
 /** The name every visitor sees for the compiled scenario, or undefined when it is not listed. */
@@ -215,31 +203,23 @@ async function withTouchPage(browser: Browser, viewport: { width: number; height
 }
 
 /**
- * The Stored data group, with a token saved: Clear local data
- * then Delete server data, in one column that starts inside the window, each
- * on one line with text of 14 px or more and at least `minTargetPx` tall.
+ * The rows of Stored data with a token saved: each button 44 px tall on one
+ * line, in 14 px or more, inside the group, and each row's last button at the
+ * group's right edge.
  */
-async function expectStoredDataControls(page: Page, { minTargetPx }: { minTargetPx: number }): Promise<void> {
+async function expectStoredDataControls(page: Page): Promise<void> {
   const width = page.viewportSize()!.width;
-  const items = storedData(page).getByRole('button');
-  await expect(items).toHaveText(['Clear local data', 'Delete server data']);
-  const group = (await storedData(page).boundingBox())!;
+  const group = (await storedGroup(page).boundingBox())!;
   expect(group.x).toBeGreaterThanOrEqual(0);
   expect(group.x + group.width).toBeLessThanOrEqual(width + 1);
-  const first = (await items.first().boundingBox())!;
-  for (const item of await items.all()) {
-    const name = `${width}px ${(await item.textContent()) ?? ''}`;
+  const items = [clearRunButton(page), openTokenButton(page), removeToken(page), deleteServerButton(page)];
+  for (const [at, item] of items.entries()) {
     const found = (await item.boundingBox())!;
-    expect(Math.abs(found.x - first.x), `${name}: one column`).toBeLessThanOrEqual(1);
-    expect(await item.evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize)), `${name}: text size`).toBeGreaterThanOrEqual(14);
-    expect(found.height, `${name}: target height`).toBeGreaterThanOrEqual(minTargetPx);
-    // The line boxes of the item's text: one top edge is one line.
-    const lines = await item.evaluate(element => {
-      const range = document.createRange();
-      range.selectNodeContents(element);
-      return new Set(Array.from(range.getClientRects(), rect => Math.round(rect.top))).size;
-    });
-    expect(lines, `${name}: one line`).toBe(1);
+    const what = `${width}px, button ${at}`;
+    expect(found.height, `${what}: a target on one line`).toBeGreaterThanOrEqual(44);
+    expect(found.height, `${what}: a target on one line`).toBeLessThanOrEqual(46);
+    expect(await item.evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize)), `${what}: text size`).toBeGreaterThanOrEqual(14);
+    if (item !== items[1]) expect(Math.abs(found.x + found.width - (group.x + group.width)), `${what}: at the right edge`).toBeLessThanOrEqual(1);
   }
 }
 
@@ -273,16 +253,19 @@ test.describe('Admin token field @admin', () => {
 
     // The field is a password field with a name, and it does not autofill.
     await openTab(page, 'settings');
-    await expect(tokenInput(page)).toHaveAttribute('type', 'password');
-    await expect(tokenInput(page)).toHaveAttribute('autocomplete', 'off');
-    await expect(tokenInput(page)).toHaveAccessibleName('Token for this server');
-    await expect(tokenStatus(page)).toHaveText(/No token is saved in this browser/);
+    await expect(tokenStatus(page)).toHaveText(NO_TOKEN);
+    await expect(tokenField(page)).toHaveCount(0);
+    const field = await openTokenField(page);
+    await expect(field).toHaveAttribute('type', 'password');
+    await expect(field).toHaveAttribute('autocomplete', 'off');
+    await expect(field).toHaveAccessibleName('Admin token for this server');
 
     // Entered and saved: kept under the one key, never shown back.
-    await tokenInput(page).fill(TOKEN);
+    await field.fill(TOKEN);
     await saveToken(page).click();
-    await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
-    await expect(tokenInput(page)).toHaveValue('');
+    await expect(tokenStatus(page)).toHaveText(TOKEN_SAVED);
+    await expect(tokenField(page)).toHaveCount(0);
+    await expect(openTokenButton(page)).toBeFocused();
     expect(await page.evaluate(key => window.localStorage.getItem(key), TOKEN_KEY)).toBe(TOKEN);
 
     await reopenInStudio(page);
@@ -312,10 +295,13 @@ test.describe('Admin token field @admin', () => {
     expect(carrying[0].headers()['x-admin-token']).toBe(TOKEN);
     expect(requests.filter(request => request.url().includes(TOKEN))).toEqual([]);
 
-    // Cleared: gone from the browser, and the next disk write is refused with the same words.
+    // Removed, after its row asked: gone from the browser, and the next disk write is refused with the same words.
     await openTab(page, 'settings');
-    await clearToken(page).click();
-    await expect(tokenStatus(page)).toHaveText(/No token is saved in this browser/);
+    await removeToken(page).click();
+    await expect(tokenRow(page).getByRole('button', { name: 'Keep it', exact: true })).toBeFocused();
+    await tokenRow(page).getByRole('button', { name: 'Remove token', exact: true }).click();
+    await expect(tokenStatus(page)).toHaveText(NO_TOKEN);
+    await expect(openTokenButton(page)).toBeFocused();
     expect(await page.evaluate(key => window.localStorage.getItem(key), TOKEN_KEY)).toBeNull();
     await reopenInStudio(page);
     await saveToDisk(page);
@@ -470,7 +456,7 @@ test.describe('Admin token field @admin', () => {
     expect((await asked).postDataJSON()).toMatchObject({ studio: true, scenario: { id: `${id}-copy`, labels: { name } } });
   });
 
-  test('the field is one row from 320 px up, with phone-size targets and text of 13 px or more', async ({ page }) => {
+  test('the field is one row from 320 px up, with 44 px targets and text of 15 px or more', async ({ page }) => {
     const box = async (locator: Locator, what: string) => {
       const found = await locator.boundingBox();
       expect(found, what).not.toBeNull();
@@ -478,49 +464,30 @@ test.describe('Admin token field @admin', () => {
     };
     const fontPx = (locator: Locator) => locator.evaluate(element => Number.parseFloat(getComputedStyle(element).fontSize));
 
-    for (const width of [320, 360, 390, 430, 480, 667, 768]) {
+    await page.setViewportSize({ width: 320, height: 800 });
+    await openSettings(page, ADMIN_BASE);
+    await openTokenField(page);
+    for (const width of [320, 360, 390, 430, 480, 667, 768, 1440]) {
       await page.setViewportSize({ width, height: 800 });
-      await openSettings(page, ADMIN_BASE);
-      await tokenInput(page).scrollIntoViewIfNeeded();
-
-      const group = await box(tokenGroup(page), `${width}px: the Admin Token group`);
-      const input = await box(tokenInput(page), `${width}px: the token input`);
+      await tokenField(page).scrollIntoViewIfNeeded();
+      const row = await box(tokenRow(page), `${width}px: the token's row`);
+      const input = await box(tokenField(page), `${width}px: the token input`);
       const save = await box(saveToken(page), `${width}px: Save`);
-      const clear = await box(clearToken(page), `${width}px: Clear`);
 
-      // One row: the three share a top edge and a height, and run left to right without overlap.
-      for (const control of [save, clear]) {
-        expect(Math.abs(control.y - input.y), `${width}px: one row`).toBeLessThanOrEqual(1);
-        expect(Math.abs(control.height - input.height), `${width}px: one height`).toBeLessThanOrEqual(1);
-      }
+      // One row: the two share a top edge and a height, and run left to right without overlap.
+      expect(Math.abs(save.y - input.y), `${width}px: one row`).toBeLessThanOrEqual(1);
+      expect(Math.abs(save.height - input.height), `${width}px: one height`).toBeLessThanOrEqual(1);
       expect(save.x, `${width}px: Save after the input`).toBeGreaterThanOrEqual(input.x + input.width);
-      expect(clear.x, `${width}px: Clear after Save`).toBeGreaterThanOrEqual(save.x + save.width);
-      // Inside its panel, which the row does not stretch.
-      expect(input.x, `${width}px: starts inside the group`).toBeGreaterThanOrEqual(group.x);
-      expect(clear.x + clear.width, `${width}px: ends inside the group`).toBeLessThanOrEqual(group.x + group.width);
+      // Inside the group, which they do not stretch.
+      expect(input.x, `${width}px: starts inside the row`).toBeGreaterThanOrEqual(row.x);
+      expect(save.x + save.width, `${width}px: ends inside the row`).toBeLessThanOrEqual(row.x + row.width + 0.5);
       const apiKeys = await box(page.getByRole('group', { name: 'API keys', exact: true }), `${width}px: the API keys group`);
-      expect(group.width, `${width}px: no wider than the API keys above it`).toBeLessThanOrEqual(apiKeys.width + 0.5);
+      expect(row.width, `${width}px: no wider than the API keys above it`).toBeLessThanOrEqual(apiKeys.width + 0.5);
       // Room to type in.
-      expect(input.width, `${width}px: input width`).toBeGreaterThanOrEqual(80);
-
-      // A phone held either way: 667 px is a phone held sideways.
-      if (width <= 768) {
-        for (const control of [input, save, clear]) {
-          expect(control.height, `${width}px: 44 px targets on a phone or a small tablet`).toBeGreaterThanOrEqual(44);
-        }
-      }
-
-      const texts = [
-        tokenGroup(page).locator('legend'),
-        tokenGroup(page).locator('label[for="admin-token"]'),
-        tokenGroup(page).locator('p').first(),
-        tokenInput(page),
-        saveToken(page),
-        clearToken(page),
-        tokenStatus(page),
-      ];
-      for (const text of texts) {
-        expect(await fontPx(text), `${width}px: text size`).toBeGreaterThanOrEqual(13);
+      expect(input.width, `${width}px: input width`).toBeGreaterThanOrEqual(150);
+      for (const control of [input, save]) expect(control.height, `${width}px: 44 px targets`).toBeGreaterThanOrEqual(44);
+      for (const text of [tokenRow(page).getByRole('heading'), tokenField(page), saveToken(page), tokenStatus(page)]) {
+        expect(await fontPx(text), `${width}px: text size`).toBeGreaterThanOrEqual(15);
       }
     }
   });
@@ -534,7 +501,7 @@ test.describe('Admin token field @admin', () => {
       await page.evaluate(stored => window.localStorage.setItem('paracosm-theme', stored), look);
       await openSettings(page, ADMIN_BASE);
       await tokenStatus(page).scrollIntoViewIfNeeded();
-      await expect(tokenStatus(page)).toHaveText('No token is saved in this browser.');
+      await expect(tokenStatus(page)).toHaveText(NO_TOKEN);
 
       // The line's colour against the ground it is drawn on: the nearest opaque
       // background behind it, with every translucent one between laid over it.
@@ -603,11 +570,10 @@ test.describe('Admin token field @admin', () => {
       }
     }, TOKEN_KEY);
     await openSettings(page, ADMIN_BASE);
-    await expect(tokenStatus(page)).toHaveText(/No token is saved in this browser/);
+    await expect(tokenStatus(page)).toHaveText(NO_TOKEN);
 
-    await tokenInput(page).fill(TOKEN);
-    await saveToken(page).click();
-    await expect(tokenStatus(page)).toHaveText(/kept only until this page reloads/);
+    await enterToken(page, TOKEN);
+    await expect(tokenStatus(page)).toHaveText(TOKEN_HELD);
 
     // The token is held for the page, so the scenario opens in Studio without a reload.
     await openTab(page, 'studio');
@@ -621,27 +587,32 @@ test.describe('Admin token field @admin', () => {
     await expect(page.getByText(SAVED)).toBeVisible();
   });
 
-  test('Clear local data sends no server wipe, with a token saved or not, and its question says it lets go of this browser\'s run on the server', async ({ page }) => {
-    const questions: string[] = [];
-    page.on('dialog', dialog => { questions.push(dialog.message()); void dialog.accept(); });
+  test('Clear on the run on screen sends one request to let go of the run and no server wipe, with a token saved or not', async ({ page }) => {
+    const dialogs: string[] = [];
+    page.on('dialog', dialog => { dialogs.push(dialog.message()); void dialog.dismiss(); });
     const requests = recordRequests(page);
+    const clears = () => requests.filter(request => request.method() === 'POST' && new URL(request.url()).pathname === '/clear').length;
     await openSettings(page, ADMIN_BASE);
 
-    await clearLocal(page).click();
-    await expect.poll(() => questions.length).toBe(1);
-    expect(questions[0]).toBe(CLEAR_QUESTION);
+    await clearRunButton(page).click();
+    const row = storedRow(page, 'run-on-screen');
+    await expect(row.getByRole('group', { name: 'Clear the run on screen? A run that is playing stops. A finished run stays in Library.', exact: true })).toBeVisible();
+    expect(clears()).toBe(0);
+    await row.getByRole('button', { name: 'Clear it', exact: true }).click();
+    await expect(row.getByText('Cleared.', { exact: true })).toBeVisible();
+    expect(clears()).toBe(1);
 
     // A token saved, a wrong one: a server wipe, were one sent, would remove nothing.
     await saveTokenInSettings(page, WRONG);
-    await clearLocal(page).click();
-    await expect.poll(() => questions.length).toBe(2);
-    expect(questions[1]).toBe(CLEAR_QUESTION);
-    await expect(page.getByText('In-browser caches wiped. Server-stored runs are unchanged.').first()).toBeVisible();
+    await clearRunOnScreen(page);
+    await expect(row.getByText('Cleared.', { exact: true })).toBeVisible();
+    expect(clears()).toBe(2);
 
-    // Nothing went to the server, and the token stays.
+    // No wipe went to the server, the question was the row's own, and the token stays.
     expect(requests.filter(isServerWipe)).toEqual([]);
+    expect(dialogs).toEqual([]);
     expect(await storedToken(page)).toBe(WRONG);
-    await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
+    await expect(tokenStatus(page)).toHaveText(TOKEN_SAVED);
   });
 
   test('a run kept in this browser only is a row of Library, which asks nothing of the server and has no Clear of its own', async ({ page }) => {
@@ -664,52 +635,55 @@ test.describe('Admin token field @admin', () => {
     await expect(keptRows(page)).toHaveCount(1);
     // The group's line (its table's caption reads the same for a screen reader).
     await expect(page.getByText('Kept in this browser only, 1', { exact: true }).first()).toBeVisible();
-    // The Library clears nothing: Clear local data, in Settings, does.
+    // The Library clears nothing: the rows of Stored data, in Settings, do.
     await expect(page.locator('#tabpanel-library').getByRole('button', { name: 'Clear this list' })).toHaveCount(0);
     expect(requests.filter(request => request.method() === 'POST' && new URL(request.url()).pathname === '/clear')).toEqual([]);
   });
 
-  test('Delete server data shows only with a token saved, looks as Clear local data does, asks in its own words, and a refused token is dropped', async ({ page }) => {
+  test('Delete server data shows only with a token saved, looks as Clear does, asks in its row, and a refused token is dropped', async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 800 });
-    const questions: string[] = [];
-    let accept = false;
-    page.on('dialog', dialog => { questions.push(dialog.message()); void (accept ? dialog.accept() : dialog.dismiss()); });
+    const dialogs: string[] = [];
+    page.on('dialog', dialog => { dialogs.push(dialog.message()); void dialog.dismiss(); });
     const requests = recordRequests(page);
 
-    // No token saved: Settings offers Clear local data only.
+    // No token saved: the token's row stands with nothing under it.
     await openSettings(page, ADMIN_BASE);
-    await expect(clearLocal(page)).toBeVisible();
-    await expect(deleteServerData(page)).toHaveCount(0);
+    await expect(tokenRow(page)).toBeVisible();
+    await expect(deleteServerButton(page)).toHaveCount(0);
 
     await saveTokenInSettings(page, WRONG);
-    await expect(deleteServerData(page)).toBeVisible();
-
-    // Both actions: the same look, one column, one line each at 320 px.
+    await expect(deleteServerButton(page)).toBeVisible();
+    await expect(storedLine(page, 'server-data')).toHaveText('Every visitor’s runs, saved replays and files.');
     const look = (item: Locator) => item.evaluate(element => {
       const style = getComputedStyle(element);
       return [style.color, style.backgroundColor, style.fontFamily, style.fontSize, style.fontWeight, style.padding, style.textAlign, style.borderRadius].join(' | ');
     });
-    expect(await look(deleteServerData(page))).toBe(await look(clearLocal(page)));
-    const clearBox = (await clearLocal(page).boundingBox())!;
-    const deleteBox = (await deleteServerData(page).boundingBox())!;
-    expect(Math.abs(deleteBox.x - clearBox.x), 'one column').toBeLessThanOrEqual(1);
-    expect(deleteBox.y, 'below Clear local data').toBeGreaterThanOrEqual(clearBox.y + clearBox.height);
-    expect(Math.abs(deleteBox.height - clearBox.height), 'one line, as Clear local data').toBeLessThanOrEqual(1);
+    expect(await look(deleteServerButton(page))).toBe(await look(clearRunButton(page)));
 
-    // Declined: its question names what it deletes, for whom, and what happens to the pages showing a finished run, and nothing is sent.
-    await deleteServerData(page).click();
-    await expect.poll(() => questions.length).toBe(1);
-    expect(questions[0]).toBe(WIPE_QUESTION);
+    // The question names what goes, for whom, and what goes on; the focus stands on the answer that keeps, and Escape gives it back.
+    const row = storedRow(page, 'server-data');
+    const question = row.getByRole('group', {
+      name: 'Delete every run, saved replay and run file on this server, for every visitor? A run that is playing goes on. This cannot be undone.', exact: true,
+    });
+    for (const keep of [() => page.keyboard.press('Escape'), () => row.getByRole('button', { name: 'Keep it all', exact: true }).click()]) {
+      await deleteServerButton(page).click();
+      await expect(question).toBeVisible();
+      await expect(row.getByRole('button', { name: 'Keep it all', exact: true })).toBeFocused();
+      await keep();
+      await expect(question).toHaveCount(0);
+      await expect(deleteServerButton(page)).toBeFocused();
+    }
     expect(requests.filter(isServerWipe)).toEqual([]);
     expect(await storedToken(page)).toBe(WRONG);
 
-    // Accepted with the wrong token: the server refuses, the token is dropped, and the page says where it goes.
-    accept = true;
-    await deleteServerData(page).click();
-    await expect(page.getByText(`Server data not deleted: the admin token was refused and has been cleared. ${WHERE}`).first()).toBeVisible();
+    // Answered with the wrong token: the server refuses, the token is dropped, its row says so and takes the focus.
+    await deleteServerData(page);
+    await expect(tokenStatus(page)).toHaveText(TOKEN_REFUSED);
+    await expect(deleteServerButton(page)).toHaveCount(0);
+    await expect(openTokenButton(page)).toBeFocused();
     expect(requests.filter(isServerWipe).map(request => request.headers()['x-admin-token'])).toEqual([WRONG]);
-    await expect(tokenStatus(page)).toHaveText(/No token is saved in this browser/);
     expect(await storedToken(page)).toBeNull();
+    expect(dialogs).toEqual([]);
   });
 
   test('a rename refused for its token drops that token, says where to enter it, and keeps the name', async ({ page }) => {
@@ -812,24 +786,22 @@ test.describe('Admin token field @admin', () => {
   });
 
   test('Delete server data whose answer cannot be read says the outcome is not known', async ({ page }) => {
-    page.on('dialog', dialog => void dialog.accept());
     // A 200 whose body is not JSON: the server may have deleted its data, and nothing here says otherwise.
     await page.route(`${ADMIN_BASE}/admin/data/wipe`, route => route.fulfill({ status: 200, contentType: 'application/json', body: 'not json' }));
     await saveTokenInSettings(page, WRONG);
-    await deleteServerData(page).click();
+    await deleteServerData(page);
 
     await expect(page.getByText(WIPE_NOT_KNOWN).first()).toBeVisible();
     await expect(page.getByText(/Server data not deleted/)).toHaveCount(0);
   });
 
   test('Delete server data answered with a server error says some data may be deleted, and does not say it was kept', async ({ page }) => {
-    page.on('dialog', dialog => void dialog.accept());
     // The answer the server gives when one of its stores fails part-way:
     // a 500 naming the error. What it deleted before the failure stays deleted.
     const error = 'Error: session store unavailable';
     await page.route(`${ADMIN_BASE}/admin/data/wipe`, route => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error }) }));
     await saveTokenInSettings(page, WRONG);
-    await deleteServerData(page).click();
+    await deleteServerData(page);
 
     await expect(page.getByText(wipeStoppedOnError(error)).first()).toBeVisible();
     await expect(page.getByText(/Server data kept/)).toHaveCount(0);
@@ -837,7 +809,6 @@ test.describe('Admin token field @admin', () => {
   });
 
   test('Delete server data refused after a newer token was saved keeps that token and says so', async ({ page }) => {
-    page.on('dialog', dialog => void dialog.accept());
     // The wipe is held on its way out, then reaches the server, which refuses its token.
     let letGo!: () => void;
     const heldBack = new Promise<void>(resolve => { letGo = resolve; });
@@ -848,7 +819,7 @@ test.describe('Admin token field @admin', () => {
       await route.continue();
     });
     await saveTokenInSettings(page, WRONG);
-    await deleteServerData(page).click();
+    await deleteServerData(page);
     await expect.poll(() => sent).toEqual([WRONG]);
 
     // A newer token is saved while the wipe is out, as another tab of this browser saves one.
@@ -859,15 +830,12 @@ test.describe('Admin token field @admin', () => {
     expect(await storedToken(page)).toBe(TOKEN);
   });
 
-  test('Stored data has text of 14 px or more on one line per item, 44 px targets at 768 px and under, and on a touch screen held sideways it and the token field have 44 px targets', async ({ page, browser }) => {
-    // With a mouse: the buttons keep their order and column, one line
-    // each, with 14 px text at every width, and are 44 px targets in a
-    // window 768 px wide or less.
+  test('Stored data has 44 px targets on one line at each row\'s right end at every width, on a touch screen held sideways too', async ({ page, browser }) => {
     await saveTokenInSettings(page, WRONG);
-    for (const [width, minTargetPx] of [[1280, 0], [768, 44], [667, 44], [390, 44], [320, 44]] as const) {
+    for (const width of [1440, 1100, 768, 667, 390, 320]) {
       await page.setViewportSize({ width, height: 800 });
-      await expect(deleteServerData(page)).toBeVisible();
-      await expectStoredDataControls(page, { minTargetPx });
+      await expect(deleteServerButton(page)).toBeVisible();
+      await expectStoredDataControls(page);
     }
 
     // A phone held sideways, 852 by 393: wider than 768 px, with a coarse pointer.
@@ -875,17 +843,8 @@ test.describe('Admin token field @admin', () => {
       await touch.addInitScript(([key, token]) => window.localStorage.setItem(key, token), [TOKEN_KEY, WRONG] as const);
       await openSettings(touch, ADMIN_BASE);
       expect(await touch.evaluate(() => window.matchMedia('(pointer: coarse)').matches), 'the page sees a coarse pointer').toBe(true);
-
-      await tokenInput(touch).scrollIntoViewIfNeeded();
-      const input = (await tokenInput(touch).boundingBox())!;
-      for (const [name, control] of [['the token input', tokenInput(touch)], ['Save', saveToken(touch)], ['Clear', clearToken(touch)]] as const) {
-        const found = (await control.boundingBox())!;
-        expect(found.height, `852px touch: ${name} is a 44 px target`).toBeGreaterThanOrEqual(44);
-        expect(Math.abs(found.y - input.y), `852px touch: ${name} on the input's row`).toBeLessThanOrEqual(1);
-      }
-
-      await expect(deleteServerData(touch)).toBeVisible();
-      await expectStoredDataControls(touch, { minTargetPx: 44 });
+      await expect(deleteServerButton(touch)).toBeVisible();
+      await expectStoredDataControls(touch);
     });
   });
 
@@ -899,9 +858,9 @@ test.describe('Admin token field @admin', () => {
       return failing ? route.abort() : route.continue();
     });
     await page.goto(`${ADMIN_BASE}/sim?tab=settings`);
-    await expect(clearLocal(page)).toBeVisible();
+    await expect(clearRunButton(page)).toBeVisible();
     await expect.poll(() => asked, 'the page asks again by itself').toBeGreaterThanOrEqual(3);
-    await expect(deleteServerData(page)).toHaveCount(0);
+    await expect(deleteServerButton(page)).toHaveCount(0);
 
     // The server answers again when the visitor returns to Settings.
     failing = false;
@@ -909,16 +868,17 @@ test.describe('Admin token field @admin', () => {
     await openTab(page, 'sim');
     await openTab(page, 'settings');
     await expect.poll(() => asked).toBeGreaterThan(before);
-    await expect(deleteServerData(page)).toBeVisible();
+    await expect(deleteServerButton(page)).toBeVisible();
   });
 
   test('a token holding a character a request header cannot carry is refused at Save, with the characters a token may hold', async ({ page }) => {
     await openSettings(page, ADMIN_BASE);
-    await tokenInput(page).fill(UNSENDABLE_TOKEN);
-    await saveToken(page).click();
+    await enterToken(page, UNSENDABLE_TOKEN);
 
-    await expect(tokenGroup(page).getByRole('alert')).toHaveText(UNSENDABLE);
-    await expect(tokenStatus(page)).toHaveText(/No token is saved in this browser/);
+    await expect(tokenRow(page).getByRole('alert')).toHaveText(UNSENDABLE);
+    await expect(tokenField(page)).toHaveValue(UNSENDABLE_TOKEN);
+    await expect(tokenField(page)).toHaveAccessibleDescription(UNSENDABLE);
+    await expect(tokenStatus(page)).toHaveText(NO_TOKEN);
     expect(await storedToken(page)).toBeNull();
   });
 
@@ -928,14 +888,14 @@ test.describe('Admin token field @admin', () => {
     await page.evaluate(([key, value]) => window.localStorage.setItem(key, value), [TOKEN_KEY, UNSENDABLE_TOKEN]);
     const requests = recordRequests(page);
     await openSettings(page, ADMIN_BASE);
-    await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
+    await expect(tokenStatus(page)).toHaveText(TOKEN_SAVED);
 
     await openInStudio(page, ADMIN_BASE);
     await saveToDisk(page);
 
     await expect(page.getByText(`${UNSENDABLE} ${WHERE}`)).toBeVisible();
     await openTab(page, 'settings');
-    await expect(tokenStatus(page)).toHaveText(/No token is saved in this browser/);
+    await expect(tokenStatus(page)).toHaveText(NO_TOKEN);
     expect(await storedToken(page)).toBeNull();
     expect(requests.filter(isDiskWrite)).toEqual([]);
   });
@@ -943,18 +903,22 @@ test.describe('Admin token field @admin', () => {
   test('text typed in the field and not saved stays out of the page markup', async ({ page }) => {
     const typed = 'typed-and-not-saved';
     await openSettings(page, ADMIN_BASE);
-    await tokenInput(page).fill(typed);
-    await expect(tokenInput(page)).toHaveValue(typed);
-    await expect(saveToken(page)).toBeEnabled();
+    await (await openTokenField(page)).fill(typed);
+    await expect(tokenField(page)).toHaveValue(typed);
 
-    expect(await tokenInput(page).getAttribute('value') ?? '', 'the input\'s value attribute').not.toContain(typed);
+    expect(await tokenField(page).getAttribute('value') ?? '', 'the input\'s value attribute').not.toContain(typed);
     expect(await page.evaluate(() => document.documentElement.outerHTML), 'the page markup').not.toContain(typed);
 
-    // Saving still takes what was typed, and empties the input.
+    // Saving takes what was typed, and Replace opens an empty field: the token is in no part of the page.
     await saveToken(page).click();
-    await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
+    await expect(tokenStatus(page)).toHaveText(TOKEN_SAVED);
     expect(await storedToken(page)).toBe(typed);
-    await expect(tokenInput(page)).toHaveValue('');
+    await expect(await openTokenField(page)).toHaveValue('');
+    expect(await page.evaluate(() => document.documentElement.outerHTML), 'the page markup').not.toContain(typed);
+    // Escape in the empty field leaves the token as it was.
+    await page.keyboard.press('Escape');
+    await expect(openTokenButton(page)).toBeFocused();
+    await expect(tokenStatus(page)).toHaveText(TOKEN_SAVED);
   });
 
   test('a token entered where an older one is stored and the new one cannot be is the one sent', async ({ page }) => {
@@ -971,11 +935,10 @@ test.describe('Admin token field @admin', () => {
     }, { key: TOKEN_KEY, older: 'an-older-token' });
     const requests = recordRequests(page);
     await openSettings(page, ADMIN_BASE);
-    await expect(tokenStatus(page)).toHaveText(/A token is saved in this browser/);
+    await expect(tokenStatus(page)).toHaveText(TOKEN_SAVED);
 
-    await tokenInput(page).fill(TOKEN);
-    await saveToken(page).click();
-    await expect(tokenStatus(page)).toHaveText(/kept only until this page reloads/);
+    await enterToken(page, TOKEN);
+    await expect(tokenStatus(page)).toHaveText(TOKEN_HELD);
 
     // The disk write carries the token just entered, not the older one. It is
     // held for the page, so the scenario opens in Studio without a reload.
@@ -1020,20 +983,20 @@ test.describe('Admin token field @admin', () => {
     await expect(page.getByText(SAVED)).toBeVisible();
   });
 
-  test('a server with admin writes off shows no token field', async ({ page }) => {
+  test('a server with admin writes off shows no token row', async ({ page }) => {
     const config = await (await page.request.get('/admin-config')).json() as { adminWrite: boolean };
     test.skip(config.adminWrite, 'This server runs with admin writes on; the check reads one with them off.');
     await page.goto('/sim?tab=settings');
     await expect(runStatus(page)).toHaveText('No key, so runs cannot start');
-    await expect(scenariosLine(page)).toHaveText('Scenarios are made and edited in Studio. Open Studio');
-    await expect(tokenGroup(page)).toHaveCount(0);
-    await expect(tokenInput(page)).toHaveCount(0);
+    await expect(scenariosLine(page)).toHaveText('The scenario, its leaders, the turns and the seed are set on Run. Scenario files are edited in Studio.');
+    await expect(clearRunButton(page)).toBeVisible();
+    await expect(tokenRow(page)).toHaveCount(0);
 
     // A token left in this browser does not bring the server action into Settings.
     await page.evaluate(key => window.localStorage.setItem(key, 'a-token-from-elsewhere'), TOKEN_KEY);
     await page.reload();
     await expect(runStatus(page)).toHaveText('No key, so runs cannot start');
-    await expect(clearLocal(page)).toBeVisible();
-    await expect(deleteServerData(page)).toHaveCount(0);
+    await expect(clearRunButton(page)).toBeVisible();
+    await expect(deleteServerButton(page)).toHaveCount(0);
   });
 });

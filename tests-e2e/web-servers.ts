@@ -133,7 +133,8 @@ export function serversFor(servers: readonly SuiteServer[], specs: readonly stri
 // consent server (3464) and the hosted demo's first screen server (3470).
 const FRAME_SERVERS_SPECS = [
   'first-screen-events.spec.ts', 'full-prompt.spec.ts', 'quickstart-leaders.spec.ts', 'reports-layout.spec.ts',
-  'settings-key-field.spec.ts', 'settings-provider.spec.ts', 'settings-screen.spec.ts', 'sim-frame.spec.ts', 'sim-polish.spec.ts',
+  'settings-key-field.spec.ts', 'settings-provider.spec.ts', 'settings-screen.spec.ts', 'settings-stored-data.spec.ts',
+  'sim-frame.spec.ts', 'sim-polish.spec.ts',
   'site-header.spec.ts', 'site-pages.spec.ts', 'site-polish.spec.ts', 'studio-author.spec.ts',
 ];
 
@@ -259,12 +260,14 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
     // tests that start runs from a network address and from localhost.
     // It is theirs alone, so they take no place on the capped server
     // above. Each of the three projects runs the two tests that start a
-    // run, one run in flight each: six at once at most.
+    // run, one run in flight each: six at once at most. The spec of a
+    // browser's two first tabs is on it for what a tab does with a run that
+    // is over, in a step of its own.
     server({
       name: 'visitor key runner',
       command: 'PORT=3475 PARACOSM_MAX_RUNS=6 npx tsx tests-e2e/support/stub-runner-server.ts',
       ports: [3475],
-      specs: ['visitor-keys-and-age.spec.ts'],
+      specs: ['tab-keeps-its-run.spec.ts', 'visitor-keys-and-age.spec.ts'],
     }),
     // The same server with three stored Mars Genesis runs in its Library,
     // for the specs that replay them and read the replay counters.
@@ -330,7 +333,8 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       command: 'PORT=3470 npx tsx tests-e2e/support/first-screen-server.ts',
       ports: [3470, 3472],
       specs: [
-        ...FRAME_SERVERS_SPECS, 'builder-tabs.spec.ts', 'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
+        ...FRAME_SERVERS_SPECS, 'builder-tabs.spec.ts', 'run-figures.spec.ts', 'run-leaders.spec.ts',
+        'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
         'site-header-pictures.spec.ts', 'visitor-keys-and-age.spec.ts',
       ],
     }),
@@ -397,13 +401,13 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
     }),
     // The hosted demo's example run, the same run with a rejected tool, and
     // runs of 24 and 300 leaders made from it, for the spec of Watch's
-    // fields, trace and cards and the specs that open its decided runs
-    // (RUN_VIEW_FIXTURE=1).
+    // fields, trace and cards, the Event Log's, and the specs that open its
+    // decided runs (RUN_VIEW_FIXTURE=1).
     server({
       name: 'run view',
       command: 'PORT=3507 npx tsx tests-e2e/support/run-view-server.ts',
       ports: [3507],
-      specs: ['viz-living-grid.spec.ts', 'watch-leader-card.spec.ts', 'watch-trace-and-cards.spec.ts'],
+      specs: ['event-log.spec.ts', 'viz-living-grid.spec.ts', 'watch-leader-card.spec.ts', 'watch-trace-and-cards.spec.ts'],
       on: !!env.RUN_VIEW_FIXTURE,
     }),
     // The Viz tab's two stored runs with each turn's event_start frame, as
@@ -485,7 +489,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
         ...FRAME_SERVERS_SPECS,
         'builder-compile.spec.ts', 'builder-tabs.spec.ts', 'consent-bar.spec.ts', 'digital-twin-events.spec.ts',
         'digital-twin-page.spec.ts', 'landing-below-first-screen.spec.ts', 'landing-first-screen.spec.ts',
-        'landing-leader-card.spec.ts', 'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
+        'landing-leader-card.spec.ts', 'run-figures.spec.ts', 'run-leaders.spec.ts', 'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
         'site-header-pictures.spec.ts', 'tab-keeps-its-run.spec.ts', 'visitor-keys-and-age.spec.ts',
       ],
     }),

@@ -25,10 +25,8 @@ function normalizeHexacoProfile(hexaco: Record<string, number>): NonNullable<Act
 
 /**
  * Build the leader list shown in the fork modal's picker: the run's own
- * leaders first, then the scenario's preset leaders, then session-custom
- * leaders passed in by the caller (from Settings panel state, when the user
- * has configured non-preset leaders). Each name stands once, its first
- * entry kept. A scenario compiled from a what-if has no presets, so its run's
+ * leaders first, then the scenario's preset leaders, then any more leaders
+ * the caller passes in. Each name stands once, its first entry kept. A scenario compiled from a what-if has no presets, so its run's
  * leaders are the only ones it can be forked with.
  *
  * Preset leaders lack a `unit` field in the scenario JSON; we fill

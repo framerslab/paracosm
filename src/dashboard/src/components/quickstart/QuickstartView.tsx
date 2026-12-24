@@ -13,7 +13,7 @@ import { RunFirstScreen } from './first-screen/RunFirstScreen';
 import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
 import { readDraftObject } from './builder-draft';
 import { noRunImpressions, type RunEntry, type RunImpressions } from './first-screen/StartBand';
-import { chosenRunFields, presetLeadersForLaunch, readLaunchSettings, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
+import { chosenRunFields, presetLeadersForLaunch, readLaunchSettings, rememberLaunch, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
 import { useServerFacts } from './first-screen/useServerFacts';
 import type { ActorConfig } from '../../../../engine/types.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
@@ -23,7 +23,7 @@ import { keepActiveRunActors, modelCallFields, writeActiveRunActors } from '../.
 import { useToast } from '../shared/Toast';
 import { resolveSetupRedirectHref, type RunSection } from '../../tab-routing';
 import { markRunLaunchHandoff } from '../../scenario-sync';
-import { keepTabRun } from '../../tab-run';
+import { keepTabRun, readTabRun, tabRunHeader } from '../../tab-run';
 import { markKeyRefused } from '../settings/refusedKeys';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { atLimitAfter, atLimitReset } from './first-screen/words';
@@ -97,7 +97,9 @@ export interface QuickstartViewProps {
 /** The fields of /setup's answer a launch reads: where the run opens, its key and the token this tab keeps of it. */
 type SetupAnswer = { redirect?: string; runKey?: string; runToken?: string };
 
-function handOffLaunch(redirect: string, { runKey, runToken }: SetupAnswer, body: Record<string, unknown>): void {
+function handOffLaunch(redirect: string, { runKey, runToken }: SetupAnswer, body: Record<string, unknown>, scenarioId: string): void {
+  // Run again starts this run with its seed raised by one.
+  rememberLaunch(safeLocalStorage(), scenarioId, body);
   // The receiving page uses the pending flag for the launch spinner and
   // the run key to show that run's verdict and notices when it finishes.
   try { window.localStorage.setItem('paracosm:launchPending', '1'); } catch { /* private mode */ }
@@ -246,7 +248,8 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       return;
     }
 
-    const presetActors = presetLeadersForLaunch(scenario, actorCount);
+    // The first screen's body holds the run's leaders where they are known: the scenario's, with the visitor's changes.
+    const presetActors = Array.isArray(opts?.body?.actors) ? opts.body.actors as ActorConfig[] : presetLeadersForLaunch(scenario, actorCount);
     const presetCount = presetActors.length;
 
     // Fast path: scenario has enough presets to fill the requested
@@ -255,13 +258,8 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
     if (presetCount >= actorCount) {
       const actors = presetActors;
       if (!keepsTwin) await resetRun();
-      // Persist the actors we're about to launch so the SIM header
-      // carries names through the SSE connect-and-replay window. Compiled
-      // scenarios ship no preset leaders, so without this fallback the
-      // ActorBar renders the alphabetic placeholder until the status
-      // event with `phase: 'parallel'` lands and useGameState pairs the
-      // names against state.actorIds. A launch the server refuses puts
-      // back the leaders stored before it.
+      // Store the actors about to launch. A launch the server refuses
+      // puts back the leaders stored before it.
       let restoreActors: () => void = () => undefined;
       const storage = safeLocalStorage();
       if (storage) {
@@ -280,7 +278,9 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
         };
         const setupRes = await fetch('/setup', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          // The reset above let go of the run this tab started before. Where it was skipped, over a twin's
+          // result, or did not reach the server, the token has this run replace that one.
+          headers: { 'Content-Type': 'application/json', ...tabRunHeader(readTabRun()?.runKey) },
           body: JSON.stringify(setupBody),
         });
         if (!setupRes.ok) {
@@ -301,7 +301,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
         const setupData = (await setupRes.json().catch(() => ({}))) as SetupAnswer;
         if (setupData.redirect) {
           opts?.onAccepted?.();
-          handOffLaunch(setupData.redirect, setupData, setupBody);
+          handOffLaunch(setupData.redirect, setupData, setupBody, scenario.id);
           return;
         }
         // An answer that opens no run is a run that did not start.
@@ -371,7 +371,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       };
       const setupRes = await fetch('/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...tabRunHeader(readTabRun()?.runKey) },
         body: JSON.stringify(setupBody),
       });
       if (!setupRes.ok) {
@@ -386,7 +386,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       const setupData = (await setupRes.json().catch(() => ({}))) as SetupAnswer;
       if (setupData.redirect) {
         opts?.onAccepted?.();
-        handOffLaunch(setupData.redirect, setupData, setupBody);
+        handOffLaunch(setupData.redirect, setupData, setupBody, scenario.id);
         return;
       }
       restoreActors();

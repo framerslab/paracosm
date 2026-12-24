@@ -1,9 +1,10 @@
 /**
  * Settings: whose key a run uses, the models it runs on and what they cost,
- * and web search, on one screen of two columns, with the event log on a tab
- * beside it. What is chosen here holds from that moment, for Run's Start,
- * Run again and the leaders a run writes. Under the columns, behind one shut
- * row, stands the run form (RunForm.tsx), until Run can do all it does.
+ * web search, and what this browser keeps, on one screen of two columns, with
+ * the event log on a tab beside it. What is chosen here holds from that
+ * moment, for Run's Start, Run again and the leaders a run writes. The run
+ * itself, its scenario, leaders, figures and seed, is set on Run, and the last
+ * line here says so.
  *
  * What the server says of itself, its keys, its providers and its limits,
  * is read once for the page (useServerFacts); opening Settings asks for it
@@ -11,34 +12,32 @@
  *
  * @module paracosm/dashboard/settings/SettingsPanel
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { readModelChoice, writeModelChoice, type ModelChoice } from '../../hooks/useLastLaunchConfig';
 import type { SimEvent } from '../../hooks/useSSE';
-import { requestsRunSettingsFocus, setSubTabUrlParam, settingsKeyFocusField, SETTINGS_KEY_REQUEST } from '../../tab-routing';
-import { EventLogPanel } from '../log/EventLogPanel';
+import { setSubTabUrlParam, settingsKeyFocusField, SETTINGS_KEY_REQUEST } from '../../tab-routing';
+import { EventLogPanel, type LogFeed } from '../log/EventLogPanel';
 import { hostTurnCap, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
-import { Chevron } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { limitScope, noFreeRunLeft, useServerFacts } from '../quickstart/first-screen/useServerFacts';
-import { AdminTokenField } from './AdminTokenField';
 import { ApiKeys } from './ApiKeys';
 import { ModelsAndCost, type RunOnScreen } from './ModelsAndCost';
 import { providerLabel } from './providers';
-import { RunForm, RUN_SETTINGS_ID } from './RunForm';
 import { runsOn, runsUse } from './runsOn';
-import { settingsPanelId, SettingsTabRow, settingsTabId, type SettingsView } from './SettingsTabRow';
-import { OFFLINE, RUN_FORM, RUN_FORM_HOLDS, runsNow, SETTINGS_DID_NOT_LOAD, type FreeRunFacts } from './settingsWords';
-import { StoredDataControls } from './StoredDataControls';
+import { RunLink, settingsPanelId, SettingsTabRow, settingsTabId, type SettingsView } from './SettingsTabRow';
+import { OFFLINE, runsNow, SETTINGS_DID_NOT_LOAD, type FreeRunFacts } from './settingsWords';
+import { StoredData, type StoredDataProps } from './StoredData';
 import { useConsentCover } from './useConsentCover';
 import { useTabKeys, type KeyName } from './useTabKeys';
 import { WebSearch } from './WebSearch';
 import styles from './SettingsScreen.module.scss';
 
 export interface SettingsPanelProps {
-  onClearLocal?: () => void;
-  onWipeServer?: () => void;
-  onOpenStoredData?: () => void;
+  /** What the page knows of the feed the events come from, which the log reads for its waiting, failed and missing states. */
+  logFeed?: LogFeed;
+  /** What this browser keeps, and how the page lets go of it. */
+  storedData?: Omit<StoredDataProps, 'hosted' | 'adminWrite'>;
   /** The run's events, which the Event log tab lists. */
   events?: SimEvent[];
   /** The tab to open on: an address that names the event log opens it. */
@@ -47,87 +46,10 @@ export interface SettingsPanelProps {
   runOnScreen?: RunOnScreen | null;
 }
 
-/** The first of the run's figures a visitor can change, or their group when a free run holds them all. */
-function runSettingsTarget(): HTMLElement | null {
-  const group = document.getElementById(RUN_SETTINGS_ID);
-  if (!group) return null;
-  return group.querySelector<HTMLElement>('input:not([disabled]), select:not([disabled]), textarea:not([disabled])') ?? group;
-}
-
-/** What the visitor does that ends the hold on the run's figures: a key, a press, a touch or a wheel. */
-const VISITOR_ACTS = ['keydown', 'pointerdown', 'touchstart', 'wheel'] as const;
-
-/**
- * Holds the focus Run settings asked for while the tab settles: until the
- * visitor acts, a focus the page loses to its body (a field the tab renders
- * late, replaces or disables while its answers arrive, as on a slow phone)
- * goes back to the first of the run's figures the visitor can change, and
- * that figure stays in view while what is above it takes its size. Focus the
- * page moves to another control stays there. Returns the release.
- */
-function holdRunSettingsFocus(): () => void {
-  let frame = 0;
-  const restore = () => {
-    window.cancelAnimationFrame(frame);
-    frame = window.requestAnimationFrame(() => {
-      const active = document.activeElement;
-      if (active && active !== document.body) {
-        if (document.getElementById(RUN_SETTINGS_ID)?.contains(active)) active.scrollIntoView({ block: 'nearest' });
-        return;
-      }
-      runSettingsTarget()?.focus();
-    });
-  };
-  const watch = new MutationObserver(restore);
-  watch.observe(document.body, {
-    subtree: true,
-    childList: true,
-    attributes: true,
-    attributeFilter: ['disabled', 'hidden', 'inert', 'class', 'style'],
-  });
-  document.addEventListener('focusout', restore, true);
-  const release = () => {
-    watch.disconnect();
-    window.cancelAnimationFrame(frame);
-    document.removeEventListener('focusout', restore, true);
-    for (const act of VISITOR_ACTS) document.removeEventListener(act, release, true);
-  };
-  for (const act of VISITOR_ACTS) document.addEventListener(act, release, { capture: true, passive: true });
-  restore();
-  return release;
-}
-
-/** sessionStorage key: the run form stands open in this tab. A scenario picked in it reloads the page, which finds it open. */
-const FORM_OPEN_KEY = 'paracosm:settingsRunForm';
-
-function formWasOpen(): boolean {
-  try {
-    return window.sessionStorage.getItem(FORM_OPEN_KEY) === 'open';
-  } catch {
-    return false;
-  }
-}
-
-function keepFormOpen(open: boolean): void {
-  try {
-    if (open) window.sessionStorage.setItem(FORM_OPEN_KEY, 'open');
-    else window.sessionStorage.removeItem(FORM_OPEN_KEY);
-  } catch { /* storage unavailable: the form is shut after a reload */ }
-}
-
-/** What an address asks of Settings as it opens: a provider's key row, or the run's figures. */
-function askedByAddress(): { key: KeyName | null; run: boolean } {
-  const { href } = window.location;
-  const key = settingsKeyFocusField(href);
-  return { key, run: key === null && requestsRunSettingsFocus(href) };
-}
-
 export function SettingsPanel({
-  events = [], initialSubTab = 'config', onClearLocal, onWipeServer, onOpenStoredData, runOnScreen = null,
+  events = [], logFeed, initialSubTab = 'config', storedData, runOnScreen = null,
 }: SettingsPanelProps = {}) {
   const root = useRef<HTMLDivElement>(null);
-  const formId = useId();
-  const [address] = useState(askedByAddress);
   const [view, setView] = useState<SettingsView>(initialSubTab);
   // The tab stays in the address, so a reload or a shared link lands on it; the address names the log alone.
   const chooseView = useCallback((next: SettingsView) => {
@@ -137,7 +59,7 @@ export function SettingsPanel({
 
   // A row asked for by a link takes the focus once the rows are drawn. The header's status asks for one while Settings
   // is open already, on either tab.
-  const [asked, setAsked] = useState<KeyName | null>(address.key);
+  const [asked, setAsked] = useState<KeyName | null>(() => settingsKeyFocusField(window.location.href));
   useEffect(() => {
     const ask = () => {
       chooseView('config');
@@ -146,22 +68,6 @@ export function SettingsPanel({
     window.addEventListener(SETTINGS_KEY_REQUEST, ask);
     return () => window.removeEventListener(SETTINGS_KEY_REQUEST, ask);
   }, [chooseView]);
-
-  // The form keeps what was typed in it once it was opened, shut again or behind the event log.
-  const [formOpen, setFormOpen] = useState(() => address.run || formWasOpen());
-  const [formSeen, setFormSeen] = useState(formOpen);
-  const turnForm = () => {
-    setFormSeen(true);
-    setFormOpen(!formOpen);
-    keepFormOpen(!formOpen);
-  };
-  const runAsked = useRef(address.run);
-  useEffect(() => {
-    if (!runAsked.current) return undefined;
-    runAsked.current = false;
-    runSettingsTarget()?.focus();
-    return holdRunSettingsFocus();
-  }, []);
 
   const facts = useServerFacts();
   const server = facts.adminConfig;
@@ -202,6 +108,8 @@ export function SettingsPanel({
   const provider = runs.by === 'free' || runs.by === 'unknown' ? undefined : runs.provider;
 
   useConsentCover(root);
+  // The tab row's right end, where the open Event log writes its count.
+  const [logCount, setLogCount] = useState<HTMLElement | null>(null);
 
   return (
     <div ref={root} className={styles.root} data-view={view} data-testid="settings-screen">
@@ -211,6 +119,7 @@ export function SettingsPanel({
         status={status}
         spoken={sentTo && online && !didNotLoad ? runsNow(status) : undefined}
         onRetry={online && didNotLoad ? () => facts.refreshAdminConfig() : undefined}
+        end={view === 'log' ? <div ref={setLogCount} /> : undefined}
       />
       <div
         id={settingsPanelId('config')}
@@ -249,39 +158,21 @@ export function SettingsPanel({
                 <WebSearch keys={keys} choice={choice} onChoose={choose} server={server} runs={runs} />
               </div>
               <div className={styles.leftFoot}>
-                {onClearLocal && <StoredDataControls onClearLocal={onClearLocal} onWipeServer={onWipeServer} onOpen={onOpenStoredData} />}
-                {/* The credential Save to Disk, the server wipe and the scenario delete send, on a server that takes admin writes. */}
-                {server.adminWrite && (
-                  <fieldset className={styles.group}>
-                    <legend className={styles.name}>Admin Token</legend>
-                    <AdminTokenField />
-                  </fieldset>
+                {storedData && (
+                  <StoredData
+                    {...storedData}
+                    hosted={server.status === 'ready' ? server.hostedDemo === true : undefined}
+                    adminWrite={server.adminWrite === true}
+                  />
                 )}
               </div>
             </div>
             <p className={styles.scenariosLine} data-testid="settings-scenarios-line">
-              Scenarios are made and edited in Studio. <a href="/sim?tab=studio">Open Studio</a>
+              The scenario, its leaders, the turns and the seed are set on <RunLink>Run</RunLink>.
+              {' '}Scenario files are edited in <a href="/sim?tab=studio">Studio</a>.
             </p>
           </>
         )}
-        <div className={styles.formPart}>
-          <h2 className={styles.formHead}>
-            <button
-              type="button"
-              className={styles.formRow}
-              aria-expanded={formOpen}
-              aria-controls={formId}
-              onClick={turnForm}
-            >
-              <span className={styles.name}>{RUN_FORM}</span>
-              <span className={styles.quiet}>{RUN_FORM_HOLDS}</span>
-              <Chevron className={styles.chevron} />
-            </button>
-          </h2>
-          <div id={formId} hidden={!formOpen}>
-            {formSeen && <RunForm overrides={keys.overrides} choice={choice} server={server} />}
-          </div>
-        </div>
       </div>
       <div
         id={settingsPanelId('log')}
@@ -291,7 +182,7 @@ export function SettingsPanel({
         className={styles.panel}
         data-view="log"
       >
-        {view === 'log' && <EventLogPanel events={events} />}
+        {view === 'log' && <EventLogPanel events={events} feed={logFeed} countSlot={logCount} />}
       </div>
     </div>
   );

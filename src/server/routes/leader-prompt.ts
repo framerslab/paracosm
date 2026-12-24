@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { renderPersonalityDirectives } from '@framers/agentos';
 import { buildSystemPrompt } from '@framers/agentos/api/agent';
 import type { LeaderPromptAnswer } from '../../api/leader-prompt.js';
@@ -53,15 +54,48 @@ const sampleOptionText = '\n\nOPTIONS:\n'
   + sampleOptions.map(option => `- ${option.id}: ${option.label}${option.isRisky ? ' [RISKY]' : ''}`).join('\n')
   + '\n\nYou MUST include "selectedOptionId" in your JSON response.';
 
-/** Project an admitted written place through the same configuration and input builders as a run. */
+const text = z.string().max(20_000);
+
+/** A leader a visitor changed or wrote on Run, as `POST /leader-prompt` takes it. */
+const sentLeader = z.object({
+  name: text.refine(name => name.trim() !== ''),
+  archetype: text,
+  instructions: text.optional(),
+  description: text.optional(),
+  hexaco: z.record(z.string(), z.number().min(0).max(1)).optional(),
+}).loose();
+
+/** What a request names: the scenario, the place and, sent with it, the leader who stands there in place of the scenario's. */
+export interface LeaderPromptRequest {
+  scenarioId?: string;
+  place?: number;
+  leader?: ActorInput;
+}
+
+/** Reads a posted request. A part that is not what it should be is absent; a leader that is none is null. */
+export function readLeaderPromptBody(body: unknown): Omit<LeaderPromptRequest, 'leader'> & { leader: ActorInput | null } {
+  const { scenario, place, leader } = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>;
+  const sent = sentLeader.safeParse(leader);
+  return {
+    ...(typeof scenario === 'string' ? { scenarioId: scenario } : {}),
+    ...(typeof place === 'number' ? { place } : {}),
+    leader: sent.success ? sent.data as unknown as ActorInput : null,
+  };
+}
+
+/**
+ * Project a place through the same configuration and input builders as a run:
+ * the leader the scenario writes for it, or the one `sent` in its stead.
+ */
 export function buildWrittenLeaderPrompt(
   scenario: ScenarioPackage,
   place: number,
   mode: PromptMode,
   hostedDemo: boolean,
+  sent?: ActorInput,
 ): LeaderPromptAnswer {
   const leaders = writtenLeaders(scenario);
-  const source = actorForPreview(leaders[place - 1]);
+  const source = actorForPreview(sent ?? leaders[place - 1]);
   // Normalization requires a pair. Keep the selected place through the cap,
   // even when a preset lists just one leader or more than the demo runs.
   const companion = leaders[place === 1 ? 1 : 0];

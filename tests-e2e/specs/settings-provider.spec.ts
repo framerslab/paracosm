@@ -12,7 +12,8 @@
  */
 import { expect, test, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
-import { keyGroup, keyRow, launchKey, modelGroup, openRunForm, runStatus, searchGroup, statusWords } from '../support/settings.js';
+import { keyGroup, keyRow, modelGroup, runStatus, searchGroup, statusWords } from '../support/settings.js';
+import { pressStart } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'These checks need the local server.');
 test.use({ baseURL: SERVERS.dashboard });
@@ -101,7 +102,7 @@ test('another provider says where its key is read from, and a run waits for it',
   await expect(keyGroup(page).getByText('In use', { exact: true })).toHaveCount(0);
 });
 
-test('Launch on Ollama posts the provider, the model and the address, and no OpenAI key', async ({ page }) => {
+test('Start on Ollama posts the provider, the model and the address, and no OpenAI key', async ({ page }) => {
   // An OpenAI key held in this tab must not go with a run on a local model.
   await page.addInitScript(() => {
     sessionStorage.setItem('paracosm:keyOverrides', JSON.stringify({ openai: 'sk-not-a-real-key-for-a-test' }));
@@ -114,8 +115,7 @@ test('Launch on Ollama posts the provider, the model and the address, and no Ope
   });
   await openSettings(page);
   await chooseOllama(page, 'qwen2.5:7b', 'http://127.0.0.1:11434');
-  await openRunForm(page);
-  await launchKey(page).click();
+  await pressStart(page);
   await expect.poll(() => posted).not.toBeNull();
   const body = posted as unknown as Record<string, unknown>;
   expect(body.provider).toBe('ollama');

@@ -7,7 +7,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { followMove, followRemove, removeOff, steppedTrait, traitGaps, traitSpread, traitWrite, traitsOf, twoPlaces } from './LeadersEditor.js';
+import { followMove, followRemove, removeOff, traitGaps, traitSpread, traitsOf, twoPlaces } from './LeadersEditor.js';
+import { steppedTrait, traitWrite } from '../../quickstart/first-screen/scoreField.js';
 
 const mars = JSON.parse(readFileSync(new URL('../../../../../../scenarios/mars.json', import.meta.url), 'utf8')) as {
   presets: Array<{ id: string; leaders: Array<{ name: string; hexaco: Record<string, number> }> }>;

@@ -16,16 +16,17 @@ import { openTab } from '../support/frame.js';
  */
 import { test, expect, type Page } from '@playwright/test';
 import { waitForRunConnection } from '../support/frame.js';
-import { launchKey, openRunForm } from '../support/settings.js';
+import { pressStart } from '../support/start-run.js';
 import { frameCount, openHeldFeed } from '../support/held-feed.js';
 import { frame, sim } from '../support/run-frames.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { SimulationKernel } from '../../src/engine/core/kernel.js';
 import { finishedRun } from '../support/run-again.js';
+import { editLeaderKey } from '../support/run-leaders.js';
 
 interface SetupBody {
   actors: Array<{ name: string }>;
-  scenarioId?: string;
+  quickstart?: { scenarioId?: string };
 }
 
 /** Answers /setup without starting a run and keeps each body the page sent. */
@@ -38,12 +39,26 @@ async function captureSetup(page: Page): Promise<SetupBody[]> {
   return bodies;
 }
 
-const firstName = (page: Page) => page.getByRole('textbox', { name: 'Name', exact: true }).first();
+/** The first leader's Edit on Run, named by the leader. Its card is drawn once GET /scenario has answered. */
+const firstLeader = (page: Page) => editLeaderKey(page, 1);
 
-/** Opens Settings' run form and waits for GET /scenario, so the form holds the scenario's leaders. */
-async function openSettings(page: Page): Promise<void> {
-  await page.goto('/sim?tab=settings');
-  await openRunForm(page);
+/** Opens the Run tab and waits for GET /scenario, so its cards hold the scenario's leaders. */
+async function openRun(page: Page): Promise<void> {
+  await page.goto('/sim?tab=quickstart');
+  await expect(firstLeader(page)).toBeVisible();
+}
+
+/** Switches this page's scenario in Run's own list, a phone's select under 600 px, which loads the page again. */
+async function chooseScenario(page: Page, id: string, name: string): Promise<void> {
+  const picker = page.getByTestId('scenario-picker');
+  await expect(picker).toHaveAttribute('data-choices', 'many');
+  const select = picker.locator('select');
+  if (await select.isVisible()) await select.selectOption(id);
+  else {
+    await picker.getByRole('button', { name: /^Scenario: / }).click();
+    await picker.getByRole('listbox', { name: 'Scenarios', exact: true }).getByRole('option', { name, exact: true }).click();
+  }
+  await expect(page.getByRole('heading', { level: 1, name, exact: true })).toBeVisible();
 }
 
 /** A saved run file, as the dashboard's Save writes it, with a forkable artifact. */
@@ -135,26 +150,24 @@ test.describe('Scenario per visitor @scenario', () => {
       const bodiesA = await captureSetup(pageA);
       const bodiesB = await captureSetup(pageB);
 
-      await openSettings(pageA);
-      await expect(firstName(pageA)).toHaveValue('Aria Chen');
+      await openRun(pageA);
+      await expect(firstLeader(pageA)).toHaveAccessibleName('Edit Aria Chen');
 
       const switched = await pageB.request.post('/scenario/switch', { data: { id: 'atlas-lab' } });
       expect(switched.ok()).toBe(true);
-      await openSettings(pageB);
-      await expect(firstName(pageB)).toHaveValue('Marcus Reinhardt');
+      await openRun(pageB);
+      await expect(firstLeader(pageB)).toHaveAccessibleName('Edit Marcus Reinhardt');
 
-      // The form is open where it was opened, and a reload finds it so.
       await pageA.reload();
-      await expect(launchKey(pageA)).toBeEnabled();
-      await expect(firstName(pageA)).toHaveValue('Aria Chen');
+      await expect(firstLeader(pageA)).toHaveAccessibleName('Edit Aria Chen');
 
-      await launchKey(pageA).click();
+      await pressStart(pageA);
       await expect.poll(() => bodiesA.length).toBe(1);
-      expect(bodiesA[0].scenarioId).toBe('mars-genesis');
+      expect(bodiesA[0].quickstart?.scenarioId).toBe('mars-genesis');
 
-      await launchKey(pageB).click();
+      await pressStart(pageB);
       await expect.poll(() => bodiesB.length).toBe(1);
-      expect(bodiesB[0].scenarioId).toBe('atlas-lab');
+      expect(bodiesB[0].quickstart?.scenarioId).toBe('atlas-lab');
     } finally {
       await contextA.close();
       await contextB.close();
@@ -175,10 +188,9 @@ test.describe('Scenario per visitor @scenario', () => {
         body: 'event: connected\ndata: {}\n\nevent: complete\ndata: {}\n\nevent: replay_done\ndata: {}\n\n',
       });
     });
-    await openSettings(page);
-    await page.locator('#scenario-select').selectOption('atlas-lab');
-    await expect(page.getByRole('heading', { name: 'Atlas Lab', exact: true }).first()).toBeVisible();
-    await expect(firstName(page)).toHaveValue('Marcus Reinhardt');
+    await openRun(page);
+    await chooseScenario(page, 'atlas-lab', 'Atlas Lab');
+    await expect(firstLeader(page)).toHaveAccessibleName('Edit Marcus Reinhardt');
 
     await openTab(page, 'sim');
     const reloaded = served;
@@ -208,8 +220,8 @@ test.describe('Scenario per visitor @scenario', () => {
         body: `event: connected\ndata: {}\n\nevent: active_scenario\ndata: ${JSON.stringify({ id: runScenario })}\n\nevent: complete\ndata: {}\n\nevent: replay_done\ndata: {}\n\n`,
       });
     });
-    await openSettings(page);
-    await expect(firstName(page)).toHaveValue('Aria Chen');
+    await openRun(page);
+    await expect(firstLeader(page)).toHaveAccessibleName('Edit Aria Chen');
     await openTab(page, 'sim');
     const opened = served;
     await expect.poll(() => served).toBeGreaterThan(opened + 1);
@@ -230,10 +242,9 @@ test.describe('Scenario per visitor @scenario', () => {
       served += 1;
       return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body });
     });
-    await openSettings(page);
-    await page.locator('#scenario-select').selectOption('atlas-lab');
-    await expect(page.getByRole('heading', { name: 'Atlas Lab', exact: true }).first()).toBeVisible();
-    await expect(firstName(page)).toHaveValue('Marcus Reinhardt');
+    await openRun(page);
+    await chooseScenario(page, 'atlas-lab', 'Atlas Lab');
+    await expect(firstLeader(page)).toHaveAccessibleName('Edit Marcus Reinhardt');
     await openTab(page, 'sim');
     const reloaded = served;
     await expect.poll(() => served).toBeGreaterThan(reloaded + 1);
@@ -261,7 +272,7 @@ test.describe('Scenario per visitor @scenario', () => {
       served += 1;
       return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body });
     });
-    await openSettings(page);
+    await openRun(page);
     await openTab(page, 'sim');
     const opened = served;
     await expect.poll(() => served).toBeGreaterThan(opened + 1);
@@ -289,7 +300,7 @@ test.describe('Scenario per visitor @scenario', () => {
       served += 1;
       return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body });
     });
-    await openSettings(page);
+    await openRun(page);
     await openTab(page, 'sim');
     const opened = served;
     await expect.poll(() => served).toBeGreaterThan(opened + 1);
@@ -327,7 +338,7 @@ test.describe('Scenario per visitor @scenario', () => {
       served += 1;
       return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body });
     });
-    await openSettings(page);
+    await openRun(page);
     await openTab(page, 'sim');
     await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ }).first()).toBeVisible();
 

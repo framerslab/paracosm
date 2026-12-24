@@ -3,6 +3,9 @@ import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-
 import { ENTRY_SCRIPT, SERVERS, holdScript, lookOf, openTab, routeScenario, scaleText, sectionMenuItem as menuItem } from '../support/frame.js';
 import { keepOnlyInBrowser, keptRows, libraryHeading, openRun, runPanel } from '../support/library.js';
 import { FIGURES, measureText, spacingFaults } from '../support/readability.js';
+import {
+  clearKeptButton, clearRunButton, clearRunOnScreen, deleteServerButton, deleteServerData, openTokenField, storedGroup, storedLine, storedNote,
+} from '../support/settings.js';
 import { FOOT_KEY, FOOT_LINKS, expectFoldedFoot, expectFootHoldsLargeText, expectShortFoot, foldKey, openFoot } from '../support/site-foot.js';
 import { savedRunLine } from '../support/saved-run-line.js';
 import { mkdirSync } from 'node:fs';
@@ -332,24 +335,17 @@ test('a run file opens from Studio, or dropped anywhere', async ({ page }) => {
 test('the run actions leave the idle page and stay in Settings', async ({ page }) => {
   await page.goto(SERVERS.admin + '/sim?tab=settings');
   const actions = page.getByRole('button', { name: 'Open run actions menu' });
-  const stored = page.getByRole('group', { name: 'Stored data' });
-  await expect(stored).toBeVisible();
+  await expect(storedGroup(page)).toBeVisible();
   await expect(actions).toHaveCount(0);
-  const questions: string[] = [];
-  page.on('dialog', async dialog => {
-    questions.push(dialog.message());
-    if (dialog.message().startsWith('Clear local data?')) await dialog.dismiss();
-    else await dialog.accept();
-  });
-  await stored.getByRole('button', { name: 'Clear local data' }).click();
-  expect(questions[0]).toMatch(/^Clear local data\?/);
-  await page.locator('#admin-token').fill('e2e-admin-token');
-  await page.getByRole('button', { name: 'Save admin token' }).click();
+  await clearRunButton(page).click();
+  await page.keyboard.press('Escape');
+  await expect(clearRunButton(page)).toBeFocused();
+  await (await openTokenField(page)).fill('e2e-admin-token');
+  await page.keyboard.press('Enter');
   const wipe = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/admin/data/wipe');
   await page.route('**/admin/data/wipe', route => route.fulfill({ status: 200, json: { ok: true } }));
-  await stored.getByRole('button', { name: 'Delete server data' }).click();
+  await deleteServerData(page);
   await wipe;
-  expect(questions[1]).toMatch(/^Delete server data\?/);
 
   await page.goto(SERVERS.replay + '/sim?tab=library');
   await (await savedPair(page)).click();
@@ -803,7 +799,7 @@ test('feature 2: More lists each key the row does not show and its four groups, 
   const menu = sectionMenu(page);
   const lines: Record<string, string> = {
     Reports: 'A verdict for a pair, a ranking for 3 or more leaders.', Studio: 'Open run files and branch a run.', Visualization: 'Everyone in the run, drawn as a living map.',
-    Chat: 'Talk with a character from the run.', Library: 'Your saved runs.', Settings: 'Leaders, models and your own API key.',
+    Chat: 'Talk with a character from the run.', Library: 'Your saved runs.', Settings: 'Your API keys, models and stored data.',
     About: 'What Paracosm is and who builds it.', FAQ: 'Answers to the questions people ask first.', Contact: 'Write to the team at team@frame.dev.',
     Docs: 'The API reference and guides.', GitHub: 'The source code.', npm: 'The package to install.',
   };
@@ -1566,16 +1562,14 @@ test('Settings opens where the browser refuses local storage', async ({ page }) 
     });
   });
   await page.goto(SIM + '?tab=settings');
-  await expect(page.getByRole('group', { name: 'Stored data' })).toBeVisible();
-  const clear = page.getByRole('group', { name: 'Stored data' }).getByRole('button', { name: 'Clear local data' });
-  await expect(clear).toBeVisible();
-  // Clear local data still lets go of the server run and resets the page.
+  await expect(storedLine(page, 'runs')).toHaveText('This browser keeps nothing for this site.');
+  await expect(clearKeptButton(page)).toHaveCount(0);
+  // Clear of the run on screen lets go of the server's run and resets the page all the same.
   await page.route('**/clear', route => route.fulfill({ status: 200, json: { ok: true } }));
   const released = page.waitForRequest(request => request.method() === 'POST' && new URL(request.url()).pathname === '/clear');
-  page.once('dialog', dialog => void dialog.accept());
-  await clear.click();
+  await clearRunOnScreen(page);
   await released;
-  await expect(page.getByText('Local data cleared', { exact: true })).toBeVisible();
+  await expect(storedNote(page, 'run-on-screen')).toHaveText('Cleared.');
 });
 
 test('Watch of a kept run while a started run has sent nothing yet asks first', async ({ page }) => {
@@ -1607,12 +1601,11 @@ test('Delete server data appears once a failed admin read is answered, with Sett
     return failing ? route.abort() : route.continue();
   });
   await page.goto(SERVERS.admin + '/sim?tab=settings');
-  const stored = page.getByRole('group', { name: 'Stored data' });
-  await expect(stored.getByRole('button', { name: 'Clear local data' })).toBeVisible();
+  await expect(clearRunButton(page)).toBeVisible();
   await expect.poll(() => asked, 'the page, Settings and the editor each asked').toBeGreaterThanOrEqual(3);
-  await expect(stored.getByRole('button', { name: 'Delete server data' })).toHaveCount(0);
+  await expect(deleteServerButton(page)).toHaveCount(0);
 
   // The server answers again while Settings stays open: no reopen, no menu.
   failing = false;
-  await expect(stored.getByRole('button', { name: 'Delete server data' })).toBeVisible({ timeout: 30_000 });
+  await expect(deleteServerButton(page)).toBeVisible({ timeout: 30_000 });
 });

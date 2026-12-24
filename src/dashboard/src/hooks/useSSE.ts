@@ -87,6 +87,8 @@ function readRunFacts(data: Record<string, unknown> | null): RunFacts {
 }
 
 type StopResult = 'stopped' | 'ended' | 'replaced' | 'failed' | 'stale';
+/** Asks the server to let go of a run the page emptied its view of, and says whether it answered. */
+export type AskToLetGo = () => Promise<boolean>;
 
 /**
  * Event type strings the dashboard consumes.
@@ -345,6 +347,9 @@ export interface UseSSEOptions {
   launchedRunKey?: string | null;
 }
 
+/** The reason of a run the server let go of before the page saw its end: the page's own, no frame of a run carries it. */
+export const RUN_LET_GO = 'run_let_go';
+
 /** The run fields of SSEState, empty: a page that holds no run. */
 function emptyRun(): Omit<SSEState, 'status' | 'replayDone' | 'feedRead' | 'ownRunScenarioId' | 'heldOwnRun' | 'runKey' | 'loadedRuns'> {
   return {
@@ -503,35 +508,53 @@ export function useSSE(options: UseSSEOptions = {}) {
   }, []);
 
   /**
+   * Empties the page's view of its run at once, and answers the request that
+   * asks the server to let go of that run (reset() below says which it names).
+   * Settings sends it from its row. The request says whether the server answered, and can be made
+   * again; it carries the run's token as the tab held it when the view emptied.
+   */
+  const emptyPage = useCallback((): AskToLetGo => {
+    const waitedFor = waitingRunKeyRef.current;
+    const heldRunKey = runKeyRef.current ?? waitedFor ?? (replaySessionId ? null : readTabRun()?.runKey ?? null);
+    const token = tabRunHeader(heldRunKey);
+    clearLocalRun();
+    return async () => {
+      let answered = false;
+      try {
+        const response = await fetch('/clear', heldRunKey
+          ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...token }, body: JSON.stringify({ runKey: heldRunKey }) }
+          : { method: 'POST' });
+        answered = response.ok;
+        if (answered && heldRunKey) forgetTabRun(heldRunKey);
+      } catch {
+        // Server unreachable: local state is cleared all the same, so the user
+        // sees the empty state regardless.
+      }
+      // The stream that waited for that run is on none: it is opened again on
+      // the visitor's runs, unless the page has started another one since.
+      if (waitedFor !== null && waitingRunKeyRef.current === null) reconnectRef.current?.();
+      return answered;
+    };
+  }, [clearLocalRun, replaySessionId]);
+
+  /**
    * Clear all client-side SSE state AND tell the server to drop the
    * visitor's run, stopping it when in flight, so the next reconnect doesn't
    * replay the same events we just cleared. The /clear names the run the
    * page held: a launch awaits this and posts its run next, and a /clear
    * that named no run and landed after the new run opened would stop it.
    * It brings the run's token when this tab started the run, which can be
-   * held for another visitor id than the browser's; the tab then keeps none.
-   * A page that waits for its own run to open names that one, which then
-   * opens none. A page that holds no run posts none, and the server clears
-   * the visitor's current run.
+   * held for another visitor id than the browser's. The tab lets the token go
+   * once the server has answered: a /clear that did not reach it leaves the
+   * run going, and the next one needs the token. A page that waits for its own
+   * run to open names that one, which then opens none. A page that shows none
+   * names the run its tab started, if it holds one, else none, and the server
+   * clears the visitor's current run. On a saved replay the /clear names the
+   * replay's run, and the run the tab started keeps its token.
    */
-  const reset = useCallback(async () => {
-    const waitedFor = waitingRunKeyRef.current;
-    const heldRunKey = runKeyRef.current ?? waitedFor;
-    const token = tabRunHeader(heldRunKey);
-    clearLocalRun();
-    forgetTabRun();
-    try {
-      await fetch('/clear', heldRunKey
-        ? { method: 'POST', headers: { 'Content-Type': 'application/json', ...token }, body: JSON.stringify({ runKey: heldRunKey }) }
-        : { method: 'POST' });
-    } catch {
-      // Server unreachable — local state is still cleared so the user
-      // sees the empty state regardless.
-    }
-    // The stream that waited for that run is on none: it is opened again on
-    // the visitor's runs, unless the page has started another one since.
-    if (waitedFor !== null && waitingRunKeyRef.current === null) reconnectRef.current?.();
-  }, [clearLocalRun]);
+  const reset = useCallback(async (): Promise<void> => {
+    await emptyPage()();
+  }, [emptyPage]);
 
   /**
    * The server has let go of a run, and the page has emptied its view of it.
@@ -751,6 +774,8 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     // The tab's run this page goes on without: the server holds it no more,
     // or the stream that carries its token would not open.
     let lostRunKey: string | null = null;
+    // The tab's run the server said it holds no more, asked with its token.
+    let goneRunKey: string | null = null;
     const loseTabRun = (runKey: string) => {
       lostRunKey = runKey;
       forgetTabRun(runKey);
@@ -941,7 +966,10 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         if (started && started.runKey !== lostRunKey && data && 'runKey' in data && data.runKey !== started.runKey) {
           const asked = tabRun?.runKey === started.runKey;
           if (!asked || waitingRunKeyRef.current !== started.runKey) {
-            if (asked) loseTabRun(started.runKey);
+            if (asked) {
+              loseTabRun(started.runKey);
+              goneRunKey = started.runKey;
+            }
             es.close();
             void open(!asked);
             return;
@@ -951,7 +979,19 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         tokenStreamFailures = 0;
         attempt = 0;
         connectCount += 1;
+        const visitorBefore = streamVisitorIdRef.current;
         streamVisitorIdRef.current = typeof data?.visitorId === 'string' ? data.visitorId : null;
+        // The server holds no run for this stream. The run the page shows is
+        // gone where the server said so of its token, or where the stream is
+        // the same visitor's as before. A stream that would not open with the
+        // token, or that came back under another id, says nothing of it.
+        const shownRunKey = runKeyRef.current;
+        let shownRunGone = false;
+        if (data?.runKey === null && shownRunKey !== null) {
+          shownRunGone = shownRunKey === goneRunKey
+            || (shownRunKey !== lostRunKey && visitorBefore !== null && visitorBefore === streamVisitorIdRef.current);
+          if (!shownRunGone) lostRunKey = shownRunKey;
+        }
         const provenance = RunProvenanceSchema.safeParse(data?.provenance).data;
         bound = provenance && typeof data?.runKey === 'string' ? { runKey: data.runKey, provenance } : null;
         // The replay starts at the buffer's first event, which names the
@@ -993,7 +1033,14 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             ...(newSource && !fromFile ? { runKey: null, provenance: null, runFacts: null, stoppedByReader: false, simSaved: null, loadedRuns: prev.loadedRuns + 1 } : {}),
           }));
         } else {
-          setState(prev => ({ ...prev, status: 'connected', replayDone: false }));
+          // No event of a run that is gone will come: one that had not ended
+          // was cut short, and reads so. A finished one stays as it is.
+          setState(prev => ({
+            ...prev, status: 'connected', replayDone: false,
+            ...(shownRunGone && prev.runKey !== null && prev.finishRunKey !== prev.runKey
+              ? { isComplete: true, isAborted: true, finishRunKey: prev.runKey, abortReason: { reason: RUN_LET_GO } }
+              : {}),
+          }));
         }
       });
 
@@ -1532,5 +1579,5 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
   const shown = leavingReplay
     ? { ...state, ...NO_RUN, status: 'connecting' as const, runKey: null, replayDone: false, feedRead: false, loadedRuns: state.loadedRuns + 1 }
     : ownRunElsewhere ? { ...state, ...NO_RUN, providerError: state.providerError } : state;
-  return { ...shown, ownRun, reset, stopRun, loadEvents, followRun, leaveOwnRun, reconnect };
+  return { ...shown, ownRun, reset, emptyPage, stopRun, loadEvents, followRun, leaveOwnRun, reconnect };
 }

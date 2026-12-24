@@ -22,11 +22,10 @@ import { AddKey, RowMenu, TextField, fieldDomKey, useForm } from './formFields.j
 import { valueAt } from './jsonEdit.js';
 import { pathKey, type JsonPath } from './jsonLines.js';
 import { ScoreBar, TRAIT_ORDER, traitShown, type HexacoTrait } from '../../quickstart/first-screen/ScoreRows.js';
+import { steppedTrait, traitWrite } from '../../quickstart/first-screen/scoreField.js';
 import { TRAIT_NAMES } from '../../quickstart/first-screen/words.js';
 import { SCENARIO_SOURCE_LIMITS } from '../../../../../engine/schema/scenario-source.js';
 
-/** How much Up and Down move a trait's figure. */
-export const TRAIT_STEP = 0.05;
 /** How many rows of the list from three leaders are drawn at a time. */
 export const LEADER_ROWS_DRAWN = 40;
 /**
@@ -54,12 +53,6 @@ function figureOf(value: unknown): number | null {
 /** A figure to two places, as the Gap column and the other leader's line show it: "0.70". */
 export function twoPlaces(value: number): string {
   return value.toFixed(2);
-}
-
-/** A trait's figure moved by one step of the arrow keys, from where it stands, held to 0 and 1. */
-export function steppedTrait(value: number, by: 1 | -1): number {
-  const next = Math.round((value + by * TRAIT_STEP) * 1e6) / 1e6;
-  return Math.min(1, Math.max(0, next));
 }
 
 /** The gap of each trait between two leaders, and the trait whose gap is the widest (the first, where two are as wide). */
@@ -103,17 +96,6 @@ export function traitsOf(entry: unknown): Partial<Record<HexacoTrait, number>> {
     if (value !== null && value >= 0 && value <= 1) out[trait] = value;
   }
   return out;
-}
-
-/**
- * What a trait field's typed text writes: a figure ("0.5", ".5" and "0." are
- * figures), the trait's removal for an empty field (each trait is optional),
- * or nothing yet for a draft such as ".".
- */
-export function traitWrite(raw: string): { figure: number } | 'clear' | null {
-  if (raw === '') return 'clear';
-  if (/^(\d+\.?\d*|\.\d+)$/.test(raw)) return { figure: Number(raw) };
-  return null;
 }
 
 /** Where the leader at `at` stands after the one at `from` moves to `to`. */

@@ -53,7 +53,7 @@ import { useOnline } from '../quickstart/first-screen/useOnline';
 import { TalkWithLink } from '../chat/TalkWithLink';
 import styles from './ReportView.module.scss';
 import { emitLaunched } from '../../scenario-sync';
-import { keepTabRun } from '../../tab-run';
+import { keepTabRun, readTabRun, tabRunHeader } from '../../tab-run';
 
 /**
  * Tiny hook for booleans persisted to localStorage. Used here to remember
@@ -359,7 +359,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       try {
         const res = await fetch('/setup', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          // The token of the run this tab started before, which the fork replaces.
+          headers: { 'Content-Type': 'application/json', ...tabRunHeader(readTabRun()?.runKey) },
           body: JSON.stringify({
             actors: [payload.leader],
             turns: parentTurns,

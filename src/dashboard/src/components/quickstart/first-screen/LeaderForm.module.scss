@@ -1,0 +1,163 @@
+// A leader's card as its form: one column in a narrow card; where the card has
+// room, the profile and the scores at the left and the orders at the right.
+// Every colour is a token.
+@use './shape' as *;
+
+.form {
+  min-width: 0;
+  container-type: inline-size;
+  font-size: var(--font-read);
+}
+
+.parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+
+  @container (min-width: 34em) {
+    grid-template-columns: 240px minmax(0, 1fr);
+    column-gap: 24px;
+
+    .names,
+    .keys {
+      grid-column: 1 / -1;
+    }
+  }
+}
+
+// Name, title and colony on one line where each has room for its words.
+.names {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+
+  @container (min-width: 27em) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.field,
+.left {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.left {
+  gap: 8px;
+}
+
+.label,
+.scoreName {
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.label {
+  font-weight: 600;
+}
+
+.scoreName {
+  @include quiet-tone;
+}
+
+.input,
+.scoreInput,
+.textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-input);
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.4;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+select.input {
+  padding-right: 32px;
+  text-overflow: ellipsis;
+}
+
+.textarea {
+  padding: 10px 12px;
+  line-height: 1.55;
+  resize: vertical;
+}
+
+// A score: its name and figure on one line, over its bar.
+.score {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 8px;
+  min-width: 0;
+}
+
+.scoreInput {
+  width: 72px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.score > :not(.scoreName, .scoreInput) {
+  grid-column: 1 / -1;
+}
+
+.note {
+  font-size: var(--font-read);
+  line-height: 1.4;
+  @include quiet-tone;
+}
+
+.wrong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.glyph {
+  flex: none;
+}
+
+.keys {
+  display: flex;
+  gap: 12px;
+}
+
+.key {
+  min-width: 80px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--bg-panel);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}

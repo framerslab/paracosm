@@ -1,108 +1,116 @@
-// EventLogPanel styles migrated from inline styles (F4).
+// The Event Log's panel (EventLogPanel.tsx): the controls, the column heads
+// and the foot hold still and the rows scroll between them. Each part spans
+// the window with its padding in the page frame's column
+// (assets/site-header.css), so the rows' scrollbar stands at the window's
+// edge and the table's edges on the header's.
+//
+// Words: the ink for what happened, the quiet tone (--forge-quiet) for the
+// rest; 18 px for what happened, 15 px for every other word. The accent is
+// the open row's rule and the focus ring.
 
-@use '../../theme/typography' as typo;
+@use './controls' as *;
 
 .panel {
-  background: var(--bg-deep);
-  color: var(--text-3);
-}
-
-.header {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 8px;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-
-// "Event Log (123 events)" — preserve casing on the dynamic count.
-.heading {
-  @include typo.card-title;
-  color: var(--text-1);
-  text-transform: none;
-  letter-spacing: 0.4px;
-}
-
-.filterBar {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-}
-
-.filterLabel { color: var(--text-3); }
-.filterValue {
-  color: var(--amber);
-  font-weight: 800;
-}
-
-.emptyState {
-  color: var(--text-3);
-  padding: 20px 0;
-}
-
-.event {
-  border-bottom: 1px solid var(--border);
-  padding: 2px 0;
-}
-
-.eventSummary {
-  cursor: pointer;
-  padding: 4px 0;
-  display: flex;
-  gap: 8px;
-  align-items: baseline;
-}
-
-.index {
-  // Was --text-3 at opacity 0.5 (effective 2.51:1) — failed WCAG AA.
-  // Initial fix used --text-4 (#6b5f50) but that resolves to ~3.1:1
-  // against --bg-deep, still under the 4.5:1 threshold. Drop the
-  // opacity entirely and keep --text-3 (#a89878 → ~6.5:1) so the
-  // index is subtle-but-readable.
-  color: var(--text-3);
-  min-width: 28px;
-  text-align: right;
-}
-
-.type {
-  font-weight: 700;
-  min-width: 120px;
-  // Per-event-type color is set via the `--log-type-color` CSS custom
-  // property on the parent <details>. Fallback stays `--text-3` for
-  // any type not in the TYPE_COLORS map.
-  color: var(--log-type-color, var(--text-3));
-}
-
-.leader {
-  color: var(--text-2);
   flex: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  flex-direction: column;
+  min-block-size: 0;
+  background: var(--bg-deep);
+  color: var(--text-1);
+  // The rows' layouts are measured in this size (EventLogRows.module.scss).
+  font: 400 var(--font-read) / 1.4 var(--sans);
+}
+
+// A window too short for rows under still controls scrolls the panel whole,
+// and every part of it gives the panel's scrollbar its width back.
+@media (max-height: 500px) {
+  .panel {
+    --log-inset-end: var(--page-inset-end);
+
+    overflow: hidden auto;
+    overflow-anchor: none;
+    scrollbar-gutter: var(--scrollbar-gutter);
+  }
+
+  // A row the keyboard reaches stops over Go to latest, which holds to the panel's foot while it shows (EventLogRows.module.scss).
+  .panel:has([data-log-foot]) { scroll-padding-block-end: 64px; }
+}
+
+.log {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
+  @media (max-height: 500px) { flex: none; }
+}
+
+.count {
+  margin: 0;
+  color: var(--text-1);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
-.turn { color: var(--text-3); }
-.title { color: var(--text-2); }
-.department { color: var(--teal); }
-.outcome {
-  color: var(--amber);
-  font-weight: 700;
+// The words of a state with no rows, and the way on.
+.state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding: var(--space-section) var(--log-inset-end, var(--page-inset)) var(--space-section) var(--page-inset);
+  color: var(--text-1);
+  font: 400 var(--font-read-body) / 1.55 var(--sans);
+
+  p { margin: 0; }
 }
 
-.dataBlock {
-  padding: 8px 12px 8px 44px;
-  margin: 0 0 4px;
-  background: var(--bg-card);
-  border-radius: 4px;
-  border: 1px solid var(--border);
-  overflow: auto;
-  max-height: 400px;
-  font-size: var(--font-xs);
-  line-height: 1.5;
-  color: var(--text-2);
-  white-space: pre-wrap;
-  word-break: break-word;
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+
+  &:hover { text-decoration-thickness: 0.12em; }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.key { @include key; }
+
+.notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px var(--log-inset-end, var(--page-inset)) 8px var(--page-inset);
+  color: var(--text-1);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+
+  p { margin: 0; }
+}
+
+.mark { flex: none; }
+
+// The log's own shape while its run is read: the controls and as many rows as the panel has room for.
+.waiting,
+.outlines {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: hidden;
 }

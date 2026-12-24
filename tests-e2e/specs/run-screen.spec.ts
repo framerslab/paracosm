@@ -1,6 +1,6 @@
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { openTab, scaleText, waitForRunConnection } from '../support/frame.js';
+import { dropRunFile, openTab, scaleText, waitForRunConnection } from '../support/frame.js';
 import { watchPairForkableResult, watchPairReplay, type WatchPhase } from '../support/watch-pair-frames.js';
 import { pressStart } from '../support/start-run.js';
 import { axeFindings, rowsOnOneRow } from '../support/first-screen-measure.js';
@@ -254,21 +254,7 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
   }
 });
 
-async function loadPairRecording(page: Page, recording: ReturnType<typeof watchPairReplay> & { results?: unknown[] }) {
-  const preview = page.getByRole('dialog', { name: 'Load simulation' });
-  await expect(async () => {
-    await page.evaluate(text => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([text], 'saved-pair.json', { type: 'application/json' }));
-      for (const type of ['dragenter', 'dragover', 'drop']) {
-        window.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true, cancelable: true }));
-      }
-    }, JSON.stringify(recording));
-    await expect(preview).toBeVisible({ timeout: 3_000 });
-  }).toPass({ timeout: 30_000 });
-  await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
-  await expect(preview).toHaveCount(0);
-}
+const loadPairRecording = (page: Page, recording: ReturnType<typeof watchPairReplay> & { results?: unknown[] }) => dropRunFile(page, recording);
 
 test('one playhead follows the pair from Watch into Viz', async ({ browser }, info) => {
   test.setTimeout(240_000);

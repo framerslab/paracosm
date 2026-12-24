@@ -6,20 +6,24 @@
  *
  * @module paracosm/cli/dashboard/hooks/useLocalHistory
  */
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { RunProvenance } from '../../../engine/schema/index.js';
 import type { RunFacts, SimEvent } from './useSSE';
 import {
   DEFAULT_HISTORY_CAP,
   deleteHistoryEntry,
+  forgetHistory,
+  HISTORY_STORAGE_KEY,
   makeHistoryId,
   migrateLegacySlot,
   pushHistoryEntry,
   readHistory,
+  storedRuns,
   summarizeEvents,
   writeHistory,
   type LocalHistoryEntry,
   type StorageLike,
+  type StoredRuns,
 } from './useLocalHistory.helpers';
 
 /** Legacy single-slot key pattern from pre-F14 useGamePersistence. */
@@ -36,8 +40,12 @@ export interface UseLocalHistoryOptions {
 }
 
 export interface UseLocalHistoryApi {
-  /** Current ring snapshot, newest-first. Re-reads on every mutation. */
+  /** Current ring snapshot, newest-first. Re-reads on every mutation, another tab's too. */
   entries: LocalHistoryEntry[];
+  /** How many runs this browser's storage holds, and their size; null where it keeps nothing for the site. */
+  stored(): StoredRuns | null;
+  /** The last write was refused for want of room, so the last run was not kept. False again once one succeeds. */
+  outOfRoom: boolean;
   /** Cache a completed run. `verdict` and `runFacts` are optional. */
   push(params: {
     events: SimEvent[];
@@ -84,6 +92,24 @@ function browserStorage(): StorageLike | null {
   }
 }
 
+/** sessionStorage key: this browser refused the last write of the ring. A reload in the tab finds it. */
+const REFUSED_KEY = 'paracosm:keptRunRefused';
+
+function wasRefused(): boolean {
+  try {
+    return window.sessionStorage.getItem(REFUSED_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function noteRefused(refused: boolean): void {
+  try {
+    if (refused) window.sessionStorage.setItem(REFUSED_KEY, '1');
+    else window.sessionStorage.removeItem(REFUSED_KEY);
+  } catch { /* storage unavailable: the page alone knows */ }
+}
+
 export function useLocalHistory(
   opts: UseLocalHistoryOptions,
 ): UseLocalHistoryApi {
@@ -98,6 +124,37 @@ export function useLocalHistory(
   const [entries, setEntries] = useState<LocalHistoryEntry[]>(() =>
     readHistory(storage),
   );
+  const [outOfRoom, setOutOfRoom] = useState(wasRefused);
+  // The ring as it is now, for a change made before the page draws the last one.
+  const ring = useRef(entries);
+  // The runs a refused write left on this page alone.
+  const unsaved = useRef<LocalHistoryEntry[]>([]);
+  /** Puts a ring on the page, with what the storage refused of it. */
+  const show = useCallback((next: LocalHistoryEntry[], refused: boolean) => {
+    const stored = refused ? new Set(readHistory(storage).map(entry => entry.id)) : null;
+    unsaved.current = stored ? next.filter(entry => !stored.has(entry.id)) : [];
+    ring.current = next;
+    setEntries(next);
+    setOutOfRoom(refused);
+    noteRefused(refused);
+  }, [storage]);
+  /** Puts a changed ring on the page and in the storage, and notes whether the storage took it. */
+  const keep = useCallback((next: LocalHistoryEntry[]) => show(next, !writeHistory(storage, next)), [show, storage]);
+
+  // Another tab kept, removed or cleared a run: the ring is what the storage holds now, and a run it refused
+  // from this page is tried again beside it.
+  useEffect(() => {
+    const read = (event: StorageEvent) => {
+      if (event.key !== null && event.key !== HISTORY_STORAGE_KEY) return;
+      const held = readHistory(storage);
+      if (unsaved.current.length > 0) {
+        const newestFirst = [...unsaved.current, ...held].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        keep(newestFirst.slice(0, maxSize));
+      } else show(held, false);
+    };
+    window.addEventListener('storage', read);
+    return () => window.removeEventListener('storage', read);
+  }, [storage, keep, show, maxSize]);
 
   // One-time legacy migration. Runs on mount per scenario; safe to
   // re-run because migrateLegacySlot returns null when the key is
@@ -115,13 +172,7 @@ export function useLocalHistory(
     try {
       const parsed = JSON.parse(raw);
       const entry = migrateLegacySlot(parsed, opts.scenarioShortName);
-      if (entry) {
-        setEntries((current) => {
-          const next = pushHistoryEntry(current, entry, maxSize);
-          writeHistory(storage, next);
-          return next;
-        });
-      }
+      if (entry) keep(pushHistoryEntry(ring.current, entry, maxSize));
     } catch {
       // Malformed legacy payload — drop it below.
     }
@@ -130,7 +181,7 @@ export function useLocalHistory(
     } catch {
       // Storage refused the write; the legacy key stays where it was.
     }
-  }, [opts.scenarioShortName, maxSize, storage]);
+  }, [opts.scenarioShortName, maxSize, storage, keep]);
 
   const push = useCallback(
     (params: {
@@ -156,30 +207,22 @@ export function useLocalHistory(
         scenarioShortName: opts.scenarioShortName,
         summary: summarizeEvents(params.events, params.results, params.verdict),
       };
-      setEntries((current) => {
-        const next = pushHistoryEntry(current, entry, maxSize);
-        writeHistory(storage, next);
-        return next;
-      });
+      keep(pushHistoryEntry(ring.current, entry, maxSize));
     },
-    [opts.scenarioShortName, maxSize, storage],
+    [opts.scenarioShortName, maxSize, keep],
   );
 
   const remove = useCallback(
     (id: number) => {
-      setEntries((current) => {
-        const next = deleteHistoryEntry(current, id);
-        writeHistory(storage, next);
-        return next;
-      });
+      keep(deleteHistoryEntry(ring.current, id));
     },
-    [storage],
+    [keep],
   );
 
-  const clear = useCallback(() => {
-    setEntries([]);
-    writeHistory(storage, []);
-  }, [storage]);
+  // Taken out, not written over: a storage that refuses a write lets go of what it holds all the same.
+  const clear = useCallback(() => show([], !forgetHistory(storage)), [show, storage]);
+
+  const stored = useCallback(() => (storage === NO_STORAGE ? null : storedRuns(storage)), [storage]);
 
   const restore = useCallback(
     (entry: LocalHistoryEntry, loadEvents: LoadKeptRun) => {
@@ -188,5 +231,5 @@ export function useLocalHistory(
     [],
   );
 
-  return { entries, push, remove, clear, restore };
+  return { entries, stored, outOfRoom, push, remove, clear, restore };
 }

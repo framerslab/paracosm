@@ -57,8 +57,242 @@
   text-wrap: pretty;
 }
 
+// The figures, Change, their fields and the line under them. The box reads the
+// room it has in its own type size: a phone keeps the figures' grid whole and
+// Change beside the line under it; from about 34 em Change stands at the
+// figures' end; under 17 em, which is 200 per cent text on a phone, each part
+// takes the whole width.
+.run {
+  container-type: inline-size;
+  font-size: var(--font-read);
+}
+
+.runGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'figures figures'
+    'cap change'
+    'form form';
+  column-gap: 8px;
+
+  // Each part brings its own space over it: a gap of the grid would stand
+  // round the row of the shut form too.
+  > :not(.figures) {
+    margin-block-start: 8px;
+  }
+}
+
+.figures {
+  grid-area: figures;
+}
+
+@container (max-width: 17em) {
+  .runGrid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'figures'
+      'cap'
+      'change'
+      'form';
+  }
+}
+
+@container (min-width: 34em) {
+  .runGrid {
+    grid-template-areas:
+      'figures change'
+      'form form'
+      'cap cap';
+  }
+
+  .figures {
+    align-self: center;
+  }
+
+  // The button's 44 px reach into the space over and under the figures, so the line is as tall as its words.
+  .runGrid > .change {
+    margin-block: -12px;
+  }
+
+  // The open fields stand clear of it.
+  .runGrid > .form {
+    margin-block-start: 20px;
+  }
+}
+
+.change {
+  grid-area: change;
+  align-self: start;
+  justify-self: end;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 80px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  cursor: pointer;
+
+  &:hover {
+    background: var(--bg-card);
+  }
+
+  &:active {
+    background: var(--bg-panel);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.changeShape {
+  border-color: transparent;
+  cursor: default;
+
+  &:hover,
+  &:active {
+    background: transparent;
+  }
+}
+
+// The fields: two in a row on a phone, all five in one row where each has
+// room for its name, one in a row at 200 per cent text on a phone.
+.form {
+  grid-area: form;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+
+  @container (max-width: 17em) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  @container (min-width: 34em) {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+
+// Name, field and note share rows across the line of fields, so a name on two
+// lines moves no field out of line.
+.field {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+  row-gap: 4px;
+  min-width: 0;
+}
+
+.fieldLabel {
+  align-self: end;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-1);
+  overflow-wrap: break-word;
+}
+
+.fieldInput {
+  box-sizing: border-box;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background: var(--bg-input);
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read-body);
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled='true'] {
+    cursor: default;
+  }
+}
+
+.fieldNote,
+.changed {
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--text-2);
+  text-wrap: pretty;
+}
+
+:global(.light) .fieldNote,
+:global(.light) .changed {
+  color: var(--text-3);
+}
+
+.changed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 12px;
+}
+
+.putBack {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  &[aria-disabled='true'] {
+    cursor: default;
+  }
+}
+
+// A figure its field cannot take, in the ink beside the warning glyph.
+.refusal {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.refusalMark {
+  flex: none;
+}
+
 // What the hosted demo runs of the scenario's figures, in body text under them.
 .cap {
+  grid-area: cap;
   font-size: var(--font-read-body);
   line-height: 1.55;
   font-weight: 400;
@@ -208,20 +442,22 @@
   }
 }
 
-// Tablet: the figures on one line, where the line has room for them in its
-// own type size (about 30 em). With less room, which is 200 per cent text at
+// Tablet: the figures on one line, which takes about 30 em, or on two where
+// larger figures need them. With less room, which is 200 per cent text at
 // these widths, the phone's grid above stands, so no figure is cut.
 @media (min-width: 600px) {
-  @container (min-width: 32em) {
+  @container (min-width: 27em) {
     .cells {
       display: block;
-      white-space: nowrap;
     }
 
     .cell,
     .dot {
       display: inline;
-      white-space: pre;
+    }
+
+    .cell {
+      white-space: nowrap;
     }
   }
 }

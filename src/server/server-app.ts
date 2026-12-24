@@ -19,7 +19,7 @@ import { resolveEconomicsProfile } from '../runtime/economics/economics-profile.
 import { WorldModel } from '../runtime/world-model/index.js';
 import { projectStartingColony, type StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import { handleSimulate, SimulateRequestSchema, type SimulateDeps } from './routes/simulate.js';
-import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, writtenLeaderCount } from './routes/leader-prompt.js';
+import { buildWrittenLeaderPrompt, PROMPT_MODE_HEADER, readLeaderPromptBody, writtenLeaderCount } from './routes/leader-prompt.js';
 import { compileScenario as compileScenarioReal, defaultCompileModel } from '../engine/compiler/index.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { lunarScenario, BUILTIN_SCENARIO_SOURCES, SCENARIO_KNOWLEDGE_BUNDLES } from '../engine/scenarios/index.js';
@@ -1032,6 +1032,8 @@ export interface StartConfigHooks {
   runKey?: string;
   /** The run's token, which the answer to its launch hands the tab that started it. */
   runToken?: string;
+  /** What the launch says of the run its tab started before, which this run replaces where the token is that run's. */
+  claim?: RunClaim | null;
   /**
    * Fired once per completed leader artifact. Failures inside the hook
    * are caught and logged by the runner; they do not abort the run.
@@ -1051,7 +1053,8 @@ export interface StartConfigHooks {
 export interface MarsServer extends Server {
   /**
    * Opens a run for `hooks.visitorId` (the anonymous visitor when absent),
-   * replacing that visitor's current run, and resolves when the run ends.
+   * replacing that visitor's current run and the one `hooks.claim` names, and
+   * resolves when the run ends.
    * Throws {@link RunCapacityError} synchronously, before any run opens,
    * when the server already has its most runs in flight; an `await` of the
    * call sees it as a rejection.
@@ -2335,14 +2338,15 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   const MAX_DIGITAL_TWIN_COMPILES = 4;
   /** The most worlds a dashboard on this computer keeps, one for each provider and model; the oldest leaves first. */
   const MAX_DIGITAL_TWIN_WORLDS = 8;
-  /** The Digital Twin requests that have opened no run yet, oldest first: a stop or a newer run of their visitor's is noted here. */
+  /** The Digital Twin requests that have opened no run yet, oldest first: a stop, a newer run or Forget my keys of their visitor's is noted here. */
   const waitingTwins = new Set<{ visitorId: string; key: string | undefined; tokenDigest: Buffer | null; leave: AbortController }>();
   /**
    * Ends the wait of a visitor's Digital Twin requests, the one `runKey`
    * names or all of them; true when there was one. A request that brings the
-   * token of the one it names ends that one whoever's it is.
+   * token of one ends that one whoever's it is, and with no visitor (null)
+   * that one alone.
    */
-  const leaveWaitingTwins = (visitorId: string, runKey?: string, claim: RunClaim | null = null): boolean => {
+  const leaveWaitingTwins = (visitorId: string | null, runKey?: string, claim: RunClaim | null = null): boolean => {
     const leaving = [...waitingTwins].filter(twin => (runKey === undefined || twin.key === runKey)
       && (twin.visitorId === visitorId || isClaimed(twin, claim)));
     for (const twin of leaving) twin.leave.abort();
@@ -3709,7 +3713,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
-    if (req.method === 'GET' && (req.url === '/leader-prompt' || req.url?.startsWith('/leader-prompt?'))) {
+    // A GET reads the leader the scenario writes for a place; a POST carries one a visitor changed or wrote on Run.
+    if ((req.method === 'GET' && (req.url === '/leader-prompt' || req.url?.startsWith('/leader-prompt?')))
+      || (req.method === 'POST' && req.url === '/leader-prompt')) {
       res.setHeader('Cache-Control', 'no-store');
       res.setHeader('Vary', `Cookie, ${PROMPT_MODE_HEADER}`);
       res.setHeader('Content-Type', 'application/json');
@@ -3719,13 +3725,23 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       };
 
       const query = new URL(req.url, 'http://localhost').searchParams;
-      const [id, ...otherIds] = query.getAll('scenario');
-      const [rawPlace, ...otherPlaces] = query.getAll('place');
+      let [id, ...otherIds] = query.getAll('scenario');
+      let [rawPlace, ...otherPlaces] = query.getAll('place');
+      let sent: ReturnType<typeof readLeaderPromptBody> | null = null;
+      if (req.method === 'POST') {
+        try {
+          sent = readLeaderPromptBody(JSON.parse(await readBody(req, maxRequestBodyBytes)));
+        } catch {
+          return refuse(400, 'invalid_body');
+        }
+        [id, rawPlace] = [sent.scenarioId ?? '', String(sent.place ?? '')];
+      }
       if (!id?.trim() || otherIds.length) return refuse(400, 'invalid_scenario');
       const place = Number(rawPlace);
       if (otherPlaces.length || !/^\d+$/.test(rawPlace ?? '') || place < 1 || place > MAX_SIMULATION_ACTORS) {
         return refuse(400, 'invalid_place');
       }
+      if (sent && !sent.leader) return refuse(400, 'invalid_leader');
       if (!promptReadLimit.take(IpRateLimiter.getIp(req, clientIpHeader))) {
         res.setHeader('Retry-After', '60');
         return refuse(429, 'prompt_read_limit');
@@ -3735,14 +3751,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       if (!('scenario' in resolved)) return writeScenarioRefusal(res, resolved);
       if (id !== resolved.scenario.id) return refuse(409, 'scenario_changed');
       const written = writtenLeaderCount(resolved.scenario);
-      if (written === 0) return refuse(404, 'no_written_leaders');
-      if (place > written) return refuse(400, 'invalid_place');
+      if (!sent && written === 0) return refuse(404, 'no_written_leaders');
+      if (!sent && place > written) return refuse(400, 'invalid_place');
 
       const hostedDemo = serverMode === 'hosted_demo';
       const own = req.headers[PROMPT_MODE_HEADER.toLowerCase()] === 'own';
       const mode = !hostedDemo ? 'server' : own ? 'own' : 'host';
       try {
-        const answer = buildWrittenLeaderPrompt(resolved.scenario, place, mode, hostedDemo);
+        const answer = buildWrittenLeaderPrompt(resolved.scenario, place, mode, hostedDemo, sent?.leader ?? undefined);
         res.end(JSON.stringify(answer));
       } catch {
         refuse(500, 'prompt_unavailable');
@@ -5055,6 +5071,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       const claimed = claimedRun(req);
       const ids = new Set([visitorId, claimed?.visitorId ?? visitorId]);
       ids.delete(ANONYMOUS_VISITOR);
+      // A Digital Twin whose scenario still compiles holds the key its request
+      // brought, and would open and run on it: it opens none. The visitor's
+      // own go, and the one whose token this brings.
+      leaveWaitingTwins(visitorId === ANONYMOUS_VISITOR ? null : visitorId, undefined, runClaimOf(req));
       const runs = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId), claimed]);
       // The runs their chats went to: those, else on a local server the
       // shared run they watch, whose agents go and which stays.
@@ -5077,7 +5097,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
 
     if (req.url === '/setup' && req.method === 'GET') {
-      res.writeHead(302, { Location: '/sim?tab=settings' });
+      // Where a run is set up: Run, with the figures of the next run open.
+      res.writeHead(302, { Location: '/sim?tab=quickstart&focus=run-settings' });
       res.end();
       return;
     }
@@ -6351,6 +6372,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // person, so such a caller's run gets a visitor id of its own, sent
         // back as its cookie and in the answer (runVisitorFor).
         const { visitorId, setCookie: visitorSetCookie } = runVisitorFor(req);
+        // The run this tab started before, which the new one takes the place
+        // of as it does of the visitor's own, also where an older visitor id
+        // holds it: the tab keeps the token of one run, so nothing could reach
+        // that run once the tab has the new one's.
+        const claim = runClaimOf(req);
         // Only a dashboard on this computer runs on a provider other than
         // OpenAI and Anthropic, or sends calls to an address a request
         // names. The hosted demo keeps its own providers: a request naming
@@ -6412,9 +6438,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             parentArtifact,
             atTurn: forkTurn,
             activeScenarioId: runScenario.id,
-            // Only the caller's own run in flight refuses a fork; another
-            // visitor's run is theirs.
-            activeRunInProgress: liveRuns.current(visitorId)?.inFlight === true,
+            // Only the caller's own run in flight refuses a fork, or the one
+            // its tab started; another visitor's run is theirs.
+            activeRunInProgress: [...liveRuns.replacedBy(visitorId, claim)].some(run => run.inFlight),
           });
           if (!forkValidation.ok) {
             res.writeHead(forkValidation.statusCode, { 'Content-Type': 'application/json' });
@@ -6626,6 +6652,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               visitorId,
               runKey: launchRunKey,
               runToken: launchRunToken,
+              claim,
               payer,
               ownKeyAddress: hasUserKeys ? IpRateLimiter.getIp(req, clientIpHeader) : null,
               searchEnv: isHostedDemo ? {} : undefined,
@@ -7431,11 +7458,13 @@ if (foot) mountSiteFoot(foot);
       // Run pressed while running means start over: the visitor's run in
       // flight is replaced as this one opens, dropped (its later events go
       // nowhere) and stopped.
-      const replacing = liveRuns.current(visitorId);
+      const claim = hooks?.claim ?? null;
+      const replacing = [...liveRuns.replacedBy(visitorId, claim)].filter(replaced => replaced.inFlight && replaced.kind !== 'intervention');
       const run = liveRuns.open({
         visitorId,
         runKey: hooks?.runKey,
         token: hooks?.runToken,
+        claim,
         payer: hooks?.payer,
         startingColony: hooks?.startingColony,
         headerMetrics: !config.forkFrom && config.actors.length === 2 ? projectHeaderMetrics(runScenario) : undefined,
@@ -7452,7 +7481,7 @@ if (foot) mountSiteFoot(foot);
           : null,
       });
       // A twin of theirs whose scenario still compiles is older than this run, and would replace it.
-      if (visitorId !== ANONYMOUS_VISITOR) leaveWaitingTwins(visitorId);
+      leaveWaitingTwins(visitorId === ANONYMOUS_VISITOR ? null : visitorId, undefined, claim);
       const filledOrderCount = hooks?.filledOrderCount ?? 0;
       if (filledOrderCount > 0) console.log(`[orders] filled empty instructions for ${filledOrderCount} leader(s)`);
       // The run writes to its own buffer and viewers. Once its visitor has
@@ -7481,10 +7510,10 @@ if (foot) mountSiteFoot(foot);
           // The run this one replaced gets up to 5 s to settle first, so its
           // last model calls do not run beside this run's first. A Digital
           // Twin run takes no signal, so there is nothing to wait for.
-          if (replacing?.inFlight && replacing.kind !== 'intervention') {
-            console.log(`  [setup] Run ${run.key} waits for run ${replacing.key}, which it replaced, to stop`);
+          if (replacing.some(replaced => replaced.inFlight)) {
+            console.log(`  [setup] Run ${run.key} waits for run ${replacing.map(replaced => replaced.key).join(' and run ')}, which it replaced, to stop`);
             const waitStart = Date.now();
-            while (replacing.inFlight && Date.now() - waitStart < 5000) {
+            while (replacing.some(replaced => replaced.inFlight) && Date.now() - waitStart < 5000) {
               await new Promise(resolve => setTimeout(resolve, 50));
             }
           }

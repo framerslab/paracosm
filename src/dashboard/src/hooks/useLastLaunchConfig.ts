@@ -9,9 +9,9 @@ import { MODEL_TIERS, type TierModels } from '../components/settings/modelTiers.
  * audit F22 flagged (multiple call sites hand-rolling the same parse with
  * subtly different error handling).
  *
- * Used by: SettingsPanel (writes each choice as it is made, and the last
- * launch), readLaunchSettings for Start and Run again, ChatPanel (reads
- * keyOverrides for chat requests).
+ * Used by: SettingsPanel (writes each choice as it is made), Start and Run
+ * again (read them through readLaunchSettings, and write the last launch),
+ * ChatPanel (reads keyOverrides for chat requests).
  *
  * @module paracosm/cli/dashboard/hooks/useLastLaunchConfig
  */
@@ -29,17 +29,13 @@ function withoutKeys(config: Record<string, unknown>): Record<string, unknown> {
 /** sessionStorage key holding per-provider API key overrides. */
 export const KEY_OVERRIDES_KEY = 'paracosm:keyOverrides';
 
-/** localStorage key holding the actors of the run that the most recent
- *  /setup call kicked off. Read by SimView/ActorBar as a fallback for
- *  the live header when the SSE `status` event with `phase: 'parallel'`
- *  has not landed yet (or arrived in an order that left state.actorIds
- *  populated only with sim-event-keyed entries that don't carry the
- *  full actor metadata). Written by every /setup caller. */
+/** localStorage key holding the actors of the run the last launch started.
+ *  Start and Run again write it. Watch and Reports draw no leader from it:
+ *  they take the names from the run's own feed. */
 export const ACTIVE_RUN_ACTORS_KEY = 'paracosm:activeRunActors';
 
 /** localStorage key holding the id of the scenario those actors were
- *  launched on, so a form that starts from them can tell its own
- *  scenario's run from another one's. */
+ *  launched on. */
 export const ACTIVE_RUN_SCENARIO_KEY = 'paracosm:activeRunScenarioId';
 
 /** Minimal storage interface for tests. */
@@ -283,9 +279,9 @@ export function forkModelRouting(parent: { scenarioExtensions?: unknown } | null
 }
 
 /**
- * Write the last-launch config, its key fields left out. Silently
- * swallows storage errors (quota exceeded etc.) — the UI flow
- * shouldn't break on storage failure.
+ * Write the last-launch config, its key fields left out. A storage error
+ * (a full quota) never breaks a launch: the config kept before goes, since
+ * Run again would start that older run as if it were this one.
  */
 export function writeLastLaunchConfig(
   storage: StorageLike,
@@ -294,24 +290,16 @@ export function writeLastLaunchConfig(
   try {
     storage.setItem(LAST_LAUNCH_KEY, JSON.stringify(withoutKeys(config)));
   } catch {
-    // Best-effort.
+    try {
+      storage.removeItem?.(LAST_LAUNCH_KEY);
+    } catch { /* storage unavailable: nothing was kept */ }
   }
 }
 
 /**
- * Minimal per-actor shape persisted at /setup time so the live SIM
- * header can render the right names during the SSE connect-and-replay
- * window. Trimmed deliberately: name, archetype, unit, and hexaco are
- * the four fields ActorBar reads — instructions and per-tier model
- * picks belong on RunAgainItem's heavier `lastLaunchConfig` payload, not
- * this transient header-fallback contract.
- *
- * `hexaco` is typed as a record of numeric keys rather than the
- * engine's `HexacoProfile` so callers (Quickstart's actor-generation
- * path, Settings' form, RunAgainItem's rerun-config) can write whatever
- * shape they have without a structural cast — the consumer (SimView)
- * just spreads it into ActorBar's display, and ActorBar's renderer
- * already gates on `Object.values(h).some(v => v > 0)`.
+ * What a stored launch says of one of its actors, every field optional: the
+ * config was read from storage. `hexaco` is loose, so a caller passes the
+ * shape it has without a cast.
  */
 export interface PersistedActor {
   aiAuthorship?: ActorAuthorship;
@@ -328,8 +316,7 @@ export interface PersistedActor {
  * Accepts a structurally-loose `unknown[]` rather than `PersistedActor[]`
  * because callers pass the engine's `ActorConfig[]` directly (with the
  * full `HexacoProfile`-typed hexaco) and a structural intersection
- * would force every call site through an explicit cast. The reader
- * (`readActiveRunActors`) re-validates so unsafe shapes fail closed.
+ * would force every call site through an explicit cast.
  */
 export function writeActiveRunActors(
   storage: StorageLike,
@@ -347,8 +334,6 @@ export function writeActiveRunActors(
   }
 }
 
-/** The scenario the stored actors were launched on, or `null` when it
- *  was not recorded. */
 /**
  * Keeps the stored leaders and scenario of the run on screen as they are
  * now, and returns a function that puts them back. A launch writes its
@@ -374,36 +359,6 @@ export function keepActiveRunActors(storage: StorageLike): () => void {
       // Storage that cannot be written keeps what it holds.
     }
   };
-}
-
-export function readActiveRunScenarioId(storage: StorageLike): string | null {
-  try {
-    return storage.getItem(ACTIVE_RUN_SCENARIO_KEY) || null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Read the actors of the most recently launched run, or `null` when
- * the slot is empty / malformed. SimView uses this so the live header
- * carries names during the SSE-connect window for compiled scenarios
- * (which ship no preset leaders).
- */
-export function readActiveRunActors(
-  storage: StorageLike,
-): PersistedActor[] | null {
-  try {
-    const raw = storage.getItem(ACTIVE_RUN_ACTORS_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return null;
-    return parsed.filter(
-      (a): a is PersistedActor => !!a && typeof a === 'object' && !Array.isArray(a),
-    );
-  } catch {
-    return null;
-  }
 }
 
 /**

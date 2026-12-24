@@ -26,7 +26,7 @@ import {
 import { resolveSetupRedirectHref } from '../../tab-routing';
 import { sendRunEvent } from '../../analytics/send';
 import { emitLaunched, markRunLaunchHandoff } from '../../scenario-sync';
-import { keepTabRun } from '../../tab-run';
+import { keepTabRun, readTabRun, tabRunHeader } from '../../tab-run';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { payer, readLaunchSettings, relaunchConfig, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import { useServerFacts } from '../quickstart/first-screen/useServerFacts';
@@ -52,7 +52,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
       const settings = readLaunchSettings(safeLocalStorage());
       const { overrides, lastLaunch: prev } = settings;
       if (!prev || !isLastLaunchFor(prev, scenario.id)) {
-        setNotice(`No previous launch config found for ${scenario.labels.name}. Run once from Settings first.`);
+        setNotice(`This browser keeps no earlier run of ${scenario.labels.name}. Press Start on Run first.`);
         return;
       }
       const next = buildNextRunConfig(relaunchConfig(adminConfig, prev, settings), overrides);
@@ -64,7 +64,8 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
       const started = performance.now();
       const res = await fetch('/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // The token of the run this tab started before, which this one replaces.
+        headers: { 'Content-Type': 'application/json', ...tabRunHeader(readTabRun()?.runKey) },
         // Tier 2 Spec 2B: dashboard UI runs always capture snapshots
         // so forking from any past turn is available after the run.
         body: JSON.stringify({ ...next, captureSnapshots: true }),
@@ -96,11 +97,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
         // Persist the new seed so a subsequent Re-run bumps from THIS
         // run's seed, not the original.
         writeLastLaunchConfig(window.localStorage, next);
-        // Persist the actors this re-run is launching so the SIM
-        // header shows names during the SSE connect-and-replay window.
-        // The Settings form (and the Quickstart paths) all write the
-        // same key when launching; this keeps the rerun-from-epilogue
-        // path on the same contract.
+        // Store the actors this re-run is launching, as Start does.
         const actors = Array.isArray(next.actors) ? (next.actors as PersistedActor[]) : null;
         if (actors && actors.length > 0) {
           writeActiveRunActors(

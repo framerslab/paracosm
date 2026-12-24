@@ -3,9 +3,10 @@
  *
  * A server started with ADMIN_WRITE=true takes its admin writes only with
  * its ADMIN_TOKEN in the X-Admin-Token header. The dashboard sends it on
- * four calls: Save to this server's disk in Studio, Delete server data in the
- * run actions menu, and Rename and Delete in a scenario's details. The
- * operator enters that token in Settings (AdminTokenField); it is kept under
+ * four calls: Save to this server's disk in Studio, Delete server data in
+ * Settings and the run actions menu, and Rename and Delete in a scenario's
+ * details. The operator enters that token in Settings, in the last row of
+ * Stored data (StoredData.tsx); it is kept under
  * one localStorage key and read here by the calls that send it. It goes out
  * as that header on those calls and nowhere else: never in a URL, never in
  * a log line, never on another request.
@@ -53,6 +54,8 @@ const CHANGED_EVENT = 'paracosm:admin-token-changed';
 
 /** The token when the browser could not store it; empty otherwise. */
 let held = '';
+/** The server refused the last token kept here, which was dropped for it, and none was entered or removed since. */
+let refusedByServer = false;
 
 function announce(): void {
   if (typeof window === 'undefined') return;
@@ -64,7 +67,10 @@ function announce(): void {
 // reload. A token held in memory here still counts, whatever storage says.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event: StorageEvent) => {
-    if (event.key === null || event.key === ADMIN_TOKEN_STORAGE_KEY) announce();
+    if (event.key !== null && event.key !== ADMIN_TOKEN_STORAGE_KEY) return;
+    // What the server refused here was followed by another thing done with a token.
+    refusedByServer = false;
+    announce();
   });
 }
 
@@ -89,6 +95,11 @@ export function readAdminToken(): string {
 export function adminTokenState(): AdminTokenState {
   if (held) return 'held';
   return readStored() ? 'stored' : 'none';
+}
+
+/** Whether the token kept here was dropped because the server refused it, so the row that takes one can say so. */
+export function adminTokenRefused(): boolean {
+  return refusedByServer && adminTokenState() === 'none';
 }
 
 /**
@@ -120,6 +131,7 @@ export function saveAdminToken(value: string): AdminTokenState | 'unsendable' {
     }
   }
   held = stored ? '' : token;
+  refusedByServer = false;
   announce();
   return stored ? 'stored' : 'held';
 }
@@ -134,6 +146,7 @@ export function saveAdminToken(value: string): AdminTokenState | 'unsendable' {
  */
 export function clearAdminToken(refused?: string): void {
   if (refused !== undefined && readAdminToken() !== refused) return;
+  refusedByServer = !!refused;
   held = '';
   try {
     window.localStorage.removeItem(ADMIN_TOKEN_STORAGE_KEY);
@@ -151,7 +164,8 @@ export function clearAdminToken(refused?: string): void {
  */
 export function dropUnsendableAdminToken(token: string): string | null {
   if (isSendableAdminToken(token)) return null;
-  clearAdminToken(token);
+  // Dropped by this page, not refused by the server; a token entered since stays.
+  if (readAdminToken() === token) clearAdminToken();
   return `${ADMIN_TOKEN_UNSENDABLE} ${ADMIN_TOKEN_WHERE}`;
 }
 

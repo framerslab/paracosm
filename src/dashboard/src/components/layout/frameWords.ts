@@ -20,8 +20,6 @@ export const RESTORE_WAITS = 'Restore opens once the run on screen ends.';
 export const OPEN_RUN_FILE = 'Open a run file';
 /** The line under Open a run file: which file it opens. */
 export const OPEN_RUN_FILE_HINT = 'A run you saved with Save in the run actions menu, as a .json file.';
-/** Settings group for resetting dashboard and server data. */
-export const STORED_DATA = 'Stored data';
 
 /** The tabs share their names with the site header. */
 export { TAB_NAMES } from '../../../../../assets/site-header.js';

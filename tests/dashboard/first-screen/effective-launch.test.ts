@@ -3,9 +3,8 @@
  * people, departments and events a turn its words say and its launch posts.
  *
  * A run on the host's keys (the hosted demo, no key saved) is cut to the
- * host's caps; a run on the visitor's key or on a self-hosted server takes
- * the scenario's own figures and the turns the visitor last launched with on
- * that scenario. Storage that throws or holds corrupt JSON reads as nothing
+ * host's caps; either takes the figures the visitor set on Run for that
+ * scenario, and the scenario's own for the rest. Storage that throws or holds corrupt JSON reads as nothing
  * saved, never as a throw. The scenarios are the bundled ones, read from
  * scenarios/*.json.
  *
@@ -32,6 +31,7 @@ import {
   providerName,
   readLaunchSettings,
   relaunchConfig,
+  rememberLaunch,
   scenarioFigures,
   twinLaunch,
   twinUsageShown,
@@ -39,8 +39,9 @@ import {
   type LaunchScenarioWithLeaders,
   type LaunchSettings,
 } from '../../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
+import { figureFrom, readRunFigures, writeRunFigures, FIGURE_BOUNDS, RUN_FIGURES_KEY } from '../../../src/dashboard/src/components/quickstart/first-screen/runFigures.js';
 import { DEFAULT_MODELS } from '../../../src/runtime/economics/default-models.js';
-import { LAST_LAUNCH_KEY, MODEL_CHOICE_KEY, settingsModelRoute, type KeyOverrides, type ModelChoice } from '../../../src/dashboard/src/hooks/useLastLaunchConfig.js';
+import { LAST_LAUNCH_KEY, MODEL_CHOICE_KEY, readLastLaunchConfig, readModelChoice, settingsModelRoute, type KeyOverrides, type ModelChoice } from '../../../src/dashboard/src/hooks/useLastLaunchConfig.js';
 import { demoCapLine, startSecondLine, startSpoken } from '../../../src/dashboard/src/components/quickstart/first-screen/words.js';
 import { parseAdminConfig, parseRateLimit, type ServerFacts } from '../../../src/dashboard/src/components/quickstart/first-screen/useServerFacts.js';
 
@@ -332,7 +333,10 @@ test('effectiveLaunch: a run larger than the written leaders posts none, so the 
   const three = effectiveLaunch(facts(true), mars, settings, 3, 'own');
   assert.equal(three.size, 3);
   assert.equal('actors' in three.body, false);
-  assert.deepEqual(three.body, { apiKey: 'sk-test', turns: 6, seed: 950, captureSnapshots: true, quickstart: { scenarioId: 'mars-genesis' } });
+  assert.deepEqual(three.body, {
+    apiKey: 'sk-test', turns: 6, seed: 950, population: 100, startTime: 2035, timePerTurn: 8,
+    captureSnapshots: true, quickstart: { scenarioId: 'mars-genesis' },
+  });
   // A scenario that writes no leaders posts none at a pair either.
   const unwritten = effectiveLaunch(facts(true), { ...mars, presets: [] }, settings, 2, 'own');
   assert.equal('actors' in unwritten.body, false);
@@ -417,6 +421,62 @@ test('the rate policy and run settings bound the turns sent by Start', () => {
   const short = { ...lunar, setup: { ...lunar.setup, defaultTurns: 4 } };
   assert.equal(effectiveLaunch(server, short, settings, 2, 'host').body.turns, 4);
   assert.equal(effectiveLaunch(server, lunar, settings, 2, 'own').body.turns, 7);
+});
+
+test('the figures set on Run go into the words and the body, for their own scenario alone', () => {
+  const settings = {
+    ...readLaunchSettings(storageOf({ [RUN_FIGURES_KEY]: { 'mars-genesis': { turns: 4, timePerTurn: 2, startTime: 2050, population: 240, seed: 7 } } })),
+    overrides: { openai: 'sk-test' },
+  };
+  const own = effectiveLaunch(facts(true), mars, settings, 2, 'own');
+  assert.equal(own.turns, 4);
+  assert.equal(own.people, 240);
+  const { turns, timePerTurn, startTime, population, seed } = own.body;
+  assert.deepEqual({ turns, timePerTurn, startTime, population, seed }, { turns: 4, timePerTurn: 2, startTime: 2050, population: 240, seed: 7 });
+  // Another scenario keeps its own. Lunar Outpost names no time a turn, so none is posted.
+  const other = effectiveLaunch(facts(true), lunar, settings, 2, 'own');
+  assert.deepEqual([other.turns, other.people, other.body.seed, other.body.startTime], [8, 50, 1200, 2030]);
+  assert.equal('timePerTurn' in other.body, false);
+
+  // A free run takes a figure set lower, and holds a higher one at its cap.
+  const free = effectiveLaunch(facts(true), mars, { ...settings, overrides: {} }, 2, 'host');
+  assert.deepEqual([free.turns, free.people], [4, 30]);
+  const fewer = { ...saved(), figures: { 'mars-genesis': { turns: 40, population: 12 } } };
+  // One person, set on a free run: a run on a key of one's own holds the scenario's five key people all the same.
+  const one = { ...saved({ overrides: { openai: 'sk-test' } }), figures: { 'mars-genesis': { population: 1 } } };
+  assert.equal(effectiveLaunch(facts(true), mars, one, 2, 'own').body.population, 5);
+  assert.equal(effectiveLaunch(facts(true), mars, one, 2, 'host').body.population, 1);
+  assert.deepEqual([effectiveLaunch(facts(true), mars, fewer, 2, 'host').turns, effectiveLaunch(facts(true), mars, fewer, 2, 'host').people], [6, 12]);
+});
+
+test('figures put back are the scenario’s own, over the turns of an earlier launch from Settings', () => {
+  const storage = storageOf({ [LAST_LAUNCH_KEY]: { scenarioId: 'mars-genesis', turns: 12 } });
+  assert.equal(effectiveTurns(facts(false), mars, readLaunchSettings(storage), 'server'), 12);
+  writeRunFigures(storage, 'mars-genesis', {});
+  assert.equal(effectiveTurns(facts(false), mars, readLaunchSettings(storage), 'server'), 6);
+  // A run Start launched is no choice of turns: six on a free run stay the free run's.
+  const started = storageOf({ [LAST_LAUNCH_KEY]: { scenarioId: 'lunar-outpost', turns: 6, quickstart: { scenarioId: 'lunar-outpost' } } });
+  assert.equal(effectiveTurns(facts(false), lunar, readLaunchSettings(started), 'server'), 8);
+});
+
+test('a stored figure that is none is left out, and a field takes whole numbers in its bounds alone', () => {
+  const read = readRunFigures(storageOf({ [RUN_FIGURES_KEY]: { a: { turns: 0, seed: 3, population: 2001, startTime: '5', timePerTurn: 2.5, other: 1 }, b: 7 } }));
+  assert.deepEqual(read, { a: { seed: 3 } });
+  for (const text of ['', ' ', '0', '-1', '2.5', '1e2', '2001']) assert.equal(figureFrom(text, FIGURE_BOUNDS.population), null, JSON.stringify(text));
+  assert.equal(figureFrom(' 2000 ', FIGURE_BOUNDS.population), 2000);
+});
+
+test('rememberLaunch keeps the run Start posted without its keys, and the choices a free run does not name', () => {
+  const storage = storageOf({ [LAST_LAUNCH_KEY]: { scenarioId: 'mars-genesis', provider: 'anthropic', economics: { profileId: 'quality' }, liveSearch: true, turns: 12 } });
+  const launch = effectiveLaunch(facts(true), lunar, saved(), 2, 'host');
+  rememberLaunch(storage, 'lunar-outpost', { ...launch.body, apiKey: 'sk-test', serperKey: 'search-key' });
+  const kept = readLastLaunchConfig(storage)!;
+  assert.equal(kept.scenarioId, 'lunar-outpost');
+  assert.equal(kept.turns, 6);
+  assert.deepEqual(kept.actors, JSON.parse(JSON.stringify(launch.body.actors)));
+  assert.equal(JSON.stringify([...Object.keys(kept), ...Object.values(kept)]).includes('sk-test'), false);
+  assert.equal('serperKey' in kept, false);
+  assert.deepEqual(readModelChoice(storage), { provider: 'anthropic', profileId: 'quality', webSearch: true });
 });
 
 test('batch uses the explicit request, saved resolution or default for the selected profile', () => {

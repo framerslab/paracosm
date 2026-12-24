@@ -65,11 +65,35 @@ export function linkedScenarioLine(linked: string, shown: string): string {
 /** The line under the figures when the hosted demo runs the scenario as it is written. */
 export const DEMO_RUNS_WHOLE = 'The demo runs this scenario in full.';
 
+/** The line under a free run's figures the visitor set, where the demo cuts none of them. */
+export const FREE_RUNS_FIGURES = 'A free run takes these figures.';
+
 /** The line under the figures on the visitor's own key: the figures above are the run's. */
 export const OWN_KEY_RUNS = 'Runs on your own key, at these figures.';
 
 /** The line under the figures on a self-hosted server's keys: the figures above are the run's. */
 export const SERVER_KEYS_RUNS = 'Runs on this server’s keys, at these figures.';
+
+/** The button at the figures' end: it opens their fields, and closes them. */
+export const CHANGE_FIGURES = 'Change';
+export const DONE = 'Done';
+/** The button's spoken names. Each begins with the word it shows. */
+export const CHANGE_FIGURES_SPOKEN = 'Change the run’s figures';
+export const DONE_SPOKEN = 'Done with the run’s figures';
+
+/** Beside a figure a free run holds. */
+export const freeRunLimit = (max: number): string => `Up to ${max} on a free${NBSP}run`;
+
+/** Said while a field holds what it cannot take: "Turns: choose 1 to 100." */
+export const figureRange = (label: string, { min, max }: { min: number; max: number }): string =>
+  `${label}: choose ${min} to ${max.toLocaleString('en-US')}.`;
+
+/** Names the figures that are the visitor's, by their fields' labels. */
+export const changedFigures = (labels: readonly string[]): string =>
+  `Changed from the scenario’s own: ${labels.map(label => label.toLowerCase()).join(', ')}.`;
+
+/** Gives the scenario's own figures back. */
+export const PUT_BACK = 'Put back';
 
 /**
  * The sentences under the scenario's name describe the shared start, the
@@ -193,6 +217,49 @@ export const NO_KEY_PEOPLE = 'This scenario names no key people. Its colony is d
 export const COLONY_KEY = { department: 'Department', person: 'Person', featured: 'Featured person' } as const;
 
 /* The run's size. */
+
+/** The key on a leader's card that opens its form, by the leader's name to a screen reader. */
+export const EDIT = 'Edit';
+export const editLeader = (name: string): string => `Edit ${name}`;
+export const doneWithLeader = (name: string): string => `Done with ${name}`;
+export const putBackLeader = (name: string): string => `Put back ${name}`;
+export const REMOVE = 'Remove';
+export const removeLeader = (name: string): string => `Remove ${name}`;
+export const editingLeader = (name: string): string => `${name}, editing`;
+
+/** On the card of a leader the visitor changed. */
+export const CHANGED_LEADER = 'Changed for your runs';
+
+/** On the card of a leader with no orders of its own. */
+export const NO_ORDERS_YET = 'No orders yet. Paracosm writes them from the title and the scores.';
+
+/** A leader's form. */
+export const LEADER_FORM = {
+  name: 'Name',
+  title: 'Title',
+  orders: 'Orders',
+  startFrom: 'Start from',
+  chooseProfile: 'Choose a profile',
+  noName: 'A leader needs a name.',
+  nameTaken: 'That name belongs to another leader of this run.',
+  noOrders: 'Left empty, Paracosm writes them from the title and the scores.',
+  scoreRange: (trait: string) => `${trait}: choose 0 to 1.`,
+} as const;
+
+/** The most characters of a leader's orders a free run reads (MAX_ORDER_CHARS in src/engine/presets/fill-instructions.ts). */
+export const FREE_ORDER_CHARS = 400;
+
+/** Under the orders of a leader a free run plays. */
+export const orderCount = (length: number): string => (length > FREE_ORDER_CHARS
+  ? `${length} characters. A free run reads the first ${FREE_ORDER_CHARS}.`
+  : `${length} of ${FREE_ORDER_CHARS} characters on a free${NBSP}run`);
+
+/** The two keys that say who writes a run's leaders. */
+export const WRITE_LEADERS = 'Write them yourself';
+export const LET_PARACOSM_WRITE = 'Let Paracosm write them';
+
+/** Said over the cards of a run whose leaders the visitor writes. */
+export const ownLeaders = (n: number): string => `This run takes these ${n}${NBSP}leaders.`;
 
 /** The short capital mark over the leaders, beside the run's size. */
 export const LEADERS_MARK = 'LEADERS';
@@ -508,6 +575,9 @@ export const READ_WHOLE_SCENARIO = 'Read the whole scenario';
 /** What the reader says its text is: a compiled scenario's brief, or the premise its file states. */
 export const FROM_COMPILED_BRIEF = 'The brief this scenario was compiled from.';
 export const FROM_SCENARIO_FILE = 'The premise, as the scenario’s file states it.';
+
+/** The reader's link to a built-in scenario's file. */
+export const FILE_ON_GITHUB = 'The file on GitHub';
 
 /** The reader's key, on a scenario of Yours, that opens its details, where a compiled scenario is renamed or deleted. */
 export const DETAILS = 'Details';

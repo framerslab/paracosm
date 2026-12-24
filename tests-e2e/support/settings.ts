@@ -1,8 +1,8 @@
 /**
  * What a person does in Settings, for the specs that pass through it: a key
  * saved in its row, one taken away, the runs sent to another provider, the
- * cost choice, and the run form opened from its shut row. Each names a
- * control by what the page calls it, as a person or a screen reader finds it.
+ * cost choice and the rows of Stored data. Each names a control by what the
+ * page calls it, as a person or a screen reader finds it.
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -99,15 +99,35 @@ export async function expectCost(page: Page, choice: CostChoice): Promise<void> 
 /** The switch that lets a run search the web; none while there is no key it could search with. */
 export const searchSwitch = (page: Page): Locator => page.getByRole('switch', { name: 'Web search', exact: true });
 
-/** The shut row the run form stands behind. */
-export const runFormRow = (page: Page): Locator => page.getByRole('button', { name: /^Set up a run here/ });
-/** The run form's Launch, whichever word it says while the scenario loads. */
-export const launchKey = (page: Page): Locator => page.getByRole('button', { name: /Launch simulation|Loading scenario/i });
+export const storedGroup = (page: Page): Locator => page.getByRole('group', { name: 'Stored data', exact: true });
+/** A row of Stored data. */
+export const storedRow = (page: Page, id: 'runs' | 'run-on-screen' | 'admin-token' | 'server-data'): Locator =>
+  storedGroup(page).locator(`[data-stored="${id}"]`);
+/** What a row says of what it holds. */
+export const storedLine = (page: Page, id: Parameters<typeof storedRow>[1]): Locator => storedRow(page, id).locator('[data-part="line"]');
+/** What a row says of the last thing done in it. */
+export const storedNote = (page: Page, id: Parameters<typeof storedRow>[1]): Locator => storedRow(page, id).getByRole('status').last();
+export const clearRunButton = (page: Page): Locator => storedGroup(page).getByRole('button', { name: 'Clear the run on screen', exact: true });
+export const clearKeptButton = (page: Page): Locator => storedGroup(page).getByRole('button', { name: 'Clear runs kept in this browser', exact: true });
+export const deleteServerButton = (page: Page): Locator => storedGroup(page).getByRole('button', { name: 'Delete server data', exact: true });
 
-/** Opens the run form, where it is shut, and waits until it can launch, or with `loaded` false only until it is drawn. */
-export async function openRunForm(page: Page, { loaded = true }: { loaded?: boolean } = {}): Promise<Locator> {
-  if (await runFormRow(page).getAttribute('aria-expanded') !== 'true') await runFormRow(page).click();
-  if (loaded) await expect(launchKey(page)).toBeEnabled({ timeout: 30_000 });
-  else await expect(launchKey(page)).toBeVisible();
-  return launchKey(page);
+/** Clears the run on screen, and answers its row's question. */
+export async function clearRunOnScreen(page: Page): Promise<void> {
+  await clearRunButton(page).click();
+  await storedRow(page, 'run-on-screen').getByRole('button', { name: 'Clear it', exact: true }).click();
+}
+
+/** Deletes the server's data, and answers its row's question. */
+export async function deleteServerData(page: Page): Promise<void> {
+  await deleteServerButton(page).click();
+  await storedRow(page, 'server-data').getByRole('button', { name: 'Delete for everyone', exact: true }).click();
+}
+
+/** The field of the admin token's row, open in it once Add token or Replace is pressed. */
+export const tokenField = (page: Page): Locator => page.locator('input#admin-token');
+export const openTokenButton = (page: Page): Locator => storedRow(page, 'admin-token').getByRole('button', { name: /^(?:Add|Replace) admin token$/ });
+export async function openTokenField(page: Page): Promise<Locator> {
+  await openTokenButton(page).click();
+  await expect(tokenField(page)).toBeFocused();
+  return tokenField(page);
 }

@@ -11,11 +11,13 @@
  * in its session storage, which a reload keeps and no other tab reads (a
  * duplicate of the tab starts with a copy, and so follows the same run), and
  * brings it with the requests that are about that run: the stream that does
- * not find it by the cookie, Stop and Clear, chat, a key removed in Settings.
+ * not find it by the cookie, Stop and Clear, chat, a key removed in Settings, and the
+ * launch of the run that takes its place.
  *
- * It goes in a request header and nowhere else: not in an address, a request's
- * body, an event, a saved file or a link. It reaches its own run alone and is
- * good while the server holds that run.
+ * It goes in a request header. The launch of a Digital Twin alone names it in
+ * its body, beside the run's key, since the run opens with it. It is in no
+ * address, event, saved file or link. It reaches its own run alone and is good
+ * while the server holds that run.
  *
  * @module paracosm/dashboard/tab-run
  */
@@ -69,9 +71,9 @@ export function readTabRun(storage: () => TabStorage = tabStorage): TabRun | nul
   }
 }
 
-/** Lets go of the run this tab started, or of the one named alone: the page cleared it, or the server holds it no more. */
-export function forgetTabRun(runKey?: string, storage: () => TabStorage = tabStorage): void {
-  if (runKey !== undefined && readTabRun(storage)?.runKey !== runKey) return;
+/** Lets go of the run named, where it is the one this tab started: the page cleared it, or the server holds it no more. */
+export function forgetTabRun(runKey: string, storage: () => TabStorage = tabStorage): void {
+  if (readTabRun(storage)?.runKey !== runKey) return;
   try {
     storage().removeItem(TAB_RUN_KEY);
   } catch { /* storage unavailable */ }
