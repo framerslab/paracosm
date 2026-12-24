@@ -37,9 +37,31 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 12px;
-  min-block-size: 32px;
-  padding-block-start: 4px;
+  gap: 8px 12px;
+  min-block-size: 24px;
+  padding-block-start: 8px;
+
+  // Beside the count, under the Filters key.
+  > * + .key { margin-inline-start: auto; }
+}
+
+.outlineFind,
+.outlineKey {
+  block-size: 44px;
+  border-radius: 6px;
+}
+
+.outlineFind { flex: 1; }
+
+.outlineKey {
+  inline-size: 132px;
+
+  @media (max-width: 599px) { inline-size: 75px; }
+
+  // The narrow row has one key, Filters.
+  + .outlineKey {
+    @media (max-width: 1007px) { display: none; }
+  }
 }
 
 // ── Find ──────────────────────────────────────────────────────────────────

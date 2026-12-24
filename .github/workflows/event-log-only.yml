@@ -69,7 +69,13 @@ jobs:
         env:
           RUN_VIEW_FIXTURE: '1'
           PLAYWRIGHT_HTML_OUTPUT_DIR: report-repeat
-        run: npx playwright test tests-e2e/specs/event-log.spec.ts --project=chromium-desktop --retries=0 --repeat-each=6
+        run: npx playwright test tests-e2e/specs/event-log.spec.ts --project=chromium-desktop --retries=0 --repeat-each=4
+      - name: One event after another, eighty times
+        if: ${{ !cancelled() }}
+        env:
+          RUN_VIEW_FIXTURE: '1'
+          PLAYWRIGHT_HTML_OUTPUT_DIR: report-repeat-one
+        run: npx playwright test tests-e2e/specs/event-log.spec.ts --project=chromium-desktop --retries=0 --repeat-each=80 --grep 'opens in place on its data'
       - name: Report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -77,6 +83,7 @@ jobs:
           name: event-log-repeat
           path: |
             report-repeat/
+            report-repeat-one/
             test-pictures/event-log/33150-events.json
           if-no-files-found: ignore
           retention-days: 14

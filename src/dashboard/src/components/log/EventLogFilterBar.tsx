@@ -10,6 +10,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 import type { SimEvent } from '../../hooks/useSSE';
+import { Placeholder } from '../shared/Loading';
 import { keepTabInside, useDismiss, usePlace } from '../shared/popover';
 import {
   emptyFilters,
@@ -272,6 +273,19 @@ function FiltersSheet({ facets, filters, onChange, leaders, turns, keyRef }: Nar
         </div>
       )}
     </>
+  );
+}
+
+/** The row of controls as outlines, for a run that is still being read. */
+export function EventLogControlsOutline() {
+  return (
+    <div className={styles.bar}>
+      <div className={styles.row}>
+        <Placeholder className={styles.outlineFind} />
+        <Placeholder className={styles.outlineKey} />
+        <Placeholder className={styles.outlineKey} />
+      </div>
+    </div>
   );
 }
 

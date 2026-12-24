@@ -18,6 +18,7 @@ import { writeClipboardText } from '../../hooks/writeClipboardText';
 import { useWindowedLines, type WindowLine } from '../forge/useWindowedLines';
 import { OVERSCAN } from '../forge/windowedLines';
 import { AiWritten } from '../shared/AiWritten';
+import { PlaceholderLine } from '../shared/Loading';
 import { rowOf } from './EventLogPanel.helpers';
 import { LOG_COLUMNS, LOG_WORDS, eventTurn, eventWords, holdsModelWords } from './eventLogWords';
 import styles from './EventLogRows.module.scss';
@@ -133,6 +134,48 @@ const EventRow = memo(function EventRow({ event, place, line, open, stop, onTogg
     </div>
   );
 });
+
+/** The column heads. They name the columns to the eye; a row's own cells name it to a screen reader. */
+function Heads() {
+  return (
+    <div className={styles.headBox} aria-hidden="true">
+      <div className={styles.heads}>
+        <span className={styles.no}>{LOG_COLUMNS.no}</span>
+        <span className={styles.turn}>{LOG_COLUMNS.turn}</span>
+        <span className={styles.leader}>{LOG_COLUMNS.leader}</span>
+        <span className={styles.what}>{LOG_COLUMNS.what}</span>
+        <span className={styles.kind}>{LOG_COLUMNS.kind}</span>
+      </div>
+    </div>
+  );
+}
+
+/** How wide each outline draws what happened, in turn. */
+const OUTLINES = ['46%', '72%', '58%', '84%', '64%', '38%', '76%', '52%', '68%', '44%'] as const;
+
+/** The rows as outlines, each cell in its own place, for a run that is still being read. */
+export function EventLogOutlines() {
+  return (
+    <>
+      <Heads />
+      <div className={`${styles.scroller} ${styles.still}`}>
+        {OUTLINES.map((width, line) => (
+          <div key={line} className={styles.item}>
+            <div className={styles.row}>
+              <span className={styles.no}><PlaceholderLine width="1.5em" /></span>
+              <span className={styles.what}><PlaceholderLine width={width} /></span>
+              <span className={styles.meta}>
+                <span className={styles.turn}><PlaceholderLine width="1em" /></span>
+                <span className={styles.leader}><PlaceholderLine width="5.5em" /></span>
+                <span className={styles.kind}><PlaceholderLine width="8em" /></span>
+              </span>
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
 
 export interface EventLogRowsProps {
   events: readonly SimEvent[];
@@ -301,16 +344,7 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
 
   return (
     <>
-      {/* The heads name the columns to the eye; a row's own name says them to a screen reader. */}
-      <div className={styles.headBox} aria-hidden="true">
-        <div className={styles.heads}>
-          <span className={styles.no}>{LOG_COLUMNS.no}</span>
-          <span className={styles.turn}>{LOG_COLUMNS.turn}</span>
-          <span className={styles.leader}>{LOG_COLUMNS.leader}</span>
-          <span className={styles.what}>{LOG_COLUMNS.what}</span>
-          <span className={styles.kind}>{LOG_COLUMNS.kind}</span>
-        </div>
-      </div>
+      <Heads />
       <div ref={scroller} className={styles.scroller}>
         <div
           ref={setInner}

@@ -52,6 +52,9 @@
   }
 }
 
+// Rows drawn as outlines: as many as the panel holds, and nothing to scroll to.
+.still { overflow: hidden; }
+
 // ── The columns ───────────────────────────────────────────────────────────
 
 .heads { display: none; }
@@ -170,6 +173,7 @@
 // leader gives way first where the line is too narrow for all three.
 .meta {
   display: flex;
+  align-items: baseline;
   min-inline-size: 0;
   white-space: nowrap;
 
@@ -234,6 +238,15 @@
   }
 
   @include table-without-kinds { display: none; }
+}
+
+// A row drawn as outlines while the run is read: it takes no press, and on a phone its second line's blocks stand apart.
+div.row {
+  cursor: default;
+
+  &:hover { background: transparent; }
+
+  .meta { gap: 12px; }
 }
 
 // ── An open row's data ────────────────────────────────────────────────────

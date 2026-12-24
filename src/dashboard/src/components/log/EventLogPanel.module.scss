@@ -101,18 +101,12 @@
 
 .mark { flex: none; }
 
-// The rows as outlines while the run is read, where the controls and the rows will stand.
-.outlines { padding: 16px var(--log-inset-end, var(--page-inset)) 16px var(--page-inset); }
-
-.outlineControls {
-  block-size: 44px;
-  margin-block-end: 16px;
-}
-
-.outlineRow {
+// The log's own shape while its run is read: the controls and as many rows as the panel has room for.
+.waiting,
+.outlines {
   display: flex;
-  align-items: center;
-  block-size: 50px;
-  border-block-end: 1px solid color-mix(in srgb, var(--edge-control) 30%, transparent);
-  font: 400 var(--font-read-body) / 1.4 var(--sans);
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: hidden;
 }

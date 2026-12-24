@@ -20,10 +20,10 @@ import { FEED_FAILURE_HOLD_MS } from '../layout/lazyTab';
 import { forgetInstead } from '../quickstart/first-screen/insteadAddress';
 import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
-import { LoadProblem, Placeholder, PlaceholderFrame, PlaceholderLine, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
+import { LoadProblem, PlaceholderFrame, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
-import { EventLogFilterBar } from './EventLogFilterBar';
-import { EventLogRows } from './EventLogRows';
+import { EventLogControlsOutline, EventLogFilterBar } from './EventLogFilterBar';
+import { EventLogOutlines, EventLogRows } from './EventLogRows';
 import { emptyFilters, hasLogFilter, hrefWithLogFilters, parseFiltersFromUrl, shownPlaces, type LogFilters } from './EventLogPanel.helpers';
 import { LOG_WORDS, countWords, newEventsSaid } from './eventLogWords';
 import styles from './EventLogPanel.module.scss';
@@ -89,13 +89,11 @@ function Waiting({ feed }: { feed: LogFeed }) {
   const problem = failed ? TAB_RUN_FAILED : phase === 'stalled' ? TAB_STALLED : null;
   if (problem) return <LoadProblem className={styles.state} mark={<BrokenLinkMark className={styles.mark} />} message={problem} onRetry={retry} retryLabel={TRY_AGAIN} />;
   return (
-    <div role="status">
+    <div className={styles.waiting} role="status">
       <span className="sr-only">{LOG_WORDS.loading}</span>
       <PlaceholderFrame phase={phase} className={styles.outlines}>
-        <Placeholder className={styles.outlineControls} />
-        {Array.from({ length: 8 }, (_, row) => (
-          <div key={row} className={styles.outlineRow}><PlaceholderLine width={row % 3 === 0 ? '58%' : row % 3 === 1 ? '74%' : '66%'} /></div>
-        ))}
+        <EventLogControlsOutline />
+        <EventLogOutlines />
       </PlaceholderFrame>
     </div>
   );
