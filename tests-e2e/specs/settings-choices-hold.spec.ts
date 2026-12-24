@@ -343,6 +343,37 @@ test('Run again takes the choices made since the last launch', async ({ page }) 
   expect(Object.keys(run.models as object)).toEqual(['judge']);
 });
 
+test('Run again waits until the server has said which keys it holds, then posts web search on the server’s own key', async ({ page }) => {
+  await leftFromBefore(page, { [LAST_LAUNCH]: {
+    scenarioId: 'mars-genesis', provider: 'openai', economics: { profileId: 'balanced' }, liveSearch: true,
+    turns: 4, seed: 7, actors: [{ name: 'Aria Chen' }, { name: 'Dietrich Voss' }],
+  } });
+  await page.route('**/events', route => route.fulfill({
+    status: 200,
+    headers: { 'Content-Type': 'text/event-stream' },
+    body: 'event: connected\ndata: {}\n\nevent: complete\ndata: {}\n\n',
+  }));
+  // Every read of the server's settings fails until `answers`; then it holds a search key of its own.
+  let answers = false;
+  await page.route('**/admin-config', async route => {
+    if (!answers) return route.abort('failed');
+    const response = await route.fetch();
+    const body = await response.json() as { keys: Record<string, boolean> };
+    await route.fulfill({ response, json: { ...body, keys: { ...body.keys, openai: true, serper: true } } });
+  });
+  const runs = await hold(page, '/setup');
+  await page.goto(`${LOCAL}/sim?tab=sim`);
+  const again = await againItem(page);
+  await expect(again).toBeDisabled();
+  await expect(again).toContainText('The server’s settings could not be read. Asking again…');
+
+  // No reload: the page asks by itself, and the item can be pressed.
+  answers = true;
+  await expect(again).toBeEnabled({ timeout: 30_000 });
+  const run = await posted(runs, () => again.click());
+  expect(run).toMatchObject({ scenarioId: 'mars-genesis', seed: 8, provider: 'openai', liveSearch: true });
+});
+
 test('where the browser stores nothing, the page itself keeps the key and the choices', async ({ page }) => {
   await page.addInitScript(() => {
     for (const name of ['localStorage', 'sessionStorage']) {

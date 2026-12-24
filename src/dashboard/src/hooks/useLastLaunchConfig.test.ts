@@ -174,6 +174,14 @@ test('with no choice saved, the last launch is what Settings holds: its provider
   assert.deepEqual(settingsModelRoute(storage), { provider: 'ollama' }, 'no model named: the provider’s default');
 });
 
+test('Economy in a last launch alone is no choice: Settings saved it with every free run', () => {
+  const storage = fakeStorage();
+  writeLastLaunchConfig(storage, { provider: 'openai', economics: { profileId: 'economy' }, liveSearch: false });
+  assert.deepEqual(readModelChoice(storage), { provider: 'openai', webSearch: false });
+  writeModelChoice(storage, { profileId: 'economy' });
+  assert.equal(readModelChoice(storage).profileId, 'economy', 'chosen, it stands');
+});
+
 test('every choice is read back as it was saved, each provider with its own', () => {
   const storage = fakeStorage();
   const choice: ModelChoice = {
