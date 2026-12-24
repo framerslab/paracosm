@@ -28,6 +28,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 import { twinEvents, twinRows } from '../support/digital-twin-run.js';
 import { dropRunFile, openTab } from '../support/frame.js';
 import { againItem, finishedRun } from '../support/run-again.js';
+import { openRunForm, removeKey, saveKey } from '../support/settings.js';
 import { noRunOnPage, pressStart } from '../support/start-run.js';
 import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
 
@@ -594,21 +595,22 @@ test("Settings' Launch lets go of the run the tab started under its older visito
     const { runKey } = await heldByTab(first);
     await secondArrives();
     await openTab(first, 'settings');
-    await first.getByRole('button', { name: 'Launch simulation', exact: true }).click();
+    await (await openRunForm(first)).click();
     await expect(first).toHaveURL(/[?&]tab=sim\b/);
     await expectNextRun(tabs, runKey);
     await expect(running(first)).toBeVisible();
   });
 });
 
-test('Forget my keys reaches the run the tab started under its older visitor id', async ({ browser }) => {
+test('A key removed in Settings reaches the run the tab started under its older visitor id', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }) => {
     await startPairRun(first);
     await secondArrives();
     await openTab(first, 'settings');
-    await first.getByRole('button', { name: 'Forget my keys', exact: true }).click();
-    await expect(first.getByText('Keys forgotten. Your held run and chat agents have been cleared.', { exact: true })).toBeVisible();
-    expect(await runHeldFor(id), 'the run that can hold a key is gone').toBeNull();
+    // A key taken away in Settings has the server let go of what could hold one.
+    await saveKey(first, 'openai', 'fixture-openai');
+    await removeKey(first, 'openai');
+    await expect.poll(() => runHeldFor(id), 'the run that can hold a key is gone').toBeNull();
   });
 });
 
@@ -616,7 +618,7 @@ test('Run again lets go of the run the tab started under its older visitor id', 
   // Run again reads the launch Settings saved, so the run before it starts there.
   await withTabs(browser, '/sim?tab=settings', async tabs => {
     const { first, secondArrives } = tabs;
-    await first.getByRole('button', { name: 'Launch simulation', exact: true }).click();
+    await (await openRunForm(first)).click();
     await expect(finishedRun(first)).toBeVisible({ timeout: 30_000 });
     const { runKey } = await heldByTab(first);
     await secondArrives();
