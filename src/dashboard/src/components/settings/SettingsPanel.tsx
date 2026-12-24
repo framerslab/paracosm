@@ -671,7 +671,8 @@ export function SettingsPanel({ events = [], initialSubTab = 'config', onClearLo
       if (launchStorage) writeActiveRunActors(launchStorage, actors, scenario.id);
       const res = await fetch('/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // The token of the run this tab started before, which this one replaces.
+        headers: { 'Content-Type': 'application/json', ...tabRunHeader(readTabRun()?.runKey) },
         // Tier 2 Spec 2B: UI-initiated runs capture kernel snapshots
         // so every turn is fork-eligible from the Reports tab.
         body: JSON.stringify({ ...config, ...keys, captureSnapshots: true }),

@@ -23,7 +23,7 @@ import { keepActiveRunActors, modelCallFields, writeActiveRunActors } from '../.
 import { useToast } from '../shared/Toast';
 import { resolveSetupRedirectHref, type RunSection } from '../../tab-routing';
 import { markRunLaunchHandoff } from '../../scenario-sync';
-import { keepTabRun } from '../../tab-run';
+import { keepTabRun, readTabRun, tabRunHeader } from '../../tab-run';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { atLimitAfter, atLimitReset } from './first-screen/words';
 import styles from './QuickstartView.module.scss';
@@ -279,7 +279,9 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
         };
         const setupRes = await fetch('/setup', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          // The reset above let go of the run this tab started before. Where it was skipped, over a twin's
+          // result, or did not reach the server, the token has this run replace that one.
+          headers: { 'Content-Type': 'application/json', ...tabRunHeader(readTabRun()?.runKey) },
           body: JSON.stringify(setupBody),
         });
         if (!setupRes.ok) {
@@ -369,7 +371,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       };
       const setupRes = await fetch('/setup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...tabRunHeader(readTabRun()?.runKey) },
         body: JSON.stringify(setupBody),
       });
       if (!setupRes.ok) {
