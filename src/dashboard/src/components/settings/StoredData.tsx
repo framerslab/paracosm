@@ -39,6 +39,7 @@ export interface WipeOutcome {
   refused?: boolean;
 }
 
+/** What the rows show and what each press does, from the page that holds the runs (App.tsx) and the server's own answer. */
 export interface StoredDataProps {
   /** The runs this browser keeps. */
   kept: Pick<UseLocalHistoryApi, 'entries' | 'stored' | 'outOfRoom' | 'clear'>;
@@ -58,6 +59,7 @@ export interface StoredDataProps {
   adminWrite: boolean;
 }
 
+/** The group Stored data: the rows of what this browser keeps, and of the server's token and data where it takes admin writes. */
 export function StoredData({ kept, runOnScreen, onClearRun, onWipeServer, onWipedAway, onOpen, hosted, adminWrite }: StoredDataProps) {
   const root = useRef<HTMLElement>(null);
   const headingId = useId();
@@ -223,9 +225,13 @@ function RunOnScreen({ run, server, onClear }: { run: StoredDataProps['runOnScre
   const turn = useRef(0);
   const last = useRef<AskToLetGo | null>(null);
 
-  // Another run came on screen: what became of the one before is said no more.
+  // Another run came on screen: what became of the one before is said no more, nor asked for again.
   const shown = run !== null;
-  useEffect(() => { if (shown) setAnswer(null); }, [shown]);
+  useEffect(() => {
+    if (!shown) return;
+    turn.current += 1;
+    setAnswer(null);
+  }, [shown]);
 
   const ask = useCallback(async (letGo: AskToLetGo): Promise<void> => {
     turn.current += 1;

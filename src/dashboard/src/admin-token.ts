@@ -67,7 +67,10 @@ function announce(): void {
 // reload. A token held in memory here still counts, whatever storage says.
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event: StorageEvent) => {
-    if (event.key === null || event.key === ADMIN_TOKEN_STORAGE_KEY) announce();
+    if (event.key !== null && event.key !== ADMIN_TOKEN_STORAGE_KEY) return;
+    // What the server refused here was followed by another thing done with a token.
+    refusedByServer = false;
+    announce();
   });
 }
 

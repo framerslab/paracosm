@@ -12,6 +12,7 @@ import type { RunFacts, SimEvent } from './useSSE';
 import {
   DEFAULT_HISTORY_CAP,
   deleteHistoryEntry,
+  forgetHistory,
   HISTORY_STORAGE_KEY,
   makeHistoryId,
   migrateLegacySlot,
@@ -126,27 +127,32 @@ export function useLocalHistory(
   const [outOfRoom, setOutOfRoom] = useState(wasRefused);
   // The ring as it is now, for a change made before the page draws the last one.
   const ring = useRef(entries);
-  /** Puts a changed ring on the page and in the storage, and notes whether the storage took it. */
-  const keep = useCallback((next: LocalHistoryEntry[]) => {
+  // The runs a refused write left on this page alone.
+  const unsaved = useRef<LocalHistoryEntry[]>([]);
+  /** Puts a ring on the page, with what the storage refused of it. */
+  const show = useCallback((next: LocalHistoryEntry[], refused: boolean) => {
+    const stored = refused ? new Set(readHistory(storage).map(entry => entry.id)) : null;
+    unsaved.current = stored ? next.filter(entry => !stored.has(entry.id)) : [];
     ring.current = next;
     setEntries(next);
-    const refused = !writeHistory(storage, next);
     setOutOfRoom(refused);
     noteRefused(refused);
   }, [storage]);
+  /** Puts a changed ring on the page and in the storage, and notes whether the storage took it. */
+  const keep = useCallback((next: LocalHistoryEntry[]) => show(next, !writeHistory(storage, next)), [show, storage]);
 
-  // Another tab kept, removed or cleared a run: the ring is what the storage holds now.
+  // Another tab kept, removed or cleared a run: the ring is what the storage holds now, and a run it refused
+  // from this page is tried again beside it.
   useEffect(() => {
     const read = (event: StorageEvent) => {
       if (event.key !== null && event.key !== HISTORY_STORAGE_KEY) return;
-      ring.current = readHistory(storage);
-      setEntries(ring.current);
-      setOutOfRoom(false);
-      noteRefused(false);
+      const held = readHistory(storage);
+      if (unsaved.current.length > 0) keep([...unsaved.current, ...held].slice(0, maxSize));
+      else show(held, false);
     };
     window.addEventListener('storage', read);
     return () => window.removeEventListener('storage', read);
-  }, [storage]);
+  }, [storage, keep, show, maxSize]);
 
   // One-time legacy migration. Runs on mount per scenario; safe to
   // re-run because migrateLegacySlot returns null when the key is
@@ -211,7 +217,8 @@ export function useLocalHistory(
     [keep],
   );
 
-  const clear = useCallback(() => keep([]), [keep]);
+  // Taken out, not written over: a storage that refuses a write lets go of what it holds all the same.
+  const clear = useCallback(() => show([], !forgetHistory(storage)), [show, storage]);
 
   const stored = useCallback(() => (storage === NO_STORAGE ? null : storedRuns(storage)), [storage]);
 

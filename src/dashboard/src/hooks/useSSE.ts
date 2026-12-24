@@ -509,12 +509,13 @@ export function useSSE(options: UseSSEOptions = {}) {
 
   /**
    * Empties the page's view of its run at once, and answers the request that
-   * asks the server to let go of the run named, or with none of the visitor's
-   * current one. The request says whether the server answered, and can be made
+   * asks the server to let go of that run (reset() below says which it names).
+   * Settings sends it from its row. The request says whether the server answered, and can be made
    * again; it carries the run's token as the tab held it when the view emptied.
    */
-  const emptyRunNamed = useCallback((heldRunKey: string | null): AskToLetGo => {
+  const emptyPage = useCallback((): AskToLetGo => {
     const waitedFor = waitingRunKeyRef.current;
+    const heldRunKey = runKeyRef.current ?? waitedFor ?? (replaySessionId ? null : readTabRun()?.runKey ?? null);
     const token = tabRunHeader(heldRunKey);
     clearLocalRun();
     return async () => {
@@ -534,7 +535,7 @@ export function useSSE(options: UseSSEOptions = {}) {
       if (waitedFor !== null && waitingRunKeyRef.current === null) reconnectRef.current?.();
       return answered;
     };
-  }, [clearLocalRun]);
+  }, [clearLocalRun, replaySessionId]);
 
   /**
    * Clear all client-side SSE state AND tell the server to drop the
@@ -552,20 +553,8 @@ export function useSSE(options: UseSSEOptions = {}) {
    * replay's run, and the run the tab started keeps its token.
    */
   const reset = useCallback(async (): Promise<void> => {
-    await emptyRunNamed(runKeyRef.current ?? waitingRunKeyRef.current ?? (replaySessionId ? null : readTabRun()?.runKey ?? null))();
-  }, [emptyRunNamed, replaySessionId]);
-
-  /**
-   * The Clear of Settings, which asks the server once. It empties the page's
-   * view at once and answers the request that lets go of the run on the
-   * server, to be sent now and, unanswered, again. It names the run reset()
-   * names; on a saved replay, whose run the server holds for nobody, it names
-   * none but a run the page waits for, so the server lets go of the visitor's
-   * current run.
-   */
-  const emptyPage = useCallback((): AskToLetGo => emptyRunNamed(replaySessionId
-    ? waitingRunKeyRef.current
-    : runKeyRef.current ?? waitingRunKeyRef.current ?? readTabRun()?.runKey ?? null), [emptyRunNamed, replaySessionId]);
+    await emptyPage()();
+  }, [emptyPage]);
 
   /**
    * The server has let go of a run, and the page has emptied its view of it.
