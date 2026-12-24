@@ -14,7 +14,8 @@
  *   and control is 44 px tall, and axe finds nothing.
  * - From 320 to 1440 px the controls are one row and nothing scrolls
  *   sideways: every column from 768 px, no kind column from 600, two lines a
- *   row below that and at 200 per cent text.
+ *   row below that and at 200 per cent text. On a phone on its side the panel
+ *   scrolls whole, so its rows have the height the controls held.
  * - A row opens in place on its data, with Copy, by press and by key; the
  *   words a model wrote carry their mark. The rows are one stop of the Tab
  *   key, with the arrow keys, Page Up, Page Down, Home and End between them.
@@ -260,6 +261,34 @@ test.describe('the example run', () => {
     await expect(count(page)).toHaveText('221 events', { timeout: 30_000 });
     await (await reach(page, DECISION)).click();
     await expect(log(page).getByRole('group', { name: `The data of event ${DECISION}` })).toBeVisible();
+    expect(await sideways(page)).toEqual([]);
+  });
+
+  test('on a phone on its side the panel scrolls whole, and the keyboard and Go to latest reach its end', async ({ page }) => {
+    await openLog(page, { size: { width: 844, height: 390 } });
+    await page.screenshot({ path: `${PICTURES}/844x390-dark-as-it-opens.png` });
+    const tab = (await page.locator('#tabpanel-settings').boundingBox())!;
+    const inView = async (place: number) => {
+      const box = (await row(page, place).boundingBox())!;
+      const foot = await latest(page).boundingBox().catch(() => null);
+      expect(box.y, `row ${place} under the tab row`).toBeGreaterThanOrEqual(tab.y - 1);
+      expect(box.y + box.height, `row ${place} over the foot`).toBeLessThanOrEqual((foot?.y ?? tab.y + tab.height) + 1);
+    };
+    await expect(latest(page)).toBeInViewport({ ratio: 0.9 });
+    await row(page, 0).focus();
+    await page.keyboard.press('PageDown');
+    const paged = await page.evaluate(() => Number((document.activeElement as HTMLElement).dataset.logRow));
+    expect(paged).toBeGreaterThan(1);
+    await inView(paged);
+    await expect(find(page), 'the controls scroll away with the rows').not.toBeInViewport();
+    expect(await rows(page).count(), 'rows in the page').toBeLessThan(60);
+    await latest(page).click();
+    await expect(row(page, 220)).toBeFocused();
+    await expect(latest(page)).toHaveCount(0);
+    await inView(220);
+    await page.keyboard.press('Home');
+    await expect(row(page, 0)).toBeFocused();
+    await inView(0);
     expect(await sideways(page)).toEqual([]);
   });
 

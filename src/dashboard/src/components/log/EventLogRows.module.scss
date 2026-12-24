@@ -42,6 +42,9 @@
   flex: 1;
   min-block-size: 0;
   overflow: hidden auto;
+  // The list keeps its own place as rows come and go: the browser's
+  // anchoring moved it a row's height under a press.
+  overflow-anchor: none;
   padding-inline: var(--page-inset) var(--page-inset-end);
   scrollbar-gutter: var(--scrollbar-gutter);
 
@@ -328,6 +331,14 @@ div.row {
 .foot {
   flex: none;
   padding: 0 var(--log-inset-end, var(--page-inset)) 10px var(--page-inset);
+  background: var(--bg-deep);
+
+  // Where the panel scrolls whole, the foot holds to its end, or it would be out of view with the list's.
+  @media (max-height: 500px) {
+    position: sticky;
+    inset-block-end: 0;
+    padding-block-end: 6px;
+  }
 }
 
 .footRow {
@@ -335,4 +346,6 @@ div.row {
   justify-content: flex-end;
   padding-block-start: 10px;
   border-block-start: 1px solid var(--edge-control);
+
+  @media (max-height: 500px) { padding-block-start: 6px; }
 }

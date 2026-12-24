@@ -28,7 +28,10 @@
     --log-inset-end: var(--page-inset-end);
 
     overflow-y: auto;
+    overflow-anchor: none;
     scrollbar-gutter: var(--scrollbar-gutter);
+    // A row the keyboard reaches stops over the foot, which holds to the window's (EventLogRows.module.scss).
+    scroll-padding-block-end: 64px;
   }
 }
 
