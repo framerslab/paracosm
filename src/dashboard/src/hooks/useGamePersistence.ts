@@ -225,14 +225,19 @@ export function useGamePersistence(
     }
   }, [scenarioShortName]);
 
-  const clearCache = useCallback(() => {
+  /** Forgets the run this browser cached for the scenario, and leaves the server's to the caller. */
+  const forgetCache = useCallback(() => {
     // Storage can be refused by the browser; the server's run is still let go.
     try {
       localStorage.removeItem(storageKey(scenarioShortName, 'game-data'));
       localStorage.setItem(storageKey(scenarioShortName, 'cleared'), Date.now().toString());
     } catch { /* storage unavailable */ }
-    fetch('/clear', { method: 'POST' }).catch(() => {});
   }, [scenarioShortName]);
 
-  return { save, load, pickFile, parseFile, cacheEvents, restoreFromCache, clearCache };
+  const clearCache = useCallback(() => {
+    forgetCache();
+    fetch('/clear', { method: 'POST' }).catch(() => {});
+  }, [forgetCache]);
+
+  return { save, load, pickFile, parseFile, cacheEvents, restoreFromCache, forgetCache, clearCache };
 }

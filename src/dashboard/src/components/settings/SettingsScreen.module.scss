@@ -151,23 +151,7 @@
   }
 }
 
-.leftFoot {
-  display: grid;
-  align-content: start;
-  gap: 16px;
-}
-
 /* What the sections share. */
-
-// The server's admin token, a group of its own under Stored data.
-.group {
-  min-inline-size: 0;
-  margin: 0;
-  padding: 0;
-  border: 0;
-
-  legend { padding: 0; }
-}
 
 .keys {
   container: settings-keys / inline-size;
@@ -419,7 +403,7 @@
 
   .row[data-state='none'][data-use] & { grid-row: 2; }
 
-  .row[data-state='refused'] & > * { flex: 1; }
+  .row:is([data-state='refused'], [data-state='token']) & > * { flex: 1; }
 }
 
 .joined {
@@ -451,7 +435,8 @@
 .refusal,
 .note,
 .providerFields,
-.fieldNote {
+.fieldNote,
+.whole {
   grid-column: 1 / -1;
   min-inline-size: 0;
 }
@@ -566,6 +551,47 @@
 // With Use for runs beside the name the row needs more room for its three keys.
 @container settings-keys (min-width: 32em) {
   .row[data-state='saved'][data-use='button'] { @include wide-row; }
+}
+
+/* Stored data: the rows of API keys, with a link to Library in the first. */
+
+.openLibrary {
+  grid-column: 1;
+  justify-self: start;
+}
+
+// On a desktop the link stands beside its Clear, where the name keeps its one line.
+@media (min-width: 1100px) {
+  @container settings-keys (min-width: 29em) {
+    .stored .row[data-stored='runs'][data-state='none'] {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+
+      .none { grid-column: 1; }
+
+      .openLibrary {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+      }
+
+      .controls { grid-column: 3; }
+    }
+  }
+}
+
+// At 200 per cent text on a phone a row's button goes under its line, and Save under the token's field.
+@container settings-keys (max-width: 16em) {
+  .stored {
+    .row[data-state='none'] .controls {
+      grid-column: 1 / -1;
+      grid-row: auto;
+      justify-self: start;
+    }
+
+    .controls,
+    .fieldRow { flex-wrap: wrap; }
+
+    .field { flex-basis: 100%; }
+  }
 }
 
 // Three words of 200 per cent text do not share a phone's width: each key takes a line of the outline.

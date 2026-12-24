@@ -115,16 +115,46 @@ export function readHistory(storage: StorageLike): LocalHistoryEntry[] {
   }
 }
 
-/** Serialize + write the ring. Silently swallows quota errors. */
+/**
+ * Serialize + write the ring. Answers whether the storage took it: false
+ * where it refused, as a full one does, and what it held before stays.
+ */
 export function writeHistory(
   storage: StorageLike,
   entries: LocalHistoryEntry[],
-): void {
+): boolean {
   try {
     storage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(entries));
+    return true;
   } catch {
-    // QuotaExceededError or similar — skip. Caller can retry after
-    // dropping entries if they care about recovery.
+    return false;
+  }
+}
+
+/** What a browser's storage holds of the ring. */
+export interface StoredRuns {
+  count: number;
+  /** The length of what is stored, a character a byte. */
+  bytes: number;
+}
+
+/**
+ * How many runs the storage holds and how much room they take, read from the
+ * storage itself: a run it refused is in the page's ring and not in here.
+ * Null where the storage cannot be read.
+ */
+export function storedRuns(storage: StorageLike): StoredRuns | null {
+  let raw: string | null;
+  try {
+    raw = storage.getItem(HISTORY_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  try {
+    const ring: unknown = JSON.parse(raw ?? '[]');
+    return { count: Array.isArray(ring) ? ring.length : 0, bytes: raw?.length ?? 0 };
+  } catch {
+    return { count: 0, bytes: raw?.length ?? 0 };
   }
 }
 

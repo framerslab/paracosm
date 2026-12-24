@@ -1,9 +1,10 @@
 /**
  * Settings: whose key a run uses, the models it runs on and what they cost,
- * and web search, on one screen of two columns, with the event log on a tab
- * beside it. What is chosen here holds from that moment, for Run's Start,
- * Run again and the leaders a run writes. Under the columns, behind one shut
- * row, stands the run form (RunForm.tsx), until Run can do all it does.
+ * web search, and what this browser keeps, on one screen of two columns, with
+ * the event log on a tab beside it. What is chosen here holds from that
+ * moment, for Run's Start, Run again and the leaders a run writes. Under the
+ * columns, behind one shut row, stands the run form (RunForm.tsx), until Run
+ * can do all it does.
  *
  * What the server says of itself, its keys, its providers and its limits,
  * is read once for the page (useServerFacts); opening Settings asks for it
@@ -21,7 +22,6 @@ import { formatResetTime } from '../quickstart/first-screen/launchFailure';
 import { Chevron } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { limitScope, noFreeRunLeft, useServerFacts } from '../quickstart/first-screen/useServerFacts';
-import { AdminTokenField } from './AdminTokenField';
 import { ApiKeys } from './ApiKeys';
 import { ModelsAndCost, type RunOnScreen } from './ModelsAndCost';
 import { providerLabel } from './providers';
@@ -29,7 +29,7 @@ import { RunForm, RUN_SETTINGS_ID } from './RunForm';
 import { runsOn, runsUse } from './runsOn';
 import { settingsPanelId, SettingsTabRow, settingsTabId, type SettingsView } from './SettingsTabRow';
 import { OFFLINE, RUN_FORM, RUN_FORM_HOLDS, runsNow, SETTINGS_DID_NOT_LOAD, type FreeRunFacts } from './settingsWords';
-import { StoredDataControls } from './StoredDataControls';
+import { StoredData, type StoredDataProps } from './StoredData';
 import { useConsentCover } from './useConsentCover';
 import { useTabKeys, type KeyName } from './useTabKeys';
 import { WebSearch } from './WebSearch';
@@ -38,9 +38,8 @@ import styles from './SettingsScreen.module.scss';
 export interface SettingsPanelProps {
   /** What the page knows of the feed the events come from, which the log reads for its waiting, failed and missing states. */
   logFeed?: LogFeed;
-  onClearLocal?: () => void;
-  onWipeServer?: () => void;
-  onOpenStoredData?: () => void;
+  /** What this browser keeps, and how the page lets go of it. */
+  storedData?: Omit<StoredDataProps, 'hosted' | 'adminWrite'>;
   /** The run's events, which the Event log tab lists. */
   events?: SimEvent[];
   /** The tab to open on: an address that names the event log opens it. */
@@ -125,7 +124,7 @@ function askedByAddress(): { key: KeyName | null; run: boolean } {
 }
 
 export function SettingsPanel({
-  events = [], logFeed, initialSubTab = 'config', onClearLocal, onWipeServer, onOpenStoredData, runOnScreen = null,
+  events = [], logFeed, initialSubTab = 'config', storedData, runOnScreen = null,
 }: SettingsPanelProps = {}) {
   const root = useRef<HTMLDivElement>(null);
   const formId = useId();
@@ -254,13 +253,12 @@ export function SettingsPanel({
                 <WebSearch keys={keys} choice={choice} onChoose={choose} server={server} runs={runs} />
               </div>
               <div className={styles.leftFoot}>
-                {onClearLocal && <StoredDataControls onClearLocal={onClearLocal} onWipeServer={onWipeServer} onOpen={onOpenStoredData} />}
-                {/* The credential Save to Disk, the server wipe and the scenario delete send, on a server that takes admin writes. */}
-                {server.adminWrite && (
-                  <fieldset className={styles.group}>
-                    <legend className={styles.name}>Admin Token</legend>
-                    <AdminTokenField />
-                  </fieldset>
+                {storedData && (
+                  <StoredData
+                    {...storedData}
+                    hosted={server.status === 'ready' ? server.hostedDemo === true : undefined}
+                    adminWrite={server.adminWrite === true}
+                  />
                 )}
               </div>
             </div>
