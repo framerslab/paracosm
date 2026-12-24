@@ -12,6 +12,7 @@ import { marsScenario } from '../../src/engine/scenarios/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
 import { buildRunArtifact } from '../../src/runtime/io/build-artifact.js';
 import { buildForgedToolbox } from '../../src/runtime/orchestrator/tool-ledger.js';
+import { MODEL_PRICING } from '../../src/runtime/economics/pricing.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(here, '../..');
@@ -928,4 +929,41 @@ test('a verdict a stop ended says nothing failed: no verdict_skipped for the pai
     generateObjectImpl: (async () => { throw new Error('the model is down'); }) as any,
   });
   assert.deepEqual(events.map(e => [e.event, e.data.reason]), [['verdict_skipped', 'generation_failed']]);
+});
+
+test('a verdict’s frame says what its one call cost, as a stage of its own, for a pair and for a ranking', async () => {
+  const [a, b] = atlasRuns();
+  /** A judge whose provider reports what the call used. */
+  const metered = (response: unknown, usage?: Record<string, number>) =>
+    (async () => ({ object: response, text: JSON.stringify(response), usage })) as any;
+  const judged = async (kind: 'pair' | 'cohort', verdictModel: string, usage?: Record<string, number>, provider = 'openai') => {
+    const { events, broadcast } = captureBroadcast();
+    const common = { credentials: { provider }, verdictModel, turns: 6, scenario: atlasLab, broadcast };
+    if (kind === 'pair') await judgePair({ ...common, a, b, generateObjectImpl: metered(PAIR_RESPONSE, usage) });
+    else await judgeCohort({ ...common, runs: [a, b], generateObjectImpl: metered(COHORT_RESPONSE, usage) });
+    return events.find(e => e.event === (kind === 'pair' ? 'verdict' : 'cohort_verdict'))!.data._cost;
+  };
+
+  // The provider's own figure stands where it sends one.
+  const pair = await judged('pair', 'gpt-6.2-sol', { totalTokens: 9_000, costUSD: 0.0421 });
+  assert.equal(pair.totalCostUSD, 0.0421);
+  assert.equal(pair.llmCalls, 1);
+  assert.deepEqual(pair.breakdown, { verdict: { totalTokens: 9_000, totalCostUSD: 0.0421, calls: 1 } });
+
+  // Token counts alone are priced at the verdict's own model, not at a leader's.
+  for (const model of ['gpt-6.2-sol', 'gpt-6.3-astra']) {
+    const rate = MODEL_PRICING[model];
+    const cohort = await judged('cohort', model, { promptTokens: 8_000, completionTokens: 1_000, totalTokens: 9_000 });
+    assert.equal(cohort.totalCostUSD, (8_000 * rate.input + 1_000 * rate.output) / 1_000_000, model);
+    assert.deepEqual(Object.keys(cohort.breakdown), ['verdict']);
+  }
+
+  // A model on this machine bills nothing, and the frame says why the cost is 0.
+  const local = await judged('pair', 'qwen2.5:7b', { promptTokens: 8_000, completionTokens: 1_000, totalTokens: 9_000 }, 'ollama');
+  assert.equal(local.totalCostUSD, 0);
+  assert.equal(local.localModel, true);
+
+  // A provider that reports no usage: the cost is not known, so the frame names none.
+  assert.equal(await judged('pair', 'gpt-6.2-sol', {}), undefined);
+  assert.equal(await judged('pair', 'gpt-6.2-sol'), undefined);
 });

@@ -18,8 +18,9 @@
  *   decided, or the run is dropped, no file holds a frame of its recording.
  *   A run read back after a restart keeps the actor-turn count it had
  *   live, so a turn one actor reported twice counts once.
- * - The saved cost is each actor's final artifact cost, summed, also when
- *   two artifacts share a run id.
+ * - The saved cost is each actor's final artifact cost and the verdict's,
+ *   summed, also when two artifacts share a run id; the run's records in the
+ *   Library and their totals add up to the same.
  * - `?speed=` paces a replay; the replay of another visitor's run carries no
  *   brief that visitor compiled; the Library offers no session link the
  *   store no longer holds, and lists its runs with no links when the store
@@ -560,14 +561,14 @@ function pairWithArtifacts(runIds: string[], options: { sharedRunId?: boolean } 
   };
 }
 
-test("a saved pair run's cost is the sum of its two actors' final artifact costs", async () => {
+test("a saved pair run's cost is its two actors' final artifact costs and its verdict's", async () => {
   const titles = titleStub();
   await withVisitors(async ({ cookied }) => {
     const a = cookied();
     const saved = await finishRun(a);
     assert.equal(saved.status, 'saved', JSON.stringify(saved));
     const cost = (await listSessions(a))[0]?.totalCostUSD;
-    assert.ok(cost !== undefined && Math.abs(cost - 0.5) < 1e-9, `0.20 + 0.30, got ${cost}`);
+    assert.ok(cost !== undefined && Math.abs(cost - 0.55) < 1e-9, `0.20 + 0.30 + 0.05 for the verdict, got ${cost}`);
   }, { extra: { ...NO_TWIN, generateText: titles.generateText, sessionStore: memoryStore(), runPairSimulations: pairWithArtifacts([]) } });
 });
 
@@ -578,8 +579,43 @@ test("a saved pair run's cost counts both actors when their artifacts share a ru
     const saved = await finishRun(a);
     assert.equal(saved.status, 'saved', JSON.stringify(saved));
     const cost = (await listSessions(a))[0]?.totalCostUSD;
-    assert.ok(cost !== undefined && Math.abs(cost - 0.5) < 1e-9, `0.20 + 0.30, got ${cost}`);
+    assert.ok(cost !== undefined && Math.abs(cost - 0.55) < 1e-9, `0.20 + 0.30 + 0.05 for the verdict, got ${cost}`);
   }, { extra: { ...NO_TWIN, generateText: titles.generateText, sessionStore: memoryStore(), runPairSimulations: pairWithArtifacts([], { sharedRunId: true }) } });
+});
+
+test("the Library's rows and totals for a pair add up to its saved run's cost, the verdict's counted once", async () => {
+  const titles = titleStub();
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const saved = await finishRun(a);
+    assert.equal(saved.status, 'saved', JSON.stringify(saved));
+    const savedCost = (await listSessions(a))[0]?.totalCostUSD ?? 0;
+    interface Row { runId: string; bundleId?: string; costUSD?: number; verdictCostUSD?: number }
+    const read = async <T>(path: string) => a.json<T>(path);
+    // The verdict's cost is written once it comes, after the leaders' records.
+    const leaders = await waitFor(async () => {
+      const { runs } = await read<{ runs: Row[] }>('/api/v1/runs');
+      return runs.some(row => row.verdictCostUSD !== undefined) && runs;
+    }, 'the verdict\'s cost on a record');
+    const near = (value: number | undefined, wanted: number, what: string) =>
+      assert.ok(value !== undefined && Math.abs(value - wanted) < 1e-9, `${what}: ${wanted}, got ${value}`);
+    near(savedCost, 0.55, 'the saved run');
+    // Each leader's record keeps the leader's own cost, and one of them the verdict's.
+    assert.deepEqual(leaders.map(row => row.costUSD).sort(), [0.2, 0.3]);
+    assert.deepEqual(leaders.flatMap(row => row.verdictCostUSD ?? []), [0.05]);
+    near((await read<{ runs: Row[] }>('/api/v1/runs?group=run')).runs[0].costUSD, savedCost, 'the run\'s row');
+    near((await read<{ totalCostUSD: number }>('/api/v1/runs/aggregate?group=run')).totalCostUSD, savedCost, 'the totals by run');
+    near((await read<{ totalCostUSD: number }>('/api/v1/runs/aggregate')).totalCostUSD, savedCost, 'the totals by leader record');
+    near((await read<{ costTotalUSD: number }>(`/api/v1/bundles/${leaders[0].bundleId}/aggregate`)).costTotalUSD, savedCost, 'the bundle\'s total');
+  }, {
+    extra: {
+      ...NO_TWIN,
+      generateText: titles.generateText,
+      sessionStore: memoryStore(),
+      runHistoryStore: createSqliteRunHistoryStore({ dbPath: ':memory:', databaseOptions: { type: 'memory' } }),
+      runPairSimulations: pairWithArtifacts([]),
+    },
+  });
 });
 
 test("the Library offers no session link for a run whose saved session the store no longer holds", async () => {
