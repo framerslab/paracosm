@@ -227,16 +227,16 @@ function resolveVerdictModel(
     case 'cheap':
       return provider === 'anthropic'
         ? 'claude-haiku-5-5'
-        : 'gpt-5.4-mini';
+        : 'gpt-6.1-terra';
     case 'flagship':
       return provider === 'anthropic'
         ? 'claude-opus-5-5'
-        : 'gpt-5.4-pro';
+        : 'gpt-6.3-astra';
     case 'balanced':
     default:
       return provider === 'anthropic'
         ? 'claude-sonnet-5-5'
-        : 'gpt-5.4';
+        : 'gpt-6.2-sol';
   }
 }
 
@@ -1021,7 +1021,7 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
       // the broadcast, leaving the dashboard with no verdict and
       // no explanation — exactly the user-reported "I see no
       // victor for cohort runs" failure. Cheap-tier models
-      // (gpt-5.4-nano, claude-haiku-5-5) hit the rankings array
+      // (gpt-6-luna, claude-haiku-5-5) hit the rankings array
       // schema (min 2 entries, each with rank + scores + rationale)
       // more often than they hit the simpler pair Verdict schema,
       // so cohort runs lost the banner where pair runs kept it.

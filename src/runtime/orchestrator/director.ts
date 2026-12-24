@@ -348,7 +348,7 @@ export class EventDirector {
     ctx: DirectorContext,
     maxEvents: number = 3,
     provider: LlmProvider = 'openai',
-    model: string = 'gpt-5.4',
+    model: string = 'gpt-6.2-sol',
     instructions?: string,
     onUsage?: (result: { usage?: { totalTokens?: number; promptTokens?: number; completionTokens?: number; costUSD?: number } }) => void,
     /**

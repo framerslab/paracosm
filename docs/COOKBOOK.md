@@ -50,9 +50,9 @@ const wm = await WorldModel.fromPrompt(
   },
   {
     provider: 'openai',
-    model: 'gpt-5.4-nano',
+    model: 'gpt-6-luna',
     draftProvider: 'openai',
-    draftModel: 'gpt-5.4-mini',
+    draftModel: 'gpt-6.1-terra',
     webSearch: false,
     onProgress: (hook, status) => console.log(`[${status}] ${hook}`),
   },
@@ -160,7 +160,7 @@ import { WorldModel } from 'paracosm';
 
 const compiled = await compileScenario(worldJson, {
   provider: 'openai',
-  model: 'gpt-5.4-nano',
+  model: 'gpt-6-luna',
   cache: true,
 });
 const wm = WorldModel.fromScenario(compiled);
@@ -183,7 +183,7 @@ const result = await wm.quickstart({
   seed: 42,
   captureSnapshots: true,
   provider: 'openai',
-  model: 'gpt-5.4-nano',
+  model: 'gpt-6-luna',
 });
 ```
 

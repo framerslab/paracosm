@@ -78,7 +78,7 @@ How many people the colony starts with, and its departments.
 | Led by | `departments[].role` | text, 2 to 80 characters | `"Chief Medical Officer"` |
 | Advises on | `departments[].instructions` | text, 1 to 4,000 characters | `"You are the Chief Medical Officer of a Mars colony. You analyze he…"` |
 | — | `departments[].icon` | text | `"🏥"` |
-| — | `departments[].defaultModel` | text | `"gpt-5.4-mini"` |
+| — | `departments[].defaultModel` | text | `"gpt-6.1-terra"` |
 
 ## Leaders
 

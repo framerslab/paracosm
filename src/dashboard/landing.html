@@ -506,7 +506,7 @@ runs.<span class="fn">forEach</span>(({ actor, artifact }) =&gt; console.<span c
 <span class="kw">const</span> client = <span class="fn">createParacosmClient</span>({
   provider: <span class="str">'openai'</span>,
   costPreset: <span class="str">'economy'</span>,                 <span class="cm">// or 'quality' (default)</span>
-  models: { departments: <span class="str">'gpt-5.4'</span>, judge: <span class="str">'gpt-5.4'</span> },
+  models: { departments: <span class="str">'gpt-6.2-sol'</span>, judge: <span class="str">'gpt-6.2-sol'</span> },
   compilerProvider: <span class="str">'anthropic'</span>,           <span class="cm">// compile on a different provider</span>
   compilerModel: <span class="str">'claude-sonnet-5-5'</span>,
 });
@@ -760,7 +760,7 @@ paracosm init my-app --domain <span class="str">"AI lab Q4 release pressure"</sp
 <span class="kw">import</span> worldJson <span class="kw">from</span> <span class="str">'./my-world.json'</span> <span class="kw">with</span> { type: <span class="str">'json'</span> };
 
 <span class="cm">// 1. Compile JSON into a runnable ScenarioPackage (~$0.10, cached to disk)</span>
-<span class="cm">//    Defaults to OpenAI (gpt-5.4-mini). Pass provider: 'anthropic', any other</span>
+<span class="cm">//    Defaults to OpenAI (gpt-6.1-terra). Pass provider: 'anthropic', any other</span>
 <span class="cm">//    AgentOS provider id, or 'ollama' with a pulled model to run offline.</span>
 <span class="kw">const</span> scenario = <span class="kw">await</span> <span class="fn">compileScenario</span>(worldJson);
 <span class="kw">const</span> wm = WorldModel.<span class="fn">fromScenario</span>(scenario);

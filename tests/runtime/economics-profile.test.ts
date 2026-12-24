@@ -14,9 +14,9 @@ test('balanced profile preserves the default model mix', () => {
   });
 
   assert.equal(profile.id, 'balanced');
-  assert.equal(profile.models.departments, 'gpt-5.4');
-  assert.equal(profile.models.commander, 'gpt-4o');
-  assert.equal(profile.models.judge, 'gpt-5.4-mini');
+  assert.equal(profile.models.departments, 'gpt-6.2-sol');
+  assert.equal(profile.models.commander, 'gpt-6.2-sol');
+  assert.equal(profile.models.judge, 'gpt-6.1-terra');
   assert.equal(profile.verdict.mode, 'balanced');
   assert.equal(profile.search.mode, 'adaptive');
   // Default cohort batch concurrency. Sized so a 300-actor run lands
@@ -32,8 +32,8 @@ test('economy profile lowers expensive paths and exposes an envelope preview', (
     baseModels: DEFAULT_MODELS.openai,
   });
 
-  assert.equal(profile.models.departments, 'gpt-5.4-mini');
-  assert.equal(profile.models.commander, 'gpt-5.4-nano');
+  assert.equal(profile.models.departments, 'gpt-6-luna');
+  assert.equal(profile.models.commander, 'gpt-6.1-terra');
   assert.equal(profile.verdict.mode, 'cheap');
   assert.equal(profile.search.mode, 'gated');
   // Cheap-model profile rides on the same 8-actor pool as balanced;

@@ -192,7 +192,7 @@ test('generateSessionTitle defaults to provider-specific smallest model', async 
   await generateSessionTitle([frame('active_scenario', { name: 'Mars' })], 'openai', stub);
   await generateSessionTitle([frame('active_scenario', { name: 'Mars' })], 'anthropic', stub);
   assert.deepEqual(captured, [
-    { model: 'openai:gpt-5.4-nano', effort: undefined },
+    { model: 'openai:gpt-6-luna', effort: 'low' },
     { model: 'anthropic:claude-haiku-5-5', effort: 'low' },
   ]);
 });

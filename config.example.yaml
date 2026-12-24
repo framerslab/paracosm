@@ -52,9 +52,9 @@ customEvents:
 
 # Model configuration
 models:
-  commander: "gpt-5.4"
-  departments: "gpt-5.4-mini"
-  judge: "gpt-5.4"
+  commander: "gpt-6.2-sol"
+  departments: "gpt-6.1-terra"
+  judge: "gpt-6.2-sol"
 
 # Key personnel: seeded people with specialist titles. The commander names
 # every department head before turn 1, so none carries a head's title.

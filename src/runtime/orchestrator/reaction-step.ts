@@ -187,7 +187,7 @@ export async function runReactionStep(args: RunReactionStepArgs): Promise<Reacti
         stayOnProvider,
         ...(baseUrl ? { baseUrl } : {}),
         limits,
-        model: modelConfig.agentReactions || 'gpt-4o-mini',
+        model: modelConfig.agentReactions || 'gpt-6-luna',
         maxConcurrent: 25,
         reactionContextHook: scenario.hooks.reactionContextHook,
         batchSize: reactionBatchSize,

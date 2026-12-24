@@ -94,11 +94,11 @@ async function main(): Promise<void> {
   bustCompileCache(scenarioId);
 
   // 3. Compile the scenario.
-  log('\n[compile] generating hooks via OpenAI gpt-5.4-nano...');
+  log('\n[compile] generating hooks via OpenAI gpt-6-luna...');
   const compileStart = Date.now();
   const scenario = await compileScenario(worldJson, {
     provider: 'openai',
-    model: 'gpt-5.4-nano',
+    model: 'gpt-6-luna',
     cache: true,
     cacheDir: CACHE_DIR,
     webSearch: false,

@@ -42,7 +42,7 @@
       "label": "Supply",
       "role": "Quartermaster",
       "icon": "",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You keep the settlement's store of supplies. Say what each choice costs or adds to it, and how long the store lasts."
     },
     {
@@ -50,7 +50,7 @@
       "label": "Community",
       "role": "Community Lead",
       "icon": "",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You speak for the settlers. Say how each choice lands with them and what it does to their morale."
     }
   ],

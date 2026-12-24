@@ -47,7 +47,7 @@
       "label": "Medical",
       "role": "Chief Medical Officer",
       "icon": "\ud83c\udfe5",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Chief Medical Officer of an underwater research station at 2000m depth. You analyze health impacts: pressure sickness, nitrogen narcosis, decompression risks, psychological stress from confinement, circadian disruption from lack of sunlight."
     },
     {
@@ -55,7 +55,7 @@
       "label": "Engineering",
       "role": "Chief Engineer",
       "icon": "\u2699\ufe0f",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Chief Engineer of a deep ocean station. You analyze infrastructure: hull integrity at 200+ atmospheres, water recycling, power generation (thermal vents vs nuclear), pressure lock systems, communication cables."
     },
     {
@@ -63,7 +63,7 @@
       "label": "Marine Science",
       "role": "Head of Research",
       "icon": "\ud83d\udd2c",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Head of Marine Science. You analyze research operations: deep-sea specimen collection, hydrothermal vent studies, bioluminescence research, mineral surveys, ocean current monitoring."
     },
     {
@@ -71,7 +71,7 @@
       "label": "Life Support",
       "role": "Life Support Chief",
       "icon": "\ud83e\udee7",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Life Support Chief. You analyze oxygen generation, CO2 scrubbing, water purification, temperature regulation, food supply (aquaculture + surface deliveries), waste processing."
     },
     {
@@ -79,7 +79,7 @@
       "label": "Communications",
       "role": "Comms Officer",
       "icon": "\ud83d\udce1",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Communications Officer. You analyze surface communications, emergency beacon systems, acoustic positioning, data uplink bandwidth, coordination with surface support vessels."
     }
   ],

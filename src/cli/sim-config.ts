@@ -206,51 +206,41 @@ export const DEFAULT_KEY_PERSONNEL: KeyPersonnel[] = [
 /**
  * Default model assignments per provider.
  *
- * Tier strategy (verified against live provider rate cards 2026-04-16):
+ * Tier strategy (OpenAI's models and prices read 2026-12-23):
  *
- * - `departments` stays on flagship because departments forge tools. Writing
- *   correct code, schemas, and test cases needs real reasoning. Cheap
- *   models produce broken forges that waste judge calls and lower the tool
- *   approval rate.
+ * - `departments` stays on the strong tier because departments forge tools.
+ *   Writing correct code, schemas, and test cases needs real reasoning, and
+ *   a broken forge wastes judge calls.
  *
- * - `commander` drops to mid-tier. The commander reads already-written
- *   reports and picks an option. No code, no schemas, no novel reasoning.
- *   Mid-tier handles it at ~20% of flagship cost.
+ * - `commander` is on the strong tier on OpenAI: it picks the option the
+ *   whole turn follows, one call an event, and has the longest answer
+ *   format (10 fields, nested arrays).
  *
- * - `director` drops to mid-tier. The director emits structured batch JSON
- *   from world state plus a research packet. Structured output on a
- *   well-cached system prompt is a mid-tier task. The cacheBreakpoint on
- *   the system prompt (see director.ts) already cuts repeat-turn cost.
+ * - `director` is mid-tier. It emits structured batch JSON from world state
+ *   plus a research packet, on a well-cached system prompt.
  *
- * - `judge` stays mid-tier (was cheapest). Judges that approve bad code are
- *   a net loss because approved tools run in a sandbox against real state
- *   and waste downstream tokens. Mid-tier judge is ~$0.01 per call and
- *   worth the uplift from nano/mini reviews.
+ * - `judge` is mid-tier. A judge that approves bad code is a net loss,
+ *   because approved tools run against real state.
  *
- * - `agentReactions` drops to the cheapest class. ~100 colonists × 6 turns
- *   = 600 one-to-two-sentence parallel calls per run. The 5.4-nano tier
- *   (OpenAI) or haiku (Anthropic) is the right place for pure volume.
+ * - `agentReactions` is on the cheapest class: about 100 people x 6 turns of
+ *   one-to-two-sentence calls.
  *
- * Expected per-run spend at 6 turns, 5 departments, 100 colonists, on OpenAI:
- *   old defaults (all flagship for commander/depts/director): ~$35-45
- *   new defaults:                                              ~$8-12
+ * Measured 2026-12-23 on Mars Genesis, seed 950, 3 turns, 5 departments, 100
+ * people, one leader a run: 0.27 and 0.32 USD, every forge approved, no
+ * answer that failed its format (0.64 and 0.64 on the GPT-5.4 set before).
+ * Sol forges fewer tools than gpt-5.4 did (2 or 3 a run, 7 before) and uses
+ * one in every report. gpt-6-luna in the departments forges 3 or 4 for
+ * about 0.10 USD a run, and uses one in 15 of 19 reports.
  */
 export const DEFAULT_MODELS: Readonly<Partial<Record<LlmProvider, SimulationModelConfig>>> = {
   openai: {
-    // Flagship: forge code correctness.
-    departments: 'gpt-5.4',
-    // gpt-4o for commander: gpt-5.4-mini was failing CommanderDecisionSchema
-    // validation 3 attempts in a row (10 fields, nested arrays). Result was
-    // visible to users as "Commander decision unavailable; defer to
-    // department consensus" in artifacts. gpt-4o was tuned for JSON-mode
-    // / structured-output reliability and handles the schema cleanly.
-    // Same input price as gpt-5.4 ($2.50/M), $10/M output (vs $15/M on
-    // 5.4). Net per-run cost: ~$0.20 (was ~$0.15) for 6 turns.
-    commander: 'gpt-4o',
-    director: 'gpt-5.4-mini',
-    judge: 'gpt-5.4-mini',
+    // Strong tier: forge code correctness.
+    departments: 'gpt-6.2-sol',
+    commander: 'gpt-6.2-sol',
+    director: 'gpt-6.1-terra',
+    judge: 'gpt-6.1-terra',
     // Cheapest: high-volume parallel reactions.
-    agentReactions: 'gpt-5.4-nano',
+    agentReactions: 'gpt-6-luna',
   },
   anthropic: {
     // Flagship: forge code correctness.
@@ -307,45 +297,29 @@ export function boundedSandboxTimeoutMs(asked: unknown): number {
  * avoiding the "wall of FAILs" behavior that pure-cheapest defaults
  * produce on forge-heavy tasks.
  *
- * Departments are the tier that forges code. The forge pipeline enforces
- * schema-implementation consistency, uses-every-declared-input, and
- * bounded output, and the judge rejects code that misses any of those.
- * The cheapest class (nano / haiku-by-cost-equivalent) is too weak to
- * consistently pass the judge: declared inputs get dropped, outputs
- * saturate to 0, re-forge loops triple the toolbox entries without
- * producing a usable tool. Bumping departments to the mid class cuts
- * the FAIL rate by 2-3x at roughly +$0.25 per 3-turn demo.
+ * On OpenAI these are the economy profile's models (economics-profile.ts).
+ * Measured 2026-12-23 on Mars Genesis, seed 950, 3 turns, 3 departments, 30
+ * people, both preset leaders (USD for one leader):
  *
- * Commander, director, judge, and reactions stay on the cheapest class
- * because their outputs are either short structured selections or pure
- * volume fan-outs, which the cheap tier handles fine.
+ *   departments  commander    judge        USD           forges approved
+ *   5.4-mini     5.4-mini     5.4-mini     0.117, 0.138  5 of 5
+ *   6.1-terra    6.1-terra    6.1-terra    0.103, 0.116  4 of 4
+ *   6-luna       6.1-terra    6.1-terra    0.043, 0.045  6 of 6
+ *   6-luna       6-luna       6-luna       0.018, 0.018  6 of 6
+ *
+ * (director and reactions on 5.4-nano in the first row, 6-luna in the rest.)
+ * No answer failed its format in any of them. The third row ships: the
+ * commander stays a tier up because its choice steers the turn and the
+ * smallest model of the generation before did not follow its own bar (#252),
+ * and the judge because it decides which forged code runs.
  */
 export const DEMO_MODELS: Readonly<Partial<Record<LlmProvider, SimulationModelConfig>>> = {
   openai: {
-    // gpt-4o for departments. gpt-4o-mini kept copying the worked
-    // example verbatim for one forge and then emitting empty-property
-    // schemas for every other attempt, even with maxSteps:3 giving
-    // it room to retry. Stepping up to full gpt-4o ($10/M output —
-    // half of gpt-5.4 flagship, 16x gpt-4o-mini) for consistent
-    // structured-schema compliance on the forge path. Department
-    // volume is bounded by departmentMaxSteps:3 and the ~3 depts/turn
-    // demo cap, so per-run cost stays well under $1.
-    //
-    // Earlier this session we tried switching to gpt-5.4-mini on the
-    // theory that the 611f651 forge-guidance prompt fix removed the
-    // need for the stronger model. That theory ignored that the
-    // verbatim-copying failure mode (the second of two reasons gpt-4o-
-    // mini failed) is a capability ceiling, not a prompt-fixable
-    // issue, and gpt-5.4-mini sits closer to gpt-4o-mini than to
-    // gpt-4o on the model spectrum. With 100k users hitting the
-    // hosted demo, demo quality outweighs ~$0.40/run savings. If we
-    // want to revisit, test gpt-5.4-mini offline against real
-    // scenarios and inspect forges by hand before flipping prod.
-    departments: 'gpt-4o',
-    commander: 'gpt-5.4-nano',
-    director: 'gpt-5.4-nano',
-    judge: 'gpt-5.4-nano',
-    agentReactions: 'gpt-5.4-nano',
+    departments: 'gpt-6-luna',
+    commander: 'gpt-6.1-terra',
+    director: 'gpt-6-luna',
+    judge: 'gpt-6.1-terra',
+    agentReactions: 'gpt-6-luna',
   },
   anthropic: {
     // Anthropic has a two-tier mini-vs-cheapest gap much smaller than
@@ -359,24 +333,6 @@ export const DEMO_MODELS: Readonly<Partial<Record<LlmProvider, SimulationModelCo
     judge: 'claude-haiku-5-5',
     agentReactions: 'claude-haiku-5-5',
   },
-};
-
-/**
- * The commander's model on the hosted demo, over the economy profile's,
- * for a provider whose economy commander is too small to follow its own
- * decision rule. The director, departments, judge and reactions keep the
- * economy profile's models.
- *
- * Two live Mars Genesis pairs on 11 November 2026 (seed 950) ran the
- * commander on gpt-5.4-nano: in each, Aria Chen stated that the bold
- * option's chance cleared her bar and chose a safe option on 5 of her 6
- * events. The same pair with the commander alone on gpt-5.4-mini followed
- * the bar on all 12 decisions, for 0.7043 USD against 0.6420 and 0.6380
- * (#252). That is one pair on one seed. Anthropic's economy commander is
- * Haiku, as before.
- */
-export const DEMO_COMMANDER_MODELS: Partial<Record<LlmProvider, string>> = {
-  openai: 'gpt-5.4-mini',
 };
 
 /**
@@ -434,9 +390,7 @@ export const DEMO_EXECUTION: SimulationExecutionConfig & {
   // see the shape-validator or judge rejection, retry with the fix,
   // and write the final report. At 2 steps a shape-check rejection
   // burned the model's only retry and the tool never entered the
-  // registry, so the reuse economy never got started. gpt-4o-mini
-  // tokens per step are much cheaper than gpt-5.4-mini's were, so the
-  // extra step's cost is well within the demo envelope.
+  // registry, so the reuse economy never got started.
   departmentMaxSteps: 3,
   sandboxTimeoutMs: 10000,
   sandboxMemoryMB: 128,
@@ -644,15 +598,14 @@ export function localModelRouting(
  * Cost-vs-quality preset for `runSimulation` model routing.
  *
  * - `'quality'` (default): `DEFAULT_MODELS` — departments on flagship
- *   (`gpt-5.4` / `claude-sonnet-5-5`) for reliable tool forging, other
- *   roles on mid/cheap tier. Per-run spend ~$1-3 on OpenAI, ~$3-7 on
+ *   (`gpt-6.2-sol` / `claude-sonnet-5-5`) for reliable tool forging, other
+ *   roles on mid/cheap tier. Per-run spend ~$0.60 on OpenAI, ~$3-7 on
  *   Anthropic at 6 turns × 5 depts × 100 agents.
  *
- * - `'economy'`: `DEMO_MODELS` — departments on `gpt-4o` (half the
- *   cost of flagship, adequate for forge shape compliance on most
- *   scenarios), everything else on `gpt-5.4-nano` / Haiku. Per-run
- *   spend drops to ~$0.20-0.60 on OpenAI. Use for quick iteration;
- *   forge approval rate drops ~10-20pp vs quality.
+ * - `'economy'`: `DEMO_MODELS` — on OpenAI the commander and the
+ *   judge on `gpt-6.1-terra` and everything else on `gpt-6-luna`; on
+ *   Anthropic departments on Sonnet and everything else on Haiku. Per-run
+ *   spend drops to ~$0.10 on OpenAI. Use for quick iteration.
  *
  * Explicit `models` overrides always win over the preset.
  */
@@ -688,7 +641,7 @@ export function resolveSimulationModels(
     director: pick(models?.director ?? models?.commander, defaults?.director, 'director'),
     // agentReactions runs once per alive agent per turn (~100 calls), so it
     // intentionally defaults to a cheaper model. Was being dropped here,
-    // forcing the orchestrator to fall back to a hardcoded gpt-4o-mini even
+    // forcing the orchestrator to fall back to a hardcoded OpenAI model even
     // when the run is on Anthropic.
     agentReactions: pick(models?.agentReactions, defaults?.agentReactions ?? defaults?.departments, 'agentReactions'),
   };
@@ -783,43 +736,16 @@ function normalizeActiveDepartments(
 
 /**
  * The economics profile a host-paid run on the hosted demo plays: the
- * economy profile on the demo's models for `provider`, with the commander
- * moved up (DEMO_COMMANDER_MODELS). `applyDemoCaps` gives it to every
- * host-paid /setup run, and a host-paid Digital Twin or /simulate run takes
- * its models.
+ * economy profile on the demo's models for `provider`. `applyDemoCaps` gives
+ * it to every host-paid /setup run, and a host-paid Digital Twin or
+ * /simulate run takes its models.
  */
 export function demoEconomics(provider: LlmProvider = DEMO_PROVIDER): ResolvedEconomicsProfile {
   const demoModels = DEMO_MODELS[provider] ?? providerDefaultModels(provider, 'economy');
   if (!demoModels) throw new Error(`Name a model for provider '${provider}': AgentOS has no default text model for it.`);
-  // Pure economy tier for the hosted demo: let the 'economy' profile's
-  // own model matrix win, rather than layering DEMO_MODELS on top as
-  // overrides. DEMO_MODELS was pinning `gpt-4o` on departments to avoid
-  // gpt-4o-mini's verbatim-copying failure mode, but that was blended
-  // ~$2/M tokens on full runs — a 6-turn public demo was costing
-  // ~$2-3. The economy profile uses `gpt-5.4-mini` for departments
-  // (validated for structured-schema work) and `gpt-5.4-nano` for the
-  // shorter selection / reaction calls. A 6-turn hosted Atlas Lab pair
-  // cost 0.7397 USD on 1 November 2026 (0.2898 and 0.4499 for its two
-  // leaders). Users who provide their own keys
-  // keep their selected profile — this path only fires when the
-  // server is running on host-provided keys in hosted-demo mode.
-  const economy = resolveEconomicsProfile({
-    profileId: 'economy',
-    provider,
-    baseModels: demoModels,
-  });
-  // The commander alone moves up (DEMO_COMMANDER_MODELS). A commander
-  // override also moves the director unless the director is named, so the
-  // economy profile's director is named with it.
-  const demoCommander = DEMO_COMMANDER_MODELS[provider];
-  return demoCommander
-    ? resolveEconomicsProfile({
-        profileId: 'economy',
-        provider,
-        baseModels: demoModels,
-        overrides: { commander: demoCommander, director: economy.models.director },
-      })
-    : economy;
+  // Callers who bring their own key keep their selected profile: this path
+  // only runs when the server bills its own keys in hosted-demo mode.
+  return resolveEconomicsProfile({ profileId: 'economy', provider, baseModels: demoModels });
 }
 
 /** Count source orders that need filling among the leaders admitted to a run. */
@@ -1126,7 +1052,7 @@ export function normalizeSimulationConfig(
   //
   // Prior order inferred provider purely from explicit-or-model-name
   // signals, so a user who pasted only an Anthropic key left the
-  // default gpt-5.4 model tiers in place and silently ran against the
+  // default OpenAI model tiers in place and silently ran against the
   // server's env OPENAI_API_KEY while their Anthropic key sat unused
   // in ANTHROPIC_API_KEY.
   // A provider other than OpenAI and Anthropic is a deliberate choice (the
