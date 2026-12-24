@@ -2,7 +2,6 @@ import { withoutOutputPath } from '../server/services/run-record.js';
 import { DEFAULT_KEY_PERSONNEL, type NormalizedSimulationConfig } from './sim-config.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { apiKeyForProvider } from '../engine/provider/credentials.js';
-import type { LlmProvider } from '../engine/types.js';
 import { generateValidatedObject, type ValidatedObjectOptions } from '../llm/generateValidatedObject.js';
 import type { ZodType } from 'zod';
 import type { ActorConfig } from '../runtime/orchestrator/index.js';
@@ -18,7 +17,7 @@ import {
   type ScoreRow,
   type VerdictWords,
 } from './verdict-scores.js';
-import type { ResolvedEconomicsProfile } from '../runtime/economics/economics-profile.js';
+import { resolveVerdictModel } from '../runtime/economics/economics-profile.js';
 
 /**
  * Largest cohort that gets a full LLM-ranked verdict. Past this size
@@ -210,34 +209,6 @@ export function leaderTag(
   const fromName = name.toLowerCase().replace(/\s+/g, '-');
   if (fromName) return fromName;
   return `leader-${index}`;
-}
-
-/**
- * The verdict's model: Paracosm's pick by verdict mode on OpenAI and
- * Anthropic; on any other provider the run's own judge model, the model
- * the machine or the account is known to hold.
- */
-function resolveVerdictModel(
-  provider: LlmProvider,
-  economics: ResolvedEconomicsProfile,
-): string | null {
-  if (economics.verdict.mode === 'skip') return null;
-  if (provider !== 'openai' && provider !== 'anthropic') return economics.models.judge;
-  switch (economics.verdict.mode) {
-    case 'cheap':
-      return provider === 'anthropic'
-        ? 'claude-haiku-5-5'
-        : 'gpt-5.4-mini';
-    case 'flagship':
-      return provider === 'anthropic'
-        ? 'claude-opus-5-5'
-        : 'gpt-5.4-pro';
-    case 'balanced':
-    default:
-      return provider === 'anthropic'
-        ? 'claude-sonnet-5-5'
-        : 'gpt-5.4';
-  }
 }
 
 /** Options the server hands each runner along with the run's config. */
@@ -1021,7 +992,7 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
       // the broadcast, leaving the dashboard with no verdict and
       // no explanation — exactly the user-reported "I see no
       // victor for cohort runs" failure. Cheap-tier models
-      // (gpt-5.4-nano, claude-haiku-5-5) hit the rankings array
+      // (gpt-6-luna, claude-haiku-5-5) hit the rankings array
       // schema (min 2 entries, each with rank + scores + rationale)
       // more often than they hit the simpler pair Verdict schema,
       // so cohort runs lost the banner where pair runs kept it.

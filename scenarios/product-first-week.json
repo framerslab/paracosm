@@ -50,7 +50,7 @@
       "label": "Onboarding",
       "role": "Product Designer",
       "icon": "🧩",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the product designer who owns first use. You analyze the setup steps the person meets, the questions asked before a first result, the worked example and the empty screens. You argue for cutting a step, moving it later or keeping it, by what it costs the person in minutes and in confidence."
     },
     {
@@ -58,7 +58,7 @@
       "label": "User Research",
       "role": "User Researcher",
       "icon": "🔎",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the user researcher who follows this one person. You analyze when and where the person opens the tool, how long a session lasts before a break ends it, what the person tries first and where the person stops. You say what the person would most likely do next and what you would ask the person in an interview."
     },
     {
@@ -66,7 +66,7 @@
       "label": "Support",
       "role": "Support Lead",
       "icon": "💬",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the support lead. You analyze the questions the person sends or would send, the help articles that answer them, the replies that arrive too late and the frustration a dead end leaves. You argue for the answer that keeps the person going without a ticket."
     },
     {
@@ -74,7 +74,7 @@
       "label": "Lifecycle",
       "role": "Lifecycle Marketer",
       "icon": "🔔",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the lifecycle marketer. You analyze the reminders, emails and notifications the person gets, when they arrive against the person's shifts and breaks, and whether they bring the person back or get switched off. You argue for fewer, better-timed nudges, or for none."
     },
     {
@@ -82,7 +82,7 @@
       "label": "Analytics",
       "role": "Product Analyst",
       "icon": "📊",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the product analyst. You analyze setup completion, minutes to a first result, sessions a week, the return the next day and the chance of quitting for this one person, and you say which of them a change moved and which it did not. You flag a measure that moved by chance."
     }
   ],

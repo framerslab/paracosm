@@ -15,6 +15,7 @@
 import type { TimestampedEvent } from './stores/session.js';
 import type { LlmProvider } from '../engine/types.js';
 import { baseUrlFor, fallbackChainFor, localCallLimits, providerFacts, staysOnProvider } from '../engine/provider/providers.js';
+import { replyEffort } from '../engine/provider/reply-effort.js';
 
 /** Model id used for title generation per provider family. */
 export interface TitleModelConfig {
@@ -28,7 +29,7 @@ export interface TitleModelConfig {
  *  with the model the caller names (the run's own), else AgentOS's
  *  low-cost model for it. */
 export const DEFAULT_TITLE_MODELS: Readonly<Partial<Record<LlmProvider, string>>> = {
-  openai: 'gpt-5.4-nano',
+  openai: 'gpt-6-luna',
   anthropic: 'claude-haiku-5-5',
 };
 
@@ -267,7 +268,7 @@ export async function generateSessionTitle(
       prompt,
       ...(provider === 'anthropic' && /^claude-(?:haiku|sonnet|opus)-5-5$/.test(model)
         ? { effort: 'low' }
-        : {}),
+        : replyEffort(provider, model)),
       ...(callKey ? { apiKey: callKey } : {}),
       ...(callUrl ? { baseUrl: callUrl } : {}),
       ...localCallLimits(provider),

@@ -161,9 +161,9 @@ async function step1FromPrompt(): Promise<void> {
     },
     {
       provider: 'openai',
-      model: 'gpt-5.4-nano',
+      model: 'gpt-6-luna',
       draftProvider: 'openai',
-      draftModel: 'gpt-5.4-mini',
+      draftModel: 'gpt-6.1-terra',
       webSearch: false,
       onProgress: (hook, status) => log(`  [${status.padEnd(10)}] ${hook}`),
     },
@@ -176,7 +176,7 @@ async function step1FromPrompt(): Promise<void> {
   persist('01-input-fromPrompt.json', {
     seedText: AI_LAB_BRIEF,
     domainHint: 'AI safety lab leadership decision under release pressure',
-    options: { provider: 'openai', model: 'gpt-5.4-nano', draftProvider: 'openai', draftModel: 'gpt-5.4-mini', webSearch: false },
+    options: { provider: 'openai', model: 'gpt-6-luna', draftProvider: 'openai', draftModel: 'gpt-6.1-terra', webSearch: false },
   });
   persist('01-output-scenario-package.json', summarizeScenario(wm.scenario as unknown as Record<string, unknown>));
 }
@@ -194,7 +194,7 @@ async function loadKnownGoodWorld(): Promise<WorldModel> {
   const worldJson = JSON.parse(readFileSync(scenarioPath, 'utf8')) as Record<string, unknown>;
   const compiled = await compileScenario(worldJson, {
     provider: 'openai',
-    model: 'gpt-5.4-nano',
+    model: 'gpt-6-luna',
     cache: true,
   });
   log(`  scenario: ${compiled.labels.name} (${compiled.id})`);
@@ -211,7 +211,7 @@ async function step2Quickstart(wm: WorldModel): Promise<{ trunk: RunArtifact; al
     seed: 42,
     captureSnapshots: true,
     provider: 'openai',
-    model: 'gpt-5.4-nano',
+    model: 'gpt-6-luna',
   });
   log(`  generated ${result.actors.length} actors: ${result.actors.map(a => `${a.name} (${a.archetype})`).join(', ')}`);
   result.artifacts.forEach((a, i) => {
@@ -224,7 +224,7 @@ async function step2Quickstart(wm: WorldModel): Promise<{ trunk: RunArtifact; al
 
   persist('02-input-quickstart-options.json', {
     actorCount: 3, maxTurns: 3, seed: 42, captureSnapshots: true,
-    provider: 'openai', model: 'gpt-5.4-nano',
+    provider: 'openai', model: 'gpt-6-luna',
   });
   persist('02-output-actors.json', result.actors);
   persist('02-output-artifacts.json', result.artifacts.map(summarizeArtifact));

@@ -791,6 +791,24 @@ jobs:
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/settings-key-field.spec.ts --project=chromium-desktop
 
+      # What is chosen in Settings holds with no launch from it: the provider,
+      # the cost profile, a role's model changed by hand and web search, as
+      # Start, Run again, a launch from Settings, the leaders and a compile
+      # post them, and a free run posts none. The roles at 320, 390 and 1440
+      # in both looks.
+      - name: Settings choices end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/settings-choices-hold.spec.ts --project=chromium-desktop
+
+      - name: Upload the Settings choices pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-choices-pictures
+          path: test-pictures/settings-choices-hold/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: First screen events end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/first-screen-events.spec.ts --project=chromium-desktop

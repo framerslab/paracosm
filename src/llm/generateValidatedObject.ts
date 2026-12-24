@@ -15,6 +15,7 @@ import {
 } from '@framers/agentos';
 import type { ZodType, z } from 'zod';
 import { baseUrlFor, fallbackChainFor, localCallLimits, providerFacts, staysOnProvider, type ModelCallLimits } from '../engine/provider/providers.js';
+import { replyEffort } from '../engine/provider/reply-effort.js';
 
 export interface ValidatedObjectOptions<T extends ZodType> {
   provider: string;
@@ -30,7 +31,7 @@ export interface ValidatedObjectOptions<T extends ZodType> {
   maxRetries?: number;
   /** Completion-token ceiling — caps tail spend on model yap. */
   maxTokens?: number;
-  /** Reasoning effort for models that support it. */
+  /** Reasoning effort for models that support it. Omitted: `replyEffort`'s for the model. */
   effort?: string;
   /** Explicit provider API key. When omitted, AgentOS uses env fallback. A local provider is sent none. */
   apiKey?: string;
@@ -116,7 +117,7 @@ export async function generateValidatedObject<T extends ZodType>(
       prompt: opts.prompt,
       maxRetries: opts.maxRetries,
       maxTokens: opts.maxTokens,
-      ...(opts.effort ? { effort: opts.effort } : {}),
+      ...(opts.effort ? { effort: opts.effort } : replyEffort(opts.provider, opts.model)),
       ...(apiKey ? { apiKey } : {}),
       ...(baseUrl ? { baseUrl } : {}),
       ...localCallLimits(opts.provider, opts.limits),

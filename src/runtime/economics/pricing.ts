@@ -28,9 +28,14 @@ export interface ModelRate {
   output: number;
 }
 
-/** Standard (non-batch, non-regional) rates, 2026-04-16. */
+/** Standard (non-batch, non-regional) rates. */
 export const MODEL_PRICING: Record<string, ModelRate> = {
-  // OpenAI
+  // OpenAI (short-context rates, https://developers.openai.com/api/docs/pricing, read 2026-12-23)
+  'gpt-6.3-astra':             { input: 8.00, output: 40.00 },
+  'gpt-6.2-sol':               { input: 2.00, output: 10.00 },
+  'gpt-6.1-terra':             { input: 1.00, output: 5.00 },
+  'gpt-6-luna':                { input: 0.10, output: 0.50 },
+  // The rows below price usage recorded before the move to GPT-6.
   'gpt-5.4':                   { input: 2.50, output: 15.00 },
   'gpt-5.4-mini':              { input: 0.75, output: 4.50 },
   'gpt-5.4-nano':              { input: 0.20, output: 1.25 },

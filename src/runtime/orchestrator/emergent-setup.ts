@@ -35,6 +35,7 @@ import {
 export { validateForgeShape, inferSchemaFromTestCases };
 import { DEFAULT_EXECUTION, type SimulationExecutionConfig } from '../../cli/sim-config.js';
 import { baseUrlFor, fallbackChainFor, localCallLimits, providerFacts, staysOnProvider, type ModelCallLimits } from '../../engine/provider/providers.js';
+import { replyEffort } from '../../engine/provider/reply-effort.js';
 import { refusedWordIn } from '../../engine/compiler/own-context.js';
 import {
   searchCredential,
@@ -180,6 +181,7 @@ export function createEmergentEngine(
       const r = await generateText({
         ...call,
         model: model || judgeModel,
+        ...replyEffort(provider, model || judgeModel),
         prompt,
       });
       onUsage?.(r);
@@ -200,6 +202,7 @@ export function createEmergentEngine(
       const r = await generateText({
         ...call,
         model: model || judgeModel,
+        ...replyEffort(provider, model || judgeModel),
         system: [{ text: system, cacheBreakpoint: true }],
         prompt: user,
       });

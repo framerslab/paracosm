@@ -32,19 +32,19 @@ interface ResolveEconomicsProfileInput {
 }
 
 const OPENAI_ECONOMY_MODELS: SimulationModelConfig = {
-  departments: 'gpt-5.4-mini',
-  commander: 'gpt-5.4-nano',
-  director: 'gpt-5.4-nano',
-  judge: 'gpt-5.4-mini',
-  agentReactions: 'gpt-5.4-nano',
+  departments: 'gpt-6-luna',
+  commander: 'gpt-6.1-terra',
+  director: 'gpt-6-luna',
+  judge: 'gpt-6.1-terra',
+  agentReactions: 'gpt-6-luna',
 };
 
 const OPENAI_QUALITY_MODELS: SimulationModelConfig = {
-  departments: 'gpt-5.4-pro',
-  commander: 'gpt-5.4',
-  director: 'gpt-5.4',
-  judge: 'gpt-5.4',
-  agentReactions: 'gpt-5.4-mini',
+  departments: 'gpt-6.2-sol',
+  commander: 'gpt-6.2-sol',
+  director: 'gpt-6.2-sol',
+  judge: 'gpt-6.2-sol',
+  agentReactions: 'gpt-6.1-terra',
 };
 
 const ANTHROPIC_ECONOMY_MODELS: SimulationModelConfig = {
@@ -202,6 +202,34 @@ export function resolveEconomicsProfile(
       batchConcurrency: input.batchConcurrency ?? policy.batch.maxConcurrency,
     }),
   };
+}
+
+/**
+ * The verdict's model: Paracosm's pick by verdict mode on OpenAI and
+ * Anthropic; on any other provider the run's own judge model, the model
+ * the machine or the account is known to hold.
+ */
+export function resolveVerdictModel(
+  provider: LlmProvider,
+  economics: ResolvedEconomicsProfile,
+): string | null {
+  if (economics.verdict.mode === 'skip') return null;
+  if (provider !== 'openai' && provider !== 'anthropic') return economics.models.judge;
+  switch (economics.verdict.mode) {
+    case 'cheap':
+      return provider === 'anthropic'
+        ? 'claude-haiku-5-5'
+        : 'gpt-6.1-terra';
+    case 'flagship':
+      return provider === 'anthropic'
+        ? 'claude-opus-5-5'
+        : 'gpt-6.3-astra';
+    case 'balanced':
+    default:
+      return provider === 'anthropic'
+        ? 'claude-sonnet-5-5'
+        : 'gpt-6.2-sol';
+  }
 }
 
 export function buildEconomicsEnvelope(

@@ -129,9 +129,9 @@ async function captureScenario(scenario: CreativeScenario): Promise<{ slug: stri
     },
     {
       provider: 'openai',
-      model: 'gpt-5.4-nano',
+      model: 'gpt-6-luna',
       draftProvider: 'openai',
-      draftModel: 'gpt-5.4-mini',
+      draftModel: 'gpt-6.1-terra',
       webSearch: false,
       onProgress: (hook, status) => process.stdout.write(`  [${status.padEnd(10)}] ${hook}\n`),
     },
@@ -147,9 +147,9 @@ async function captureScenario(scenario: CreativeScenario): Promise<{ slug: stri
     domainHint: scenario.domainHint,
     options: {
       provider: 'openai',
-      model: 'gpt-5.4-nano',
+      model: 'gpt-6-luna',
       draftProvider: 'openai',
-      draftModel: 'gpt-5.4-mini',
+      draftModel: 'gpt-6.1-terra',
       webSearch: false,
     },
   });

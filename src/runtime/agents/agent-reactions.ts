@@ -1,12 +1,12 @@
 /**
  * Agent Reactions — lightweight parallel LLM calls for all alive agents.
  *
- * Uses gpt-4o-mini (or configured cheap model) to generate 1-2 sentence
+ * Uses gpt-6-luna (or configured cheap model) to generate 1-2 sentence
  * reactions from each agent based on their personality, role, health,
  * and the crisis outcome. All calls run in parallel via Promise.all.
  *
  * Cost envelope (rough, varies with model and prompt size):
- *   gpt-4o-mini:      ~$0.0002 per agent per turn
+ *   gpt-6-luna:       ~$0.0001 per agent per turn
  *   claude-haiku-5-5: ~$0.0004 per agent per turn
  *
  * 100 agents × 6 turns × ~2 events/turn = 1,200 calls. On haiku that is
@@ -215,7 +215,7 @@ function hydrateBatchReactions(
 
 /**
  * Generate reactions from all alive agents in parallel.
- * Uses cheap model (gpt-4o-mini / haiku) for cost efficiency.
+ * Uses cheap model (gpt-6-luna / haiku) for cost efficiency.
  *
  * @param options.onUsage Optional callback invoked after every reaction LLM
  *        call. Lets the orchestrator fold agent-reaction spend (~100 calls
@@ -281,7 +281,7 @@ export async function generateAgentReactions(
   const alive = agents.filter(c => c.health.alive);
   if (alive.length === 0) return [];
   const provider = (options.provider || 'openai') as any;
-  const model = options.model || 'gpt-4o-mini';
+  const model = options.model || 'gpt-6-luna';
   const maxConcurrent = options.maxConcurrent || 25;
   // Minimum batchSize is 2. The legacy per-agent path was deleted now
   // that the batched + schema-validated path handles all cases. Callers

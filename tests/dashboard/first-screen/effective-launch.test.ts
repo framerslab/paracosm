@@ -31,13 +31,16 @@ import {
   payer,
   providerName,
   readLaunchSettings,
+  relaunchConfig,
   scenarioFigures,
   twinLaunch,
   twinUsageShown,
   type LaunchScenario,
   type LaunchScenarioWithLeaders,
+  type LaunchSettings,
 } from '../../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
-import { LAST_LAUNCH_KEY, MODEL_CHOICE_KEY, lastLaunchModelRoute } from '../../../src/dashboard/src/hooks/useLastLaunchConfig.js';
+import { DEFAULT_MODELS } from '../../../src/runtime/economics/default-models.js';
+import { LAST_LAUNCH_KEY, MODEL_CHOICE_KEY, settingsModelRoute, type KeyOverrides, type ModelChoice } from '../../../src/dashboard/src/hooks/useLastLaunchConfig.js';
 import { demoCapLine, startSecondLine, startSpoken } from '../../../src/dashboard/src/components/quickstart/first-screen/words.js';
 import { parseAdminConfig, parseRateLimit, type ServerFacts } from '../../../src/dashboard/src/components/quickstart/first-screen/useServerFacts.js';
 
@@ -53,6 +56,27 @@ function facts(hostedDemo: boolean): ServerFacts {
     adminConfig: { status: 'ready', hostedDemo, demoCaps: { maxTurns: 6, maxPopulation: 30, maxActiveDepartments: 3 } },
     sessions: { status: 'ready', rows: [], refresh: () => {} },
   };
+}
+
+/** The browser's storage holding `saved`, as readLaunchSettings takes it. */
+function storageOf(saved: Record<string, unknown>): Storage {
+  const map = new Map(Object.entries(saved).map(([key, value]) => [key, JSON.stringify(value)]));
+  return {
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => { map.set(key, value); },
+    removeItem: (key: string) => { map.delete(key); },
+  } as unknown as Storage;
+}
+
+/** What the page reads for a visitor with these keys, this last launch and this choice in Settings. */
+function saved({ overrides = {}, lastLaunch, choice }: {
+  overrides?: KeyOverrides; lastLaunch?: Record<string, unknown>; choice?: ModelChoice;
+} = {}): LaunchSettings {
+  const storage = storageOf({
+    ...(lastLaunch ? { [LAST_LAUNCH_KEY]: lastLaunch } : {}),
+    ...(choice ? { [MODEL_CHOICE_KEY]: choice } : {}),
+  });
+  return { ...readLaunchSettings(storage), overrides };
 }
 
 const NBSP = '\u00a0';
@@ -74,31 +98,31 @@ test('readLaunchSettings: storage that throws or holds corrupt JSON reads as not
     setItem() {},
     removeItem() {},
   } as unknown as Storage;
-  assert.deepEqual(readLaunchSettings(throwing), { overrides: {}, lastLaunch: null });
+  assert.deepEqual(readLaunchSettings(throwing), { overrides: {}, lastLaunch: null, choice: {} });
 
   const corrupt = {
     getItem: (key: string) => (key.startsWith('paracosm:') ? '{"openai": "sk-' : null),
     setItem() {},
     removeItem() {},
   } as unknown as Storage;
-  assert.deepEqual(readLaunchSettings(corrupt), { overrides: {}, lastLaunch: null });
+  assert.deepEqual(readLaunchSettings(corrupt), { overrides: {}, lastLaunch: null, choice: {} });
 
-  assert.deepEqual(readLaunchSettings(null), { overrides: {}, lastLaunch: null });
+  assert.deepEqual(readLaunchSettings(null), { overrides: {}, lastLaunch: null, choice: {} });
 });
 
 test('effectiveTurns on the host\'s keys: the smaller of the scenario\'s turns and the cap of 6', () => {
-  const none = { overrides: {}, lastLaunch: null };
+  const none = saved();
   assert.equal(mars.setup.defaultTurns, 6);
   assert.equal(effectiveTurns(facts(true), mars, none, 'host'), 6);
   assert.equal(lunar.setup.defaultTurns, 8);
   assert.equal(effectiveTurns(facts(true), lunar, none, 'host'), 6);
   assert.equal(effectiveTurns(facts(true), withTurns(mars, 4), none, 'host'), 4);
   // The last launch does not lift a free run over the cap.
-  assert.equal(effectiveTurns(facts(true), mars, { overrides: {}, lastLaunch: { scenarioId: 'mars-genesis', turns: 40 } }, 'host'), 6);
+  assert.equal(effectiveTurns(facts(true), mars, saved({ lastLaunch: { scenarioId: 'mars-genesis', turns: 40 } }), 'host'), 6);
 });
 
 test('effectiveTurns on the visitor\'s key: the last launch on this scenario, else the scenario\'s turns', () => {
-  const last = (scenarioId: string, turns: unknown) => ({ overrides: { openai: 'sk-test' }, lastLaunch: { scenarioId, turns } });
+  const last = (scenarioId: string, turns: unknown) => saved({ overrides: { openai: 'sk-test' }, lastLaunch: { scenarioId, turns } });
   assert.equal(effectiveTurns(facts(true), mars, last('mars-genesis', 40), 'own'), 40);
   assert.equal(effectiveTurns(facts(true), mars, last('lunar-outpost', 40), 'own'), 6);
   // A stored figure outside 1 to 100, or not a whole number, is not a run's turns.
@@ -190,7 +214,7 @@ test('figuresLine: each figure kept with its unit, the parts set apart by middle
 });
 
 test('effectiveLaunch: the body Start posts on the host\'s keys', () => {
-  const none = { overrides: {}, lastLaunch: null };
+  const none = saved();
   const launch = effectiveLaunch(facts(true), lunar, none, 2, 'host');
   // Lunar Outpost runs 8 turns; a run on the host's keys is cut to 6, in the words and in the body alike.
   assert.equal(launch.turns, 6);
@@ -214,94 +238,97 @@ test('effectiveLaunch: the body Start posts on the host\'s keys', () => {
   );
 });
 
-test('effectiveLaunch: the visitor\'s keys, provider, models and economics go into the body', () => {
-  const settings = {
-    overrides: { openai: 'sk-test', anthropic: 'test-anthropic-key', serper: 'serper-key' },
-    lastLaunch: {
-      scenarioId: 'mars-genesis',
-      turns: 12,
-      provider: 'anthropic',
-      models: { commander: 'model-a', departments: 'model-b', judge: 'model-a' },
-      economics: { profileId: 'balanced', batch: { maxConcurrency: 5 } },
-    },
+test('effectiveLaunch: the visitor\'s keys, provider, changed roles and economics go into the body', () => {
+  const lastLaunch = {
+    scenarioId: 'mars-genesis',
+    turns: 12,
+    provider: 'anthropic',
+    economics: { profileId: 'balanced', batch: { maxConcurrency: 5 } },
   };
+  const choice = { byProvider: { anthropic: { roles: { judge: 'claude-opus-5-5' } } } };
+  const settings = saved({ overrides: { openai: 'sk-test', anthropic: 'test-anthropic-key', serper: 'serper-key' }, lastLaunch, choice });
   const launch = effectiveLaunch(facts(true), mars, settings, 2, 'own');
   assert.equal(launch.body.apiKey, 'sk-test');
   assert.equal(launch.body.anthropicKey, 'test-anthropic-key');
   assert.equal(launch.body.serperKey, 'serper-key');
   assert.equal(launch.body.provider, 'anthropic');
-  assert.deepEqual(launch.body.models, settings.lastLaunch.models);
+  assert.deepEqual(launch.body.models, { judge: 'claude-opus-5-5' });
   assert.deepEqual(launch.body.economics, { profileId: 'balanced', batchConcurrency: 5 });
   assert.equal(launch.body.turns, 12);
   assert.equal(launch.turns, 12);
   assert.equal(launch.body.seed, 950);
-  // The words read the same launch.
+  // The words read the same launch, with the model every role runs on.
   assert.equal(launch.provider, 'anthropic');
-  assert.deepEqual(launch.models, settings.lastLaunch.models);
+  assert.deepEqual(launch.models, { ...DEFAULT_MODELS.anthropic, judge: 'claude-opus-5-5' });
   assert.equal(launch.batch, 5);
   assert.equal(providerName(launch.provider ?? ''), 'Anthropic');
-  assert.equal(modelNames(launch.models ?? {}), 'model-a, model-b');
+  assert.equal(modelNames({ commander: 'model-a', departments: 'model-b', judge: 'model-a' }), 'model-a, model-b');
 
-  // The same last launch on the host's keys: the body is the same, and the words name no provider or models.
-  const hosted = effectiveLaunch(facts(true), mars, { overrides: {}, lastLaunch: settings.lastLaunch }, 2, 'host');
+  // The same choices on the host's keys: the body has none of them, and the words name no provider or models.
+  const hosted = effectiveLaunch(facts(true), mars, saved({ lastLaunch, choice }), 2, 'host');
   assert.equal(hosted.provider, undefined);
   assert.equal(hosted.models, undefined);
   assert.equal(hosted.body.turns, 6);
+  for (const field of ['provider', 'models', 'economics', 'liveSearch']) assert.equal(field in hosted.body, false, field);
 
   // No economics, or a batch size that is no whole number above 0: no batch.
   for (const economics of [undefined, {}, { batch: {} }, { batch: { maxConcurrency: 0 } }, { batch: { maxConcurrency: 2.5 } }, { batch: { maxConcurrency: '8' } }]) {
-    const last = { ...settings.lastLaunch, economics };
-    assert.equal(effectiveLaunch(facts(false), mars, { overrides: {}, lastLaunch: last }, 2, 'server').batch, undefined, JSON.stringify(economics));
+    const last = { ...lastLaunch, economics };
+    assert.equal(effectiveLaunch(facts(false), mars, saved({ lastLaunch: last }), 2, 'server').batch, undefined, JSON.stringify(economics));
   }
 });
 
-test('effectiveLaunch: the words name the last launch\'s provider and models only when the saved key runs on that provider', () => {
-  const last = { scenarioId: 'mars-genesis', provider: 'openai', models: { commander: 'model-a', departments: 'model-b' } };
-  // One saved key decides the provider the server runs on (inferProviderFromKeys in src/cli/sim-config.ts), whatever the last launch named.
-  const other = effectiveLaunch(facts(true), mars, { overrides: { anthropic: 'test-anthropic-key' }, lastLaunch: last }, 24, 'own');
+test('effectiveLaunch: the words name the provider chosen and its models only when the saved key runs on that provider', () => {
+  const choice = { provider: 'openai', byProvider: { openai: { roles: { judge: 'gpt-6.2-sol' } } } };
+  // One saved key decides the provider the server runs on (inferProviderFromKeys in src/cli/sim-config.ts), whatever was chosen.
+  const other = effectiveLaunch(facts(true), mars, saved({ overrides: { anthropic: 'test-anthropic-key' }, choice }), 24, 'own');
   assert.equal(other.provider, undefined);
   assert.equal(other.models, undefined);
-  // The body is the one the launch has always posted: the server works the provider out from it.
-  assert.equal(other.body.provider, 'openai');
+  // The body names the provider the run goes to, and no role changed for the other one.
+  assert.equal(other.body.provider, 'anthropic');
   assert.equal(other.body.anthropicKey, 'test-anthropic-key');
-  assert.deepEqual(other.body.models, last.models);
+  assert.equal('models' in other.body, false);
 
-  // The saved key is the last launch's provider's: both are named.
-  const same = effectiveLaunch(facts(true), mars, { overrides: { openai: 'sk-test' }, lastLaunch: last }, 24, 'own');
+  // The saved key is the chosen provider's: it is named, with the model of every role.
+  const same = effectiveLaunch(facts(true), mars, saved({ overrides: { openai: 'sk-test' }, choice }), 24, 'own');
   assert.equal(same.provider, 'openai');
-  assert.deepEqual(same.models, last.models);
-  // A key for each provider: the last launch's provider decides, on the page as on the server.
-  const both = effectiveLaunch(facts(true), mars, { overrides: { openai: 'sk-test', anthropic: 'test-anthropic-key' }, lastLaunch: { ...last, provider: 'anthropic' } }, 24, 'own');
+  assert.deepEqual(same.models, { ...DEFAULT_MODELS.openai, judge: 'gpt-6.2-sol' });
+  // A key for each provider: the one chosen decides, on the page as on the server.
+  const both = effectiveLaunch(facts(true), mars, saved({
+    overrides: { openai: 'sk-test', anthropic: 'test-anthropic-key' }, choice: { ...choice, provider: 'anthropic' },
+  }), 24, 'own');
   assert.equal(both.provider, 'anthropic');
-  assert.deepEqual(both.models, last.models);
+  assert.deepEqual(both.models, DEFAULT_MODELS.anthropic);
 });
 
 test('effectiveLaunch: a last launch on a model on this machine posts its address with its provider and models, one on OpenAI or Anthropic none', () => {
   const models = { commander: 'qwen2.5:14b', departments: 'qwen2.5:14b', judge: 'qwen2.5:14b', director: 'qwen2.5:14b', agentReactions: 'qwen2.5:14b' };
   const onOllama = { scenarioId: 'mars-genesis', provider: 'ollama', models, baseUrl: 'http://192.168.1.20:11434' };
   // The written leaders fill a pair: the body goes to /setup as it is.
-  const launch = effectiveLaunch(facts(false), mars, { overrides: {}, lastLaunch: onOllama }, 2, 'server');
+  const launch = effectiveLaunch(facts(false), mars, saved({ lastLaunch: onOllama }), 2, 'server');
   assert.equal(launch.body.provider, 'ollama');
   assert.deepEqual(launch.body.models, models);
   assert.equal(launch.body.baseUrl, 'http://192.168.1.20:11434', 'the run goes to the address the last launch named');
   // A last launch that named no address leaves the server's own.
-  const noAddress = effectiveLaunch(facts(false), mars, { overrides: {}, lastLaunch: { ...onOllama, baseUrl: '  ' } }, 2, 'server');
+  const noAddress = effectiveLaunch(facts(false), mars, saved({ lastLaunch: { ...onOllama, baseUrl: '  ' } }), 2, 'server');
   assert.equal('baseUrl' in noAddress.body, false);
   // An address left over on a launch on OpenAI is not sent: the hosted providers take none from the page.
-  const onOpenai = effectiveLaunch(facts(false), mars, { overrides: { openai: 'sk-test' }, lastLaunch: { ...onOllama, provider: 'openai' } }, 2, 'own');
+  const onOpenai = effectiveLaunch(facts(false), mars, saved({ overrides: { openai: 'sk-test' }, lastLaunch: { ...onOllama, provider: 'openai' } }), 2, 'own');
   assert.equal('baseUrl' in onOpenai.body, false);
+  assert.equal('models' in onOpenai.body, false);
 });
 
-test('lastLaunchModelRoute: Quickstart writes leaders on the last launch’s model on this machine, at its address; on OpenAI or Anthropic by the keys alone', () => {
+test('settingsModelRoute: Quickstart writes leaders on the last launch’s model on this machine, at its address; on OpenAI or Anthropic by the keys alone', () => {
+  const route = (lastLaunch?: Record<string, unknown>) => settingsModelRoute(storageOf(lastLaunch ? { [LAST_LAUNCH_KEY]: lastLaunch } : {}));
   const onOllama = { provider: 'ollama', models: { commander: 'qwen2.5:14b', departments: 'qwen2.5:7b' }, baseUrl: 'http://192.168.1.20:11434' };
-  assert.deepEqual(lastLaunchModelRoute(onOllama), { provider: 'ollama', model: 'qwen2.5:14b', baseUrl: 'http://192.168.1.20:11434' });
-  assert.deepEqual(lastLaunchModelRoute({ provider: 'ollama', models: { departments: 'qwen2.5:7b' } }), { provider: 'ollama', model: 'qwen2.5:7b' });
-  assert.deepEqual(lastLaunchModelRoute({ ...onOllama, provider: 'anthropic' }), {});
-  assert.deepEqual(lastLaunchModelRoute(null), {});
+  assert.deepEqual(route(onOllama), { provider: 'ollama', model: 'qwen2.5:14b', baseUrl: 'http://192.168.1.20:11434' });
+  assert.deepEqual(route({ provider: 'ollama', models: { departments: 'qwen2.5:7b' } }), { provider: 'ollama', model: 'qwen2.5:7b' });
+  assert.deepEqual(route({ ...onOllama, provider: 'anthropic' }), {});
+  assert.deepEqual(route(), {});
 });
 
 test('effectiveLaunch: a run larger than the written leaders posts none, so the launch writes them', () => {
-  const settings = { overrides: { openai: 'sk-test' }, lastLaunch: null };
+  const settings = saved({ overrides: { openai: 'sk-test' } });
   const three = effectiveLaunch(facts(true), mars, settings, 3, 'own');
   assert.equal(three.size, 3);
   assert.equal('actors' in three.body, false);
@@ -312,11 +339,11 @@ test('effectiveLaunch: a run larger than the written leaders posts none, so the 
 });
 
 test('keyProviderName: the provider whose key is saved, where the saved keys tell which', () => {
-  assert.equal(keyProviderName({ overrides: { openai: 'sk-test' }, lastLaunch: null }), 'OpenAI');
-  assert.equal(keyProviderName({ overrides: { anthropic: 'test-anthropic-key' }, lastLaunch: null }), 'Anthropic');
-  assert.equal(keyProviderName({ overrides: { openai: 'sk-test', anthropic: 'test-anthropic-key' }, lastLaunch: null }), undefined);
-  assert.equal(keyProviderName({ overrides: { openai: 'sk-test', anthropic: 'test-anthropic-key' }, lastLaunch: { provider: 'anthropic' } }), 'Anthropic');
-  assert.equal(keyProviderName({ overrides: {}, lastLaunch: null }), undefined);
+  assert.equal(keyProviderName(saved({ overrides: { openai: 'sk-test' } })), 'OpenAI');
+  assert.equal(keyProviderName(saved({ overrides: { anthropic: 'test-anthropic-key' } })), 'Anthropic');
+  assert.equal(keyProviderName(saved({ overrides: { openai: 'sk-test', anthropic: 'test-anthropic-key' } })), undefined);
+  assert.equal(keyProviderName(saved({ overrides: { openai: 'sk-test', anthropic: 'test-anthropic-key' }, lastLaunch: { provider: 'anthropic' } })), 'Anthropic');
+  assert.equal(keyProviderName(saved({ overrides: {} })), undefined);
 });
 
 test('minutesForTurns and formatMinutes: 34 seconds a turn, to the nearest half minute', () => {
@@ -355,7 +382,7 @@ test('effectiveLaunch preserves written orders and omits blank orders for both p
   ];
   for (const alias of ['leaders', 'actors'] as const) {
     const scenario = { ...mars, presets: [{ id: preset.id, label: preset.label, [alias]: leaders }] };
-    const launch = effectiveLaunch(facts(false), scenario, { overrides: {}, lastLaunch: null }, 2, 'server');
+    const launch = effectiveLaunch(facts(false), scenario, saved(), 2, 'server');
     const posted = JSON.parse(JSON.stringify(launch.body));
     assert.deepEqual(posted.actors.map((actor: { name: string }) => actor.name), written.map(leader => leader.name));
     assert.equal(Object.hasOwn(posted.actors[0], 'instructions'), false, alias);
@@ -375,7 +402,7 @@ test('effectiveLaunch omits orders a hand-written scenario gives as something ot
       { ...written[1], instructions: ['Keep the reserve.'] },
     ] }],
   })) as typeof mars;
-  const launch = effectiveLaunch(facts(false), scenario, { overrides: {}, lastLaunch: null }, 2, 'server');
+  const launch = effectiveLaunch(facts(false), scenario, saved(), 2, 'server');
   const posted = JSON.parse(JSON.stringify(launch.body));
   assert.deepEqual(posted.actors.map((actor: { name: string }) => actor.name), written.map(leader => leader.name));
   for (const actor of posted.actors) assert.equal(Object.hasOwn(actor, 'instructions'), false, actor.name);
@@ -385,7 +412,7 @@ test('the rate policy and run settings bound the turns sent by Start', () => {
   const server = facts(true);
   Object.assign(server.rateLimit, parseRateLimit({ allowed: true, remaining: 1, limit: 1, resetAt: 1, turns: 5 }));
   server.adminConfig = parseAdminConfig({ hostedDemo: true, demoCaps: { maxTurns: 6 }, run: { maxTurns: 7 } });
-  const settings = { overrides: {}, lastLaunch: null };
+  const settings = saved();
   assert.equal(effectiveLaunch(server, lunar, settings, 2, 'host').body.turns, 5);
   const short = { ...lunar, setup: { ...lunar.setup, defaultTurns: 4 } };
   assert.equal(effectiveLaunch(server, short, settings, 2, 'host').body.turns, 4);
@@ -401,8 +428,11 @@ test('batch uses the explicit request, saved resolution or default for the selec
     [{ profileId: 'quality', batch: { maxConcurrency: 4 } }, 4, { profileId: 'quality', batchConcurrency: 4 }],
     [{ profileId: 'quality', batch: { maxConcurrency: 4 }, batchConcurrency: 3 }, 3, { profileId: 'quality', batchConcurrency: 3 }],
     [{ batchConcurrency: 1.5 }, 5, {}],
+    // Settings saved Economy with every free run, chosen or not: it is no choice of the visitor's.
+    [{ profileId: 'economy' }, 5, undefined],
+    [{ profileId: 'economy', batch: { maxConcurrency: 4 } }, 5, undefined],
   ] as const) {
-    const launch = effectiveLaunch(server, mars, { overrides: {}, lastLaunch: { economics } }, 24, 'own');
+    const launch = effectiveLaunch(server, mars, saved({ overrides: { openai: 'sk-test' }, lastLaunch: { economics } }), 24, 'own');
     assert.equal(launch.batch, batch);
     assert.deepEqual(launch.body.economics, posted);
   }
@@ -439,16 +469,6 @@ test('a twin\'s usage shows only for its own-key launch under the run key the se
   assert.equal(twinUsageShown(twinLaunch({ adminConfig: { status: 'loading' } }, 'run-key-0001', {}), 'run-key-0001'), false);
 });
 
-/** The browser's storage holding `saved`, as readLaunchSettings takes it. */
-function storageOf(saved: Record<string, unknown>): Storage {
-  const map = new Map(Object.entries(saved).map(([key, value]) => [key, JSON.stringify(value)]));
-  return {
-    getItem: (key: string) => map.get(key) ?? null,
-    setItem: (key: string, value: string) => { map.set(key, value); },
-    removeItem: (key: string) => { map.delete(key); },
-  } as unknown as Storage;
-}
-
 test('Start follows the provider chosen in Settings since the last launch: its model on every role, its address, and the launch’s other settings', () => {
   const storage = storageOf({
     [LAST_LAUNCH_KEY]: { scenarioId: 'mars-genesis', provider: 'openai', models: { commander: 'gpt-5.4-mini' }, turns: 4 },
@@ -460,4 +480,33 @@ test('Start follows the provider chosen in Settings since the last launch: its m
   assert.deepEqual([...new Set(Object.values(launch.body.models as Record<string, string>))], ['qwen2.5:7b']);
   assert.equal(launch.turns, 4, 'the last launch’s turns stand');
   assert.equal(launch.provider, 'ollama', 'and the words name where the run goes');
+});
+
+test('Start posts the profile, the roles changed by hand and web search chosen in Settings, with no launch before it', () => {
+  const chosen = {
+    provider: 'openai', profileId: 'economy', webSearch: true,
+    byProvider: { openai: { roles: { judge: 'gpt-6.2-sol' } }, anthropic: { roles: { judge: 'claude-opus-5-5' } } },
+  };
+  const own = { ...readLaunchSettings(storageOf({ [MODEL_CHOICE_KEY]: chosen })), overrides: { openai: 'sk-test', serper: 'search-key' } };
+  const { body } = effectiveLaunch(facts(true), mars, own, 2, 'own');
+  assert.equal(body.provider, 'openai');
+  assert.deepEqual(body.economics, { profileId: 'economy' });
+  assert.deepEqual(body.models, { judge: 'gpt-6.2-sol' }, 'the changed role alone');
+  assert.equal(body.liveSearch, true);
+
+  // No role changed by hand: no models at all, so the server runs the profile's own.
+  const none = { ...readLaunchSettings(storageOf({ [MODEL_CHOICE_KEY]: { ...chosen, byProvider: {} } })), overrides: { openai: 'sk-test' } };
+  const plain = effectiveLaunch(facts(true), mars, none, 2, 'own').body;
+  assert.equal('models' in plain, false);
+  assert.equal(plain.liveSearch, false, 'no search key: not posted as on');
+});
+
+test('while the server has not said which keys it holds, a run is posted web search as it was chosen', () => {
+  const unread: ServerFacts = { ...facts(false), adminConfig: { status: 'error' } };
+  const settings = saved({ overrides: { openai: 'sk-test' }, choice: { webSearch: true } });
+  assert.equal(effectiveLaunch(unread, mars, settings, 2, 'own').body.liveSearch, true, 'Start');
+  assert.equal(relaunchConfig(unread.adminConfig, { liveSearch: true }, settings).liveSearch, true, 'Run again');
+  // Once it says it holds none, and the visitor has none, the run is not told to search.
+  const read: ServerFacts = { ...unread, adminConfig: { status: 'ready', hostedDemo: false, keys: { serper: false } } };
+  assert.equal(effectiveLaunch(read, mars, settings, 2, 'own').body.liveSearch, false);
 });

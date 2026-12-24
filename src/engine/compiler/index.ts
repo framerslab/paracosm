@@ -13,7 +13,7 @@
  * import { compileScenario } from 'paracosm/compiler';
  * import { run } from 'paracosm';
  *
- * // Defaults to OpenAI (gpt-5.4-mini). Pass provider: 'anthropic' to switch.
+ * // Defaults to OpenAI (gpt-6.1-terra). Pass provider: 'anthropic' to switch.
  * const scenario = await compileScenario(submarineJson);
  *
  * const result = await run('Mars colony at year 2043', { scenario });
@@ -29,6 +29,7 @@ import { CompileStoppedError } from './types.js';
 import { resolveProviderWithFallback } from '../provider/resolver.js';
 import { resolveProviderFromCredentials } from '../provider/credentials.js';
 import { apiKeyFor, assertTextProvider, localCallLimits, ownEntry, providerCallOptions, providerFacts, searchesByDefault, type LocalCallLimits, type ProviderCall } from '../provider/providers.js';
+import { replyEffort } from '../provider/reply-effort.js';
 import { checkLocalModels } from '../provider/local-check.js';
 import {
   COMPILE_SCHEMA_VERSION,
@@ -70,15 +71,17 @@ export type { SeedIngestionOptions } from './seed-ingestion.js';
  */
 async function buildDefaultGenerateText(call: ProviderCall, model: string, limits: LocalCallLimits | undefined): Promise<GenerateTextFn> {
   const { generateText } = await import('@framers/agentos');
+  const effort = replyEffort(call.provider, model);
   const write: GenerateTextFn = async (promptOrOptions) => {
     if (typeof promptOrOptions === 'string') {
-      const r = await generateText({ ...call, ...limits, model, prompt: promptOrOptions });
+      const r = await generateText({ ...call, ...limits, model, ...effort, prompt: promptOrOptions });
       return r.text;
     }
     const r = await generateText({
       ...call,
       ...limits,
       model,
+      ...effort,
       system: promptOrOptions.system,
       prompt: promptOrOptions.prompt,
       maxTokens: promptOrOptions.maxTokens,
@@ -119,7 +122,7 @@ function oneAtATime(write: GenerateTextFn, stop: AbortSignal | undefined): Gener
  * else AgentOS's default text model for the provider.
  */
 const TUNED_COMPILE_MODELS: Readonly<Partial<Record<LlmProvider, string>>> = {
-  openai: 'gpt-5.4-mini',
+  openai: 'gpt-6.1-terra',
   anthropic: 'claude-sonnet-5-5',
 };
 

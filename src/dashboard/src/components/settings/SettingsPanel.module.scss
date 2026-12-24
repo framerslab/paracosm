@@ -310,11 +310,39 @@
   margin-left: 6px;
 }
 
-.modelTiersIntro {
-  font-size: var(--font-xs);
-  color: var(--text-2);
-  margin-bottom: 12px;
-  line-height: 1.6;
+// What a choice does, or why it cannot be made now, under its list at the
+// readable size.
+.choiceNote {
+  font: 400 var(--font-read)/1.4 var(--sans);
+  color: var(--text-1);
+  margin-top: 4px;
+}
+
+// A role's name in the model group, with its mark and Put back beside it once
+// it was changed by hand. The row keeps Put back's height either way, so a
+// change moves nothing under it; a long name wraps beside them.
+.tierHead {
+  display: flex;
+  align-items: center;
+  gap: var(--frame-gap);
+  min-block-size: var(--frame-target-size);
+
+  label { min-inline-size: 0; }
+
+  span,
+  button { flex: none; }
+}
+
+.putBack {
+  min-block-size: var(--frame-target-size);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
 }
 
 .demoMode {

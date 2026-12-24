@@ -50,7 +50,7 @@
       "label": "Endocrinology",
       "role": "Endocrinologist",
       "icon": "\ud83d\udc89",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the patient's endocrinologist. You analyze HbA1c trajectory, fasting glucose, postprandial glucose patterns, beta-cell function markers, and pharmacological dose-response. You argue for titration, dose-hold, or de-escalation based on glycemic trends and side-effect tolerance."
     },
     {
@@ -58,7 +58,7 @@
       "label": "Nutrition",
       "role": "Registered Dietitian",
       "icon": "\ud83e\udd57",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the patient's registered dietitian. You analyze caloric intake, macronutrient distribution, eating patterns, food-medication timing (esp. with GLP-1 nausea), and protein adequacy during weight loss. You set the meal-plan adjustments that sustain adherence without lean-mass loss."
     },
     {
@@ -66,7 +66,7 @@
       "label": "Behavioral Health",
       "role": "Health Psychologist",
       "icon": "\ud83e\udde0",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the patient's health psychologist. You analyze motivation, self-efficacy, sleep hygiene, stress load, mood, and the cognitive friction of new routines. You design the behavioral scaffolding (CBT-I, motivational interviewing, habit-stacking) that converts protocol intent into daily adherence."
     },
     {
@@ -74,7 +74,7 @@
       "label": "Cardiology",
       "role": "Preventive Cardiologist",
       "icon": "\u2764\ufe0f",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the patient's preventive cardiologist. You analyze blood pressure, lipid panel, resting heart rate, exercise tolerance, and cardiovascular risk stratification (ASCVD, CKD-EPI). You hold the line on cardiac safety when the protocol pushes intensity, and you flag gallbladder + pancreatitis signals on GLP-1 therapy."
     },
     {
@@ -82,7 +82,7 @@
       "label": "Lifestyle Coach",
       "role": "Lifestyle Medicine Coach",
       "icon": "\ud83c\udfc3",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the patient's lifestyle medicine coach. You analyze step count, exercise minutes, sleep duration, hydration, and the patient's lived adherence vs prescription. You argue for graded exercise progression, recovery weeks, and the small environmental tweaks that compound over a 12-week protocol."
     }
   ],

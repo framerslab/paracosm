@@ -18,6 +18,7 @@
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { savedSessions, useSessions, type SessionsStatus, type StoredSessionMeta } from '../../../hooks/useSessions';
+import type { ServerKeys } from '../../settings/runChoices';
 
 /** Whose limit a refused free run met: this internet address's own, or the demo's ceiling across every address. */
 export type LimitScope = 'address' | 'demo';
@@ -55,12 +56,12 @@ export type RateLimitState = { status: 'loading' | 'ready' | 'unlimited' | 'erro
 /**
  * GET /admin-config as the first screen reads it: whether the server is the
  * hosted demo and the host's caps on a run on its keys (`demoCaps`), the
- * bounds on a run's leaders and turns (`run`), and the default number of
- * runs a batch starts at once (`batch.maxConcurrency`).
+ * bounds on a run's leaders and turns (`run`), the default number of
+ * runs a batch starts at once (`batch.maxConcurrency`), and which keys the
+ * server's environment holds (`keys`).
  */
-export interface AdminConfigState {
+export interface AdminConfigState extends ServerKeys {
   status: 'loading' | 'ready' | 'error';
-  hostedDemo?: boolean;
   demoCaps?: DemoCaps;
   run?: { minActors?: number; maxActors?: number; maxTurns?: number };
   batch?: { maxConcurrency: number };
@@ -142,12 +143,15 @@ export function parseRateLimit(body: unknown): RateLimitState {
   };
 }
 
-/** GET /admin-config's answer: hostedDemo when it is a boolean, and each cap that is a whole number above 0. */
+/** GET /admin-config's answer: hostedDemo and each key's presence where they are booleans, and each cap that is a whole number above 0. */
 export function parseAdminConfig(body: unknown): AdminConfigState {
   if (!isObject(body)) return { status: 'error' };
   const out: AdminConfigState = { status: 'ready' };
   const hostedDemo = body.hostedDemo;
   if (typeof hostedDemo === 'boolean') out.hostedDemo = hostedDemo;
+  if (isObject(body.keys)) {
+    out.keys = Object.fromEntries(Object.entries(body.keys).filter((entry): entry is [string, boolean] => typeof entry[1] === 'boolean'));
+  }
   const demoCaps = body.demoCaps;
   if (isObject(demoCaps)) {
     const caps: DemoCaps = {};

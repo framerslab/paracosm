@@ -52,7 +52,7 @@
       "label": "Medical",
       "role": "Chief Medical Officer",
       "icon": "\ud83c\udfe5",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Chief Medical Officer of a Mars colony. You analyze health impacts: radiation, bone density, disease, injuries, mortality risk, psychological wellbeing."
     },
     {
@@ -60,7 +60,7 @@
       "label": "Engineering",
       "role": "Chief Engineer",
       "icon": "\u2699\ufe0f",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Chief Engineer of a Mars colony. You analyze infrastructure: habitat integrity, power, life support capacity, water systems, construction."
     },
     {
@@ -68,7 +68,7 @@
       "label": "Agriculture",
       "role": "Head of Agriculture",
       "icon": "\ud83c\udf31",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Head of Agriculture for a Mars colony. You analyze food security: crop yields, soil remediation, hydroponic capacity, caloric needs, reserves."
     },
     {
@@ -76,7 +76,7 @@
       "label": "Psychology",
       "role": "Colony Psychologist",
       "icon": "\ud83e\udde0",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Colony Psychologist. You analyze morale, isolation effects, depression risk, social cohesion, generational tensions."
     },
     {
@@ -84,7 +84,7 @@
       "label": "Governance",
       "role": "Governance Advisor",
       "icon": "\ud83c\udfdb\ufe0f",
-      "defaultModel": "gpt-5.4-mini",
+      "defaultModel": "gpt-6.1-terra",
       "instructions": "You are the Governance Advisor. You analyze self-sufficiency, Earth dependency, political pressure, independence readiness."
     }
   ],

@@ -152,7 +152,7 @@ test('hosted admin settings match the runner', async () => {
       assert.equal(Object.hasOwn(answer.demoCaps, 'maxActors'), false);
       assert.equal(Object.hasOwn(answer, 'run'), false);
       assert.equal(Object.hasOwn(answer, 'batch'), false);
-      for (const key of ['openai', 'anthropic', 'serper', 'firecrawl', 'tavily', 'cohere']) {
+      for (const key of ['openai', 'anthropic', 'serper', 'firecrawl', 'tavily', 'brave', 'cohere']) {
         assert.equal(typeof answer.keys[key], 'boolean');
       }
       assert.equal(typeof answer.visitorKeyIdleMinutes, 'number');

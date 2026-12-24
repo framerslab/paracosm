@@ -33,6 +33,10 @@ export const ECONOMICS_PROFILE_OPTIONS: Array<{
   },
 ];
 
+/** True for one of the four cost profiles above. */
+export const isEconomicsProfileId = (value: unknown): value is DashboardEconomicsProfileId =>
+  ECONOMICS_PROFILE_OPTIONS.some(option => option.value === value);
+
 export function describeServerMode(mode: DashboardServerMode): { label: string; description: string } {
   switch (mode) {
     case 'hosted_demo':
