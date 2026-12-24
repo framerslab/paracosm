@@ -1077,7 +1077,7 @@
   }
 }
 
-/* The page's last lines: where scenarios are made, and the run form behind its shut row. */
+/* The page's last line: where a run is set, and where scenario files are edited. */
 
 .scenariosLine {
   @include quiet-tone;
@@ -1094,41 +1094,4 @@
   }
 
   @media (min-width: 1100px) { max-inline-size: none; }
-}
-
-.formPart {
-  max-inline-size: 720px;
-  margin: 8px auto 0;
-  border-block-start: 1px solid var(--edge-control);
-
-  @media (min-width: 1100px) { max-inline-size: none; }
-}
-
-.formHead { margin: 0; }
-
-.formRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0 12px;
-  inline-size: 100%;
-  min-block-size: var(--frame-target-size);
-  margin: 0;
-  padding: 12px 0;
-  border: 0;
-  background: none;
-  color: var(--text-1);
-  text-align: start;
-  cursor: pointer;
-
-  .chevron {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    inline-size: 20px;
-    block-size: 20px;
-  }
-
-  .quiet { font: 400 var(--font-read)/1.4 var(--sans); }
-
-  &[aria-expanded='true'] .chevron { transform: rotate(180deg); }
 }

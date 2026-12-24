@@ -2,9 +2,9 @@
  * Settings: whose key a run uses, the models it runs on and what they cost,
  * web search, and what this browser keeps, on one screen of two columns, with
  * the event log on a tab beside it. What is chosen here holds from that
- * moment, for Run's Start, Run again and the leaders a run writes. Under the
- * columns, behind one shut row, stands the run form (RunForm.tsx), until Run
- * can do all it does.
+ * moment, for Run's Start, Run again and the leaders a run writes. The run
+ * itself, its scenario, leaders, figures and seed, is set on Run, and the last
+ * line here says so.
  *
  * What the server says of itself, its keys, its providers and its limits,
  * is read once for the page (useServerFacts); opening Settings asks for it
@@ -12,23 +12,21 @@
  *
  * @module paracosm/dashboard/settings/SettingsPanel
  */
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { readModelChoice, writeModelChoice, type ModelChoice } from '../../hooks/useLastLaunchConfig';
 import type { SimEvent } from '../../hooks/useSSE';
 import { setSubTabUrlParam, settingsKeyFocusField, SETTINGS_KEY_REQUEST } from '../../tab-routing';
 import { EventLogPanel, type LogFeed } from '../log/EventLogPanel';
 import { hostTurnCap, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
-import { Chevron } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { limitScope, noFreeRunLeft, useServerFacts } from '../quickstart/first-screen/useServerFacts';
 import { ApiKeys } from './ApiKeys';
 import { ModelsAndCost, type RunOnScreen } from './ModelsAndCost';
 import { providerLabel } from './providers';
-import { RunForm } from './RunForm';
 import { runsOn, runsUse } from './runsOn';
-import { settingsPanelId, SettingsTabRow, settingsTabId, type SettingsView } from './SettingsTabRow';
-import { OFFLINE, RUN_FORM, RUN_FORM_HOLDS, runsNow, SETTINGS_DID_NOT_LOAD, type FreeRunFacts } from './settingsWords';
+import { RunLink, settingsPanelId, SettingsTabRow, settingsTabId, type SettingsView } from './SettingsTabRow';
+import { OFFLINE, runsNow, SETTINGS_DID_NOT_LOAD, type FreeRunFacts } from './settingsWords';
 import { StoredData, type StoredDataProps } from './StoredData';
 import { useConsentCover } from './useConsentCover';
 import { useTabKeys, type KeyName } from './useTabKeys';
@@ -48,29 +46,10 @@ export interface SettingsPanelProps {
   runOnScreen?: RunOnScreen | null;
 }
 
-/** sessionStorage key: the run form stands open in this tab. A scenario picked in it reloads the page, which finds it open. */
-const FORM_OPEN_KEY = 'paracosm:settingsRunForm';
-
-function formWasOpen(): boolean {
-  try {
-    return window.sessionStorage.getItem(FORM_OPEN_KEY) === 'open';
-  } catch {
-    return false;
-  }
-}
-
-function keepFormOpen(open: boolean): void {
-  try {
-    if (open) window.sessionStorage.setItem(FORM_OPEN_KEY, 'open');
-    else window.sessionStorage.removeItem(FORM_OPEN_KEY);
-  } catch { /* storage unavailable: the form is shut after a reload */ }
-}
-
 export function SettingsPanel({
   events = [], logFeed, initialSubTab = 'config', storedData, runOnScreen = null,
 }: SettingsPanelProps = {}) {
   const root = useRef<HTMLDivElement>(null);
-  const formId = useId();
   const [view, setView] = useState<SettingsView>(initialSubTab);
   // The tab stays in the address, so a reload or a shared link lands on it; the address names the log alone.
   const chooseView = useCallback((next: SettingsView) => {
@@ -89,15 +68,6 @@ export function SettingsPanel({
     window.addEventListener(SETTINGS_KEY_REQUEST, ask);
     return () => window.removeEventListener(SETTINGS_KEY_REQUEST, ask);
   }, [chooseView]);
-
-  // The form keeps what was typed in it once it was opened, shut again or behind the event log.
-  const [formOpen, setFormOpen] = useState(formWasOpen);
-  const [formSeen, setFormSeen] = useState(formOpen);
-  const turnForm = () => {
-    setFormSeen(true);
-    setFormOpen(!formOpen);
-    keepFormOpen(!formOpen);
-  };
 
   const facts = useServerFacts();
   const server = facts.adminConfig;
@@ -198,28 +168,11 @@ export function SettingsPanel({
               </div>
             </div>
             <p className={styles.scenariosLine} data-testid="settings-scenarios-line">
-              Scenarios are made and edited in Studio. <a href="/sim?tab=studio">Open Studio</a>
+              The scenario, its leaders, the turns and the seed are set on <RunLink>Run</RunLink>.
+              {' '}Scenario files are edited in <a href="/sim?tab=studio">Studio</a>.
             </p>
           </>
         )}
-        <div className={styles.formPart}>
-          <h2 className={styles.formHead}>
-            <button
-              type="button"
-              className={styles.formRow}
-              aria-expanded={formOpen}
-              aria-controls={formId}
-              onClick={turnForm}
-            >
-              <span className={styles.name}>{RUN_FORM}</span>
-              <span className={styles.quiet}>{RUN_FORM_HOLDS}</span>
-              <Chevron className={styles.chevron} />
-            </button>
-          </h2>
-          <div id={formId} hidden={!formOpen}>
-            {formSeen && <RunForm overrides={keys.overrides} choice={choice} server={server} />}
-          </div>
-        </div>
       </div>
       <div
         id={settingsPanelId('log')}

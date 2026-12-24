@@ -39,12 +39,24 @@ export interface SettingsTabRowProps {
   end?: ReactNode;
 }
 
-export function SettingsTabRow({ view, onView, status, spoken, onRetry, end }: SettingsTabRowProps) {
+/**
+ * A link to the Run tab. It opens Run in this page, where a key the browser
+ * could not store is held.
+ */
+export function RunLink({ view, className, children }: { view?: SettingsView; className?: string; children: ReactNode }) {
   const navigate = useDashboardNavigation();
   // The address as it is now: the Event log's filters write themselves into it.
-  const [backHref, setBackHref] = useState(() => createDashboardTabHref(window.location.href, 'quickstart'));
-  useEffect(() => setBackHref(createDashboardTabHref(window.location.href, 'quickstart')), [view]);
+  const [href, setHref] = useState(() => createDashboardTabHref(window.location.href, 'quickstart'));
+  useEffect(() => setHref(createDashboardTabHref(window.location.href, 'quickstart')), [view]);
+  const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    navigate('quickstart');
+  };
+  return <a className={className} href={href} onClick={onClick}>{children}</a>;
+}
 
+export function SettingsTabRow({ view, onView, status, spoken, onRetry, end }: SettingsTabRowProps) {
   const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const next = event.key === 'Home' ? 'config' : event.key === 'End' ? 'log'
       : event.key === 'ArrowLeft' || event.key === 'ArrowRight' ? (view === 'config' ? 'log' : 'config') : undefined;
@@ -52,12 +64,6 @@ export function SettingsTabRow({ view, onView, status, spoken, onRetry, end }: S
     event.preventDefault();
     onView(next);
     document.getElementById(settingsTabId(next))?.focus();
-  };
-  // Run opens in this page, where a key the browser could not store is held.
-  const onBack = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-    event.preventDefault();
-    navigate('quickstart');
   };
 
   return (
@@ -93,7 +99,7 @@ export function SettingsTabRow({ view, onView, status, spoken, onRetry, end }: S
             ) : <span className={styles.shape} aria-hidden="true">Runs use your OpenAI key</span>}
           </p>
           {onRetry && <button type="button" className={`${styles.link} ${styles.nowrap}`} onClick={onRetry}>Try again</button>}
-          <a className={`${styles.link} ${styles.nowrap}`} href={backHref} onClick={onBack}>{BACK_TO_RUN}</a>
+          <RunLink view={view} className={`${styles.link} ${styles.nowrap}`}>{BACK_TO_RUN}</RunLink>
         </div>
       </div>
     </div>

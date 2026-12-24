@@ -154,7 +154,7 @@ export function LoadPreviewModal({
               This file was saved under <strong>{metadata.scenarioMatch.fileScenarioName}</strong>.
               Your dashboard's active scenario is <strong>{metadata.scenarioMatch.currentScenarioName}</strong>.
               Labels, colors, and department names will not match. Switch
-              scenario in Settings before loading for a clean render.
+              scenario on Run before loading for a clean render.
             </span>
           </div>
         )}

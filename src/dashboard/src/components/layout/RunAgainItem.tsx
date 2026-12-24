@@ -97,11 +97,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
         // Persist the new seed so a subsequent Re-run bumps from THIS
         // run's seed, not the original.
         writeLastLaunchConfig(window.localStorage, next);
-        // Persist the actors this re-run is launching so the SIM
-        // header shows names during the SSE connect-and-replay window.
-        // The Settings form (and the Quickstart paths) all write the
-        // same key when launching; this keeps the rerun-from-epilogue
-        // path on the same contract.
+        // Store the actors this re-run is launching, as Start does.
         const actors = Array.isArray(next.actors) ? (next.actors as PersistedActor[]) : null;
         if (actors && actors.length > 0) {
           writeActiveRunActors(

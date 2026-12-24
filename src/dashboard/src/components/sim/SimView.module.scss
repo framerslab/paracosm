@@ -315,18 +315,6 @@
 // rendered with the `sim-columns` global className for selector
 // continuity) is the single grid container the SIM tab mounts.
 
-// Scroll + flash helper used by the Load-Prior-Run button for the
-// LoadPriorRunsCTA card when the user clicks the empty-state button.
-// `transition` runs via React's setTimeout; this class holds the final
-// box-shadow that the JS toggles on.
-.flashCard {
-  transition: box-shadow 300ms ease-out;
-
-  &.flashOn {
-    box-shadow: 0 0 0 2px var(--amber, #e8b44a);
-  }
-}
-
 .watchTurn {
   display: flex;
   flex-direction: column;

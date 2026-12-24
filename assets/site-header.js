@@ -109,7 +109,7 @@ export const MORE_TAB_LINES = Object.freeze({
   viz: 'Everyone in the run, drawn as a living map.',
   chat: 'Talk with a character from the run.',
   library: 'Your saved runs.',
-  settings: 'Leaders, models and your own API key.',
+  settings: 'Your API keys, models and stored data.',
 });
 
 /** The dashboard tabs the row shows as keys, in order. */

@@ -637,7 +637,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
           const count = outcome.demo
             ? `The demo's free preparations for today are used.${day ? ` They reset at ${resetWords(day.resetAt)}.` : ''}`
             : day ? `Today's ${day.limit} free preparations from this address are used. They reset at ${resetWords(day.resetAt)}.` : "Today's free preparations from this address are used.";
-          say(`${count} Add your own key in Settings to run now.`, { label: 'Open Settings', href: '/sim?tab=settings' });
+          say(`${count} Add your own key in Settings to run now.`, { label: 'Open Settings', href: '/sim?tab=settings&focus=api-key' });
         } else if (outcome.kind === 'failed') say(`Preparing stopped${failedPart ? ` at ${failedPart}` : ''}. ${outcome.message} Press Run to try again.`);
         else if (outcome.kind === 'refused') say(`Preparing was refused (HTTP ${outcome.status}). Press Run again in a moment; your scenario is saved.`);
         else say('Preparing stopped: the server did not answer. Press Run to try again.');

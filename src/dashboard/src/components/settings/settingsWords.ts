@@ -307,8 +307,3 @@ export const ASK_DELETE_SERVER_DATA = {
   what: 'Delete every run, saved replay and run file on this server, for every visitor?',
   stops: 'A run that is playing goes on. This cannot be undone.',
 };
-
-/* The run form, until Run can do all it does. */
-
-export const RUN_FORM = 'Set up a run here';
-export const RUN_FORM_HOLDS = 'The scenario, its leaders, the turns and the seed.';

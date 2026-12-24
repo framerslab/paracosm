@@ -174,13 +174,13 @@ export function useDashboardNavigation() {
   return ctx;
 }
 
-const RunStartContext = createContext<(runKey?: string, usedVisitorKey?: boolean) => void>(() => {});
+const RunStartContext = createContext<(runKey?: string) => void>(() => {});
 /**
  * What a Run control calls once the server has taken its run (the /setup
  * answer carries a redirect, or its status is ok): App leaves the Digital
  * Twin views, which the new run replaces on the SIM tab. A run the server
- * refuses replaces nothing, so the control does not call it then. An
- * in-place launch can pass its run key to enable the finish notices.
+ * refuses replaces nothing, so the control does not call it then. A fork,
+ * which opens in this page, passes its run key for the finish notices.
  */
 export function useRunStart() {
   return useContext(RunStartContext);
@@ -632,11 +632,11 @@ function AppContent() {
 
   // An accepted launch takes the visitor from saved playback to their
   // own live stream. Other tab changes keep the replay address intact.
-  const showNewRun = useCallback((runKey?: string, usedVisitorKey = false) => {
+  const showNewRun = useCallback((runKey?: string) => {
     // The new run waits on its own, not on a run key's wait the page was handed.
     endOnePressWait();
     leaveDigitalTwin();
-    setLaunchedRun(runKey ? { runKey, usedVisitorKey } : null);
+    setLaunchedRun(runKey ? { runKey, usedVisitorKey: false } : null);
     const url = new URL(window.location.href);
     const wasReplay = url.searchParams.has('replay');
     url.searchParams.delete('replay');
@@ -1198,7 +1198,7 @@ function AppContent() {
   });
 
   const [runStartedInPage, setUserTriggeredRun] = useState(false);
-  // The hand-off and Settings launch both name the exact live run that may
+  // The hand-off and a fork both name the exact live run that may
   // show finish notices. A cold load, a saved replay or a replacement run
   // from another tab does not inherit that permission.
   const userTriggeredRun = runStartedInPage || (
