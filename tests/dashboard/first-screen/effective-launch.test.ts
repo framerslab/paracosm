@@ -461,3 +461,22 @@ test('Start follows the provider chosen in Settings since the last launch: its m
   assert.equal(launch.turns, 4, 'the last launch’s turns stand');
   assert.equal(launch.provider, 'ollama', 'and the words name where the run goes');
 });
+
+test('Start posts the profile, the roles changed by hand and web search chosen in Settings, with no launch before it', () => {
+  const chosen = {
+    provider: 'openai', profileId: 'economy', webSearch: true,
+    byProvider: { openai: { roles: { judge: 'gpt-6.2-sol' } }, anthropic: { roles: { judge: 'claude-opus-5-5' } } },
+  };
+  const own = { ...readLaunchSettings(storageOf({ [MODEL_CHOICE_KEY]: chosen })), overrides: { openai: 'sk-test', serper: 'search-key' } };
+  const { body } = effectiveLaunch(facts(true), mars, own, 2, 'own');
+  assert.equal(body.provider, 'openai');
+  assert.deepEqual(body.economics, { profileId: 'economy' });
+  assert.deepEqual(body.models, { judge: 'gpt-6.2-sol' }, 'the changed role alone');
+  assert.equal(body.liveSearch, true);
+
+  // No role changed by hand: no models at all, so the server runs the profile's own.
+  const none = { ...readLaunchSettings(storageOf({ [MODEL_CHOICE_KEY]: { ...chosen, byProvider: {} } })), overrides: { openai: 'sk-test' } };
+  const plain = effectiveLaunch(facts(true), mars, none, 2, 'own').body;
+  assert.equal('models' in plain, false);
+  assert.equal(plain.liveSearch, false, 'no search key: not posted as on');
+});
