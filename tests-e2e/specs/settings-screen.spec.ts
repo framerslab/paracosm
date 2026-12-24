@@ -47,7 +47,7 @@ import { frameCount, openHeldFeed } from '../support/held-feed.js';
 import { measureTargets, settle, spacingFaults } from '../support/readability.js';
 import { frame, sim } from '../support/run-frames.js';
 import {
-  answerConsent, chooseCost, clearRunOnScreen, KEY_LABELS, keyButton, keyControl, keyField, keyGroup, keyRow, modelGroup, removeKey, runStatus, saveKey,
+  answerConsent, chooseCost, clearRunOnScreen, KEY_LABELS, keyButton, keyField, keyGroup, keyRow, modelGroup, removeKey, runStatus, saveKey,
   searchGroup, searchSwitch, SETTINGS_SCREEN, storedLine, storedRow, useForRuns, type KeyName,
 } from '../support/settings.js';
 import { watchPairVerdict } from '../support/watch-pair-frames.js';

@@ -159,7 +159,7 @@ export function LeaderForm({ placed: { leader, changed }, others, place, free, o
             onScore={value => change({ hexaco: { ...leader.hexaco, [trait]: value } })} />
         ))}
       </div>
-      <div className={`${styles.field} ${styles.orders}`}>
+      <div className={styles.field}>
         <label htmlFor={ordersId} className={styles.label}>{LEADER_FORM.orders}</label>
         <textarea
           id={ordersId}
