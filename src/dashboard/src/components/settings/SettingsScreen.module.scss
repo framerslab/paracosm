@@ -333,8 +333,9 @@
   min-inline-size: 0;
   padding-block: 10px;
 
-  // A saved key's row is parted from the next one by a line.
+  // A saved key's row is parted from the next one by a line, clear of the outline its keys share.
   &[data-state='saved']:not(:last-child) {
+    padding-block-end: 16px;
     border-block-end: 1px solid var(--edge-control);
   }
 
@@ -517,6 +518,11 @@
 @mixin wide-row {
   grid-template-columns: auto auto minmax(0, 1fr) auto;
 
+  &[data-state='saved']:not(:last-child) { padding-block-end: 10px; }
+
+  // Each key as wide as its word.
+  .joined { grid-auto-columns: auto; }
+
   .inUse,
   .use {
     grid-column: 2;
@@ -587,10 +593,17 @@
   line-height: 1.55;
 }
 
+// The two stand on one line of a phone, at its two ends.
 .links {
   display: flex;
   flex-wrap: wrap;
-  gap: 0 24px;
+  justify-content: space-between;
+  gap: 0 12px;
+
+  @container settings-keys (min-width: 27em) {
+    justify-content: flex-start;
+    gap: 0 24px;
+  }
 }
 
 .more {
@@ -911,6 +924,9 @@
   .roleModel,
   .table[data-priced] .roleModel { grid-column: 2; }
 
+  // The verdict's model is words, in a row as tall as the ones with a list.
+  .table[data-priced] .roleModel { min-block-size: var(--frame-target-size); }
+
   .cost {
     grid-column: 5;
     align-self: center;
@@ -1002,6 +1018,10 @@
 @container settings-search (min-width: 36em) {
   .services .row {
     grid-template-columns: minmax(0, 1fr) auto auto;
+
+    &[data-state='saved']:not(:last-child) { padding-block-end: 10px; }
+
+    .joined { grid-auto-columns: auto; }
 
     .key,
     .none { grid-column: 2; }
