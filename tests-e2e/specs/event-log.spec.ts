@@ -719,6 +719,7 @@ test.describe('a run of 33,150 events', () => {
     test.setTimeout(240_000);
     expect(large).toHaveLength(33_150);
     await page.setViewportSize(WIDE);
+    await useLook(page, 'dark');
     await page.goto('/sim?tab=studio');
     const preview = page.getByRole('dialog', { name: 'Load simulation' });
     // The page takes a drop once its drop listeners are set, so the drop is made again until the preview opens.
