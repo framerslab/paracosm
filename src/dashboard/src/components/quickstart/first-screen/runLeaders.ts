@@ -68,12 +68,18 @@ export function placedLeaders(scenario: LeadersOf, size: number, { own, places =
   const written = writtenLeaders(scenario);
   if (written.length < size && !(own && size <= MOST_OWN_LEADERS)) return null;
   const at = Array.from({ length: size }, (_, index) => index);
+  const taken = new Set(at.flatMap(index => (Object.hasOwn(places, index) ? [places[index].name] : [])));
   const names = new Set(at.flatMap(index => (Object.hasOwn(places, index) ? [places[index].name] : written[index] ? [written[index].name] : [])));
   return at.map(index => {
     if (Object.hasOwn(places, index)) return { leader: places[index], changed: true };
     if (written[index]) {
       const { unit: _unit, ...leader } = written[index];
-      return { leader, changed: false };
+      // Once a leader before it was removed, the one here can stand in another place already.
+      if (!taken.has(leader.name)) return { leader, changed: false };
+      let copy = 2;
+      while (names.has(`${leader.name} ${copy}`)) copy += 1;
+      names.add(`${leader.name} ${copy}`);
+      return { leader: { ...leader, name: `${leader.name} ${copy}` }, changed: false };
     }
     // A run tells its leaders apart by name, so a name already given is passed over.
     let number = index + 1;
@@ -101,19 +107,14 @@ export function withEdit(scenario: LeadersOf, size: number, chosen: ChosenLeader
 /**
  * The visitor's leaders once the one at `index` of a run of `size` is taken
  * out: those after it move up a place and stay as they are. One still named by
- * its place takes its new place's name.
+ * its place takes its new place's name, unless two would then share one.
  */
 export function withoutPlace(scenario: LeadersOf, size: number, chosen: ChosenLeaders, index: number): ChosenLeaders {
-  const placed = placedLeaders(scenario, size, chosen) ?? [];
-  const places: Record<string, RunLeader> = {};
-  placed.forEach(({ leader, changed }, was) => {
-    if (was === index) return;
-    if (was < index) {
-      if (changed) places[was] = leader;
-      return;
-    }
-    places[was - 1] = leader.name === unnamedLeader(was + 1) ? { ...leader, name: unnamedLeader(was) } : leader;
-  });
+  const kept = (placedLeaders(scenario, size, chosen) ?? []).map((item, was) => ({ ...item, was })).filter(({ was }) => was !== index);
+  const renumbered = kept.map(({ leader, was }) => (was > index && leader.name === unnamedLeader(was + 1) ? { ...leader, name: unnamedLeader(was) } : leader));
+  const distinct = new Set(renumbered.map(({ name }) => name)).size === kept.length;
+  // A leader before the gap that is not the visitor's own stays unset; every one after it is kept as it stood.
+  const places = Object.fromEntries(kept.flatMap(({ leader, changed, was }, now) => (was > index || changed ? [[now, distinct ? renumbered[now] : leader]] : [])));
   return { ...chosen, places };
 }
 

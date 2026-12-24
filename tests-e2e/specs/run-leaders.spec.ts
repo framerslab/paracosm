@@ -101,7 +101,7 @@ test('a leader edited on Run is said, posted and kept, and Put back gives the sc
 test('an empty name, another leader’s name and a score over 1 are refused and the last good one stays', async ({ page }) => {
   await openRun(page);
   await button(page, 'Edit Aria Chen').click();
-  for (const [text, words] of [['', 'A leader needs a name.'], ['dietrich voss', 'Another leader of this run has that name.']] as const) {
+  for (const [text, words] of [['', 'A leader needs a name.'], ['dietrich voss', 'That name belongs to another leader of this run.']] as const) {
     await field(page, 'Name').fill(text);
     await expect(field(page, 'Name')).toHaveAccessibleDescription(words);
     await field(page, 'Name').blur();

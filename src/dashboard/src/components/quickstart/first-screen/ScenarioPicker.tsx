@@ -520,6 +520,8 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
     onLoaded?.({ name, text: loadedText, canChoose });
   }, [onLoaded, name, loadedText, canChoose]);
   const mine = onScreen !== undefined && isYours(onScreen);
+  // A copy someone edited still names the file it came from, which no longer says what the copy does.
+  const fileHref = onScreen?.source === 'builtin' ? scenario.sourceUrl : undefined;
   const chooses = choices !== 'one';
   const keyName = scenarioKeySpoken(name);
   // The name's last word carries the chevron, so the two never part across lines.
@@ -671,7 +673,7 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
 
       <div hidden={reading && !!prompt}>
         {prompt
-          ? <PromptBlock text={prompt.text} keyAlways={mine} readerId={`${id}-reader`}
+          ? <PromptBlock text={prompt.text} keyAlways={mine || fileHref !== undefined} readerId={`${id}-reader`}
               onRead={() => setReading(true)} keyRef={readKey} />
           : mine && onScreen && <DetailsKey onDetails={() => setDetail(onScreen)} />}
         {fictionNote && <p className={styles.note} data-testid="scenario-fiction-note">{fictionNote}</p>}
@@ -684,8 +686,7 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
           name={name}
           prompt={prompt}
           fictionNote={fictionNote}
-          // A copy someone edited still names the file it came from, which no longer says what the copy does.
-          fileHref={onScreen?.source === 'builtin' ? scenario.sourceUrl : undefined}
+          fileHref={fileHref}
           onClose={() => {
             restoreReadFocus.current = true;
             setReading(false);

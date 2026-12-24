@@ -147,8 +147,10 @@ export function useLocalHistory(
     const read = (event: StorageEvent) => {
       if (event.key !== null && event.key !== HISTORY_STORAGE_KEY) return;
       const held = readHistory(storage);
-      if (unsaved.current.length > 0) keep([...unsaved.current, ...held].slice(0, maxSize));
-      else show(held, false);
+      if (unsaved.current.length > 0) {
+        const newestFirst = [...unsaved.current, ...held].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+        keep(newestFirst.slice(0, maxSize));
+      } else show(held, false);
     };
     window.addEventListener('storage', read);
     return () => window.removeEventListener('storage', read);

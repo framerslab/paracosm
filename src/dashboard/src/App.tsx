@@ -1682,6 +1682,7 @@ function AppContent() {
   const fileScenarioId = sse.runFacts?.scenarioId;
   const scenarioName = fileScenarioId && fileScenarioId !== scenario.id ? fileScenarioId : scenario.labels.name;
   const runNamed = runExists ? {
+    key: sse.runKey ?? replaySessionId ?? '',
     name: showsDigitalTwin ? `Digital twin${twinName ? `, ${twinName}` : ''}` : sse.runFacts?.name ?? scenarioName,
     turn: screenState.turn,
     turns: (showsDigitalTwin ? sse.ownRun?.runFacts : sse.runFacts)?.turns ?? screenState.maxTurns,

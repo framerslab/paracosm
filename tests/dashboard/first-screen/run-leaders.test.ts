@@ -60,6 +60,19 @@ test('taking a leader out moves the ones after it up as they were', () => {
   assert.deepEqual(names(2, withoutPlace(mars, 3, { own: true }, 0)), [dietrich.name, 'Leader 2']);
 });
 
+test('no two leaders share a name after one is taken out or put back', () => {
+  const distinct = (size: number, chosen: ChosenLeaders) => {
+    const all = names(size, chosen)!;
+    assert.equal(new Set(all).size, size, all.join(', '));
+  };
+  // Dietrich moves up to the first place; the second, put back, is the scenario's Dietrich too.
+  const moved = withoutPlace(mars, 3, { own: true }, 0);
+  distinct(2, withPlace(moved, 1));
+  // A leader the visitor named "Leader 3" keeps the name when the ones after it are counted again.
+  for (let index = 0; index < 5; index++) distinct(4, withoutPlace(mars, 5, { own: true, places: { 0: { ...mine, name: 'Leader 3' } } }, index));
+  for (let index = 0; index < 8; index++) distinct(7, withoutPlace(mars, 8, { own: true }, index));
+});
+
 test('Start posts the leaders on the cards, a unit only where the visitor named one, and blank orders as none', () => {
   const storage = storageOf();
   writeRunLeaders(storage, mars.id, { places: { 0: { ...mine, instructions: '  ' } } });

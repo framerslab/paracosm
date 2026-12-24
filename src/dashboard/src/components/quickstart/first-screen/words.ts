@@ -241,7 +241,7 @@ export const LEADER_FORM = {
   startFrom: 'Start from',
   chooseProfile: 'Choose a profile',
   noName: 'A leader needs a name.',
-  nameTaken: 'Another leader of this run has that name.',
+  nameTaken: 'That name belongs to another leader of this run.',
   noOrders: 'Left empty, Paracosm writes them from the title and the scores.',
   scoreRange: (trait: string) => `${trait}: choose 0 to 1.`,
 } as const;

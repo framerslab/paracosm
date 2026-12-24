@@ -442,6 +442,8 @@ export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders 
       </div>
     );
   };
+  /** The name Put back gives the leader of a place. */
+  const unsetName = (index: number) => placedLeaders(scenario, size, withPlace(chosen, index))?.[index]?.leader.name;
   /** The form in a card's place, or null while it is shut. */
   const formOf = (index: number) => {
     const item = cards[index];
@@ -450,7 +452,8 @@ export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders 
       <LeaderForm
         key={index}
         placed={item}
-        others={cards.flatMap((other, i) => (i !== index && other ? [other.leader.name] : []))}
+        others={[...cards, ...(placedLeaders(scenario, size, { own: true }) ?? [])].flatMap(other => (other ? [other.leader.name] : []))
+          .filter(name => name !== item.leader.name && name !== unsetName(index))}
         place={{ label: labels.Place, unit: leaderUnit(scenario, index) }}
         free={payer === 'host'}
         onLeader={leader => keep(withEdit(scenario, size, chosen, index, leader))}

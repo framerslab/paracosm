@@ -32,7 +32,7 @@ import styles from './LeaderForm.module.scss';
 /** What the form shows and whom it tells: the page keeps the leaders (LeaderPair.tsx). */
 export interface LeaderFormProps {
   placed: PlacedLeader;
-  /** The run's other leaders' names, none of which this one may take. */
+  /** The names this one may not take: the other leaders', and the ones Put back gives them. */
   others: readonly string[];
   /** What the scenario calls a colony, and this place's own name for one. */
   place: { label: string; unit: string };
@@ -69,7 +69,7 @@ function Text({ label, value, wrong, onText, onLeave, focus }: {
 }
 
 /** One score: its name and figure over its bar. Up and Down move it by 0.05. */
-function Score({ trait, name, value, onScore }: { trait: HexacoTrait; name: string; value?: number; onScore: (value: number) => void }) {
+function Score({ trait, name, value, onScore }: { trait: HexacoTrait; name: string; value?: number; onScore: (value: number | undefined) => void }) {
   const id = useId();
   /** The text being typed, with the score held before it. */
   const [typing, setTyping] = useState<{ text: string; before?: number } | null>(null);
@@ -95,8 +95,7 @@ function Score({ trait, name, value, onScore }: { trait: HexacoTrait; name: stri
           setTyping({ text: raw, before });
           const next = traitWrite(raw);
           // A refused score gives back the one before it, not what was typed on the way: 1.2 passes through 1.
-          const score = next !== null && next !== 'clear' && next.figure <= 1 ? next.figure : before;
-          if (score !== undefined) onScore(score);
+          onScore(next !== null && next !== 'clear' && next.figure <= 1 ? next.figure : before);
         }}
         onKeyDown={(event) => {
           if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return;
@@ -168,7 +167,10 @@ export function LeaderForm({ placed: { leader, changed }, others, place, free, o
         {/* A leader on another trait model has none of the six until a profile gives them. */}
         {scores && TRAIT_ORDER.map(trait => (
           <Score key={trait} trait={trait} name={leader.name} value={scores[trait]}
-            onScore={value => change({ hexaco: { ...leader.hexaco, [trait]: value } })} />
+            onScore={(value) => {
+              const { [trait]: _was, ...others } = leader.hexaco;
+              change({ hexaco: value === undefined ? others : { ...leader.hexaco, [trait]: value } });
+            }} />
         ))}
       </div>
       <div className={styles.field}>

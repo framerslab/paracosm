@@ -135,6 +135,7 @@ test('a figure out of range says its range and keeps the last good one', async (
     await field(page, name).blur();
     await expect(refused).toHaveCount(0);
     if ((name === 'turns' && text === '101') || name === 'timePerTurn') {
+      await expect(field(page, name)).toHaveValue(name === 'turns' ? '6' : '8');
       await field(page, name).fill(kept);
       await field(page, name).blur();
     }

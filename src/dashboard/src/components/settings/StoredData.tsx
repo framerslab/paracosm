@@ -43,8 +43,8 @@ export interface WipeOutcome {
 export interface StoredDataProps {
   /** The runs this browser keeps. */
   kept: Pick<UseLocalHistoryApi, 'entries' | 'stored' | 'outOfRoom' | 'clear'>;
-  /** The run the page shows, by its name and turn; null for none. */
-  runOnScreen: { name: string; turn: number; turns: number } | null;
+  /** The run the page shows, by its name and turn, with the key that tells it from another; null for none. */
+  runOnScreen: { key: string; name: string; turn: number; turns: number } | null;
   /** Empties the page's view of its run, and answers the request that lets go of the run on the server. */
   onClearRun: () => AskToLetGo;
   /** Deletes the server's data with the token saved; absent where there is none, or the server takes no admin writes. */
@@ -225,10 +225,13 @@ function RunOnScreen({ run, server, onClear }: { run: StoredDataProps['runOnScre
   const turn = useRef(0);
   const last = useRef<AskToLetGo | null>(null);
 
-  // Another run came on screen: what became of the one before is said no more, nor asked for again.
-  const shown = run !== null;
+  // Another run came on screen: a question about the one before goes unanswered, and what became of that one is said
+  // no more, nor asked for again.
+  const shown = run && `${run.key} ${run.name}`;
   useEffect(() => {
-    if (!shown) return;
+    if (asking && root.current?.contains(document.activeElement)) focusOn(CLEAR_KEY);
+    setAsking(false);
+    if (shown === null) return;
     turn.current += 1;
     setAnswer(null);
   }, [shown]);
