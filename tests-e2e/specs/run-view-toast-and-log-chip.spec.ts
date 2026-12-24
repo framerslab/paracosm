@@ -7,18 +7,18 @@
  * server stores a finished run, so /sim?replay=<id> plays it through the
  * server's own replay route. Aria Chen's engineering department forges
  * mars_landing_site_score in turn 1 and uses it in every turn, so the Event
- * Log on that tool holds seven events under a filter bar with every type, the
- * leader picker and the turns range (tests-e2e/support/six-turn-run.ts).
+ * Log on that tool holds seven events under a row of controls with every kind,
+ * the leaders and the turns (tests-e2e/support/six-turn-run.ts).
  *
  * - A toast is told to a screen reader: the page holds a polite status region
  *   for its toasts before any shows, and a toast's words land in it, once on
  *   the page. The run actions menu's Copy on a refused clipboard shows the
  *   toast "Copy Failed / Clipboard access denied.".
- * - A forged tool's Show in Event Log opens the Event Log with its heading,
- *   its search field and the tool's chip in view, under no other element: the
+ * - A forged tool's Show in Event Log opens the Event Log with its count,
+ *   its search field and the tool's name in view, under no other element: the
  *   element at the centre of each is that element, and a press at the centre
- *   of the chip's x clears the tool's filter.
- * - A reload of the replay's Event Log opens with its heading and filters in
+ *   of the x beside the name clears the tool's filter.
+ * - A reload of the replay's Event Log opens with its count and filters in
  *   view.
  *
  * 390 is checked at 390 by 664, the page's visible area in a 390-wide phone's
@@ -68,8 +68,11 @@ const replayOf = (id: string, tab: string) => `/sim?replay=${encodeURIComponent(
 const runComplete = (page: Page) => page.getByRole('status', { name: /^Simulation status: Complete\./ });
 /** The place a screen reader hears the page's toasts from. */
 const toastRegion = (page: Page) => page.getByRole('status', { name: 'Notifications' });
-const eventLog = (page: Page) => page.getByRole('log', { name: 'Event log' });
-const logSearch = (log: Locator) => log.getByRole('searchbox', { name: /^Filter log by text/ });
+/** The Event Log's panel: its controls and its rows. */
+const eventLog = (page: Page) => page.locator('[data-event-log]');
+/** The log's count: in the tab row, and on a phone under its controls. */
+const logCount = (page: Page) => page.locator('[data-log-count]');
+const logSearch = (log: Locator) => log.getByRole('searchbox', { name: /^Find in events/ });
 
 /** A tool's row in a toolbox: the key that opens the tool's trace. */
 const toolRow = (toolbox: Locator, tool: string) => toolbox.locator(`[data-tool-row][data-tool-name="${tool}"]`).getByRole('button');
@@ -155,48 +158,50 @@ for (const size of WIDTHS) {
         await expect(page.getByText('Clipboard access denied.')).toHaveCount(1);
       });
 
-      test('Show in Event Log opens the Event Log with its heading, search field and tool chip in view', async ({ page, request }) => {
+      test('Show in Event Log opens the Event Log with its count, search field and the tool in view', async ({ page, request }) => {
         const id = await storedSessionId(request);
         await useLook(page, look);
         await pressLandingShowInEventLog(page, id, size.width);
 
         const log = eventLog(page);
-        const heading = log.getByRole('heading', { name: /^Event Log \(7 of \d+ events\)$/ });
+        const tool = log.getByText(LANDING, { exact: true });
         const clearTool = log.getByRole('button', { name: 'Clear tool filter' });
-        await expect(heading).toBeAttached();
-        await expect(log.getByText(`tool: ${LANDING}`)).toBeAttached();
+        await expect(logCount(page)).toHaveText(`7 of ${SIX_TURN_EVENTS} events`);
+        await expect(tool).toBeAttached();
         await settle(page);
         await page.screenshot({ path: `${PICTURES}/${size.width}-${look}-show-in-event-log-chip.png` });
 
-        expect(await atCentreOf(heading), 'the Event Log heading').toBe('itself');
+        expect(await atCentreOf(logCount(page)), 'the Event Log count').toBe('itself');
         expect(await atCentreOf(logSearch(log)), 'the Event Log search field').toBe('itself');
-        expect(await atCentreOf(clearTool), 'the tool chip\'s x').toBe('itself');
+        expect(await atCentreOf(tool), 'the tool\'s name').toBe('itself');
+        expect(await atCentreOf(clearTool), 'the x beside the tool').toBe('itself');
 
         // A press at the centre of the x, where it sits, with no scroll first.
         const box = await clearTool.boundingBox();
         expect(box).not.toBeNull();
         await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
-        await expect(log.getByText(`tool: ${LANDING}`)).toHaveCount(0);
+        await expect(tool).toHaveCount(0);
         await expect(clearTool).toHaveCount(0);
       });
 
-      test('a reload of the replay\'s Event Log opens with its heading and filters in view', async ({ page, request }) => {
+      test('a reload of the replay\'s Event Log opens with its count and filters in view', async ({ page, request }) => {
         const id = await storedSessionId(request);
         await useLook(page, look);
         // The replay's link with the Event Log view, as the address holds it once the view is open.
         await page.goto(`${replayOf(id, 'settings')}&sub=log`);
         const log = eventLog(page);
-        const everyEvent = log.getByRole('heading', { name: `Event Log (${SIX_TURN_EVENTS} events)`, exact: true });
-        await expect(everyEvent).toBeAttached({ timeout: 30_000 });
+        const everyEvent = `${SIX_TURN_EVENTS} events`;
+        await expect(logCount(page)).toHaveText(everyEvent, { timeout: 30_000 });
 
         await page.reload();
-        await expect(everyEvent).toBeAttached({ timeout: 30_000 });
+        await expect(logCount(page)).toHaveText(everyEvent, { timeout: 30_000 });
         await settle(page);
         await page.screenshot({ path: `${PICTURES}/${size.width}-${look}-event-log-after-reload.png` });
 
-        expect(await atCentreOf(everyEvent), 'the Event Log heading').toBe('itself');
+        expect(await atCentreOf(logCount(page)), 'the Event Log count').toBe('itself');
         expect(await atCentreOf(logSearch(log)), 'the Event Log search field').toBe('itself');
-        expect(await atCentreOf(log.getByRole('button', { name: 'Reset filters' })), 'the Reset filters key').toBe('itself');
+        // Every filter beside Find: the kinds at 1440, and at 390 the key that opens them all.
+        expect(await atCentreOf(log.getByRole('button', { name: size.width === 390 ? 'Filters' : /^All \d+ kinds$/ })), 'the filters').toBe('itself');
       });
     });
   }

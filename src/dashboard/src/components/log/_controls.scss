@@ -1,0 +1,38 @@
+// The keys the Event Log's parts share: 44 px tall, one edge in the edge
+// tone, the label in the ink. The Library's row of controls has the same.
+@mixin key {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 0 14px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-1);
+  font: 600 var(--font-read) / 1.2 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+// Read by a screen reader, never drawn: for a word that is drawn in one
+// layout and not in another.
+@mixin unseen {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

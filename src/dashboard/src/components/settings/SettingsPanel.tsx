@@ -15,7 +15,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { readModelChoice, writeModelChoice, type ModelChoice } from '../../hooks/useLastLaunchConfig';
 import type { SimEvent } from '../../hooks/useSSE';
 import { requestsRunSettingsFocus, setSubTabUrlParam, settingsKeyFocusField, SETTINGS_KEY_REQUEST } from '../../tab-routing';
-import { EventLogPanel } from '../log/EventLogPanel';
+import { EventLogPanel, type LogFeed } from '../log/EventLogPanel';
 import { hostTurnCap, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
 import { Chevron } from '../quickstart/first-screen/marks';
@@ -36,6 +36,8 @@ import { WebSearch } from './WebSearch';
 import styles from './SettingsScreen.module.scss';
 
 export interface SettingsPanelProps {
+  /** What the page knows of the feed the events come from, which the log reads for its waiting, failed and missing states. */
+  logFeed?: LogFeed;
   onClearLocal?: () => void;
   onWipeServer?: () => void;
   onOpenStoredData?: () => void;
@@ -123,7 +125,7 @@ function askedByAddress(): { key: KeyName | null; run: boolean } {
 }
 
 export function SettingsPanel({
-  events = [], initialSubTab = 'config', onClearLocal, onWipeServer, onOpenStoredData, runOnScreen = null,
+  events = [], logFeed, initialSubTab = 'config', onClearLocal, onWipeServer, onOpenStoredData, runOnScreen = null,
 }: SettingsPanelProps = {}) {
   const root = useRef<HTMLDivElement>(null);
   const formId = useId();
@@ -202,6 +204,8 @@ export function SettingsPanel({
   const provider = runs.by === 'free' || runs.by === 'unknown' ? undefined : runs.provider;
 
   useConsentCover(root);
+  // The tab row's right end, where the open Event log writes its count.
+  const [logCount, setLogCount] = useState<HTMLElement | null>(null);
 
   return (
     <div ref={root} className={styles.root} data-view={view} data-testid="settings-screen">
@@ -211,6 +215,7 @@ export function SettingsPanel({
         status={status}
         spoken={sentTo && online && !didNotLoad ? runsNow(status) : undefined}
         onRetry={online && didNotLoad ? () => facts.refreshAdminConfig() : undefined}
+        end={view === 'log' ? <div ref={setLogCount} /> : undefined}
       />
       <div
         id={settingsPanelId('config')}
@@ -291,7 +296,7 @@ export function SettingsPanel({
         className={styles.panel}
         data-view="log"
       >
-        {view === 'log' && <EventLogPanel events={events} />}
+        {view === 'log' && <EventLogPanel events={events} feed={logFeed} countSlot={logCount} />}
       </div>
     </div>
   );

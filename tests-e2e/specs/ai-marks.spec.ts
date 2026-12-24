@@ -796,8 +796,10 @@ test('Watch, the event log and the Reports verdict each expose ownership on the 
   await openTab(page, 'settings');
   await page.getByRole('tab', { name: 'Event log', exact: true }).click();
   const log = page.getByRole('log', { name: 'Event log' });
-  const row = log.locator('details').filter({ hasText: 'Keep a reserve of water.' }).first();
-  await row.locator('summary').click();
+  // The decision in its row, and in the row's data once it is open.
+  const row = log.locator('[data-line]').filter({ hasText: 'Keep a reserve of water.' }).first();
+  await expectMark(row.getByText('Keep a reserve of water.', { exact: true }));
+  await row.locator('[data-log-row]').click();
   await expectMark(row.locator('pre').filter({ hasText: 'Keep a reserve of water.' }));
 });
 async function savedPairId(page: Page, actor: string) {

@@ -1358,7 +1358,7 @@ function AppContent() {
     const copy = {
       events: sse.events,
       results: sse.results,
-      verdict: sse.verdict,
+      verdict: ownVerdict,
       provenance: sse.provenance,
       runFacts: sse.runFacts,
       // The Library joins the copy with the run's records and saved replay by this key.
@@ -1395,7 +1395,7 @@ function AppContent() {
     sse.isAborted,
     sse.events,
     sse.results,
-    sse.verdict,
+    ownVerdict,
     sse.runFacts,
     scenario.labels.shortName,
     history,
@@ -1900,6 +1900,7 @@ function AppContent() {
                 >
                   <SettingsPanel
                     events={sse.events}
+                    logFeed={{ read: sse.feedRead, failed: sse.status === 'error', missing: sse.status === 'replay_not_found', retry: sse.reconnect }}
                     initialSubTab={settingsInitialSubTab}
                     onClearLocal={handleClear}
                     onWipeServer={wipeServer}

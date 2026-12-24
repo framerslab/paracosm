@@ -1,0 +1,351 @@
+// The Event Log's table (EventLogRows.tsx). Its layout follows the page
+// column's width in the rows' own type size, so a larger text falls back to
+// the layout a narrower window has:
+// - in a window under 600 px, two lines a row: what happened, and under it
+//   the turn, the leader and the kind;
+// - from 600 px (552 px of column) the table without its kind column;
+// - from 720 px (a 768 px window), 48 times the type size, every column.
+// At 200 per cent text the widest column is 40 times the type size, and the
+// rows take their two lines.
+
+@use './controls' as *;
+
+@mixin table {
+  @container event-log (min-width: 48em) { @content; }
+}
+
+@mixin table-without-kinds {
+  @media (min-width: 600px) {
+    @container event-log (min-width: 36.7em) and (max-width: 719.9px) { @content; }
+  }
+}
+
+@mixin any-table {
+  @include table { @content; }
+  @include table-without-kinds { @content; }
+}
+
+// The heads and the rows are two size containers of one width: the rows'
+// right inset gives its scrollbar's width back.
+.headBox,
+.scroller {
+  container: event-log / inline-size;
+}
+
+.headBox {
+  flex: none;
+  padding-inline: var(--page-inset) var(--log-inset-end, var(--page-inset));
+}
+
+.scroller {
+  position: relative;
+  flex: 1;
+  min-block-size: 0;
+  overflow: hidden auto;
+  // The list keeps its own place as rows come and go: the browser's
+  // anchoring moved it a row's height under a press.
+  overflow-anchor: none;
+  padding-inline: var(--page-inset) var(--page-inset-end);
+  scrollbar-gutter: var(--scrollbar-gutter);
+
+  // The panel scrolls whole on a short window (EventLogPanel.module.scss).
+  @media (max-height: 500px) {
+    flex: none;
+    overflow: visible;
+  }
+}
+
+// Rows drawn as outlines: as many as the panel holds, and nothing to scroll to.
+.still { overflow: hidden; }
+
+// ── The columns ───────────────────────────────────────────────────────────
+
+.heads { display: none; }
+
+.heads,
+.row,
+.open {
+  @include table-without-kinds {
+    --columns: 2.9em 2.7em 9em minmax(0, 1fr);
+    --column-gap: 12px;
+  }
+
+  @include table {
+    --columns: 2.9em 2.7em 8em minmax(0, 1fr) 10.4em;
+    --column-gap: 12px;
+  }
+
+  @container event-log (min-width: 64em) {
+    --columns: 3.4em 3em 11em minmax(0, 1fr) 12em;
+    --column-gap: 16px;
+  }
+}
+
+.heads {
+  @include any-table {
+    display: grid;
+    grid-template-columns: var(--columns);
+    column-gap: var(--column-gap);
+    align-items: center;
+    min-block-size: 40px;
+    padding-inline: 12px;
+    border-block-end: 1px solid var(--edge-control);
+    color: var(--text-1);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .kind { font-family: var(--sans); }
+  .what { font-size: var(--font-read); }
+
+  @include table-without-kinds {
+    .kind { display: none; }
+  }
+}
+
+// ── A row ─────────────────────────────────────────────────────────────────
+
+.item {
+  overflow: clip;
+  border-block-end: 1px solid var(--edge-control);
+
+  // The open row: a ground one step lighter and a 4 px rule in the accent at its left edge.
+  &[data-open='true'] {
+    background: var(--bg-card);
+    box-shadow: inset 4px 0 0 var(--amber);
+  }
+}
+
+.row {
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 2px;
+  inline-size: 100%;
+  min-block-size: 66px;
+  margin: 0;
+  padding: 9px 12px;
+  border: 0;
+  background: transparent;
+  color: var(--forge-quiet);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover { background: color-mix(in srgb, var(--bg-card) 70%, transparent); }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+
+  @include any-table {
+    grid-template-columns: var(--columns);
+    column-gap: var(--column-gap);
+    align-items: baseline;
+    min-block-size: 49px;
+    padding-block: 11px;
+  }
+}
+
+.item[data-open='true'] .row:hover { background: transparent; }
+
+// What happened: one line, cut where it does not fit; the open row says it whole.
+.what {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  font-size: var(--font-read-body);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  .item[data-open='true'] & {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  @include any-table {
+    grid-column: 4;
+    grid-row: 1;
+  }
+}
+
+// The second line on a phone, with a dot between what it holds: an event
+// outside the turns has no turn, and one of the whole run no leader. The
+// leader gives way first where the line is too narrow for all three.
+.meta {
+  display: flex;
+  align-items: baseline;
+  min-inline-size: 0;
+  white-space: nowrap;
+
+  @include any-table { display: contents; }
+}
+
+.dot {
+  flex: none;
+  white-space: pre;
+
+  @include any-table { display: none; }
+}
+
+.no {
+  display: none;
+  font-variant-numeric: tabular-nums;
+
+  @include any-table {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+
+.turn {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+
+  @include any-table {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
+
+// "Turn" stands before its number on a phone; the column's head says it in the table.
+.turnWord {
+  @include any-table { @include unseen; }
+}
+
+.leader {
+  flex: 0 1000 auto;
+  min-inline-size: 2.5em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+
+  @include any-table {
+    grid-column: 3;
+    grid-row: 1;
+  }
+}
+
+.kind {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  overflow: hidden;
+  font-family: var(--mono);
+  text-overflow: ellipsis;
+
+  @include table {
+    grid-column: 5;
+    grid-row: 1;
+  }
+
+  @include table-without-kinds { display: none; }
+}
+
+// A row drawn as outlines while the run is read: it takes no press, and on a phone its second line's blocks stand apart.
+div.row {
+  cursor: default;
+
+  &:hover { background: transparent; }
+
+  .meta { gap: 12px; }
+}
+
+// ── An open row's data ────────────────────────────────────────────────────
+
+.open {
+  display: grid;
+  gap: 8px;
+  padding: 0 12px 12px 16px;
+  color: var(--forge-quiet);
+
+  @container event-log (min-width: 64em) {
+    grid-template-columns: var(--columns);
+    column-gap: var(--column-gap);
+    padding-inline-start: 12px;
+  }
+}
+
+// The kind, where the table has no column for it.
+.openKind {
+  display: none;
+  margin: 0;
+  font-family: var(--mono);
+
+  @include table-without-kinds { display: block; }
+}
+
+.data {
+  min-inline-size: 0;
+
+  @container event-log (min-width: 64em) { grid-column: 4; }
+
+  pre {
+    max-block-size: 400px;
+    margin: 0;
+    padding: 4px;
+    overflow: auto;
+    color: inherit;
+    font: 400 var(--font-read) / 1.5 var(--mono);
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+
+    &:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 0;
+    }
+  }
+}
+
+.noData {
+  margin: 0;
+
+  @container event-log (min-width: 64em) { grid-column: 4; }
+}
+
+.copy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+
+  @container event-log (min-width: 64em) {
+    grid-column: 5;
+    flex-direction: column;
+    align-items: flex-end;
+  }
+}
+
+.key { @include key; }
+
+.said {
+  margin: 0;
+  color: var(--text-1);
+
+  @container event-log (min-width: 64em) { text-align: end; }
+}
+
+// ── The way to the list's end ─────────────────────────────────────────────
+
+.foot {
+  flex: none;
+  padding: 0 var(--log-inset-end, var(--page-inset)) 10px var(--page-inset);
+  background: var(--bg-deep);
+
+  // Where the panel scrolls whole, the foot holds to its end, or it would be out of view with the list's.
+  @media (max-height: 500px) {
+    position: sticky;
+    inset-block-end: 0;
+    padding-block-end: 6px;
+  }
+}
+
+.footRow {
+  display: flex;
+  justify-content: flex-end;
+  padding-block-start: 10px;
+  border-block-start: 1px solid var(--edge-control);
+
+  @media (max-height: 500px) { padding-block-start: 6px; }
+}

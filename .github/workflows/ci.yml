@@ -836,6 +836,26 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The Event Log on the example run at 390 and 1440 in both looks: its
+      # rows in the page's column, one row of controls from 320 to 1440, an
+      # event opened in place, the kinds, the leader and the turns, every
+      # address it had, what it says with no rows, a live run followed at its
+      # end, and a run of 33,150 events with only the rows in view rendered.
+      - name: Event log end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        env:
+          RUN_VIEW_FIXTURE: '1'
+        run: npx playwright test tests-e2e/specs/event-log.spec.ts --project=chromium-desktop
+
+      - name: Upload the Event log pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: event-log-pictures
+          path: test-pictures/event-log/
+          if-no-files-found: ignore
+          retention-days: 14
+
       - name: First screen events end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/first-screen-events.spec.ts --project=chromium-desktop

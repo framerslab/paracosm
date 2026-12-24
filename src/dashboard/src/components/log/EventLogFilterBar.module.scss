@@ -1,197 +1,385 @@
-// Filter-bar styles for the Event Log tab (F15). Scoped; does not
-// affect the legacy per-event rows.
+// The Event Log's row of controls (EventLogFilterBar.tsx): one row at every
+// width, each control 44 px tall. The ink for what a control says, the quiet
+// tone (--forge-quiet) for a placeholder and a second word, --edge-control
+// for edges, the accent for ticks and focus.
 
-@use '../../theme/typography' as typo;
+@use './controls' as *;
 
 .bar {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 8px;
-  background: var(--bg-deep);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  font-family: var(--sans);
-  font-size: var(--font-sm);
-  color: var(--text-2);
+  flex: none;
+  padding: 16px var(--log-inset-end, var(--page-inset)) 8px var(--page-inset);
+
+  @media (max-width: 599px) { padding-block-start: 12px; }
 }
 
-.topRow {
+.row {
+  position: relative;
   display: flex;
-  gap: 8px;
+  flex-wrap: nowrap;
   align-items: center;
+  gap: 12px;
+  min-inline-size: 0;
+
+  @media (max-width: 599px) { gap: 8px; }
+}
+
+// One em of the row's own type, which says what the row has room for.
+.em {
+  position: absolute;
+  inline-size: 1em;
+  block-size: 0;
+  visibility: hidden;
+}
+
+// Under a row that holds the Filters key: the count on a phone, Reset filters
+// and a tool's name.
+.under {
+  display: flex;
   flex-wrap: wrap;
-}
-
-.searchWrap {
-  flex: 1 1 200px;
-  min-width: 160px;
-  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px 12px;
+  min-block-size: 24px;
+  padding-block-start: 8px;
+
+  // Beside the count, under the Filters key.
+  > * + .key { margin-inline-start: auto; }
 }
 
-.searchIcon {
-  color: var(--text-3);
-  font-size: var(--font-md);
+.outlineFind,
+.outlineKey {
+  block-size: 44px;
+  border-radius: 6px;
 }
 
-.searchInput {
-  flex: 1;
-  padding: 5px 8px;
-  background: var(--bg-canvas);
-  border: 1px solid var(--border);
-  border-radius: 4px;
+.outlineFind { flex: 1; }
+
+.outlineKey {
+  inline-size: 132px;
+
+  @media (max-width: 599px) { inline-size: 75px; }
+
+  // The narrow row has one key, Filters.
+  + .outlineKey {
+    @media (max-width: 1007px) { display: none; }
+  }
+}
+
+// ── Find ──────────────────────────────────────────────────────────────────
+
+.find {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  min-inline-size: 130px;
+}
+
+.magnifier {
+  position: absolute;
+  inset-inline-start: 12px;
+  color: var(--forge-quiet);
+  pointer-events: none;
+
+  circle, path { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; }
+}
+
+.findField {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  margin: 0;
+  padding: 0 12px 0 38px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
   color: var(--text-1);
-  font-family: var(--mono);
-  font-size: var(--font-sm);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+  text-overflow: ellipsis;
+  appearance: none;
 
-  &:focus {
-    outline: none;
-    border-color: var(--accent, var(--amber));
-  }
-}
+  &::placeholder { color: var(--forge-quiet); opacity: 1; }
 
-// "Reset filters" — sentence case CTA.
-.resetButton {
-  @include typo.button-label;
-  padding: 5px 10px;
-  background: transparent;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text-3);
-  cursor: pointer;
-  white-space: nowrap;
-
-  &:hover {
-    color: var(--text-1);
-    border-color: var(--accent, var(--amber));
-  }
+  // The field's own Clear key stands in for the browser's.
+  &::-webkit-search-cancel-button,
+  &::-webkit-search-decoration { display: none; }
 
   &:focus-visible {
-    outline: 2px solid var(--accent, var(--amber));
+    outline: 2px solid var(--amber);
     outline-offset: 1px;
   }
 
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
+  // Room for the Clear key while the field holds words.
+  &:has(+ .cross) { padding-inline-end: 44px; }
+
+  + .cross {
+    position: absolute;
+    inset-inline-end: 0;
   }
 }
 
-.facetsRow {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  flex-wrap: wrap;
-}
+// ── Keys ──────────────────────────────────────────────────────────────────
 
-.facetLabel {
-  @include typo.section-label;
-  color: var(--text-3);
-  margin-right: 4px;
-}
+.key { @include key; }
 
-.checkboxGroup {
-  display: flex;
-  gap: 4px;
-  flex-wrap: wrap;
-  align-items: center;
-}
+.chevron { color: var(--forge-quiet); }
 
-.checkbox {
-  @include typo.caption;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 2px 6px;
-  background: var(--bg-canvas);
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  cursor: pointer;
-  color: var(--text-2);
-
-  &.active {
-    color: var(--text-1);
-    border-color: var(--accent, var(--amber));
-    background: rgba(212, 154, 60, 0.08);
-  }
-
-  &:hover {
-    border-color: var(--accent, var(--amber));
-  }
-
-  input[type='checkbox'] {
-    margin: 0;
-    cursor: pointer;
-  }
-}
-
-.leaderSelect {
-  padding: 4px 8px;
-  background: var(--bg-canvas);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text-1);
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-
-  &:focus {
-    outline: none;
-    border-color: var(--accent, var(--amber));
-  }
-}
-
-.rangeWrap {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-  color: var(--text-2);
-}
-
-.rangeInput {
-  width: 60px;
-  padding: 3px 6px;
-  background: var(--bg-canvas);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--text-1);
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-}
-
-.toolChip {
-  @include typo.caption;
+// A key drawn as a cross: it clears what it stands beside, or closes what it stands in.
+.cross {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 8px;
-  background: rgba(212, 154, 60, 0.12);
-  border: 1px solid rgba(212, 154, 60, 0.4);
-  border-radius: 3px;
+  justify-content: center;
+  flex: none;
+  inline-size: 44px;
+  block-size: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--text-1);
+  cursor: pointer;
 
-  .chipClear {
-    background: none;
-    border: none;
-    color: var(--text-3);
-    cursor: pointer;
-    padding: 0 2px;
-    font-size: var(--font-sm);
+  &:hover { background: var(--bg-card); }
 
-    &:hover { color: var(--text-1); }
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -4px;
   }
 }
 
-.emptyHint {
-  padding: 8px 10px;
-  background: rgba(200, 140, 60, 0.1);
-  border: 1px dashed rgba(200, 140, 60, 0.4);
+.anchor {
+  position: relative;
+  flex: none;
+}
+
+// ── Leader ────────────────────────────────────────────────────────────────
+
+.select {
+  position: relative;
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-inline-size: 104px;
+  max-inline-size: 14rem;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
+
+  select {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: 42px;
+    margin: 0;
+    // The clear edge is the chevron's room: every select keeps 18 px of padding there (theme/tokens.css).
+    border: 0;
+    border-inline-end: 18px solid transparent;
+    padding-inline-start: 14px;
+    background: none;
+    color: var(--text-1);
+    font: 600 var(--font-read) / 1.2 var(--sans);
+    text-overflow: ellipsis;
+    appearance: none;
+    cursor: pointer;
+
+    option {
+      background: var(--bg-card);
+      color: var(--text-1);
+      font-weight: 400;
+    }
+  }
+
+  // The ring goes round the whole control, not the field inside it.
+  select:focus { outline: none; box-shadow: none; }
+
+  &:has(select:focus) {
+    outline: 2px solid var(--amber);
+    outline-offset: 1px;
+  }
+
+  .chevron {
+    position: absolute;
+    inset-inline-end: 12px;
+    pointer-events: none;
+  }
+}
+
+// ── Turns ─────────────────────────────────────────────────────────────────
+
+.turns {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  gap: 8px;
+  border-radius: 6px;
+  color: var(--text-1);
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 4px;
+  }
+
+  .cross { margin-inline-start: -8px; }
+}
+
+.turnField {
+  box-sizing: border-box;
+  inline-size: calc(3ch + 26px);
+  min-block-size: 44px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+  font-variant-numeric: tabular-nums;
+  appearance: textfield;
+
+  &::-webkit-inner-spin-button,
+  &::-webkit-outer-spin-button { appearance: none; margin: 0; }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 1px;
+  }
+}
+
+// ── The tool a Show in Event Log named ────────────────────────────────────
+
+.tool {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-inline-size: 110px;
+  max-inline-size: 100%;
+  padding-inline-start: 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: 6px;
+
+  // The chip's own edges stand inside the key's 44 px.
+  .cross { margin-block: -1px; }
+}
+
+.toolName {
+  min-inline-size: 0;
+  overflow: hidden;
+  font: 400 var(--font-read) / 1.4 var(--mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// ── The list of kinds, in its popover or the sheet ────────────────────────
+
+.popover {
+  position: fixed;
+  z-index: 30;
+  box-sizing: border-box;
+  overflow: hidden auto;
+  padding: 8px;
+  border: 1px solid var(--edge-control);
+  border-radius: 8px;
+  background: var(--bg-deep);
+  color: var(--text-1);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-inline-start: 8px;
+  font: 600 var(--font-read) / 1.4 var(--sans);
+}
+
+.hint {
+  margin: 0;
+  padding: 0 8px 4px;
+  color: var(--forge-quiet);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+}
+
+.kind {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-block-size: 44px;
+  padding: 0 8px;
   border-radius: 4px;
-  color: var(--text-2);
-  font-family: var(--mono);
-  font-size: var(--font-xs);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+
+  &:has(:focus-visible) {
+    outline: 2px solid var(--amber);
+    outline-offset: -2px;
+  }
+}
+
+.box {
+  flex: none;
+  inline-size: 20px;
+  block-size: 20px;
+  margin: 0;
+  accent-color: var(--amber);
+  cursor: pointer;
+
+  &:focus-visible { outline: none; box-shadow: none; }
+}
+
+.kindName {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font: 400 var(--font-read) / 1.4 var(--mono);
+}
+
+.kindCount {
+  color: var(--forge-quiet);
+  font-variant-numeric: tabular-nums;
+}
+
+// ── The sheet of a narrow row, rising from the foot and clearing its safe area ──
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: flex-end;
+  background: color-mix(in srgb, var(--bg-deep) 70%, transparent);
+}
+
+.sheet {
+  box-sizing: border-box;
+  inline-size: 100%;
+  max-block-size: 85dvh;
+  overflow-y: auto;
+  padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
+  border-block-start: 1px solid var(--edge-control);
+  border-radius: 12px 12px 0 0;
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 400 var(--font-read) / 1.4 var(--sans);
+
+  .head { padding-inline-start: 0; }
+  .hint, .kind { padding-inline: 0; }
+}
+
+.part {
+  padding-block: 8px;
+  border-block-start: 1px solid color-mix(in srgb, var(--edge-control) 45%, transparent);
+
+  h3 {
+    margin: 0 0 4px;
+    color: var(--text-1);
+    font: 600 var(--font-read) / 1.4 var(--sans);
+  }
+
+  .select {
+    inline-size: 100%;
+    max-inline-size: none;
+  }
 }

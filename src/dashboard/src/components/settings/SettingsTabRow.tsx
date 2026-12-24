@@ -7,7 +7,7 @@
  *
  * @module paracosm/dashboard/settings/SettingsTabRow
  */
-import { useEffect, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { useEffect, useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import { useDashboardNavigation } from '../../App';
 import { createDashboardTabHref } from '../../tab-routing';
 import tabStyles from '../quickstart/RunSectionTabs.module.scss';
@@ -35,9 +35,11 @@ export interface SettingsTabRowProps {
   spoken?: string;
   /** Asks for the server's settings again, where they did not load. */
   onRetry?: () => void;
+  /** What the tab shown says at the row's right end, before the status: the Event log's count. */
+  end?: ReactNode;
 }
 
-export function SettingsTabRow({ view, onView, status, spoken, onRetry }: SettingsTabRowProps) {
+export function SettingsTabRow({ view, onView, status, spoken, onRetry, end }: SettingsTabRowProps) {
   const navigate = useDashboardNavigation();
   // The address as it is now: the Event log's filters write themselves into it.
   const [backHref, setBackHref] = useState(() => createDashboardTabHref(window.location.href, 'quickstart'));
@@ -81,6 +83,7 @@ export function SettingsTabRow({ view, onView, status, spoken, onRetry }: Settin
           ))}
         </div>
         <div className={styles.status}>
+          {end}
           <p role="status" className={styles.statusWords} data-testid="settings-status">
             {status ? (
               <>

@@ -1099,16 +1099,18 @@ async function clipboardThat(page: Page, answer: 'keeps' | 'refuses'): Promise<v
 
 /** The Event Log shows the three events of Aria Chen's first tool and nothing of another tool. */
 async function expectLogFilteredToLandingTool(page: Page): Promise<void> {
-  const log = page.getByRole('log', { name: 'Event log' });
+  const log = page.locator('[data-event-log]');
   await expect(log).toBeVisible();
-  await expect(log.getByText(`tool: ${LANDING}`)).toBeVisible();
-  await expect(log.getByRole('heading', { name: /^Event Log \(3 of \d+ events\)$/ })).toBeVisible();
+  await expect(log.getByText(LANDING, { exact: true })).toBeVisible();
+  await expect(page.locator('[data-log-count]')).toHaveText(/^3 of \d+ events$/);
   // Its forge in turn 1, the report that used it in turn 1, the report that used it again in turn 2.
-  await expect(log.locator('summary')).toHaveText([
-    /forge_attempt\s*Aria Chen\s*T1\s*engineering/,
-    /specialist_done\s*Aria Chen\s*T1\s*engineering/,
-    /specialist_done\s*Aria Chen\s*T2\s*engineering/,
-  ]);
+  const rows = log.getByRole('log', { name: 'Event log' }).locator('[data-log-row]');
+  await expect(rows).toHaveCount(3);
+  for (const [place, name] of [
+    new RegExp(`Engineering forged ${LANDING}\\. The judge approved it\\. , Turn 1 , Aria Chen , forge_attempt$`),
+    /Engineering: .* , Turn 1 , Aria Chen , specialist_done$/,
+    /Engineering: .* , Turn 2 , Aria Chen , specialist_done$/,
+  ].entries()) await expect(rows.nth(place)).toHaveAccessibleName(name);
   await expect(log).not.toContainText(WATER);
 }
 
@@ -1438,9 +1440,8 @@ test.describe('Record and the attempts on the run\'s record', () => {
         await panel.getByRole('button', { name: 'Show in Event Log', exact: true }).click();
         await expect(trace).toBeHidden();
         await expect.poll(() => new URL(page.url()).searchParams.get('logLeader')).toBe('Aria Chen');
-        const log = page.getByRole('log', { name: 'Event log' });
-        await expect(log.getByText(`tool: ${tool}`)).toBeVisible();
-        await expect(log.getByRole('heading', { name: new RegExp(`^Event Log \\(${frames.length} of \\d+ events\\)$`) })).toBeVisible();
+        await expect(page.locator('[data-event-log]').getByText(tool, { exact: true })).toBeVisible();
+        await expect(page.locator('[data-log-count]')).toHaveText(new RegExp(`^${frames.length} of [\\d,]+ events$`));
       });
     }
   });

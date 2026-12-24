@@ -17,6 +17,7 @@ import { RANGE_PRESETS, RANGE_WORDS, parseDay, rangeActive, rangeWords, type Dat
 import { COLUMN_WORDS, sortKeyWords, sortWords } from './libraryRows.js';
 import { RUN_SORT_KEYS, type RunSortKey, type RunSortOrder } from '../../../../server/services/run-groups.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
+import { keepTabInside, useDismiss, usePlace } from '../shared/popover';
 import { offlineName } from './offline.js';
 
 /** The scenario filter's last entry: the server's example runs. */
@@ -50,59 +51,6 @@ export interface ControlRowProps {
   inputRef?: React.RefObject<HTMLInputElement | null>;
 }
 
-/** A popover's width, and the room it keeps from the window's edge. */
-const POPOVER_WIDTH = 320;
-const EDGE = 8;
-
-/**
- * A popover's place over the page, from its key: under it, moved left as
- * far as its width needs to stay in the window, and no taller than the
- * room under the key. The list column scrolls inside itself, so a popover
- * hung inside it would be cut off at its edge. A scroll or a resize that
- * moves the key closes it.
- */
-function usePlace(open: boolean, close: () => void, box: React.RefObject<HTMLElement | null>, key: React.RefObject<HTMLElement | null>): React.CSSProperties {
-  const [place, setPlace] = React.useState<React.CSSProperties>({});
-  React.useLayoutEffect(() => {
-    if (!open || !key.current) return;
-    const rect = key.current.getBoundingClientRect();
-    const width = Math.min(POPOVER_WIDTH, window.innerWidth - 2 * EDGE);
-    const left = Math.max(EDGE, Math.min(rect.left, window.innerWidth - width - EDGE));
-    const top = rect.bottom + 4;
-    setPlace({ top, left, width, maxHeight: Math.max(160, Math.min(window.innerHeight * 0.7, window.innerHeight - top - EDGE)) });
-  }, [open, key]);
-  React.useEffect(() => {
-    if (!open) return;
-    const moved = (event: Event) => {
-      if (!box.current?.contains(event.target as Node)) close();
-    };
-    window.addEventListener('scroll', moved, true);
-    window.addEventListener('resize', close);
-    return () => {
-      window.removeEventListener('scroll', moved, true);
-      window.removeEventListener('resize', close);
-    };
-  }, [open, close, box]);
-  return place;
-}
-
-/** Tab and Shift+Tab go round a modal's own keys and fields, never to the page behind it. */
-function keepTabInside(event: React.KeyboardEvent<HTMLElement>): void {
-  if (event.key !== 'Tab') return;
-  const stops = [...event.currentTarget.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled])')]
-    .filter(el => el.offsetParent !== null);
-  const first = stops[0];
-  const last = stops[stops.length - 1];
-  if (!first || !last) return;
-  if (event.shiftKey && document.activeElement === first) {
-    event.preventDefault();
-    last.focus();
-  } else if (!event.shiftKey && document.activeElement === last) {
-    event.preventDefault();
-    first.focus();
-  }
-}
-
 /**
  * Up and Down, Home and End move focus between a list's choices, as in a
  * radio group or a list box, and go no further: the Library's own keys,
@@ -126,38 +74,6 @@ function moveAmongChoices(event: React.KeyboardEvent<HTMLElement>, sideways = fa
   const choice = choices[next] ?? null;
   choice?.focus();
   return choice;
-}
-
-/** What a press gives focus to by itself: a key, a link, a field, a row of the list. */
-const OWN_FOCUS = 'a[href], button, input, select, textarea, summary, [contenteditable="true"], [role="button"], [role="link"], [role="option"], [role="radio"], [role="tab"], [data-run-card]';
-
-/** Closes a popover on a press outside `box` or on Escape, and gives focus back to `key`. */
-function useDismiss(open: boolean, close: () => void, box: React.RefObject<HTMLElement | null>, key: React.RefObject<HTMLElement | null>) {
-  React.useEffect(() => {
-    if (!open) return;
-    const outside = (event: PointerEvent) => {
-      if (box.current?.contains(event.target as Node) || key.current?.contains(event.target as Node)) return;
-      close();
-      // A press on a control (a key, a field, a row) gives focus to it; any
-      // other press gives it back to the key, once the press's own focus
-      // change (to the page, or to a panel that holds focus) has happened.
-      const target = event.target instanceof Element ? event.target : null;
-      if (target?.closest(OWN_FOCUS)) return;
-      setTimeout(() => key.current?.focus(), 0);
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      event.stopPropagation();
-      close();
-      key.current?.focus();
-    };
-    document.addEventListener('pointerdown', outside);
-    document.addEventListener('keydown', escape, true);
-    return () => {
-      document.removeEventListener('pointerdown', outside);
-      document.removeEventListener('keydown', escape, true);
-    };
-  }, [open, close, box, key]);
 }
 
 /**
