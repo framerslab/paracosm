@@ -650,6 +650,16 @@ jobs:
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/tab-keeps-its-run.spec.ts --project=chromium-desktop
 
+      # A run that went while the page's connection was down, at 1440 and 390 px.
+      - name: Upload pictures of a run that is gone
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tab-keeps-its-run-pictures
+          path: test-pictures/tab-keeps-its-run/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # The doc examples and the API docs come first here: the full prompt,
       # first screen, first screen events and frame specs below link to the
       # docs, and the site specs after them open the pages this build writes.

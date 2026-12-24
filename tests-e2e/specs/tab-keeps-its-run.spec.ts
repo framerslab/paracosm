@@ -26,12 +26,14 @@ import { createServer, request, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test, expect, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { twinEvents, twinRows } from '../support/digital-twin-run.js';
-import { openTab } from '../support/frame.js';
+import { dropRunFile, openTab } from '../support/frame.js';
 import { againItem, finishedRun } from '../support/run-again.js';
 import { noRunOnPage, pressStart } from '../support/start-run.js';
 import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stub engine runs on a local server of its own.');
+// A key that is not there fails its own step, not the whole test's time.
+test.use({ actionTimeout: 15_000 });
 const SERVER = 'http://127.0.0.1:3457';
 /** The server whose runs end by themselves, a few seconds after they start. */
 const RUNS_END_SERVER = 'http://127.0.0.1:3475';
@@ -194,6 +196,16 @@ async function heldByTab(page: Page): Promise<{ runKey: string; header: string }
   const { runKey, runToken } = JSON.parse(await tabRun(page) ?? '{}') as { runKey: string; runToken: string };
   expect(runToken, 'the tab holds the token of the run it started').toBeTruthy();
   return { runKey, header: `${runKey}.${runToken}` };
+}
+
+/** What the page shows, on a computer and on a phone, for whoever reads the run's pictures. */
+async function photograph(page: Page, name: string): Promise<void> {
+  const size = page.viewportSize()!;
+  for (const [width, height] of [[1440, 900], [390, 844]]) {
+    await page.setViewportSize({ width, height });
+    await page.screenshot({ path: `test-pictures/tab-keeps-its-run/${name}-${width}.png`, animations: 'disabled' });
+  }
+  await page.setViewportSize(size);
 }
 
 /** The page's next request for `path`, a POST. */
@@ -522,6 +534,7 @@ test('a run that went while the connection was down reads as interrupted, in the
     await whileDown(line, [first, second], async () => {
       expect(await clearRunOf(await newerId(tabs))).toMatchObject({ cleared: true });
     });
+    await photograph(second, 'run-gone');
     for (const page of [first, second]) {
       await expect(interrupted(page)).toBeVisible();
       await expect(running(page)).toHaveCount(0);
@@ -531,8 +544,7 @@ test('a run that went while the connection was down reads as interrupted, in the
   });
 });
 
-test("a run held for the tab's older visitor id reads as interrupted once it is gone, and not while the page only cannot ask", async ({ browser }) => {
-  test.setTimeout(120_000);
+test("a run held for the tab's older visitor id reads as interrupted once it is gone", async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }, line) => {
     await startPairRun(first);
     await secondArrives();
@@ -541,6 +553,9 @@ test("a run held for the tab's older visitor id reads as interrupted once it is 
     });
     await expect(interrupted(first)).toBeVisible();
   });
+});
+
+test('a page whose stream with the token will not open goes on showing its run as running', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }, line) => {
     await startPairRun(first);
     await secondArrives();
@@ -569,8 +584,7 @@ test('a finished run the server let go of stays finished on the page', async ({ 
   }, RUNS_END_SERVER);
 });
 
-test("Settings' Launch and Forget my keys reach the run the tab started under its older visitor id", async ({ browser }) => {
-  test.setTimeout(120_000);
+test("Settings' Launch lets go of the run the tab started under its older visitor id", async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async tabs => {
     const { first, secondArrives } = tabs;
     await startPairRun(first);
@@ -582,6 +596,9 @@ test("Settings' Launch and Forget my keys reach the run the tab started under it
     await expectNextRun(tabs, runKey);
     await expect(running(first)).toBeVisible();
   });
+});
+
+test('Forget my keys reaches the run the tab started under its older visitor id', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }) => {
     await startPairRun(first);
     await secondArrives();
@@ -592,8 +609,7 @@ test("Settings' Launch and Forget my keys reach the run the tab started under it
   });
 });
 
-test('Run again and a fork let go of the run the tab started under its older visitor id', async ({ browser }) => {
-  test.setTimeout(120_000);
+test('Run again lets go of the run the tab started under its older visitor id', async ({ browser }) => {
   // Run again reads the launch Settings saved, so the run before it starts there.
   await withTabs(browser, '/sim?tab=settings', async tabs => {
     const { first, secondArrives } = tabs;
@@ -604,24 +620,16 @@ test('Run again and a fork let go of the run the tab started under its older vis
     await (await againItem(first)).click();
     await expectNextRun(tabs, runKey, RUNS_END_SERVER);
   }, RUNS_END_SERVER);
+});
 
+test('a fork lets go of the run the tab started under its older visitor id', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async tabs => {
     const { first, secondArrives } = tabs;
     await startShortRun(first);
     const { runKey } = await heldByTab(first);
     await secondArrives();
     // The scripted runs hold no snapshot to fork from; a run file's do.
-    const preview = first.getByRole('dialog', { name: 'Load simulation' });
-    const file = JSON.stringify({ ...watchPairReplay(3, true), results: [watchPairForkableResult('Aria Chen', 3)] });
-    await first.evaluate(text => {
-      const transfer = new DataTransfer();
-      transfer.items.add(new File([text], 'saved-pair.json', { type: 'application/json' }));
-      for (const type of ['dragenter', 'dragover', 'drop']) {
-        window.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true, cancelable: true }));
-      }
-    }, file);
-    await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
-    await expect(preview).toHaveCount(0);
+    await dropRunFile(first, { ...watchPairReplay(3, true), results: [watchPairForkableResult('Aria Chen', 3)] });
     await openTab(first, 'reports');
     await first.getByRole('button', { name: 'Fork at Year 1' }).first().click();
     await first.getByRole('dialog', { name: 'Fork at Year 1' }).getByRole('button', { name: 'Fork', exact: true }).click();

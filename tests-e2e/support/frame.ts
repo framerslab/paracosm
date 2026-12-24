@@ -82,6 +82,23 @@ export async function waitForRunConnection(page: Page): Promise<void> {
   await expect(page.getByRole('main')).toHaveAttribute('data-run-connection', 'connected');
 }
 
+/** Drops a run file on the page, as one dragged from a folder, and loads it from the preview that opens. */
+export async function dropRunFile(page: Page, recording: unknown): Promise<void> {
+  const preview = page.getByRole('dialog', { name: 'Load simulation' });
+  await expect(async () => {
+    await page.evaluate(text => {
+      const transfer = new DataTransfer();
+      transfer.items.add(new File([text], 'saved-pair.json', { type: 'application/json' }));
+      for (const type of ['dragenter', 'dragover', 'drop']) {
+        window.dispatchEvent(new DragEvent(type, { dataTransfer: transfer, bubbles: true, cancelable: true }));
+      }
+    }, JSON.stringify(recording));
+    await expect(preview).toBeVisible({ timeout: 3_000 });
+  }).toPass({ timeout: 30_000 });
+  await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
+  await expect(preview).toHaveCount(0);
+}
+
 /** Changes selected facts on the real scenario response. */
 export async function routeScenario(page: Page, patch: (scenario: ScenarioClientPayload) => ScenarioClientPayload): Promise<void> {
   await page.route('**/scenario', async route => {
