@@ -6,20 +6,24 @@
  * Who pays for the run decides its figures: a run on the host's keys (the
  * hosted demo with no key saved) is cut to the host's caps, and a run on
  * the visitor's own key or on a self-hosted server takes the scenario's own
- * figures and the turns the visitor last launched with.
+ * figures, the turns the visitor last launched with, and the provider, cost
+ * profile, models and web search Settings holds.
  *
  * @module paracosm/dashboard/quickstart/first-screen/effectiveLaunch
  */
 import type { ScenarioClientPayload } from '../../../hooks/useScenario.js';
 import { actorForLaunch } from '../../../run-payload.js';
 import {
+  choiceModelRoute,
   isLastLaunchFor,
-  lastLaunchAddress,
-  lastLaunchModelRoute,
+  readLastLaunchConfig,
+  readModelChoice,
   readTabKeyOverrides,
-  readRoutedLaunch,
   type KeyOverrides,
+  type ModelChoice,
 } from '../../../hooks/useLastLaunchConfig.js';
+import { isTieredProvider, MODEL_TIERS, tierModels } from '../../settings/modelTiers.js';
+import { DEFAULT_PROFILE, handPicked, onHostKeys, runProvider, searchHeldBy, type ServerKeys } from '../../settings/runChoices.js';
 import { hasSessionProviderKey, sessionProviderKeys, type SavedProviderKeys } from '../../settings/sessionProviderKeys.js';
 import { isPositiveCount as isCount, type ServerFacts } from './useServerFacts.js';
 import { NBSP, countOf, minutesFigure } from './words.js';
@@ -27,10 +31,12 @@ import { NBSP, countOf, minutesFigure } from './words.js';
 /** Who pays for the run: the host's keys, the visitor's own key, or the server it runs on. */
 export type Payer = 'host' | 'own' | 'server';
 
-/** What the visitor saved in this browser: their provider keys and their last launch. */
+/** What the visitor saved in this browser: their provider keys, their last launch and what Settings holds. */
 export interface LaunchSettings {
   overrides: KeyOverrides;
   lastLaunch: Record<string, unknown> | null;
+  /** What Settings holds, the last launch's own where nothing was chosen (readModelChoice): a run's choices are read here, never from `lastLaunch`. */
+  choice: ModelChoice;
 }
 
 /** The parts of the scenario the run's figures come from. */
@@ -53,19 +59,19 @@ export function safeLocalStorage(): Storage | null {
 }
 
 /**
- * The visitor's saved keys and last launch, on the provider Settings names
- * now. On a model on this machine no OpenAI or Anthropic key goes with the
- * run, so none is read. Storage that throws, or holds JSON that does not
- * parse, reads as nothing saved.
+ * The visitor's saved keys, their last launch and what Settings holds. On a
+ * model on this machine no OpenAI or Anthropic key goes with the run, so
+ * none is read. Storage that throws, or holds JSON that does not parse,
+ * reads as nothing saved.
  */
 export function readLaunchSettings(storage: Storage | null): LaunchSettings {
-  const lastLaunch = storage ? readRoutedLaunch(storage) : null;
+  const choice = readModelChoice(storage);
   const overrides = readTabKeyOverrides();
-  if (lastLaunchModelRoute(lastLaunch).provider) {
+  if (choiceModelRoute(choice).provider) {
     delete overrides.openai;
     delete overrides.anthropic;
   }
-  return { overrides, lastLaunch };
+  return { overrides, lastLaunch: storage ? readLastLaunchConfig(storage) : null, choice };
 }
 
 /**
@@ -277,9 +283,9 @@ export interface EffectiveLaunch {
   people: number;
   departments?: number;
   events: number;
-  /** The provider the visitor last launched with, on their own key or a self-hosted server. */
+  /** The provider the run goes to, where Settings holds a choice that decides it or its models. */
   provider?: string;
-  /** The models the visitor last launched with, by the role each plays. */
+  /** The model each role runs on there, by the role. */
   models?: Record<string, string>;
   /** How many leaders run at a time, when the applicable setting is known. */
   batch?: number;
@@ -304,16 +310,6 @@ export function presetLeadersForLaunch(scenario: Pick<ScenarioClientPayload, 'pr
   return writtenLeaders(scenario).slice(0, count).map(({ unit: _unit, ...leader }) => actorForLaunch(leader));
 }
 
-/** The saved models that are named, by role; undefined when none is. */
-function namedModels(models: unknown): Record<string, string> | undefined {
-  if (!isRecord(models)) return undefined;
-  const named: Record<string, string> = {};
-  for (const [role, id] of Object.entries(models)) {
-    if (typeof id === 'string' && id.trim()) named[role] = id;
-  }
-  return Object.keys(named).length > 0 ? named : undefined;
-}
-
 /** The saved batch size in the request shape used by the runner. */
 function launchEconomics(value: unknown): Record<string, unknown> | undefined {
   if (!isRecord(value)) return undefined;
@@ -330,15 +326,65 @@ function batchForEconomics(facts: ServerFacts, economics: Record<string, unknown
   return undefined;
 }
 
+/**
+ * The cost profile a run is sent: the one Settings holds, with the last
+ * launch's batch size where that launch ran on the same profile. Where
+ * Settings holds none, that is the server's default, sent with a batch size
+ * alone.
+ */
+function chosenEconomics({ choice: { profileId }, lastLaunch }: LaunchSettings): Record<string, unknown> | undefined {
+  const last = launchEconomics(lastLaunch?.economics);
+  const chosen = profileId ? { profileId } : undefined;
+  return last && (last.profileId ?? DEFAULT_PROFILE) === (profileId ?? DEFAULT_PROFILE) ? { ...last, ...chosen } : chosen;
+}
+
+/** The fields of a run's body that {@link chosenRunFields} sets. */
+const CHOSEN_FIELDS = ['provider', 'baseUrl', 'models', 'economics', 'liveSearch'] as const;
+
+/**
+ * What a run's body says of the choices Settings holds: the provider it goes
+ * to, its cost profile, a model for each role put on one by hand and for no
+ * other, so the profile sets the rest, and web search, on only where the run
+ * can search. On a model on this machine every role takes the one model
+ * named, at the address named. Empty on the host's keys, where the server
+ * picks all of it, and for a visitor who chose nothing, whose run takes the
+ * server's defaults.
+ */
+export function chosenRunFields(server: ServerKeys, settings: LaunchSettings): SetupBody {
+  const { overrides, choice } = settings;
+  if (onHostKeys(overrides, server)) return {};
+  const provider = runProvider(choice, overrides, server);
+  const { model, baseUrl } = choiceModelRoute({ ...choice, provider });
+  const economics = chosenEconomics(settings);
+  const picked = isTieredProvider(provider)
+    ? handPicked(choice, provider).changed
+    : model ? Object.fromEntries(MODEL_TIERS.map(tier => [tier, model])) : {};
+  const models = Object.keys(picked).length > 0 ? picked : undefined;
+  return {
+    ...(choice.provider || economics || models ? { provider } : {}),
+    ...(baseUrl ? { baseUrl } : {}),
+    ...(economics ? { economics } : {}),
+    ...(models ? { models } : {}),
+    ...(choice.webSearch === undefined ? {} : { liveSearch: choice.webSearch && searchHeldBy(choice, overrides, server) === null }),
+  };
+}
+
+/** A saved launch as the next run takes it: its own figures, with what Settings holds now in place of what it was launched on. */
+export function relaunchConfig(server: ServerKeys, lastLaunch: Record<string, unknown>, settings: LaunchSettings): SetupBody {
+  const figures = { ...lastLaunch };
+  for (const field of CHOSEN_FIELDS) delete figures[field];
+  return { ...figures, ...chosenRunFields(server, settings) };
+}
+
 /** The batch shown in How it works, using the same settings Start posts. */
 export function effectiveBatch(facts: ServerFacts, settings: LaunchSettings): number | undefined {
-  return batchForEconomics(facts, launchEconomics(settings.lastLaunch?.economics));
+  return batchForEconomics(facts, onHostKeys(settings.overrides, facts.adminConfig) ? undefined : chosenEconomics(settings));
 }
 
 /**
  * The run Start launches, worked out once. Its body is what the launch has
  * always posted, with the run's own turns: the visitor's provider keys and
- * search keys, the provider, models, model address and economics of their last launch, the
+ * search keys, what Settings holds ({@link chosenRunFields}), the
  * scenario's written leaders when they fill the run, the scenario's seed,
  * snapshots on, and the scenario's id.
  */
@@ -350,23 +396,15 @@ export function effectiveLaunch(
   who: Payer,
 ): EffectiveLaunch {
   const turns = effectiveTurns(facts, scenario, settings, who);
-  const last = settings.lastLaunch;
-  const { overrides } = settings;
+  const { overrides, choice } = settings;
 
   const body: SetupBody = { ...sessionProviderKeys(overrides) };
   if (overrides.serper) body.serperKey = overrides.serper;
   if (overrides.firecrawl) body.firecrawlKey = overrides.firecrawl;
   if (overrides.tavily) body.tavilyKey = overrides.tavily;
   if (overrides.cohere) body.cohereKey = overrides.cohere;
-  const lastProvider: unknown = last?.provider;
-  const lastModels: unknown = last?.models;
-  const economics = launchEconomics(last?.economics);
-  if (lastProvider) body.provider = lastProvider;
-  if (isRecord(lastModels)) body.models = lastModels;
-  // A last launch on a model on this machine went to the address it named.
-  const address = lastLaunchAddress(last);
-  if (address) body.baseUrl = address;
-  if (economics) body.economics = economics;
+  const chosen = chosenRunFields(facts.adminConfig, settings);
+  Object.assign(body, chosen);
   const written = writtenLeaders(scenario);
   if (written.length >= size) {
     body.actors = presetLeadersForLaunch(scenario, size);
@@ -376,18 +414,16 @@ export function effectiveLaunch(
   body.captureSnapshots = true;
   body.quickstart = { scenarioId: scenario.id };
 
-  // The words name a provider and models only for a run the visitor's last
-  // launch shapes. One saved key decides the provider the server runs on,
-  // whatever the last launch named (inferProviderFromKeys in
-  // src/cli/sim-config.ts), so a last launch on the other provider names
-  // neither: its models are not the ones the run uses.
-  const keys = sessionProviderKeys(overrides);
-  const keyed = keys.apiKey && !keys.anthropicKey ? 'openai' : keys.anthropicKey && !keys.apiKey ? 'anthropic' : undefined;
-  const named = typeof lastProvider === 'string' && lastProvider.trim() ? lastProvider : undefined;
-  const shaped = who !== 'host' && (keyed === undefined || named?.trim().toLowerCase() === keyed);
-  const provider = shaped ? named : undefined;
-  const models = shaped ? namedModels(lastModels) : undefined;
-  const batch = batchForEconomics(facts, economics);
+  // The words name a provider and its models only where Settings holds a
+  // choice that decides them: the provider the run goes to, a cost profile
+  // or a role's model. One saved key decides the provider the server runs
+  // on, so a choice of the other one alone names neither.
+  const provider = runProvider(choice, overrides, facts.adminConfig);
+  const shaped = who !== 'host' && (choice.provider === provider || choice.profileId !== undefined || chosen.models !== undefined);
+  const models = !shaped ? undefined
+    : isTieredProvider(provider) ? tierModels(provider, choice.profileId ?? DEFAULT_PROFILE, handPicked(choice, provider).changed)
+      : chosen.models as Record<string, string> | undefined;
+  const batch = effectiveBatch(facts, settings);
 
   return {
     payer: who,
@@ -396,7 +432,7 @@ export function effectiveLaunch(
     people: effectivePeople(facts, scenario, who),
     departments: effectiveDepartments(facts, scenario, who),
     events: eventsPerTurn(scenario),
-    ...(provider ? { provider } : {}),
+    ...(shaped ? { provider } : {}),
     ...(models ? { models } : {}),
     ...(batch === undefined ? {} : { batch }),
     body,
@@ -424,14 +460,14 @@ export function modelNames(models: Record<string, string>): string {
 
 /**
  * The provider whose key the visitor saved, by name, when the saved keys
- * tell which: the one provider with a key, or with a key for both, the
- * provider of their last launch.
+ * tell which: the one provider with a key, or with a key for both, the one
+ * Settings names.
  */
 export function keyProviderName(settings: LaunchSettings): string | undefined {
   const keys = sessionProviderKeys(settings.overrides);
   if (keys.apiKey && !keys.anthropicKey) return providerName('openai');
   if (keys.anthropicKey && !keys.apiKey) return providerName('anthropic');
-  const last = settings.lastLaunch?.provider;
-  if (keys.apiKey && keys.anthropicKey && (last === 'openai' || last === 'anthropic')) return providerName(last);
+  const chosen = settings.choice.provider;
+  if (keys.apiKey && keys.anthropicKey && (chosen === 'openai' || chosen === 'anthropic')) return providerName(chosen);
   return undefined;
 }

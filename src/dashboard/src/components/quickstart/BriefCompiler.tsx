@@ -18,7 +18,7 @@ import {
   useOnePressStage,
   carryOnePressWait,
 } from './first-screen/onePress';
-import type { Payer } from './first-screen/effectiveLaunch';
+import { safeLocalStorage, type Payer } from './first-screen/effectiveLaunch';
 import { useOnline } from './first-screen/useOnline';
 import { limitScope, noFreeRunLeft, readLimitScope, useServerFacts, type LimitScope } from './first-screen/useServerFacts';
 import {
@@ -370,7 +370,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     const saved = job.current;
     const resume = saved && Date.now() - saved.at < saved.keptMs ? saved : null;
     if (limited && !resume) return spent || !refusal ? compileLimitWords(spent?.scope) : refusal.words;
-    const callFields = modelCallFields(sessionProviderKeys(readTabKeyOverrides()), window.localStorage);
+    const callFields = modelCallFields(sessionProviderKeys(readTabKeyOverrides()), safeLocalStorage());
     const transport = visitorKeyTransportError(callFields);
     if (transport) { setProblem(transport); return transport; }
     const controller = new AbortController();
@@ -386,7 +386,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     // With a model on this machine chosen in Settings, the brief compiles there,
     // and the page waits for it, and keeps its job, for as long as the server
     // does. A job picked up again keeps the wait it started with.
-    const keptMs = resume?.keptMs ?? (settingsModelRoute(window.localStorage).provider ? LOCAL_WAIT_MS : RESUME_MS);
+    const keptMs = resume?.keptMs ?? (settingsModelRoute(safeLocalStorage()).provider ? LOCAL_WAIT_MS : RESUME_MS);
     const waitMs = keptMs === LOCAL_WAIT_MS ? LOCAL_WAIT_MS : 5 * 60 * 1000;
     try {
       const compiled = await compileScenarioWithPolling({

@@ -204,6 +204,34 @@ export function resolveEconomicsProfile(
   };
 }
 
+/**
+ * The verdict's model: Paracosm's pick by verdict mode on OpenAI and
+ * Anthropic; on any other provider the run's own judge model, the model
+ * the machine or the account is known to hold.
+ */
+export function resolveVerdictModel(
+  provider: LlmProvider,
+  economics: ResolvedEconomicsProfile,
+): string | null {
+  if (economics.verdict.mode === 'skip') return null;
+  if (provider !== 'openai' && provider !== 'anthropic') return economics.models.judge;
+  switch (economics.verdict.mode) {
+    case 'cheap':
+      return provider === 'anthropic'
+        ? 'claude-haiku-5-5'
+        : 'gpt-6.1-terra';
+    case 'flagship':
+      return provider === 'anthropic'
+        ? 'claude-opus-5-5'
+        : 'gpt-6.3-astra';
+    case 'balanced':
+    default:
+      return provider === 'anthropic'
+        ? 'claude-sonnet-5-5'
+        : 'gpt-6.2-sol';
+  }
+}
+
 export function buildEconomicsEnvelope(
   profile: ResolvedEconomicsProfile,
   input: { turns: number; population: number; departments: number },

@@ -2,7 +2,6 @@ import { withoutOutputPath } from '../server/services/run-record.js';
 import { DEFAULT_KEY_PERSONNEL, type NormalizedSimulationConfig } from './sim-config.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { apiKeyForProvider } from '../engine/provider/credentials.js';
-import type { LlmProvider } from '../engine/types.js';
 import { generateValidatedObject, type ValidatedObjectOptions } from '../llm/generateValidatedObject.js';
 import type { ZodType } from 'zod';
 import type { ActorConfig } from '../runtime/orchestrator/index.js';
@@ -18,7 +17,7 @@ import {
   type ScoreRow,
   type VerdictWords,
 } from './verdict-scores.js';
-import type { ResolvedEconomicsProfile } from '../runtime/economics/economics-profile.js';
+import { resolveVerdictModel } from '../runtime/economics/economics-profile.js';
 
 /**
  * Largest cohort that gets a full LLM-ranked verdict. Past this size
@@ -210,34 +209,6 @@ export function leaderTag(
   const fromName = name.toLowerCase().replace(/\s+/g, '-');
   if (fromName) return fromName;
   return `leader-${index}`;
-}
-
-/**
- * The verdict's model: Paracosm's pick by verdict mode on OpenAI and
- * Anthropic; on any other provider the run's own judge model, the model
- * the machine or the account is known to hold.
- */
-function resolveVerdictModel(
-  provider: LlmProvider,
-  economics: ResolvedEconomicsProfile,
-): string | null {
-  if (economics.verdict.mode === 'skip') return null;
-  if (provider !== 'openai' && provider !== 'anthropic') return economics.models.judge;
-  switch (economics.verdict.mode) {
-    case 'cheap':
-      return provider === 'anthropic'
-        ? 'claude-haiku-5-5'
-        : 'gpt-6.1-terra';
-    case 'flagship':
-      return provider === 'anthropic'
-        ? 'claude-opus-5-5'
-        : 'gpt-6.3-astra';
-    case 'balanced':
-    default:
-      return provider === 'anthropic'
-        ? 'claude-sonnet-5-5'
-        : 'gpt-6.2-sol';
-  }
 }
 
 /** Options the server hands each runner along with the run's config. */
