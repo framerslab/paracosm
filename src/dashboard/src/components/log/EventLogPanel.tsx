@@ -121,10 +121,14 @@ function useSpoken({ events, shown, read, filters, count }: {
   const run = useRef(events[0]);
   const heard = useRef(events.length);
   const gathering = useRef<number | undefined>(undefined);
+  const wasRead = useRef(read);
   useEffect(() => {
     // The first events of a log that was read and empty are news. A run that takes another's place is not.
     const another = run.current !== undefined && events[0] !== run.current;
-    if (!read || another) {
+    // A run read whole between two draws comes with its end: the draw that says it was read brings no news either.
+    const readJustNow = read && !wasRead.current;
+    wasRead.current = read;
+    if (!read || readJustNow || another) {
       // Still being read, or another run: what it holds already is no news.
       run.current = events[0];
       heard.current = events.length;
