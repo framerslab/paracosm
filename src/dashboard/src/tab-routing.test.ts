@@ -16,6 +16,7 @@ import {
   watchTurnFromHref,
   getDashboardTabFromHref,
   getRunSectionFromHref,
+  movedRunSettingsHref,
   requestsRunSettingsFocus,
   requestsSettingsKeyFocus,
   resolveSetupRedirectHref,
@@ -174,17 +175,21 @@ test('an unknown make value leaves the address with the rest of it kept', () => 
   assert.equal(new URL(withoutUnknownRunSection('http://localhost:3456/sim?tab=reports&make=twin')!).searchParams.has('make'), false);
 });
 
-test('leaving the Run tab drops its section; Run settings opens Settings on the Simulation settings', () => {
+test('leaving the Run tab drops its section; Run settings opens the run’s figures on Run, from their old address in Settings too', () => {
   const watch = new URL(createDashboardTabHref('http://localhost:3456/sim?tab=quickstart&make=twin&prompt=Hello', 'sim'));
   assert.equal(watch.searchParams.has('make'), false);
   assert.equal(watch.searchParams.get('prompt'), 'Hello');
   assert.equal(new URL(createDashboardTabHref('http://localhost:3456/sim?tab=quickstart&make=twin', 'quickstart')).searchParams.get('make'), 'twin');
   const settings = createRunSettingsHref('http://localhost:3456/sim?tab=quickstart&make=twin');
-  assert.equal(settings, 'http://localhost:3456/sim?tab=settings&focus=run-settings');
+  assert.equal(settings, 'http://localhost:3456/sim?tab=quickstart&focus=run-settings');
   assert.equal(requestsRunSettingsFocus(settings), true);
-  assert.equal(getDashboardTabFromHref(settings), 'settings');
+  assert.equal(getDashboardTabFromHref(settings), 'quickstart');
   assert.equal(settingsKeyFocusField(settings), null);
-  assert.equal(requestsRunSettingsFocus('http://localhost:3456/sim?tab=quickstart&focus=run-settings'), false);
+  assert.equal(movedRunSettingsHref(settings), null);
+  const old = 'http://localhost:3456/sim?tab=settings&focus=run-settings&scenario=lunar-outpost';
+  assert.equal(getDashboardTabFromHref(old), 'quickstart');
+  assert.equal(movedRunSettingsHref(old), 'http://localhost:3456/sim?tab=quickstart&scenario=lunar-outpost&focus=run-settings');
+  assert.equal(movedRunSettingsHref('http://localhost:3456/sim?tab=settings&focus=api-key'), null);
 });
 
 test('a scenario and a view in the address belong to the tab that wrote them', () => {

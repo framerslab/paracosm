@@ -283,9 +283,9 @@ export function forkModelRouting(parent: { scenarioExtensions?: unknown } | null
 }
 
 /**
- * Write the last-launch config, its key fields left out. Silently
- * swallows storage errors (quota exceeded etc.) — the UI flow
- * shouldn't break on storage failure.
+ * Write the last-launch config, its key fields left out. A storage error
+ * (a full quota) never breaks a launch: the config kept before goes, since
+ * Run again would start that older run as if it were this one.
  */
 export function writeLastLaunchConfig(
   storage: StorageLike,
@@ -294,7 +294,9 @@ export function writeLastLaunchConfig(
   try {
     storage.setItem(LAST_LAUNCH_KEY, JSON.stringify(withoutKeys(config)));
   } catch {
-    // Best-effort.
+    try {
+      storage.removeItem?.(LAST_LAUNCH_KEY);
+    } catch { /* storage unavailable: nothing was kept */ }
   }
 }
 

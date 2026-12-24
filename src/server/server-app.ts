@@ -5085,7 +5085,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
 
     if (req.url === '/setup' && req.method === 'GET') {
-      res.writeHead(302, { Location: '/sim?tab=settings' });
+      // Where a run is set up: Run, with the figures of the next run open.
+      res.writeHead(302, { Location: '/sim?tab=quickstart&focus=run-settings' });
       res.end();
       return;
     }

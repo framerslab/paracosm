@@ -101,6 +101,7 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   const goToDraft = useRef<() => void>(() => undefined);
   const [compiling, setCompiling] = useState(false);
 
+  // Drawn again when a key is saved or a figure of the run is set: every part below reads both from the browser.
   const [, refreshPayer] = useState(0);
   useEffect(() => {
     const refresh = () => refreshPayer(revision => revision + 1);
@@ -137,7 +138,8 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   return (
     <div className={styles.screen} data-testid="run-first-screen">
       <LinkedScenarioNote />
-      <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} onLoaded={setLoaded} onChosen={onChosen} />
+      <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} onLoaded={setLoaded} onChosen={onChosen}
+        onFigures={() => refreshPayer(revision => revision + 1)} />
       <BriefCompiler brief={draft} own={own} loaded={scenarioReady ? loaded : null} link={link} payer={who} size={runSize} locked={starting}
         onBrief={setBrief} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}
         focusCompile={shown && prompt !== ''} onePress={onePress === 'compile'} />

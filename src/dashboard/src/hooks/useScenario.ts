@@ -16,8 +16,8 @@ export interface ScenarioHeaderMetric {
 export interface ScenarioClientPayload {
   id: string;
   /** Optional permalink to the scenario JSON in the public repo.
-   *  Surfaced on the SettingsPanel as a "View scenario JSON on GitHub"
-   *  link so users can read or fork the scenario source. */
+   *  Run's reader of a built-in scenario links to it, so a visitor can
+   *  read or fork the scenario's source. */
   sourceUrl?: string;
   version: string;
   labels: {

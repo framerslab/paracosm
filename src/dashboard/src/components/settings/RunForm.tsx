@@ -130,9 +130,6 @@ const MIN_ACTORS = 2;
  *  flow which produces actor configs from a single prompt. */
 const MAX_ACTORS = 8;
 
-/** The figures of a run, which Run settings opens. */
-export const RUN_SETTINGS_ID = 'run-settings';
-
 /** What a free run is held to where the server has not named its own figures. */
 const DEMO_CAPS = { maxTurns: 6, maxPopulation: 30, maxActiveDepartments: 3 };
 
@@ -461,7 +458,7 @@ export function RunForm({ overrides, choice, server }: RunFormProps) {
       </div>
 
       {/* Simulation config */}
-      <fieldset className={styles.fieldset} id={RUN_SETTINGS_ID} tabIndex={-1}>
+      <fieldset className={styles.fieldset}>
         <legend className={styles.legend}>Simulation</legend>
         {/* What a free run is held to, said beside the figures the server
             would otherwise cut (applyDemoCaps), before Launch is pressed. */}

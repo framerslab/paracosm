@@ -333,7 +333,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       command: 'PORT=3470 npx tsx tests-e2e/support/first-screen-server.ts',
       ports: [3470, 3472],
       specs: [
-        ...FRAME_SERVERS_SPECS, 'builder-tabs.spec.ts', 'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
+        ...FRAME_SERVERS_SPECS, 'builder-tabs.spec.ts', 'run-figures.spec.ts', 'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
         'site-header-pictures.spec.ts', 'visitor-keys-and-age.spec.ts',
       ],
     }),

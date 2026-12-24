@@ -178,7 +178,8 @@ export function ScenarioPreview({ value, stale, place, onField, onJson }: Scenar
         noun: facts.noun,
         people: { run: effectivePeople(serverFacts, facts.launch, who), own: own.people },
         departments: runDepartments !== undefined && own.departments !== undefined ? { run: runDepartments, own: own.departments } : undefined,
-        turns: { run: effectiveTurns(serverFacts, facts.launch, settings, who), own: own.turns },
+        // The file as it is written: figures set for it on Run are not the file's.
+        turns: { run: effectiveTurns(serverFacts, facts.launch, { ...settings, figures: undefined }, who), own: own.turns },
       });
     }
   }

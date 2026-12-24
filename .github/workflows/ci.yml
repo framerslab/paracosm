@@ -819,6 +819,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
+      # The run's figures set on Run: the five fields, their ranges, what a free
+      # run holds, their old addresses, Run again after Start and the link to a
+      # built-in scenario's file, at six widths in both looks.
+      - name: Run figures end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/run-figures.spec.ts --project=chromium-desktop
+
+      - name: Upload the Run figures pictures
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: run-figures-pictures
+          path: test-pictures/run-figures/
+          if-no-files-found: ignore
+          retention-days: 14
+
       # Settings' own screen on the hosted demo and on a dashboard someone runs
       # themselves: the keys, the models with what each role cost in the run on
       # screen, web search and the run form, each state at six widths in both

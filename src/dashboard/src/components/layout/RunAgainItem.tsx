@@ -52,7 +52,7 @@ export function RunAgainItem({ className, wordsClassName }: { className: string;
       const settings = readLaunchSettings(safeLocalStorage());
       const { overrides, lastLaunch: prev } = settings;
       if (!prev || !isLastLaunchFor(prev, scenario.id)) {
-        setNotice(`No previous launch config found for ${scenario.labels.name}. Run once from Settings first.`);
+        setNotice(`This browser keeps no earlier run of ${scenario.labels.name}. Press Start on Run first.`);
         return;
       }
       const next = buildNextRunConfig(relaunchConfig(adminConfig, prev, settings), overrides);

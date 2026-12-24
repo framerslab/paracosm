@@ -3,7 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { onePressWatchHref } from './components/quickstart/first-screen/onePress';
-import { savedRunPlayHref } from './tab-routing';
+import { movedRunSettingsHref, savedRunPlayHref } from './tab-routing';
 import { keepScrollbarWidth } from './theme/scrollbarWidth';
 import './theme/tokens.css';
 
@@ -19,6 +19,9 @@ if (onePressWatch) window.history.replaceState(window.history.state, '', onePres
 // (`watchPlay=1`, hooks/useRunPlayhead.ts); a link that names a turn holds it.
 const savedRunPlay = savedRunPlayHref(window.location.href);
 if (savedRunPlay) window.history.replaceState(window.history.state, '', savedRunPlay);
+// An old address of the run's figures in Settings opens them on Run, where they are set.
+const runSettings = movedRunSettingsHref(window.location.href);
+if (runSettings) window.history.replaceState(window.history.state, '', runSettings);
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

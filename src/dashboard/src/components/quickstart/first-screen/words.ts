@@ -65,11 +65,36 @@ export function linkedScenarioLine(linked: string, shown: string): string {
 /** The line under the figures when the hosted demo runs the scenario as it is written. */
 export const DEMO_RUNS_WHOLE = 'The demo runs this scenario in full.';
 
+/** The line under a free run's figures the visitor set, where the demo cuts none of them. */
+export const FREE_RUNS_FIGURES = 'A free run takes these figures.';
+
 /** The line under the figures on the visitor's own key: the figures above are the run's. */
 export const OWN_KEY_RUNS = 'Runs on your own key, at these figures.';
 
 /** The line under the figures on a self-hosted server's keys: the figures above are the run's. */
 export const SERVER_KEYS_RUNS = 'Runs on this server’s keys, at these figures.';
+
+/** The button at the figures' end: it opens their fields, and closes them. */
+export const CHANGE_FIGURES = 'Change';
+export const DONE = 'Done';
+/** The button's spoken names. Each begins with the word it shows. */
+export const CHANGE_FIGURES_SPOKEN = 'Change the run’s figures';
+export const DONE_SPOKEN = 'Done with the run’s figures';
+
+/** Beside a figure a free run holds. */
+export const freeRunLimit = (max: number): string => `Up to ${max} on a free${NBSP}run`;
+
+/** Said while a field holds what it cannot take: "Turns: choose 1 to 100." A figure with no upper bound of its own takes any whole number. */
+export const figureRange = (label: string, { min, max }: { min: number; max: number }): string => (max === Number.MAX_SAFE_INTEGER
+  ? `${label}: write a whole number${min > 0 ? ` from ${min}` : ''}.`
+  : `${label}: choose ${min} to ${max.toLocaleString('en-US')}.`);
+
+/** Names the figures that are the visitor's, by their fields' labels. */
+export const changedFigures = (labels: readonly string[]): string =>
+  `Changed from the scenario’s own: ${labels.map(label => label.toLowerCase()).join(', ')}.`;
+
+/** Gives the scenario's own figures back. */
+export const PUT_BACK = 'Put back';
 
 /**
  * The sentences under the scenario's name describe the shared start, the
@@ -508,6 +533,9 @@ export const READ_WHOLE_SCENARIO = 'Read the whole scenario';
 /** What the reader says its text is: a compiled scenario's brief, or the premise its file states. */
 export const FROM_COMPILED_BRIEF = 'The brief this scenario was compiled from.';
 export const FROM_SCENARIO_FILE = 'The premise, as the scenario’s file states it.';
+
+/** The reader's link to a built-in scenario's file. */
+export const FILE_ON_GITHUB = 'The file on GitHub';
 
 /** The reader's key, on a scenario of Yours, that opens its details, where a compiled scenario is renamed or deleted. */
 export const DETAILS = 'Details';

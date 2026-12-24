@@ -13,7 +13,7 @@ import { RunFirstScreen } from './first-screen/RunFirstScreen';
 import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectionLine } from './RunSectionTabs';
 import { readDraftObject } from './builder-draft';
 import { noRunImpressions, type RunEntry, type RunImpressions } from './first-screen/StartBand';
-import { chosenRunFields, presetLeadersForLaunch, readLaunchSettings, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
+import { chosenRunFields, presetLeadersForLaunch, readLaunchSettings, rememberLaunch, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
 import { useServerFacts } from './first-screen/useServerFacts';
 import type { ActorConfig } from '../../../../engine/types.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
@@ -97,7 +97,9 @@ export interface QuickstartViewProps {
 /** The fields of /setup's answer a launch reads: where the run opens, its key and the token this tab keeps of it. */
 type SetupAnswer = { redirect?: string; runKey?: string; runToken?: string };
 
-function handOffLaunch(redirect: string, { runKey, runToken }: SetupAnswer, body: Record<string, unknown>): void {
+function handOffLaunch(redirect: string, { runKey, runToken }: SetupAnswer, body: Record<string, unknown>, scenarioId: string): void {
+  // Run again starts this run with its seed raised by one.
+  rememberLaunch(safeLocalStorage(), scenarioId, body);
   // The receiving page uses the pending flag for the launch spinner and
   // the run key to show that run's verdict and notices when it finishes.
   try { window.localStorage.setItem('paracosm:launchPending', '1'); } catch { /* private mode */ }
@@ -303,7 +305,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
         const setupData = (await setupRes.json().catch(() => ({}))) as SetupAnswer;
         if (setupData.redirect) {
           opts?.onAccepted?.();
-          handOffLaunch(setupData.redirect, setupData, setupBody);
+          handOffLaunch(setupData.redirect, setupData, setupBody, scenario.id);
           return;
         }
         // An answer that opens no run is a run that did not start.
@@ -388,7 +390,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
       const setupData = (await setupRes.json().catch(() => ({}))) as SetupAnswer;
       if (setupData.redirect) {
         opts?.onAccepted?.();
-        handOffLaunch(setupData.redirect, setupData, setupBody);
+        handOffLaunch(setupData.redirect, setupData, setupBody, scenario.id);
         return;
       }
       restoreActors();

@@ -33,6 +33,7 @@ export function getDashboardTabAndSubFromHref(href: string): { tab: DashboardTab
   const subParam = url.searchParams.get('sub') as DashboardSubTab | null;
 
   if (requestsSettingsKeyFocus(href)) return { tab: 'settings', sub: 'config' };
+  if (namesRunSettingsInSettings(url)) return { tab: 'quickstart' };
 
   if (tabParam && LEGACY_REDIRECTS[tabParam]) {
     return LEGACY_REDIRECTS[tabParam];
@@ -192,20 +193,29 @@ export function withoutUnknownRunSection(href: string): string | null {
   return url.toString();
 }
 
-/** The value of `focus` that opens Settings on its Simulation settings: the run's turns, seed, people and time. */
+/** The value of `focus` that opens the run's figures on the Run tab: its turns, time a turn, start, people and seed. */
 export const RUN_SETTINGS_FOCUS = 'run-settings';
 
-/** The Settings tab with its Simulation settings focused, the run settings the Run tab's next run takes. */
+/** The Run tab's Simulation with the figures of the next run open. */
 export function createRunSettingsHref(currentHref: string): string {
-  const url = new URL(createDashboardTabHref(currentHref, 'settings'));
+  const url = new URL(createRunSectionHref(createDashboardTabHref(currentHref, 'quickstart'), 'simulation'));
   url.searchParams.set('focus', RUN_SETTINGS_FOCUS);
   return url.toString();
 }
 
-/** Whether an address asks Settings to focus its Simulation settings. */
+/** Whether an address opens the Run tab with the run's figures open. */
 export function requestsRunSettingsFocus(href: string): boolean {
-  const url = new URL(href);
+  return new URL(href).searchParams.get('focus') === RUN_SETTINGS_FOCUS && getDashboardTabFromHref(href) === 'quickstart';
+}
+
+/** Whether an address asks for the run's figures in Settings, where they stood before Run had them. */
+function namesRunSettingsInSettings(url: URL): boolean {
   return url.searchParams.get('tab') === 'settings' && url.searchParams.get('focus') === RUN_SETTINGS_FOCUS;
+}
+
+/** An old address of the run's figures in Settings as the Run tab's own; null for any other address. */
+export function movedRunSettingsHref(href: string): string | null {
+  return namesRunSettingsInSettings(new URL(href)) ? createRunSettingsHref(href) : null;
 }
 
 /** A provider key field in Settings that a link can focus. */

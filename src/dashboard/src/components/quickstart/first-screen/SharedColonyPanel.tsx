@@ -28,7 +28,7 @@ import { useMemo, type CSSProperties } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../../App';
 import type { ScenarioClientPayload } from '../../../hooks/useScenario';
 import { LivingSwarmGrid } from '../../viz/grid/LivingSwarmGrid';
-import { effectivePeople, payer, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
+import { chosenFigures, effectivePeople, payer, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
 import { keyPeopleOf, keyPeopleSnapshot } from './startingColony';
 import { useServerFacts } from './useServerFacts';
 import {
@@ -110,7 +110,10 @@ export function SharedColonyPanel({ size = 2, scenario: given }: SharedColonyPan
   // How many people the colony holds is known once the visitor holds a key or the server has said whether it is the hosted demo.
   // A read of the settings that failed leaves that unknown, so the panel waits as the scenario line's figures do.
   const known = ready && (who === 'own' || typeof facts.adminConfig.hostedDemo === 'boolean');
-  const population = effectivePeople(facts, scenario, who);
+  // The figures set on Run are its chosen scenario's; one given to draw stands at its own.
+  const chosenHere = given === undefined ? chosenFigures(scenario.id, settings, who) : {};
+  const population = effectivePeople(facts, scenario, who, chosenHere);
+  const startTime = chosenHere.startTime ?? scenario.setup.defaultStartTime;
   const hostPaid = who === 'host';
 
   const people = useMemo(
@@ -118,8 +121,8 @@ export function SharedColonyPanel({ size = 2, scenario: given }: SharedColonyPan
     [known, scenario, population, hostPaid],
   );
   const snapshot = useMemo(
-    () => keyPeopleSnapshot(people, scenario.setup.defaultStartTime),
-    [people, scenario.setup.defaultStartTime],
+    () => keyPeopleSnapshot(people, startTime),
+    [people, startTime],
   );
 
   if (!known) {
@@ -158,7 +161,7 @@ export function SharedColonyPanel({ size = 2, scenario: given }: SharedColonyPan
           snapshot={snapshot}
           actorName={colonySpoken({ population, keyPeople: people.length })}
           actorArchetype=""
-          startTime={scenario.setup.defaultStartTime}
+          startTime={startTime}
           side="a"
           sideColor="var(--vis)"
           mode="living"
