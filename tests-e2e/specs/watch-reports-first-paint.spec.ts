@@ -15,9 +15,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { frameCount, observeFeed, openHeldFeed } from '../support/held-feed.js';
 import { pairRunFrames } from '../support/pair-run.js';
-import { openTab } from '../support/frame.js';
-import { forge, frame, sim } from '../support/run-frames.js';
-import { openRunForm } from '../support/settings.js';
+import { forge, frame } from '../support/run-frames.js';
 import { pressStart } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
@@ -421,44 +419,6 @@ test('a Run tab launch made while a press’s run is still starting shows its ow
     feed.close();
   }
 });
-
-// The visitor leaves Watch before the press's run draws. A Settings launch from the page later, made before or
-// after that run drew with Watch closed, shows the launch's own wait when its run opens on Watch.
-for (const drawn of [false, true]) {
-  test(`a Settings launch made after leaving Watch ${drawn ? 'while the press’s run drew' : 'before the press’s run drew'} shows its own wait, not the press’s`, async ({ page }) => {
-    const feed = await openPressLedPage(page, 120_000);
-    try {
-      const watch = page.locator('#tabpanel-sim');
-      await expect(watch.getByTestId('one-press-status')).toHaveAttribute('data-stage', 'starting');
-      await openTab(page, 'settings');
-      await expect(watch).toHaveCount(0);
-      feed.send(frame('active_scenario', { id: 'mars-genesis', runKey: 'new-quickstart' }),
-        frame('status', { phase: 'starting', maxTurns: 2 }));
-      await expect.poll(() => frameCount(page, 'active_scenario')).toBe(1);
-      // The press's run draws its leaders' column with its first turn while Watch is closed.
-      if (drawn) {
-        feed.send(sim('Mara Vale', 'turn_start', { turn: 1 }));
-        await expect.poll(() => frameCount(page, 'sim')).toBe(1);
-      }
-
-      await page.route('**/setup', route => route.fulfill({
-        status: 200,
-        contentType: 'application/json',
-        body: JSON.stringify({ redirect: '/sim', runKey: 'settings-launch' }),
-      }), { times: 1 });
-      await (await openRunForm(page)).click();
-      await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
-      // The server opens the Settings launch's run on the feed before its first turn.
-      feed.send(frame('active_scenario', { id: 'mars-genesis', runKey: 'settings-launch' }),
-        frame('status', { phase: 'starting', maxTurns: 2 }));
-      await expect.poll(() => frameCount(page, 'active_scenario')).toBe(2);
-      await expectOwnWait(page);
-    } finally {
-      await page.close();
-      feed.close();
-    }
-  });
-}
 
 test('Watch shows only the launch indicator until the run sends its roster', async ({ page }) => {
   const feed = await openHeldFeed(page, [frame('connected', {}), frame('replay_done', {})]);

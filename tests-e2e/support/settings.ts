@@ -1,9 +1,8 @@
 /**
  * What a person does in Settings, for the specs that pass through it: a key
  * saved in its row, one taken away, the runs sent to another provider, the
- * cost choice, the rows of Stored data, and the run form opened from its shut
- * row. Each names a
- * control by what the page calls it, as a person or a screen reader finds it.
+ * cost choice and the rows of Stored data. Each names a control by what the
+ * page calls it, as a person or a screen reader finds it.
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -131,17 +130,4 @@ export async function openTokenField(page: Page): Promise<Locator> {
   await openTokenButton(page).click();
   await expect(tokenField(page)).toBeFocused();
   return tokenField(page);
-}
-
-/** The shut row the run form stands behind. */
-export const runFormRow = (page: Page): Locator => page.getByRole('button', { name: /^Set up a run here/ });
-/** The run form's Launch, whichever word it says while the scenario loads. */
-export const launchKey = (page: Page): Locator => page.getByRole('button', { name: /Launch simulation|Loading scenario/i });
-
-/** Opens the run form, where it is shut, and waits until it can launch, or with `loaded` false only until it is drawn. */
-export async function openRunForm(page: Page, { loaded = true }: { loaded?: boolean } = {}): Promise<Locator> {
-  if (await runFormRow(page).getAttribute('aria-expanded') !== 'true') await runFormRow(page).click();
-  if (loaded) await expect(launchKey(page)).toBeEnabled({ timeout: 30_000 });
-  else await expect(launchKey(page)).toBeVisible();
-  return launchKey(page);
 }

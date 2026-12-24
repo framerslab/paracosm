@@ -7,7 +7,8 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { settle } from '../support/readability.js';
 import { openTab } from '../support/frame.js';
 import { exportRun, runPanel } from '../support/library.js';
-import { openRunForm } from '../support/settings.js';
+import { leaderField, leadersPart, openLeaderForm } from '../support/run-leaders.js';
+import { pressStart } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The marking spec uses a writable fixture server.');
 
@@ -605,14 +606,14 @@ test('Studio downloads a copy of a generated scenario with only the recorded com
 });
 
 test('editing generated instructions clears their source and preserves the other generated fields', async ({ page }) => {
-  await page.goto(origin + '/sim?tab=settings');
+  await page.goto(origin + '/sim');
   const generated = await page.request.post(origin + '/api/quickstart/generate-actors', {
     data: { scenarioId: 'mars-genesis', count: 2 },
   });
   expect(generated.ok()).toBe(true);
   const { actors } = await generated.json();
   delete actors[1].aiAuthorship;
-  // Supply generated profiles as the settings roster while the real editor
+  // Supply generated profiles as the scenario's leaders while the real form
   // and launch request exercise field-level edits.
   await page.route('**/scenario', async route => {
     const response = await route.fetch();
@@ -620,12 +621,12 @@ test('editing generated instructions clears their source and preserves the other
     await route.fulfill({ response, json: { ...body, presets: [{ id: 'default', leaders: actors }] } });
   });
   await page.reload();
-  await openRunForm(page);
-  const instructions = page.getByRole('textbox', { name: 'Instructions', exact: true }).first();
+  await openLeaderForm(page, 1);
+  const instructions = leaderField(page, 'Orders');
   await expect(instructions).toHaveValue(actors[0].instructions);
   await instructions.fill('Leave half the water in storage today.');
   const launch = page.waitForRequest(request => request.url() === origin + '/setup' && request.method() === 'POST');
-  await page.getByRole('button', { name: 'Launch simulation' }).click();
+  await pressStart(page);
   const [edited, supplied] = (await launch).postDataJSON().actors;
   expect(edited.instructions).toBe('Leave half the water in storage today.');
   expect(edited.aiAuthorship).toEqual({
@@ -645,7 +646,7 @@ test('editing generated instructions clears their source and preserves the other
 });
 
 test('applying a personality preset to a generated leader clears the source of its traits only', async ({ page }) => {
-  await page.goto(origin + '/sim?tab=settings');
+  await page.goto(origin + '/sim');
   const generated = await page.request.post(origin + '/api/quickstart/generate-actors', {
     data: { scenarioId: 'mars-genesis', count: 2 },
   });
@@ -658,10 +659,10 @@ test('applying a personality preset to a generated leader clears the source of i
     await route.fulfill({ response, json: { ...body, presets: [{ id: 'default', leaders: actors }] } });
   });
   await page.reload();
-  await openRunForm(page);
-  await page.getByRole('combobox', { name: 'Personality', exact: true }).first().selectOption('balanced');
+  await openLeaderForm(page, 1);
+  await leadersPart(page).getByRole('combobox', { name: 'Start from', exact: true }).selectOption('balanced');
   const launch = page.waitForRequest(request => request.url() === origin + '/setup' && request.method() === 'POST');
-  await page.getByRole('button', { name: 'Launch simulation' }).click();
+  await pressStart(page);
   const [edited] = (await launch).postDataJSON().actors;
   expect(edited.hexaco).toEqual({
     openness: 0.5, conscientiousness: 0.5, extraversion: 0.5, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.5,

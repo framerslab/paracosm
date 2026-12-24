@@ -258,13 +258,8 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
     if (presetCount >= actorCount) {
       const actors = presetActors;
       if (!keepsTwin) await resetRun();
-      // Persist the actors we're about to launch so the SIM header
-      // carries names through the SSE connect-and-replay window. Compiled
-      // scenarios ship no preset leaders, so without this fallback the
-      // ActorBar renders the alphabetic placeholder until the status
-      // event with `phase: 'parallel'` lands and useGameState pairs the
-      // names against state.actorIds. A launch the server refuses puts
-      // back the leaders stored before it.
+      // Store the actors about to launch. A launch the server refuses
+      // puts back the leaders stored before it.
       let restoreActors: () => void = () => undefined;
       const storage = safeLocalStorage();
       if (storage) {

@@ -594,7 +594,7 @@ test("a token is no allowance: the day's runs, streams and messages count as wit
 });
 
 test("a tab's next run takes the place of the one it started under an older visitor id, as it opens and not before", async () => {
-  // Settings' Launch, Run again and a fork post /setup and nothing before it.
+  // Run again and a fork post /setup and nothing before it.
   // The run the tab started was the older id's: it went on beside the new
   // one, on its key and in its slot, and no request could reach it any more.
   const held = heldRun();

@@ -696,7 +696,7 @@ export function useSaveAndRun({ text, scenario, id, title, problems, initial, se
       });
       const data = await res.json().catch(() => ({})) as { savedToDisk?: boolean; switchable?: boolean; preparable?: boolean; id?: string; error?: string };
       if (data.savedToDisk) {
-        // The catalog changed: Settings' list, and the page's own scenario when it is this one, read it again.
+        // The catalog changed: the page's own scenario, when it is this one, is read again.
         emitScenarioUpdated(window);
         // A draft saved under an id that names a scenario the server holds besides (the catalog's
         // runnable package stays loaded): no preparation of the draft lands under that id. It is

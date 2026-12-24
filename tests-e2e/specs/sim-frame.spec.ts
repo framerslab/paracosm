@@ -799,7 +799,7 @@ test('feature 2: More lists each key the row does not show and its four groups, 
   const menu = sectionMenu(page);
   const lines: Record<string, string> = {
     Reports: 'A verdict for a pair, a ranking for 3 or more leaders.', Studio: 'Open run files and branch a run.', Visualization: 'Everyone in the run, drawn as a living map.',
-    Chat: 'Talk with a character from the run.', Library: 'Your saved runs.', Settings: 'Leaders, models and your own API key.',
+    Chat: 'Talk with a character from the run.', Library: 'Your saved runs.', Settings: 'Your API keys, models and stored data.',
     About: 'What Paracosm is and who builds it.', FAQ: 'Answers to the questions people ask first.', Contact: 'Write to the team at team@frame.dev.',
     Docs: 'The API reference and guides.', GitHub: 'The source code.', npm: 'The package to install.',
   };

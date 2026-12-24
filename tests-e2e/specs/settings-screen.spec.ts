@@ -3,8 +3,7 @@
  * themselves: whose key the runs use and the way back to Run at the end of
  * its tab row; a row a provider for the keys a visitor gives; the four cost
  * choices with the model of each role, its two prices and what it cost in
- * the run on screen; web search and its keys; and the run form behind its
- * shut row.
+ * the run on screen; and web search and its keys.
  *
  * What it holds the screen to:
  * - Each state says what is true of it, with the server's own figures: no
@@ -19,7 +18,9 @@
  *   row of keys is one row, each control is 44 px tall, nothing scrolls
  *   sideways, and the automated WCAG 2.2 A and AA check finds nothing.
  * - Two columns stand from 1,100 px, where the whole tab fits a 1,440 by 900
- *   window but for the run form's shut row, and one column below that.
+ *   window, and one column below that.
+ * - It starts no run: its last line links to Run, where one is set, and to
+ *   Studio, where scenario files are edited.
  * - The keyboard alone does all of it, with the focused control in view and
  *   under neither the tab row nor the consent bar.
  * - Text at 200 per cent turns the table into the phone's blocks and cuts
@@ -46,7 +47,7 @@ import { frameCount, openHeldFeed } from '../support/held-feed.js';
 import { measureTargets, settle, spacingFaults } from '../support/readability.js';
 import { frame, sim } from '../support/run-frames.js';
 import {
-  answerConsent, chooseCost, clearRunOnScreen, KEY_LABELS, keyButton, keyControl, keyField, keyGroup, keyRow, modelGroup, openRunForm, removeKey, runFormRow, runStatus, saveKey,
+  answerConsent, chooseCost, clearRunOnScreen, KEY_LABELS, keyButton, keyControl, keyField, keyGroup, keyRow, modelGroup, removeKey, runStatus, saveKey,
   searchGroup, searchSwitch, SETTINGS_SCREEN, storedLine, storedRow, useForRuns, type KeyName,
 } from '../support/settings.js';
 import { watchPairVerdict } from '../support/watch-pair-frames.js';
@@ -234,7 +235,7 @@ test('with no key: the free runs first, with the server’s own figures, a field
   await expect(link(page, /^Set a limit at OpenAI/)).toBeVisible();
   await expect(keyGroup(page).getByRole('button', { name: 'What happens to my key' })).toHaveCount(0);
   // The screen is one page heading and a heading a part.
-  await expect(page.locator(SETTINGS_SCREEN).getByRole('heading', { level: 2 })).toHaveText(['API keys', 'Models and cost', 'Web search', 'Stored data', 'Set up a run hereThe scenario, its leaders, the turns and the seed.']);
+  await expect(page.locator(SETTINGS_SCREEN).getByRole('heading', { level: 2 })).toHaveText(['API keys', 'Models and cost', 'Web search', 'Stored data']);
 });
 
 test('with no free run left the sentence says when they return, in the visitor’s own hour, and that a key starts one now', async ({ page }) => {
@@ -559,35 +560,20 @@ test('on a server of one’s own its keys are named as its own, and a key added 
   await picture(page, 'own-server-1440-dark');
 });
 
-/* The run form. */
+/* The last line. */
 
-for (const look of LOOKS) test(`the run form is whole behind one shut row, and keeps what was typed when it is shut or the event log opens, ${look}`, async ({ page }) => {
-  await openSettings(page, { keys: ['openai'], look });
-  await expect(runFormRow(page)).toHaveAttribute('aria-expanded', 'false');
-  // The row is named by all it shows, so its name holds every word a visitor reads on it.
-  await expect(runFormRow(page)).toHaveAccessibleName(/^Set up a run here\s*The scenario, its leaders, the turns and the seed\.$/);
-  await expect(page.getByTestId('settings-run-form')).toHaveCount(0);
-  await openRunForm(page);
-  const form = page.getByTestId('settings-run-form');
-  for (const name of ['Scenario', 'Seed', 'Name', 'Instructions', 'Personality']) await expect(form.getByLabel(name, { exact: true }).first(), name).toBeVisible();
-  // The provider, the models and web search are chosen above it, once.
-  await expect(form.getByRole('combobox', { name: /provider|economics|live search|model/i })).toHaveCount(0);
-
-  await form.getByLabel('Seed', { exact: true }).fill('4321');
-  await runFormRow(page).click();
-  await expect(form).toBeHidden();
-  await runFormRow(page).click();
-  await expect(form.getByLabel('Seed', { exact: true })).toHaveValue('4321');
-  await page.getByRole('tab', { name: 'Event log', exact: true }).click();
-  await page.getByRole('tab', { name: 'Settings', exact: true }).click();
-  await expect(form.getByLabel('Seed', { exact: true })).toHaveValue('4321');
-  for (const width of [1440, 390]) {
-    await page.setViewportSize(sizeAt(width));
-    expect.soft(await measureReadability(page, '[data-testid="settings-run-form"]'), `${width} px`).toEqual([]);
-    expect.soft(await sideways(page), `${width} px`).toBeLessThanOrEqual(1);
-    await form.evaluate(el => el.scrollIntoView({ block: 'start' }));
-    await picture(page, `run-form-${width}-${look}`);
-  }
+test('the last line says where a run is set and where scenario files are edited, and links to both', async ({ page }) => {
+  await openSettings(page, { keys: ['openai'], width: 390 });
+  const line = page.getByTestId('settings-scenarios-line');
+  await expect(line).toHaveText('The scenario, its leaders, the turns and the seed are set on Run. Scenario files are edited in Studio.');
+  await expect(line.getByRole('link', { name: 'Studio', exact: true })).toHaveAttribute('href', '/sim?tab=studio');
+  // Run opens in this page, with no page load.
+  const documentStart = () => page.evaluate(() => performance.timeOrigin);
+  const before = await documentStart();
+  await line.getByRole('link', { name: 'Run', exact: true }).click();
+  await expect(page).toHaveURL(/[?&]tab=quickstart(&|$)/);
+  await expect(page.getByTestId('scenario-figures')).toBeVisible();
+  expect(await documentStart()).toBe(before);
 });
 
 /* The keyboard. */
@@ -621,7 +607,7 @@ test('the keyboard alone does all of it, with each stop in view and under neithe
         stops.push(stop.name);
       }
       // The two tabs are one stop, and so are the four cost choices.
-      const order = ['Back to Run', 'Show OpenAI key', 'Copy OpenAI key', 'Remove OpenAI key', 'Add Anthropic key', 'Departments model', 'Judge model', 'Add a search key', 'Open Studio'];
+      const order = ['Back to Run', 'Show OpenAI key', 'Copy OpenAI key', 'Remove OpenAI key', 'Add Anthropic key', 'Departments model', 'Judge model', 'Add a search key', 'Run', 'Studio'];
       expect(stops.filter(name => order.includes(name))).toEqual(order);
       expect(stops.filter(name => ['Economy', 'Balanced', 'Quality', 'Deterministic first'].includes(name))).toEqual(width === 1440 ? ['Balanced'] : []);
     });
@@ -692,7 +678,7 @@ for (const look of LOOKS) {
   }
 }
 
-test('at 1440 by 900 the whole tab fits one screen with a key saved, but for the shut run form', async ({ page }) => {
+test('at 1440 by 900 the whole tab fits one screen with a key saved', async ({ page }) => {
   for (const run of [undefined, true] as const) {
     await test.step(run ? 'with a run on screen' : 'with no run', async () => {
       // The tallest of it: a server that takes admin writes, as the hosted demo does.
@@ -701,9 +687,7 @@ test('at 1440 by 900 the whole tab fits one screen with a key saved, but for the
       const line = page.getByTestId('settings-scenarios-line');
       await expect(line).toBeInViewport({ ratio: 1 });
       for (const part of [storedRow(page, 'admin-token'), searchGroup(page), modelGroup(page)]) await expect(part).toBeInViewport({ ratio: 1 });
-      expect(await page.locator(SETTINGS_SCREEN).evaluate(el => el.scrollTop)).toBe(0);
-      const [group, formTop] = [(await line.boundingBox())!, (await runFormRow(page).boundingBox())!.y];
-      expect(formTop, 'only the shut row stands under it').toBeGreaterThanOrEqual(group.y + group.height);
+      expect(await page.locator(SETTINGS_SCREEN).evaluate(el => el.scrollHeight - el.clientHeight), 'nothing to scroll to').toBeLessThanOrEqual(0);
     });
   }
 });

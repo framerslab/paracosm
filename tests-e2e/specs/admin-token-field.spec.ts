@@ -988,7 +988,7 @@ test.describe('Admin token field @admin', () => {
     test.skip(config.adminWrite, 'This server runs with admin writes on; the check reads one with them off.');
     await page.goto('/sim?tab=settings');
     await expect(runStatus(page)).toHaveText('No key, so runs cannot start');
-    await expect(scenariosLine(page)).toHaveText('Scenarios are made and edited in Studio. Open Studio');
+    await expect(scenariosLine(page)).toHaveText('The scenario, its leaders, the turns and the seed are set on Run. Scenario files are edited in Studio.');
     await expect(clearRunButton(page)).toBeVisible();
     await expect(tokenRow(page)).toHaveCount(0);
 

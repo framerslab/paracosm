@@ -26,7 +26,8 @@
     overflow: hidden auto;
     scrollbar-gutter: var(--scrollbar-gutter);
     padding-inline: var(--page-inset) var(--page-inset-end);
-    padding-block-end: calc(24px + var(--consent-cover, 0px));
+    // The last line's links are 44 px tall, which leaves room under its words.
+    padding-block-end: calc(8px + var(--consent-cover, 0px));
     scroll-padding-block: 16px calc(16px + var(--consent-cover, 0px));
 
     // The tab row stays at the top from here, over what scrolls under it.

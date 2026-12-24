@@ -1,10 +1,9 @@
 /**
  * What a visitor chooses in Settings holds from the moment it is chosen: the
  * provider, the cost profile, a role's model changed by hand and web search.
- * Run's Start, Run again, a launch from Settings, the leaders a run writes and
- * a brief's compile all take it, with no launch from Settings first. A run is
- * sent the profile and only the roles changed by hand, so Economy and Quality
- * change its models, and a free run is sent none of it.
+ * Run's Start, Run again, the leaders a run writes and a brief's compile all
+ * take it. A run is sent the profile and only the roles changed by hand, so
+ * Economy and Quality change its models, and a free run is sent none of it.
  *
  * Runs on the hosted demo's server (port 3470) with made-up keys, and on the
  * dashboard on this computer (port 3456) for a model on Ollama and for a
@@ -21,7 +20,7 @@ import { measureReadability } from '../support/first-screen-measure.js';
 import { openTab } from '../support/frame.js';
 import { againItem } from '../support/run-again.js';
 import {
-  answerConsent, chooseCost, expectCost, keyButton, keyGroup, keyRow, modelGroup, openRunForm, removeKey, runStatus, saveKey, searchGroup, searchSwitch,
+  answerConsent, chooseCost, expectCost, keyButton, keyGroup, keyRow, modelGroup, removeKey, runStatus, saveKey, searchGroup, searchSwitch,
   useForRuns, type KeyName,
 } from '../support/settings.js';
 import { openRunTab, pressStart } from '../support/start-run.js';
@@ -84,11 +83,6 @@ async function posted(bodies: Body[], act: () => Promise<void>): Promise<Body> {
 
 const start = (page: Page, runs: Body[]): Promise<Body> => posted(runs, () => pressStart(page));
 
-const launch = (page: Page, runs: Body[]): Promise<Body> => posted(runs, async () => {
-  await openTab(page, 'settings');
-  await (await openRunForm(page)).click();
-});
-
 /** Saves values in the browser before its first page load, as an earlier visit left them. */
 async function leftFromBefore(page: Page, values: Record<string, unknown>): Promise<void> {
   await page.addInitScript(saved => {
@@ -98,7 +92,7 @@ async function leftFromBefore(page: Page, values: Record<string, unknown>): Prom
   }, values);
 }
 
-test('a cost profile chosen in Settings and never launched is the one Start posts, with no model named', async ({ page }) => {
+test('a cost profile chosen in Settings is the one Start posts, with no model named', async ({ page }) => {
   const runs = await hold(page, '/setup');
   await openSettings(page, { openai: 'fixture-openai' });
   await expectCost(page, 'balanced');
@@ -116,11 +110,6 @@ test('a cost profile chosen in Settings and never launched is the one Start post
   const run = await start(page, runs);
   expect(run).toMatchObject({ apiKey: 'fixture-openai', provider: 'openai', economics: { profileId: 'economy' } });
   expect(run).not.toHaveProperty('models');
-
-  // A launch from Settings sends the same, so the server runs the profile's own models there too.
-  const launched = await launch(page, runs);
-  expect(launched).toMatchObject({ provider: 'openai', economics: { profileId: 'economy' } });
-  expect(launched).not.toHaveProperty('models');
 });
 
 test('a role changed by hand says so, is the only model posted, and goes back with Put back', async ({ page }) => {
@@ -149,11 +138,12 @@ test('a role changed by hand says so, is the only model posted, and goes back wi
   await page.reload();
   await expectCost(page, 'quality');
   await expectModels(page, { ...served('openai', 'quality'), judge });
-  const both = await launch(page, runs);
+  const both = await start(page, runs);
   expect(both).toMatchObject({ economics: { profileId: 'quality' }, models: { judge } });
   expect(Object.keys(both.models as object)).toEqual(['judge']);
 
   // Put back gives the role the profile's own model, and the focus to its list.
+  await openTab(page, 'settings');
   await chooseCost(page, 'economy');
   await expectModels(page, { ...served('openai', 'economy'), judge });
   await row(page, 'judge').getByRole('button', { name: 'Put back Judge', exact: true }).press('Enter');
@@ -325,10 +315,9 @@ test('a free run is sent none of the choices', async ({ page }) => {
   await expect(searchGroup(page).getByRole('button')).toHaveCount(0);
 
   const choices = ['provider', 'baseUrl', 'models', 'economics', 'liveSearch'];
-  for (const run of [await start(page, runs), await launch(page, runs)]) {
-    expect(Object.keys(run).filter(field => choices.includes(field))).toEqual([]);
-  }
+  expect(Object.keys(await start(page, runs)).filter(field => choices.includes(field))).toEqual([]);
   // A key brings the choices back.
+  await openTab(page, 'settings');
   await saveKey(page, 'openai', 'fixture-openai');
   await expectCost(page, 'quality');
   await expect(changed(page)).toHaveCount(1);

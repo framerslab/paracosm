@@ -48,7 +48,7 @@ export interface ForkModalProps {
   costPreset: 'quality' | 'economy';
   /** Current session provider (from Settings), by AgentOS's id. */
   provider: string;
-  /** Session-custom leaders (optional; from SettingsPanel state). */
+  /** More leaders to offer, after the scenario's (optional). */
   sessionCustomLeaders?: ActorInput[];
   /** The leaders the run being forked records (see parentRunLeaders): they lead the list, so a run of a scenario with no presets can be forked. */
   runLeaders?: ActorInput[];
@@ -142,8 +142,8 @@ export function ForkModal(props: ForkModalProps) {
           <label htmlFor="fork-leader-select">Override leader</label>
           {presets.length === 0 ? (
             <p className={styles.warning}>
-              No preset leaders available for this scenario. Add leaders in
-              Settings or pick a scenario with presets to continue.
+              No preset leaders available for this scenario. Pick a scenario
+              with presets on Run to continue.
             </p>
           ) : (
             <select

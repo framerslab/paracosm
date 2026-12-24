@@ -173,7 +173,7 @@ import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectFootHoldsLargeText, expectShortFoot, openFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
 import { againItem } from '../support/run-again.js';
-import { openRunForm } from '../support/settings.js';
+import { pressStart } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -3221,50 +3221,34 @@ async function expectAtlasVerdictOnWatch(page: Page): Promise<{ complete: Locato
   return { complete, notifications };
 }
 
-for (const launch of ['Start with the page hand-off', 'Launch simulation in place'] as const) {
-  screenTest(`an Atlas Lab pair shows its verdict with no notice over it after ${launch}`, async ({ page }) => {
-    await switchScenario(page, 'atlas-lab');
-    try {
-      const root = await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
-      const documentStart = () => page.evaluate(() => performance.timeOrigin);
-      const beforeLaunch = await documentStart();
-      if (launch === 'Start with the page hand-off') {
-        await startAndWatch(page, root, /^Start Atlas Lab:/);
-        expect(await documentStart()).not.toBe(beforeLaunch);
-      } else {
-        await openTab(page, 'settings');
-        await (await openRunForm(page)).click();
-        await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
-        expect(await documentStart()).toBe(beforeLaunch);
-      }
+screenTest('an Atlas Lab pair shows its verdict with no notice over it after Start', async ({ page }) => {
+  await switchScenario(page, 'atlas-lab');
+  try {
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
+    await startAndWatch(page, root, /^Start Atlas Lab:/);
+    const { complete, notifications } = await expectAtlasVerdictOnWatch(page);
 
-      const { complete, notifications } = await expectAtlasVerdictOnWatch(page);
+    // A separate page load of the finished run must not announce it again.
+    await page.reload();
+    await expect(complete).toBeVisible();
+    await expect(notifications).toBeEmpty();
+  } finally {
+    await page.request.post(`${SERVER}/clear`).catch(() => undefined);
+  }
+});
 
-      // A separate page load of the finished run must not announce it again.
-      await page.reload();
-      await expect(complete).toBeVisible();
-      await expect(notifications).toBeEmpty();
-    } finally {
-      await page.request.post(`${SERVER}/clear`).catch(() => undefined);
-    }
-  });
-}
-
-/** Starts a run from Settings and returns its key from the accepted setup. */
-async function launchFromSettings(page: Page): Promise<string> {
-  await openTab(page, 'settings');
-  const launch = await openRunForm(page);
-  const setup = page.waitForResponse(response => new URL(response.url()).pathname === '/setup');
-  await launch.click();
-  const response = await setup;
-  expect(response.ok()).toBe(true);
-  const { runKey } = await response.json() as { runKey: string };
+/** Starts a run from the Run tab, from any tab of the page, and returns its key as the tab keeps it. */
+async function startFromRun(page: Page): Promise<string> {
+  await pressStart(page);
+  // Start opens its run through a page load, which leaves a saved run's address behind.
   await page.waitForURL(url => url.searchParams.get('tab') === 'sim' && !url.searchParams.has('replay'));
-  return runKey;
+  const { runKey } = await page.evaluate(() => JSON.parse(sessionStorage.getItem('paracosm:tabRun') ?? '{}') as { runKey?: string });
+  expect(runKey, 'the tab keeps the run Start opened').toBeTruthy();
+  return runKey!;
 }
 
 for (const source of ['stored replay', 'saved file'] as const) {
-  screenTest(`a run from Settings ends on Watch with no notice after opening a keyless ${source}`, async ({ page }) => {
+  screenTest(`a run from Start ends on Watch with no notice after opening a keyless ${source}`, async ({ page }) => {
     await switchScenario(page, 'atlas-lab');
     try {
       const fixture = await page.request.get(`${ROSTERS}/legacy-notice-fixture`);
@@ -3282,21 +3266,21 @@ for (const source of ['stored replay', 'saved file'] as const) {
       }
       await answerConsent(page);
       await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeVisible();
-      const notices = page.getByRole('status', { name: 'Notifications' });
-      const recorded = await notices.evaluateHandle(element => {
-        const additions: string[] = [];
-        const observer = new MutationObserver(records => {
-          for (const record of records) {
-            for (const node of record.addedNodes) additions.push(node.textContent ?? '');
+      // Each notice added from here on, on the page Start opens too: one that came and went counts.
+      await page.addInitScript(() => {
+        const added: string[] = [];
+        Object.assign(window, { noticesAdded: added });
+        new MutationObserver(records => {
+          for (const { target, addedNodes } of records) {
+            if (!(target instanceof Element) || target.getAttribute('aria-label') !== 'Notifications') continue;
+            for (const node of addedNodes) added.push(node.textContent ?? '');
           }
-        });
-        observer.observe(element, { childList: true });
-        return additions;
+        }).observe(document, { childList: true, subtree: true });
       });
 
-      const runKey = await launchFromSettings(page);
+      const runKey = await startFromRun(page);
       await expectAtlasVerdictOnWatch(page);
-      const messages = await recorded.jsonValue();
+      const messages = await page.evaluate(() => (window as unknown as { noticesAdded: string[] }).noticesAdded);
       expect(messages.filter(message => /Simulation complete|wins|Marcus leads the archived run/.test(message))).toEqual([]);
       expect(await page.evaluate(() => sessionStorage.getItem('paracosm:terminalToastFingerprint'))).toBe(runKey);
     } finally {
@@ -3310,7 +3294,7 @@ for (const reload of [false, true]) {
     await switchScenario(page, 'atlas-lab');
     try {
       await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
-      const parentKey = await launchFromSettings(page);
+      const parentKey = await startFromRun(page);
       await expectAtlasVerdictOnWatch(page);
       const forkPage = reload ? await context.newPage() : page;
       const notifications = forkPage.getByRole('status', { name: 'Notifications' });
@@ -3353,7 +3337,7 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
   await switchScenario(page, 'atlas-lab');
   try {
     await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
-    const firstKey = await launchFromSettings(page);
+    const firstKey = await startFromRun(page);
     await expectAtlasVerdictOnWatch(page);
     await openTab(page, 'settings');
     const banner = page.getByRole('status', { name: 'Simulation verdict' });
@@ -3361,7 +3345,9 @@ screenTest('a dismissed banner returns for a new run with the same winner and he
     await expect(banner).toHaveCount(0);
 
     await secondAddress(context, info, 25);
-    const nextKey = await launchFromSettings(page);
+    // The page read the first address's count: Run is opened anew, on the second one's.
+    await page.goto('/sim?tab=quickstart');
+    const nextKey = await startFromRun(page);
     expect(nextKey).not.toBe(firstKey);
     await openTab(page, 'settings');
     await expect(banner.locator('p')).toHaveText('The verdict is in: Priya Kapoor wins. See it on Watch.');
@@ -3376,10 +3362,8 @@ screenTest('an Atlas Lab pair shows its verdict with no notice over it after Run
   await switchScenario(page, 'atlas-lab');
   try {
     await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
-    await openTab(page, 'settings');
-    await (await openRunForm(page)).click();
-    await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
-    // The first run ends as the in-place case above checks it. Its end is
+    await startFromRun(page);
+    // The first run ends as the case above checks it. Its end is
     // on record in this tab when the second run ends.
     await expectAtlasVerdictOnWatch(page);
 

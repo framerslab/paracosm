@@ -28,7 +28,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 import { twinEvents, twinRows } from '../support/digital-twin-run.js';
 import { dropRunFile, openTab } from '../support/frame.js';
 import { againItem, finishedRun } from '../support/run-again.js';
-import { clearRunOnScreen, openRunForm, removeKey, saveKey } from '../support/settings.js';
+import { clearRunOnScreen, removeKey, saveKey } from '../support/settings.js';
 import { noRunOnPage, pressStart } from '../support/start-run.js';
 import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
 
@@ -588,15 +588,14 @@ test('a finished run the server let go of stays finished on the page', async ({ 
   }, RUNS_END_SERVER);
 });
 
-test("Settings' Launch lets go of the run the tab started under its older visitor id", async ({ browser }) => {
+test('another Start lets go of the run the tab started under its older visitor id', async ({ browser }) => {
   await withTabs(browser, '/sim?tab=quickstart', async tabs => {
     const { first, secondArrives } = tabs;
     await startPairRun(first);
     const { runKey } = await heldByTab(first);
     await secondArrives();
-    await openTab(first, 'settings');
-    await (await openRunForm(first)).click();
-    await expect(first).toHaveURL(/[?&]tab=sim\b/);
+    await pressStart(first);
+    await first.waitForURL(url => url.searchParams.get('tab') === 'sim');
     await expectNextRun(tabs, runKey);
     await expect(running(first)).toBeVisible();
   });
@@ -615,11 +614,9 @@ test('A key removed in Settings reaches the run the tab started under its older 
 });
 
 test('Run again lets go of the run the tab started under its older visitor id', async ({ browser }) => {
-  // Run again reads the launch Settings saved, so the run before it starts there.
-  await withTabs(browser, '/sim?tab=settings', async tabs => {
+  await withTabs(browser, '/sim?tab=quickstart', async tabs => {
     const { first, secondArrives } = tabs;
-    await (await openRunForm(first)).click();
-    await expect(finishedRun(first)).toBeVisible({ timeout: 30_000 });
+    await startShortRun(first);
     const { runKey } = await heldByTab(first);
     await secondArrives();
     await (await againItem(first)).click();

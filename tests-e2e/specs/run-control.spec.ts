@@ -8,8 +8,9 @@
  * with "Actor A" and "Actor B" in units named "Colony Alpha" and "Colony
  * Beta".
  *
- * A new run starts from the Run tab's Start, from Settings' Launch, or from
- * a finished run's Run again; each waits for GET /scenario.
+ * A new run starts from the Run tab's Start or from a finished run's Run
+ * again; each waits for GET /scenario. Start posts each leader as the
+ * scenario writes it, with what the visitor changed on its card.
  *
  * The page talks to the real server, with its own browser context
  * switched to Atlas Lab. /setup is intercepted, so nothing here starts a
@@ -20,9 +21,9 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { openTab } from '../support/frame.js';
-import { launchKey, openRunForm } from '../support/settings.js';
 import { openRunTab, pressStart, startKey } from '../support/start-run.js';
 import { againItem } from '../support/run-again.js';
+import { leaderField, openLeaderForm, writeOwnLeaders } from '../support/run-leaders.js';
 
 // Each browser context holds its own pick, so the tests need no order.
 test.describe.configure({ mode: 'parallel' });
@@ -63,7 +64,7 @@ const orderSweeps = [320, 390, 1440].flatMap(width =>
 );
 const reducedSweep = { width: 390, look: 'dark', reducedMotion: 'reduce' } as const;
 for (const { width, look, reducedMotion } of [...orderSweeps, reducedSweep]) {
-  test(`Run and Settings preserve leader orders at ${width} px in ${look} with ${reducedMotion}`, async ({ page }) => {
+  test(`Start preserves leader orders at ${width} px in ${look} with ${reducedMotion}`, async ({ page }) => {
     const bodies = await captureSetup(page);
     const description = 'Check the stores.';
     const instructions = '  Keep the reserve.\nWait.  ';
@@ -78,9 +79,8 @@ for (const { width, look, reducedMotion } of [...orderSweeps, reducedSweep]) {
       { ...preset.leaders[0], description, instructions: '' },
       { ...preset.leaders[1], instructions },
     ];
-    let useSavedRoster = false;
     await page.route('**/scenario', route => route.fulfill({
-      json: { ...scenario, presets: useSavedRoster ? [] : [{ ...preset, leaders }] },
+      json: { ...scenario, presets: [{ ...preset, leaders }] },
     }));
     await page.setViewportSize({ width, height: 960 });
     await page.emulateMedia({ reducedMotion });
@@ -106,31 +106,23 @@ for (const { width, look, reducedMotion } of [...orderSweeps, reducedSweep]) {
     expect(bodies[0].quickstart?.scenarioId).toBe(scenarioId);
     checkOrders(bodies[0]);
 
-    await page.goto('/sim?tab=settings');
-    const orderFields = page.getByRole('textbox', { name: 'Instructions', exact: true });
-    await openRunForm(page);
-    await expect(orderFields.nth(1)).toHaveValue(instructions);
-    await orderFields.first().fill('Check the water.');
-    await orderFields.first().fill('   ');
-    await launchKey(page).click();
+    // Orders typed on a leader's card and emptied again are no orders, and the other leader's are untouched.
+    await page.goto('/sim?tab=quickstart');
+    // Under 1,100 px one card shows at a time, under a switch of two keys.
+    const second = comparison.getByRole('tab', { name: /Dietrich Voss/ });
+    if (width < 1100) await second.click();
+    await openLeaderForm(page, 2);
+    await expect(leaderField(page, 'Orders')).toHaveValue(instructions);
+    await comparison.getByRole('button', { name: 'Done with Dietrich Voss', exact: true }).click();
+    if (width < 1100) await comparison.getByRole('tab', { name: /Aria Chen/ }).click();
+    await openLeaderForm(page, 1);
+    await expect(leaderField(page, 'Orders')).toHaveValue('');
+    await leaderField(page, 'Orders').fill('Check the water.');
+    await leaderField(page, 'Orders').fill('   ');
+    await pressStart(page);
     await expect.poll(() => bodies.length).toBe(2);
     await expect(page).toHaveURL(/[?&]tab=sim\b/);
     checkOrders(bodies[1]);
-
-    // A roster saved by an older dashboard can contain empty strings.
-    // With no preset, Settings restores the actual saved values.
-    await page.evaluate(({ actors, id }) => {
-      localStorage.setItem('paracosm:activeRunActors', JSON.stringify(actors));
-      localStorage.setItem('paracosm:activeRunScenarioId', id);
-    }, { actors: leaders, id: scenarioId });
-    useSavedRoster = true;
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page);
-    await expect(orderFields.first()).toHaveValue('');
-    await expect(orderFields.nth(1)).toHaveValue(instructions);
-    await launchKey(page).click();
-    await expect.poll(() => bodies.length).toBe(3);
-    checkOrders(bodies[2]);
   });
 }
 
@@ -155,19 +147,23 @@ test.describe('Run controls @run', () => {
     expect(bodies[0].actors.map(a => a.name)).toEqual(['Marcus Reinhardt', 'Priya Kapoor']);
   });
 
-  test("Settings launches Atlas Lab's leaders, in units named for a lab", async ({ page }) => {
+  test("a leader's form on Run names Atlas Lab's leaders and their labs, and Start posts them", async ({ page }) => {
     const bodies = await captureSetup(page);
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page);
-    await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue('Marcus Reinhardt');
-    await expect(page.getByRole('textbox', { name: 'Unit', exact: true }).first()).toHaveValue('Lab Alpha');
-    await launchKey(page).click();
+    await page.goto('/sim?tab=quickstart');
+    await openLeaderForm(page, 1);
+    await expect(leaderField(page, 'Name')).toHaveValue('Marcus Reinhardt');
+    await expect(leaderField(page, 'Lab')).toHaveValue('Lab Alpha');
+    await openLeaderForm(page, 2);
+    await expect(leaderField(page, 'Name')).toHaveValue('Priya Kapoor');
+    await expect(leaderField(page, 'Lab')).toHaveValue('Lab Beta');
+    await pressStart(page);
 
+    // Forms opened and left as they were change nothing: the server names each unit.
     await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].scenarioId).toBe('atlas-lab');
+    expect(bodies[0].quickstart?.scenarioId).toBe('atlas-lab');
     expect(bodies[0].startTime).toBe(1);
     expect(bodies[0].actors.map(a => a.name)).toEqual(['Marcus Reinhardt', 'Priya Kapoor']);
-    expect(bodies[0].actors.map(a => a.unit)).toEqual(['Lab Alpha', 'Lab Beta']);
+    expect(bodies[0].actors.map(a => a.unit)).toEqual([undefined, undefined]);
   });
 
   test('Start waits for GET /scenario', async ({ page }) => {
@@ -191,164 +187,77 @@ test.describe('Run controls @run', () => {
     expect(bodies[0].actors.map(a => a.name)).toEqual(['Marcus Reinhardt', 'Priya Kapoor']);
   });
 
-  test('Settings Launch waits for GET /scenario', async ({ page }) => {
+  test("a leader edited on another scenario leaves this scenario's leaders and units alone", async ({ page }) => {
     const bodies = await captureSetup(page);
-    const release = await holdScenario(page);
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page, { loaded: false });
-
-    await expect(launchKey(page)).toBeDisabled();
-    await expect(launchKey(page)).toHaveText(/Loading scenario/);
-
-    release();
-    await expect(launchKey(page)).toBeEnabled();
-    await expect(launchKey(page)).toHaveText(/Launch Simulation/);
-    await launchKey(page).click();
+    const ocean = await page.request.post('/scenario/switch', { data: { id: 'deep-ocean-station' } });
+    expect(ocean.ok()).toBe(true);
+    await page.goto('/sim?tab=quickstart');
+    await openLeaderForm(page, 1);
+    await expect(leaderField(page, 'Station')).toHaveValue('Station Alpha');
+    await leaderField(page, 'Name').fill('Noor Haddad');
+    await leaderField(page, 'Station').fill('Trench Post');
+    const lab = await page.request.post('/scenario/switch', { data: { id: 'atlas-lab' } });
+    expect(lab.ok()).toBe(true);
+    await page.reload();
+    await openLeaderForm(page, 1);
+    await expect(leaderField(page, 'Name')).toHaveValue('Marcus Reinhardt');
+    await expect(leaderField(page, 'Lab')).toHaveValue('Lab Alpha');
+    await pressStart(page);
 
     await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].scenarioId).toBe('atlas-lab');
-    expect(bodies[0].startTime).toBe(1);
+    expect(bodies[0].actors.map(a => a.name)).toEqual(['Marcus Reinhardt', 'Priya Kapoor']);
+    expect(bodies[0].actors.map(a => a.unit)).toEqual([undefined, undefined]);
   });
 
-  test('a unit typed while GET /scenario loads is kept when the leaders arrive', async ({ page }) => {
+  test('a unit named on Run stays on a leader the scenario does not write', async ({ page }) => {
     const bodies = await captureSetup(page);
-    const release = await holdScenario(page);
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page, { loaded: false });
-    await page.getByRole('textbox', { name: 'Unit', exact: true }).first().fill('Alpha Wing');
-
-    release();
-    await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue('Marcus Reinhardt');
-    await expect(launchKey(page)).toBeEnabled();
-    await launchKey(page).click();
-
+    await page.goto('/sim?tab=quickstart');
+    await writeOwnLeaders(page, 3);
+    await openLeaderForm(page, 3);
+    await leaderField(page, 'Lab').fill('East Wing');
+    await pressStart(page);
     await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].actors.map(a => a.unit)).toEqual(['Alpha Wing', 'Lab Beta']);
-  });
-
-  test('a name typed while GET /scenario loads is kept when the leaders arrive', async ({ page }) => {
-    const bodies = await captureSetup(page);
-    const release = await holdScenario(page);
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page, { loaded: false });
-    const names = page.getByRole('textbox', { name: 'Name', exact: true });
-    await names.first().fill('Zed Okafor');
-
-    release();
-    await expect(launchKey(page)).toBeEnabled();
-    await expect(names.nth(1)).toHaveValue('Priya Kapoor');
-    await expect(names.first()).toHaveValue('Zed Okafor');
-    await launchKey(page).click();
-
-    await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].actors.map(a => a.name)).toEqual(['Zed Okafor', 'Priya Kapoor']);
-    expect(bodies[0].actors.map(a => a.unit)).toEqual(['Lab Alpha', 'Lab Beta']);
-  });
-
-  test("a unit left by another scenario's run takes this scenario's word", async ({ page }) => {
-    const bodies = await captureSetup(page);
-    // The last launch was on Deep Ocean Station, and Settings' scenario switch
-    // reloads the page onto Atlas Lab with the form open.
-    await page.addInitScript(() => {
-      localStorage.setItem('paracosm:activeRunActors', JSON.stringify([
-        { name: 'Captain Ingrid Halvorsen', archetype: 'The Captain', unit: 'Station Alpha' },
-        { name: 'Commander Takeshi Morimoto', archetype: 'The Commander', unit: 'Station Beta' },
-        { name: 'Dr. Amara Osei', archetype: 'The Scientist', unit: 'Station Gamma' },
-      ]));
-      localStorage.setItem('paracosm:activeRunScenarioId', 'deep-ocean-station');
-    });
-    const release = await holdScenario(page);
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page, { loaded: false });
-    await expect(page.getByRole('textbox', { name: 'Unit', exact: true }).first()).toHaveValue('Station Alpha');
-
-    release();
-    await expect(launchKey(page)).toBeEnabled();
-    await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue('Marcus Reinhardt');
-    await launchKey(page).click();
-
-    await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].actors.slice(0, 2).map(a => a.name)).toEqual(['Marcus Reinhardt', 'Priya Kapoor']);
-    expect(bodies[0].actors.map(a => a.unit)).toEqual(['Lab Alpha', 'Lab Beta', 'Lab Gamma']);
-  });
-
-  test("a unit from this scenario's last run stays on a leader the preset does not cover", async ({ page }) => {
-    const bodies = await captureSetup(page);
-    const units = page.getByRole('textbox', { name: 'Unit', exact: true });
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page);
-    await page.getByRole('button', { name: 'Add another actor to the cohort' }).click();
-    await units.nth(2).fill('East Wing');
-    await launchKey(page).click();
-    await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].actors.map(a => a.unit)).toEqual(['Lab Alpha', 'Lab Beta', 'East Wing']);
-
-    // Back to Settings on a fresh load: the form starts from that run's
-    // leaders while GET /scenario loads, and Atlas Lab's preset has two.
-    const release = await holdScenario(page);
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page, { loaded: false });
-    await expect(units.nth(2)).toHaveValue('East Wing');
-    release();
-    await expect(launchKey(page)).toBeEnabled();
-    await launchKey(page).click();
-
-    await expect.poll(() => bodies.length).toBe(2);
-    expect(bodies[1].actors.map(a => a.unit)).toEqual(['Lab Alpha', 'Lab Beta', 'East Wing']);
-  });
-
-  test("a unit from this scenario's last run stays on a preset leader", async ({ page }) => {
-    const bodies = await captureSetup(page);
-    const units = page.getByRole('textbox', { name: 'Unit', exact: true });
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page);
-    await units.first().fill('East Wing');
-    await launchKey(page).click();
-    await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].actors.map(a => a.unit)).toEqual(['East Wing', 'Lab Beta']);
-
-    // A fresh load starts from that run's leaders on the Mars fallback. When
-    // GET /scenario answers, Atlas Lab's start time (1, not Mars's 2035) lands
-    // in the same render as its preset leaders, so the unit is read after the
-    // preset has been applied.
-    const release = await holdScenario(page);
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page, { loaded: false });
-    await expect(units.first()).toHaveValue('East Wing');
-    release();
-    await expect(page.locator('#time-input')).toHaveValue('1');
-    await expect(units.first()).toHaveValue('East Wing');
-    await expect(launchKey(page)).toBeEnabled();
-    await launchKey(page).click();
-
-    await expect.poll(() => bodies.length).toBe(2);
-    expect(bodies[1].actors.map(a => a.unit)).toEqual(['East Wing', 'Lab Beta']);
-  });
-
-  test("this scenario's last run is in Settings when it opens again from another tab", async ({ page }) => {
-    const bodies = await captureSetup(page);
-    const units = page.getByRole('textbox', { name: 'Unit', exact: true });
-    await page.goto('/sim?tab=settings');
-    await openRunForm(page);
-    await units.first().fill('East Wing');
-    await page.getByRole('button', { name: 'Add another actor to the cohort' }).click();
-    await units.nth(2).fill('West Wing');
-    await launchKey(page).click();
-    await expect.poll(() => bodies.length).toBe(1);
-    expect(bodies[0].actors.map(a => a.unit)).toEqual(['East Wing', 'Lab Beta', 'West Wing']);
-
-    // The launch opens the Sim tab without a reload, so Atlas Lab and its
-    // preset are already in hand when Settings mounts again.
+    expect(bodies[0].actors.map(a => a.unit)).toEqual([undefined, undefined, 'East Wing']);
     await expect(page).toHaveURL(/[?&]tab=sim\b/);
-    await openTab(page, 'settings');
-    await openRunForm(page);
-    await expect(units).toHaveCount(3);
-    await expect(units.first()).toHaveValue('East Wing');
-    await expect(units.nth(2)).toHaveValue('West Wing');
-    await launchKey(page).click();
+
+    // A fresh load holds the visitor's leaders again, once GET /scenario has said whose they are.
+    const release = await holdScenario(page);
+    await page.goto('/sim?tab=quickstart&size=3');
+    await expect(page.getByTestId('leaders')).toHaveAttribute('data-loading');
+    release();
+    await openLeaderForm(page, 3);
+    await expect(leaderField(page, 'Lab')).toHaveValue('East Wing');
+    await pressStart(page);
 
     await expect.poll(() => bodies.length).toBe(2);
-    expect(bodies[1].actors.map(a => a.unit)).toEqual(['East Wing', 'Lab Beta', 'West Wing']);
+    expect(bodies[1].actors.map(a => a.unit)).toEqual([undefined, undefined, 'East Wing']);
+  });
+
+  test('units named on Run are there when Run opens again from another tab, and after a fresh load', async ({ page }) => {
+    const bodies = await captureSetup(page);
+    await page.goto('/sim?tab=quickstart');
+    await writeOwnLeaders(page, 3);
+    await openLeaderForm(page, 1);
+    await leaderField(page, 'Lab').fill('East Wing');
+    await openLeaderForm(page, 3);
+    await leaderField(page, 'Lab').fill('West Wing');
+    await openTab(page, 'settings');
+    await openRunTab(page);
+    await pressStart(page);
+    await expect.poll(() => bodies.length).toBe(1);
+    expect(bodies[0].actors.map(a => a.unit)).toEqual(['East Wing', undefined, 'West Wing']);
+    await expect(page).toHaveURL(/[?&]tab=sim\b/);
+
+    const release = await holdScenario(page);
+    await page.goto('/sim?tab=quickstart&size=3');
+    await expect(page.getByTestId('leaders')).toHaveAttribute('data-loading');
+    release();
+    await openLeaderForm(page, 1);
+    await expect(leaderField(page, 'Lab')).toHaveValue('East Wing');
+    await pressStart(page);
+
+    await expect.poll(() => bodies.length).toBe(2);
+    expect(bodies[1].actors.map(a => a.unit)).toEqual(['East Wing', undefined, 'West Wing']);
   });
 
   test("a finished run's Run again waits for GET /scenario", async ({ page }) => {
