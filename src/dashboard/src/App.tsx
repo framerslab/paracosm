@@ -802,8 +802,9 @@ function AppContent() {
       'Cannot be undone.',
     )) return;
     persistence.clearCache();
-    leaveDigitalTwin();
+    // Before the twin's views go: the reset names the twin the page waits for.
     sse.reset();
+    leaveDigitalTwin();
     setUserTriggeredRun(false);
     setLaunchedRun(null);
     toast('info', 'Local data cleared', 'In-browser caches wiped. Server-stored runs are unchanged.');
@@ -1188,8 +1189,9 @@ function AppContent() {
   // setUserTriggeredRun is in scope.
   //
   // Start: fires the moment the user clicks "Run intervention demo".
-  // We reset prior SSE state, follow the run's key so its events show
-  // whichever scenario the run is in, switch to SIM immediately (so
+  // We reset prior SSE state, follow the run by its key and token so its
+  // events show whichever scenario it is in and whichever visitor id the
+  // browser holds when it opens, switch to SIM immediately (so
   // streaming events from the server show up live), and park the prefilled
   // subject + intervention so DigitalTwinProgress can echo them. It returns
   // the reset's /clear, which the card awaits before it starts the run: a
@@ -1200,16 +1202,16 @@ function AppContent() {
   // does not need the running payload).
   const handleInterventionStart = useCallback((payload: {
     runKey: string;
+    runToken: string;
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }): Promise<void> => {
     endOnePressWait();
-    const cleared = resetRun();
-    followRun(payload.runKey);
+    const cleared = followRun(payload.runKey, payload.runToken, resetRun());
     twinRunKeyRef.current = payload.runKey;
     twinResultKeyRef.current = null;
     setInterventionArtifact(null);
-    setInterventionRunning(payload);
+    setInterventionRunning({ subject: payload.subject, intervention: payload.intervention });
     setOpeningTwinKey(payload.runKey);
     // A launch takes the visitor from saved playback to their own live
     // stream, as a pair's does (showNewRun): the twin's frames come there.
@@ -1946,8 +1948,8 @@ function AppContent() {
                     onClear: () => {
                       history.clear();
                       persistence.clearCache();
-                      leaveDigitalTwin();
                       void sse.reset();
+                      leaveDigitalTwin();
                       setUserTriggeredRun(false);
                       setLaunchedRun(null);
                     },

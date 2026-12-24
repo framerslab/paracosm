@@ -44,7 +44,7 @@ import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engin
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
 import type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from '../../engine/compiler/types.js';
 import type { BroadcastFn } from '../../cli/pair-runner.js';
-import { RunCapacityError, RUN_CAPACITY_RETRY_AFTER_SECONDS } from '../live-runs.js';
+import { RUN_TOKEN, RunCapacityError, RUN_CAPACITY_RETRY_AFTER_SECONDS } from '../live-runs.js';
 import { UrlRefusedError } from '../../engine/compiler/public-url-fetch.js';
 import { classifyProviderError } from '../../runtime/util/provider-errors.js';
 
@@ -224,6 +224,12 @@ const SimulateInterventionSchema = z.object({
    * when the run is over. Absent: the server makes one.
    */
   runKey: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/).optional(),
+  /**
+   * The run's token, which the page makes as it does the key, for the same
+   * reason: with both it follows its run from the opening, whichever visitor
+   * cookie the request carries. The answer does not repeat it.
+   */
+  runToken: z.string().regex(RUN_TOKEN).optional(),
   options: z.object({
     maxTurns: z.number().int().min(1).max(6).optional(),
     seed: z.number().int().optional(),
@@ -481,7 +487,8 @@ export interface QuickstartDeps {
    * Opens the caller's run for a digital-twin request: it replaces their
    * current run, is admitted under the server's run cap (throws
    * RunCapacityError above it), and opens with the run's active_scenario
-   * event, which carries `runKey` (the page's key when given). The handler
+   * event, which carries `runKey` (the page's key when given); the page's
+   * `runToken`, when given, reaches the run from then on. The handler
    * writes the roster and turn count, every event runSimulation emits as a
    * `sim` event tagged with its leader, as the pair runner does, and the run's
    * `complete` through the returned broadcast, so the SIM tab renders live
@@ -494,7 +501,7 @@ export interface QuickstartDeps {
    * run on one does, and keeps its provider and keys for its chats.
    */
   openRun?: (
-    scenario: ScenarioPackage, runKey: string | undefined, calls: QuickstartModelCalls, costPreset: CostPreset,
+    scenario: ScenarioPackage, runKey: string | undefined, calls: QuickstartModelCalls, costPreset: CostPreset, runToken?: string,
   ) => OpenedRun | Promise<OpenedRun>;
   /**
    * Throws RunCapacityError when the server has no room for the run `calls`
@@ -505,10 +512,10 @@ export interface QuickstartDeps {
   /**
    * Notes a digital-twin request from its start until it opens its run: the
    * check of its model and the compile of its scenario come first. `left`
-   * fires when its visitor stops it or starts another run meanwhile; `done`
-   * ends the note.
+   * fires when its visitor, or a request that brings its token, stops it, or
+   * its visitor starts another run meanwhile; `done` ends the note.
    */
-  waitToOpen?: (runKey: string | undefined) => WaitingTwin;
+  waitToOpen?: (runKey: string | undefined, runToken: string | undefined) => WaitingTwin;
   /**
    * True when a run has already opened with this key. Pages tell runs apart
    * by key and read each key off the stream, so a request naming a used key
@@ -1225,7 +1232,7 @@ export async function handleSimulateIntervention(
     writeRefusal(res, calls);
     return;
   }
-  const waiting = deps.waitToOpen?.(parsed.data.runKey);
+  const waiting = deps.waitToOpen?.(parsed.data.runKey, parsed.data.runToken);
   try {
     await runTwin(res, parsed.data, calls, deps, waiting);
   } finally {
@@ -1354,7 +1361,7 @@ async function runTwin(
   const costPreset = hostLimits || calls.runModels ? 'economy' : options.costPreset ?? 'economy';
   let run: OpenedRun | null = null;
   try {
-    run = deps.openRun ? await deps.openRun(world.scenario, requestedRunKey, calls, costPreset) : null;
+    run = deps.openRun ? await deps.openRun(world.scenario, requestedRunKey, calls, costPreset, request.runToken) : null;
     // From here a stop finds the run itself.
     waiting?.done();
   } catch (err) {

@@ -10,6 +10,14 @@
  * dashboard sees the CLI's run; a stream that has followed a run of its
  * visitor's own keeps to that visitor's runs from then on.
  *
+ * A browser can hold another visitor id than the one a run of its own was
+ * started under: two tabs opened before it held one are each given an id,
+ * and it keeps the last. So the tab that starts a run holds that run's
+ * token, and a request that brings it ({@link readRunClaim}) reaches the run
+ * whichever cookie it carries. A run's key is no secret, and nobody stops,
+ * clears or talks with the run by it; the token is its run's alone and ends
+ * with it.
+ *
  * Each run has its own event buffer, viewers, disconnect watchdog, flags and
  * abort controller, and a broadcast of its own that the runners write
  * through. A visitor has at most one current run; their next run replaces
@@ -25,7 +33,7 @@
  * @module paracosm/server/live-runs
  */
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 import { appendFileSync, createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { publicResultFrame, readRunProvenance, recordedRunProvenance, withoutBrief, withRunProvenance } from './services/run-record.js';
@@ -66,6 +74,43 @@ export function readVisitorId(req: IncomingMessage): string {
  */
 export function visitorCookie(id: string, secure = false): string {
   return `${VISITOR_COOKIE}=${id}; Path=/; Max-Age=${VISITOR_MAX_AGE_SECONDS}; SameSite=Lax; HttpOnly${secure ? '; Secure' : ''}`;
+}
+
+/** The header a tab names the run it started in: `<run key>.<token>`. */
+const RUN_TOKEN_HEADER = 'x-paracosm-run-token';
+/** A run's token: 256 bits or more in base64url. */
+export const RUN_TOKEN = /^[A-Za-z0-9_-]{43,128}$/;
+
+/** A token for a run that is about to open: 256 random bits. */
+export function newRunToken(): string {
+  return randomBytes(32).toString('base64url');
+}
+
+/** What the server keeps of a run's token: its SHA-256. */
+export const tokenDigestOf = (token: string): Buffer => createHash('sha256').update(token).digest();
+
+/** What a request says of the run its tab started: the run's key, and the SHA-256 of the token that came with it. */
+export interface RunClaim {
+  readonly key: string;
+  readonly tokenDigest: Buffer;
+}
+
+/**
+ * The claim a request makes in its `X-Paracosm-Run-Token` header, or null
+ * when it carries none or one that is not `<run key>.<token>`. Whether the
+ * token is that run's is {@link LiveRunRegistry.claimed}'s to say.
+ */
+export function readRunClaim(req: IncomingMessage): RunClaim | null {
+  const header = req.headers[RUN_TOKEN_HEADER];
+  if (typeof header !== 'string') return null;
+  const dot = header.lastIndexOf('.');
+  const token = header.slice(dot + 1);
+  return dot > 0 && RUN_TOKEN.test(token) ? { key: header.slice(0, dot), tokenDigest: tokenDigestOf(token) } : null;
+}
+
+/** Whether a claim is this run's, open or yet to open: its key, and its token, compared by digest in constant time. */
+export function isClaimed(run: { readonly key: string | undefined; readonly tokenDigest: Buffer | null }, claim: RunClaim | null | undefined): boolean {
+  return !!claim && claim.key === run.key && run.tokenDigest !== null && timingSafeEqual(run.tokenDigest, claim.tokenDigest);
 }
 
 /** The Retry-After a visitor above the run cap is answered with, in seconds. */
@@ -119,6 +164,12 @@ export interface LiveRun {
   readonly key: string;
   /** Its visitor; {@link ANONYMOUS_VISITOR} for a caller that sent no cookie. */
   readonly visitorId: string;
+  /**
+   * The SHA-256 of the token the tab that started the run holds, or null for
+   * a run given none. In memory alone, never written with the run: a run
+   * read back after a restart is its visitor cookie's alone.
+   */
+  readonly tokenDigest: Buffer | null;
   readonly kind: RunKind;
   readonly scenarioId: string;
   readonly scenarioName: string;
@@ -219,11 +270,12 @@ export interface LiveRun {
   /** True until the run's runner settles; the run holds a capacity slot until then. */
   inFlight: boolean;
   /**
-   * Set when its visitor's Clear stopped it in flight and its runner takes
-   * the signal: the visitor's next run is admitted as if it had settled,
-   * once. From then it holds its slot until its runner settles.
+   * The visitor whose Clear stopped it in flight, when its runner takes the
+   * signal, else null: that visitor's next run is admitted as if it had
+   * settled, once. From then it holds its slot until its runner settles. It
+   * is the run's own visitor, or the one whose Clear brought the run's token.
    */
-  stoppedByVisitor: boolean;
+  stoppedBy: string | null;
   /** Non-null while the run is in flight. */
   controller: AbortController | null;
   readonly startedAt: number;
@@ -297,6 +349,8 @@ export interface OpenRunInput {
   forkedFrom?: { parentRunId: string; atTurn: number } | null;
   /** The run's key; minted when absent. */
   runKey?: string;
+  /** The run's token, for the tab that starts it (see {@link RunClaim}); only its digest is kept. */
+  token?: string;
   /**
    * The client address of a run on the caller's own key, which the day
    * limit does not count; null or absent for any other run. One address
@@ -326,6 +380,19 @@ interface StreamInfo {
   visitorId: string;
   /** The run the stream named with `?run=`, else null: it follows its visitor. */
   runKey: string | null;
+  /**
+   * The run the stream's tab started, by its token: the stream follows it
+   * while the server holds it, and waits for one that is yet to open, as a
+   * Digital Twin's is at its launch. Once the run goes, the stream follows
+   * the runs its visitor starts next.
+   */
+  claim?: RunClaim | null;
+  /**
+   * The key of the last run whose opening the stream was sent, the one run
+   * it is sent frames of: a stream that waits for its tab's run, or whose
+   * run went, would be sent another one of its visitor's from the middle.
+   */
+  opened: string | null;
   actorFilter: string | null;
   /**
    * Set once the stream has followed a run of its visitor's own: from then it
@@ -595,6 +662,12 @@ export class LiveRunRegistry {
     return this.runs.get(key);
   }
 
+  /** The run a request's claim is on, while the server holds it: undefined for a wrong token as for no such run. */
+  claimed(claim: RunClaim | null | undefined): LiveRun | undefined {
+    const run = claim ? this.runs.get(claim.key) : undefined;
+    return run && isClaimed(run, claim) ? run : undefined;
+  }
+
   /**
    * True when a run has opened under this key: one of the last 1024 keys, or
    * the key of a run the server still holds, however many runs opened since.
@@ -608,9 +681,9 @@ export class LiveRunRegistry {
    * the server over its cap. Every run whose runner has not settled counts,
    * a run its visitor stopped included, except two of the visitor's own:
    * their current run, which their next run replaces and stops as it opens,
-   * and a run their Clear stopped whose runner is still settling, which their
-   * next run alone counts as settled (the dashboard's Run while a run is in
-   * flight clears it first). A Digital Twin run counts until its engine
+   * and a run their Clear stopped, by their cookie or by its token, whose
+   * runner is still settling, which their next run alone counts as settled
+   * (the dashboard's Run while a run is in flight clears it first). A Digital Twin run counts until its engine
    * returns: on a hosted provider the engine takes no signal, so replacing it
    * stops nothing.
    */
@@ -619,8 +692,7 @@ export class LiveRunRegistry {
     let count = 0;
     let fromAddress = 0;
     for (const run of this.unsettled) {
-      const stops = run.visitorId === visitorId && run.kind !== 'intervention';
-      if (stops && (run === current || run.stoppedByVisitor)) continue;
+      if (run.kind !== 'intervention' && (run === current || run.stoppedBy === visitorId)) continue;
       count++;
       if (ownKeyAddress !== null && run.ownKeyAddress === ownKeyAddress) fromAddress++;
     }
@@ -640,10 +712,10 @@ export class LiveRunRegistry {
     if (this.closed) throw new Error('The server is closed.');
     this.checkCapacity(input.visitorId, input.ownKeyAddress ?? null);
     const key = input.runKey ?? randomUUID();
-    const watchedBefore = this.watched(input.visitorId);
+    const watchedBefore = new Map([...this.streams.values()].map(info => [info, this.watchedBy(info)]));
     // This admission counted the runs the visitor stopped as settled; from
     // here they hold their slots until their runners settle.
-    for (const run of this.unsettled) if (run.visitorId === input.visitorId) run.stoppedByVisitor = false;
+    for (const run of this.unsettled) if (run.stoppedBy === input.visitorId) run.stoppedBy = null;
     const previous = this.current(input.visitorId);
     if (previous) {
       const wasInFlight = previous.inFlight;
@@ -655,6 +727,7 @@ export class LiveRunRegistry {
     const run: LiveRun = {
       key,
       visitorId: input.visitorId,
+      tokenDigest: input.token !== undefined ? tokenDigestOf(input.token) : null,
       kind: input.kind,
       scenarioId: input.scenario.id,
       scenarioName: input.scenario.labels?.name ?? input.scenario.id,
@@ -691,7 +764,7 @@ export class LiveRunRegistry {
       savedSessionId: null,
       capWarned: false,
       inFlight: true,
-      stoppedByVisitor: false,
+      stoppedBy: null,
       controller: new AbortController(),
       startedAt: now,
       lastActivity: now,
@@ -705,9 +778,15 @@ export class LiveRunRegistry {
     this.runs.set(key, run);
     this.currentByVisitor.set(run.visitorId, key);
     this.unsettled.add(run);
-    // The visitor's streams keep to their own runs from here.
-    for (const info of this.streams.values()) {
-      if (info.runKey === null && info.visitorId === run.visitorId) info.ownOnly = true;
+    // The visitor's streams, and the one whose tab started this run, keep to
+    // their own runs from here. Each stream that follows the run is sent its
+    // opening below, and the run it was on before has one viewer less.
+    const left = new Set<LiveRun>();
+    for (const [info, before] of watchedBefore) {
+      if (info.runKey === null && (info.visitorId === run.visitorId || isClaimed(run, info.claim))) info.ownOnly = true;
+      if (this.subjectOf(info) !== run) continue;
+      info.opened = key;
+      if (before) left.add(before);
     }
     this.rememberKey(key);
     console.log(`  [runs] ${key} opened for ${run.visitorId.slice(0, 8)} (${this.unsettled.size} in flight)`);
@@ -745,9 +824,9 @@ export class LiveRunRegistry {
     });
     run.metaFrame = run.buffer[0] ?? null;
     if (this.viewerCount(run) > 0) run.hadViewer = true;
-    // A visitor's pages that watched the anonymous run watch their own now,
-    // so the anonymous run may have lost its last viewer.
-    if (watchedBefore && watchedBefore !== previous) this.armIfUnwatched(watchedBefore);
+    // Pages that watched the anonymous run, or another run of their
+    // visitor's, watch this one now: that run may have lost its last viewer.
+    for (const before of left) this.armIfUnwatched(before);
     return run;
   }
 
@@ -886,13 +965,15 @@ export class LiveRunRegistry {
     }
   }
 
-  /** Adds a stream; returns the run it watches, whose watchdog it disarms. */
-  attach(res: ServerResponse, info: StreamInfo): LiveRun | undefined {
-    this.streams.set(res, {
-      ...info,
-      ownOnly: info.runKey === null && this.current(info.visitorId) !== undefined,
-    });
-    const run = this.watchedBy(this.streams.get(res)!);
+  /** Adds a stream, which was just replayed `opened`, or no run; returns the run it watches, whose watchdog it disarms. */
+  attach(res: ServerResponse, opened: LiveRun | undefined, stream: Omit<StreamInfo, 'opened' | 'ownOnly'>): LiveRun | undefined {
+    const info: StreamInfo = {
+      ...stream,
+      opened: opened?.key ?? null,
+      ownOnly: stream.runKey === null && (this.claimed(stream.claim) ?? this.current(stream.visitorId)) !== undefined,
+    };
+    this.streams.set(res, info);
+    const run = this.watchedBy(info);
     if (run) {
       run.hadViewer = true;
       this.disarm(run);
@@ -939,13 +1020,15 @@ export class LiveRunRegistry {
   /**
    * A visitor's Clear (or anything else that lets their run go): the run's
    * viewers are told (`run_cleared`), so a second tab of the visitor empties
-   * its view, then the run is dropped and, in flight, stopped.
+   * its view, then the run is dropped and, in flight, stopped. `by` is the
+   * visitor who asked: another one than the run's where the request brought
+   * the run's token.
    */
-  clear(run: LiveRun, reason = 'cleared'): void {
+  clear(run: LiveRun, reason = 'cleared', by = run.visitorId): void {
     if (run.dropped) return;
     const wasInFlight = run.inFlight;
     this.evict(run, reason, null);
-    if (wasInFlight) this.stopForVisitor(run, 'user_aborted');
+    if (wasInFlight) this.stopForVisitor(run, by, 'user_aborted');
   }
 
   /** Drops every finished run, files included, naming each to `onDrop`; returns how many runs in flight were kept. */
@@ -1026,9 +1109,22 @@ export class LiveRunRegistry {
     this.closed = true;
   }
 
-  private watchedBy(info: StreamInfo): LiveRun | undefined {
+  /**
+   * The run a stream follows: the one it named, else the one its tab
+   * started, else its visitor's. A stream that waits for its tab's run to
+   * open follows none until then.
+   */
+  private subjectOf(info: StreamInfo): LiveRun | undefined {
     if (info.runKey !== null) return this.runs.get(info.runKey);
+    const started = this.claimed(info.claim);
+    if (started || (info.claim && info.opened === null)) return started;
     return info.ownOnly ? this.current(info.visitorId) : this.watched(info.visitorId);
+  }
+
+  /** The run a stream is sent frames of: the one it follows, from its opening on. */
+  private watchedBy(info: StreamInfo): LiveRun | undefined {
+    const run = this.subjectOf(info);
+    return run !== undefined && run.key === info.opened ? run : undefined;
   }
 
   private viewerCount(run: LiveRun): number {
@@ -1060,9 +1156,9 @@ export class LiveRunRegistry {
     if (wasInFlight && abortReason !== null) this.abort(run, abortReason);
   }
 
-  /** Stops a run its visitor cleared; their next run counts it as settled, once. */
-  private stopForVisitor(run: LiveRun, reason: AbortReason): void {
-    if (run.inFlight && run.kind !== 'intervention') run.stoppedByVisitor = true;
+  /** Stops a run a visitor cleared; their next run counts it as settled, once. */
+  private stopForVisitor(run: LiveRun, visitorId: string, reason: AbortReason): void {
+    if (run.inFlight && run.kind !== 'intervention') run.stoppedBy = visitorId;
     this.abort(run, reason);
   }
 
@@ -1409,6 +1505,7 @@ export class LiveRunRegistry {
     return {
       key: p.key,
       visitorId: p.visitorId,
+      tokenDigest: null,
       kind: RUN_KINDS.includes(p.kind as RunKind) ? (p.kind as RunKind) : 'pair',
       scenarioId: typeof p.scenarioId === 'string' ? p.scenarioId : '',
       scenarioName: typeof p.scenarioName === 'string' ? p.scenarioName : '',
@@ -1443,7 +1540,7 @@ export class LiveRunRegistry {
       savedSessionId: typeof p.savedSessionId === 'string' && p.savedSessionId.length > 0 ? p.savedSessionId : null,
       capWarned: false,
       inFlight: false,
-      stoppedByVisitor: false,
+      stoppedBy: null,
       controller: null,
       startedAt: timestamps.find(t => t > 0) ?? mtimeMs,
       lastActivity: mtimeMs,

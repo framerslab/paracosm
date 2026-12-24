@@ -21,6 +21,7 @@ import {
 } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
+import { tabRunHeader } from '../../tab-run';
 import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { useScenarioContext } from '../../App';
 import { getActorColorVar, type GameState } from '../../hooks/useGameState';
@@ -996,7 +997,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     try {
       const response = await fetch('/chat', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        // The run this tab started answers it whichever visitor id the browser holds now.
+        headers: { 'Content-Type': 'application/json', ...(sentTo === LIVE_RUN ? tabRunHeader(liveRunKey) : {}) },
         signal: stop.signal,
         body: JSON.stringify({
           agentId: person.id,
@@ -1278,7 +1280,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     if (cleared && (typeof navigator === 'undefined' || navigator.onLine)) {
       void fetch('/chat/forget', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...(runId === LIVE_RUN ? tabRunHeader(liveRunKey) : {}) },
         body: JSON.stringify({ conversation: cleared }),
       }).catch(() => undefined);
     }

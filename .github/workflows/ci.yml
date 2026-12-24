@@ -643,6 +643,13 @@ jobs:
         id: install-playwright
         run: npx playwright install --with-deps chromium
 
+      # A tab keeps the run it started when another tab's visitor id takes the
+      # place of the one it ran under: after a reload, a dropped connection
+      # and for a Digital Twin's progress.
+      - name: Tab keeps its run end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/tab-keeps-its-run.spec.ts --project=chromium-desktop
+
       # The doc examples and the API docs come first here: the full prompt,
       # first screen, first screen events and frame specs below link to the
       # docs, and the site specs after them open the pages this build writes.
