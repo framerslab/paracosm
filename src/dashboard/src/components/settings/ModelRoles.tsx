@@ -18,6 +18,7 @@ const FOLLOWS_COMMANDER = `It runs on the ${TIER_LABELS.commander.label}’s mod
 /** Said in the row of a role whose saved model its provider does not list. */
 const notOfferedWords = (saved: string, used: string): string => `${saved} is not offered here. This role uses ${used}.`;
 
+/** The provider the roles run on, what Settings holds, and where a change to it is saved. */
 export interface ModelRolesProps {
   provider: TieredProvider;
   choice: ModelChoice;
@@ -25,6 +26,7 @@ export interface ModelRolesProps {
   onChoose: (change: (now: ModelChoice) => ModelChoice) => void;
 }
 
+/** A list a role, on the model a run gives it; a change is saved through `onChoose` as it is made. */
 export function ModelRoles({ provider, choice, onChoose }: ModelRolesProps) {
   const { changed, notOffered } = handPicked(choice, provider);
   const models = tierModels(provider, choice.profileId ?? DEFAULT_PROFILE, changed);

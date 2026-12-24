@@ -16,6 +16,7 @@ import { ECONOMICS_PROFILE_OPTIONS, type DashboardEconomicsProfileId } from './e
 /** The providers whose roles take a model each: the two whose keys have fields in Settings. Any other runs every role on one. */
 export type TieredProvider = 'openai' | 'anthropic';
 
+/** True for the two providers whose roles take a model each, OpenAI and Anthropic. */
 export const isTieredProvider = (provider: string): provider is TieredProvider => provider === 'openai' || provider === 'anthropic';
 
 /** The five roles of a run whose model a person can choose, by the key a launch posts. */
