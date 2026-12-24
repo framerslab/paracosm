@@ -7,6 +7,8 @@
 .root {
   background: var(--bg-panel);
   border: 1px solid var(--border);
+  // The leader's own colour is an edge, never the colour of a word.
+  border-top: 3px solid var(--side-color);
   border-radius: 8px;
   padding: 16px;
   min-width: 0;
@@ -18,7 +20,7 @@
 .heading {
   @include typo.panel-title;
   margin-bottom: 12px;
-  color: var(--side-color);
+  color: var(--text-1);
   text-transform: none;
   letter-spacing: 0.4px;
 }
@@ -91,8 +93,9 @@
   padding: 4px 8px;
 }
 
+// As many columns as a slider with its name, its figure and its word fits.
 .hexacoGrid {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 6px 14px;
 }

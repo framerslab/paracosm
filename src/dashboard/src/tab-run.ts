@@ -11,7 +11,7 @@
  * in its session storage, which a reload keeps and no other tab reads (a
  * duplicate of the tab starts with a copy, and so follows the same run), and
  * brings it with the requests that are about that run: the stream that does
- * not find it by the cookie, Stop and Clear, chat, Forget my keys.
+ * not find it by the cookie, Stop and Clear, chat, a key removed in Settings.
  *
  * It goes in a request header and nowhere else: not in an address, a request's
  * body, an event, a saved file or a link. It reaches its own run alone and is

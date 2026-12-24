@@ -26,8 +26,8 @@ export type LegalPage = 'privacy' | 'terms';
  * tests/cli/server-app-site-pages.test.ts holds to this record.
  */
 export const LEGAL_UPDATED: Readonly<Record<LegalPage, string>> = Object.freeze({
-  privacy: '2026-12-22',
-  terms: '2026-12-05',
+  privacy: '2026-12-24',
+  terms: '2026-12-24',
 });
 
 /** Who runs the site and the hosted demo, as the Terms page names it. */
@@ -117,7 +117,7 @@ export function privacyMain(ctx: LegalPageContext): string {
         p(`To apply its usage limits, the server keeps your IP address with a count of your requests: runs, Digital Twin runs included, compiles, chat messages, run imports and other Quickstart requests such as generating leaders, grounding a scenario or reading a page. It counts full prompt reads separately by IP address in memory for one minute. It counts a compile on your own model key too when that compile uses this site's web search or reads a page through it. Each count ends at the next UTC midnight, or at the next UTC hour for chat. The server deletes ended counts from memory at its hourly cleanup and then updates its saved copy. It also clears ended counts from the saved copy when it starts. It holds your address to limit simultaneous runs on your own model key and open live views, until the run is dropped or the view closes.`),
       ]),
       clause('keys', 'Your API keys', [
-        p(`If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you select Forget my keys. Our server holds them in memory while in use and for up to ${ctx.keyIdleMinutes} minutes afterward, then drops them. Each key is sent only to the provider it belongs to.`),
+        p(`If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you remove them in Settings. Our server holds them in memory while in use and for up to ${ctx.keyIdleMinutes} minutes afterward, then drops them. Each key is sent only to the provider it belongs to.`),
       ]),
       clause('children', 'Children', [
         p(`Paracosm is for a general audience. It is not directed to children under 13, and we do not knowingly collect personal information from them. If you believe a child under 13 has used it, write to <a href="mailto:team@frame.dev">team@frame.dev</a> and we will delete what we hold.`),
@@ -151,7 +151,7 @@ export function termsMain(ctx: LegalPageContext): string {
       clause('keys', 'Your own API keys', [
         p(`You can add your own OpenAI or Anthropic API key in <a href="/sim?tab=settings#key-openai">Settings</a>. A run you start on your own key is not held to the demo's run caps or its daily run limit, and your provider bills you for it under your agreement with them. A Digital Twin run on the host's keys counts toward the daily limit, and one on your own key does not.`),
         p(`If you add your own API key, you confirm it is yours and that your provider's terms let you use it here.`),
-        p(`The tab keeps your key until it closes or you select Forget my keys. Our server holds it in memory while in use and for up to ${ctx.keyIdleMinutes} minutes afterward, then drops it, and each key goes only to the provider it belongs to. The <a href="/privacy#keys">Privacy</a> page says so in full.`),
+        p(`The tab keeps your key until it closes or you remove it in Settings. Our server holds it in memory while in use and for up to ${ctx.keyIdleMinutes} minutes afterward, then drops it, and each key goes only to the provider it belongs to. The <a href="/privacy#keys">Privacy</a> page says so in full.`),
       ]),
       clause('age', 'Who can use it', [
         p(`Under 18? You need a parent's or guardian's permission to use this. Not for children under 13.`),

@@ -1,12 +1,12 @@
+/** The four cost profiles a run takes, by the id a launch posts. */
 export type DashboardEconomicsProfileId =
   | 'economy'
   | 'balanced'
   | 'quality'
   | 'deterministic_first';
 
-export type DashboardServerMode = 'local_demo' | 'hosted_demo' | 'platform_api';
-
-export const ECONOMICS_PROFILE_OPTIONS: Array<{
+/** The four choices of cost and quality, cheapest first, each with the line that says what it means for a run. */
+export const ECONOMICS_PROFILE_OPTIONS: ReadonlyArray<{
   value: DashboardEconomicsProfileId;
   label: string;
   description: string;
@@ -14,46 +14,25 @@ export const ECONOMICS_PROFILE_OPTIONS: Array<{
   {
     value: 'economy',
     label: 'Economy',
-    description: 'Cheapest path: gated research, cheap verdicts, tighter spend controls.',
+    description: 'The cheapest of the four, with a cheaper verdict.',
   },
   {
     value: 'balanced',
     label: 'Balanced',
-    description: 'Current default mix for good quality per dollar on normal runs.',
+    description: 'A strong model writes the tools, cheaper ones do the rest.',
   },
   {
     value: 'quality',
     label: 'Quality',
-    description: 'Push strategic roles and verdict synthesis upward when quality matters more than spend.',
+    description: 'Stronger models in most roles. It costs the most.',
   },
   {
     value: 'deterministic_first',
-    label: 'Deterministic First',
-    description: 'Skip verdict synthesis and live-search escalation to reduce variance and cost.',
+    label: 'Deterministic first',
+    description: 'No verdict and no web search, so two runs differ less.',
   },
 ];
 
 /** True for one of the four cost profiles above. */
 export const isEconomicsProfileId = (value: unknown): value is DashboardEconomicsProfileId =>
   ECONOMICS_PROFILE_OPTIONS.some(option => option.value === value);
-
-export function describeServerMode(mode: DashboardServerMode): { label: string; description: string } {
-  switch (mode) {
-    case 'hosted_demo':
-      return {
-        label: 'Hosted demo',
-        description: 'Host-billed runs are capped and forced onto the economy guardrails.',
-      };
-    case 'platform_api':
-      return {
-        label: 'Platform API',
-        description: 'Authenticated `/api/v1/*` routes are enabled; demo-only assumptions are off.',
-      };
-    case 'local_demo':
-    default:
-      return {
-        label: 'Local demo',
-        description: 'Single-process local server. Good for product exploration, not a hosted control plane.',
-      };
-  }
-}

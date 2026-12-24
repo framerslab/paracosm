@@ -173,6 +173,7 @@ import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectFootHoldsLargeText, expectShortFoot, openFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
 import { againItem } from '../support/run-again.js';
+import { openRunForm } from '../support/settings.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -3232,9 +3233,7 @@ for (const launch of ['Start with the page hand-off', 'Launch simulation in plac
         expect(await documentStart()).not.toBe(beforeLaunch);
       } else {
         await openTab(page, 'settings');
-        const button = page.getByRole('button', { name: 'Launch simulation', exact: true });
-        await expect(button).toBeEnabled();
-        await button.click();
+        await (await openRunForm(page)).click();
         await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
         expect(await documentStart()).toBe(beforeLaunch);
       }
@@ -3254,8 +3253,9 @@ for (const launch of ['Start with the page hand-off', 'Launch simulation in plac
 /** Starts a run from Settings and returns its key from the accepted setup. */
 async function launchFromSettings(page: Page): Promise<string> {
   await openTab(page, 'settings');
+  const launch = await openRunForm(page);
   const setup = page.waitForResponse(response => new URL(response.url()).pathname === '/setup');
-  await page.getByRole('button', { name: 'Launch simulation', exact: true }).click();
+  await launch.click();
   const response = await setup;
   expect(response.ok()).toBe(true);
   const { runKey } = await response.json() as { runKey: string };
@@ -3377,9 +3377,7 @@ screenTest('an Atlas Lab pair shows its verdict with no notice over it after Run
   try {
     await openReadyAt(page, '/sim', WIDE, 'dark', 'Atlas Lab');
     await openTab(page, 'settings');
-    const launch = page.getByRole('button', { name: 'Launch simulation', exact: true });
-    await expect(launch).toBeEnabled();
-    await launch.click();
+    await (await openRunForm(page)).click();
     await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
     // The first run ends as the in-place case above checks it. Its end is
     // on record in this tab when the second run ends.
@@ -6719,7 +6717,7 @@ screenTest('served privacy explains tab keys and the server idle time', async ({
   await expect(page.locator('h1')).toHaveText('Privacy');
   const paragraphs = page.locator('main p').filter({ hasText: 'If you add API keys' });
   await expect(paragraphs).toHaveCount(1);
-  await expect(paragraphs).toHaveText(`If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you select Forget my keys. Our server holds them in memory while in use and for up to ${minutes} minutes afterward, then drops them. Each key is sent only to the provider it belongs to.`);
+  await expect(paragraphs).toHaveText(`If you add API keys, we use them for the runs and chats you start. This tab keeps them until it closes or you remove them in Settings. Our server holds them in memory while in use and for up to ${minutes} minutes afterward, then drops them. Each key is sent only to the provider it belongs to.`);
 });
 
 test('committed hosted Run and Settings pictures have their device width', () => {

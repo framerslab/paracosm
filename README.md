@@ -264,7 +264,7 @@ paracosm run 4 --provider ollama --model qwen2.5:14b
 paracosm compile scenarios/submarine.json --provider ollama --model qwen2.5:14b
 ```
 
-In the dashboard (`paracosm dashboard`), Settings lists **Ollama (this computer)** under Provider, with a field for the model and one for the address. The OpenAI and Anthropic key fields hide while it is chosen. The choice holds as soon as you make it, for the whole dashboard: a brief's compile, the leaders, Start, the Digital twin tab and Studio's preparation all go to that provider, model and address, even with a hosted key set. The server compiles nothing when it starts; the first Digital twin run on a model compiles its scenario there, which adds minutes to that run on a slow computer. A fork of a run, and a chat with its people, stay where that run ran: on Ollama for a run on Ollama, on OpenAI or Anthropic for an older run there.
+In the dashboard (`paracosm dashboard`), Settings has a row for **Ollama (this computer)** under API keys: press **Use for runs** and it opens on a field for the model and one for the address. The other providers AgentOS knows are in the **Another provider** list under it. The choice holds as soon as you make it, for the whole dashboard: a brief's compile, the leaders, Start, the Digital twin tab and Studio's preparation all go to that provider, model and address, even with a hosted key set. The server compiles nothing when it starts; the first Digital twin run on a model compiles its scenario there, which adds minutes to that run on a slow computer. A fork of a run, and a chat with its people, stay where that run ran: on Ollama for a run on Ollama, on OpenAI or Anthropic for an older run there.
 
 A compile from a brief or a URL on Ollama searches the web for the brief's facts only when you turn search on (`webSearch: true`, `--web-search`); by default its search queries stay on your computer. A brief compiled in the dashboard on Ollama is never searched for. Studio searches only when you tick **Search the web** under Ground it.
 
@@ -280,7 +280,7 @@ Either stops the compile or the run before turn 1, and no partial run is saved. 
 
 | What | When | Off |
 |---|---|---|
-| Live search in a run | `liveSearch: true`, `--live`, Live Search in Settings | Off by default. Leave it off. |
+| Live search in a run | `liveSearch: true`, `--live`, Web search in Settings | Off by default. Leave it off. |
 | Seed research in a compile from a brief or a URL | On Ollama only when you turn it on (`webSearch: true`, `--web-search`) and a search key is set (`SERPER_API_KEY`, `FIRECRAWL_API_KEY`, `TAVILY_API_KEY`, `BRAVE_API_KEY`). On a hosted provider it is on whenever a search key is set. | Off by default on Ollama, and off in Studio until you tick **Search the web** under Ground it. Elsewhere pass `webSearch: false` (`run()`, `runMany()`, `compileScenario()`) or `--no-web-search`, or unset those keys. |
 | Seed from a URL | `seedUrl`, `--seed-url`, `run(new URL(...))`, the Link tab beside a brief, the Link field under Studio's Ground it. The page is read over the network; with a search key set, its address can go to that service to be read. | Pass the text with `seedText`, or paste it into the brief. |
 

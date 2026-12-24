@@ -49,7 +49,7 @@ import { useMediaQuery } from '../../viz/grid/useMediaQuery';
 import type { LoadedScenario } from '../BriefCompiler';
 import type { CatalogScenario } from '../ScenarioCatalogGrid';
 import { ScenarioDetailDrawer } from '../ScenarioDetailDrawer';
-import { BrokenLinkMark } from './marks';
+import { BrokenLinkMark, Chevron } from './marks';
 import {
   CHOOSE_WHEN_ONLINE,
   DETAILS,
@@ -124,14 +124,6 @@ export function scenarioPrompt(labels: Record<string, unknown>, brief: unknown):
 type ListState = { status: 'loading' } | { status: 'ready'; rows: CatalogScenario[] } | { status: 'error' };
 /** What a chosen scenario is doing: loading, failed to load, or chosen while offline. */
 type ChoiceState = { row: CatalogScenario; kind: 'loading' | 'failed' | 'offline' };
-
-function Chevron({ className }: { className?: string }) {
-  return (
-    <svg className={className} viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-      <path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
 function Check({ className }: { className?: string }) {
   return (

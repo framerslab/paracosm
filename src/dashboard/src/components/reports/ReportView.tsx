@@ -47,6 +47,7 @@ import { getActorColorVar } from '../../hooks/useGameState';
 import { EmptyTab } from '../layout/EmptyTab';
 import { TabLoading } from '../layout/lazyTab';
 import { useReveal } from '../shared/Loading';
+import { runCostWords } from '../shared/runCost';
 import { runTabStart } from '../layout/runTabStart';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { TalkWithLink } from '../chat/TalkWithLink';
@@ -948,7 +949,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         <div className={styles.costBar}>
           <span className={styles.costLabel}>Run cost</span>
           <span className={styles.costAmount}>
-            ${state.cost.totalCostUSD < 0.01 ? state.cost.totalCostUSD.toFixed(4) : state.cost.totalCostUSD.toFixed(2)}
+            {runCostWords(state.cost.totalCostUSD)}
           </span>
           <span className={styles.costMeta}>
             · {state.cost.llmCalls} LLM calls · {(state.cost.totalTokens / 1000).toFixed(1)}k tokens

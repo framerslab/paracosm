@@ -61,6 +61,13 @@ A pair's `verdict` payload can include `decidingTurn`, the integer turn
 where the judge identified the divergence. When the field is absent, the
 dashboard displays the recorded divergence without a turn number.
 
+A pair's `verdict` and a ranking's `cohort_verdict` carry `_cost`, what the
+one call that wrote it cost: `totalCostUSD`, `totalTokens` and `llmCalls`,
+with a `breakdown` of the one stage `verdict`. A leader's events carry the
+same shape for that leader alone, so a run's cost is every leader's last
+`_cost` and the verdict's. A verdict whose provider reported no usage, and
+one from before this field, has none.
+
 An `outcome` payload can include `barCheck`, the recorded trait threshold
 and bold-option decision check. Watch uses that field as soon as it arrives.
 For older streams without it, Watch can read the recorded check from the
@@ -246,7 +253,9 @@ Without `group`, each row is one leader record, as below.
 }
 ```
 
-`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), `trajectoryLeader` names the leader whose record it was read from, `trajectoryMetric` names the metric it draws (`population` for every run the engine makes; absent for a record kept before the metric was), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
+In a list of leader records `costUSD` is that leader's own. What the launch's verdict cost is `verdictCostUSD`, on one record of the launch and no other, so a sum over the records counts it once; `totalCostUSD` of `GET /api/v1/runs/aggregate` and a bundle's `costTotalUSD` hold it.
+
+`leaders` names the first two leaders; a run of three and more is read by `leaderCount`, and `GET /api/v1/bundles/:bundleId` lists them all. `outcome.kind` is `verdict` (a pair's winner), `tie`, `ranked` (the first of a ranking of three leaders and more), `stopped` or `failed` (with the `turn`), or `none`. `costUSD` adds up every leader's cost and the verdict's, `durationMs` is the longest leader's, `trajectory` is the winner's summary trajectory (else the first leader's), `trajectoryLeader` names the leader whose record it was read from, `trajectoryMetric` names the metric it draws (`population` for every run the engine makes; absent for a record kept before the metric was), and `launchKey` is the key `/setup` minted, which the saved replay keeps as its `runKey`.
 
 Note: `artifactPath` is stripped from the public projection of every record, including bundle members. Artifacts in run answers, `/simulate`, `/api/quickstart/simulate-intervention`, `/results` and SSE `result` frames (including saved-session and held-run replay) omit `scenarioExtensions.outputPath`. Use `GET /api/v1/runs/:runId` to load the artifact JSON.
 
@@ -254,7 +263,7 @@ Note: `artifactPath` is stripped from the public projection of every record, inc
 
 Rollup counters across the filtered set.
 
-**Query parameters:** `mode`, `sourceMode`, `scenario`, `leader`, `q`, `createdFrom` and `createdBefore` (same semantics as `/runs`), and `group=run` to count runs rather than leader records: each run once, its cost every leader's, its time its longest leader's.
+**Query parameters:** `mode`, `sourceMode`, `scenario`, `leader`, `q`, `createdFrom` and `createdBefore` (same semantics as `/runs`), and `group=run` to count runs rather than leader records: each run once, its cost every leader's and the verdict's, its time its longest leader's.
 
 **200 response**
 
@@ -727,6 +736,7 @@ A request that is not answered says why in `code`, beside `error`:
 | 404 | `run_gone` | `run` names a saved run the session store does not hold, also one it held when an earlier question was answered |
 | 404 | `person_not_in_run` | The named run holds no person with that id, under any leader or under the `leader` named |
 | 409 | `run_cleared` | The caller's live run was cleared while the request was in flight |
+| 401 | `key_refused` | The provider refused the key the answer ran on, where it is the caller's own. `provider` names it; the provider's own words stay on the server. An answer sent as it is written ends on `failed` with the same fields |
 | 409 | `keys_forgotten` | The caller's keys were forgotten (`POST /forget-keys`) while the agent their key was building was not yet ready; the agent is closed and sent nothing |
 | 409 | `conversation_cleared` | The caller cleared the conversation (`POST /chat/forget`) while its agent was not yet ready; the agent is closed and sent nothing |
 | 429 | `limit_visitor` | The hour's messages of the caller's address are spent (30 by default, `CHAT_RATE_LIMIT`); `limit`, `remaining` and `resetAt` say when sending opens again |
@@ -833,6 +843,9 @@ Reports what the dashboard may show: whether the server takes admin writes (`adm
   "batch": { "maxConcurrency": 8 },
   "compile": { "maxSearches": 5 },
   "memoryScenarios": [],
+  "providers": [
+    { "id": "openai", "label": "OpenAI", "local": false, "needsKey": true, "keyEnv": "OPENAI_API_KEY", "keySet": true, "urlEnv": "OPENAI_BASE_URL", "urlSet": false, "defaultModel": "gpt-6.2-sol" }
+  ],
   "keys": { "openai": true, "anthropic": false, "serper": false, "firecrawl": false, "tavily": false, "brave": false, "cohere": false }
 }
 ```
@@ -840,7 +853,8 @@ Reports what the dashboard may show: whether the server takes admin writes (`adm
 - `demoCaps` holds a run on the host's keys to its turns, population, active departments and, on the hosted demo, two leaders (`maxActors`).
 - `run` gives the bounds of a run's leader count and turns. The size control on Run offers 2 to 300 leaders on the visitor's own key.
 - `batch.maxConcurrency` is how many leaders of a run of more than two the server runs at once by default. On the hosted demo `PARACOSM_BATCH_CONCURRENCY` (a whole number above 0) sets it for the site, for runs on the default economics profile. Another profile runs at its own concurrency, and `economics.batchConcurrency` on `POST /setup` sets it for one run. How it works names the figure a launch from Run takes.
-- `visitorKeyIdleMinutes` is the server's idle limit for the keys a finished run or a visitor-key chat agent holds. Settings and the Privacy page (`/privacy#keys`) print it. **Forget my keys** in Settings clears this tab's keys at once and asks the server to drop them with [`POST /forget-keys`](#post-forget-keys).
+- `visitorKeyIdleMinutes` is the server's idle limit for the keys a finished run or a visitor-key chat agent holds. Settings and the Privacy page (`/privacy#keys`) print it. **Remove** on a key's row in Settings, and **Remove all keys** there, clear them from the tab at once and ask the server to let go of what it holds with [`POST /forget-keys`](#post-forget-keys).
+- `providers` lists the providers Settings offers: on the hosted demo OpenAI and Anthropic, and on a server of your own every text provider AgentOS registers. Each has its `id`, `label`, whether it runs on this computer (`local`), whether it `needsKey`, its `defaultModel`, the variables its key and address are read from (`keyEnv`, `urlEnv`), and whether each of those is set (`keySet`, `urlSet`), never their values.
 - `keys` names each provider and search key the server's environment sets. On a server of your own the dashboard sends a run to the provider whose key it holds, and offers web search when it holds a Serper, Tavily, Firecrawl or Brave key. On the hosted demo those keys are the host's, so a run searches on a search key of the visitor's alone.
 - A local or platform answer leaves out `demoCaps.maxActors`, `run` and `batch`.
 
@@ -988,7 +1002,7 @@ Lists this visitor's own scenarios: the drafts they saved and their Studio prepa
 
 ## `POST /forget-keys`
 
-Settings uses this endpoint when the visitor selects **Forget my keys**. It needs no request body. The server drops the run held for this visitor's dashboard cookie, and the run whose [token](#the-run-token) the request brings, stops them if they are running, and closes their pooled chat agents and those the visitor of each has on the example run or a saved run. On a local server, a visitor with no run of their own chats on the shared run they watch: its chat agents are closed and the run stays. A Digital Twin run's engine takes no stop signal, so a twin run in flight runs to its end, as it does after Clear. The response reports `runConfigsDropped` and `chatAgentsDropped`. Saved replays and run history remain available.
+Settings uses this endpoint when the visitor takes a key away, one or all of them. It needs no request body. The server drops the run held for this visitor's dashboard cookie, and the run whose [token](#the-run-token) the request brings, stops them if they are running, and closes their pooled chat agents and those the visitor of each has on the example run or a saved run. On a local server, a visitor with no run of their own chats on the shared run they watch: its chat agents are closed and the run stays. A Digital Twin run's engine takes no stop signal, so a twin run in flight runs to its end, as it does after Clear. The response reports `runConfigsDropped` and `chatAgentsDropped`. Saved replays and run history remain available.
 
 Model and search keys entered in Settings are kept for the current browser tab, and never in the last launch the dashboard saves on the device for Run again. The dashboard starts an action that would send a visitor key only from a page the browser calls a secure context and that was opened over HTTPS or at a loopback name (`localhost`, `127.0.0.1`, `[::1]`). On any other page it sends no key, keeps the key in its field, and shows the server's refusal beside the key fields and at the control that was pressed. A blank or masked value in a key field is no key, to the page and to the server. The server refuses a key-bearing request (403) unless it came over TLS, or carries `X-Forwarded-Proto: https` from a proxy on the same computer or from behind the proxy `PARACOSM_CLIENT_IP_HEADER` names, or was sent to a loopback name (`localhost`, `127.0.0.1`, `[::1]`) with no proxy between, as through a container's published port. `GET /admin-config` reports `visitorKeyIdleMinutes`, the server's idle limit for the keys a finished run or a visitor-key chat agent holds.
 
@@ -1131,7 +1145,9 @@ ordered `steps`, `searches`, kept `sources` (title, link and domain),
 `scenarioId`. An unknown or expired id, a different visitor, or a poll
 without the job's read mode answers **404**. A poll that finds a failed job
 returns its `error` alongside its status; on Ollama that can be the message
-that says to start it or to pull the model. A `provider` the installed AgentOS
+that says to start it or to pull the model. A job whose provider refused the
+caller's own key has `code: "key_refused"` and that `provider`, with a fixed
+sentence for its `error`. A `provider` the installed AgentOS
 does not register answers **400** on the first request.
 
 A readable job and its deduplication belong to the submitting visitor.
@@ -1177,7 +1193,7 @@ Writes the leaders of a run of one scenario, as the Run tab does before it start
 - `400 Invalid payload`: the body failed the schema; `issues` lists up to 3
 - `400 Unknown provider '<id>'.`: `provider` is no text provider the installed AgentOS registers
 - `400 This server takes no model address (baseUrl) from a request.`: `baseUrl` sent to a server that is not a dashboard on your own computer
-- `401 key_refused`: the provider refused the caller's own key
+- `401 key_refused`: the provider refused the caller's own key; `provider` names it, and `message` holds none of the provider's words
 - `404 Scenario '<id>' not found.`: `scenarioId` names no scenario on this server
 - `429`: on the hosted demo, a host-paid request from an address past its limit for the day
 - `500 Actor generation failed: <message>`: the model call failed
@@ -1308,7 +1324,7 @@ The dashboard at `/sim` also accepts a client-side query-param contract for shar
 | `?load=`   | yes      | URL of a remote `.json` save (http/https only, CORS-readable). A file on another site is fetched only after the visitor answers a question that names that site; Cancel fetches nothing. A file that a redirect serves from another origin than the link's is not loaded. |
 | `?tab=`    | no       | Tab to land on after the load resolves: `sim` (default), `viz`, `reports`, `chat`, `library`, `settings`, `studio`. |
 | `?autoload=` | no     | `1` or `true` skips the F9 preview-confirm modal. For a file on another site, the question naming the site is still asked first. |
-| `?focus=`  | no       | With `tab=settings`, `api-key` puts the keyboard focus in the OpenAI key field once when Settings opens, and `api-key-anthropic` in the Anthropic key field. The `#key-openai` and `#key-anthropic` addresses do the same. Moving to another tab or sub-tab drops it. |
+| `?focus=`  | no       | With `tab=settings`, `api-key` puts the keyboard focus on the OpenAI key's row once when Settings opens, and `api-key-anthropic` on the Anthropic key's: in its field, on Replace where the provider refused the key, or on the row's first control where a key is saved. The `#key-openai` and `#key-anthropic` addresses do the same. `run-settings` opens the run form with the focus on the run's figures. Moving to another tab or sub-tab drops it. |
 | `?replay=` | no       | Session ID from a server-stored run. Switches the SSE source to `/sessions/:id/replay` instead of fetching a remote file. Pairs with `?tab=` the same way. |
 
 A loaded run's provider error banner links only to the provider key and billing pages the server itself sends (`platform.openai.com`, `console.anthropic.com`); any other address in the file is shown as text.

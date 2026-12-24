@@ -69,7 +69,7 @@ const SURFACES = [
     url: '/sim',
     clickTab: 'studio',
     interaction: async (page) => {
-      // SubTabNav buttons are <button role="tab">, so getByRole('tab')
+      // Studio's tabs are <button role="tab">, so getByRole('tab')
       // not 'button'. Match the second tab in the tablist named "Studio
       // sub-tabs" (or the global "Branches" tab anywhere on the page).
       const branches = page.getByRole('tab', { name: /^branches$/i }).first();
@@ -83,7 +83,7 @@ const SURFACES = [
     url: '/sim',
     clickTab: 'settings',
     interaction: async (page) => {
-      // SettingsPanel uses SubTabNav with options [Settings, Event Log].
+      // Settings' own two tabs: Settings and Event log.
       const log = page.getByRole('tab', { name: /^event log$/i }).first();
       await log.waitFor({ state: 'visible', timeout: 4_000 }).catch(() => {});
       await log.click({ force: true }).catch(() => {});
@@ -188,6 +188,8 @@ const SURFACES = [
     url: '/sim',
     clickTab: 'settings',
     interaction: async (page) => {
+      // The scenario list is in the run form, behind its shut row.
+      await page.getByRole('button', { name: 'Set up a run here' }).click({ timeout: 4_000 }).catch(() => {});
       // The picker is a button summary that toggles a list of scenario
       // cards. Match by aria-label or by visible "Scenario" trigger.
       const trigger = page.getByRole('button', { name: /scenario|change scenario/i }).first();

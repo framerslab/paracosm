@@ -133,6 +133,24 @@ test('summarizeEvents: cost from _cost.totalCostUSD on last event', () => {
   assert.equal(s.totalCostUSD, 0.12);
 });
 
+test('summarizeEvents: the cost is every leader\'s last one and the verdict\'s', () => {
+  const spent = (leader: string, totalCostUSD: number) => ({ type: 'turn_done', leader, data: { turn: 1, _cost: { totalCostUSD } } });
+  const events = [spent('Alice', 0.1), spent('Bob', 0.15), spent('Alice', 0.2), spent('Bob', 0.3)] as never;
+  const near = (value: number | undefined, wanted: number) => assert.ok(value !== undefined && Math.abs(value - wanted) < 1e-9, `${wanted}, got ${value}`);
+  near(summarizeEvents(events, []).totalCostUSD, 0.5);
+  near(summarizeEvents(events, [], { winner: 'A', _cost: { totalCostUSD: 0.05 } }).totalCostUSD, 0.55);
+  near(summarizeEvents(events, [], { winner: 'A' }).totalCostUSD, 0.5);
+});
+
+test('readHistory: a run kept with one leader\'s cost reads every leader\'s', () => {
+  const spent = (leader: string, totalCostUSD: number) => ({ type: 'turn_done', leader, data: { turn: 1, _cost: { totalCostUSD } } });
+  const storage = fakeStorage();
+  const entry = { ...mkEntry(1), events: [spent('Alice', 0.2), spent('Bob', 0.3)] as never };
+  writeHistory(storage, [{ ...entry, summary: { ...entry.summary, totalCostUSD: 0.3 } }]);
+  const [read] = readHistory(storage);
+  assert.ok(Math.abs((read.summary.totalCostUSD ?? 0) - 0.5) < 1e-9, `0.5, got ${read.summary.totalCostUSD}`);
+});
+
 test('summarizeEvents: cost absent when no _cost payload', () => {
   const events = [{ type: 'turn_start', data: { turn: 1 } }] as never;
   const s = summarizeEvents(events, []);

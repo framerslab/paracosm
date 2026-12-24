@@ -134,8 +134,9 @@ test('the hosted demo refuses a model address in a /setup or /compile request, a
 test('a dashboard on this computer lists AgentOS’s text providers, Ollama on this machine, and /compile refuses a provider AgentOS does not register', async () => {
   await withVisitors(async ({ cookied }) => {
     const visitor = cookied();
-    const config = await (await visitor.get('/admin-config')).json() as { providers?: Array<{ id: string; local: boolean; needsKey: boolean }> };
+    const config = await (await visitor.get('/admin-config')).json() as { providers?: Array<{ id: string; local: boolean; needsKey: boolean; urlSet?: boolean }> };
     const ollama = config.providers?.find(p => p.id === 'ollama');
+    assert.equal(ollama?.urlSet, false, 'no address is named for it in the environment, so it is asked on this computer');
     assert.deepEqual(ollama && { local: ollama.local, needsKey: ollama.needsKey }, { local: true, needsKey: false });
     assert.ok(config.providers?.some(p => p.id === 'gemini'), 'the other AgentOS text providers are listed');
     const compile = await visitor.post('/compile', { scenario: { id: 'x' }, provider: 'opnai' });

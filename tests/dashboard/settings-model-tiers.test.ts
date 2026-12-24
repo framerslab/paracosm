@@ -127,7 +127,7 @@ test('every model on offer has a price, and the list shows it, cheapest first', 
     const inputs = OFFERED_MODELS[provider].map(model => {
       const rate = MODEL_PRICING[model];
       assert.ok(rate, `${model} has no row in MODEL_PRICING`);
-      const shown = modelLabel(model).match(/^(\S+) \(\$([\d.]+) \/ \$([\d.]+)\)$/);
+      const shown = modelLabel(model).match(/^(\S+) \(\$([\d.]+) in, \$([\d.]+) out\)$/);
       assert.ok(shown, modelLabel(model));
       assert.deepEqual([shown[1], Number(shown[2]), Number(shown[3])], [model, rate.input, rate.output]);
       return rate.input;

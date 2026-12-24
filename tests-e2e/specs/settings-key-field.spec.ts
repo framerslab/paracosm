@@ -1,33 +1,36 @@
+/**
+ * The way to a visitor's key in Settings and back, on the hosted demo: each
+ * link that asks for a key finds its provider's row in view with the focus
+ * on it, a key saves on Save, on Enter and when its field is left, one the
+ * browser cannot store is said to be the page's alone, taking keys away
+ * empties the tab and asks the server to let go, and a key its provider
+ * refused stays in its row to be replaced. The key group and the refused
+ * key's alert on Watch are measured at nine widths in both looks.
+ */
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { openTab, scaleText, SERVERS } from '../support/frame.js';
 import { FIGURES, measureText, saidOf, settle, spacingFaults } from '../support/readability.js';
+import {
+  answerConsent, keyButton, keyControl, keyField, keyGroup, keyRow, openKeyField, removeKey, runStatus, saveKey, searchGroup, type KeyName,
+} from '../support/settings.js';
 import { startKey } from '../support/start-run.js';
 
 const SERVER = SERVERS.demo;
 const SLOT = 'paracosm:keyOverrides';
 const FIELD_URL = '/sim?tab=settings&focus=api-key';
 const REFUSED = 'Your API key was refused by its provider.';
-const RETRY = 'Keys cleared from this tab. Select Forget my keys again to retry server cleanup.';
-const CLEARED = 'Keys forgotten. Your held run and chat agents have been cleared.';
-const PROVIDERS = ['openai', 'anthropic', 'serper', 'firecrawl', 'tavily', 'cohere'];
+const FREE_AGAIN = 'Free runs use our key again.';
+const PROVIDERS = ['openai', 'anthropic', 'serper', 'tavily', 'firecrawl', 'cohere'] as const satisfies readonly KeyName[];
 const SCENARIO_ID = 'key-refusal-fixture';
-const field = (page: Page, provider = 'openai') => page.locator(`#key-${provider}`);
-const keys = (page: Page) => page.getByRole('group', { name: 'API Keys', exact: true });
-const saved = (page: Page) => keys(page).getByText('Key saved in this tab.', { exact: true });
-const back = (page: Page) => keys(page).getByRole('link', { name: 'Back to Run', exact: true });
+const eventLog = (page: Page) => page.getByRole('tab', { name: 'Event log', exact: true });
+const back = (page: Page) => page.getByTestId('settings-tab-row').getByRole('link', { name: 'Back to Run', exact: true });
 const recovery = (page: Page) => page.getByTestId('visitor-key-refusal');
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'These checks need the hosted fixture server.');
 test.use({ baseURL: SERVER, deviceScaleFactor: 2 });
-
-async function answerConsent(page: Page) {
-  const reject = page.getByRole('button', { name: 'Reject all', exact: true });
-  await reject.waitFor({ state: 'visible', timeout: 2_000 }).catch(() => undefined);
-  if (await reject.isVisible()) await reject.click();
-}
 
 async function atLimit(page: Page) {
   await page.route('**/rate-limit', async route => {
@@ -36,12 +39,22 @@ async function atLimit(page: Page) {
   });
 }
 
+/** Storage that refuses this tab's keys from here on, as a full one does. */
+function refuseKeyWrites(slot: string) {
+  const setItem = Storage.prototype.setItem;
+  Storage.prototype.setItem = function (key, value) {
+    if (this === sessionStorage && key === slot) throw new DOMException('Storage blocked', 'SecurityError');
+    setItem.call(this, key, value);
+  };
+}
+
 async function openKeyLink(page: Page, link: Locator, provider: 'openai' | 'anthropic' = 'openai') {
   await link.focus();
   await expect(link).toBeFocused();
   await link.press('Enter');
   await expect(page).toHaveURL(provider === 'anthropic' ? /tab=settings&focus=api-key-anthropic$/ : /tab=settings&focus=api-key$/);
-  await expect(field(page, provider)).toBeFocused();
+  await expect(keyControl(page, provider)).toBeFocused();
+  await expect(keyControl(page, provider)).toBeInViewport({ ratio: 1 });
 }
 
 test('key link focuses the mounted field', async ({ page }) => {
@@ -49,40 +62,55 @@ test('key link focuses the mounted field', async ({ page }) => {
   await page.goto('/sim?size=2');
   await answerConsent(page);
   await openKeyLink(page, page.getByTestId('add-key-link'));
-  await page.getByRole('tab', { name: 'Event Log', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Event Log', exact: true })).toHaveAttribute('aria-selected', 'true');
+  await expect(keyField(page, 'openai')).toBeFocused();
+  await eventLog(page).click();
+  await expect(eventLog(page)).toHaveAttribute('aria-selected', 'true');
   await expect(page).toHaveURL(/sub=log$/);
   await page.getByRole('tab', { name: 'Settings', exact: true }).click();
-  await expect(field(page)).not.toBeFocused();
+  await expect(keyField(page, 'openai')).toBeVisible();
+  await expect(keyField(page, 'openai')).not.toBeFocused();
 
   await page.goto('/sim?tab=settings&focus=api-key&sub=log');
-  await expect(field(page)).toBeFocused();
+  await expect(keyField(page, 'openai')).toBeFocused();
   await page.goto('/sim?tab=settings#key-openai');
-  await expect(field(page)).toBeFocused();
+  await expect(keyField(page, 'openai')).toBeFocused();
   await openTab(page, 'quickstart');
   await openTab(page, 'settings');
-  await expect(field(page)).toBeVisible();
-  await expect(field(page)).not.toBeFocused();
+  await expect(keyField(page, 'openai')).toBeVisible();
+  await expect(keyField(page, 'openai')).not.toBeFocused();
   await expect(page).toHaveURL(/tab=settings$/);
 
   await openTab(page, 'quickstart');
   await openKeyLink(page, page.getByTestId('add-key-link'));
 });
 
-test('a key field address is dropped on the Event Log and Settings stays open', async ({ page }) => {
-  const log = page.getByRole('tab', { name: 'Event Log', exact: true });
+test('a link to a provider with no key opens its field where another key is saved', async ({ page }) => {
+  await page.goto(FIELD_URL);
+  await answerConsent(page);
+  await saveKey(page, 'openai', 'fixture-openai');
+  await expect(keyButton(page, 'Add', 'anthropic')).toBeVisible();
+  for (const address of ['/sim?tab=settings#key-anthropic', '/sim?tab=settings&focus=api-key-anthropic']) {
+    await page.goto(address);
+    await expect(keyField(page, 'anthropic')).toBeFocused();
+  }
+  // The row that holds a key takes the focus on its first control.
+  await page.goto('/sim?tab=settings#key-openai');
+  await expect(keyButton(page, 'Show', 'openai')).toBeFocused();
+});
+
+test('a key field address is dropped on the Event log and Settings stays open', async ({ page }) => {
   // Answer the consent bar first: its key would take the focus the address puts in the field.
   await page.goto('/sim');
   await answerConsent(page);
   for (const [address, provider] of [['/sim?tab=settings#key-anthropic', 'anthropic'], ['/sim#key-openai', 'openai']] as const) {
     await page.goto(address);
-    await expect(field(page, provider)).toBeFocused();
-    await log.click();
-    await expect(log).toHaveAttribute('aria-selected', 'true');
+    await expect(keyField(page, provider)).toBeFocused();
+    await eventLog(page).click();
+    await expect(eventLog(page)).toHaveAttribute('aria-selected', 'true');
     await expect(page).toHaveURL(/\/sim\?tab=settings&sub=log$/);
     await page.reload();
-    await expect(log).toHaveAttribute('aria-selected', 'true');
-    await expect(field(page, provider)).toHaveCount(0);
+    await expect(eventLog(page)).toHaveAttribute('aria-selected', 'true');
+    await expect(keyControl(page, provider)).toHaveCount(0);
   }
 });
 
@@ -90,57 +118,99 @@ test('saved key returns to Run', async ({ page }) => {
   await atLimit(page);
   await page.goto('/sim?scenario=lunar-outpost&size=2&tab=settings&focus=api-key');
   await answerConsent(page);
-  await field(page, 'serper').fill('fixture-search');
-  await field(page).fill('sk-...');
-  await expect(saved(page)).toHaveCount(0);
-  await expect(back(page)).toHaveCount(0);
+  // A masked key is no key: the row says so and keeps what was typed.
+  await keyField(page, 'openai').fill('sk-...');
+  await keyField(page, 'openai').press('Enter');
+  await expect(keyRow(page, 'openai').getByRole('alert')).toHaveText('This is a masked key. Paste the whole key.');
+  await expect(keyField(page, 'openai')).toHaveValue('sk-...');
+  await expect(runStatus(page)).toHaveText('No free run left today');
 
-  await field(page, 'anthropic').fill('fixture-anthropic');
-  await expect(saved(page)).toBeVisible();
-  await expect(back(page)).toBeVisible();
+  await saveKey(page, 'anthropic', 'fixture-anthropic');
+  await expect(keyRow(page, 'anthropic').getByRole('status')).toHaveText('Anthropic key saved in this tab. Your next run or chat uses it.');
+  await expect(runStatus(page)).toHaveText('Runs use your Anthropic key');
+  // What could not be saved in the other row is there to be put right.
+  await expect(keyField(page, 'openai')).toHaveValue('sk-...');
   await back(page).press('Enter');
   await expect(page).toHaveURL(/scenario=lunar-outpost&size=2&tab=quickstart$/);
   await expect(startKey(page)).toBeEnabled();
   await expect(page.getByTestId('notice-pays')).toHaveText(
     'This run uses your Anthropic API key, and your provider bills you. Runs on your key skip the daily limit and do not use your free runs. They are not held to this demo’s size, so they can be larger than the free run.',
   );
+});
 
-  await page.addInitScript(() => {
-    const setItem = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key, value) {
-      if (this === sessionStorage && key === 'paracosm:keyOverrides') {
-        throw new DOMException('Storage blocked', 'SecurityError');
-      }
-      setItem.call(this, key, value);
-    };
-    sessionStorage.removeItem('paracosm:keyOverrides');
-  });
+test('a key saves on Enter, on Save and when its field is left, and Run says whose key pays', async ({ page }) => {
+  const kept = () => page.evaluate(slot => JSON.parse(sessionStorage.getItem(slot) ?? '{}') as Record<string, string>, SLOT);
+  for (const [how, leave] of [
+    ['Enter', () => keyField(page, 'openai').press('Enter')],
+    ['Save', () => keyButton(page, 'Save', 'openai').click()],
+    ['Tab', () => keyField(page, 'openai').press('Tab')],
+    ['another part of the page', () => page.getByRole('heading', { name: 'Models and cost', exact: true }).click()],
+  ] as const) {
+    await page.goto(FIELD_URL);
+    await answerConsent(page);
+    await keyField(page, 'openai').fill(`fixture-${how}`);
+    expect(await kept(), 'nothing is stored while a key is typed').toEqual({});
+    await leave();
+    await expect(keyRow(page, 'openai').getByText('In use', { exact: true }), how).toBeVisible();
+    expect(await kept(), how).toEqual({ openai: `fixture-${how}` });
+    await removeKey(page, 'openai');
+  }
+  // Another tab of the page opened with the key half way: it is saved as the field goes.
+  await keyField(page, 'openai').fill('fixture-left');
+  await openTab(page, 'quickstart');
+  await expect(page.getByTestId('notice-pays')).toContainText('This run uses your OpenAI API key');
+  expect(await kept()).toEqual({ openai: 'fixture-left' });
+});
+
+test('a key the browser cannot store is the page’s alone, said so, and Start still posts it', async ({ page }) => {
+  await page.addInitScript(refuseKeyWrites, SLOT);
   await page.goto(FIELD_URL);
-  await field(page).fill('fixture-openai');
-  await field(page).evaluate((input: HTMLInputElement) => input.blur());
-  await expect(saved(page)).toHaveCount(0);
-  await expect(back(page)).toHaveCount(0);
+  await answerConsent(page);
+  await saveKey(page, 'openai', 'fixture-openai');
+  await expect(keyRow(page, 'openai').getByRole('status'))
+    .toHaveText('OpenAI key kept until this page reloads: the browser could not store it. Your next run or chat uses it.');
+  await expect(keyGroup(page).getByTestId('visitor-key-notes')).toContainText('This browser could not store your key, so this page keeps it until it reloads.');
+  expect(await page.evaluate(slot => sessionStorage.getItem(slot), SLOT)).toBeNull();
+
+  const posted: Record<string, unknown>[] = [];
+  await page.route('**/setup', async route => {
+    posted.push(route.request().postDataJSON() as Record<string, unknown>);
+    await route.fulfill({ status: 503, json: { error: 'The test holds this request.' } });
+  });
+  await back(page).click();
+  await startKey(page).click();
+  await expect.poll(() => posted.length).toBe(1);
+  expect(posted[0]).toMatchObject({ apiKey: 'fixture-openai' });
 });
 
 test('a key the tab could not save over a saved one is not called saved', async ({ page }) => {
   await page.goto(FIELD_URL);
   await answerConsent(page);
-  await field(page).fill('fixture-openai');
-  await expect(saved(page)).toBeVisible();
-  await page.evaluate(slot => {
-    const setItem = Storage.prototype.setItem;
-    Storage.prototype.setItem = function (key, value) {
-      if (this === sessionStorage && key === slot) throw new DOMException('Storage blocked', 'SecurityError');
-      setItem.call(this, key, value);
-    };
-  }, SLOT);
-  await field(page).fill('fixture-openai-replaced');
-  await field(page).evaluate((input: HTMLInputElement) => input.blur());
-  await expect(saved(page)).toHaveCount(0);
-  await expect(back(page)).toHaveCount(0);
+  await saveKey(page, 'openai', 'fixture-openai');
+  await expect(keyRow(page, 'openai').getByRole('status')).toContainText('OpenAI key saved in this tab.');
+  await refuseOnLeaders(page, 'openai');
+  await page.evaluate(refuseKeyWrites, SLOT);
+  await openTab(page, 'settings');
+  await keyButton(page, 'Replace', 'openai').click();
+  await keyField(page, 'openai').fill('fixture-openai-replaced');
+  await keyField(page, 'openai').press('Enter');
+  await expect(keyRow(page, 'openai').getByRole('status')).toContainText('OpenAI key kept until this page reloads: the browser could not store it.');
+  await expect(keyRow(page, 'openai')).toContainText('In use');
+  await expect(keyRow(page, 'openai').getByText('OpenAI refused this key.')).toHaveCount(0);
 });
 
-test('Forget clears this tab and retries server cleanup', async ({ page, browser }) => {
+/** Has the provider refuse the tab's key as a run of three leaders is written, with no run started. */
+async function refuseOnLeaders(page: Page, provider: 'openai' | 'anthropic') {
+  await page.route('**/api/quickstart/generate-actors', route => route.fulfill({
+    status: 401, json: { error: 'key_refused', message: 'The provider refused your API key.', provider },
+  }));
+  await openTab(page, 'quickstart');
+  await page.getByRole('button', { name: 'More leaders', exact: true }).click();
+  await startKey(page).click();
+  await expect(page.getByText('Your API key was refused. Check your API key in Settings.')).toBeVisible();
+}
+
+test('taking keys away empties the tab, asks the server to let go, and asks again when it did not answer', async ({ page, browser }) => {
   await page.addInitScript(slot => {
     if (sessionStorage.getItem('migration-fixture')) return;
     localStorage.setItem(slot, JSON.stringify({ openai: 'fixture-old-model', tavily: 'fixture-old-search' }));
@@ -153,37 +223,34 @@ test('Forget clears this tab and retries server cleanup', async ({ page, browser
     tab: sessionStorage.getItem(slot) !== null,
   }), SLOT);
   await expect.poll(stored).toEqual({ local: false, tab: true });
-  await expect(saved(page)).toBeVisible();
-  await field(page).fill('fixture-openai');
-  await field(page, 'serper').fill('fixture-search');
+  // Keys an earlier release left for the whole browser are this tab's now, each in its row.
+  await expect(keyButton(page, 'Remove', 'openai')).toBeVisible();
+  await expect(keyButton(page, 'Remove', 'tavily')).toBeVisible();
+
   const config = await page.request.get('/admin-config');
   expect(config.ok()).toBe(true);
   const { visitorKeyIdleMinutes: minutes } = await config.json();
   expect(minutes).toBeGreaterThan(0);
-  const notes = keys(page).getByTestId('visitor-key-notes');
-  await expect(notes.locator('p')).toHaveText([
-    'Runs on your key are billed to your OpenAI or Anthropic account, under your agreement with them.',
-    `We send your key to our server for each run and chat you start. It stays in our server's memory while they are in use, for ${minutes} minutes at most after you stop, and is never written to disk or to a log.`,
-    'This browser tab keeps your key until you close it. "Forget my keys" removes it now.',
-    'Use a separate key with a spending limit, and delete it at your provider when you are done.',
-    'Or run paracosm on your own computer, and your key never leaves it.',
-  ]);
-  await expect(notes.getByRole('link')).toHaveAttribute('href', '/#get-started');
-  for (const provider of PROVIDERS) {
-    await expect(field(page, provider)).toHaveAttribute('type', 'password');
-    await expect(field(page, provider)).toHaveAttribute('autocomplete', 'off');
-    await expect(field(page, provider)).toHaveAttribute('data-clarity-mask', 'True');
-    await expect(field(page, provider)).toHaveClass(/\bph-no-capture\b/);
-    await expect(field(page, provider)).toHaveClass(/\bph-mask\b/);
-  }
+  const notes = keyGroup(page).getByTestId('visitor-key-notes');
+  // With a key saved the first sentence stands, and the rest is one press away.
+  await expect(notes.locator('p')).toHaveText('This browser tab keeps your key until you close it.');
+  const more = notes.getByRole('button', { name: 'What happens to my key', exact: true });
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await expect(notes.getByRole('link', { name: 'Run it yourself', exact: true })).toHaveCount(0);
+  await more.click();
+  await expect(more).toHaveAttribute('aria-expanded', 'true');
+  await expect(notes.locator('p')).toHaveText(
+    `This browser tab keeps your key until you close it. We send your key to our server for each run and chat you start. It stays in our server’s memory while they are in use, for ${minutes} minutes at most after you stop, and is never written to disk or to a log. Use a separate key with a spending limit, and delete it at your provider when you are done. Or run Paracosm on your own computer, and your key never leaves it.`,
+  );
+  await expect(notes.getByRole('link', { name: 'Run it yourself', exact: true })).toHaveAttribute('href', '/#get-started');
+  await expect(notes.getByRole('link', { name: /^Set a limit at OpenAI/ })).toHaveAttribute('href', 'https://platform.openai.com/api-keys');
 
   const independent = await browser.newContext({ baseURL: SERVER });
   try {
     const other = await independent.newPage();
     await other.goto(FIELD_URL);
     await answerConsent(other);
-    await field(other).fill('fixture-other-visitor');
-    await expect(saved(other)).toBeVisible();
+    await saveKey(other, 'openai', 'fixture-other-visitor');
     const requests: boolean[] = [];
     let fail = false;
     let unblock = () => {};
@@ -194,40 +261,68 @@ test('Forget clears this tab and retries server cleanup', async ({ page, browser
       await pending;
       return route.fulfill({ status: 503 });
     });
-    const forget = keys(page).getByRole('button', { name: 'Forget my keys', exact: true });
-    await forget.click();
-    await expect(keys(page).getByText(CLEARED, { exact: true })).toBeVisible();
+    // One question for every key, the search key among them, with the focus on the answer that keeps them.
+    const all = keyGroup(page).getByRole('button', { name: 'Remove all keys', exact: true });
+    await all.click();
+    const question = page.getByRole('group', { name: 'Remove all 2 keys? A run or a chat that uses one stops.', exact: true });
+    await expect(question.getByRole('button', { name: 'Keep them', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(all).toBeFocused();
+    expect(requests).toEqual([]);
+    await all.click();
+    await question.getByRole('button', { name: 'Remove all keys', exact: true }).click();
+    await expect(keyGroup(page).getByText(`Keys removed. ${FREE_AGAIN}`, { exact: true })).toBeVisible();
     expect(requests).toEqual([true]);
-    for (const provider of PROVIDERS) await expect(field(page, provider)).toHaveValue('');
     expect(await stored()).toEqual({ local: false, tab: false });
-    await expect(saved(page)).toHaveCount(0);
-    await expect(back(page)).toHaveCount(0);
+    await expect(keyField(page, 'openai')).toBeFocused();
+    await expect(keyField(page, 'openai')).toHaveValue('');
+    await expect(keyField(page, 'anthropic')).toHaveValue('');
+    await expect(searchGroup(page)).not.toContainText('Tavily');
+    await expect(runStatus(page)).toHaveText('Free runs use our key');
     await page.reload();
-    await expect(field(page)).toHaveValue('');
-    await expect(field(page, 'serper')).toHaveValue('');
+    await expect(keyField(page, 'openai')).toHaveValue('');
+    expect(await stored()).toEqual({ local: false, tab: false });
 
-    await field(page).fill('fixture-openai');
-    await field(page, 'serper').fill('fixture-search');
+    // One key, and a server that does not answer: gone from the tab at once, with Try again beside what is not known.
+    await saveKey(page, 'openai', 'fixture-openai');
     fail = true;
-    await forget.click();
+    await removeKey(page, 'openai');
+    const said = keyRow(page, 'openai').getByRole('status');
     try {
-      await expect(forget).toBeDisabled();
-      await expect(field(page)).toHaveValue('');
-      await expect(field(page, 'serper')).toHaveValue('');
+      await expect(said).toHaveText('Removed from this tab.');
       expect(await stored()).toEqual({ local: false, tab: false });
-      await expect(saved(page)).toHaveCount(0);
+      await expect(keyField(page, 'openai')).toHaveValue('');
     } finally {
       unblock();
     }
-    await expect(keys(page).getByText(RETRY, { exact: true })).toBeVisible();
+    await expect(said).toContainText('Removed from this tab. The server did not answer.');
     fail = false;
-    await forget.click();
-    await expect(keys(page).getByText(CLEARED, { exact: true })).toBeVisible();
+    await said.getByRole('button', { name: 'Try again', exact: true }).click();
+    await expect(said).toHaveText(`Key removed. ${FREE_AGAIN}`);
     expect(requests).toEqual([true, true, true]);
     await other.reload();
-    await expect(saved(other)).toBeVisible();
+    await expect(keyButton(other, 'Remove', 'openai')).toBeVisible();
   } finally {
     await independent.close();
+  }
+});
+
+test('every key field is a password field the browser does not fill and a recording leaves out', async ({ page }) => {
+  await page.goto(FIELD_URL);
+  await answerConsent(page);
+  const unrecorded = async (part: Locator, what: string) => {
+    await expect(part, what).toHaveAttribute('data-clarity-mask', 'True');
+    await expect(part, what).toHaveClass(/\bph-no-capture\b/);
+    await expect(part, what).toHaveClass(/\bph-mask\b/);
+  };
+  for (const provider of PROVIDERS) {
+    const field = await openKeyField(page, provider);
+    await expect(field, provider).toHaveAttribute('type', 'password');
+    await expect(field, provider).toHaveAttribute('autocomplete', 'off');
+    await unrecorded(field, `${provider}: the field`);
+    await saveKey(page, provider, `fixture-key-of-${provider}`);
+    // The words that show a saved key, its mask or the whole of it, are no recording's either.
+    await unrecorded(keyRow(page, provider).locator('p.ph-mask'), `${provider}: the saved key`);
   }
 });
 
@@ -258,7 +353,10 @@ async function openProviderFailure(page: Page, kind: 'auth' | 'quota', look = 'd
   await page.reload();
   // Each call must reach the provider wire, including retries and other pictures.
   const marker = `fixture-${provider}-${kind}:${randomUUID()}`;
-  await field(page, provider).fill(marker);
+  // A key an earlier pass of this tab left is taken away first: one key a tab, the one the run goes out on.
+  await expect(keyRow(page, provider)).toBeVisible();
+  if (await keyButton(page, 'Remove', provider).isVisible()) await removeKey(page, provider);
+  await saveKey(page, provider, marker);
   await openTab(page, 'quickstart');
   await expect(startKey(page)).toBeEnabled();
   let accepted: { ok: boolean; hasRunId: boolean; sentProviderKey: boolean } | undefined;
@@ -285,6 +383,25 @@ test('refused key opens the same field', async ({ page }) => {
   await expect(alert.getByText(REFUSED, { exact: true })).toBeVisible();
   await expect(alert.locator('[aria-hidden="true"]')).toHaveText('!');
   await openKeyLink(page, alert.getByRole('link', { name: 'Check it in Settings', exact: true }));
+  // The row holds the refused key, says so, and the link landed on the way to replace it.
+  const row = keyRow(page, 'openai');
+  await expect(keyButton(page, 'Replace', 'openai')).toBeFocused();
+  await expect(row.getByRole('alert')).toHaveText('OpenAI refused this key.');
+  await expect(row.getByRole('link', { name: /^Check it at OpenAI/ })).toHaveAttribute('href', 'https://platform.openai.com/api-keys');
+  await expect(runStatus(page)).toHaveText('OpenAI refused your key');
+  await expect(keyGroup(page)).toContainText('Runs and chats stop until you replace this key, or remove it and use the free runs.');
+  // A reload keeps the mark, and Escape shuts a Replace field with the refused key kept.
+  await page.reload();
+  await keyButton(page, 'Replace', 'openai').press('Enter');
+  await expect(keyField(page, 'openai')).toBeFocused();
+  await expect(row).toContainText('OpenAI refused this key.');
+  await page.keyboard.press('Escape');
+  await expect(keyButton(page, 'Replace', 'openai')).toBeFocused();
+  await keyButton(page, 'Replace', 'openai').press('Enter');
+  await keyField(page, 'openai').fill('fixture-openai-that-works');
+  await page.keyboard.press('Enter');
+  await expect(row.getByRole('alert')).toHaveCount(0);
+  await expect(runStatus(page)).toHaveText('Runs use your OpenAI key');
 
   await openProviderFailure(page, 'quota');
   await expect(page.getByRole('link', { name: 'Add credits →' })).toBeVisible();
@@ -302,7 +419,9 @@ test('refused Anthropic key opens the Anthropic field', async ({ page }) => {
   const alert = recovery(page);
   await expect(alert.getByText(REFUSED, { exact: true })).toBeVisible();
   await openKeyLink(page, alert.getByRole('link', { name: 'Check it in Settings', exact: true }), 'anthropic');
-  await expect(field(page)).not.toBeFocused();
+  await expect(keyButton(page, 'Replace', 'anthropic')).toBeFocused();
+  await expect(keyRow(page, 'anthropic').getByRole('alert')).toHaveText('Anthropic refused this key.');
+  await expect(keyRow(page, 'openai').getByRole('alert')).toHaveCount(0);
 });
 
 function isUncovered(locator: Locator): Promise<boolean> {
@@ -353,17 +472,16 @@ for (const width of [390, 1440]) {
           await settle(part);
           expect(await isUncovered(link), 'the recovery link is uncovered in the picture').toBe(true);
         } else {
-          // At the phone width the fields stack. A taller window fits the
-          // same columns, the actions and all of the key explanation.
+          // At the phone width the parts stack. A taller window fits the rows and all of the key's words.
           if (width === 390) await page.setViewportSize({ width, height: 1440 });
           const dismissOldBanner = page.getByRole('button', { name: 'Dismiss banner', exact: true });
           if (await dismissOldBanner.isVisible()) await dismissOldBanner.click();
-          const lastNote = keys(page).getByTestId('visitor-key-notes').locator('p').last();
+          const lastNote = keyGroup(page).getByTestId('visitor-key-notes').locator('p').last();
           const frame = async () => {
-            await field(page).locator('..').evaluate(element => element.scrollIntoView({ block: 'start' }));
-            await settle(keys(page));
+            await page.getByTestId('settings-tab-row').evaluate(element => element.scrollIntoView({ block: 'start' }));
+            await settle(keyGroup(page));
           };
-          await field(page).focus();
+          await keyControl(page, 'openai').focus();
           await frame();
           // The refused key's alert and the two-row top bar stay above the
           // scroller, so the window grows by the part the scrollers still hide.
@@ -372,7 +490,7 @@ for (const width of [390, 1440]) {
             await page.setViewportSize({ width, height: height + Math.max(await hiddenBelow(lastNote), 0) + 48 });
             await frame();
           }
-          for (const control of [field(page), back(page)]) {
+          for (const control of [keyControl(page, 'openai'), back(page)]) {
             expect(await isUncovered(control), 'the key and return link are in frame').toBe(true);
           }
           expect(await isWhollyUncovered(lastNote), 'the whole key explanation is in frame').toBe(true);
@@ -382,8 +500,8 @@ for (const width of [390, 1440]) {
       await openProviderFailure(page, 'auth', look);
       await capture('watch-refusal', recovery(page));
       await openKeyLink(page, recovery(page).getByRole('link', { name: 'Check it in Settings', exact: true }));
-      await expect(saved(page)).toBeVisible();
-      await capture('settings-keys', saved(page));
+      await expect(keyRow(page, 'openai').getByRole('alert')).toBeVisible();
+      await capture('settings-keys', keyGroup(page));
     });
   }
 }
@@ -408,9 +526,10 @@ for (const look of ['light', 'dark']) {
       await settings.emulateMedia({ reducedMotion: 'reduce' });
       await settings.goto(FIELD_URL);
       await answerConsent(settings);
-      await expect(field(settings)).toBeFocused();
-      await field(settings).fill('fixture-openai');
-      await expect(saved(settings)).toBeVisible();
+      await expect(keyField(settings, 'openai')).toBeFocused();
+      await keyField(settings, 'openai').fill('fixture-openai');
+      await settings.keyboard.press('Enter');
+      await expect(keyButton(settings, 'Show', 'openai')).toBeFocused();
 
       for (const width of [320, 360, 390, 430, 480, 600, 768, 1100, 1440]) {
         await test.step(`Settings and Watch at ${width}`, async () => {
@@ -433,22 +552,25 @@ for (const look of ['light', 'dark']) {
             expect.soft(await overflowOf(surface), selector).toBeLessThanOrEqual(1);
             expect.soft(await rowsOnOneRow(surfacePage), selector).toEqual([]);
           }
-          const forget = keys(settings).getByRole('button', { name: 'Forget my keys', exact: true });
+          const rowKeys = (['Show', 'Copy', 'Remove'] as const).map(word => keyButton(settings, word, 'openai'));
           const checkKey = recovery(page).getByRole('link');
           const dismiss = recovery(page).getByRole('button');
-          await expectOneRow(forget, back(settings).locator('..'));
+          for (const key of rowKeys.slice(1)) await expectOneRow(rowKeys[0], key);
+          await expectOneRow(back(settings), runStatus(settings));
           await expectOneRow(checkKey, dismiss);
-          for (const control of [field(settings), back(settings), forget, checkKey, dismiss]) {
+          // The three stand in one outline 44 px tall, whose own line is part of the target.
+          expect.soft(await rowKeys[0].locator('..').evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+          for (const control of [back(settings), keyButton(settings, 'Add', 'anthropic'), checkKey, dismiss]) {
             expect.soft(await control.evaluate(el => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
           }
         });
       }
-      await expect(field(settings)).toBeFocused();
-      await expect(field(settings)).toHaveCSS('outline-style', 'solid');
+      await expect(keyButton(settings, 'Show', 'openai')).toBeFocused();
+      await expect(keyButton(settings, 'Show', 'openai')).toHaveCSS('outline-style', 'solid');
       await recovery(page).getByRole('link').focus();
       await expect(recovery(page).getByRole('link')).toBeFocused();
-      for (const [word, ratio] of [[saved(settings), 1.4], [back(settings), 1.4],
-        [keys(settings).getByTestId('visitor-key-notes').locator('p').first(), 1.55],
+      for (const [word, ratio] of [[runStatus(settings), 1.4], [back(settings), 1.4],
+        [keyGroup(settings).getByTestId('visitor-key-notes').locator('p').first(), 1.55],
         [recovery(page).getByText(REFUSED, { exact: true }), 1.55]] as const) {
         expect.soft(await word.evaluate(el => {
           const css = getComputedStyle(el);

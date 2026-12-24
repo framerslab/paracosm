@@ -24,6 +24,7 @@ import { useToast } from '../shared/Toast';
 import { resolveSetupRedirectHref, type RunSection } from '../../tab-routing';
 import { markRunLaunchHandoff } from '../../scenario-sync';
 import { keepTabRun } from '../../tab-run';
+import { markKeyRefused } from '../settings/refusedKeys';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { atLimitAfter, atLimitReset } from './first-screen/words';
 import styles from './QuickstartView.module.scss';
@@ -335,7 +336,8 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
         body: JSON.stringify({ scenarioId: scenario.id, count: actorCount, ...leaderFields }),
       });
       if (!actorsRes.ok) {
-        const body = await actorsRes.json().catch(() => ({} as { error?: string }));
+        const body = await actorsRes.json().catch(() => ({})) as { error?: string; provider?: string };
+        if (body.error === 'key_refused') markKeyRefused(body.provider);
         if (opts) {
           opts.onFailure?.({ status: actorsRes.status, body: body as Record<string, unknown>, request: 'leaders' });
           return;

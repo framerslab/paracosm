@@ -41,6 +41,7 @@ import { FoldRows } from './FoldRows';
 import { WarningGlyph } from './WarningGlyph';
 import { copyHead, readSources, reportsNamed, type AnswerSource } from './answerEvents';
 import { pairedAskingAt } from './pairing';
+import { markKeyRefused } from '../settings/refusedKeys';
 import { readAnswerStream } from './answerStream';
 import {
   hasLinkOrigin, sendAnswer, sendChatOpen, sendMessageSend, sendPersonChoose, takeLinkOrigin,
@@ -1015,7 +1016,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         }),
       });
       type Answer = {
-        reply?: unknown; code?: unknown; aiAuthorship?: { model?: unknown };
+        reply?: unknown; code?: unknown; provider?: unknown; aiAuthorship?: { model?: unknown };
         usage?: { totalTokens?: number; costUSD?: number }; limit?: number; resetAt?: number;
         sources?: unknown; seconds?: unknown;
       };
@@ -1028,13 +1029,14 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
         // The words arrived and the event that ends the answer did not: the
         // answer stands as it arrived, without the records it drew on.
         data = (streamed.answer as Answer | null)
-          ?? (streamed.failed ? { code: streamed.failed.code } : streamed.words ? { reply: streamed.words } : {});
+          ?? (streamed.failed ? { code: streamed.failed.code, provider: streamed.failed.provider } : streamed.words ? { reply: streamed.words } : {});
         // Its words stand as the answer, and it is counted as one that did not finish.
         if (!streamed.answer) cutShort = true;
       } else {
         // A request refused before the model was asked, and a server that does not stream, answer in JSON.
         data = await response.json().catch(() => ({})) as Answer;
       }
+      if (data.code === 'key_refused') markKeyRefused(typeof data.provider === 'string' ? data.provider : undefined);
       const figures = readAllowance(data);
       if (figures) {
         // A refusal says whose hour is spent: this address's, or the whole demo's.

@@ -1,0 +1,1096 @@
+// Settings: API keys at the left, Models and cost raised at the right with
+// Web search under it, in the page's column from 1,100 px; one column of at
+// most 720 px on a tablet and one the window's width on a phone. Words are
+// --font-read-body where a person reads a sentence and --font-read
+// everywhere else; the quiet tone is --text-2 in the dark look and --text-3
+// in the light. Each part lays itself out by its own width in em, so text at
+// 200 per cent takes the phone's layout on a wide window.
+@use '../quickstart/first-screen/shape' as *;
+
+// The view scrolls across the window, and its padding puts the content in
+// the header's column (assets/site-header.css). The consent bar stands over
+// its foot (--consent-cover, useConsentCover): the view keeps that much room
+// to scroll its last control, and the focused one, clear of the bar.
+.root {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: hidden;
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  &[data-view='config'] {
+    display: block;
+    overflow: hidden auto;
+    scrollbar-gutter: var(--scrollbar-gutter);
+    padding-inline: var(--page-inset) var(--page-inset-end);
+    padding-block-end: calc(24px + var(--consent-cover, 0px));
+    scroll-padding-block: 16px calc(16px + var(--consent-cover, 0px));
+
+    // The tab row stays at the top from here, over what scrolls under it.
+    @media (min-width: 1100px) {
+      scroll-padding-block-start: 72px;
+    }
+  }
+
+  :is(a, button, input, select, [tabindex]):focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
+.panel {
+  min-block-size: 0;
+
+  &:not([hidden])[data-view='log'] {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+  }
+}
+
+/* The tab row. */
+
+.tabFrame {
+  container: settings-tabs / inline-size;
+  flex: none;
+  background: var(--bg-deep);
+  font-size: var(--font-read);
+
+  @media (min-width: 1100px) {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 2;
+  }
+
+  // The event log stands at the window's edge, and the row in the page's column.
+  .root[data-view='log'] & {
+    padding-inline: var(--page-inset);
+  }
+}
+
+.tabs {
+  display: flex;
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--edge-control);
+}
+
+.tab[aria-selected='true'] {
+  box-shadow: inset 0 calc(-1 * var(--mark-underline)) 0 var(--amber);
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-inline-size: 0;
+}
+
+.statusWords {
+  @include quiet-tone;
+  margin: 0;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+@container settings-tabs (min-width: 36em) {
+  .tabRow {
+    display: flex;
+    justify-content: space-between;
+    gap: 24px;
+    border-block-end: 1px solid var(--edge-control);
+  }
+
+  .tabs {
+    flex: none;
+    border: 0;
+  }
+
+  .status {
+    justify-content: flex-end;
+    text-align: end;
+  }
+}
+
+/* The two columns. */
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px 24px;
+  max-inline-size: 720px;
+  margin-inline: auto;
+  padding-block-start: 16px;
+
+  @media (min-width: 1100px) {
+    grid-template-columns: clamp(420px, calc(420px + (100vw - 1100px) * 0.24), 500px) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    row-gap: 24px;
+    max-inline-size: none;
+  }
+}
+
+.left,
+.leftFoot,
+.right {
+  min-inline-size: 0;
+}
+
+.right {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+
+  @media (min-width: 1100px) {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    gap: 16px;
+  }
+}
+
+.leftFoot {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+/* What the sections share. */
+
+// The server's admin token, a group of its own under Stored data.
+.group {
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  legend { padding: 0; }
+}
+
+.keys {
+  container: settings-keys / inline-size;
+  font-size: var(--font-read);
+}
+
+.search {
+  container: settings-search / inline-size;
+  font-size: var(--font-read);
+}
+
+.sectionHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.heading {
+  margin: 0;
+  color: var(--text-1);
+  font: 600 var(--font-3xl)/1.4 var(--sans);
+}
+
+.sentence {
+  margin: 4px 0 0;
+  color: var(--text-1);
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+}
+
+.quiet {
+  @include quiet-tone;
+  font-weight: 400;
+}
+
+.quietLine {
+  @include quiet-tone;
+  margin: 0;
+}
+
+.transport {
+  margin: 8px 0 0;
+  color: var(--text-1);
+}
+
+.code {
+  font-family: var(--mono);
+  font-size: var(--font-read);
+}
+
+.shape {
+  @include loading-shape;
+}
+
+.button {
+  min-block-size: var(--frame-target-size);
+  min-inline-size: var(--frame-target-size);
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { border-color: var(--amber); }
+
+  &[data-filled] {
+    border-color: var(--rust);
+    background: var(--rust);
+    color: var(--text-contrast);
+    font-weight: 600;
+  }
+
+  &[aria-disabled='true'] { cursor: not-allowed; }
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--frame-target-size);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+
+  &:hover { text-decoration-thickness: 2px; }
+}
+
+.nowrap { white-space: nowrap; }
+
+.chevron {
+  flex: none;
+  inline-size: 16px;
+  block-size: 16px;
+}
+
+.field {
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: var(--frame-target-size);
+  margin: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read-body)/1.4 var(--sans);
+
+  &.code { font: 400 var(--font-read)/1.4 var(--mono); }
+
+  &::placeholder {
+    @include quiet-tone;
+    opacity: 1;
+  }
+
+  &[aria-disabled='true'] { cursor: not-allowed; }
+}
+
+.select {
+  box-sizing: border-box;
+  min-inline-size: 0;
+  min-block-size: var(--frame-target-size);
+  margin: 0;
+  padding: 8px 34px 8px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-input);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.problem {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0;
+  color: var(--text-1);
+}
+
+.problemMark { flex: none; }
+
+/* A key's row. Its parts stand on a grid: the name, whether the runs use it, the key or its state, and the row's controls. */
+
+.rows { margin-block-start: 8px; }
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-inline-size: 0;
+  padding-block: 10px;
+
+  // A saved key's row is parted from the next one by a line, clear of the outline its keys share.
+  &[data-state='saved']:not(:last-child) {
+    padding-block-end: 16px;
+    border-block-end: 1px solid var(--edge-control);
+  }
+
+  // The rows that ask, that hold a refused key or the provider in use on this computer stand on the raised ground.
+  &:is([data-state='asking'], [data-state='refused'], [data-state='provider']) {
+    margin-block: 8px;
+    padding: 12px 14px;
+    border: 1px solid var(--edge-control);
+    border-radius: var(--radius-xl);
+    background: var(--bg-card);
+  }
+
+  &[data-state='refused'] { border-color: var(--rust); }
+
+  &[data-state='provider'] {
+    border-color: transparent;
+    border-inline-start: var(--mark-chosen-rule) solid var(--amber);
+  }
+
+  &[data-state='choose'] {
+    grid-template-columns: auto minmax(0, 1fr);
+
+    .select {
+      justify-self: end;
+      inline-size: min(100%, 210px);
+    }
+  }
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 12px;
+  min-inline-size: 0;
+}
+
+.name {
+  margin: 0;
+  color: var(--text-1);
+  font: 600 var(--font-read-body)/1.4 var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.inUse,
+.use,
+.getKey {
+  grid-column: 2;
+  justify-self: end;
+}
+
+.inUse {
+  @include quiet-tone;
+  border-radius: var(--radius-sm);
+}
+
+.key {
+  @include quiet-tone;
+  grid-column: 1 / -1;
+  margin: 0;
+  font: 400 var(--font-read)/1.4 var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.none {
+  @include quiet-tone;
+  grid-column: 1;
+  margin: 0;
+}
+
+.controls {
+  display: flex;
+  gap: 8px;
+  grid-column: 1 / -1;
+
+  .row[data-state='none'] & {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    justify-self: end;
+  }
+
+  .row[data-state='none'][data-use] & { grid-row: 2; }
+
+  .row[data-state='refused'] & > * { flex: 1; }
+}
+
+.joined {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 0;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-xl);
+
+  > button {
+    min-block-size: calc(var(--frame-target-size) - 2px);
+    min-inline-size: var(--frame-target-size);
+    margin: 0;
+    padding: 7px 12px;
+    border: 0;
+    background: transparent;
+    color: var(--text-1);
+    font: 400 var(--font-read)/1.4 var(--sans);
+    cursor: pointer;
+
+    & + button { border-inline-start: 1px solid var(--edge-control); }
+    &:hover { text-decoration: underline; text-underline-offset: 4px; }
+  }
+}
+
+.fieldPart,
+.question,
+.refusal,
+.note,
+.providerFields,
+.fieldNote {
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.fieldPart {
+  display: grid;
+  gap: 6px;
+}
+
+.fieldRow {
+  display: flex;
+  gap: 8px;
+
+  .field { flex: 1 1 0; }
+  .button { flex: none; }
+}
+
+.refusal {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.question {
+  display: grid;
+  gap: 10px;
+}
+
+.ask {
+  margin: 0;
+  color: var(--text-1);
+
+  strong { font-weight: 600; }
+}
+
+.answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.askAll {
+  margin-block: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-xl);
+  background: var(--bg-card);
+}
+
+// What a row says of a save, a copy or a removal. Empty it holds no room and stays where a screen reader listens.
+.note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  color: var(--text-1);
+
+  &:empty { position: absolute; }
+}
+
+// One line a row: the name and the runs' mark over the key, the controls at the row's right end.
+@mixin wide-row {
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+
+  &[data-state='saved']:not(:last-child) { padding-block-end: 10px; }
+
+  // Each key as wide as its word.
+  .joined { grid-auto-columns: auto; }
+
+  .inUse,
+  .use {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .getKey { grid-column: 4; }
+
+  .key,
+  .none { grid-column: 1 / 4; }
+
+  .controls {
+    grid-column: 4;
+    grid-row: 1 / span 2;
+  }
+
+  &[data-state='none'][data-use] .controls { grid-row: 1 / span 2; }
+
+  // With no key of the tab's own, Use for runs stands with Add key at the row's end.
+  &[data-state='none'][data-use='button'] {
+    .use {
+      grid-column: 3;
+      grid-row: 1 / span 2;
+      justify-self: end;
+    }
+
+    .none { grid-column: 1 / 3; }
+  }
+
+  // The whole key takes the row's width, under what the row holds.
+  &[data-shown] .key {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+
+@container settings-keys (min-width: 27em) {
+  .row:not([data-state='saved'][data-use='button'], [data-state='choose']) { @include wide-row; }
+}
+
+// With Use for runs beside the name the row needs more room for its three keys.
+@container settings-keys (min-width: 32em) {
+  .row[data-state='saved'][data-use='button'] { @include wide-row; }
+}
+
+// Three words of 200 per cent text do not share a phone's width: each key takes a line of the outline.
+@container (max-width: 13em) {
+  .joined {
+    grid-auto-flow: row;
+
+    > button + button {
+      border-inline-start: 0;
+      border-block-start: 1px solid var(--edge-control);
+    }
+  }
+}
+
+// The placeholder's words fit a 320 px screen's field.
+@container settings-keys (max-width: 20em) {
+  .field::placeholder { font-size: var(--font-read); }
+}
+
+.storyPart { margin-block-start: 8px; }
+
+.story {
+  @include quiet-tone;
+  margin: 8px 0 0;
+  line-height: 1.55;
+}
+
+// The two stand on one line of a phone, at its two ends.
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 12px;
+
+  @container settings-keys (min-width: 27em) {
+    justify-content: flex-start;
+    gap: 0 24px;
+  }
+}
+
+.more {
+  gap: 4px;
+
+  &[aria-expanded='true'] .chevron { transform: rotate(180deg); }
+}
+
+/* The providers on a server of one's own. */
+
+.others {
+  display: grid;
+  min-inline-size: 0;
+}
+
+.providerFields {
+  display: grid;
+  gap: 8px 12px;
+
+  @container settings-keys (min-width: 22em) {
+    &[data-both] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); }
+  }
+}
+
+.labelled {
+  min-inline-size: 0;
+
+  label {
+    display: block;
+    margin-block-end: 4px;
+    font-weight: 600;
+  }
+}
+
+.fieldNote {
+  @include quiet-tone;
+  margin: 0;
+
+  code {
+    color: var(--text-1);
+    font: 400 var(--font-read)/1.4 var(--mono);
+    overflow-wrap: anywhere;
+  }
+}
+
+/* Models and cost: the one raised part of the screen. */
+
+.models {
+  container: settings-models / inline-size;
+  min-inline-size: 0;
+  padding: 12px 13px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-xl);
+  background: var(--bg-card);
+  font-size: var(--font-read);
+
+  @media (min-width: 600px) {
+    padding: 14px 16px;
+    border-color: transparent;
+  }
+}
+
+.modelsHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.total {
+  display: flex;
+  flex: 1 1 100%;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+
+  strong {
+    color: var(--text-1);
+    font: 600 var(--font-3xl)/1.4 var(--sans);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.choices { display: none; }
+
+.choice {
+  @include quiet-tone;
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--frame-target-size);
+  margin: 0;
+  padding: 8px 14px;
+  border: 0;
+  background: transparent;
+  font: 400 var(--font-read)/1.4 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { color: var(--text-1); }
+
+  &[aria-checked='true'] {
+    color: var(--text-1);
+    font-weight: 600;
+    box-shadow: inset 0 calc(-1 * var(--mark-underline)) 0 var(--amber);
+  }
+}
+
+.choiceList {
+  inline-size: 100%;
+  margin-block: 6px;
+}
+
+@container settings-models (min-width: 30em) {
+  .total { flex: 0 1 auto; }
+  .choices { display: flex; }
+  .choiceList { display: none; }
+}
+
+// A role is a block where the panel is narrow: its name and what it cost, the bar, then the model and its two prices.
+.table {
+  margin-block-start: 4px;
+  font-size: var(--font-read);
+}
+
+.tableHead {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.role {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+  padding-block: 8px;
+
+  .table[data-priced] & { grid-template-columns: minmax(0, 1fr) auto auto; }
+}
+
+.roleName {
+  display: grid;
+  min-inline-size: 0;
+
+  .table[data-priced] & { grid-column: 1 / -1; }
+
+  .table[data-costed] & {
+    grid-column: 1 / 3;
+    grid-row: 1;
+  }
+}
+
+.roleHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+}
+
+.roleLine {
+  @include quiet-tone;
+
+  &:not([data-stands]) {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+.roleModel {
+  display: flex;
+  align-items: center;
+  min-inline-size: 0;
+  min-block-size: 28px;
+
+  .code { overflow-wrap: anywhere; }
+}
+
+.price {
+  @include quiet-tone;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+
+.cost {
+  @include quiet-tone;
+  grid-column: 3;
+  grid-row: 1;
+  align-self: start;
+  text-align: end;
+  white-space: nowrap;
+
+  &[data-figure] {
+    color: var(--text-1);
+    font: 600 var(--font-read-body)/1.4 var(--sans);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+// The bar, solid and 8 px tall, on one hairline as long as the row.
+.track {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  display: flex;
+  background: linear-gradient(var(--edge-control), var(--edge-control)) center / 100% 1px no-repeat;
+}
+
+.bar {
+  display: block;
+  min-inline-size: 2px;
+  block-size: 8px;
+  background: var(--amber);
+}
+
+// The model's name with a chevron and no box at rest, as the scenario's name is on Run: the list lies unseen over them.
+.chooser {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-inline-size: 0;
+  min-block-size: var(--frame-target-size);
+  border-radius: var(--radius-lg);
+
+  &:hover { box-shadow: 0 0 0 1px var(--edge-control); }
+
+  &:focus-within {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: var(--focus-ring-offset);
+  }
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--font-read-body);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.foot {
+  @include quiet-tone;
+  margin: 8px 0 0;
+}
+
+// Two prices beside a long model name need a line of their own on the narrowest screens.
+@container settings-models (max-width: 21.5em) {
+  .table[data-priced] {
+    .roleModel { grid-column: 1 / -1; }
+    .price:nth-child(3) { grid-column: 2; }
+  }
+}
+
+@container settings-models (min-width: 34em) {
+  .table {
+    --cols: minmax(8.4em, 1.4fr) minmax(0, 1fr);
+    margin-block-start: 8px;
+
+    &[data-priced] { --cols: minmax(8.4em, 1fr) minmax(11.4em, 1.1fr) 3.2em 3.5em; }
+    &[data-priced][data-costed] { --cols: minmax(8.4em, 1fr) minmax(11.4em, 1.1fr) 3.2em 3.5em 5.4em; }
+  }
+
+  .tableHead,
+  .role,
+  .table[data-priced] .role {
+    display: grid;
+    grid-template-columns: var(--cols);
+    column-gap: 8px;
+  }
+
+  .tableHead {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+    padding-block-end: 6px;
+    border-block-end: 1px solid var(--edge-control);
+    color: var(--text-1);
+    font-weight: 600;
+
+    span:nth-child(n + 3) { text-align: end; }
+  }
+
+  .role { padding-block: 4px; }
+
+  .roleName,
+  .table[data-priced] .roleName {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+  }
+
+  .roleLine:not([data-stands]) {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    overflow: visible;
+    clip-path: none;
+    white-space: normal;
+  }
+
+  .roleModel,
+  .table[data-priced] .roleModel { grid-column: 2; }
+
+  // The verdict's model is words, in a row as tall as the ones with a list.
+  .table[data-priced] .roleModel { min-block-size: var(--frame-target-size); }
+
+  .cost {
+    grid-column: 5;
+    align-self: center;
+  }
+
+  .track { grid-column: 2 / -1; }
+
+  .onBlocks { display: none; }
+}
+
+@container settings-models (min-width: 38em) {
+  .tableHead,
+  .role,
+  .table[data-priced] .role { column-gap: 12px; }
+}
+
+/* Web search. */
+
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-inline-size: var(--frame-target-size);
+  min-block-size: var(--frame-target-size);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: none;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
+
+  &[aria-disabled='true'] { cursor: not-allowed; }
+}
+
+.switchTrack {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  inline-size: 48px;
+  block-size: 26px;
+  border: 2px solid var(--edge-control);
+  border-radius: 13px;
+
+  .switch[aria-checked='true'] & {
+    border-color: var(--amber);
+    background: var(--amber);
+  }
+}
+
+.knob {
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 50%;
+  background: var(--edge-control);
+  transition: transform 160ms ease;
+
+  .switch[aria-checked='true'] & {
+    background: var(--bg-deep);
+    transform: translateX(22px);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+.switchShape {
+  @include placeholder-tone;
+  inline-size: 48px;
+  block-size: 26px;
+  margin-block: 9px;
+}
+
+.waitingServices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding-block: 10px;
+}
+
+// A service's key stands on its name's line where the section is wide.
+@container settings-search (min-width: 36em) {
+  .services .row {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+
+    &[data-state='saved']:not(:last-child) { padding-block-end: 10px; }
+
+    .joined { grid-auto-columns: auto; }
+
+    .key,
+    .none { grid-column: 2; }
+
+    .getKey,
+    .controls {
+      grid-column: 3;
+      grid-row: 1;
+    }
+
+    &[data-shown] .key {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+  }
+}
+
+/* The page's last lines: where scenarios are made, and the run form behind its shut row. */
+
+.scenariosLine {
+  @include quiet-tone;
+  max-inline-size: 720px;
+  margin: 16px auto 0;
+
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--frame-target-size);
+    color: var(--text-1);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  @media (min-width: 1100px) { max-inline-size: none; }
+}
+
+.formPart {
+  max-inline-size: 720px;
+  margin: 8px auto 0;
+  border-block-start: 1px solid var(--edge-control);
+
+  @media (min-width: 1100px) { max-inline-size: none; }
+}
+
+.formHead { margin: 0; }
+
+.formRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 12px;
+  inline-size: 100%;
+  min-block-size: var(--frame-target-size);
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  text-align: start;
+  cursor: pointer;
+
+  .chevron {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    inline-size: 20px;
+    block-size: 20px;
+  }
+
+  .quiet { font: 400 var(--font-read)/1.4 var(--sans); }
+
+  &[aria-expanded='true'] .chevron { transform: rotate(180deg); }
+}

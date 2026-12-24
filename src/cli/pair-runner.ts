@@ -18,6 +18,9 @@ import {
   type VerdictWords,
 } from './verdict-scores.js';
 import { resolveVerdictModel } from '../runtime/economics/economics-profile.js';
+import { verdictCost, type CallUsage } from '../runtime/economics/cost-tracker.js';
+import { MODEL_PRICING } from '../runtime/economics/pricing.js';
+import { providerFacts } from '../engine/provider/providers.js';
 
 /**
  * Largest cohort that gets a full LLM-ranked verdict. Past this size
@@ -737,6 +740,22 @@ export interface VerdictCallOptions {
   generateObjectImpl?: ValidatedObjectOptions<ZodType>['_generateObjectImpl'];
 }
 
+/**
+ * What the verdict's call cost, as the field its frame carries: `_cost`, or
+ * nothing when the provider reported no usage. It is the run's, on top of
+ * what its leaders' frames carry (verdictCost). A call that fell back to
+ * another model is priced at the model that answered, where it has a price.
+ */
+function verdictSpend(
+  { credentials, verdictModel }: VerdictCallOptions,
+  answeredBy: string | undefined,
+  usage: CallUsage | undefined,
+): { _cost?: ReturnType<typeof verdictCost> } {
+  const model = answeredBy !== undefined && Object.hasOwn(MODEL_PRICING, answeredBy) ? answeredBy : verdictModel;
+  const cost = verdictCost(usage, model, { free: providerFacts(credentials.provider || 'openai').free === true });
+  return cost ? { _cost: cost } : {};
+}
+
 const TOOL_TRADEOFF = 'Tool forging is a cost / capability tradeoff: every forged tool spent a judge LLM call and ate analyst attention; failed forges hurt morale and produced no reusable capability; successful tools let later decisions reason about concrete numbers. A leader who built few tools and reused them many times has a disciplined, cost-efficient signature. A leader who forged many novel tools has an exploratory signature with broader capability surface. Both are valid strategies and your scoring should reflect that trade, not punish either extreme.';
 
 /** How the card shows a score row: everything but the values. */
@@ -839,9 +858,9 @@ Then fill out:
 /**
  * Pair verdict: builds the judge request for two finished runs from the
  * scenario's own scores and words, calls the verdict model and
- * broadcasts `verdict`, or `verdict_skipped` with the reason when the
- * request or the model call fails. Never throws, so the run still
- * reaches its `complete` event.
+ * broadcasts `verdict`, with what the call cost (`_cost`), or
+ * `verdict_skipped` with the reason when the request or the model call
+ * fails. Never throws, so the run still reaches its `complete` event.
  */
 export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: JudgedRun }): Promise<void> {
   const { credentials, verdictModel, turns, scenario, broadcast, a, b, generateObjectImpl } = opts;
@@ -849,7 +868,7 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
   const colB = b.result.finalState?.metrics;
   try {
     const { prompt, words, rows, namesTurn } = pairVerdictRequest(turns, scenario, a, b);
-    const { object: verdict, fromFallback, model } = await generateValidatedObject({
+    const { object: verdict, fromFallback, model, usage } = await generateValidatedObject({
       provider: credentials.provider || 'openai',
       model: verdictModel,
       apiKey: apiKeyForProvider(credentials.provider || 'openai', credentials),
@@ -885,6 +904,7 @@ export async function judgePair(opts: VerdictCallOptions & { a: JudgedRun; b: Ju
         winnerName,
         ...(decidingTurn === undefined ? {} : { decidingTurn }),
         verdictModel: model ?? verdictModel,
+        ...verdictSpend(opts, model, usage),
         leaderA: { name: a.leader.name, archetype: a.leader.archetype, unit: a.leader.unit },
         leaderB: { name: b.leader.name, archetype: b.leader.archetype, unit: b.leader.unit },
         settlementNoun: words.settlement,
@@ -965,15 +985,15 @@ Then fill out:
 /**
  * Cohort verdict (the clean runs of a batch): builds the ranking
  * request from the scenario's own scores and words, calls the verdict
- * model and broadcasts `cohort_verdict`, or `verdict_skipped` with the
- * reason when the request or the model call fails. Never throws, so the
- * run still reaches its `complete` event.
+ * model and broadcasts `cohort_verdict`, with what the call cost (`_cost`),
+ * or `verdict_skipped` with the reason when the request or the model call
+ * fails. Never throws, so the run still reaches its `complete` event.
  */
 export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[] }): Promise<void> {
   const { credentials, verdictModel, turns, scenario, broadcast, runs: cleanRuns, generateObjectImpl } = opts;
   try {
     const { prompt, words, rows } = cohortVerdictRequest(turns, scenario, cleanRuns);
-    const { object: cohortVerdict, fromFallback, model } = await generateValidatedObject({
+    const { object: cohortVerdict, fromFallback, model, usage } = await generateValidatedObject({
       provider: credentials.provider || 'openai',
       model: verdictModel,
       apiKey: apiKeyForProvider(credentials.provider || 'openai', credentials),
@@ -1006,6 +1026,7 @@ export async function judgeCohort(opts: VerdictCallOptions & { runs: JudgedRun[]
       broadcast('cohort_verdict', {
         ...cohortVerdict,
         verdictModel: model ?? verdictModel,
+        ...verdictSpend(opts, model, usage),
         actors: cleanRuns.map(({ leader, index }) => ({
           name: leader.name,
           archetype: leader.archetype,

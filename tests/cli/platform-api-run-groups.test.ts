@@ -269,7 +269,7 @@ test('an example run reads its leaders, turns, cost, verdict and line from its s
     turnDone('Aria Chen', 1, 30, 0.05), turnDone('Dietrich Voss', 1, 30, 0.06),
     turnDone('Aria Chen', 2, 41, 0.12), turnDone('Dietrich Voss', 2, 44, 0.14),
     turnDone('Aria Chen', 3, 53, 0.17), turnDone('Dietrich Voss', 3, 55, 0.1755),
-    frame('verdict', { winner: 'B', winnerName: 'Dietrich Voss', headline: 'B Engineers Mars into Prosperity' }),
+    frame('verdict', { winner: 'B', winnerName: 'Dietrich Voss', headline: 'B Engineers Mars into Prosperity', _cost: { totalCostUSD: 0.02 } }),
     frame('complete', { aborted: false }),
   ];
   const example = summariseExampleRun({
@@ -279,7 +279,7 @@ test('an example run reads its leaders, turns, cost, verdict and line from its s
   });
   assert.deepEqual(example.leaders, ['Aria Chen', 'Dietrich Voss']);
   assert.equal(example.turns, 3);
-  assert.ok(Math.abs((example.costUSD ?? 0) - 0.3455) < 1e-9, 'each leader\'s last cost, added up');
+  assert.ok(Math.abs((example.costUSD ?? 0) - 0.3655) < 1e-9, 'each leader\'s last cost and the verdict\'s, added up');
   assert.deepEqual(example.outcome, { kind: 'verdict', name: 'Dietrich Voss' });
   assert.deepEqual(example.trajectory, [30, 41, 53]);
 });

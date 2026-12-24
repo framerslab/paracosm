@@ -707,6 +707,8 @@ interface CompileJob {
   status: JobStatus;
   scenario?: ScenarioPackage;
   error?: string;
+  /** The provider that refused the visitor's own key, where that is why the job failed. */
+  refusedBy?: string;
   startedAt: number;
   /** How long the job may be pending: 10 minutes, and 12 hours on a model on this machine. */
   pendingMs: number;
@@ -979,7 +981,12 @@ export async function handleCompileFromSeed(
     if (!stored || !isPending(stored, Date.now())) return;
     stored.trace?.step('compile', 'failed');
     stored.status = 'error';
-    stored.error = err instanceof Error ? err.message : String(err);
+    if (!calls.hostPaid && refusesKey(err)) {
+      stored.error = KEY_REFUSED_WORDS;
+      stored.refusedBy = calls.provider;
+    } else {
+      stored.error = err instanceof Error ? err.message : String(err);
+    }
     stored.resolvedAt = Date.now();
   });
 
@@ -1023,6 +1030,7 @@ export async function handleCompileFromSeedStatus(
     scenario: job.status === 'done' ? job.scenario : undefined,
     scenarioId: job.status === 'done' ? job.scenario?.id : undefined,
     error: job.status === 'error' ? job.error : undefined,
+    ...(job.status === 'error' && job.refusedBy ? { code: 'key_refused', provider: job.refusedBy } : {}),
     ...job.trace?.response(job.resolvedAt ?? Date.now()),
   }));
 }
@@ -1083,7 +1091,7 @@ export async function handleGenerateActors(
     // fixed words: the provider's text, which can echo part of the key, stays here.
     if (!calls.hostPaid && refusesKey(failure)) {
       res.writeHead(401, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'key_refused', message: 'The provider refused your API key.' }));
+      res.end(JSON.stringify({ error: 'key_refused', message: KEY_REFUSED_WORDS, provider: calls.provider }));
       return;
     }
     // A model on this machine that is stopped or not pulled: its message
@@ -1106,8 +1114,11 @@ export async function handleGenerateActors(
   }
 }
 
+/** What a caller reads of their own key when its provider refuses it: fixed words, since the provider's own text can echo part of the key. */
+export const KEY_REFUSED_WORDS = 'The provider refused your API key.';
+
 /** A provider's refusal of the key: its 401 status, or the words the provider classifier reads as one. */
-function refusesKey(err: unknown): boolean {
+export function refusesKey(err: unknown): boolean {
   const status = typeof err === 'object' && err !== null ? (err as { httpStatus?: unknown }).httpStatus : undefined;
   return status === 401 || classifyProviderError(err).kind === 'auth';
 }

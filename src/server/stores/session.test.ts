@@ -252,6 +252,21 @@ test('the saved cost sums each actor\'s last cumulative cost, read from inside t
   await store.close();
 });
 
+test('the saved cost read from the frames counts a pair\'s verdict and a ranking\'s, and a run without that figure as before', async () => {
+  const store = openSessionStore(':memory:');
+  const leader = (name: string, cost: number) => makeEvent('sim', { type: 'turn_done', leader: name, data: { turn: 1, _cost: { totalCostUSD: cost } } }, 2000);
+  for (const [frame, wanted] of [
+    [makeEvent('verdict', { winner: 'A', _cost: { totalCostUSD: 0.05 } }, 3000), 0.55],
+    [makeEvent('cohort_verdict', { winner: 'Aria', _cost: { totalCostUSD: 0.07 } }, 3000), 0.57],
+    [makeEvent('verdict', { winner: 'A' }, 3000), 0.5],
+  ] as const) {
+    const { id } = await store.saveSession([leader('Aria', 0.2), leader('Voss', 0.3), frame, makeEvent('complete', {}, 4000)]);
+    const cost = (await store.getSession(id))?.meta.totalCostUSD;
+    assert.ok(cost !== undefined && Math.abs(cost - wanted) < 1e-9, `${wanted}, got ${cost}`);
+  }
+  await store.close();
+});
+
 test('getSession returns null for unknown id', async () => {
   const store = openSessionStore(':memory:');
   assert.equal(await store.getSession('does-not-exist'), null);

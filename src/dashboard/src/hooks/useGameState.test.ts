@@ -336,3 +336,36 @@ test("computeGameState: a fork's leader with no orders or trait profile shows no
   assert.equal(leader?.traitProfile, undefined);
   assert.deepEqual(leader?.hexaco, { openness: 0.9 });
 });
+
+test('computeGameState: the verdict joins the run\'s cost as a stage of its own, and no leader\'s', () => {
+  const spent = (leader: string, departments: number, judge: number): SimEvent => ({
+    type: 'turn_done', leader, turn: 1,
+    data: {
+      turn: 1,
+      _cost: {
+        totalTokens: 1_000, totalCostUSD: departments + judge, llmCalls: 4,
+        breakdown: {
+          departments: { totalTokens: 800, totalCostUSD: departments, calls: 3 },
+          judge: { totalTokens: 200, totalCostUSD: judge, calls: 1 },
+        },
+      },
+    },
+  });
+  const events = [spent('Alice', 0.2, 0.01), spent('Bob', 0.3, 0.02)];
+  const verdict = {
+    winner: 'A', _cost: { totalTokens: 500, totalCostUSD: 0.05, llmCalls: 1, breakdown: { verdict: { totalTokens: 500, totalCostUSD: 0.05, calls: 1 } } },
+  };
+  const { cost, costByActor } = computeGameState(events, true, [], verdict);
+  assert.equal(cost.totalCostUSD, 0.58);
+  assert.equal(cost.totalTokens, 2_500);
+  assert.equal(cost.llmCalls, 9);
+  assert.deepEqual(Object.fromEntries(Object.entries(cost.breakdown ?? {}).map(([stage, spend]) => [stage, spend.totalCostUSD])),
+    { departments: 0.5, judge: 0.03, verdict: 0.05 });
+  assert.deepEqual(Object.values(costByActor).map(leader => leader.totalCostUSD), [0.2 + 0.01, 0.3 + 0.02]);
+
+  // A run saved before the verdict was counted reads as it did, and says nothing of the verdict's cost.
+  const older = computeGameState(events, true, [], { winner: 'A' });
+  assert.equal(older.cost.totalCostUSD, 0.53);
+  assert.equal(older.cost.breakdown?.verdict, undefined);
+  assert.equal(computeGameState(events, true, [], null).cost.totalCostUSD, 0.53);
+});

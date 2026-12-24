@@ -1,0 +1,80 @@
+name: Settings pictures
+
+on:
+  pull_request:
+    paths:
+      - tests-e2e/web-servers.ts
+      - tests-e2e/support/settings.ts
+      - tests-e2e/specs/settings-screen.spec.ts
+      - src/dashboard/src/components/settings/**
+      - .github/workflows/settings-pictures.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: settings-pictures-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # Settings as it opens with one key saved and a finished run on screen, at
+  # 390 and 1,440 px in both looks, on the base and on the head. The spec's
+  # pictures test reads nothing of the layout, so the base is pictured by the
+  # head's own spec, with the module it imports and the list that starts its
+  # server.
+  capture:
+    name: Capture Settings before and after
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: head
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Capture the base's Settings
+        working-directory: base
+        env:
+          SETTINGS_PICTURES: before
+        run: |
+          npm ci
+          npm ci --prefix src/dashboard
+          npx playwright install --with-deps chromium
+          cp ../head/tests-e2e/specs/settings-screen.spec.ts tests-e2e/specs/
+          cp ../head/tests-e2e/support/settings.ts tests-e2e/support/
+          cp ../head/tests-e2e/web-servers.ts tests-e2e/
+          npx playwright test tests-e2e/specs/settings-screen.spec.ts --project=chromium-desktop --grep 'pictures of Settings as it opens'
+      - name: Capture the head's Settings
+        # Runs after a failed base capture too, so the head is always
+        # pictured; a cancelled run stops here.
+        if: ${{ !cancelled() }}
+        working-directory: head
+        env:
+          SETTINGS_PICTURES: after
+        run: |
+          npm ci
+          npm ci --prefix src/dashboard
+          npx playwright install --with-deps chromium
+          npx playwright test tests-e2e/specs/settings-screen.spec.ts --project=chromium-desktop --grep 'pictures of Settings as it opens'
+      - name: Gather the pictures
+        if: always()
+        run: |
+          mkdir -p pictures
+          cp base/test-pictures/settings-screen/before-*.png pictures/ 2>/dev/null || true
+          cp head/test-pictures/settings-screen/after-*.png pictures/ 2>/dev/null || true
+          ls -la pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: settings-pictures-${{ github.event.pull_request.head.sha }}
+          path: pictures/
+          if-no-files-found: error
+          retention-days: 14

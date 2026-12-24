@@ -45,7 +45,7 @@ export interface RunGroupRow {
   createdAt: string;
   /** The most turns any of its leaders completed. */
   turns?: number;
-  /** Every leader's cost added up; absent when no record holds one. */
+  /** Every leader's cost and the verdict's added up; absent when no record holds a leader's. */
   costUSD?: number;
   /** The longest leader's run time: the leaders of one run run side by side. */
   durationMs?: number;
@@ -148,4 +148,11 @@ export function verdictWinner(event: string, data: unknown): string | undefined 
     return typeof first?.actorName === 'string' ? first.actorName : undefined;
   }
   return undefined;
+}
+
+/** What a run's verdict call cost in USD, as its `verdict` or `cohort_verdict` frame carries it; undefined for any other frame and for a run judged before the frame held it. */
+export function verdictCostUSD(event: string, data: unknown): number | undefined {
+  if (event !== 'verdict' && event !== 'cohort_verdict') return undefined;
+  const cost = (data as { _cost?: { totalCostUSD?: unknown } } | null | undefined)?._cost?.totalCostUSD;
+  return typeof cost === 'number' && Number.isFinite(cost) && cost >= 0 ? cost : undefined;
 }

@@ -25,6 +25,7 @@ export function HexacoSlider({ label, shortLabel, value, onChange, sideColor }: 
   const pct = `${Math.round(value * 100)}%`;
   const sliderStyle = {
     flex: 1,
+    minWidth: 0,
     accentColor: color,
     '--pc-range-fill': color,
     '--pc-range-pct': pct,

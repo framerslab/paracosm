@@ -86,10 +86,12 @@ export interface CompileStatus {
  * `body.resetAt` is when the daily compile limit resets, in milliseconds
  * since the epoch, and `body.scope` is `demo` when the limit met is the
  * demo's across every address; `body.retryAfter` is how long to wait, in seconds, when
- * the server is compiling `body.capacity` jobs already.
+ * the server is compiling `body.capacity` jobs already. `body.code` is
+ * `key_refused` for a job whose provider, `body.provider`, refused the
+ * visitor's own key.
  */
 export class CompileRequestError extends Error {
-  constructor(message: string, readonly status: number, readonly body: { error?: string; capacity?: number; retryAfter?: number; resetAt?: number; scope?: string } = {}) {
+  constructor(message: string, readonly status: number, readonly body: { error?: string; capacity?: number; retryAfter?: number; resetAt?: number; scope?: string; code?: string; provider?: string } = {}) {
     super(message);
   }
 }
@@ -100,6 +102,8 @@ interface JobResponse extends CompileStatus {
   scenario?: ScenarioPackage;
   scenarioId?: string;
   error?: string;
+  code?: string;
+  provider?: string;
 }
 
 const DEFAULT_POLL_INTERVAL_MS = 2000;
@@ -187,7 +191,7 @@ export async function compileScenarioWithPolling(
         return { scenario: job.scenario, scenarioId: job.scenario.id, jobId };
       }
       if (job.status === 'error') {
-        throw new CompileRequestError(job.error ?? 'Compile failed', 422);
+        throw new CompileRequestError(job.error ?? 'Compile failed', 422, { code: job.code, provider: job.provider });
       }
 
       const remaining = timeoutMs - (Date.now() - startedAt);

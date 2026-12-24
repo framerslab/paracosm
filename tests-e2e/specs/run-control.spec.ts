@@ -20,6 +20,7 @@
  */
 import { test, expect, type Page } from '@playwright/test';
 import { openTab } from '../support/frame.js';
+import { launchKey, openRunForm } from '../support/settings.js';
 import { openRunTab, pressStart, startKey } from '../support/start-run.js';
 import { againItem } from '../support/run-again.js';
 
@@ -56,7 +57,6 @@ async function holdScenario(page: Page): Promise<() => void> {
   return release;
 }
 
-const settingsLaunch = (page: Page) => page.getByRole('button', { name: /Launch simulation|Loading scenario/i });
 
 const orderSweeps = [320, 390, 1440].flatMap(width =>
   (['light', 'dark'] as const).map(look => ({ width, look, reducedMotion: 'no-preference' as const })),
@@ -108,11 +108,11 @@ for (const { width, look, reducedMotion } of [...orderSweeps, reducedSweep]) {
 
     await page.goto('/sim?tab=settings');
     const orderFields = page.getByRole('textbox', { name: 'Instructions', exact: true });
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await openRunForm(page);
     await expect(orderFields.nth(1)).toHaveValue(instructions);
     await orderFields.first().fill('Check the water.');
     await orderFields.first().fill('   ');
-    await settingsLaunch(page).click();
+    await launchKey(page).click();
     await expect.poll(() => bodies.length).toBe(2);
     await expect(page).toHaveURL(/[?&]tab=sim\b/);
     checkOrders(bodies[1]);
@@ -125,10 +125,10 @@ for (const { width, look, reducedMotion } of [...orderSweeps, reducedSweep]) {
     }, { actors: leaders, id: scenarioId });
     useSavedRoster = true;
     await page.goto('/sim?tab=settings');
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await openRunForm(page);
     await expect(orderFields.first()).toHaveValue('');
     await expect(orderFields.nth(1)).toHaveValue(instructions);
-    await settingsLaunch(page).click();
+    await launchKey(page).click();
     await expect.poll(() => bodies.length).toBe(3);
     checkOrders(bodies[2]);
   });
@@ -158,9 +158,10 @@ test.describe('Run controls @run', () => {
   test("Settings launches Atlas Lab's leaders, in units named for a lab", async ({ page }) => {
     const bodies = await captureSetup(page);
     await page.goto('/sim?tab=settings');
+    await openRunForm(page);
     await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue('Marcus Reinhardt');
     await expect(page.getByRole('textbox', { name: 'Unit', exact: true }).first()).toHaveValue('Lab Alpha');
-    await settingsLaunch(page).click();
+    await launchKey(page).click();
 
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0].scenarioId).toBe('atlas-lab');
@@ -194,14 +195,15 @@ test.describe('Run controls @run', () => {
     const bodies = await captureSetup(page);
     const release = await holdScenario(page);
     await page.goto('/sim?tab=settings');
+    await openRunForm(page, { loaded: false });
 
-    await expect(settingsLaunch(page)).toBeDisabled();
-    await expect(settingsLaunch(page)).toHaveText(/Loading scenario/);
+    await expect(launchKey(page)).toBeDisabled();
+    await expect(launchKey(page)).toHaveText(/Loading scenario/);
 
     release();
-    await expect(settingsLaunch(page)).toBeEnabled();
-    await expect(settingsLaunch(page)).toHaveText(/Launch Simulation/);
-    await settingsLaunch(page).click();
+    await expect(launchKey(page)).toBeEnabled();
+    await expect(launchKey(page)).toHaveText(/Launch Simulation/);
+    await launchKey(page).click();
 
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0].scenarioId).toBe('atlas-lab');
@@ -212,12 +214,13 @@ test.describe('Run controls @run', () => {
     const bodies = await captureSetup(page);
     const release = await holdScenario(page);
     await page.goto('/sim?tab=settings');
+    await openRunForm(page, { loaded: false });
     await page.getByRole('textbox', { name: 'Unit', exact: true }).first().fill('Alpha Wing');
 
     release();
     await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue('Marcus Reinhardt');
-    await expect(settingsLaunch(page)).toBeEnabled();
-    await settingsLaunch(page).click();
+    await expect(launchKey(page)).toBeEnabled();
+    await launchKey(page).click();
 
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0].actors.map(a => a.unit)).toEqual(['Alpha Wing', 'Lab Beta']);
@@ -227,14 +230,15 @@ test.describe('Run controls @run', () => {
     const bodies = await captureSetup(page);
     const release = await holdScenario(page);
     await page.goto('/sim?tab=settings');
+    await openRunForm(page, { loaded: false });
     const names = page.getByRole('textbox', { name: 'Name', exact: true });
     await names.first().fill('Zed Okafor');
 
     release();
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await expect(launchKey(page)).toBeEnabled();
     await expect(names.nth(1)).toHaveValue('Priya Kapoor');
     await expect(names.first()).toHaveValue('Zed Okafor');
-    await settingsLaunch(page).click();
+    await launchKey(page).click();
 
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0].actors.map(a => a.name)).toEqual(['Zed Okafor', 'Priya Kapoor']);
@@ -255,12 +259,13 @@ test.describe('Run controls @run', () => {
     });
     const release = await holdScenario(page);
     await page.goto('/sim?tab=settings');
+    await openRunForm(page, { loaded: false });
     await expect(page.getByRole('textbox', { name: 'Unit', exact: true }).first()).toHaveValue('Station Alpha');
 
     release();
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await expect(launchKey(page)).toBeEnabled();
     await expect(page.getByRole('textbox', { name: 'Name', exact: true }).first()).toHaveValue('Marcus Reinhardt');
-    await settingsLaunch(page).click();
+    await launchKey(page).click();
 
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0].actors.slice(0, 2).map(a => a.name)).toEqual(['Marcus Reinhardt', 'Priya Kapoor']);
@@ -271,10 +276,10 @@ test.describe('Run controls @run', () => {
     const bodies = await captureSetup(page);
     const units = page.getByRole('textbox', { name: 'Unit', exact: true });
     await page.goto('/sim?tab=settings');
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await openRunForm(page);
     await page.getByRole('button', { name: 'Add another actor to the cohort' }).click();
     await units.nth(2).fill('East Wing');
-    await settingsLaunch(page).click();
+    await launchKey(page).click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0].actors.map(a => a.unit)).toEqual(['Lab Alpha', 'Lab Beta', 'East Wing']);
 
@@ -282,10 +287,11 @@ test.describe('Run controls @run', () => {
     // leaders while GET /scenario loads, and Atlas Lab's preset has two.
     const release = await holdScenario(page);
     await page.goto('/sim?tab=settings');
+    await openRunForm(page, { loaded: false });
     await expect(units.nth(2)).toHaveValue('East Wing');
     release();
-    await expect(settingsLaunch(page)).toBeEnabled();
-    await settingsLaunch(page).click();
+    await expect(launchKey(page)).toBeEnabled();
+    await launchKey(page).click();
 
     await expect.poll(() => bodies.length).toBe(2);
     expect(bodies[1].actors.map(a => a.unit)).toEqual(['Lab Alpha', 'Lab Beta', 'East Wing']);
@@ -295,9 +301,9 @@ test.describe('Run controls @run', () => {
     const bodies = await captureSetup(page);
     const units = page.getByRole('textbox', { name: 'Unit', exact: true });
     await page.goto('/sim?tab=settings');
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await openRunForm(page);
     await units.first().fill('East Wing');
-    await settingsLaunch(page).click();
+    await launchKey(page).click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0].actors.map(a => a.unit)).toEqual(['East Wing', 'Lab Beta']);
 
@@ -307,12 +313,13 @@ test.describe('Run controls @run', () => {
     // preset has been applied.
     const release = await holdScenario(page);
     await page.goto('/sim?tab=settings');
+    await openRunForm(page, { loaded: false });
     await expect(units.first()).toHaveValue('East Wing');
     release();
     await expect(page.locator('#time-input')).toHaveValue('1');
     await expect(units.first()).toHaveValue('East Wing');
-    await expect(settingsLaunch(page)).toBeEnabled();
-    await settingsLaunch(page).click();
+    await expect(launchKey(page)).toBeEnabled();
+    await launchKey(page).click();
 
     await expect.poll(() => bodies.length).toBe(2);
     expect(bodies[1].actors.map(a => a.unit)).toEqual(['East Wing', 'Lab Beta']);
@@ -322,11 +329,11 @@ test.describe('Run controls @run', () => {
     const bodies = await captureSetup(page);
     const units = page.getByRole('textbox', { name: 'Unit', exact: true });
     await page.goto('/sim?tab=settings');
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await openRunForm(page);
     await units.first().fill('East Wing');
     await page.getByRole('button', { name: 'Add another actor to the cohort' }).click();
     await units.nth(2).fill('West Wing');
-    await settingsLaunch(page).click();
+    await launchKey(page).click();
     await expect.poll(() => bodies.length).toBe(1);
     expect(bodies[0].actors.map(a => a.unit)).toEqual(['East Wing', 'Lab Beta', 'West Wing']);
 
@@ -334,11 +341,11 @@ test.describe('Run controls @run', () => {
     // preset are already in hand when Settings mounts again.
     await expect(page).toHaveURL(/[?&]tab=sim\b/);
     await openTab(page, 'settings');
-    await expect(settingsLaunch(page)).toBeEnabled();
+    await openRunForm(page);
     await expect(units).toHaveCount(3);
     await expect(units.first()).toHaveValue('East Wing');
     await expect(units.nth(2)).toHaveValue('West Wing');
-    await settingsLaunch(page).click();
+    await launchKey(page).click();
 
     await expect.poll(() => bodies.length).toBe(2);
     expect(bodies[1].actors.map(a => a.unit)).toEqual(['East Wing', 'Lab Beta', 'West Wing']);

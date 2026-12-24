@@ -16,6 +16,7 @@ import { openTab } from '../support/frame.js';
  */
 import { test, expect, type Page } from '@playwright/test';
 import { waitForRunConnection } from '../support/frame.js';
+import { launchKey, openRunForm } from '../support/settings.js';
 import { frameCount, openHeldFeed } from '../support/held-feed.js';
 import { frame, sim } from '../support/run-frames.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
@@ -38,12 +39,11 @@ async function captureSetup(page: Page): Promise<SetupBody[]> {
 }
 
 const firstName = (page: Page) => page.getByRole('textbox', { name: 'Name', exact: true }).first();
-const settingsLaunch = (page: Page) => page.getByRole('button', { name: /Launch simulation|Loading scenario/i });
 
-/** Opens Settings and waits for GET /scenario, so the form holds the scenario's leaders. */
+/** Opens Settings' run form and waits for GET /scenario, so the form holds the scenario's leaders. */
 async function openSettings(page: Page): Promise<void> {
   await page.goto('/sim?tab=settings');
-  await expect(settingsLaunch(page)).toBeEnabled();
+  await openRunForm(page);
 }
 
 /** A saved run file, as the dashboard's Save writes it, with a forkable artifact. */
@@ -143,15 +143,16 @@ test.describe('Scenario per visitor @scenario', () => {
       await openSettings(pageB);
       await expect(firstName(pageB)).toHaveValue('Marcus Reinhardt');
 
+      // The form is open where it was opened, and a reload finds it so.
       await pageA.reload();
-      await expect(settingsLaunch(pageA)).toBeEnabled();
+      await expect(launchKey(pageA)).toBeEnabled();
       await expect(firstName(pageA)).toHaveValue('Aria Chen');
 
-      await settingsLaunch(pageA).click();
+      await launchKey(pageA).click();
       await expect.poll(() => bodiesA.length).toBe(1);
       expect(bodiesA[0].scenarioId).toBe('mars-genesis');
 
-      await settingsLaunch(pageB).click();
+      await launchKey(pageB).click();
       await expect.poll(() => bodiesB.length).toBe(1);
       expect(bodiesB[0].scenarioId).toBe('atlas-lab');
     } finally {

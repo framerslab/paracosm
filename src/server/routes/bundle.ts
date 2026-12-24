@@ -91,7 +91,8 @@ export async function handleBundleAggregate(
 }
 
 export function computeAggregate(bundleId: string, members: RunRecord[]): BundleAggregate {
-  const costTotalUSD = members.reduce((sum, m) => sum + (m.costUSD ?? 0), 0);
+  // Every leader's cost, and the launch's verdict's, which one of its records holds.
+  const costTotalUSD = members.reduce((sum, m) => sum + (m.costUSD ?? 0) + (m.verdictCostUSD ?? 0), 0);
   const durations = members.map(m => m.durationMs ?? 0).filter(d => d > 0);
   const meanDurationMs = durations.length > 0
     ? Math.round(durations.reduce((a, b) => a + b, 0) / durations.length)

@@ -560,6 +560,26 @@ test('a streamed answer that fails after its first words ends on an event that s
   }, serverWith(stubAgents(), { extra: { chatAgent: streaming.chatAgent } }));
 });
 
+test("a key of the visitor's its provider refuses is said as that, written or whole, with the provider's name and none of its words", async () => {
+  const refusal = new Error('401 Incorrect API key provided: placeholder-ending-in-w7Qd');
+  const refusing = async () => ({ isNew: true, model: 'stub-chat', session: { send: async () => { throw refusal; } } });
+  await withVisitors(async ({ cookied }) => {
+    const v = cookied();
+    const ask = (more: Record<string, unknown>) => v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'What happened to you at turn 2?', ...more });
+    const words = { error: 'The provider refused your API key.', code: 'key_refused', provider: 'anthropic' };
+
+    const whole = await ask({ anthropicKey: 'placeholder-visitor-key' });
+    assert.equal(whole.status, 401);
+    assert.deepEqual(await whole.json(), words);
+    const written = await eventsOf(await ask({ anthropicKey: 'placeholder-visitor-key', stream: true }));
+    assert.deepEqual(written, [{ event: 'failed', data: words }]);
+
+    // On the server's own key it is no key of the visitor's.
+    const servers = await eventsOf(await ask({ stream: true }));
+    assert.equal(servers[0].data.code, 'failed');
+  }, serverWith(stubAgents(), { extra: { chatAgent: refusing as unknown as ReturnType<typeof stubAgents>['chatAgent'] } }));
+});
+
 test('a streamed reply that holds nothing but the line that names its records ends on failed, not on an empty answer', async () => {
   const streaming = streamingAgent([{ type: 'text', text: 'Drew on: [t2-crisis-1]' }]);
   await withVisitors(async ({ cookied }) => {

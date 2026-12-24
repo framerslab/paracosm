@@ -242,7 +242,7 @@ test("generate-leaders: the visitor's own key refused on a later call is answere
 
   assert.equal(calls, 2);
   assert.equal(get().status, 401);
-  assert.deepEqual(get().body, { error: 'key_refused', message: 'The provider refused your API key.' });
+  assert.deepEqual(get().body, { error: 'key_refused', message: 'The provider refused your API key.', provider: 'anthropic' });
 });
 
 test('generate-leaders: a model that writes every leader asked for is called once', async () => {
@@ -458,6 +458,27 @@ test('compile-from-seed: status returns error when compile rejects', async () =>
   assert.equal(sr.status, 200);
   assert.equal(sr.body.status, 'error');
   assert.match(sr.body.error, /simulated compile failure/);
+});
+
+test("compile-from-seed: a key of the visitor's its provider refused ends the job as that, with none of the provider's words", async () => {
+  const refusal = 'Request failed with status 401: Incorrect API key provided: placeholder-ending-in-w7Qd';
+  const failed = async (keys: Record<string, string>) => {
+    _resetCompileJobsForTest();
+    const deps = fakeDeps({ compileFn: (async () => { throw new Error(refusal); }) as unknown as QuickstartDeps['compileFn'] });
+    const start = fakeRes();
+    await handleCompileFromSeed({} as IncomingMessage, start.res, { seedText: VALID_SEED, ...keys }, deps);
+    await new Promise((r) => setTimeout(r, 0));
+    const status = fakeRes();
+    await handleCompileFromSeedStatus({} as IncomingMessage, status.res, { jobId: start.get().body.jobId }, deps);
+    const { status: state, error, code, provider } = status.get().body;
+    return { state, error, code, provider };
+  };
+  assert.deepEqual(await failed({ anthropicKey: 'placeholder-key-of-a-visitor-for-a-test' }),
+    { state: 'error', error: 'The provider refused your API key.', code: 'key_refused', provider: 'anthropic' });
+  // The host's own key refused is the host's to put right: the visitor is told of no key of theirs.
+  const hosts = await failed({});
+  assert.equal(hosts.code, undefined);
+  assert.equal(hosts.provider, undefined);
 });
 
 test('compile-from-seed: second start after error reuses path with new jobId', async () => {

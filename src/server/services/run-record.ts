@@ -17,8 +17,15 @@ export interface RunRecord {
   /** Absolute path to the on-disk RunArtifact JSON. Undefined for legacy
    *  runs whose path was not preserved. New runs always populate this. */
   artifactPath?: string;
-  /** Total cost in USD captured from artifact.cost.totalUSD at insert time. */
+  /** Total cost in USD captured from artifact.cost.totalUSD at insert time: this leader's own. */
   costUSD?: number;
+  /**
+   * What the launch's verdict cost in USD, on one record of the launch (its
+   * first) and on no other, so a sum over the records counts it once. Absent
+   * on the launch's other records, on a run that got no verdict, and on one
+   * judged before the figure was kept.
+   */
+  verdictCostUSD?: number;
   /** Wall-clock duration of the run in milliseconds. */
   durationMs?: number;
   /** Simulation mode captured from artifact.metadata.mode. */

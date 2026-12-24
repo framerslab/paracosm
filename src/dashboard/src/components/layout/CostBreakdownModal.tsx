@@ -3,6 +3,7 @@ import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { CostBreakdown, CostSiteBreakdown } from '../../hooks/useGameState';
 import { useRetryStats } from '../../hooks/useRetryStats';
 import { LoadProblem, PlaceholderFrame, PlaceholderLine, useLoadingPhase, useRetry, useReveal } from '../shared/Loading';
+import { runCostWords as fmtUsd } from '../shared/runCost';
 
 /** What the recent runs' figures say when they did not load, or are slow to. */
 export const RECENT_RUNS_FAILED = 'The recent runs did not load.';
@@ -37,7 +38,7 @@ import styles from './CostBreakdownModal.module.scss';
  * at a glance whether reactions, departments, or the judge dominated.
  *
  * Each row is a stage: director, commander, departments, judge,
- * reactions, other. Rows are sorted by spend descending so the biggest
+ * reactions, verdict, other. Rows are sorted by spend descending so the biggest
  * line item is always at the top. A visual bar graph renders alongside
  * the numbers so the proportion is glanceable.
  */
@@ -66,13 +67,9 @@ const SITE_DESCRIPTIONS: Record<string, { label: string; description: string }> 
   departments: { label: 'Department Analysis', description: '5 specialists analyzing each event in parallel' },
   judge: { label: 'Forge Judge', description: 'LLM safety + correctness review of every forged tool' },
   reactions: { label: 'Agent Reactions', description: '~100 colonists reacting to each turn\'s outcome' },
+  verdict: { label: 'Verdict', description: 'One call that compares the leaders once they have finished' },
   other: { label: 'Other', description: 'Uncategorized calls' },
 };
-
-function fmtUsd(v: number): string {
-  if (v < 0.0001) return '$0.0000';
-  return `$${v < 0.01 ? v.toFixed(4) : v.toFixed(2)}`;
-}
 
 function fmtTokens(v: number): string {
   if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;

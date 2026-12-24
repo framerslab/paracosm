@@ -17,6 +17,7 @@ import { frameCount, observeFeed, openHeldFeed } from '../support/held-feed.js';
 import { pairRunFrames } from '../support/pair-run.js';
 import { openTab } from '../support/frame.js';
 import { forge, frame, sim } from '../support/run-frames.js';
+import { openRunForm } from '../support/settings.js';
 import { pressStart } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local server of its own.');
@@ -445,9 +446,7 @@ for (const drawn of [false, true]) {
         contentType: 'application/json',
         body: JSON.stringify({ redirect: '/sim', runKey: 'settings-launch' }),
       }), { times: 1 });
-      const launch = page.getByRole('button', { name: 'Launch simulation', exact: true });
-      await expect(launch).toBeEnabled();
-      await launch.click();
+      await (await openRunForm(page)).click();
       await page.waitForURL(url => url.searchParams.get('tab') === 'sim');
       // The server opens the Settings launch's run on the feed before its first turn.
       feed.send(frame('active_scenario', { id: 'mars-genesis', runKey: 'settings-launch' }),

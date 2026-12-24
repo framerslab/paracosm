@@ -20,6 +20,10 @@ import { MODEL_PRICING } from '../../src/runtime/economics/pricing.js';
 import { measureReadability } from '../support/first-screen-measure.js';
 import { openTab } from '../support/frame.js';
 import { againItem } from '../support/run-again.js';
+import {
+  answerConsent, chooseCost, expectCost, keyButton, keyGroup, keyRow, modelGroup, openRunForm, removeKey, runStatus, saveKey, searchGroup, searchSwitch,
+  useForRuns, type KeyName,
+} from '../support/settings.js';
 import { openRunTab, pressStart } from '../support/start-run.js';
 
 const HOSTED = 'http://127.0.0.1:3470';
@@ -39,29 +43,24 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'These checks need the fixture se
 const served = (provider: Provider, profileId: SimulationEconomicsProfileId, named: Partial<Models> = {}): Models =>
   resolveEconomicsProfile({ profileId, provider, baseModels: DEFAULT_MODELS[provider]!, overrides: named }).models as Models;
 
-const keyField = (page: Page, name: string): Locator => page.locator(`#key-${name}`);
-const provider = (page: Page): Locator => page.locator('#provider-select');
-const profile = (page: Page): Locator => page.locator('#economics-select');
-const search = (page: Page): Locator => page.locator('#search-select');
 const role = (page: Page, name: Role): Locator => page.locator(`#model-${name}`);
 const row = (page: Page, name: Role): Locator => page.locator(`[data-tier="${name}"]`);
-const group = (page: Page): Locator => page.getByTestId('settings-model-group');
 /** Every role that says it was changed by hand. */
-const changed = (page: Page): Locator => group(page).getByText('Changed', { exact: true });
+const changed = (page: Page): Locator => modelGroup(page).getByText('Changed', { exact: true });
+/** The provider the runs go to, marked in its own row. */
+const inUse = (page: Page, name: 'openai' | 'anthropic'): Locator => keyRow(page, name).getByText('In use', { exact: true });
+/** The sentence under Web search: what it does, or what keeps a run from searching. */
+const why = (page: Page): Locator => searchGroup(page).locator('p').first();
 
 /** The five roles read these models. */
 async function expectModels(page: Page, models: Models): Promise<void> {
   for (const name of ROLES) await expect(role(page, name), name).toHaveValue(models[name]);
 }
 
-async function openSettings(page: Page, keys: Partial<Record<string, string>> = {}, server = HOSTED): Promise<void> {
+async function openSettings(page: Page, keys: Partial<Record<KeyName, string>> = {}, server = HOSTED): Promise<void> {
   await page.goto(`${server}/sim?tab=settings`);
-  if (server === HOSTED) {
-    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
-    await reject.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => undefined);
-    if (await reject.isVisible()) await reject.click();
-  }
-  for (const [name, value] of Object.entries(keys)) await keyField(page, name).fill(value!);
+  if (server === HOSTED) await answerConsent(page);
+  for (const [name, value] of Object.entries(keys)) await saveKey(page, name as KeyName, value);
 }
 
 /** Holds every POST to `path` and keeps its body: nothing is started, written or compiled. */
@@ -87,7 +86,7 @@ const start = (page: Page, runs: Body[]): Promise<Body> => posted(runs, () => pr
 
 const launch = (page: Page, runs: Body[]): Promise<Body> => posted(runs, async () => {
   await openTab(page, 'settings');
-  await page.getByRole('button', { name: 'Launch simulation', exact: true }).click();
+  await (await openRunForm(page)).click();
 });
 
 /** Saves values in the browser before its first page load, as an earlier visit left them. */
@@ -102,15 +101,15 @@ async function leftFromBefore(page: Page, values: Record<string, unknown>): Prom
 test('a cost profile chosen in Settings and never launched is the one Start posts, with no model named', async ({ page }) => {
   const runs = await hold(page, '/setup');
   await openSettings(page, { openai: 'fixture-openai' });
-  await expect(profile(page)).toHaveValue('balanced');
+  await expectCost(page, 'balanced');
   await expectModels(page, served('openai', 'balanced'));
 
-  await profile(page).selectOption('economy');
+  await chooseCost(page, 'economy');
   await expectModels(page, served('openai', 'economy'));
   // Every model on offer stands with the two prices a run is billed at.
   for (const option of await role(page, 'judge').locator('option').all()) {
     const rate = MODEL_PRICING[await option.getAttribute('value') ?? ''];
-    const shown = (await option.textContent())?.match(/\$([\d.]+) \/ \$([\d.]+)/);
+    const shown = (await option.textContent())?.match(/\$([\d.]+) in, \$([\d.]+) out/);
     expect([Number(shown?.[1]), Number(shown?.[2])]).toEqual([rate.input, rate.output]);
   }
 
@@ -139,7 +138,7 @@ test('a role changed by hand says so, is the only model posted, and goes back wi
 
   // Quality moves the other four and leaves the judge where it was put.
   await openTab(page, 'settings');
-  await profile(page).selectOption('quality');
+  await chooseCost(page, 'quality');
   await expectModels(page, { ...served('openai', 'quality'), judge });
   await expect(changed(page)).toHaveCount(1);
 
@@ -148,16 +147,16 @@ test('a role changed by hand says so, is the only model posted, and goes back wi
   await openTab(page, 'settings');
   await expectModels(page, { ...served('openai', 'quality'), judge });
   await page.reload();
-  await expect(profile(page)).toHaveValue('quality');
+  await expectCost(page, 'quality');
   await expectModels(page, { ...served('openai', 'quality'), judge });
   const both = await launch(page, runs);
   expect(both).toMatchObject({ economics: { profileId: 'quality' }, models: { judge } });
   expect(Object.keys(both.models as object)).toEqual(['judge']);
 
   // Put back gives the role the profile's own model, and the focus to its list.
-  await profile(page).selectOption('economy');
+  await chooseCost(page, 'economy');
   await expectModels(page, { ...served('openai', 'economy'), judge });
-  await row(page, 'judge').getByRole('button', { name: /^Put back/ }).press('Enter');
+  await row(page, 'judge').getByRole('button', { name: 'Put back Judge', exact: true }).press('Enter');
   await expect(role(page, 'judge')).toBeFocused();
   await expect(changed(page)).toHaveCount(0);
   await expectModels(page, served('openai', 'economy'));
@@ -174,7 +173,7 @@ test('the commander’s model takes the event director with it, as the server do
   await role(page, 'commander').selectOption(commander);
   await expectModels(page, served('openai', 'balanced', { commander }));
   await expect(role(page, 'director')).toHaveValue(commander);
-  await expect(row(page, 'director')).toContainText('It runs on the Commander’s model until you choose one here.');
+  await expect(row(page, 'director')).toContainText('Runs on the Leaders’ model');
   await expect(changed(page)).toHaveCount(1);
   expect((await start(page, runs)).models).toEqual({ commander });
 
@@ -191,7 +190,9 @@ test('each provider keeps its own changed roles, and a run is sent only those of
   const judge = served('openai', 'balanced').departments;
   await role(page, 'judge').selectOption(judge);
 
-  await provider(page).selectOption('anthropic');
+  // The second key left the runs where they were.
+  await expect(inUse(page, 'openai')).toBeVisible();
+  await useForRuns(page, 'anthropic');
   await expectModels(page, served('anthropic', 'balanced'));
   await expect(changed(page)).toHaveCount(0);
   const onAnthropic = await start(page, runs);
@@ -200,16 +201,16 @@ test('each provider keeps its own changed roles, and a run is sent only those of
   await expect(page.getByTestId('notice-pays')).toContainText('This run uses your Anthropic API key');
 
   await openTab(page, 'settings');
-  await expect(provider(page)).toHaveValue('anthropic');
-  await provider(page).selectOption('openai');
+  await expect(inUse(page, 'anthropic')).toBeVisible();
+  await useForRuns(page, 'openai');
   await expectModels(page, { ...served('openai', 'balanced'), judge });
   expect(await start(page, runs)).toMatchObject({ provider: 'openai', models: { judge } });
 
   // With one key left the run goes to that key's provider, and Settings shows that provider and its models.
   await openTab(page, 'settings');
-  await keyField(page, 'openai').fill('');
-  await expect(provider(page)).toHaveValue('anthropic');
-  await expect(provider(page).locator('option[value="openai"]')).toBeDisabled();
+  await removeKey(page, 'openai');
+  await expect(inUse(page, 'anthropic')).toBeVisible();
+  await expect(page.getByRole('button', { name: /for runs$/ })).toHaveCount(0);
   await expectModels(page, served('anthropic', 'balanced'));
   const onOneKey = await start(page, runs);
   expect(onOneKey).toMatchObject({ provider: 'anthropic', anthropicKey: 'fixture-anthropic' });
@@ -221,7 +222,7 @@ test('the leaders a run writes and a brief’s compile go to the provider chosen
   const leaders = await hold(page, '/api/quickstart/generate-actors');
   const compiles = await hold(page, '/api/quickstart/compile-from-seed');
   await openSettings(page, { openai: 'fixture-openai', anthropic: 'fixture-anthropic' });
-  await provider(page).selectOption('anthropic');
+  await useForRuns(page, 'anthropic');
   const chosen = { provider: 'anthropic', apiKey: 'fixture-openai', anthropicKey: 'fixture-anthropic' };
 
   await page.goto(`${HOSTED}/sim?size=3`);
@@ -253,8 +254,8 @@ test('a saved model the provider does not offer falls back to the profile’s ow
 test('a choice saved before Settings kept more than the provider is still read', async ({ page }) => {
   await leftFromBefore(page, { [CHOICE]: { provider: 'anthropic' } });
   const runs = await hold(page, '/setup');
-  await openSettings(page, { openai: 'fixture-openai', anthropic: 'fixture-anthropic' });
-  await expect(provider(page)).toHaveValue('anthropic');
+  await openSettings(page, { anthropic: 'fixture-anthropic', openai: 'fixture-openai' });
+  await expect(inUse(page, 'anthropic')).toBeVisible();
   await expectModels(page, served('anthropic', 'balanced'));
   expect(await start(page, runs)).toMatchObject({ provider: 'anthropic' });
 });
@@ -262,35 +263,47 @@ test('a choice saved before Settings kept more than the provider is still read',
 test('web search is posted as on only where a run can search, and the choice comes back when it can', async ({ page }) => {
   const runs = await hold(page, '/setup');
   await openSettings(page, { openai: 'fixture-openai' });
-  const on = search(page).locator('option[value="true"]');
-  const why = page.locator('#search-note');
-  await expect(search(page)).toHaveValue('false');
-  await expect(on).toBeDisabled();
-  await expect(why).toContainText('It needs a Serper, Tavily or Firecrawl key.');
+  await expect(searchSwitch(page)).toHaveCount(0);
+  await expect(why(page)).toHaveText('Departments look up sources on the web while a run plays. It needs a Serper, Tavily or Firecrawl key.');
 
-  await keyField(page, 'serper').fill('fixture-serper');
-  await search(page).selectOption('true');
-  await expect(why).toContainText('Your search service bills you for them.');
+  // The first key a run can search with turns the search on, and the row says so.
+  await saveKey(page, 'serper', 'fixture-serper');
+  await expect(searchSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await expect(keyRow(page, 'serper').getByRole('status')).toHaveText('Serper key saved in this tab. Web search is on for your next run.');
+  await expect(why(page)).toContainText('Your search service bills you for them.');
   expect(await start(page, runs)).toMatchObject({ liveSearch: true, serperKey: 'fixture-serper' });
 
-  // Deterministic first never searches; with Balanced the choice is back.
+  // Deterministic first never searches, and the switch says why it is still; with Balanced the choice is back.
   await openTab(page, 'settings');
-  await expect(search(page)).toHaveValue('true');
-  await profile(page).selectOption('deterministic_first');
-  await expect(search(page)).toHaveValue('false');
-  await expect(why).toHaveText('Deterministic first never searches.');
+  await expect(searchSwitch(page)).toHaveAttribute('aria-checked', 'true');
+  await chooseCost(page, 'deterministic_first');
+  await expect(searchSwitch(page)).toHaveAttribute('aria-checked', 'false');
+  await expect(searchSwitch(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(searchSwitch(page)).toHaveAccessibleDescription('Deterministic first never searches.');
+  await searchSwitch(page).press('Space');
+  await expect(searchSwitch(page)).toHaveAttribute('aria-checked', 'false');
   expect(await start(page, runs)).toMatchObject({ liveSearch: false, economics: { profileId: 'deterministic_first' } });
   await openTab(page, 'settings');
-  await profile(page).selectOption('balanced');
-  await expect(search(page)).toHaveValue('true');
+  await chooseCost(page, 'balanced');
+  await expect(searchSwitch(page)).toHaveAttribute('aria-checked', 'true');
 
-  // The key taken away: nothing can search, so the run is not told to.
-  await keyField(page, 'serper').fill('');
-  await expect(search(page)).toHaveValue('false');
+  // Turned off by hand, a run is told not to search.
+  await searchSwitch(page).press('Space');
+  await expect(searchSwitch(page)).toHaveAttribute('aria-checked', 'false');
   expect(await start(page, runs)).toMatchObject({ liveSearch: false });
   await openTab(page, 'settings');
-  await keyField(page, 'serper').fill('fixture-serper');
-  await expect(search(page)).toHaveValue('true');
+  await searchSwitch(page).click();
+  expect(await start(page, runs)).toMatchObject({ liveSearch: true });
+
+  // The key taken away: nothing can search, so the run is not told to, and the button is back in the switch's place.
+  await openTab(page, 'settings');
+  await removeKey(page, 'serper');
+  await expect(searchSwitch(page)).toHaveCount(0);
+  await expect(searchGroup(page).getByRole('button', { name: 'Add a search key', exact: true })).toBeFocused();
+  expect(await start(page, runs)).toMatchObject({ liveSearch: false });
+  await openTab(page, 'settings');
+  await saveKey(page, 'serper', 'fixture-serper');
+  await expect(searchSwitch(page)).toHaveAttribute('aria-checked', 'true');
 });
 
 test('a free run is sent none of the choices', async ({ page }) => {
@@ -300,20 +313,24 @@ test('a free run is sent none of the choices', async ({ page }) => {
   } });
   const runs = await hold(page, '/setup');
   await openSettings(page);
-  await expect(provider(page)).toBeDisabled();
-  await expect(provider(page)).toHaveValue('openai');
-  await expect(profile(page)).toHaveValue('economy');
-  await expect(search(page)).toHaveValue('false');
-  await expect(page.locator('#search-note')).toHaveText('Free runs use the scenario’s own sources.');
-  await expect(group(page)).toHaveCount(0);
+  // The models of a free run are the host's: words with no price, and nothing to choose.
+  await expect(runStatus(page)).toHaveText('Free runs use our key');
+  await expect(modelGroup(page)).toContainText('Free runs use these. Add a key to choose.');
+  await expect(modelGroup(page).locator('select, button')).toHaveCount(0);
+  await expect(modelGroup(page)).not.toContainText('$');
+  const free = served('openai', 'economy');
+  for (const name of ROLES) await expect(row(page, name), name).toContainText(free[name]);
+  await expect(searchSwitch(page)).toHaveCount(0);
+  await expect(why(page)).toHaveText('Free runs use the scenario’s own sources.');
+  await expect(searchGroup(page).getByRole('button')).toHaveCount(0);
 
   const choices = ['provider', 'baseUrl', 'models', 'economics', 'liveSearch'];
   for (const run of [await start(page, runs), await launch(page, runs)]) {
     expect(Object.keys(run).filter(field => choices.includes(field))).toEqual([]);
   }
   // A key brings the choices back.
-  await keyField(page, 'openai').fill('fixture-openai');
-  await expect(profile(page)).toHaveValue('quality');
+  await saveKey(page, 'openai', 'fixture-openai');
+  await expectCost(page, 'quality');
   await expect(changed(page)).toHaveCount(1);
 });
 
@@ -331,7 +348,7 @@ test('Run again takes the choices made since the last launch', async ({ page }) 
   const runs = await hold(page, '/setup');
   await openSettings(page, { openai: 'fixture-openai' });
   const judge = served('openai', 'economy').departments;
-  await profile(page).selectOption('economy');
+  await chooseCost(page, 'economy');
   await role(page, 'judge').selectOption(judge);
 
   await page.goto(`${HOSTED}/sim?tab=sim`);
@@ -387,34 +404,39 @@ test('where the browser stores nothing, the page itself keeps the key and the ch
   const compiles = await hold(page, '/api/quickstart/compile-from-seed');
   await openSettings(page, { openai: 'fixture-openai' }, LOCAL);
   const judge = served('openai', 'economy').departments;
-  await profile(page).selectOption('economy');
+  await chooseCost(page, 'economy');
   await role(page, 'judge').selectOption(judge);
 
   expect(await start(page, runs)).toMatchObject({ apiKey: 'fixture-openai', economics: { profileId: 'economy' }, models: { judge } });
   expect(await compile(page, compiles)).toMatchObject({ apiKey: 'fixture-openai' });
   await openTab(page, 'settings');
-  await expect(keyField(page, 'openai')).toHaveValue('fixture-openai');
-  await expect(profile(page)).toHaveValue('economy');
+  await keyButton(page, 'Show', 'openai').click();
+  await expect(keyRow(page, 'openai')).toContainText('fixture-openai');
+  await expect(keyGroup(page)).toContainText('This browser could not store your key, so this page keeps it until it reloads.');
+  await expectCost(page, 'economy');
   await expectModels(page, { ...served('openai', 'economy'), judge });
 });
 
 test('a model on this computer keeps its name and address through a change of provider, and takes the address in its short form', async ({ page }) => {
   const runs = await hold(page, '/setup');
   await openSettings(page, { openai: 'fixture-openai' }, LOCAL);
-  await provider(page).selectOption('ollama');
+  const ollama = page.getByRole('group', { name: 'Ollama (this computer)', exact: true });
+  const toOllama = ollama.getByRole('button', { name: 'Use Ollama for runs', exact: true });
+  await toOllama.click();
   await page.locator('#provider-model-input').fill('qwen2.5:7b');
   const address = page.locator('#provider-base-url-input');
   await address.fill('not an address');
   await address.blur();
-  await expect(page.locator('#provider-base-url-hint')).toContainText('Write it as http://localhost:11434.');
+  await expect(ollama.getByRole('alert')).toHaveText('Write it as http://localhost:11434.');
+  await expect(address).toHaveAttribute('aria-invalid', 'true');
   await address.fill('localhost:11434');
   await address.blur();
   await expect(address).toHaveValue('http://localhost:11434');
-  await expect(page.locator('#provider-base-url-hint')).not.toContainText('Write it as');
+  await expect(ollama.getByRole('alert')).toHaveCount(0);
 
-  await provider(page).selectOption('openai');
+  await useForRuns(page, 'openai');
   await expectModels(page, served('openai', 'balanced'));
-  await provider(page).selectOption('ollama');
+  await toOllama.click();
   await expect(page.locator('#provider-model-input')).toHaveValue('qwen2.5:7b');
   await expect(address).toHaveValue('http://localhost:11434');
 
@@ -434,20 +456,20 @@ for (const width of [320, 390, 1440]) {
       await expect(page.locator('html')).toHaveCSS('color-scheme', look);
 
       expect(await measureReadability(page, '[data-testid="settings-model-group"]')).toEqual([]);
-      const putBack = row(page, 'judge').getByRole('button', { name: /^Put back/ });
+      const putBack = row(page, 'judge').getByRole('button', { name: 'Put back Judge', exact: true });
       for (const control of [putBack, ...ROLES.map(name => role(page, name))]) {
         expect((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       }
       // The role's name, its mark and Put back stand on one row, inside the page.
       const [name, mark, back] = await Promise.all([
-        row(page, 'judge').locator('label').boundingBox(), changed(page).boundingBox(), putBack.boundingBox(),
+        row(page, 'judge').getByText('Judge', { exact: true }).boundingBox(), changed(page).boundingBox(), putBack.boundingBox(),
       ]);
       expect(Math.max(name!.y, mark!.y, back!.y)).toBeLessThan(Math.min(...[name!, mark!, back!].map(box => box.y + box.height)));
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      for (const note of ['#search-note', '#economics-note']) {
-        expect(await page.locator(note).evaluate(el => parseFloat(getComputedStyle(el).fontSize)), note).toBeGreaterThanOrEqual(15);
+      for (const note of [why(page), page.locator('#economics-note')]) {
+        expect(await note.evaluate(el => parseFloat(getComputedStyle(el).fontSize))).toBeGreaterThanOrEqual(15);
       }
-      await group(page).evaluate(el => el.scrollIntoView({ block: 'start' }));
+      await modelGroup(page).evaluate(el => el.scrollIntoView({ block: 'start' }));
       await page.screenshot({ path: `test-pictures/settings-choices-hold/models-${width}-${look}.png`, animations: 'disabled' });
     });
   }
