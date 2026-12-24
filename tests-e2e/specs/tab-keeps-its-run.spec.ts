@@ -535,6 +535,9 @@ test('a run that went while the connection was down reads as interrupted, in the
       expect(await clearRunOf(await newerId(tabs))).toMatchObject({ cleared: true });
     });
     await photograph(second, 'run-gone');
+    await expect(second.getByText('The run stopped at turn 1: the server let it go.').filter({ visible: true }).first()).toBeVisible();
+    // A reload would find nothing of it, so the notice offers none.
+    await expect(second.getByText('The server has let this run go. What it did stays on this page.', { exact: true }).first()).toBeVisible();
     for (const page of [first, second]) {
       await expect(interrupted(page)).toBeVisible();
       await expect(running(page)).toHaveCount(0);
@@ -628,8 +631,10 @@ test('a fork lets go of the run the tab started under its older visitor id', asy
     await startShortRun(first);
     const { runKey } = await heldByTab(first);
     await secondArrives();
-    // The scripted runs hold no snapshot to fork from; a run file's do.
-    await dropRunFile(first, { ...watchPairReplay(3, true), results: [watchPairForkableResult('Aria Chen', 3)] });
+    // The scripted runs hold no snapshot to fork from; a run file's do. The page reads a file's results from
+    // where the run it showed left off, two leaders in, so the one to fork from comes third.
+    const results = [...['Aria Chen', 'Dietrich Voss'].map(leader => ({ leader, summary: {} })), watchPairForkableResult('Aria Chen', 3)];
+    await dropRunFile(first, { ...watchPairReplay(3, true), results });
     await openTab(first, 'reports');
     await first.getByRole('button', { name: 'Fork at Year 1' }).first().click();
     await first.getByRole('dialog', { name: 'Fork at Year 1' }).getByRole('button', { name: 'Fork', exact: true }).click();
