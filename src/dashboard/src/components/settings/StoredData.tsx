@@ -169,7 +169,12 @@ function RunsKept({ kept, server }: { kept: StoredDataProps['kept']; server: Ser
   const held = useMemo(() => kept.stored(), [kept.stored, kept.entries]);
   const count = held?.count ?? 0;
   // Another tab cleared them: there is nothing left to ask about.
-  useEffect(() => { if (count === 0) setAsking(false); }, [count]);
+  useEffect(() => {
+    if (count > 0) return;
+    // The question goes with the runs: its focus goes to the row's name.
+    if (asking && root.current?.contains(document.activeElement)) focusOn('[data-part="name"]');
+    setAsking(false);
+  }, [count]);
 
   // Library opens in this page, where a key the browser could not store is held.
   const openLibrary = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -310,6 +315,12 @@ function AdminToken({ said }: { said?: string }) {
 
   const saved = token.kept !== 'none';
   const asking = mode === 'asking' && saved;
+  // Another tab removed the token while this one asked about it: the question goes, and its focus to the row's button.
+  useEffect(() => {
+    if (mode !== 'asking' || saved) return;
+    if (root.current?.contains(document.activeElement)) focusOn('[data-part="open"]');
+    setMode('rest');
+  }, [mode, saved]);
   const state = asking ? 'asking' : mode === 'field' ? 'field' : saved ? 'token' : 'none';
   const rest = () => {
     setMode('rest');
@@ -408,7 +419,12 @@ function ServerData({ said, onAsk, onDelete }: { said: WipeOutcome | null; onAsk
   const focusOn = useNextFocus(root);
   const online = useOnline();
   const [asking, setAsking] = useState(false);
-  useEffect(() => { if (!online) setAsking(false); }, [online]);
+  useEffect(() => {
+    if (online) return;
+    // The question goes with the connection: its focus goes back to the button that asked.
+    if (asking && root.current?.contains(document.activeElement)) focusOn(CLEAR_KEY);
+    setAsking(false);
+  }, [online]);
   return (
     <StoredRow
       rowRef={root}

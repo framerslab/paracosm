@@ -183,8 +183,9 @@ function Turns({ range, maxTurn, onChange, words }: { range: LogFilters['turnRan
   const type = (end: 'from' | 'to', text: string) => {
     const next = { ...shown, [end]: text };
     setTyped(next);
-    const from = next.from.trim() === '' ? NaN : Number(next.from);
-    const to = next.to.trim() === '' ? NaN : Number(next.to);
+    // An emptied end keeps the turn it held, so the other end can still be set.
+    const from = Number(next.from.trim() === '' ? set.from : next.from);
+    const to = Number(next.to.trim() === '' ? set.to : next.to);
     if (Number.isFinite(from) && Number.isFinite(to)) onChange({ turnRange: turnRangeOf(from, to, maxTurn) });
   };
   const field = (end: 'from' | 'to') => (

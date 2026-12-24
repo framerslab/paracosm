@@ -12,9 +12,9 @@ const POPOVER_WIDTH = 320;
 const EDGE = 8;
 
 /**
- * A popover's place over the page, from its key: under it, moved left as
- * far as its width needs to stay in the window, and no taller than the
- * room under the key. A panel that scrolls would cut off a popover hung
+ * A popover's place over the page, from its key: under it, or over it where
+ * there is more room there and too little under, moved left as far as its
+ * width needs to stay in the window, and no taller than the room it has. A panel that scrolls would cut off a popover hung
  * inside it. The popover follows its key when the row it stands in lays out
  * anew, as when a choice changes the key's words. A scroll that moves the
  * key, or a resize, closes it; a scroll that leaves the key where it is does
@@ -30,8 +30,12 @@ export function usePlace(open: boolean, close: () => void, box: RefObject<HTMLEl
     const width = Math.min(POPOVER_WIDTH, window.innerWidth - 2 * EDGE);
     const left = Math.max(EDGE, Math.min(rect.left, window.innerWidth - width - EDGE));
     const top = rect.bottom + 4;
-    const maxHeight = Math.max(160, Math.min(window.innerHeight * 0.7, window.innerHeight - top - EDGE));
-    setPlace(was => (was.top === top && was.left === left && was.width === width && was.maxHeight === maxHeight ? was : { top, left, width, maxHeight }));
+    const under = window.innerHeight - top - EDGE;
+    const over = rect.top - 4 - EDGE;
+    const above = under < 160 && over > under;
+    const maxHeight = Math.max(0, Math.min(window.innerHeight * 0.7, above ? over : under));
+    const next: CSSProperties = above ? { bottom: window.innerHeight - rect.top + 4, left, width, maxHeight } : { top, left, width, maxHeight };
+    setPlace(was => (was.top === next.top && was.bottom === next.bottom && was.left === left && was.width === width && was.maxHeight === maxHeight ? was : next));
   }, [key]);
   useLayoutEffect(() => {
     if (open) measure();
