@@ -268,10 +268,12 @@ export const keptAmount = (count: number, cap: number, size: string): string => 
 export type ServerWords = 'our server' | 'this server' | 'the server';
 export const serverWords = (hosted: boolean | undefined): ServerWords => (hosted === undefined ? 'the server' : hosted ? 'our server' : 'this server');
 
+/** The question before the kept runs go, for one run or for several: what goes, then what stays. */
 export const askClearKept = (count: number, server: ServerWords): { what: string; stops: string } => ({
   what: count === 1 ? 'Clear the run kept in this browser?' : `Clear the ${count} runs kept in this browser?`,
   stops: `Runs saved on ${server} stay in Library.`,
 });
+/** The answer that clears them, with their number, and the one that keeps them. */
 export const clearKept = (count: number): string => `Clear ${countOf(count, 'run', 'runs')}`;
 export const keepKept = (count: number): string => (count === 1 ? 'Keep it' : 'Keep them');
 

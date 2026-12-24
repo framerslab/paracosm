@@ -252,7 +252,7 @@ test('a server that does not answer a Clear is said so, and is asked again on Tr
   expect(cleared.slice(2)).toEqual([null, null]);
 });
 
-test('a browser out of room says the last run was not kept, through a reload too, until a write succeeds', async ({ page }) => {
+test('a browser out of room says the last run was not kept, through a reload too, until Clear makes room', async ({ page }) => {
   await openStored(page, { look: 'light', kept: 5, run: 'ended', full: true });
   const row = storedRow(page, 'runs');
   const said = row.getByText(OUT_OF_ROOM, { exact: true });
@@ -263,7 +263,7 @@ test('a browser out of room says the last run was not kept, through a reload too
   await page.reload();
   await expect(said).toBeVisible();
 
-  await page.evaluate(() => sessionStorage.removeItem('stored-full'));
+  // Clear makes the room a write is refused for.
   await clearKeptButton(page).click();
   await row.getByRole('button', { name: 'Clear 5 runs', exact: true }).click();
   await expect(storedLine(page, 'runs')).toHaveText(NONE_KEPT);

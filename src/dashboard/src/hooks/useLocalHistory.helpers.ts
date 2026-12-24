@@ -131,6 +131,16 @@ export function writeHistory(
   }
 }
 
+/** Takes the ring out of the storage, which works where a write is refused. Answers whether it went. */
+export function forgetHistory(storage: StorageLike): boolean {
+  try {
+    storage.removeItem(HISTORY_STORAGE_KEY);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** What a browser's storage holds of the ring. */
 export interface StoredRuns {
   count: number;
