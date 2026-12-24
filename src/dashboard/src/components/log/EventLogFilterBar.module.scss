@@ -356,5 +356,8 @@
     font: 600 var(--font-read) / 1.4 var(--sans);
   }
 
-  .select { inline-size: 100%; }
+  .select {
+    inline-size: 100%;
+    max-inline-size: none;
+  }
 }

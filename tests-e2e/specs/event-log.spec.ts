@@ -182,12 +182,19 @@ test.describe('the example run', () => {
   test('from 320 to 1440 px the controls are one row, and the columns follow the width', async ({ page }) => {
     test.setTimeout(120_000);
     await openLog(page);
-    /** Where a row draws its kind, null where it draws none, and what happened. */
+    /** Where a row draws its kind, null where it draws none, and what happened; and what of its cells is cut or past its edges. */
     const cells = async () => (await reach(page, DECISION)).evaluate(el => {
-      const boxOf = (cell: Element | undefined) => cell!.getBoundingClientRect();
-      const what = boxOf([...el.children].find(cell => cell.hasAttribute('data-text')));
-      const kind = boxOf([...el.children].find(cell => cell.textContent === 'decision_made'));
-      return { kind: kind.width > 2 ? { top: kind.top, left: kind.left } : null, what: { bottom: what.bottom, right: what.right } };
+      const words = [...el.querySelectorAll('span')];
+      const cell = (text: string) => words.find(one => one.textContent === text)!;
+      const what = el.querySelector('[data-text]')!.getBoundingClientRect();
+      const kind = cell('decision_made').getBoundingClientRect();
+      const row = el.getBoundingClientRect();
+      return {
+        kind: kind.width > 2 ? { top: kind.top, left: kind.left } : null,
+        what: { bottom: what.bottom, right: what.right },
+        cut: ['Aria Chen', 'decision_made'].filter(text => cell(text).scrollWidth > cell(text).clientWidth),
+        past: words.filter(one => one.getBoundingClientRect().right > row.right).map(one => one.textContent),
+      };
     });
     for (const width of [320, 360, 390, 599, 600, 767, 768, 1024, 1100, 1440]) {
       await test.step(`${width} px`, async () => {
@@ -197,7 +204,9 @@ test.describe('the example run', () => {
         expect(await sideways(page), 'sideways').toEqual([]);
         await expect(find(page)).toBeVisible();
         await expect(count(page)).toBeVisible();
-        const { kind, what } = await cells();
+        const { kind, what, cut, past } = await cells();
+        expect(cut, 'the leader and the kind are whole').toEqual([]);
+        expect(past, 'nothing stands past the row').toEqual([]);
         if (width < 600) expect(kind!.top, 'the kind under what happened').toBeGreaterThanOrEqual(what.bottom - 1);
         else if (width < 768) expect(kind, 'no kind column').toBeNull();
         else expect(kind!.left, 'the kind right of what happened').toBeGreaterThanOrEqual(what.right);
@@ -233,12 +242,12 @@ test.describe('the example run', () => {
     await openLog(page);
     await scaleText(page, 2);
     await expect(filtersKey(page), 'the row folds behind Filters').toBeVisible();
-    const [what, kind] = await row(page, 0).evaluate(el => ['[data-text]', ':scope > :last-child'].map(cell => {
+    const [what, second] = await row(page, 0).evaluate(el => ['[data-text]', ':scope > :last-child'].map(cell => {
       const { top, bottom, width } = el.querySelector(cell)!.getBoundingClientRect();
       return { top, bottom, width };
     }));
-    expect(kind.width).toBeGreaterThan(2);
-    expect(kind.top, 'the kind stands under what happened').toBeGreaterThanOrEqual(what.bottom - 1);
+    expect(second.width).toBeGreaterThan(2);
+    expect(second.top, 'the kind stands under what happened').toBeGreaterThanOrEqual(what.bottom - 1);
     expect(await rowsOnOneRow(page)).toEqual([]);
     expect(await sideways(page)).toEqual([]);
 

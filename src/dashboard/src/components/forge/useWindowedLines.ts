@@ -106,6 +106,12 @@ export function useWindowedLines(lines: readonly WindowLine[], listEl: HTMLEleme
   const update = useCallback(() => {
     const now = latest.current;
     if (!listEl || !now.windowed) return;
+    // A new width can lay every line out anew, and only a render measures them: it asks for one, though the lines in view stay the same.
+    const width = listEl.clientWidth;
+    if (width > 0 && Math.abs(width - measuredWidth.current) > 1) {
+      setVersion((v) => v + 1);
+      return;
+    }
     const next = readView(listEl);
     const nextRange = windowRange({ count: now.heights.length, lineHeights: now.heights, scrollTop: next.scrollTop, viewport: next.viewport, overscan: OVERSCAN, keep: now.keep });
     if (nextRange.first !== now.range.first || nextRange.last !== now.range.last || nextRange.kept !== now.range.kept) setView(next);

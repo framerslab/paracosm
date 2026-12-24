@@ -110,20 +110,26 @@ async function openSimToolbox(page: Page): Promise<Locator> {
   await expect(toolbox).toBeVisible();
   return toolbox;
 }
-const eventLog = (page: Page) => page.getByRole('log', { name: 'Event log' });
+/** The Event Log's panel: its controls and its rows. */
+const eventLog = (page: Page) => page.locator('[data-event-log]');
+/** The log's count: in the tab row, and on a phone under its controls. */
+const logCount = (page: Page) => page.locator('[data-log-count]');
+/** The log's rows, one an event. */
+const logRows = (page: Page) => page.getByRole('log', { name: 'Event log' }).locator('[data-log-row]');
 
 /** The Event Log shows the three events of Aria Chen's tool and nothing of the other tool. */
 async function expectLogFilteredToLandingTool(page: Page): Promise<void> {
   const log = eventLog(page);
   await expect(log).toBeVisible();
-  await expect(log.getByText(`tool: ${LANDING}`)).toBeVisible();
-  await expect(log.getByRole('heading', { name: /^Event Log \(3 of \d+ events\)$/ })).toBeVisible();
+  await expect(log.getByText(LANDING, { exact: true })).toBeVisible();
+  await expect(logCount(page)).toHaveText(/^3 of \d+ events$/);
   // Its forge in turn 1, the report that used it in turn 1, the report that used it again in turn 2.
-  await expect(log.locator('summary')).toHaveText([
-    /forge_attempt\s*Aria Chen\s*T1\s*engineering/,
-    /specialist_done\s*Aria Chen\s*T1\s*engineering/,
-    /specialist_done\s*Aria Chen\s*T2\s*engineering/,
-  ]);
+  await expect(logRows(page)).toHaveCount(3);
+  for (const [place, name] of [
+    new RegExp(`Turn 1, Aria Chen, Engineering forged ${LANDING}\\. The judge approved it\\. forge_attempt$`),
+    /Turn 1, Aria Chen, Engineering: engineering report for turn 1\. specialist_done$/,
+    /Turn 2, Aria Chen, Engineering: engineering report for turn 2\. specialist_done$/,
+  ].entries()) await expect(logRows(page).nth(place)).toHaveAccessibleName(name);
   await expect(log).not.toContainText(WATER);
 }
 
@@ -365,9 +371,9 @@ for (const size of WIDTHS) {
         // Clear the tool chip, then filter by text instead.
         const log = eventLog(page);
         await log.getByRole('button', { name: 'Clear tool filter' }).click();
-        await expect(log.getByText(`tool: ${LANDING}`)).toHaveCount(0);
+        await expect(log.getByText(LANDING, { exact: true })).toHaveCount(0);
         expectAddressOnReplayLog(page, id);
-        await log.getByRole('searchbox', { name: /^Filter log by text/ }).fill('forge_attempt');
+        await log.getByRole('searchbox', { name: /^Find in events/ }).fill('forge_attempt');
         await expect.poll(() => new URL(page.url()).searchParams.get('logQuery')).toBe('forge_attempt');
         expectAddressOnReplayLog(page, id);
 
@@ -375,13 +381,12 @@ for (const size of WIDTHS) {
         expectAddressOnReplayLog(page, id);
         const reopened = eventLog(page);
         await expect(reopened).toBeVisible();
-        await expect(reopened.getByRole('searchbox', { name: /^Filter log by text/ })).toHaveValue('forge_attempt');
+        await expect(reopened.getByRole('searchbox', { name: /^Find in events/ })).toHaveValue('forge_attempt');
         // Show in Event Log keeps the log to the tool's actor, and clearing the tool leaves that:
         // of the replay's 13 forge events, the 6 of Aria Chen and none of Dietrich Voss's 7.
         expect(new URL(page.url()).searchParams.get('logLeader')).toBe('Aria Chen');
-        await expect(reopened.locator('summary')).toHaveCount(6);
-        await expect(reopened).toContainText(/forge_attempt\s*Aria Chen/);
-        await expect(reopened).not.toContainText(/forge_attempt\s*Dietrich Voss/);
+        await expect(logRows(page)).toHaveCount(6);
+        for (const name of await logRows(page).evaluateAll(rows => rows.map(row => row.textContent ?? ''))) expect(name).toMatch(/Aria Chen.*forge_attempt$/);
         await page.screenshot({ path: `${PICTURES}/${size.width}-${look}-log-filter-kept-after-refresh.png` });
       });
 
@@ -664,13 +669,12 @@ for (const size of WIDTHS) {
 
       const log = eventLog(page);
       await expect(log).toBeVisible();
-      await expect(log.getByText(`tool: ${WATER}`)).toBeVisible();
-      await expect(log.getByRole('heading', { name: /^Event Log \(2 of \d+ events\)$/ })).toBeVisible();
+      await expect(log.getByText(WATER, { exact: true })).toBeVisible();
+      await expect(logCount(page)).toHaveText(/^2 of \d+ events$/);
       // Its forge in turn 1 and the one report that used it.
-      await expect(log.locator('summary')).toHaveText([
-        /forge_attempt\s*Dietrich Voss\s*T1\s*medical/,
-        /specialist_done\s*Dietrich Voss\s*T1\s*medical/,
-      ]);
+      await expect(logRows(page)).toHaveCount(2);
+      await expect(logRows(page).first()).toHaveAccessibleName(new RegExp(`Turn 1, Dietrich Voss, Medical forged ${WATER}\\. The judge approved it\\. forge_attempt$`));
+      await expect(logRows(page).last()).toHaveAccessibleName(/Turn 1, Dietrich Voss, Medical: medical report for turn 1\. specialist_done$/);
       await expect(log).not.toContainText(LANDING);
       // The dialog left with its tab.
       await expect(toolboxDialog(page)).toHaveCount(0);

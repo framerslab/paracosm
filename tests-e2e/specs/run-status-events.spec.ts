@@ -81,6 +81,6 @@ test.describe('Run status events @status', () => {
     // the two status frames and each leader's turn_start.
     await openTab(page, 'settings');
     await page.getByRole('tab', { name: 'Event Log', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Event Log (4 events)' })).toBeVisible();
+    await expect(page.locator('[data-log-count]')).toHaveText('4 events');
   });
 });

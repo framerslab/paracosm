@@ -19,7 +19,7 @@ import { useWindowedLines, type WindowLine } from '../forge/useWindowedLines';
 import { OVERSCAN } from '../forge/windowedLines';
 import { AiWritten } from '../shared/AiWritten';
 import { rowOf } from './EventLogPanel.helpers';
-import { LOG_COLUMNS, LOG_WORDS, eventTurn, eventWords, holdsModelWords } from './eventLogWords';
+import { LOG_COLUMNS, LOG_WORDS, eventTurn, eventWords, holdsModelWords, rowName } from './eventLogWords';
 import styles from './EventLogRows.module.scss';
 
 /** A row's height, and an open one's, before any is measured, in px. */
@@ -96,20 +96,21 @@ const EventRow = memo(function EventRow({ event, place, line, open, stop, onTogg
       <button
         type="button"
         className={styles.row}
+        aria-label={rowName(event, place)}
         aria-expanded={open}
         aria-controls={open ? dataId : undefined}
         tabIndex={stop ? 0 : -1}
         data-log-row={place}
         onClick={() => onToggle(place)}
       >
-        <span className={styles.no}>{place}<span className="sr-only">, </span></span>
-        {turn && <span className={styles.turn}><span className={styles.turnWord}>{LOG_COLUMNS.turn} </span>{turn}<span className="sr-only">, </span></span>}
-        {event.leader && <span className={styles.leader} translate="no">{event.leader}<span className="sr-only">, </span></span>}
-        <span className={styles.what} data-text="body">
-          {lead}<AiWritten authored={authored}>{text}</AiWritten>
-          {!/[.!?…]$/.test(text) && <span className="sr-only">, </span>}
+        <span className={styles.no}>{place}</span>
+        <span className={styles.what} data-text="body">{lead}<AiWritten authored={authored}>{text}</AiWritten></span>
+        {/* The second line on a phone; in the table each cell stands in its column. */}
+        <span className={styles.meta}>
+          {turn && <span className={styles.turn}><span className={styles.turnWord}>{LOG_COLUMNS.turn} </span>{turn}</span>}
+          {event.leader && <span className={styles.leader} translate="no">{event.leader}</span>}
+          <span className={styles.kind} translate="no">{event.type}</span>
         </span>
-        <span className={styles.kind} translate="no">{event.type}</span>
       </button>
       {open && (
         <div id={dataId} className={styles.open}>
@@ -146,6 +147,8 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
   const [inList, setInList] = useState(false);
   const [endOut, setEndOut] = useState(false);
   const following = useRef(false);
+  /** Where the list stood when its end was last read: it leaves its end only when the reader scrolls up from there. */
+  const stoodAt = useRef(0);
   const focusAsked = useRef(false);
 
   /** What scrolls: the rows, or on a short window the panel that holds them. */
@@ -155,14 +158,28 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
     return getComputedStyle(rows).overflowY === 'visible' ? rows.closest<HTMLElement>('[data-event-log]') : rows;
   }, []);
 
-  /** Reads how far the list's end is; after a scroll, whether the list follows new events. */
+  /**
+   * Reads how far the list's end is, and after a scroll whether the list
+   * follows new events: from its end on, until the reader scrolls up. Rows
+   * that came since the scroll put the end further off and change nothing.
+   */
   const readEnd = useCallback((scrolled: boolean) => {
     const box = scrollBox();
     if (!box) return;
     const left = box.scrollHeight - box.scrollTop - box.clientHeight;
     const long = box.scrollHeight > box.clientHeight + 1;
-    if (scrolled) following.current = long && left < AT_END;
-    setEndOut(long && left >= AT_END);
+    if (scrolled) {
+      if (long && left < AT_END) following.current = true;
+      else if (box.scrollTop < stoodAt.current) following.current = false;
+    }
+    stoodAt.current = box.scrollTop;
+    setEndOut(long && left >= AT_END && !following.current);
+  }, [scrollBox]);
+
+  /** Holds the list at its end while it follows. */
+  const holdEnd = useCallback(() => {
+    const box = scrollBox();
+    if (box && following.current) box.scrollTop = box.scrollHeight;
   }, [scrollBox]);
 
   useEffect(() => {
@@ -177,14 +194,13 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
   useEffect(() => {
     if (!inner || typeof ResizeObserver === 'undefined') return undefined;
     const observer = new ResizeObserver(() => {
-      const box = scrollBox();
-      if (box && following.current) box.scrollTop = box.scrollHeight;
+      holdEnd();
       readEnd(false);
     });
     observer.observe(inner);
     if (scroller.current) observer.observe(scroller.current);
     return () => observer.disconnect();
-  }, [inner, scrollBox, readEnd]);
+  }, [inner, holdEnd, readEnd]);
 
   // Another list starts from its top, with every row shut.
   const listed = useRef(listOf);
@@ -210,6 +226,8 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
   // past the list's start, `OVERSCAN` rows stand rendered over the view.
   const stop = at >= 0 && ((at >= win.first && at <= win.last) || at === win.kept) ? at
     : win.windowed && win.first > 0 ? Math.min(win.first + OVERSCAN, win.last) : win.first;
+
+  useLayoutEffect(holdEnd, [shown, holdEnd]);
 
   /** Gives a rendered row focus and brings it into view; false where it is not rendered. */
   const focusRow = useCallback((line: number): boolean => {
@@ -264,8 +282,7 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
   const goToLatest = () => {
     moveTo(shown.length - 1);
     following.current = true;
-    const box = scrollBox();
-    if (box) box.scrollTop = box.scrollHeight;
+    holdEnd();
   };
 
   // The rows in view, and the row that holds focus apart from them when it is
@@ -280,7 +297,7 @@ export function EventLogRows({ events, shown, listOf }: EventLogRowsProps) {
 
   return (
     <>
-      {/* The heads name the columns to the eye; a row's own words name them to a screen reader. */}
+      {/* The heads name the columns to the eye; a row's own name says them to a screen reader. */}
       <div className={styles.headBox} aria-hidden="true">
         <div className={styles.heads}>
           <span className={styles.no}>{LOG_COLUMNS.no}</span>

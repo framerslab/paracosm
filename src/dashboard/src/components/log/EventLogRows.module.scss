@@ -1,9 +1,9 @@
 // The Event Log's table (EventLogRows.tsx). Its layout follows the page
 // column's width in the rows' own type size, so a larger text falls back to
 // the layout a narrower window has:
-// - under 552 px of column, two lines a row: what happened, and under it the
-//   turn, the leader and the kind;
-// - from 552 px (a 600 px window) the table without its kind column;
+// - in a window under 600 px, two lines a row: what happened, and under it
+//   the turn, the leader and the kind;
+// - from 600 px (552 px of column) the table without its kind column;
 // - from 720 px (a 768 px window), 48 times the type size, every column.
 // At 200 per cent text the widest column is 40 times the type size, and the
 // rows take their two lines.
@@ -15,7 +15,9 @@
 }
 
 @mixin table-without-kinds {
-  @container event-log (min-width: 36.7em) and (max-width: 719.9px) { @content; }
+  @media (min-width: 600px) {
+    @container event-log (min-width: 36.7em) and (max-width: 719.9px) { @content; }
+  }
 }
 
 @mixin any-table {
@@ -111,7 +113,7 @@
 .row {
   box-sizing: border-box;
   display: grid;
-  grid-template-columns: max-content minmax(0, max-content) minmax(max-content, 1fr);
+  grid-template-columns: minmax(0, 1fr);
   row-gap: 2px;
   inline-size: 100%;
   min-block-size: 66px;
@@ -145,8 +147,6 @@
 
 // What happened: one line, cut where it does not fit; the open row says it whole.
 .what {
-  grid-column: 1 / -1;
-  grid-row: 1;
   min-inline-size: 0;
   overflow: hidden;
   color: var(--text-1);
@@ -159,7 +159,31 @@
     white-space: normal;
   }
 
-  @include any-table { grid-column: 4; }
+  @include any-table {
+    grid-column: 4;
+    grid-row: 1;
+  }
+}
+
+// The second line on a phone, with a dot between what it holds: an event
+// outside the turns has no turn, and one of the whole run no leader. The
+// leader gives way first where the line is too narrow for all three.
+.meta {
+  display: flex;
+  min-inline-size: 0;
+  white-space: nowrap;
+
+  > * + *::before {
+    content: ' · ';
+    font-family: var(--sans);
+    white-space: pre;
+  }
+
+  @include any-table {
+    display: contents;
+
+    > * + *::before { content: none; }
+  }
 }
 
 .no {
@@ -174,10 +198,8 @@
 }
 
 .turn {
-  grid-column: 1;
-  grid-row: 2;
+  flex: none;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 
   @include any-table {
     grid-column: 2;
@@ -191,12 +213,10 @@
 }
 
 .leader {
-  grid-column: 2;
-  grid-row: 2;
-  min-inline-size: 0;
+  flex: 0 1000 auto;
+  min-inline-size: 2.5em;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 
   @include any-table {
     grid-column: 3;
@@ -205,13 +225,11 @@
 }
 
 .kind {
-  grid-column: 3;
-  grid-row: 2;
+  flex: 0 1 auto;
   min-inline-size: 0;
   overflow: hidden;
   font-family: var(--mono);
   text-overflow: ellipsis;
-  white-space: nowrap;
 
   @include table {
     grid-column: 5;
@@ -219,17 +237,6 @@
   }
 
   @include table-without-kinds { display: none; }
-}
-
-// A dot between what the second line holds: an event outside the turns has no turn, and one of the whole run no leader.
-.turn + .leader::before,
-.turn ~ .kind::before,
-.leader ~ .kind::before {
-  content: ' · ';
-  font-family: var(--sans);
-  white-space: pre;
-
-  @include any-table { content: none; }
 }
 
 // ── An open row's data ────────────────────────────────────────────────────
