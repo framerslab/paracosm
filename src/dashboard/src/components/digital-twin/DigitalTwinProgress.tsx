@@ -12,9 +12,9 @@ import { AiWritten, isAiWritten } from '../shared/AiWritten';
  * When the artifact lands, SimView swaps to DigitalTwinPanel.
  *
  * A run that was stopped before its last turn stays here (`stopped`):
- * the title says so, the clock holds, the turn and the counters keep
- * what arrived, and the live log gives way to the playback over the
- * same events. No result panel follows a stopped run.
+ * the title says so and at which turn, the clock goes, the turn and the
+ * counters keep what arrived, and the live log gives way to the playback
+ * over the same events. No result panel follows a stopped run.
  *
  * @module paracosm/dashboard/digital-twin/DigitalTwinProgress
  */
@@ -91,7 +91,7 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
 
-  // The clock runs while the run does: a stopped run keeps the time it had.
+  // The clock runs while the run does: a stopped run shows none.
   useEffect(() => {
     if (stopped) return;
     const id = window.setInterval(() => {
@@ -140,8 +140,9 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
           {stopped ? 'Digital Twin · Stopped' : 'Digital Twin · Running'}
         </h2>
         {stopped ? (
+          // No clock: the view counts from when it was put on the page, which a visit to another tab starts again.
           <span className={styles.timer}>
-            Stopped at turn {Math.max(turn, 1)} of {maxTurns} · {elapsedSec}s elapsed
+            Stopped at turn {Math.max(turn, 1)} of {maxTurns}
           </span>
         ) : (
           <span className={styles.timer}>

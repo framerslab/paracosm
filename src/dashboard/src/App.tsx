@@ -1683,6 +1683,10 @@ function AppContent() {
   // lets a stopped run go, so no later frame says how far it got.
   const twinTurn = Math.max(interventionState.turn, 1);
   const twinLeader = interventionState.actorIds[0];
+  // The run's turns come with its leader, in the run's first status frame.
+  // Until then the head names none: the page's state starts at a count of
+  // its own, which is no fact of this run.
+  const twinTurns = twinLeader !== undefined ? interventionState.maxTurns : 0;
   const twinTurnDone = twinLeader !== undefined && interventionState.actors[twinLeader]?.events.some(event =>
     event.type === 'turn_done' && event.turn === interventionState.turn) === true;
   let twinRunState = 'Starting the run. Turn 1 is on its way.';
@@ -1936,12 +1940,13 @@ function AppContent() {
                         name: `Digital twin${twinName ? `, ${twinName}` : ''}`,
                         payer: headPayer ?? 'unknown',
                       }}
-                      scenario={scenario.labels.name} leaders={1} turns={interventionState.maxTurns}
+                      scenario={scenario.labels.name} leaders={1} turns={twinTurns}
                       status={twinRunState} warning={offline || shownTwinStop?.by === 'other'}
                       recoveryHref={shownTwinStop ? '/sim?tab=quickstart&make=twin' : undefined}
                       onRecovery={backToTwinFields}
                       recovered={false} toolCount={toolRegistry.counts.tools}
-                      spend={showTwinUsage ? interventionState.cost?.totalCostUSD ?? 0 : 0}
+                      // A twin's spend shows once the server has named its run under the visitor's key, as its other figures do.
+                      spend={showTwinUsage ? interventionState.cost?.totalCostUSD ?? 0 : null}
                       canStop={canStopTwin} action={action === 'stop' ? action : null}
                       stopping={stopping !== null && stopping === sse.runKey}
                       stopMessage={stopMessage}

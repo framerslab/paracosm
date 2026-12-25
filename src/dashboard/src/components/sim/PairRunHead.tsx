@@ -22,7 +22,8 @@ interface PairRunHeadProps {
   recovered: boolean;
   models?: Readonly<Record<string, string>>;
   toolCount: number;
-  spend: number;
+  /** What the run has spent on the visitor's own key; null while nothing says the figure is this run's, and the line is left out. */
+  spend: number | null;
   canStop: boolean;
   action: RunHeadAction;
   stopping: boolean;
@@ -113,7 +114,7 @@ export function PairRunHead({
           {warning && <span className={styles.runGlyph} aria-hidden="true">▲ </span>}
           {status}
         </p>
-        {own && <p className={styles.runSpend}>{billingLine(spend, facts?.estimate)}</p>}
+        {own && spend !== null && <p className={styles.runSpend}>{billingLine(spend, facts?.estimate)}</p>}
         {canStop && action !== 'stop' &&
           <button id="watch-stop-key" ref={stopKey} type="button" className={styles.runKey} data-phone-stop={own ? undefined : 'menu'}
             aria-label="Stop the run" onClick={onAskStop}>

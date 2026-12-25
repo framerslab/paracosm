@@ -487,7 +487,7 @@ test.describe('Digital Twin events @twin', () => {
     await expect(running(page)).toHaveCount(0);
     await expect(head.getByRole('status')).toHaveText('You stopped the run at turn 2. The twin’s fields are kept on Run.');
     await expect(stopKey(page)).toHaveCount(0);
-    await expect(page.getByText(/^Stopped at turn 2 of 2 · \d+s elapsed$/)).toBeVisible();
+    await expect(page.getByText('Stopped at turn 2 of 2', { exact: true })).toBeVisible();
     await expect(stat(page, 'Turn')).toContainText('2 / 2');
     await expect(stat(page, 'Tools forged')).toContainText('1');
     await expect(heldPlayback(page)).toBeVisible();
