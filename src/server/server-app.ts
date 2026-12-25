@@ -6627,8 +6627,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // alone: over their day, or the server at its run cap. The visitor's
         // run in flight, which this run replaces and stops as it opens, does
         // not count against them, nor does a run their Clear stopped right
-        // before; every other run still settling does, and so does a Digital
-        // Twin run of theirs, which nothing stops
+        // before, a Digital Twin run of theirs included, which the same
+        // signal stops; every other run still settling does
         // (LiveRunRegistry.checkCapacity). The new run's runner waits for the
         // run it replaced to settle (startWithConfig).
         if (overTheDay()) return;
@@ -7509,7 +7509,9 @@ if (foot) mountSiteFoot(foot);
         try {
           // The run this one replaced gets up to 5 s to settle first, so its
           // last model calls do not run beside this run's first. A Digital
-          // Twin run takes no signal, so there is nothing to wait for.
+          // Twin run it replaced is stopped by the same signal and is not
+          // waited for: this run starts when it always has, and the twin's
+          // own request answers once the call it has out comes back.
           if (replacing.some(replaced => replaced.inFlight)) {
             console.log(`  [setup] Run ${run.key} waits for run ${replacing.map(replaced => replaced.key).join(' and run ')}, which it replaced, to stop`);
             const waitStart = Date.now();

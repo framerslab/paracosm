@@ -11,10 +11,16 @@ import { AiWritten, isAiWritten } from '../shared/AiWritten';
  * just clicked Run) and there is no `interventionArtifact` yet.
  * When the artifact lands, SimView swaps to DigitalTwinPanel.
  *
+ * A run that was stopped before its last turn stays here (`stopped`):
+ * the title says so, the clock holds, the turn and the counters keep
+ * what arrived, and the live log gives way to the playback over the
+ * same events. No result panel follows a stopped run.
+ *
  * @module paracosm/dashboard/digital-twin/DigitalTwinProgress
  */
 import { useEffect, useRef, useState } from 'react';
 import type { GameState } from '../../hooks/useGameState';
+import { DigitalTwinPlayback } from './DigitalTwinPanel';
 import styles from './DigitalTwinProgress.module.scss';
 
 export interface DigitalTwinProgressProps {
@@ -27,6 +33,12 @@ export interface DigitalTwinProgressProps {
    * none.
    */
   showUsage?: boolean;
+  /**
+   * True once the run was stopped before its last turn: by its visitor's
+   * Stop, by their next run, or by the server. The view keeps the turns and
+   * events that arrived and plays them back.
+   */
+  stopped?: boolean;
 }
 
 const EVENT_LABELS: Record<string, string> = {
@@ -73,18 +85,20 @@ function EventExcerpt({ event }: { event: { data?: Record<string, unknown> } }) 
 }
 
 
-export function DigitalTwinProgress({ state, subject, intervention, showUsage = false }: DigitalTwinProgressProps) {
+export function DigitalTwinProgress({ state, subject, intervention, showUsage = false, stopped = false }: DigitalTwinProgressProps) {
   const [elapsedSec, setElapsedSec] = useState(0);
   const startedAtRef = useRef<number>(Date.now());
   const scrollRef = useRef<HTMLDivElement>(null);
   const pinnedRef = useRef(true);
 
+  // The clock runs while the run does: a stopped run keeps the time it had.
   useEffect(() => {
+    if (stopped) return;
     const id = window.setInterval(() => {
       setElapsedSec(Math.round((Date.now() - startedAtRef.current) / 1000));
     }, 500);
     return () => window.clearInterval(id);
-  }, []);
+  }, [stopped]);
 
   // Pull the actor side state for the (single) leader. Digital-twin runs
   // emit events under one leader name; gameState picks that up the
@@ -122,12 +136,18 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
     <div className={styles.root}>
       <div className={styles.headerRow}>
         <h2 className={styles.title}>
-          <span className={styles.spinner} aria-hidden="true" />
-          Digital Twin · Running
+          {!stopped && <span className={styles.spinner} aria-hidden="true" />}
+          {stopped ? 'Digital Twin · Stopped' : 'Digital Twin · Running'}
         </h2>
-        <span className={styles.timer}>
-          {elapsedSec}s elapsed · streaming live · {maxTurns} {maxTurns === 1 ? 'turn' : 'turns'} × LLM decisions
-        </span>
+        {stopped ? (
+          <span className={styles.timer}>
+            Stopped at turn {Math.max(turn, 1)} of {maxTurns} · {elapsedSec}s elapsed
+          </span>
+        ) : (
+          <span className={styles.timer}>
+            {elapsedSec}s elapsed · streaming live · {maxTurns} {maxTurns === 1 ? 'turn' : 'turns'} × LLM decisions
+          </span>
+        )}
       </div>
 
       <div className={styles.cardsRow}>
@@ -197,16 +217,19 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
         </div>
       </div>
 
+      {/* A stopped run plays back what arrived, in place of the log that followed it live. */}
+      {stopped && events.length > 0 ? <DigitalTwinPlayback state={state} /> : (
       <div className={styles.eventLog}>
         <div className={styles.eventLogHeader}>
-          <span className={styles.eventLogTitle}>Live event log · streaming from /events</span>
+          <span className={styles.eventLogTitle}>{stopped ? 'Event log' : 'Live event log · streaming from /events'}</span>
           <span className={styles.timer}>{events.length} events</span>
         </div>
         <div ref={scrollRef} onScroll={onScroll} className={styles.eventLogScroll}>
           {events.length === 0 ? (
             <div className={styles.eventEmpty}>
               {/* The run opens once its scenario is ready: on a dashboard on this computer the first run on a model writes it. */}
-              {leaderId ? 'Waiting for the first server event…' : 'Preparing the scenario. The first run on a model writes it before Turn 1, which takes minutes on a local model.'}
+              {stopped ? 'No event had arrived when the run stopped.'
+                : leaderId ? 'Waiting for the first server event…' : 'Preparing the scenario. The first run on a model writes it before Turn 1, which takes minutes on a local model.'}
             </div>
           ) : (
             events.map((event) => (
@@ -223,6 +246,7 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }

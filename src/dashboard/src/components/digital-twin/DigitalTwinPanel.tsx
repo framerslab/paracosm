@@ -484,9 +484,10 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
  *
  * Reads events directly from gameState (the same stream
  * DigitalTwinProgress consumed live), so the playback timeline matches
- * the live feed exactly.
+ * the live feed exactly. The progress view shows it too, over the events
+ * that arrived, once its run was stopped.
  */
-function DigitalTwinPlayback({ state }: { state?: GameState }) {
+export function DigitalTwinPlayback({ state }: { state?: GameState }) {
   const events = useMemo(() => {
     if (!state) return [];
     const leaderId = state.actorIds[0];
