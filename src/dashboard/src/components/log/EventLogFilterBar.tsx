@@ -180,12 +180,16 @@ function Turns({ range, maxTurn, onChange, words }: { range: LogFilters['turnRan
   const set = { from: String(range ? range[0] : 0), to: String(range ? range[1] : maxTurn) };
   const [typed, setTyped] = useState<{ from: string; to: string } | null>(null);
   const shown = typed ?? set;
+  // The turn each field last held, by the field: the filter set puts the smaller first, whichever field it was typed in.
+  const held = useRef(set);
+  if (typed === null) held.current = set;
   const type = (end: 'from' | 'to', text: string) => {
     const next = { ...shown, [end]: text };
     setTyped(next);
+    if (text.trim() !== '') held.current = { ...held.current, [end]: text };
     // An emptied end keeps the turn it held, so the other end can still be set.
-    const from = Number(next.from.trim() === '' ? set.from : next.from);
-    const to = Number(next.to.trim() === '' ? set.to : next.to);
+    const from = Number(next.from.trim() === '' ? held.current.from : next.from);
+    const to = Number(next.to.trim() === '' ? held.current.to : next.to);
     if (Number.isFinite(from) && Number.isFinite(to)) onChange({ turnRange: turnRangeOf(from, to, maxTurn) });
   };
   const field = (end: 'from' | 'to') => (
