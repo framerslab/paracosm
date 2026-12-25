@@ -24,11 +24,20 @@
  * Delete server data drops every finished run the server holds and tells the
  * pages showing one. A finished twin's result is such a view, so it empties
  * too: the server holds nothing of that run to show again.
+ *
+ * A twin on Watch carries the run head a pair carries, with its Stop. Watch
+ * had no Stop for a twin: the only way out was Clear local data, which kept
+ * nothing. Stop posts the run's key and token, the server ends the run, and
+ * Watch keeps what arrived: the turn it stopped at, the events and their
+ * playback, and the way back to the card, whose fields are as they were. A
+ * stopped twin shows no result.
  */
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page, type Route } from '@playwright/test';
 import { openTab } from '../support/frame.js';
-import { TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, twinRows } from '../support/digital-twin-run.js';
+import {
+  TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, twinEventsBeforeHold, twinRows,
+} from '../support/digital-twin-run.js';
 import { noRunOnPage, pressStart } from '../support/start-run.js';
 import { finishedRun } from '../support/run-again.js';
 
@@ -42,8 +51,15 @@ const ADMIN_TOKEN = 'e2e-twin-admin-token';
 const ADMIN_TOKEN_KEY = 'paracosm:adminToken';
 const LEADER = 'Cautious Methodical Evaluator';
 const ROWS = twinRows(twinEvents(LEADER));
+/** The rows of a twin the held engine wrote before it waited. */
+const HELD_ROWS = twinRows(twinEventsBeforeHold(LEADER));
 
 const running = (page: Page) => page.getByRole('heading', { name: /Digital Twin · Running/ });
+const stopped = (page: Page) => page.getByRole('heading', { name: 'Digital Twin · Stopped' });
+/** Watch's run head: the pair's, which a twin carries too. */
+const runHead = (page: Page) => page.locator('#tabpanel-sim section[aria-label="Run"]');
+const stopKey = (page: Page) => page.getByRole('button', { name: 'Stop the run', exact: true });
+const heldPlayback = (page: Page) => page.getByRole('heading', { name: `Playback · ${HELD_ROWS} / ${HELD_ROWS} events` });
 const result = (page: Page) => page.getByRole('heading', { name: 'Digital Twin · Intervention Result' });
 const playback = (page: Page, position: number) => page.getByRole('heading', { name: `Playback · ${position} / ${ROWS} events` });
 const dismiss = (page: Page) => page.getByRole('button', { name: 'Clear · run another' });
@@ -99,6 +115,21 @@ function savedRun(): { name: string; mimeType: string; buffer: Buffer } {
     schemaVersion: 3,
   };
   return { name: 'mars-saved-run.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(save)) };
+}
+
+/**
+ * Sends the page's twin to the engine that waits part way through its run
+ * until it is stopped, and returns the run key and token the page posted.
+ */
+async function holdEngine(page: Page): Promise<{ runKey?: string; runToken?: string }> {
+  const launch: { runKey?: string; runToken?: string } = {};
+  await page.route(TWIN_ROUTE, route => {
+    const body = route.request().postDataJSON() as { runKey: string; runToken: string; subject: Record<string, unknown> };
+    launch.runKey = body.runKey;
+    launch.runToken = body.runToken;
+    return route.continue({ postData: JSON.stringify({ ...body, subject: { ...body.subject, id: TWIN_ENGINE_HELD } }) });
+  });
+  return launch;
 }
 
 /**
@@ -373,12 +404,113 @@ test.describe('Digital Twin events @twin', () => {
     await page.route(TWIN_ROUTE, async route => {
       const answer = await route.fetch();
       const json = await answer.json() as { artifact: Record<string, unknown> };
-      await route.fulfill({ response: answer, json: { ...json, artifact: { ...json.artifact, aborted: true } } });
+      const providerError = { kind: 'quota', provider: 'openai', message: 'No credits' };
+      await route.fulfill({ response: answer, json: { ...json, artifact: { ...json.artifact, aborted: true, providerError } } });
     });
     await startRun(page);
     await expect(result(page)).toBeVisible();
     await expect(page.getByRole('region', { name: 'Run status' })
       .getByRole('status', { name: /^Simulation status: Interrupted/ })).toBeVisible();
+  });
+
+  test('a twin whose answer comes back cut short shows no result: Watch keeps its progress, stopped', async ({ page }) => {
+    // The server stopped the twin with no Stop from this page: its answer is what the engine had, marked aborted.
+    // The answer waits until the run's events are on the page, as the server answers once its engine has returned.
+    let release = () => {};
+    const released = new Promise<void>(resolve => { release = resolve; });
+    await page.route(TWIN_ROUTE, async route => {
+      const answer = await route.fetch();
+      const json = await answer.json() as { artifact: Record<string, unknown> };
+      await released;
+      await route.fulfill({ response: answer, json: { ...json, artifact: { ...json.artifact, aborted: true } } });
+    });
+    await startRun(page);
+    await expectProgressOfWholeRun(page);
+    release();
+    await expect(stopped(page)).toBeVisible();
+    await expect(running(page)).toHaveCount(0);
+    await expect(result(page)).toHaveCount(0);
+    // The line opens with its warning mark, which a screen reader skips.
+    await expect(runHead(page).getByRole('status'))
+      .toContainText('The run stopped at turn 2: the server interrupted it. The twin’s fields are kept on Run.');
+    await expect(stopKey(page)).toHaveCount(0);
+    await expect(playback(page, ROWS)).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Run status' })
+      .getByRole('status', { name: /^Simulation status: Interrupted/ })).toBeVisible();
+  });
+
+  test('Stop on Watch stops a running twin: the page posts the stop, says at which turn, keeps its events, and the card keeps its fields', async ({ page }) => {
+    const launch = await holdEngine(page);
+    await page.goto(TWIN_TAB);
+    await page.getByRole('button', { name: 'Patient · treatment' }).click();
+    const fields = twinCard(page).locator('input, textarea, select');
+    const values = () => fields.evaluateAll(nodes => nodes.map(node =>
+      (node as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value,
+    ));
+    const before = await values();
+    expect(before.length).toBeGreaterThan(0);
+    await twinButton(page).click();
+
+    // The running twin: the run head a pair has, over the twin's progress, with its Stop.
+    await expect(running(page)).toBeVisible();
+    const head = runHead(page);
+    await expect(head.getByRole('heading', { name: 'Digital twin, Maria Chen', exact: true })).toBeVisible();
+    await expect(head).toContainText('1 leader · 2 turns');
+    await expect(stat(page, 'Turn')).toContainText('2 / 2');
+    await expect(page.getByText(`${HELD_ROWS} events`, { exact: true })).toBeVisible();
+    await expect(head.getByRole('status')).toHaveText('Turn 2 is running.');
+    await expect(result(page)).toHaveCount(0);
+
+    // The key asks first. Escape keeps the run and gives the key its focus back.
+    await stopKey(page).click();
+    const fold = head.getByRole('group', { name: 'Stop the run? Turns that arrived stay on this page.' });
+    await expect(fold.getByRole('button', { name: 'Keep watching', exact: true })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(fold).toHaveCount(0);
+    await expect(stopKey(page)).toBeFocused();
+    await expect(running(page)).toBeVisible();
+
+    // Enter on the key asks again, and the confirmation posts the stop: the run's key, and its token in the header.
+    await page.keyboard.press('Enter');
+    await expect(fold).toBeVisible();
+    const posted = page.waitForRequest(sent => sent.method() === 'POST' && new URL(sent.url()).pathname === '/clear'
+      && (sent.postData() ?? '').includes('"stop":true'));
+    await fold.getByRole('button', { name: 'Stop the run', exact: true }).click();
+    const stop = await posted;
+    expect(typeof launch.runKey).toBe('string');
+    expect(stop.postDataJSON()).toEqual({ runKey: launch.runKey, stop: true });
+    expect(stop.headers()['x-paracosm-run-token']).toBe(`${launch.runKey}.${launch.runToken}`);
+    expect(await (await stop.response())?.json()).toEqual({ cleared: true, runKey: launch.runKey });
+
+    // The stopped twin: the turn it stopped at, the turns and events that arrived, their playback, and no Stop.
+    await expect(stopped(page)).toBeVisible();
+    await expect(running(page)).toHaveCount(0);
+    await expect(head.getByRole('status')).toHaveText('You stopped the run at turn 2. The twin’s fields are kept on Run.');
+    await expect(stopKey(page)).toHaveCount(0);
+    await expect(page.getByText('Stopped at turn 2 of 2', { exact: true })).toBeVisible();
+    await expect(stat(page, 'Turn')).toContainText('2 / 2');
+    await expect(stat(page, 'Tools forged')).toContainText('1');
+    await expect(heldPlayback(page)).toBeVisible();
+    await expect(page.getByText('Turn 1: HbA1c is falling.')).toBeVisible();
+    await expect(page.getByText('Week 8 labs').first()).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Run status' })
+      .getByRole('status', { name: /^Simulation status: Interrupted\./ })).toBeVisible();
+
+    // The stopped twin's request answers with what the engine had. The page shows none of it as a result.
+    await twinAnswerHandled(page);
+    await expect(result(page)).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: /Final state/ })).toHaveCount(0);
+    await expect(stopped(page)).toBeVisible();
+
+    // The way back: Run's Digital twin tab, the card's fields as they were. Watch keeps the stopped twin.
+    await head.getByRole('link', { name: 'Go to Run', exact: true }).click();
+    await expect(runTab(page)).toHaveAttribute('aria-current', 'page');
+    await expect(page).toHaveURL(/[?&]make=twin\b/);
+    expect(await values()).toEqual(before);
+    await expect(twinButton(page)).toBeEnabled();
+    await openTab(page, 'sim');
+    await expect(stopped(page)).toBeVisible();
+    await expect(heldPlayback(page)).toBeVisible();
   });
 
   test('clearing local data clears the result', async ({ page }) => {
@@ -737,6 +869,39 @@ test.describe('Digital Twin pictures', () => {
           path: `test-pictures/twin-result/result-${viewport.width}-${look}.png`,
           animations: 'disabled',
         });
+      });
+    }
+
+    for (const look of ['light', 'dark'] as const) {
+      test(`Stop on a running twin, its question and the stopped twin at ${viewport.width} in ${look} @twin-picture`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await page.emulateMedia({ colorScheme: look });
+        await holdEngine(page);
+        await startRun(page);
+        await expect(running(page)).toBeVisible();
+        await expect(page.getByText(`${HELD_ROWS} events`, { exact: true })).toBeVisible();
+        await expect(page.locator('html')).toHaveCSS('color-scheme', look);
+        // On a phone a run that is not on the visitor's own key keeps Stop in the run menu.
+        const phone = viewport.width < 600;
+        const menuStop = page.getByRole('menuitem', { name: 'Stop the run', exact: true });
+        if (phone) {
+          await page.getByRole('button', { name: 'Open run actions menu' }).click();
+          await expect(menuStop).toBeVisible();
+        } else {
+          await expect(stopKey(page)).toBeVisible();
+        }
+        await page.screenshot({ path: `test-pictures/twin-result/stop-running-${viewport.width}-${look}.png`, animations: 'disabled' });
+
+        if (phone) await menuStop.click();
+        else await stopKey(page).click();
+        await expect(page.getByRole('button', { name: 'Keep watching', exact: true })).toBeFocused();
+        await page.screenshot({ path: `test-pictures/twin-result/stop-asked-${viewport.width}-${look}.png`, animations: 'disabled' });
+
+        await stopKey(page).click();
+        await expect(stopped(page)).toBeVisible();
+        await expect(heldPlayback(page)).toBeVisible();
+        await twinAnswerHandled(page);
+        await page.screenshot({ path: `test-pictures/twin-result/stop-stopped-${viewport.width}-${look}.png`, animations: 'disabled' });
       });
     }
 

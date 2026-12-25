@@ -4,7 +4,9 @@
  * The server code is the real one, over HTTP and SSE, with the
  * t2d-glp1-protocol scenario read from scenarios/. Only `world.intervene`,
  * which would call a model on every turn, is stubbed: it hands the route the
- * events the engine emits. The pair runner, which would call a model for every
+ * events the engine emits, and with the subject id TWIN_ENGINE_HELD it waits
+ * part way through the run until the run's stop signal fires, then returns
+ * its artifact marked aborted. The pair runner, which would call a model for every
  * department of every turn, is stubbed too, so a run started from the page's
  * Run controls opens on the stream and holds until the server aborts it, as a
  * new run does. A run here replaces this server's event buffer and nobody
@@ -38,7 +40,10 @@ import { extname, join, resolve, sep } from 'node:path';
 import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import type { WorldModel } from '../../src/runtime/world-model/index.js';
-import { TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, type TwinEvent } from './digital-twin-run.js';
+import {
+  TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, twinEventsBeforeHold,
+  type TwinEvent,
+} from './digital-twin-run.js';
 
 const scenario = JSON.parse(readFileSync(new URL('../../scenarios/t2d-glp1-protocol.json', import.meta.url), 'utf-8')) as unknown;
 
@@ -57,15 +62,32 @@ interface StubInterveneOptions {
   actor: { name: string };
   maxTurns?: number;
   onEvent?: (event: TwinEvent) => void;
+  /** The run's stop signal, which the route hands the engine on every provider. */
+  signal?: AbortSignal;
 }
+
+/** The longest the held engine waits for a stop: a test that never stops it leaves no run in flight for good. */
+const HELD_ENGINE_MS = 60_000;
 
 const world = {
   scenario,
-  intervene: async ({ subject, intervention, actor, maxTurns, onEvent }: StubInterveneOptions) => {
+  intervene: async ({ subject, intervention, actor, maxTurns, onEvent, signal }: StubInterveneOptions) => {
     const events = twinEvents(actor.name, maxTurns);
     if (subject.id === TWIN_ENGINE_FAILS) {
       onEvent?.(events[0]);
       throw new Error(TWIN_ENGINE_ERROR);
+    }
+    if (subject.id === TWIN_ENGINE_HELD) {
+      for (const event of twinEventsBeforeHold(actor.name, maxTurns)) {
+        onEvent?.(event);
+        await new Promise(resolve => setTimeout(resolve, 5));
+      }
+      await new Promise<void>(resolve => {
+        if (signal?.aborted) return resolve();
+        const timer = setTimeout(resolve, HELD_ENGINE_MS);
+        signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+      });
+      return signal?.aborted ? { ...twinArtifact(subject, intervention), aborted: true } : twinArtifact(subject, intervention);
     }
     const gapMs = subject.id === TWIN_ENGINE_SLOW ? 150 : 5;
     if (subject.id === TWIN_ENGINE_FALLBACK) {

@@ -234,17 +234,20 @@ test("a refused Run stops nothing: a visitor's run is replaced only by a run tha
   }, { runner: held.runner, maxSimsPerDay: 2 });
 });
 
-test('a Digital Twin run holds its slot until its engine returns, even once its visitor has replaced it', async () => {
-  // The twin's engine takes no signal, so a run that replaces a twin stops
-  // nothing: the twin goes on spending until it returns.
+test('a Digital Twin run its visitor replaced is stopped and holds its slot until its engine returns; their next run is let in beside it once', async () => {
+  // The twin's engine takes its run's signal, as a pair's runner does: the
+  // visitor's next run stops it, and it counts until the model call it has
+  // out returns. These engines never return on their own, as a call still out.
   const twinScenario = readScenario('t2d-glp1-protocol.json');
   const twinBody = {
     subject: { id: 'patient-maria-2026', name: 'Maria Chen' },
     intervention: { id: 'glp1-12wk-protocol', name: 'Semaglutide', description: 'A 12-week semaglutide and lifestyle protocol.' },
     options: { maxTurns: 2, seed: 11, costPreset: 'economy' },
   };
-  const engines: Array<() => void> = [];
-  const intervene = () => new Promise<unknown>(resolve => { engines.push(() => resolve({})); });
+  const engines: Array<{ signal: AbortSignal | undefined; done: () => void }> = [];
+  const intervene = (opts: { signal?: AbortSignal }) => new Promise<unknown>(resolve => {
+    engines.push({ signal: opts.signal, done: () => resolve({}) });
+  });
   const held = heldRun();
   await withVisitors(async ({ cookied }) => {
     const a = cookied();
@@ -257,16 +260,17 @@ test('a Digital Twin run holds its slot until its engine returns, even once its 
     try {
       void twin();
       await waitFor(() => engines.length === 1, 'the first twin');
-      const outcome = await Promise.race([
-        twin().then(res => res.status),
-        waitFor(() => engines.length > 1 && 'a second engine started', 'the second twin'),
-      ]);
-      assert.equal(outcome, 503, 'a second twin waits while the first one runs');
+      void twin();
+      await waitFor(() => engines.length === 2, 'the second twin, let in beside the one it replaced');
+      assert.equal(engines[0].signal?.aborted, true, 'the second twin stops the first');
+      assert.equal(engines[0].signal?.reason, 'another_run_started');
+      assert.equal(engines[1].signal?.aborted, false);
       const run = await setup(a, settingsBody(mars));
-      assert.equal(run.status, 503, `a Run waits too, since the twin it would replace goes on: ${JSON.stringify(run.answer)}`);
+      assert.equal(run.status, 503, `a third run waits while both twins' calls are out: ${JSON.stringify(run.answer)}`);
+      assert.equal(engines[1].signal?.aborted, false, 'a refused Run stops nothing');
       assert.equal(held.runs.length, 0);
     } finally {
-      for (const done of engines) done();
+      for (const engine of engines) engine.done();
       await Promise.all(answers);
     }
   }, {

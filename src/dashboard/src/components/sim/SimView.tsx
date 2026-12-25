@@ -107,6 +107,10 @@ interface SimViewProps {
    *  figures: a run on the visitor's own key that the server acknowledged
    *  under its key. Unset shows none. */
   interventionUsage?: boolean;
+  /** True once the twin the progress view shows was stopped before its last
+   *  turn: the view keeps what arrived and plays it back, and no result
+   *  follows. */
+  interventionStopped?: boolean;
   /** Clears the intervention artifact so SimView returns to the standard
    *  parallel-actor layout. */
   onInterventionDismiss?: () => void;
@@ -121,7 +125,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, onInterventionDismiss, askedTurn = null }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, interventionStopped = false, onInterventionDismiss, askedTurn = null }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -145,7 +149,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     return (
       <div className={styles.root}>
         <div className={styles.scrollableBody}>
-          <DigitalTwinProgress state={interventionState} subject={interventionRunning.subject} intervention={interventionRunning.intervention} showUsage={interventionUsage} />
+          <DigitalTwinProgress state={interventionState} subject={interventionRunning.subject} intervention={interventionRunning.intervention} showUsage={interventionUsage} stopped={interventionStopped} />
         </div>
       </div>
     );

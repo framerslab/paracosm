@@ -13,6 +13,13 @@ export const TWIN_ENGINE_SLOW = 'twin-engine-slow';
 export const TWIN_ENGINE_ERROR = 'stub engine failed';
 /** A subject id that makes the stub engine report one reply that failed its schema, after the first turn. */
 export const TWIN_ENGINE_FALLBACK = 'twin-engine-fallback';
+/**
+ * A subject id that makes the stub engine write {@link twinEventsBeforeHold}
+ * and then wait, as the engine waits on a model call, until the run's stop
+ * signal fires. It returns its artifact marked aborted then, as the engine
+ * returns what it had.
+ */
+export const TWIN_ENGINE_HELD = 'twin-engine-held';
 
 export interface TwinEvent {
   type: string;
@@ -47,6 +54,13 @@ export function twinEvents(leader: string, turns = 2): TwinEvent[] {
     );
   }
   return events;
+}
+
+/** What the held engine writes before it waits: the first turn whole, then the second turn's opening and its event. */
+export function twinEventsBeforeHold(leader: string, turns = 2): TwinEvent[] {
+  const events = twinEvents(leader, turns);
+  const secondTurn = events.findIndex(event => event.type === 'turn_start' && event.data.turn === 2);
+  return secondTurn < 0 ? events : events.slice(0, secondTurn + 2);
 }
 
 /** The rows a page shows for twinEvents: every event but decision_made, which the page folds into the outcome. */

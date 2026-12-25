@@ -6,6 +6,10 @@ on:
       - tests-e2e/web-servers.ts
       - src/dashboard/src/App.tsx
       - src/dashboard/src/components/digital-twin/DigitalTwinPanel*
+      - src/dashboard/src/components/digital-twin/DigitalTwinProgress*
+      - src/dashboard/src/components/sim/PairRunHead.tsx
+      - tests-e2e/support/digital-twin-server.ts
+      - tests-e2e/support/digital-twin-run.ts
       - src/dashboard/src/components/digital-twin/InterventionDemoCard*
       - src/dashboard/src/components/quickstart/QuickstartView.tsx
       - src/runtime/orchestrator/index.ts
@@ -22,7 +26,7 @@ concurrency:
 
 jobs:
   capture:
-    name: Capture the twin result and failure
+    name: Capture the twin result, failure and stop
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -33,7 +37,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Capture the result in both looks and the failure in dark
+      - name: Capture the result and the stop in both looks and the failure in dark
         env:
           TWIN_RESULT_PICTURES: '1'
         run: |

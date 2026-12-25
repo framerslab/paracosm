@@ -439,6 +439,17 @@ Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
 Run digital twin opens the twin's turns as they arrive, then its result. A run
 on the hosted demo's keys shows no dollar, token or call figure.
 
+A running twin has the **Stop** a pair has, at the top of Watch (on a phone,
+for a run that is not on your own key, **Stop the run** in the run actions
+menu). It asks first, then ends the run on the server: the model call that is
+out comes back, and the twin makes none after it. Watch then says at which
+turn you stopped it and keeps the turns and events that arrived, with
+**Replay**, **Reset** and a slider to step through them. A stopped twin shows
+no result, since the run never reached one. **Go to Run** opens the Digital
+twin tab with its fields as you left them; the card takes its next run once
+the stopped run's last model call has come back. Stopping keeps the free run
+used. Starting another run while a twin runs stops the twin the same way.
+
 ### Watch a pair
 
 Choose a scenario and two leaders on **Run**, then press **Start**. **Watch**

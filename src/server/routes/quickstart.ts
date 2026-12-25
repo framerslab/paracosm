@@ -1213,6 +1213,10 @@ export async function handleGroundScenario(
  *
  * Response shape: `{ artifact, durationMs }` on success.
  *
+ * A run that is stopped (its visitor's Stop, their next run, or nobody
+ * watching it any more) answers 200 as well: the engine takes the run's
+ * signal on every provider and returns what it had, `artifact.aborted` true.
+ *
  * On a model on this machine the model is checked first (503 with what to do
  * when Ollama is stopped or does not hold it), then the answer starts: its
  * 200 and a space every 20 seconds, with the JSON once the run ends. A
@@ -1449,8 +1453,15 @@ async function runTwin(
         ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
         ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
         ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
-        // Stopping a run on this machine ends the request it waits on, which can have most of an hour to go.
-        ...(onThisMachine && opened?.signal ? { signal: opened.signal } : {}),
+        // The run's stop signal, on every provider: Stop on Watch, the
+        // visitor's next run and a run nobody watches any more end a twin as
+        // they end a pair. On a model on this machine the stop ends the
+        // request the run waits on, which can have most of an hour to go. On
+        // a hosted provider the call that is out comes back, and the engine
+        // makes no call after it. Either way the engine returns what it had,
+        // marked aborted, and the answer below carries it. The day's run was
+        // charged before the run opened, so a stop gives none of it back.
+        ...(opened?.signal ? { signal: opened.signal } : {}),
         captureSnapshots: false,
         onEvent,
         outputDir: deps.outputDir,
