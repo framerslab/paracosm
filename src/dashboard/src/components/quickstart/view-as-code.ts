@@ -25,6 +25,13 @@ export interface RecipeInput {
    * needs.
    */
   scenarioSource?: string;
+  /**
+   * Whether this visitor reads the brief a `compiled` scenario came from, as
+   * GET /scenarios answers it. The server lists a compile it keeps for one
+   * visitor to that visitor alone, with its brief, so `false` says the
+   * scenario is one every session runs.
+   */
+  briefRead?: boolean;
   /** The server the curl recipe calls, as an origin: the recipe sets PARACOSM_URL to it. */
   serverUrl?: string;
 }
@@ -192,7 +199,8 @@ function escapeForTsSingleQuote(s: string): string {
  * `POST /api/quickstart/generate-actors` to write them. The body leaves
  * turns and seed to the scenario unless the compiled package is in hand.
  * With `serverUrl` the recipe sets PARACOSM_URL itself, and its first
- * comment says whose session reads the scenario (`scenarioSource`).
+ * comment says whose session reads the scenario (`scenarioSource`, and
+ * `briefRead` for a compiled one).
  *
  * A brief with no scenario gets one request to the dashboard's
  * `compile-from-seed` HTTP endpoint. That recipe stops at compile because
@@ -211,9 +219,14 @@ export function renderCurlRecipe(state: RecipeInput): string {
       ...(scenario ? { turns: scenario.setup.defaultTurns, seed: scenario.setup.defaultSeed ?? 42 } : {}),
       quickstart: { scenarioId: id },
     };
-    // Every visitor reads a built-in and a scenario on the server's disk. One
-    // a visitor compiled or stored is read with that visitor's cookies.
-    const session = state.scenarioSource === 'builtin' || state.scenarioSource === 'disk'
+    // Every visitor reads a built-in and a scenario on the server's disk,
+    // and so a compiled scenario the server lists with no brief to read: a
+    // compile it keeps for one visitor is listed to that visitor alone, with
+    // its brief. Any other compiled scenario, and one a visitor stored, is
+    // read with that visitor's cookies.
+    const everySession = state.scenarioSource === 'builtin' || state.scenarioSource === 'disk'
+      || (state.scenarioSource === 'compiled' && state.briefRead === false && !scenario);
+    const session = everySession
       ? '# Any session runs this scenario: the first request makes cookies.txt.'
       : state.scenarioSource === 'memory'
         ? '# Use the cookie jar from the session that stored this scenario.'

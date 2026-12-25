@@ -257,6 +257,13 @@ test("a scenario's curl recipe is two requests the server takes: the pick, then 
       assert.equal(config.turns, payload.setup.defaultTurns);
       assert.equal(config.seed, payload.setup.defaultSeed);
     }
+    // The recipe's first comment says whose session runs it. A compiled scenario's reads whether the list
+    // gave this visitor its brief: the server lists a compile it keeps for one visitor to that visitor alone.
+    const sessionLine = async (source: string, briefRead?: boolean) =>
+      renderCurlRecipe(scenarioRecipe(await scenario('atlas-lab'), source, 2, origin, briefRead)).split('\n')[1];
+    assert.equal(await sessionLine('disk'), '# Any session runs this scenario: the first request makes cookies.txt.');
+    assert.equal(await sessionLine('compiled', true), '# Use the cookie jar from the session that compiled this scenario.');
+    assert.equal(await sessionLine('compiled', false), '# Any session runs this scenario: the first request makes cookies.txt.');
   });
 });
 

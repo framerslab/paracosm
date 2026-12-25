@@ -375,6 +375,11 @@ button.prompt {
   align-items: center;
   gap: 12px;
   min-width: 0;
+  // The reader places the head at its start, as wide as its content, and
+  // that is never under its narrowest: the keys' row with its two arrow
+  // keys, which is wider than a phone. The head stops at the reader's own
+  // width, so the keys' row scrolls inside it and the page does not.
+  max-width: 100%;
 }
 
 .readerTitle {

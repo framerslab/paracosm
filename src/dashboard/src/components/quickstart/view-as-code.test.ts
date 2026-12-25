@@ -207,6 +207,16 @@ test('the curl recipe of a scenario names its server, says whose session it need
     '# Use the cookie jar from the session that stored this scenario.');
   assert.equal(renderCurlRecipe({ ...marsBuiltIn, scenarioId: 'harbour-evacuation', scenarioSource: 'compiled' }).split('\n')[1],
     '# Use the cookie jar from the session that compiled this scenario.');
+  // The server lists a compile it keeps for one visitor to that visitor alone, with its brief. So a compiled
+  // scenario whose brief this visitor reads may need their session, and one listed with no brief runs for any.
+  const compiledEarlier: RecipeInput = { ...marsBuiltIn, scenarioId: 'harbour-evacuation', scenarioSource: 'compiled' };
+  assert.equal(renderCurlRecipe({ ...compiledEarlier, briefRead: true }).split('\n')[1],
+    '# Use the cookie jar from the session that compiled this scenario.');
+  assert.equal(renderCurlRecipe({ ...compiledEarlier, briefRead: false }).split('\n')[1],
+    '# Any session runs this scenario: the first request makes cookies.txt.');
+  // The brief says nothing of a scenario a visitor stored: it is theirs alone.
+  assert.equal(renderCurlRecipe({ ...marsBuiltIn, scenarioId: 'my-station', scenarioSource: 'memory', briefRead: false }).split('\n')[1],
+    '# Use the cookie jar from the session that stored this scenario.');
   // With no server named the recipe leaves PARACOSM_URL to its reader, as the one of a brief compiled just now does.
   assert.equal(renderCurlRecipe({ ...baseInput, scenarioId: 'atlas-lab' }).split('\n')[0],
     '# Use the cookie jar from the session that compiled this scenario.');

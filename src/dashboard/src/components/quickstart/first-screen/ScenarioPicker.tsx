@@ -537,9 +537,12 @@ export function ScenarioPicker({ headingClassName, locked = false, size = 2, onW
   // A copy someone edited still names the file it came from, which no longer says what the copy does.
   const fileHref = onScreen?.source === 'builtin' ? scenario.sourceUrl : undefined;
   // The details open on the scenario on screen: its launch recipe is for a
-  // run of the size Run holds, on the server this page came from.
+  // run of the size Run holds, on the server this page came from, and says
+  // whether the list gave this visitor the scenario's brief.
   const detailOnScreen = detail !== null && detail.id === scenario.id;
-  const recipe = detailOnScreen ? scenarioRecipe(scenario, detail?.source, size, window.location.origin) : undefined;
+  const recipe = detailOnScreen
+    ? scenarioRecipe(scenario, detail?.source, size, window.location.origin, textOf(detail?.seedText) !== undefined)
+    : undefined;
   const chooses = choices !== 'one';
   const keyName = scenarioKeySpoken(name);
   // The name's last word carries the chevron, so the two never part across lines.

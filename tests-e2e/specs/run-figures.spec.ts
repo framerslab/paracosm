@@ -260,13 +260,16 @@ async function answerRecentRuns(page: Page): Promise<void> {
   }));
 }
 
-/** Lists Mars Genesis as a scenario this visitor compiled from a brief three days ago: one of Yours. */
-async function listMarsAsYours(page: Page): Promise<void> {
+/**
+ * Lists Mars Genesis as a scenario compiled from a brief three days ago: one of Yours. The server gives the
+ * brief to the visitor whose compile made the scenario, so with `brief` null the row is another visitor's compile.
+ */
+async function listMarsAsYours(page: Page, brief: string | null = YOURS_BRIEF): Promise<void> {
   await page.route('**/scenarios', async route => {
     const response = await route.fetch();
     const body = await response.json() as { scenarios: Array<{ id: string }> };
     await route.fulfill({ response, json: { ...body, scenarios: body.scenarios.map(row => (row.id === 'mars-genesis'
-      ? { ...row, description: 'Custom compiled scenario', source: 'compiled', compiledAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), seedText: YOURS_BRIEF }
+      ? { ...row, description: 'Custom compiled scenario', source: 'compiled', compiledAt: new Date(Date.now() - 3 * 86_400_000).toISOString(), ...(brief === null ? {} : { seedText: brief }) }
       : row)) } });
   });
 }
@@ -395,6 +398,23 @@ test('the details of a scenario of Yours show when it was compiled, its brief an
   await expect(page.getByTestId('scenario-reader').getByRole('link', { name: 'The file on GitHub', exact: true })).toHaveCount(0);
 });
 
+test('the curl recipe of a compiled scenario listed with no brief asks for no session of its own', async ({ page }) => {
+  // A compile the server keeps for one visitor is listed to that visitor alone, with its brief. This one is
+  // listed with none: another visitor compiled it and every visitor sees it, so a new cookie jar runs it.
+  await listMarsAsYours(page, null);
+  await answerRecentRuns(page);
+  await openRun(page);
+  const details = await openDetails(page);
+  await expect(details.getByRole('heading', { name: 'Brief', exact: true })).toHaveCount(0);
+  await details.getByRole('button', { name: 'View as code', exact: true }).click();
+  await expect(details.getByRole('tab')).toHaveText(['curl']);
+  await expect(details.getByRole('tab', { name: 'curl', exact: true })).toHaveAttribute('aria-selected', 'true');
+  const curl = (await recipeText(details)).split('\n');
+  expect(curl[0]).toBe(`PARACOSM_URL='${HOSTED}'`);
+  expect(curl[1]).toBe('# Any session runs this scenario: the first request makes cookies.txt.');
+  expect(curl[2]).toContain('"$PARACOSM_URL/scenario/switch"');
+});
+
 for (const look of ['light', 'dark'] as const) {
   test(`the scenario details at 390 and 1,440 px in the ${look} look`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -421,6 +441,12 @@ for (const look of ['light', 'dark'] as const) {
             expect.soft(box.height).toBeGreaterThanOrEqual(44);
           }
           expect.soft(await page.locator(FIRST_SCREEN).evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+          // Where the keys are wider than the page their row scrolls, so the last key comes into the window whole.
+          const last = keys[keys.length - 1];
+          await last.scrollIntoViewIfNeeded();
+          const reached = (await last.boundingBox())!;
+          expect.soft(reached.x, 'the last key’s left edge').toBeGreaterThanOrEqual(0);
+          expect.soft(reached.x + reached.width, 'the last key’s right edge').toBeLessThanOrEqual(width);
 
           const details = await openDetails(page);
           // The picture waits for what the details load: the leaders and the recent runs.
@@ -440,6 +466,9 @@ for (const look of ['light', 'dark'] as const) {
             ...(kind === 'built-in' ? [details.getByRole('link', { name: 'scenarios/mars.json on GitHub', exact: true })] : []),
           ];
           for (const control of controls) expect.soft((await control.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+          // The recipe stands under the recent runs, in a drawer taller than the window too: its key is not drawn over a run.
+          const lastRun = (await details.locator('h3', { hasText: 'Recent runs' }).locator('xpath=following-sibling::ul/li').last().boundingBox())!;
+          expect.soft((await hide.boundingBox())!.y, 'Hide code stands under the last recent run').toBeGreaterThanOrEqual(lastRun.y + lastRun.height - 1);
           // Nothing in the details is wider than them: the recipe's lines break inside its box.
           expect.soft(await details.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
           await hide.evaluate(el => el.scrollIntoView({ block: 'center' }));

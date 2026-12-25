@@ -342,19 +342,22 @@ export function presetLeadersForLaunch(scenario: Pick<ScenarioClientPayload, 'pr
  * show it under View as code: a run of `size` leaders on the server at
  * `serverUrl`, with the leaders the scenario writes, each in the unit the
  * dashboard names its place by ("Colony Alpha"). `source` is where the
- * server holds the scenario, as GET /scenarios says it.
+ * server holds the scenario, as GET /scenarios says it, and `briefRead`
+ * whether that list gave this visitor the brief it was compiled from.
  */
 export function scenarioRecipe(
   scenario: Pick<ScenarioClientPayload, 'id' | 'labels' | 'presets'>,
   source: string | undefined,
   size: number,
   serverUrl: string,
+  briefRead?: boolean,
 ): RecipeInput {
   return {
     seedText: '',
     actorCount: size,
     scenarioId: scenario.id,
     scenarioSource: source,
+    ...(briefRead === undefined ? {} : { briefRead }),
     serverUrl,
     leaders: writtenLeaders(scenario).map((leader, place) => actorForLaunch({ ...leader, unit: leader.unit ?? leaderUnit(scenario, place) })),
   };

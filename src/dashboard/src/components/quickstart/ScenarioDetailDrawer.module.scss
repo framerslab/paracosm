@@ -461,11 +461,14 @@
   color: var(--text-3);
 }
 
+// The recent runs take the room a short drawer has left, and never less
+// than their own height: in a drawer taller than the window they keep their
+// place in the scroll, so what follows (View as code, the footer) stands
+// under the last run and not over it.
 .recentSection {
   padding: 18px;
   border-bottom: 1px solid var(--border);
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 
 .statusLine {
