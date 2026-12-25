@@ -157,6 +157,11 @@ function StoredRow({ rowRef, id, name, question, line, link, controls, children,
 }
 
 const CLEAR_KEY = '[data-part="ask"]';
+/**
+ * Whether the focus went to the page itself, as it does when the control that
+ * held it is taken away. A visitor who moved it to another control keeps it there.
+ */
+const lostFocus = (): boolean => document.activeElement === null || document.activeElement === document.body;
 const KEEP_KEY = '[data-part="keep"]';
 
 function RunsKept({ kept, server }: { kept: StoredDataProps['kept']; server: ServerWords }) {
@@ -169,7 +174,12 @@ function RunsKept({ kept, server }: { kept: StoredDataProps['kept']; server: Ser
   const held = useMemo(() => kept.stored(), [kept.stored, kept.entries]);
   const count = held?.count ?? 0;
   // Another tab cleared them: there is nothing left to ask about.
-  useEffect(() => { if (count === 0) setAsking(false); }, [count]);
+  useEffect(() => {
+    if (count > 0) return;
+    // The question goes with the runs: the focus it held, which went to the page with it, goes to the row's name.
+    if (asking && lostFocus()) focusOn('[data-part="name"]');
+    setAsking(false);
+  }, [count]);
 
   // Library opens in this page, where a key the browser could not store is held.
   const openLibrary = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -310,6 +320,12 @@ function AdminToken({ said }: { said?: string }) {
 
   const saved = token.kept !== 'none';
   const asking = mode === 'asking' && saved;
+  // Another tab removed the token while this one asked about it: the question goes, and its focus to the row's button.
+  useEffect(() => {
+    if (mode !== 'asking' || saved) return;
+    if (lostFocus()) focusOn('[data-part="open"]');
+    setMode('rest');
+  }, [mode, saved]);
   const state = asking ? 'asking' : mode === 'field' ? 'field' : saved ? 'token' : 'none';
   const rest = () => {
     setMode('rest');
@@ -408,7 +424,12 @@ function ServerData({ said, onAsk, onDelete }: { said: WipeOutcome | null; onAsk
   const focusOn = useNextFocus(root);
   const online = useOnline();
   const [asking, setAsking] = useState(false);
-  useEffect(() => { if (!online) setAsking(false); }, [online]);
+  useEffect(() => {
+    if (online) return;
+    // The question goes with the connection: the focus it held goes back to the button that asked.
+    if (asking && lostFocus()) focusOn(CLEAR_KEY);
+    setAsking(false);
+  }, [online]);
   return (
     <StoredRow
       rowRef={root}

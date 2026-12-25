@@ -287,7 +287,7 @@ export function ScenarioLine({ size = 2, locked = false, onWrite, onLoaded, onCh
   return (
     <section className={styles.line} data-testid="scenario-line">
       <div className={styles.title}>
-        <ScenarioPicker headingClassName={styles.heading} locked={locked} onWrite={onWrite} onLoaded={onLoaded} onChosen={onChosen} />
+        <ScenarioPicker headingClassName={styles.heading} locked={locked} size={size} onWrite={onWrite} onLoaded={onLoaded} onChosen={onChosen} />
       </div>
       <div className={styles.body}>
         {guide}

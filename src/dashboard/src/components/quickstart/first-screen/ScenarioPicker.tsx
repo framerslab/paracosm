@@ -21,15 +21,19 @@
  *
  * Under the control stands the scenario's prompt: the brief it was compiled
  * from when the server lets this visitor read it, otherwise the premise its
- * file states (its tagline, else its summary), and nothing when it has
- * neither. Three lines show under 1,100 px and two from 1,100 px; Read the
- * whole scenario, on the last line, opens the full text. A scenario of Yours
- * keeps that key at any length, and the reader's Details key opens its
- * details, where a compiled scenario is renamed or deleted; one of Yours
- * with neither shows, in the prompt's place, a key that says its file states
- * no premise and opens its details. A rename there shows on Run at once.
- * The scenario's fiction note, when its file has one, stands under the
- * prompt.
+ * file states (its tagline, else its summary). Three lines show under
+ * 1,100 px and two from 1,100 px; Read the whole scenario, under them, opens
+ * the full text in a reader. A scenario the list holds keeps that key at any
+ * length, because its reader holds more than the text: Details, Edit this
+ * scenario and, for a built-in, The file on GitHub, on one row that scrolls
+ * sideways where it is wider than the page. Details opens the scenario's
+ * details: where it comes from (a built-in's file as a link), its leaders
+ * and departments, its recent runs and View as code, its launch recipe; a
+ * compiled scenario is renamed or deleted there, and a rename shows on Run
+ * at once. A scenario with neither a brief nor a premise shows, in the
+ * prompt's place, a key that says its file states no premise and opens its
+ * details. The scenario's fiction note, when its file has one, stands under
+ * the prompt.
  *
  * @module paracosm/dashboard/quickstart/first-screen/ScenarioPicker
  */
@@ -45,10 +49,12 @@ import {
 } from 'react';
 import { useDashboardNavigation, useScenarioContext } from '../../../App';
 import { markScenarioSwitched } from '../../../scenario-sync';
+import { OneRowScroller } from '../../shared/OneRowScroller';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
 import type { LoadedScenario } from '../BriefCompiler';
 import type { CatalogScenario } from '../ScenarioCatalogGrid';
 import { ScenarioDetailDrawer } from '../ScenarioDetailDrawer';
+import { scenarioRecipe } from './effectiveLaunch';
 import { BrokenLinkMark, Chevron } from './marks';
 import {
   CHOOSE_WHEN_ONLINE,
@@ -139,12 +145,12 @@ function Check({ className }: { className?: string }) {
  * that opens its full text: its lines and, under them, the words Read the
  * whole scenario, so no key stands on a row of its own. The key is named by
  * those words as it shows them, the prompt then Read the whole scenario. A
- * prompt that shows whole is plain text, unless the scenario is the
- * visitor's own, whose reader opens its details.
+ * prompt that shows whole is plain text, unless the list holds the scenario:
+ * its reader then opens its details.
  */
 function PromptBlock({ text, keyAlways, onRead, keyRef, readerId }: {
   text: string;
-  /** A scenario of Yours keeps the key at any length, for its details. */
+  /** A scenario the list holds keeps the key at any length, for its details. */
   keyAlways: boolean;
   onRead: () => void;
   keyRef: RefObject<HTMLButtonElement | null>;
@@ -209,9 +215,10 @@ function PromptBlock({ text, keyAlways, onRead, keyRef, readerId }: {
 }
 
 /**
- * The prompt's place on a scenario of Yours whose file states no premise: one
- * key, as wide as a prompt, that says so and opens the scenario's details
- * from the line under it, where a compiled scenario is renamed or deleted.
+ * The prompt's place on a scenario with no brief whose file states no
+ * premise: one key, as wide as a prompt, that says so and opens the
+ * scenario's details from the line under it, where a compiled scenario is
+ * renamed or deleted.
  */
 function DetailsKey({ onDetails }: { onDetails: () => void }) {
   return (
@@ -256,7 +263,11 @@ export function ScenarioPickerShape({ headingClassName, shapeClassName, words, s
   );
 }
 
-/** Full scenario text in the same place as its preview. */
+/**
+ * Full scenario text in the same place as its preview. Its keys stand on one
+ * row beside the name, and the row scrolls sideways where they are wider
+ * than it.
+ */
 function ScenarioReader({ id, scenarioId, name, prompt, fictionNote, fileHref, onDetails, onClose }: {
   id: string;
   /** The scenario's own id, for Edit this scenario. */
@@ -266,7 +277,7 @@ function ScenarioReader({ id, scenarioId, name, prompt, fictionNote, fileHref, o
   fictionNote?: string;
   /** A built-in scenario's file in the public repository. */
   fileHref?: string;
-  /** Present on a scenario of Yours: opens its details. */
+  /** Present on a scenario the list holds: opens its details. */
   onDetails?: () => void;
   onClose: () => void;
 }) {
@@ -281,20 +292,22 @@ function ScenarioReader({ id, scenarioId, name, prompt, fictionNote, fileHref, o
     <section id={id} className={styles.reader} aria-labelledby={`${id}-title`} data-testid="scenario-reader">
       <div className={styles.readerHead}>
         <h2 id={`${id}-title`} ref={title} tabIndex={-1} className={styles.readerTitle} data-text="heading">{name}</h2>
-        {onDetails && <button type="button" className={styles.readerKey} onClick={onDetails}>{DETAILS}</button>}
-        <a
-          className={styles.readerKey}
-          href={editScenarioHref({ id: scenarioId, from: 'run' })}
-          onClick={(event) => {
-            // A plain press stays in this page; a press for a new tab or window is the browser's.
-            if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            navigateTab('studio', { edit: { id: scenarioId, from: 'run' } });
-          }}
-        >
-          Edit this scenario
-        </a>
-        {fileHref && <a className={styles.readerKey} href={fileHref} target="_blank" rel="noopener noreferrer">{FILE_ON_GITHUB}</a>}
+        <OneRowScroller label="scenario keys" className={styles.readerKeys} rowClassName={styles.readerKeysRow}>
+          {onDetails && <button type="button" className={styles.readerKey} onClick={onDetails}>{DETAILS}</button>}
+          <a
+            className={styles.readerKey}
+            href={editScenarioHref({ id: scenarioId, from: 'run' })}
+            onClick={(event) => {
+              // A plain press stays in this page; a press for a new tab or window is the browser's.
+              if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              navigateTab('studio', { edit: { id: scenarioId, from: 'run' } });
+            }}
+          >
+            Edit this scenario
+          </a>
+          {fileHref && <a className={styles.readerKey} href={fileHref} target="_blank" rel="noopener noreferrer">{FILE_ON_GITHUB}</a>}
+        </OneRowScroller>
       </div>
       <p className={styles.readerSource} data-testid="scenario-reader-source">
         {prompt.from === 'brief' ? FROM_COMPILED_BRIEF : FROM_SCENARIO_FILE}
@@ -311,6 +324,8 @@ export interface ScenarioPickerProps {
   headingClassName: string;
   /** True from Start's press until the run opens or fails: the run posted is the scenario on screen, so no other loads. */
   locked?: boolean;
+  /** How many leaders the run takes: the launch recipe in the scenario's details is written for that many. */
+  size?: number;
   onWrite?: () => void;
   /**
    * Told the scenario on screen as the brief section shows it: its name as
@@ -321,7 +336,7 @@ export interface ScenarioPickerProps {
   onChosen?: (name: string) => void;
 }
 
-export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLoaded, onChosen }: ScenarioPickerProps) {
+export function ScenarioPicker({ headingClassName, locked = false, size = 2, onWrite, onLoaded, onChosen }: ScenarioPickerProps) {
   const scenario = useScenarioContext();
   const wide = useMediaQuery('(min-width: 600px)');
   const id = useId();
@@ -519,9 +534,15 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
   useEffect(() => {
     onLoaded?.({ name, text: loadedText, canChoose });
   }, [onLoaded, name, loadedText, canChoose]);
-  const mine = onScreen !== undefined && isYours(onScreen);
   // A copy someone edited still names the file it came from, which no longer says what the copy does.
   const fileHref = onScreen?.source === 'builtin' ? scenario.sourceUrl : undefined;
+  // The details open on the scenario on screen: its launch recipe is for a
+  // run of the size Run holds, on the server this page came from, and says
+  // whether the list gave this visitor the scenario's brief.
+  const detailOnScreen = detail !== null && detail.id === scenario.id;
+  const recipe = detailOnScreen
+    ? scenarioRecipe(scenario, detail?.source, size, window.location.origin, textOf(detail?.seedText) !== undefined)
+    : undefined;
   const chooses = choices !== 'one';
   const keyName = scenarioKeySpoken(name);
   // The name's last word carries the chevron, so the two never part across lines.
@@ -673,9 +694,9 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
 
       <div hidden={reading && !!prompt}>
         {prompt
-          ? <PromptBlock text={prompt.text} keyAlways={mine || fileHref !== undefined} readerId={`${id}-reader`}
+          ? <PromptBlock text={prompt.text} keyAlways={onScreen !== undefined} readerId={`${id}-reader`}
               onRead={() => setReading(true)} keyRef={readKey} />
-          : mine && onScreen && <DetailsKey onDetails={() => setDetail(onScreen)} />}
+          : onScreen && <DetailsKey onDetails={() => setDetail(onScreen)} />}
         {fictionNote && <p className={styles.note} data-testid="scenario-fiction-note">{fictionNote}</p>}
       </div>
 
@@ -691,11 +712,13 @@ export function ScenarioPicker({ headingClassName, locked = false, onWrite, onLo
             restoreReadFocus.current = true;
             setReading(false);
           }}
-          onDetails={mine && onScreen ? () => setDetail(onScreen) : undefined}
+          onDetails={onScreen ? () => setDetail(onScreen) : undefined}
         />
       )}
       <ScenarioDetailDrawer
         scenario={detail}
+        recipe={recipe}
+        fileHref={detailOnScreen ? fileHref : undefined}
         showRun={false}
         onRunScenario={() => undefined}
         onClose={() => setDetail(null)}

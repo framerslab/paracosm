@@ -13,6 +13,7 @@
  * @module paracosm/dashboard/quickstart/first-screen/effectiveLaunch
  */
 import type { ScenarioClientPayload } from '../../../hooks/useScenario.js';
+import { leaderUnit } from '../../../hooks/useScenarioLabels.helpers.js';
 import { actorForLaunch } from '../../../run-payload.js';
 import {
   choiceModelRoute,
@@ -27,6 +28,7 @@ import {
 import { isTieredProvider, MODEL_TIERS, tierModels } from '../../settings/modelTiers.js';
 import { DEFAULT_PROFILE, handPicked, onHostKeys, runProvider, searchHeldBy, type ServerKeys } from '../../settings/runChoices.js';
 import { hasSessionProviderKey, sessionProviderKeys, type SavedProviderKeys } from '../../settings/sessionProviderKeys.js';
+import type { RecipeInput } from '../view-as-code.js';
 import { readRunFigures, type ChosenFigures } from './runFigures.js';
 import { placedLeaders, readRunLeaders, writtenLeaders, type ChosenLeaders } from './runLeaders.js';
 import { keyPeopleOf } from './startingColony.js';
@@ -333,6 +335,32 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 /** Project the scenario's leaders for Start. The server assigns units by slot. */
 export function presetLeadersForLaunch(scenario: Pick<ScenarioClientPayload, 'presets'>, count: number) {
   return writtenLeaders(scenario).slice(0, count).map(({ unit: _unit, ...leader }) => actorForLaunch(leader));
+}
+
+/**
+ * The launch recipe of a scenario a server holds, as Run's scenario details
+ * show it under View as code: a run of `size` leaders on the server at
+ * `serverUrl`, with the leaders the scenario writes, each in the unit the
+ * dashboard names its place by ("Colony Alpha"). `source` is where the
+ * server holds the scenario, as GET /scenarios says it, and `briefRead`
+ * whether that list gave this visitor the brief it was compiled from.
+ */
+export function scenarioRecipe(
+  scenario: Pick<ScenarioClientPayload, 'id' | 'labels' | 'presets'>,
+  source: string | undefined,
+  size: number,
+  serverUrl: string,
+  briefRead?: boolean,
+): RecipeInput {
+  return {
+    seedText: '',
+    actorCount: size,
+    scenarioId: scenario.id,
+    scenarioSource: source,
+    ...(briefRead === undefined ? {} : { briefRead }),
+    serverUrl,
+    leaders: writtenLeaders(scenario).map((leader, place) => actorForLaunch({ ...leader, unit: leader.unit ?? leaderUnit(scenario, place) })),
+  };
 }
 
 /** The saved batch size in the request shape used by the runner. */

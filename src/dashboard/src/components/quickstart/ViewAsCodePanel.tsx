@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { useCallback, useId, useState } from 'react';
-import { renderTsRecipe, renderCurlRecipe, type RecipeInput } from './view-as-code.js';
+import { recipeLanguages, renderTsRecipe, renderCurlRecipe, type RecipeInput, type RecipeLanguage } from './view-as-code.js';
 import styles from './ViewAsCodePanel.module.scss';
 
 // `import * as React` keeps the SSR test runner happy. The dashboard's
@@ -12,7 +12,10 @@ import styles from './ViewAsCodePanel.module.scss';
 // with "ReferenceError: React is not defined" on render.
 void React;
 
-type Tab = 'ts' | 'curl';
+type Tab = RecipeLanguage;
+
+/** Each tab's name, as its key and the Copy and Download keys say it. */
+const LANGUAGE: Record<Tab, string> = { ts: 'TypeScript', curl: 'curl' };
 
 interface ViewAsCodePanelProps extends RecipeInput {
   /** Mirrors the Quickstart input row's disabled flag. The toggle and
@@ -29,17 +32,21 @@ interface ViewAsCodePanelProps extends RecipeInput {
 
 /**
  * Collapsible panel that renders the Quickstart form state as a
- * TypeScript or curl recipe. Mounted as a child of <SeedInput> between
- * the actor-count row and the run button.
+ * TypeScript or curl recipe. Mounted in the scenario detail drawer. It
+ * shows a tab for each language the recipe is true in: a scenario that runs
+ * on its server alone has the curl tab and no TypeScript tab.
  */
 export function ViewAsCodePanel(props: ViewAsCodePanelProps) {
   const { disabled, initiallyExpanded = false, initialTab = 'ts', ...recipeState } = props;
   const [expanded, setExpanded] = useState<boolean>(initiallyExpanded);
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [chosen, setTab] = useState<Tab>(initialTab);
   const [copyState, setCopyState] = useState<'idle' | 'ok' | 'fail'>('idle');
 
+  const languages = recipeLanguages(recipeState);
+  // A tab the recipe has no language for is never the one shown.
+  const tab: Tab = languages.includes(chosen) ? chosen : languages[0];
   const activeCode = expanded ? (tab === 'ts' ? renderTsRecipe(recipeState) : renderCurlRecipe(recipeState)) : '';
-  const language = tab === 'ts' ? 'TypeScript' : 'curl';
+  const language = LANGUAGE[tab];
   const prefix = useId();
 
   const handleDownload = () => {
@@ -63,9 +70,7 @@ export function ViewAsCodePanel(props: ViewAsCodePanelProps) {
   }, [activeCode]);
 
   const panelId = prefix + '-recipe';
-  const tsTabId = prefix + '-ts';
-  const curlTabId = prefix + '-curl';
-  const activeTabId = tab === 'ts' ? tsTabId : curlTabId;
+  const tabId = (each: Tab) => `${prefix}-${each}`;
 
   return (
     <div className={styles.wrap}>
@@ -84,34 +89,25 @@ export function ViewAsCodePanel(props: ViewAsCodePanelProps) {
         <div
           id={panelId}
           role="tabpanel"
-          aria-labelledby={activeTabId}
+          aria-labelledby={tabId(tab)}
           className={styles.panel}
         >
           <div className={styles.tabRow} role="tablist" aria-label="Recipe language">
-            <button
-              type="button"
-              id={tsTabId}
-              role="tab"
-              aria-pressed={tab === 'ts'}
-              aria-selected={tab === 'ts'}
-              aria-controls={panelId}
-              className={styles.tabPill}
-              onClick={() => setTab('ts')}
-            >
-              TypeScript
-            </button>
-            <button
-              type="button"
-              id={curlTabId}
-              role="tab"
-              aria-pressed={tab === 'curl'}
-              aria-selected={tab === 'curl'}
-              aria-controls={panelId}
-              className={styles.tabPill}
-              onClick={() => setTab('curl')}
-            >
-              curl
-            </button>
+            {languages.map(each => (
+              <button
+                key={each}
+                type="button"
+                id={tabId(each)}
+                role="tab"
+                aria-pressed={tab === each}
+                aria-selected={tab === each}
+                aria-controls={panelId}
+                className={styles.tabPill}
+                onClick={() => setTab(each)}
+              >
+                {LANGUAGE[each]}
+              </button>
+            ))}
           </div>
           <div className={styles.tabRow}>
             <button type="button" className={styles.copyBtn} onClick={handleDownload} aria-label={`Download ${language} recipe`}>Download</button>
@@ -119,7 +115,7 @@ export function ViewAsCodePanel(props: ViewAsCodePanelProps) {
               type="button"
               className={styles.copyBtn}
               onClick={handleCopy}
-              aria-label={`Copy ${tab === 'ts' ? 'TypeScript' : 'curl'} recipe`}
+              aria-label={`Copy ${language} recipe`}
             >
               {copyState === 'ok' ? 'Copied ✓' : copyState === 'fail' ? 'Press ⌘C' : 'Copy'}
             </button>

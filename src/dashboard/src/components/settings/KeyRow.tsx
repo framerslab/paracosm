@@ -92,6 +92,8 @@ function KeyField({ name, label, refusedBy, onSave, onShut, onLeft }: KeyFieldPr
     if (!save(toSave)) onLeft(typed.current.trim() === '');
   };
   const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Enter that ends a composed character (an input method's) is the character's, not the field's.
+    if (event.key === 'Enter' && event.nativeEvent.isComposing) return;
     if (event.key === 'Enter') {
       event.preventDefault();
       save(true);

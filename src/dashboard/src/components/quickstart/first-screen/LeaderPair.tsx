@@ -331,9 +331,11 @@ export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders 
           if (opener.current) return;
           opener.current = event.currentTarget;
           if (leader.place <= 2) sendEvent('qs_prompt_open', { side: leader.place === 1 ? 'left' : 'right' });
-          const item = placed?.[leader.place - 1];
+          // The leader on the card, which is the run's wherever every leader of the run has a card.
+          const item = cards[leader.place - 1];
           // The server reads the scenario's own leader by its place; any other is sent to it.
-          const own = item && (item.changed || writtenLeaders(scenario).length < leader.place) ? item.leader : undefined;
+          const scenarios = writtenLeaders(scenario)[leader.place - 1];
+          const own = item && (item.changed || item.leader.name !== scenarios?.name) ? item.leader : undefined;
           setSelection({ scenarioId: scenario.id, place: leader.place, name: leader.name, ...(own ? { leader: own } : {}) });
         }}
       >
