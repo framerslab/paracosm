@@ -138,16 +138,23 @@ export function useLocalHistory(
     setOutOfRoom(refused);
     noteRefused(refused);
   }, [storage]);
+  // The runs removed here that the storage still holds, since it refused the write that took them out.
+  const removed = useRef(new Set<number>());
   /** Puts a changed ring on the page and in the storage, and notes whether the storage took it. */
-  const keep = useCallback((next: LocalHistoryEntry[]) => show(next, !writeHistory(storage, next)), [show, storage]);
+  const keep = useCallback((next: LocalHistoryEntry[]) => {
+    const taken = writeHistory(storage, next);
+    if (taken) removed.current.clear();
+    show(next, !taken);
+  }, [show, storage]);
 
   // Another tab kept, removed or cleared a run: the ring is what the storage holds now, and a run it refused
   // from this page is tried again beside it.
   useEffect(() => {
     const read = (event: StorageEvent) => {
       if (event.key !== null && event.key !== HISTORY_STORAGE_KEY) return;
-      const held = readHistory(storage);
-      if (unsaved.current.length > 0) {
+      const all = readHistory(storage);
+      const held = all.filter(entry => !removed.current.has(entry.id));
+      if (unsaved.current.length > 0 || held.length < all.length) {
         const newestFirst = [...unsaved.current, ...held].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
         keep(newestFirst.slice(0, maxSize));
       } else show(held, false);
@@ -214,13 +221,17 @@ export function useLocalHistory(
 
   const remove = useCallback(
     (id: number) => {
+      removed.current.add(id);
       keep(deleteHistoryEntry(ring.current, id));
     },
     [keep],
   );
 
   // Taken out, not written over: a storage that refuses a write lets go of what it holds all the same.
-  const clear = useCallback(() => show([], !forgetHistory(storage)), [show, storage]);
+  const clear = useCallback(() => {
+    removed.current.clear();
+    show([], !forgetHistory(storage));
+  }, [show, storage]);
 
   const stored = useCallback(() => (storage === NO_STORAGE ? null : storedRuns(storage)), [storage]);
 
