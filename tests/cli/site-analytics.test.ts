@@ -435,6 +435,37 @@ test('POST /api/event holds at most 32 forwards open at once, and answers 429 pa
   }
 });
 
+test('only the site itself counts on the shared instance; any other hosted demo forwards nothing', async () => {
+  const asked: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.endsWith('/api/event') || url.startsWith('http://127.0.0.1:')) return realFetch(input, init);
+    asked.push(url);
+    return new Response(null, { status: 202 });
+  }) as typeof fetch;
+  try {
+    for (const [origins, status] of [[undefined, 204], ['https://paracosm.example', 204], ['https://paracosm.agentos.sh', 202]] as const) {
+      const appDir = mkdtempSync(join(tmpdir(), 'paracosm-count-own-'));
+      const server = createMarsServer({
+        env: { ...process.env, APP_DIR: appDir, PARACOSM_HOSTED_DEMO: 'true', PARACOSM_PLATFORM_API: undefined, PARACOSM_ALLOWED_ORIGINS: origins },
+        runPairSimulations: async () => {},
+      });
+      const origin = await listen(server);
+      try {
+        assert.equal((await post(origin, JSON.stringify({ n: 'pageview', u: '/' }))).status, status, String(origins));
+      } finally {
+        server.close();
+        await once(server, 'close');
+        rmSync(appDir, { recursive: true, force: true });
+      }
+    }
+    assert.deepEqual(asked, ['https://analytics.manic.agency/api/event'], 'the site alone, once');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test('a copy run from the package or a clone has no /api/event route', async () => {
   received.length = 0;
   const res = await post(localSite, JSON.stringify({ n: 'pageview', u: '/' }));
