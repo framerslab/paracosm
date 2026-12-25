@@ -7,6 +7,11 @@ import { AiWritten, isAiWritten } from '../shared/AiWritten';
  * below. The run's call and cost counters show only with `showUsage`:
  * for a run on the visitor's own key that the server acknowledged.
  *
+ * The Intervention card also carries what the twin's card held of the run
+ * at the press (`intervention.run`): under the Duration row, the line that
+ * sets the change's length against the run's turns, then the world the twin
+ * runs in and who decides in it.
+ *
  * Activates when App.tsx receives `interventionRunning` (the user
  * just clicked Run) and there is no `interventionArtifact` yet.
  * When the artifact lands, SimView swaps to DigitalTwinPanel.
@@ -16,11 +21,17 @@ import { AiWritten, isAiWritten } from '../shared/AiWritten';
 import { useEffect, useRef, useState } from 'react';
 import type { GameState } from '../../hooks/useGameState';
 import styles from './DigitalTwinProgress.module.scss';
+import type { TwinRunFacts } from './twin-run';
 
 export interface DigitalTwinProgressProps {
   state: GameState;
   subject: { id: string; name: string; profile?: Record<string, unknown> };
-  intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
+  /**
+   * The change, and in `run` the run's world, its decider and how long the
+   * change lasts against its turns, as the twin's card held them at the
+   * press. The page keeps the card's object as it is, so `run` comes with it.
+   */
+  intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string }; run?: TwinRunFacts };
   /**
    * True when the run's call and cost figures may show: a run launched on
    * the visitor's own key, under the run key the server named. Unset shows
@@ -156,12 +167,28 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
           </div>
           <div className={styles.cardName}>{intervention.name}</div>
           <p className={styles.description}>{intervention.description}</p>
-          {intervention.duration && (
+          {(intervention.duration || intervention.run) && (
             <div className={styles.kvList}>
-              <div className={styles.kv}>
-                <span>Duration</span>
-                <span>{intervention.duration.value} {intervention.duration.unit}</span>
-              </div>
+              {intervention.duration && (
+                <div className={styles.kv}>
+                  <span>Duration</span>
+                  <span>{intervention.duration.value} {intervention.duration.unit}</span>
+                </div>
+              )}
+              {/* How long the change lasts against the run's turns, as the twin's card said it. */}
+              {intervention.run?.lasts && <p className={styles.lasts} data-testid="twin-watch-lasts">{intervention.run.lasts}</p>}
+              {intervention.run && (
+                <>
+                  <div className={styles.kv}>
+                    <span>World</span>
+                    <span>{intervention.run.world}</span>
+                  </div>
+                  <div className={styles.kv}>
+                    <span>Decider</span>
+                    <span>{intervention.run.decider}</span>
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
