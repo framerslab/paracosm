@@ -6630,7 +6630,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // before, a Digital Twin run of theirs included, which the same
         // signal stops; every other run still settling does
         // (LiveRunRegistry.checkCapacity). The new run's runner waits for the
-        // run it replaced to settle (startWithConfig).
+        // run it replaced to settle, a Digital Twin run excepted
+        // (startWithConfig).
         if (overTheDay()) return;
 
         // startWithConfig opens the run with its active_scenario event, so a
