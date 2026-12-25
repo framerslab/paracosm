@@ -359,7 +359,12 @@ export async function forwardCountEvent(
   timeoutMs = 5_000,
 ): Promise<boolean> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json', 'User-Agent': visitor.userAgent };
-  if (visitor.address) headers['X-Forwarded-For'] = visitor.address;
+  if (visitor.address) {
+    // The instance stands behind Cloudflare, whose CF-Connecting-IP names this server, and it believes that
+    // header over X-Forwarded-For. X-Plausible-IP is the one it reads first.
+    headers['X-Plausible-IP'] = visitor.address;
+    headers['X-Forwarded-For'] = visitor.address;
+  }
   try {
     const response = await fetch(url, {
       method: 'POST',
