@@ -125,6 +125,14 @@
   margin: 0;
 }
 
+// How long the change lasts against the run's turns: one sentence under the
+// Duration row, at the reading size.
+.lasts {
+  margin: 0;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
 .statsBar {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));

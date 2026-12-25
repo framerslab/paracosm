@@ -5190,6 +5190,13 @@ screenTest('each of the home page’s eight Run keys names its scenario, the twi
         const runs = await page.getByText(/^\d+ turns? · seed /).textContent();
         const twinTurns = Number(/^(\d+)/.exec(runs ?? '')?.[1]);
         expect(twinTurns, `the twin states the turns it runs: ${runs}`).toBeGreaterThan(0);
+        // The card's World opens on the row's scenario, under the default decider, and one line names the world, the decider and the turns.
+        const runLine = page.getByTestId('twin-run-line');
+        const runFields = page.locator('fieldset', { has: runLine });
+        await expect(runFields.getByRole('combobox', { name: 'World', exact: true })).toHaveValue(row.id);
+        await expect(runFields.getByRole('combobox', { name: 'Decider', exact: true })).toHaveValue('');
+        await expect(runFields.getByRole('spinbutton', { name: 'Turns', exact: true })).toHaveValue(String(twinTurns));
+        await expect(runLine).toHaveText(`This twin runs in ${bundled.name}, decided by Cautious Methodical Evaluator, for ${twinTurns} ${twinTurns === 1 ? 'turn' : 'turns'}.`);
         const twinCap = page.getByTestId('twin-example-cap');
         if (twinTurns < turns) {
           await expect(twinCap).toHaveText(`The demo runs ${people} ${noun} for ${twinTurns} of ${turns} turns.`);

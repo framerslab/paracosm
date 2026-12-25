@@ -123,6 +123,14 @@
   margin: 0;
 }
 
+// How long the change lasted against the run's turns: one sentence under the
+// Duration row, at the reading size.
+.lasts {
+  margin: 0;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
 .signalList {
   display: flex;
   flex-direction: column;

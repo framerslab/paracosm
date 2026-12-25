@@ -575,6 +575,17 @@ const twinButton = (page: Page) => twinCard(page).getByRole('button', { name: 'R
 const twinActions = (page: Page) => twinButton(page).locator('../..');
 const resultPanel = (page: Page) => result(page).locator('xpath=../../..');
 const resultSection = (page: Page, name: string) => resultPanel(page).getByRole('heading', { name, exact: true }).locator('..');
+/** The card's Run group: the world the twin runs in, who decides in it and how many turns it takes. */
+const runGroup = (page: Page) => twinCard(page).getByRole('group', { name: 'Run', exact: true });
+const runWorld = (page: Page) => runGroup(page).getByRole('combobox', { name: 'World', exact: true });
+const runDecider = (page: Page) => runGroup(page).getByRole('combobox', { name: 'Decider', exact: true });
+const runTurns = (page: Page) => runGroup(page).getByRole('spinbutton', { name: 'Turns', exact: true });
+/** First Week With a Tool as its file writes it: a world of days, two days a turn from day 1, with leaders of its own. */
+const firstWeek = JSON.parse(readFileSync(new URL('../../scenarios/product-first-week.json', import.meta.url), 'utf8')) as {
+  id: string;
+  labels: { name: string };
+  presets: Array<{ leaders: Array<{ name: string; archetype: string; hexaco: Record<string, number> }> }>;
+};
 
 async function showAtlasResult(page: Page, artifact = atlasArtifact): Promise<void> {
   await page.route(TWIN_ROUTE, route => route.fulfill({ json: { artifact, durationMs: 1 } }));
@@ -649,6 +660,8 @@ for (const failure of [
     await card.getByRole('button', { name: 'Market · launch' }).click();
     const subjectName = card.getByRole('group', { name: 'Subject' }).getByLabel('Name', { exact: true });
     await subjectName.fill(atlasArtifact.subject.name);
+    // This example names no scenario: World settles on the one loaded on Run before the fields are read.
+    await expect(runWorld(page)).toHaveValue('mars-genesis');
     const fields = card.locator('input, textarea, select');
     const before = await fields.evaluateAll(nodes => nodes.map(node =>
       (node as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).value,
@@ -722,6 +735,182 @@ test('all twin card text is at least 15 px on a phone', async ({ page }) => {
   expect(undersized).toEqual([]);
 });
 
+test('a twin runs in the world, under the decider and for the turns its card is set to, and the card, Watch and the result say them', async ({ page }) => {
+  const leader = firstWeek.presets[0].leaders[0];
+  // The answer is held, so Watch shows the run; it never reaches the server, whose engine stub plays its own twin world only.
+  let posted: { scenarioId?: string; leader?: unknown; options?: unknown; subject?: unknown; intervention?: { duration?: unknown } } | undefined;
+  let release = () => {};
+  const released = new Promise<void>(resolve => { release = resolve; });
+  await page.route(TWIN_ROUTE, async route => {
+    posted = route.request().postDataJSON() as NonNullable<typeof posted>;
+    await released;
+    // The run's file as the engine writes it for three turns of this world: its turns' times, its unit and its leader.
+    const artifact = {
+      ...twinArtifact(posted.subject, posted.intervention),
+      metadata: { runId: 'twin-first-week', scenario: { id: firstWeek.id, name: firstWeek.labels.name }, mode: 'turn-loop', startedAt: '2026-11-02T00:00:00.000Z', seed: 11 },
+      finalState: { metrics: { setupDone: 0.4, confidence: 0.5 } },
+      trajectory: {
+        timeUnit: { singular: 'day', plural: 'days' },
+        timepoints: [1, 3, 5].map(time => ({ time, label: `Day ${time}`, worldSnapshot: { metrics: { setupDone: time / 20, confidence: 0.3 + time / 25 } } })),
+      },
+      scenarioExtensions: { paracosmInternal: { leader: { name: leader.name, archetype: leader.archetype } } },
+    };
+    await route.fulfill({ json: { artifact, durationMs: 1 } });
+  });
+  // A world chosen for a twin stays on the card: Run keeps the scenario it has loaded.
+  let switched = false;
+  page.on('request', request => {
+    if (new URL(request.url()).pathname === '/scenario/switch') switched = true;
+  });
+  await page.goto(TWIN_TAB);
+  const card = twinCard(page);
+  const runLine = card.getByTestId('twin-run-line');
+  const lastsLine = card.getByTestId('twin-lasts');
+
+  // An example that names no scenario: the world opens on the one loaded on Run, under the default decider, for 2 turns.
+  await card.getByRole('button', { name: 'Market · launch' }).click();
+  await expect(runWorld(page)).toHaveValue('mars-genesis');
+  await expect(runDecider(page)).toHaveValue('');
+  await expect(runTurns(page)).toHaveValue('2');
+  await expect(runLine).toHaveText('This twin runs in Mars Genesis, decided by Cautious Methodical Evaluator, for 2 turns.');
+  // Mars Genesis steps 8 years a turn from 2035: a change of 6 months ends inside the first step.
+  await expect(lastsLine).toHaveText('2 turns cover 8 years, Year 2035 to Year 2043. The change lasts 6 months (0.5 years) and ends between turns 1 and 2.');
+  await expect(twinActions(page)).toContainText('2 turns · seed 11 · economy preset');
+
+  // Another world, one of its own leaders and 3 turns: each line follows.
+  await runWorld(page).selectOption({ label: firstWeek.labels.name });
+  await expect(runWorld(page)).toHaveValue(firstWeek.id);
+  await runDecider(page).selectOption({ label: leader.name });
+  await runTurns(page).fill('3');
+  await expect(runLine).toHaveText(`This twin runs in ${firstWeek.labels.name}, decided by ${leader.name}, for 3 turns.`);
+  await expect(lastsLine).toHaveText('3 turns cover 4 days, Day 1 to Day 5. The change lasts 6 months (about 183 days), past the last turn.');
+  await expect(twinActions(page)).toContainText('3 turns · seed 11 · economy preset');
+  // A shorter change ends between two of the run's turns, and the line says which.
+  const change = card.getByRole('group', { name: 'Intervention', exact: true });
+  await change.getByRole('spinbutton', { name: 'Duration', exact: true }).fill('3');
+  await change.getByRole('combobox', { name: 'Unit', exact: true }).selectOption('days');
+  const lasts = '3 turns cover 4 days, Day 1 to Day 5. The change lasts 3 days and ends between turns 2 and 3.';
+  await expect(lastsLine).toHaveText(lasts);
+
+  // A number the route does not take holds the run, and the line beside the key says the range.
+  await runTurns(page).fill('7');
+  await expect(twinButton(page)).toBeDisabled();
+  await expect(twinActions(page)).toContainText('Turns: choose 1 to 6.');
+  await expect(runTurns(page)).toHaveAttribute('aria-invalid', 'true');
+  await runTurns(page).fill('3');
+  await expect(twinButton(page)).toBeEnabled();
+
+  // The fields are kept for a reload, the world, the decider and the turns among them.
+  await page.reload();
+  await expect(runWorld(page)).toHaveValue(firstWeek.id);
+  await expect(runDecider(page)).toHaveValue(leader.name);
+  await expect(runTurns(page)).toHaveValue('3');
+  await expect(lastsLine).toHaveText(lasts);
+
+  await twinButton(page).click();
+  await expect.poll(() => posted?.scenarioId, { message: 'the request names the chosen world' }).toBe(firstWeek.id);
+  expect(posted?.options).toEqual({ maxTurns: 3, seed: 11, costPreset: 'economy' });
+  expect(posted?.leader).toMatchObject({ name: leader.name, archetype: leader.archetype, hexaco: leader.hexaco });
+  expect(posted?.intervention?.duration).toEqual({ value: 3, unit: 'days' });
+  expect(switched, 'no /scenario/switch is posted').toBe(false);
+
+  // Watch names the world and the decider, and repeats the card's line under Duration.
+  await expect(running(page)).toBeVisible();
+  const watch = running(page).locator('xpath=../..');
+  await expect(watch.getByTestId('twin-watch-lasts')).toHaveText(lasts);
+  await expect(watch.getByText('World', { exact: true }).locator('..')).toContainText(firstWeek.labels.name);
+  await expect(watch.getByText('Decider', { exact: true }).locator('..')).toContainText(leader.name);
+
+  // The result reads the same line and the decider from the run's file.
+  release();
+  await expect(result(page)).toBeVisible();
+  await expect(resultPanel(page).getByTestId('twin-result-lasts')).toHaveText(lasts);
+  await expect(resultPanel(page).getByText('Decider', { exact: true }).locator('..')).toContainText(leader.name);
+});
+
+test('an example drawn from a scenario opens on that world, and its line follows the turns', async ({ page }) => {
+  await page.goto(TWIN_TAB);
+  const card = twinCard(page);
+  // The patient's world is the server's own twin world: its request names no scenario, as before.
+  await card.getByRole('button', { name: 'Patient · treatment' }).click();
+  await expect(runWorld(page)).toHaveValue('t2d-glp1-protocol');
+  await expect(card.getByTestId('twin-run-line')).toHaveText('This twin runs in T2D + GLP-1 Care, decided by Cautious Methodical Evaluator, for 2 turns.');
+  await expect(card.getByTestId('twin-example-cap')).toHaveText('The demo runs 1 patient for 2 of 6 turns.');
+  await expect(card.getByTestId('twin-lasts')).toHaveText('2 turns cover 2 weeks, Week 1 to Week 3. The change lasts 84 days (12 weeks), past the last turn.');
+  await runTurns(page).fill('6');
+  await expect(card.getByTestId('twin-example-cap')).toHaveCount(0);
+  await expect(card.getByTestId('twin-lasts')).toHaveText('6 turns cover 10 weeks, Week 1 to Week 11. The change lasts 84 days (12 weeks), past the last turn.');
+  await expect(twinActions(page)).toContainText('6 turns · seed 11 · economy preset');
+
+  // Another example with a scenario takes the world to its own, under the default decider; the turns stay as set.
+  await runTurns(page).fill('3');
+  await card.getByRole('button', { name: 'Person · product change' }).click();
+  await expect(runWorld(page)).toHaveValue(firstWeek.id);
+  await expect(runDecider(page)).toHaveValue('');
+  await expect(card.getByTestId('twin-example-cap')).toHaveText('The demo runs 1 person for 3 of 4 turns.');
+  await expect(card.getByTestId('twin-lasts')).toHaveText('3 turns cover 4 days, Day 1 to Day 5. The change lasts 7 days, past the last turn.');
+
+  // Clear puts the run back as the card opens: the scenario loaded on Run, the default decider, 2 turns.
+  await card.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(runWorld(page)).toHaveValue('mars-genesis');
+  await expect(runTurns(page)).toHaveValue('2');
+});
+
+test('a list of worlds that did not load says so, and the twin runs in the world the card names', async ({ page }) => {
+  await page.route('**/scenarios', route => route.abort('failed'));
+  await page.goto(TWIN_TAB);
+  const card = twinCard(page);
+  await card.getByRole('button', { name: 'Market · launch' }).click();
+  const notice = card.getByTestId('twin-world-notice');
+  await expect(notice).toHaveText('The list of worlds did not load. This twin runs in Mars Genesis.');
+  await expect(runWorld(page)).toHaveValue('mars-genesis');
+  await expect(twinButton(page)).toBeEnabled();
+  // The list is asked for again, and the line leaves once it answers.
+  await page.unroute('**/scenarios');
+  await expect(notice).toHaveCount(0, { timeout: 30_000 });
+  await expect(runWorld(page).locator(`option[value="${firstWeek.id}"]`)).toHaveCount(1);
+});
+
+test('a world of the visitor\'s own that the server has let go says so, and the twin runs in the world the card opens on', async ({ page }) => {
+  // The server's list with one more scenario of this visitor's, until the server lets it go.
+  let held = true;
+  await page.route('**/scenarios', async route => {
+    const response = await route.fetch();
+    const body = await response.json() as { scenarios: Array<Record<string, unknown>> };
+    if (held) body.scenarios.push({ id: 'my-clinic', name: 'My Clinic', description: 'Stored in memory', departments: 3, source: 'memory' });
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(TWIN_TAB);
+  const card = twinCard(page);
+  await card.getByRole('button', { name: 'Market · launch' }).click();
+  // The visitor's own stand in a group of their own, after the built-ins.
+  await expect(runWorld(page).locator('optgroup[label="Yours"] option')).toHaveText(['My Clinic']);
+  await runWorld(page).selectOption('my-clinic');
+  await expect(card.getByTestId('twin-run-line')).toContainText('This twin runs in My Clinic');
+
+  // The server holds it no more: the list is read again when the control takes focus.
+  await runTurns(page).focus();
+  held = false;
+  await runWorld(page).focus();
+  await expect(card.getByTestId('twin-world-notice')).toHaveText('The server does not hold My Clinic, the world this twin was set to. It runs in Mars Genesis.');
+  await expect(runWorld(page)).toHaveValue('mars-genesis');
+  await expect(runWorld(page).locator('option[value="my-clinic"]')).toHaveCount(0);
+  await expect(card.getByTestId('twin-run-line')).toHaveText('This twin runs in Mars Genesis, decided by Cautious Methodical Evaluator, for 2 turns.');
+});
+
+test('at 390 px the World, Decider and Turns fields share one row, none alone on a row of its own', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(TWIN_TAB);
+  await twinCard(page).getByRole('button', { name: 'Person · product change' }).click();
+  await expect(runWorld(page)).toHaveValue(firstWeek.id);
+  const boxes = await Promise.all([runWorld(page), runDecider(page), runTurns(page)].map(field => field.boundingBox()));
+  const tops = boxes.map(box => Math.round(box!.y));
+  expect(Math.max(...tops) - Math.min(...tops), `the three fields' tops: ${tops.join(', ')}`).toBeLessThanOrEqual(2);
+  // Each field keeps a target of 44 px, and the page does not scroll sideways.
+  for (const box of boxes) expect(box!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
+});
+
 test.describe('Digital Twin pictures', () => {
   test.skip(!process.env.TWIN_RESULT_PICTURES, 'Captured by the Digital Twin pictures workflow.');
   test.use({ deviceScaleFactor: 2, reducedMotion: 'reduce' });
@@ -735,6 +924,27 @@ test.describe('Digital Twin pictures', () => {
         await expect(page.locator('html')).toHaveCSS('color-scheme', look);
         await page.screenshot({
           path: `test-pictures/twin-result/result-${viewport.width}-${look}.png`,
+          animations: 'disabled',
+        });
+      });
+
+      test(`the card's world, decider and turns at ${viewport.width} in ${look} @twin-picture`, async ({ page }) => {
+        await page.setViewportSize(viewport);
+        await page.emulateMedia({ colorScheme: look });
+        await page.goto(TWIN_TAB);
+        const card = twinCard(page);
+        // The worked example in its own world, under one of that world's leaders, for 3 turns.
+        await card.getByRole('button', { name: 'Person · product change' }).click();
+        await expect(runWorld(page)).toHaveValue(firstWeek.id);
+        await runDecider(page).selectOption({ label: firstWeek.presets[0].leaders[0].name });
+        await runTurns(page).fill('3');
+        await expect(card.getByTestId('twin-run-line')).toHaveText(
+          `This twin runs in ${firstWeek.labels.name}, decided by ${firstWeek.presets[0].leaders[0].name}, for 3 turns.`,
+        );
+        await expect(card.getByTestId('twin-lasts')).toHaveText('3 turns cover 4 days, Day 1 to Day 5. The change lasts 7 days, past the last turn.');
+        await expect(page.locator('html')).toHaveCSS('color-scheme', look);
+        await card.screenshot({
+          path: `test-pictures/twin-result/card-${viewport.width}-${look}.png`,
           animations: 'disabled',
         });
       });

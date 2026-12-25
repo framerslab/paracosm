@@ -48,6 +48,7 @@ import { writeFileSync } from 'node:fs';
 import { TWIN_REQUEST, TWIN_RESPONSE, TWIN_RUN_TURNS, TWIN_SCENARIO_ID, TWIN_TYPESCRIPT, highlightCode } from '../../src/server/digital-twin-example.js';
 import { DEFAULT_DIGITAL_TWIN_LEADER } from '../../src/server/routes/quickstart.js';
 import { DEMO_EXECUTION } from '../../src/cli/sim-config.js';
+import { TWIN_DEFAULT_TURNS, TWIN_DEFAULT_WORLD, twinRunRequest } from '../../src/dashboard/src/components/digital-twin/twin-run.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const ORIGIN = 'https://paracosm.agentos.sh';
@@ -327,9 +328,13 @@ test('on the hosted demo the run key says a free run and its turns, the server\'
   assert.ok(html.includes(`aria-label="Run a digital twin, a free run, ${turns} turns"><span class="lp-key-label">Run a digital twin</span><span class="lp-key-line">A free run, ${turns} turns</span></a>`));
   assert.equal(twinRunKeyLine({ hostedDemo: true, twinTurns: 1 }), 'A free run, 1 turn');
   assert.equal(twinRunKeyLine({ hostedDemo: false, twinTurns: 2 }), "On this server's keys");
-  // The tab runs the same figure: its request asks for the route's own turns.
-  const card = readFileSync(join(root, 'src', 'dashboard', 'src', 'components', 'digital-twin', 'InterventionDemoCard.tsx'), 'utf-8');
-  assert.equal(Number(card.match(/const TWIN_TURNS = (\d+);/)?.[1]), TWIN_RUN_TURNS, 'the Digital twin tab asks for the turns the page says');
+  // The tab opens on the same figure: its Turns field starts at the route's own turns, and its request asks for them.
+  assert.equal(TWIN_DEFAULT_TURNS, TWIN_RUN_TURNS, 'the Digital twin tab opens on the turns the page says');
+  assert.deepEqual(
+    twinRunRequest({ world: TWIN_DEFAULT_WORLD, decider: null, turns: TWIN_DEFAULT_TURNS }).options,
+    (JSON.parse(TWIN_REQUEST) as { options: unknown }).options,
+    'the tab asks for the turns, seed and preset the page shows',
+  );
 });
 
 test('the call shows the request, the 200 response and the TypeScript example, each the docs\' own block character for character', () => {

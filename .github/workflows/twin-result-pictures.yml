@@ -7,6 +7,8 @@ on:
       - src/dashboard/src/App.tsx
       - src/dashboard/src/components/digital-twin/DigitalTwinPanel*
       - src/dashboard/src/components/digital-twin/InterventionDemoCard*
+      - src/dashboard/src/components/digital-twin/TwinRunFields.tsx
+      - src/dashboard/src/components/digital-twin/twin-run.ts
       - src/dashboard/src/components/quickstart/QuickstartView.tsx
       - src/runtime/orchestrator/index.ts
       - tests/runtime/orchestrator-output.test.ts
@@ -33,7 +35,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Capture the result in both looks and the failure in dark
+      - name: Capture the card and the result in both looks and the failure in dark
         env:
           TWIN_RESULT_PICTURES: '1'
         run: |
