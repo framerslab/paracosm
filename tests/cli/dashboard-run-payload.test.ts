@@ -7,6 +7,10 @@
  * helpers. The
  * run is a stub that records the config the server hands the runner, so no
  * model is called.
+ *
+ * The launch recipe Run's scenario details show under View as code is held
+ * to the same server: each request its curl text writes is sent as written,
+ * and the run that starts is the scenario's own.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,15 +22,22 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import type { NormalizedSimulationConfig } from '../../src/cli/sim-config.js';
 import { defaultRunSetup } from '../../src/dashboard/src/run-payload.js';
+import { scenarioRecipe } from '../../src/dashboard/src/components/quickstart/first-screen/effectiveLaunch.js';
+import { recipeLanguages, renderCurlRecipe, renderTsRecipe } from '../../src/dashboard/src/components/quickstart/view-as-code.js';
+import * as paracosm from '../../src/index.js';
 import { formatHeaderMetric, headerMetricValue } from '../../src/dashboard/src/components/layout/StatsBar.helpers.js';
 import type { ScenarioClientPayload } from '../../src/dashboard/src/hooks/useScenario.js';
-import { visitor } from './helpers/visitor.js';
+import { visitor, type Visitor } from './helpers/visitor.js';
 
 async function withServer(
   body: (api: {
     scenario: (id: string) => Promise<ScenarioClientPayload>;
     post: (path: string, payload: unknown) => Promise<Response>;
     launches: NormalizedSimulationConfig[];
+    /** A caller with a cookie jar of its own, empty at first. */
+    visit: () => Visitor;
+    /** The server's address, as an origin. */
+    origin: string;
   }) => Promise<void>,
   scenarioDir?: string,
 ): Promise<void> {
@@ -56,7 +67,7 @@ async function withServer(
     return await res.json() as ScenarioClientPayload;
   };
   try {
-    await body({ scenario, post, launches });
+    await body({ scenario, post, launches, visit: () => visitor(url('')), origin: url('') });
   } finally {
     server.close();
     await once(server, 'close');
@@ -208,4 +219,76 @@ test("the Run button keeps a one-leader preset's leader and fills only the empty
   } finally {
     rmSync(scenarioDir, { recursive: true, force: true });
   }
+});
+
+/** The requests a curl recipe writes, in order: each line's path and the JSON body in its shell quotes. */
+function recipeRequests(recipe: string): Array<{ path: string; body: unknown }> {
+  return recipe.split('\n').filter(line => line.startsWith('curl ')).map(line => {
+    const sent = /-d '(.*)' "\$PARACOSM_URL(\/[^"]*)"/.exec(line);
+    assert.ok(sent, `a request with a JSON body: ${line}`);
+    return { path: sent[2], body: JSON.parse(sent[1].split("'\\''").join("'")) };
+  });
+}
+
+test("a scenario's curl recipe is two requests the server takes: the pick, then the run with the leaders it writes", async () => {
+  await withServer(async ({ scenario, visit, origin, launches }) => {
+    for (const { id, source, names, units } of [
+      { id: 'mars-genesis', source: 'builtin', names: ['Aria Chen', 'Dietrich Voss'], units: ['Colony Alpha', 'Colony Beta'] },
+      { id: 'atlas-lab', source: 'disk', names: ['Marcus Reinhardt', 'Priya Kapoor'], units: ['Lab Alpha', 'Lab Beta'] },
+    ]) {
+      launches.length = 0;
+      const payload = await scenario(id);
+      const recipe = renderCurlRecipe(scenarioRecipe(payload, source, 2, origin));
+      assert.equal(recipe.split('\n')[0], `PARACOSM_URL='${origin}'`);
+      const requests = recipeRequests(recipe);
+      assert.deepEqual(requests.map(request => request.path), ['/scenario/switch', '/setup']);
+
+      // A caller the server has not seen: no cookie before the first request.
+      const caller = visit();
+      const picked = await caller.post(requests[0].path, requests[0].body);
+      assert.equal(picked.status, 200);
+      assert.equal((await picked.json() as { active: string }).active, id);
+      assert.equal((await caller.post(requests[1].path, requests[1].body)).status, 200);
+
+      // The run is the scenario's own: its leaders in their places, its turns and its seed.
+      const config = await launched(launches);
+      assert.deepEqual(config.actors.map(a => a.name), names);
+      assert.deepEqual(config.actors.map(a => a.unit), units);
+      assert.equal(config.turns, payload.setup.defaultTurns);
+      assert.equal(config.seed, payload.setup.defaultSeed);
+    }
+  });
+});
+
+test('a larger run than a scenario writes leaders for asks the server to write them, on the route that reads those two fields', async () => {
+  await withServer(async ({ scenario, post, origin }) => {
+    const requests = recipeRequests(renderCurlRecipe(scenarioRecipe(await scenario('mars-genesis'), 'builtin', 3, origin)));
+    // The run's own request reads the leaders from the answer of the one before it, so it has no body of its own here.
+    assert.deepEqual(requests, [
+      { path: '/scenario/switch', body: { id: 'mars-genesis' } },
+      { path: '/api/quickstart/generate-actors', body: { scenarioId: 'mars-genesis', count: 3 } },
+    ]);
+    // The route reads both fields, and says so before any model is called:
+    // a count under two is refused, and so is an id no scenario has.
+    const leaders = requests[1];
+    assert.equal((await post(leaders.path, { scenarioId: 'mars-genesis', count: 1 })).status, 400);
+    const unknown = await post(leaders.path, { scenarioId: 'no-such-scenario', count: 3 });
+    assert.equal(unknown.status, 404);
+    assert.match((await unknown.json() as { error: string }).error, /^Scenario 'no-such-scenario' not found/);
+  });
+});
+
+test('the TypeScript recipe of a built-in imports a scenario the package exports under that id', async () => {
+  await withServer(async ({ scenario, origin }) => {
+    const exportsByName = paracosm as unknown as Record<string, { id?: unknown } | undefined>;
+    for (const id of ['mars-genesis', 'lunar-outpost']) {
+      const input = scenarioRecipe(await scenario(id), 'builtin', 2, origin);
+      assert.deepEqual(recipeLanguages(input), ['ts', 'curl']);
+      const imported = /^import \{ WorldModel, (\w+) as scenario \} from 'paracosm';$/m.exec(renderTsRecipe(input));
+      assert.ok(imported, `${id}: the recipe imports the scenario from the package`);
+      assert.equal(exportsByName[imported[1]]?.id, id);
+    }
+    // A scenario on the server's disk has no export, so no TypeScript recipe.
+    assert.deepEqual(recipeLanguages(scenarioRecipe(await scenario('atlas-lab'), 'disk', 2, origin)), ['curl']);
+  });
 });

@@ -404,6 +404,15 @@ holds a subject, the change to test on it and **Run digital twin**. The
 address keeps the tab you chose, so a reload or a shared link opens it again.
 The arrow keys, Home and End move between the two tabs.
 
+Under the scenario's name, **Read the whole scenario** opens its full text
+with **Details**, **Edit this scenario** and, for a built-in, **The file on
+GitHub**. **Details** shows where the scenario comes from (a built-in's file
+as a link, a compiled scenario's date and brief), its leaders, its departments,
+its recent runs and **View as code**: the launch recipe, with **Copy** and
+**Download**. Every scenario has the curl requests for the server you are on.
+Mars Genesis and Lunar Outpost, which the package exports, also have the
+TypeScript.
+
 To make a scenario, select **Write your own** beside the scenario dropdown.
 Describe the place, the people, the decision and what's at stake in **Brief**,
 or start with an example and edit it. A link to `/sim?prompt=...` fills the
