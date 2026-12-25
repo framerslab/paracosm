@@ -398,7 +398,7 @@ function ReplaceQuestion({ onReplace, onKeep }: { onReplace: () => void; onKeep:
 
 /** The words of the delete question and its answers. */
 export const DELETE_QUESTION = 'Delete this run?';
-export const DELETE_LOCAL = 'This server is yours: deleting removes the run for everyone who uses it.';
+export const DELETE_LOCAL = 'Deleting removes the run for everyone who uses this server.';
 export const DELETE_FAILED = 'The run was not deleted. Try again.';
 export const DELETE_RUNNING = 'This run is still running or being saved. Delete it once it ends.';
 
@@ -498,8 +498,8 @@ function DeleteQuestion({ named, browserOnly, working, failed, running, onDelete
         </div>
         <p id={wordsId} className={styles.questionWords}>
           {browserOnly
-            ? `${named}. Deleting removes it from this browser. A file you exported stays yours.`
-            : `${named}. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours.`}
+            ? `${named}. Deleting removes it from this browser. You keep any file you exported.`
+            : `${named}. Deleting removes its record, its file and its replay from this server and this browser. You keep any file you exported.`}
           {local && !browserOnly ? ` ${DELETE_LOCAL}` : ''}
         </p>
         {waits && <p className={styles.questionWords} role="status">{inactiveKeysWords(['Delete'])}</p>}
