@@ -1,11 +1,14 @@
 import { AiWritten } from '../shared/AiWritten';
 /**
- * Right-side drawer that opens when the user clicks a scenario card
- * body in {@link ScenarioCatalogGrid}. Shows full meta, complete seed
- * text (no 140-char truncation), department + run-count stats, and
- * the most recent runs of this scenario from the run-history store.
- * The Run-with-N-actors action lives at the bottom so users can browse
- * details and launch without leaving the drawer.
+ * Right-side drawer with a scenario's details. On Run it opens from the
+ * reader's Details key, for any scenario the list holds, and from Read it
+ * on a brief compiled just now. It shows the name, the run count, the
+ * departments and where the scenario comes from: for a built-in its file
+ * as a link, for a compiled one when it was compiled and its brief. Under
+ * them stand the leaders the scenario writes, its departments, its most
+ * recent runs and, with a `recipe`, View as code: the launch recipe. The
+ * footer, with the Run-with-N-actors action or an admin's Delete, is drawn
+ * only where it holds one of them.
  *
  * Pattern mirrors {@link RunDetailDrawer} in the Library tab — same
  * keyboard handling (Esc to close, Tab traps inside), backdrop click
@@ -18,6 +21,7 @@ import { ViewAsCodePanel } from './ViewAsCodePanel';
 import type { RecipeInput } from './view-as-code';
 import { useEffect, useRef, useState } from 'react';
 import type { CatalogScenario } from './ScenarioCatalogGrid';
+import { FILE_ON_GITHUB } from './first-screen/words';
 import styles from './ScenarioDetailDrawer.module.scss';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, clearAdminToken, dropUnsendableAdminToken, readAdminToken, subscribeAdminToken } from '../../admin-token';
 
@@ -93,7 +97,18 @@ interface ScenarioDetail {
 export interface ScenarioDetailDrawerProps {
   /** Scenario to render. When null, the drawer is closed. */
   scenario: CatalogScenario | null;
+  /**
+   * The scenario's launch recipe, drawn as View as code. One that holds
+   * the compiled package (`compiledScenario`) is a brief compiled just now:
+   * the drawer then marks the name and the summary as written by a model,
+   * shows the whole brief and leaves the cost out of the recent runs.
+   */
   recipe?: RecipeInput;
+  /**
+   * A built-in scenario's own file in the public repository. The Source
+   * row links to it.
+   */
+  fileHref?: string;
   /** Disabled flag from the parent — prevents the Run button click
    *  during a running compile / setup. */
   disabled?: boolean;
@@ -153,6 +168,15 @@ function formatDuration(ms?: number): string {
   return remS > 0 ? `${m}m ${remS}s` : `${m}m`;
 }
 
+/**
+ * A file's path in its repository, read from its address on GitHub
+ * (`.../blob/<branch>/<path>`); empty for an address of another shape.
+ */
+function repositoryPath(href: string): string {
+  const at = href.indexOf('/blob/');
+  return at < 0 ? '' : href.slice(at + '/blob/'.length).split('/').slice(1).join('/');
+}
+
 function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
   if (!root) return [];
   return Array.from(
@@ -163,8 +187,10 @@ function getFocusableElements(root: HTMLElement | null): HTMLElement[] {
 }
 
 export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Element | null {
-  const { scenario, disabled = false, initialActorCount = 2, onRunScenario, showRun = true, onClose, onDeleted, onRenamed } = props;
+  const { scenario, disabled = false, initialActorCount = 2, onRunScenario, showRun = true, onClose, onDeleted, onRenamed, fileHref } = props;
   const open = scenario !== null;
+  // The brief was compiled just now and its package is in hand.
+  const justCompiled = props.recipe?.compiledScenario !== undefined;
   const [actorCount, setActorCount] = useState<number>(initialActorCount);
   const [recentRuns, setRecentRuns] = useState<RecentRunRow[]>([]);
   const [recentLoading, setRecentLoading] = useState<boolean>(false);
@@ -327,6 +353,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
   if (!scenario) return null;
 
   const sliderId = 'scenario-detail-actor-count';
+  const filePath = fileHref ? repositoryPath(fileHref) : '';
 
   const handleStartRename = () => {
     if (!scenario || !canRename) return;
@@ -519,7 +546,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
             </form>
           ) : (
             <div className={styles.nameRow}>
-              <h2 className={styles.name} data-ai-generated={props.recipe ? "true" : undefined}>{displayName ?? scenario.name}</h2>
+              <h2 className={styles.name} data-ai-generated={justCompiled ? "true" : undefined}>{displayName ?? scenario.name}</h2>
               {canRename && (
                 <button
                   type="button"
@@ -534,7 +561,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
             </div>
           )}
           {scenario.description && (
-            <p className={styles.description} data-ai-generated={props.recipe ? "true" : undefined}>{scenario.description}</p>
+            <p className={styles.description} data-ai-generated={justCompiled ? "true" : undefined}>{scenario.description}</p>
           )}
           <dl className={styles.metaGrid}>
             {typeof scenario.runCount === 'number' && (
@@ -555,9 +582,17 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
                 <dd title={scenario.compiledAt}>{formatAge(scenario.compiledAt)}</dd>
               </div>
             )}
-            <div className={styles.meta}>
+            {/* A built-in has no compile date and no brief: its source is its file. */}
+            <div className={fileHref ? `${styles.meta} ${styles.metaWide}` : styles.meta} data-testid="scenario-detail-source">
               <dt>Source</dt>
               <dd>{sourceLabel(scenario.source)}</dd>
+              {fileHref && (
+                <dd>
+                  <a className={styles.sourceFile} href={fileHref} target="_blank" rel="noopener noreferrer">
+                    {filePath ? `${filePath} on GitHub` : FILE_ON_GITHUB}
+                  </a>
+                </dd>
+              )}
             </div>
           </dl>
         </section>
@@ -568,7 +603,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
               Brief
             </h3>
             <p className={styles.seedHint}>
-              {props.recipe ? 'The original brief for this scenario.' : 'The first 1 KB of the original brief for this scenario.'}
+              {justCompiled ? 'The original brief for this scenario.' : 'The first 1 KB of the original brief for this scenario.'}
             </p>
             <pre className={styles.seedBody}>{scenario.seedText}</pre>
           </section>
@@ -684,7 +719,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
                     )}
                   </span>
                   <span className={styles.recentMeta}>
-                    {formatAge(r.createdAt)} · {!props.recipe && <>{formatCost(r.costUSD)} · </>}{formatDuration(r.durationMs)}
+                    {formatAge(r.createdAt)} · {!justCompiled && <>{formatCost(r.costUSD)} · </>}{formatDuration(r.durationMs)}
                   </span>
                 </li>
               ))}
@@ -694,7 +729,9 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
 
         {props.recipe && <ViewAsCodePanel {...props.recipe} />}
 
-        <footer className={styles.footer}>
+        {/* Drawn only when it holds something: where the drawer only shows a
+            scenario there is no Run key, and Delete takes an admin token. */}
+        {(showRun || canDelete || deleteError) && <footer className={styles.footer}>
           {showRun && (
             <>
               <div className={styles.actorRow}>
@@ -741,7 +778,7 @@ export function ScenarioDetailDrawer(props: ScenarioDetailDrawerProps): JSX.Elem
           {deleteError && (
             <p className={styles.deleteError} role="alert">{deleteError}</p>
           )}
-        </footer>
+        </footer>}
       </aside>
     </>
   );

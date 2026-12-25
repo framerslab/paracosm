@@ -79,3 +79,39 @@ test('ViewAsCodePanel: expanded with curl tab renders the curl POST', () => {
     `expected escaped curl body in rendered HTML; got:\n${html}`,
   );
 });
+
+test('ViewAsCodePanel: a scenario that runs on its server alone shows the curl tab and no TypeScript tab', () => {
+  // The panel asks for TypeScript first; a recipe with no TypeScript shows curl instead.
+  const html = renderToString(
+    <ViewAsCodePanel
+      seedText=""
+      actorCount={2}
+      scenarioId="atlas-lab"
+      scenarioSource="disk"
+      serverUrl="https://paracosm.agentos.sh"
+      initiallyExpanded
+    />,
+  );
+  assert.match(html, /id="[^"]+-curl"[^>]*aria-pressed="true"/);
+  assert.doesNotMatch(html, /id="[^"]+-ts"/);
+  assert.doesNotMatch(html, /TypeScript/);
+  assert.ok(html.includes('aria-label="Copy curl recipe"'), html);
+  assert.ok(html.includes('PARACOSM_URL=&#x27;https://paracosm.agentos.sh&#x27;'), html);
+  assert.ok(html.includes('/scenario/switch'), html);
+});
+
+test('ViewAsCodePanel: a built-in the package exports shows both tabs, TypeScript first', () => {
+  const html = renderToString(
+    <ViewAsCodePanel
+      seedText=""
+      actorCount={2}
+      scenarioId="mars-genesis"
+      scenarioSource="builtin"
+      leaders={[{ name: 'Aria Chen' }, { name: 'Dietrich Voss' }]}
+      initiallyExpanded
+    />,
+  );
+  assert.match(html, /id="[^"]+-ts"[^>]*aria-pressed="true"/);
+  assert.match(html, /id="[^"]+-curl"[^>]*aria-pressed="false"/);
+  assert.ok(html.includes('marsScenario as scenario'), html);
+});

@@ -579,7 +579,7 @@ export const FROM_SCENARIO_FILE = 'The premise, as the scenario’s file states 
 /** The reader's link to a built-in scenario's file. */
 export const FILE_ON_GITHUB = 'The file on GitHub';
 
-/** The reader's key, on a scenario of Yours, that opens its details, where a compiled scenario is renamed or deleted. */
+/** The reader's key that opens the scenario's details: its source, its leaders, its recent runs and its launch recipe; a compiled scenario is renamed or deleted there. */
 export const DETAILS = 'Details';
 /** Said in the prompt's place on a scenario of Yours that has no brief and whose file states no premise. */
 export const NO_PREMISE = 'The scenario’s file states no premise.';

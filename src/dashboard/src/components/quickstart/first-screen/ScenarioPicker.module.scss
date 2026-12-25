@@ -375,6 +375,11 @@ button.prompt {
   align-items: center;
   gap: 12px;
   min-width: 0;
+  // The reader places the head at its start, as wide as its content, and
+  // that is never under its narrowest: the keys' row with its two arrow
+  // keys, which is wider than a phone. The head stops at the reader's own
+  // width, so the keys' row scrolls inside it and the page does not.
+  max-width: 100%;
 }
 
 .readerTitle {
@@ -393,6 +398,18 @@ button.prompt {
     outline: 2px solid var(--amber);
     outline-offset: 2px;
   }
+}
+
+// The reader's keys: one row beside the name, on a row of its own where the
+// name leaves no room, scrolling sideways where the keys are wider than it.
+.readerKeys {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.readerKeysRow {
+  align-items: center;
+  gap: 12px;
 }
 
 .readerKey {

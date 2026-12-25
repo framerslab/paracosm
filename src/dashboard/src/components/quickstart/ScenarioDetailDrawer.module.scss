@@ -238,6 +238,33 @@
   }
 }
 
+// The Source row of a built-in: the row takes the grid's whole width, and
+// its file is a link at the reading size with a 44 px target.
+.metaWide {
+  grid-column: 1 / -1;
+}
+
+.sourceFile {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 44px;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+
+  &:hover {
+    text-decoration-thickness: 2px;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
 .sectionHeading {
   font-family: var(--mono);
   font-size: var(--font-sm);
@@ -434,11 +461,14 @@
   color: var(--text-3);
 }
 
+// The recent runs take the room a short drawer has left, and never less
+// than their own height: in a drawer taller than the window they keep their
+// place in the scroll, so what follows (View as code, the footer) stands
+// under the last run and not over it.
 .recentSection {
   padding: 18px;
   border-bottom: 1px solid var(--border);
-  flex: 1;
-  min-height: 0;
+  flex: 1 0 auto;
 }
 
 .statusLine {
