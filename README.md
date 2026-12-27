@@ -435,6 +435,30 @@ other tab hides shows a dot beside its name. From a press of Start or Run
 digital twin until the server opens the run or the launch fails, both tabs are
 unavailable.
 
+On **Digital twin**, the **Run** group sets three things for the twin.
+**World** is the scenario it runs in, one of the built-in scenarios or your
+own. It opens on the chosen example's scenario where the example has one, and
+otherwise on the scenario loaded on Run. A choice there stays on the card and
+changes nothing on Simulation. **Decider** is the leader who decides each
+turn, either the Cautious Methodical Evaluator or one of the chosen world's
+own leaders. **Turns** takes 1 to 6, and on the hosted demo's keys no more
+than the demo's turn limit, which the card states. One line under the three
+fields names the world, the decider and the turns in full, and the card keeps
+all three with its other fields through a reload.
+
+Under **Duration**, one line sets the length of the change against the run.
+It states the span the run's turns cover in the world's own time, then where
+the end of the change falls, for example "3 turns cover 4 days, Day 1 to Day
+5. The change lasts 3 days and ends between turns 2 and 3." The line is
+arithmetic on the world's start time, its time per turn and the duration you
+typed. The run's models are told the duration and judge at each turn whether
+the change is running, and a run's file records no turn as inside or outside
+it, so the line says nothing of what a model decided. A world that names no
+unit of time for its turns, or one whose unit has no length in days or
+months, says so in place of a comparison. **Watch** repeats the line under
+the change's duration and names the world and the decider, and the result
+repeats the line and names the decider.
+
 Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
 Run digital twin opens the twin's turns as they arrive, then its result. A run
 on the hosted demo's keys shows no dollar, token or call figure.
