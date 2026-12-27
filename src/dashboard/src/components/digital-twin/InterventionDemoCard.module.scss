@@ -174,14 +174,19 @@
   @include quiet-tone;
 }
 
-// What the twin runs of the scenario its example comes from, just under the
-// example's line: "The demo runs 1 patient for 2 of 6 turns."
+// What the twin runs of its world, just under the example's line: "The demo
+// runs 1 patient for 2 of 6 turns."
 .presetCap {
   font-size: var(--font-read);
   line-height: 1.4;
   font-weight: 400;
   margin: -12px 0 0;
   @include quiet-tone;
+
+  // With no example chosen it stands under the examples' row, as an example's line does.
+  .presetRow + & {
+    margin-top: -4px;
+  }
 }
 
 .formGrid {
@@ -208,7 +213,12 @@
   min-width: 0;
 }
 
-// Subject and Intervention: each group's form label, in sentence case at
+// The Run group, under Subject and Intervention: as wide as the two together.
+.formCellWide {
+  grid-column: 1 / -1;
+}
+
+// Subject, Intervention and Run: each group's form label, in sentence case at
 // the reading size.
 .formLegend {
   font-family: var(--sans);
@@ -249,6 +259,20 @@
   line-height: 1.4;
   font-weight: 600;
   color: var(--text-1);
+}
+
+// A line under a row of fields that says what the fields come to: how long
+// the change lasts against the run's turns, and the run's world, decider and
+// turns in full. The helper's type, in the quiet tone.
+.note {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 400;
+  // A world named by one long word wraps inside the card rather than past its edge.
+  overflow-wrap: anywhere;
+  @include quiet-tone;
 }
 
 // A field: its words in the ink on the field's ground, its hint in the

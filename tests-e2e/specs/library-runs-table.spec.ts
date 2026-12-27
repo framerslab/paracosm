@@ -1709,8 +1709,8 @@ test.describe('delete a run', () => {
     for (const way of ['Escape', 'outside', 'Close'] as const) {
       await panelKey.click();
       await expect(question).toBeVisible();
-      await expect(question).toContainText('Mars Genesis, 5 Dec 2026, Aria Chen and Dietrich Voss. Deleting removes its record, its file and its replay from this server and this browser. A file you exported stays yours.');
-      await expect(question).toContainText('This server is yours: deleting removes the run for everyone who uses it.');
+      await expect(question).toContainText('Mars Genesis, 5 Dec 2026, Aria Chen and Dietrich Voss. Deleting removes its record, its file and its replay from this server and this browser. You keep any file you exported.');
+      await expect(question).toContainText('Deleting removes the run for everyone who uses this server.');
       await expect(question.getByRole('button', { name: 'Keep it' })).toBeFocused();
       // The question's title is in the Library's reading face, as every heading of the tab is.
       await expect(question.getByRole('heading', { name: 'Delete this run?' })).toHaveCSS('font-family', /^"?Inter/);

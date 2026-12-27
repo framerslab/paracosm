@@ -7,7 +7,11 @@ import { AiWritten, isAiWritten } from '../shared/AiWritten';
  *
  * Sections rendered:
  *  - Subject card (id, name, profile fields, signal trail)
- *  - Intervention card (name, description, duration, adherence)
+ *  - Intervention card (name, description, duration, adherence, and the
+ *    leader who decided), with one line under the Duration row that sets
+ *    the change's length against the times the run's turns stood at
+ *    (`changeSpanLine`). The run's file records no turn as inside or
+ *    outside the change, so the panel shows none.
  *  - Final-state metrics with delta against the first kernel snapshot
  *  - Trajectory mini-chart (per-metric line for up to three key metrics)
  *  - Fingerprint summary row, and the run's cost and call figures with
@@ -25,6 +29,7 @@ import { useMemo, useState, useEffect, useRef, type CSSProperties } from 'react'
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import type { GameState } from '../../hooks/useGameState';
 import styles from './DigitalTwinPanel.module.scss';
+import { changeSpanLine } from './twin-run';
 
 export interface DigitalTwinPanelProps {
   artifact: RunArtifact;
@@ -177,6 +182,46 @@ export function shownMetricKeys(keys: readonly string[], declared: ReadonlySet<s
   return filtered.slice(0, 12);
 }
 
+/**
+ * The leader a twin's run was decided by, as its file records it: the run's
+ * leader, else the leader its first decision names. Undefined for a file
+ * that names neither.
+ */
+export function deciderName(artifact: { scenarioExtensions?: unknown; decisions?: unknown }): string | undefined {
+  const internal = (artifact.scenarioExtensions as { paracosmInternal?: { leader?: { name?: unknown } } } | null | undefined)?.paracosmInternal;
+  const named = internal?.leader?.name;
+  if (typeof named === 'string' && named.trim()) return named.trim();
+  const first: unknown = Array.isArray(artifact.decisions) ? artifact.decisions[0] : undefined;
+  const actor = first && typeof first === 'object' ? (first as { actor?: unknown }).actor : undefined;
+  return typeof actor === 'string' && actor.trim() ? actor.trim() : undefined;
+}
+
+/**
+ * How long the change lasted against the run, from the run's file: the
+ * times its turns stood at, the unit they are counted in and the change's
+ * duration. Empty for a run with no turn or a change with no duration.
+ */
+export function lastsLine(artifact: { trajectory?: unknown; intervention?: unknown }): string {
+  const trajectory = artifact.trajectory as { timeUnit?: { singular?: unknown; plural?: unknown }; timepoints?: unknown } | null | undefined;
+  const duration = (artifact.intervention as { duration?: { value?: unknown; unit?: unknown } } | null | undefined)?.duration;
+  const timepoints: unknown = trajectory ? trajectory.timepoints : undefined;
+  const points: unknown[] = Array.isArray(timepoints) ? timepoints : [];
+  const times = points.flatMap((point) => {
+    const time = point && typeof point === 'object' ? (point as { time?: unknown }).time : undefined;
+    return typeof time === 'number' && Number.isFinite(time) ? [time] : [];
+  });
+  if (times.length === 0 || !duration || typeof duration.value !== 'number' || typeof duration.unit !== 'string') return '';
+  const one = trajectory?.timeUnit?.singular;
+  const many = trajectory?.timeUnit?.plural;
+  return changeSpanLine({
+    times,
+    unit: typeof one === 'string' && one.trim()
+      ? { one: one.trim().toLowerCase(), many: typeof many === 'string' && many.trim() ? many.trim().toLowerCase() : `${one.trim().toLowerCase()}s` }
+      : null,
+    duration: { value: duration.value, unit: duration.unit },
+  });
+}
+
 /** The three series the trajectory draws: the first week with a tool's for a run of it, else the patient's. */
 export function chartMetricsFor(points: ReadonlyArray<{ worldSnapshot?: { metrics?: Record<string, number> } }>): string[] {
   const firstWeek = points.some(p => FIRST_WEEK_MARKS.some(key => typeof p.worldSnapshot?.metrics?.[key] === 'number'));
@@ -294,6 +339,10 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
     ? Object.entries(fingerprint).slice(0, 6)
     : [];
 
+  // Who decided, and how long the change lasted against the run's turns: both read from the run's file.
+  const decider = useMemo(() => deciderName(artifact), [artifact]);
+  const lasts = useMemo(() => lastsLine(artifact), [artifact]);
+
   return (
     <div className={styles.root}>
       <div className={styles.headerRow}>
@@ -358,10 +407,18 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
                 <span>{intervention.duration.value} {intervention.duration.unit}</span>
               </div>
             )}
+            {/* How long the change lasted against the run's turns, in the words the twin's card and Watch use. */}
+            {lasts && <p className={styles.lasts} data-testid="twin-result-lasts">{lasts}</p>}
             {intervention?.adherenceProfile && (
               <div className={styles.kv}>
                 <span>Adherence</span>
                 <span>{(intervention.adherenceProfile.expected * 100).toFixed(0)}%</span>
+              </div>
+            )}
+            {decider && (
+              <div className={styles.kv}>
+                <span>Decider</span>
+                <span>{decider}</span>
               </div>
             )}
           </div>
