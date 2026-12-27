@@ -10,14 +10,20 @@ export type RunHeadAction = 'stop' | 'details' | null;
 interface PairRunHeadProps {
   facts: RunFacts | null;
   scenario: string;
+  /** The run's turns; under 1 they are not known yet and the line leaves them out. */
   turns: number;
+  /** How many leaders the run has: 2 for a pair, 1 for a Digital Twin. */
+  leaders?: number;
   status: string;
   warning?: boolean;
   recoveryHref?: string;
+  /** Takes the Go to Run link's press, for a head that goes there in the page; the link keeps its address. */
+  onRecovery?: (event: MouseEvent<HTMLAnchorElement>) => void;
   recovered: boolean;
   models?: Readonly<Record<string, string>>;
   toolCount: number;
-  spend: number;
+  /** What the run has spent on the visitor's own key; null while nothing says the figure is this run's, and the line is left out. */
+  spend: number | null;
   canStop: boolean;
   action: RunHeadAction;
   stopping: boolean;
@@ -51,7 +57,7 @@ function modelLine(models: PairRunHeadProps['models']) {
 }
 
 export function PairRunHead({
-  facts, scenario, turns, status, warning, recoveryHref, recovered, models, toolCount, spend,
+  facts, scenario, turns, leaders = 2, status, warning, recoveryHref, onRecovery, recovered, models, toolCount, spend,
   canStop, action, stopping, stopMessage, onAskStop, onKeepWatching, onConfirmStop, onCloseDetails,
 }: PairRunHeadProps) {
   const { openToolbox } = useForgeView();
@@ -87,12 +93,12 @@ export function PairRunHead({
   const payer = facts?.payer;
   const own = payer === 'own';
   const description = [
-    '2 leaders',
-    `${turns} ${turns === 1 ? 'turn' : 'turns'}`,
+    `${leaders} ${leaders === 1 ? 'leader' : 'leaders'}`,
+    turns > 0 && `${turns} ${turns === 1 ? 'turn' : 'turns'}`,
     payer === 'host' ? 'today’s free run'
       : payer === 'server' ? 'on this server’s API keys'
       : own ? 'on your own API key' : 'payer unknown',
-  ].join(' · ');
+  ].filter(Boolean).join(' · ');
   const reportedModels = modelLine(models);
 
   return (
@@ -108,13 +114,13 @@ export function PairRunHead({
           {warning && <span className={styles.runGlyph} aria-hidden="true">▲ </span>}
           {status}
         </p>
-        {own && <p className={styles.runSpend}>{billingLine(spend, facts?.estimate)}</p>}
+        {own && spend !== null && <p className={styles.runSpend}>{billingLine(spend, facts?.estimate)}</p>}
         {canStop && action !== 'stop' &&
           <button id="watch-stop-key" ref={stopKey} type="button" className={styles.runKey} data-phone-stop={own ? undefined : 'menu'}
             aria-label="Stop the run" onClick={onAskStop}>
             <span aria-hidden="true">□ </span>Stop
           </button>}
-        {recoveryHref && <a className={styles.runKey} href={recoveryHref}>Go to Run</a>}
+        {recoveryHref && <a className={styles.runKey} href={recoveryHref} onClick={onRecovery}>Go to Run</a>}
       </div>
       {recovered && <p className={styles.runState} aria-live="polite">You’re back online.</p>}
       {action === 'stop' && (
