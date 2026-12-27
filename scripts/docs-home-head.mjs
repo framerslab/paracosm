@@ -103,10 +103,66 @@ export const DOCS_PAGES = {
 
 const TITLE = /<title>[^<]*<\/title>/;
 const GENERATED_HEAD = /<!-- paracosm:docs-head -->[\s\S]*?<!-- \/paracosm:docs-head -->/;
+const GENERATED_TWIN = /<!-- paracosm:docs-twin -->[\s\S]*?<!-- \/paracosm:docs-twin -->/;
 const HOME_HEADER = /<header class="pdh-home">[\s\S]*?<\/header>/;
 const DESCRIPTION = /<meta name="description" content="[^"]*"\s*\/?>/;
 // TypeDoc's page title (partials/header.tsx): the breadcrumb, then the h1, closing the block.
 const PAGE_TITLE_HEADING = /(<div class="tsd-page-title">[\s\S]*?)<h1\b[^>]*>[^<]*<\/h1>(<\/div>)/;
+
+/** Reciprocal links back to AgentOS Docs shown on the Paracosm docs home. */
+export const AGENTOS_DOCS_LINKS = Object.freeze([
+  Object.freeze({ label: 'AgentOS Paracosm Guide', href: 'https://docs.agentos.sh/features/paracosm' }),
+  Object.freeze({ label: 'Digital Twin API Guide', href: 'https://docs.agentos.sh/features/paracosm-digital-twin' }),
+  Object.freeze({ label: 'TypeScript SDK Reference', href: 'https://docs.agentos.sh/paracosm/paracosm' }),
+  Object.freeze({ label: 'AgentOS Docs Home', href: 'https://docs.agentos.sh/' }),
+]);
+
+const TWIN_TS_HTTP_SAMPLE = `import { DigitalTwin } from 'paracosm/digital-twin';
+
+// TypeScript SDK: run treated + matched control arms from the same seed
+const twin = await DigitalTwin.fromJson(scenarioJson, { apiKey: 'YOUR_API_KEY' });
+const treated = await twin.intervene({ subject, intervention, actor, maxTurns: 2, seed: 11 });
+const control = await twin.simulate({ subject, actor, maxTurns: 2, seed: 11 });
+
+// HTTP & Platform API (/api/quickstart/simulate-intervention and /api/v1/runs/*)
+const runRes = await fetch('http://localhost:3456/api/quickstart/simulate-intervention', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ apiKey: 'YOUR_API_KEY', scenarioId: 'product-first-week', subject, intervention }),
+});
+const { artifact } = await runRes.json();
+
+const historyRes = await fetch('http://localhost:3456/api/v1/runs?group=run&limit=10', {
+  headers: { 'X-Admin-Token': 'YOUR_API_KEY' },
+});`;
+
+const TWIN_WIRE_PAYLOAD_SAMPLE = `// Input JSON (subject + counterfactual intervention)
+{
+  "subject": {
+    "id": "persona-dana",
+    "name": "Dana Okafor",
+    "profile": { "age": 31, "job": "shift nurse", "device": "phone" },
+    "signals": [{ "label": "sessions a week", "value": 4 }]
+  },
+  "intervention": {
+    "id": "three-step-setup",
+    "name": "Three-step setup",
+    "description": "First use asks three questions in place of twelve and offers a worked example.",
+    "duration": { "value": 7, "unit": "days" },
+    "adherenceProfile": { "expected": 0.9 }
+  },
+  "scenarioId": "product-first-week",
+  "options": { "maxTurns": 2, "seed": 11, "costPreset": "economy" }
+}
+
+// Output RunArtifact JSON (recorded subject, intervention, metrics, and cost)
+{
+  "metadata": { "runId": "product-first-week-1777185685084", "mode": "turn-loop", "seed": 11 },
+  "subject": { "id": "persona-dana", "name": "Dana Okafor" },
+  "intervention": { "id": "three-step-setup", "name": "Three-step setup" },
+  "finalState": { "metrics": { "population": 1, "morale": 0.88 } },
+  "cost": { "totalUSD": 0.042, "llmCalls": 10 }
+}`;
 
 /** Escapes a value for an HTML attribute. */
 function attribute(value) {
@@ -128,11 +184,15 @@ function homeHeader(words) {
   const glass = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>';
   const arrow = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 12h15M13 6l6 6-6 6"/></svg>';
   const copy = (from, name) => `<button type="button" class="pdh-copy" data-copy-from="${from}" data-status="pdh-copy-status" aria-label="${name}" hidden>Copy</button>`;
+  const agentosLinks = AGENTOS_DOCS_LINKS.map(
+    link => `<a href="${attribute(link.href)}">${text(link.label)}</a>`,
+  ).join('');
   return '<header class="pdh-home">' +
     '<div class="pdh-home-words">' +
     `<h1 class="pdh-home-title">${text(words.heading)}</h1>` +
     `<p class="pdh-home-lead">${words.lead}</p>` +
     `<form class="pdh-home-search" role="search" hidden>${glass}<input type="search" name="q" aria-label="Search the API" placeholder="Search the API" autocomplete="off" spellcheck="false"><button type="submit" class="pdh-home-go" aria-label="Search the docs">${arrow}</button></form>` +
+    `<nav class="pdh-agentos-nav" aria-label="AgentOS documentation">${agentosLinks}</nav>` +
     '</div>' +
     '<figure class="pdh-code" aria-label="Install Paracosm and run a what-if">' +
     `<div class="pdh-code-install"><code id="pdh-install" translate="no">npm install paracosm</code>${copy('pdh-install', 'Copy the install command')}</div>` +
@@ -141,6 +201,40 @@ function homeHeader(words) {
     '<p class="pdh-copy-status" id="pdh-copy-status" role="status"></p>' +
     '</figure>' +
     '</header>';
+}
+
+/** Dedicated Digital Twin API section on the docs home (#digital-twin-api). */
+function homeDigitalTwinSection() {
+  const copy = (from, statusId, name) => `<button type="button" class="pdh-copy" data-copy-from="${from}" data-status="${statusId}" aria-label="${name}" hidden>Copy</button>`;
+  return '<!-- paracosm:docs-twin -->' +
+    '<section class="pdh-twin" id="digital-twin-api" aria-labelledby="pdh-twin-heading">' +
+    '<div class="pdh-twin-header">' +
+    '<h2 class="pdh-twin-title" id="pdh-twin-heading">Digital Twin API</h2>' +
+    '<p class="pdh-twin-lead">' +
+    'Model a person, team, product rollout or organization under a counterfactual change with <code>paracosm/digital-twin</code> alongside <code>@framers/agentos</code>. ' +
+    'Read the full <a href="https://docs.agentos.sh/features/paracosm-digital-twin">Digital Twin API Guide</a>, ' +
+    'browse the <a href="https://docs.agentos.sh/paracosm/paracosm">TypeScript SDK Reference</a> and ' +
+    '<a href="https://docs.agentos.sh/features/paracosm">AgentOS Paracosm Guide</a> on ' +
+    '<a href="https://docs.agentos.sh/">AgentOS Docs</a>, or try a live two-arm run on the <a href="/digital-twin">Digital twin API page</a>.' +
+    '</p>' +
+    '<div class="pdh-twin-install">' +
+    '<code id="pdh-twin-install-cmd" translate="no">npm i paracosm @framers/agentos</code>' +
+    copy('pdh-twin-install-cmd', 'pdh-twin-copy-status', 'Copy the Digital Twin install command') +
+    '</div>' +
+    '<p class="pdh-copy-status" id="pdh-twin-copy-status" role="status"></p>' +
+    '</div>' +
+    '<div class="pdh-twin-grid">' +
+    '<div class="pdh-twin-card">' +
+    '<div class="pdh-twin-card-head">TypeScript SDK &amp; HTTP (/api/v1/*)</div>' +
+    `<pre class="pdh-twin-pre" tabindex="0"><code translate="no">${text(TWIN_TS_HTTP_SAMPLE)}</code></pre>` +
+    '</div>' +
+    '<div class="pdh-twin-card">' +
+    '<div class="pdh-twin-card-head">Input JSON -&gt; Output RunArtifact JSON</div>' +
+    `<pre class="pdh-twin-pre" tabindex="0"><code translate="no">${text(TWIN_WIRE_PAYLOAD_SAMPLE)}</code></pre>` +
+    '</div>' +
+    '</div>' +
+    '</section>' +
+    '<!-- /paracosm:docs-twin -->';
 }
 
 /** The page's markup with its words, canonical link and share tags in place of TypeDoc's. */
@@ -180,6 +274,14 @@ export function rewriteDocsPage(html, page) {
       out = out.replace(PAGE_TITLE_HEADING, (_whole, opening, closing) => (
         `${opening}${closing}\n${header}`
       ));
+    }
+    const twin = homeDigitalTwinSection();
+    if (GENERATED_TWIN.test(out)) {
+      out = out.replace(GENERATED_TWIN, twin);
+    } else if (/<\/div>\s*<div class="col-sidebar"\b/.test(out)) {
+      out = out.replace(/<\/div>(\s*<div class="col-sidebar"\b)/, `\n${twin}</div>$1`);
+    } else if (/<\/div><\/div><\/body>/.test(out)) {
+      out = out.replace(/<\/div>(<\/div><\/body>)/, `\n${twin}</div>$1`);
     }
   }
   return out;

@@ -6,6 +6,8 @@ Source of truth: [`src/server/routes/platform-api.ts`](../src/server/routes/plat
 
 For the SDK (`WorldModel.simulate()`, `WorldModel.batch()`, `WorldModel.intervene()`, etc.) see the [Cookbook](./COOKBOOK.md). This page is the wire-level reference for the HTTP surface only.
 
+AgentOS documentation: [AgentOS Paracosm Guide](https://docs.agentos.sh/features/paracosm) · [Digital Twin API Guide](https://docs.agentos.sh/features/paracosm-digital-twin) · [TypeScript SDK Reference](https://docs.agentos.sh/paracosm/paracosm) · [AgentOS Docs Home](https://docs.agentos.sh/).
+
 ## Base URL and gating
 
 - Local: `http://localhost:3456` (override with `PORT`, set in the environment or in a `.env` file in the directory you start the server from)
@@ -1209,7 +1211,7 @@ Writes the leaders of a run of one scenario, as the Run tab does before it start
 
 ## `POST /api/quickstart/simulate-intervention`
 
-Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
+Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm. For multi-turn GMI playtesting, branch forking and SDK recipes, see the [Digital Twin API Guide](https://docs.agentos.sh/features/paracosm-digital-twin) and [TypeScript SDK Reference](https://docs.agentos.sh/paracosm/paracosm).
 
 **Request body**
 

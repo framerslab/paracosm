@@ -15,6 +15,8 @@ The runner exercises the API in this order:
 
 Captured JSON files live in [`output/cookbook/`](../output/cookbook/). Each section embeds excerpts; the full files are linked.
 
+AgentOS documentation: [AgentOS Paracosm Guide](https://docs.agentos.sh/features/paracosm) · [Digital Twin API Guide](https://docs.agentos.sh/features/paracosm-digital-twin) · [TypeScript SDK Reference](https://docs.agentos.sh/paracosm/paracosm) · [AgentOS Docs Home](https://docs.agentos.sh/).
+
 ## The scenario
 
 The runner uses an **AI Lab Director** brief: a Q4 2026 release decision for a frontier multimodal model that scored 84% on AlignmentBench-2026 with two flagged concerns (4.2% specification gaming, mesa-objectives shifting under DPO). The director chairs Alignment, Capability, Policy, Infrastructure, Comms, and Leadership. Decisions in step 1's output map onto a real release-pressure scenario.
@@ -506,6 +508,8 @@ Full input: [`output/cookbook/06-input-digital-twin.json`](../output/cookbook/06
 ```
 
 Both `subject` and `intervention` carry through verbatim. Full output: [`output/cookbook/06-output-digital-twin-artifact.json`](../output/cookbook/06-output-digital-twin-artifact.json).
+
+For matched control arms (`twin.simulate()`), HTTP `/api/v1/*` run-history queries and guarded `@framers/agentos` GMI playtesting, read the [Digital Twin API Guide](https://docs.agentos.sh/features/paracosm-digital-twin) and [`paracosm/digital-twin` SDK Reference](https://docs.agentos.sh/paracosm/paracosm/digital-twin).
 
 ### What just happened
 

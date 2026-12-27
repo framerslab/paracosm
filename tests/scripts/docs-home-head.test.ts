@@ -79,3 +79,20 @@ test("the docs home sets the README's Quickstart example and the install line be
   for (const name of ['Copy the install command', 'Copy the example']) assert.match(html, new RegExp(`aria-label="${name}" hidden>Copy</button>`));
   assert.throws(() => quickstartExample('# Paracosm\n\n## Install\n'), /no TypeScript example under "## Quickstart"/);
 });
+
+test('the docs home exposes reciprocal AgentOS Docs links and the #digital-twin-api section', () => {
+  const html = rewriteDocsPage(typedocPage('paracosm - v0.9.1240', 'paracosm - v0.9.1240'), 'modules.html');
+  assert.match(html, /<nav class="pdh-agentos-nav" aria-label="AgentOS documentation">/);
+  for (const href of [
+    'https://docs.agentos.sh/features/paracosm',
+    'https://docs.agentos.sh/features/paracosm-digital-twin',
+    'https://docs.agentos.sh/paracosm/paracosm',
+    'https://docs.agentos.sh/',
+  ]) {
+    assert.ok(html.includes(`href="${href}"`), `docs home links ${href}`);
+  }
+  assert.match(html, /<section class="pdh-twin" id="digital-twin-api" aria-labelledby="pdh-twin-heading">/);
+  assert.match(html, /<code id="pdh-twin-install-cmd" translate="no">npm i paracosm @framers\/agentos<\/code>/);
+  assert.ok(html.includes('YOUR_API_KEY'), 'digital twin samples use YOUR_API_KEY placeholder');
+  assert.doesNotMatch(html, /sk-[A-Za-z0-9]{10,}/);
+});
