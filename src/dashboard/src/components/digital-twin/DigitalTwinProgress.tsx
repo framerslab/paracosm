@@ -153,7 +153,11 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
         {stopped ? (
           // No clock: the view counts from when it was put on the page, which a visit to another tab starts again.
           <span className={styles.timer}>
-            Stopped at turn {Math.max(turn, 1)} of {maxTurns}
+            {turn > 0
+              ? leaderId !== undefined
+                ? `Stopped at turn ${turn} of ${maxTurns}`
+                : `Stopped at turn ${turn}`
+              : 'Stopped before the first turn'}
           </span>
         ) : (
           <span className={styles.timer}>

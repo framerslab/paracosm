@@ -622,7 +622,9 @@ function AppContent() {
   runClearedRef.current = (runKey: string) => {
     if (runKey !== twinResultKeyRef.current) return;
     twinResultKeyRef.current = null;
+    setInterventionRunning(null);
     setInterventionArtifact(null);
+    setTwinStop(stop => (stop?.runKey === runKey ? null : stop));
     forgetTwinLaunch();
   };
   // Leaves the Digital Twin views on the SIM tab for what replaces them: a
@@ -1281,6 +1283,7 @@ function AppContent() {
     // error ended keeps its panel, with the provider's words over it.
     const cut = artifact as RunArtifact & { aborted?: unknown; providerError?: unknown };
     if (cut.aborted === true && !cut.providerError) {
+      twinResultKeyRef.current = runKey;
       twinLeftReplayRef.current = null;
       setTwinStop(stop => (stop?.runKey === runKey ? stop : { runKey, by: 'other' }));
       return;
@@ -1679,9 +1682,9 @@ function AppContent() {
   // turn_done for it is in, so the newest turn is running until then and the turn after it once it is done.
   else if (newest !== null) runState = runningTurnLine(newest, newestDone, turns);
   // The twin head's line, in the words a pair's head has. A stopped twin
-  // names the turn that was running, the newest the page holds: the server
-  // lets a stopped run go, so no later frame says how far it got.
-  const twinTurn = Math.max(interventionState.turn, 1);
+  // names the turn that was running, the newest the page holds, or notes that
+  // it stopped before the first turn if no turn had started yet.
+  const twinTurn = interventionState.turn;
   const twinLeader = interventionState.actorIds[0];
   // The run's turns come with its leader, in the run's first status frame.
   // Until then the head names none: the page's state starts at a count of
@@ -1690,11 +1693,16 @@ function AppContent() {
   const twinTurnDone = twinLeader !== undefined && interventionState.actors[twinLeader]?.events.some(event =>
     event.type === 'turn_done' && event.turn === interventionState.turn) === true;
   let twinRunState = 'Starting the run. Turn 1 is on its way.';
-  if (shownTwinStop?.by === 'reader') twinRunState = `You stopped the run at turn ${twinTurn}. The twin’s fields are kept on Run.`;
-  else if (shownTwinStop) {
+  if (shownTwinStop?.by === 'reader') {
+    twinRunState = twinTurn > 0
+      ? `You stopped the run at turn ${twinTurn}. The twin’s fields are kept on Run.`
+      : 'You stopped the run before the first turn. The twin’s fields are kept on Run.';
+  } else if (shownTwinStop) {
     // The feed is on another run: the visitor's next run took the twin's place.
     const explanation = sse.runKey !== null && sse.runKey !== shownTwinStop.runKey ? 'you started another run' : 'the server interrupted it';
-    twinRunState = `The run stopped at turn ${twinTurn}: ${explanation}. The twin’s fields are kept on Run.`;
+    twinRunState = twinTurn > 0
+      ? `The run stopped at turn ${twinTurn}: ${explanation}. The twin’s fields are kept on Run.`
+      : `The run stopped before the first turn: ${explanation}. The twin’s fields are kept on Run.`;
   } else if (offline) twinRunState = 'You are offline. Turns that arrive while you are away show when you are back.';
   else if (interventionState.turn > 0) twinRunState = runningTurnLine(interventionState.turn, twinTurnDone, interventionState.maxTurns);
   // The way back from a stopped twin: Run's Digital twin tab, whose card kept the fields. The twin's views stay on Watch.
