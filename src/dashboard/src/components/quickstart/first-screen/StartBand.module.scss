@@ -348,6 +348,11 @@
   min-width: 0;
 }
 
+// The Digital twin tab's two keys, inactive Start among them, where no saved run stands in Start's place.
+.limitKeys .row {
+  align-self: stretch;
+}
+
 // The replay key: a link drawn as the primary key, with its label in the
 // primary key's own tone however the link was visited.
 .replay {

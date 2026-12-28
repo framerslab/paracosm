@@ -101,7 +101,7 @@ export function TwinStartBand({ entry, impressions, stage, waitsFor, subject, tu
   useRunImpressions(entry, state, true, impressions);
 
   const shownTurns = turns ?? TWIN_DEFAULT_TURNS;
-  // At the limit with no saved run to offer, Start stands inactive where the replay key would.
+  // At the limit with no saved run to offer, the two keys stand where the replay key would, Start inactive.
   const key = (
     <StartKey
       state={state === 'limit' ? 'held' : state}
@@ -114,6 +114,18 @@ export function TwinStartBand({ entry, impressions, stage, waitsFor, subject, tu
     />
   );
 
+  const setTurns = (
+    <button
+      type="button"
+      className={band.besideKey}
+      data-testid="set-turns"
+      aria-disabled={stage !== null || undefined}
+      onClick={() => { if (stage === null) onSetTurns(); }}
+    >
+      {SET_TURNS}
+    </button>
+  );
+
   if (state === 'limit') {
     return (
       <LimitBand
@@ -121,7 +133,7 @@ export function TwinStartBand({ entry, impressions, stage, waitsFor, subject, tu
         hold={hold}
         afterWords={twinLimitAfter}
         link={{ href: createDashboardTabHref(window.location.href, 'library'), words: SAVED_RUNS_IN_LIBRARY, testId: 'saved-runs-link' }}
-        idleKey={key}
+        idleKeys={<>{key}{setTurns}</>}
       />
     );
   }
@@ -145,17 +157,7 @@ export function TwinStartBand({ entry, impressions, stage, waitsFor, subject, tu
       runLine={<RunLine turns={shownTurns} end={RUN_END.result} outline={state !== 'ready'} />}
       problem={problem}
       startKey={key}
-      besideKey={(
-        <button
-          type="button"
-          className={band.besideKey}
-          data-testid="set-turns"
-          aria-disabled={stage !== null || undefined}
-          onClick={() => { if (stage === null) onSetTurns(); }}
-        >
-          {SET_TURNS}
-        </button>
-      )}
+      besideKey={setTurns}
     />
   );
 }

@@ -4,7 +4,7 @@
  *
  * - The row stands at the top of Run, under the frame. Simulation, the
  *   default, holds the scenario on screen and its Start; Digital twin holds
- *   the twin's card with its own Run digital twin key.
+ *   the twin's card and the same Start under it, which starts the twin.
  * - The address keeps the choice: `make=twin` opens Digital twin, a reload
  *   opens it again, and an unknown value opens Simulation with the rest of
  *   the address (a landing prompt) kept.
@@ -31,7 +31,13 @@
  *   name, and an enabled press of Start one with its tab and its payer, each
  *   once: a look switch, a reload, a tab the address restores, a second
  *   press and a locked tab send nothing, and nothing is sent once the
- *   visitor refuses the count.
+ *   visitor refuses the count. A visit to Run counts its Start band's view
+ *   once, whichever tab shows first.
+ * - Start on the Digital twin tab: the twin's turns and time on its key, the
+ *   day's free runs both tabs count, and each state it can be in (no names
+ *   yet, reading the count, starting, running, offline, no free run left on
+ *   either tab, a full server, a refused start), with no lone key, no pair's
+ *   question and no word of an API key. A press starts one twin, never a pair.
  * - The release sweep: every row of keys in the two tabs is one row from
  *   320 px, no key stands alone on its row, the twin's example keys scroll
  *   sideways with Previous and Next keys where they do not fit, and the page
@@ -49,7 +55,7 @@ import { randomUUID } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { openTab, scaleText } from '../support/frame.js';
-import { pressStart } from '../support/start-run.js';
+import { pressStart, pressTwinStart, twinAnswerHandled, twinStartBand, twinStartKey } from '../support/start-run.js';
 import { clearRunOnScreen, storedNote } from '../support/settings.js';
 import { firstScreen, measureTargets, measureText, spacingFaults, targetFailures } from '../support/readability.js';
 import {
@@ -157,8 +163,9 @@ tabsTest('the landing, keyboard and reload all reach the same Run sections', asy
     expect(new URL(page.url()).searchParams.get('tab')).toBe('quickstart');
     await expect(twinPanel(page).getByRole('heading', { level: 1, name: 'Digital twin', exact: true })).toBeVisible();
     await expect(twinPanel(page).getByText(TWIN_LEAD, { exact: true })).toBeVisible();
-    // Until the Digital twin tab is rebuilt, the twin's card runs a twin with its own key.
-    await expect(twinCard(page).getByRole('button', { name: 'Run digital twin' })).toBeVisible();
+    // Start stands under the twin's card, as it stands under the scenario on Simulation, and one Start alone is on the screen.
+    await expect(twinStartKey(page)).toBeVisible();
+    await expect(page.getByTestId('start-key').filter({ visible: true })).toHaveCount(1);
     await expect(twinPanel(page).getByRole('heading', { level: 2, name: 'Run a digital twin' })).toBeVisible();
     await expect(page.locator(FIRST_SCREEN)).toBeHidden();
   });
@@ -437,7 +444,7 @@ tabsTest('a Digital twin tab whose code did not load says so, Simulation works a
   await page.unroute(card);
   await twinTab(page).click();
   await twinPanel(page).getByRole('button', { name: 'Try again', exact: true }).click();
-  await expect(twinCard(page).getByRole('button', { name: 'Run digital twin' })).toBeVisible();
+  await expect(twinStartKey(page)).toBeVisible();
 });
 
 tabsTest('a pending Start locks both tabs until the run fails', async ({ page }) => {
@@ -692,10 +699,10 @@ async function openTwin(browser: Browser, options: { width: number; look: Look; 
   return { context, page };
 }
 
-/** Fills the card from its first example and presses Run digital twin. */
+/** Fills the card from the patient's example and presses Start. */
 async function runTwin(page: Page): Promise<void> {
   await twinCard(page).getByRole('button', { name: 'Patient · treatment' }).click();
-  await twinCard(page).getByRole('button', { name: 'Run digital twin' }).click();
+  await pressTwinStart(page);
 }
 
 /** Saves a provider key in this browser tab, or forgets it, as Settings does, and tells the page's readers. */
@@ -770,7 +777,12 @@ test('a free or unknown twin has no usage figures on the card, Watch or Result',
         // The card the run came from, back on the Run tab's Digital twin tab.
         await openTab(page, 'quickstart');
         await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
-        await expect(twinCard(page).getByRole('button', { name: 'Run digital twin' })).toBeVisible();
+        await expect(twinStartKey(page)).toBeVisible();
+        expect(await usageFigures(page)).toEqual([]);
+        // The key it holds now pays for the next one; without it, the twin that ran took the address's one free run of the day.
+        await expect(twinStartBand(page)).toHaveAttribute('data-state', 'ready');
+        await setSavedKey(page, null);
+        await expect(twinStartBand(page)).toHaveAttribute('data-state', 'limit');
         expect(await usageFigures(page)).toEqual([]);
       } finally {
         await context.close();
@@ -1082,7 +1094,7 @@ test('a twin\'s answer or failure while a Start is out leaves the page on Simula
 
         // The twin's request settles while Start's is out: its card, behind the Simulation tab, can run again.
         twinOut.release();
-        await expect(twinPanel(page).getByRole('button', { name: 'Run digital twin', includeHidden: true })).toBeAttached();
+        await twinAnswerHandled(page);
 
         // The server refuses the Start: the page is where Start answers, and says why.
         setupOut.release();
@@ -1266,28 +1278,28 @@ test('one accepted press reports only an allowed tab or payer bucket', async ({ 
   });
 });
 
-test('the Simulation tab counts the view of its first screen once it shows, not while Digital twin is chosen, and not again when a failed compile brings it back', async ({ browser }) => {
+test('a visit to Run counts its Start band\'s view once, whichever tab shows first, and not again when a failed compile brings the screen back', async ({ browser }) => {
   test.setTimeout(120_000);
   const { context, page, eventsNamed, settled } = await openCounted(browser, '/sim?tab=quickstart&make=twin');
+  const oneView = [{ n: 'qs_view', state: 'ready', entry: 'direct' }];
   try {
+    // The Digital twin tab's band shows, waiting for the twin's names: that is the visit's view.
     await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
-    // The first screen behind the Digital twin tab has the server's answers: shown, it would count its view now.
-    await expect(page.getByTestId('start-band')).toHaveAttribute('data-state', 'ready');
-    await settled();
-    expect(eventsNamed('qs_')).toEqual([]);
-
-    await simulationTab(page).click();
-    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
+    await expect(twinStartBand(page)).toHaveAttribute('data-state', 'held');
     await expect.poll(async () => {
       await settled();
       return eventsNamed('qs_');
-    }).toEqual([{ n: 'qs_view', state: 'ready', entry: 'direct' }]);
+    }).toEqual(oneView);
 
-    // Back and forth along the row is the same view of the same screen.
+    // Simulation's band is the same view of Run, and so is each return along the row.
+    await expect(simulationPanel(page).getByTestId('start-band')).toHaveAttribute('data-state', 'ready');
+    await simulationTab(page).click();
+    await expect(page.locator(FIRST_SCREEN)).toBeVisible();
     await twinTab(page).click();
+    await expect(twinStartBand(page)).toBeVisible();
     await simulationTab(page).click();
     await settled();
-    expect(eventsNamed('qs_')).toEqual([{ n: 'qs_view', state: 'ready', entry: 'direct' }]);
+    expect(eventsNamed('qs_')).toEqual(oneView);
 
     // A brief whose compile fails shows the progress, then the same screen again: no second view of this entry to Run.
     let refused = 0;
@@ -1314,12 +1326,11 @@ test('the Simulation tab counts the view of its first screen once it shows, not 
 
 const ROW = '[data-testid="run-section-row"]';
 const TWIN_PANEL = '#run-panel-twin';
-const runTwinKey = (page: Page) => twinCard(page).getByRole('button', { name: 'Run digital twin' });
 
 /** Opens the Digital twin tab at one size in one look, with its card loaded and its form cleared. */
 async function openTwinTab(page: Page, width: number, look: Look): Promise<void> {
   await open(page, '/sim?tab=quickstart&make=twin', width, look);
-  await expect(runTwinKey(page)).toBeVisible();
+  await expect(twinStartKey(page)).toBeVisible();
   // The tab keeps its draft through a reload: clear it, so the empty form and its placeholders show.
   await twinCard(page).getByRole('button', { name: 'Clear', exact: true }).click();
   await expect(twinName(page)).toHaveValue('');
@@ -1363,8 +1374,8 @@ const pageScrollsSideways = (page: Page) => page.evaluate(() => document.documen
 /**
  * Every word in the root set in a face, a weight or a leading the feature
  * list does not name: Inter or JetBrains Mono, 400 or 600, body text at
- * 1.55 and other words at 1.4 (headings keep their own). A part whose words
- * hold no letter or digit is a glyph and is left out.
+ * 1.55 and other words at 1.4 (headings and Start's own label keep theirs).
+ * A part whose words hold no letter or digit is a glyph and is left out.
  */
 async function typeFaults(page: Page, root: string): Promise<string[]> {
   return page.locator(root).evaluate((surface) => {
@@ -1386,7 +1397,7 @@ async function typeFaults(page: Page, root: string): Promise<string[]> {
       if (face !== 'Inter' && face !== 'JetBrains Mono') out.push(`${said} in ${face}`);
       if (style.fontWeight !== '400' && style.fontWeight !== '600') out.push(`${said} at weight ${style.fontWeight}`);
       const role = el.closest('[data-text]')?.getAttribute('data-text') ?? 'other';
-      if (role === 'heading') continue;
+      if (role === 'heading' || el.closest('[data-read-exception="primary-key-label"]')) continue;
       const leading = style.lineHeight === 'normal' ? NaN : parseFloat(style.lineHeight) / parseFloat(style.fontSize);
       const want = role === 'body' ? 1.55 : 1.4;
       if (!(Math.abs(leading - want) <= 0.02)) out.push(`${said} at leading ${Number.isNaN(leading) ? 'normal' : leading.toFixed(2)}, not ${want}`);
@@ -1462,7 +1473,7 @@ tabsTest('every row of the two tabs is one row from 320 px, with no key alone an
         expect.soft(await pageScrollsSideways(page), 'Simulation').toBe(false);
 
         await twinTab(page).click();
-        await expect(runTwinKey(page)).toBeVisible();
+        await expect(twinStartKey(page)).toBeVisible();
         await twinCard(page).getByRole('button', { name: 'Clear', exact: true }).click();
         expect.soft(await rowsOnOneRow(page), 'empty twin').toEqual([]);
         expect.soft(await loneKeys(page, [ROW, TWIN_PANEL]), 'empty twin').toEqual([]);
@@ -1490,6 +1501,8 @@ tabsTest('every row of the two tabs is one row from 320 px, with no key alone an
       const next = twinCard(page).getByRole('button', { name: 'Show next examples', exact: true });
       const keys = twinCard(page).getByRole('button', { name: 'Patient · treatment' }).locator('xpath=..');
       const at = () => keys.evaluate((el) => el.scrollLeft);
+      // Clear, the row's last key, was pressed as the tab opened: the row goes back to its first.
+      await keys.evaluate((el) => { el.scrollTo({ left: 0, behavior: 'instant' }); });
       await expect(previous).toBeDisabled();
       await expect(next).toBeEnabled();
       // The arrow keys stand on the examples' row.
@@ -1499,7 +1512,7 @@ tabsTest('every row of the two tabs is one row from 320 px, with no key alone an
       await expect.poll(at).toBeGreaterThan(0);
       await expect(previous).toBeEnabled();
       // By keyboard to the end: Next turns inactive there and hands its focus to Previous.
-      for (let press = 0; press < 6 && await next.isEnabled(); press += 1) {
+      for (let press = 0; press < 10 && await next.isEnabled(); press += 1) {
         await next.focus();
         await page.keyboard.press('Enter');
         await page.waitForTimeout(400);
@@ -1526,10 +1539,11 @@ tabsTest('every word, key and edge of the changed views meets its figure from 32
         expect.soft(targetFailures(await measureTargets(page, page.locator(ROW)), width), 'row targets').toEqual([]);
 
         await twinTab(page).click();
-        await expect(runTwinKey(page)).toBeVisible();
+        await expect(twinStartKey(page)).toBeVisible();
         await twinCard(page).getByRole('button', { name: 'Clear', exact: true }).click();
-        // The empty form: its placeholders and its inactive Run digital twin key.
-        await expect(runTwinKey(page)).toBeDisabled();
+        // The empty form: its placeholders, and Start inactive with what it waits for.
+        await expect(twinStartKey(page)).toHaveAttribute('aria-disabled', 'true');
+        await expect(twinStartKey(page)).toHaveAccessibleDescription('Name the subject and the change to start.');
         for (const root of [ROW, TWIN_PANEL]) {
           expect.soft(await measureReadability(page, root), `${root}, empty twin`).toEqual([]);
           expect.soft(await typeFaults(page, root), `${root}, empty twin`).toEqual([]);
@@ -1539,7 +1553,7 @@ tabsTest('every word, key and edge of the changed views meets its figure from 32
         expect.soft(await placeholderFaults(page, TWIN_PANEL), 'placeholders').toEqual([]);
 
         await twinCard(page).getByRole('button', { name: 'Patient · treatment' }).click();
-        await expect(runTwinKey(page)).toBeEnabled();
+        await expect(twinStartBand(page)).toHaveAttribute('data-state', 'ready');
         expect.soft(await measureReadability(page, TWIN_PANEL), 'example loaded').toEqual([]);
         expect.soft(await typeFaults(page, TWIN_PANEL), 'example loaded').toEqual([]);
         if (width === 390 || width === 1440) {
@@ -1557,7 +1571,7 @@ tabsTest('every word, key and edge of the changed views meets its figure from 32
       await page.keyboard.press('ArrowRight');
       await expect(twinTab(page)).toBeFocused();
       expect(await ringOf(twinTab(page))).toEqual({ style: 'solid', width: '2px', colour: 'accent', gap: 2 });
-      await expect(runTwinKey(page)).toBeVisible();
+      await expect(twinStartKey(page)).toBeVisible();
       const example = twinCard(page).getByRole('button', { name: 'Patient · treatment' });
       await example.focus();
       expect(await ringOf(example)).toEqual({ style: 'solid', width: '2px', colour: 'accent', gap: 2 });
@@ -1585,6 +1599,10 @@ tabsTest('at 200 per cent text and WCAG text spacing the Digital twin tab loses 
   for (const look of LOOKS) {
     await test.step(look, async () => {
       await openTwinTab(page, 320, look);
+      // The consent bar holds Start's bar above it until the visitor answers.
+      const reject = consentBar(page).getByRole('button', { name: 'Reject all', exact: true });
+      if (await reject.isVisible()) await reject.click();
+      await expect(consentBar(page)).toBeHidden();
       await twinCard(page).getByRole('button', { name: 'Patient · treatment' }).click();
       const width = (await tablist(page).boundingBox())!.width;
       await scaleText(page, 2);
@@ -1594,9 +1612,15 @@ tabsTest('at 200 per cent text and WCAG text spacing the Digital twin tab loses 
       ].join('\n') });
       expect((await tablist(page).boundingBox())!.width).toBeLessThanOrEqual(width + 1);
       expect(await spacingFaults(page.locator(ROW))).toEqual({ cut: [], overlaps: [] });
+      // At the column's end Start's bar rests in its place; held, it stands over the card's words by design.
+      await runScroll(page, 1_000_000);
+      await expect(twinPanel(page).getByTestId('start-bar')).toHaveAttribute('data-stuck', 'false');
       expect(await spacingFaults(page.locator(TWIN_PANEL))).toEqual({ cut: [], overlaps: [] });
-      for (const name of ['Run digital twin', 'Clear', 'Patient · treatment']) {
-        const key = twinCard(page).getByRole('button', { name, exact: true });
+      for (const key of [
+        twinStartKey(page),
+        twinPanel(page).getByRole('button', { name: 'Set turns', exact: true }),
+        ...['Clear', 'Patient · treatment'].map((name) => twinCard(page).getByRole('button', { name, exact: true })),
+      ]) {
         await key.scrollIntoViewIfNeeded();
         await expect(key).toBeInViewport();
       }
@@ -1675,6 +1699,237 @@ tabsTest('the twin form\'s Subject and Intervention groups carry sentence-case l
         expect(shown.size, `${name}: the ${group} label is 15 px or more`).toBeGreaterThanOrEqual(15);
       }
     }
+  }
+});
+
+/* Start on the Digital twin tab: one key, one run, and every state it can be in. */
+
+const twinWaits = (page: Page) => twinStartBand(page).getByTestId('twin-waits-for');
+const twinFailure = (page: Page) => twinStartBand(page).getByTestId('start-failure');
+const twinTurns = (page: Page) => twinCard(page).getByRole('group', { name: 'Run', exact: true }).getByRole('spinbutton', { name: 'Turns', exact: true });
+/** A reset of the day's free runs that no test outlives, and is later than the server's own next one. */
+const laterReset = () => Date.now() + 3 * 24 * 60 * 60 * 1000;
+/** Answers the visitor's consent bar, which stands over Start's until then. */
+async function refuseCount(page: Page): Promise<void> {
+  await consentBar(page).getByRole('button', { name: 'Reject all', exact: true }).click();
+  await expect(consentBar(page)).toBeHidden();
+}
+/** What holds in every state of the twin's Start: one key shown, beside another control, with no pair's question and no word of a key. */
+async function expectTwinBand(page: Page, state: string): Promise<void> {
+  const band = twinStartBand(page);
+  await expect(band).toHaveAttribute('data-state', state);
+  await expect(page.getByTestId('start-band').filter({ visible: true })).toHaveCount(1);
+  await expect(twinPanel(page).getByText('Who do you think will win?')).toHaveCount(0);
+  expect(await loneKeys(page, [TWIN_PANEL]), state).toEqual([]);
+  expect((await band.innerText()).match(/\bAPI key\b/i), `${state}: nothing suggests a key`).toBeNull();
+  expect(await rowsOnOneRow(page), state).toEqual([]);
+  expect(await pageScrollsSideways(page), state).toBe(false);
+}
+
+test('Start on the Digital twin tab names the twin and its length, and one press starts one twin and no pair', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const { context, page } = await openTwin(browser, { width: 390, look: 'light' });
+  try {
+    await refuseCount(page);
+    let twins = 0;
+    let setups = 0;
+    await page.route('**/setup', (route) => { setups += 1; return route.abort(); });
+    const reach = gate();
+    const answer = gate();
+    let posted: Record<string, unknown> = {};
+    await page.route(TWIN_ROUTE, async (route) => {
+      twins += 1;
+      posted = route.request().postDataJSON() as Record<string, unknown>;
+      await reach.held;
+      const response = await route.fetch();
+      await answer.held;
+      await route.fulfill({ response }).catch(() => undefined);
+    });
+
+    // Nothing named: Start is inactive, and says what it waits for. The day's free runs are counted as on Simulation.
+    await expectTwinBand(page, 'held');
+    await expect(twinWaits(page)).toHaveText('Name the subject and the change to start.');
+    await twinStartKey(page).click({ force: true });
+    await expect(twinPanel(page).getByTestId('notice-count')).toHaveText(/^You have 1\s+of\s+1 free runs left today\./);
+
+    // Both named by hand, with the change described: that is a run, and the ids nobody wrote come from the names.
+    await twinName(page).fill('Ada Example');
+    const change = twinCard(page).getByRole('group', { name: 'Intervention', exact: true });
+    await change.getByRole('textbox', { name: 'Name', exact: true }).fill('Shorter shifts');
+    await expect(twinWaits(page)).toHaveText('Describe the change to start.');
+    await change.getByRole('textbox', { name: 'Description', exact: true }).fill('Six-hour shifts in place of twelve.');
+    // The stub engine plays the server's own twin world; any other would call a model.
+    await twinCard(page).getByRole('group', { name: 'Run', exact: true }).getByRole('combobox', { name: 'World', exact: true }).selectOption('t2d-glp1-protocol');
+    await expectTwinBand(page, 'ready');
+    await expect(twinStartKey(page)).toHaveAccessibleName('Start the digital twin of Ada Example: 2 turns, about 1 minute');
+
+    // Set turns goes to the card's Turns field, clear of the bar, and Start says the new length.
+    await twinPanel(page).getByRole('button', { name: 'Set turns', exact: true }).click();
+    await expect(twinTurns(page)).toBeFocused();
+    await expect.poll(async () => {
+      const [field, bar] = [(await twinTurns(page).boundingBox())!, (await twinPanel(page).getByTestId('start-bar').boundingBox())!];
+      return Math.round(field.y + field.height - bar.y);
+    }, { message: 'the field stands above the bar' }).toBeLessThanOrEqual(1);
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.type('3');
+    await expect(twinStartKey(page)).toHaveAccessibleName('Start the digital twin of Ada Example: 3 turns, about 1 and a half minutes');
+    await expect(twinPanel(page).locator('[data-run-mark]')).toHaveCount(3);
+    await expect(twinPanel(page).getByTestId('run-end')).toHaveText('Result');
+
+    // Two presses in one breath start one twin, and nothing of Simulation's.
+    await twinStartKey(page).evaluate((key: HTMLElement) => { key.click(); key.click(); });
+    await expect(twinRunning(page)).toBeVisible();
+    await expect.poll(() => twins).toBe(1);
+    expect(posted.subject).toMatchObject({ id: 'ada-example', name: 'Ada Example' });
+    expect(posted.intervention).toMatchObject({ id: 'shorter-shifts', name: 'Shorter shifts', description: 'Six-hour shifts in place of twelve.' });
+    expect(posted.options).toEqual({ maxTurns: 3, seed: 11, costPreset: 'economy' });
+
+    // Back on Run while it opens, then while it runs.
+    await openTab(page, 'quickstart');
+    await expectTwinBand(page, 'starting');
+    await expect(twinStartKey(page)).toHaveAccessibleName('Starting…');
+    reach.release();
+    await expectTwinBand(page, 'running');
+    await expect(twinStartKey(page)).toHaveAccessibleName('Running…');
+    await expect(twinStartBand(page).getByTestId('twin-on-watch')).toHaveText('Your digital twin is running. Its turns show on Watch.');
+    answer.release();
+    await expect(twinResult(page)).toBeVisible();
+    expect([twins, setups]).toEqual([1, 0]);
+
+    // The twin took the day's one free run from both tabs. What the visitor wrote is where they left it.
+    await openTab(page, 'quickstart');
+    await expectTwinBand(page, 'limit');
+    await expect(twinName(page)).toHaveValue('Ada Example');
+    await expect(twinTurns(page)).toHaveValue('3');
+    await expect(twinPanel(page).getByTestId('at-limit-reset')).toHaveText(/^Your internet address has no free runs left today\. They reset at /);
+    await expect(twinPanel(page).getByTestId('at-limit-after')).toHaveText('Until then you can replay a saved run for free.');
+    await expect(twinPanel(page).getByRole('link', { name: 'Watch your last run again', exact: true })).toBeVisible();
+    await expect(twinPanel(page).getByRole('link', { name: 'See the saved runs in Library', exact: true })).toBeVisible();
+    await simulationTab(page).click();
+    await expect(simulationPanel(page).getByTestId('start-band')).toHaveAttribute('data-state', 'limit');
+    await expect(simulationPanel(page).getByTestId('add-key-link'), 'Simulation keeps its own way on').toBeVisible();
+  } finally {
+    await endHeldRoutes(page);
+    await context.request.post('/clear').catch(() => undefined);
+    await context.close();
+  }
+});
+
+for (const width of [390, 1440] as const) {
+  for (const look of LOOKS) {
+    test(`every state of the twin's Start at ${width} px in ${look} @twin-picture`, async ({ browser }) => {
+      test.setTimeout(180_000);
+      const { context, page } = await openTwin(browser, { width, look });
+      /** Checks what holds in every state, and keeps its picture where the pictures workflow asks for one. */
+      const seen = async (state: string, name = state, bandOf: 'twin' | 'simulation' = 'twin') => {
+        if (bandOf === 'twin') await expectTwinBand(page, state);
+        else await expect(simulationPanel(page).getByTestId('start-band')).toHaveAttribute('data-state', state);
+        if (bandOf === 'twin') expect.soft(await measureReadability(page, TWIN_PANEL), name).toEqual([]);
+        if (!process.env.TWIN_RESULT_PICTURES) return;
+        await page.mouse.move(0, 0);
+        await page.evaluate(() => document.fonts.ready.then(() => undefined));
+        await page.screenshot({ path: `test-pictures/twin-result/start-${name}-${width}-${look}.png`, animations: 'disabled', caret: 'hide' });
+      };
+      try {
+        await refuseCount(page);
+        await seen('held', 'no-names');
+        await twinCard(page).getByRole('button', { name: 'Patient · treatment' }).click();
+        await seen('ready');
+
+        // Every run slot is taken: the visitor is back on the tab, the reason over Start and focus on the key.
+        await page.route(TWIN_ROUTE, (route) => route.fulfill({
+          status: 503, json: { error: 'The server is running 3 runs, its most.', runsInFlight: 3, maxRuns: 3 },
+        }));
+        await pressTwinStart(page);
+        await expect(twinFailure(page)).toHaveText('Every run slot on the server is in use. Press Start again in a minute.');
+        await expect(twinFailure(page)).toHaveAttribute('role', 'alert');
+        await expect(twinStartKey(page)).toBeFocused();
+        await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+        await seen('ready', 'server-full');
+
+        // Any other refusal says the server's own words.
+        await page.unroute(TWIN_ROUTE);
+        await page.route(TWIN_ROUTE, (route) => route.fulfill({ status: 404, json: { error: "Scenario 'my-clinic' not found." } }));
+        await pressTwinStart(page);
+        await expect(twinFailure(page)).toHaveText("Scenario 'my-clinic' not found.");
+        await seen('ready', 'refused');
+
+        // The press reads the day's count again. Another tab took the last run: nothing is posted, and the visitor stays with what they wrote.
+        await page.unroute(TWIN_ROUTE);
+        let posted = 0;
+        await page.route(TWIN_ROUTE, (route) => { posted += 1; return route.abort(); });
+        const count = gate();
+        await page.route('**/rate-limit', async (route) => {
+          await count.held;
+          const resetAt = laterReset();
+          await route.fulfill({ json: { allowed: false, remaining: 0, limit: 1, resetAt, resetAtISO: new Date(resetAt).toISOString() } });
+        });
+        await pressTwinStart(page);
+        await expect(twinStartKey(page)).toHaveAccessibleName('Checking your free runs…');
+        await expect(simulationTab(page), 'no run of the other tab starts meanwhile').toHaveAttribute('aria-disabled', 'true');
+        await seen('checking');
+        count.release();
+        await expect(twinPanel(page).getByTestId('at-limit-reset')).toBeVisible();
+        await seen('limit');
+        expect(posted).toBe(0);
+        await expect(twinName(page)).toHaveValue('Maria Chen');
+        await simulationTab(page).click();
+        await seen('limit', 'limit-simulation', 'simulation');
+        await twinTab(page).click();
+
+        // No connection stands over everything else, and goes with it.
+        await context.setOffline(true);
+        await expect(twinPanel(page).getByTestId('start-offline')).toHaveText('Start works when you are back online.');
+        await seen('offline');
+        await context.setOffline(false);
+        await expect(twinStartBand(page)).toHaveAttribute('data-state', 'limit');
+
+        // The twin whose request is out, seen from Run: opening, then running.
+        await page.unroute('**/rate-limit');
+        await page.unroute(TWIN_ROUTE);
+        const reach = gate();
+        const answer = gate();
+        await page.route(TWIN_ROUTE, async (route) => {
+          await reach.held;
+          const response = await route.fetch();
+          await answer.held;
+          await route.fulfill({ response }).catch(() => undefined);
+        });
+        await page.reload();
+        await pressTwinStart(page);
+        await expect(twinRunning(page)).toBeVisible();
+        await openTab(page, 'quickstart');
+        await seen('starting');
+        reach.release();
+        await seen('running');
+        answer.release();
+        await twinAnswerHandled(page);
+      } finally {
+        await endHeldRoutes(page);
+        await context.request.post('/clear').catch(() => undefined);
+        await context.close();
+      }
+    });
+  }
+}
+
+test('a twin the server refuses at the day\'s limit brings the visitor back to their fields with the refusal\'s reset time, on both tabs', async ({ browser }) => {
+  const { context, page } = await openTwin(browser, { width: 1440, look: 'dark' });
+  try {
+    await page.route(TWIN_ROUTE, (route) => route.fulfill({
+      status: 429,
+      json: { error: 'The demo\'s free runs for today are used up. To start a run now, add your own API key in Settings.', scope: 'demo', limit: 40, remaining: 0, resetAt: laterReset() },
+    }));
+    await runTwin(page);
+    await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+    await expect(twinStartBand(page)).toHaveAttribute('data-state', 'limit');
+    await expect(twinPanel(page).getByTestId('at-limit-reset')).toHaveText(/^The demo’s free runs for today are used up\. They return at /);
+    await expect(page.getByText(/add your own API key/).filter({ visible: true }), 'neither the band nor the notice over the page suggests a key').toHaveCount(0);
+    await expect(twinName(page)).toHaveValue('Maria Chen');
+    await simulationTab(page).click();
+    await expect(simulationPanel(page).getByTestId('start-band')).toHaveAttribute('data-state', 'limit');
+  } finally {
+    await context.close();
   }
 });
 

@@ -12,11 +12,14 @@ on:
       - tests-e2e/support/digital-twin-run.ts
       - src/dashboard/src/components/digital-twin/InterventionDemoCard*
       - src/dashboard/src/components/digital-twin/TwinRunFields.tsx
+      - src/dashboard/src/components/digital-twin/TwinStartBand.tsx
+      - src/dashboard/src/components/quickstart/first-screen/StartBand*
       - src/dashboard/src/components/digital-twin/twin-run.ts
       - src/dashboard/src/components/quickstart/QuickstartView.tsx
       - src/runtime/orchestrator/index.ts
       - tests/runtime/orchestrator-output.test.ts
       - tests-e2e/specs/digital-twin-events.spec.ts
+      - tests-e2e/specs/builder-tabs.spec.ts
       - .github/workflows/twin-result-pictures.yml
 
 permissions:
@@ -39,14 +42,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Capture the card, the result and the stop in both looks and the failure in dark
+      - name: Capture the card, its Start in each state, the result and the stop in both looks and the failure in dark
         env:
           TWIN_RESULT_PICTURES: '1'
         run: |
           npm ci
           npm ci --prefix src/dashboard
           npx playwright install --with-deps chromium
-          npx playwright test tests-e2e/specs/digital-twin-events.spec.ts --project=chromium-desktop --grep @twin-picture
+          npx playwright test tests-e2e/specs/digital-twin-events.spec.ts tests-e2e/specs/builder-tabs.spec.ts --project=chromium-desktop --grep @twin-picture
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: twin-result-pictures-${{ github.event.pull_request.head.sha }}

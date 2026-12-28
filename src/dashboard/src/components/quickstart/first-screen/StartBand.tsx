@@ -618,16 +618,17 @@ export type HeldBar = ReturnType<typeof useHeldBar>;
 /**
  * The band while no free run is left: when the runs come back beside a clock
  * face, what can be done until then, and in Start's place the saved run that
- * plays with no model call. `idleKey` stands there where no saved run does.
+ * plays with no model call. `idleKeys`, a tab's own inactive Start and the key
+ * beside it, stand there where no saved run does.
  */
-export function LimitBand({ layout, hold, afterWords, link, idleKey }: {
+export function LimitBand({ layout, hold, afterWords, link, idleKeys }: {
   layout: Layout;
   hold: HeldBar;
   /** The second paragraph, by whether a saved run can be replayed; null leaves it out. */
   afterWords: AfterWords;
   /** The link under the replay key. */
   link: { href: string; words: string; testId: string; onClick?: () => void };
-  idleKey?: ReactNode;
+  idleKeys?: ReactNode;
 }) {
   const scenario = useScenarioContext();
   const facts = useServerFacts();
@@ -656,7 +657,7 @@ export function LimitBand({ layout, hold, afterWords, link, idleKey }: {
     void sessions.refresh().finally(() => setTrying(false));
   };
   return (
-    <div className={styles.band} data-testid="start-band" data-state="limit" data-layout={layout}>
+    <div className={idleKeys ? `${styles.band} ${styles.twoKeys}` : styles.band} data-testid="start-band" data-state="limit" data-layout={layout}>
       <div className={styles.limit} data-testid="at-limit">
         <div className={styles.resetRow}>
           {clock && <ClockFace time={clock} />}
@@ -687,7 +688,8 @@ export function LimitBand({ layout, hold, afterWords, link, idleKey }: {
                 </button>
               </div>
             )
-            : limitChoice ? <ReplayKey choice={limitChoice} /> : idleKey}
+            : limitChoice ? <ReplayKey choice={limitChoice} />
+              : idleKeys && <div className={styles.row} data-row="start row">{idleKeys}</div>}
           <a className={styles.textLink} data-testid={link.testId} href={link.href} onClick={link.onClick}>
             {link.words}
           </a>

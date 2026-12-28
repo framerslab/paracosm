@@ -26,6 +26,7 @@
 import { mkdir, readFile, readdir } from 'node:fs/promises';
 import { expect, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test';
 import { settle } from './readability.js';
+import { pressTwinStart, twinStartKey } from './start-run.js';
 
 export const BUILDER_BEFORE = 'http://127.0.0.1:3483';
 export const BUILDER_AFTER = 'http://127.0.0.1:3484';
@@ -112,8 +113,12 @@ export async function builderToTop(page: Page): Promise<void> {
 /** Opens the twin's form on each side: its own tab after, the card under Run's first screen before. */
 async function openTwinForm(page: Page, side: BuilderSide): Promise<void> {
   await page.goto(side === 'after' ? '/sim?tab=quickstart&make=twin' : '/sim?tab=quickstart');
-  await expect(twinCard(page).getByRole('button', { name: 'Run digital twin' })).toBeVisible();
+  await expect(startOf(page, side)).toBeVisible();
 }
+
+/** The key that starts the twin: the tab's Start after, the card's own key before. */
+const startOf = (page: Page, side: BuilderSide): Locator =>
+  (side === 'after' ? twinStartKey(page) : twinCard(page).getByRole('button', { name: 'Run digital twin' }));
 
 /** Drives one state on one side; the page is left as its picture shows it. */
 export async function driveBuilderState(page: Page, side: BuilderSide, state: BuilderState): Promise<() => void> {
@@ -130,7 +135,7 @@ export async function driveBuilderState(page: Page, side: BuilderSide, state: Bu
   if (state === 'twin-restored') {
     await twinName(page).fill(RESTORED_NAME);
     await page.reload();
-    await expect(twinCard(page).getByRole('button', { name: 'Run digital twin' })).toBeVisible();
+    await expect(startOf(page, side)).toBeVisible();
     await builderToTop(page);
     if (side === 'before') {
       await page.getByRole('heading', { name: 'Run a digital twin' }).evaluate((el) => el.scrollIntoView({ block: 'start', behavior: 'instant' as ScrollBehavior }));
@@ -144,7 +149,8 @@ export async function driveBuilderState(page: Page, side: BuilderSide, state: Bu
     await route.fulfill({ response }).catch(() => undefined);
   });
   await twinCard(page).getByRole('button', { name: 'Patient · treatment' }).click();
-  await twinCard(page).getByRole('button', { name: 'Run digital twin' }).click();
+  if (side === 'after') await pressTwinStart(page);
+  else await startOf(page, side).click();
   await expect(twinRunning(page)).toBeVisible();
   // Every frame of the run has arrived; its answer waits.
   await expect(twinStat(page, 'Turn')).toContainText('2 / 2');
