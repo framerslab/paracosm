@@ -28,7 +28,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 import { twinEvents, twinRows } from '../support/digital-twin-run.js';
 import { dropRunFile, openTab } from '../support/frame.js';
 import { againItem, finishedRun } from '../support/run-again.js';
-import { clearRunOnScreen, removeKey, saveKey } from '../support/settings.js';
+import { clearRunOnScreen, keyRow, removeKey, saveKey } from '../support/settings.js';
 import { noRunOnPage, pressStart, pressTwinStart } from '../support/start-run.js';
 import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
 
@@ -616,14 +616,14 @@ test('A key removed in Settings reaches the run the tab started under its older 
   await withTabs(browser, '/sim?tab=settings', async ({ first, id, secondArrives }) => {
     await saveKey(first, 'openai', 'fixture-openai');
     await startPairRun(first);
+    const { runKey } = await heldByTab(first);
     await secondArrives();
     await openTab(first, 'settings');
-    // Another key is none of this run's: it goes on.
+    // Another key is none of this run's: the server lets go of that key, and the run goes on.
     await saveKey(first, 'anthropic', 'fixture-anthropic');
-    const asked = first.waitForResponse(sent => new URL(sent.url()).pathname === '/forget-keys');
     await removeKey(first, 'anthropic');
-    expect(await (await asked).json()).toMatchObject({ runConfigsDropped: 0 });
-    expect(await runHeldFor(id), 'a run on another key stays').not.toBeNull();
+    await expect(keyRow(first, 'anthropic').getByRole('status')).toHaveText(/^Key removed\./);
+    expect(await runHeldFor(id), 'a run on another key stays').toBe(runKey);
     // The key it runs on, taken away, has the server let go of it.
     await removeKey(first, 'openai');
     await expect.poll(() => runHeldFor(id), 'the run on that key is gone').toBeNull();

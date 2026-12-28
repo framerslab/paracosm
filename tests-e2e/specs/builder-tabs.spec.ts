@@ -1056,12 +1056,13 @@ test('a twin still opening keeps both Run tabs locked after the run on screen is
         contentType: 'application/json',
         body: JSON.stringify({ error: 'No run left today on the free demo.' }),
       }));
+      const refused = page.waitForResponse(TWIN_ROUTE);
       await runTwin(page);
-      // Watch says why, and offers no Try again: the same press would be refused as before.
-      await expect(page.locator('#twin-failure')).toContainText('The run did not start: No run left today on the free demo.');
-      await expect(page.getByRole('region', { name: 'Why the run ended' }).getByRole('button')).toHaveText(['Back to the Digital twin', 'Clear']);
-      await page.getByRole('button', { name: 'Back to the Digital twin', exact: true }).click();
+      await refused;
+      // No run opened, so nothing of one stands on Watch: the visitor is back on the tab, whose Start says why.
+      await expect(twinTab(page)).toBeVisible();
       await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
+      await expect(page.locator('#twin-failure')).toHaveCount(0);
       await expect.poll(() => new URL(page.url()).searchParams.get('replay')).toBe(replay);
       expect(new URL(page.url()).searchParams.get('make')).toBe('twin');
       await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
