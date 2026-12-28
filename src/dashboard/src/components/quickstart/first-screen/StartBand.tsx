@@ -128,6 +128,8 @@ import {
   GO_TO_BRIEF,
   GO_TO_DRAFT,
   LOAD,
+  LOADING_IT,
+  READING,
   YOUR_BRIEF,
   backTo,
   compilingExample,
@@ -1068,7 +1070,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     : null;
 
   // While a brief waits, the key takes its next step: there is always one press that goes on.
-  const step = !draft || draft.compiling || draft.next.does === 'none' ? null
+  const step = !draft || draft.compiling || draft.next.busy || draft.next.does === 'none' ? null
     : draft.next.does === 'load' ? { does: LOAD, on: draft.next.name } : { does: COMPILE, on: draft.example ?? YOUR_BRIEF };
 
   return (
@@ -1096,7 +1098,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           launch={launch}
           starts={scenario.labels.name}
           writing={writing}
-          waitingWords={state === 'held' && draft?.compiling ? COMPILING : undefined}
+          waitingWords={state !== 'held' || !draft ? undefined
+            : draft.compiling ? COMPILING : draft.next.busy === 'loading' ? LOADING_IT : draft.next.busy === 'reading' ? READING : undefined}
           step={step}
           onPress={() => { if (state === 'held') draft?.onNext(); else void press(); }}
         />

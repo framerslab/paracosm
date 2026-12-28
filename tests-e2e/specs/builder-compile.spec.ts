@@ -239,8 +239,15 @@ test('an example starts the brief over, is never called a draft, and goes on fro
     const made = (await result.getByRole('heading', { level: 3 }).innerText()).replace(/^Compiled: /, '');
     await expect(waits).toContainText(`${made} is ready. Load it`);
     await expect(key).toHaveAccessibleName(`Load ${made}`);
+    // While it loads the key is inactive and says so.
+    let load = () => {};
+    const loading = new Promise<void>(resolve => { load = resolve; });
+    await page.route('**/scenario/switch', async route => { await loading; await route.continue(); });
     const again = page.waitForEvent('load');
     await key.click();
+    await expect(key).toHaveText('Loading');
+    await expect(key).toHaveAttribute('aria-disabled', 'true');
+    load();
     await again;
     await expect(page.getByRole('heading', { level: 1, name: made, exact: true })).toBeVisible();
     await expect(waits).toHaveCount(0);
