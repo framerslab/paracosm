@@ -397,7 +397,7 @@ test.describe('Digital Twin events @twin', () => {
     await expectWholeRun(page);
     await expect(page.getByRole('button', { name: 'Watch it again', exact: true })).toBeVisible();
     // The saved run's line stands in the run head's place, so the view says what the twin is of.
-    await expect(runHead(page)).toHaveCount(0);
+    await expect(page.locator('#twin-run-head')).toHaveCount(0);
     await expect(twinView(page).getByRole('heading', { name: `${SUBJECT} under ${CHANGE}`, exact: true })).toBeVisible();
     await expect(twinView(page).getByText(`World: T2D + GLP-1 Care · Decider: ${LEADER} · 2 turns`, { exact: true })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: /^Watching a saved digital twin: Maria Chen, 12-week semaglutide/ })).toBeVisible();
@@ -534,7 +534,7 @@ test.describe('Digital Twin events @twin', () => {
     const preview = page.getByRole('dialog', { name: 'Load simulation' });
     await expect(preview).toContainText(`Digital twin: ${SUBJECT}, no change`);
     await preview.getByRole('button', { name: /^(Load|Replace current simulation)$/ }).click();
-    await expect(runHead(page).getByRole('heading', { name: `${SUBJECT} with no change`, exact: true })).toBeVisible();
+    await expect(page.locator('#tabpanel-sim').getByRole('heading', { name: `${SUBJECT} with no change`, exact: true })).toBeVisible();
     await expect(result(page)).toBeVisible();
   });
 
@@ -1775,7 +1775,7 @@ test('the turns of a twin arrive one at a time, each block with its own turn, an
   await expect(page.getByTestId('twin-waiting')).toContainText('Waiting for the first turn…');
   await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Waiting for turn 1');
   // The marks stand at once: three turns, then the Result.
-  await expect(page.locator('[data-run-mark]')).toHaveCount(4);
+  await expect(page.locator('#tabpanel-sim [data-run-mark]')).toHaveCount(4);
 
   for (const turn of [1, 2, 3]) {
     run.arrive(turn);

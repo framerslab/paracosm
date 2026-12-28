@@ -613,14 +613,20 @@ test('another Start lets go of the run the tab started under its older visitor i
 });
 
 test('A key removed in Settings reaches the run the tab started under its older visitor id', async ({ browser }) => {
-  await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }) => {
+  await withTabs(browser, '/sim?tab=settings', async ({ first, id, secondArrives }) => {
+    await saveKey(first, 'openai', 'fixture-openai');
     await startPairRun(first);
     await secondArrives();
     await openTab(first, 'settings');
-    // A key taken away in Settings has the server let go of what could hold one.
-    await saveKey(first, 'openai', 'fixture-openai');
+    // Another key is none of this run's: it goes on.
+    await saveKey(first, 'anthropic', 'fixture-anthropic');
+    const asked = first.waitForResponse(sent => new URL(sent.url()).pathname === '/forget-keys');
+    await removeKey(first, 'anthropic');
+    expect(await (await asked).json()).toMatchObject({ runConfigsDropped: 0 });
+    expect(await runHeldFor(id), 'a run on another key stays').not.toBeNull();
+    // The key it runs on, taken away, has the server let go of it.
     await removeKey(first, 'openai');
-    await expect.poll(() => runHeldFor(id), 'the run that can hold a key is gone').toBeNull();
+    await expect.poll(() => runHeldFor(id), 'the run on that key is gone').toBeNull();
   });
 });
 

@@ -407,18 +407,19 @@ export function InterventionDemoCard({
   // Each start's place: what a run the visitor stopped or left comes to later is no word on one started since.
   const starts = useRef(0);
   // The page has the end of this tab's twin, or stopped it, or left it. The start is over then, also where a stopped
-  // run's request is still out, answered once its last model call is back: Start takes the next run at once.
+  // run's request is still out, answered once its last model call is back: Start takes the next run at once. One the
+  // page left while the server was yet to open it waits until it opens, for it would replace a run started before then.
   const ran = useRef(false);
   useEffect(() => {
     if (underWay) {
       ran.current = true;
-    } else if (ran.current) {
+    } else if (ran.current && opening === false) {
       ran.current = false;
       starts.current += 1;
       pressed.current = false;
       setStarted(null);
     }
-  }, [underWay]);
+  }, [underWay, opening]);
   const stage: TwinStage | null = started === 'starting' && opening === false ? 'running' : started ?? (underWay ? 'running' : null);
   const running = stage !== null;
   useEffect(() => { onStage?.(stage); }, [stage, onStage]);

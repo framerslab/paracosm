@@ -99,6 +99,9 @@
   margin-right: 4px;
 }
 
+// The row's Previous and Next keys stand clear of the key at its edge: two targets 8 px apart.
+.presetRow > .presetScroller { gap: 8px; }
+
 // The examples' row: one row whatever the width, scrolling sideways with
 // its Previous and Next keys where the keys do not fit.
 .presetScroller {
