@@ -137,8 +137,8 @@ export class RunCapacityError extends Error {
 /**
  * What started a run: a pair of leaders from /setup, a batch of three or more
  * (Quickstart), a fork of a finished run, or a Digital Twin intervention
- * (`POST /api/quickstart/simulate-intervention`), whose engine takes an
- * abort signal only on a model on this machine. The run's `active_scenario` event carries it.
+ * (`POST /api/quickstart/simulate-intervention`), whose engine takes the
+ * run's stop signal as every other runner does. The run's `active_scenario` event carries it.
  */
 export type RunKind = 'pair' | 'batch' | 'fork' | 'intervention';
 const RUN_KINDS: readonly RunKind[] = ['pair', 'batch', 'fork', 'intervention'];
@@ -274,10 +274,10 @@ export interface LiveRun {
   /** True until the run's runner settles; the run holds a capacity slot until then. */
   inFlight: boolean;
   /**
-   * The visitor whose Clear stopped it in flight, when its runner takes the
-   * signal, else null: that visitor's next run is admitted as if it had
-   * settled, once. From then it holds its slot until its runner settles. It
-   * is the run's own visitor, or the one whose Clear brought the run's token.
+   * The visitor whose Clear or Stop stopped it in flight, else null: that
+   * visitor's next run is admitted as if it had settled, once. From then it
+   * holds its slot until its runner settles. It is the run's own visitor, or
+   * the one whose Clear brought the run's token.
    */
   stoppedBy: string | null;
   /** Non-null while the run is in flight. */
@@ -705,12 +705,13 @@ export class LiveRunRegistry {
    * which their next run alone counts as settled (the dashboard's Run while a
    * run is in flight clears it first). One alone, however many runs a caller
    * holds the tokens of: each run stopped still makes its last calls. A
-   * Digital Twin run counts until its engine returns: on a hosted provider the
-   * engine takes no signal, so replacing it stops nothing.
+   * Digital Twin run counts as a pair does: its engine takes the run's signal
+   * on every provider, so a twin replaced or stopped makes no call after the
+   * one that is out, and holds its slot until its engine returns.
    */
   checkCapacity(visitorId: string, ownKeyAddress: string | null = null, claim: RunClaim | null = null): void {
     const replaced = this.replacedBy(visitorId, claim);
-    const settling = [...this.unsettled].filter(run => run.kind !== 'intervention' && (replaced.has(run) || run.stoppedBy === visitorId));
+    const settling = [...this.unsettled].filter(run => replaced.has(run) || run.stoppedBy === visitorId);
     // One of the address's own, where there is one, so that it is let off that count as well.
     const letOff = settling.find(run => ownKeyAddress !== null && run.ownKeyAddress === ownKeyAddress) ?? settling[0];
     let count = 0;
@@ -1191,7 +1192,7 @@ export class LiveRunRegistry {
 
   /** Stops a run a visitor cleared; their next run counts it as settled, once. */
   private stopForVisitor(run: LiveRun, visitorId: string, reason: AbortReason): void {
-    if (run.inFlight && run.kind !== 'intervention') run.stoppedBy = visitorId;
+    if (run.inFlight) run.stoppedBy = visitorId;
     this.abort(run, reason);
   }
 

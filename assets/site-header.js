@@ -62,6 +62,14 @@ export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
 
 /** The AgentOS site, which the header and footer share. */
 export const AGENTOS_HREF = 'https://agentos.sh';
+/** The AgentOS documentation home (`https://docs.agentos.sh/`). */
+export const AGENTOS_DOCS_HREF = 'https://docs.agentos.sh/';
+/** The Paracosm overview guide on AgentOS Docs (`/features/paracosm`). */
+export const AGENTOS_PARACOSM_GUIDE_HREF = 'https://docs.agentos.sh/features/paracosm';
+/** The Paracosm Digital Twin API guide on AgentOS Docs (`/features/paracosm-digital-twin`). */
+export const AGENTOS_DIGITAL_TWIN_GUIDE_HREF = 'https://docs.agentos.sh/features/paracosm-digital-twin';
+/** The generated Paracosm TypeScript SDK reference on AgentOS Docs (`/paracosm/paracosm`). */
+export const AGENTOS_PARACOSM_SDK_HREF = 'https://docs.agentos.sh/paracosm/paracosm';
 /**
  * The AgentOS blog, where Paracosm's posts are, which the row's Blog key and
  * the foot open in this tab. The site's old /blog addresses redirect there
@@ -167,6 +175,10 @@ export const MORE_GROUPS = Object.freeze([
   ]) }),
   Object.freeze({ name: 'AgentOS', items: Object.freeze([
     Object.freeze({ kind: 'link', label: 'AgentOS', href: AGENTOS_HREF, external: false, description: 'An open-source TypeScript framework for AI agents.' }),
+    Object.freeze({ kind: 'link', label: 'AgentOS Docs Home', href: AGENTOS_DOCS_HREF, external: false, description: 'Guides, runtime recipes and full API reference.' }),
+    Object.freeze({ kind: 'link', label: 'AgentOS Paracosm Guide', href: AGENTOS_PARACOSM_GUIDE_HREF, external: false, description: 'Swarm world modeling and architecture on AgentOS.' }),
+    Object.freeze({ kind: 'link', label: 'Digital Twin API Guide', href: AGENTOS_DIGITAL_TWIN_GUIDE_HREF, external: false, description: 'Counterfactual twins, HTTP payloads and GMI playtesting.' }),
+    Object.freeze({ kind: 'link', label: 'TypeScript SDK Reference', href: AGENTOS_PARACOSM_SDK_HREF, external: false, description: 'Generated Paracosm and Digital Twin symbol reference.' }),
   ]) }),
   Object.freeze({ name: 'Code', items: Object.freeze(PACKAGE_LINKS.map((link) => Object.freeze({ kind: 'link', ...link }))) }),
 ]);

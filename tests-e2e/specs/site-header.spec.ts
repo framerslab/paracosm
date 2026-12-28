@@ -27,7 +27,16 @@ const KEY_IDS: Record<string, string> = {
 const GROUPS = [
   { name: 'Dashboard', items: ['Reports', 'Chat', 'Settings'] },
   { name: 'Paracosm', items: ['How it works', 'Features', 'Digital twin API', 'FAQ', 'Contact'] },
-  { name: 'AgentOS', items: ['AgentOS'] },
+  {
+    name: 'AgentOS',
+    items: [
+      'AgentOS',
+      'AgentOS Docs Home',
+      'AgentOS Paracosm Guide',
+      'Digital Twin API Guide',
+      'TypeScript SDK Reference',
+    ],
+  },
   { name: 'Code', items: ['GitHub', 'npm'] },
 ] as const;
 const GROUP_ITEMS: string[] = GROUPS.flatMap(group => [...group.items]);
@@ -65,7 +74,12 @@ const NPM = 'https://www.npmjs.com/package/paracosm';
 const IN_THE_HEADER = [
   '/', '/sim', '/sim?tab=sim', '/sim?tab=reports', '/sim?tab=studio', '/sim?tab=viz', '/sim?tab=chat',
   '/sim?tab=library', '/sim?tab=settings', '/about', '/faq', '/contact', '/docs',
-  'https://agentos.sh/blog', 'https://agentos.sh', GITHUB, NPM,
+  'https://agentos.sh/blog', 'https://agentos.sh',
+  'https://docs.agentos.sh',
+  'https://docs.agentos.sh/features/paracosm',
+  'https://docs.agentos.sh/features/paracosm-digital-twin',
+  'https://docs.agentos.sh/paracosm/paracosm',
+  GITHUB, NPM,
 ];
 const IN_THE_DOCS_FOOT = ['https://agentos.sh', 'https://wilds.ai/discord'];
 
@@ -213,11 +227,20 @@ test('the header and footer link to Paracosm, Frame.dev and AgentOS on every pag
             await bar.getByRole('button', { name: menuKey, exact: true }).click();
             const menu = bar.getByRole('menu', { name: 'Sections' });
             const agentos = menu.getByRole('group', { name: 'AgentOS', exact: true });
-            const agent = agentos.getByRole('menuitem').first();
-            await expect(agent.locator('.sh-item-name')).toHaveText('AgentOS');
-            await expect(agent).toHaveAttribute('href', 'https://agentos.sh');
-            await expect(agent.locator('.sh-item-line')).not.toBeEmpty();
-            await expect(agentos.getByRole('menuitem')).toHaveCount(1);
+            const expectedAgentosLinks = [
+              ['AgentOS', 'https://agentos.sh'],
+              ['AgentOS Docs Home', 'https://docs.agentos.sh/'],
+              ['AgentOS Paracosm Guide', 'https://docs.agentos.sh/features/paracosm'],
+              ['Digital Twin API Guide', 'https://docs.agentos.sh/features/paracosm-digital-twin'],
+              ['TypeScript SDK Reference', 'https://docs.agentos.sh/paracosm/paracosm'],
+            ] as const;
+            await expect(agentos.getByRole('menuitem')).toHaveCount(expectedAgentosLinks.length);
+            for (const [idx, [itemName, itemHref]] of expectedAgentosLinks.entries()) {
+              const rowItem = agentos.getByRole('menuitem').nth(idx);
+              await expect(rowItem.locator('.sh-item-name')).toHaveText(itemName);
+              await expect(rowItem).toHaveAttribute('href', itemHref);
+              await expect(rowItem.locator('.sh-item-line')).not.toBeEmpty();
+            }
             // The mark stands in the row at every width, so the menu never repeats the link home.
             await expect(bar.getByRole('menuitem', { name: 'Paracosm home' })).toHaveCount(0);
             await page.keyboard.press('Escape');

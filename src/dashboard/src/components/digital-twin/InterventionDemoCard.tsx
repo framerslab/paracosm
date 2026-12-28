@@ -30,11 +30,17 @@
  * draft; the parameter then leaves the address, so a reload keeps the
  * visitor's edits.
  *
- * A run of an example drawn from a scenario the server holds in its catalog
- * names that scenario (`scenarioId`), so it runs in that scenario's world and
- * reads its measures: the docs' worked example runs in First Week With a
- * Tool (scenarios/product-first-week.json). A run that names none runs in the
- * world the server compiles from scenarios/t2d-glp1-protocol.json.
+ * The card's Run group holds the world the twin runs in, who decides in it
+ * and how many turns it takes (TwinRunFields.tsx). The world opens on the
+ * chosen example's own scenario, where it has one: the docs' worked example
+ * runs in First Week With a Tool (scenarios/product-first-week.json), and
+ * the patient in the world the server compiles from
+ * scenarios/t2d-glp1-protocol.json, which a request names by naming none.
+ * With no such example it opens on the scenario loaded on Run. The request
+ * names the world (`scenarioId`), a decider other than the default one
+ * (`leader`) and the turns (`options.maxTurns`), and the card names all
+ * three in words. Under Duration, one line sets the change's length against
+ * the run's turns (twin-run.ts); Watch and the result repeat it.
  *
  * Who pays for a run is that run's own: the card reads it from the provider
  * keys its request posts, hands it to the parent with the run's key as the
@@ -54,8 +60,22 @@ import { newRunToken } from '../../tab-run';
 import { modelCallFields, readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { safeLocalStorage, twinLaunch, type TwinLaunch } from '../quickstart/first-screen/effectiveLaunch';
-import { demoCapLine } from '../quickstart/first-screen/words';
+import { figureRange } from '../quickstart/first-screen/words';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
+import { TwinRunFields, useTwinRun } from './TwinRunFields';
+import {
+  DEFAULT_RUN_DRAFT,
+  TWIN_DEFAULT_TURNS,
+  TWIN_SEED,
+  TWIN_TURN_BOUNDS,
+  changeSpanLine,
+  isDefaultRun,
+  readRunDraft,
+  turnTimes,
+  twinRunRequest,
+  type TwinRunDraft,
+  type TwinRunFacts,
+} from './twin-run';
 
 export interface InterventionDemoCardProps {
   /**
@@ -71,7 +91,12 @@ export interface InterventionDemoCardProps {
     /** The run's token, which its request names beside the key: with both, this tab's stream follows the run from its opening. */
     runToken: string;
     subject: { id: string; name: string; profile?: Record<string, unknown> };
-    intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
+    /**
+     * The change, and with it the run's world, its decider and how long the
+     * change lasts against its turns (`run`). The page hands this object on
+     * to Watch as it is, so what the card puts in `run` shows there.
+     */
+    intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string }; run?: TwinRunFacts };
   }) => void | Promise<void>;
   /**
    * Told the run's launch as its request goes out: the run's key and who
@@ -268,38 +293,6 @@ const PRESETS: Record<string, Preset> = {
 /** The address parameter that names a twin scenario to open the card on. */
 const TWIN_SCENARIO_PARAM = 'twin';
 
-/**
- * The scenario the server's own twin world is compiled from when a run names
- * none (src/server/server-app.ts). It is not in the server's catalog, so a run
- * of its example names no scenario.
- */
-const TWIN_DEFAULT_SCENARIO = 't2d-glp1-protocol';
-
-/** The scenario a run of the chosen example names: its own, unless it is the server's default twin world. */
-function runScenarioId(preset: string | null): string | undefined {
-  const id = preset ? PRESETS[preset]?.scenario?.id : undefined;
-  return id && id !== TWIN_DEFAULT_SCENARIO ? id : undefined;
-}
-
-/** The turns a twin run takes: the request asks for them, and the card says them. */
-const TWIN_TURNS = 2;
-
-/**
- * The line under an example drawn from a bundled scenario, where the twin
- * runs fewer turns than the scenario names: "The demo runs 1 patient for 2
- * of 6 turns." Null for an example of no scenario, or one the twin runs whole.
- */
-function exampleCapLine(preset: Preset): string | null {
-  const scenario = preset.scenario;
-  if (!scenario) return null;
-  return demoCapLine({
-    noun: scenario.noun.many,
-    one: scenario.noun.one,
-    people: { run: scenario.people, own: scenario.people },
-    turns: { run: Math.min(TWIN_TURNS, scenario.turns), own: scenario.turns },
-  });
-}
-
 /** The example an address names through its twin scenario, or null when it names none the card holds. */
 function presetFromAddress(): string | null {
   if (typeof window === 'undefined') return null;
@@ -319,6 +312,8 @@ interface TwinDraft {
   intervention: InterventionForm;
   signalsJson: string;
   activePreset: string | null;
+  /** The run's world, decider and turns, as the visitor set them. */
+  run: TwinRunDraft;
 }
 
 const EMPTY_SIGNALS = '[]';
@@ -351,12 +346,14 @@ function readTwinDraft(): TwinDraft | null {
     },
     signalsJson: draftString(draft, 'signalsJson', EMPTY_SIGNALS),
     activePreset: typeof preset === 'string' && Object.hasOwn(PRESETS, preset) ? preset : null,
+    run: readRunDraft(draft.run),
   };
 }
 
 /** Whether the fields are the card's empty form. */
 function isEmptyDraft(draft: TwinDraft): boolean {
   return draft.activePreset === null
+    && isDefaultRun(draft.run)
     && draft.signalsJson === EMPTY_SIGNALS
     && JSON.stringify(draft.subject) === JSON.stringify(EMPTY_SUBJECT)
     && JSON.stringify(draft.intervention) === JSON.stringify(EMPTY_INTERVENTION);
@@ -393,7 +390,8 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
     const named = presetFromAddress();
     if (!named) return readTwinDraft();
     const p = PRESETS[named];
-    return { subject: p.subject, intervention: p.intervention, signalsJson: p.signalsJson, activePreset: named };
+    // The example opens on its own world, under the default decider, for the turns a twin takes unset.
+    return { subject: p.subject, intervention: p.intervention, signalsJson: p.signalsJson, activePreset: named, run: DEFAULT_RUN_DRAFT };
   });
   const [subject, setSubject] = useState<SubjectForm>(kept?.subject ?? EMPTY_SUBJECT);
   const [intervention, setIntervention] = useState<InterventionForm>(kept?.intervention ?? EMPTY_INTERVENTION);
@@ -409,13 +407,22 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
   const [elapsedSec, setElapsedSec] = useState(0);
   const [activePreset, setActivePreset] = useState<string | null>(kept?.activePreset ?? null);
 
+  // The run's world, decider and turns. The world opens on the chosen example's own scenario, where it has one.
+  const exampleScenario = activePreset ? PRESETS[activePreset]?.scenario : undefined;
+  const twinRun = useTwinRun(kept?.run ?? DEFAULT_RUN_DRAFT, exampleScenario ? {
+    id: exampleScenario.id,
+    name: exampleScenario.name,
+    size: { people: exampleScenario.people, noun: exampleScenario.noun.many, one: exampleScenario.noun.one, turns: exampleScenario.turns },
+  } : null);
+  const runDraft = twinRun.draft;
+
   // The fields are this tab's draft: kept for a reload or Back, and told to the tab row.
   useEffect(() => {
-    const draft: TwinDraft = { subject, intervention, signalsJson, activePreset };
+    const draft: TwinDraft = { subject, intervention, signalsJson, activePreset, run: runDraft };
     const empty = isEmptyDraft(draft);
     writeDraft('twin', empty ? '' : JSON.stringify(draft));
     onDraft?.(!empty);
-  }, [subject, intervention, signalsJson, activePreset, onDraft]);
+  }, [subject, intervention, signalsJson, activePreset, runDraft, onDraft]);
 
   // The scenario the address named is applied once: the parameter leaves the address, so a reload keeps the visitor's edits.
   useEffect(() => {
@@ -436,6 +443,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
     setIntervention(p.intervention);
     setSignalsJson(p.signalsJson);
     setActivePreset(key);
+    twinRun.followExample();
   };
 
   const clearForm = () => {
@@ -443,16 +451,20 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
     setIntervention(EMPTY_INTERVENTION);
     setSignalsJson(EMPTY_SIGNALS);
     setActivePreset(null);
+    twinRun.clear();
   };
 
   const formIsValid = subject.id.trim().length > 0
     && subject.name.trim().length > 0
     && intervention.id.trim().length > 0
     && intervention.name.trim().length > 0
-    && intervention.description.trim().length > 0;
+    && intervention.description.trim().length > 0
+    && twinRun.turns !== null;
 
   const handleRun = async () => {
-    if (running || !formIsValid) return;
+    // The run's world, decider and turns as they stand at the press.
+    const { world, decider, deciderName, turns, clock } = twinRun;
+    if (running || !formIsValid || turns === null) return;
     setRunError(undefined);
     const transportError = visitorKeyTransportError(callFields());
     setTransportNotice(transportError);
@@ -470,7 +482,6 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
       signals,
       markers: example?.markers ?? [],
     };
-    const scenarioId = runScenarioId(activePreset);
     const durationValueNum = Number(intervention.durationValue);
     const adherenceNum = Number(intervention.adherence);
     const interventionPayload = {
@@ -484,6 +495,12 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         ? { expected: Math.max(0, Math.min(1, adherenceNum)), ...(example?.risks ? { risks: example.risks } : {}) }
         : undefined,
     };
+    // What Watch shows beside the change: the run's world, its decider and, where the change has a duration and the
+    // world's clock is in hand, the line the card shows under Duration.
+    const lasts = clock && interventionPayload.duration
+      ? changeSpanLine({ times: turnTimes(clock, turns), unit: clock.unit, duration: interventionPayload.duration })
+      : '';
+    const runFacts: TwinRunFacts = { world: world.name, decider: deciderName, ...(lasts ? { lasts } : {}) };
 
     setRunning(true);
     setElapsedSec(0);
@@ -509,6 +526,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
           name: interventionPayload.name,
           description: interventionPayload.description,
           duration: interventionPayload.duration,
+          run: runFacts,
         },
       });
 
@@ -526,11 +544,10 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         body: JSON.stringify({
           subject: subjectPayload,
           intervention: interventionPayload,
-          // The chosen example's world, where the server holds it.
-          ...(scenarioId ? { scenarioId } : {}),
+          // The world, the decider and the turns the Run group holds.
+          ...twinRunRequest({ world, decider, turns }),
           runKey,
           runToken,
-          options: { maxTurns: TWIN_TURNS, seed: 11, costPreset: 'economy' },
           // Where Settings says the run goes: a model on this machine, else the visitor's own key.
           ...modelFields,
         }),
@@ -542,6 +559,8 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
       if (!res.ok) {
         const body = await res.json().catch(() => null) as { error?: unknown } | null;
         const message = typeof body?.error === 'string' ? body.error.trim() : '';
+        // The server holds no scenario of the world's id: its list is read again, so the card stops offering it.
+        if (res.status === 404) twinRun.refreshWorlds();
         reportFailure(message || RUN_ERROR);
         return;
       }
@@ -562,8 +581,25 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
     }
   };
 
-  // What the twin runs of the example's scenario, said once under the example.
-  const activeCap = activePreset ? exampleCapLine(PRESETS[activePreset]) : null;
+  // What the twin runs of its world where that is less than the world names, said once under the examples.
+  const activeCap = twinRun.sizeLine;
+
+  // The change's duration as the request sends it, set against the times the run's turns stand at.
+  const durationShown = Number(intervention.durationValue);
+  const lastsLine = twinRun.turns === null ? null
+    : twinRun.clock
+      ? changeSpanLine({
+        times: turnTimes(twinRun.clock, twinRun.turns),
+        unit: twinRun.clock.unit,
+        duration: Number.isFinite(durationShown) && durationShown > 0
+          ? { value: durationShown, unit: intervention.durationUnit.trim() || 'weeks' }
+          : null,
+      })
+      : twinRun.clockFailed
+        ? `The length of a turn in ${twinRun.world.name} did not load, so the change cannot be placed against its turns.`
+        : null;
+  // The turns the lines below say: the run's, or the default's while the field holds none a run can take.
+  const turnsSaid = twinRun.turns ?? TWIN_DEFAULT_TURNS;
 
   return (
     <div className={styles.card}>
@@ -730,7 +766,11 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
               />
             </label>
           </div>
+          {/* How long the change lasts against the run: the span its turns cover, and where the change's end falls. */}
+          {lastsLine && <p className={styles.note} data-testid="twin-lasts">{lastsLine}</p>}
         </fieldset>
+
+        <TwinRunFields run={twinRun} disabled={running} />
       </div>
 
       <div className={styles.actions}>
@@ -757,11 +797,14 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         {running ? (
           <span className={styles.timer} role="status" aria-live="polite">
             <span className={styles.spinner} aria-hidden="true" />
-            {elapsedSec}s elapsed · {TWIN_TURNS} turns × LLM decisions, typically 40-90s
+            {/* About 20 to 45 seconds a turn: 40 to 90 for the two a twin takes unset. */}
+            {elapsedSec}s elapsed · {turnsSaid} {turnsSaid === 1 ? 'turn' : 'turns'} × LLM decisions, typically {20 * turnsSaid}-{45 * turnsSaid}s
           </span>
         ) : (
           <span className={styles.helper} role={runError || transportNotice ? 'alert' : undefined}>
-            {runError ?? transportNotice ?? `${TWIN_TURNS} turns · seed 11 · economy preset`}
+            {runError ?? transportNotice ?? (twinRun.turns === null
+              ? figureRange('Turns', { min: TWIN_TURN_BOUNDS.min, max: twinRun.mostTurns })
+              : `${turnsSaid} ${turnsSaid === 1 ? 'turn' : 'turns'} · seed ${TWIN_SEED} · economy preset`)}
           </span>
         )}
       </div>

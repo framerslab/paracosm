@@ -128,6 +128,7 @@ interface Received {
   headers: import('node:http').IncomingHttpHeaders;
   userAgent: string | undefined;
   forwardedFor: string | undefined;
+  plausibleIp: string | undefined;
 }
 
 const received: Received[] = [];
@@ -150,7 +151,7 @@ before(async () => {
     req.on('data', chunk => { raw += chunk; });
     req.on('end', () => {
       const header = (name: string) => (typeof req.headers[name] === 'string' ? req.headers[name] as string : undefined);
-      received.push({ body: JSON.parse(raw) as Record<string, unknown>, headers: req.headers, userAgent: header('user-agent'), forwardedFor: header('x-forwarded-for') });
+      received.push({ body: JSON.parse(raw) as Record<string, unknown>, headers: req.headers, userAgent: header('user-agent'), forwardedFor: header('x-forwarded-for'), plausibleIp: header('x-plausible-ip') });
       res.writeHead(202);
       res.end('ok');
     });
@@ -189,7 +190,7 @@ function post(origin: string, body: string, headers: Record<string, string> = {}
 
 test('POST /api/event on the hosted demo forwards one page view with the visitor\'s browser name and address', async () => {
   received.length = 0;
-  const res = await post(site, JSON.stringify({ n: 'pageview', u: '/sim?tab=library', r: 'https://ticket-123.internal/q?x=1' }), { 'X-Forwarded-For': '198.51.100.7' });
+  const res = await post(site, JSON.stringify({ n: 'pageview', u: '/sim?tab=library', r: 'https://ticket-123.internal/q?x=1' }), { 'X-Forwarded-For': '198.51.100.7', 'X-Plausible-IP': '203.0.113.99' });
   assert.equal(res.status, 202);
   assert.equal(res.headers.get('cache-control'), 'no-store');
   assert.equal(received.length, 1);
@@ -199,6 +200,8 @@ test('POST /api/event on the hosted demo forwards one page view with the visitor
     body: { name: 'pageview', url: 'https://paracosm.agentos.sh/sim', domain: 'paracosm.agentos.sh' },
     userAgent: 'count-test-browser',
     forwardedFor: '198.51.100.7',
+    // The header the instance reads first: the address this server found, never one the caller wrote.
+    plausibleIp: '198.51.100.7',
   });
 });
 
@@ -432,6 +435,37 @@ test('POST /api/event holds at most 32 forwards open at once, and answers 429 pa
   }
 });
 
+test('only the site itself counts on the shared instance; any other hosted demo forwards nothing', async () => {
+  const asked: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) => {
+    const url = input instanceof Request ? input.url : String(input);
+    if (!url.endsWith('/api/event') || url.startsWith('http://127.0.0.1:')) return realFetch(input, init);
+    asked.push(url);
+    return new Response(null, { status: 202 });
+  }) as typeof fetch;
+  try {
+    for (const [origins, status] of [[undefined, 204], ['https://paracosm.example', 204], ['https://paracosm.agentos.sh', 202]] as const) {
+      const appDir = mkdtempSync(join(tmpdir(), 'paracosm-count-own-'));
+      const server = createMarsServer({
+        env: { ...process.env, APP_DIR: appDir, PARACOSM_HOSTED_DEMO: 'true', PARACOSM_PLATFORM_API: undefined, PARACOSM_ALLOWED_ORIGINS: origins },
+        runPairSimulations: async () => {},
+      });
+      const origin = await listen(server);
+      try {
+        assert.equal((await post(origin, JSON.stringify({ n: 'pageview', u: '/' }))).status, status, String(origins));
+      } finally {
+        server.close();
+        await once(server, 'close');
+        rmSync(appDir, { recursive: true, force: true });
+      }
+    }
+    assert.deepEqual(asked, ['https://analytics.manic.agency/api/event'], 'the site alone, once');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
 test('a copy run from the package or a clone has no /api/event route', async () => {
   received.length = 0;
   const res = await post(localSite, JSON.stringify({ n: 'pageview', u: '/' }));
@@ -461,6 +495,7 @@ test('POST /api/event limits the addresses of one IPv6 /64 together, and forward
   const first = await send('2001:db8:5:7::1');
   assert.equal(first.status, 202);
   assert.equal(received[0]?.forwardedFor, '2001:db8:5:7::1', 'the instance gets the address itself');
+  assert.equal(received[0]?.plausibleIp, '2001:db8:5:7::1');
   for (let i = 1; i < 120; i++) assert.equal((await send(`2001:db8:5:7::${(i + 1).toString(16)}`)).status, 202);
   // Another address of the same /64 shares the window, now full.
   assert.equal((await send('2001:db8:5:7::ffff')).status, 429);
