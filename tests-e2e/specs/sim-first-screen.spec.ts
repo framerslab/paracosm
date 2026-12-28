@@ -175,12 +175,12 @@ import { DEFAULT_MODELS } from '../../src/cli/sim-config.js';
 import { compileScenario } from '../../src/engine/compiler/index.js';
 import { QUICKSTART_TEMPLATES } from '../../src/dashboard/src/components/quickstart/quickstart-templates.js';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
-import { useLook } from '../support/forge-view-pages.js';
 import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectFootHoldsLargeText, expectShortFoot, openFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
+import { useLook } from '../support/look.js';
 import { againItem } from '../support/run-again.js';
 import { pressStart, twinStartBand } from '../support/start-run.js';
 
