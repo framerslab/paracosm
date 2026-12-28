@@ -21,6 +21,7 @@ export interface VerdictNext {
   shareUrl: string | null;
 }
 
+/** The row's own parts around the two keys. */
 export interface VerdictKeysProps extends VerdictNext {
   /** The verdict's own keys: those before the two, and those after. */
   before?: ReactNode;

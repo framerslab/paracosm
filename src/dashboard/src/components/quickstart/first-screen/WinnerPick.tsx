@@ -18,6 +18,7 @@ import styles from './WinnerPick.module.scss';
 
 const SIDES: readonly PickSide[] = ['A', 'B'];
 
+/** What the question needs of the pair it asks about. */
 export interface WinnerPickProps {
   /** The scenario on screen: the pick stands for its next pair alone. */
   scenarioId: string;
