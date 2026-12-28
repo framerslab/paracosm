@@ -16,6 +16,9 @@ const twin = {
   subject: { id: 'patient-maria-2026', name: 'Maria Chen' },
   intervention: { id: 'glp1-12wk-protocol', name: 'Semaglutide', description: 'A 12-week protocol.' },
 } as unknown as RunArtifact;
+/** The same subject's run with no change: its artifact records the subject alone. */
+const { intervention: _change, ...unchanged } = twin;
+const baseline = { ...unchanged, metadata: { runId: 'twin-2' } } as unknown as RunArtifact;
 const simulation = { metadata: { runId: 'sim-1' } };
 
 /** Session storage as a tab holds it. */
@@ -29,15 +32,16 @@ function tab(initial: Record<string, string> = {}) {
   };
 }
 
-test('a run is a twin\'s when one of its results holds an artifact with a subject and an intervention', () => {
+test('a run is a twin\'s when one of its results holds an artifact with a subject, and an intervention or none', () => {
   assert.equal(twinArtifactOf([{ leader: 'Evaluator', artifact: twin }]), twin);
+  assert.equal(twinArtifactOf([{ leader: 'Evaluator', artifact: baseline }]), baseline);
   assert.equal(twinArtifactOf([{ leader: 'Aria', artifact: simulation }, { leader: 'Evaluator', artifact: twin }]), twin);
   for (const results of [
     [], null, undefined,
     [{ leader: 'Aria', artifact: simulation }],
     [{ leader: 'Aria' }],
-    [{ leader: 'Aria', artifact: { subject: twin.subject } }],
     [{ leader: 'Aria', artifact: { intervention: twin.intervention } }],
+    [{ leader: 'Aria', artifact: { subject: twin.subject, intervention: 'Semaglutide' } }],
     [{ leader: 'Aria', artifact: { subject: 'Maria', intervention: 'Semaglutide' } }],
     ['not a result', 4, null],
   ]) {
@@ -51,6 +55,18 @@ test('a twin is named by its subject and its change', () => {
   assert.equal(twinWords({ subject: 'Maria Chen', intervention: '' }), 'Maria Chen');
   assert.equal(twinNamesOf(null), null);
   assert.equal(twinNamesOf({ ...twin, subject: { id: 's' }, intervention: { id: 'i' } } as unknown as RunArtifact), null);
+});
+
+test('a twin run with no change is named by its subject and by that, and its file opens as a twin\'s', () => {
+  assert.deepEqual(twinNamesOf(baseline), { subject: 'Maria Chen', intervention: null });
+  assert.equal(twinWords({ subject: 'Maria Chen', intervention: null }), 'Maria Chen, no change');
+  // A change the visitor named with spaces alone is a change with no name, not a run with none.
+  assert.equal(twinWords({ subject: 'Maria Chen', intervention: '' }), 'Maria Chen');
+  const file = { events: [{ type: 'turn_done' }], results: [{ leader: 'Evaluator', artifact: baseline }] };
+  assert.equal(isTwinRunFile(file), true);
+  assert.deepEqual(twinNamesOfFile(file), { subject: 'Maria Chen', intervention: null });
+  assert.equal(twinFileRefused('maria.json', { ...file, kind: TWIN_FILE_KIND }), null, 'its view can draw it');
+  assert.equal(twinFileName(baseline, 21), 'digital-twin-maria-chen-no-change-21events.json');
 });
 
 test('a run file is a twin\'s by its mark or by what its results hold', () => {

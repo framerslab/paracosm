@@ -748,6 +748,33 @@ test('simulate-intervention releases the run when the engine throws', async () =
   assert.equal(run.finished(), 1);
 });
 
+test('simulate-intervention runs a subject with no change once, and a baseline of a first run it cannot read not at all', async () => {
+  const run = recordingRun();
+  const opened: unknown[][] = [];
+  const played: Array<Record<string, unknown>> = [];
+  const world = {
+    scenario: ASYNC_TEST_SCENARIO,
+    intervene: async () => { throw new Error('there is no change to test'); },
+    simulate: async (options: Record<string, unknown>) => { played.push(options); return { metadata: { runId: 'plain-1' }, subject: twinBody.subject }; },
+  } as unknown as WorldModel;
+  const deps = fakeDeps({
+    getDigitalTwinWorld: async () => world,
+    openRun: (...args: unknown[]) => { opened.push(args); return run.handle; },
+  } as Partial<QuickstartDeps>);
+  const { res, get } = fakeRes();
+  await handleSimulateIntervention({} as IncomingMessage, res, { subject: twinBody.subject }, deps);
+  assert.equal(get().status, 200);
+  assert.deepEqual(run.frames.map(f => f.event), ['status', 'result', 'complete']);
+  assert.deepEqual([opened.length, played.length, run.finished()], [1, 1, 1]);
+  assert.equal('intervention' in played[0], false);
+
+  const refused = fakeRes();
+  await handleSimulateIntervention({} as IncomingMessage, refused.res, { subject: twinBody.subject, baselineOf: 'saved-1' }, deps);
+  assert.equal(refused.get().status, 404);
+  assert.equal(refused.get().body.code, 'baseline_not_found');
+  assert.deepEqual([opened.length, played.length], [1, 1], 'no run opened for it');
+});
+
 test('simulate-intervention answers 503 with the run cap when the server is running its most', async () => {
   const { RunCapacityError } = await import('../../src/server/live-runs.js');
   let intervened = false;
@@ -876,14 +903,15 @@ test("a Digital Twin run sends the visitor's subject and intervention to the act
     await withVisitors(async api => {
       // Every call is answered, so the run sends every prompt: a promotions
       // call that failed at the provider would end the run.
-      const post = (change: typeof intervention) => withProviderWire(async calls => {
+      const post = (change?: typeof intervention) => withProviderWire(async calls => {
         const response = await api.cookied().post(route, { subject, intervention: change, options: { maxTurns: 2, seed: 11, costPreset: 'economy' } });
         assert.equal(response.status, 200);
-        const answer = await response.json() as { artifact: { subject?: unknown; intervention?: unknown } };
+        const answer = await response.json() as { artifact: { subject?: unknown; intervention?: unknown; scenarioExtensions?: { declaredMetricKeys?: unknown } } };
         return { answer, calls: modelCalls(calls) };
       }, () => '{}');
       const first = await post(intervention);
       const second = await post(other);
+      const baseline = await post();
 
       const turnOneDecision = (calls: typeof first.calls) => calls.find(c => c.lastUser.includes(DECISION_PROMPT_MARK) && /^TURN 1,/m.test(c.lastUser))?.lastUser;
       const decision = turnOneDecision(first.calls);
@@ -904,6 +932,19 @@ test("a Digital Twin run sends the visitor's subject and intervention to the act
 
       assert.deepEqual(first.answer.artifact.subject, subject);
       assert.deepEqual(first.answer.artifact.intervention, intervention);
+
+      // The same request with no change: its prompts name the subject and say no change is under test, and its result
+      // records the subject alone, with the figures its own view draws by.
+      const plain = turnOneDecision(baseline.calls);
+      assert.ok(plain?.includes(subject.name) && plain.includes("this run is the subject's baseline"), plain);
+      for (const { system, lastUser } of baseline.calls) {
+        assert.equal(`${system}\n${lastUser}`.includes(intervention.description), false, 'no prompt of it names the change');
+      }
+      assert.equal(commanderSystem(baseline.calls), commanderSystem(first.calls), 'both runs open alike');
+      assert.deepEqual(baseline.answer.artifact.subject, subject);
+      assert.equal(baseline.answer.artifact.intervention, undefined);
+      assert.deepEqual(baseline.answer.artifact.scenarioExtensions?.declaredMetricKeys, first.answer.artifact.scenarioExtensions?.declaredMetricKeys);
+      assert.ok(Array.isArray(baseline.answer.artifact.scenarioExtensions?.declaredMetricKeys));
     }, {
       env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: key },
       extra: { getDigitalTwinWorld: async () => WorldModel.fromScenario(t2d) },
