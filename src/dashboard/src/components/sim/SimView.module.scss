@@ -19,8 +19,7 @@
 }
 
 // Scrollable body — wraps everything in SimView except the run bar. Used
-// by both the digital-twin path (single DigitalTwinPanel child) and
-// the parallel-actor path (constellation OR side-by-side content +
+// by both a digital twin's view (TwinRunView.tsx) and the parallel-actor path (constellation OR side-by-side content +
 // Timeline). `display: flex; flex-direction: column` so TurnGrid /
 // MultiActorTurnGrid / ConstellationView keep their `flex: 1` height
 // constraints; without flex on this wrapper those children would
@@ -633,6 +632,29 @@
 @media (width < 600px) {
   .runHeading > .runState { max-inline-size: 24ch; }
   .runKey[data-phone-stop='menu'] { display: none; }
+}
+
+// A digital twin's head on a phone: its name and its facts take whole rows, then its sentence stands beside its key.
+@media (width < 600px) {
+  .runHeading[data-twin] {
+    > .runName { grid-column: 1 / -1; }
+    > .runState {
+      grid-column: 1;
+      grid-row: 3;
+      max-inline-size: none;
+      text-align: start;
+    }
+    > .runKey {
+      grid-column: 2;
+      grid-row: 3;
+    }
+    > .runSpend { grid-row: 4; }
+  }
+}
+
+.runHeading[data-twin] > .runName:focus-visible {
+  outline: var(--watch-run-focus) solid var(--amber);
+  outline-offset: var(--watch-run-focus);
 }
 
 @media (min-width: 600px) {

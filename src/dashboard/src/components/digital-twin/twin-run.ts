@@ -385,8 +385,12 @@ export function twinRunLine(world: string, decider: string, turns: number | null
 export interface TwinRunFacts {
   /** The world's name. */
   world: string;
+  /** The world's scenario, by its id: Watch reads its measures and its unit of time by it. */
+  worldId?: string;
   /** The decider's name. */
   decider: string;
+  /** The turns the run was asked for; the server names the turns it takes as the run opens. */
+  turns?: number;
   /** {@link changeSpanLine} for the run, where the world's clock was in hand at the press. */
   lasts?: string;
   /** Where it was not: what the line is made from once the world, read by its id, gives its clock. */

@@ -16,7 +16,7 @@ import { TWIN_RUN_TURNS } from '../../src/server/digital-twin-example.js';
 import {
   DEFAULT_DIGITAL_TWIN_LEADER, TWIN_MAX_POPULATION, handleSimulateIntervention, type QuickstartDeps,
 } from '../../src/server/routes/quickstart.js';
-import { deciderName, lastsLine } from '../../src/dashboard/src/components/digital-twin/DigitalTwinPanel.js';
+import { deciderName, lastsLine } from '../../src/dashboard/src/components/digital-twin/twinTurns.js';
 import {
   DEFAULT_DECIDER, DEFAULT_RUN_DRAFT, TWIN_DEFAULT_TURNS, TWIN_DEFAULT_WORLD, TWIN_MOST_PEOPLE, TWIN_TURN_BOUNDS,
   changeSpanLine, deciderOf, isDefaultRun, readRunDraft, turnTimes, turnsFieldText, turnsOf, twinRunLine, twinRunRequest, twinSizeLine,

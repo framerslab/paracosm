@@ -10,10 +10,14 @@
  * - While a finished twin's result stands on the page that ran it, the tab
  *   keeps the id the server saved it under, so a reload of that page opens
  *   it again by its saved run's address.
+ * - While a twin runs, the tab keeps what it was started with beside the key
+ *   of its run, so a page that is loaded again goes on with it from the run's
+ *   stream.
  *
  * @module paracosm/dashboard/digital-twin/keptTwin
  */
 import type { RunArtifact } from '../../../../engine/schema/index.js';
+import type { TwinRunFacts } from './twin-run.js';
 
 /** The mark a twin's run file carries beside its events and results. */
 export const TWIN_FILE_KIND = 'digital-twin';
@@ -85,7 +89,7 @@ const isListOf = (is: (value: unknown) => boolean) => (value: unknown): boolean 
 
 /**
  * Whether the twin's own view can draw an artifact: each part it reads
- * (DigitalTwinPanel.tsx) is absent or of its own kind. A file's JSON can
+ * (TwinRunView.tsx) is absent or of its own kind. A file's JSON can
  * hold anything, and a list that is no list, or an object where the view
  * writes a word, would stop the page as it draws.
  */
@@ -217,6 +221,89 @@ export function keptTwinReloadHref(
   if (url.searchParams.has('replay') || url.searchParams.has('load') || url.searchParams.get('start') === '1') return null;
   url.searchParams.set('replay', id);
   return url.toString();
+}
+
+/** Where the tab keeps what its running twin was started with. */
+export const RUNNING_TWIN_KEY = 'paracosm:runningTwin';
+
+/** A running twin as its tab keeps it: the key of its run, who pays, when it started, and its subject and change. */
+export interface RunningTwin {
+  runKey: string;
+  payer: 'host' | 'own' | 'server' | 'unknown';
+  startedAt: number;
+  subject: { id: string; name: string; profile?: Record<string, unknown> };
+  intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string }; run?: TwinRunFacts };
+}
+
+/** Notes the twin this tab is running, for a page loaded again while it runs. */
+export function keepRunningTwin(twin: RunningTwin, storage: Pick<Storage, 'setItem'> | null = tabStorage()): void {
+  try {
+    storage?.setItem(RUNNING_TWIN_KEY, JSON.stringify(twin));
+  } catch {
+    // Storage the browser refuses: a reload opens the page without the run, which Library lists once it is over.
+  }
+}
+
+/** Forgets that note: the run is over, was stopped or failed, or left the page. */
+export function forgetRunningTwin(storage: Pick<Storage, 'removeItem'> | null = tabStorage()): void {
+  try {
+    storage?.removeItem(RUNNING_TWIN_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/** The run facts of a note, each part read on its own. */
+function runFactsOf(value: unknown): TwinRunFacts | undefined {
+  if (!isRecord(value) || typeof value.world !== 'string' || typeof value.decider !== 'string') return undefined;
+  const { world, decider, worldId, turns, lasts } = value;
+  return {
+    world,
+    decider,
+    ...(typeof worldId === 'string' ? { worldId } : {}),
+    ...(typeof turns === 'number' ? { turns } : {}),
+    ...(typeof lasts === 'string' ? { lasts } : {}),
+  };
+}
+
+/**
+ * The twin the tab was running when the page was loaded again, or null. It is
+ * taken up only while the tab holds the token of that same run (tab-run.ts),
+ * and never on an address that opens a run of its own.
+ */
+export function readRunningTwin(
+  href: string,
+  tabRunKey: string | null,
+  storage: Pick<Storage, 'getItem'> | null = tabStorage(),
+): RunningTwin | null {
+  let kept: unknown;
+  try {
+    const url = new URL(href);
+    if (tabRunKey === null || url.searchParams.has('replay') || url.searchParams.has('load') || url.searchParams.get('start') === '1') return null;
+    kept = JSON.parse(storage?.getItem(RUNNING_TWIN_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+  if (!isRecord(kept) || kept.runKey !== tabRunKey) return null;
+  const { payer, startedAt, subject, intervention } = kept;
+  if (!isRecord(subject) || typeof subject.id !== 'string' || typeof subject.name !== 'string') return null;
+  if (!isRecord(intervention) || typeof intervention.id !== 'string' || typeof intervention.name !== 'string') return null;
+  const duration = isRecord(intervention.duration) && typeof intervention.duration.value === 'number' && typeof intervention.duration.unit === 'string'
+    ? { value: intervention.duration.value, unit: intervention.duration.unit } : undefined;
+  const run = runFactsOf(intervention.run);
+  return {
+    runKey: tabRunKey,
+    payer: payer === 'host' || payer === 'own' || payer === 'server' ? payer : 'unknown',
+    startedAt: typeof startedAt === 'number' && Number.isFinite(startedAt) ? startedAt : Date.now(),
+    subject: { id: subject.id, name: subject.name, ...(isRecord(subject.profile) ? { profile: subject.profile } : {}) },
+    intervention: {
+      id: intervention.id,
+      name: intervention.name,
+      description: typeof intervention.description === 'string' ? intervention.description : '',
+      ...(duration ? { duration } : {}),
+      ...(run ? { run } : {}),
+    },
+  };
 }
 
 /** How this page was loaded, as the browser records it: `navigate`, `reload`, `back_forward` or `prerender`. */

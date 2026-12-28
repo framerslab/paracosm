@@ -12,7 +12,7 @@
  * card mints, which the parent (App.tsx) follows on the event stream, so
  * the page tells its own run from any other. On 200 the artifact is
  * forwarded to the parent, which parks it and switches to the SIM tab so
- * DigitalTwinPanel renders the result.
+ * the twin's own view (TwinRunView.tsx) shows its Result.
  *
  * The card stands on the Run tab's Digital twin tab. Its fields are kept as
  * that tab's draft in this browser tab, so a reload or Back keeps them, and
@@ -63,6 +63,8 @@ import { safeLocalStorage, twinLaunch, type TwinLaunch } from '../quickstart/fir
 import { figureRange } from '../quickstart/first-screen/words';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { TwinRunFields, useTwinRun } from './TwinRunFields';
+import { TWIN_AGAIN, TWIN_CHANGE_FIELD, TWIN_DRAFT_KEPT } from './twinCardAsks';
+import { mayRunAgain } from './twinFailure';
 import {
   DEFAULT_RUN_DRAFT,
   TWIN_DEFAULT_TURNS,
@@ -83,8 +85,11 @@ export interface InterventionDemoCardProps {
    * key the answer names (null when it names none).
    */
   onResult: (artifact: RunArtifact, runKey: string, acknowledged: string | null) => void;
-  /** Returns false when the page has left the run and its failure should stay silent. */
-  onError?: (message: string, runKey: string) => boolean | void;
+  /**
+   * Returns false when the page has left the run and its failure should stay
+   * silent. `again` is false where the same press would be refused again.
+   */
+  onError?: (message: string, runKey: string, again?: boolean) => boolean | void;
   /**
    * Told that the run's answer never came from Paracosm: the connection
    * dropped, or a proxy in front of the server gave up on a long run. True
@@ -507,7 +512,9 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
     const { duration } = interventionPayload;
     const runFacts: TwinRunFacts = {
       world: world.name,
+      worldId: world.id,
       decider: deciderName,
+      turns,
       ...(clock
         ? { lasts: changeSpanLine({ times: turnTimes(clock, turns), unit: clock.unit, duration }) }
         : { unread: { worldId: world.id, turns, ...(duration ? { duration } : {}) } }),
@@ -522,8 +529,8 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
 
     const runKey = newRunKey();
     const runToken = newRunToken();
-    const reportFailure = (message: string) => {
-      if (onError?.(message, runKey) !== false) setRunError(message);
+    const reportFailure = (message: string, again = true) => {
+      if (onError?.(message, runKey, again) !== false) setRunError(message);
     };
     onLaunchPending?.(true);
     try {
@@ -574,7 +581,7 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
         if (res.status === 404) twinRun.refreshWorlds();
         // A 5xx with no word of Paracosm's own is a proxy's: the run can be going on behind it.
         if (!message && res.status >= 500 && onAnswerLost?.(runKey)) return;
-        reportFailure(message || RUN_ERROR);
+        reportFailure(message || RUN_ERROR, mayRunAgain(res.status));
         return;
       }
       // A run on a model on this machine answers 200 as it starts, so its failure comes in the body.
@@ -595,6 +602,38 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
       onLaunchPending?.(false);
     }
   };
+
+  // What Watch asks of the card: the same twin once more after a failure, and the fields of a twin opened from its record.
+  const runAgain = useRef<() => boolean>(() => false);
+  runAgain.current = () => {
+    if (running || !formIsValid) return false;
+    // A key this page may not send holds the run, and the card says so.
+    const held = visitorKeyTransportError(callFields()) !== undefined;
+    void handleRun();
+    return !held;
+  };
+  const takeDraft = useRef<() => void>(() => undefined);
+  takeDraft.current = () => {
+    const draft = readTwinDraft();
+    if (!draft || running) return;
+    setSubject(draft.subject);
+    setIntervention(draft.intervention);
+    setSignalsJson(draft.signalsJson);
+    setActivePreset(draft.activePreset);
+    twinRun.restore(draft.run);
+  };
+  useEffect(() => {
+    const again = (event: Event) => {
+      if (runAgain.current()) event.preventDefault();
+    };
+    const take = () => takeDraft.current();
+    window.addEventListener(TWIN_AGAIN, again);
+    window.addEventListener(TWIN_DRAFT_KEPT, take);
+    return () => {
+      window.removeEventListener(TWIN_AGAIN, again);
+      window.removeEventListener(TWIN_DRAFT_KEPT, take);
+    };
+  }, []);
 
   // What the twin runs of its world where that is less than the world names, said once under the examples.
   const activeCap = twinRun.sizeLine;
@@ -727,6 +766,7 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
             <span className={styles.fieldLabel}>Name</span>
             <input
               type="text"
+              id={TWIN_CHANGE_FIELD}
               value={intervention.name}
               onChange={(e) => setIntervention((iv) => ({ ...iv, name: e.target.value }))}
               placeholder="Three-step setup"
