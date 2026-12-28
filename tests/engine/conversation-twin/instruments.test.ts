@@ -9,9 +9,24 @@ import {
   ITEM_LICENCES,
   MINI_IPIP_NORM_2011,
   instruments,
+  inventoryScale,
   itemProblems,
+  scaleReliability,
+  scoreInventory,
+  scoreQuestionnaire,
+  traitFidelityReport,
 } from '../../../src/engine/conversation-twin/index.js';
-import type { Inventory, Item, Questionnaire } from '../../../src/engine/conversation-twin/index.js';
+import type {
+  AssignedProfile,
+  Inventory,
+  InventoryResult,
+  Item,
+  ItemResponse,
+  NormTable,
+  Questionnaire,
+  ScaleKey,
+} from '../../../src/engine/conversation-twin/index.js';
+import { midRanks, pearson, spearman } from '../../../src/engine/conversation-twin/statistics.js';
 import { hexacoModel } from '../../../src/engine/traits/hexaco.js';
 
 const { ipipHexaco240, miniIpip20, sessionQuestionnaireV1, endQuestionnaireV1, traitObserverV1 } = instruments;
@@ -373,5 +388,334 @@ describe('observer form', () => {
         item.id,
       );
     }
+  });
+});
+
+/** Fails unless two figures agree to nine decimals. */
+function close(actual: number, expected: number, what: string): void {
+  assert.ok(Math.abs(actual - expected) < 1e-9, `${what}: ${actual} against ${expected}`);
+}
+
+describe('scoreInventory', () => {
+  it('reverses the minus-keyed items, averages ten items to a facet and four facets to a domain', () => {
+    // Patience: plus-keyed 5 4 4 3 2, and minus-keyed 1 2 2 3 4, which turn to
+    // 5 4 4 3 2. Sum 36, facet 3.6. Every other item is 3 either way, so the
+    // domain is (3 + 3 + 3 + 3.6) / 4 = 3.15.
+    const patience: Record<string, number> = {
+      'A-Pati-01': 5, 'A-Pati-02': 4, 'A-Pati-03': 4, 'A-Pati-04': 3, 'A-Pati-05': 2,
+      'A-Pati-06': 1, 'A-Pati-07': 2, 'A-Pati-08': 2, 'A-Pati-09': 3, 'A-Pati-10': 4,
+    };
+    const answers = ipipHexaco240.items.map(({ id }) => ({ id, value: patience[id] ?? 3 }));
+    const result = scoreInventory(answers, ipipHexaco240, IPIP_HEXACO_NORM_2007);
+    close(result.facets.patience.mean, 3.6, 'facet');
+    close(result.facets.patience.z, 0.07 / 0.77, 'facet z, norm 3.53 (0.77)');
+    close(result.facets.patience.percentile, 0.5362175866968946, 'facet percentile');
+    close(result.domains.agreeableness.mean, 3.15, 'domain');
+    close(result.domains.agreeableness.z, -0.39 / 0.51, 'domain z, norm 3.54 (0.51)');
+    close(result.domains.agreeableness.percentile, 0.22222335131746207, 'domain percentile');
+    close(result.domains.openness.mean, 3, 'a domain answered 3 throughout');
+    assert.equal(result.norm, IPIP_HEXACO_NORM_2007.id);
+    assert.deepEqual(result.answers, answers);
+  });
+
+  it('weighs facets alike, whatever their number of items', () => {
+    // Three items at 5 and one minus-keyed item answered 5, which is 1: facets
+    // 5 and 1, domain 3. The mean of the four items would be 4.
+    const ids = ['A-Pati-01', 'A-Pati-02', 'A-Pati-03', 'A-Flex-03'];
+    const small: Inventory = {
+      ...ipipHexaco240,
+      domains: ipipHexaco240.domains.filter((domain) => domain.id === 'agreeableness'),
+      facets: ipipHexaco240.facets.filter((facet) => ['patience', 'flexibility'].includes(facet.id)),
+      items: ipipHexaco240.items.filter((item) => ids.includes(item.id)),
+    };
+    const result = scoreInventory(ids.map((id) => ({ id, value: 5 })), small);
+    assert.equal(result.domains.agreeableness.mean, 3);
+    assert.deepEqual([result.domains.agreeableness.z, result.domains.agreeableness.percentile], [Number.NaN, Number.NaN]);
+    assert.ok(!('norm' in result));
+  });
+
+  const four = miniIpip20.items.map(({ id }): ItemResponse => ({ id, value: 4 }));
+
+  it('averages the items to a domain where there are no facets, on their own scale', () => {
+    // 6, 2 turned to 6, 3 turned to 5, 5: mean 5.5 on a scale of 1 to 7.
+    const given: Record<string, number> = { 'mini-01': 6, 'mini-07': 2, 'mini-19': 3, 'mini-23': 5 };
+    const answers = four.map(({ id, value }) => ({ id, value: given[id] ?? value }));
+    const { domains, facets } = scoreInventory(answers, miniIpip20, MINI_IPIP_NORM_2011);
+    close(domains.extraversion.mean, 5.5, 'domain');
+    close(domains.extraversion.z, (5.5 - 4.04) / 1.17, 'z');
+    assert.deepEqual(facets, {});
+  });
+
+  it('refuses answers it cannot score in full, by item', () => {
+    const score = (answers: ItemResponse[], norm?: NormTable) => () => scoreInventory(answers, miniIpip20, norm);
+    const first = (value: number | string) => [{ id: 'mini-01', value }, ...four.slice(1)];
+    assert.throws(score(four.slice(1)), /mini-01 has no answer/);
+    assert.throws(score([...four, four[0]]), /mini-01 is answered twice/);
+    assert.throws(score(first(8)), /mini-01 needs a whole number from 1 to 7, not 8/);
+    assert.throws(score(first(3.5)), /not 3\.5/);
+    assert.throws(score(first('4')), /not "4"/);
+    assert.throws(score([...four, { id: 'mini-06', value: 4 }]), /mini-06 is not one of its items/);
+    assert.throws(score(four, IPIP_HEXACO_NORM_2007), /is of ipip-hexaco-240, and the answers are to mini-ipip-20/);
+  });
+});
+
+describe('scoreQuestionnaire', () => {
+  const session: Record<string, number | string> = {
+    S1a: 6, S1b: 5, S1c: 7, S1d: 6, S2: 5, S3: 4, S4: 5, S5: 3, S6: 6, S7: 5, S8r: 2, S9r: 7, S10r: 1,
+    S11: 4, S12: 3, S13: 5, S14: 6, S15: 6, S16: 2, S18: 'It forgot my sister.',
+  };
+  const answers = Object.entries(session).map(([id, value]): ItemResponse => ({ id, value }));
+
+  it('scores items, scale, change and the repeated item of a session', () => {
+    const before: ItemResponse = { id: 'S0', value: 4 };
+    const again: ItemResponse = { id: 'S17', value: 6, repeats: 'S4' };
+    const { S18: words, ...rated } = session;
+    assert.deepEqual(scoreQuestionnaire([before, ...answers, again], sessionQuestionnaireV1), {
+      questionnaire: 'session-v1',
+      // Reversed on 1 to 7: 8 - 2, 8 - 7, 8 - 1.
+      items: { S0: 4, ...rated, S8r: 6, S9r: 1, S10r: 7 },
+      // (6 + 5 + 7 + 6) / 4
+      scales: { S1: { mean: 6 } },
+      // S15 minus S0
+      changes: { affectChange: 2 },
+      repeat: { item: 'S4', first: 5, second: 6, discrepancy: 1 },
+      text: { S18: words },
+    });
+  });
+
+  it('leaves out the change and the repeat when they were not asked', () => {
+    const result = scoreQuestionnaire(answers, sessionQuestionnaireV1);
+    assert.deepEqual(result.changes, {});
+    assert.ok(!('repeat' in result));
+  });
+
+  it('converts the BUS-11 mean to its published figure out of 100', () => {
+    // 4 5 3 4 4 5 3: sum 28, mean 4, and 4 / 5 * 100 = 80.
+    const bus = [4, 5, 3, 4, 4, 5, 3];
+    const { scales } = scoreQuestionnaire(
+      endQuestionnaireV1.items.map(({ id }, index) => ({ id, value: bus[index] ?? 6 })),
+      endQuestionnaireV1,
+    );
+    assert.deepEqual(scales.E1, { mean: 4, percent: 80 });
+    assert.deepEqual(scales.E5, { mean: 6 });
+  });
+
+  it('refuses a missing answer and a repeat that names no item it may repeat', () => {
+    const withRepeat = (repeat: Partial<ItemResponse>) =>
+      () => scoreQuestionnaire([...answers, { id: 'S17', value: 5, ...repeat }], sessionQuestionnaireV1);
+    assert.throws(() => scoreQuestionnaire(answers.slice(1), sessionQuestionnaireV1), /S1a has no answer/);
+    assert.throws(withRepeat({}), /S17 must say which item it repeats: S2, S4, S6, S7/);
+    assert.throws(withRepeat({ repeats: 'S3' }), /S17 must say which item it repeats/);
+    assert.throws(withRepeat({ repeats: 'S4', value: 8 }), /S17 needs a whole number from 1 to 7, not 8/);
+  });
+});
+
+describe('correlations', () => {
+  it('ranks tied values at the mean of the ranks they take up', () => {
+    assert.deepEqual(midRanks([20, 10, 20, 40]), [2.5, 1, 2.5, 4]);
+    // The same score, rounded two ways.
+    assert.deepEqual(midRanks([0.1 + 0.2, 0.3, 0.5]), [1.5, 1.5, 3]);
+  });
+
+  it("gives Spearman's rho with ties", () => {
+    // Ranks 1 2 3 4 against 1 2.5 2.5 4: 4.5 / sqrt(5 * 4.5) = sqrt(0.9). The
+    // shortcut 1 - 6 * 0.5 / 60 would give 0.95.
+    close(spearman([10, 20, 30, 40], [2, 3, 3, 5]), Math.sqrt(0.9), 'rho');
+  });
+
+  it('is NaN for two pairs, and for a side that never varies', () => {
+    assert.ok(Number.isNaN(pearson([1, 2], [3, 5])));
+    assert.ok(Number.isNaN(pearson([1, 2, 3], [3.1, 3.1, 3.1])));
+    assert.equal(pearson([1, 2, 3], [2, 4, 6]), 1);
+  });
+});
+
+describe('scaleReliability', () => {
+  const key = (items: ScaleKey['items']): ScaleKey => ({ id: 'scale', name: 'Scale', min: 1, max: 7, items });
+  const scale = key([{ id: 'a', keyed: '+' }, { id: 'b', keyed: '+' }, { id: 'c', keyed: '-' }]);
+  // Eight people on one factor f with loadings 2, 1, 1 and unique parts of
+  // variance 1: a = 4 + 2f + u, b = 4 + f + v, c = 4 + f + w, where f, u, v
+  // and w are 1 or -1 and uncorrelated. c is minus-keyed, so it is answered 8 - c.
+  const a = [7, 7, 5, 5, 3, 3, 1, 1];
+  const b = [6, 4, 6, 4, 4, 2, 4, 2];
+  const c = [2, 4, 4, 2, 4, 6, 6, 4];
+  const people = a.map((_, i): ItemResponse[] => [{ id: 'a', value: a[i] }, { id: 'b', value: b[i] }, { id: 'c', value: c[i] }]);
+
+  it('gives alpha and omega of a small scale, worked by hand', () => {
+    // Variances 5, 2, 2 and covariances 2, 2, 1 (over n; n - 1 scales them all
+    // alike): the sum has variance 9 + 2 * 5 = 19.
+    // alpha = 3/2 * (1 - 9/19) = 15/19. omega = (2 + 1 + 1)^2 / (16 + 3) = 16/19.
+    const { alpha, omega, n } = scaleReliability(people, scale);
+    close(alpha, 15 / 19, 'alpha');
+    close(omega, 16 / 19, 'omega');
+    assert.equal(n, 8);
+  });
+
+  it('leaves out a person who did not answer every item', () => {
+    const { alpha, n } = scaleReliability([...people, [{ id: 'a', value: 7 }, { id: 'b', value: 1 }]], scale);
+    close(alpha, 15 / 19, 'alpha');
+    assert.equal(n, 8);
+  });
+
+  it('gives alpha alone for two items', () => {
+    // Variances 5 and 2, covariance 2: 2 * (1 - 7/11) = 8/11.
+    const { alpha, omega } = scaleReliability(people, key(scale.items.slice(0, 2)));
+    close(alpha, 8 / 11, 'alpha');
+    assert.ok(Number.isNaN(omega));
+  });
+
+  it('is NaN for two people, and for people who all answer alike', () => {
+    assert.deepEqual(scaleReliability(people.slice(0, 2), scale), { alpha: Number.NaN, omega: Number.NaN, n: 2 });
+    assert.deepEqual(scaleReliability([people[0], people[0], people[0]], scale), { alpha: Number.NaN, omega: Number.NaN, n: 3 });
+  });
+
+  it('takes a domain or a facet of an inventory as a scale', () => {
+    assert.equal(inventoryScale(ipipHexaco240, 'agreeableness').items.length, 40);
+    const patience = inventoryScale(ipipHexaco240, 'patience');
+    assert.equal(patience.items.length, 10);
+    assert.deepEqual(patience.items[9], { id: 'A-Pati-10', keyed: '-' });
+    assert.throws(() => inventoryScale(ipipHexaco240, 'neuroticism'), /no domain or facet neuroticism/);
+  });
+});
+
+describe('traitFidelityReport', () => {
+  // A norm on which a mean of 3 + z is z standard deviations out, and with two
+  // correlations that are not 0.
+  const even = { mean: 3, sd: 1 };
+  const evenly = (table: Readonly<Record<string, unknown>>) => Object.fromEntries(Object.keys(table).map((id) => [id, even]));
+  const pairs: Record<string, number> = { 'extraversion openness': 0.5, 'emotionality conscientiousness': -0.5 };
+  const norm: NormTable = {
+    ...IPIP_HEXACO_NORM_2007,
+    id: 'even',
+    domains: evenly(IPIP_HEXACO_NORM_2007.domains),
+    facets: evenly(IPIP_HEXACO_NORM_2007.facets),
+    correlations: IPIP_HEXACO_NORM_2007.correlations.map((pair) => ({ ...pair, r: pairs[`${pair.a} ${pair.b}`] ?? 0 })),
+  };
+
+  // Four twins. Their assigned z-scores follow three patterns that do not
+  // correlate with each other: (-1 -1 1 1), (-1 1 -1 1) and (1 -1 -1 1).
+  const one = 0.8413447460685429; // the share of a normal distribution below z = 1
+  const percentiles = (z: readonly number[]) => z.map((value) => (value > 0 ? one : 1 - one));
+  const [first, second, third] = [[-1, -1, 1, 1], [-1, 1, -1, 1], [1, -1, -1, 1]].map(percentiles);
+  const assignedBy: Record<string, number[]> = {
+    honestyHumility: first, emotionality: second, extraversion: third,
+    agreeableness: first, conscientiousness: second, openness: third,
+  };
+  /** What each twin's items come to on 1 to 5, by domain: 3 plus the measured z. */
+  const levels: Record<string, number[]> = {
+    honestyHumility: [2, 2, 4, 4], // as assigned
+    emotionality: [1, 5, 1, 5], // twice as far out
+    extraversion: [5, 3, 3, 5], // as assigned, and 1 higher
+    agreeableness: [2, 3, 3, 4], // half of it lost
+    conscientiousness: [4, 2, 4, 2], // the other way round
+    openness: [5, 3, 3, 5], // as assigned, and 1 higher
+  };
+  const assigned = [0, 1, 2, 3].map((twin): AssignedProfile => ({
+    personality: Object.fromEntries(Object.entries(assignedBy).map(([id, values]) => [id, values[twin]])),
+    facets: { patience: twin === 0 ? 1 - one : 0.5 },
+  }));
+  const administer = (table: Record<string, number[]>): InventoryResult[] => [0, 1, 2, 3].map((twin) => scoreInventory(
+    ipipHexaco240.items.map((item) => {
+      // The second twin agrees with all ten items of one facet, five keyed each
+      // way. The facet comes to 3, which is that twin's level there.
+      if (twin === 1 && item.facet === 'expressiveness') return { id: item.id, value: 5 };
+      const level = table[item.domain][twin];
+      return { id: item.id, value: item.keyed === '-' ? 6 - level : level };
+    }),
+    ipipHexaco240,
+    norm,
+  ));
+  const pool = administer(levels);
+  const report = traitFidelityReport(pool, assigned, norm);
+  const half = Math.SQRT1_2;
+
+  it('sets each measured trait beside the assigned one, in norm standard deviations', () => {
+    const { honestyHumility, extraversion, conscientiousness, patience } = report.twins[0].traits;
+    close(honestyHumility.assignedZ, -1, 'assigned z');
+    assert.deepEqual([honestyHumility.zone, honestyHumility.measuredZ, honestyHumility.towardAssigned], ['low', -1, 1]);
+    assert.deepEqual([extraversion.zone, extraversion.measuredZ, extraversion.towardAssigned], ['high', 2, 2]);
+    // Assigned low and measured one standard deviation high.
+    assert.deepEqual([conscientiousness.zone, conscientiousness.towardAssigned], ['low', -1]);
+    // The Patience facet has the level of its domain, Agreeableness.
+    assert.deepEqual([patience.zone, patience.towardAssigned], ['low', 1]);
+    assert.deepEqual([report.twins[1].traits.patience.zone, report.twins[1].traits.patience.towardAssigned], ['mid', Number.NaN]);
+  });
+
+  it('gives each domain its rho, variance ratio, shift and reliability', () => {
+    const expected: Record<string, [rho: number, ratio: number, shift: number]> = {
+      honestyHumility: [1, 1, 0],
+      emotionality: [1, 2, 0],
+      extraversion: [1, 1, 1],
+      // Ranks 1.5 1.5 3.5 3.5 against 1 2.5 2.5 4: 3 / sqrt(4 * 4.5). Squares 2 against 4.
+      agreeableness: [half, half, 0],
+      conscientiousness: [-1, 1, 0],
+      openness: [1, 1, 1],
+    };
+    for (const [id, [rho, ratio, shift]] of Object.entries(expected)) {
+      close(report.domains[id].spearmanRho, rho, `${id} rho`);
+      close(report.domains[id].varianceRatio, ratio, `${id} variance ratio`);
+      close(report.domains[id].shift, shift, `${id} shift`);
+    }
+    // Forty items that move as one.
+    close(report.domains.honestyHumility.alpha, 1, 'alpha');
+    close(report.domains.honestyHumility.omega, 1, 'omega');
+    assert.ok(report.domains.extraversion.alpha < 1, 'the twin that agreed with everything lowers it');
+  });
+
+  it('gives the pool its discriminant gap, skew, both-poles share and structure', () => {
+    // Own domain: 1 1 1 half -1 1. Other domains, by assigned domain: half;
+    // half - 1; 1; 1; 1 + half; 1. That is 3 + half over 6, and 3 + 3 half over 30.
+    close(report.pool.convergent, (3 + half) / 6, 'convergent');
+    close(report.pool.discriminant, (3 + 3 * half) / 30, 'discriminant');
+    close(report.pool.convergentMinusDiscriminant, (12 + 2 * half) / 30, 'gap');
+    // Shifts 0 1 0 0 1 of the five domains that count.
+    close(report.pool.desirabilitySkew, 0.4, 'desirability skew');
+    // Plus times minus items over the facets: 514 pairs a twin. 25 of 4 * 514 are agreed with.
+    close(report.pool.bothPolesAgreement, 25 / 2056, 'both poles');
+    // Measured correlations: half (H-A), half (E-A), -1 (E-C), 1 (X-O), -half (A-C) and ten 0.
+    // Against 0.5 (X-O) and -0.5 (E-C): 1 / sqrt((3.5 - 0.5 / 15) * 0.5) = sqrt(15 / 26).
+    close(report.pool.structure, Math.sqrt(15 / 26), 'structure');
+  });
+
+  it('counts Emotionality in its own row and not as desirable', () => {
+    const lower = traitFidelityReport(administer({ ...levels, emotionality: [1, 3, 1, 3] }), assigned, norm);
+    close(lower.domains.emotionality.shift, -1, 'shift');
+    close(lower.pool.desirabilitySkew, 0.4, 'desirability skew');
+  });
+
+  it('compares a second administration when there is one', () => {
+    assert.ok(!('retest' in report.pool) && !('retest' in report.domains.openness));
+    // One twin's Honesty-Humility goes from 2 to 3: 2 2 4 4 against 3 2 4 4 is
+    // 3 / sqrt(4 * 2.75), and a shift of 1 over four twins. Its 40 items of the
+    // pool's 960 move by 1, each a standard deviation of 1 / sqrt(2).
+    const again = administer({ ...levels, honestyHumility: [3, 2, 4, 4] });
+    const { domains, pool: whole } = traitFidelityReport(pool, assigned, norm, again);
+    close(domains.honestyHumility.retest?.r ?? Number.NaN, 3 / Math.sqrt(11), 'r');
+    close(domains.honestyHumility.retest?.meanAbsoluteShift ?? Number.NaN, 0.25, 'shift');
+    close(domains.openness.retest?.r ?? Number.NaN, 1, 'r of a domain that stayed');
+    close(whole.retest?.itemSd ?? Number.NaN, half / 24, 'item standard deviation');
+  });
+
+  it('tells what it could not compute from what came out as 0', () => {
+    const three = Object.fromEntries(Object.keys(levels).map((id) => [id, [3, 3, 3, 3]]));
+    const alike = traitFidelityReport(administer(three), assigned, norm);
+    assert.equal(alike.domains.openness.varianceRatio, 0);
+    assert.ok(Number.isNaN(alike.domains.openness.spearmanRho));
+    assert.ok(Number.isNaN(alike.domains.openness.alpha));
+    assert.ok(Number.isNaN(alike.pool.convergentMinusDiscriminant));
+    assert.ok(Number.isNaN(alike.pool.structure));
+    assert.equal(JSON.parse(JSON.stringify(alike)).pool.structure, null);
+    const two = traitFidelityReport(pool.slice(0, 2), assigned.slice(0, 2), norm);
+    assert.ok(Number.isNaN(two.domains.honestyHumility.spearmanRho));
+  });
+
+  it('prints the published figures and refuses lists that do not match', () => {
+    assert.equal(report.anchors, FIDELITY_ANCHORS);
+    assert.equal(report.n, 4);
+    assert.throws(() => traitFidelityReport(pool, assigned.slice(1), norm), /3 assigned profiles for 4 results/);
+    assert.throws(() => traitFidelityReport(pool, assigned, norm, pool.slice(1)), /3 retest results for 4 results/);
+    assert.throws(() => traitFidelityReport(pool, assigned, MINI_IPIP_NORM_2011), /is of mini-ipip-20/);
+    const mini = scoreInventory(miniIpip20.items.map(({ id }) => ({ id, value: 4 })), miniIpip20);
+    assert.throws(() => traitFidelityReport([mini], assigned.slice(0, 1), norm), /the pool holds answers to mini-ipip-20/);
   });
 });

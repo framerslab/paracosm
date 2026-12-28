@@ -27,14 +27,14 @@ Scenario definition + compile-time + deterministic kernel. The compiler runs ONC
 - `schema/` — foundational types and Zod validators
 - `scenarios/` — built-in scenario loaders (mars, lunar, etc.)
 - `physics/` — physics modules registry (radiation, supplies, regolith, etc.)
-- `traits/` — HEXACO + AI-agent trait registries
+- `traits/`: the trait model registry with its built-ins: HEXACO, AI agent and HEXACO for a person in a conversation
 - `presets/` — actor presets
 - `provider/` — provider key resolution + credentials
 - `digital-twin/` — public-API alias barrel for `WorldModel as DigitalTwin`
 - `data-driven-hooks/` — hook factory
 - `registries/` — effects, events, metrics
 - `persona-block/`: the prompt text that says who a person is, written from a `SubjectConfig`; the world run's subject block and a conversation twin's card both come from it
-- `conversation-twin/`: the pure parts of a conversation twin: item banks, questionnaires, norm tables
+- `conversation-twin/`: the pure parts of a conversation twin: its record and plan, the profile sampler, item banks, questionnaires and norm tables, and their scoring and statistics
 
 ### `runtime/`
 

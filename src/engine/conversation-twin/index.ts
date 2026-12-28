@@ -1,8 +1,8 @@
 /**
  * The pure parts of a conversation twin: its record and plan, the profile
  * sampler, trait cues and the persona block, item banks, questionnaires and
- * norm tables. Nothing here calls a model,
- * reads a file or loads `@framers/agentos`.
+ * norm tables, and the scores and statistics made from answers. Nothing here
+ * calls a model, reads a file or loads `@framers/agentos`.
  *
  * @module paracosm/engine/conversation-twin
  */
@@ -15,6 +15,23 @@ export * from './types.js';
 export { instruments } from './instruments.js';
 export { ItemSchema, itemProblems } from './item-check.js';
 export { FIDELITY_ANCHORS } from './fidelity-anchors.js';
+export type { ItemResponse } from './responses.js';
+export { inventoryScale, scoreInventory } from './score-inventory.js';
+export type { InventoryResult, TraitScore } from './score-inventory.js';
+export { scoreQuestionnaire } from './score-questionnaire.js';
+export type { QuestionnaireResult, RepeatScore, ScaleScore } from './score-questionnaire.js';
+export { scaleReliability } from './reliability.js';
+export type { ScaleReliability } from './reliability.js';
+export { traitFidelityReport } from './fidelity-report.js';
+export type {
+  AssignedProfile,
+  DomainFidelity,
+  DomainRetest,
+  FidelityReport,
+  PoolFidelity,
+  TwinFidelity,
+  TwinTraitFidelity,
+} from './fidelity-report.js';
 export {
   EMOTIONALITY_SEX_DIFFERENCE_2009,
   IPIP_HEXACO_NORM_2007,
