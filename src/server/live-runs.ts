@@ -270,6 +270,13 @@ export interface LiveRun {
   pendingLink: string | null;
   /** The session the run's save committed, or null. */
   savedSessionId: string | null;
+  /**
+   * The saved session of the twin this run is a baseline for (the same run
+   * with no change), or null. Written with the run, so a save after a restart
+   * keeps the link, and in none of its frames: a replay's link shows the
+   * baseline and gives away nothing of the first run.
+   */
+  readonly baselineOf: string | null;
   capWarned: boolean;
   /** True until the run's runner settles; the run holds a capacity slot until then. */
   inFlight: boolean;
@@ -351,6 +358,8 @@ export interface OpenRunInput {
   modelRouting?: LocalModelRouting;
   /** A fork's parent run and turn. */
   forkedFrom?: { parentRunId: string; atTurn: number } | null;
+  /** The saved session of the twin this Digital Twin run is a baseline for; null or absent for any other run. */
+  baselineOf?: string | null;
   /** The run's key; minted when absent. */
   runKey?: string;
   /** The run's token, for the tab that starts it (see {@link RunClaim}); only its digest is kept. */
@@ -466,6 +475,7 @@ interface PersistedRun {
   ended?: boolean;
   framesLost?: boolean;
   savedSessionId?: string;
+  baselineOf?: string;
   actorTurnsDone?: number;
   pendingLink?: string;
   expectedActorTurns?: number | null;
@@ -806,6 +816,7 @@ export class LiveRunRegistry {
       insertedRunIds: [],
       pendingLink: null,
       savedSessionId: null,
+      baselineOf: input.baselineOf ?? null,
       capWarned: false,
       inFlight: true,
       stoppedBy: null,
@@ -1375,6 +1386,7 @@ export class LiveRunRegistry {
       ...(run.ended ? { ended: true } : {}),
       ...(run.framesLost ? { framesLost: true } : {}),
       ...(run.savedSessionId !== null ? { savedSessionId: run.savedSessionId } : {}),
+      ...(run.baselineOf !== null ? { baselineOf: run.baselineOf } : {}),
       ...(run.pendingLink !== null ? { pendingLink: run.pendingLink } : {}),
     };
     try {
@@ -1583,6 +1595,7 @@ export class LiveRunRegistry {
       insertedRunIds: Array.isArray(p.insertedRunIds) ? p.insertedRunIds.filter((id): id is string => typeof id === 'string') : [],
       pendingLink: typeof p.pendingLink === 'string' && p.pendingLink.length > 0 ? p.pendingLink : null,
       savedSessionId: typeof p.savedSessionId === 'string' && p.savedSessionId.length > 0 ? p.savedSessionId : null,
+      baselineOf: typeof p.baselineOf === 'string' && p.baselineOf.length > 0 ? p.baselineOf : null,
       capWarned: false,
       inFlight: false,
       stoppedBy: null,

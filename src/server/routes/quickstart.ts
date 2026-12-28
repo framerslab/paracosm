@@ -1,5 +1,6 @@
 import type { CostPreset } from '../../cli/sim-config.js';
 import { withoutOutputPath } from '../services/run-record.js';
+import { NO_FIRST_RUN, baselineMismatch, worldMismatch, type BaselineMismatch, type TwinFirstRun, type TwinRunRouting } from '../services/twin-baseline.js';
 /**
  * Quickstart HTTP routes (Tier 5 onboarding). Three endpoints:
  *
@@ -41,6 +42,7 @@ import { baseUrlFor, isTextProvider, providerFacts, searchesByDefault } from '..
 import { resolveProviderWithFallback } from '../../engine/provider/resolver.js';
 import { checkLocalModels, LocalModelUnavailableError } from '../../engine/provider/local-check.js';
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
+import type { InterveneOptions } from '../../api/types.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
 import type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from '../../engine/compiler/types.js';
 import { runToolCount, type BroadcastFn } from '../../cli/pair-runner.js';
@@ -50,6 +52,9 @@ import { classifyProviderError } from '../../runtime/util/provider-errors.js';
 
 /** The most people a digital twin run holds, on any server and any key: the 100 a twin always ran. */
 export const TWIN_MAX_POPULATION = 100;
+
+/** The seed a digital twin run takes when its request names none. */
+export const TWIN_RUN_SEED = 11;
 
 /** A run the server opened for a digital-twin request. */
 export interface OpenedRun {
@@ -217,7 +222,13 @@ const LeaderSchema = z.object({
 
 const SimulateInterventionSchema = z.object({
   subject: SubjectSchema,
-  intervention: InterventionSchema,
+  /** Absent for a run with no change: the subject as they are, and everything else as it is for a change. */
+  intervention: InterventionSchema.optional(),
+  /**
+   * The saved run this one is a baseline for, by its session's id: the same
+   * subject, world, decider, turns, seed, payer and models, with no change.
+   */
+  baselineOf: z.string().regex(/^[\w-]{1,100}$/).optional(),
   leader: LeaderSchema.optional(),
   scenarioId: z.string().min(3).max(80).optional(),
   /**
@@ -240,6 +251,9 @@ const SimulateInterventionSchema = z.object({
   apiKey: ProviderKeyField,
   anthropicKey: ProviderKeyField,
   ...ModelRouteFields,
+}).refine(request => request.baselineOf === undefined || request.intervention === undefined, {
+  path: ['baselineOf'],
+  message: 'a baseline is a run with no change: leave out intervention, or baselineOf',
 });
 
 /**
@@ -502,10 +516,24 @@ export interface QuickstartDeps {
    * `calls` is the routing of the request the run is for. A run on the
    * caller's own key counts for its address under the run cap, as a /setup
    * run on one does, and keeps its provider and keys for its chats.
+   * `baselineOf` is the saved run it is a baseline for, which its own saved
+   * row names.
    */
   openRun?: (
-    scenario: ScenarioPackage, runKey: string | undefined, calls: QuickstartModelCalls, costPreset: CostPreset, runToken?: string,
+    scenario: ScenarioPackage, runKey: string | undefined, calls: QuickstartModelCalls, costPreset: CostPreset, runToken?: string, baselineOf?: string,
   ) => OpenedRun | Promise<OpenedRun>;
+  /**
+   * What a digital-twin request that names a first run (`baselineOf`) is held
+   * to: that run, read from the caller's own saved session, null for an id
+   * that names none of theirs; who pays for this request's run and the
+   * models it plays on; and the digest of the source its world was made from.
+   * Omitted, no baseline can name a first run.
+   */
+  baseline?: {
+    firstRun: (sessionId: string) => Promise<TwinFirstRun | null>;
+    routing: (calls: QuickstartModelCalls, costPreset: CostPreset) => TwinRunRouting;
+    worldDigest: (scenario: ScenarioPackage) => string | undefined;
+  };
   /**
    * Throws RunCapacityError when the server has no room for the run `calls`
    * route. Asked before the answer of a run on a model on this machine
@@ -1199,7 +1227,16 @@ export async function handleGroundScenario(
  *
  * Synchronous digital-twin run: applies a SubjectConfig + InterventionConfig
  * to a leader against the t2d-glp1-protocol scenario and returns the
- * full RunArtifact JSON. Drives the dashboard's Digital Twin card.
+ * full RunArtifact JSON. Drives the dashboard's Digital twin tab.
+ *
+ * A request with no `intervention` runs the subject with no change: the same
+ * engine, caps, models, charge, capacity slot, stream, stop and save, and an
+ * artifact that records no intervention. With `baselineOf`, the id of a saved
+ * twin of the caller's, it is that run's baseline: it is refused before
+ * anything is charged where it would not be alike in everything but the
+ * change (409, `code: "baseline_unlike"` and what `differs`), and where the
+ * id names no saved twin of theirs (404, `code: "baseline_not_found"`). One
+ * request runs the engine once and is charged once.
  *
  * Behaviour:
  * - If `scenarioId` is provided, resolves it via deps.getScenarioById.
@@ -1268,7 +1305,7 @@ async function runTwin(
   deps: QuickstartDeps,
   waiting: WaitingTwin | undefined,
 ): Promise<void> {
-  const { subject, intervention, leader, scenarioId, runKey: requestedRunKey, options = {} } = request;
+  const { subject, intervention, baselineOf, leader, scenarioId, runKey: requestedRunKey, options = {} } = request;
   // The server's limits hold a run its keys pay for; a run on the visitor's
   // own key takes none of them, as a /setup run on one does not.
   const hostLimits = calls.hostPaid ? deps.hostLimits : undefined;
@@ -1295,6 +1332,45 @@ async function runTwin(
     answer(404, { error: `Scenario '${scenarioId}' not found.` });
     return;
   }
+
+  // The run as it will be played, which a baseline is held to its first run by.
+  const effectiveLeader: ActorInput = leader
+    ? { ...leader, unit: leader.unit ?? 'Lab leadership' }
+    : DEFAULT_DIGITAL_TWIN_LEADER;
+  // A host-paid run's caps: the hosted demo's turn cap and its models (the
+  // routing's, which hold with the limiter off too), else the limits' turn
+  // cap and the economy tier.
+  const maxTurns = Math.min(options.maxTurns ?? TWIN_RUN_TURNS, calls.maxTurns ?? hostLimits?.maxTurns ?? Number.POSITIVE_INFINITY);
+  const seed = options.seed ?? TWIN_RUN_SEED;
+  const costPreset: CostPreset = hostLimits || calls.runModels ? 'economy' : options.costPreset ?? 'economy';
+
+  // A baseline that would not be alike is refused here, before its world is
+  // compiled and before the day's run is charged; its world is checked again
+  // once it is in hand.
+  let firstRun: TwinFirstRun | null = null;
+  const unlike = ({ differs, error }: BaselineMismatch): void => answer(409, { error, code: 'baseline_unlike', differs });
+  const inWorld = (scenario: ScenarioPackage): BaselineMismatch | null =>
+    (firstRun === null ? null : worldMismatch(firstRun, { id: scenario.id, sourceDigest: deps.baseline?.worldDigest(scenario) }));
+  if (baselineOf !== undefined) {
+    firstRun = await deps.baseline?.firstRun(baselineOf) ?? null;
+    if (firstRun === null || !deps.baseline) {
+      answer(404, NO_FIRST_RUN);
+      return;
+    }
+    const mismatch = baselineMismatch(firstRun, {
+      subject, leader: effectiveLeader, turns: maxTurns, seed, routing: deps.baseline.routing(calls, costPreset),
+    }) ?? (named ? inWorld(named) : null);
+    if (mismatch) {
+      unlike(mismatch);
+      return;
+    }
+    // Its visitor may have stopped it, or started another run, while the first one was read.
+    if (waiting?.left.aborted) {
+      answer(409, LEFT);
+      return;
+    }
+  }
+
   if (onThisMachine) {
     try {
       await checkLocalModels(calls.provider, baseUrlFor(calls.provider, calls), [calls.model]);
@@ -1359,9 +1435,11 @@ async function runTwin(
     return;
   }
 
-  const effectiveLeader: ActorInput = leader
-    ? { ...leader, unit: leader.unit ?? 'Lab leadership' }
-    : DEFAULT_DIGITAL_TWIN_LEADER;
+  const elsewhere = inWorld(world.scenario);
+  if (elsewhere) {
+    unlike(elsewhere);
+    return;
+  }
 
   if (keyUsed()) {
     answer(409, KEY_USED);
@@ -1378,10 +1456,9 @@ async function runTwin(
   }
   // The caller's run, with its own buffer and viewers, so the dashboard's
   // gameState does not interleave it with whatever run came before.
-  const costPreset = hostLimits || calls.runModels ? 'economy' : options.costPreset ?? 'economy';
   let run: OpenedRun | null = null;
   try {
-    run = deps.openRun ? await deps.openRun(world.scenario, requestedRunKey, calls, costPreset, request.runToken) : null;
+    run = deps.openRun ? await deps.openRun(world.scenario, requestedRunKey, calls, costPreset, request.runToken, baselineOf) : null;
     // From here a stop finds the run itself.
     waiting?.done();
   } catch (err) {
@@ -1411,11 +1488,7 @@ async function runTwin(
   // of this handler. The roster and the turn count share one `parallel`
   // frame, which is what marks the run running on the page. The handler still
   // returns the full artifact synchronously at the end, which the Digital
-  // Twin card renders.
-  // A host-paid run's caps: the hosted demo's turn cap and its models (the
-  // routing's, which hold with the limiter off too), else the limits' turn
-  // cap and the economy tier.
-  const maxTurns = Math.min(options.maxTurns ?? TWIN_RUN_TURNS, calls.maxTurns ?? hostLimits?.maxTurns ?? Number.POSITIVE_INFINITY);
+  // twin tab's page renders.
   // The people the scenario declares (one for each built-in twin), within the
   // hosted demo's people cap on a host-paid run, and never more than the 100 a
   // twin always ran: a scenario compiled from a seed may declare up to 1,000,
@@ -1440,44 +1513,48 @@ async function runTwin(
     send('sim', event, event.leader);
   };
 
+  // The run, the same for a change and for none: a request with no change
+  // leaves the change out and nothing else.
+  const played: Omit<InterveneOptions, 'intervention'> = {
+    subject: subject as SubjectConfig,
+    actor: effectiveLeader,
+    maxTurns,
+    initialPopulation,
+    seed,
+    costPreset,
+    provider: calls.provider,
+    ...(calls.runModels ? { models: calls.runModels } : {}),
+    ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
+    ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
+    ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
+    ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
+    // The run's stop signal, on every provider: Stop on Watch, the
+    // visitor's next run and a run nobody watches any more end a twin as
+    // they end a pair. On a model on this machine the stop ends the
+    // request the run waits on, which can have most of an hour to go. On
+    // a hosted provider the call that is out comes back, and the engine
+    // makes no call after it. Either way the engine returns what it had,
+    // marked aborted, and the answer below carries it. The day's run was
+    // charged before the run opened, so a stop gives none of it back.
+    ...(opened?.signal ? { signal: opened.signal } : {}),
+    captureSnapshots: false,
+    onEvent,
+    outputDir: deps.outputDir,
+    writeOutputFile: false,
+  };
   const startedAt = Date.now();
   let artifact: RunArtifact | undefined;
   try {
     try {
-      artifact = await world.intervene({
-        subject: subject as SubjectConfig,
-        intervention: intervention as InterventionConfig,
-        actor: effectiveLeader,
-        maxTurns,
-        initialPopulation,
-        seed: options.seed ?? 11,
-        costPreset,
-        provider: calls.provider,
-        ...(calls.runModels ? { models: calls.runModels } : {}),
-        ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
-        ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
-        ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
-        ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
-        // The run's stop signal, on every provider: Stop on Watch, the
-        // visitor's next run and a run nobody watches any more end a twin as
-        // they end a pair. On a model on this machine the stop ends the
-        // request the run waits on, which can have most of an hour to go. On
-        // a hosted provider the call that is out comes back, and the engine
-        // makes no call after it. Either way the engine returns what it had,
-        // marked aborted, and the answer below carries it. The day's run was
-        // charged before the run opened, so a stop gives none of it back.
-        ...(opened?.signal ? { signal: opened.signal } : {}),
-        captureSnapshots: false,
-        onEvent,
-        outputDir: deps.outputDir,
-        writeOutputFile: false,
-      });
+      artifact = intervention
+        ? await world.intervene({ ...played, intervention: intervention as InterventionConfig })
+        : await world.simulate(played);
     } catch (err) {
-      console.error('[simulate-intervention] intervene failed:', err);
+      console.error(`[simulate-intervention] ${intervention ? 'intervene' : 'simulate'} failed:`, err);
       const message = err instanceof Error ? err.message : String(err);
       send('sim_error', { leader: effectiveLeader.name, error: message }, effectiveLeader.name);
       send('complete', { timestamp: new Date().toISOString(), aborted: true });
-      answer(500, { error: `Intervention run failed: ${message}` });
+      answer(500, { error: `${intervention ? 'Intervention run' : 'The run with no change'} failed: ${message}` });
       return;
     }
 
