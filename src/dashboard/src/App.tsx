@@ -684,14 +684,15 @@ function AppContent() {
     && !(loadedOverReplay?.replay === replaySessionId && loadedOverReplay.runs === sse.loadedRuns)
     ? replaySessionId
     : null;
-  // A finished digital twin the page is not running: a saved replay, or a
-  // run loaded from a file or from this browser's history, whose results
-  // hold a twin's artifact. Watch shows it in the twin's own view, as it
+  // A finished digital twin whose answer the page does not hold: a saved
+  // replay, a run loaded from a file or from this browser's history, or the
+  // feed's own run where its first frame names it a twin's (one that ended in
+  // the page's scenario before a reload, or in another tab). Its results hold
+  // the twin's artifact, and Watch shows it in the twin's own view, as it
   // shows the result of a twin the page ran, with Playback over the run's own
-  // events. The live feed's run is never read so: the page shows a twin from
-  // the feed only by the answer to the request it made.
+  // events.
   const liveTwin = interventionRunning !== null || interventionArtifact !== null;
-  const keptRunShown = replayOnScreen !== null || sse.runKey === null;
+  const keptRunShown = replayOnScreen !== null || sse.runKey === null || sse.runFacts?.kind === 'intervention';
   const keptTwinArtifact = useMemo(
     () => (!liveTwin && keptRunShown ? twinArtifactOf(sse.results) : null),
     [liveTwin, keptRunShown, sse.results],
@@ -1342,7 +1343,11 @@ function AppContent() {
     setInterventionArtifact(null);
     forgetTwinLaunch();
     leaveOwnRun();
-  }, [leaveOwnRun, forgetTwinLaunch]);
+    // The saved run stays in Library; the twin's card is where another one is run.
+    runSectionRef.current = 'twin';
+    setRunSectionState('twin');
+    setActiveTab('quickstart');
+  }, [leaveOwnRun, setActiveTab, forgetTwinLaunch]);
   // Answers whether the page took the failure: the failure of a run it has
   // left says nothing, here or on the Quickstart tab.
   const handleInterventionError = useCallback((message: string, runKey: string): boolean => {
@@ -1392,19 +1397,17 @@ function AppContent() {
   // A kept twin (a saved replay, a file) is the page's own run, and reads the page's state.
   const showsDigitalTwin = liveTwin || keptTwinArtifact !== null || twinPending;
   const twinState = liveTwin ? interventionState : gameState;
-  // Clear on a kept twin's result. A run loaded from a file or from this
-  // browser's history goes from the page alone, and a saved replay is left as
-  // Leave the replay leaves it. The server is asked for nothing, so the saved
-  // run stays in Library; the Run tab opens on Digital twin, where the next
-  // one is run.
+  // Clear on a kept twin's result. The run goes from the page alone, and a
+  // saved replay is left as Leave the replay leaves it. The server is asked
+  // for nothing, so the saved run stays in Library; the Run tab opens on
+  // Digital twin, where the next one is run.
   const handleKeptTwinDismiss = useCallback(() => {
-    // The request emptyPage hands back is not sent: no run on the server is this page's to let go of.
-    if (replayOnScreen === null) sse.emptyPage();
+    sse.dropRun();
     if (replaySessionId !== null) leaveReplay();
     runSectionRef.current = 'twin';
     setRunSectionState('twin');
     setActiveTab('quickstart');
-  }, [replayOnScreen, replaySessionId, sse.emptyPage, setActiveTab]);
+  }, [replaySessionId, sse.dropRun, setActiveTab]);
   // The twin's run file: the file Save writes (the run's events, and its
   // artifact among its results), marked a digital twin's and stamped with the
   // twin's own scenario. It opens again from Studio's Choose a file and from
@@ -1415,9 +1418,10 @@ function AppContent() {
   const handleTwinDownload = useCallback(() => {
     if (!twinArtifactShown || twinFileEvents.length === 0) return;
     const played = twinArtifactShown.metadata?.scenario;
-    // A kept twin's results are the run's own; the result of a twin the page ran is the answer it holds.
+    // A kept twin's result is the run's own, written once however often a
+    // reconnect replayed it; the result of a twin the page ran is the answer it holds.
     const results: unknown[] = keptTwinArtifact
-      ? sse.results
+      ? sse.results.filter(result => result.artifact === keptTwinArtifact)
       : [{ leader: twinFileLeader, summary: {}, fingerprint: twinArtifactShown.fingerprint ?? null, artifact: twinArtifactShown }];
     persistence.save(twinFileEvents, results, null, keptTwinArtifact ? sse.provenance : null,
       played?.id

@@ -266,9 +266,12 @@ test.describe('Digital Twin events @twin', () => {
     // The run is not this page's scenario's: it goes in no history of it.
     expect(await page.evaluate(() => sessionStorage.getItem('paracosm:lastCachedRunFingerprint'))).toBeNull();
 
-    // Clearing the result leaves the page as it was before the run.
+    // Clearing the result returns to the twin's card and leaves the page as it was before the run.
     await dismiss(page).click();
     await expect(result(page)).toHaveCount(0);
+    await expect(page).toHaveURL(/[?&]make=twin(&|$)/);
+    await expect(page.getByRole('button', { name: 'Run digital twin' })).toBeVisible();
+    await openTab(page, 'sim');
     await expect(noRunOnPage(page)).toBeVisible();
     await expect(finishedRun(page)).toHaveCount(0);
   });
@@ -807,20 +810,55 @@ test.describe('Digital Twin events @twin', () => {
       release();
       await expect(playback(page, ROWS)).toBeVisible();
 
-      // After the result is cleared, a run in the page's own scenario stays
-      // as any run the feed delivered; a run in another one goes.
+      // After the result is cleared the run goes from the page, in the page's
+      // own scenario as in another one, however often the feed replays it.
       await dismiss(page).click();
       await expect(result(page)).toHaveCount(0);
-      if (scenarioId === 'mars-genesis') {
-        await expect(finishedRun(page)).toBeVisible();
-      } else {
-        const cleared = served;
-        await expect.poll(() => served).toBeGreaterThan(cleared + 1);
-        await expect(finishedRun(page)).toHaveCount(0);
-        await expect(page.getByText('Week 8 labs')).toHaveCount(0);
-      }
+      const cleared = served;
+      await expect.poll(() => served).toBeGreaterThan(cleared + 1);
+      await expect(finishedRun(page)).toHaveCount(0);
+      await openTab(page, 'sim');
+      await expect(noRunOnPage(page)).toBeVisible();
+      await expect(page.getByText('Week 8 labs')).toHaveCount(0);
     });
   }
+
+  test('a twin in the page\'s own scenario that the feed brings back opens in the twin\'s own view, and Clear takes it off the page', async ({ page }) => {
+    // The page that ran it is gone (another tab, or a reload before the save
+    // landed): the feed's run says it is a twin's, and holds its result.
+    const sse = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
+    const artifact = twinArtifact(
+      { id: 'patient-maria-2026', name: SUBJECT },
+      { id: 'glp1-12wk-protocol', name: CHANGE, description: 'A 12-week protocol.' },
+    );
+    const body = [
+      sse('connected', {}),
+      sse('active_scenario', { id: 'mars-genesis', name: 'mars-genesis', runKey: 'a-finished-twins-run', kind: 'intervention', forkedFrom: null }),
+      sse('status', { phase: 'parallel', maxTurns: 2, actors: [{ name: LEADER, archetype: 'The Methodical Evaluator' }] }),
+      ...twinEvents(LEADER).map(event => sse('sim', event)),
+      sse('result', { leader: LEADER, summary: {}, fingerprint: null, artifact }),
+      sse('complete', {}),
+      sse('replay_done', {}),
+    ].join('');
+    let served = 0;
+    await page.route('**/events', route => {
+      served += 1;
+      return route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body });
+    });
+    await page.goto('/sim?tab=sim');
+    await expect(result(page)).toBeVisible();
+    await expect(playback(page, ROWS)).toBeVisible();
+    await expect(page.getByRole('slider', { name: 'Run line' })).toHaveCount(0);
+
+    // Clear returns to the twin's card. The feed goes on replaying the run, and the page stays without it.
+    await dismiss(page).click();
+    await expect(page).toHaveURL(/[?&]make=twin(&|$)/);
+    const cleared = served;
+    await expect.poll(() => served).toBeGreaterThan(cleared + 1);
+    await openTab(page, 'sim');
+    await expect(noRunOnPage(page)).toBeVisible();
+    await expect(result(page)).toHaveCount(0);
+  });
 });
 
 const atlasArtifact = JSON.parse(readFileSync(
