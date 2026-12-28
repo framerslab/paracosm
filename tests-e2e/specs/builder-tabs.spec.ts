@@ -1047,7 +1047,7 @@ test('a twin still opening keeps both Run tabs locked after the run on screen is
       await runTwin(page);
       // Watch says why, and offers no Try again: the same press would be refused as before.
       await expect(page.locator('#twin-failure')).toContainText('The run did not start: No run left today on the free demo.');
-      await expect(page.getByRole('region', { name: 'Why the run ended' }).getByRole('button')).toHaveText(['Back to the Digital twin']);
+      await expect(page.getByRole('region', { name: 'Why the run ended' }).getByRole('button')).toHaveText(['Back to the Digital twin', 'Clear']);
       await page.getByRole('button', { name: 'Back to the Digital twin', exact: true }).click();
       await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
       await expect.poll(() => new URL(page.url()).searchParams.get('replay')).toBe(replay);

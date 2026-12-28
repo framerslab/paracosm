@@ -49,7 +49,7 @@ export interface TwinKeys {
   onDownload?: () => void;
   /** Copies the saved run's address; absent for a run the server did not keep. */
   onCopyLink?: () => void;
-  /** Takes the result off the page. */
+  /** Takes the result, or a failure, off the page. */
   onClear: () => void;
   /** After a failure: back to the Digital twin tab with its fields kept. */
   onBack: () => void;
@@ -194,8 +194,10 @@ export function TwinRunView({
   useEffect(() => {
     if (!watched.current || phase === 'running' || phase === 'over' && !atEnd) return;
     watched.current = false;
-    if (phase === 'stopped' || !focusIsFree()) return;
-    focusSoon(phase === 'failed' ? 'twin-failure' : 'twin-result-heading');
+    if (phase === 'stopped') return;
+    // Both stand at the top of the view, wherever the reader had read to.
+    if (body.current) body.current.scrollTop = 0;
+    if (focusIsFree()) focusSoon(phase === 'failed' ? 'twin-failure' : 'twin-result-heading');
   }, [phase, atEnd]);
 
   const turnTitle = (turn: number) => {
@@ -263,7 +265,10 @@ export function TwinRunView({
                 </p>
                 <OneRowScroller label="failure keys" rowClassName={styles.keyRow}>
                   <button type="button" className={styles.key} onClick={keys.onBack}>Back to the Digital twin</button>
-                  {keys.onAgain && <button type="button" className={styles.key} onClick={keys.onAgain}>Try again</button>}
+                  {/* Where the same twin would be refused again, the second key takes the failure off the page: no key stands alone. */}
+                  {keys.onAgain
+                    ? <button type="button" className={styles.key} onClick={keys.onAgain}>Try again</button>
+                    : <button type="button" className={styles.key} onClick={keys.onClear}>Clear</button>}
                 </OneRowScroller>
               </section>
             )}

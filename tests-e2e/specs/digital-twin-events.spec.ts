@@ -608,7 +608,7 @@ test.describe('Digital Twin events @twin', () => {
       await expect(page.getByRole('region', { name: 'Run status' })
         .getByRole('status', { name: /^Simulation status: Interrupted/ })).toBeVisible();
       // The same twin again only where it may work: spent credits would refuse it as before.
-      await expect(failureKeys(page)).toHaveText(again ? ['Back to the Digital twin', 'Try again'] : ['Back to the Digital twin']);
+      await expect(failureKeys(page)).toHaveText(['Back to the Digital twin', again ? 'Try again' : 'Clear']);
 
       await failureKeys(page).first().click();
       await expect(runTab(page)).toHaveAttribute('aria-current', 'page');

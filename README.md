@@ -483,7 +483,8 @@ A run that fails says so where it was, with the turn it stopped at and the
 cause, and keeps the turns that arrived. **Back to the Digital twin** returns
 to the fields, and **Try again** runs the same twin once more, except where the
 same press would be refused again, as with a refused key or a day with no free
-run left. A reload while a twin runs goes on with it.
+run left; there **Clear** takes the failure off the page. A reload while a twin
+runs goes on with it.
 
 A running twin has the **Stop** a pair has, at the top of Watch (on a phone,
 for a run that is not on your own key, **Stop the run** in the run actions

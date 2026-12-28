@@ -289,7 +289,7 @@ const NO_EVENTS: SimEvent[] = [];
 const ADMIN_CONFIG_RETRY_FIRST_MS = 2_000;
 /** The longest gap between two reads of /admin-config for that gate. */
 const ADMIN_CONFIG_RETRY_MAX_MS = 15_000;
-/** A digital twin's run that never opened: the page holds nothing of it. */
+/** A digital twin's run the page holds nothing of: it is yet to open, or never did. */
 const NO_TWIN_STATE = computeGameState([], false);
 /** How many frames the page waits for a field of a tab that is opening: its code can be on its way. */
 const FOCUS_FRAMES = 240;
@@ -1425,6 +1425,16 @@ function AppContent() {
     setActiveTab('quickstart');
     if (onChange) focusWhenShown(TWIN_CHANGE_FIELD);
   }, [setActiveTab]);
+  // A saved replay a launch left for the live feed goes back into the address, once nothing of the twin that failed shows.
+  const giveBackReplay = useCallback(() => {
+    const replay = twinLeftReplayRef.current;
+    if (replay === null) return;
+    twinLeftReplayRef.current = null;
+    const back = new URL(window.location.href);
+    back.searchParams.set('replay', replay);
+    window.history.replaceState(window.history.state, '', back.toString());
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  }, []);
   const handleInterventionDismiss = useCallback(() => {
     twinRunKeyRef.current = null;
     twinResultKeyRef.current = null;
@@ -1435,7 +1445,8 @@ function AppContent() {
     leaveOwnRun();
     // The saved run stays in Library; the twin's card is where another one is run.
     openTwinTab(false);
-  }, [leaveOwnRun, openTwinTab, forgetTwinLaunch]);
+    giveBackReplay();
+  }, [leaveOwnRun, openTwinTab, forgetTwinLaunch, giveBackReplay]);
   // Answers whether the page took the failure: the failure of a run it has
   // left says nothing, here or on the Digital twin tab. The engine's own
   // failure is of a run the server had opened, whether or not its stream has
@@ -1448,15 +1459,10 @@ function AppContent() {
   }, [failTwin]);
   // A launch that left a saved replay and failed gives the replay back once the visitor leaves the failure on Watch.
   useEffect(() => {
-    const replay = twinLeftReplayRef.current;
-    if (twinFailure === null || activeTab === 'sim' || replay === null) return;
-    twinLeftReplayRef.current = null;
+    if (twinFailure === null || activeTab === 'sim' || twinLeftReplayRef.current === null) return;
     leaveDigitalTwin();
-    const back = new URL(window.location.href);
-    back.searchParams.set('replay', replay);
-    window.history.replaceState(window.history.state, '', back.toString());
-    window.dispatchEvent(new PopStateEvent('popstate'));
-  }, [twinFailure, activeTab, leaveDigitalTwin]);
+    giveBackReplay();
+  }, [twinFailure, activeTab, leaveDigitalTwin, giveBackReplay]);
   // A twin that never opened leaves Watch to the next run the feed names: one another tab of this browser started.
   const feedRuns = gameState.isRunning;
   useEffect(() => {
@@ -1540,7 +1546,9 @@ function AppContent() {
   // A Digital Twin can run in a different scenario and use its own event feed.
   // A kept twin (a saved replay, a file) is the page's own run, and reads the page's state.
   const showsDigitalTwin = liveTwin || keptTwinArtifact !== null || twinPending;
-  const twinState = !liveTwin ? gameState : twinFailure !== null && !twinFailure.opened ? NO_TWIN_STATE : interventionState;
+  // A twin the page runs or ran shows its own events alone: until its stream has named it, and for one that never
+  // opened, the page's feed can hold another run of this browser's.
+  const twinState = !liveTwin ? gameState : twinFeedShown && (twinFailure === null || twinFailure.opened) ? interventionState : NO_TWIN_STATE;
   // Clear on a kept twin's result. The run goes from the page alone, and a
   // saved replay is left as Leave the replay leaves it. The server is asked
   // for nothing, so the saved run stays in Library; the Run tab opens on
@@ -2033,7 +2041,7 @@ function AppContent() {
       onChangeOne: changeTwin,
       onDownload: twinFileEvents.length > 0 ? handleTwinDownload : undefined,
       onCopyLink: twinLinkId === null ? undefined : () => shareRunLink(buildReplayShareUrl(window.location.origin, twinLinkId, 'sim')),
-      onClear: interventionArtifact !== null ? handleInterventionDismiss : handleKeptTwinDismiss,
+      onClear: liveTwin ? handleInterventionDismiss : handleKeptTwinDismiss,
       onBack: () => openTwinTab(true),
       // The card that ran it runs it once more. Where it cannot, its fields say why.
       onAgain: twinFailure?.again ? () => { if (!askTwinAgain()) openTwinTab(true); } : undefined,
