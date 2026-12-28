@@ -62,9 +62,6 @@ export async function openTab(page: Page, tab: DashboardTab): Promise<void> {
   await sectionMenuItem(page, label).click();
 }
 
-/** How far the document runs past the window's foot, in px. A tab of /sim scrolls inside itself, so it is 0 on every one. */
-export const pastFoot = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
-
 /** Scales the computed text sizes together, including fixed pixel line heights. */
 export async function scaleText(page: Page, factor: number): Promise<void> {
   await page.evaluate((scale) => {

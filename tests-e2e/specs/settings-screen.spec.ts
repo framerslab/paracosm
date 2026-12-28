@@ -42,7 +42,7 @@ import { DEFAULT_MODELS } from '../../src/runtime/economics/default-models.js';
 import { resolveEconomicsProfile, resolveVerdictModel, type SimulationEconomicsProfileId } from '../../src/runtime/economics/economics-profile.js';
 import { MODEL_PRICING } from '../../src/runtime/economics/pricing.js';
 import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
-import { openTab, pastFoot, scaleText, SERVERS } from '../support/frame.js';
+import { openTab, scaleText, SERVERS } from '../support/frame.js';
 import { frameCount, openHeldFeed } from '../support/held-feed.js';
 import { measureTargets, settle, spacingFaults } from '../support/readability.js';
 import { frame, sim } from '../support/run-frames.js';
@@ -201,6 +201,9 @@ async function openSettings(page: Page, {
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   return screen;
 }
+
+/** How far the document runs past the window's foot, in px: Settings scrolls inside itself, so it does not. */
+const pastFoot = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
 
 const row = (page: Page, tier: string): Locator => page.locator(`[data-tier="${tier}"]`);
 const link = (page: Page, name: RegExp): Locator => keyGroup(page).getByRole('link', { name });

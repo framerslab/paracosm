@@ -20,7 +20,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test';
-import { openTab, pastFoot } from '../support/frame.js';
+import { openTab } from '../support/frame.js';
 import {
   TWIN_BASELINE_FAILS, TWIN_BASELINE_HELD, TWIN_ENGINE_ERROR, TWIN_ENGINE_SLOW, twinArtifact, twinDecision, twinEvents,
 } from '../support/digital-twin-run.js';
@@ -586,7 +586,7 @@ for (const width of [390, 768, 1100, 1440]) {
         }), [inset, width - inset] as const);
         expect(past, `${state}: past the column`).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${state}: the page scrolls sideways`).toBe(false);
-        expect(await pastFoot(page), `${state}: the page runs past the window's foot`).toBeLessThanOrEqual(0);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${state}: the page runs past the window's foot`).toBeLessThanOrEqual(0);
       };
       // The key stands in the row of the others, one row at every width, with what the run costs under it.
       await expect(costLine(page)).toBeVisible();
