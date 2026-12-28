@@ -24,10 +24,12 @@ export interface WinnerPickProps {
   scenarioId: string;
   /** The two leaders' names, by place, as their cards show them. */
   names: readonly [string, string];
+  /** Holds the row's room unseen, while the page cannot say whether a run can start. */
+  waiting?: boolean;
 }
 
 /** The question and its two keys. Keyed by the scenario where it is drawn, so each scenario shows its own pick. */
-export function WinnerPick({ scenarioId, names }: WinnerPickProps) {
+export function WinnerPick({ scenarioId, names, waiting = false }: WinnerPickProps) {
   const questionId = useId();
   const [picked, setPicked] = useState<PickSide | null>(() => readPendingPick(scenarioId));
   const press = (side: PickSide) => {
@@ -37,7 +39,8 @@ export function WinnerPick({ scenarioId, names }: WinnerPickProps) {
     sendEvent('qs_pick', { pick: next === null ? 'cleared' : next === 'A' ? 'left' : 'right' });
   };
   return (
-    <div className={styles.pick} role="group" aria-labelledby={questionId} data-testid="winner-pick" data-row="who will win">
+    <div className={waiting ? `${styles.pick} ${styles.room}` : styles.pick} role="group" aria-labelledby={questionId}
+      data-testid={waiting ? undefined : 'winner-pick'} data-row={waiting ? undefined : 'who will win'}>
       <p id={questionId} className={styles.question}>{WHO_WINS}</p>
       <div className={styles.choice} data-row="the pair's names">
         {SIDES.map((side, index) => (

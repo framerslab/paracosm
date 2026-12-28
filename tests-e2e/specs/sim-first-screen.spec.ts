@@ -2333,6 +2333,12 @@ screenTest('feature 10: checking and offline', async ({ page, context }) => {
       // An inactive Start has no fill: the control edge, its words in the quiet tone, and it says what it waits for.
       await expect(key).toHaveText(CHECKING);
       await expect(key).toBeDisabled();
+      // Until the count says a run can start nobody is asked to pick, and the question keeps its room so nothing moves.
+      const asked = root.getByTestId('start-band').getByText('Who do you think will win?', { exact: true });
+      await expect(pickParts(root).part).toHaveCount(0);
+      await expect(asked).toHaveCount(1);
+      await expect(asked).toBeHidden();
+      expect((await box(asked)).height).toBeGreaterThan(0);
       const quiet = await tokenColour(page, look === 'light' ? '--text-3' : '--text-2');
       const edge = await tokenColour(page, '--edge-control');
       const drawn = await key.evaluate((el) => {
@@ -2361,6 +2367,8 @@ screenTest('feature 10: checking and offline', async ({ page, context }) => {
       held.open();
       await expect(key).toHaveAccessibleName(START_FREE);
       await expect(key).toBeEnabled();
+      await expect(asked).toBeVisible();
+      await expect(pickParts(root).keys).toHaveCount(2);
       // At rest the marks are filled in the control edge.
       expect(await marks.first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(edge);
       await page.unroute('**/rate-limit');

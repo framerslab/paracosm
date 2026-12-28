@@ -740,7 +740,12 @@ ranking of three leaders or more has the two that go on from a run. Change one
 thing and run it again opens Run with the focus on the leaders, at the run's
 size: the page's own Run tab by a window event (`RUN_LEADERS_REQUEST` in
 `tab-routing.ts`), or, for a run of another scenario than the page's,
-`/sim/scenario/<id>?focus=leaders`. It launches nothing. Share this run copies
+`/sim/scenario/<id>?focus=leaders` once `GET /scenario?id=` says this visitor
+can run it; a 404 is said under the keys instead. It launches nothing. Leaders
+Paracosm wrote are in the run alone, so Watch leaves the run's in the tab's
+session storage ([askedLeaders](../src/dashboard/src/components/quickstart/first-screen/askedLeaders.ts))
+and Run takes them once, only where it would otherwise have new ones written.
+Share this run copies
 the saved run's address on Watch (`buildReplayShareUrl` with `sim`); it is
 there for the saved run the address replays and for a live run the server has
 saved, and not for a copy loaded from a file or from this browser's history.
