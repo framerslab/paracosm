@@ -31,7 +31,7 @@ function asRunLeader(leader: LeaderInfo | null | undefined): RunLeader | null {
   if (!kept.traitProfile && Object.keys(kept.hexaco ?? {}).length === 0) return null;
   const next: unknown = {
     ...kept,
-    ...(Array.isArray(aiAuthorship?.fields) ? { aiAuthorship: { ...aiAuthorship, fields: aiAuthorship.fields.filter(field => field !== 'unit') } } : {}),
+    ...(aiAuthorship && Array.isArray(aiAuthorship.fields) ? { aiAuthorship: { ...aiAuthorship, fields: aiAuthorship.fields.filter(field => field !== 'unit') } } : {}),
   };
   return isLeader(next) ? next : null;
 }
