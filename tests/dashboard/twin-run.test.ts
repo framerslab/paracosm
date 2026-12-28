@@ -41,6 +41,8 @@ const withLeaders: Array<{ id: string; presets: Array<{ leaders?: Array<{ name: 
 const week = { one: 'week', many: 'weeks' };
 const FIRST_WEEK = { id: 'product-first-week', name: 'First Week With a Tool' };
 const MARS = { id: 'mars-genesis', name: 'Mars Genesis' };
+/** The server's list, as the card reads it: each world's id and name. */
+const listing = (...worlds: Array<{ id: string; name: string }>) => new Map(worlds.map(({ id, name }) => [id, name]));
 
 test('the card holds the server\'s own figures for a twin: its default leader, its turns and its people cap', () => {
   assert.equal(DEFAULT_DECIDER, DEFAULT_DIGITAL_TWIN_LEADER.name);
@@ -153,9 +155,11 @@ test('the result reads the same line, and who decided, from the run\'s file', ()
   // A file with no leader of its own names the one its first decision names; one with neither names none.
   assert.equal(deciderName({ decisions: [{ actor: 'Theo Lindqvist' }] }), 'Theo Lindqvist');
   assert.equal(deciderName({}), undefined);
-  // No turn, or no duration: no line.
+  // A change with no duration: the card's line for one, on a file's own times.
+  assert.equal(plain(lastsLine({ ...artifact, intervention: { id: 'three-step-setup' } })), '3 turns cover 4 days, Day 1 to Day 5. No duration is set, so the run is told no end for the change.');
+  // No turn, or no change on record: no line.
   assert.equal(lastsLine({ ...artifact, trajectory: { timeUnit: { singular: 'day', plural: 'days' }, timepoints: [] } }), '');
-  assert.equal(lastsLine({ ...artifact, intervention: { id: 'three-step-setup' } }), '');
+  assert.equal(lastsLine({ ...artifact, intervention: undefined }), '');
   // A file that names no unit says so.
   assert.equal(
     plain(lastsLine({ ...artifact, trajectory: { timepoints: [{ time: 1 }, { time: 2 }] } })),
@@ -168,17 +172,22 @@ test('the world a twin runs in: the visitor\'s choice, else the example\'s own, 
   assert.deepEqual(twinWorld({ chosen: null, example: FIRST_WEEK, onRun: MARS, listed: null }), { world: FIRST_WEEK, letGo: null });
   assert.deepEqual(twinWorld({ chosen: null, example: null, onRun: MARS, listed: null }), { world: MARS, letGo: null });
   assert.deepEqual(twinWorld({ chosen: null, onRun: null, listed: null }), { world: own, letGo: null });
-  assert.deepEqual(twinWorld({ chosen: FIRST_WEEK, example: null, onRun: MARS, listed: new Set([MARS.id, FIRST_WEEK.id]) }), { world: FIRST_WEEK, letGo: null });
+  assert.deepEqual(twinWorld({ chosen: FIRST_WEEK, example: null, onRun: MARS, listed: listing(MARS, FIRST_WEEK) }), { world: FIRST_WEEK, letGo: null });
 
   // A world of the visitor's that the server's list lacks: the card says so and runs where it opens.
   const mine = { id: 'my-clinic', name: 'My Clinic' };
-  assert.deepEqual(twinWorld({ chosen: mine, example: null, onRun: MARS, listed: new Set([MARS.id]) }), { world: MARS, letGo: mine });
-  assert.deepEqual(twinWorld({ chosen: mine, example: FIRST_WEEK, onRun: MARS, listed: new Set([MARS.id, FIRST_WEEK.id]) }), { world: FIRST_WEEK, letGo: mine });
+  assert.deepEqual(twinWorld({ chosen: mine, example: null, onRun: MARS, listed: listing(MARS) }), { world: MARS, letGo: mine });
+  assert.deepEqual(twinWorld({ chosen: mine, example: FIRST_WEEK, onRun: MARS, listed: listing(MARS, FIRST_WEEK) }), { world: FIRST_WEEK, letGo: mine });
   // Until the list loads, the choice stands.
   assert.deepEqual(twinWorld({ chosen: mine, example: null, onRun: MARS, listed: null }), { world: mine, letGo: null });
   // The scenario loaded on Run is the server's by its own answer, and its own twin world needs no listing.
-  assert.deepEqual(twinWorld({ chosen: null, example: null, onRun: MARS, listed: new Set() }), { world: MARS, letGo: null });
-  assert.deepEqual(twinWorld({ chosen: own, example: FIRST_WEEK, onRun: MARS, listed: new Set() }), { world: own, letGo: null });
+  assert.deepEqual(twinWorld({ chosen: null, example: null, onRun: MARS, listed: listing() }), { world: MARS, letGo: null });
+  assert.deepEqual(twinWorld({ chosen: own, example: FIRST_WEEK, onRun: MARS, listed: listing() }), { world: own, letGo: null });
+  // Once the server says it holds that scenario no more, the card passes it over, the visitor's own pick of it included.
+  assert.deepEqual(twinWorld({ chosen: mine, example: null, onRun: null, listed: listing(MARS) }), { world: own, letGo: mine });
+  // A world renamed since it was chosen goes by the name the list gives it; the server's own twin world keeps the card's.
+  assert.deepEqual(twinWorld({ chosen: mine, example: null, onRun: MARS, listed: listing(MARS, { ...mine, name: 'My Clinic, March' }) }), { world: { id: mine.id, name: 'My Clinic, March' }, letGo: null });
+  assert.deepEqual(twinWorld({ chosen: own, example: null, onRun: MARS, listed: listing({ id: own.id, name: 'A copy in the catalog' }) }), { world: own, letGo: null });
   // An id the twin route would refuse (3 to 80 characters) is never the world.
   const short = { id: 'ab', name: 'Too short' };
   assert.deepEqual(twinWorld({ chosen: short, example: null, onRun: MARS, listed: null }), { world: MARS, letGo: short });

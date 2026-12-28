@@ -495,12 +495,16 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         ? { expected: Math.max(0, Math.min(1, adherenceNum)), ...(example?.risks ? { risks: example.risks } : {}) }
         : undefined,
     };
-    // What Watch shows beside the change: the run's world, its decider and, where the change has a duration and the
-    // world's clock is in hand, the line the card shows under Duration.
-    const lasts = clock && interventionPayload.duration
-      ? changeSpanLine({ times: turnTimes(clock, turns), unit: clock.unit, duration: interventionPayload.duration })
-      : '';
-    const runFacts: TwinRunFacts = { world: world.name, decider: deciderName, ...(lasts ? { lasts } : {}) };
+    // What Watch shows beside the change: the run's world, its decider and the line the card shows under Duration. A
+    // press before the world's clock is in hand leaves Watch to read it.
+    const { duration } = interventionPayload;
+    const runFacts: TwinRunFacts = {
+      world: world.name,
+      decider: deciderName,
+      ...(clock
+        ? { lasts: changeSpanLine({ times: turnTimes(clock, turns), unit: clock.unit, duration }) }
+        : { unread: { worldId: world.id, turns, ...(duration ? { duration } : {}) } }),
+    };
 
     setRunning(true);
     setElapsedSec(0);

@@ -27,7 +27,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { GameState } from '../../hooks/useGameState';
 import { DigitalTwinPlayback } from './DigitalTwinPanel';
 import styles from './DigitalTwinProgress.module.scss';
-import type { TwinRunFacts } from './twin-run';
+import { changeSpanLine, turnTimes, worldClock, type TwinRunFacts } from './twin-run';
+import { askWorld, useAnswer } from './useAnswer';
 
 export interface DigitalTwinProgressProps {
   state: GameState;
@@ -36,6 +37,8 @@ export interface DigitalTwinProgressProps {
    * The change, and in `run` the run's world, its decider and how long the
    * change lasts against its turns, as the twin's card held them at the
    * press. The page keeps the card's object as it is, so `run` comes with it.
+   * A run pressed before its world's clock was read names the world in
+   * `run.unread`, and this view reads the clock.
    */
   intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string }; run?: TwinRunFacts };
   /**
@@ -110,6 +113,13 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
     }, 500);
     return () => window.clearInterval(id);
   }, [stopped]);
+
+  // How long the change lasts against the run's turns: the card's own line, else made here from the world's clock.
+  const unread = intervention.run?.unread;
+  const { answer: world } = useAnswer(unread?.worldId ?? null, askWorld);
+  const clock = unread && world.status === 'ready' ? worldClock(world.value) : null;
+  const lasts = intervention.run?.lasts
+    ?? (unread && clock ? changeSpanLine({ times: turnTimes(clock, unread.turns), unit: clock.unit, duration: unread.duration }) : '');
 
   // Pull the actor side state for the (single) leader. Digital-twin runs
   // emit events under one leader name; gameState picks that up the
@@ -200,8 +210,7 @@ export function DigitalTwinProgress({ state, subject, intervention, showUsage = 
                   <span>{intervention.duration.value} {intervention.duration.unit}</span>
                 </div>
               )}
-              {/* How long the change lasts against the run's turns, as the twin's card said it. */}
-              {intervention.run?.lasts && <p className={styles.lasts} data-testid="twin-watch-lasts">{intervention.run.lasts}</p>}
+              {lasts && <p className={styles.lasts} data-testid="twin-watch-lasts">{lasts}</p>}
               {intervention.run && (
                 <>
                   <div className={styles.kv}>

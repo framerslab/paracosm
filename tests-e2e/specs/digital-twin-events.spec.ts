@@ -1006,10 +1006,11 @@ test('a list of worlds that did not load says so, and the twin runs in the world
 test('a world of the visitor\'s own that the server has let go says so, and the twin runs in the world the card opens on', async ({ page }) => {
   // The server's list with one more scenario of this visitor's, until the server lets it go.
   let held = true;
+  let name = 'My Clinic';
   await page.route('**/scenarios', async route => {
     const response = await route.fetch();
     const body = await response.json() as { scenarios: Array<Record<string, unknown>> };
-    if (held) body.scenarios.push({ id: 'my-clinic', name: 'My Clinic', description: 'Stored in memory', departments: 3, source: 'memory' });
+    if (held) body.scenarios.push({ id: 'my-clinic', name, description: 'Stored in memory', departments: 3, source: 'memory' });
     await route.fulfill({ response, json: body });
   });
   await page.goto(TWIN_TAB);
@@ -1018,9 +1019,15 @@ test('a world of the visitor\'s own that the server has let go says so, and the 
   // The visitor's own stand in a group of their own, after the built-ins.
   await expect(runWorld(page).locator('optgroup[label="Yours"] option')).toHaveText(['My Clinic']);
   await runWorld(page).selectOption('my-clinic');
-  await expect(card.getByTestId('twin-run-line')).toContainText('This twin runs in My Clinic');
+  await expect(card.getByTestId('twin-run-line')).toContainText('This twin runs in My Clinic,');
 
-  // The server holds it no more: the list is read again when the control takes focus.
+  // Renamed since: the list is read again when the control takes focus, and the line calls the world by its new name.
+  await runTurns(page).focus();
+  name = 'My Clinic, March';
+  await runWorld(page).focus();
+  await expect(card.getByTestId('twin-run-line')).toContainText('This twin runs in My Clinic, March,');
+
+  // The server holds it no more.
   await runTurns(page).focus();
   held = false;
   await runWorld(page).focus();
@@ -1028,6 +1035,100 @@ test('a world of the visitor\'s own that the server has let go says so, and the 
   await expect(runWorld(page)).toHaveValue('mars-genesis');
   await expect(runWorld(page).locator('option[value="my-clinic"]')).toHaveCount(0);
   await expect(card.getByTestId('twin-run-line')).toHaveText('This twin runs in Mars Genesis, decided by Cautious Methodical Evaluator, for 2 turns.');
+});
+
+test('a world the visitor picks stays when Run loads another scenario, the one the card opened on included', async ({ page }) => {
+  await page.goto(TWIN_TAB);
+  await twinCard(page).getByRole('button', { name: 'Market · launch' }).click();
+  await expect(runWorld(page)).toHaveValue('mars-genesis');
+  await expect(runWorld(page).locator(`option[value="${firstWeek.id}"]`)).toHaveCount(1);
+  await runWorld(page).selectOption(firstWeek.id);
+  await runWorld(page).selectOption('mars-genesis');
+  // The page opens again with another scenario on Run.
+  await page.route(url => url.pathname === '/scenario' && url.search === '', async route => {
+    const url = new URL(route.request().url());
+    url.search = '?id=lunar-outpost';
+    await route.fulfill({ response: await route.fetch({ url: url.toString() }) });
+  });
+  const loaded = page.waitForResponse(response => new URL(response.url()).pathname === '/scenario' && response.ok());
+  await page.reload();
+  await loaded;
+  await expect(runWorld(page).locator(`option[value="${firstWeek.id}"]`)).toHaveCount(1);
+  await expect(runWorld(page)).toHaveValue('mars-genesis');
+  await expect(twinCard(page).getByTestId('twin-run-line')).toContainText('This twin runs in Mars Genesis,');
+  // Clear follows Run again.
+  await twinCard(page).getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(runWorld(page)).toHaveValue('lunar-outpost');
+});
+
+test('the scenario loaded on Run leaves the card once the server holds it no more, and stays while it is only unlisted', async ({ page }) => {
+  let gone = false;
+  await page.route('**/scenarios', async route => {
+    const response = await route.fetch();
+    const body = await response.json() as { scenarios: Array<{ id: string }> };
+    await route.fulfill({ response, json: { ...body, scenarios: body.scenarios.filter(row => row.id !== 'mars-genesis') } });
+  });
+  let asked = 0;
+  await page.route(url => url.pathname === '/scenario' && url.searchParams.get('id') === 'mars-genesis', async route => {
+    asked += 1;
+    await (gone ? route.fulfill({ status: 404, json: { error: 'Unknown scenario: mars-genesis' } }) : route.continue());
+  });
+  await page.goto(TWIN_TAB);
+  await twinCard(page).getByRole('button', { name: 'Market · launch' }).click();
+  // The list lacks it, the server still opens it by its id.
+  await expect.poll(() => asked).toBeGreaterThan(0);
+  await expect(runWorld(page).locator(`option[value="${firstWeek.id}"]`)).toHaveCount(1);
+  await expect(runWorld(page)).toHaveValue('mars-genesis');
+  // The server lets it go: the card stops offering it and runs in the server's own twin world.
+  gone = true;
+  await runTurns(page).focus();
+  await runWorld(page).focus();
+  await expect(runWorld(page)).toHaveValue('t2d-glp1-protocol');
+  await expect(runWorld(page).locator('option[value="mars-genesis"]')).toHaveCount(0);
+  await expect(twinCard(page).getByTestId('twin-run-line')).toContainText('This twin runs in T2D + GLP-1 Care,');
+});
+
+test('Watch says a change has no end, and places a run started before its world was read', async ({ page }) => {
+  // Neither answer comes until the test gives it: the world's own, and the run's.
+  let giveWorld = () => {};
+  const worldGiven = new Promise<void>(resolve => { giveWorld = resolve; });
+  await page.route(url => url.pathname === '/scenario' && url.searchParams.get('id') === firstWeek.id, async route => {
+    await worldGiven;
+    await route.continue().catch(() => undefined);
+  });
+  let release = () => {};
+  const released = new Promise<void>(resolve => { release = resolve; });
+  await page.route(TWIN_ROUTE, async route => {
+    const posted = route.request().postDataJSON() as { subject?: unknown; intervention?: { duration?: unknown } };
+    expect(posted.intervention?.duration).toBeUndefined();
+    await released;
+    const artifact = {
+      ...twinArtifact(posted.subject, posted.intervention),
+      finalState: { metrics: { setupDone: 0.4, confidence: 0.5 } },
+      trajectory: {
+        timeUnit: { singular: 'day', plural: 'days' },
+        timepoints: [1, 3].map(time => ({ time, label: `Day ${time}`, worldSnapshot: { metrics: { setupDone: time / 20, confidence: 0.3 } } })),
+      },
+    };
+    await route.fulfill({ json: { artifact, durationMs: 1 } });
+  });
+  await page.goto(TWIN_TAB);
+  const card = twinCard(page);
+  await card.getByRole('button', { name: 'Person · product change' }).click();
+  await expect(runWorld(page)).toHaveValue(firstWeek.id);
+  await card.getByRole('group', { name: 'Intervention', exact: true }).getByRole('spinbutton', { name: 'Duration', exact: true }).fill('');
+  await expect(card.getByTestId('twin-lasts')).toHaveCount(0);
+  await twinButton(page).click();
+  await expect(running(page)).toBeVisible();
+  const watch = running(page).locator('xpath=../..');
+  await expect(watch.getByText('World', { exact: true }).locator('..')).toContainText(firstWeek.labels.name);
+  await expect(watch.getByTestId('twin-watch-lasts')).toHaveCount(0);
+  giveWorld();
+  const lasts = '2 turns cover 2 days, Day 1 to Day 3. No duration is set, so the run is told no end for the change.';
+  await expect(watch.getByTestId('twin-watch-lasts')).toHaveText(lasts);
+  release();
+  await expect(result(page)).toBeVisible();
+  await expect(resultPanel(page).getByTestId('twin-result-lasts')).toHaveText(lasts);
 });
 
 test('at 390 px the World, Decider and Turns fields share one row, none alone on a row of its own', async ({ page }) => {
