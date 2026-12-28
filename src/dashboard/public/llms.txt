@@ -17,6 +17,7 @@ Paracosm is built by [Framers Lab, Inc.](https://frame.dev) on top of [AgentOS](
 - API Reference: https://paracosm.agentos.sh/docs
 - HTTP API reference: https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md
 - Cookbook: https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md
+- Conversation twins, simulated people who talk with your agent over dated sessions: https://paracosm.agentos.sh/docs/documents/Conversation_twins.html
 - npm: https://www.npmjs.com/package/paracosm
 - GitHub: https://github.com/framerslab/paracosm
 - AgentOS (parent runtime): https://agentos.sh

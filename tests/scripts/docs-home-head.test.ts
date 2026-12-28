@@ -36,7 +36,7 @@ test('the docs home names the digital twin API, points at itself and shows its h
 
 test('each module page the sitemap lists gets its own title, description and canonical link', () => {
   const modulePages = Object.keys(DOCS_PAGES).filter(page => page.startsWith('modules/'));
-  assert.equal(modulePages.length, 6);
+  assert.equal(modulePages.length, 7);
   const titles = new Set<string>();
   const descriptions = new Set<string>();
   for (const page of modulePages) {
@@ -56,6 +56,23 @@ test('rewriting TypeDoc output twice leaves each page with one set of metadata',
     const output = rewriteDocsPage(typedocPage('paracosm', 'paracosm'), page);
     assert.equal(rewriteDocsPage(output, page), output);
   }
+});
+
+test('a guide gets its own head, the text sizes of a guide and a box for each table, however often it is rewritten', () => {
+  const page = 'documents/Conversation_twins.html';
+  // What TypeDoc 0.28 writes for a Markdown document (templates/document.tsx): no page title, the text in one panel.
+  const guide = typedocPage('Conversation twins | paracosm - v0.9.1240', 'x').replace(/<h1>x<\/h1>/, '').replace(
+    '<details></details>',
+    '<div class="tsd-panel tsd-typography"><h1 id="conversation-twins">Conversation twins</h1>\n<table>\n<tbody><tr><td>a</td></tr></tbody>\n</table>\n<p>b</p><table><tbody></tbody></table></div>',
+  );
+  const html = rewriteDocsPage(guide, page);
+  assert.equal(html.match(/<link rel="canonical" href="([^"]*)"/)?.[1], `https://paracosm.agentos.sh/docs/${page}`);
+  assert.match(html, /<title>Conversation twins: [^<]+<\/title>/);
+  assert.match(html, /<div class="tsd-panel tsd-typography pdh-guide"><h1 id="conversation-twins">/);
+  assert.equal(html.match(/<div class="pdh-table" tabindex="0"><table>/g)?.length, 2);
+  assert.equal(html.match(/<\/table><\/div>/g)?.length, 2, "each table's box closes right after it");
+  assert.equal(rewriteDocsPage(html, page), html);
+  assert.throws(() => rewriteDocsPage(typedocPage('x', 'y'), page), /Conversation_twins\.html: no document panel/);
 });
 
 test('a page without the markup TypeDoc writes stops the docs build', () => {

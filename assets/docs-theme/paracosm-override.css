@@ -421,12 +421,12 @@ pre > button.visible {
   padding: 0;
 }
 @media (min-width: 1100px) {
-  .col-content:has(.pdh-home) .tsd-member-summaries { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(3, auto); }
+  .col-content:has(.pdh-home) .tsd-member-summaries { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-flow: column; grid-template-rows: repeat(4, auto); }
 }
 .col-content:has(.pdh-home) dd.tsd-member-summary { display: none; }
 .col-content:has(.pdh-home) dt.tsd-member-summary { margin: 0; padding: 0; border-bottom: 1px solid var(--sh-edge); }
 .col-content:has(.pdh-home) .tsd-member-summary-name { display: flex; align-items: center; gap: 8px; }
-.col-content:has(.pdh-home) .tsd-member-summary-name > a[href^="modules/"] {
+.col-content:has(.pdh-home) .tsd-member-summary-name > a:is([href^="modules/"], [href^="documents/"]) {
   flex: 1 1 auto;
   min-width: 0;
   display: flex;
@@ -439,8 +439,8 @@ pre > button.visible {
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.col-content:has(.pdh-home) .tsd-member-summary-name > a[href^="modules/"]::after { content: "\2192"; flex: none; font: 400 22px/1 var(--sh-sans); }
-.col-content:has(.pdh-home) .tsd-member-summary-name > a[href^="modules/"]:hover { text-decoration: underline; text-underline-offset: 4px; }
+.col-content:has(.pdh-home) .tsd-member-summary-name > a:is([href^="modules/"], [href^="documents/"])::after { content: "\2192"; flex: none; font: 400 22px/1 var(--sh-sans); }
+.col-content:has(.pdh-home) .tsd-member-summary-name > a:is([href^="modules/"], [href^="documents/"]):hover { text-decoration: underline; text-underline-offset: 4px; }
 
 /* Reciprocal AgentOS Docs navigation under the docs home search bar, and the
    Digital Twin API (#digital-twin-api) section below the module list. */
@@ -550,3 +550,36 @@ pre > button.visible {
   color: var(--sh-ink);
 }
 .pdh-twin-pre:focus-visible { outline: 2px solid var(--sh-accent); outline-offset: -2px; }
+
+/* ═══ A guide: a Markdown page of docs/ (scripts/docs-home-head.mjs marks its panel) ═══ */
+/* The text keeps a reading measure; code and tables take the column's width
+   and scroll in their own box when they are wider. */
+.pdh-guide {
+  margin-top: 24px;
+  font-size: 18px;
+  line-height: 1.6;
+  color: var(--sh-ink);
+}
+.pdh-guide > :is(h1, h2, h3, p, ul, ol) { max-width: 72ch; }
+.pdh-guide > :is(p, ul, ol), .pdh-guide > ul li { overflow-wrap: anywhere; }
+.pdh-guide h1 { margin: 0 0 16px; font: 600 32px/1.2 var(--sh-sans); text-wrap: balance; }
+.pdh-guide h2 { margin: 48px 0 12px; font: 600 26px/1.3 var(--sh-sans); }
+.pdh-guide h3 { margin: 32px 0 8px; font: 600 21px/1.35 var(--sh-sans); }
+.pdh-guide li { margin: 6px 0; }
+.pdh-guide a { color: var(--sh-ink); text-decoration: underline; text-underline-offset: 4px; }
+.pdh-guide a:hover { text-decoration-thickness: 2px; }
+.pdh-guide :is(p, li, td) code { font-size: 0.9em; }
+.pdh-guide pre {
+  margin: 20px 0;
+  padding: 16px 20px;
+  overflow-x: auto;
+  white-space: pre;
+  font-size: 15px;
+  line-height: 1.6;
+  border-radius: 4px;
+}
+.pdh-guide .pdh-table { margin: 20px 0; overflow-x: auto; }
+.pdh-guide table { min-width: 100%; font-size: 16px; line-height: 1.5; }
+.pdh-guide :is(th, td) { min-width: 8em; padding: 8px 12px; text-align: start; vertical-align: top; border-color: var(--sh-edge); }
+.pdh-guide :is(pre, .pdh-table):focus-visible { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
+@media (min-width: 1100px) { .pdh-guide h1 { font-size: 40px; } }

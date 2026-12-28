@@ -8,7 +8,9 @@
  * and a lead a visitor sees in place of TypeDoc's page title, which the docs
  * theme hides, with a search field under them and, beside them, the install
  * line and the README's Quickstart example, each with a Copy key
- * (docs/design/small-pages-2026-12-14/DECISIONS.md). The example is read from
+ * (docs/design/small-pages-2026-12-14/DECISIONS.md). A guide from docs/ that
+ * typedoc.json lists under projectDocuments gets the site's text sizes, and
+ * its tables a box to scroll in. The example is read from
  * README.md when the docs are built, so the two never drift. The README page (docs/api/index.html) shares the docs home's
  * words, so its canonical link names the docs home.
  *
@@ -94,10 +96,22 @@ export const DOCS_PAGES = {
       'DigitalTwin with SubjectConfig and InterventionConfig: run a person, a team or a system through a change with intervene(), ' +
       'and its control arm on the same seed with simulate().',
   },
+  'modules/paracosm_conversation-twin.html': {
+    title: `paracosm/conversation-twin: a simulated person who talks with your agent | ${REFERENCE}`,
+    description:
+      'runConversation(), runPairedConversations() and createConversationTwin(): a simulated person holds dated sessions with your agent. ' +
+      'With the profile sampler, the item banks and their scoring.',
+  },
   'modules/paracosm_swarm.html': {
     title: `paracosm/swarm: read a run's agent swarm | ${REFERENCE}`,
     description:
       "Functions that read the agent swarm in a Paracosm RunArtifact: getSwarm(), swarmByDepartment(), swarmFamilyTree(), moodHistogram() and departmentHeadcount(). Each reads the artifact alone.",
+  },
+  'documents/Conversation_twins.html': {
+    title: 'Conversation twins: simulated people who talk with your agent | Paracosm',
+    description:
+      'A guide to paracosm/conversation-twin: a simulated person who talks with your agent over dated sessions, keeps a diary and answers a sourced questionnaire. ' +
+      'It has a quick start that runs offline.',
   },
 };
 
@@ -106,6 +120,9 @@ const GENERATED_HEAD = /<!-- paracosm:docs-head -->[\s\S]*?<!-- \/paracosm:docs-
 const GENERATED_TWIN = /<!-- paracosm:docs-twin -->[\s\S]*?<!-- \/paracosm:docs-twin -->/;
 const HOME_HEADER = /<header class="pdh-home">[\s\S]*?<\/header>/;
 const DESCRIPTION = /<meta name="description" content="[^"]*"\s*\/?>/;
+// The panel TypeDoc puts a Markdown document in (templates/document.tsx), and a table inside it.
+const GUIDE_PANEL = /<div class="tsd-panel tsd-typography( pdh-guide)?">/;
+const GUIDE_TABLE = /(?<!<div class="pdh-table" tabindex="0">)<table>[\s\S]*?<\/table>/g;
 // TypeDoc's page title (partials/header.tsx): the breadcrumb, then the h1, closing the block.
 const PAGE_TITLE_HEADING = /(<div class="tsd-page-title">[\s\S]*?)<h1\b[^>]*>[^<]*<\/h1>(<\/div>)/;
 
@@ -276,6 +293,12 @@ export function rewriteDocsPage(html, page) {
   ].join('');
   const headToReplace = GENERATED_HEAD.test(html) ? GENERATED_HEAD : DESCRIPTION;
   let out = html.replace(TITLE, `<title>${text(words.title)}</title>`).replace(headToReplace, head);
+  if (page.startsWith('documents/')) {
+    if (!GUIDE_PANEL.test(out)) throw new Error(`${page}: no document panel to set as a guide`);
+    // A guide reads at the site's text sizes, and a table wider than the page scrolls in its own box.
+    out = out.replace(GUIDE_PANEL, '<div class="tsd-panel tsd-typography pdh-guide">')
+      .replace(GUIDE_TABLE, (table) => `<div class="pdh-table" tabindex="0">${table}</div>`);
+  }
   if (words.heading) {
     const header = homeHeader(words);
     if (HOME_HEADER.test(out)) {
