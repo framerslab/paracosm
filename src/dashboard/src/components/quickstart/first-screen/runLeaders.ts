@@ -41,7 +41,7 @@ const isText = (value: unknown): value is string => typeof value === 'string';
 const isScore = (value: unknown): boolean => typeof value === 'number' && value >= 0 && value <= 1;
 
 /** A stored leader a run can take: named, with scores from 0 to 1 where it has any. */
-function isLeader(value: unknown): value is RunLeader {
+export function isLeader(value: unknown): value is RunLeader {
   return isRecord(value) && isText(value.name) && value.name.trim() !== '' && isText(value.archetype)
     && [value.unit, value.instructions, value.description].every(text => text === undefined || isText(text))
     && (value.hexaco === undefined || (isRecord(value.hexaco) && Object.values(value.hexaco).every(isScore)));

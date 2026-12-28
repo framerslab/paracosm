@@ -14,6 +14,11 @@
   font-family: var(--sans);
 }
 
+// Unseen, unread and out of the Tab order, with the row's room kept.
+.room {
+  visibility: hidden;
+}
+
 .question {
   flex: 1 1 6.5em;
   margin: 0;

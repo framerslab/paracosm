@@ -43,7 +43,7 @@
  *
  * Before a pair, one optional question stands over the bar: who the visitor
  * thinks will win (WinnerPick.tsx). It is absent from three leaders up and
- * while no free run is left.
+ * while no free run is left, and unseen until the page knows a run can start.
  *
  * The key's bar stays at the bottom edge of the view while its place in
  * the page is below the visible area, above the consent bar when that
@@ -938,8 +938,9 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     <div className={styles.band} data-testid="start-band" data-state={state} data-layout={layout}>
       {!noticeAfterBar && notice}
       {!lineInBar && runLine}
-      {/* A pair's optional question, directly over Start: it changes nothing in the run, and Start sends none of it. */}
-      {ready && size === 2 && <WinnerPick key={scenario.id} scenarioId={scenario.id} names={pickNames(scenario, chosenLeaders(scenario.id, settings))} />}
+      {/* A pair's optional question, directly over Start: it changes nothing in the run, and Start sends none of it.
+          While the band waits it keeps its room unseen: a day with no free run left asks nobody, so no key shows and then goes. */}
+      {(ready || state === 'waiting') && size === 2 && <WinnerPick key={scenario.id} waiting={state === 'waiting'} scenarioId={scenario.id} names={pickNames(scenario, chosenLeaders(scenario.id, settings))} />}
       <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
       <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
         {linesOver && heldLines}

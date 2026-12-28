@@ -1728,6 +1728,62 @@ test('a pick made on Run is answered at that run’s verdict, and the verdict go
   }
 });
 
+test('Change one thing puts the leaders Paracosm wrote back in place, and says so where the scenario cannot be run', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ baseURL: host, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const launches: string[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') launches.push(request.url());
+    });
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    const verdict = verdictRegion(page);
+    const change = verdict.getByRole('button', { name: CHANGE_ONE_THING, exact: true });
+    const hexaco = { openness: 0.8, conscientiousness: 0.4, extraversion: 0.5, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.6 };
+    const recorded = (scenario: string) => {
+      const recording = watchPairReplay(3);
+      const roster = { type: 'status', data: { phase: 'parallel', actors: pairNames.map((name, index) => ({
+        name, archetype: index ? 'The Ledger Keeper' : 'The Tide Reader', unit: 'Base One', hexaco, instructions: `${name} keeps the sea out.`,
+      })) } };
+      return { ...recording, events: [roster, ...recording.events], scenario: { id: scenario, shortName: scenario, version: '1.0.0' } } as unknown as ReturnType<typeof watchPairReplay>;
+    };
+
+    // A what-if another visitor compiled for themselves: this server answers 404 for it, and the page stays on the run.
+    await loadPairRecording(page, recorded('another-visitors-what-if'));
+    await change.click();
+    const said = verdict.getByRole('status', { name: 'Open Run result' });
+    await expect(said).toHaveText('Run cannot open this run’s scenario. It is another visitor’s own, or the server has not kept it.');
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('tab') === 'sim');
+    await expect(verdict).toBeVisible();
+
+    // A scenario with no written leaders: Run holds the two of the run watched, each with an Edit key, and Start would post them.
+    await loadPairRecording(page, recorded('watch-unwritten-leaders'));
+    await change.click();
+    const leaders = page.getByTestId('leaders');
+    await expect(leaders).toBeFocused({ timeout: 30_000 });
+    await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'quickstart' && !url.searchParams.has('focus'));
+    for (const [index, name] of pairNames.entries()) {
+      const card = leaders.getByRole('article', { name, exact: true });
+      await expect(card.getByTestId('leader-title')).toHaveText(index ? 'The Ledger Keeper' : 'The Tide Reader');
+      await expect(card.getByRole('button', { name: `Edit ${name}`, exact: true })).toBeVisible();
+    }
+    await expect(leaders.getByTestId('own-leaders')).toHaveText('This run takes these 2 leaders.');
+    await expect(page.getByTestId('winner-pick').getByRole('button')).toHaveText([...pairNames]);
+    // They are kept as the visitor's for that scenario: a reload has them, and takes no focus.
+    await page.reload();
+    await expect(leaders.getByRole('article', { name: pairNames[0], exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('winner-pick')).toBeVisible();
+    await expect(leaders).not.toBeFocused();
+    expect(launches).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 test('a run’s end is told once: by Watch where it shows, by one notice on another tab', async ({ browser }, info) => {
   test.setTimeout(180_000);
   let visitor = 740 + info.retry * 4;
@@ -1807,6 +1863,8 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
       await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'quickstart' && !url.searchParams.has('replay'));
       const leaders = page.getByTestId('leaders');
       await expect(leaders).toBeFocused({ timeout: 30_000 });
+      // The address keeps no ask for the leaders, so a reload stays where the reader is.
+      await expect(page).toHaveURL(url => !url.searchParams.has('focus'));
       await expect(leaders.getByText(winner, { exact: true }).first()).toBeVisible();
       // The question stands unanswered for the next pair.
       await expect(page.getByTestId('winner-pick').getByRole('button')).toHaveCount(2);

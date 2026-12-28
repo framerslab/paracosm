@@ -33,6 +33,15 @@ export function installWatchFigureScenarios(directory: string): void {
       directorInstructions: '', departments: {}, postureRules: [], fingerprintAxes: [], politics: {}, reactionTemplate: '',
     },
   }));
+  // A compiled what-if as the compiler leaves it: no written leaders, so Paracosm writes each run's.
+  writeFileSync(join(directory, 'watch-unwritten-leaders.json'), JSON.stringify({
+    ...scenario,
+    id: 'watch-unwritten-leaders',
+    presets: [],
+    dataDrivenHooks: {
+      directorInstructions: '', departments: {}, postureRules: [], fingerprintAxes: [], politics: {}, reactionTemplate: '',
+    },
+  }));
   mars.id = 'watch-eight-figures';
   mars.ui.headerMetrics.push(
     { id: 'waterLitersPerDay', format: 'number' },

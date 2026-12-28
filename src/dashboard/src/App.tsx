@@ -63,6 +63,7 @@ import { lazyTab } from './components/layout/lazyTab';
 import { ProviderErrorBanner } from './components/layout/ProviderErrorBanner';
 // Toolbar merged into TopBar
 import { SimView } from './components/sim/SimView';
+import type { RunNotOpened } from './components/sim/VerdictKeys';
 import { PairRunHead, type RunHeadAction } from './components/sim/PairRunHead';
 import { EmptyTab } from './components/layout/EmptyTab';
 import { useOnline } from './components/quickstart/first-screen/useOnline';
@@ -82,6 +83,7 @@ import { ToastProvider, useToast } from './components/shared/Toast';
 import { ShortcutsOverlay } from './components/shared/ShortcutsOverlay';
 import { HowItWorksCard } from './components/quickstart/first-screen/HowItWorksCard';
 import { RunTurnsProvider } from './components/quickstart/first-screen/runTurns';
+import { askForLeaders } from './components/quickstart/first-screen/askedLeaders';
 import { readRunPick } from './components/quickstart/first-screen/runPick';
 import { searchWithSize } from './components/quickstart/first-screen/runSize.helpers';
 import {
@@ -1567,17 +1569,30 @@ function AppContent() {
     return side !== null && sse.runKey !== null ? { runKey: sse.runKey, side } : null;
   }, [replaySessionId, sse.runKey]);
   // The saved run a verdict's Share this run links to: the one the address replays, or this live run once the server
-  // has kept it. A run opened from a file or from this browser's history has none the server is known to hold.
-  const verdictRunId = replayOnScreen ?? (replaySessionId === null && sse.runKey !== null ? currentSessionId : null);
+  // has kept it: by its own save, since a fork's page keeps its parent's events. A run opened from a file or from this
+  // browser's history has none the server is known to hold.
+  const verdictRunId = replayOnScreen
+    ?? (replaySessionId === null && sse.runKey !== null && sse.simSaved ? findLatestSavedSessionId([sse.simSaved]) : null);
   // Change one thing and run it again: Run opens on the leaders of the run on screen, at its size, and starts nothing.
-  // A run of another scenario than the page's opens that scenario first, by the server's own link.
-  function changeOneThing() {
+  // A run of another scenario than the page's opens that scenario first, by the server's own link, once the server says
+  // this visitor can run it: a brief another visitor compiled for themselves answers 404, and Run would open on a
+  // scenario that is not the run's.
+  async function changeOneThing(): Promise<RunNotOpened | null> {
     const leaders = Math.max(2, gameState.actorIds.length);
+    const run = gameState.actorIds.map(id => gameState.actors[id]?.leader);
     const played = sse.runFacts?.scenarioId;
     if (played && played !== scenario.id) {
+      try {
+        const answer = await fetch(`/scenario?${new URLSearchParams({ id: played })}`, { cache: 'no-store' });
+        if (answer.status === 404) return 'missing';
+      } catch {
+        return 'unreachable';
+      }
+      askForLeaders(played, run);
       window.location.assign(createScenarioLeadersHref(played, leaders));
-      return;
+      return null;
     }
+    askForLeaders(scenario.id, run);
     chooseRunSection('simulation');
     setActiveTab('quickstart');
     const url = new URL(window.location.href);
@@ -1588,6 +1603,7 @@ function AppContent() {
       window.dispatchEvent(new PopStateEvent('popstate'));
     }
     window.dispatchEvent(new Event(RUN_LEADERS_REQUEST));
+    return null;
   }
   const showRunHead = activeTab === 'sim' && !showsDigitalTwin && replaySessionId === null &&
     (pairWatch || sse.runFacts?.leaders === 2) && runExists;
