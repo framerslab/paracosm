@@ -10,8 +10,9 @@
  * names opens by its id on the twin route, and any runnable scenario
  * carries a twin, so none is left out for its kind. The control opens on
  * the chosen example's own scenario, else on the scenario loaded on Run. A
- * choice here stays on this card: it loads nothing on Simulation and posts
- * no /scenario/switch.
+ * choice here stays on this card, whatever Run loads next, until another
+ * example or Clear: it loads nothing on Simulation and posts no
+ * /scenario/switch.
  *
  * Decider offers the default evaluator and the chosen world's own leaders,
  * the ones Run offers for that scenario; a choice of another world puts the
@@ -59,66 +60,7 @@ import {
   type TwinWorldSize,
   type WorldClock,
 } from './twin-run';
-
-/** What the server answered: nothing yet, an answer, a failure that is asked again, or that it holds no such thing. */
-type Answer<T> = { status: 'loading' } | { status: 'ready'; value: T } | { status: 'failed' } | { status: 'gone' };
-
-const FIRST_RETRY_MS = 2_000;
-const LONGEST_RETRY_MS = 15_000;
-
-/**
- * The server's answer for `key`, asked when the key is first given and
- * again by `again`. A failed read is asked again at 2 seconds and then at
- * doubling gaps up to 15, and at once when the browser comes back online;
- * an answer in hand stands while a later read fails. `ask` answers null for
- * what the server does not hold, which is not asked again. A null key asks
- * nothing.
- */
-function useAnswer<T>(
-  key: string | null,
-  ask: (key: string, signal: AbortSignal) => Promise<T | null>,
-): { answer: Answer<T>; again: () => void } {
-  const [held, setHeld] = useState<{ key: string; answer: Answer<T> } | null>(null);
-  const reload = useRef<() => void>(() => undefined);
-  useEffect(() => {
-    if (key === null) return undefined;
-    const controller = new AbortController();
-    let failures = 0;
-    let failed = false;
-    let latest = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const load = (): void => {
-      const request = ++latest;
-      clearTimeout(timer);
-      void ask(key, controller.signal).then((value) => {
-        if (controller.signal.aborted || request !== latest) return;
-        failures = 0;
-        failed = false;
-        setHeld({ key, answer: value === null ? { status: 'gone' } : { status: 'ready', value } });
-      }).catch(() => {
-        if (controller.signal.aborted || request !== latest) return;
-        failed = true;
-        setHeld((was) => (was !== null && was.key === key && was.answer.status === 'ready' ? was : { key, answer: { status: 'failed' } }));
-        timer = setTimeout(load, Math.min(FIRST_RETRY_MS * 2 ** failures, LONGEST_RETRY_MS));
-        failures += 1;
-      });
-    };
-    const online = (): void => {
-      if (failed) load();
-    };
-    reload.current = load;
-    load();
-    window.addEventListener('online', online);
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-      window.removeEventListener('online', online);
-      reload.current = () => undefined;
-    };
-  }, [key, ask]);
-  const again = useCallback(() => reload.current(), []);
-  return { answer: held !== null && held.key === key ? held.answer : { status: 'loading' }, again };
-}
+import { askWorld, useAnswer } from './useAnswer';
 
 /** The one key the list of worlds is asked under. */
 const WORLDS = 'worlds';
@@ -131,16 +73,6 @@ async function askWorlds(_key: string, signal: AbortSignal): Promise<CatalogScen
   const scenarios: unknown = body ? body.scenarios : undefined;
   const rows: unknown[] = Array.isArray(scenarios) ? scenarios : [];
   return rows.filter((row): row is CatalogScenario => typeof row === 'object' && row !== null && typeof (row as { id?: unknown }).id === 'string');
-}
-
-/** GET /scenario?id=: one world's clock, leaders and size, or null where the server holds no scenario of that id. */
-async function askWorld(id: string, signal: AbortSignal): Promise<ScenarioClientPayload | null> {
-  const res = await fetch(`/scenario?${new URLSearchParams({ id })}`, { signal });
-  if (res.status === 404 || res.status === 400) return null;
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const found = await res.json() as ScenarioClientPayload | null;
-  if (!found || found.id !== id) throw new Error('The answer is another scenario.');
-  return found;
 }
 
 /** The chosen example's own scenario, with its people and turns as the card holds them. */
@@ -207,12 +139,21 @@ export function useTwinRun(kept: TwinRunDraft, example: TwinExampleWorld | null)
   const onRun = loaded.current;
   const onRunWorld: TwinWorld | null = onRun ? { id: onRun.id, name: onRun.labels?.name?.trim() || onRun.id } : null;
 
-  const { answer: worlds, again: refreshWorlds } = useAnswer<CatalogScenario[]>(WORLDS, askWorlds);
+  const { answer: worlds, again: readWorldsAgain } = useAnswer<CatalogScenario[]>(WORLDS, askWorlds);
+  const listed = worlds.status === 'ready' ? new Map(worlds.value.map((row) => [row.id, row.name])) : null;
+  // The list leaves out a scenario that opens by its id alone, and one the server has let go: when it lacks the scenario
+  // loaded on Run, the server is asked for that one by its id, and only its answer that it holds none drops it.
+  const unlistedOnRun = onRunWorld && listed && !listed.has(onRunWorld.id) ? onRunWorld.id : null;
+  const { answer: onRunRead, again: readOnRunAgain } = useAnswer<ScenarioClientPayload>(unlistedOnRun, askWorld);
+  const heldOnRun = onRunRead.status === 'gone' ? null : onRunWorld;
+  const refreshWorlds = useCallback(() => {
+    readWorldsAgain();
+    readOnRunAgain();
+  }, [readWorldsAgain, readOnRunAgain]);
   useEffect(() => subscribeScenarioUpdates(window, refreshWorlds), [refreshWorlds]);
-  const listed = worlds.status === 'ready' ? new Set(worlds.value.map((row) => row.id)) : null;
-  const { world, letGo } = twinWorld({ chosen: draft.world, example, onRun: onRunWorld, listed });
+  const { world, letGo } = twinWorld({ chosen: draft.world, example, onRun: heldOnRun, listed });
   const ordered = worlds.status === 'ready' ? orderScenarios(worlds.value) : { bundled: [], yours: [] };
-  const choices = twinWorldChoices({ ...ordered, known: onRunWorld ? [world, onRunWorld] : [world] });
+  const choices = twinWorldChoices({ ...ordered, known: heldOnRun ? [world, heldOnRun] : [world] });
 
   // The world's clock, leaders and size: the card's own for the server's twin world, the page's for the scenario loaded
   // on Run, else read by the world's id.
@@ -281,9 +222,8 @@ export function useTwinRun(kept: TwinRunDraft, example: TwinExampleWorld | null)
     chooseWorld: (id) => {
       const picked = [...choices.bundled, ...choices.yours].find((choice) => choice.id === id);
       if (!picked) return;
-      // The world the card would open on is no choice of the visitor's: the card follows it again.
-      const opensOn = twinWorld({ chosen: null, example, onRun: onRunWorld, listed }).world;
-      setDraft((was) => ({ ...was, world: picked.id === opensOn.id ? null : picked, decider: null }));
+      // A pick stands, the world the card would open on included: another scenario loaded on Run leaves it as it is.
+      setDraft((was) => ({ ...was, world: picked, decider: null }));
     },
     chooseDecider: (name) => setDraft((was) => ({ ...was, decider: deciders.find((leader) => leader.name === name) ?? null })),
     setTurns: (text) => setDraft((was) => ({ ...was, turns: text })),

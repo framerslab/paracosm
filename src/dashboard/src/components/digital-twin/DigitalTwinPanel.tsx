@@ -199,18 +199,20 @@ export function deciderName(artifact: { scenarioExtensions?: unknown; decisions?
 /**
  * How long the change lasted against the run, from the run's file: the
  * times its turns stood at, the unit they are counted in and the change's
- * duration. Empty for a run with no turn or a change with no duration.
+ * duration. A change with no duration says so. Empty for a run with no turn
+ * and for a file that records no change.
  */
 export function lastsLine(artifact: { trajectory?: unknown; intervention?: unknown }): string {
   const trajectory = artifact.trajectory as { timeUnit?: { singular?: unknown; plural?: unknown }; timepoints?: unknown } | null | undefined;
-  const duration = (artifact.intervention as { duration?: { value?: unknown; unit?: unknown } } | null | undefined)?.duration;
+  const change = artifact.intervention as { duration?: { value?: unknown; unit?: unknown } | null } | null | undefined;
   const timepoints: unknown = trajectory ? trajectory.timepoints : undefined;
   const points: unknown[] = Array.isArray(timepoints) ? timepoints : [];
   const times = points.flatMap((point) => {
     const time = point && typeof point === 'object' ? (point as { time?: unknown }).time : undefined;
     return typeof time === 'number' && Number.isFinite(time) ? [time] : [];
   });
-  if (times.length === 0 || !duration || typeof duration.value !== 'number' || typeof duration.unit !== 'string') return '';
+  if (times.length === 0 || !change) return '';
+  const { value, unit } = change.duration ?? {};
   const one = trajectory?.timeUnit?.singular;
   const many = trajectory?.timeUnit?.plural;
   return changeSpanLine({
@@ -218,7 +220,7 @@ export function lastsLine(artifact: { trajectory?: unknown; intervention?: unkno
     unit: typeof one === 'string' && one.trim()
       ? { one: one.trim().toLowerCase(), many: typeof many === 'string' && many.trim() ? many.trim().toLowerCase() : `${one.trim().toLowerCase()}s` }
       : null,
-    duration: { value: duration.value, unit: duration.unit },
+    duration: typeof value === 'number' && typeof unit === 'string' ? { value, unit } : null,
   });
 }
 
