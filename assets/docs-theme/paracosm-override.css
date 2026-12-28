@@ -294,8 +294,10 @@ dialog#tsd-search[open] {
 /* Copy on a code sample shows only while the sample is pointed at or holds
    focus (the server makes each sample focusable, so a tap on it shows Copy
    too). Hidden, it keeps its place and its stop in the tab order, and takes
-   no press. TypeDoc marks the key visible for a moment after a copy. */
+   no press. TypeDoc marks the key visible for a moment after a copy. Its
+   word is 14 px, the smallest text on the site. */
 pre > button {
+  font-size: 14px;
   opacity: 0;
   pointer-events: none;
 }
