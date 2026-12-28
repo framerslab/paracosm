@@ -171,6 +171,14 @@
   gap: var(--frame-gap);
 
   > button { white-space: nowrap; }
+
+  // On a phone a long key's words take two lines, so each key stands whole in the row's view.
+  @media (width < 600px) {
+    > button:not(.reportKey) {
+      max-inline-size: 160px;
+      white-space: normal;
+    }
+  }
 }
 
 @media (min-width: 600px) {
