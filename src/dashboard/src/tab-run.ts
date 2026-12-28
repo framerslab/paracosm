@@ -84,3 +84,26 @@ export function tabRunHeader(runKey: string | null | undefined, storage: () => T
   const run = runKey ? readTabRun(storage) : null;
   return run && run.runKey === runKey ? { [RUN_TOKEN_HEADER]: `${run.runKey}.${run.runToken}` } : {};
 }
+
+const DROPPED_RUN_KEY = 'paracosm:droppedRun';
+
+/**
+ * Notes the run this tab took off its page while the server went on holding
+ * it (a digital twin's result the visitor cleared), in place of the one
+ * before it. The feed replays that run on every connect, a reload's among
+ * them, and the tab skips it.
+ */
+export function noteDroppedRun(runKey: string, storage: () => TabStorage = tabStorage): void {
+  try {
+    storage().setItem(DROPPED_RUN_KEY, runKey);
+  } catch { /* storage unavailable: the page skips the run until it is loaded again */ }
+}
+
+/** The run {@link noteDroppedRun} noted last in this tab, or null for none. */
+export function readDroppedRun(storage: () => TabStorage = tabStorage): string | null {
+  try {
+    return storage().getItem(DROPPED_RUN_KEY);
+  } catch {
+    return null;
+  }
+}

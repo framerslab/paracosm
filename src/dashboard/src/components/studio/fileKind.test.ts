@@ -6,6 +6,7 @@ import { bundleRefused, kindLine, notAStudioFile } from './fileKind.js';
 test('the kind line says what a file is and where it opens', () => {
   assert.equal(kindLine('mars.json', 'scenario'), 'mars.json is a scenario. It opens here to edit.');
   assert.equal(kindLine('run-950.json', 'run_watch'), 'run-950.json is a saved run. Opening it on Watch…');
+  assert.equal(kindLine('digital-twin-maria-chen-21events.json', 'twin_watch'), 'digital-twin-maria-chen-21events.json is a digital twin’s saved run. Opening it on Watch…');
   assert.equal(kindLine('pair.json', 'bundle', 12), 'pair.json is a bundle of 12 runs. Opening it in Studio…');
 });
 

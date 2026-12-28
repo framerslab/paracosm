@@ -4,10 +4,12 @@
  * The contract: `paracosm.agentos.sh/sessions` (and its replay surface)
  * must only ever expose runs that played to completion. The gating
  * itself lives in `server-app.ts` (`autoSaveOnComplete(run)`), over each
- * visitor's run and its own flags (src/server/live-runs.ts): a Digital
- * Twin run, `run.aborted`, `run.errored`, `run.saved`, an empty
- * `run.buffer`, `turnDoneCount < AUTO_SAVE_MIN_TURNS`, and `turnDoneCount <
- * expectedTurnDone` all short-circuit before `saveSession` is called.
+ * visitor's run and its own flags (src/server/live-runs.ts): `run.aborted`,
+ * `run.errored`, `run.saved`, an empty `run.buffer`, `turnDoneCount <
+ * AUTO_SAVE_MIN_TURNS`, and `turnDoneCount < expectedTurnDone` all
+ * short-circuit before `saveSession` is called. A Digital Twin run passes
+ * the same gates: one that finished is saved, marked as a twin's, and one
+ * that failed or was stopped is not (tests/cli/server-app-twin-kept.test.ts).
  *
  * The store itself does NOT re-validate the gate — performance + design
  * separation. These tests pin the store contract (eviction, save +

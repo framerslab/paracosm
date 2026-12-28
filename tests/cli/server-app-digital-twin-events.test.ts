@@ -8,6 +8,10 @@
  * it, and it never stops another visitor's run. The tests that send no cookie
  * are the anonymous caller, one visitor throughout.
  *
+ * A twin that finishes writes its artifact in a `result` frame before its end
+ * and is saved as a session; one its visitor replaced is not. What becomes
+ * of the saved session is in server-app-twin-kept.test.ts.
+ *
  * Every test goes through createMarsServer over HTTP with the scenario JSON
  * under scenarios/. Only the engine is stubbed: `intervene` would call a
  * model on every turn.
@@ -155,7 +159,7 @@ test("each engine event goes out as a sim event tagged with its leader, between 
     assert.deepEqual(((await res.json()) as { artifact: unknown }).artifact, artifact);
 
     const frames = await readReplay(base);
-    assert.deepEqual(frames.map(f => f.event).filter(e => e !== 'sim_saved'), ['active_scenario', 'status', 'sim', 'sim', 'complete']);
+    assert.deepEqual(frames.map(f => f.event).filter(e => e !== 'sim_saved'), ['active_scenario', 'status', 'sim', 'sim', 'result', 'complete']);
     assert.equal(frames[0].data.id, scenario.id);
     assert.equal(frames[0].data.runKey, 'page-run-key-1');
     assert.equal(frames[1].data.maxTurns, 2);
@@ -163,7 +167,10 @@ test("each engine event goes out as a sim event tagged with its leader, between 
     assert.deepEqual((frames[1].data.actors as Array<{ name: string }>).map(a => a.name), [LEADER]);
     assert.deepEqual(frames[2].data, turnStart);
     assert.deepEqual(frames[3].data, turnDone);
-    assert.notEqual(frames[4].data.aborted, true);
+    // The run's result carries the artifact the answer carries, under its leader's name.
+    assert.equal(frames[4].data.leader, LEADER);
+    assert.deepEqual(frames[4].data.artifact, artifact);
+    assert.notEqual(frames[5].data.aborted, true);
 
     // A subscriber to one leader gets that leader's events; the run's
     // opening and end reach every subscriber.
@@ -189,20 +196,37 @@ test('a request that names no run key gets one from the server, and a malformed 
   });
 });
 
-test('a Digital Twin run is not saved as a session: its artifact comes back in its answer', async () => {
+test('a Digital Twin run that finishes is saved as a session, named by its subject and its change', async () => {
   await withServer(async ({ onEvent }) => {
     onEvent?.(turnStart);
     onEvent?.(turnDone);
-    return { metadata: { runId: 'twin-1' } };
+    return { metadata: { runId: 'twin-1' }, subject: body().subject, intervention: body().intervention };
   }, async base => {
     assert.equal((await post(base, '/api/quickstart/simulate-intervention', body())).status, 200);
     await waitFor(async () => (await readReplay(base)).some(f => f.event === 'sim_saved'), 'the save outcome');
     const saved = (await readReplay(base)).find(f => f.event === 'sim_saved');
-    assert.deepEqual(saved?.data, { status: 'skipped', reason: 'digital_twin' });
-    // The session store opens in the background.
-    await waitFor(async () => (await fetch(`${base}/sessions`)).ok, 'the session store');
-    const sessions = (await (await fetch(`${base}/sessions`)).json()) as { sessions: unknown[] };
-    assert.deepEqual(sessions.sessions, []);
+    assert.equal(saved?.data.status, 'saved', JSON.stringify(saved?.data));
+    assert.equal(saved?.data.turnCount, 1);
+    const { sessions } = (await (await fetch(`${base}/sessions`)).json()) as { sessions: Array<Record<string, unknown>> };
+    assert.equal(sessions.length, 1);
+    assert.equal(sessions[0].id, saved?.data.id);
+    assert.equal(sessions[0].kind, 'digital-twin');
+    assert.deepEqual(sessions[0].twin, { subject: 'Maria Chen', intervention: 'Semaglutide' });
+    assert.equal(sessions[0].scenarioId, scenario.id);
+  });
+});
+
+test('a Digital Twin run that finished no turn is not saved', async () => {
+  await withServer(async ({ onEvent }) => {
+    onEvent?.(turnStart);
+    return { metadata: { runId: 'twin-1' }, subject: body().subject, intervention: body().intervention };
+  }, async base => {
+    assert.equal((await post(base, '/api/quickstart/simulate-intervention', body())).status, 200);
+    await waitFor(async () => (await readReplay(base)).some(f => f.event === 'sim_saved'), 'the save outcome');
+    const saved = (await readReplay(base)).find(f => f.event === 'sim_saved');
+    assert.deepEqual(saved?.data, { status: 'skipped', reason: 'below_min_turns', turnDoneCount: 0, minTurns: 1 });
+    const { sessions } = (await (await fetch(`${base}/sessions`)).json()) as { sessions: unknown[] };
+    assert.deepEqual(sessions, []);
   });
 });
 
@@ -229,7 +253,12 @@ test("a caller's run started during their Digital Twin run replaces it: the twin
     assert.equal(frames[0].event, 'active_scenario');
     assert.notEqual(frames[0].data.runKey, 'page-run-key-1');
     assert.deepEqual(frames.filter(f => f.event === 'sim'), [], "the new run's buffer holds none of the twin's events");
+    assert.deepEqual(frames.filter(f => f.event === 'result'), [], "nor the twin's result");
     assert.deepEqual(frames.filter(f => f.event === 'complete'), [], "the twin's end does not end the new run");
+    // A twin its visitor replaced keeps nothing: its end reached no save.
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const { sessions } = (await (await fetch(`${base}/sessions`)).json()) as { sessions: unknown[] };
+    assert.deepEqual(sessions, [], 'no session was saved for the replaced twin');
   });
 });
 
@@ -258,9 +287,11 @@ test('a run the provider stopped ends as aborted, as a pair run does', async () 
     return { metadata: { runId: 'twin-1' }, providerError: { kind: 'quota', message: 'No credits' } };
   }, async base => {
     assert.equal((await post(base, '/api/quickstart/simulate-intervention', body())).status, 200);
-    const end = (await readReplay(base)).filter(f => f.event === 'complete');
+    const frames = await readReplay(base);
+    const end = frames.filter(f => f.event === 'complete');
     assert.equal(end.length, 1);
     assert.equal(end[0].data.aborted, true);
+    assert.deepEqual(frames.filter(f => f.event === 'result'), [], 'a run cut short writes no result');
   });
 });
 

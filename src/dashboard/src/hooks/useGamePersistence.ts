@@ -53,7 +53,20 @@ export type ParseResult =
       dashboardVersion: number;
     };
 
+/** What a run file is, where it is not a Simulation's: a digital twin's run (components/digital-twin/keptTwin.ts). */
+export type RunFileKind = 'digital-twin';
+
+/** What a save may add to the file Save writes. */
+export interface SaveOptions {
+  /** Marks the file as a digital twin's run. */
+  kind?: RunFileKind;
+  /** The file's name, in place of the scenario's short name and the count of events. */
+  fileName?: string;
+}
+
 interface GameData {
+  /** `digital-twin` for a digital twin's run file; absent for a Simulation's. */
+  kind?: RunFileKind;
   config: Record<string, unknown> | null;
   provenance?: RunProvenance;
   events: SimEvent[];
@@ -76,11 +89,13 @@ export function useGamePersistence(
    * Downloads a run file. `stamp` names the scenario the run was made
    * under when it is not the one on screen (a run the browser keeps);
    * `null` writes the file with no stamp, as older saves have, when the
-   * run's scenario is not known well enough to stamp it.
+   * run's scenario is not known well enough to stamp it. `options` marks a
+   * digital twin's file and names it.
    */
-  const save = useCallback((events: SimEvent[], results: unknown[], verdict?: Record<string, unknown> | null, provenance?: RunProvenance | null, stamp?: SavedScenarioStamp | null) => {
+  const save = useCallback((events: SimEvent[], results: unknown[], verdict?: Record<string, unknown> | null, provenance?: RunProvenance | null, stamp?: SavedScenarioStamp | null, options?: SaveOptions) => {
     const fileStamp = stamp === undefined ? scenarioStamp : stamp ?? undefined;
     const data: GameData = {
+      ...(options?.kind ? { kind: options.kind } : {}),
       config: null,
       provenance: exportProvenance(provenance, verdict),
       events,
@@ -93,7 +108,7 @@ export function useGamePersistence(
       schemaVersion: CURRENT_SCHEMA_VERSION,
       ...(fileStamp ? { scenario: fileStamp } : {}),
     };
-    downloadJson(JSON.stringify(data, null, 2), `${fileStamp?.shortName ?? scenarioShortName}-${events.length}events.json`);
+    downloadJson(JSON.stringify(data, null, 2), options?.fileName ?? `${fileStamp?.shortName ?? scenarioShortName}-${events.length}events.json`);
   }, [scenarioShortName, scenarioStamp]);
 
   /**

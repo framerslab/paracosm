@@ -218,6 +218,31 @@ export function movedRunSettingsHref(href: string): string | null {
   return namesRunSettingsInSettings(new URL(href)) ? createRunSettingsHref(href) : null;
 }
 
+/** The value of `focus` that opens the Run tab on the leaders of the next run. */
+export const RUN_LEADERS_FOCUS = 'leaders';
+
+/**
+ * The window event that asks an open Run tab for the leaders of the next run,
+ * in view with the focus on them: the verdict's Change one thing and run it
+ * again sends it, since the Run tab stays on the page behind the others.
+ */
+export const RUN_LEADERS_REQUEST = 'paracosm:run-leaders';
+
+/**
+ * The address that opens Run on another scenario's leaders, for a run of as
+ * many as the run watched (`size`, left out for a pair). The server makes the
+ * scenario the visitor's pick, as its own link does, and answers with the Run
+ * tab, the rest of the query kept. It starts no run.
+ */
+export function createScenarioLeadersHref(scenarioId: string, leaders = 2): string {
+  return `/sim/scenario/${encodeURIComponent(scenarioId)}?focus=${RUN_LEADERS_FOCUS}${leaders > 2 ? `&size=${leaders}` : ''}`;
+}
+
+/** Whether an address opens the Run tab on the leaders of the next run. */
+export function requestsRunLeadersFocus(href: string): boolean {
+  return new URL(href).searchParams.get('focus') === RUN_LEADERS_FOCUS && getDashboardTabFromHref(href) === 'quickstart';
+}
+
 /** A provider key field in Settings that a link can focus. */
 export type SettingsKeyField = 'openai' | 'anthropic';
 

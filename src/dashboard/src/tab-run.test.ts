@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { forgetTabRun, keepTabRun, newRunToken, readTabRun, tabRunHeader } from './tab-run.js';
+import { forgetTabRun, keepTabRun, newRunToken, noteDroppedRun, readDroppedRun, readTabRun, tabRunHeader } from './tab-run.js';
 
 /** One browser tab's session storage. */
 function tabStorage() {
@@ -64,4 +64,16 @@ test('storage that is blocked, or holds no run, reads as none', () => {
     for (const key of held.keys()) held.set(key, entry);
     assert.equal(readTabRun(storage), null, entry);
   }
+});
+
+test('a tab keeps the key of the run it took off its page last, beside the run it started', () => {
+  const { storage } = tabStorage();
+  assert.equal(readDroppedRun(storage), null);
+  keepTabRun('run-1', TOKEN, storage);
+  noteDroppedRun('run-1', storage);
+  noteDroppedRun('run-2', storage);
+  assert.equal(readDroppedRun(storage), 'run-2');
+  assert.equal(readTabRun(storage)?.runKey, 'run-1');
+  noteDroppedRun('run-3', blocked);
+  assert.equal(readDroppedRun(blocked), null);
 });

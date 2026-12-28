@@ -24,6 +24,9 @@ const EVENTS = Object.freeze({
   // A run key's press, or Run this what-if, with no free run left plays a saved run on Watch in its place.
   saved_run_shown_instead: rule(true, { reason: ['no_free_run', 'demo_limit'] }),
   qs_pair_switch: rule(false, { to: ['1', '2'] }),
+  // A pair's optional question on Run, "Who do you think will win?": a leader
+  // picked by its place, or the pick cleared. Measured alone, and no name.
+  qs_pick: rule(false, { pick: ['left', 'right', 'cleared'] }, false),
   qs_prompt_open: rule(true, { side: ['left', 'right'] }),
   watch_view: rule(true, { size: ['pair', 'cohort_small', 'cohort_large'], state: ['running', 'ended', 'saved'] }, false),
   watch_stop: rule(true, { step: ['asked', 'confirmed', 'kept_watching'] }, false),
@@ -57,6 +60,9 @@ const EVENTS = Object.freeze({
   leader_card_open: rule(false, { surface: ['home', 'watch'], trait_model: ['hexaco', 'ai_agent', 'other', 'none'] }),
   watch_fold: rule(false, { fold: ['crisis', 'reasoning', 'judge'] }, false),
   watch_copy: rule(false, { result: ['copied', 'refused'] }, false),
+  // The verdict's line about the visitor's pick, shown once a run: whether
+  // the judge chose the leader they picked.
+  watch_pick_shown: rule(false, { matched: ['true', 'false'] }, false),
   watch_report_open: rule(true, { from: ['verdict'] }, false),
   tab_change: rule(false, { to: ['quickstart', 'sim', 'reports', 'studio', 'viz', 'chat', 'library', 'settings', 'about'] }),
   // The Chat tab: it shows (once a page load), a person is chosen, a message

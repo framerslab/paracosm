@@ -2767,13 +2767,12 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       liveRuns.settleSave(run);
       emitSaveStatus('skipped', { reason, ...detail });
     };
-    // A digital-twin run's artifact comes back in its answer, and a saved
-    // session replays in the two-column layout, which has no place for it.
-    if (run.kind === 'intervention') {
-      console.log('[sessions] auto-save skipped: digital-twin run');
-      skipForGood('digital_twin');
-      return;
-    }
+    // A digital-twin run is saved as any run is, under the gates below: a
+    // twin that failed or that its provider stopped ends aborted or errored
+    // and is not saved, and a twin its visitor replaced was dropped, so its
+    // end never comes here. Its saved session holds its artifact in the
+    // `result` frame the route wrote, and the dashboard opens it in the
+    // twin's own view.
     if (!sessionStore) {
       // Not decided: a restart that opens the store saves the run.
       console.log('[sessions] auto-save skipped: session store not initialized');
@@ -2916,6 +2915,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // unawaited. Emits a second `sim_saved` event when the title
       // lands so the dashboard can patch its in-memory session list
       // without a round-trip to /sessions.
+      // A digital twin's saved run is named by its subject and its change,
+      // which its row holds: no model is asked for a title, so keeping a
+      // twin costs no call.
+      if (run.kind === 'intervention') return;
       // A run read back after a restart holds no config, so the key that
       // paid for it is gone: it gets no title from a model, since the call
       // would bill the host's key or reach a provider the visitor did not
@@ -4470,8 +4473,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
                   ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
                 }
               : null;
+            const { visitorId, setCookie } = runVisitorFor(req);
             const run = liveRuns.open({
-              visitorId: runVisitorFor(req).visitorId,
+              visitorId,
               kind: 'intervention',
               scenario,
               seedText: briefFor(scenario.id, req, compiledScenarioMeta.get(scenario.id)?.seedText) ?? null,
@@ -4502,6 +4506,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             return {
               runKey: run.key,
               visitorId: run.visitorId,
+              ...(setCookie ? { setCookie } : {}),
               broadcast: liveRuns.broadcastFor(run),
               ...(run.controller ? { signal: run.controller.signal } : {}),
               finish: () => liveRuns.finish(run),
@@ -6124,11 +6129,17 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // read once from its frames, since the Library lists it as a row.
         const unrecorded = recorded ? sessions.filter(meta => !meta.pinned && !recorded.has(meta.id)).map(meta => meta.id) : [];
         const summaries = unrecorded.length > 0 ? await summariseSessions(sessionStore, unrecorded).catch(() => new Map()) : new Map();
+        // It carries its launch's key too, as a run record's row does: the
+        // Library knows the copy its browser keeps of the run by it, so a
+        // delete takes that copy as well.
+        const launches = unrecorded.length > 0 ? await sessionStore.runKeysOf(unrecorded).catch(() => new Map<string, string>()) : new Map<string, string>();
         const answer = recorded ? sessions.map(meta => {
           const summary = summaries.get(meta.id);
+          const launchKey = launches.get(meta.id);
           return {
             ...meta,
             recorded: recorded.has(meta.id),
+            ...(launchKey !== undefined ? { launchKey } : {}),
             ...(summary ? {
               outcome: summary.outcome,
               trajectory: summary.trajectory,

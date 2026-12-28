@@ -11,6 +11,7 @@
 import type { ExampleRun, RunGroupRow, RunOutcome, RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
+import { twinArtifactOf, twinNamesOf, twinWords, type TwinNames } from '../digital-twin/keptTwin.js';
 
 /** One leader as a row names them. */
 export interface RowLeader {
@@ -74,6 +75,25 @@ export interface LibraryRow {
    * before its record kept it).
    */
   trajectoryMetric?: string;
+  /**
+   * A digital twin's run: its subject and its change, by name (each empty
+   * where the run names neither). Its row and its panel say it is a digital
+   * twin, and offer what a twin has: Watch, its link, a delete. Absent for a
+   * Simulation's run.
+   */
+  twin?: TwinNames;
+}
+
+/** What a digital twin's row and panel say it is. */
+export const DIGITAL_TWIN = 'Digital twin';
+
+/**
+ * What a twin adds to its row: its names, and its subject and its change as
+ * the row's title. The line a row draws is population by turn, which says
+ * nothing of a run about one subject, so a twin's row draws none.
+ */
+function twinRow(twin: TwinNames): Pick<LibraryRow, 'twin' | 'title' | 'trajectory'> {
+  return { twin, title: twinWords(twin) || undefined, trajectory: [] };
 }
 
 /** The address key of an example run: `example:` and its saved session's id. */
@@ -154,7 +174,9 @@ export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, str
     openId: meta.id,
     sessionId: meta.id,
     durationMs: meta.durationMs,
+    ...(meta.launchKey ? { launchKey: meta.launchKey } : {}),
     title: meta.title,
+    ...(meta.kind === 'digital-twin' ? twinRow(meta.twin ?? { subject: '', intervention: '' }) : {}),
   };
 }
 
@@ -231,6 +253,7 @@ export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, 
   const scenario = typeof facts?.scenarioName === 'string' && facts.scenarioName
     ? facts.scenarioName
     : scenarioName(typeof facts?.scenarioId === 'string' ? facts.scenarioId : entry.scenarioShortName, names);
+  const twin = twinArtifactOf(entry.results);
   return {
     key: browserKey(entry.id),
     kind: 'browser',
@@ -249,18 +272,21 @@ export function browserRow(entry: LocalHistoryEntry, names: ReadonlyMap<string, 
     openId: String(entry.id),
     entryId: entry.id,
     launchKey: entry.runKey,
+    ...(twin ? twinRow(twinNamesOf(twin) ?? { subject: '', intervention: '' }) : {}),
   };
 }
 
 /**
- * Whether a row holds the search's words: its scenario, or one of its
- * leaders' names or archetypes, as far as the browser knows them.
+ * Whether a row holds the search's words: its scenario, one of its
+ * leaders' names or archetypes, as far as the browser knows them, or a
+ * digital twin's subject or change.
  */
 export function rowMatches(row: LibraryRow, q: string | undefined): boolean {
   if (!q) return true;
   const words = q.toLowerCase();
   const leaders = row.searchLeaders ?? row.leaders.map(leader => leader.name);
-  return row.scenario.toLowerCase().includes(words) || leaders.some(name => name.toLowerCase().includes(words));
+  const named = row.twin ? [...leaders, row.twin.subject, row.twin.intervention] : leaders;
+  return row.scenario.toLowerCase().includes(words) || named.some(name => name.toLowerCase().includes(words));
 }
 
 /**
@@ -318,6 +344,11 @@ export function outcomeWords(outcome: RunOutcome): string {
   }
 }
 
+/** What a row says of how its run came out: nothing for a digital twin's, which no judge compares with another run. */
+export function rowOutcome(row: Pick<LibraryRow, 'outcome' | 'twin'>): string {
+  return row.twin && row.outcome.kind === 'none' ? '' : outcomeWords(row.outcome);
+}
+
 /** The Cost cell: dollars and cents, "under $0.01" below a cent, "Not recorded" where the record holds none. */
 export function costWords(costUSD: number | undefined): string {
   if (costUSD === undefined || !Number.isFinite(costUSD)) return 'Not recorded';
@@ -361,18 +392,20 @@ function leadersSpoken(row: Pick<LibraryRow, 'leaders' | 'leaderCount'>): string
 /**
  * A row's name: "Mars Genesis, Aria Chen and Dietrich Voss, 6 turns, 8
  * December 2026, $0.34, Verdict: Dietrich Voss", led by the run's title
- * where it has one of its own.
+ * where it has one of its own. A digital twin's is led by its subject and
+ * its change, and says it is one: "Maria Chen, Semaglutide, Digital twin, ...".
  */
 export function rowName(row: LibraryRow): string {
   return [
     ownTitle(row) ?? '',
     row.kind === 'example' ? 'Example run' : row.kind === 'browser' ? 'Kept in this browser only' : '',
+    row.twin ? DIGITAL_TWIN : '',
     row.scenario,
     leadersSpoken(row),
     turnsWords(row.turns).words,
     dateWords(row.createdAt).full,
     costWords(row.costUSD),
-    outcomeWords(row.outcome),
+    rowOutcome(row),
   ].filter(Boolean).join(', ');
 }
 

@@ -14,6 +14,7 @@ import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectio
 import { readDraftObject } from './builder-draft';
 import { noRunImpressions, type RunEntry, type RunImpressions } from './first-screen/StartBand';
 import { chosenRunFields, presetLeadersForLaunch, readLaunchSettings, rememberLaunch, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
+import { bindPickToRun } from './first-screen/runPick';
 import { useServerFacts } from './first-screen/useServerFacts';
 import type { ActorConfig } from '../../../../engine/types.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
@@ -92,6 +93,10 @@ export interface QuickstartViewProps {
   /** Returns the visitor to the Run tab after a digital-twin failure.
    *  Returns false if the visitor has already left that run. */
   onInterventionError?: (message: string, runKey: string) => boolean | void;
+  /** Forwarded to the InterventionDemoCard: the run's answer was lost on its
+   *  way. When App.tsx goes on with the run from its stream, what the run came
+   *  to: null, or the words of its failure. */
+  onInterventionAnswerLost?: (runKey: string) => Promise<string | null> | null;
 }
 
 /** The fields of /setup's answer a launch reads: where the run opens, its key and the token this tab keeps of it. */
@@ -104,6 +109,8 @@ function handOffLaunch(redirect: string, { runKey, runToken }: SetupAnswer, body
   // the run key to show that run's verdict and notices when it finishes.
   try { window.localStorage.setItem('paracosm:launchPending', '1'); } catch { /* private mode */ }
   keepTabRun(runKey, runToken);
+  // The leader the visitor picked for this pair stays in the tab with it: Watch says at its verdict whether the judge agreed.
+  bindPickToRun(runKey, scenarioId, Array.isArray(body.actors) ? body.actors.length : 0);
   markRunLaunchHandoff(runKey, Boolean(normalizeCredential(body.apiKey) || normalizeCredential(body.anthropicKey)));
   // A run key's launch keeps counting on the run's page.
   carryOnePressWait();
@@ -147,7 +154,7 @@ function mapLaunchErrorToMessage(raw: string): string {
 }
 
 /** Keeps Run drafts and compile state mounted while Watch receives events. */
-export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, twinOpening, onSimulationStarting }: QuickstartViewProps) {
+export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, onInterventionAnswerLost, twinOpening, onSimulationStarting }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { adminConfig } = useServerFacts();
   const { toast } = useToast();
@@ -459,6 +466,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
             onRunStart={onInterventionStart}
             onLaunch={onInterventionLaunch}
             onError={onInterventionError}
+            onAnswerLost={onInterventionAnswerLost}
             onLaunchPending={setTwinPending}
             onDraft={setTwinDraft}
           />

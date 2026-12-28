@@ -31,6 +31,8 @@ import { useWatchFocus } from './watchFocus';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { VerdictPanel } from './VerdictCard';
 import { PairVerdict } from './PairVerdict';
+import { VerdictKeys, type VerdictNext } from './VerdictKeys';
+import type { PickSide } from '../quickstart/first-screen/runPick';
 import { fictionNoteOf } from './fiction-notes';
 import { useRecordedHeaderMetrics, useScenarioById } from '../../hooks/useScenario';
 import { PairFigures } from './PairFigures';
@@ -59,6 +61,10 @@ interface SimViewProps {
   runFacts: RunFacts | null;
   readerStopped: boolean;
   onOpenReport: () => void;
+  /** What the verdict's Change one thing and Share keys do for the run on screen. */
+  verdictNext: VerdictNext;
+  /** The visitor's pick on Run for the run on screen, with that run's key; null for a run with none. */
+  pick?: { runKey: string; side: PickSide } | null;
   watchRun?: boolean;
   sseStatus?: string;
   /** The page has read what run its source holds (useSSE's `feedRead`).
@@ -107,6 +113,10 @@ interface SimViewProps {
    *  figures: a run on the visitor's own key that the server acknowledged
    *  under its key. Unset shows none. */
   interventionUsage?: boolean;
+  /** A saved digital twin is on its way (its replay has named itself and
+   *  its result has not come): SimView holds its loading shapes in place of
+   *  the parallel-actor layout, which has no place for a twin. */
+  interventionPending?: boolean;
   /** True once the twin the progress view shows was stopped before its last
    *  turn: the view keeps what arrived and plays it back, and no result
    *  follows. */
@@ -114,6 +124,9 @@ interface SimViewProps {
   /** Clears the intervention artifact so SimView returns to the standard
    *  parallel-actor layout. */
   onInterventionDismiss?: () => void;
+  /** Downloads the twin's run file. Absent when the page holds none of the
+   *  run's events to write. */
+  onInterventionDownload?: () => void;
   /** A turn asked for from Chat whose row Watch is to show. Only the
    *  side-by-side layout has turn rows, so while one is asked Watch opens
    *  in it, a cohort of more than 50 included. */
@@ -125,7 +138,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, interventionArtifact, interventionRunning, interventionState = state, interventionUsage = false, interventionStopped = false, onInterventionDismiss, askedTurn = null }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, verdictNext, pick = null, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, interventionArtifact, interventionRunning, interventionPending = false, interventionState = state, interventionUsage = false, interventionStopped = false, onInterventionDismiss, onInterventionDownload, askedTurn = null }: SimViewProps) {
   const scenario = useScenarioContext();
   // Digital-twin short-circuit: when the dashboard receives an artifact
   // produced by simulateIntervention (subject + intervention populated),
@@ -136,10 +149,15 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     return (
       <div className={styles.root}>
         <div className={styles.scrollableBody}>
-          <DigitalTwinPanel artifact={interventionArtifact} state={interventionState} onDismiss={onInterventionDismiss} showUsage={interventionUsage} />
+          <DigitalTwinPanel artifact={interventionArtifact} state={interventionState} onDismiss={onInterventionDismiss} onDownload={onInterventionDownload} showUsage={interventionUsage} />
         </div>
       </div>
     );
+  }
+  // A saved twin whose result is still on its way: the tab's loading shapes,
+  // with the feed's own Retry when the saved run stopped arriving.
+  if (interventionPending) {
+    return <TabLoading tab="SimView" scenarioRetrying={scenarioRetrying} failed={feedFailed} onRetry={retryFeed} />;
   }
   // Live phase: server is still streaming SSE events for this run. We
   // know the prefilled subject + intervention from the click that
@@ -378,7 +396,10 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const oneLeader = !pair && !cohort && columnsVisible;
 
   const verdictPanel = !pair && state.isComplete && verdict?.winner
-    ? <VerdictPanel key="verdict" verdict={verdict} shownRun={shownRun} />
+    ? <Fragment key="verdict">
+      <VerdictPanel verdict={verdict} shownRun={shownRun} />
+      <VerdictKeys key={shownRun} {...verdictNext} className={styles.verdictKeys} />
+    </Fragment>
     : null;
   const trace = <TracePanel lines={runView.lines} arriving={runView.arriving} turn={playhead.selected === null ? 0 : turn}
     lit={runView.lit} onPoint={runView.point} onPin={runView.pinLine} card={runView.card} ofTurn={runView.ofTurn}
@@ -442,6 +463,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     pending={pending}
     reveal={playhead.mode !== 'hold' && verdictFollows}
     onReport={onOpenReport}
+    next={verdictNext}
+    pick={pick}
     onAllTurns={() => {
       setStack(shownRun ?? '');
       requestAnimationFrame(() => document.getElementById('watch-back-to-one')?.focus());

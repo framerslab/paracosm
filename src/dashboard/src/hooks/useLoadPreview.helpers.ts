@@ -6,6 +6,7 @@
  *
  * @module paracosm/cli/dashboard/hooks/useLoadPreview.helpers
  */
+import { isTwinRunFile, twinNamesOfFile, type TwinNames } from '../components/digital-twin/keptTwin.js';
 
 /**
  * Comparison outcome between a file's declared/inferred scenario and the
@@ -47,9 +48,16 @@ export interface PreviewMetadata {
   fileSize: string;
   /**
    * Scenario match outcome vs the dashboard's active scenario. Only
-   * present when a `currentScenario` was supplied.
+   * present when a `currentScenario` was supplied, and never for a digital
+   * twin's file: it opens in the twin's own view, which reads nothing of
+   * the page's scenario.
    */
   scenarioMatch?: ScenarioMatch;
+  /**
+   * Present for a digital twin's run file: its subject and its change, each
+   * by name, and empty where the file names neither.
+   */
+  twin?: TwinNames;
 }
 
 /** Identity extracted from a saved file for match comparison. */
@@ -127,8 +135,12 @@ export function extractPreviewMetadata(
 
   const scenarioName = inferScenarioName(obj, events);
 
+  const twin: TwinNames | undefined = isTwinRunFile(data)
+    ? twinNamesOfFile(data) ?? { subject: '', intervention: '' }
+    : undefined;
+
   let scenarioMatch: ScenarioMatch | undefined;
-  if (currentScenario) {
+  if (currentScenario && !twin) {
     const identity = inferScenarioIdentity(data);
     scenarioMatch = {
       state: computeMatchState(identity, currentScenario),
@@ -148,6 +160,7 @@ export function extractPreviewMetadata(
     fileName: file?.name ?? '',
     fileSize: file ? formatFileSize(file.size) : '',
     ...(scenarioMatch ? { scenarioMatch } : {}),
+    ...(twin ? { twin } : {}),
   };
 }
 

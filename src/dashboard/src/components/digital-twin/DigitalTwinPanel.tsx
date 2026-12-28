@@ -19,9 +19,11 @@ import { AiWritten, isAiWritten } from '../shared/AiWritten';
  *    acknowledged
  *
  * Designed to be self-contained: takes a single `artifact` prop and
- * renders read-only. The "dismiss" button calls `onDismiss` which the
- * parent (App.tsx) uses to clear the in-memory intervention artifact
- * and re-show the empty SIM state.
+ * renders read-only. Its last row holds two keys: "Download file" calls
+ * `onDownload`, which writes the twin's run file, and "Clear · run another"
+ * calls `onDismiss`, which the parent (App.tsx) uses to take the result off
+ * the page. The same panel shows a twin the page just ran and one kept
+ * before: a saved run's replay, or a run file opened again.
  *
  * @module paracosm/dashboard/digital-twin/DigitalTwinPanel
  */
@@ -44,6 +46,8 @@ export interface DigitalTwinPanelProps {
    */
   state?: GameState;
   onDismiss?: () => void;
+  /** Downloads the twin's run file. Unset shows no key: the page holds none of the run's events to write. */
+  onDownload?: () => void;
   /**
    * True when the run's cost and call figures may show: a run launched on
    * the visitor's own key, under the run key its answer named. Unset shows
@@ -199,18 +203,20 @@ export function deciderName(artifact: { scenarioExtensions?: unknown; decisions?
 /**
  * How long the change lasted against the run, from the run's file: the
  * times its turns stood at, the unit they are counted in and the change's
- * duration. Empty for a run with no turn or a change with no duration.
+ * duration. A change with no duration says so. Empty for a run with no turn
+ * and for a file that records no change.
  */
 export function lastsLine(artifact: { trajectory?: unknown; intervention?: unknown }): string {
   const trajectory = artifact.trajectory as { timeUnit?: { singular?: unknown; plural?: unknown }; timepoints?: unknown } | null | undefined;
-  const duration = (artifact.intervention as { duration?: { value?: unknown; unit?: unknown } } | null | undefined)?.duration;
+  const change = artifact.intervention as { duration?: { value?: unknown; unit?: unknown } | null } | null | undefined;
   const timepoints: unknown = trajectory ? trajectory.timepoints : undefined;
   const points: unknown[] = Array.isArray(timepoints) ? timepoints : [];
   const times = points.flatMap((point) => {
     const time = point && typeof point === 'object' ? (point as { time?: unknown }).time : undefined;
     return typeof time === 'number' && Number.isFinite(time) ? [time] : [];
   });
-  if (times.length === 0 || !duration || typeof duration.value !== 'number' || typeof duration.unit !== 'string') return '';
+  if (times.length === 0 || !change) return '';
+  const { value, unit } = change.duration ?? {};
   const one = trajectory?.timeUnit?.singular;
   const many = trajectory?.timeUnit?.plural;
   return changeSpanLine({
@@ -218,7 +224,7 @@ export function lastsLine(artifact: { trajectory?: unknown; intervention?: unkno
     unit: typeof one === 'string' && one.trim()
       ? { one: one.trim().toLowerCase(), many: typeof many === 'string' && many.trim() ? many.trim().toLowerCase() : `${one.trim().toLowerCase()}s` }
       : null,
-    duration: { value: duration.value, unit: duration.unit },
+    duration: typeof value === 'number' && typeof unit === 'string' ? { value, unit } : null,
   });
 }
 
@@ -295,7 +301,7 @@ function EventExcerpt({ event }: { event: { data?: Record<string, unknown> } }) 
 }
 
 
-export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false }: DigitalTwinPanelProps) {
+export function DigitalTwinPanel({ artifact, state, onDismiss, onDownload, showUsage = false }: DigitalTwinPanelProps) {
   const { subject, intervention, finalState, trajectory, cost, fingerprint, metadata, scenarioExtensions } = artifact;
   const declaredMetricKeys = scenarioExtensions?.declaredMetricKeys;
 
@@ -481,16 +487,18 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
                   </g>
                 );
               })}
+            </svg>
+            {/* The turns' names, each under its point: text beside the drawing, which scales with its width. */}
+            <div className={styles.chartTurns}>
               {chartData.points.map((p, i) => {
                 const stepX = chartData.points.length > 1 ? 580 / (chartData.points.length - 1) : 0;
-                const x = 10 + i * stepX;
                 return (
-                  <text key={`label-${i}`} x={x} y={196} fontSize={9} textAnchor="middle" fill="#888">
+                  <span key={i} className={styles.chartTurn} style={{ '--at': `${(10 + i * stepX) / 6}%` } as CSSProperties}>
                     {p.label ?? `t${p.time ?? i}`}
-                  </text>
+                  </span>
                 );
               })}
-            </svg>
+            </div>
             <div className={styles.chartLegend}>
               {chartData.series.map(series => (
                 <span key={series.metric} className={styles.legendItem}>
@@ -521,11 +529,19 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
 
       <DigitalTwinPlayback state={state} />
 
-      {onDismiss && (
-        <div className={styles.dismissBar}>
-          <button onClick={onDismiss} className={styles.dismissButton}>
-            Clear · run another
-          </button>
+      {(onDownload || onDismiss) && (
+        // One row of keys at every width; on a phone it scrolls sideways.
+        <div className={styles.dismissBar} role="group" aria-label="Result actions">
+          {onDownload && (
+            <button type="button" onClick={onDownload} className={styles.dismissButton}>
+              Download file
+            </button>
+          )}
+          {onDismiss && (
+            <button type="button" onClick={onDismiss} className={styles.dismissButton}>
+              Clear · run another
+            </button>
+          )}
         </div>
       )}
     </div>

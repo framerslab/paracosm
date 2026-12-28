@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { writeClipboardText } from '../../hooks/writeClipboardText';
 import { AiWritten, isAiWritten } from '../shared/AiWritten';
-import { OneRowScroller } from '../shared/OneRowScroller';
-import { useMediaQuery } from '../viz/grid/useMediaQuery';
+import { pickShownOnce, type PickSide } from '../quickstart/first-screen/runPick';
+import { pickLine } from './pick-line';
 import { isJudgedPairVerdict, statLeader } from './verdict-stats';
+import { VerdictKeys, type VerdictNext } from './VerdictKeys';
 import styles from './PairVerdict.module.scss';
 
 const dimensions = [
@@ -28,6 +29,10 @@ interface PairVerdictProps {
   pending?: boolean;
   onReport: () => void;
   onAllTurns: () => void;
+  /** What the two keys that go on from the run do. */
+  next: VerdictNext;
+  /** The leader the visitor picked on Run before this run, by place, and the run's key; null for a run with no pick. */
+  pick?: { runKey: string; side: PickSide } | null;
   /**
    * The verdict comes in by playback (the last turn played into it), so it
    * enters as the run's reveal; opened on the verdict, it shows at once.
@@ -104,9 +109,10 @@ function Comparison({ title, names, authoredNames, rows, scored = false }: {
  * headline, the split with its deciding turn (shown when it is a whole turn
  * from 1 to `turns`), the scores and the judge's model; an unjudged run shows
  * `lastFigures`. `grid` and `figures` render beside it, and "Read all N turns
- * at once" appears once `arrived` is 2 or more.
+ * at once" appears once `arrived` is 2 or more. A run the visitor made a pick
+ * for says under the outcome whether the judge chose the same leader.
  */
-export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns, arrived, lastFigures, grid, figures, trace, pending, onReport, onAllTurns, reveal = false }: PairVerdictProps) {
+export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns, arrived, lastFigures, grid, figures, trace, pending, onReport, onAllTurns, next, pick = null, reveal = false }: PairVerdictProps) {
   const [open, setOpen] = useState(false);
   // Read once, as the verdict comes on screen: a later change of the playhead replays nothing.
   const [revealing] = useState(reveal);
@@ -114,11 +120,20 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
   const copyPress = useRef(0);
   const copyTimer = useRef<number | undefined>(undefined);
   const reasonId = useId();
-  const phone = useMediaQuery('(width < 600px)');
   useEffect(() => () => {
     copyPress.current += 1;
     window.clearTimeout(copyTimer.current);
   }, []);
+
+  // The pick this run took from Run, against the winner the judge named.
+  const picked = pick && !pending ? pickLine(pick.side, verdict, names) : null;
+  const pickedRun = pick?.runKey;
+  const matched = picked?.matched;
+  useEffect(() => {
+    if (pickedRun !== undefined && matched !== undefined && pickShownOnce(pickedRun)) {
+      sendEvent('watch_pick_shown', { matched: matched ? 'true' : 'false' });
+    }
+  }, [pickedRun, matched]);
 
   if (pending) {
     return <section aria-label="Verdict" className={styles.pending}>
@@ -163,11 +178,6 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
     if (result === 'copied') copyTimer.current = window.setTimeout(() => setCopyResult(null), 3000);
   }
 
-  const secondaryActions = <>
-    {judged && <button type="button" className={styles.copyKey} onClick={() => { void copy(); }}>Copy the verdict</button>}
-    {arrived >= 2 && <button type="button" className={styles.quietKey} onClick={onAllTurns}>Read all {arrived} turns at once</button>}
-  </>;
-
   return (
     <section aria-label="Verdict" className={styles.verdict} data-judged={judged} data-reveal={revealing || undefined}>
       <div className={styles.outcomeBlock}>
@@ -175,6 +185,9 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
           {!judged && <span className={styles.warning} aria-hidden="true">⚠ </span>}
           <AiWritten authored={judged && outcomeAuthored}>{outcome}</AiWritten>
         </h2>
+        {picked && <p data-type-role="body" data-testid="pick-line">
+          <AiWritten authored={authoredNames[0] || authoredNames[1]}>{picked.words}</AiWritten>
+        </p>}
         {fictionNote && <p data-type-role="quiet">{fictionNote}</p>}
       </div>
       {judged && <>
@@ -206,18 +219,20 @@ export function PairVerdict({ verdict, names, authoredNames, fictionNote, turns,
       </div>}
       {(grid || figures) && <div className={styles.colonies}>{grid}{figures}</div>}
       {trace && <div className={styles.trace}>{trace}</div>}
-      <div className={styles.actions}>
-        <button type="button" className={styles.reportKey} data-read-exception="primary-key-label" onClick={() => {
+      <VerdictKeys {...next}
+        before={<button type="button" className={styles.reportKey} data-read-exception="primary-key-label" onClick={() => {
           sendEvent('watch_report_open', { from: 'verdict' });
           onReport();
-        }}>See the full report</button>
-        {phone ? <div className={styles.secondaryStack}>{secondaryActions}</div>
-          : <OneRowScroller label="verdict actions" className={styles.secondary}>{secondaryActions}</OneRowScroller>}
+        }}>See the full report</button>}
+        after={<>
+          {judged && <button type="button" className={styles.copyKey} onClick={() => { void copy(); }}>Copy the verdict</button>}
+          {arrived >= 2 && <button type="button" className={styles.quietKey} onClick={onAllTurns}>Read all {arrived} turns at once</button>}
+        </>}>
         {judged && <p role="status" aria-label="Verdict copy result" data-type-role="quiet">
           {copyResult === 'copied' ? 'The verdict was copied as text.'
             : copyResult === 'refused' ? 'The browser refused to copy the verdict.' : null}
         </p>}
-      </div>
+      </VerdictKeys>
     </section>
   );
 }

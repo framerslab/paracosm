@@ -50,7 +50,7 @@ function forgedToolsOf(result: any): any[] {
  * list, so a turn-loop run that forged nothing answers from the count
  * the orchestrator keeps under `paracosmInternal`.
  */
-function runToolCount(result: any): number | undefined {
+export function runToolCount(result: any): number | undefined {
   return result.forgedTools
     ? forgedToolsOf(result).length
     : result.scenarioExtensions?.paracosmInternal?.totalToolsForged;

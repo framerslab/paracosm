@@ -75,6 +75,8 @@ test('a leader edited on Run is said, posted and kept, and Put back gives the sc
   await expect(card.getByTestId('leader-changed')).toHaveText('Changed for your runs');
   await expect(card.getByTestId('leader-orders')).toHaveText('Map the ground before you build on it.');
   await expect(leaders(page).getByTestId('leader-changed')).toHaveCount(1);
+  // The question over Start asks about the leaders the cards show.
+  await expect(page.getByTestId('winner-pick').getByRole('button')).toHaveText(['Noor Haddad', 'Dietrich Voss']);
   await pressStart(page);
   await expect.poll(() => posted.length).toBe(1);
   expect(posted[0]).toMatchObject([

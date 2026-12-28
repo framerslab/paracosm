@@ -6,11 +6,13 @@
  *   none) and its day; then the scenario and leaders; then its turns, cost
  *   and outcome. From 600 px the run's result line stands at the right of
  *   the second and third lines, with the word under it that says what it
- *   draws.
+ *   draws. A digital twin's run is led by its subject and its change, and
+ *   its second line says it is a digital twin.
  * - `table` (the second view, for many runs): one line a run in seven
  *   columns (Scenario, Leaders, Turns, Date, Run time, Cost, Outcome), each
  *   header a key that sorts both ways, and a box before them that chooses
- *   the run for a comparison.
+ *   the run for a comparison. A digital twin's row names its subject and its
+ *   change under its leader, and has no box: it is compared with no run.
  *
  * A row is one target: pressing it, or Enter, opens the run; the arrow keys
  * move from row to row. Its scenario's name is a link to the run's own
@@ -29,7 +31,7 @@ import { AiWritten } from '../shared/AiWritten.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { offlineName } from './offline.js';
 import { Trajectory } from './Trajectory.js';
-import { costFact, costWords, dateWords, leadersWords, outcomeWords, ownTitle, resultName, resultWord, rowName, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+import { costFact, costWords, dateWords, DIGITAL_TWIN, leadersWords, ownTitle, resultName, resultWord, rowName, rowOutcome, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 import type { RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 
 /** How the rows are laid out: three lines a run, or one line a run in columns. */
@@ -181,6 +183,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
   const date = dateWords(row.createdAt);
   const turns = turnsWords(row.turns);
   const title = ownTitle(row);
+  const outcome = rowOutcome(row);
   const dateTime = Number.isFinite(row.createdAt) ? new Date(row.createdAt).toISOString() : undefined;
   return (
     <tr
@@ -190,6 +193,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
       data-run-id={row.openId}
       data-run-key={row.key}
       data-kind={row.kind}
+      data-twin={row.twin ? 'true' : undefined}
       data-chosen={chosen ? 'true' : undefined}
       aria-label={first ? `${rowName(row)}, first run in comparison` : rowName(row)}
       aria-current={open ? 'true' : undefined}
@@ -217,6 +221,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
           <div className={styles.lineTwo} data-line="2">
             {first && <span className={styles.first}>{'First · '}</span>}
             {row.kind === 'example' && 'Example run · '}
+            {row.twin && `${DIGITAL_TWIN} · `}
             {title && <><ScenarioLink row={row} />{' · '}</>}
             <span data-cell="leaders"><LeadersWords row={row} /></span>
           </div>
@@ -224,8 +229,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
             <span data-cell="turns">{turns.words}</span>
             {' · '}
             <span data-cell="cost">{costFact(row.costUSD)}</span>
-            {' · '}
-            <span className={styles.outcomeWords} data-cell="outcome">{outcomeWords(row.outcome)}</span>
+            {outcome && <>{' · '}<span className={styles.outcomeWords} data-cell="outcome">{outcome}</span></>}
           </div>
           {row.trajectory.length >= 2 && (
             <figure className={styles.result} data-cell="result">
@@ -238,14 +242,18 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
       ) : (
         <>
           <td className={styles.choose} data-cell="choose" onClick={event => { if (onChoose) event.stopPropagation(); }}>
-            {onChoose && <ChooseBox row={row} chosen={chosen} onChoose={onChoose} />}
+            {onChoose && !row.twin && <ChooseBox row={row} chosen={chosen} onChoose={onChoose} />}
           </td>
           <td className={styles.scenario} data-cell="scenario">
             <ScenarioLink row={row} className={styles.cut} />
             {row.kind === 'example' && <span className={styles.second}>Example run</span>}
+            {row.twin && <span className={styles.second}>{DIGITAL_TWIN}</span>}
             {first && <span className={styles.second}>First</span>}
           </td>
-          <td className={styles.leaders} data-cell="leaders"><span className={styles.cut} title={leadersWords(row)}><LeadersWords row={row} /></span></td>
+          <td className={styles.leaders} data-cell="leaders">
+            <span className={styles.cut} title={leadersWords(row)}><LeadersWords row={row} /></span>
+            {row.twin && title && <span className={`${styles.second} ${styles.cut}`} data-cell="twin" title={title}>{title}</span>}
+          </td>
           <td className={styles.turns} data-cell="turns">{turns.figure}</td>
           <td className={styles.date} data-cell="date">
             <time dateTime={dateTime}>
@@ -256,7 +264,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
           </td>
           <td className={styles.runtime} data-cell="runtime">{runTimeWords(row.durationMs) ?? 'Not recorded'}</td>
           <td className={styles.cost} data-cell="cost">{costWords(row.costUSD)}</td>
-          <td className={styles.outcome} data-cell="outcome"><span className={styles.cut} title={outcomeWords(row.outcome)}>{outcomeWords(row.outcome)}</span></td>
+          <td className={styles.outcome} data-cell="outcome"><span className={styles.cut} title={outcome || undefined}>{outcome || '–'}</span></td>
         </>
       )}
     </tr>

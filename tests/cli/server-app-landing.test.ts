@@ -506,7 +506,10 @@ test('the served Privacy page explains which saved run data can be seen and when
   const privacy = privacyText();
   assert.match(privacy, /send its prompts to OpenAI or Anthropic.*includes any orders you write for a leader/);
   assert.match(privacy, /in a Digital Twin run, the subject and the change/);
-  assert.match(privacy, /Digital Twin run is not saved for replay/);
+  assert.match(privacy, /Digital Twin run that finishes is saved for replay.*one that fails or is stopped is not/);
+  assert.doesNotMatch(privacy, /Digital Twin run is not saved/);
+  assert.match(privacy, /saved Digital Twin run includes the subject and the change you described, with its result/);
+  assert.match(privacy, /for a Digital Twin run, the subject and the change you described/);
   assert.match(privacy, /run's key can read them/);
   assert.match(privacy, /saves finished runs for replay.*scenario, its leaders, the sequence of turns, decisions and results.*brief you started from/);
   assert.match(privacy, /visitor cookie lets this browser list your saved runs.*Everyone can also see runs our team has pinned/);

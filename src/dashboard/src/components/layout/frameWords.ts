@@ -36,6 +36,12 @@ export const EMPTY_WATCH_BODY = 'Set up a run on the Run tab, then press Start. 
 export const EMPTY_REPORTS_TITLE = 'No report yet.';
 /** Reports' line with no run: when a report is written. */
 export const EMPTY_REPORTS_BODY = 'A report is written when a run ends: a verdict for a pair, a ranking by quarters for 3 or more leaders.';
+/** Reports' title over a digital twin's run, which has one leader and no verdict. */
+export const TWIN_REPORTS_TITLE = 'A digital twin has no report.';
+/** Reports' line over a digital twin's run: where to read it. */
+export const TWIN_REPORTS_BODY = 'Watch shows its run and its result. A report is written for a Simulation’s run.';
+/** The link from Reports to a digital twin's run. */
+export const OPEN_WATCH = 'Open Watch';
 /** What a tab says when its module did not load. */
 export const TAB_FAILED = 'This tab did not load.';
 /** What a tab says when it cannot load because the page is offline. */

@@ -11,6 +11,9 @@ import {
   EMPTY_WATCH_BODY,
   EMPTY_WATCH_TITLE,
   GO_TO_RUN,
+  OPEN_WATCH,
+  TWIN_REPORTS_BODY,
+  TWIN_REPORTS_TITLE,
   WATCH_LAST_RUN,
 } from './frameWords';
 import styles from './EmptyTab.module.scss';
@@ -18,15 +21,17 @@ import styles from './EmptyTab.module.scss';
 /**
  * What Watch (`kind` "watch") or Reports ("reports") shows with no run: its
  * title, a line on how a run gets there, Go to Run, and Watch your last run
- * again when the server still holds this visitor's last run.
+ * again when the server still holds this visitor's last run. Over a digital
+ * twin's run ("twin") Reports says where to read it, with the way there.
  */
-export function EmptyTab({ kind, missingReplay = false }: { kind: 'watch' | 'reports'; missingReplay?: boolean }) {
+export function EmptyTab({ kind, missingReplay = false }: { kind: 'watch' | 'reports' | 'twin'; missingReplay?: boolean }) {
   const navigate = useDashboardNavigation();
   const { sessions } = useServerFacts();
   const choice = atLimitChoice(sessions.rows);
   const base = typeof window === 'undefined' ? '' : window.location.href;
   const replay = choice.kind === 'own' && base ? buildReplayHref(base, choice.row.id) : undefined;
   const watch = kind === 'watch';
+  const twin = kind === 'twin';
   // Leaving a replay that is not there leaves its saved-run marks with it.
   const clean = base && missingReplay ? forgetInstead(new URL(base)) : null;
   clean?.searchParams.delete('replay');
@@ -41,21 +46,21 @@ export function EmptyTab({ kind, missingReplay = false }: { kind: 'watch' | 'rep
             <p data-text="body">Check the replay link, or start a new run.</p>
           </div>
         ) : <>
-          <h2 data-text="heading">{watch ? EMPTY_WATCH_TITLE : EMPTY_REPORTS_TITLE}</h2>
-          <p data-text="body">{watch ? EMPTY_WATCH_BODY : EMPTY_REPORTS_BODY}</p>
+          <h2 data-text="heading">{twin ? TWIN_REPORTS_TITLE : watch ? EMPTY_WATCH_TITLE : EMPTY_REPORTS_TITLE}</h2>
+          <p data-text="body">{twin ? TWIN_REPORTS_BODY : watch ? EMPTY_WATCH_BODY : EMPTY_REPORTS_BODY}</p>
         </>}
         <div className={styles.links}>
           <a
-            href={runHref}
+            href={twin && base ? createDashboardTabHref(base, 'sim') : runHref}
             onClick={event => {
               if (missingReplay || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
               event.preventDefault();
-              navigate('quickstart');
+              navigate(twin ? 'sim' : 'quickstart');
             }}
           >
-            {GO_TO_RUN}
+            {twin ? OPEN_WATCH : GO_TO_RUN}
           </a>
-          {replay && <a href={replay}>{WATCH_LAST_RUN}</a>}
+          {replay && !twin && <a href={replay}>{WATCH_LAST_RUN}</a>}
         </div>
       </div>
       {watch ? (
