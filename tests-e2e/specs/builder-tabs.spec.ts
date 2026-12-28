@@ -1767,6 +1767,16 @@ test('Start on the Digital twin tab names the twin and its length, and one press
     await change.getByRole('textbox', { name: 'Name', exact: true }).fill('Shorter shifts');
     await expect(twinWaits(page)).toHaveText('Describe the change to start.');
     await change.getByRole('textbox', { name: 'Description', exact: true }).fill('Six-hour shifts in place of twelve.');
+    // Facts that are not JSON would be left out of the run without a word: Start waits, and says which field holds them.
+    const profile = twinCard(page).getByRole('textbox', { name: 'Profile (JSON)', exact: true });
+    await profile.fill('{"age": 31,}');
+    await expect(twinWaits(page)).toHaveText('Profile is not readable JSON. Correct it, or empty the field, to start.');
+    await expect(profile).toHaveAttribute('aria-invalid', 'true');
+    await profile.fill('');
+    const signals = twinCard(page).getByRole('textbox', { name: 'Signals (JSON)', exact: true });
+    await signals.fill('{"label": "sleep"}');
+    await expect(twinWaits(page)).toHaveText('Signals is not a readable JSON list. Correct it, or empty the field, to start.');
+    await signals.fill('');
     // The stub engine plays the server's own twin world; any other would call a model.
     await twinCard(page).getByRole('group', { name: 'Run', exact: true }).getByRole('combobox', { name: 'World', exact: true }).selectOption('t2d-glp1-protocol');
     await expectTwinBand(page, 'ready');

@@ -23,9 +23,10 @@ export async function pressTwinStart(page: Page): Promise<void> {
 }
 
 /**
- * Waits until the Digital twin tab has handled its run's answer: from the
- * press until then the card's fields and keys are off, whichever tab of the
- * page is open.
+ * Waits until the Digital twin tab is done with its run: from the press until
+ * the page has the run's end, or has stopped it or left it, the card's fields
+ * and keys are off, whichever tab of the page is open. The answer of a run
+ * that was stopped or left can still be out.
  */
 export async function twinAnswerHandled(page: Page): Promise<void> {
   await expect(page.locator('#run-panel-twin').getByRole('button', { name: 'Clear', exact: true, includeHidden: true })).toBeEnabled();

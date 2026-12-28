@@ -494,6 +494,10 @@ export const NAME_THE_TWIN = 'Name the subject and the change to start.';
 /** Above the inactive key while the change has a name and no description, which the run is told. */
 export const DESCRIBE_THE_CHANGE = 'Describe the change to start.';
 
+/** Above the inactive key while the subject's facts are written as JSON that cannot be read, which the run would play without. */
+export const PROFILE_NOT_JSON = 'Profile is not readable JSON. Correct it, or empty the field, to start.';
+export const SIGNALS_NOT_JSON = 'Signals is not a readable JSON list. Correct it, or empty the field, to start.';
+
 /** The key from the server's opening of the run until its answer, and the line above it. */
 export const TWIN_RUNNING = 'Running…';
 export const TWIN_ON_WATCH = 'Your digital twin is running. Its turns show on Watch.';

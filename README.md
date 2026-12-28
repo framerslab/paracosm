@@ -503,10 +503,9 @@ menu). It asks first, then ends the run on the server: the model call that is
 out comes back, and the twin makes none after it. Watch then says at which
 turn you stopped it and keeps the turns that arrived, which the run line plays
 from the first. A stopped twin shows no result, since the run never reached
-one. **Go to Run** opens the Digital
-twin tab with its fields as you left them; the card takes its next run once
-the stopped run's last model call has come back. Stopping keeps the free run
-used. Starting another run while a twin runs stops the twin the same way.
+one. **Go to Run** opens the Digital twin tab with its fields as you left them,
+and **Start** takes the next run at once. Stopping keeps the free run used.
+Starting another run while a twin runs stops the twin the same way.
 
 A digital twin that finishes is kept as a Simulation's run is: the server
 saves it for the browser that ran it, under the same limits, and saving it

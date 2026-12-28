@@ -65,7 +65,9 @@ import { OneRowScroller } from '../shared/OneRowScroller';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { minutesForTurns, payer, readLaunchSettings, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import type { RunEntry, RunImpressions } from '../quickstart/first-screen/StartBand';
-import { DESCRIBE_THE_CHANGE, NAME_THE_TWIN, NBSP, countOf, figureRange, minutesFigure } from '../quickstart/first-screen/words';
+import {
+  DESCRIBE_THE_CHANGE, NAME_THE_TWIN, NBSP, PROFILE_NOT_JSON, SIGNALS_NOT_JSON, countOf, figureRange, minutesFigure,
+} from '../quickstart/first-screen/words';
 import { noFreeRunLeft, useServerFacts } from '../quickstart/first-screen/useServerFacts';
 import { launchTwin, twinCallFields, type TwinFailure, type TwinPage, type TwinRunToStart } from './launchTwin';
 import { TWIN_AGAIN, TWIN_CHANGE_FIELD, TWIN_DRAFT_KEPT } from './twinCardAsks';
@@ -97,8 +99,9 @@ export interface InterventionDemoCardProps extends TwinPage {
    */
   opening?: boolean;
   /**
-   * True while a twin of this browser tab runs whose request this page does
-   * not hold: the page was loaded again meanwhile. Start says it runs.
+   * True while a twin of this browser tab runs, false once the page has its
+   * end, stopped it or left it. Start says it runs on a page loaded again
+   * meanwhile too, which holds no request of that run.
    */
   underWay?: boolean;
   /**
@@ -363,12 +366,14 @@ function isEmptyDraft(draft: TwinDraft): boolean {
     && JSON.stringify(draft.intervention) === JSON.stringify(EMPTY_INTERVENTION);
 }
 
-function safeParseJson(value: string, fallback: unknown): unknown {
-  if (!value || !value.trim()) return fallback;
+/** What a JSON field holds: `empty` while nothing is written in it, else the object or the list it reads as, or undefined where it reads as neither. */
+function jsonField<T extends object>(value: string, empty: T): T | undefined {
+  if (!value.trim()) return empty;
   try {
-    return JSON.parse(value);
+    const read: unknown = JSON.parse(value);
+    return typeof read === 'object' && read !== null && Array.isArray(read) === Array.isArray(empty) ? read as T : undefined;
   } catch {
-    return fallback;
+    return undefined;
   }
 }
 
@@ -399,6 +404,21 @@ export function InterventionDemoCard({
   const [failure, setFailure] = useState<TwinFailure | null>(null);
   // A press is taken once: a second one before the page draws the first starts nothing.
   const pressed = useRef(false);
+  // Each start's place: what a run the visitor stopped or left comes to later is no word on one started since.
+  const starts = useRef(0);
+  // The page has the end of this tab's twin, or stopped it, or left it. The start is over then, also where a stopped
+  // run's request is still out, answered once its last model call is back: Start takes the next run at once.
+  const ran = useRef(false);
+  useEffect(() => {
+    if (underWay) {
+      ran.current = true;
+    } else if (ran.current) {
+      ran.current = false;
+      starts.current += 1;
+      pressed.current = false;
+      setStarted(null);
+    }
+  }, [underWay]);
   const stage: TwinStage | null = started === 'starting' && opening === false ? 'running' : started ?? (underWay ? 'running' : null);
   const running = stage !== null;
   useEffect(() => { onStage?.(stage); }, [stage, onStage]);
@@ -462,11 +482,17 @@ export function InterventionDemoCard({
     twinRun.clear();
   };
 
-  // What the run waits for, said above Start. A subject or a change given no id takes one from its name.
+  const profile = jsonField<Record<string, unknown>>(subject.profileJson, {});
+  const signals = jsonField<Array<Record<string, unknown>>>(signalsJson, []);
+
+  // What the run waits for, said above Start. A subject or a change given no id takes one from its name. Facts written as
+  // JSON that cannot be read hold the run: it would play, and count, without them.
   const waitsFor = !subject.name.trim() || !intervention.name.trim() ? NAME_THE_TWIN
     : !intervention.description.trim() ? DESCRIBE_THE_CHANGE
-      : twinRun.turns === null ? figureRange('Turns', { min: TWIN_TURN_BOUNDS.min, max: twinRun.mostTurns })
-        : null;
+      : profile === undefined ? PROFILE_NOT_JSON
+        : signals === undefined ? SIGNALS_NOT_JSON
+          : twinRun.turns === null ? figureRange('Turns', { min: TWIN_TURN_BOUNDS.min, max: twinRun.mostTurns })
+            : null;
 
   // Read on each render: the Settings tab may have saved a key since.
   const who = payer(facts, readLaunchSettings(safeLocalStorage()).overrides);
@@ -483,8 +509,6 @@ export function InterventionDemoCard({
   /** The run the fields make, as they stand at the press. */
   const runOfFields = (turns: number): TwinRunToStart => {
     const { world, decider, deciderName, clock } = twinRun;
-    const profile = safeParseJson(subject.profileJson, {}) as Record<string, unknown>;
-    const signals = safeParseJson(signalsJson, []) as Array<Record<string, unknown>>;
     // What the chosen example carries beyond the form's fields: its subject's markers and its intervention's risks.
     const example = activePreset ? PRESETS[activePreset] : undefined;
     const subjectPayload = {
@@ -492,8 +516,8 @@ export function InterventionDemoCard({
       name: subject.name.trim(),
       profile: subject.description.trim()
         ? { ...profile, description: subject.description.trim() }
-        : profile,
-      signals,
+        : profile ?? {},
+      signals: signals ?? [],
       markers: example?.markers ?? [],
     };
     const durationValueNum = Number(intervention.durationValue);
@@ -543,6 +567,8 @@ export function InterventionDemoCard({
     const { turns } = twinRun;
     if (pressed.current || running || waitsFor !== null || turns === null) return;
     pressed.current = true;
+    starts.current += 1;
+    const place = starts.current;
     setFailure(null);
     const transportError = visitorKeyTransportError(twinCallFields());
     if (transportError) {
@@ -565,6 +591,7 @@ export function InterventionDemoCard({
       }
       setStarted('starting');
       const failed = await launchTwin(run, pageNow.current, () => factsNow.current);
+      if (place !== starts.current) return;
       // The day's limit was met since the count was read: both tabs say so, with the refusal's own reset time.
       if (failed?.kind === 'limit') factsNow.current.markLimitMet(failed.resetAt, failed.scope);
       // The server may hold the run's world no more: its list is read again, so the card stops offering it.
@@ -573,8 +600,10 @@ export function InterventionDemoCard({
       // A refused run gives its free run back, and one that ended spent it: the count is read again either way.
       if (who === 'host') void factsNow.current.rateLimit.refresh();
     } finally {
-      pressed.current = false;
-      setStarted(null);
+      if (place === starts.current) {
+        pressed.current = false;
+        setStarted(null);
+      }
     }
   };
 
@@ -707,6 +736,7 @@ export function InterventionDemoCard({
             <span className={styles.fieldLabel}>Profile (JSON)</span>
             <textarea
               value={subject.profileJson}
+              aria-invalid={profile === undefined || undefined}
               onChange={(e) => setSubject((s) => ({ ...s, profileJson: e.target.value }))}
               placeholder='{"age": 31, "job": "shift nurse", "device": "phone"}'
               className={`${styles.textarea} ${styles.mono}`}
@@ -718,6 +748,7 @@ export function InterventionDemoCard({
             <span className={styles.fieldLabel}>Signals (JSON)</span>
             <textarea
               value={signalsJson}
+              aria-invalid={signals === undefined || undefined}
               onChange={(e) => setSignalsJson(e.target.value)}
               placeholder='[{"label":"sessions a week","value":4}]'
               className={`${styles.textarea} ${styles.mono}`}

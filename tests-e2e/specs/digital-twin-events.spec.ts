@@ -53,7 +53,7 @@
  * went on. It follows the run on its stream now, to its result or its end.
  */
 import { readFileSync } from 'node:fs';
-import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
+import { test, expect, type Locator, type Page, type Response, type Route } from '@playwright/test';
 import { openTab } from '../support/frame.js';
 import {
   TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_PEOPLED, TWIN_ENGINE_SLOW, TWIN_PEOPLE,
@@ -238,6 +238,12 @@ async function expectWholeRun(page: Page): Promise<void> {
   await expect(logLines(page)).toHaveCount(ROWS);
   await mark(page, 'end').click();
   await expect(result(page)).toBeVisible();
+}
+
+/** Waits for the answer of a twin's request, then for what the page would draw of it. */
+async function answerDrawn(page: Page, answer: Promise<Response>): Promise<void> {
+  await (await answer).finished();
+  await page.evaluate(() => new Promise(done => { requestAnimationFrame(() => requestAnimationFrame(done)); }));
 }
 
 /** Opens a fold of the twin's view, where it is closed. */
@@ -620,9 +626,9 @@ test.describe('Digital Twin events @twin', () => {
     await expect(running(page)).toHaveCount(0);
     await expect(finishedRun(page)).toBeVisible();
 
+    const answered = page.waitForResponse(TWIN_ROUTE);
     release();
-    await page.waitForResponse(response => response.url().endsWith('/api/quickstart/simulate-intervention'));
-    await twinAnswerHandled(page);
+    await answerDrawn(page, answered);
     await openTab(page, 'quickstart');
     await expect(page.getByRole('button', { name: 'Patient · treatment' })).toBeVisible();
     await expect(page.getByText(TWIN_ENGINE_ERROR)).toHaveCount(0);
@@ -703,6 +709,42 @@ test.describe('Digital Twin events @twin', () => {
       .getByRole('status', { name: /^Simulation status: Interrupted/ })).toBeVisible();
   });
 
+  test('after Stop the Digital twin tab takes the next run at once, though the stopped run\'s answer is still out', async ({ page }) => {
+    // The stopped run's request is answered once its last model call is back: here, when the test lets it in.
+    let letIn = () => {};
+    const held = new Promise<void>(resolve => { letIn = resolve; });
+    let posts = 0;
+    await page.route(TWIN_ROUTE, async route => {
+      posts += 1;
+      if (posts > 1) return route.continue();
+      const body = route.request().postDataJSON() as { subject: Record<string, unknown> };
+      const answer = await route.fetch({ postData: JSON.stringify({ ...body, subject: { ...body.subject, id: TWIN_ENGINE_HELD } }) });
+      await held;
+      return route.fulfill({ response: answer });
+    });
+    await startRun(page);
+    await expect(turnBlock(page, 2)).toContainText('Week 8 labs');
+    await stopKey(page).click();
+    await expect(page.getByRole('button', { name: 'Keep watching', exact: true })).toBeFocused();
+    await stopKey(page).click();
+    await expect(stopped(page)).toBeVisible();
+    await runHead(page).getByRole('link', { name: 'Go to Run', exact: true }).click();
+    await expect(twinStartBand(page)).toHaveAttribute('data-state', 'ready');
+    await expect(page.getByTestId('twin-on-watch')).toHaveCount(0);
+
+    // The next run goes to its Result, and the first one's late answer changes nothing of it.
+    await pressTwinStart(page);
+    await expectWholeRun(page);
+    const late = page.waitForResponse(TWIN_ROUTE);
+    letIn();
+    await answerDrawn(page, late);
+    await expect(result(page)).toBeVisible();
+    await openTab(page, 'quickstart');
+    await expect(twinStartBand(page)).toHaveAttribute('data-state', 'ready');
+    await expect(twinFailure(page)).toHaveCount(0);
+    expect(posts).toBe(2);
+  });
+
   test('Stop on Watch stops a running twin: the page posts the stop, says at which turn, keeps its events, and the card keeps its fields', async ({ page }) => {
     const launch = await holdEngine(page);
     await page.goto(TWIN_TAB);
@@ -713,6 +755,7 @@ test.describe('Digital Twin events @twin', () => {
     ));
     const before = await values();
     expect(before.length).toBeGreaterThan(0);
+    const answered = page.waitForResponse(TWIN_ROUTE);
     await pressTwinStart(page);
 
     // The running twin: the run head a pair has, over the twin's turns, with its Stop. It says what the twin is of, and
@@ -769,7 +812,7 @@ test.describe('Digital Twin events @twin', () => {
       .getByRole('status', { name: /^Simulation status: Interrupted\./ })).toBeVisible();
 
     // The stopped twin's request answers with what the engine had. The page shows none of it as a result.
-    await twinAnswerHandled(page);
+    await answerDrawn(page, answered);
     await expect(result(page)).toHaveCount(0);
     await expect(stopped(page)).toBeVisible();
 
@@ -828,6 +871,7 @@ test.describe('Digital Twin events @twin', () => {
       const body = route.request().postDataJSON() as { subject: Record<string, unknown> };
       return route.continue({ postData: JSON.stringify({ ...body, subject: { ...body.subject, id: TWIN_ENGINE_SLOW } }) });
     });
+    const answered = page.waitForResponse(TWIN_ROUTE);
     await startRun(page);
     await expect(running(page)).toBeVisible();
     await expect(page.getByRole('region', { name: 'Run status' })
@@ -839,7 +883,7 @@ test.describe('Digital Twin events @twin', () => {
     await page.getByRole('menuitem', { name: /Clear local data/ }).click();
     await openTab(page, 'sim');
 
-    await twinAnswerHandled(page);
+    await answerDrawn(page, answered);
     await expect(running(page)).toHaveCount(0);
     await expect(result(page)).toHaveCount(0);
     await expect(noRunOnPage(page)).toBeVisible();
