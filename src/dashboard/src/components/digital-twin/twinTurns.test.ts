@@ -81,6 +81,21 @@ test('a turn of two events takes the decisions it lost from the record, each bes
   assert.deepEqual(read(first, decided(0, 'Delay it.'), second), [['An audit opens', 'Delay it.'], ['A board call', 'Tell the board.']], 'one of the two was lost');
   assert.deepEqual(read(second), [[undefined, 'Delay the launch.'], ['A board call', 'Tell the board.']], 'the first event was lost whole');
   assert.deepEqual(read(first, second), [['An audit opens', 'Delay the launch.'], ['A board call', 'Tell the board.']], 'both decisions were lost');
+  // A record with one decision for two events says of neither whose it is.
+  const one = { ...two, decisions: [{ time: 1, choice: 'Tell the board.' }] } as unknown as RunArtifact;
+  assert.deepEqual(twinTurnAt(computeGameState([first, second], true), one, 1).happenings.map((each) => each.decision), [undefined, undefined]);
+});
+
+test('turns that stand at one time have a recorded decision each, or none where the record does not tell them apart', () => {
+  const none = computeGameState([], true);
+  const at = (decisions: string[]) => {
+    const same = {
+      ...record, trajectory: { timepoints: [1, 1].map((time) => ({ time, worldSnapshot: { metrics: { morale: 0.7 } } })) }, decisions: decisions.map((choice) => ({ time: 1, choice })),
+    } as unknown as RunArtifact;
+    return [1, 2].map((turn) => twinTurnAt(none, same, turn).happenings.map((one) => one.decision?.choice.text));
+  };
+  assert.deepEqual(at(['Hold.', 'Ship it.']), [['Hold.'], ['Ship it.']]);
+  assert.deepEqual(at(['Hold.', 'Wait.', 'Ship it.']), [[], []]);
 });
 
 test('a twin is named by its record once there is one, and by what it was started with until then', () => {

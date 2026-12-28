@@ -102,7 +102,7 @@ function readings(state: GameState, artifact: RunArtifact | null): { start?: Val
     const values = event.data.metrics;
     if (event.turn === undefined || event.turn < 1 || !holdsFigures(values) || wasSkipped(event)) continue;
     if (event.type === 'turn_done') turns.set(event.turn, values);
-    else if (event.type === 'turn_start' && turns.size === 0) start ??= values;
+    else if (event.type === 'turn_start' && event.turn === 1) start ??= values;
   }
   // A file's JSON can hold anything where the record names its turns.
   const trajectory = artifact?.trajectory as {
@@ -118,12 +118,14 @@ function readings(state: GameState, artifact: RunArtifact | null): { start?: Val
       if (!turns.has(index + 1) && holdsFigures(values)) turns.set(index + 1, values);
     }
   }
-  // A shortened record: its first turn, and the values the run ended on.
+  // A shortened record: its first turn, and the values the run ended on, which are one turn's where it had one alone. A
+  // run cut before its first turn ended on the values it was to open on, and played none.
   const last = (artifact?.finalState as { metrics?: unknown } | undefined)?.metrics;
-  if (turns.size === 0 && holdsFigures(last)) {
+  const cut = artifact as { aborted?: unknown; providerError?: unknown } | null;
+  if (turns.size === 0 && holdsFigures(last) && cut?.aborted !== true && !cut?.providerError) {
     const first = valuesOf(trajectory?.sampleTimepoint);
     const count = trajectory?.timepointCount;
-    if (holdsFigures(first)) turns.set(1, first);
+    if (holdsFigures(first) && count !== 1) turns.set(1, first);
     turns.set(Math.max(turns.size + 1, finite(count) ? count : 1), last);
   }
   return { start, turns };

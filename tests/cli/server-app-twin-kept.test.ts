@@ -548,6 +548,59 @@ test('a first run has one baseline: a second request is told of the one under wa
   }, { env: HOSTED, maxSimsPerDay: 6, extra: twinServer(finishes, titleStub(), simulate) });
 });
 
+/** What a baseline request is answered with, without its sentence. */
+async function toldOf(v: Visitor, payload: unknown): Promise<[number, Record<string, unknown>]> {
+  const res = await v.post(TWIN_ROUTE, payload);
+  const { error: _said, ...body } = await res.json() as Record<string, unknown>;
+  return [res.status, body];
+}
+
+test('on a local server, whose saved runs are every browser\'s, a second browser is told of the baseline another has under way', async () => {
+  let end = () => {};
+  const simulate: Intervene = async (options) => {
+    options.onEvent?.(turn('turn_start', 1));
+    await new Promise<void>(resolve => { end = resolve; });
+    options.onEvent?.(turn('turn_done', 1));
+    return baselineArtifact;
+  };
+  await withVisitors(async ({ cookied }) => {
+    const [a, b] = [cookied(), cookied()];
+    const { id } = await runAndSave(a, twinBody);
+    const baseline = await pageBaseline(a, id);
+    const first = a.post(TWIN_ROUTE, { ...baseline, runKey: 'baseline-of-one-browser' });
+    await waitFor(async () => (await readReplay(a)).some(f => f.event === 'sim' && f.data.type === 'turn_start'), "the baseline's first turn");
+    assert.deepEqual(await toldOf(b, baseline), [409, { code: 'baseline_running', runKey: 'baseline-of-one-browser' }]);
+    end();
+    assert.equal((await first).status, 200);
+  }, { extra: twinServer(finishes, titleStub(), simulate) });
+});
+
+test('a baseline whose save is on its way is under way, also once its visitor has started another run', async () => {
+  const store = memoryStore();
+  let saves = 0;
+  let commit = () => {};
+  const slow: SessionStore = {
+    ...store,
+    saveSession: async (...args) => {
+      saves += 1;
+      if (saves === 2) await new Promise<void>(resolve => { commit = resolve; });
+      return store.saveSession(...args);
+    },
+  };
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const { id } = await runAndSave(a, twinBody);
+    const baseline = await pageBaseline(a, id);
+    assert.equal((await a.post(TWIN_ROUTE, { ...baseline, runKey: 'baseline-being-saved' })).status, 200);
+    await waitFor(() => saves === 2, 'its save to begin');
+    assert.equal((await a.post(TWIN_ROUTE, twinBody)).status, 200, 'another twin takes its place');
+    assert.deepEqual(await toldOf(a, baseline), [409, { code: 'baseline_running', runKey: 'baseline-being-saved' }]);
+    commit();
+    const savedId = await waitFor(async () => (await listSessions(a)).find(row => row.id === id)?.baseline, 'the baseline to be saved', 5000);
+    assert.deepEqual(await toldOf(a, baseline), [409, { code: 'baseline_exists', savedId }]);
+  }, { env: HOSTED, maxSimsPerDay: 6, extra: { ...bothArms().extra, sessionStore: slow } });
+});
+
 test('a baseline that finished before a restart, its save not committed, is saved after it with its link', async () => {
   const appDir = mkdtempSync(join(tmpdir(), 'paracosm-baseline-restart-'));
   try {

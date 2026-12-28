@@ -625,6 +625,8 @@ export class LiveRunRegistry {
   private readonly streams = new Map<ServerResponse, StreamInfo>();
   /** Runs whose runner has not settled, dropped ones included. */
   private readonly unsettled = new Set<LiveRun>();
+  /** Runs whose save has begun and is not decided, dropped ones included: a run another took the place of is saved all the same. */
+  private readonly beingSaved = new Set<LiveRun>();
   private readonly usedKeys = new Set<string>();
   private readonly broadcasts = new WeakMap<LiveRun, BroadcastFn>();
   private readonly sweepTimer: ReturnType<typeof setInterval>;
@@ -940,6 +942,24 @@ export class LiveRunRegistry {
     return broadcast;
   }
 
+  /** Marks a run's save begun, until {@link settleSave} or {@link abandonSave}. */
+  beginSave(run: LiveRun): void {
+    run.saving = true;
+    this.beingSaved.add(run);
+  }
+
+  /**
+   * The run under way that is a baseline of the saved run `firstId`: one in
+   * flight, or one that finished and whose save is not decided, also once
+   * another run took its place. Of one visitor's runs, or of every visitor's
+   * where `visitorId` is null.
+   */
+  baselineUnderWay(firstId: string, visitorId: string | null): LiveRun | undefined {
+    return [...this.beingSaved, ...this.unsettled].find(run => run.baselineOf === firstId
+      && (visitorId === null || run.visitorId === visitorId)
+      && !run.aborted && !run.errored && (run.saving || !run.dropped));
+  }
+
   /**
    * Marks a run's save decided: its session committed, or it will never be
    * saved. The decision is written with the run now, so a restart does not
@@ -954,6 +974,7 @@ export class LiveRunRegistry {
   settleSave(run: LiveRun, committed: { sessionId: string; linkPending: boolean } | null = null): void {
     run.saved = true;
     run.saving = false;
+    this.beingSaved.delete(run);
     if (committed !== null) {
       run.savedSessionId = committed.sessionId;
       if (committed.linkPending) run.pendingLink = committed.sessionId;
@@ -972,6 +993,7 @@ export class LiveRunRegistry {
    */
   abandonSave(run: LiveRun): void {
     run.saving = false;
+    this.beingSaved.delete(run);
     if (run.dropped) this.removeRecording(run);
   }
 

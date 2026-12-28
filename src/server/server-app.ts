@@ -2847,7 +2847,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // `complete` broadcast doesn't race past the guard above. The save is
     // decided only once it commits: a server stopped before then saves the
     // run after its restart, under the run's key, so it is saved once.
-    run.saving = true;
+    liveRuns.beginSave(run);
     try {
       if (wipeInProgress) {
         await wipeInProgress;
@@ -4507,16 +4507,18 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               return readTwinFirstRun(session);
             },
             // Under way: a request that came before this one and has opened no
-            // run yet, or the visitor's current run until its save is in the
-            // store. Then the store, which holds the ones that finished.
+            // run yet, or a run until its save is in the store. On the hosted
+            // demo the caller's own; a local server's saved runs are every
+            // browser's, so there another browser's as well. Then the store,
+            // which holds the ones that finished.
             held: async (sessionId): Promise<BaselineThere | null> => {
-              const { visitorId } = runVisitorFor(req);
+              const visitorId = serverMode === 'hosted_demo' ? runVisitorFor(req).visitorId : null;
               for (const twin of waitingTwins) {
                 if (twin === ownTwin) break;
-                if (twin.visitorId === visitorId && twin.baselineOf === sessionId && !twin.leave.signal.aborted) return { runKey: twin.key };
+                if ((visitorId === null || twin.visitorId === visitorId) && twin.baselineOf === sessionId && !twin.leave.signal.aborted) return { runKey: twin.key };
               }
-              const current = liveRuns.current(visitorId);
-              if (current?.baselineOf === sessionId && !current.aborted && !current.errored && (current.inFlight || current.saving)) return { runKey: current.key };
+              const underWay = liveRuns.baselineUnderWay(sessionId, visitorId);
+              if (underWay) return { runKey: underWay.key };
               const savedId = sessionStore ? await sessionStore.baselineHeld(sessionId) : null;
               return savedId === null ? null : { savedId };
             },

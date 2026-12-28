@@ -102,6 +102,12 @@ test('the record fills the turns the page holds no figures of', () => {
   // A shortened record names its first turn and the values the run ended on.
   const short = { trajectory: { timepointCount: 2, sampleTimepoint: { worldSnapshot: { metrics: { hba1c: 7.8 } } } }, finalState: { metrics: { hba1c: 7.5 } } } as unknown as RunArtifact;
   assert.deepEqual(twinFigures(none, short, null)[0].points, [{ turn: 1, value: 7.8 }, { turn: 2, value: 7.5 }]);
+  const single = { ...short, trajectory: { ...short.trajectory, timepointCount: 1 } } as unknown as RunArtifact;
+  assert.deepEqual(twinFigures(none, single, null)[0].points, [{ turn: 1, value: 7.5 }], 'a record of one turn has one');
+  // A run its model provider ended before the first turn holds the values it was to open on, and no turn.
+  for (const end of [{ aborted: true }, { providerError: { kind: 'auth' } }]) {
+    assert.deepEqual(twinFigures(none, { finalState: short.finalState, ...end } as unknown as RunArtifact, null), []);
+  }
   // What a file holds in place of its turns is no figure.
   const broken = { trajectory: { timepoints: ['turn 1', null, { worldSnapshot: 4 }], points: 3 }, finalState: { metrics: 'none' } } as unknown as RunArtifact;
   assert.deepEqual(twinFigures(none, broken, null), []);
