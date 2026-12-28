@@ -73,7 +73,7 @@ import {
   forgetKeptTwin, forgetRunningTwin, keepRunningTwin, keepTwinForReload, readRunningTwin, TWIN_FILE_KIND, twinArtifactOf, twinFileName, twinScenarioStamp,
 } from './components/digital-twin/keptTwin';
 import { askTwinAgain, offerTwinFields, TWIN_CHANGE_FIELD } from './components/digital-twin/twinCardAsks';
-import { failureCause, failureLine, providerFailure, type TwinFailure } from './components/digital-twin/twinFailure';
+import { engineFailed, failureCause, failureLine, providerFailure, type TwinFailure } from './components/digital-twin/twinFailure';
 import { aboutParts, arrivedTurns, twinAbout, type TwinInputs } from './components/digital-twin/twinTurns';
 import type { TwinPhase, TwinRunViewProps } from './components/digital-twin/TwinRunView';
 import { twinTitle } from './components/digital-twin/twinWords';
@@ -1199,13 +1199,14 @@ function AppContent() {
   }, [gameState, scenario, toast]);
 
   // Sharable session id for the currently visible run. Two sources:
-  //   1. The replay query param when the user landed via a share link.
+  //   1. The replay query param when the user landed via a share link,
+  //      while that replay is what the page shows.
   //   2. The latest `sim_saved` event with status='saved' from the
   //      server's autoSaveOnComplete pass.
   // Stays null until one of those exists so the TopBar's Share menu
   // item stays hidden for fresh / in-flight sims that haven't yet
   // produced a sharable id.
-  const currentSessionId = replaySessionId ?? findLatestSavedSessionId(sse.events);
+  const currentSessionId = replayOnScreen ?? findLatestSavedSessionId(sse.events);
   // The run actions menu acts on a digital twin where the run the page holds
   // is a twin's (a kept one, or one just run in the page's scenario), and on
   // Watch while a twin's result stands there. Its link then opens the twin on
@@ -1218,7 +1219,11 @@ function AppContent() {
   // Reports sets a run's leaders side by side under a verdict. A twin has one
   // leader and no judge, running or finished, so Reports says where it is.
   const reportsOnTwin = pageRunIsTwin || (interventionRunning !== null && sse.ownRun === null && twinFeedShown);
-  const sharedSessionId = menuOnTwin && interventionArtifact !== null ? twinSavedId : currentSessionId;
+  // The saved run a twin's Copy link names: the one the page ran, once the server has kept it, or the one the address
+  // replays. A twin opened from a file has none the server is known to hold.
+  const twinLinkId = interventionArtifact !== null ? twinSavedId
+    : replayOnScreen ?? (sse.runKey !== null ? findLatestSavedSessionId(sse.events) : null);
+  const sharedSessionId = menuOnTwin ? twinLinkId : currentSessionId;
 
   // Copy a deep link that opens the current run on the viz tab. Used
   // for social shares (r/dataisbeautiful etc.) where viewers click
@@ -1477,7 +1482,7 @@ function AppContent() {
       giveBackReplay();
       return true;
     }
-    const opened = runKey === feedRunKeyRef.current || /^Intervention run failed:/i.test(message);
+    const opened = runKey === feedRunKeyRef.current || engineFailed(message);
     failTwin(runKey, { cause: failureCause(message), again: true }, opened);
     return true;
   }, [failTwin, leaveDigitalTwin, openTwinTab, giveBackReplay, toast]);
@@ -1623,10 +1628,6 @@ function AppContent() {
     }
     openTwinTab(true);
   };
-  // The saved run a twin's Copy link names: the one the page ran, once the server has kept it, or the one the address
-  // replays. A twin opened from a file has none the server is known to hold.
-  const twinLinkId = interventionArtifact !== null ? twinSavedId
-    : replayOnScreen ?? (sse.runKey !== null ? findLatestSavedSessionId(sse.events) : null);
   // Save in the run actions menu: a twin's own file where the menu acts on a twin, else the run the page holds.
   const twinSave = twinArtifactShown !== null && twinFileEvents.length > 0 ? handleTwinDownload : undefined;
   const menuSave = menuOnTwin ? twinSave : handleSave;

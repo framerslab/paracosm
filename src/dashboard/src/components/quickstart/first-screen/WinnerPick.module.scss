@@ -62,12 +62,19 @@
     border-left: 1px solid var(--edge-control);
   }
 
-  &:hover {
+  &:hover:enabled {
     background: var(--bg-card);
   }
 
-  &:active {
+  &:active:enabled {
     background: var(--bg-panel);
+  }
+
+  // Held from the press of Start until the run opens: the names keep their color, and the pick its mark.
+  &:disabled {
+    color: var(--text-1);
+    cursor: default;
+    opacity: 1;
   }
 
   &:focus-visible {

@@ -1058,7 +1058,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
       // A pair's optional question, directly over Start: it changes nothing in the run, and Start sends none of it.
       // While the band waits it keeps its room unseen: a day with no free run left asks nobody, so no key shows and then goes.
       over={(ready || state === 'waiting') && size === 2
-        ? <WinnerPick key={scenario.id} waiting={state === 'waiting'} scenarioId={scenario.id} names={pickNames(scenario, chosenLeaders(scenario.id, settings))} />
+        ? <WinnerPick key={scenario.id} waiting={state === 'waiting'} locked={stage !== null} scenarioId={scenario.id}
+          names={pickNames(scenario, chosenLeaders(scenario.id, settings))} />
         : null}
       below={lastRun}
     />
