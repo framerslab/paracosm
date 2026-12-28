@@ -4,7 +4,7 @@
  * process-exit path firing.
  *
  * Recognized subcommands:
- *   run, dashboard, compile, init, help, version
+ *   run, dashboard, compile, init, twin, help, version
  *
  * Global flags `--help`/`-h` and `--version`/`-v` short-circuit at
  * any position before subcommand parsing.
@@ -23,6 +23,7 @@ const KNOWN_COMMANDS = new Set([
   'dashboard',
   'compile',
   'init',
+  'twin',
   'help',
   'version',
 ]);
@@ -141,6 +142,11 @@ export async function dispatch(argv: readonly string[]): Promise<DispatchResult>
       const { runInit } = await import('../cli/init.js');
       const exitCode = await runInit(rest);
       return { exitCode };
+    }
+
+    case 'twin': {
+      const { runTwin } = await import('../cli/twin.js');
+      return { exitCode: runTwin(rest) };
     }
 
     default:

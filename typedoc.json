@@ -6,8 +6,10 @@
     "src/engine/compiler/index.ts",
     "src/engine/schema/index.ts",
     "src/engine/digital-twin/index.ts",
-    "src/runtime/swarm/index.ts"
+    "src/runtime/swarm/index.ts",
+    "src/runtime/conversation-twin/index.ts"
   ],
+  "projectDocuments": ["docs/CONVERSATION_TWIN.md"],
   "entryPointStrategy": "resolve",
   "out": "docs/api",
   "tsconfig": "tsconfig.build.json",
@@ -21,5 +23,5 @@
   "excludeInternal": true,
   "excludeExternals": true,
   "categorizeByGroup": true,
-  "groupOrder": ["Classes", "Interfaces", "Functions", "Types", "Variables"]
+  "groupOrder": ["Modules", "Documents", "Classes", "Interfaces", "Functions", "Types", "Variables"]
 }

@@ -7,8 +7,8 @@
 
 // Built-in trait models register themselves on the singleton
 // registry as a side effect of this import. Done at the top of the
-// engine barrel so any consumer that touches paracosm has hexaco +
-// ai-agent available without explicit registration calls.
+// engine barrel so any consumer that touches paracosm has them
+// available without explicit registration calls.
 import './traits/builtins.js';
 
 export {
@@ -29,6 +29,7 @@ export type {
 } from './traits/index.js';
 export { hexacoModel } from './traits/hexaco.js';
 export { aiAgentModel } from './traits/ai-agent.js';
+export { hexacoChatUserModel } from './traits/hexaco-chat-user.js';
 export { buildCueLine, pickCues, axisIntensities } from './traits/cue-translator.js';
 export {
   applyOutcomeDrift,

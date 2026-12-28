@@ -52,9 +52,12 @@
  *   every answer is open;
  * - the docs home keeps its heading and explanation beside the README's
  *   Quickstart example and the install line, each with a Copy key; its search
- *   field opens the reference's search with the words in it; its six modules
+ *   field opens the reference's search with the words in it; its seven modules
  *   stand as rows of 44 px or more, in two columns at 1,440 px, beside the
- *   reference's version; inner pages keep their side tree;
+ *   reference's version, with the guides under them; inner pages keep their
+ *   side tree;
+ * - the conversation twin guide opens from the docs home at the site's text
+ *   sizes, with one h1, and its wide tables and code scroll in their own boxes;
  * - About draws the saved run: the shared start, neutral, with every person
  *   alive, under the plain words "Same start", and each leader's timeline at
  *   its last turn with every person alive, the leader's name and how many are
@@ -1408,12 +1411,12 @@ for (const viewport of VIEWPORTS) {
       await page.keyboard.press('Escape');
       await expect(page.locator('#tsd-search')).not.toHaveAttribute('open', '');
 
-      // The six modules as rows of 44 px or more, two columns at 1,440 px, beside the reference's version.
+      // The seven modules as rows of 44 px or more, two columns at 1,440 px, beside the reference's version.
       await expect(page.locator('.pdh-version')).toHaveText(/^API reference v\d+\.\d+\.\d+$/);
       await expect(page.locator('.pdh-version')).toBeVisible();
       const modules = page.locator('.col-content .tsd-member-summary-name > a[href^="modules/"]');
       expect((await modules.allTextContents()).map(name => name.trim()))
-        .toEqual(['paracosm', 'paracosm/compiler', 'paracosm/core', 'paracosm/digital-twin', 'paracosm/schema', 'paracosm/swarm']);
+        .toEqual(['paracosm', 'paracosm/compiler', 'paracosm/conversation-twin', 'paracosm/core', 'paracosm/digital-twin', 'paracosm/schema', 'paracosm/swarm']);
       const boxes = await modules.evaluateAll(links => links.map((link) => {
         const box = link.getBoundingClientRect();
         return { left: Math.round(box.left), height: box.height };
@@ -1434,6 +1437,51 @@ for (const viewport of VIEWPORTS) {
       await close();
     }
   });
+}
+
+for (const viewport of VIEWPORTS) {
+  for (const look of LOOKS) {
+    test(`the conversation twin guide opens from the docs home and reads at ${viewport.width} px, ${look}`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, look, { viewport, colorScheme: look });
+      try {
+        await page.goto('/docs/modules.html');
+        await page.locator('.col-content .tsd-member-summary-name > a[href^="documents/"]', { hasText: 'Conversation twins' }).click();
+        await expect(page).toHaveURL(BASE + '/docs/documents/Conversation_twins.html');
+        await ready(page);
+        const headings = page.getByRole('heading', { level: 1 });
+        await expect(headings).toHaveCount(1);
+        await expect(headings).toContainText('Conversation twins');
+        // The text at 18 px, and nothing in the guide under 14 px.
+        const guide = page.locator('.pdh-guide');
+        const sizes = await guide.evaluate(el => ({
+          text: parseFloat(getComputedStyle(el.querySelector(':scope > p')!).fontSize),
+          smallest: Math.min(...Array.from(el.querySelectorAll('p, li, td, th, code'), part => parseFloat(getComputedStyle(part).fontSize))),
+        }));
+        expect(sizes.text).toBe(18);
+        expect(sizes.smallest).toBeGreaterThanOrEqual(14);
+        // The headings start where the text does.
+        const starts = await guide.evaluate(el => ['h1', 'h2', 'h3', 'p'].map(tag => {
+          const part = el.querySelector(`:scope > ${tag}`)!;
+          return Math.round(part.getBoundingClientRect().left + parseFloat(getComputedStyle(part).paddingLeft));
+        }));
+        expect(new Set(starts).size, `h1, h2, h3 and p start at ${starts.join(', ')}`).toBe(1);
+        // The page stands still sideways; the questionnaire's table scrolls in its own box.
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
+        const wide = guide.locator('.pdh-table', { hasText: 'BUS-11, item 4' });
+        expect(await wide.evaluate(el => getComputedStyle(el).overflowX)).toBe('auto');
+        if (viewport.width < 600) expect(await wide.evaluate(el => el.scrollWidth > el.clientWidth), 'the table is wider than a phone').toBe(true);
+        // A link of the guide's contents goes to its heading.
+        await guide.getByRole('link', { name: 'Patience and leaving' }).first().click();
+        await expect(guide.getByRole('heading', { name: 'Patience and leaving' })).toBeInViewport();
+        await page.evaluate(() => scrollTo(0, 0));
+        mkdirSync(OUT, { recursive: true });
+        await page.screenshot({ path: `${OUT}/conversation-twin-guide-${viewport.width}-${look}.png` });
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
 }
 
 /** Every sentence of the live About page, which stays under its heading. */

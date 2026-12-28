@@ -95,6 +95,30 @@ const baseline = await twin.simulate({ subject, actor, maxTurns: 4, seed: 11 });
 
 Over HTTP, `POST /api/quickstart/simulate-intervention` on a `paracosm dashboard` server runs the twin with its intervention, or with none for the control arm, and returns the run's `RunArtifact` ([HTTP API](docs/HTTP_API.md#post-apiquickstartsimulate-intervention)). The example's request names `"scenarioId": "product-first-week"`, the bundled scenario of one person's first week with a tool ([`scenarios/product-first-week.json`](scenarios/product-first-week.json)), so its measures are setup, minutes to a first result, sessions and the return the next day. Run the control arm, the same subject, actor and seed with no intervention, with `twin.simulate()` as above, or over HTTP with the same request and no `intervention`. [Watch a twin run](https://paracosm.agentos.sh/demo/digital-twin-first-week.mp4). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
 
+### Conversation twins
+
+A digital twin is a subject in a simulated world. A **conversation twin** is a simulated person who talks with an agent of yours, such as a chatbot, an assistant or a character. It comes back on the dates you plan, keeps a diary between sessions, leaves when its patience runs out, and answers a questionnaire after each session. Its traits are percentiles within a published norm, and you can give it that norm's own inventory to see whether it answers like the person it was given.
+
+You bring the agent and the model call that plays the person:
+
+```typescript
+import { runConversation } from 'paracosm/conversation-twin';
+
+const record = await runConversation({
+  twin,   // a SubjectConfig with a style, goals and a patience
+  plan,   // dated sessions, each with a goal, a mood and any messages you script
+  agent,  // { id, reply({ message }) }
+  generate, // ({ system, user }) => { text, model }, a call to a model of your own
+  seeds: { items: 'questions-1' },
+});
+
+for (const session of record.sessions) {
+  console.log(session.date, session.endedBy, session.scores?.scales.S1.mean, session.diary);
+}
+```
+
+The record holds what the twin said, felt and answered. Paracosm does not judge your agent. The [conversation twin guide](docs/CONVERSATION_TWIN.md) has a quick start that runs offline, every question with its source and licence, and the limits. Nobody has compared these twins with real users.
+
 ---
 
 ## Forking Paths
@@ -235,7 +259,7 @@ Run is the default dashboard tab. It shows the loaded scenario, two leaders and 
 npm install paracosm   # also: pnpm add paracosm · bun add paracosm
 ```
 
-Paracosm ships as pure ESM. The root export covers most use cases (`run`, `runMany`, `WorldModel`, `compileScenario`, `marsScenario`, `lunarScenario`, `ACTOR_PRESETS`, all public types). Subpath escape hatches are kept for power users: `paracosm/compiler`, `paracosm/schema`, `paracosm/swarm`, `paracosm/digital-twin`, `paracosm/core`. Node 22+, Bun 1.x, and any TypeScript runner with ESM and import-attributes support resolve them out of the box.
+Paracosm ships as pure ESM. The root export covers most use cases (`run`, `runMany`, `WorldModel`, `compileScenario`, `marsScenario`, `lunarScenario`, `ACTOR_PRESETS`, all public types). Subpath escape hatches are kept for power users: `paracosm/compiler`, `paracosm/schema`, `paracosm/swarm`, `paracosm/digital-twin`, `paracosm/conversation-twin`, `paracosm/core`. Node 22+, Bun 1.x, and any TypeScript runner with ESM and import-attributes support resolve them out of the box.
 
 ---
 
@@ -611,6 +635,8 @@ paracosm run --name "Reyes" --openness 0.85 --turns 6
 paracosm dashboard 6                                # auto-launch with 6 turns
 paracosm compile scenarios/lunar.json --seed-url <url> --max-searches 5
 paracosm init my-app --domain "Submarine crew of 8" --actors 3
+paracosm twin sample --n 24 --seed pool-1 --out draws.json     # trait profiles for conversation twins, no model call
+paracosm twin check twins.json                                 # exits 1 and names the fields at fault
 ```
 
 The CLI looks for `actors.json` via `--actors`, then `./actors.json`, then `./config/actors.json`, then a bundled example. `--name` renames the chosen actor, and its written orders take the new name wherever they name the old one. A back-compat `paracosm-dashboard` alias is shipped for existing scripts and Docker invocations.
@@ -679,13 +705,13 @@ Run JSON, the first replay event, and HTML, PDF and PNG run exports carry `prove
 
 The dashboard shows a disclosure before Start and one at the top of each chat. HTML and PDF reports show one disclosure under the title when a passage is model-written.
 
-For non-TypeScript consumers, `npm run export:json-schema` emits `schema/run-artifact.schema.json` and `schema/stream-event.schema.json`. Python projects generate Pydantic types via `datamodel-codegen`; any ecosystem with a JSON-Schema generator adopts cleanly.
+For non-TypeScript consumers, `npm run export:json-schema` emits `schema/run-artifact.schema.json` and `schema/stream-event.schema.json`, and `conversation-twin`, `conversation-plan` and `conversation-record` schemas beside them. Python projects generate Pydantic types via `datamodel-codegen`; any ecosystem with a JSON-Schema generator adopts cleanly.
 
 ---
 
 ## Trait models beyond HEXACO
 
-Actors are not always human. Paracosm ships a `TraitModel` registry with two built-ins, and registering more is one call.
+Actors are not always human. Paracosm ships a `TraitModel` registry with two built-ins for actors and a third for [conversation twins](docs/CONVERSATION_TWIN.md), and registering more is one call.
 
 | Model       | Axes                                                                                              | For                                                                |
 |-------------|---------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|
@@ -756,7 +782,7 @@ Every structured LLM call (director, departments, commander, reactions, verdict)
 
 `marsScenario` (100 colonists, 6 turns over 48 years; 5 departments) and `lunarScenario` (50-person south-pole crew; regolith + 1/6g) ship from the `paracosm` root as references for custom scenarios.
 
-Programmatic surfaces: `paracosm` root (`run`, `runMany`, `WorldModel`, `compileScenario`, `createParacosmClient`), plus `paracosm/{compiler,schema,swarm,digital-twin,core}` for deeper paths. Provider / preset / model defaults can be pinned per client or via `PARACOSM_*` env vars. Full reference + every method signature: [`docs/COOKBOOK.md`](docs/COOKBOOK.md).
+Programmatic surfaces: `paracosm` root (`run`, `runMany`, `WorldModel`, `compileScenario`, `createParacosmClient`), plus `paracosm/{compiler,schema,swarm,digital-twin,conversation-twin,core}` for deeper paths. Provider / preset / model defaults can be pinned per client or via `PARACOSM_*` env vars. Full reference + every method signature: [`docs/COOKBOOK.md`](docs/COOKBOOK.md).
 
 For non-SSE consumers there's `POST /simulate` (gated on `PARACOSM_ENABLE_SIMULATE_ENDPOINT=true`) and nine read-and-replay routes under `/api/v1/*`. Wire-level details: [`docs/HTTP_API.md`](docs/HTTP_API.md).
 
@@ -781,7 +807,9 @@ src/
     scenarios/         loads Mars Genesis and Lunar Outpost from scenarios/*.json
     data-driven-hooks/ turns a scenario's JSON hooks into runtime hooks
     physics/           per-agent progression physics a scenario names in its JSON
-    traits/            trait models: HEXACO and the AI-agent model
+    traits/            trait models: HEXACO, the AI-agent model and HEXACO for a person in conversation
+    persona-block/     the prompt text that says who a person is
+    conversation-twin/ a conversation twin's record, sampler, item banks and scoring
     registries/        effects, events and metrics
     presets/           actor presets
     provider/          provider key resolution
@@ -791,6 +819,7 @@ src/
     agents/            agent reactions, memory and post-run chat
     world-model/       the WorldModel facade: simulate, replay, fork, intervene, batch
     swarm/             views over a run's agent swarm (paracosm/swarm)
+    conversation-twin/ runs a conversation twin's sessions (paracosm/conversation-twin)
     research/          citation and research memory
     validators/        Zod validators for LLM responses
     economics/         cost tracking and pricing
@@ -858,6 +887,7 @@ The hosted home, dashboard, About, FAQ, Contact, Privacy, Terms and API referenc
 | API docs       | [paracosm.agentos.sh/docs](https://paracosm.agentos.sh/docs) |
 | HTTP API       | [docs/HTTP_API.md](https://github.com/framerslab/paracosm/blob/master/docs/HTTP_API.md) |
 | Cookbook       | [docs/COOKBOOK.md](https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md) |
+| Conversation twins | [docs/CONVERSATION_TWIN.md](https://github.com/framerslab/paracosm/blob/master/docs/CONVERSATION_TWIN.md): a simulated person who talks with your agent |
 | FAQ            | [docs/FAQ.md](https://github.com/framerslab/paracosm/blob/master/docs/FAQ.md): dice, models, seeds, replay and forks |
 | npm            | [npmjs.com/package/paracosm](https://www.npmjs.com/package/paracosm) |
 | AgentOS        | [agentos.sh](https://agentos.sh/en)                              |

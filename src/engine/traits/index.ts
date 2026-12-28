@@ -2,12 +2,12 @@
  * Trait Model Registry. Pluggable interface for leader / agent
  * personality (or, for non-human leaders, decision-tendency) models.
  *
- * Today paracosm ships two built-in models:
- *   - 'hexaco'    six-axis Ashton-Lee personality (the historical default)
- *   - 'ai-agent'  six-axis AI-system tendency model
+ * Paracosm ships three built-in models:
+ *   - 'hexaco'            six-axis Ashton-Lee personality (the historical default)
+ *   - 'ai-agent'          six-axis AI-system tendency model
+ *   - 'hexaco-chat-user'  the hexaco axes with cues for a person in a conversation
  *
- * Adding a third model post-hoc is a single `traitModelRegistry.register(...)`
- * call.
+ * Adding another model is a single `traitModelRegistry.register(...)` call.
  *
  * @module paracosm/engine/traits
  */
@@ -101,6 +101,11 @@ export interface TraitModel {
   /** axis-id -> per-zone prose cue for prompt injection. */
   cues: Record<string, CueZone>;
   /**
+   * Where the wording of the cues comes from, when they are written from an
+   * inventory's items: axis-id -> zone -> ids of those items.
+   */
+  cueSources?: Record<string, { low?: readonly string[]; mid?: readonly string[]; high?: readonly string[] }>;
+  /**
    * Optional citation / provenance string for UI tooltips, e.g.
    * "Ashton & Lee, PSPR 2007" for HEXACO.
    */
@@ -138,7 +143,7 @@ export class UnknownTraitModelError extends Error {
       `Unknown trait model id: '${modelId}'. ` +
       `Registered models: ${list}. ` +
       `If this artifact was created by a newer paracosm version, upgrade. ` +
-      `If you registered a custom model, ensure paracosm/engine/traits loads first.`,
+      `If you registered a custom model, register it on traitModelRegistry before the profile is used.`,
     );
     this.modelId = modelId;
     this.registered = registered;
@@ -235,10 +240,11 @@ export class TraitModelRegistry {
 }
 
 /**
- * Process-wide singleton registry. The hexaco + ai-agent built-ins
- * register on import via `engine/traits/builtins.ts` (which is
- * imported by `engine/index.ts`). External consumers should `import
- * { traitModelRegistry } from 'paracosm/engine/traits'`.
+ * Process-wide singleton registry. The built-ins register on import via
+ * `engine/traits/builtins.ts` (which `engine/index.ts` and
+ * `engine/conversation-twin/index.ts` import). External consumers should
+ * `import { traitModelRegistry } from 'paracosm/conversation-twin'`, or from
+ * the package root, which also loads the world model.
  */
 export const traitModelRegistry = new TraitModelRegistry();
 

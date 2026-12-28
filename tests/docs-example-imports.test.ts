@@ -103,7 +103,7 @@ test('package.json exports map exactly matches the v0.9 public subpath contract'
   const pkg = JSON.parse(
     readFileSync(resolve(import.meta.dirname, '..', 'package.json'), 'utf-8'),
   ) as { exports: Record<string, unknown> };
-  // v0.9 hard-break: 6 public subpaths exactly. Adding more requires
+  // v0.9 hard-break: 6 public subpaths, and ./conversation-twin since. Adding more requires
   // a deliberate decision (and a docs/migration update); removing one
   // is a breaking change that requires a major version bump. Both
   // directions of drift get flagged here so the package.json + docs
@@ -115,6 +115,7 @@ test('package.json exports map exactly matches the v0.9 public subpath contract'
     './schema',
     './swarm',
     './digital-twin',
+    './conversation-twin',
   ]);
   const actual = new Set(Object.keys(pkg.exports));
   for (const subpath of expected) {

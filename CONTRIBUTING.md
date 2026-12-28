@@ -32,7 +32,7 @@ To run a simulation or the dashboard, copy `.env.example` to `.env` and set at l
 |---|---|
 | `npm run build` | Compiles the package into `dist/` with `tsconfig.build.json`. |
 | `npm run dashboard:build` | Builds the dashboard with Vite. |
-| `npm run check:doc-examples` | Type-checks the TypeScript examples in `src/dashboard/landing.html` against the package. |
+| `npm run check:doc-examples` | Type-checks the TypeScript examples in `src/dashboard/landing.html` and `docs/CONVERSATION_TWIN.md` against the package. |
 | `npm run test:e2e` | Runs the Playwright suite in `tests-e2e/` against the local servers it starts. Install the browser once with `npm run test:e2e:install`. `npx playwright test <spec>` starts only the dashboard and the servers that spec needs. |
 
 Each fixture server in `tests-e2e/web-servers.ts` lists the spec files it serves. A new server names its specs there, and a new spec that reaches a server's port joins that server's list; `npm test` fails when a spec reaches a port no server lists it for.

@@ -7,6 +7,10 @@
  * the command serves or when a page does not answer, so a package whose
  * dashboard command has nothing to serve is caught before it is published.
  *
+ * It also imports `paracosm/conversation-twin` from the installed package and
+ * lists every module that loads: a caller of that subpath brings its own
+ * agent, so neither `@framers/agentos` nor the package root may be among them.
+ *
  * Run it after `npm run build` and `npm run dashboard:build`, as CI does:
  * `npm run check:package`. It runs the prepack copy itself
  * (scripts/pack-dashboard.mjs), then packs with scripts off so the standard
@@ -176,6 +180,50 @@ const BLOG_REDIRECTS = [
   ['/blog/no-such-post', 'https://agentos.sh/blog/'],
 ];
 
+/**
+ * Prints every module importing `process.argv[2]` loads, and the names it exports.
+ * `registerHooks` (Node 22.15) sees each one in the thread that loads it, imported or required.
+ */
+const LIST_MODULES = `
+import { registerHooks } from 'node:module';
+const loaded = [];
+registerHooks({ load(url, context, nextLoad) { loaded.push(url); return nextLoad(url, context); } });
+const names = Object.keys(await import(process.argv[2]));
+process.stdout.write('\\n' + JSON.stringify({ loaded, names }) + '\\n', () => process.exit(0));
+`;
+
+/** The modules importing one of the package's entry points loads, in the installed project, and what it exports. */
+function importInProject(project, specifier) {
+  const script = join(project, 'list-modules.mjs');
+  writeFileSync(script, LIST_MODULES);
+  const output = execFileSync(process.execPath, [script, specifier], {
+    cwd: project, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 120_000,
+  });
+  return JSON.parse(output.trim().split('\n').at(-1));
+}
+
+/** Folders of the package a module of `paracosm/conversation-twin` may come from, and the one file outside them. */
+const TWIN_MODULES = ['dist/runtime/conversation-twin/', 'dist/engine/', 'dist/runtime/io/canonical-json.js'];
+
+/** `paracosm/conversation-twin` loads neither AgentOS nor the package root, and no module of another part of the package. */
+function checkTwinSubpath(project) {
+  const agentOs = (urls) => urls.filter((url) => url.includes('/node_modules/@framers/agentos'));
+  const { loaded, names } = importInProject(project, 'paracosm/conversation-twin');
+  for (const name of ['createConversationTwin', 'runConversation', 'runPairedConversations', 'sampleTwinProfiles']) {
+    if (!names.includes(name)) throw new Error(`paracosm/conversation-twin exports no ${name}`);
+  }
+  const own = loaded.filter((url) => url.includes('/node_modules/paracosm/') && url.endsWith('.js'))
+    .map((url) => url.split('/node_modules/paracosm/')[1]);
+  if (!own.includes('dist/runtime/conversation-twin/index.js')) throw new Error('the list of loaded modules lacks the subpath itself');
+  const strays = [...agentOs(loaded), ...own.filter((path) => !TWIN_MODULES.some((allowed) => path.startsWith(allowed)))];
+  if (strays.length > 0) throw new Error(`importing paracosm/conversation-twin loads ${strays.slice(0, 10).join(', ')}`);
+  // The package root does load AgentOS. If this list did not show it, the check above could not fail.
+  if (agentOs(importInProject(project, 'paracosm').loaded).length === 0) {
+    throw new Error('the list of modules the package root loads shows no @framers/agentos, so it cannot vouch for the subpath');
+  }
+  console.log(`import paracosm/conversation-twin: ${own.length} modules of the package, none of @framers/agentos`);
+}
+
 function freePort() {
   return new Promise((resolvePort, reject) => {
     const probe = createServer();
@@ -247,6 +295,8 @@ async function main() {
       await npmWithRetry(['ci', '--no-audit', '--no-fund'], { cwd: project });
       console.log(`reinstalled from package-lock.json with npm ci on Node ${process.version}`);
     }
+
+    checkTwinSubpath(project);
 
     const port = await freePort();
     // The installed command: its bin link, executable bit and shebang, not the file it points to.

@@ -2,13 +2,14 @@
 /**
  * Sitemap check: every /docs URL in src/dashboard/public/sitemap.xml names a
  * file the TypeDoc build wrote to docs/api, the sitemap lists every module
- * page that build wrote to docs/api/modules, and every URL carries a
+ * page and every guide that build wrote to docs/api/modules and
+ * docs/api/documents, and every URL carries a
  * <lastmod> date that is not in the future. Run after `npm run docs`.
  *
  * Why this check exists: TypeDoc names a module page after the entry point's
  * `@module` tag (`paracosm/compiler` becomes modules/paracosm_compiler.html),
  * so renaming a tag or adding an entry point in typedoc.json changes the page
- * names. The sitemap is written by hand and once listed ten module pages that
+ * names. A guide's page is named after the `title` in its front matter. The sitemap is written by hand and once listed ten module pages that
  * no longer existed. The server answers /docs and /docs/ with a redirect to
  * /docs/modules.html, so neither belongs in a sitemap.
  */
@@ -44,7 +45,7 @@ for (const [, entry] of xml.matchAll(/<url>([\s\S]*?)<\/url>/g)) {
     problems.push(`${loc}: <lastmod> ${lastmod} is in the future`);
   }
 }
-const listedModulePages = new Set();
+const listedPages = new Set();
 
 for (const loc of locs) {
   if (!loc.startsWith(`${ORIGIN}/`)) {
@@ -62,15 +63,18 @@ for (const loc of locs) {
   if (!existsSync(file) || !statSync(file).isFile()) {
     problems.push(`${loc}: docs/api/${rel} was not built`);
   }
-  if (/^modules\/[^/]+\.html$/.test(rel)) listedModulePages.add(rel);
+  listedPages.add(rel);
 }
 
-const modulesDir = join(DOCS_DIR, 'modules');
-const builtModulePages = existsSync(modulesDir)
-  ? readdirSync(modulesDir).filter((name) => name.endsWith('.html')).map((name) => `modules/${name}`)
-  : [];
-for (const page of builtModulePages) {
-  if (!listedModulePages.has(page)) {
+/** The pages the build wrote to one folder of docs/api. */
+const builtPages = (folder) => {
+  const dir = join(DOCS_DIR, folder);
+  return existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith('.html')).map((name) => `${folder}/${name}`) : [];
+};
+const builtModulePages = builtPages('modules');
+const builtGuides = builtPages('documents');
+for (const page of [...builtModulePages, ...builtGuides]) {
+  if (!listedPages.has(page)) {
     problems.push(`docs/api/${page} was built but ${ORIGIN}/docs/${page} is not in the sitemap`);
   }
 }
@@ -81,4 +85,4 @@ if (problems.length > 0) {
   process.exit(1);
 }
 
-console.log(`Sitemap check passed (${locs.length} URLs, ${builtModulePages.length} module pages).`);
+console.log(`Sitemap check passed (${locs.length} URLs, ${builtModulePages.length} module pages, ${builtGuides.length} guides).`);
