@@ -1405,32 +1405,37 @@ function AppContent() {
   // stream, which comes back by itself, brings the result its answer would
   // have, or says how the run ended, and Watch keeps the progress view
   // meanwhile. A run the stream has not named may never have opened, so its
-  // lost answer is a failure.
-  const [twinAnswerLost, setTwinAnswerLost] = useState<string | null>(null);
+  // lost answer is a failure. The Digital twin tab's Start waits for the end
+  // the stream brings: `ended` is told it, with the words of a failure.
+  const [twinAnswerLost, setTwinAnswerLost] = useState<{ runKey: string; ended: (failure: string | null) => void } | null>(null);
   const feedRunKeyRef = useRef(sse.runKey);
   feedRunKeyRef.current = sse.runKey;
-  const handleInterventionAnswerLost = useCallback((runKey: string): boolean => {
-    if (runKey !== twinRunKeyRef.current || runKey !== feedRunKeyRef.current) return false;
-    setTwinAnswerLost(runKey);
-    return true;
+  const handleInterventionAnswerLost = useCallback((runKey: string): Promise<string | null> | null => {
+    if (runKey !== twinRunKeyRef.current || runKey !== feedRunKeyRef.current) return null;
+    return new Promise(ended => { setTwinAnswerLost({ runKey, ended }); });
   }, []);
   useEffect(() => {
     if (twinAnswerLost === null) return;
+    const { runKey, ended } = twinAnswerLost;
     // The page stopped that run, left it, or started another since.
-    if (twinRunKeyRef.current !== twinAnswerLost) {
+    if (twinRunKeyRef.current !== runKey) {
       setTwinAnswerLost(null);
+      ended(null);
       return;
     }
-    const onFeed = sse.runKey === twinAnswerLost;
+    const onFeed = sse.runKey === runKey;
     const run = sse.ownRun ?? (onFeed ? { results: sse.results, errors: sse.errors, isComplete: shownRunComplete } : null);
     const artifact = twinArtifactOf(run?.results);
     if (!artifact && onFeed && run !== null && !run.isComplete) return;
     setTwinAnswerLost(null);
-    if (artifact) handleInterventionResult(artifact, twinAnswerLost, twinAnswerLost);
-    else if (run?.errors.length) handleInterventionError(`Intervention run failed: ${run.errors[0]}`, twinAnswerLost);
+    const failure = !artifact && run?.errors.length ? `Intervention run failed: ${run.errors[0]}` : null;
+    if (artifact) handleInterventionResult(artifact, runKey, runKey);
+    else if (failure) handleInterventionError(failure, runKey);
     // Another run took its place, or the server let it go.
-    else keepTwinStopped(twinAnswerLost);
-  }, [twinAnswerLost, sse.runKey, sse.ownRun, sse.results, sse.errors, shownRunComplete, handleInterventionResult, handleInterventionError, keepTwinStopped]);
+    else keepTwinStopped(runKey);
+    ended(failure);
+    // `interventionRunning` and `twinStop` change when the page leaves the run or stops it, which ends the wait as well.
+  }, [twinAnswerLost, interventionRunning, twinStop, sse.runKey, sse.ownRun, sse.results, sse.errors, shownRunComplete, handleInterventionResult, handleInterventionError, keepTwinStopped]);
   // While the twin runs, the stream names its run: the run's own frame
   // carries the key the launch was posted under.
   const streamRunKey = sse.runKey;

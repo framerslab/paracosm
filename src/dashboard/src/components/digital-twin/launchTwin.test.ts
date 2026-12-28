@@ -32,8 +32,8 @@ after(() => {
   globals.fetch = fetchBefore;
 });
 
-/** A page that notes what it is told, in order; `error` and `lost` are its answers to a failure and to a lost answer. */
-function page(answers: { error?: boolean; lost?: boolean } = {}) {
+/** A page that notes what it is told, in order; `error` is its answer to a failure, and `lost` what a run it follows after a lost answer came to. */
+function page(answers: { error?: boolean; lost?: string | null } = {}) {
   const told: string[] = [];
   const launches: TwinLaunch[] = [];
   const handlers: TwinPage = {
@@ -41,7 +41,7 @@ function page(answers: { error?: boolean; lost?: boolean } = {}) {
     onLaunch: (launch) => { told.push(`launch ${launch.runKey}`); launches.push(launch); },
     onResult: (_artifact, runKey, acknowledged) => { told.push(`result ${runKey} ${acknowledged}`); },
     onError: (message, runKey) => { told.push(`error ${runKey} ${message}`); return answers.error; },
-    onAnswerLost: (runKey) => { told.push(`lost ${runKey}`); return answers.lost === true; },
+    onAnswerLost: (runKey) => { told.push(`lost ${runKey}`); return answers.lost === undefined ? null : Promise.resolve(answers.lost); },
   };
   return { told, launches, handlers };
 }
@@ -94,9 +94,13 @@ test('the failure of a run the page has left says nothing, and a lost answer of 
   serverAnswers(json(500, { error: 'Intervention run failed: the engine stopped' }));
   assert.equal(await launchTwin(run, page({ error: false }).handlers, hosted), null);
   serverAnswers(async () => { throw new TypeError('network changed'); });
-  const followed = page({ lost: true });
+  const followed = page({ lost: null });
   assert.equal(await launchTwin(run, followed.handlers, hosted), null);
   assert.equal(followed.told.some(line => line.startsWith('error ')), false, followed.told.join(' | '));
+  // One that failed on its stream says so above Start: the page has told the visitor already.
+  const failedThere = page({ lost: 'Intervention run failed: the engine stopped' });
+  assert.equal((await launchTwin(run, failedThere.handlers, hosted))?.words, 'Intervention run failed: the engine stopped');
+  assert.equal(failedThere.told.some(line => line.startsWith('error ')), false, failedThere.told.join(' | '));
 });
 
 test('at the day\'s limit a free twin is told when the runs come back, and no failure of one asks for a key', () => {

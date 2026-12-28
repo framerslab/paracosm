@@ -54,11 +54,12 @@ export interface TwinPage {
   onError?: (message: string, runKey: string) => boolean | void;
   /**
    * Told that the run's answer never came from Paracosm: the connection
-   * dropped, or a proxy in front of the server gave up on a long run. True
-   * when the page goes on with the run from its stream, which brings its
-   * result or says how it ended; else the run is reported as failed.
+   * dropped, or a proxy in front of the server gave up on a long run. Where
+   * the page goes on with the run from its stream, a promise of what the run
+   * came to there: null, or the words of its failure, which the page has said.
+   * Null where it cannot, and the run is reported as failed.
    */
-  onAnswerLost?: (runKey: string) => boolean;
+  onAnswerLost?: (runKey: string) => Promise<string | null> | null;
 }
 
 /** Why a run did not start, or did not finish: its kind, the sentence for above Start, and the day's reset where the limit was met. */
@@ -107,9 +108,9 @@ export function twinFailure(input: LaunchFailureInput, who: TwinLaunch['payer'],
 }
 
 /**
- * Starts the run and waits for its answer. Null once the page has the run:
- * its result, its stream where the answer was lost, or nothing where the page
- * has left it. Else why there is no run to show, which the page was told too.
+ * Starts the run and waits for its answer, or for the end its stream brings
+ * where the answer was lost. Null once the page has the run's end, or has left
+ * the run. Else why there is no run to show, which the page was told too.
  *
  * `facts` is read when the request goes out: the server may have answered
  * since the press.
@@ -121,6 +122,13 @@ export async function launchTwin(run: TwinRunToStart, page: TwinPage, facts: () 
   const failed = (input: LaunchFailureInput): TwinFailure | null => {
     const failure = twinFailure(input, who);
     return page.onError?.(failure.words, runKey) === false ? null : failure;
+  };
+  /** What a run whose answer was lost came to on its stream, or why it is a failure where the page cannot follow it. */
+  const lost = async (input: LaunchFailureInput): Promise<TwinFailure | null> => {
+    const ended = page.onAnswerLost?.(runKey);
+    if (!ended) return failed(input);
+    const why = await ended;
+    return why === null ? null : { kind: 'other', words: why };
   };
   try {
     // Wait for the previous run's reset so its /clear cannot stop this run.
@@ -138,17 +146,17 @@ export async function launchTwin(run: TwinRunToStart, page: TwinPage, facts: () 
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...run.request, runKey, runToken, ...modelFields }),
     }).catch(() => undefined);
-    if (!res) return page.onAnswerLost?.(runKey) ? null : failed({ networkError: true });
+    if (!res) return await lost({ networkError: true });
     if (!res.ok) {
       const body = await res.json().catch(() => undefined) as Record<string, unknown> | null | undefined;
       // A 5xx with no word of Paracosm's own is a proxy's: the run can be going on behind it.
-      if (typeof body?.error !== 'string' && res.status >= 500 && page.onAnswerLost?.(runKey)) return null;
+      if (typeof body?.error !== 'string' && res.status >= 500) return await lost({ status: res.status });
       return failed({ status: res.status, body: body ?? undefined });
     }
     // A run on a model on this machine answers 200 as it starts, so its failure comes in the body.
     const body = await res.json().catch(() => undefined) as { artifact?: RunArtifact; error?: unknown; visitorId?: string; runKey?: unknown } | null | undefined;
     // An answer cut in its body is lost as well.
-    if (body === undefined && page.onAnswerLost?.(runKey)) return null;
+    if (body === undefined) return await lost({ status: res.status });
     if (!body?.artifact) return failed({ status: res.status, body: body ? { error: body.error } : undefined });
     emitLaunched(window, body);
     page.onResult(body.artifact, runKey, typeof body.runKey === 'string' ? body.runKey : null);
