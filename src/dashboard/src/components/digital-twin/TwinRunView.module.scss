@@ -400,6 +400,12 @@
     overflow-wrap: anywhere;
   }
 
+  // A name keeps its words whole beside a long value, which wraps.
+  dt {
+    flex: none;
+    max-inline-size: 60%;
+  }
+
   dd {
     font: 400 var(--font-read)/1.4 var(--sans);
     font-variant-numeric: tabular-nums;

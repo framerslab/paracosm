@@ -500,7 +500,9 @@ export function useHeldBar(layout: Layout, limited: boolean, shown = true) {
       const covered = consentBox && consentBox.height > 0 ? Math.max(0, Math.round(foot - consentBox.top)) : 0;
       // A consent bar that covers more than half the view leaves no room to stand above it: the bar keeps its place.
       const lift = covered > (foot - view.top) / 2 ? 0 : covered;
-      barEl.style.setProperty('--start-lift', `${lift}px`);
+      // A held part stops at the view's own bottom padding: taken back, so no strip of the page passes under the bar.
+      const padding = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0;
+      barEl.style.setProperty('--start-lift', `${lift - padding}px`);
       const height = barEl.offsetHeight;
       setHeld(placeEl.getBoundingClientRect().top + height > foot - lift + 1);
       // The two lines over the key on a phone stand above the bar's own box.
