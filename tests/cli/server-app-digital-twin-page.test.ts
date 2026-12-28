@@ -403,7 +403,7 @@ test('one run, two arms: the heading, the two arms said in words, and where each
   const arms = wordsOf(between(html, '<section class="lp-sec" aria-labelledby="sp-arms">', '</section>'));
   assert.ok(arms.startsWith('One run, two arms'));
   assert.ok(arms.includes('A twin run takes one subject and one change, which the API calls an intervention. Run it, then run the control arm: the same subject, the same leader and the same seed, with no change. The kernel is seeded, so both arms start alike.'));
-  assert.ok(arms.includes("Over HTTP, the same request with no intervention runs the control arm. From TypeScript it is twin.simulate(). In the demo's tab, a run is the arm with the change."));
+  assert.ok(arms.includes("Over HTTP, the same request with no intervention runs the control arm. From TypeScript it is twin.simulate(). In the demo's tab, start the arm with the change, then press Run the subject with no change on its Result: both arms show in one chart for each figure."));
 });
 
 test('a page with no recording shows the figure\'s frame, the two arm names and one sentence', () => {

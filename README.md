@@ -490,6 +490,25 @@ twin tab with its fields kept, on the name of the change. For a twin opened
 from Library, a link or a file, it fills that tab from the twin's record, and
 leaves a twin you wrote there as it is.
 
+**Run the subject with no change**, on the Result of your own saved twin, runs
+the same subject in the same world, under the same decider, for the same turns
+and from the same seed, with the change left out. The line under the key says
+who pays before you press it: one of today's free runs, or your own key. It is
+a run like any other, with its own Stop and its own place in Library, and its
+inputs come from the first run's record, so what you have written on the tab
+since stays yours. Its figures come into the first run's charts turn by turn:
+one chart a figure, solid with the change and dashed without it, each line
+named at its end with its last value, and on a phone in the words under the
+chart. In a window 1,440 px wide or more, both runs' turns stand side by side
+under the charts, and the run line moves both. Two runs of a model are two
+runs, and the page says so: either could come out differently if it ran again.
+Whichever of the two you open, from Library, by its address or after a reload,
+the other stands beside it while the server holds both, with a key that opens
+it. A twin has one such run at a time: once it is deleted, the key is back.
+Somebody you send a link gets the run it names and nothing of the other. With
+no free run left the key says when they come back, and a run the server cannot
+start leaves the first Result as it was, with the reason under the key.
+
 A run that fails says so where it was, with the turn it stopped at and the
 cause, and keeps the turns that arrived. **Back to the Digital twin** returns
 to the fields, and **Try again** runs the same twin once more, except where the
@@ -521,9 +540,10 @@ same view; a file that holds no twin's result, or one that cannot be read, is
 refused by its name. While the result is open, **Save** in the run actions menu
 writes that same file, and **Copy link**, there and on the result, copies the
 saved run's address, which opens on Watch. A saved run of the subject with no
-change, which the [HTTP API](docs/HTTP_API.md#a-run-with-no-change) starts, is
-listed as "Maria Chen, no change" and opens the same ways, with "No change"
-where the change stands. **Clear** takes the result off the page and returns
+change, started from a Result or over the
+[HTTP API](docs/HTTP_API.md#a-run-with-no-change), is listed as "Maria Chen, no
+change" and opens the same ways, with "No change" where the change stands. Each
+of the two rows says that the other run is kept. **Clear** takes the result off the page and returns
 to the Digital twin tab; the saved run stays in Library until it is deleted
 there or newer runs take its place. A twin that failed, was stopped or was
 replaced by another run keeps nothing. On Watch, a result opened again shows

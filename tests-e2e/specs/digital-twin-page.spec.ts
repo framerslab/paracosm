@@ -837,7 +837,7 @@ test('one run, two arms says where each arm runs, and this build draws the recor
     await page.goto(PATH);
     await ready(page);
     const section = page.locator('main section').filter({ has: page.getByRole('heading', { level: 2, name: 'One run, two arms', exact: true }) });
-    await expect(section).toContainText("Over HTTP, the same request with no intervention runs the control arm. From TypeScript it is twin.simulate(). In the demo's tab, a run is the arm with the change.");
+    await expect(section).toContainText("Over HTTP, the same request with no intervention runs the control arm. From TypeScript it is twin.simulate(). In the demo's tab, start the arm with the change, then press Run the subject with no change on its Result: both arms show in one chart for each figure.");
     const figure = section.getByRole('figure', { name: 'The worked example, turn by turn, with the change and as the control' });
     await expect(figure).toBeVisible();
     await expect(figure).toContainText('With the change');
