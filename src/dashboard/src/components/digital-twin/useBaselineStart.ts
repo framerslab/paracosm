@@ -34,6 +34,9 @@ import { engineFailed } from './twinFailure';
 /** While a baseline runs in another tab, the visitor's list is read again after this long, until it is saved. */
 const UNDER_WAY_READ_MS = 5_000;
 
+/** That wait ends after this long: a run that was stopped or failed over there is never saved. */
+const UNDER_WAY_WAIT_MS = 15 * 60_000;
+
 /** A saved twin that can have a run of its subject with no change, ready to start. */
 export interface FirstRun {
   /** Its saved session. */
@@ -71,17 +74,16 @@ function payerNow(facts: Pick<ServerFacts, 'adminConfig'>): { who: Payer | null;
   return { who: facts.adminConfig.status === 'ready' ? who : null };
 }
 
-/** The line under the key, and whether the key takes a press. `first` is who paid for the first run. */
+/** The line under the key, and whether the key takes a press: none while one is `checking`. `first` is who paid for the first run. */
 function costLine(facts: ServerFacts, online: boolean, checking: boolean, first: Payer): Pick<BaselineKey, 'active' | 'line'> {
   const { who, provider } = payerNow(facts);
   const waits = (line: string) => ({ active: false, line });
-  if (checking) return waits(CHECKING_FREE_RUNS);
   if (!online) return waits(NO_CHANGE_OFFLINE);
   const { rateLimit } = facts;
-  if (who === null || who === 'host' && rateLimit.status === 'loading') return waits(CHECKING_FREE_RUNS);
+  if (who === null || who === 'host' && (checking || rateLimit.status === 'loading')) return waits(CHECKING_FREE_RUNS);
   if (who !== first) return waits(otherPayerLine(first, who));
-  if (who === 'own') return { active: true, line: ownKeyPays(provider) };
-  if (who === 'server') return { active: true, line: NOTICE_SERVER };
+  if (who === 'own') return { active: !checking, line: ownKeyPays(provider) };
+  if (who === 'server') return { active: !checking, line: NOTICE_SERVER };
   if (noFreeRunLeft(facts)) {
     const resetAt = rateLimit.status === 'ready' ? rateLimit.answer?.resetAt : undefined;
     return waits(atLimitReset(resetAt === undefined ? undefined : formatResetTime(resetAt) || undefined, limitScope(facts)));
@@ -171,7 +173,11 @@ export function useBaselineStart(page: BaselinePage, shown: { id: string; payer:
   useEffect(() => {
     if (waitsFor === null) return;
     const timer = window.setInterval(() => { if (document.visibilityState !== 'hidden') void savedSessions.refresh(); }, UNDER_WAY_READ_MS);
-    return () => window.clearInterval(timer);
+    const over = window.setTimeout(() => setRefusal(null), UNDER_WAY_WAIT_MS);
+    return () => {
+      window.clearInterval(timer);
+      window.clearTimeout(over);
+    };
   }, [waitsFor]);
 
   const takesFocus = useCallback((): boolean => {

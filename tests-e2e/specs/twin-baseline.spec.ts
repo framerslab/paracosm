@@ -212,6 +212,43 @@ test('the key says what the run costs; one press is one run, and the two stand t
   }
 });
 
+test('Back from a new twin shows the saved run before it alone, and Forward the new twin', async ({ page }) => {
+  test.setTimeout(60_000);
+  const CHANGED = '24-week semaglutide';
+  const { first, second } = await bothRuns(page);
+  const hba1c = figure(page, 'hba1c').getByRole('img');
+  const beforeAlone = async () => {
+    await expect(page).toHaveURL(new RegExp(`[?&]replay=${second}(&|$)`));
+    await expect(twinView(page).getByRole('heading', { name: `${SUBJECT} with no change`, exact: true })).toBeVisible();
+    await expect(hba1c).toHaveAccessibleName('HbA1c. With the change: 7.7% at turn 1, 7.6% at turn 2. Without it: 7.9% at turn 1, 8% at turn 2');
+    await expect(resultKey(page, OPEN_WITH)).toBeVisible();
+    await expect(page.locator('#tabpanel-sim').getByText(CHANGED)).toHaveCount(0);
+  };
+  await resultKey(page, OPEN_WITH).click();
+  await expect(page).toHaveURL(new RegExp(`[?&]replay=${first}(&|$)`));
+  await resultKey(page, 'Change one thing').click();
+  await page.locator('#twin-change-name').fill(CHANGED);
+  await pressTwinStart(page);
+  const newTwin = twinView(page).getByRole('heading', { name: `${SUBJECT} under ${CHANGED}`, exact: true });
+  await expect(newTwin).toBeVisible();
+  await expect(resultKey(page, NO_CHANGE_KEY)).toBeVisible();
+
+  await page.goBack();
+  await beforeAlone();
+  await page.goForward();
+  await expect(newTwin).toBeVisible();
+  await expect(hba1c).toHaveAccessibleName('HbA1c: 7.7% at turn 1, 7.6% at turn 2');
+
+  // Pressed while the new one runs, Back shows the saved run as whole.
+  await page.route(TWIN_ROUTE, () => undefined);
+  await resultKey(page, 'Change one thing').click();
+  await pressTwinStart(page);
+  await expect(inPhase(page, 'running')).toBeVisible();
+  await page.goBack();
+  await beforeAlone();
+  await expect(inPhase(page, 'over')).toBeVisible();
+});
+
 test('no line, point or value of the second run shows before its turn arrived', async ({ page }) => {
   const first = await firstRun(page, { turns: 3 });
   await page.goto(`/sim?replay=${first}&tab=sim`);
@@ -350,6 +387,31 @@ for (const refused of [
   });
 }
 
+test('a first run deleted while its second one starts is not gone back to', async ({ page }) => {
+  const first = await firstRun(page);
+  let end = () => {};
+  const ended = new Promise<void>(resolve => { end = resolve; });
+  await page.route(TWIN_ROUTE, async route => {
+    await ended;
+    await route.abort('connectionrefused');
+  });
+  await resultKey(page, NO_CHANGE_KEY).click();
+  await expect(runHead(page).getByRole('heading', { name: `${SUBJECT} with no change`, exact: true })).toBeVisible();
+  await openTab(page, 'library');
+  await libraryRow(page, first).click();
+  await page.getByTestId('library-run-panel').getByRole('button', { name: 'Delete', exact: true }).click();
+  await Promise.all([
+    page.waitForResponse(answer => answer.request().method() === 'GET' && new URL(answer.url()).pathname === '/sessions'),
+    page.getByRole('alertdialog', { name: 'Delete this run?' }).getByRole('button', { name: 'Delete this run' }).click(),
+  ]);
+  await expect(libraryRow(page, first)).toHaveCount(0);
+  await openTab(page, 'sim');
+  end();
+  await expect(page.getByText('The run with no change did not start', { exact: true }).first()).toBeVisible();
+  await expect(page.locator('#twin-change-name')).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]replay=/);
+});
+
 test('with no free run left the key says when they come back, and under another payer that the two would not be alike', async ({ browser }) => {
   const { context, page } = await hostedVisitor(browser);
   try {
@@ -390,8 +452,19 @@ test('on the visitor\'s own key the line says who bills it', async ({ browser })
   const { context, page } = await hostedVisitor(browser, { ownKey: true });
   try {
     await firstRun(page);
-    await expect(costLine(page)).toHaveText('This run uses your OpenAI API key, and your provider bills you.');
+    const line = 'This run uses your OpenAI API key, and your provider bills you.';
+    await expect(costLine(page)).toHaveText(line);
+    // While the press reads the saved list, the line says the same: no free run is asked about.
+    let list = () => {};
+    const listed = new Promise<void>(resolve => { list = resolve; });
+    await page.route('**/sessions', async route => {
+      await listed;
+      await route.continue();
+    });
     await resultKey(page, NO_CHANGE_KEY).click();
+    await expect(resultKey(page, NO_CHANGE_KEY)).toHaveAttribute('aria-disabled', 'true');
+    await expect(costLine(page)).toHaveText(line);
+    list();
     await expect(resultKey(page, OPEN_WITH)).toBeVisible();
     expect(((await (await page.request.get('/rate-limit')).json()) as { remaining: number }).remaining, 'it takes no free run').toBe(3);
   } finally {

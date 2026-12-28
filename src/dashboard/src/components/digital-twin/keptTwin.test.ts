@@ -6,8 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  KEPT_TWIN_KEY, RUNNING_TWIN_KEY, TWIN_FILE_KIND, forgetDeletedTwin, forgetKeptTwin, forgetRunningTwin, isTwinRunFile,
-  keepRunningTwin, keepTwinForReload, keptTwinReloadHref, readRunningTwin, twinArtifactOf, twinFileName, twinFileRefused, twinNamesOf, twinNamesOfFile, twinScenarioStamp, twinWords,
+  KEPT_TWIN_KEY, RUNNING_TWIN_KEY, TWIN_FILE_KIND, entryTwinHref, forgetDeletedTwin, forgetKeptTwin, forgetRunningTwin, isTwinRunFile,
+  keepRunningTwin, keepTwinForReload, keptTwinReloadHref, noteTwinOnEntry, readRunningTwin, twinArtifactOf, twinFileName, twinFileRefused, twinNamesOf, twinNamesOfFile, twinScenarioStamp, twinWords,
 } from './keptTwin.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 
@@ -230,4 +230,19 @@ test('a page loaded again while its twin runs takes the twin up, by the token it
   for (const broken of ['{', 'null', '[]', '{"runKey":"twin-run-0001"}', '{"runKey":"twin-run-0001","subject":{"id":"s"},"intervention":{"id":"i","name":"n"}}']) {
     assert.equal(readRunningTwin(page, 'twin-run-0001', tab({ [RUNNING_TWIN_KEY]: broken })), null, broken);
   }
+});
+
+test('a history entry notes the saved run of the Result it showed, beside what else it holds, and opens it by that run\'s address', () => {
+  const entry = {
+    state: { person: 'p1' } as unknown,
+    replaceState(state: unknown) { this.state = state; },
+  };
+  const href = 'https://paracosm.test/sim?tab=sim';
+  assert.equal(entryTwinHref(href, entry.state), null);
+  noteTwinOnEntry('saved-1', entry);
+  assert.equal(entryTwinHref(href, entry.state), `${href}&replay=saved-1`);
+  assert.equal(entryTwinHref(`${href}&replay=saved-2`, entry.state), null, 'an entry that names a run keeps it');
+  noteTwinOnEntry(null, entry);
+  assert.deepEqual(entry.state, { person: 'p1' });
+  assert.equal(entryTwinHref(href, null), null);
 });

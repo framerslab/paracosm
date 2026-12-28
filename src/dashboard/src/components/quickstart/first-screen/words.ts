@@ -514,7 +514,7 @@ export const twinLimitAfter = (hasSavedRun: boolean): string | null => (hasSaved
 /** The link under the replay key at the limit. */
 export const SAVED_RUNS_IN_LIBRARY = 'See the saved runs in Library';
 
-/* The run of a twin's subject with no change, started from its Result on Watch (digital-twin/TwinBaselineKey.tsx). Who pays and how many free runs are left is said in Start's sentences above. */
+/* The run of a twin's subject with no change, started from its Result on Watch (digital-twin/useBaselineStart.ts, drawn by TwinRunView.tsx). Who pays and how many free runs are left is said in Start's sentences above. */
 
 /** The key on a twin's Result, and the keys that open the other run of the two. */
 export const RUN_NO_CHANGE = 'Run the subject with no change';
@@ -528,7 +528,7 @@ export const TAKES_A_FREE_RUN = 'This uses one of today’s free runs.';
 export const NO_CHANGE_OFFLINE = 'You are offline. This key works when you are back online.';
 
 /** Under the key when a press finds that run started, in another tab or before this page was opened. */
-export const NO_CHANGE_UNDER_WAY = 'The run with no change is under way already. It shows here once it is saved.';
+export const NO_CHANGE_UNDER_WAY = 'The run with no change is under way already. It shows here once it is saved. If it was stopped, press the key again.';
 
 /** Said when a press finds that run saved: the page shows it. */
 export const NO_CHANGE_SAVED = { title: 'It was run before', words: 'This is the saved run with no change. Nothing new was started.' } as const;

@@ -239,6 +239,32 @@ export function keptTwinReloadHref(
   return url.toString();
 }
 
+/** The part of a history entry's state that names the saved run of the twin whose result the page showed there. */
+const ENTRY_TWIN = 'paracosmTwin';
+
+/**
+ * Notes on the page's history entry the saved run of the twin whose result it
+ * shows, whose address names no saved run; null takes the note off. A visitor
+ * who goes Back from that result to a saved run's entry finds the result
+ * again on Forward ({@link entryTwinHref}).
+ */
+export function noteTwinOnEntry(sessionId: string | null, history: Pick<History, 'state' | 'replaceState'> = window.history): void {
+  const state: Record<string, unknown> = isRecord(history.state) ? history.state : {};
+  const { [ENTRY_TWIN]: noted, ...rest } = state;
+  if (noted === (sessionId ?? undefined)) return;
+  history.replaceState(sessionId === null ? rest : { ...rest, [ENTRY_TWIN]: sessionId }, '');
+}
+
+/** The address of the saved run an entry's note names, or null for an entry with no such note or that names a run itself. */
+export function entryTwinHref(href: string, state: unknown): string | null {
+  const id = isRecord(state) ? state[ENTRY_TWIN] : undefined;
+  if (typeof id !== 'string' || !SAVED_RUN_ID.test(id)) return null;
+  const url = new URL(href);
+  if (url.searchParams.has('replay') || url.searchParams.has('load')) return null;
+  url.searchParams.set('replay', id);
+  return url.toString();
+}
+
 /** Where the tab keeps what its running twin was started with. */
 export const RUNNING_TWIN_KEY = 'paracosm:runningTwin';
 

@@ -72,7 +72,7 @@ import { useOnline } from './components/quickstart/first-screen/useOnline';
 import { useMediaQuery } from './components/viz/grid/useMediaQuery';
 import type { RunArtifact } from '../../engine/schema/index.js';
 import {
-  forgetKeptTwin, forgetRunningTwin, isNoChange, keepRunningTwin, keepTwinForReload, readRunningTwin, TWIN_FILE_KIND, twinArtifactOf, twinFileName, twinScenarioStamp,
+  entryTwinHref, forgetKeptTwin, forgetRunningTwin, isNoChange, keepRunningTwin, keepTwinForReload, noteTwinOnEntry, readRunningTwin, TWIN_FILE_KIND, twinArtifactOf, twinFileName, twinScenarioStamp,
 } from './components/digital-twin/keptTwin';
 import { askTwinAgain, offerTwinFields, TWIN_CHANGE_FIELD } from './components/digital-twin/twinCardAsks';
 import { engineFailed, failureCause, failureLine, providerFailure, type TwinFailure } from './components/digital-twin/twinFailure';
@@ -249,19 +249,23 @@ function isRedundantProviderErrorToast(
  * from the live /events feed to /sessions/:id/replay so the dashboard
  * can show a stored sim instead of triggering a new one. Re-runs on
  * popstate so back/forward navigation toggles replay mode without a
- * full page reload.
+ * full page reload. `onHistoryStep` is told each step of the browser's own
+ * Back and Forward first, before the page shows what the address names.
  */
-function useReplaySessionId(): string | null {
+function useReplaySessionId(onHistoryStep: { readonly current: () => void }): string | null {
   const [id, setId] = useState<string | null>(() => {
     if (typeof window === 'undefined') return null;
     return new URLSearchParams(window.location.search).get('replay');
   });
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const sync = () => setId(new URLSearchParams(window.location.search).get('replay'));
+    const sync = (event: PopStateEvent) => {
+      if (event.isTrusted) onHistoryStep.current();
+      setId(new URLSearchParams(window.location.search).get('replay'));
+    };
     window.addEventListener('popstate', sync);
     return () => window.removeEventListener('popstate', sync);
-  }, []);
+  }, [onHistoryStep]);
   return id;
 }
 
@@ -319,7 +323,9 @@ const FORK_ENDED: Record<string, unknown> = { skipped: true, reason: 'single_act
 function AppContent() {
   const { scenario, ready: scenarioReady, failed: scenarioFailed, retryNow: retryScenario } = useScenario();
   const scenarioLoad = useMemo<ScenarioLoad>(() => ({ failed: scenarioFailed, retryNow: retryScenario }), [scenarioFailed, retryScenario]);
-  const replaySessionId = useReplaySessionId();
+  // What the page does on a step of the browser's Back and Forward. Set below, where the Digital Twin's state is.
+  const historyStepRef = useRef<() => void>(() => {});
+  const replaySessionId = useReplaySessionId(historyStepRef);
   // The live feed shows a run only in the page's scenario: the server holds
   // one run for every visitor, whichever scenario each one picked.
   // What the page does when the server says it let go of the run the page
@@ -677,8 +683,9 @@ function AppContent() {
     setTwinLaunchHeld(null);
     setTwinAcknowledged(null);
     nameFirstRun(null);
-    // The twin's result is leaving the page, or never came: a reload opens it no more.
+    // The twin's result is leaving the page, or never came: a reload opens it no more, and this entry names it no more.
     forgetKeptTwin();
+    noteTwinOnEntry(null);
   }, [nameFirstRun]);
   runClearedRef.current = (runKey: string) => {
     if (runKey !== twinResultKeyRef.current) return;
@@ -703,6 +710,19 @@ function AppContent() {
     forgetTwinLaunch();
     leaveOwnRun();
   }, [leaveOwnRun, forgetTwinLaunch]);
+  // Back or Forward to an entry of a saved run, with a twin of the page's own on top: the page shows that run alone, so
+  // its turns are never drawn as the twin's. Forward to the entry of a twin's Result opens it from its saved run.
+  historyStepRef.current = () => {
+    const twinHere = interventionRunning !== null || interventionArtifact !== null;
+    if (new URL(window.location.href).searchParams.has('replay')) {
+      if (twinHere) leaveDigitalTwin();
+      return;
+    }
+    const saved = twinHere ? null : entryTwinHref(window.location.href, window.history.state);
+    if (saved === null) return;
+    noteTwinOnEntry(null);
+    window.history.replaceState(window.history.state, '', saved);
+  };
 
   // An accepted launch takes the visitor from saved playback to their
   // own live stream. Other tab changes keep the replay address intact.
@@ -777,7 +797,9 @@ function AppContent() {
   // it (forgetTwinLaunch).
   const twinSavedId = interventionArtifact !== null ? findLatestSavedSessionId(twinFeedEvents) : null;
   useEffect(() => {
-    if (twinSavedId !== null) keepTwinForReload(twinSavedId);
+    if (twinSavedId === null) return;
+    keepTwinForReload(twinSavedId);
+    noteTwinOnEntry(twinSavedId);
   }, [twinSavedId]);
   // The line over a saved run, one state for its place on every tab and the run actions menu that shows it again.
   const { shown: replayLineShown, change: changeReplayLine } = useReplayLine(replaySessionId);
@@ -1505,10 +1527,17 @@ function AppContent() {
     const opened = runKey === feedRunKeyRef.current || engineFailed(message);
     if (baselineOfNow.current !== null && (refused || !opened)) {
       const savedId = launch?.baseline?.savedId;
+      // Its first run was deleted meanwhile: there is no Result to come back to, nor a key to say why by.
+      const firstGone = twinLeftReplayRef.current === null;
+      const onWatch = activeTabNow.current === 'sim';
       leaveDigitalTwin();
       giveBackReplay();
-      if (savedId) showSavedBaseline.current(savedId);
-      else if (activeTabNow.current !== 'sim') toast('error', 'The run with no change did not start', launch ? baselineRefusal(launch) : message);
+      if (savedId) {
+        showSavedBaseline.current(savedId);
+        return true;
+      }
+      if (firstGone && onWatch) openTwinTab(false);
+      if (firstGone || !onWatch) toast('error', 'The run with no change did not start', launch ? baselineRefusal(launch) : message);
       return true;
     }
     if (refused) {
@@ -1627,8 +1656,14 @@ function AppContent() {
       ...(failure ? { failure } : {}), ...(baselineOf === null ? {} : { baselineOf }),
     });
   }, [twinUnderWay, twinFailedThere, interventionRunning, twinLaunchHeld, baselineOf]);
+  // A first run deleted while its baseline is on the page is come back to no more: its address would show no run.
+  const { rows: savedRows, status: savedRowsStatus } = serverFacts.sessions;
+  const firstRunHeld = baselineOf !== null && (savedRowsStatus !== 'ready' || savedRows.some(row => row.id === baselineOf));
+  useEffect(() => {
+    if (baselineOf !== null && !firstRunHeld) twinLeftReplayRef.current = null;
+  }, [baselineOf, firstRunHeld]);
   // A baseline that was stopped is kept nowhere: a page loaded again shows its first run.
-  const stoppedBaselineOf = baselineOf !== null && twinLaunchHeld !== null && twinStop?.runKey === twinLaunchHeld.runKey ? baselineOf : null;
+  const stoppedBaselineOf = firstRunHeld && twinLaunchHeld !== null && twinStop?.runKey === twinLaunchHeld.runKey ? baselineOf : null;
   useEffect(() => {
     if (stoppedBaselineOf !== null) keepTwinForReload(stoppedBaselineOf);
   }, [stoppedBaselineOf]);
@@ -1690,10 +1725,8 @@ function AppContent() {
   // and while a run with no change is under way the page knows its first run itself. Somebody else's list holds neither,
   // so a link shows them the one it names. The other run is read whole and stands beside the one on screen, whose state
   // it never enters.
-  const { rows: savedRows, status: savedRowsStatus } = serverFacts.sessions;
   const besideId = !showsDigitalTwin ? null
-    : otherRunOf(savedRows, twinLinkId)
-      ?? (baselineOf !== null && (savedRowsStatus !== 'ready' || savedRows.some(row => row.id === baselineOf)) ? baselineOf : null);
+    : otherRunOf(savedRows, twinLinkId) ?? (firstRunHeld ? baselineOf : null);
   const { twin: besideRead, gone: besideGone } = useSavedTwin(besideId);
   const otherRunId = besideGone ? null : besideId;
   const withNoChange = twinArtifactShown !== null ? !twinArtifactShown.intervention

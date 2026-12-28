@@ -28,6 +28,12 @@ const foldsBeside = (folds: Folds): Folds => ({
 
 const which = (side: Side): string => SIDE_NAMES[side].toLowerCase();
 
+/**
+ * One row for each turn either run has, up to the run line's turn (`upTo`);
+ * with none, at the Result, every row. A run that has no turn of a row says
+ * so in its place. `mine` names the run on screen: its folds are the page's
+ * own, and the other run's open by themselves.
+ */
 export function TwinPairTurns({ columns, mine, upTo, newest, unit, folds }: {
   columns: Readonly<Record<Side, TwinColumn>>;
   /** Which of the two is the run on screen. */
