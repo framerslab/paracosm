@@ -208,6 +208,8 @@ for (const width of [390, 1440]) {
         const menuKey = page.getByRole('button', { name: 'Open run actions menu', exact: true });
         const show = page.getByRole('menuitem', { name: 'Show the replay line', exact: true });
         await expect(banner).toBeVisible();
+        // The run itself is in: until then the row under the line is a placeholder, which the run takes away.
+        await expect(page.getByRole('slider', { name: 'Run line' })).toBeVisible();
         // The row under the line, and where the line starts: a line taken away leaves nothing in its place, so
         // that row moves up to where the line stood.
         const top = await line.evaluate(section => {
