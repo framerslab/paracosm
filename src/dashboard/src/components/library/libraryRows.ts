@@ -11,7 +11,7 @@
 import type { ExampleRun, RunGroupRow, RunOutcome, RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 import type { StoredSessionMeta } from '../../hooks/useSessions';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
-import { twinArtifactOf, twinNamesOf, twinWords, type TwinNames } from '../digital-twin/keptTwin.js';
+import { NO_CHANGE, twinArtifactOf, twinNamesOf, twinWords, type TwinNames } from '../digital-twin/keptTwin.js';
 
 /** One leader as a row names them. */
 export interface RowLeader {
@@ -285,7 +285,7 @@ export function rowMatches(row: LibraryRow, q: string | undefined): boolean {
   if (!q) return true;
   const words = q.toLowerCase();
   const leaders = row.searchLeaders ?? row.leaders.map(leader => leader.name);
-  const named = row.twin ? [...leaders, row.twin.subject, row.twin.intervention] : leaders;
+  const named = row.twin ? [...leaders, row.twin.subject, row.twin.intervention ?? NO_CHANGE] : leaders;
   return row.scenario.toLowerCase().includes(words) || named.some(name => name.toLowerCase().includes(words));
 }
 

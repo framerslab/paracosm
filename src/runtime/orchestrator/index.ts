@@ -2297,8 +2297,8 @@ async function runWithResearch(
     subject: opts.subject,
     intervention: opts.intervention,
     scenarioExtensionsExtra: {
-      // A twin result can be viewed without its original scenario loaded.
-      ...(opts.subject && opts.intervention
+      // A twin's result, with a change or without one, can be viewed without its original scenario loaded.
+      ...(opts.subject
         ? { declaredMetricKeys: Object.keys({ ...sc.world.metrics, ...sc.world.capacities }) }
         : {}),
       // The provider a run on neither OpenAI nor Anthropic ran on (a model

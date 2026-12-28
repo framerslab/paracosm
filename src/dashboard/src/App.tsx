@@ -1435,6 +1435,7 @@ function AppContent() {
     window.history.replaceState(window.history.state, '', back.toString());
     window.dispatchEvent(new PopStateEvent('popstate'));
   }, []);
+  const handleInterventionNoneLeft = useCallback(() => openTwinTab(false), [openTwinTab]);
   const handleInterventionDismiss = useCallback(() => {
     twinRunKeyRef.current = null;
     twinResultKeyRef.current = null;
@@ -1448,15 +1449,27 @@ function AppContent() {
     giveBackReplay();
   }, [leaveOwnRun, openTwinTab, forgetTwinLaunch, giveBackReplay]);
   // Answers whether the page took the failure: the failure of a run it has
-  // left says nothing, here or on the Digital twin tab. The engine's own
-  // failure is of a run the server had opened, whether or not its stream has
-  // named it here yet.
-  const handleInterventionError = useCallback((message: string, runKey: string, again = true): boolean => {
+  // left says nothing, here or on the Digital twin tab.
+  //
+  // A run the server would not start (`refused`) leaves Watch, and the tab
+  // says why above its Start, beside the fields, as Simulation's Start does.
+  // A visitor who has gone elsewhere meanwhile stays there, with a notice. Any
+  // other failure stands on Watch: the engine's own is of a run the server had
+  // opened, whether or not its stream has named it here yet.
+  const handleInterventionError = useCallback((message: string, runKey: string, refused = false): boolean => {
     if (runKey !== twinRunKeyRef.current) return false;
+    if (refused) {
+      const tab = activeTabNow.current;
+      leaveDigitalTwin();
+      if (tab === 'sim') openTwinTab(false);
+      else if (tab !== 'quickstart' || runSectionRef.current !== 'twin') toast('error', 'Digital twin did not start', message);
+      giveBackReplay();
+      return true;
+    }
     const opened = runKey === feedRunKeyRef.current || /^Intervention run failed:/i.test(message);
-    failTwin(runKey, { cause: failureCause(message), again }, opened, message);
+    failTwin(runKey, { cause: failureCause(message), again: true }, opened, message);
     return true;
-  }, [failTwin]);
+  }, [failTwin, leaveDigitalTwin, openTwinTab, giveBackReplay, toast]);
   // A launch that left a saved replay and failed gives the replay back once the visitor leaves the failure on Watch.
   useEffect(() => {
     if (twinFailure === null || activeTab === 'sim' || twinLeftReplayRef.current === null) return;
@@ -2248,8 +2261,10 @@ function AppContent() {
                   onInterventionResult={handleInterventionResult}
                   onInterventionLaunch={handleInterventionLaunch}
                   onInterventionError={handleInterventionError}
+                  onInterventionNoneLeft={handleInterventionNoneLeft}
                   onInterventionAnswerLost={handleInterventionAnswerLost}
                   twinOpening={openingTwinKey !== null}
+                  twinUnderWay={twinUnderWay}
                   onSimulationStarting={handleSimulationStarting}
                 />
               </section>
@@ -2384,7 +2399,8 @@ function AppContent() {
                       onOpen: handleRunActionsOpen,
                     }}
                     // What a run cost shows as Reports shows it: to the visitor whose key paid, and on a server of one's own.
-                    runOnScreen={showPairUsage || sse.runFacts?.payer === 'server'
+                    // A digital twin has no report: its own views say what it cost.
+                    runOnScreen={!showsDigitalTwin && (showPairUsage || sse.runFacts?.payer === 'server')
                       ? { cost: gameState.cost, models: sse.provenance?.models, verdict: ownVerdict } : null}
                   />
                 </section>

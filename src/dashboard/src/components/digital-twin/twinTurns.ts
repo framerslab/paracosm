@@ -11,7 +11,7 @@ import type { RunArtifact } from '../../../../engine/schema/index.js';
 import type { GameState, ProcessedEvent } from '../../hooks/useGameState.js';
 import { hasChoice, pairTurnAt, type PairDecision } from '../sim/pair-turn.js';
 import { isAiWrittenPassage } from '../shared/authorship.js';
-import { twinNamesOf, type TwinNames } from './keptTwin.js';
+import { isNoChange, twinNamesOf, type TwinNames } from './keptTwin.js';
 import { changeSpanLine, type TwinRunFacts } from './twin-run.js';
 import { figureTurns } from './twinFigures.js';
 
@@ -240,7 +240,8 @@ export function twinAbout(inputs: TwinInputs | null, artifact: RunArtifact | nul
   const decider = (artifact ? deciderName(artifact) : undefined) ?? run?.decider;
   const worldId = words(scenario?.id) || run?.worldId;
   return {
-    names: twinNamesOf(artifact) ?? (inputs ? { subject: inputs.subject.name, intervention: inputs.intervention.name } : null),
+    names: twinNamesOf(artifact)
+      ?? (inputs ? { subject: inputs.subject.name, intervention: isNoChange(inputs.intervention) ? null : inputs.intervention.name } : null),
     ...(world ? { world } : {}),
     ...(decider ? { decider } : {}),
     ...(worldId ? { worldId } : {}),

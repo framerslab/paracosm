@@ -366,12 +366,12 @@ export interface TwinRunRequest {
   options: { maxTurns: number; seed: number; costPreset: 'economy' };
 }
 
-/** The part of a twin's request the three controls set. */
-export function twinRunRequest(o: { world: TwinWorld; decider: TwinDecider | null; turns: number }): TwinRunRequest {
+/** The part of a twin's request the three controls set; `seed` is the card's unless a run is played again on its own. */
+export function twinRunRequest(o: { world: TwinWorld; decider: TwinDecider | null; turns: number; seed?: number }): TwinRunRequest {
   return {
     ...(o.world.id === TWIN_DEFAULT_WORLD.id ? {} : { scenarioId: o.world.id }),
     ...(o.decider ? { leader: o.decider } : {}),
-    options: { maxTurns: o.turns, seed: TWIN_SEED, costPreset: 'economy' },
+    options: { maxTurns: o.turns, seed: o.seed ?? TWIN_SEED, costPreset: 'economy' },
   };
 }
 
@@ -379,6 +379,15 @@ export function twinRunRequest(o: { world: TwinWorld; decider: TwinDecider | nul
 export function twinRunLine(world: string, decider: string, turns: number | null): string {
   const runs = `This twin runs in ${world}, decided by ${decider}`;
   return turns === null ? `${runs}.` : `${runs}, for ${countOf(turns, 'turn', 'turns')}.`;
+}
+
+/**
+ * An id for a subject or a change the visitor named and gave none: its name
+ * in lower case with a dash between words, at most the 80 characters the
+ * route takes, or `fallback` for a name with no letter or digit in it.
+ */
+export function idFromName(name: string, fallback: string): string {
+  return name.trim().toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/, '') || fallback;
 }
 
 /** What Watch shows of a twin's run beside its subject and its change, as the card had them at the press. */

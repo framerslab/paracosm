@@ -86,7 +86,8 @@ export function offerTwinFields(artifact: RunArtifact): TwinFieldsOffered {
     const names = twinNamesOf(artifact);
     const subject = isRecord(held.subject) ? text(held.subject.name).trim() : '';
     const change = isRecord(held.intervention) ? text(held.intervention.name).trim() : '';
-    return names !== null && names.subject === subject && names.intervention === change ? 'held' : 'others';
+    // A run with no change is of the subject alone: the change is what the visitor goes back to name.
+    return names !== null && names.subject === subject && (names.intervention === null || names.intervention === change) ? 'held' : 'others';
   }
   writeDraft('twin', JSON.stringify(twinDraftOf(artifact)));
   window.dispatchEvent(new Event(TWIN_DRAFT_KEPT));

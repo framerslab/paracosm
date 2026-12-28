@@ -2,9 +2,9 @@
  * The dashboard server with a stub Digital Twin engine, on a port of its own.
  *
  * The server code is the real one, over HTTP and SSE, with the
- * t2d-glp1-protocol scenario read from scenarios/. Only `world.intervene`,
- * which would call a model on every turn, is stubbed: it hands the route the
- * events the engine emits, and with the subject id TWIN_ENGINE_HELD it waits
+ * t2d-glp1-protocol scenario read from scenarios/. Only `world.intervene`
+ * and `world.simulate` (a subject with no change), which would call a model on
+ * every turn, are stubbed: each hands the route the events the engine emits, and with the subject id TWIN_ENGINE_HELD it waits
  * part way through the run until the run's stop signal fires, then returns
  * its artifact marked aborted. The pair runner, which would call a model for every
  * department of every turn, is stubbed too, so a run started from the page's
@@ -58,7 +58,7 @@ mkdirSync(runsDir);
 
 interface StubInterveneOptions {
   subject: { id: string };
-  intervention: unknown;
+  intervention?: unknown;
   actor: { name: string };
   maxTurns?: number;
   onEvent?: (event: TwinEvent) => void;
@@ -69,43 +69,42 @@ interface StubInterveneOptions {
 /** The longest the held engine waits for a stop: a test that never stops it leaves no run in flight for good. */
 const HELD_ENGINE_MS = 60_000;
 
-const world = {
-  scenario,
-  intervene: async ({ subject, intervention, actor, maxTurns, onEvent, signal }: StubInterveneOptions) => {
-    const events = twinEvents(actor.name, maxTurns, subject.id === TWIN_ENGINE_PEOPLED);
-    const artifact = twinArtifact(subject, intervention, maxTurns, actor.name);
-    if (subject.id === TWIN_ENGINE_FAILS) {
-      onEvent?.(events[0]);
-      throw new Error(TWIN_ENGINE_ERROR);
-    }
-    if (subject.id === TWIN_ENGINE_HELD) {
-      for (const event of twinEventsBeforeHold(actor.name, maxTurns)) {
-        onEvent?.(event);
-        await new Promise(resolve => setTimeout(resolve, 5));
-      }
-      await new Promise<void>(resolve => {
-        if (signal?.aborted) return resolve();
-        const timer = setTimeout(resolve, HELD_ENGINE_MS);
-        signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
-      });
-      return signal?.aborted ? { ...artifact, aborted: true } : artifact;
-    }
-    const gapMs = subject.id === TWIN_ENGINE_SLOW ? 150 : 5;
-    if (subject.id === TWIN_ENGINE_FALLBACK) {
-      const firstTurnEnds = events.findIndex(event => event.type === 'turn_done') + 1;
-      events.splice(firstTurnEnds, 0, {
-        type: 'validation_fallback',
-        leader: actor.name,
-        data: { site: 'commander:turn1:event1', schemaName: 'CommanderDecision', rawTextPreview: '{}', error: 'Validation failed after 3 attempts' },
-      });
-    }
-    for (const event of events) {
+/** The stub engine: the same run for a change and for none, whose artifact then records no intervention. */
+const engine = async ({ subject, intervention, actor, maxTurns, onEvent, signal }: StubInterveneOptions) => {
+  const events = twinEvents(actor.name, maxTurns, subject.id === TWIN_ENGINE_PEOPLED);
+  const artifact = twinArtifact(subject, intervention, maxTurns, actor.name);
+  if (subject.id === TWIN_ENGINE_FAILS) {
+    onEvent?.(events[0]);
+    throw new Error(TWIN_ENGINE_ERROR);
+  }
+  if (subject.id === TWIN_ENGINE_HELD) {
+    for (const event of twinEventsBeforeHold(actor.name, maxTurns)) {
       onEvent?.(event);
-      await new Promise(resolve => setTimeout(resolve, gapMs));
+      await new Promise(resolve => setTimeout(resolve, 5));
     }
-    return artifact;
-  },
-} as unknown as WorldModel;
+    await new Promise<void>(resolve => {
+      if (signal?.aborted) return resolve();
+      const timer = setTimeout(resolve, HELD_ENGINE_MS);
+      signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+    return signal?.aborted ? { ...artifact, aborted: true } : artifact;
+  }
+  const gapMs = subject.id === TWIN_ENGINE_SLOW ? 150 : 5;
+  if (subject.id === TWIN_ENGINE_FALLBACK) {
+    const firstTurnEnds = events.findIndex(event => event.type === 'turn_done') + 1;
+    events.splice(firstTurnEnds, 0, {
+      type: 'validation_fallback',
+      leader: actor.name,
+      data: { site: 'commander:turn1:event1', schemaName: 'CommanderDecision', rawTextPreview: '{}', error: 'Validation failed after 3 attempts' },
+    });
+  }
+  for (const event of events) {
+    onEvent?.(event);
+    await new Promise(resolve => setTimeout(resolve, gapMs));
+  }
+  return artifact;
+};
+const world = { scenario, intervene: engine, simulate: engine } as unknown as WorldModel;
 
 /** True when this instance runs as the hosted demo does. */
 const HOSTED = process.env.TWIN_HOSTED === '1';

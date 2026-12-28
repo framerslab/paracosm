@@ -17,17 +17,25 @@
  *   saved once when the server is back.
  * - A caller that sent no cookie gets one with the answer, for the visitor its
  *   twin is saved for.
+ * - A subject runs with no change as well. As a saved twin's baseline it is a
+ *   run of its own: alike in everything but the change, with its own key and
+ *   its own count, saved beside the first run, each row naming the other. One
+ *   that would not be alike, and one that names a run that is not the
+ *   caller's, is refused before anything is counted or played.
  *
  * Every test goes through createMarsServer over HTTP. Only the engine is
- * stubbed: `intervene` would call a model on every turn.
+ * stubbed: `intervene` and `simulate` would call a model on every turn.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { baselineRun, savedBaselineOf } from '../../src/dashboard/src/components/digital-twin/twinBaseline.js';
+import type { RunArtifact } from '../../src/engine/schema/index.js';
+import { DEFAULT_DIGITAL_TWIN_LEADER } from '../../src/server/routes/quickstart.js';
 import { openSessionStore, type SessionStore } from '../../src/server/stores/session.js';
-import { VISITOR_COOKIE, readReplay, readScenario, startServer, waitFor, withVisitors, type Frame } from './helpers/run-server.js';
+import { VISITOR_COOKIE, atlasLab, readReplay, readScenario, startServer, waitFor, withVisitors, type Frame } from './helpers/run-server.js';
 import type { Visitor } from './helpers/visitor.js';
 
 const HOSTED = { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: 'host-openai-key-of-this-test', PARACOSM_ENABLE_RUN_HISTORY_ROUTES: 'true' };
@@ -48,10 +56,14 @@ const artifact = {
   subject,
   intervention,
   finalState: { metrics: { hba1c: 7.6 } },
+  trajectory: { timepoints: [{ time: 1, label: 'Week 1' }, { time: 3, label: 'Week 3' }] },
+  scenarioExtensions: {
+    paracosmInternal: { leader: { ...DEFAULT_DIGITAL_TWIN_LEADER, hexacoBaseline: DEFAULT_DIGITAL_TWIN_LEADER.hexaco } },
+  },
   cost: { totalUSD: 0.042, llmCalls: 12 },
 };
 
-type Intervene = (options: { onEvent?: (event: unknown) => void; signal?: AbortSignal }) => Promise<unknown>;
+type Intervene = (options: { onEvent?: (event: unknown) => void; signal?: AbortSignal; [option: string]: unknown }) => Promise<unknown>;
 const turn = (type: string, n: number) => ({ type, leader: LEADER, data: { turn: n, time: n, title: `Week ${n * 4} labs` } });
 
 /** A twin that plays its two turns and returns its artifact. */
@@ -71,9 +83,9 @@ function titleStub() {
   return { calls, generateText: async () => { calls.n += 1; return { text: 'A saved run' }; } };
 }
 
-/** The server options of a twin whose engine is `intervene`, with a session store in memory. */
-const twinServer = (intervene: Intervene, titles = titleStub()) => ({
-  getDigitalTwinWorld: async () => ({ scenario: twinScenario, intervene }),
+/** The server options of a twin whose engine is `intervene`, or `simulate` for a subject with no change, with a session store in memory. */
+const twinServer = (intervene: Intervene, titles = titleStub(), simulate: Intervene = async () => { throw new Error('this run has a change'); }) => ({
+  getDigitalTwinWorld: async () => ({ scenario: twinScenario, intervene, simulate }),
   sessionStore: memoryStore(),
   generateText: titles.generateText,
 });
@@ -81,7 +93,9 @@ const twinServer = (intervene: Intervene, titles = titleStub()) => ({
 interface SessionRow {
   id: string;
   kind?: string;
-  twin?: { subject: string; intervention: string };
+  twin?: { subject: string; intervention: string | null };
+  baselineOf?: string;
+  baseline?: string;
   scenarioId?: string;
   scenarioName?: string;
   leaderA?: string;
@@ -285,4 +299,231 @@ test('a caller with no cookie is given the visitor its twin is saved for, and li
     const again = await script.post(TWIN_ROUTE, twinBody);
     assert.deepEqual(again.headers.getSetCookie().filter(line => line.startsWith(`${VISITOR_COOKIE}=`)), []);
   }, { env: HOSTED, extra: twinServer(finishes) });
+});
+
+/* A subject with no change, and a saved twin's baseline. */
+
+/** The artifact of the same subject's run with no change. */
+const { intervention: _change, ...unchanged } = artifact;
+const baselineArtifact = { ...unchanged, metadata: { ...artifact.metadata, runId: 'twin-kept-2' }, cost: { totalUSD: 0.031, llmCalls: 10 } };
+
+/** An engine whose twin and whose run with no change both finish, and what each was handed. */
+function bothArms() {
+  const handed: { intervene: Array<Record<string, unknown>>; simulate: Array<Record<string, unknown>> } = { intervene: [], simulate: [] };
+  const arm = (name: 'intervene' | 'simulate', made: unknown): Intervene => async (options) => {
+    handed[name].push(options);
+    await finishes(options);
+    return made;
+  };
+  return { handed, extra: twinServer(arm('intervene', artifact), titleStub(), arm('simulate', baselineArtifact)) };
+}
+
+/** Runs `payload` as `v` and answers what it was answered with and the id it was saved under. */
+async function runAndSave(v: Visitor, payload: unknown): Promise<{ answer: Record<string, unknown>; id: string }> {
+  const res = await v.post(TWIN_ROUTE, payload);
+  assert.equal(res.status, 200, await res.clone().text());
+  const answer = await res.json() as Record<string, unknown>;
+  const saved = await waitFor(async () => (await readReplay(v)).find(f => f.event === 'sim_saved'), 'the save decision', 5000);
+  assert.equal(saved.data.status, 'saved', JSON.stringify(saved.data));
+  return { answer, id: String(saved.data.id) };
+}
+
+/** The request the page makes of a saved twin's baseline, from the artifact its replay holds. */
+async function pageBaseline(v: Visitor, id: string): Promise<Record<string, unknown>> {
+  const frames = parseFrames(await (await v.get(`/sessions/${id}/replay`)).text());
+  const run = baselineRun(frames.find(f => f.event === 'result')!.data.artifact as RunArtifact, id);
+  assert.ok(run, 'the saved artifact holds what a baseline needs');
+  return { ...run.request };
+}
+
+const remaining = async (v: Visitor) => (await v.json<{ remaining: number }>('/rate-limit')).remaining;
+
+test('a saved twin\'s baseline is the first run with the change left out: a run of its own, with its own key and count, each row naming the other', async () => {
+  const { handed, extra } = bothArms();
+  await withVisitors(async ({ cookied }) => {
+    const [a, b] = [cookied(), cookied()];
+    const first = await runAndSave(a, twinBody);
+    // A request with a change is answered as it always was.
+    assert.deepEqual(Object.keys(first.answer).sort(), ['artifact', 'durationMs', 'runKey', 'visitorId']);
+    assert.deepEqual(first.answer.artifact, artifact);
+    assert.equal(await remaining(a), 1);
+
+    // The page's own request, made from the saved artifact, is one the server takes: it spends the last run of the day.
+    const second = await runAndSave(a, await pageBaseline(a, first.id));
+    assert.equal(await remaining(a), 0);
+    assert.notEqual(second.answer.runKey, first.answer.runKey);
+    assert.equal((second.answer.artifact as { intervention?: unknown }).intervention, undefined);
+
+    // One request ran the engine once, and the two runs were handed the same but for the change.
+    assert.deepEqual([handed.intervene.length, handed.simulate.length], [1, 1]);
+    const { intervention: change, signal: _s1, onEvent: _e1, ...tested } = handed.intervene[0];
+    const { signal: _s2, onEvent: _e2, ...plain } = handed.simulate[0];
+    assert.deepEqual(change, intervention);
+    assert.equal('intervention' in handed.simulate[0], false, 'no change reaches the engine');
+    assert.deepEqual(plain, tested);
+
+    // Both are kept, each naming the other, and the baseline is a twin named by its subject with no change.
+    const rows = await listSessions(a);
+    assert.deepEqual(rows.map(row => [row.id, row.kind, row.twin, row.baselineOf, row.baseline]), [
+      [second.id, 'digital-twin', { subject: 'Maria Chen', intervention: null }, first.id, undefined],
+      [first.id, 'digital-twin', { subject: 'Maria Chen', intervention: 'Semaglutide' }, undefined, second.id],
+    ]);
+    assert.equal(savedBaselineOf(rows as unknown as Parameters<typeof savedBaselineOf>[0], first.id)?.id, second.id, 'the page finds it from its rows');
+    assert.notEqual(rows[0].launchKey, rows[1].launchKey);
+    assert.deepEqual(await listSessions(b), []);
+
+    // Its link opens the baseline for anyone, and gives away nothing of the first run.
+    const replay = await (await b.get(`/sessions/${second.id}/replay`)).text();
+    assert.deepEqual(parseFrames(replay).find(f => f.event === 'result')!.data.artifact, baselineArtifact);
+    assert.equal(replay.includes(first.id), false, 'the replay names no other saved run');
+    assert.equal(JSON.stringify(await b.json(`/sessions/${second.id}`)).includes(first.id), false);
+
+    // With none left the next is refused, as any run is, and plays nothing.
+    const refused = await a.post(TWIN_ROUTE, { ...(await pageBaseline(a, first.id)) });
+    assert.equal(refused.status, 429, await refused.clone().text());
+    assert.equal(handed.simulate.length, 1);
+
+    // Deleting the first run leaves its baseline whole, with no link to a run that is gone.
+    assert.equal((await a.get(`/api/v1/runs/by-key/${encodeURIComponent(first.id)}`, { method: 'DELETE' })).status, 200);
+    assert.deepEqual((await listSessions(a)).map(row => [row.id, row.baselineOf]), [[second.id, undefined]]);
+    assert.equal((await b.get(`/sessions/${second.id}/replay`)).status, 200);
+  }, { env: HOSTED, maxSimsPerDay: 2, extra });
+});
+
+test('a baseline that would not be alike, or that names a run that is not the caller\'s, is refused before anything is counted or played', async () => {
+  const { handed, extra } = bothArms();
+  await withVisitors(async ({ cookied }) => {
+    const [a, b] = [cookied(), cookied()];
+    const { id } = await runAndSave(a, twinBody);
+    const baseline = await pageBaseline(a, id);
+    const left = await remaining(a);
+    const options = baseline.options as Record<string, unknown>;
+
+    const refusal = async (v: Visitor, payload: Record<string, unknown>) => {
+      const res = await v.post(TWIN_ROUTE, payload);
+      const body = await res.json() as { error: string; code?: string; differs?: string };
+      return { status: res.status, code: body.code, differs: body.differs, error: body.error };
+    };
+    for (const [change, differs, said] of [
+      [{ subject: { ...subject, profile: { age: 53 } } }, 'subject', /subject is not the first run’s/],
+      [{ leader: { ...DEFAULT_DIGITAL_TWIN_LEADER, name: 'Nadia Chen' } }, 'decider', /decided by Cautious Methodical Evaluator/],
+      [{ leader: { ...DEFAULT_DIGITAL_TWIN_LEADER, instructions: 'Act at once.' } }, 'decider', /as that leader stood then/],
+      [{ options: { ...options, maxTurns: 1 } }, 'turns', /took 2 turns, and this one would take 1/],
+      [{ options: { ...options, seed: 12 } }, 'seed', /seed was 11/],
+      [{ scenarioId: atlasLab.id }, 'world', new RegExp(`played in ${twinScenario.labels.name.replace('+', '\\+')}`)],
+      [{ apiKey: 'sk-visitor-key-of-this-test' }, 'payer', /free run on this demo’s keys/],
+    ] as const) {
+      const got = await refusal(a, { ...baseline, ...change });
+      assert.deepEqual([got.status, got.code, got.differs], [409, 'baseline_unlike', differs], got.error);
+      assert.match(got.error, said);
+    }
+
+    // Another visitor's run, a run nobody holds and a run with a change of its own.
+    for (const [v, payload] of [[b, baseline], [a, { ...baseline, baselineOf: '6e1f3a52-0000-4000-8000-000000000000' }]] as const) {
+      const got = await refusal(v, payload);
+      assert.deepEqual([got.status, got.code], [404, 'baseline_not_found'], got.error);
+    }
+    assert.equal((await refusal(a, { ...baseline, intervention })).status, 400);
+
+    assert.equal(await remaining(a), left, 'no refusal is counted');
+    assert.equal(await remaining(b), left);
+    assert.equal(handed.simulate.length, 0, 'and none is played');
+    assert.equal((await listSessions(a)).length, 1);
+
+    // A baseline has none of its own.
+    const { id: baselineId } = await runAndSave(a, baseline);
+    assert.equal((await refusal(a, { ...baseline, baselineOf: baselineId })).differs, 'change');
+  }, { env: HOSTED, maxSimsPerDay: 5, extra });
+});
+
+test('a baseline on the visitor\'s own key is held to the provider the first run played on', async () => {
+  const { extra } = bothArms();
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const own = { apiKey: 'sk-visitor-key-of-this-test' };
+    const { id } = await runAndSave(a, { ...twinBody, ...own });
+    const baseline = await pageBaseline(a, id);
+    const other = await a.post(TWIN_ROUTE, { ...baseline, anthropicKey: 'sk-ant-visitor-key-of-this-test' });
+    assert.equal(other.status, 409, await other.clone().text());
+    assert.equal((await other.json() as { differs?: string }).differs, 'provider');
+    // No key is kept with a saved run, so one that brings none is no run on that key.
+    assert.equal((await (await a.post(TWIN_ROUTE, baseline)).json() as { differs?: string }).differs, 'payer');
+    const { answer } = await runAndSave(a, { ...baseline, ...own });
+    assert.equal((answer.artifact as { metadata: { runId: string } }).metadata.runId, 'twin-kept-2');
+  }, { env: HOSTED, extra });
+});
+
+test('a subject runs with no change and no first run, and a baseline its visitor stopped keeps nothing', async () => {
+  // Its first run finishes; the next plays a turn and waits, as the engine waits on a model call, until its signal fires.
+  let runs = 0;
+  const simulate: Intervene = async (options) => {
+    runs += 1;
+    if (runs === 1) {
+      await finishes(options);
+      return baselineArtifact;
+    }
+    options.onEvent?.(turn('turn_start', 1));
+    options.onEvent?.(turn('turn_done', 1));
+    await new Promise<void>(resolve => {
+      if (!options.signal || options.signal.aborted) resolve();
+      else options.signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+    return { ...baselineArtifact, aborted: true };
+  };
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const alone = await runAndSave(a, { subject, options: twinBody.options });
+    const [row] = await listSessions(a);
+    assert.deepEqual([row.id, row.twin, row.baselineOf], [alone.id, { subject: 'Maria Chen', intervention: null }, undefined]);
+
+    const { id } = await runAndSave(a, twinBody);
+    const answer = a.post(TWIN_ROUTE, { ...(await pageBaseline(a, id)), runKey: 'baseline-to-stop' });
+    await waitFor(async () => (await readReplay(a)).filter(f => f.event === 'sim').length === 2, "the baseline's first turn");
+    const stop = await a.post('/clear', { runKey: 'baseline-to-stop', stop: true });
+    assert.deepEqual(await stop.json(), { cleared: true, runKey: 'baseline-to-stop' });
+    const res = await answer;
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.equal((await res.json() as { artifact?: { aborted?: unknown } }).artifact?.aborted, true);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    const kept = await listSessions(a);
+    assert.deepEqual(kept.map(r => r.id), [id, alone.id]);
+    assert.equal(kept[0].baseline, undefined, 'the first run names no baseline');
+  }, { env: HOSTED, extra: twinServer(finishes, titleStub(), simulate) });
+});
+
+test('a baseline that finished before a restart, its save not committed, is saved after it with its link', async () => {
+  const appDir = mkdtempSync(join(tmpdir(), 'paracosm-baseline-restart-'));
+  try {
+    // One store under both servers: the first commits the twin and never the baseline.
+    const store = memoryStore();
+    let saves = 0;
+    const cut: SessionStore = {
+      ...store,
+      close: async () => {},
+      saveSession: (...args) => { saves += 1; return saves === 1 ? store.saveSession(...args) : new Promise(() => {}); },
+    };
+    const first = await startServer({ appDir, env: HOSTED, extra: { ...bothArms().extra, sessionStore: cut } });
+    const a = first.cookied();
+    const visitorId = a.cookies.get(VISITOR_COOKIE)!;
+    let id = '';
+    try {
+      id = (await runAndSave(a, twinBody)).id;
+      const res = await a.post(TWIN_ROUTE, await pageBaseline(a, id));
+      assert.equal(res.status, 200, await res.clone().text());
+      await waitFor(async () => (await readReplay(a)).some(f => f.event === 'complete'), 'the baseline to finish');
+    } finally {
+      await first.close();
+    }
+    const second = await startServer({ appDir, env: HOSTED, extra: { ...bothArms().extra, sessionStore: store } });
+    try {
+      const again = second.visitor({ [VISITOR_COOKIE]: visitorId });
+      const rows = await waitFor(async () => { const r = await listSessions(again); return r.length > 1 && r; }, 'the baseline to be saved after the restart', 5000);
+      assert.equal(rows.length, 2);
+      assert.deepEqual([rows[0].twin?.intervention, rows[0].baselineOf, rows[1].baseline], [null, id, rows[0].id]);
+    } finally {
+      await second.close();
+    }
+  } finally {
+    rmSync(appDir, { recursive: true, force: true });
+  }
 });

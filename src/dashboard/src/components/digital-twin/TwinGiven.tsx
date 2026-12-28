@@ -1,14 +1,15 @@
 /**
  * What a digital twin's run was given: the subject with its facts and its
- * readings, the change with how long it lasts against the run's turns, and
- * the run's own settings. The view keeps it in a fold, open while no turn has
- * arrived.
+ * readings, the change with how long it lasts against the run's turns, or
+ * that it had none, and the run's own settings. The view keeps it in a fold,
+ * open while no turn has arrived.
  *
  * @module paracosm/dashboard/digital-twin/TwinGiven
  */
 import type { ReactNode } from 'react';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import styles from './TwinRunView.module.scss';
+import { NO_CHANGE, NO_CHANGE_TEXT, isNoChange } from './keptTwin';
 import { changeSpanLine, turnTimes, worldClock } from './twin-run';
 import { numberText } from './twinFigures';
 import { lastsLine, twinAbout, type TwinInputs } from './twinTurns';
@@ -32,7 +33,7 @@ const text = (value: unknown): string => (typeof value === 'string' || typeof va
 function useLasts(inputs: TwinInputs | null, artifact: RunArtifact | null): string {
   const run = inputs?.intervention.run;
   // A press before the world's clock was in hand leaves it to be read here, and so does a page loaded again since.
-  const unread = artifact !== null || run === undefined || run.lasts ? undefined
+  const unread = artifact !== null || run === undefined || run.lasts || inputs !== null && isNoChange(inputs.intervention) ? undefined
     : run.unread ?? (run.worldId && run.turns ? { worldId: run.worldId, turns: run.turns, duration: inputs?.intervention.duration } : undefined);
   const { answer } = useAnswer(unread?.worldId ?? null, askWorld);
   if (artifact) return lastsLine(artifact);
@@ -47,7 +48,7 @@ export function TwinGiven({ inputs, artifact, turns }: { inputs: TwinInputs | nu
   const about = twinAbout(inputs, artifact);
   // The record of a file made elsewhere can hold anything where it names these.
   const subject = (artifact?.subject ?? inputs?.subject ?? {}) as { name?: unknown; profile?: unknown; signals?: unknown };
-  const change = (artifact?.intervention ?? inputs?.intervention ?? {}) as {
+  const change = (artifact?.intervention ?? (artifact ? { name: NO_CHANGE, description: NO_CHANGE_TEXT } : inputs?.intervention) ?? {}) as {
     name?: unknown; description?: unknown; duration?: unknown; adherenceProfile?: unknown; category?: unknown; mechanism?: unknown;
   };
   const profile = isRecord(subject.profile) ? Object.entries(subject.profile) : [];

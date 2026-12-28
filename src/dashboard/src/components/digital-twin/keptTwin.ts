@@ -1,10 +1,10 @@
 /**
  * A finished digital twin as the dashboard keeps and reopens it.
  *
- * - A twin's run is known by its artifact: one that records both a subject
- *   and an intervention. A saved run's replay, a run file and a run kept in
- *   this browser hold it among their results, and open in the twin's own
- *   view by it.
+ * - A twin's run is known by its artifact: one that records a subject, with
+ *   the intervention it tested, or none for the run of a subject with no
+ *   change. A saved run's replay, a run file and a run kept in this browser
+ *   hold it among their results, and open in the twin's own view by it.
  * - A twin's run file is the run file Save writes (its events and its
  *   results), marked `kind: "digital-twin"`.
  * - While a finished twin's result stands on the page that ran it, the tab
@@ -22,19 +22,28 @@ import type { TwinRunFacts } from './twin-run.js';
 /** The mark a twin's run file carries beside its events and results. */
 export const TWIN_FILE_KIND = 'digital-twin';
 
-/** A twin's subject and its change, each by the name its artifact records. */
+/** A twin's subject and its change, each by the name its artifact records; a null change for a run with none. */
 export interface TwinNames {
   subject: string;
-  intervention: string;
+  intervention: string | null;
 }
+
+/** What stands where a run with no change would name one. */
+export const NO_CHANGE = 'No change';
+/** What such a run did, in place of a change's description. */
+export const NO_CHANGE_TEXT = 'The subject ran as they are, with nothing changed.';
+
+/** Whether a run the page starts has no change: the one it shows on Watch then has no id (twinBaseline.ts), and every other has one. */
+export const isNoChange = (change: { id: string }): boolean => change.id === '';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** True for an artifact that records both a subject and an intervention: a digital twin's. */
+/** True for an artifact that records a subject, and an intervention or none: a digital twin's. */
 function isTwinArtifact(artifact: unknown): artifact is RunArtifact {
-  return isRecord(artifact) && isRecord(artifact.subject) && isRecord(artifact.intervention);
+  return isRecord(artifact) && isRecord(artifact.subject)
+    && (artifact.intervention === undefined || artifact.intervention === null || isRecord(artifact.intervention));
 }
 
 /**
@@ -51,17 +60,18 @@ export function twinArtifactOf(results: readonly unknown[] | null | undefined): 
   return null;
 }
 
-/** The subject and the change a twin's artifact names, or null when it names neither. */
+/** The subject and the change a twin's artifact names, or null when it names neither. A run with no change is named by that. */
 export function twinNamesOf(artifact: RunArtifact | null): TwinNames | null {
   if (!artifact) return null;
   const subject = typeof artifact.subject?.name === 'string' ? artifact.subject.name.trim() : '';
+  if (!artifact.intervention) return { subject, intervention: null };
   const intervention = typeof artifact.intervention?.name === 'string' ? artifact.intervention.name.trim() : '';
   return subject || intervention ? { subject, intervention } : null;
 }
 
-/** A twin's two names as one line: "Maria Chen, Semaglutide". */
+/** A twin's two names as one line: "Maria Chen, Semaglutide", or "Maria Chen, no change". */
 export function twinWords(twin: TwinNames): string {
-  return [twin.subject, twin.intervention].filter(Boolean).join(', ');
+  return [twin.subject, twin.intervention === null ? NO_CHANGE.toLowerCase() : twin.intervention].filter(Boolean).join(', ');
 }
 
 /**
@@ -99,9 +109,9 @@ function isDrawable(artifact: RunArtifact): boolean {
       && absentOr(value.scenario, scenario => isRecord(scenario) && absentOr(scenario.id, isText) && absentOr(scenario.name, isText)))
     && isRecord(subject) && absentOr(subject.id, isWord) && absentOr(subject.name, isText)
     && absentOr(subject.signals, isListOf(signal => isRecord(signal) && absentOr(signal.label, isWord) && absentOr(signal.unit, isWord)))
-    && isRecord(intervention) && absentOr(intervention.id, isWord) && absentOr(intervention.name, isText)
-    && absentOr(intervention.description, isWord)
-    && absentOr(intervention.duration, value => isRecord(value) && absentOr(value.value, isWord) && absentOr(value.unit, isWord))
+    && absentOr(intervention, change => isRecord(change) && absentOr(change.id, isWord) && absentOr(change.name, isText)
+      && absentOr(change.description, isWord)
+      && absentOr(change.duration, value => isRecord(value) && absentOr(value.value, isWord) && absentOr(value.unit, isWord)))
     && absentOr(trajectory, value => isRecord(value) && absentOr(value.timepoints, isListOf(point => isRecord(point) && absentOr(point.label, isWord))));
 }
 
@@ -136,11 +146,16 @@ function fileWord(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 }
 
-/** The name a twin's run file downloads under, by its subject's name, else its id: "digital-twin-maria-chen-21events.json". */
+/**
+ * The name a twin's run file downloads under, by its subject's name, else its
+ * id: "digital-twin-maria-chen-21events.json". A run with no change says so,
+ * so it lands beside the first run's file and not over it.
+ */
 export function twinFileName(artifact: RunArtifact, eventCount: number): string {
   // A file made elsewhere can name its subject by a number.
   const subject = fileWord(String(artifact.subject?.name?.trim() || artifact.subject?.id || ''));
-  return `digital-twin-${subject ? `${subject}-` : ''}${eventCount}events.json`;
+  const none = artifact.subject && !artifact.intervention ? `${fileWord(NO_CHANGE)}-` : '';
+  return `digital-twin-${subject ? `${subject}-` : ''}${none}${eventCount}events.json`;
 }
 
 /** Where the tab keeps the saved run's id of the twin whose result stands on the page. */

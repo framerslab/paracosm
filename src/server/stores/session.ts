@@ -16,6 +16,9 @@
  * A digital twin's finished run is saved here as a Simulation's is, in the
  * same rings: its row is marked `kind: 'digital-twin'` and names its
  * subject and its change, read from the artifact its `result` frame holds.
+ * A twin run with no change names its subject alone, and where it is the
+ * baseline of a saved twin its row keeps that twin's id (`baselineOf`). The
+ * two are rows of their own: deleting or evicting one leaves the other.
  *
  * "Oldest" is the order rows were saved in: a sequence number stored with
  * each row, which a clock moved back cannot reorder. A save's insert and
@@ -64,15 +67,19 @@ export interface TimestampedEvent {
 
 /**
  * What a saved run was, where it was not a Simulation: `digital-twin` for
- * the run of one subject under one change
+ * the run of one subject, under one change or with none
  * (`POST /api/quickstart/simulate-intervention`).
  */
 export type SessionKind = 'digital-twin';
 
-/** The subject a digital twin ran and the change it tested, each by the name its artifact records; empty where that name is blank. */
+/**
+ * The subject a digital twin ran and the change it tested, each by the name
+ * its artifact records; empty where that name is blank, and a null change for
+ * a run with none.
+ */
 export interface SessionTwin {
   subject: string;
-  intervention: string;
+  intervention: string | null;
 }
 
 /**
@@ -88,6 +95,14 @@ export interface SessionMeta {
   kind?: SessionKind;
   /** A digital twin's subject and change, by name; absent for a Simulation's. */
   twin?: SessionTwin;
+  /**
+   * The saved twin this one is the baseline of (the same run with no
+   * change), by its session's id, while the listing holds that session.
+   * On listings alone, which are a visitor's own.
+   */
+  baselineOf?: string;
+  /** The newest saved baseline of this twin, by its session's id, while the listing holds one. On listings alone. */
+  baseline?: string;
   scenarioId?: string;
   scenarioName?: string;
   provenance?: RunProvenance;
@@ -165,6 +180,8 @@ export interface SessionMetaOverride {
   kind?: SessionKind;
   /** See {@link SessionMeta.twin}. Read from the run's `result` frame when not given. */
   twin?: SessionTwin;
+  /** The saved twin this run is the baseline of, by its session's id; no frame of the run carries it. */
+  baselineOf?: string;
   scenarioId?: string;
   scenarioName?: string;
   provenance?: RunProvenance;
@@ -210,7 +227,8 @@ export interface SessionStore {
   }>;
   /**
    * Returns metadata for the stored sessions, newest first: every one, or
-   * with `scope` the pinned ones and the ones saved under `scope.owner`.
+   * with `scope` the pinned ones and the ones saved under `scope.owner`. A
+   * twin and its baseline name each other while the listing holds both.
    */
   listSessions(scope?: ListSessionsScope): Promise<SessionMeta[]>;
   /** Loads one session in full. Returns `null` when the id is unknown. */
@@ -306,7 +324,8 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
       runKey TEXT,
       provenance TEXT,
       kind TEXT,
-      twin TEXT
+      twin TEXT,
+      baselineOf TEXT
     );
   `);
   await adapter.exec(`CREATE INDEX IF NOT EXISTS idx_sessions_createdAt ON sessions(createdAt);`);
@@ -327,6 +346,7 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
     await adapter.exec('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS provenance TEXT');
     await adapter.exec('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS kind TEXT');
     await adapter.exec('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS twin TEXT');
+    await adapter.exec('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS baselineOf TEXT');
   } else if (isSqliteAdapter(adapter)) {
     const columns = await adapter.all<{ name: string }>('PRAGMA table_info(sessions)');
     const addColumnIfMissing = async (name: string, ddl: string) => {
@@ -348,6 +368,7 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
     await addColumnIfMissing('provenance', 'ALTER TABLE sessions ADD COLUMN provenance TEXT');
     await addColumnIfMissing('kind', 'ALTER TABLE sessions ADD COLUMN kind TEXT');
     await addColumnIfMissing('twin', 'ALTER TABLE sessions ADD COLUMN twin TEXT');
+    await addColumnIfMissing('baselineOf', 'ALTER TABLE sessions ADD COLUMN baselineOf TEXT');
   }
   await adapter.exec('CREATE INDEX IF NOT EXISTS idx_sessions_seq ON sessions(seq)');
   await adapter.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_runKey ON sessions(runKey)');
@@ -464,9 +485,9 @@ export function openSessionStore(
       const seq = (await lastSeq(trx)) + 1;
       await trx.run(
         `INSERT INTO sessions
-           (id, createdAt, scenarioId, scenarioName, leaderA, leaderB, turnCount, eventCount, durationMs, totalCostUSD, events, seedText, leaders, owner, pinned, seq, runKey, provenance, kind, twin)
+           (id, createdAt, scenarioId, scenarioName, leaderA, leaderB, turnCount, eventCount, durationMs, totalCostUSD, events, seedText, leaders, owner, pinned, seq, runKey, provenance, kind, twin, baselineOf)
          VALUES
-           (@id, @createdAt, @scenarioId, @scenarioName, @leaderA, @leaderB, @turnCount, @eventCount, @durationMs, @totalCostUSD, @events, @seedText, @leaders, @owner, @pinned, @seq, @runKey, @provenance, @kind, @twin)`,
+           (@id, @createdAt, @scenarioId, @scenarioName, @leaderA, @leaderB, @turnCount, @eventCount, @durationMs, @totalCostUSD, @events, @seedText, @leaders, @owner, @pinned, @seq, @runKey, @provenance, @kind, @twin, @baselineOf)`,
         {
           id,
           createdAt,
@@ -488,6 +509,7 @@ export function openSessionStore(
           provenance: provenance ? JSON.stringify(provenance) : null,
           kind: kind ?? null,
           twin: twin ? JSON.stringify(twin) : null,
+          baselineOf: override?.baselineOf ?? null,
         },
       );
       // An admin-saved (pinned) row is neither counted nor evicted, and
@@ -507,7 +529,7 @@ export function openSessionStore(
 
     async listSessions(scope) {
       const adapter = await getAdapter();
-      const columns = 'id, createdAt, scenarioId, scenarioName, leaderA, leaderB, turnCount, eventCount, durationMs, totalCostUSD, title, seedText, leaders, pinned, provenance, kind, twin';
+      const columns = 'id, createdAt, scenarioId, scenarioName, leaderA, leaderB, turnCount, eventCount, durationMs, totalCostUSD, title, seedText, leaders, pinned, provenance, kind, twin, baselineOf';
       const rows = scope === undefined
         ? await adapter.all<SessionMetaRow>(`SELECT ${columns} FROM sessions ORDER BY seq DESC`)
         : scope.owner === null
@@ -516,7 +538,7 @@ export function openSessionStore(
             `SELECT ${columns} FROM sessions WHERE pinned = 1 OR owner = ? ORDER BY seq DESC`,
             [scope.owner],
           );
-      return rows.map(rowToMeta);
+      return withBaselineLinks(rows);
     },
 
     async getSession(id) {
@@ -740,6 +762,8 @@ interface SessionMetaRow {
   kind?: string | null;
   /** JSON-encoded {@link SessionTwin}, or null. */
   twin?: string | null;
+  /** The id of the saved twin the run is a baseline of, or null; that session can have been deleted since. */
+  baselineOf?: string | null;
 }
 
 interface SessionRow extends SessionMetaRow {
@@ -754,23 +778,46 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** A stored or given pair of names as a {@link SessionTwin}, each empty where it is blank or no text; undefined for no pair. */
+/** A stored or given pair of names as a {@link SessionTwin}, each empty where it is blank or no text, a null change kept as none; undefined for no pair. */
 function readSessionTwin(value: unknown): SessionTwin | undefined {
   if (!isRecord(value)) return undefined;
   const name = (part: unknown): string => (typeof part === 'string' ? part.trim().slice(0, TWIN_NAME_MAX) : '');
-  return { subject: name(value.subject), intervention: name(value.intervention) };
+  return { subject: name(value.subject), intervention: value.intervention === null ? null : name(value.intervention) };
 }
 
 /**
  * The subject and the change a run's artifact records, by name. An artifact
- * that records both is a digital twin's: on this server only
- * `POST /api/quickstart/simulate-intervention` gives a run a subject. It is
- * one whatever it names them: the route takes a name of spaces alone, which
- * is listed as an empty one. Undefined for any other artifact.
+ * that records a subject is a digital twin's: on this server only
+ * `POST /api/quickstart/simulate-intervention` gives a run one. It is one
+ * whatever it names them: the route takes a name of spaces alone, which is
+ * listed as an empty one, and a run with no change records none, which is
+ * listed as null. Undefined for any other artifact.
  */
 export function twinOfArtifact(artifact: unknown): SessionTwin | undefined {
-  if (!isRecord(artifact) || !isRecord(artifact.subject) || !isRecord(artifact.intervention)) return undefined;
-  return readSessionTwin({ subject: artifact.subject.name, intervention: artifact.intervention.name });
+  if (!isRecord(artifact) || !isRecord(artifact.subject)) return undefined;
+  const subject = artifact.subject.name;
+  const change = artifact.intervention;
+  if (change === undefined || change === null) return readSessionTwin({ subject, intervention: null });
+  return isRecord(change) ? readSessionTwin({ subject, intervention: change.name }) : undefined;
+}
+
+/**
+ * A listing's rows as metadata, with each twin and its baseline naming the
+ * other. A link to a session the listing lacks (deleted, or evicted) is left
+ * out, so no row points at one that is gone. `rows` is newest first, so the
+ * first baseline met is a twin's newest.
+ */
+function withBaselineLinks(rows: SessionMetaRow[]): SessionMeta[] {
+  const listed = new Set(rows.map(row => row.id));
+  const baselines = new Map<string, string>();
+  for (const row of rows) if (row.baselineOf && !baselines.has(row.baselineOf)) baselines.set(row.baselineOf, row.id);
+  return rows.map((row) => {
+    const meta = rowToMeta(row);
+    if (row.baselineOf && listed.has(row.baselineOf)) meta.baselineOf = row.baselineOf;
+    const baseline = baselines.get(row.id);
+    if (baseline !== undefined) meta.baseline = baseline;
+    return meta;
+  });
 }
 
 function rowToMeta(row: SessionMetaRow): SessionMeta {
@@ -837,7 +884,8 @@ function rowToMeta(row: SessionMetaRow): SessionMeta {
  * run's verdict cost, which its own frame carries.
  *
  * A digital twin's run writes its artifact in a `result` frame: the run is
- * marked a digital twin's from it, named by its subject and its change, and
+ * marked a digital twin's from it, named by its subject and its change (or by
+ * its subject alone, for a run with no change), and
  * costs what that artifact records where no `complete` frame carries a total.
  */
 function deriveMetadata(events: TimestampedEvent[]): SessionMetaOverride {

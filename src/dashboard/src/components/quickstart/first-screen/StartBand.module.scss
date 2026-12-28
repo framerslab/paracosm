@@ -348,6 +348,11 @@
   min-width: 0;
 }
 
+// The Digital twin tab's two keys, inactive Start among them, where no saved run stands in Start's place.
+.limitKeys .row {
+  align-self: stretch;
+}
+
 // The replay key: a link drawn as the primary key, with its label in the
 // primary key's own tone however the link was visited.
 .replay {
@@ -412,6 +417,73 @@
   margin: 0;
 }
 
+// The plain key beside Start on the Digital twin tab: Start's height, the
+// control edge round it, its words in the ink.
+.besideKey {
+  flex: none;
+  box-sizing: border-box;
+  min-width: 104px;
+  min-height: 64px;
+  padding: 5px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-xl);
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 400;
+  text-align: center;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--amber);
+  }
+
+  &:active {
+    transform: translateY(1px);
+  }
+
+  &[aria-disabled='true'] {
+    border-color: var(--edge-control);
+    transform: none;
+    cursor: default;
+    @include quiet-tone;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:active {
+      transform: none;
+    }
+  }
+}
+
+// Two keys on one row of a phone: Start takes what the plain key leaves. Text
+// set to twice its size gives each a line of its own; at its own size the two
+// share one row from 320 px.
+@media (max-width: 599.98px) {
+  .twoKeys .row {
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .twoKeys .key {
+    flex: 1 1 0;
+    width: auto;
+    min-width: min-content;
+  }
+}
+
+// What the key waits for, in the ink over it.
+.waitsFor {
+  margin: 0;
+  font-size: var(--font-read-body);
+  line-height: 1.55;
+  font-weight: 400;
+  color: var(--text-1);
+}
+
 // Narrow tablet: the two lines over a row of the 320 px key and the run line.
 @media (min-width: 600px) {
   .bar {
@@ -423,6 +495,11 @@
     width: 320px;
     min-height: 56px;
     padding: 2px 16px;
+  }
+
+  .besideKey {
+    min-height: 56px;
+    padding: 2px 12px;
   }
 }
 
@@ -454,6 +531,11 @@
   .notice {
     margin-left: 364px;
   }
+
+  // Past the plain key beside Start as well, under the run line.
+  .twoKeys .notice {
+    margin-left: 492px;
+  }
 }
 
 // Wide: one row of three parts, the key 360 px wide, the run line in the
@@ -483,11 +565,16 @@
     pointer-events: none;
 
     .key,
+    .besideKey,
     .textLink,
     .clearDraft,
     .tryAgain {
       pointer-events: auto;
     }
+  }
+
+  .twoKeys .notice {
+    margin-left: 0;
   }
 }
 

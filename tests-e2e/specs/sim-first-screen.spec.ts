@@ -181,7 +181,7 @@ import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectFootHoldsLargeText, expectShortFoot, openFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
 import { againItem } from '../support/run-again.js';
-import { pressStart } from '../support/start-run.js';
+import { pressStart, twinStartBand } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -5332,7 +5332,8 @@ screenTest('each of the home page’s eight Run keys names its scenario, the twi
         await expect(subject.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(twin.subjectName);
         await expect(intervention.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(twin.intervention);
         await expect(intervention.getByRole('textbox', { name: 'Description', exact: true })).not.toHaveValue('');
-        await expect(page.getByRole('button', { name: 'Run digital twin', exact: true })).toBeEnabled();
+        // Start, under the card, starts it: the twin has both its names.
+        await expect(twinStartBand(page)).toHaveAttribute('data-state', 'ready');
         // The twin runs fewer turns than the row names: one line under the example says how many of them, in the row's words.
         expect(people, `${row.name}: the row's people are the scenario's own`).toBe(bundled.people);
         const runs = await page.getByText(/^\d+ turns? · seed /).textContent();

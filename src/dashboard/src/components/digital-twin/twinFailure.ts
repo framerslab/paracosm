@@ -13,30 +13,22 @@ export interface TwinFailure {
   opened: boolean;
   /** What went wrong, as the sentence's end. */
   cause: string;
-  /** Running the same twin again may work: not for a refused key, spent credits or a day with no run left. */
+  /** Running the same twin again may work: not for a key the provider refused or credits that are spent. */
   again: boolean;
   /** The provider's own error, where that is the cause. */
   providerError?: { kind?: unknown; provider?: unknown };
 }
 
-/** The answers after which the same press would be refused again: no key, a refused one, and no run left. */
-const NO_RETRY: ReadonlySet<number> = new Set([401, 402, 403, 429]);
-
-/** Whether the same twin may run after the server answered `status`. */
-export function mayRunAgain(status: number): boolean {
-  return !NO_RETRY.has(status);
-}
-
 /**
- * The cause of a failure from the sentence the twin's card shows of it: the
- * server's own words without the route's opening, or a connection that never
- * reached it.
+ * The cause of a failure from the sentence the twin's tab says of it above
+ * Start: the engine's own words without the route's opening, or a connection
+ * that never reached the server. A run the server refused is said there
+ * alone, and never stands on Watch.
  */
 export function failureCause(message: string): string {
   const said = message.replace(/^Intervention run failed:\s*/i, '').trim();
   if (!said) return 'the server gave no reason.';
-  if (/^Paracosm could not reach the server\b/.test(said)) return 'Could not reach the server.';
-  if (/^The run failed on the server\b/.test(said)) return 'the server ended it with an error.';
+  if (/^Could not reach the server\b/.test(said)) return 'Could not reach the server.';
   return /[.!?]$/.test(said) ? said : `${said}.`;
 }
 

@@ -75,10 +75,11 @@ export function eventKind(type: string): string {
   return Object.hasOwn(EVENT_KINDS, type) ? EVENT_KINDS[type] : keyWords(type);
 }
 
-/** A twin by its subject and its change: "Maria Chen under 12-week semaglutide". The one it names where it names one alone. */
+/** A twin by its subject and its change: "Maria Chen under 12-week semaglutide", or "Maria Chen with no change". The one it names where it names one alone. */
 export function twinTitle(names: TwinNames | null): string {
   if (!names) return 'Digital twin';
   const { subject, intervention } = names;
+  if (intervention === null) return `${subject || 'Digital twin'} with no change`;
   return subject && intervention ? `${subject} under ${intervention}` : subject || intervention || 'Digital twin';
 }
 

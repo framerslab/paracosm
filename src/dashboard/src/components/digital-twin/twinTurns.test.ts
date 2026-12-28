@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { computeGameState } from '../../hooks/useGameState.js';
 import type { SimEvent } from '../../hooks/useSSE.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
-import { failureCause, failureLine, mayRunAgain, providerFailure } from './twinFailure.js';
+import { failureCause, failureLine, providerFailure } from './twinFailure.js';
 import { arrivedTurns, twinAbout, twinTurnAt } from './twinTurns.js';
 import { clockText, keyWords, twinTitle } from './twinWords.js';
 
@@ -83,17 +83,20 @@ test('a twin is named by its record once there is one, and by what it was starte
   assert.equal(twinTitle(kept.names), 'Atlas Lab under 90-day release delay');
   assert.deepEqual([kept.world, kept.decider, kept.worldId], ['Q-Scope Corp', 'Marin Kade', 'corporate-quarterly']);
   assert.equal(twinTitle(null), 'Digital twin');
+  // The run of a subject with no change says so, from its start and from its record.
+  const none = { ...inputs, intervention: { id: '', name: 'No change', description: '' } };
+  assert.equal(twinTitle(twinAbout(none, null).names), 'Dana Okafor with no change');
+  assert.equal(twinTitle(twinAbout(null, { ...record, intervention: undefined } as unknown as RunArtifact).names), 'Atlas Lab with no change');
 });
 
 test('a failure says its turn and its cause, and offers the same twin again only where that may work', () => {
-  const refused = failureCause('Paracosm could not reach the server. Check your connection and try again.');
+  const refused = failureCause('Could not reach the server. Check your connection and press Start again.');
   assert.equal(failureLine({ opened: false, cause: refused }, 0), 'The run did not start: Could not reach the server.');
   assert.equal(failureLine({ opened: true, cause: failureCause('Intervention run failed: stub engine failed') }, 1), 'The run stopped at turn 1: stub engine failed.');
   assert.equal(failureLine({ opened: true, cause: failureCause('Intervention run failed:') }, 0), 'The run stopped before the first turn: the server gave no reason.');
   const silent = providerFailure({ kind: 'network', provider: 'openai' });
   assert.equal(failureLine({ opened: true, cause: silent.cause }, 2), 'The run stopped at turn 2: the model provider did not answer.');
   assert.deepEqual(['auth', 'quota', 'rate_limit', 'network'].map((kind) => providerFailure({ kind }).again), [false, false, true, true]);
-  assert.deepEqual([401, 429, 500, 503].map(mayRunAgain), [false, false, true, true]);
 });
 
 test('keys, names and the clock read as words', () => {

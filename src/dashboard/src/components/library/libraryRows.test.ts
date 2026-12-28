@@ -149,6 +149,14 @@ test('a twin\'s row that names neither its subject nor its change is still a twi
   assert.match(rowName(row), /^Digital twin, T2D \+ GLP-1 Care, /);
 });
 
+test('a twin run with no change is named by its subject and by that, and the search finds it by both', () => {
+  const row = savedRow({ id: 'twin-3', createdAt: 1, eventCount: 3, kind: 'digital-twin', twin: { subject: 'Maria Chen', intervention: null }, baselineOf: 'twin-1', scenarioName: 'T2D + GLP-1 Care' }, new Map());
+  assert.equal(ownTitle(row), 'Maria Chen, no change');
+  assert.match(rowName(row), /^Maria Chen, no change, Digital twin, T2D \+ GLP-1 Care, /);
+  assert.equal(rowMatches(row, 'no change'), true);
+  assert.equal(rowMatches(row, 'semaglutide'), false);
+});
+
 test('a Simulation\'s saved run is no twin\'s, whatever names its row carries', () => {
   const row = savedRow({ id: 'replay-3', createdAt: 1, eventCount: 3, title: 'A title', twin: { subject: 'Maria Chen', intervention: 'Semaglutide' } }, new Map());
   assert.equal(row.twin, undefined);

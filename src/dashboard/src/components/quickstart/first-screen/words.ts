@@ -367,8 +367,8 @@ export const START_WHEN_ONLINE = 'Start works when you are back online.';
 /** Said above Start when a run did not start and the page knows no nearer cause. */
 export const RUN_DID_NOT_START = 'The run did not start. Press Start again.';
 
-/** The run line's last word: a pair ends in a verdict, 3 to 300 leaders in a report. */
-export const RUN_END = { verdict: 'Verdict', report: 'Report' } as const;
+/** The run line's last word: a pair ends in a verdict, 3 to 300 leaders in a report, a digital twin in its result. */
+export const RUN_END = { verdict: 'Verdict', report: 'Report', result: 'Result' } as const;
 
 /**
  * The notice before a run on the host's keys: how many of the day's free
@@ -482,6 +482,33 @@ export const SLOTS_IN_USE = 'Every run slot on the server is in use. Press Start
 
 /** Said at the limit, in the replay key's place, when the saved-run list did not load. */
 export const SAVED_RUNS_NOT_LOADED = 'Your saved runs did not load.';
+
+/* Start on the Digital twin tab. No sentence here names an API key: a twin runs on the free runs or on the key the visitor holds. */
+
+/** What Start starts on this tab, as a screen reader says it: "Start the digital twin of Maria Chen: 2 turns, about 1 minute". */
+export const twinStarts = (subject: string): string => (subject ? `the digital twin of ${subject}` : 'the digital twin');
+
+/** Above the inactive key until the twin has both its names. */
+export const NAME_THE_TWIN = 'Name the subject and the change to start.';
+
+/** Above the inactive key while the change has a name and no description, which the run is told. */
+export const DESCRIBE_THE_CHANGE = 'Describe the change to start.';
+
+/** The key from the server's opening of the run until its answer, and the line above it. */
+export const TWIN_RUNNING = 'Running…';
+export const TWIN_ON_WATCH = 'Your digital twin is running. Its turns show on Watch.';
+
+/** The key beside Start on this tab: it moves to the Turns field. */
+export const SET_TURNS = 'Set turns';
+
+/** After the day's count, before a twin on the host's keys; nothing while the saved-run list holds none. */
+export const twinNoticeAfter = (hasSavedRun: boolean): string | null => (hasSavedRun ? 'After that, you can replay a saved run for free.' : null);
+
+/** Under the reset time at the limit; nothing while the saved-run list holds none. */
+export const twinLimitAfter = (hasSavedRun: boolean): string | null => (hasSavedRun ? 'Until then you can replay a saved run for free.' : null);
+
+/** The link under the replay key at the limit. */
+export const SAVED_RUNS_IN_LIBRARY = 'See the saved runs in Library';
 
 /** The key beside it that asks for the list again. */
 export const TRY_AGAIN = 'Try again';

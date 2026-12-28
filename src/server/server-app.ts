@@ -7,7 +7,7 @@ import { resolve, dirname, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, forkParentRouting, localModelRouting, resolveSimulationModels, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
+import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, forkParentRouting, localModelRouting, resolveSimulationModels, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type CostPreset, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
 import { runPairSimulations, runForkSimulation, runBatchSimulations, type BroadcastFn, type RunnerOptions } from '../cli/pair-runner.js';
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
@@ -116,6 +116,7 @@ import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
 import { verdictCostUSD, verdictWinner } from './services/run-groups.js';
 import { unlink } from 'node:fs/promises';
 import { createExampleRunsReader, createSessionSummaries } from './services/example-runs.js';
+import { readTwinFirstRun, type TwinRunRouting } from './services/twin-baseline.js';
 import { isRunOutputFileName, removableRunFile, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
@@ -2875,6 +2876,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const override = {
           provenance: run.provenance,
           ...(totalCostUSD === undefined ? {} : { totalCostUSD }),
+          ...(run.baselineOf === null ? {} : { baselineOf: run.baselineOf }),
         };
         result = await sessionStore.saveSession(events, override, { owner: sessionOwner(run.visitorId), runKey: run.key });
       } finally {
@@ -4390,6 +4392,26 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         };
         // This request's entry in waitingTwins, when it is a Digital Twin's.
         let ownTwin: object | undefined;
+        /**
+         * Who pays for a Digital Twin run and the models it plays on, as its
+         * opening frame records them. The run's routing alone: `calls.model`
+         * is the draft's and the leaders' model, not every role's.
+         */
+        const twinRouting = (calls: QuickstartModelCalls, costPreset: CostPreset): TwinRunRouting => {
+          const modelRouting = localModelRouting({ provider: calls.provider, models: calls.runModels, baseUrl: calls.baseUrl }, env);
+          return {
+            payer: calls.apiKey || calls.anthropicKey ? 'own' : serverMode === 'hosted_demo' ? 'host' : 'server',
+            provenance: resolveRunProvenance({
+              provider: calls.provider,
+              ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
+              ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
+              ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
+              models: calls.runModels,
+              costPreset,
+            }, env),
+            ...(modelRouting ? { modelRouting } : {}),
+          };
+        };
         const quickstartDeps: QuickstartDeps = {
           compileVisitor: quickstartVisitor === ANONYMOUS_VISITOR ? undefined : quickstartVisitor,
           storeReadableCompile: (scenario, seedText) => installCompiledScenario(scenario, seedText, true),
@@ -4454,12 +4476,32 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           ...(options.compileFromSeed ? { compileFn: options.compileFromSeed } : {}),
           groundingOptions: options.quickstartGroundingOptions,
           outputDir: runsDir,
+          // A run with no change named as a saved twin's baseline is held to that
+          // twin: the caller's own on the hosted demo, any the store holds on a
+          // local server, whose operator is its one visitor. Another visitor's
+          // reads as one the store does not hold.
+          baseline: {
+            firstRun: async (sessionId) => {
+              const session = sessionStore ? await sessionStore.getSession(sessionId) : null;
+              if (!session) return null;
+              if (serverMode === 'hosted_demo') {
+                const owner = sessionOwner(readVisitorId(req));
+                if (owner === null || session.owner !== owner) return null;
+              }
+              return readTwinFirstRun(session);
+            },
+            routing: twinRouting,
+            worldDigest: (scenario) => {
+              noteRunSourceDigest(scenario);
+              return scenarioSourceDigestOf(scenario);
+            },
+          },
           // A digital-twin run is its caller's run, as a /setup run is: it
           // replaces their current run and leaves every other visitor's
           // alone, and it holds a capacity slot until `finish`. Its events go
           // through the broadcast bound to it, so a late event of a twin its
           // visitor has since replaced is discarded.
-          openRun: (scenario, runKey, calls, costPreset, runToken) => {
+          openRun: (scenario, runKey, calls, costPreset, runToken, baselineOf) => {
             noteRunSourceDigest(scenario);
             // A twin on the caller's own key skips the day limit, as a /setup
             // run on one does, so its address holds all but one of the run
@@ -4480,18 +4522,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               scenario,
               seedText: briefFor(scenario.id, req, compiledScenarioMeta.get(scenario.id)?.seedText) ?? null,
               config: null,
-              // The run's routing alone: `calls.model` is the draft's and the
-              // leaders' model, not every role's.
-              provenance: resolveRunProvenance({
-                provider: calls.provider,
-                ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
-                ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
-                ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
-                models: calls.runModels,
-                costPreset,
-              }, env),
-              // A twin on a model on this machine says which, and a digest of where, as a /setup run does.
-              modelRouting: localModelRouting({ provider: calls.provider, models: calls.runModels, baseUrl: calls.baseUrl }, env),
+              // Who pays for it, the models it plays on and, on a model on this
+              // machine, which and a digest of where, as a /setup run says.
+              ...twinRouting(calls, costPreset),
+              // The first run it is a baseline for, which its saved row names.
+              baselineOf,
               runKey,
               token: runToken,
               ownKeyAddress: ownKeys?.apiKey || ownKeys?.anthropicKey ? IpRateLimiter.getIp(req, clientIpHeader) : null,

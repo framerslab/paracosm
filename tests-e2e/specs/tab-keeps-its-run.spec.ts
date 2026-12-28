@@ -29,7 +29,7 @@ import { twinEvents, twinRows } from '../support/digital-twin-run.js';
 import { dropRunFile, openTab } from '../support/frame.js';
 import { againItem, finishedRun } from '../support/run-again.js';
 import { clearRunOnScreen, removeKey, saveKey } from '../support/settings.js';
-import { noRunOnPage, pressStart } from '../support/start-run.js';
+import { noRunOnPage, pressStart, pressTwinStart } from '../support/start-run.js';
 import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stub engine runs on a local server of its own.');
@@ -261,7 +261,7 @@ const clearTwin = (page: Page) => page.getByRole('group', { name: 'Result action
 /** Runs the Digital Twin card's first example and waits until the server has answered, while `answer` keeps that from the page. */
 async function runTwin(page: Page, answer: { answered: Promise<void> }): Promise<void> {
   await page.getByRole('button', { name: 'Patient · treatment' }).click();
-  await page.getByRole('button', { name: 'Run digital twin' }).click();
+  await pressTwinStart(page);
   // The server answers once the run is over: what the page shows from here came on its stream.
   await answer.answered;
   await expect(twinIn(page, 'running')).toBeVisible();
@@ -440,7 +440,7 @@ test('a tab whose Digital Twin the server refused shows the run another tab star
     await secondArrives();
     await first.route(`**${TWIN_ROUTE}`, route => route.fulfill({ status: 503, json: { error: 'The server is running 3 simulations right now.' } }));
     await first.getByRole('button', { name: 'Patient · treatment' }).click();
-    await first.getByRole('button', { name: 'Run digital twin' }).click();
+    await pressTwinStart(first);
     await expect(first.getByRole('alert').filter({ hasText: 'The server is running 3 simulations right now.' }).first()).toBeVisible();
 
     await startPairRun(second);
@@ -458,7 +458,7 @@ test('Clear local data lets go of the Digital Twin a tab waits for by its key an
     await first.route(`**${TWIN_ROUTE}`, () => undefined);
     const launch = first.waitForRequest(`**${TWIN_ROUTE}`);
     await first.getByRole('button', { name: 'Patient · treatment' }).click();
-    await first.getByRole('button', { name: 'Run digital twin' }).click();
+    await pressTwinStart(first);
     const { runKey, runToken } = (await launch).postDataJSON() as { runKey: string; runToken: string };
     await expect(twinIn(first, 'running')).toBeVisible();
 
