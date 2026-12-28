@@ -367,6 +367,9 @@ export function InterventionDemoCard({
   const facts = useServerFacts();
   const factsNow = useRef(facts);
   factsNow.current = facts;
+  // What the page does with a run, as it stands when the run starts, which can be a read of the day's count after the press.
+  const pageNow = useRef<TwinPage>({ onResult });
+  pageNow.current = { onRunStart, onLaunch, onResult, onError, onAnswerLost };
   // A twin scenario the address names fills the card with its example, in place of a kept draft.
   const [kept] = useState<TwinDraft | null>(() => {
     const named = presetFromAddress();
@@ -542,7 +545,7 @@ export function InterventionDemoCard({
         if (fresh.status === 'ready' && fresh.answer?.remaining === 0) return;
       }
       setStarted('starting');
-      const failed = await launchTwin(run, { onRunStart, onLaunch, onResult, onError, onAnswerLost }, () => factsNow.current);
+      const failed = await launchTwin(run, pageNow.current, () => factsNow.current);
       // The day's limit was met since the count was read: both tabs say so, with the refusal's own reset time.
       if (failed?.kind === 'limit') factsNow.current.markLimitMet(failed.resetAt, failed.scope);
       // The server may hold the run's world no more: its list is read again, so the card stops offering it.
