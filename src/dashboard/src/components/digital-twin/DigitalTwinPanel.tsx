@@ -487,16 +487,18 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, onDownload, showU
                   </g>
                 );
               })}
+            </svg>
+            {/* The turns' names, each under its point: text beside the drawing, which scales with its width. */}
+            <div className={styles.chartTurns}>
               {chartData.points.map((p, i) => {
                 const stepX = chartData.points.length > 1 ? 580 / (chartData.points.length - 1) : 0;
-                const x = 10 + i * stepX;
                 return (
-                  <text key={`label-${i}`} x={x} y={196} fontSize={9} textAnchor="middle" fill="#888">
+                  <span key={i} className={styles.chartTurn} style={{ '--at': `${(10 + i * stepX) / 6}%` } as CSSProperties}>
                     {p.label ?? `t${p.time ?? i}`}
-                  </text>
+                  </span>
                 );
               })}
-            </svg>
+            </div>
             <div className={styles.chartLegend}>
               {chartData.series.map(series => (
                 <span key={series.metric} className={styles.legendItem}>

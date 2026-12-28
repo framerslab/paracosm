@@ -344,6 +344,11 @@ export function outcomeWords(outcome: RunOutcome): string {
   }
 }
 
+/** What a row says of how its run came out: nothing for a digital twin's, which no judge compares with another run. */
+export function rowOutcome(row: Pick<LibraryRow, 'outcome' | 'twin'>): string {
+  return row.twin && row.outcome.kind === 'none' ? '' : outcomeWords(row.outcome);
+}
+
 /** The Cost cell: dollars and cents, "under $0.01" below a cent, "Not recorded" where the record holds none. */
 export function costWords(costUSD: number | undefined): string {
   if (costUSD === undefined || !Number.isFinite(costUSD)) return 'Not recorded';
@@ -400,7 +405,7 @@ export function rowName(row: LibraryRow): string {
     turnsWords(row.turns).words,
     dateWords(row.createdAt).full,
     costWords(row.costUSD),
-    outcomeWords(row.outcome),
+    rowOutcome(row),
   ].filter(Boolean).join(', ');
 }
 

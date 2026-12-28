@@ -327,6 +327,17 @@ test.describe('Digital Twin events @twin', () => {
     await expect(playback(page, ROWS)).toBeVisible();
     const id = await savedTwinId(page);
 
+    // The chart names its turns in full, at a size that reads.
+    const chart = resultSection(page, 'Trajectory');
+    const chartBox = (await chart.boundingBox())!;
+    for (const name of ['Turn 1', 'Turn 2']) {
+      const turn = chart.getByText(name, { exact: true });
+      const box = (await turn.boundingBox())!;
+      expect(box.x, `${name} is not cut at the chart's edge`).toBeGreaterThanOrEqual(chartBox.x);
+      expect(box.x + box.width).toBeLessThanOrEqual(chartBox.x + chartBox.width);
+      expect(await turn.evaluate(node => parseFloat(getComputedStyle(node).fontSize))).toBeGreaterThanOrEqual(15);
+    }
+
     // The result's two keys stand on one row, each a full target.
     const keys = page.getByRole('group', { name: 'Result actions' });
     await expect(keys.getByRole('button')).toHaveCount(2);
@@ -374,6 +385,7 @@ test.describe('Digital Twin events @twin', () => {
     await expect(row).toHaveAttribute('aria-label', new RegExp(`^${SUBJECT}, .*Digital twin, .*2 turns, `));
     await expect(row).toContainText(`${SUBJECT}, ${CHANGE}`);
     await expect(row).toContainText('Digital twin');
+    await expect(row, 'no judge compares a twin').not.toContainText('No verdict');
     await row.click();
     const panel = libraryPanel(page);
     await expect(panel).toHaveAttribute('data-twin', 'true');

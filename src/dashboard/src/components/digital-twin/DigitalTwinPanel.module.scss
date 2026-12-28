@@ -215,7 +215,7 @@
 }
 
 .metricDeltaUp {
-  color: #5fd49a;
+  color: var(--green);
 }
 
 .metricDeltaDown {
@@ -235,6 +235,41 @@
   background: var(--bg-card);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
+}
+
+// The turns' names under the chart, at the reading size whatever the chart's
+// width: the first and the last start and end with it, so neither is cut.
+.chartTurns {
+  position: relative;
+  block-size: 1.4em;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.chartTurn {
+  position: absolute;
+  left: var(--at);
+  transform: translateX(-50%);
+  white-space: nowrap;
+
+  &:first-child {
+    left: 0;
+    transform: none;
+  }
+
+  &:last-child:not(:first-child) {
+    right: 0;
+    left: auto;
+    transform: none;
+  }
+}
+
+// Of five turns or more, a phone names every other one and the last.
+@media (max-width: 720px) {
+  .chartTurn:first-child:nth-last-child(n + 5) ~ .chartTurn:nth-child(even):not(:last-child),
+  .chartTurn:first-child:nth-last-child(n + 5) ~ .chartTurn:nth-last-child(2) {
+    display: none;
+  }
 }
 
 .chartLegend {
@@ -363,7 +398,7 @@
 
 .playbackPlayBtn {
   background: var(--amber);
-  color: #1a1a1a;
+  color: var(--bg-deep);
   border: none;
   border-radius: 6px;
   padding: 6px 14px;

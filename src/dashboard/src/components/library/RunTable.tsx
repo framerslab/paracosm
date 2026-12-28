@@ -31,7 +31,7 @@ import { AiWritten } from '../shared/AiWritten.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { offlineName } from './offline.js';
 import { Trajectory } from './Trajectory.js';
-import { costFact, costWords, dateWords, DIGITAL_TWIN, leadersWords, outcomeWords, ownTitle, resultName, resultWord, rowName, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+import { costFact, costWords, dateWords, DIGITAL_TWIN, leadersWords, ownTitle, resultName, resultWord, rowName, rowOutcome, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 import type { RunSortKey, RunSortOrder } from '../../../../server/services/run-groups.js';
 
 /** How the rows are laid out: three lines a run, or one line a run in columns. */
@@ -183,6 +183,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
   const date = dateWords(row.createdAt);
   const turns = turnsWords(row.turns);
   const title = ownTitle(row);
+  const outcome = rowOutcome(row);
   const dateTime = Number.isFinite(row.createdAt) ? new Date(row.createdAt).toISOString() : undefined;
   return (
     <tr
@@ -228,8 +229,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
             <span data-cell="turns">{turns.words}</span>
             {' · '}
             <span data-cell="cost">{costFact(row.costUSD)}</span>
-            {' · '}
-            <span className={styles.outcomeWords} data-cell="outcome">{outcomeWords(row.outcome)}</span>
+            {outcome && <>{' · '}<span className={styles.outcomeWords} data-cell="outcome">{outcome}</span></>}
           </div>
           {row.trajectory.length >= 2 && (
             <figure className={styles.result} data-cell="result">
@@ -264,7 +264,7 @@ function Row({ row, open, first, onOpen, layout, chosen, onChoose }: RowProps) {
           </td>
           <td className={styles.runtime} data-cell="runtime">{runTimeWords(row.durationMs) ?? 'Not recorded'}</td>
           <td className={styles.cost} data-cell="cost">{costWords(row.costUSD)}</td>
-          <td className={styles.outcome} data-cell="outcome"><span className={styles.cut} title={outcomeWords(row.outcome)}>{outcomeWords(row.outcome)}</span></td>
+          <td className={styles.outcome} data-cell="outcome"><span className={styles.cut} title={outcome || undefined}>{outcome || '–'}</span></td>
         </>
       )}
     </tr>

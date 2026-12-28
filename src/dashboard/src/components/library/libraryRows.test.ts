@@ -7,7 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browserRow, exampleRow, ownRow, ownTitle, resultName, resultWord, rowInScenario, rowMatches, rowName, savedRow, sortKeyWords, sortWords } from './libraryRows.js';
+import { browserRow, exampleRow, ownRow, ownTitle, resultName, resultWord, rowInScenario, rowMatches, rowName, rowOutcome, savedRow, sortKeyWords, sortWords } from './libraryRows.js';
 import type { LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
 import type { SimEvent } from '../../hooks/useSSE';
 
@@ -130,6 +130,10 @@ test('a digital twin\'s saved run is a row that says so, named by its subject an
   // Population by turn says nothing of a run about one subject.
   assert.deepEqual(row.trajectory, []);
   assert.match(rowName(row), /^Maria Chen, Semaglutide, Digital twin, T2D \+ GLP-1 Care, Cautious Methodical Evaluator, 2 turns, /);
+  // No judge compares a twin, so its row says nothing of a verdict; a Simulation's run with none says so.
+  assert.equal(rowOutcome(row), '');
+  assert.doesNotMatch(rowName(row), /verdict/i);
+  assert.equal(rowOutcome({ outcome: { kind: 'none' } }), 'No verdict');
   // The search finds it by its subject, by its change and by its leader; the scenario filter by its world.
   assert.equal(rowMatches(row, 'maria'), true);
   assert.equal(rowMatches(row, 'semaglutide'), true);
