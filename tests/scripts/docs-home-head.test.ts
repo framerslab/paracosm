@@ -79,3 +79,36 @@ test("the docs home sets the README's Quickstart example and the install line be
   for (const name of ['Copy the install command', 'Copy the example']) assert.match(html, new RegExp(`aria-label="${name}" hidden>Copy</button>`));
   assert.throws(() => quickstartExample('# Paracosm\n\n## Install\n'), /no TypeScript example under "## Quickstart"/);
 });
+
+test('the docs home exposes reciprocal AgentOS Docs links and the #digital-twin-api section across TypeDoc 0.28 layouts', () => {
+  // Realistic TypeDoc 0.28.20 layout with .col-sidebar, footer, and overlay before </body>.
+  const typedocWithSidebar =
+    '<!DOCTYPE html><html class="default" lang="en"><head><meta charset="utf-8"/>' +
+    '<title>paracosm - v0.9.1240</title><meta name="description" content="Documentation for paracosm"/></head><body>' +
+    '<div class="container container-main"><div class="col-content"><div class="tsd-page-title">\n' +
+    '<ul class="tsd-breadcrumb" aria-label="Breadcrumb"></ul>\n<h1>paracosm - v0.9.1240</h1></div>\n' +
+    '<section class="tsd-panel-group tsd-member-group"><h2>Modules</h2></section></div>\n' +
+    '<div class="col-sidebar"><div class="page-menu"></div><div class="site-menu"></div></div></div>' +
+    '<footer><p class="tsd-generator">Generated using TypeDoc</p></footer><div class="overlay"></div></body></html>';
+
+  const html = rewriteDocsPage(typedocWithSidebar, 'modules.html');
+  assert.match(html, /<nav class="pdh-agentos-nav" aria-label="AgentOS documentation">/);
+  for (const href of [
+    'https://docs.agentos.sh/features/paracosm',
+    'https://docs.agentos.sh/features/paracosm-digital-twin',
+    'https://docs.agentos.sh/paracosm/paracosm',
+    'https://docs.agentos.sh/',
+  ]) {
+    assert.ok(html.includes(`href="${href}"`), `docs home links ${href}`);
+  }
+  assert.match(
+    html,
+    /<section class="pdh-twin" id="digital-twin-api" aria-labelledby="pdh-twin-heading">[\s\S]*?<\/section><!-- \/paracosm:docs-twin --><\/div>\s*<div class="col-sidebar">/,
+    '#digital-twin-api sits inside .col-content immediately before .col-sidebar',
+  );
+  assert.equal(rewriteDocsPage(html, 'modules.html'), html, 'idempotent across rewrites on TypeDoc 0.28 layout');
+  assert.match(html, /<code id="pdh-twin-install-cmd" translate="no">npm i paracosm @framers\/agentos<\/code>/);
+  assert.ok(html.includes('YOUR_API_KEY'), 'digital twin samples use YOUR_API_KEY placeholder for provider credentials');
+  assert.ok(html.includes('YOUR_ADMIN_TOKEN'), 'platform API sample uses distinct YOUR_ADMIN_TOKEN placeholder');
+  assert.doesNotMatch(html, /sk-[A-Za-z0-9]{10,}/);
+});

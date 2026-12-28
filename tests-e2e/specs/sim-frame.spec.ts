@@ -524,10 +524,26 @@ const demo = SERVERS.demo + '/sim';
 const ROW_KEYS = ['Run', 'Watch', 'Studio', 'Visualization', 'Library', 'Docs', 'About', 'Blog'];
 /**
  * More's four groups' rows, in order: Reports, Chat and Settings; How it
- * works, Features, Digital twin API, FAQ and Contact; AgentOS; GitHub and
- * npm.
+ * works, Features, Digital twin API, FAQ and Contact; AgentOS and its four
+ * AgentOS Docs guides; GitHub and npm.
  */
-const GROUP_ITEMS = ['Reports', 'Chat', 'Settings', 'How it works', 'Features', 'Digital twin API', 'FAQ', 'Contact', 'AgentOS', 'GitHub', 'npm'];
+const GROUP_ITEMS = [
+  'Reports',
+  'Chat',
+  'Settings',
+  'How it works',
+  'Features',
+  'Digital twin API',
+  'FAQ',
+  'Contact',
+  'AgentOS',
+  'AgentOS Docs Home',
+  'AgentOS Paracosm Guide',
+  'Digital Twin API Guide',
+  'TypeScript SDK Reference',
+  'GitHub',
+  'npm',
+];
 
 /** The words of the keys the row shows, More last. */
 async function rowLabels(page: Page): Promise<string[]> {
