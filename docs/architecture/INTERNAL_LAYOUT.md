@@ -33,6 +33,8 @@ Scenario definition + compile-time + deterministic kernel. The compiler runs ONC
 - `digital-twin/` — public-API alias barrel for `WorldModel as DigitalTwin`
 - `data-driven-hooks/` — hook factory
 - `registries/` — effects, events, metrics
+- `persona-block/`: the prompt text that says who a person is, written from a `SubjectConfig`; the world run's subject block and a conversation twin's card both come from it
+- `conversation-twin/`: the pure parts of a conversation twin: item banks, questionnaires, norm tables
 
 ### `runtime/`
 
