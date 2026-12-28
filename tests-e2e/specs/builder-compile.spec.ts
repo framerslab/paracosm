@@ -169,6 +169,89 @@ test('example replacement and undo keep the original brief', async ({ browser })
   }
 });
 
+test('an example starts the brief over, is never called a draft, and goes on from the key in the bar', async ({ browser }, info) => {
+  const context = await browser.newContext({
+    baseURL: SERVER,
+    viewport: { width: 1440, height: 900 },
+    extraHTTPHeaders: { 'x-real-ip': `192.0.2.${240 + info.retry}` },
+  });
+  let release = () => {};
+  let hold: Promise<void> | null = new Promise<void>(resolve => { release = resolve; });
+  try {
+    await context.addInitScript(() => localStorage.setItem('paracosm-theme', 'dark'));
+    const page = await context.newPage();
+    await page.route(`**${COMPILE}/status`, async route => {
+      if (hold) await hold;
+      await route.continue().catch(() => undefined);
+    });
+    await page.goto('/sim');
+    await page.getByRole('button', { name: 'Reject all', exact: true }).click();
+    const part = page.locator(builderRegion);
+    const field = part.getByRole('textbox', { name: 'Brief', exact: true });
+    const pick = (name: string) => part.getByRole('button', { name, exact: true });
+    const waits = page.getByTestId('start-held');
+    const key = page.getByTestId('start-key');
+    const result = part.getByRole('region', { name: 'Compiled scenario' });
+    const undo = part.getByRole('button', { name: 'Undo', exact: true });
+    const loadedName = await page.getByRole('heading', { level: 1 }).innerText();
+    const own = `${brief} The visitor's own words.`;
+
+    // Their own draft, then two examples: the second starts over, and Undo brings the draft back.
+    await field.fill(own);
+    await expect(waits).toContainText('You have a draft brief');
+    await part.getByLabel('Industry or domain (optional)').fill('Shipping');
+    await pick('Hurricane evacuation').click();
+    await expect(waits).toContainText(`Hurricane evacuation is an example. Compile it to run it, or go back to ${loadedName}.`);
+    await expect(page.getByText(/your draft|draft brief/i).filter({ visible: true })).toHaveCount(0);
+    await expect(part.getByLabel('Industry or domain (optional)')).toHaveValue('');
+    await pick('Congestion pricing').click();
+    await expect(waits).toContainText('Congestion pricing is an example.');
+    await expect(key).toHaveAccessibleName('Compile Congestion pricing');
+    await undo.click();
+    await expect(field).toHaveValue(own);
+    await expect(part.getByLabel('Industry or domain (optional)')).toHaveValue('Shipping');
+
+    // Back takes an example out and Start is there again.
+    await pick('Congestion pricing').click();
+    await waits.getByRole('button', { name: `Back to ${loadedName}`, exact: true }).click();
+    await expect(waits).toHaveCount(0);
+    await expect(key).toHaveAccessibleName(new RegExp(`^Start ${loadedName}`));
+
+    // A new example while another compiles lets go of that one.
+    await pick('Hurricane evacuation').click();
+    const poll = page.waitForRequest(request => new URL(request.url()).pathname === `${COMPILE}/status`);
+    await key.click();
+    await poll;
+    await expect(waits).toContainText('Compiling Hurricane evacuation.');
+    await expect(key).toHaveText('Compiling');
+    await expect(key).toHaveAttribute('aria-disabled', 'true');
+    await pick('A $14 middle plan').click();
+    await expect(field).toHaveValue(/^StackPulse/);
+    await expect(waits).toContainText('A $14 middle plan is an example.');
+    await expect(key).toHaveAccessibleName('Compile A $14 middle plan');
+    hold = null;
+    release();
+    await expect(result).toHaveCount(0);
+
+    // The bar's key goes on to the end: it compiles, then loads what was made, and Start starts that.
+    await key.click();
+    await expect(result.getByRole('heading', { level: 3 })).toBeVisible({ timeout: 15_000 });
+    const made = (await result.getByRole('heading', { level: 3 }).innerText()).replace(/^Compiled: /, '');
+    await expect(waits).toContainText(`${made} is ready. Load it`);
+    await expect(key).toHaveAccessibleName(`Load ${made}`);
+    const again = page.waitForEvent('load');
+    await key.click();
+    await again;
+    await expect(page.getByRole('heading', { level: 1, name: made, exact: true })).toBeVisible();
+    await expect(waits).toHaveCount(0);
+    await expect(key).toHaveAccessibleName(new RegExp(`^Start ${made}`));
+  } finally {
+    hold = null;
+    release();
+    await context.close();
+  }
+});
+
 test('a short or offline brief stays editable and unsupported files explain the next step', async ({ browser }) => {
   const context = await browser.newContext({ baseURL: SERVER, viewport: { width: 390, height: 844 } });
   try {

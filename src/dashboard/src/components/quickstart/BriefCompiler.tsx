@@ -32,12 +32,13 @@ import {
   loadedNoText,
   loadedShown,
   loadedWithDraft,
+  loadedWithExample,
   noRunLeftWords,
   readyLoaded,
   replacedByScenario,
 } from './first-screen/words';
 import { extractPdfText } from './pdf-extract';
-import { QUICKSTART_TEMPLATES } from './quickstart-templates';
+import { QUICKSTART_TEMPLATES, exampleIn } from './quickstart-templates';
 import { validateSeedText, validateSeedUrl } from './QuickstartView.helpers';
 import { ScenarioDetailDrawer } from './ScenarioDetailDrawer';
 import { ScenarioSources } from './ScenarioSources';
@@ -46,7 +47,6 @@ import styles from './BriefCompiler.module.scss';
 const SOURCES = ['Ready', 'Write', 'Link', 'PDF'] as const;
 type Source = typeof SOURCES[number];
 const SOURCE_EVENT = { Ready: 'catalog', Write: 'brief', Link: 'url', PDF: 'pdf' } as const;
-const EXAMPLES = ['Hurricane evacuation', 'A $14 middle plan', 'A frontier model six weeks early', 'A fuel leak in year 18', 'Congestion pricing'];
 const MIN = 200;
 const MAX = 50_000;
 const MB = 1024 * 1024;
@@ -78,6 +78,12 @@ export interface LoadedScenario {
   canChoose: boolean;
 }
 
+/** What the brief can do next, told to the Start band: compile, load what it made, or neither, with no compile left today. */
+export type BriefNext = { does: 'compile' } | { does: 'load'; name: string } | { does: 'none' };
+
+/** The brief's two steps, for the Start band's key. */
+export interface BriefSteps { compile: () => void; load: () => void }
+
 interface Props {
   /** The visitor's own draft; empty while they have none. */
   brief: string;
@@ -98,6 +104,10 @@ interface Props {
   onLink: (url?: string) => void;
   onBusy: (busy: boolean) => void;
   goToDraft: { current: () => void };
+  /** Filled with the brief's steps, which the Start band's key presses. */
+  steps: { current: BriefSteps };
+  /** Told what the brief can do next each time that changes. */
+  onNext: (next: BriefNext) => void;
   focusCompile?: boolean;
   /**
    * A run key's press brought a what-if in the address (onePress.ts): the
@@ -107,7 +117,7 @@ interface Props {
    */
   onePress?: boolean;
 }
-interface KeptDraft { brief: string; link?: string; pdf?: string; title?: string }
+interface KeptDraft { brief: string; link?: string; pdf?: string; title?: string; domain?: string }
 /**
  * A replaced brief, kept for Undo, and the words that say what replaced it.
  * `scenario` names the chosen scenario whose text replaced it: that brief is
@@ -122,7 +132,7 @@ function replacedByChoice(brief: string): Replaced | null {
 }
 
 /** Keeps the brief and its compile job mounted across Run and Watch. */
-export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, focusCompile = false, onePress = false }: Props) {
+export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, steps, onNext, focusCompile = false, onePress = false }: Props) {
   const id = useId();
   const [source, setSource] = useState<Source>('Write');
   const [url, setUrl] = useState(link ?? '');
@@ -170,6 +180,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const compiling = since !== undefined;
   const held = locked || compiling || loading || reading !== '';
   const length = brief.trim().length;
+  // An example the visitor picked and has not touched: it is no draft of theirs.
+  const example = own ? exampleIn(brief) : null;
   // The field shows the loaded scenario's own text while the visitor has no draft of their own.
   const loadedText = loaded?.text ?? '';
   const showsLoaded = !own && loadedText !== '';
@@ -277,9 +289,23 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
     setLinkTitle(next.title);
     setPdf(next.pdf);
   }
-  /** Keeps the brief being replaced for Undo; an empty brief has nothing to keep. */
+  /**
+   * Keeps the brief being replaced for Undo. An example is no work of the
+   * visitor's, and an empty brief is none either: what Undo already holds
+   * from before them stays, so their own brief comes back however many
+   * examples they looked at.
+   */
   function keep(by: string) {
-    setUndo(brief ? { brief, link, pdf, title: linkTitle, by } : null);
+    setUndo(kept => (brief.trim() && !example ? { brief, link, pdf, title: linkTitle, domain: field, by }
+      : kept ? { ...kept, by, scenario: undefined } : null));
+  }
+  /** An example starts the brief over: a compile under way is let go of, and with it its result and the hint typed for another brief. */
+  function pickExample(seedText: string) {
+    waiting.current?.abort();
+    keep('Replaced your brief with the example.');
+    replace({ brief: seedText });
+    setField('');
+    if (fieldRef.current) fieldRef.current.scrollTop = 0;
   }
   /**
    * A paste or an input over the whole brief replaces it, and with it the link
@@ -398,8 +424,10 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
         timeoutMs: waitMs,
         signal: controller.signal,
         onJobId: jobId => { job.current = { id: jobId, at: now, keptMs }; },
-        onStatus: setStatus,
+        onStatus: next => { if (!controller.signal.aborted) setStatus(next); },
       });
+      // Let go of as it finished, by another example's press: its scenario is not the brief's any more.
+      if (controller.signal.aborted) return COMPILE_STOPPED;
       job.current = null;
       setResult(compiled);
       sendEvent('mk_compiled', { result: 'done' });
@@ -520,12 +548,21 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const resumeAvailable = job.current !== null && Date.now() - job.current.at < job.current.keptMs;
   const domain = link ? validateSeedUrl(link) : null;
   const compileDisabled = held || !online || !validateSeedText(brief).ok || (limited && !resumeAvailable);
+  // The Start band's key takes the brief's next step: it reads the render it is pressed in.
+  useEffect(() => {
+    steps.current = { compile: () => { if (!compileDisabled) void compile(); }, load: () => { void load(); } };
+  });
+  const madeName = scenario?.labels.name;
+  const noCompile = limited && !resumeAvailable;
+  useEffect(() => {
+    onNext(madeName !== undefined ? { does: 'load', name: madeName } : { does: noCompile ? 'none' : 'compile' });
+  }, [madeName, noCompile, onNext]);
   return (
     <section id="scenario-brief-compiler" ref={sectionRef} className={styles.compiler} data-testid="write-your-own" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} className={styles.heading} data-text="heading">Make or choose a scenario</h2>
       {loaded
-        ? <p id={`${id}-loaded`} className={styles.loaded} data-text="body" data-testid="loaded-scenario" data-shows={showsLoaded ? 'scenario' : own ? 'draft' : 'empty'}>
-          {showsLoaded ? loadedShown(loaded.name) : own ? loadedWithDraft(loaded.name, loadedText !== '') : loadedNoText(loaded.name)}
+        ? <p id={`${id}-loaded`} className={styles.loaded} data-text="body" data-testid="loaded-scenario" data-shows={showsLoaded ? 'scenario' : example ? 'example' : own ? 'draft' : 'empty'}>
+          {showsLoaded ? loadedShown(loaded.name) : example ? loadedWithExample(loaded.name, example.name) : own ? loadedWithDraft(loaded.name, loadedText !== '') : loadedNoText(loaded.name)}
         </p>
         : <p className={styles.loaded} aria-hidden="true"><span className={styles.shape} data-shape>{LOADED_LOADING}</span></p>}
       <div className={styles.tabs} data-row="scenario sources" role="tablist" aria-label="Scenario source">
@@ -545,19 +582,16 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
           <div className={styles.examples}>
             <h3 id={`${id}-examples`} className={styles.subheading} data-text="heading">Examples</h3>
             <div className={styles.exampleList} role="group" aria-labelledby={`${id}-examples`} data-testid="brief-examples">
-              {QUICKSTART_TEMPLATES.map((each, index) => <button type="button" key={each.id} data-brief-example disabled={held}
+              {QUICKSTART_TEMPLATES.map(each => <button type="button" key={each.id} data-brief-example disabled={locked || loading || reading !== ''}
                 onFocus={event => {
                   // Keyboard focus can land on an example behind the sticky Start bar.
                   if (event.currentTarget.matches(':focus-visible')) event.currentTarget.scrollIntoView({ block: 'center' });
                 }}
-                aria-pressed={own && brief === each.seedText} onClick={() => {
-                  keep('Replaced your brief with the example.');
-                  replace({ brief: each.seedText });
-                }}>{EXAMPLES[index]}</button>)}
+                aria-pressed={example === each} onClick={() => pickExample(each.seedText)}>{each.name}</button>)}
             </div>
             {undo && <div className={styles.actions}>
               <span role="status">{undo.by}</span>
-              <button type="button" disabled={held} onClick={() => { replace(undo); setUndo(null); }}>Undo</button>
+              <button type="button" disabled={held} onClick={() => { replace(undo); setField(undo.domain ?? ''); setUndo(null); }}>Undo</button>
             </div>}
           </div>
           <div className={styles.write}>
@@ -595,7 +629,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
                   aria-disabled={compileDisabled}
                   onClick={() => { if (!compileDisabled) void compile(); }}>Compile</button>}
                 <button type="button" disabled={held || !brief} onClick={() => {
-                  if (length < MIN || window.confirm('Clear your brief?')) { replace({ brief: '' }); setUndo(null); }
+                  if (length < MIN || example || window.confirm('Clear your brief?')) { replace({ brief: '' }); setUndo(null); }
                 }}>Clear the brief</button>
               </div>
             </div>

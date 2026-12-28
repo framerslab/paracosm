@@ -64,6 +64,7 @@
  *
  * @module paracosm/dashboard/quickstart/first-screen/StartBand
  */
+import type { BriefNext } from '../BriefCompiler';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { sizeBucket } from '../../../../../analytics/first-screen-events.js';
 import { sendEvent, sendRunEvent } from '../../../analytics/send';
@@ -122,7 +123,17 @@ import {
 import {
   ADD_KEY_IN_SETTINGS,
   CLEAR_DRAFT,
+  COMPILE,
+  COMPILING,
+  GO_TO_BRIEF,
   GO_TO_DRAFT,
+  LOAD,
+  YOUR_BRIEF,
+  backTo,
+  compilingExample,
+  heldExample,
+  heldNoCompile,
+  heldReady,
   CHECKING_FREE_RUNS,
   NOTICE_COUNT_LOADING,
   NOTICE_COUNT_UNLIMITED,
@@ -174,6 +185,18 @@ export function noRunImpressions(): RunImpressions {
   return { viewed: false, limitShown: false };
 }
 
+/** A brief that waits to be made a scenario, as the band shows it. */
+export interface WaitingBrief {
+  compiling: boolean;
+  /** The picked example's name while the brief holds it untouched; null for the visitor's own draft. */
+  example: string | null;
+  next: BriefNext;
+  onGo: () => void;
+  onClear: () => void;
+  /** Takes the next step: compiles the brief, or loads what it made. */
+  onNext: () => void;
+}
+
 export interface StartBandProps {
   /** Null while another section is visible. */
   entry: RunEntry | null;
@@ -195,10 +218,12 @@ export interface StartBandProps {
   /** Told true from the press until the run opens or fails: the size is locked meanwhile. */
   onBusy?: (busy: boolean) => void;
   /**
-   * A draft scenario of 200 characters or more waits in Write your own
-   * scenario: Start is held, with a link to the draft and a key that clears it.
+   * A brief of 200 characters or more waits in Make or choose a scenario: the
+   * visitor's draft, or an example they picked (`example`, its name). The key
+   * takes the brief's next step in Start's place, with a link to the brief and
+   * a key that clears it.
    */
-  draft?: { compiling?: boolean; onGo: () => void; onClear: () => void } | null;
+  draft?: WaitingBrief | null;
   /**
    * A run key opened the page to start this scenario (onePress.ts): the band
    * presses Start itself once it can, held draft or not, and with no free
@@ -271,7 +296,7 @@ export function RunLine({ turns, end, outline }: { turns: number; end: string; o
 const HELD_WORDS_ID = 'start-held-words';
 
 /** The key: Start over the run's length, or the words of what it waits for. */
-export function StartKey({ state, launch, starts, writing = 0, waitingWords, describedBy = HELD_WORDS_ID, keyRef, onPress }: {
+export function StartKey({ state, launch, starts, writing = 0, waitingWords, step, describedBy = HELD_WORDS_ID, keyRef, onPress }: {
   state: BandState;
   launch: Pick<EffectiveLaunch, 'payer' | 'size' | 'turns'> | null;
   /** What it starts, as its spoken name says it: the scenario, or the digital twin of a subject. */
@@ -279,16 +304,26 @@ export function StartKey({ state, launch, starts, writing = 0, waitingWords, des
   writing?: number;
   /** The words while the run it started is on its way, where they are not Starting. */
   waitingWords?: string;
+  /** What a held key does in Start's place, and what it acts on; without it the key is inactive. */
+  step?: { does: string; on: string } | null;
   /** The id of the sentence that says why a held key is inactive. */
   describedBy?: string;
   keyRef?: Ref<HTMLButtonElement>;
   onPress: () => void;
 }) {
+  if (state === 'held' && step) {
+    return (
+      <button ref={keyRef} type="button" className={styles.key} data-testid="start-key" data-step aria-describedby={describedBy} onClick={onPress}>
+        <span className={styles.first} data-testid="start-first" data-read-exception="primary-key-label">{step.does}</span>{' '}
+        <span className={styles.second} data-testid="start-second" data-read-exception="primary-key-label">{step.on}</span>
+      </button>
+    );
+  }
   if (state === 'held') {
     // Held by a waiting draft, or by a twin with no names: no fill, and the sentence beside it says why.
     return (
       <button ref={keyRef} type="button" className={styles.key} data-testid="start-key" aria-disabled="true" aria-describedby={describedBy}>
-        <span className={styles.words} data-testid="start-words">{START}</span>
+        <span className={styles.words} data-testid="start-words">{waitingWords ?? START}</span>
       </button>
     );
   }
@@ -990,8 +1025,11 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     problem = (
       <div className={styles.held} data-testid="start-held">
         <p className={styles.heldWords} id={HELD_WORDS_ID} role="status">{keys.compiling
-          ? `Compiling your brief. Load the new scenario when it is ready, or clear the brief to start ${scenario.labels.name}.`
-          : heldDraft(scenario.labels.name)}</p>
+          ? keys.example ? compilingExample(keys.example)
+            : `Compiling your brief. Load the new scenario when it is ready, or clear the brief to start ${scenario.labels.name}.`
+          : keys.next.does === 'load' ? heldReady(keys.next.name)
+            : keys.next.does === 'none' ? heldNoCompile(scenario.labels.name)
+              : keys.example ? heldExample(keys.example, scenario.labels.name) : heldDraft(scenario.labels.name)}</p>
         <div className={styles.heldKeys}>
           <a
             className={styles.textLink}
@@ -1001,9 +1039,9 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
               keys.onGo();
             }}
           >
-            {GO_TO_DRAFT}
+            {keys.example ? GO_TO_BRIEF : GO_TO_DRAFT}
           </a>
-          <button type="button" className={styles.clearDraft} disabled={keys.compiling} onClick={keys.onClear}>{CLEAR_DRAFT}</button>
+          <button type="button" className={styles.clearDraft} disabled={keys.compiling} onClick={keys.onClear}>{keys.example ? backTo(scenario.labels.name) : CLEAR_DRAFT}</button>
         </div>
       </div>
     );
@@ -1028,6 +1066,10 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
       models: launch.models ? modelNames(launch.models) : undefined,
     })
     : null;
+
+  // While a brief waits, the key takes its next step: there is always one press that goes on.
+  const step = !draft || draft.compiling || draft.next.does === 'none' ? null
+    : draft.next.does === 'load' ? { does: LOAD, on: draft.next.name } : { does: COMPILE, on: draft.example ?? YOUR_BRIEF };
 
   return (
     <BandView
@@ -1054,7 +1096,9 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           launch={launch}
           starts={scenario.labels.name}
           writing={writing}
-          onPress={() => { void press(); }}
+          waitingWords={state === 'held' && draft?.compiling ? COMPILING : undefined}
+          step={step}
+          onPress={() => { if (state === 'held') draft?.onNext(); else void press(); }}
         />
       )}
       // A pair's optional question, directly over Start: it changes nothing in the run, and Start sends none of it.

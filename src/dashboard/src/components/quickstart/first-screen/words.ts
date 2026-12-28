@@ -674,6 +674,32 @@ export const heldDraft = (scenario: string): string =>
 export const GO_TO_DRAFT = 'Go to your draft';
 export const CLEAR_DRAFT = 'Clear your draft';
 
+/** Start's sentence while an example the visitor picked, untouched, is in the brief. */
+export const heldExample = (example: string, scenario: string): string =>
+  `${example} is an example. Compile it to run it, or go back to ${scenario}.`;
+
+/** Start's sentence while the picked example compiles. */
+export const compilingExample = (example: string): string => `Compiling ${example}. Load it here when it is ready.`;
+
+/** Start's sentence once what the brief made is ready; `made` is the new scenario's name. */
+export const heldReady = (made: string): string => `${made} is ready. Load it to choose who leads and start it.`;
+
+/** Start's sentence while the brief waits and no compile is left today. */
+export const heldNoCompile = (scenario: string): string =>
+  `No compile is left today on the free demo. Go back to ${scenario} to start it.`;
+
+/** The key that takes a picked example out of the brief. */
+export const backTo = (scenario: string): string => `Back to ${scenario}`;
+
+/** The link to the brief while it holds an example. */
+export const GO_TO_BRIEF = 'Go to the brief';
+
+/** The big key's words while the brief waits: its first line, then what it acts on. */
+export const COMPILE = 'Compile';
+export const LOAD = 'Load';
+export const COMPILING = 'Compiling';
+export const YOUR_BRIEF = 'your brief';
+
 /* Make or choose a scenario: the loaded scenario, the examples and the compile's hint. */
 
 /** Said under the section's heading while the brief shows the loaded scenario's own text. */
@@ -687,6 +713,10 @@ export const loadedShown = (scenario: string): string =>
 export const loadedWithDraft = (scenario: string, hasText = true): string => (hasText
   ? `${scenario} is loaded. The brief holds your draft: Compile it, or clear it to show ${scenario}’s text.`
   : `${scenario} is loaded. The brief holds your draft: Compile it to make a scenario from it.`);
+
+/** Said under the section's heading while the brief holds an example as it was picked. */
+export const loadedWithExample = (scenario: string, example: string): string =>
+  `The brief shows the example ${example}. Compile it to run it. ${scenario} stays loaded until then.`;
 
 /** Said under the section's heading for a loaded scenario that has no brief and whose file states no premise. */
 export const loadedNoText = (scenario: string): string =>
