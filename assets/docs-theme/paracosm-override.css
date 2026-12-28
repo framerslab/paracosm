@@ -504,8 +504,8 @@ pre > button.visible {
 }
 .pdh-twin-install code {
   min-width: 0;
-  overflow-x: auto;
-  white-space: nowrap;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
   background: transparent !important;
   padding: 0 !important;
   color: var(--sh-ink);

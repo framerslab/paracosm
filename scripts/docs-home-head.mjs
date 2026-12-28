@@ -119,10 +119,11 @@ export const AGENTOS_DOCS_LINKS = Object.freeze([
 
 const TWIN_TS_HTTP_SAMPLE = `import { DigitalTwin } from 'paracosm/digital-twin';
 
-// TypeScript SDK: run treated + matched control arms from the same seed
-const twin = await DigitalTwin.fromJson(scenarioJson, { apiKey: 'YOUR_API_KEY' });
-const treated = await twin.intervene({ subject, intervention, actor, maxTurns: 2, seed: 11 });
-const control = await twin.simulate({ subject, actor, maxTurns: 2, seed: 11 });
+// TypeScript SDK: pass provider credentials to compilation and each simulation arm
+const apiKey = process.env.OPENAI_API_KEY ?? 'YOUR_API_KEY';
+const twin = await DigitalTwin.fromJson(scenarioJson, { apiKey });
+const treated = await twin.intervene({ subject, intervention, actor, maxTurns: 2, seed: 11, apiKey });
+const control = await twin.simulate({ subject, actor, maxTurns: 2, seed: 11, apiKey });
 
 // HTTP & Platform API (/api/quickstart/simulate-intervention and /api/v1/runs/*)
 const runRes = await fetch('http://localhost:3456/api/quickstart/simulate-intervention', {
@@ -132,8 +133,9 @@ const runRes = await fetch('http://localhost:3456/api/quickstart/simulate-interv
 });
 const { artifact } = await runRes.json();
 
+// In platform_api mode (ADMIN_WRITE=true), X-Admin-Token must match the server's ADMIN_TOKEN.
 const historyRes = await fetch('http://localhost:3456/api/v1/runs?group=run&limit=10', {
-  headers: { 'X-Admin-Token': 'YOUR_API_KEY' },
+  headers: { 'X-Admin-Token': 'YOUR_ADMIN_TOKEN' },
 });`;
 
 const TWIN_WIRE_PAYLOAD_SAMPLE = `// Input JSON (subject + counterfactual intervention)
@@ -155,11 +157,21 @@ const TWIN_WIRE_PAYLOAD_SAMPLE = `// Input JSON (subject + counterfactual interv
   "options": { "maxTurns": 2, "seed": 11, "costPreset": "economy" }
 }
 
-// Output RunArtifact JSON (recorded subject, intervention, metrics, and cost)
+// Output RunArtifact JSON (schema-valid metadata, subject, intervention, metrics, and cost)
 {
-  "metadata": { "runId": "product-first-week-1777185685084", "mode": "turn-loop", "seed": 11 },
+  "metadata": {
+    "runId": "product-first-week-1777185685084",
+    "scenario": { "id": "product-first-week", "name": "Product First Week" },
+    "mode": "turn-loop",
+    "seed": 11,
+    "startedAt": "2026-12-27T18:00:00.000Z"
+  },
   "subject": { "id": "persona-dana", "name": "Dana Okafor" },
-  "intervention": { "id": "three-step-setup", "name": "Three-step setup" },
+  "intervention": {
+    "id": "three-step-setup",
+    "name": "Three-step setup",
+    "description": "First use asks three questions in place of twelve and offers a worked example."
+  },
   "finalState": { "metrics": { "population": 1, "morale": 0.88 } },
   "cost": { "totalUSD": 0.042, "llmCalls": 10 }
 }`;
@@ -278,8 +290,8 @@ export function rewriteDocsPage(html, page) {
     const twin = homeDigitalTwinSection();
     if (GENERATED_TWIN.test(out)) {
       out = out.replace(GENERATED_TWIN, twin);
-    } else if (/<\/div>\s*<div class="col-sidebar"\b/.test(out)) {
-      out = out.replace(/<\/div>(\s*<div class="col-sidebar"\b)/, `\n${twin}</div>$1`);
+    } else if (/<\/div>\s*<div class="col-sidebar"(?=[\s>])/.test(out)) {
+      out = out.replace(/<\/div>(\s*<div class="col-sidebar"(?=[\s>]))/, `\n${twin}</div>$1`);
     } else if (/<\/div><\/div><\/body>/.test(out)) {
       out = out.replace(/<\/div>(<\/div><\/body>)/, `\n${twin}</div>$1`);
     }

@@ -75,10 +75,13 @@ export declare const FOOT_KEY: string;
 export declare const GITHUB_HREF: string;
 /** The AgentOS website, which the header and footer link. */
 export declare const AGENTOS_HREF: string;
-/** The AgentOS documentation home and Paracosm/Digital Twin guides. */
+/** The AgentOS documentation home (`https://docs.agentos.sh/`). */
 export declare const AGENTOS_DOCS_HREF: string;
+/** The Paracosm overview guide on AgentOS Docs (`/features/paracosm`). */
 export declare const AGENTOS_PARACOSM_GUIDE_HREF: string;
+/** The Paracosm Digital Twin API guide on AgentOS Docs (`/features/paracosm-digital-twin`). */
 export declare const AGENTOS_DIGITAL_TWIN_GUIDE_HREF: string;
+/** The generated Paracosm TypeScript SDK reference on AgentOS Docs (`/paracosm/paracosm`). */
 export declare const AGENTOS_PARACOSM_SDK_HREF: string;
 /** The AgentOS blog, where Paracosm's posts are, which the row's Blog key and the foot open in this tab. */
 export declare const BLOG_HREF: string;

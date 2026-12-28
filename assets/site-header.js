@@ -62,10 +62,13 @@ export const GITHUB_HREF = 'https://github.com/framerslab/paracosm';
 
 /** The AgentOS site, which the header and footer share. */
 export const AGENTOS_HREF = 'https://agentos.sh';
-/** The AgentOS documentation home and Paracosm/Digital Twin guides. */
+/** The AgentOS documentation home (`https://docs.agentos.sh/`). */
 export const AGENTOS_DOCS_HREF = 'https://docs.agentos.sh/';
+/** The Paracosm overview guide on AgentOS Docs (`/features/paracosm`). */
 export const AGENTOS_PARACOSM_GUIDE_HREF = 'https://docs.agentos.sh/features/paracosm';
+/** The Paracosm Digital Twin API guide on AgentOS Docs (`/features/paracosm-digital-twin`). */
 export const AGENTOS_DIGITAL_TWIN_GUIDE_HREF = 'https://docs.agentos.sh/features/paracosm-digital-twin';
+/** The generated Paracosm TypeScript SDK reference on AgentOS Docs (`/paracosm/paracosm`). */
 export const AGENTOS_PARACOSM_SDK_HREF = 'https://docs.agentos.sh/paracosm/paracosm';
 /**
  * The AgentOS blog, where Paracosm's posts are, which the row's Blog key and
