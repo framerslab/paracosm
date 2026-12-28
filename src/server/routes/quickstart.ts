@@ -43,7 +43,7 @@ import { checkLocalModels, LocalModelUnavailableError } from '../../engine/provi
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
 import type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from '../../engine/compiler/types.js';
-import type { BroadcastFn } from '../../cli/pair-runner.js';
+import { runToolCount, type BroadcastFn } from '../../cli/pair-runner.js';
 import { RUN_TOKEN, RunCapacityError, RUN_CAPACITY_RETRY_AFTER_SECONDS } from '../live-runs.js';
 import { UrlRefusedError } from '../../engine/compiler/public-url-fetch.js';
 import { classifyProviderError } from '../../runtime/util/provider-errors.js';
@@ -490,11 +490,12 @@ export interface QuickstartDeps {
    * event, which carries `runKey` (the page's key when given); the page's
    * `runToken`, when given, reaches the run from then on. The handler
    * writes the roster and turn count, every event runSimulation emits as a
-   * `sim` event tagged with its leader, as the pair runner does, and the run's
-   * `complete` through the returned broadcast, so the SIM tab renders live
-   * progress while the synchronous fetch is still in flight, and calls
-   * `finish` once the engine has returned or thrown. Without it the run still
-   * works, but the user sees nothing until the artifact returns.
+   * `sim` event tagged with its leader, as the pair runner does, a finished
+   * run's `result` with its artifact, and the run's `complete` through the returned
+   * broadcast, so the SIM tab renders live progress while the synchronous
+   * fetch is still in flight, and calls `finish` once the engine has returned
+   * or thrown. Without it the run still works, but the user sees nothing
+   * until the artifact returns, and the run is saved nowhere.
    *
    * `calls` is the routing of the request the run is for. A run on the
    * caller's own key counts for its address under the run cap, as a /setup
@@ -1211,7 +1212,9 @@ export async function handleGroundScenario(
  *   (`setup.defaultPopulation`: 1 for both built-in twin scenarios), within
  *   the hosted demo's people cap on the host's keys.
  *
- * Response shape: `{ artifact, durationMs }` on success.
+ * Response shape: `{ artifact, durationMs }` on success. The artifact of a
+ * run that finished goes out on the run's stream as well, in a `result`
+ * frame before `complete`, which is how its saved session comes to hold it.
  *
  * A run that is stopped (its visitor's Stop, their next run, or nobody
  * watching it any more) answers 200 as well: the engine takes the run's
@@ -1478,10 +1481,29 @@ async function runTwin(
 
     // A run the provider stopped or a signal cancelled returns partial
     // results and ends as aborted, as the pair runner ends one.
-    const stopped = artifact as RunArtifact & { aborted?: unknown; providerError?: unknown };
+    const ended = artifact as RunArtifact & { aborted?: unknown; providerError?: unknown };
+    const cutShort = ended.aborted === true || Boolean(ended.providerError);
+    // A finished run's result, as the pair runner writes one for each leader:
+    // the artifact goes on the run's stream as well as in the answer, so the
+    // session the run is saved as holds it, and opens again in the twin's own
+    // view. It carries no path on this server. A run cut short has no result
+    // and is not saved: what its engine had is in the answer alone.
+    if (!cutShort) {
+      send('result', {
+        leader: effectiveLeader.name,
+        summary: {
+          population: artifact.finalState?.metrics?.population,
+          morale: artifact.finalState?.metrics?.morale,
+          toolsForged: runToolCount(artifact) ?? 0,
+          citations: artifact.citations?.length ?? 0,
+        },
+        fingerprint: artifact.fingerprint ?? null,
+        artifact: withoutOutputPath(artifact),
+      });
+    }
     send('complete', {
       timestamp: new Date().toISOString(),
-      ...(stopped.aborted === true || stopped.providerError ? { aborted: true } : {}),
+      ...(cutShort ? { aborted: true } : {}),
     });
   } finally {
     // The engine has returned or thrown: the run's capacity slot is free.

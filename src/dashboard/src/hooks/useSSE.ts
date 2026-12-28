@@ -32,6 +32,8 @@ export interface RunFacts {
   /** The accepted pair roster, when this run recorded a starting colony. */
   startingColony?: StartingColony;
   headerMetrics?: ScenarioHeaderMetric[];
+  /** `intervention` for a digital twin's run, as its first frame says; absent for any other run. */
+  kind?: 'intervention';
 }
 
 function readStartingColony(value: unknown, scenarioId: unknown): StartingColony | undefined {
@@ -83,6 +85,7 @@ function readRunFacts(data: Record<string, unknown> | null): RunFacts {
     startingColony: readStartingColony(data?.startingColony, data?.id),
     headerMetrics: readHeaderMetrics(data?.headerMetrics),
     fictionNote: typeof data?.fictionNote === 'string' && data.fictionNote.trim() ? data.fictionNote.trim() : undefined,
+    ...(data?.kind === 'intervention' ? { kind: 'intervention' as const } : {}),
   };
 }
 
@@ -421,6 +424,16 @@ export function useSSE(options: UseSSEOptions = {}) {
   const runKeyRef = useRef<string | null>(null);
   const pendingStopRef = useRef<{ key: string; cleared: boolean } | null>(null);
   const retainedStopRef = useRef<string | null>(null);
+  // The key of the run this page took off itself while the server went on
+  // holding it (a Digital Twin's result the visitor cleared): the feed
+  // replays that run on every connect, and the page skips it. It lasts until
+  // the page is loaded again. Read when an event arrives, as above.
+  const droppedRunKeyRef = useRef<string | null>(null);
+  // Whether the feed is on that run: its frames are skipped until another
+  // run opens. A launch empties the page and forgets the key of the run it
+  // held (runKeyRef), while the feed can go on sending the last run's frames
+  // until the new one opens.
+  const feedOnDroppedRunRef = useRef(false);
   // The key of the run this page started itself (followRun), a Digital Twin
   // run, null otherwise. The page minted the key and named it in its request,
   // so it knows its own run from any other on the stream. That run is shown
@@ -538,6 +551,22 @@ export function useSSE(options: UseSSEOptions = {}) {
   }, [clearLocalRun, replaySessionId]);
 
   /**
+   * Takes the run on the page off it and leaves what the server holds of it
+   * alone: nothing is posted. The feed does not bring that run back to this
+   * page. A saved replay's run goes with the replay, which the caller leaves
+   * next; a run from a file is no run of the feed's, and just goes.
+   */
+  const dropRun = useCallback((): void => {
+    const key = shownFromFileRef.current ? null : runKeyRef.current;
+    if (key !== null) droppedRunKeyRef.current = key;
+    if (replaySessionId && !shownFromFileRef.current) return;
+    clearLocalRun();
+    runKeyRef.current = key;
+    // The feed is on that run until another opens.
+    if (key !== null) feedOnDroppedRunRef.current = true;
+  }, [clearLocalRun, replaySessionId]);
+
+  /**
    * Clear all client-side SSE state AND tell the server to drop the
    * visitor's run, stopping it when in flight, so the next reconnect doesn't
    * replay the same events we just cleared. The /clear names the run the
@@ -623,15 +652,23 @@ export function useSSE(options: UseSSEOptions = {}) {
   }, []);
 
   /**
-   * Stop showing the page's own run as its own. A run in the page's scenario
-   * stays, as any run the feed delivered; a run in another scenario goes, and
-   * the feed's scenario check keeps it out from here on. A run that is yet to
-   * open (its launch was refused, or the page left it first) is waited for no
-   * more: the stream is opened again on the visitor's runs.
+   * Stop showing the page's own run as its own. While the feed is on that
+   * run it goes from the page, whichever scenario it is in, and the feed does
+   * not bring it back: a Digital Twin's run has no place in the views of the
+   * page's own scenario. A run that took the feed from it stays, unless it is
+   * in another scenario than the page's. A run that is yet to open (its
+   * launch was refused, or the page left it first) is waited for no more: the
+   * stream is opened again on the visitor's runs.
    */
   const leaveOwnRun = useCallback(() => {
-    if (ownRunKeyRef.current === null) return;
+    const own = ownRunKeyRef.current;
+    if (own === null) return;
     ownRunKeyRef.current = null;
+    const feedOnIt = runKeyRef.current === own;
+    if (feedOnIt) {
+      droppedRunKeyRef.current = own;
+      feedOnDroppedRunRef.current = true;
+    }
     if (waitingRunKeyRef.current !== null) {
       forgetTabRun(waitingRunKeyRef.current);
       waitingRunKeyRef.current = null;
@@ -639,9 +676,10 @@ export function useSSE(options: UseSSEOptions = {}) {
     }
     const runScenarioId = runScenarioIdRef.current;
     const elsewhere = runScenarioId !== null && runScenarioId !== pageScenarioIdRef.current;
-    if (elsewhere) seenEventKeysRef.current.clear();
-    setState(prev => (elsewhere
-      ? { ...prev, ...emptyRun(), ownRunScenarioId: null, heldOwnRun: null }
+    const goes = elsewhere || feedOnIt;
+    if (goes) seenEventKeysRef.current.clear();
+    setState(prev => (goes
+      ? { ...prev, ...emptyRun(), runKey: null, ownRunScenarioId: null, heldOwnRun: null }
       : { ...prev, ownRunScenarioId: null, heldOwnRun: null }));
   }, []);
 
@@ -822,12 +860,14 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     let connectCount = 0;
     // While a file is open, run frames from the feed leave it alone.
     // Otherwise an event is skipped for the run this tab skips
-    // since its switch (skipBufferedRunRef), or a run in another scenario
-    // than the page's. Never on a saved-session replay, the run the page
+    // since its switch (skipBufferedRunRef), the run it took off the page
+    // (droppedRunKeyRef), or a run in another scenario than the page's. Never
+    // on a saved-session replay, the run the page
     // asked for, and never on the run the page started itself.
     const skipped = () => {
       if (shownFromFileRef.current) return true;
       if (replaySessionId) return false;
+      if (feedOnDroppedRunRef.current) return true;
       if (retainedStopRef.current !== null || pendingStopRef.current?.cleared) return true;
       if (ownRunKeyRef.current !== null && runKeyRef.current === ownRunKeyRef.current) return false;
       if (skipBufferedRunRef.current === true) return true;
@@ -1120,6 +1160,14 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           fork = data?.forkedFrom != null;
         } catch { /* no id: the run is shown, as one from before runs named it */ }
         if (runKey !== null && runKey === waitingRunKeyRef.current) waitingRunKeyRef.current = null;
+        // The run this page took off itself, replayed on a connect: the page
+        // stays without it, and its frames are skipped until another opens.
+        if (!replaySessionId) feedOnDroppedRunRef.current = runKey !== null && runKey === droppedRunKeyRef.current;
+        if (feedOnDroppedRunRef.current && !replaySessionId) {
+          runKeyRef.current = runKey;
+          runScenarioIdRef.current = id;
+          return;
+        }
         const fromFile = shownFromFileRef.current;
         if (fromFile) {
           if (historical || fileSelection !== fileSelectionRef.current || runKey === null) return;
@@ -1579,5 +1627,5 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
   const shown = leavingReplay
     ? { ...state, ...NO_RUN, status: 'connecting' as const, runKey: null, replayDone: false, feedRead: false, loadedRuns: state.loadedRuns + 1 }
     : ownRunElsewhere ? { ...state, ...NO_RUN, providerError: state.providerError } : state;
-  return { ...shown, ownRun, reset, emptyPage, stopRun, loadEvents, followRun, leaveOwnRun, reconnect };
+  return { ...shown, ownRun, reset, emptyPage, dropRun, stopRun, loadEvents, followRun, leaveOwnRun, reconnect };
 }

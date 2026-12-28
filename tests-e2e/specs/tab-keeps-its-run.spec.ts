@@ -399,6 +399,8 @@ test("a run another tab starts shows in a tab whose Digital Twin it replaced, al
     answer.letIn();
     await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
     await first.getByRole('button', { name: 'Clear · run another' }).click();
+    // Clear goes back to the twin's card on the Run tab; Watch shows the feed's run.
+    await openTab(first, 'sim');
     await expect(running(first)).toBeVisible();
   });
 });
@@ -419,6 +421,7 @@ test('a tab whose Digital Twin opened and went while its connection was down sho
     await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
     await first.getByRole('button', { name: 'Clear · run another' }).click();
     await startPairRun(second);
+    await openTab(first, 'sim');
     await expect(running(first)).toBeVisible();
   });
 });

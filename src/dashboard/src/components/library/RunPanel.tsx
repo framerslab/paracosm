@@ -14,6 +14,10 @@
  *
  * Keys: Watch (the one filled key), Reports, Compare, Replay, Export, Copy
  * link and, set apart, Delete, each where the run's kind has what it needs.
+ * A digital twin's run has Watch, Copy link (Export for a copy this browser
+ * keeps) and Delete: its result opens on Watch in the twin's own view, so
+ * its panel draws no colony, and one line says why Reports and Compare are
+ * not among its keys.
  * On a phone Watch stands beside a More menu that holds the rest, Delete set
  * apart. A run of three leaders and more opens on its leaders ranked by
  * their population at the last turn, two of them chosen to stand side by
@@ -53,10 +57,13 @@ import { sendEvent } from '../../analytics/send';
 import { LEADERS_FAILED, LeadersComparison } from './LeadersComparison.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { inactiveKeysWords, OFFLINE_RUN } from './offline.js';
+import { forgetDeletedTwin } from '../digital-twin/keptTwin.js';
 
 /** Why Compare is inactive: the visitor's runs and the examples together are one run. */
 export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
-import { costFact, dateWords, leadersWords, outcomeWords, pointWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+import { costFact, dateWords, DIGITAL_TWIN, leadersWords, outcomeWords, pointWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+/** Why a digital twin's panel has no Reports and no Compare key. */
+export const TWIN_KEYS_NOTE = 'A digital twin’s result and its playback open on Watch. Reports and Compare are for a Simulation’s runs.';
 
 /** What the panel says when the run's file did not load. */
 export const RUN_FILE_FAILED = 'This run’s file did not load.';
@@ -90,11 +97,12 @@ function replayHref(id: string, tab: 'sim' | 'reports'): string {
 
 /**
  * The run's link, one anyone with it can open: its saved replay's link
- * (it opens the run on Visualization, as the product's share links do),
- * else the Library with this run open.
+ * (it opens the run on Visualization, as the product's share links do, and
+ * a digital twin on Watch, where its result is), else the Library with this
+ * run open.
  */
 function runLink(row: LibraryRow): string {
-  if (row.sessionId) return buildReplayShareUrl(window.location.origin, row.sessionId, 'viz');
+  if (row.sessionId) return buildReplayShareUrl(window.location.origin, row.sessionId, row.twin ? 'sim' : 'viz');
   const url = new URL(window.location.href);
   for (const key of [...url.searchParams.keys()]) url.searchParams.delete(key);
   url.searchParams.set('tab', 'library');
@@ -1101,7 +1109,9 @@ export function RunPanel(props: RunPanelProps) {
   const replay = useReplay(own ? runIds : [], props.onReplayed);
   // The browser's copy of the run: the row itself, or the copy that joins a run the server holds.
   const copyEntry = row.kind === 'browser' ? keptCopy : own && !row.sessionId ? keptCopy : undefined;
-  const copyState = React.useMemo(() => (row.kind === 'browser' && keptCopy ? computeGameState(keptCopy.events, true) : null), [row.kind, keptCopy]);
+  // A digital twin's panel draws no colony: its result is the twin's own view, on Watch.
+  const twin = row.twin !== undefined;
+  const copyState = React.useMemo(() => (row.kind === 'browser' && keptCopy && !twin ? computeGameState(keptCopy.events, true) : null), [row.kind, keptCopy, twin]);
   // The shown leader while the run holds it; a leader the run no longer lists shows no record, never another's.
   const shownRunId = shownId !== undefined && runIds.includes(shownId) ? shownId : undefined;
   // Whose file is loaded, and whose record is held without its file: each counts for the leader shown alone, so a
@@ -1157,6 +1167,7 @@ export function RunPanel(props: RunPanelProps) {
   // A run with no title of its own is titled by its scenario and leaders (LibraryTab), which the facts then leave out.
   const titledByFacts = title === [row.scenario, leaderFact].filter(Boolean).join(', ');
   const facts = [
+    twin ? DIGITAL_TWIN : null,
     titledByFacts ? null : row.scenario,
     titledByFacts ? null : leaderFact,
     turnsWords(row.turns).words,
@@ -1184,8 +1195,8 @@ export function RunPanel(props: RunPanelProps) {
   // them. Watch and Reports of a saved replay open a page the server
   // sends; a run only this browser keeps is watched, saved and deleted here.
   const asksServer = [
-    ...(row.sessionId ? ['Watch', 'Reports'] : []),
-    'Compare',
+    ...(row.sessionId ? (twin ? ['Watch'] : ['Watch', 'Reports']) : []),
+    ...(twin ? [] : ['Compare']),
     ...(own ? ['Replay', 'Export'] : []),
     ...(row.kind === 'own' || row.kind === 'saved' ? ['Delete'] : []),
   ];
@@ -1217,7 +1228,10 @@ export function RunPanel(props: RunPanelProps) {
       }
       // What was read of it goes from memory too, so it is not shown while offline.
       for (const id of runIds) forgetRunArtifact(id);
-      if (row.sessionId) forgetSavedRun(row.sessionId);
+      if (row.sessionId) {
+        forgetSavedRun(row.sessionId);
+        forgetDeletedTwin(row.sessionId);
+      }
       if (browserCopy) props.onRemoveCopy?.(browserCopy);
       for (const copy of props.replayCopies ?? []) if (copy !== browserCopy) props.onRemoveCopy?.(copy);
       sendEvent('library_run_delete', { kept: row.kind === 'browser' ? 'browser' : 'server' });
@@ -1293,9 +1307,10 @@ export function RunPanel(props: RunPanelProps) {
   );
   // The phone's More menu: every key but Watch, in the row's order, Delete set apart.
   const moreEntries: MoreEntry[] = [
-    ...(row.sessionId ? [{ name: 'Reports', href: online ? replayHref(row.sessionId, 'reports') : undefined, onPick: pressed('reports'), disabled: !online, describedBy: offlineId }]
-      : own ? [{ name: 'Reports', label: 'Reports, shown in this panel', onPick: showReport }] : []),
-    { name: 'Compare', onPick: compare, disabled: !online || compareInactive, describedBy: offlineId ?? (compareInactive ? compareId : undefined) },
+    ...(twin ? []
+      : row.sessionId ? [{ name: 'Reports', href: online ? replayHref(row.sessionId, 'reports') : undefined, onPick: pressed('reports'), disabled: !online, describedBy: offlineId }]
+        : own ? [{ name: 'Reports', label: 'Reports, shown in this panel', onPick: showReport }] : []),
+    ...(twin ? [] : [{ name: 'Compare', onPick: compare, disabled: !online || compareInactive, describedBy: offlineId ?? (compareInactive ? compareId : undefined) }]),
     ...(own ? [{ name: 'Replay', onPick: () => void replay.run(), disabled: !online || replay.state.kind === 'running', describedBy: offlineId }] : []),
     ...(own ? (['json', 'html', 'pdf'] as const).map(format => ({
       name: format === 'json' ? 'Run file (.json)' : `Report (.${format})`, exportFile: true,
@@ -1311,7 +1326,7 @@ export function RunPanel(props: RunPanelProps) {
 
   return (
     <section className={styles.panel} role="region" aria-labelledby={titleId} data-full-width={fullWidth ? 'true' : undefined}
-      data-testid="library-run-panel" data-kind={row.kind}
+      data-testid="library-run-panel" data-kind={row.kind} data-twin={twin ? 'true' : undefined}
       onKeyDown={event => {
         // A card pinned on a field closes first, by its own Escape.
         const pinned = event.currentTarget.querySelector('[data-run-card-pinned]');
@@ -1336,24 +1351,27 @@ export function RunPanel(props: RunPanelProps) {
       )}
       {/* A replay ranks its own leaders where the records did not load; with none, the failed read says so. */}
       {ownCohort && bundle.failed && !bundleLeaders && !row.sessionId && online && <LoadProblem message={LEADERS_FAILED} onRetry={bundle.retry} />}
-      <div className={styles.grids}>
-        {row.sessionId ? <SavedColonies sessionId={row.sessionId} scenarioId={row.scenarioId} alone={!(own && shownRunId)} runKey={row.key} chosenNames={chosenNames} winner={winner} />
-          : copyState ? <Colonies state={copyState} runKey={row.key} scenarioId={row.scenarioId} /> : null}
-      </div>
-      <p className={styles.outcome} data-testid="library-run-outcome">{outcomeWords(row.outcome)}</p>
+      {/* A digital twin has no colony to draw and no verdict to name: its result is on Watch. */}
+      {!twin && <>
+        <div className={styles.grids}>
+          {row.sessionId ? <SavedColonies sessionId={row.sessionId} scenarioId={row.scenarioId} alone={!(own && shownRunId)} runKey={row.key} chosenNames={chosenNames} winner={winner} />
+            : copyState ? <Colonies state={copyState} runKey={row.key} scenarioId={row.scenarioId} /> : null}
+        </div>
+        <p className={styles.outcome} data-testid="library-run-outcome">{outcomeWords(row.outcome)}</p>
+      </>}
       <div className={styles.keys} data-phone={phone ? 'true' : undefined}>
         {watchKey}
         {phone ? <MoreMenu entries={moreEntries} keyRef={moreKeyRef} /> : <>
-          {row.sessionId && !online ? (
+          {twin ? null : row.sessionId && !online ? (
             <button type="button" className={styles.key} disabled aria-describedby={offlineId}>Reports</button>
           ) : row.sessionId ? (
             <a className={styles.key} href={replayHref(row.sessionId, 'reports')} onClick={pressed('reports')}>Reports</a>
           ) : own ? (
             <button type="button" className={styles.key} aria-label="Reports, shown in this panel" onClick={showReport}>Reports</button>
           ) : null}
-          <button type="button" className={styles.key} aria-pressed={ownCohort ? leadersCompared : undefined}
+          {!twin && <button type="button" className={styles.key} aria-pressed={ownCohort ? leadersCompared : undefined}
             disabled={!online || compareInactive} aria-describedby={offlineId ?? (compareInactive ? compareId : undefined)}
-            onClick={compare}>Compare</button>
+            onClick={compare}>Compare</button>}
           {own && (
             <button type="button" className={styles.key} disabled={!online || replay.state.kind === 'running'} aria-describedby={offlineId} onClick={() => void replay.run()}>
               {replay.state.kind === 'running' ? 'Replaying…' : 'Replay'}
@@ -1374,7 +1392,8 @@ export function RunPanel(props: RunPanelProps) {
       </div>
       {!online && <p id={inactiveId} className={styles.note}>{inactiveKeysWords(asksServer)}</p>}
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
-      {online && compareInactive && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
+      {online && compareInactive && !twin && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
+      {twin && <p className={styles.note} data-testid="library-twin-note">{TWIN_KEYS_NOTE}</p>}
       {moreExportFailed && <p ref={exportRef} role="status" className={styles.note}>The file was not made. Try again.</p>}
       {ownCohort && leadersCompared && (
         // A leader opened from the comparison becomes the first chosen: its record, its file and its field go together.

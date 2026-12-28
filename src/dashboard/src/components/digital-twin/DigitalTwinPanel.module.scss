@@ -310,22 +310,33 @@
   }
 }
 
+// The result's keys, Download file and Clear, on one row at every width:
+// they stand at the row's end, and a row narrower than its keys scrolls
+// sideways (an auto margin, where `justify-content: flex-end` would push the
+// first key out of reach).
 .dismissBar {
   display: flex;
-  justify-content: flex-end;
   gap: 10px;
+  overflow-x: auto;
+
+  > :first-child {
+    margin-left: auto;
+  }
 }
 
 .dismissButton {
+  flex: none;
+  min-height: 44px;
   background: var(--bg-card);
-  color: var(--text-2);
+  color: var(--text-1);
   border: 1px solid var(--border-soft);
   border-radius: var(--radius-sm);
   padding: 8px 14px;
   font-family: var(--mono);
-  font-size: var(--font-xs);
+  font-size: var(--font-lg);
   letter-spacing: 0.5px;
   text-transform: uppercase;
+  white-space: nowrap;
   cursor: pointer;
   transition: background 0.15s ease;
 

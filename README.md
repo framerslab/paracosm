@@ -474,6 +474,25 @@ twin tab with its fields as you left them; the card takes its next run once
 the stopped run's last model call has come back. Stopping keeps the free run
 used. Starting another run while a twin runs stops the twin the same way.
 
+A digital twin that finishes is kept as a Simulation's run is: the server
+saves it for the browser that ran it, under the same limits, and saving it
+calls no model. A reload of the page that ran it opens the result again, with
+its **Playback**, at the saved run's address (`/sim?tab=sim&replay=<id>`).
+**Library** lists it among the saved replays as a digital twin, by its subject
+and its change, with its scenario, turns, date and cost. Its row has
+**Watch**, which opens the result in the twin's own view, **Copy link** and
+**Delete**; **Reports** and **Compare** are for a Simulation's runs, as the
+open run says. **Download file** on the result writes the twin's run file,
+which **Choose a file** in Studio, or a drop on the dashboard, opens in the
+same view; a file that holds no twin's result, or one that cannot be read, is
+refused by its name. While the result is open, **Save** in the run actions menu
+writes that same file, and **Copy link** there copies the saved run's address,
+which opens on Watch. **Clear · run another** takes the result off the page and returns
+to the Digital twin tab; the saved run stays in Library until it is deleted
+there or newer runs take its place. A twin that failed, was stopped or was
+replaced by another run keeps nothing. On Watch, a result opened again shows
+no dollar, token or call figure.
+
 ### Watch a pair
 
 Choose a scenario and two leaders on **Run**, then press **Start**. **Watch**
@@ -527,7 +546,7 @@ The dashboard ships two ways to produce a shareable run link, both landing the v
 
 **From the dashboard UI** — four places copy `paracosm.agentos.sh/sim?replay=<sessionId>&tab=viz` to the clipboard:
 
-- **Share viz link** in the header's run actions menu, while a run is open and has a saved replay.
+- **Share viz link** in the header's run actions menu, while a run is open and has a saved replay. For a digital twin the key is **Copy link**, and its link opens the twin's result on Watch (`&tab=sim`).
 - **Share viz link** in a run's detail drawer. Open Library from More, then open the run.
 - **Copy viz share link** on a leader's results card in Run.
 - **Share** on a Library row whose replay was linked when the run was saved.

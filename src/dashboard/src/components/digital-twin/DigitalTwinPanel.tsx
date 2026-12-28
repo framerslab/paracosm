@@ -19,9 +19,11 @@ import { AiWritten, isAiWritten } from '../shared/AiWritten';
  *    acknowledged
  *
  * Designed to be self-contained: takes a single `artifact` prop and
- * renders read-only. The "dismiss" button calls `onDismiss` which the
- * parent (App.tsx) uses to clear the in-memory intervention artifact
- * and re-show the empty SIM state.
+ * renders read-only. Its last row holds two keys: "Download file" calls
+ * `onDownload`, which writes the twin's run file, and "Clear · run another"
+ * calls `onDismiss`, which the parent (App.tsx) uses to take the result off
+ * the page. The same panel shows a twin the page just ran and one kept
+ * before: a saved run's replay, or a run file opened again.
  *
  * @module paracosm/dashboard/digital-twin/DigitalTwinPanel
  */
@@ -44,6 +46,8 @@ export interface DigitalTwinPanelProps {
    */
   state?: GameState;
   onDismiss?: () => void;
+  /** Downloads the twin's run file. Unset shows no key: the page holds none of the run's events to write. */
+  onDownload?: () => void;
   /**
    * True when the run's cost and call figures may show: a run launched on
    * the visitor's own key, under the run key its answer named. Unset shows
@@ -297,7 +301,7 @@ function EventExcerpt({ event }: { event: { data?: Record<string, unknown> } }) 
 }
 
 
-export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false }: DigitalTwinPanelProps) {
+export function DigitalTwinPanel({ artifact, state, onDismiss, onDownload, showUsage = false }: DigitalTwinPanelProps) {
   const { subject, intervention, finalState, trajectory, cost, fingerprint, metadata, scenarioExtensions } = artifact;
   const declaredMetricKeys = scenarioExtensions?.declaredMetricKeys;
 
@@ -523,11 +527,19 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, showUsage = false
 
       <DigitalTwinPlayback state={state} />
 
-      {onDismiss && (
-        <div className={styles.dismissBar}>
-          <button onClick={onDismiss} className={styles.dismissButton}>
-            Clear · run another
-          </button>
+      {(onDownload || onDismiss) && (
+        // One row of keys at every width; on a phone it scrolls sideways.
+        <div className={styles.dismissBar} role="group" aria-label="Result actions">
+          {onDownload && (
+            <button type="button" onClick={onDownload} className={styles.dismissButton}>
+              Download file
+            </button>
+          )}
+          {onDismiss && (
+            <button type="button" onClick={onDismiss} className={styles.dismissButton}>
+              Clear · run another
+            </button>
+          )}
         </div>
       )}
     </div>

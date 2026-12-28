@@ -27,6 +27,7 @@ import { placeFromHref, type ReferencePlace } from './creator/scenarioReference.
 import { scenarioFromHref } from './creator/creatorView.js';
 import { setJsonValue } from './creator/jsonEdit.js';
 import { bundleRefused, kindLine, notAStudioFile } from './fileKind.js';
+import { isTwinRunFile } from '../digital-twin/keptTwin.js';
 import { looksLikeScenario } from './creator/scenarioShape.js';
 import { studioArrivalFrom } from './studioArrival.js';
 import { KEPT_BY_MAKER, OPENS_ONLINE, arrivalWords, copyHereWords, editRequestFrom, heldNowhere, hrefWithoutEdit, notAnswered, type EditRequest } from './editScenario.js';
@@ -451,7 +452,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
       const refused = await openRun(file);
       if (refused) return refused;
       openCount.current += 1;
-      setKind({ text: kindLine(file.name, 'run_watch') });
+      setKind({ text: kindLine(file.name, isTwinRunFile(value) ? 'twin_watch' : 'run_watch') });
       return;
     }
     sendEvent('studio_file_open', { kind: 'refused' });

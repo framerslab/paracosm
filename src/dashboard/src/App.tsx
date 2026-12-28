@@ -68,6 +68,7 @@ import { EmptyTab } from './components/layout/EmptyTab';
 import { useOnline } from './components/quickstart/first-screen/useOnline';
 import { useMediaQuery } from './components/viz/grid/useMediaQuery';
 import type { RunArtifact } from '../../engine/schema/index.js';
+import { forgetKeptTwin, keepTwinForReload, TWIN_FILE_KIND, twinArtifactOf, twinFileName, twinScenarioStamp } from './components/digital-twin/keptTwin';
 import { ChatPanel } from './components/chat/ChatPanel';
 import { ChatLinksContext, type ChatLinks } from './components/chat/TalkWithLink';
 import { noteLinkOrigin } from './components/chat/chatEvents';
@@ -618,6 +619,8 @@ function AppContent() {
   const forgetTwinLaunch = useCallback(() => {
     setTwinLaunchHeld(null);
     setTwinAcknowledged(null);
+    // The twin's result is leaving the page, or never came: a reload opens it no more.
+    forgetKeptTwin();
   }, []);
   runClearedRef.current = (runKey: string) => {
     if (runKey !== twinResultKeyRef.current) return;
@@ -681,6 +684,40 @@ function AppContent() {
     && !(loadedOverReplay?.replay === replaySessionId && loadedOverReplay.runs === sse.loadedRuns)
     ? replaySessionId
     : null;
+  // A finished digital twin whose answer the page does not hold: a saved
+  // replay, a run loaded from a file or from this browser's history, or the
+  // feed's own run where its first frame names it a twin's (one that ended in
+  // the page's scenario before a reload, or in another tab). Its results hold
+  // the twin's artifact, and Watch shows it in the twin's own view, as it
+  // shows the result of a twin the page ran, with Playback over the run's own
+  // events.
+  const liveTwin = interventionRunning !== null || interventionArtifact !== null;
+  const keptRunShown = replayOnScreen !== null || sse.runKey === null || sse.runFacts?.kind === 'intervention';
+  const keptTwinArtifact = useMemo(
+    () => (!liveTwin && keptRunShown ? twinArtifactOf(sse.results) : null),
+    [liveTwin, keptRunShown, sse.results],
+  );
+  // A saved twin's replay says what it is in its first frame. Until its
+  // result has come, Watch holds its loading shapes: the two-column layout
+  // has no place for a twin.
+  const twinPending = !liveTwin && replayOnScreen !== null && keptTwinArtifact === null
+    && sse.runFacts?.kind === 'intervention' && !sse.feedRead;
+  // The twin's artifact on Watch: the answer to the run the page made, else the kept twin's.
+  const twinArtifactShown = interventionArtifact ?? keptTwinArtifact;
+  // The events of the twin the page ran, as its own stream brought them: the
+  // run's own state when it is in another scenario than the page's, else the
+  // page's while the feed is on that run.
+  const twinFeedShown = sse.ownRun !== null || (twinLaunchHeld !== null && sse.runKey === twinLaunchHeld.runKey);
+  const twinFeedEvents = !twinFeedShown ? NO_EVENTS : sse.ownRun ? sse.ownRun.events : sse.events;
+  // The saved run of the twin whose result stands on the page, once the
+  // server has saved it (`sim_saved` on the run's stream). The tab keeps its
+  // id while the result stands, so a reload opens the twin again by its saved
+  // run's address (keptTwin.ts). Every way the result leaves the page forgets
+  // it (forgetTwinLaunch).
+  const twinSavedId = interventionArtifact !== null ? findLatestSavedSessionId(twinFeedEvents) : null;
+  useEffect(() => {
+    if (twinSavedId !== null) keepTwinForReload(twinSavedId);
+  }, [twinSavedId]);
   // The line over a saved run, one state for its place on every tab and the run actions menu that shows it again.
   const { shown: replayLineShown, change: changeReplayLine } = useReplayLine(replaySessionId);
   const showReplayLine = useCallback(() => changeReplayLine('open'), [changeReplayLine]);
@@ -1125,6 +1162,16 @@ function AppContent() {
   // item stays hidden for fresh / in-flight sims that haven't yet
   // produced a sharable id.
   const currentSessionId = replaySessionId ?? findLatestSavedSessionId(sse.events);
+  // The run actions menu acts on a digital twin where the run the page holds
+  // is a twin's (a kept one, or one just run in the page's scenario), and on
+  // Watch while a twin's result stands there. Its link then opens the twin on
+  // Watch, where its result is, and its Save writes the twin's own file: the
+  // run a page holds beside a twin of another scenario is not what is on
+  // Watch.
+  const pageRunIsTwin = keptTwinArtifact !== null || twinPending
+    || (interventionArtifact !== null && sse.ownRun === null && twinFeedShown);
+  const menuOnTwin = pageRunIsTwin || (interventionArtifact !== null && activeTab === 'sim');
+  const sharedSessionId = menuOnTwin && interventionArtifact !== null ? twinSavedId : currentSessionId;
 
   // Copy a deep link that opens the current run on the viz tab. Used
   // for social shares (r/dataisbeautiful etc.) where viewers click
@@ -1133,7 +1180,7 @@ function AppContent() {
   // another one or none (a new run, a cleared page, leaving a replay).
   useEffect(() => {
     clearShareLink();
-  }, [currentSessionId, clearShareLink]);
+  }, [sharedSessionId, clearShareLink]);
   // A reset (RUN, Clear local data, clearing history) empties the page's
   // events and can keep the replay parameter, so the session id above
   // does not change; an empty page clears the note too.
@@ -1142,9 +1189,9 @@ function AppContent() {
     if (!pageHoldsEvents) clearShareLink();
   }, [pageHoldsEvents, clearShareLink]);
   const handleShareViz = useCallback(() => {
-    if (!currentSessionId) return;
-    shareRunLink(buildReplayShareUrl(window.location.origin, currentSessionId, 'viz'));
-  }, [currentSessionId, shareRunLink]);
+    if (!sharedSessionId) return;
+    shareRunLink(buildReplayShareUrl(window.location.origin, sharedSessionId, menuOnTwin ? 'sim' : 'viz'));
+  }, [sharedSessionId, menuOnTwin, shareRunLink]);
 
   // App-level "launching" state: persists across tab navigation so the
   // user can submit /setup, switch to viz/chat/etc., come back to sim,
@@ -1306,7 +1353,11 @@ function AppContent() {
     setInterventionArtifact(null);
     forgetTwinLaunch();
     leaveOwnRun();
-  }, [leaveOwnRun, forgetTwinLaunch]);
+    // The saved run stays in Library; the twin's card is where another one is run.
+    runSectionRef.current = 'twin';
+    setRunSectionState('twin');
+    setActiveTab('quickstart');
+  }, [leaveOwnRun, setActiveTab, forgetTwinLaunch]);
   // Answers whether the page took the failure: the failure of a run it has
   // left says nothing, here or on the Quickstart tab.
   const handleInterventionError = useCallback((message: string, runKey: string): boolean => {
@@ -1353,7 +1404,42 @@ function AppContent() {
   const forkEnded = sse.forkOutcome !== null && sse.forkOutcome.runKey === sse.runKey;
   const shownRunVerdict = ownVerdict ?? (forkEnded ? FORK_ENDED : null);
   // A Digital Twin can run in a different scenario and use its own event feed.
-  const showsDigitalTwin = interventionRunning !== null || interventionArtifact !== null;
+  // A kept twin (a saved replay, a file) is the page's own run, and reads the page's state.
+  const showsDigitalTwin = liveTwin || keptTwinArtifact !== null || twinPending;
+  const twinState = liveTwin ? interventionState : gameState;
+  // Clear on a kept twin's result. The run goes from the page alone, and a
+  // saved replay is left as Leave the replay leaves it. The server is asked
+  // for nothing, so the saved run stays in Library; the Run tab opens on
+  // Digital twin, where the next one is run.
+  const handleKeptTwinDismiss = useCallback(() => {
+    sse.dropRun();
+    if (replaySessionId !== null) leaveReplay();
+    runSectionRef.current = 'twin';
+    setRunSectionState('twin');
+    setActiveTab('quickstart');
+  }, [replaySessionId, sse.dropRun, setActiveTab]);
+  // The twin's run file: the file Save writes (the run's events, and its
+  // artifact among its results), marked a digital twin's and stamped with the
+  // twin's own scenario. It opens again from Studio's Choose a file and from
+  // a drop on the dashboard, in this view. With none of the run's events on
+  // the page there is no file to write, and the key is not shown.
+  const twinFileEvents = liveTwin ? twinFeedEvents : sse.events;
+  const twinFileLeader = twinState.actorIds[0] ?? '';
+  const handleTwinDownload = useCallback(() => {
+    if (!twinArtifactShown || twinFileEvents.length === 0) return;
+    // A kept twin's result is the run's own, written once however often a
+    // reconnect replayed it; the result of a twin the page ran is the answer it holds.
+    const results: unknown[] = keptTwinArtifact
+      ? sse.results.filter(result => result.artifact === keptTwinArtifact)
+      : [{ leader: twinFileLeader, summary: {}, fingerprint: twinArtifactShown.fingerprint ?? null, artifact: twinArtifactShown }];
+    persistence.save(twinFileEvents, results, null, keptTwinArtifact ? sse.provenance : null,
+      twinScenarioStamp(twinArtifactShown),
+      { kind: TWIN_FILE_KIND, fileName: twinFileName(twinArtifactShown, twinFileEvents.length) });
+    toast('success', 'Saved', `${twinFileEvents.length} events saved to file.`);
+  }, [twinArtifactShown, twinFileEvents, twinFileLeader, keptTwinArtifact, sse.results, sse.provenance, persistence, toast]);
+  // Save in the run actions menu: a twin's own file where the menu acts on a twin, else the run the page holds.
+  const twinSave = twinArtifactShown !== null && twinFileEvents.length > 0 ? handleTwinDownload : undefined;
+  const menuSave = menuOnTwin ? twinSave : handleSave;
   useTerminalToast({
     runKey: sse.runKey,
     isComplete: shownRunComplete,
@@ -1443,7 +1529,7 @@ function AppContent() {
   // The run whose scenario Edit this scenario opens: on Watch, the twin it shows, which may play another scenario than the page's.
   // A twin's result names its scenario in its own file, which comes over HTTP with or without its first frame on the
   // stream: the menu reads that, and never a run on the page's stream the result did not come from.
-  const twinScenario = interventionArtifact?.metadata?.scenario;
+  const twinScenario = twinArtifactShown?.metadata?.scenario;
   const editFacts: { scenarioId?: string; sourceDigest?: string } | null = activeTab === 'sim' && showsDigitalTwin
     ? twinScenario
       ? { scenarioId: twinScenario.id, sourceDigest: twinScenario.sourceDigest }
@@ -1451,7 +1537,7 @@ function AppContent() {
     : sse.runFacts;
   // A twin the provider stopped, or a signal cancelled, returns its partial
   // artifact marked as the server marks its stream: aborted.
-  const stoppedArtifact = interventionArtifact as (RunArtifact & { aborted?: unknown; providerError?: unknown }) | null;
+  const stoppedArtifact = twinArtifactShown as (RunArtifact & { aborted?: unknown; providerError?: unknown }) | null;
   const twinStopped = stoppedArtifact !== null && (stoppedArtifact.aborted === true || !!stoppedArtifact.providerError);
   const runExists = (sse.runFacts?.leaders === 2 && sse.runKey !== null) || sse.events.length > 0 || sse.isComplete || launching || showsDigitalTwin;
   const canRecoverVisitorKey = activeTab === 'sim'
@@ -1476,7 +1562,7 @@ function AppContent() {
   }, [refusal?.runKey]);
   // The status bar's spend is the run its progress shows: a Digital Twin's
   // own when the page shows one.
-  const shownRunCost = (showsDigitalTwin ? interventionState : gameState).cost;
+  const shownRunCost = (showsDigitalTwin ? twinState : gameState).cost;
   const pairWatch = !showsDigitalTwin && (gameState.actorIds.length === 2 ||
     gameState.actorIds.length === 0 && isPairVerdict(ownVerdict));
   // A run loaded over a saved replay is a run of its own, although the address still names the replay.
@@ -1490,6 +1576,13 @@ function AppContent() {
     if (!manyColonies || !new URL(window.location.href).searchParams.has('watchPlay')) return;
     window.history.replaceState(window.history.state, '', withoutWatchTurn(window.location.href));
   }, [manyColonies]);
+  // A saved digital twin has no turn to open on either: Playback under its result plays its events. The same ask
+  // leaves once the twin is known, so its address, and a link copied from it, name the saved run and nothing more.
+  const keptTwinReplayed = keptTwinArtifact !== null && replayOnScreen !== null;
+  useEffect(() => {
+    if (!keptTwinReplayed || !new URL(window.location.href).searchParams.has('watchPlay')) return;
+    window.history.replaceState(window.history.state, '', withoutWatchTurn(window.location.href));
+  }, [keptTwinReplayed]);
   const pairTurns = useMemo(() => {
     if (!pairWatch) return [];
     const turns = new Set<number>();
@@ -1755,8 +1848,8 @@ function AppContent() {
   usePlaybackEvents(playhead, pairIdentity, viewingPair, isJudgedPairVerdict(ownVerdict), playbackSource, restoredToPlay !== null);
   const wipesServer = adminTokenSaved && serverAdminWrite === true;
   // The run on screen as Settings names it: a Digital Twin by the one it is of, and its turn once one has begun.
-  const twinName = interventionRunning?.subject.name ?? interventionArtifact?.subject?.name;
-  const screenState = showsDigitalTwin ? interventionState : gameState;
+  const twinName = interventionRunning?.subject.name ?? twinArtifactShown?.subject?.name;
+  const screenState = showsDigitalTwin ? twinState : gameState;
   // A run file can be of another scenario than the page's, and names it by its id alone.
   const fileScenarioId = sse.runFacts?.scenarioId;
   const scenarioName = fileScenarioId && fileScenarioId !== scenario.id ? fileScenarioId : scenario.labels.name;
@@ -1797,7 +1890,7 @@ function AppContent() {
             onTabChange={changeFrameTab}
             scenario={scenario}
             hasEvents={Object.values(gameState.actors).some(actor => actor.events.length > 0)}
-            onSave={handleSave}
+            onSave={menuSave}
             onClear={handleClear}
             onWipeServer={wipesServer ? handleWipeServer : undefined}
             onRunActionsOpen={handleRunActionsOpen}
@@ -1814,7 +1907,8 @@ function AppContent() {
             howItWorksOpen={howItWorksOpen}
             howItWorksKeyRef={howItWorksKeyRef}
             onCopy={handleCopySummary}
-            onShareViz={currentSessionId ? handleShareViz : undefined}
+            onShareViz={sharedSessionId ? handleShareViz : undefined}
+            sharesTwin={menuOnTwin}
             runExists={runExists}
             canRunAgain={gameState.isComplete && !gameState.isRunning && !showsDigitalTwin}
             replayLine={replaySessionId && sse.status !== 'replay_not_found' && replayLineShown !== 'open'
@@ -1965,6 +2059,8 @@ function AppContent() {
                     showUsage={sse.runFacts?.payer === 'own' || (launchedRun?.runKey === sse.runKey && launchedRun?.usedVisitorKey === true)}
                     onReports={() => setActiveTab('reports')} />}
                   {sse.status === 'replay_not_found' ? <EmptyTab kind="watch" missingReplay /> : <SimView
+                    // The twin's views return before the run view's own state: each is a view of its own.
+                    key={showsDigitalTwin ? 'twin' : 'run'}
                     liveRun={sse.runKey !== null && replaySessionId === null}
                     retryColony={sse.runKey !== null || replaySessionId !== null ? sse.reconnect : undefined}
                     state={gameState}
@@ -1985,12 +2081,14 @@ function AppContent() {
                     onOpenReport={() => changeFrameTab('reports')}
                     shownRun={shownRun}
                     launching={launching}
-                    interventionArtifact={interventionArtifact}
+                    interventionArtifact={twinArtifactShown}
                     interventionRunning={interventionRunning}
-                    interventionState={interventionState}
+                    interventionPending={twinPending}
+                    interventionState={twinState}
                     interventionUsage={showTwinUsage}
                     interventionStopped={shownTwinStop !== null}
-                    onInterventionDismiss={handleInterventionDismiss}
+                    onInterventionDismiss={interventionArtifact ? handleInterventionDismiss : handleKeptTwinDismiss}
+                    onInterventionDownload={twinFileEvents.length > 0 ? handleTwinDownload : undefined}
                     watchRun={showRunHead}
                     askedTurn={watchTurnAsked}
                   />}
@@ -2059,7 +2157,7 @@ function AppContent() {
                   <ReportView key={shownRun} state={showPairUsage || sse.runFacts?.payer === 'server' ? gameState : {
                     ...gameState, cost: { totalTokens: 0, totalCostUSD: 0, llmCalls: 0 }, costByActor: {},
                   }} verdict={ownVerdict ?? sse.verdict} shownRun={shownRun} runFacts={sse.runFacts}
-                    replay={replaySessionId} onSave={handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
+                    replay={replaySessionId} onSave={menuSave ?? handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
                     provenance={sse.provenance} reportSections={scenario.ui.reportSections} feedRead={sse.feedRead}
                     scenarioRetrying={scenarioFailed} feedFailed={sse.status === 'error'} retryFeed={sse.reconnect}
                     runStarting={runStarting} />
@@ -2093,8 +2191,14 @@ function AppContent() {
                     },
                     // A run kept in this browser only leaves it as the run file Studio opens,
                     // stamped with the scenario on screen only when the run was made under it.
-                    onExport: (entry) => persistence.save(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null,
-                      entry.scenarioShortName === scenario.labels.shortName ? undefined : null),
+                    // A digital twin's copy leaves as a twin's run file, marked, named and stamped as the result's Download file
+                    // writes it: with the scenario the twin ran in, whichever one the page was on when the copy was kept.
+                    onExport: (entry) => {
+                      const twin = twinArtifactOf(entry.results);
+                      persistence.save(entry.events, entry.results, entry.verdict ?? null, entry.provenance ?? null,
+                        twin ? twinScenarioStamp(twin) : entry.scenarioShortName === scenario.labels.shortName ? undefined : null,
+                        twin ? { kind: TWIN_FILE_KIND, fileName: twinFileName(twin, entry.events.length) } : undefined);
+                    },
                     // Delete of a run removes its copy in this browser too.
                     onRemove: (entry) => history.remove(entry.id),
                     onClear: () => {
@@ -2209,7 +2313,7 @@ function AppContent() {
             <RunStatusBarPlaceholder tab={activeTab === 'sim' ? 'SimView' : 'ReportView'} />}
           {runExists && <RunStatusBar
             progress={{
-              gameState: showsDigitalTwin ? interventionState : gameState,
+              gameState: showsDigitalTwin ? twinState : gameState,
               hideTrack: pairWatch && activeTab === 'sim',
               // The twin's progress counts the twin's own fallbacks.
               validationFallbacks: showsDigitalTwin && sse.ownRun ? sse.ownRun.validationFallbacks : sse.validationFallbacks,
@@ -2227,7 +2331,7 @@ function AppContent() {
             }}
             simStatus={{
               isRunning: showsDigitalTwin ? interventionRunning !== null && shownTwinStop === null : gameState.isRunning || launching,
-              isComplete: showsDigitalTwin ? interventionArtifact !== null : shownRunComplete,
+              isComplete: showsDigitalTwin ? twinArtifactShown !== null : shownRunComplete,
               isAborted: showsDigitalTwin ? twinStopped || shownTwinStop !== null : sse.isAborted,
               connectionStatus: sse.status,
               // A stopped twin says who stopped it; the feed's own reason is another run's.
