@@ -20,6 +20,7 @@ Commands:
   dashboard             Start the SSE web dashboard at http://localhost:3456
   compile <scenario>    Compile a scenario draft into runnable hooks (cached)
   init <dir>            Scaffold a starter project from a free-text brief
+  twin <subcommand>     Check conversation twins, draw trait profiles, score answers
   help [command]        Show help for a specific command
   version               Print version
 
@@ -34,6 +35,7 @@ Examples:
   paracosm dashboard --turns 6                            # opens browser dashboard
   paracosm compile scenarios/lunar.json --seed-url <url>  # compile + cache
   paracosm init my-app --domain "Submarine crew of 8"     # scaffold a project
+  paracosm twin check twins.json                          # check twin records
 
 Docs:   https://paracosm.agentos.sh/docs
 GitHub: https://github.com/framerslab/paracosm
@@ -146,11 +148,35 @@ Example:
   paracosm init my-app --domain "Submarine crew of 8 in deep ocean for 30 days"
 `;
 
+const TWIN_HELP = `paracosm twin <check|sample|score> [options]
+
+Work with conversation twins, the simulated people of paracosm/conversation-twin.
+No subcommand calls a model.
+
+Subcommands:
+  check <file>          Check a twin's record, or a JSON list of them, its strike
+                        count included. Exits 1 and names each field at fault.
+  sample                Draw trait profiles from the IPIP-HEXACO norm into a grid,
+                        as JSON. The same seed gives the same bytes.
+    --n <n>             Required: how many. A multiple of 24 fills the grid evenly.
+    --seed <s>          Required: the seed.
+    --grid <name>       default-24 (default)
+    --out <file>        Write to a file (default: standard output)
+  score                 Score a file of answers, a JSON list of {"id", "value"}, as JSON.
+    --instrument <id>   Required: ipip-hexaco-240, mini-ipip-20, session-v1 or end-v1
+    --answers <file>    Required: the answers
+
+Examples:
+  paracosm twin sample --n 24 --seed pool-1 --out draws.json
+  paracosm twin score --instrument mini-ipip-20 --answers answers.json
+`;
+
 const HELP_BY_COMMAND: Record<string, string> = {
   run: RUN_HELP,
   dashboard: DASHBOARD_HELP,
   compile: COMPILE_HELP,
   init: INIT_HELP,
+  twin: TWIN_HELP,
 };
 
 /**

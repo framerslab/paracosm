@@ -99,6 +99,13 @@ describe('paracosm subcommand router', () => {
       assert.match(stdout, /--domain/);
     });
 
+    it('paracosm twin --help prints twin help', async () => {
+      const { result, stdout } = await captureIO(() => dispatch(['twin', '--help']));
+      assert.deepEqual(result, { exitCode: 0 });
+      assert.match(stdout, /paracosm twin <check\|sample\|score>/);
+      assert.match(stdout, /--instrument <id>/);
+    });
+
     it('paracosm help <command> works as alias for <command> --help', async () => {
       const { result, stdout } = await captureIO(() => dispatch(['help', 'run']));
       assert.deepEqual(result, { exitCode: 0 });

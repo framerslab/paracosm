@@ -9,6 +9,7 @@
  *   dashboard     Start the SSE dashboard at http://localhost:3456
  *   compile       Compile a scenario JSON draft (cached)
  *   init          Scaffold a starter project from a free-text brief
+ *   twin          Check conversation twins, draw trait profiles, score answers
  *   help          Show help (top-level or per-subcommand)
  *   version       Print version
  *
