@@ -84,7 +84,7 @@ Source: Ashton & Lee, *Personality and Social Psychology Review* 11(2), 150–16
 
 ## Pluggable trait models
 
-Leaders are not locked to human personality. Paracosm ships a `TraitModel` registry with two built-ins:
+Leaders are not locked to human personality. Paracosm ships a `TraitModel` registry with two built-ins for leaders:
 
 - `hexaco` — human personality, six axes
 - `ai-agent` — six axes for AI-system leaders: exploration, verification-rigor, deference, risk-tolerance, transparency, instruction-following
