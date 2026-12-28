@@ -1383,7 +1383,7 @@ for (const refused of [
   });
 }
 
-test('a transport check after reset reports that the twin POST did not reach the server', async ({ page }) => {
+test('a key the page may not send, there once the run before is let go, keeps the twin from starting', async ({ page }) => {
   await page.addInitScript(() => Object.defineProperty(window, 'isSecureContext', { value: false }));
   let posted = false;
   await page.route(TWIN_ROUTE, route => {
@@ -1414,13 +1414,14 @@ test('a transport check after reset reports that the twin POST did not reach the
     releaseClear();
   }
 
-  // The visitor is on Settings: a notice says it there, the Digital twin tab keeps it, and Watch holds the rest.
-  await expect(page.getByText('Digital twin failed', { exact: true })).toBeVisible();
+  // The visitor is on Settings: a notice says it there, and the Digital twin tab says why above Start.
+  await expect(page.getByText('Digital twin did not start', { exact: true })).toBeVisible();
   await openTab(page, 'quickstart');
-  await expect(twinFailure(page)).toHaveText(offlineMessage);
+  await expect(twinFailure(page)).toHaveText('Send API keys over HTTPS, or use a dashboard on this computer.');
   await expect(twinStartBand(page)).toHaveAttribute('data-state', 'ready');
+  // Nothing was sent, so nothing of a run stands on Watch.
   await openTab(page, 'sim');
-  await expect(failure(page)).toContainText('The run did not start: Could not reach the server.');
+  await expect(noRunOnPage(page)).toBeVisible();
   expect(posted).toBe(false);
 });
 

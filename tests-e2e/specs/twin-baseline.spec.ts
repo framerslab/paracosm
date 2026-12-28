@@ -229,7 +229,8 @@ test('Back from a new twin shows the saved run before it alone, and Forward the 
   await resultKey(page, 'Change one thing').click();
   await page.locator('#twin-change-name').fill(CHANGED);
   await pressTwinStart(page);
-  const newTwin = twinView(page).getByRole('heading', { name: `${SUBJECT} under ${CHANGED}`, exact: true });
+  // The run's head names a twin the page runs, and the view names one opened from its saved run.
+  const newTwin = page.locator('#tabpanel-sim').getByRole('heading', { name: `${SUBJECT} under ${CHANGED}`, exact: true });
   await expect(newTwin).toBeVisible();
   await expect(resultKey(page, NO_CHANGE_KEY)).toBeVisible();
 
@@ -549,6 +550,7 @@ test('somebody else\'s link shows the one run it names, and nothing of the other
       [first, second, `${SUBJECT} under ${CHANGE}`, 'HbA1c: 7.7% at turn 1, 7.6% at turn 2'],
       [second, first, `${SUBJECT} with no change`, 'HbA1c: 7.9% at turn 1, 8% at turn 2'],
     ] as const) {
+      asked.length = 0;
       await theirs.page.goto(`/sim?replay=${id}&tab=sim`);
       await expect(twinView(theirs.page).getByRole('heading', { name, exact: true })).toBeVisible();
       await expect(figure(theirs.page, 'hba1c').getByRole('img')).toHaveAccessibleName(line);
