@@ -609,9 +609,6 @@ export function FailureLine({ offline, words }: { offline: boolean; words: strin
   );
 }
 
-/** The id of the sentence that says no free run is left, which describes an inactive key at the limit. */
-export const LIMIT_WORDS_ID = 'start-limit-words';
-
 /** The refs and the state of a band's bar, as {@link useHeldBar} gives them. */
 export type HeldBar = ReturnType<typeof useHeldBar>;
 
@@ -619,9 +616,10 @@ export type HeldBar = ReturnType<typeof useHeldBar>;
  * The band while no free run is left: when the runs come back beside a clock
  * face, what can be done until then, and in Start's place the saved run that
  * plays with no model call. `idleKeys`, a tab's own inactive Start and the key
- * beside it, stand there where no saved run does.
+ * beside it, stand there where no saved run does; `wordsId` is the id of the
+ * sentence that says none is left, which describes that Start.
  */
-export function LimitBand({ layout, hold, afterWords, link, idleKeys }: {
+export function LimitBand({ layout, hold, afterWords, link, idleKeys, wordsId }: {
   layout: Layout;
   hold: HeldBar;
   /** The second paragraph, by whether a saved run can be replayed; null leaves it out. */
@@ -629,6 +627,7 @@ export function LimitBand({ layout, hold, afterWords, link, idleKeys }: {
   /** The link under the replay key. */
   link: { href: string; words: string; testId: string; onClick?: () => void };
   idleKeys?: ReactNode;
+  wordsId?: string;
 }) {
   const scenario = useScenarioContext();
   const facts = useServerFacts();
@@ -661,7 +660,7 @@ export function LimitBand({ layout, hold, afterWords, link, idleKeys }: {
       <div className={styles.limit} data-testid="at-limit">
         <div className={styles.resetRow}>
           {clock && <ClockFace time={clock} />}
-          <p id={LIMIT_WORDS_ID} className={styles.sentence} data-text="body" data-testid="at-limit-reset" role="status">{reset}</p>
+          <p id={wordsId} className={styles.sentence} data-text="body" data-testid="at-limit-reset" role="status">{reset}</p>
         </div>
         {after && <p className={styles.sentence} data-text="body" data-testid="at-limit-after">{after}</p>}
       </div>

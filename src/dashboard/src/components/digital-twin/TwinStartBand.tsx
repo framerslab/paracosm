@@ -25,7 +25,6 @@ import { createDashboardTabHref } from '../../tab-routing';
 import {
   BandView,
   FailureLine,
-  LIMIT_WORDS_ID,
   LimitBand,
   OfflineLine,
   RunLine,
@@ -77,8 +76,9 @@ export interface TwinStartBandProps {
   onSetTurns: () => void;
 }
 
-/** The id of the sentence that says why the key is inactive. */
+/** The ids of the sentences that say why the key is inactive: what the fields lack, and that no free run is left. */
 const WAITS_FOR_ID = 'start-twin-waits-for';
+const LIMIT_WORDS_ID = 'start-twin-limit-words';
 
 export function TwinStartBand({ entry, impressions, stage, waitsFor, subject, turns, failure, startKey, onStart, onSetTurns }: TwinStartBandProps) {
   const facts = useServerFacts();
@@ -134,6 +134,7 @@ export function TwinStartBand({ entry, impressions, stage, waitsFor, subject, tu
         afterWords={twinLimitAfter}
         link={{ href: createDashboardTabHref(window.location.href, 'library'), words: SAVED_RUNS_IN_LIBRARY, testId: 'saved-runs-link' }}
         idleKeys={<>{key}{setTurns}</>}
+        wordsId={LIMIT_WORDS_ID}
       />
     );
   }
