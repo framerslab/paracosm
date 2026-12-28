@@ -202,6 +202,9 @@ async function openSettings(page: Page, {
   return screen;
 }
 
+/** How far the document runs past the window's foot, in px: Settings scrolls inside itself, so it does not. */
+const pastFoot = (page: Page): Promise<number> => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+
 const row = (page: Page, tier: string): Locator => page.locator(`[data-tier="${tier}"]`);
 const link = (page: Page, name: RegExp): Locator => keyGroup(page).getByRole('link', { name });
 const picture = (page: Page, name: string): Promise<Buffer> => page.screenshot({ path: `${PICTURES}/${name}.png`, animations: 'disabled' });
@@ -647,6 +650,7 @@ for (const look of LOOKS) {
           expect.soft(await measureReadability(page, SETTINGS_SCREEN), `${width} px: words, glyphs and edges`).toEqual([]);
           expect.soft(await rowsOnOneRow(page), `${width} px: rows of keys`).toEqual([]);
           expect.soft(await sideways(page), `${width} px: no sideways scroll`).toBeLessThanOrEqual(1);
+          expect.soft(await pastFoot(page), `${width} px: the page ends at the window's foot`).toBeLessThanOrEqual(0);
           // The three keys of a saved key's row share an outline 44 px tall, whose line is part of the target.
           const small = (await measureTargets(page, screen)).filter(target => target.height < 44 && !/"(?:Show|Hide|Copy|Copied|Remove) \S+ key"$/.test(target.label));
           expect.soft(small.map(target => `${target.label}: ${target.height}`), `${width} px: 44 px targets`).toEqual([]);

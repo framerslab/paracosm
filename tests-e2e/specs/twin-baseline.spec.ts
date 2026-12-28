@@ -586,6 +586,7 @@ for (const width of [390, 768, 1100, 1440]) {
         }), [inset, width - inset] as const);
         expect(past, `${state}: past the column`).toEqual([]);
         expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), `${state}: the page scrolls sideways`).toBe(false);
+        expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight), `${state}: the page runs past the window's foot`).toBeLessThanOrEqual(0);
       };
       // The key stands in the row of the others, one row at every width, with what the run costs under it.
       await expect(costLine(page)).toBeVisible();

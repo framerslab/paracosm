@@ -12,6 +12,10 @@
 // its foot (--consent-cover, useConsentCover): the view keeps that much room
 // to scroll its last control, and the focused one, clear of the bar.
 .root {
+  // The view holds what it places: an empty note and a line for screen
+  // readers alone, both placed absolutely, scroll with it instead of
+  // lengthening the document past the window's foot.
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
