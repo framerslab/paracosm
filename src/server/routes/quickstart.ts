@@ -490,8 +490,8 @@ export interface QuickstartDeps {
    * event, which carries `runKey` (the page's key when given); the page's
    * `runToken`, when given, reaches the run from then on. The handler
    * writes the roster and turn count, every event runSimulation emits as a
-   * `sim` event tagged with its leader, as the pair runner does, the run's
-   * `result` with its artifact, and the run's `complete` through the returned
+   * `sim` event tagged with its leader, as the pair runner does, a finished
+   * run's `result` with its artifact, and the run's `complete` through the returned
    * broadcast, so the SIM tab renders live progress while the synchronous
    * fetch is still in flight, and calls `finish` once the engine has returned
    * or thrown. Without it the run still works, but the user sees nothing
@@ -1212,9 +1212,13 @@ export async function handleGroundScenario(
  *   (`setup.defaultPopulation`: 1 for both built-in twin scenarios), within
  *   the hosted demo's people cap on the host's keys.
  *
- * Response shape: `{ artifact, durationMs }` on success. The same artifact
- * goes out on the run's stream in a `result` frame before `complete`, which
- * is how a finished run's saved session comes to hold it.
+ * Response shape: `{ artifact, durationMs }` on success. The artifact of a
+ * run that finished goes out on the run's stream as well, in a `result`
+ * frame before `complete`, which is how its saved session comes to hold it.
+ *
+ * A run that is stopped (its visitor's Stop, their next run, or nobody
+ * watching it any more) answers 200 as well: the engine takes the run's
+ * signal on every provider and returns what it had, `artifact.aborted` true.
  *
  * On a model on this machine the model is checked first (503 with what to do
  * when Ollama is stopped or does not hold it), then the answer starts: its
@@ -1452,8 +1456,15 @@ async function runTwin(
         ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
         ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
         ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
-        // Stopping a run on this machine ends the request it waits on, which can have most of an hour to go.
-        ...(onThisMachine && opened?.signal ? { signal: opened.signal } : {}),
+        // The run's stop signal, on every provider: Stop on Watch, the
+        // visitor's next run and a run nobody watches any more end a twin as
+        // they end a pair. On a model on this machine the stop ends the
+        // request the run waits on, which can have most of an hour to go. On
+        // a hosted provider the call that is out comes back, and the engine
+        // makes no call after it. Either way the engine returns what it had,
+        // marked aborted, and the answer below carries it. The day's run was
+        // charged before the run opened, so a stop gives none of it back.
+        ...(opened?.signal ? { signal: opened.signal } : {}),
         captureSnapshots: false,
         onEvent,
         outputDir: deps.outputDir,
@@ -1468,11 +1479,16 @@ async function runTwin(
       return;
     }
 
-    // The run's result, as the pair runner writes one for each leader: the
-    // artifact goes on the run's stream as well as in the answer, so the
-    // session a finished run is saved as holds it, and opens again in the
-    // twin's own view. It carries no path on this server.
-    if (artifact) {
+    // A run the provider stopped or a signal cancelled returns partial
+    // results and ends as aborted, as the pair runner ends one.
+    const ended = artifact as RunArtifact & { aborted?: unknown; providerError?: unknown };
+    const cutShort = ended.aborted === true || Boolean(ended.providerError);
+    // A finished run's result, as the pair runner writes one for each leader:
+    // the artifact goes on the run's stream as well as in the answer, so the
+    // session the run is saved as holds it, and opens again in the twin's own
+    // view. It carries no path on this server. A run cut short has no result
+    // and is not saved: what its engine had is in the answer alone.
+    if (!cutShort) {
       send('result', {
         leader: effectiveLeader.name,
         summary: {
@@ -1485,13 +1501,9 @@ async function runTwin(
         artifact: withoutOutputPath(artifact),
       });
     }
-
-    // A run the provider stopped or a signal cancelled returns partial
-    // results and ends as aborted, as the pair runner ends one.
-    const stopped = artifact as RunArtifact & { aborted?: unknown; providerError?: unknown };
     send('complete', {
       timestamp: new Date().toISOString(),
-      ...(stopped.aborted === true || stopped.providerError ? { aborted: true } : {}),
+      ...(cutShort ? { aborted: true } : {}),
     });
   } finally {
     // The engine has returned or thrown: the run's capacity slot is free.

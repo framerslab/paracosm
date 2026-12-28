@@ -10,7 +10,8 @@
  *   streams a Simulation's saved run, with the artifact the run's answer
  *   carried, and starts no run. No title is asked of a model.
  * - Its visitor deletes it by its key, and another visitor does not.
- * - A twin that failed and one its provider stopped keep nothing.
+ * - A twin that failed, one its provider stopped and one its visitor stopped
+ *   keep nothing.
  * - A local server keeps it in its one ring and lists it to its operator.
  *
  * Every test goes through createMarsServer over HTTP. Only the engine is
@@ -43,7 +44,7 @@ const artifact = {
   cost: { totalUSD: 0.042, llmCalls: 12 },
 };
 
-type Intervene = (options: { onEvent?: (event: unknown) => void }) => Promise<unknown>;
+type Intervene = (options: { onEvent?: (event: unknown) => void; signal?: AbortSignal }) => Promise<unknown>;
 const turn = (type: string, n: number) => ({ type, leader: LEADER, data: { turn: n, time: n, title: `Week ${n * 4} labs` } });
 
 /** A twin that plays its two turns and returns its artifact. */
@@ -187,6 +188,32 @@ test('a twin its provider stopped keeps nothing, though its answer carries what 
     assert.deepEqual(saved, { status: 'skipped', reason: 'run_aborted' });
     assert.deepEqual(await listSessions(a), []);
   }, { env: HOSTED, extra: twinServer(stopped) });
+});
+
+test('a twin its visitor stopped keeps nothing, though its answer carries what it reached', async () => {
+  // It played a whole turn, then waits as the engine waits on a model call until its signal fires.
+  const waits: Intervene = async ({ onEvent, signal }) => {
+    onEvent?.(turn('turn_start', 1));
+    onEvent?.(turn('turn_done', 1));
+    await new Promise<void>(resolve => {
+      if (!signal || signal.aborted) resolve();
+      else signal.addEventListener('abort', () => resolve(), { once: true });
+    });
+    return { ...artifact, aborted: true };
+  };
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const answer = a.post(TWIN_ROUTE, { ...twinBody, runKey: 'twin-to-stop' });
+    await waitFor(async () => (await readReplay(a)).filter(f => f.event === 'sim').length === 2, "the twin's first turn");
+    const stop = await a.post('/clear', { runKey: 'twin-to-stop', stop: true });
+    assert.deepEqual(await stop.json(), { cleared: true, runKey: 'twin-to-stop' });
+    const res = await answer;
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.equal((await res.json() as { artifact?: { aborted?: unknown } }).artifact?.aborted, true);
+    // A save would have been written by now: a finished twin's is, right after its answer.
+    await new Promise(resolve => setTimeout(resolve, 150));
+    assert.deepEqual(await listSessions(a), []);
+  }, { env: HOSTED, extra: twinServer(waits) });
 });
 
 test('a local server keeps a finished twin in its one ring and lists it to its operator', async () => {

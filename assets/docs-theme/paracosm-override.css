@@ -441,3 +441,112 @@ pre > button.visible {
 }
 .col-content:has(.pdh-home) .tsd-member-summary-name > a[href^="modules/"]::after { content: "\2192"; flex: none; font: 400 22px/1 var(--sh-sans); }
 .col-content:has(.pdh-home) .tsd-member-summary-name > a[href^="modules/"]:hover { text-decoration: underline; text-underline-offset: 4px; }
+
+/* Reciprocal AgentOS Docs navigation under the docs home search bar, and the
+   Digital Twin API (#digital-twin-api) section below the module list. */
+.pdh-agentos-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 16px;
+}
+.pdh-agentos-nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  font: 600 15px/1.4 var(--sh-sans);
+  color: var(--sh-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.pdh-agentos-nav a:hover { text-decoration-thickness: 2px; }
+.pdh-agentos-nav a:focus-visible { outline: 2px solid var(--sh-accent); outline-offset: 2px; }
+
+.pdh-twin {
+  margin: 48px 0 24px;
+  padding-top: 40px;
+  border-top: 1px solid var(--sh-rule);
+}
+.pdh-twin-title {
+  margin: 0 0 12px;
+  font: 600 28px/1.3 var(--sh-sans);
+  color: var(--sh-ink);
+}
+.pdh-twin-lead {
+  max-width: 72ch;
+  margin: 0 0 20px;
+  font: 400 18px/1.55 var(--sh-sans);
+  color: var(--sh-ink);
+}
+.pdh-twin-lead code {
+  background: transparent;
+  color: inherit;
+  font: 400 0.95em/1.4 var(--sh-mono);
+  padding: 0;
+}
+.pdh-twin-lead a {
+  color: var(--sh-ink);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.pdh-twin-lead a:hover { text-decoration-thickness: 2px; }
+.pdh-twin-install {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 560px;
+  padding: 10px 12px 10px 20px;
+  margin-bottom: 12px;
+  border: 1px solid var(--sh-ink);
+  border-radius: 4px;
+  background: var(--sh-ground);
+}
+.pdh-twin-install code {
+  min-width: 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  background: transparent !important;
+  padding: 0 !important;
+  color: var(--sh-ink);
+  font: 400 18px/1.4 var(--sh-mono) !important;
+}
+.pdh-twin-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  margin-top: 20px;
+}
+@media (min-width: 1100px) {
+  .pdh-twin-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.pdh-twin-card {
+  min-width: 0;
+  border: 1px solid var(--sh-edge);
+  border-radius: 4px;
+  background: var(--sh-ground);
+}
+.pdh-twin-card-head {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--sh-edge);
+  font: 600 15px/1.4 var(--sh-sans);
+  color: var(--sh-ink);
+}
+.pdh-twin-pre {
+  margin: 0;
+  padding: 16px 20px;
+  overflow-x: auto;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 15px/1.55 var(--sh-mono) !important;
+  color: var(--sh-ink);
+}
+.pdh-twin-pre code {
+  background: transparent !important;
+  padding: 0 !important;
+  color: var(--sh-ink);
+}
+.pdh-twin-pre:focus-visible { outline: 2px solid var(--sh-accent); outline-offset: -2px; }

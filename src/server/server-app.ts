@@ -98,6 +98,7 @@ import {
   countedEvent,
   CountEventLimit,
   forwardCountEvent,
+  PLAUSIBLE_DOMAIN,
   PLAUSIBLE_EVENT_URL,
   parseSiteAnalyticsIds,
   readSiteAnalyticsIds,
@@ -972,8 +973,9 @@ export interface CreateMarsServerOptions {
   siteAnalyticsIds?: SiteAnalyticsIds;
   /**
    * Where the hosted demo's `POST /api/event` forwards page views. Absent:
-   * the shared Plausible instance (PLAUSIBLE_EVENT_URL). A test gives a
-   * local sink, so nothing it sends is counted.
+   * the shared Plausible instance (PLAUSIBLE_EVENT_URL) from the site itself,
+   * and nowhere from any other hosted demo. A test of the forward gives a
+   * local sink.
    */
   countEventUrl?: string;
   /**
@@ -1196,7 +1198,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // copy run from the package or a clone sends its pages without them. Each
   // runs only under the visitor's yes to its purpose (src/server/site-analytics.ts).
   const siteAnalytics = serverMode === 'hosted_demo';
-  const countEventUrl = options.countEventUrl ?? PLAUSIBLE_EVENT_URL;
+  // The site itself is the hosted demo that lists the site's own address (deploy.yml sets PARACOSM_ALLOWED_ORIGINS).
+  // Any other one, a test's or a copy's, counts nobody.
+  const countEventUrl = options.countEventUrl ?? (allowedOrigins.has(`https://${PLAUSIBLE_DOMAIN}`) ? PLAUSIBLE_EVENT_URL : null);
   /** When the last failed forward of a page view was logged; one line a minute at most. */
   let countForwardWarnedAt = 0;
   /** The page views forwarded per address this minute, and the forwards open now. */
@@ -3097,7 +3101,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
    * to the shared Plausible instance under its public page, with nothing of
    * the referring page, and with the visitor's full User-Agent header and
    * one address, as its events API asks. A request from another site, one that
-   * sends a privacy signal, or a path that is no page of the site is
+   * sends a privacy signal, a path that is no page of the site, or any event
+   * to a hosted demo that is not the site itself (countEventUrl) is
    * answered 204 and forwards nothing. Past COUNT_EVENTS_PER_MINUTE from one
    * address (an IPv6 address by its /64), or COUNT_FORWARDS_AT_ONCE forwards
    * open, it answers 429 and forwards nothing.
@@ -3132,6 +3137,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     if (!event || !userAgent) {
       res.writeHead(400, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
       res.end(JSON.stringify({ error: 'invalid_event' }));
+      return;
+    }
+    if (countEventUrl === null) {
+      res.writeHead(204, { 'Cache-Control': 'no-store' });
+      res.end();
       return;
     }
     const { limitKey, address } = countAddresses(req, clientIpHeader);
@@ -6630,10 +6640,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // alone: over their day, or the server at its run cap. The visitor's
         // run in flight, which this run replaces and stops as it opens, does
         // not count against them, nor does a run their Clear stopped right
-        // before; every other run still settling does, and so does a Digital
-        // Twin run of theirs, which nothing stops
+        // before, a Digital Twin run of theirs included, which the same
+        // signal stops; every other run still settling does
         // (LiveRunRegistry.checkCapacity). The new run's runner waits for the
-        // run it replaced to settle (startWithConfig).
+        // run it replaced to settle, a Digital Twin run excepted
+        // (startWithConfig).
         if (overTheDay()) return;
 
         // startWithConfig opens the run with its active_scenario event, so a
@@ -7512,7 +7523,9 @@ if (foot) mountSiteFoot(foot);
         try {
           // The run this one replaced gets up to 5 s to settle first, so its
           // last model calls do not run beside this run's first. A Digital
-          // Twin run takes no signal, so there is nothing to wait for.
+          // Twin run it replaced is stopped by the same signal and is not
+          // waited for: this run starts when it always has, and the twin's
+          // own request answers once the call it has out comes back.
           if (replacing.some(replaced => replaced.inFlight)) {
             console.log(`  [setup] Run ${run.key} waits for run ${replacing.map(replaced => replaced.key).join(' and run ')}, which it replaced, to stop`);
             const waitStart = Date.now();

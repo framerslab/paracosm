@@ -139,12 +139,13 @@ jobs:
 
       - name: Upload the page frame pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: page-frame-pictures
           path: test-pictures/page-frame/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Legacy JSON round trip
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
@@ -161,7 +162,7 @@ jobs:
           name: keys-secure-context-pictures
           path: test-pictures/keys-secure-context/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
       - name: PDF upload end-to-end test
         run: npx playwright test tests-e2e/specs/pdf-upload.spec.ts --project=chromium-desktop
@@ -197,12 +198,13 @@ jobs:
       # taken the place of the example run.
       - name: Upload the Chat threads per run pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-per-run-pictures
           path: test-pictures/chat-per-run/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Chat on a first visit: the example run's people by colony and
       # department, the notice, the hour's free messages and three people to
@@ -216,12 +218,13 @@ jobs:
       # The pictures that spec takes of the first visit and of a conversation.
       - name: Upload the Chat first visit pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-first-visit-pictures
           path: test-pictures/chat-first-visit/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The chosen person's line of turns: beside the messages from 1,100 px
       # and behind a disclosure below, a turn opened to the colony's record
@@ -232,12 +235,13 @@ jobs:
 
       - name: Upload the Chat person turns pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-person-turns-pictures
           path: test-pictures/chat-person-turns/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The events an answer drew on: the row of keys under an answer, the
       # turns it named lit on the person's line and tied to it by hairlines,
@@ -249,12 +253,13 @@ jobs:
 
       - name: Upload the Chat answer events pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-answer-events-pictures
           path: test-pictures/chat-answer-events/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The conversation: an answer written as it arrives and stopped, the
       # bytes a message has left, a question kept while there is no
@@ -266,12 +271,13 @@ jobs:
 
       - name: Upload the Chat conversation pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-conversation-pictures
           path: test-pictures/chat-conversation/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Questions from the chosen person's own turns: three keys built by
       # rule, each with its event, sent with the event named, and standing
@@ -282,12 +288,13 @@ jobs:
 
       - name: Upload the Chat questions pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-questions-pictures
           path: test-pictures/chat-questions/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The hour's free messages: the line that counts down from 5, the
       # sentence at the limit with its time and the way on with a key, Send
@@ -299,12 +306,13 @@ jobs:
 
       - name: Upload the Chat free messages pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-free-messages-pictures
           path: test-pictures/chat-free-messages/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The address of a conversation: run, colony and agent, written when a
       # person is chosen and read on a reload, by the back key and from a
@@ -315,12 +323,13 @@ jobs:
 
       - name: Upload the Chat address pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-address-pictures
           path: test-pictures/chat-address/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Keep, clear and take away: a conversation through a change of person
       # and a reload, Copy and Download under the line that says what they
@@ -332,12 +341,13 @@ jobs:
 
       - name: Upload the Chat keep pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-keep-pictures
           path: test-pictures/chat-keep/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # A person's name as a link to Chat: in Reports beside their words, on
       # Watch's event cards and on Visualization's person card, each opening
@@ -348,12 +358,13 @@ jobs:
 
       - name: Upload the Chat links pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-links-pictures
           path: test-pictures/chat-links/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Chat's named events: the tab showing, a person chosen, a message
       # sent, an answer ending and a turn opened on Watch, each with fixed
@@ -373,12 +384,13 @@ jobs:
 
       - name: Upload the Chat ask the same pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-ask-same-pictures
           path: test-pictures/chat-ask-same/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Chat at the largest runs: the colony picker with its search from 3
       # colonies, 40 rows drawn at a time at 300; a colony of 2,000 with
@@ -390,12 +402,13 @@ jobs:
 
       - name: Upload the Chat large run pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-large-run-pictures
           path: test-pictures/chat-large-run/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Chat's look held to the round's build rules: the chosen colony named
       # in ink, quiet words at 7:1 on their ground, no field pure white in the
@@ -407,12 +420,13 @@ jobs:
 
       - name: Upload the Chat look pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: chat-look-pictures
           path: test-pictures/chat-look/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Load link end-to-end test
         run: npx playwright test tests-e2e/specs/load-link.spec.ts --project=chromium-desktop
@@ -424,12 +438,13 @@ jobs:
       # replay's end, its evidence bar, and the Watch after Leave the replay.
       - name: Upload the saved run replay pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: watch-leave-replay-pictures
           path: test-pictures/watch-leave-replay/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Every state Watch and Reports take from the document's start, in a
       # fresh browser, after a replay and after a launch the server no longer
@@ -442,12 +457,13 @@ jobs:
       # final pages from the fresh, previously used, and replay cases.
       - name: Upload the Watch and Reports first paint pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: watch-first-paint-pictures
           path: test-pictures/watch-first-paint/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Watch, Reports and Library load calmly: no placeholder in the first
       # 400 ms, a placeholder in the content's own boxes after that, the
@@ -461,12 +477,13 @@ jobs:
       # failed loads, and the placeholder and content boxes compared.
       - name: Upload the loading placeholder pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: loading-placeholders-pictures
           path: test-pictures/loading-placeholders/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Library: the runs table as the default view, one row a run in six
       # columns, and a first visit that lists the server's example runs, the
@@ -478,12 +495,13 @@ jobs:
       # The table and the first visit at 390 and 1440 px in both looks.
       - name: Upload the Library runs table pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: library-runs-table-pictures
           path: test-pictures/library-runs-table/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # A first run takes one press: the landing page's run keys and a shared
       # scenario address open Watch on turn 1 with no setup screen between, a
@@ -502,12 +520,13 @@ jobs:
       # the Run tab and the Library at 390 and 1440 px in both looks.
       - name: Upload the first run one press pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: first-run-one-press-pictures
           path: test-pictures/first-run-one-press/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # A saved example run played in place of a run, or watched, is no run
       # of the visitor's: the Library stays a first visit with the example
@@ -523,12 +542,13 @@ jobs:
       # a copy kept from before, and with a run of the visitor's beside it.
       - name: Upload the example replay copy pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: example-replay-copy-pictures
           path: test-pictures/example-replay-copy/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # A saved pair run on Watch: before Play it shows the position its run
       # line names, Play shows each next turn a step of the chosen speed
@@ -542,12 +562,13 @@ jobs:
       # a turn, the all-turns view, one turn again after Play, and the end.
       - name: Upload the Watch replay playback pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: watch-replay-playback-pictures
           path: test-pictures/watch-replay-playback/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # A saved run on Watch plays as motion: the Library's example run opens
       # on turn 1 and holds each turn about 6 s, people move between their
@@ -565,12 +586,13 @@ jobs:
       # both looks, and one second into turn 2 under reduced motion.
       - name: Upload the run playback motion pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: run-playback-motion-pictures
           path: test-pictures/run-playback-motion/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Watch on the hosted demo's example run: both colony fields above the fold
       # with tiles that change as a turn plays, every source, forged tool and
@@ -586,12 +608,13 @@ jobs:
       # pinned card, a rejected tool, the phone's sheet and the verdict's trace.
       - name: Upload the Watch trace and cards pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: watch-trace-and-cards-pictures
           path: test-pictures/watch-trace-and-cards/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Toolbox log key and share link end-to-end test
         run: npx playwright test tests-e2e/specs/toolbox-log-and-share-link.spec.ts --project=chromium-desktop
@@ -599,12 +622,13 @@ jobs:
       # The pictures that spec takes of each press at 390 and 1440 in both looks.
       - name: Upload the toolbox log key and share link pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: toolbox-log-and-share-link-pictures
           path: test-pictures/toolbox-log-and-share-link/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
   # The second half of the end-to-end specs, from the full prompt to the
   # consent bar, on a runner of their own beside the main job: with every
@@ -653,12 +677,13 @@ jobs:
       # A run that went while the page's connection was down, at 1440 and 390 px.
       - name: Upload pictures of a run that is gone
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tab-keeps-its-run-pictures
           path: test-pictures/tab-keeps-its-run/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The doc examples and the API docs come first here: the full prompt,
       # first screen, first screen events and frame specs below link to the
@@ -730,7 +755,7 @@ jobs:
           name: sim-run-screen-a-pictures
           path: test-pictures/run-screen-a/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
       # The pair verdict and colonies pictures the same spec takes (P11b).
       - name: Upload pair verdict and colonies pictures
@@ -740,7 +765,7 @@ jobs:
           name: sim-run-screen-b-pictures
           path: test-pictures/run-screen-b/
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
 
       # The checks below run when an earlier step has failed too, so a failing
       # browser spec does not hide what they would report. The job still fails
@@ -757,12 +782,13 @@ jobs:
       # and the grid settings.
       - name: Upload the Viz living grid pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: viz-living-grid-pictures
           path: test-pictures/viz-living-grid/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # A leader's card on Watch: each colony's head and tab and the actor bar
       # open it with the run's scores and orders at 390 and 1440 px in both
@@ -778,12 +804,13 @@ jobs:
       # The pictures that spec takes of each card at 390 and 1440 in both looks.
       - name: Upload the Watch leader card pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: watch-leader-card-pictures
           path: test-pictures/watch-leader-card/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: First screen end-to-end test
         if: ${{ !cancelled() }}
@@ -811,12 +838,13 @@ jobs:
 
       - name: Upload the Settings choices pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: settings-choices-pictures
           path: test-pictures/settings-choices-hold/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The run's figures set on Run: the five fields, their ranges, what a free
       # run holds, their old addresses, Run again after Start and the link to a
@@ -827,12 +855,13 @@ jobs:
 
       - name: Upload the Run figures pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: run-figures-pictures
           path: test-pictures/run-figures/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The run's leaders set on Run: a leader's form, its edited prompt, and
       # three to eight leaders the visitor writes, at six widths in both looks.
@@ -842,12 +871,13 @@ jobs:
 
       - name: Upload the Run leaders pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: run-leaders-pictures
           path: test-pictures/run-leaders/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # Settings' own screen on the hosted demo and on a dashboard someone runs
       # themselves: the keys, the models with what each role cost in the run on
@@ -861,12 +891,13 @@ jobs:
 
       - name: Upload the Settings screen pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: settings-screen-pictures
           path: test-pictures/settings-screen/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The Event Log on the example run at 390 and 1440 in both looks: its
       # rows in the page's column, one row of controls from 320 to 1440, an
@@ -881,12 +912,13 @@ jobs:
 
       - name: Upload the Event log pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: event-log-pictures
           path: test-pictures/event-log/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: First screen events end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
@@ -963,12 +995,13 @@ jobs:
       # The shared upload includes the full-prompt/ and run-screen-a/ captures.
       - name: Upload the first screen pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sim-first-screen-pictures
           path: test-pictures/sim-first-screen/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Frame end-to-end test
         if: ${{ !cancelled() }}
@@ -976,12 +1009,13 @@ jobs:
 
       - name: Upload the frame pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: sim-frame-pictures
           path: test-pictures/sim-frame/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Mobile responsive end-to-end test
         if: ${{ !cancelled() }}
@@ -1003,12 +1037,13 @@ jobs:
       # Viz toolbar in FORGE mode, the evidence row and the grid's window.
       - name: Upload the phone rows and grid window pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phone-rows-and-grid-pictures
           path: test-pictures/phone-rows-and-grid/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The Viz tab's play controls and its event row are one row from 320 px,
       # the event row scrolling with its Previous and Next keys, and in the
@@ -1020,12 +1055,13 @@ jobs:
       # The pictures that spec takes at 320, 390 and 1440 in both looks.
       - name: Upload the Viz play row, event row and cohort words pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: phone-rows-more-pictures
           path: test-pictures/phone-rows-more/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The run view's toasts told to a screen reader, and the Event Log opening
       # with its heading, search field and tool chip in view after a forged
@@ -1037,12 +1073,13 @@ jobs:
       # The pictures that spec takes of each press and reload.
       - name: Upload the run view toast and Event Log chip pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: run-view-toast-and-log-chip-pictures
           path: test-pictures/run-view-toast-and-log-chip/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # On a phone the whole living grid is in view before any scroll; on a
       # short screen and on a phone on its side it keeps a usable window and
@@ -1057,12 +1094,13 @@ jobs:
       # 600 and 1440 in both looks.
       - name: Upload the Viz grid at first sight, legend and row type pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: viz-rows-type-pictures
           path: test-pictures/viz-rows-type/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Dashboard downloads end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
@@ -1080,12 +1118,13 @@ jobs:
 
       - name: Upload the share card pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: share-cards-pictures
           path: test-pictures/share-cards/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The landing page's header row and first screen at 390 and 1,440 px in
       # both looks: the words, the keys, the saved run's replay from the
@@ -1109,12 +1148,13 @@ jobs:
       # The pictures that spec takes of each leader's card at 390 and 1,440 px in both looks.
       - name: Upload the landing page leader card pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: landing-leader-card-pictures
           path: test-pictures/landing-leader-card/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The landing page below its first screen at 390 and 1,440 px in both
       # looks: the sections' words, every link, code sample and fact heading
@@ -1159,12 +1199,13 @@ jobs:
 
       - name: Upload the About, FAQ and Contact pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: site-pages-pictures
           path: test-pictures/site-pages/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The digital twin API page at 390 and 1,440 px in both looks, as the
       # design round's FEATURES.md gives it: its words, the h1's lines, the
@@ -1177,12 +1218,13 @@ jobs:
 
       - name: Upload the digital twin API page pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: digital-twin-page-pictures
           path: test-pictures/digital-twin-page/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       # The hosted demo's consent bar on the landing page, the dashboard and
       # the API docs the TypeDoc step built, against a server of its own in
@@ -1194,21 +1236,23 @@ jobs:
 
       - name: Upload the consent bar pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: consent-bar-captures
           path: test-results/consent-bar-captures/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Upload the wide Viz pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: viz-wide-and-stats-pictures
           path: test-pictures/viz-wide-and-stats/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
       - name: Compare the published pair pictures
         if: ${{ success() && github.head_ref == 'feat/sim-run-screen-a' && steps.build-watch-base.outcome == 'success' }}
@@ -1349,12 +1393,13 @@ jobs:
       # The pictures that spec takes at 390 and 1440 in both looks, at 2, 24 and 300 actors.
       - name: Upload the forged tool view pictures
         if: always()
+        continue-on-error: true
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: forged-tool-view-pictures
           path: test-pictures/forged-tool-view/
           if-no-files-found: ignore
-          retention-days: 14
+          retention-days: 3
 
   # The check branch protection requires. It runs whatever the three jobs
   # before it did, and passes only when all three passed: a failed, cancelled

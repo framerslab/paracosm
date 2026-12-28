@@ -6,6 +6,8 @@ Source of truth: [`src/server/routes/platform-api.ts`](../src/server/routes/plat
 
 For the SDK (`WorldModel.simulate()`, `WorldModel.batch()`, `WorldModel.intervene()`, etc.) see the [Cookbook](./COOKBOOK.md). This page is the wire-level reference for the HTTP surface only.
 
+AgentOS documentation: [AgentOS Paracosm Guide](https://docs.agentos.sh/features/paracosm) · [Digital Twin API Guide](https://docs.agentos.sh/features/paracosm-digital-twin) · [TypeScript SDK Reference](https://docs.agentos.sh/paracosm/paracosm) · [AgentOS Docs Home](https://docs.agentos.sh/).
+
 ## Base URL and gating
 
 - Local: `http://localhost:3456` (override with `PORT`, set in the environment or in a `.env` file in the directory you start the server from)
@@ -81,7 +83,9 @@ keeps it and returns HTTP 200 with `{"cleared":false,"reason":"ended"}`.
 A replaced or absent run answers with `not_current` or `no_run`. The page
 that confirmed a matching Stop keeps the turns it already received
 available to read and replay. A request without `stop` uses ordinary Clear,
-which can also remove a finished run.
+which can also remove a finished run. A Digital Twin run is stopped the same
+way: its own request then answers with what the run had
+([`simulate-intervention`](#post-apiquickstartsimulate-intervention)).
 
 ## The run token
 
@@ -527,7 +531,7 @@ Always reachable (not gated by `paracosmRoutesEnabled`). Lets a public-demo clie
 
 ## `POST /api/event`
 
-Served on the hosted demo alone (`PARACOSM_HOSTED_DEMO=true`); elsewhere the path answers `404`. It takes page views and named events. The consent bar's script sends one page view per public path. The landing page and dashboard send named interaction events, and a displayed missing page sends one named count. The server forwards each to the shared Plausible instance with the visitor's `User-Agent` and address, as Plausible's [events API](https://plausible.io/docs/events-api) asks. The address is the connection's, or the `PARACOSM_CLIENT_IP_HEADER` header's value as the rate limits read it. The count limit below keys on it as the other per-client limits do (an IPv6 address by its /64), holds it in memory only, and drops it when its minute ends.
+Served on the hosted demo alone (`PARACOSM_HOSTED_DEMO=true`); elsewhere the path answers `404`. Only the site itself counts, the hosted demo whose `PARACOSM_ALLOWED_ORIGINS` lists `https://paracosm.agentos.sh`; any other one answers `204` and forwards nothing. It takes page views and named events. The consent bar's script sends one page view per public path. The landing page and dashboard send named interaction events, and a displayed missing page sends one named count. The server forwards each to the shared Plausible instance with the visitor's `User-Agent` and address, as Plausible's [events API](https://plausible.io/docs/events-api) asks. The address is the connection's, or the `PARACOSM_CLIENT_IP_HEADER` header's value as the rate limits read it. The count limit below keys on it as the other per-client limits do (an IPv6 address by its /64), holds it in memory only, and drops it when its minute ends.
 
 **When a browser sends it.** Both kinds go while the visitor's count purpose is on. The count is on before the visitor answers the consent bar, and stops on Reject all, on the count's own switch, or when the browser sends Global Privacy Control or Do Not Track. The dashboard reads the consent bar's current answer at each action and keeps no queue, so an action made while the count is off is never sent later. A page with no consent bar, which is every self-hosted server, sends neither kind. Google Analytics 4 and PostHog receive run metrics and the named events' fixed fields after a yes to measure, each hit with the public page's address and no query, run id or referring address. A replay of a saved run reports the cost its session's meta lists (`totalCostUSD` from `GET /sessions/:id`). Microsoft Clarity marks events by name and adds numeric metrics as recording tags after a yes to record. These tools receive events from the browser. The missing-page event goes to the count receiver alone.
 
@@ -632,7 +636,7 @@ A named event goes with its copied fields as `props` under its assigned public a
 
 Page views cover the home page, dashboard, About, FAQ, Contact, Privacy, Terms and built API reference pages. Each displayed missing page sends a count-only `page_404` event once while counting is enabled. Its synthetic address is `/404` and its only field is `kind`, either `page` or `docs`. The unsubscribe page sends no telemetry and carries the site's foot without Analytics choices.
 
-The count uses only the assigned public path. The rest of the path, queries, fragments, referrers and cookies stay out of the count. The request to the instance carries the visitor's `User-Agent` and an `X-Forwarded-For` header with the address.
+The count uses only the assigned public path. The rest of the path, queries, fragments, referrers and cookies stay out of the count. The request to the instance carries the visitor's `User-Agent`, and the address in `X-Plausible-IP` (the header the instance reads first) and `X-Forwarded-For`.
 
 **Responses**
 
@@ -1006,7 +1010,7 @@ Lists this visitor's own scenarios: the drafts they saved and their Studio prepa
 
 ## `POST /forget-keys`
 
-Settings uses this endpoint when the visitor takes a key away, one or all of them. It needs no request body. The server drops the run held for this visitor's dashboard cookie, and the run whose [token](#the-run-token) the request brings, stops them if they are running, and closes their pooled chat agents and those the visitor of each has on the example run or a saved run. A Digital Twin request of this visitor's, or the one whose token the request brings, opens no run on the key it brought while its scenario still compiles: it answers 409 `run_left`. The compile itself goes on to its end, on the key that started it. On a local server, a visitor with no run of their own chats on the shared run they watch: its chat agents are closed and the run stays. A Digital Twin run's engine takes no stop signal, so a twin run in flight runs to its end, as it does after Clear. The response reports `runConfigsDropped` and `chatAgentsDropped`. Saved replays and run history remain available.
+Settings uses this endpoint when the visitor takes a key away, one or all of them. It needs no request body. The server drops the run held for this visitor's dashboard cookie, and the run whose [token](#the-run-token) the request brings, stops them if they are running, and closes their pooled chat agents and those the visitor of each has on the example run or a saved run. A Digital Twin request of this visitor's, or the one whose token the request brings, opens no run on the key it brought while its scenario still compiles: it answers 409 `run_left`. The compile itself goes on to its end, on the key that started it. On a local server, a visitor with no run of their own chats on the shared run they watch: its chat agents are closed and the run stays. A Digital Twin run in flight is stopped as any other run is: its engine takes the run's stop signal, makes no model call after the one that is out, and its request answers with what it had. The response reports `runConfigsDropped` and `chatAgentsDropped`. Saved replays and run history remain available.
 
 Model and search keys entered in Settings are kept for the current browser tab, and never in the last launch the dashboard saves on the device for Run again. The dashboard starts an action that would send a visitor key only from a page the browser calls a secure context and that was opened over HTTPS or at a loopback name (`localhost`, `127.0.0.1`, `[::1]`). On any other page it sends no key, keeps the key in its field, and shows the server's refusal beside the key fields and at the control that was pressed. A blank or masked value in a key field is no key, to the page and to the server. The server refuses a key-bearing request (403) unless it came over TLS, or carries `X-Forwarded-Proto: https` from a proxy on the same computer or from behind the proxy `PARACOSM_CLIENT_IP_HEADER` names, or was sent to a loopback name (`localhost`, `127.0.0.1`, `[::1]`) with no proxy between, as through a container's published port. `GET /admin-config` reports `visitorKeyIdleMinutes`, the server's idle limit for the keys a finished run or a visitor-key chat agent holds.
 
@@ -1209,7 +1213,7 @@ Writes the leaders of a run of one scenario, as the Run tab does before it start
 
 ## `POST /api/quickstart/simulate-intervention`
 
-Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
+Run a digital twin with one subject, one intervention and one leader. The endpoint streams turns to the dashboard like `/setup` and returns the `RunArtifact` when the run ends. For the TypeScript equivalent, see [`DigitalTwin.intervene()`](../README.md#digital-twins-subjects-and-interventions). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm. For multi-turn GMI playtesting, branch forking and SDK recipes, see the [Digital Twin API Guide](https://docs.agentos.sh/features/paracosm-digital-twin) and [TypeScript SDK Reference](https://docs.agentos.sh/paracosm/paracosm).
 
 **Request body**
 
@@ -1254,6 +1258,8 @@ On a model on your own computer the server checks the model, then starts the ans
 ```
 
 `artifact` is the run's whole `RunArtifact`, with `subject` and `intervention` recorded and `scenarioExtensions.outputPath` left out. The run holds the population its scenario declares (`setup.defaultPopulation`): 1 person in `product-first-week` and 1 patient in the clinic world, so `finalState.metrics.population` and each turn's `metrics.population` count that roster. A host-paid run on the hosted demo holds at most the demo's people cap of 30. Every department the scenario declares still reports: a roster smaller than the department list heads as many departments as it has people, and each of the others reports without a head. The route writes no output file. A run that finishes is saved as a session, as a `/setup` run is: `GET /sessions` lists it with `kind: "digital-twin"` and its subject's and its intervention's names, `GET /sessions/:id/replay` plays its frames back, its `result` frame with the artifact among them, and `DELETE /api/v1/runs/by-key/:id` with the session's id removes it. A run that fails, that its provider stops or that its caller replaces is not saved. The run is the arm with the intervention. Its control arm, the same subject, leader and seed with no intervention, runs from TypeScript with `twin.simulate()`. The run keeps no turn snapshots, so `forkFromArtifact()` and `replay()` refuse its artifact; run the twin from TypeScript with `captureSnapshots: true` to fork or replay it.
+
+**A stopped run.** The run takes its stop signal on every provider. It is stopped by `POST /clear` with its `runKey` and `stop: true` (the dashboard's Stop on Watch), by its caller's next run, by `POST /forget-keys`, and when its last viewer has been gone for the server's grace time. A run that no `/events` stream ever watched is not stopped for want of a viewer. On a server of your own, callers that send no cookie are one visitor, so a second request from such a caller stops the first. On a hosted provider the model call that is out comes back and the run makes none after it; on a model on the caller's computer the stop ends the request in flight. The request then answers **200** with what the run had: `artifact.aborted` is `true`, and the artifact holds the turns that finished. When stopped by `POST /clear`, replacement, or `POST /forget-keys`, the server lets the run go, so its stream carries no later frame. When stopped by the disconnect watchdog after viewers leave, the server retains the run and can still publish its final aborted frames. The day's run a host-paid twin took stays used, and the run holds its place under the run cap until its engine has returned; the caller's next run alone is let in beside it.
 
 **Status codes**
 

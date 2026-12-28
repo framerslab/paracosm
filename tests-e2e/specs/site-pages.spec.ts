@@ -195,7 +195,23 @@ for (const viewport of VIEWPORTS) {
           await expect(menu).toBeVisible();
           const names = await menuNames(page);
           // More's groups close the menu; the keys the row does not show stand above them.
-          expect(names.slice(-11)).toEqual(['Reports', 'Chat', 'Settings', 'How it works', 'Features', 'Digital twin API', 'FAQ', 'Contact', 'AgentOS', 'GitHub', 'npm']);
+          expect(names.slice(-15)).toEqual([
+            'Reports',
+            'Chat',
+            'Settings',
+            'How it works',
+            'Features',
+            'Digital twin API',
+            'FAQ',
+            'Contact',
+            'AgentOS',
+            'AgentOS Docs Home',
+            'AgentOS Paracosm Guide',
+            'Digital Twin API Guide',
+            'TypeScript SDK Reference',
+            'GitHub',
+            'npm',
+          ]);
           expect(names.filter(name => ['FAQ', 'About', 'Contact'].includes(name)))
             .toEqual(viewport.width >= 1440 ? ['FAQ', 'Contact'] : ['About', 'FAQ', 'Contact']);
           expect(await menu.evaluate(el => el.scrollWidth - el.clientWidth), 'the menu does not scroll sideways').toBeLessThanOrEqual(0);

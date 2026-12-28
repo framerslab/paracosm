@@ -287,9 +287,11 @@ test('a run the provider stopped ends as aborted, as a pair run does', async () 
     return { metadata: { runId: 'twin-1' }, providerError: { kind: 'quota', message: 'No credits' } };
   }, async base => {
     assert.equal((await post(base, '/api/quickstart/simulate-intervention', body())).status, 200);
-    const end = (await readReplay(base)).filter(f => f.event === 'complete');
+    const frames = await readReplay(base);
+    const end = frames.filter(f => f.event === 'complete');
     assert.equal(end.length, 1);
     assert.equal(end[0].data.aborted, true);
+    assert.deepEqual(frames.filter(f => f.event === 'result'), [], 'a run cut short writes no result');
   });
 });
 
