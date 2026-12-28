@@ -502,8 +502,8 @@ report** to open the same run in **Reports**, or **Watch it again** to
 play the recorded turns back from the first. **Change one thing and run it
 again** opens **Run** on that run's scenario with its leaders in view, so you
 can change a leader or a figure and press **Start**; it starts nothing itself.
-For your own run they stand as you last set them, and for a run someone shared
-or an example they are the scenario's own.
+The leaders and figures stand as you last set them for that scenario, or as the
+scenario writes them, for a run someone shared and an example too.
 **Share this run** copies a link that plays the run on Watch for anyone who
 opens it. It shows once the server has saved the run; a run opened from a file
 or kept in this browser alone has no such key. The verdict's keys stand in one

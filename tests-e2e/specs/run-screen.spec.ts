@@ -1861,6 +1861,9 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
     await loadPairRecording(page, recorded({ reasoning: judgeReasoning }, ['verdictModel']));
     await expect(verdict.getByRole('heading', { name: 'Dietrich Voss wins.', exact: true })).toBeVisible();
     await expect(verdict.getByRole('status', { name: 'Verdict copy result' })).toHaveText('');
+    // A run opened from a file is none the server is known to hold: it has no link to share, and goes on to Run.
+    await expect(verdict.getByRole('button', { name: 'Change one thing and run it again', exact: true })).toBeVisible();
+    await expect(verdict.getByRole('button', { name: 'Share this run', exact: true })).toHaveCount(0);
 
     // QA 9.10: the longest headline the schema takes wraps whole at 320 px; 200% text keeps three columns.
     const headline = 'Warming winds and widespread wildfires overwhelmed Mars while reserves dwindled.';

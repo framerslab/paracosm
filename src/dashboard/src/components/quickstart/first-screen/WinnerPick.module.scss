@@ -37,7 +37,8 @@
 
 .key {
   min-width: 0;
-  min-height: 48px;
+  // Room for a name on two lines, so the row keeps its height when the heavier weight of a pick wraps one.
+  min-height: 56px;
   padding: 7px 8px 4px;
   border: 0;
   border-bottom: 3px solid transparent;
@@ -91,10 +92,12 @@
   }
 
   .choice {
-    flex: 0 1 480px;
+    flex: 1 1 11em;
+    max-width: 480px;
   }
 
   .key {
+    min-height: 48px;
     padding-inline: 16px;
   }
 }

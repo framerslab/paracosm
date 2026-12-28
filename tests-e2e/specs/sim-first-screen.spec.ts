@@ -3632,6 +3632,36 @@ screenTest('feature 14: Watch from 3, at 24 and at 300', async ({ page }) => {
   }
 });
 
+screenTest('a ranking of four leaders goes on to Run at its size and has a link to share, with no pick', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { sessions } = await (await page.request.get(`${REPLAYS}/sessions`)).json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+  const run = sessions.find((row) => row.scenarioName === 'Mars Genesis · 4 leaders, 3 ranked');
+  expect(run, 'the stored run with a ranking').toBeDefined();
+  for (const size of [WIDE, PHONE]) {
+    await test.step(`${size.width} in the dark look`, async () => {
+      await page.setViewportSize(size);
+      await useLook(page, 'dark');
+      await page.goto(`${REPLAYS}/sim?replay=${encodeURIComponent(run!.id)}&tab=sim`);
+      const watch = page.locator('#tabpanel-sim');
+      const change = watch.getByRole('button', { name: 'Change one thing and run it again', exact: true });
+      const share = watch.getByRole('button', { name: 'Share this run', exact: true });
+      await expect(change).toBeVisible({ timeout: 60_000 });
+      await expect(share).toBeVisible();
+      await expect(watch.getByTestId('pick-line')).toHaveCount(0);
+      const [first, second] = await Promise.all([box(change), box(share)]);
+      expect(Math.abs(first.y + first.height / 2 - second.y - second.height / 2), 'the two keys share one row').toBeLessThanOrEqual(1);
+      await change.scrollIntoViewIfNeeded();
+      await picture(page, `watch-ranking-keys-${size.width}-dark`);
+      await change.click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('tab') === 'quickstart' && url.searchParams.get('size') === '4');
+      const root = page.locator(FIRST_SCREEN);
+      await expect(root.getByTestId('leaders')).toBeFocused();
+      await expect(sizeParts(root).field).toHaveValue('4');
+      await expect(pickParts(root).part).toHaveCount(0);
+    });
+  }
+});
+
 screenTest('feature 14: still frames under reduced motion', async ({ page }) => {
   test.setTimeout(180_000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
