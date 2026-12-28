@@ -643,9 +643,16 @@ const TWIN_ROUTE = '**/api/quickstart/simulate-intervention';
 /** A provider key as Settings saves it in this browser tab; no request with it reaches a model here. */
 const SAVED_KEY = '{"openai":"sk-fixture"}';
 
-const twinRunning = (page: Page) => page.getByRole('heading', { name: /Digital Twin · Running/ });
-const twinResult = (page: Page) => page.getByRole('heading', { name: 'Digital Twin · Intervention Result' });
-const twinStat = (page: Page, label: string) => page.locator('[class*="statsBar"]').getByText(label, { exact: true }).locator('xpath=..');
+const twinRunning = (page: Page) => page.locator('[data-testid="twin-run"][data-twin-phase="running"]');
+const twinResult = (page: Page) => page.getByRole('heading', { name: 'Result', exact: true });
+/** The line of a twin's own counts: its turns, tools and sources, and its spend where that shows. */
+const twinCounts = (page: Page) => page.getByTestId('twin-counts');
+/** What a finished twin's run was given names the run by the id its record holds. */
+async function expectTwinRecord(page: Page): Promise<void> {
+  const given = page.getByTestId('twin-run').getByRole('button', { name: 'What this run was given', exact: true });
+  await given.click();
+  await expect(page.getByTestId('twin-run').getByText('twin-stub-run', { exact: true })).toBeVisible();
+}
 const runStatus = (page: Page) => page.getByRole('region', { name: 'Run status' });
 const headerStatus = (page: Page) => page.locator('#root .sh-bar .sh-status');
 const pairRunning = (page: Page) => page.getByRole('status', { name: /^Simulation status: Running\./ });
@@ -754,8 +761,8 @@ test('a free or unknown twin has no usage figures on the card, Watch or Result',
         await expect.poll(() => posted !== null).toBe(true);
         expect(Object.keys(posted ?? {}).filter((field) => /key$/i.test(field) && field !== 'runKey')).toEqual([]);
         // Every frame of the run has arrived, each with the run's spend so far.
-        await expect(twinStat(page, 'Turn')).toContainText('2 / 2');
-        await expect(twinStat(page, 'Tools forged')).toContainText('1');
+        await expect(twinCounts(page)).toContainText('turn 2/2');
+        await expect(twinCounts(page)).toContainText('1 tool');
         expect(await usageFigures(page)).toEqual([]);
 
         await setSavedKey(page, SAVED_KEY);
@@ -764,7 +771,7 @@ test('a free or unknown twin has no usage figures on the card, Watch or Result',
 
         answer.release();
         await expect(twinResult(page)).toBeVisible();
-        await expect(page.getByText('run: twin-stub-run', { exact: true })).toBeVisible();
+        await expectTwinRecord(page);
         expect(await usageFigures(page)).toEqual([]);
 
         // The card the run came from, back on the Run tab's Digital twin tab.
@@ -801,20 +808,20 @@ test('a free or unknown twin has no usage figures on the card, Watch or Result',
       expect(await usageFigures(page)).toEqual([]);
 
       reach.release();
-      await expect(twinStat(page, 'LLM Calls')).toContainText('18');
-      await expect(twinStat(page, 'Cost')).toContainText('$0.0180');
+      await expect(twinCounts(page)).toContainText('18 calls');
+      await expect(twinCounts(page)).toContainText('0.018 USD');
       await expect(runStatus(page)).toContainText(/\d+k tokens/);
 
       // The run was launched on the key: forgetting the key takes none of its figures away.
       await setSavedKey(page, null);
       await expect(headerStatus(page)).toHaveCount(0);
-      await expect(twinStat(page, 'LLM Calls')).toContainText('18');
-      await expect(twinStat(page, 'Cost')).toContainText('$0.0180');
+      await expect(twinCounts(page)).toContainText('18 calls');
+      await expect(twinCounts(page)).toContainText('0.018 USD');
 
       answer.release();
       await expect(twinResult(page)).toBeVisible();
-      await expect(page.getByText('$0.018', { exact: true })).toBeVisible();
-      await expect(page.getByText('18 LLM calls', { exact: true })).toBeVisible();
+      await expect(twinCounts(page)).toContainText('18 calls');
+      await expect(twinCounts(page)).toContainText('0.018 USD');
       await expect(runStatus(page)).toContainText(/\d+k tokens/);
       expect(named).toBe(posted.runKey);
     } finally {
@@ -833,7 +840,7 @@ test('a free or unknown twin has no usage figures on the card, Watch or Result',
         });
         await runTwin(page);
         await expect(twinResult(page)).toBeVisible();
-        await expect(page.getByText('run: twin-stub-run', { exact: true })).toBeVisible();
+        await expectTwinRecord(page);
         expect(await usageFigures(page)).toEqual([]);
       } finally {
         await context.close();
@@ -872,7 +879,7 @@ test('a pair started after a twin is a run of its own, and the twin\'s late answ
       });
       await runTwin(page);
       await expect(twinResult(page)).toBeVisible();
-      await expect(page.getByText('18 LLM calls', { exact: true })).toBeVisible();
+      await expect(twinCounts(page)).toContainText('18 calls');
       expect(twinKey).toMatch(/^[A-Za-z0-9_-]{8,64}$/);
 
       const pairKey = await startPair(page);
@@ -880,8 +887,8 @@ test('a pair started after a twin is a run of its own, and the twin\'s late answ
       // The pair is on Watch with its own payer; nothing of the twin's result or figures is left.
       await expect(pairHead(page)).toContainText('on your own API key');
       await expect(twinResult(page)).toHaveCount(0);
-      await expect(page.getByText('18 LLM calls', { exact: true })).toHaveCount(0);
-      await expect(page.getByText('$0.018', { exact: true })).toHaveCount(0);
+      await expect(twinCounts(page)).toHaveCount(0);
+      await expect(page.getByText(/18 calls|0\.018/)).toHaveCount(0);
     } finally {
       await context.request.post('/clear').catch(() => undefined);
       await context.close();
@@ -901,7 +908,7 @@ test('a pair started after a twin is a run of its own, and the twin\'s late answ
         await route.fulfill({ response }).catch(() => undefined);
       });
       await runTwin(page);
-      await expect(twinStat(page, 'LLM Calls')).toContainText('18');
+      await expect(twinCounts(page)).toContainText('18 calls');
 
       const pairKey = await startPair(page);
       expect(twinKey).not.toBe(pairKey);
@@ -911,7 +918,7 @@ test('a pair started after a twin is a run of its own, and the twin\'s late answ
       await expect(pairHead(page)).toContainText('on your own API key');
       await expect(twinResult(page)).toHaveCount(0);
       await expect(twinRunning(page)).toHaveCount(0);
-      await expect(twinStat(page, 'LLM Calls')).toHaveCount(0);
+      await expect(twinCounts(page)).toHaveCount(0);
       await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', /^Turn 1 of \d+ on screen$/);
       await expect(pairRunning(page)).toBeVisible();
     } finally {
@@ -1038,11 +1045,13 @@ test('a twin still opening keeps both Run tabs locked after the run on screen is
         body: JSON.stringify({ error: 'No run left today on the free demo.' }),
       }));
       await runTwin(page);
-      await expect(page.getByText('Digital twin failed', { exact: true })).toBeVisible();
+      // Watch says why, and offers no Try again: the same press would be refused as before.
+      await expect(page.locator('#twin-failure')).toContainText('The run did not start: No run left today on the free demo.');
+      await expect(page.getByRole('region', { name: 'Why the run ended' }).getByRole('button')).toHaveText(['Back to the Digital twin', 'Clear']);
+      await page.getByRole('button', { name: 'Back to the Digital twin', exact: true }).click();
       await expect(twinTab(page)).toHaveAttribute('aria-selected', 'true');
-      const address = new URL(page.url());
-      expect(address.searchParams.get('replay')).toBe(replay);
-      expect(address.searchParams.get('make')).toBe('twin');
+      await expect.poll(() => new URL(page.url()).searchParams.get('replay')).toBe(replay);
+      expect(new URL(page.url()).searchParams.get('make')).toBe('twin');
       await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
     } finally {
       await context.close();
@@ -1066,7 +1075,7 @@ test('a twin\'s answer or failure while a Start is out leaves the page on Simula
         });
         await runTwin(page);
         // The server has opened the twin's run: the row is free while its answer is out.
-        await expect(twinStat(page, 'LLM Calls')).toContainText('18');
+        await expect(twinCounts(page)).toContainText('18 calls');
         await openTab(page, 'quickstart');
         await expect(simulationTab(page)).not.toHaveAttribute('aria-disabled', 'true');
 
@@ -1696,7 +1705,7 @@ for (const [layoutIndex, layout] of BUILDER_LAYOUTS.entries()) {
           const release = await driveBuilderState(page, side, 'twin-running');
           await captureBuilder(page, side, `twin-running-${layout.width}-${look}.png`, layout);
           release();
-          await expect(page.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
+          await expect(twinResult(page)).toBeVisible();
           await builderToTop(page);
           await captureBuilder(page, side, `twin-result-${layout.width}-${look}.png`, layout);
         } finally {

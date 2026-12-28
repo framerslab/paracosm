@@ -16,6 +16,8 @@ interface RunPlayBarProps {
   announces?: boolean;
   /** The run sent a verdict: its end holds one. */
   verdict?: boolean;
+  /** What the run's end is called on the line: a pair's Verdict, a digital twin's Result. */
+  endName?: string;
   turnTitle: (turn: number) => { label: string; authored: boolean };
   focusTurn: () => void;
   focusVerdict: () => void;
@@ -87,8 +89,8 @@ const INTERACTIVE = [
   '[data-testid^="living-colony-grid"]',
 ].join(',');
 
-/** The pair's arrived turns and the controls for reading them. */
-export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrupted: cutShort = stopped, verdict = false, announces = false, turnTitle, focusTurn, focusVerdict, onPlay, focus }: RunPlayBarProps) {
+/** A run's arrived turns and the controls for reading them: a pair's, a larger run's or a digital twin's. */
+export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrupted: cutShort = stopped, verdict = false, endName = 'Verdict', announces = false, turnTitle, focusTurn, focusVerdict, onPlay, focus }: RunPlayBarProps) {
   const sight = useBarSight(focus?.on === true);
   const { selected, newest, endReady, endSeen, mode, speed, hasBack, hasForward } = playhead;
   const atEnd = selected === 'end';
@@ -99,14 +101,14 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
   const showLatest = !endSeen && !stopped;
   const canLatest = showLatest && (endReady || newest !== null && selected !== newest);
   const playing = mode !== 'hold' && !atEnd && (!stopped || mode === 'replay');
-  // At the verdict the key plays the run again from turn 1.
+  // At its end the key plays the run again from turn 1.
   const playLabel = atEnd ? 'Watch it again' : playing ? 'Pause' : 'Play';
-  const valueText = atEnd ? 'Verdict' : onScreen === 0 ? 'Waiting for turn 1'
+  const valueText = atEnd ? endName : onScreen === 0 ? 'Waiting for turn 1'
     : `Turn ${onScreen} of ${total} on screen${cutShort && onScreen === newest ? '. The run stopped here.' : ''}`;
   const buttonLabel = newest !== null && selected !== newest && !endReady ? `Turn ${newest} is in` : 'Latest';
   // A screen reader hears each turn once, as it comes on screen, with its crisis when its title is in by then;
   // a title or a run length that arrives later changes nothing it has said.
-  const announced = atEnd ? 'Verdict' : onScreen > 0 ? `${turnTitle(onScreen).label}. Turn ${onScreen} of ${total}.` : '';
+  const announced = atEnd ? endName : onScreen > 0 ? `${turnTitle(onScreen).label}. Turn ${onScreen} of ${total}.` : '';
   const [said, setSaid] = useState(() => ({ position: (atEnd ? 'end' : onScreen) as WatchTurn | 0, text: announced }));
   const spoken = heldAnnouncement(said, atEnd ? 'end' : onScreen, announced);
   if (spoken !== said) setSaid(spoken);
@@ -277,8 +279,8 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
       data-menu={speedOpen || undefined}>
       {/* A run that plays (a saved run from turn 1, Watch it again) reaches its verdict by itself as the reveal: the note is for a reader who holds a turn. */}
       {announces && endReady && !endSeen && newest !== null && mode !== 'replay' && <p className={styles.announcement} role="status">
-        {verdict
-          ? `The verdict is in. Press Latest to see it, or keep going and it follows turn ${newest}.`
+        {verdict || endName !== 'Verdict'
+          ? `The ${endName.toLowerCase()} is in. Press Latest to see it, or keep going and it follows turn ${newest}.`
           : `The run is over. Press Latest to see its end, or keep going and it follows turn ${newest}.`}
       </p>}
       <div className={styles.controls}>
@@ -302,7 +304,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
             const end = position === 'end';
             const arrived = end ? endReady : received.has(position);
             const interrupted = cutShort && position === newest;
-            const { label, authored } = end ? { label: 'Verdict', authored: false } : turnTitle(position);
+            const { label, authored } = end ? { label: endName, authored: false } : turnTitle(position);
             return <span key={position}
               className={styles.mark}
               data-run-mark={position}
@@ -316,14 +318,14 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
               onClick={() => pick(position)}
             >
               <span className={styles.point}>{interrupted ? '!' : ''}</span>
-              {end ? <span className={styles.endLabel}>Verdict</span>
+              {end ? <span className={styles.endLabel}>{endName}</span>
                 : (markCount < 100 || position % 10 === 0) && <span className={styles.number} data-run-number>{position}</span>}
             </span>;
           })}
           {selectedIndex >= 0 && <span className={styles.ring} aria-hidden="true" data-end={atEnd} />}
         </div>
         <span className={styles.compactTurn} data-many={markCount > 8 || undefined} aria-hidden="true">
-          {atEnd ? 'Verdict' : onScreen > 0 ? `Turn ${onScreen} of ${total}` : 'Waiting for turn 1'}
+          {atEnd ? endName : onScreen > 0 ? `Turn ${onScreen} of ${total}` : 'Waiting for turn 1'}
         </span>
         {/* A screen reader hears each turn once, as it comes on screen, with its crisis; then the verdict. */}
         <span className="sr-only" aria-live="polite">{spoken.text}</span>

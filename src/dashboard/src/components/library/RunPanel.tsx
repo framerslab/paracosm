@@ -63,7 +63,7 @@ import { forgetDeletedTwin } from '../digital-twin/keptTwin.js';
 export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
 import { costFact, dateWords, DIGITAL_TWIN, leadersWords, outcomeWords, pointWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 /** Why a digital twin's panel has no Reports and no Compare key. */
-export const TWIN_KEYS_NOTE = 'A digital twin’s result and its playback open on Watch. Reports and Compare are for a Simulation’s runs.';
+export const TWIN_KEYS_NOTE = 'A digital twin’s result and its turns open on Watch. Reports and Compare are for a Simulation’s runs.';
 
 /** What the panel says when the run's file did not load. */
 export const RUN_FILE_FAILED = 'This run’s file did not load.';

@@ -6,9 +6,7 @@ import { TURN_STEP_MS, type RunPlayhead } from '../../hooks/useRunPlayhead';
 import { RunPlayBar } from './RunPlayBar';
 import { useScenarioContext } from '../../App';
 import { sendEvent } from '../../analytics/send';
-import { DigitalTwinPanel } from '../digital-twin/DigitalTwinPanel';
-import { DigitalTwinProgress } from '../digital-twin/DigitalTwinProgress';
-import type { RunArtifact } from '../../../../engine/schema/index.js';
+import { TwinRunView, type TwinRunViewProps } from '../digital-twin/TwinRunView';
 import { useCitationContext } from '../../hooks/useCitationRegistry';
 import { useToolContext } from '../../hooks/useToolRegistry';
 import { ActorBar } from '../layout/ActorBar';
@@ -91,42 +89,14 @@ interface SimViewProps {
   /** App-level launching flag — survives tab navigation so users can
    *  switch to viz/chat/etc. and come back to a still-loading sim. */
   launching?: boolean;
-  /** Digital-twin artifact returned by /api/quickstart/simulate-intervention
-   *  (or a loaded JSON file with subject + intervention). When set,
-   *  SimView replaces the parallel-actor layout with DigitalTwinPanel
-   *  rendered against this single artifact. */
-  interventionArtifact?: RunArtifact | null;
-  /** While set (and no artifact yet), SimView renders DigitalTwinProgress
-   *  with subject + intervention echo plus the live SSE event log. The
-   *  payload carries just the prefilled subject + intervention shapes
-   *  the dashboard knew about when the user clicked Run; once the
-   *  artifact lands, App.tsx clears this field and DigitalTwinPanel
-   *  renders the full result. */
-  interventionRunning?: {
-    subject: { id: string; name: string; profile?: Record<string, unknown> };
-    intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
-  } | null;
-  /** The state the Digital Twin views read: the run this page started,
-   *  whichever scenario it is in. Falls back to `state`. */
-  interventionState?: GameState;
-  /** True when the Digital Twin views may show the run's dollar and call
-   *  figures: a run on the visitor's own key that the server acknowledged
-   *  under its key. Unset shows none. */
-  interventionUsage?: boolean;
+  /** The digital twin on screen: its run while it goes, stopped or failed,
+   *  and its result, a kept one's included. While set, its own view stands in
+   *  place of the parallel-actor layout, which has no place for a twin. */
+  twin?: TwinRunViewProps | null;
   /** A saved digital twin is on its way (its replay has named itself and
    *  its result has not come): SimView holds its loading shapes in place of
-   *  the parallel-actor layout, which has no place for a twin. */
-  interventionPending?: boolean;
-  /** True once the twin the progress view shows was stopped before its last
-   *  turn: the view keeps what arrived and plays it back, and no result
-   *  follows. */
-  interventionStopped?: boolean;
-  /** Clears the intervention artifact so SimView returns to the standard
-   *  parallel-actor layout. */
-  onInterventionDismiss?: () => void;
-  /** Downloads the twin's run file. Absent when the page holds none of the
-   *  run's events to write. */
-  onInterventionDownload?: () => void;
+   *  the parallel-actor layout. */
+  twinPending?: boolean;
   /** A turn asked for from Chat whose row Watch is to show. Only the
    *  side-by-side layout has turn rows, so while one is asked Watch opens
    *  in it, a cohort of more than 50 included. */
@@ -138,39 +108,15 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, verdictNext, pick = null, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, interventionArtifact, interventionRunning, interventionPending = false, interventionState = state, interventionUsage = false, interventionStopped = false, onInterventionDismiss, onInterventionDownload, askedTurn = null }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, verdictNext, pick = null, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, twin = null, twinPending = false, askedTurn = null }: SimViewProps) {
   const scenario = useScenarioContext();
-  // Digital-twin short-circuit: when the dashboard receives an artifact
-  // produced by simulateIntervention (subject + intervention populated),
-  // we replace the entire SIM body with DigitalTwinPanel. Single-actor
-  // intervention runs do not slot into the parallel-actor layout, so
-  // mixing the two would just confuse the read.
-  if (interventionArtifact) {
-    return (
-      <div className={styles.root}>
-        <div className={styles.scrollableBody}>
-          <DigitalTwinPanel artifact={interventionArtifact} state={interventionState} onDismiss={onInterventionDismiss} onDownload={onInterventionDownload} showUsage={interventionUsage} />
-        </div>
-      </div>
-    );
-  }
+  // A digital twin has a view of its own. Its one leader does not slot into
+  // the parallel-actor layout, so mixing the two would only confuse the read.
+  if (twin) return <TwinRunView key={twin.run} {...twin} />;
   // A saved twin whose result is still on its way: the tab's loading shapes,
   // with the feed's own Retry when the saved run stopped arriving.
-  if (interventionPending) {
+  if (twinPending) {
     return <TabLoading tab="SimView" scenarioRetrying={scenarioRetrying} failed={feedFailed} onRetry={retryFeed} />;
-  }
-  // Live phase: server is still streaming SSE events for this run. We
-  // know the prefilled subject + intervention from the click that
-  // initiated it, so we can render their cards immediately and let the
-  // event log + counters fill in as broadcast() pushes events through.
-  if (interventionRunning) {
-    return (
-      <div className={styles.root}>
-        <div className={styles.scrollableBody}>
-          <DigitalTwinProgress state={interventionState} subject={interventionRunning.subject} intervention={interventionRunning.intervention} showUsage={interventionUsage} stopped={interventionStopped} />
-        </div>
-      </div>
-    );
   }
   const citationRegistry = useCitationContext();
   const toolRegistry = useToolContext();

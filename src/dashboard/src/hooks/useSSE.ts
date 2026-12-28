@@ -351,6 +351,12 @@ export interface UseSSEOptions {
    * stream's replay, and its run events are still this page's to send.
    */
   launchedRunKey?: string | null;
+  /**
+   * The key of a Digital Twin run this tab started before the page was loaded
+   * again, null for none. Its run is the page's own from the first connection
+   * on, as followRun makes it: shown whichever scenario it is in. Read once.
+   */
+  ownRunKey?: string | null;
 }
 
 /** The reason of a run the server let go of before the page saw its end: the page's own, no frame of a run carries it. */
@@ -444,7 +450,7 @@ export function useSSE(options: UseSSEOptions = {}) {
   // so it knows its own run from any other on the stream. That run is shown
   // whichever scenario it is in, and every other page goes on judging it by
   // its scenario. Read when an event arrives, as above.
-  const ownRunKeyRef = useRef<string | null>(null);
+  const ownRunKeyRef = useRef<string | null>(options.ownRunKey ?? null);
   // The page's own run while it is yet to open: from followRun until the run
   // opens, its request is answered or the page leaves it. A stream opened
   // with its token meanwhile is on no run, and waits for it.

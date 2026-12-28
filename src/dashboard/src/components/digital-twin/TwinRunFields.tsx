@@ -117,6 +117,8 @@ export interface TwinRun {
   followExample(): void;
   /** The card was cleared. */
   clear(): void;
+  /** The card took the fields of a twin opened from its record. */
+  restore(kept: TwinRunDraft): void;
   /** Asks the server for its list of worlds again. */
   refreshWorlds(): void;
 }
@@ -236,6 +238,7 @@ export function useTwinRun(kept: TwinRunDraft, example: TwinExampleWorld | null)
     setTurns: (text) => setDraft((was) => ({ ...was, turns: text })),
     followExample: () => setDraft((was) => ({ ...was, world: null, decider: null })),
     clear: () => setDraft(DEFAULT_RUN_DRAFT),
+    restore: setDraft,
     refreshWorlds,
   };
 }

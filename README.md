@@ -455,21 +455,44 @@ typed. The run's models are told the duration and judge at each turn whether
 the change is running, and a run's file records no turn as inside or outside
 it, so the line says nothing of what a model decided. A world that names no
 unit of time for its turns, or one whose unit has no length in days or
-months, says so in place of a comparison. **Watch** repeats the line under
-the change's duration and names the world and the decider, and the result
-repeats the line and names the decider.
+months, says so in place of a comparison. On **Watch**, **What this run was
+given** repeats the line beside the subject, the change, the world and the
+decider.
 
 Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
-Run digital twin opens the twin's turns as they arrive, then its result. A run
+Run digital twin opens the twin's turns as they arrive, then its Result. A run
 on the hosted demo's keys shows no dollar, token or call figure.
+
+A twin's run has one mark a turn on the run line and one block a turn. A block
+says what happened, what the departments read, what was decided and why, and
+what moved: each figure from its value at the turn before, in the names and
+units of the world the twin runs in. **Show the log** opens the turn's events.
+The arrow keys move between the turns that have arrived. A phone shows one
+turn at a time, a tablet two side by side, and a wide window the turns beside
+the figures drawn turn by turn. A world of more than one person shows its
+people on the living grid.
+
+When the run is over, **Result** draws each figure from the first turn to the
+last and lists the decisions in order with their reasons. **Watch it again**
+plays the turns from the first. **Change one thing** goes back to the Digital
+twin tab with its fields kept, on the name of the change. For a twin opened
+from Library, a link or a file, it fills that tab from the twin's record, and
+leaves a twin you wrote there as it is.
+
+A run that fails says so where it was, with the turn it stopped at and the
+cause, and keeps the turns that arrived. **Back to the Digital twin** returns
+to the fields, and **Try again** runs the same twin once more, except where the
+same press would be refused again, as with a refused key or a day with no free
+run left; there **Clear** takes the failure off the page. A reload while a twin
+runs goes on with it.
 
 A running twin has the **Stop** a pair has, at the top of Watch (on a phone,
 for a run that is not on your own key, **Stop the run** in the run actions
 menu). It asks first, then ends the run on the server: the model call that is
 out comes back, and the twin makes none after it. Watch then says at which
-turn you stopped it and keeps the turns and events that arrived, with
-**Replay**, **Reset** and a slider to step through them. A stopped twin shows
-no result, since the run never reached one. **Go to Run** opens the Digital
+turn you stopped it and keeps the turns that arrived, which the run line plays
+from the first. A stopped twin shows no result, since the run never reached
+one. **Go to Run** opens the Digital
 twin tab with its fields as you left them; the card takes its next run once
 the stopped run's last model call has come back. Stopping keeps the free run
 used. Starting another run while a twin runs stops the twin the same way.
@@ -477,18 +500,18 @@ used. Starting another run while a twin runs stops the twin the same way.
 A digital twin that finishes is kept as a Simulation's run is: the server
 saves it for the browser that ran it, under the same limits, and saving it
 calls no model. A reload of the page that ran it opens the result again, with
-its **Playback**, at the saved run's address (`/sim?tab=sim&replay=<id>`).
+its turns, at the saved run's address (`/sim?tab=sim&replay=<id>`).
 **Library** lists it among the saved replays as a digital twin, by its subject
 and its change, with its scenario, turns, date and cost. Its row has
 **Watch**, which opens the result in the twin's own view, **Copy link** and
 **Delete**; **Reports** and **Compare** are for a Simulation's runs, as the
-open run says. **Download file** on the result writes the twin's run file,
+open run says. **Download the record** on the result writes the twin's run file,
 which **Choose a file** in Studio, or a drop on the dashboard, opens in the
 same view; a file that holds no twin's result, or one that cannot be read, is
 refused by its name. While the result is open, **Save** in the run actions menu
-writes that same file, and **Copy link** there copies the saved run's address,
-which opens on Watch. **Clear · run another** takes the result off the page and returns
-to the Digital twin tab; the saved run stays in Library until it is deleted
+writes that same file, and **Copy link**, there and on the result, copies the
+saved run's address, which opens on Watch. **Clear** takes the result off the
+page and returns to the Digital twin tab; the saved run stays in Library until it is deleted
 there or newer runs take its place. A twin that failed, was stopped or was
 replaced by another run keeps nothing. On Watch, a result opened again shows
 no dollar, token or call figure.

@@ -216,7 +216,7 @@ if (EDIT) {
     }
     if (shown.problem) throw new Error(shown.problem);
 
-    const result = page.getByRole('heading', { name: 'Digital Twin · Intervention Result' });
+    const result = page.getByRole('heading', { name: 'Result', exact: true });
     await result.first().waitFor({ state: 'visible', timeout: 30_000 });
     marks.result = now();
     shown.resultHeading = await result.first().textContent();

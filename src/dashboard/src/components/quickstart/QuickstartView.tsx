@@ -60,8 +60,8 @@ export interface QuickstartViewProps {
   showsDigitalTwin?: boolean;
   /** Forwarded to the InterventionDemoCard. When the digital-twin run
    *  completes, App.tsx receives the artifact, parks it in
-   *  interventionArtifact state, and switches to the SIM tab so
-   *  DigitalTwinPanel renders. The run's key comes with it, so App.tsx
+   *  interventionArtifact state, and switches to the SIM tab, where the
+   *  twin's view shows its Result. The run's key comes with it, so App.tsx
    *  drops the answer of a run the page has left since, and so does the
    *  run key the answer names, which the run's spend is shown under. */
   onInterventionResult?: (artifact: RunArtifact, runKey: string, acknowledged: string | null) => void;
@@ -81,18 +81,18 @@ export interface QuickstartViewProps {
   onSimulationStarting?: (starting: boolean) => void;
   /** Fired the instant the user clicks Run inside InterventionDemoCard,
    *  before the fetch lands. App.tsx uses it to switch to SIM
-   *  immediately so live SSE events from the run render in
-   *  DigitalTwinProgress while the synchronous fetch is still in
-   *  flight. Carries the prefilled subject + intervention. */
+   *  immediately so the run's turns show in the twin's view as they
+   *  arrive, while the synchronous fetch is still in flight. Carries the prefilled subject + intervention. */
   onInterventionStart?: (payload: {
     runKey: string;
     runToken: string;
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }) => void | Promise<void>;
-  /** Returns the visitor to the Run tab after a digital-twin failure.
-   *  Returns false if the visitor has already left that run. */
-  onInterventionError?: (message: string, runKey: string) => boolean | void;
+  /** Keeps a digital twin's failure on Watch, with its cause; `again` is
+   *  false where the same twin would be refused again. Returns false if the
+   *  visitor has already left that run. */
+  onInterventionError?: (message: string, runKey: string, again?: boolean) => boolean | void;
   /** Forwarded to the InterventionDemoCard: the run's answer was lost on its
    *  way. When App.tsx goes on with the run from its stream, what the run came
    *  to: null, or the words of its failure. */
