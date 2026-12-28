@@ -57,12 +57,16 @@
  * height held or resting and nothing after it moves. Neither state moves
  * the bar's place, so the two never trade places back and forth.
  *
+ * This is Simulation's band. Its parts (the key, the run line, the bar that
+ * is held, the notice and the at-limit view) are the Digital twin tab's as
+ * well (digital-twin/TwinStartBand.tsx), so one key stands in one place on
+ * both. Only the tab that shows holds its bar and counts its view.
+ *
  * @module paracosm/dashboard/quickstart/first-screen/StartBand
  */
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { sizeBucket } from '../../../../../analytics/first-screen-events.js';
 import { sendEvent, sendRunEvent } from '../../../analytics/send';
-import { VISITOR_KEY_TRANSPORT_REFUSAL } from '../../../../../engine/provider/credentials.js';
 import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
 import { studioRunAccepted } from '../../../analytics/studioRun';
 import { createSettingsKeyHref } from '../../../tab-routing';
@@ -86,6 +90,7 @@ import {
   type Payer,
 } from './effectiveLaunch';
 import {
+  FAILURE_WORDS,
   atLimitChoice,
   classifyLaunchFailure,
   clockHands,
@@ -93,6 +98,7 @@ import {
   resetClockTime,
   type ClockTime,
   type LaunchFailureKind,
+  type VisibleFailure,
 } from './launchFailure';
 import { BrokenLinkMark, WarningGlyph } from './marks';
 import { pickNames, readPendingPick } from './runPick';
@@ -117,7 +123,6 @@ import {
   ADD_KEY_IN_SETTINGS,
   CLEAR_DRAFT,
   GO_TO_DRAFT,
-  COULD_NOT_REACH,
   CHECKING_FREE_RUNS,
   NOTICE_COUNT_LOADING,
   NOTICE_COUNT_UNLIMITED,
@@ -126,8 +131,6 @@ import {
   RUN_DID_NOT_START,
   RUN_END,
   SAVED_RUNS_NOT_LOADED,
-  SERVER_BUSY,
-  SLOTS_IN_USE,
   START,
   STARTING,
   START_WHEN_ONLINE,
@@ -206,29 +209,17 @@ export interface StartBandProps {
 
 /** What the key is doing between a press and the run's opening. */
 type Stage = 'checking' | 'writing' | 'starting';
-/** What the band shows. */
-type BandState = Stage | 'ready' | 'waiting' | 'unloaded' | 'offline' | 'limit' | 'held';
+/** What the band shows; `running`, a digital twin whose answer is still out, is the Digital twin tab's alone. */
+export type BandState = Stage | 'running' | 'ready' | 'waiting' | 'unloaded' | 'offline' | 'limit' | 'held';
 /** The band's layout: phone from 320 px, narrow from 600, tablet from 768, desktop from 1,100, wide from 1,440. */
 type Layout = 'phone' | 'narrow' | 'tablet' | 'desktop' | 'wide';
-
-/** The sentence above Start for each failure but the day's limit, which takes the band to its at-limit state. */
-type VisibleFailure = Exclude<LaunchFailureKind, 'limit'> | 'key_refused';
-
-const FAILURE_WORDS: Record<VisibleFailure, string> = {
-  offline: COULD_NOT_REACH,
-  busy: SERVER_BUSY,
-  slots: SLOTS_IN_USE,
-  'visitor-key-transport': VISITOR_KEY_TRANSPORT_REFUSAL,
-  key_refused: 'Your API key was refused. Check your API key in Settings.',
-  other: RUN_DID_NOT_START,
-};
 
 /** Up to this many turns the run line draws one mark a turn; past it, a ruler. */
 const MARKS_UP_TO = 20;
 /** The turns the run line's outlines are drawn for while the scenario has not loaded. */
 const LOADING_TURNS = 6;
 
-function useLayout(): Layout {
+export function useLayout(): Layout {
   const narrow = useMediaQuery('(min-width: 600px)');
   const tablet = useMediaQuery('(min-width: 768px)');
   const desktop = useMediaQuery('(min-width: 1100px)');
@@ -280,17 +271,23 @@ export function RunLine({ turns, end, outline }: { turns: number; end: string; o
 const HELD_WORDS_ID = 'start-held-words';
 
 /** The key: Start over the run's length, or the words of what it waits for. */
-function StartKey({ state, launch, scenarioName, writing, onPress }: {
+export function StartKey({ state, launch, starts, writing = 0, waitingWords, describedBy = HELD_WORDS_ID, keyRef, onPress }: {
   state: BandState;
-  launch: EffectiveLaunch | null;
-  scenarioName: string;
-  writing: number;
+  launch: Pick<EffectiveLaunch, 'payer' | 'size' | 'turns'> | null;
+  /** What it starts, as its spoken name says it: the scenario, or the digital twin of a subject. */
+  starts: string;
+  writing?: number;
+  /** The words while the run it started is on its way, where they are not Starting. */
+  waitingWords?: string;
+  /** The id of the sentence that says why a held key is inactive. */
+  describedBy?: string;
+  keyRef?: Ref<HTMLButtonElement>;
   onPress: () => void;
 }) {
   if (state === 'held') {
-    // Held by a waiting draft: no fill, and the sentence beside it says why.
+    // Held by a waiting draft, or by a twin with no names: no fill, and the sentence beside it says why.
     return (
-      <button type="button" className={styles.key} data-testid="start-key" aria-disabled="true" aria-describedby={HELD_WORDS_ID}>
+      <button ref={keyRef} type="button" className={styles.key} data-testid="start-key" aria-disabled="true" aria-describedby={describedBy}>
         <span className={styles.words} data-testid="start-words">{START}</span>
       </button>
     );
@@ -300,8 +297,8 @@ function StartKey({ state, launch, scenarioName, writing, onPress }: {
     // The key is named from its content, so its name starts with the word it shows: one line a screen reader reads,
     // the scenario and the length in words it reads well, and the two lines drawn for the eye, hidden from it.
     return (
-      <button type="button" className={styles.key} data-testid="start-key" onClick={onPress}>
-        <span className="sr-only">{startSpoken({ ...line, scenario: scenarioName })}</span>
+      <button ref={keyRef} type="button" className={styles.key} data-testid="start-key" onClick={onPress}>
+        <span className="sr-only">{startSpoken({ ...line, scenario: starts })}</span>
         <span className={styles.first} data-testid="start-first" data-read-exception="primary-key-label" aria-hidden="true">{START}</span>
         <span className={styles.second} data-testid="start-second" data-read-exception="primary-key-label" aria-hidden="true">
           {startSecondLine(line)}
@@ -311,11 +308,11 @@ function StartKey({ state, launch, scenarioName, writing, onPress }: {
   }
   const words = state === 'offline' ? YOU_ARE_OFFLINE
     : state === 'writing' ? writingLeaders(writing)
-      : state === 'starting' ? STARTING
+      : state === 'starting' || state === 'running' ? waitingWords ?? STARTING
         : state === 'unloaded' ? START
           : CHECKING_FREE_RUNS;
   return (
-    <button type="button" className={styles.key} data-testid="start-key" aria-disabled="true">
+    <button ref={keyRef} type="button" className={styles.key} data-testid="start-key" aria-disabled="true">
       <span className={styles.words} data-testid="start-words">{words}</span>
     </button>
   );
@@ -385,7 +382,7 @@ function ReplayKey({ choice }: { choice: { kind: 'own' | 'team'; row: SessionRow
 }
 
 /** The host's count sentence, with the reset time when the server gave one. */
-function hostCountLine(rateLimit: RateLimitState): string {
+export function hostCountLine(rateLimit: RateLimitState): string {
   const { status, answer } = rateLimit;
   if (status === 'loading') return NOTICE_COUNT_LOADING;
   if (status === 'unlimited') return NOTICE_COUNT_UNLIMITED;
@@ -398,16 +395,19 @@ function hostCountLine(rateLimit: RateLimitState): string {
   });
 }
 
+/** What a tab's band says comes after the day's free runs, by whether a saved run is listed; null for nothing. */
+type AfterWords = (hasSavedRun: boolean) => string | null;
+
 /**
  * The notice on the host's keys, as its lines: the day's count with its
  * reset time when the server gave one, then what comes after the limit when
  * there is a limit or the count is unread.
  */
-function hostNoticeLines(facts: ServerFacts): { count: string; after: string | null } {
+function hostNoticeLines(facts: ServerFacts, afterWords: AfterWords): { count: string; after: string | null } {
   const { rateLimit, sessions } = facts;
   return {
     count: hostCountLine(rateLimit),
-    after: rateLimit.status === 'ready' || rateLimit.status === 'error' ? noticeAfter(sessions.rows.length > 0) : null,
+    after: rateLimit.status === 'ready' || rateLimit.status === 'error' ? afterWords(sessions.rows.length > 0) : null,
   };
 }
 
@@ -419,10 +419,12 @@ function hostNoticeLines(facts: ServerFacts): { count: string; after: string | n
  * self-hosted server: whose keys the run uses, and the estimate where one is
  * owed.
  */
-function StartNotice({ who, launch, facts, keyProvider, inBar = false }: {
+function StartNotice({ who, estimate, facts, afterWords, keyProvider, inBar = false }: {
   who: Payer;
-  launch: EffectiveLaunch;
+  /** What the run is estimated to cost, off the host's keys; null where no figure is known. */
+  estimate: string | null;
   facts: ServerFacts;
+  afterWords: AfterWords;
   keyProvider?: string;
   /** True while the held bar carries the host's notice beside Start. */
   inBar?: boolean;
@@ -431,7 +433,7 @@ function StartNotice({ who, launch, facts, keyProvider, inBar = false }: {
     <p className={styles.sentence} data-text="body" data-testid={testId} role={status ? 'status' : undefined}>{words}</p>
   );
   if (who === 'host') {
-    const { count, after } = hostNoticeLines(facts);
+    const { count, after } = hostNoticeLines(facts, afterWords);
     return (
       <div
         className={inBar ? `${styles.notice} ${styles.noticeInBar}` : styles.notice}
@@ -443,14 +445,6 @@ function StartNotice({ who, launch, facts, keyProvider, inBar = false }: {
       </div>
     );
   }
-  const estimate = launch.size > 2 || who === 'own'
-    ? estimateLine({
-      who,
-      usd: estimateQuickstartCostUSD(launch.size).toFixed(2),
-      provider: launch.provider ? providerName(launch.provider) : undefined,
-      models: launch.models ? modelNames(launch.models) : undefined,
-    })
-    : null;
   return (
     <div className={styles.notice} data-testid="start-notice">
       {paragraph('notice-pays', who === 'own' ? noticeOwnKey(keyProvider) : NOTICE_SERVER)}
@@ -473,9 +467,10 @@ function scrollerOf(el: HTMLElement): HTMLElement | null {
  * is below the visible area) or rests in its place. Also keeps the bar
  * above the consent bar while that shows, and the view's bottom scroll
  * padding equal to what the bars cover, so no control reached by keyboard
- * is under either.
+ * is under either. Run's two tabs share the view that scrolls: the band of the
+ * tab that is hidden measures nothing and sets nothing on it.
  */
-function useHeldBar(layout: Layout, limited: boolean) {
+export function useHeldBar(layout: Layout, limited: boolean, shown = true) {
   const bar = useRef<HTMLDivElement | null>(null);
   const place = useRef<HTMLSpanElement | null>(null);
   const lines = useRef<HTMLDivElement | null>(null);
@@ -485,9 +480,9 @@ function useHeldBar(layout: Layout, limited: boolean) {
   useLayoutEffect(() => {
     const barEl = bar.current;
     const placeEl = place.current;
-    if (!barEl || !placeEl) return undefined;
+    if (!shown || !barEl || !placeEl) return undefined;
     const scroller = scrollerOf(barEl);
-    const screen = barEl.closest<HTMLElement>('[data-testid="run-first-screen"]');
+    const screen = barEl.closest<HTMLElement>('[data-run-screen]');
     let frame = 0;
     let consentWatched: Element | null = null;
     const sizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => schedule());
@@ -505,7 +500,9 @@ function useHeldBar(layout: Layout, limited: boolean) {
       const covered = consentBox && consentBox.height > 0 ? Math.max(0, Math.round(foot - consentBox.top)) : 0;
       // A consent bar that covers more than half the view leaves no room to stand above it: the bar keeps its place.
       const lift = covered > (foot - view.top) / 2 ? 0 : covered;
-      barEl.style.setProperty('--start-lift', `${lift}px`);
+      // A held part stops at the view's own bottom padding: taken back, so no strip of the page passes under the bar.
+      const padding = scroller ? parseFloat(getComputedStyle(scroller).paddingBottom) || 0 : 0;
+      barEl.style.setProperty('--start-lift', `${lift - padding}px`);
       const height = barEl.offsetHeight;
       setHeld(placeEl.getBoundingClientRect().top + height > foot - lift + 1);
       // The two lines over the key on a phone stand above the bar's own box.
@@ -537,7 +534,7 @@ function useHeldBar(layout: Layout, limited: boolean) {
       measure.current = () => {};
     };
     // The bar is another part of the page at each layout, and while no free run is left.
-  }, [layout, limited]);
+  }, [layout, limited, shown]);
 
   // The lines show and go with the bar's state; what they cover is measured again.
   useLayoutEffect(() => {
@@ -547,7 +544,8 @@ function useHeldBar(layout: Layout, limited: boolean) {
   return { bar, place, lines, held };
 }
 
-function useRunImpressions(entry: RunEntry | null, state: BandState, shown: boolean, kept?: { current: RunImpressions }) {
+/** Counts the band's view once for an entry to Run, whichever of its tabs shows first: both bands share `kept`. */
+export function useRunImpressions(entry: RunEntry | null, state: BandState, shown: boolean, kept?: { current: RunImpressions }) {
   const own = useRef<RunImpressions>(noRunImpressions());
   const counted = kept ?? own;
 
@@ -593,6 +591,215 @@ function savedRunRow(run: SavedRun): SessionRow {
   return { id: run.id, createdAt: run.createdAt ?? 0, eventCount: 0, scenarioId: run.scenarioId, scenarioName: run.scenarioName, turnCount: run.turns };
 }
 
+/** Said above the inactive key while the page is offline. */
+export function OfflineLine() {
+  return (
+    <p className={styles.problem} data-testid="start-offline" aria-live="polite" data-text="body">
+      <BrokenLinkMark className={styles.problemMark} />
+      <span>{START_WHEN_ONLINE}</span>
+    </p>
+  );
+}
+
+/** Said above Start when a run did not start, in one sentence beside its mark. */
+export function FailureLine({ offline, words }: { offline: boolean; words: string }) {
+  return (
+    <p className={styles.problem} data-testid="start-failure" role="alert" data-text="body">
+      {offline ? <BrokenLinkMark className={styles.problemMark} /> : <WarningGlyph className={styles.problemMark} />}
+      <span>{words}</span>
+    </p>
+  );
+}
+
+/** The refs and the state of a band's bar, as {@link useHeldBar} gives them. */
+export type HeldBar = ReturnType<typeof useHeldBar>;
+
+/**
+ * The band while no free run is left: when the runs come back beside a clock
+ * face, what can be done until then, and in Start's place the saved run that
+ * plays with no model call. `idleKeys`, a tab's own inactive Start and the key
+ * beside it, stand there where no saved run does; `wordsId` is the id of the
+ * sentence that says none is left, which describes that Start.
+ */
+export function LimitBand({ layout, hold, afterWords, link, idleKeys, wordsId }: {
+  layout: Layout;
+  hold: HeldBar;
+  /** The second paragraph, by whether a saved run can be replayed; null leaves it out. */
+  afterWords: AfterWords;
+  /** The link under the replay key. */
+  link: { href: string; words: string; testId: string; onClick?: () => void };
+  idleKeys?: ReactNode;
+  wordsId?: string;
+}) {
+  const scenario = useScenarioContext();
+  const facts = useServerFacts();
+  const { rateLimit, sessions } = facts;
+  const { bar, place, lines, held } = hold;
+  const [trying, setTrying] = useState(false);
+  const choice = sessions.status === 'ready' ? atLimitChoice(sessions.rows) : { kind: 'neither' as const };
+  // With neither a run of this browser's nor the team's: the server's example run of the scenario, or of Mars Genesis.
+  const example = useSavedRun(scenario.id, sessions.status === 'ready' && choice.kind === 'neither');
+  const limitChoice = choice.kind !== 'neither' ? choice : example.chosen ? { kind: 'team' as const, row: savedRunRow(example.chosen.run) } : null;
+  // The saved-run list, or the server's example runs it falls back to, did not load: said with Try again.
+  const savedRunsFailed = sessions.status === 'error' || (sessions.status === 'ready' && choice.kind === 'neither' && example.failed);
+  // The reset time as the server last said it; none when the count could not be read again.
+  const resetAt = rateLimit.status === 'ready' ? rateLimit.answer?.resetAt : undefined;
+  const time = resetAt === undefined ? undefined : formatResetTime(resetAt) || undefined;
+  const clock = resetAt !== undefined && time ? resetClockTime(resetAt) : null;
+  const reset = atLimitReset(time, limitScope(facts));
+  const after = afterWords(sessions.status === 'ready' && (sessions.rows.length > 0 || limitChoice !== null));
+  const retry = () => {
+    if (trying) return;
+    if (sessions.status !== 'error') {
+      example.retry();
+      return;
+    }
+    setTrying(true);
+    void sessions.refresh().finally(() => setTrying(false));
+  };
+  return (
+    <div className={idleKeys ? `${styles.band} ${styles.twoKeys}` : styles.band} data-testid="start-band" data-state="limit" data-layout={layout}>
+      <div className={styles.limit} data-testid="at-limit">
+        <div className={styles.resetRow}>
+          {clock && <ClockFace time={clock} />}
+          <p id={wordsId} className={styles.sentence} data-text="body" data-testid="at-limit-reset" role="status">{reset}</p>
+        </div>
+        {after && <p className={styles.sentence} data-text="body" data-testid="at-limit-after">{after}</p>}
+      </div>
+      <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
+      <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
+        {held && (
+          <div ref={lines} className={`${styles.lines} ${styles.over}`} data-testid="start-bar-lines">
+            <p>{reset}</p>
+          </div>
+        )}
+        <div className={styles.limitKeys}>
+          {savedRunsFailed
+            ? (
+              <div className={styles.problem} data-testid="sessions-failed">
+                <BrokenLinkMark className={styles.problemMark} />
+                <span className={styles.problemWords} role="status">{SAVED_RUNS_NOT_LOADED}</span>
+                <button
+                  type="button"
+                  className={styles.tryAgain}
+                  onClick={retry}
+                  aria-disabled={trying ? 'true' : undefined}
+                >
+                  {trying ? TRYING : TRY_AGAIN}
+                </button>
+              </div>
+            )
+            : limitChoice ? <ReplayKey choice={limitChoice} />
+              : idleKeys && <div className={styles.row} data-row="start row">{idleKeys}</div>}
+          <a className={styles.textLink} data-testid={link.testId} href={link.href} onClick={link.onClick}>
+            {link.words}
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The band while a run can start, or while it waits: the notice, the run
+ * line, and the bar that stays in view with the key. One layout for both of
+ * Run's tabs; a tab with a second key beside Start (`besideKey`) gives the
+ * run line a row of its own below the desktop's width.
+ */
+export function BandView({ state, layout, hold, known, who, facts, afterWords, keyProvider, estimate = null, runLine, problem, startKey, besideKey, over, below }: {
+  state: BandState;
+  layout: Layout;
+  hold: HeldBar;
+  /** False until the page knows the run and whose keys it uses: no notice is drawn. */
+  known: boolean;
+  who: Payer;
+  facts: ServerFacts;
+  afterWords: AfterWords;
+  keyProvider?: string;
+  /** What the run is estimated to cost, off the host's keys; null where no figure is known. */
+  estimate?: string | null;
+  runLine: ReactNode;
+  /** What is wrong, or what the key waits for, in the bar above it. */
+  problem: ReactNode;
+  startKey: ReactNode;
+  besideKey?: ReactNode;
+  /** What stands directly over the bar: a pair's optional question. */
+  over?: ReactNode;
+  below?: ReactNode;
+}) {
+  const { bar, place, lines, held } = hold;
+  // The held bar's lines: on the host's keys the whole notice (the day's count with its reset time, then what
+  // comes after), or whose keys the run uses.
+  const hostLines = known && who === 'host' ? hostNoticeLines(facts, afterWords) : null;
+  const barLines: string[] | null = !known
+    ? null
+    : hostLines
+      ? [hostLines.count, ...(hostLines.after ? [hostLines.after] : [])]
+      : [who === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER];
+
+  const lineInBar = (layout === 'narrow' && !besideKey) || layout === 'desktop' || layout === 'wide';
+  const noticeAfterBar = layout === 'desktop' || layout === 'wide';
+  const linesOver = layout === 'phone' || layout === 'narrow';
+  const barWords = barLines && !problem ? barLines : null;
+
+  // Held, the bar carries the notice beside Start before any scroll: on the host's keys the whole notice, otherwise whose keys the run uses.
+  const heldLines = held && barWords
+    ? (
+      <div
+        ref={lines}
+        className={linesOver ? `${styles.lines} ${styles.over}` : styles.lines}
+        data-testid="start-bar-lines"
+      >
+        {barWords.map((line, i) => (
+          <p key={i} data-testid={hostLines ? (i === 0 ? 'bar-count' : 'bar-after') : undefined} role={hostLines && i === 0 ? 'status' : undefined}>{line}</p>
+        ))}
+      </div>
+    )
+    : null;
+  // Resting, a bar whose lines stand in its row keeps their room unseen and unread, so the bar is one height held
+  // or resting and nothing after it moves when it comes to rest.
+  const restingRoom = !held && barWords && !linesOver
+    ? (
+      <div className={`${styles.lines} ${styles.room}`} aria-hidden="true" data-testid="start-bar-room">
+        {barWords.map((line, i) => <p key={i}>{line}</p>)}
+      </div>
+    )
+    : null;
+  const wordsBeside = heldLines ?? restingRoom;
+  // While the held bar carries the host's notice, the notice in the page keeps its room unseen: the count shows once.
+  const notice = known
+    ? <StartNotice who={who} estimate={estimate} facts={facts} afterWords={afterWords} keyProvider={keyProvider} inBar={heldLines !== null && hostLines !== null} />
+    : null;
+
+  return (
+    <div className={besideKey ? `${styles.band} ${styles.twoKeys}` : styles.band} data-testid="start-band" data-state={state} data-layout={layout}>
+      {!noticeAfterBar && notice}
+      {!lineInBar && runLine}
+      {over}
+      <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
+      <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
+        {linesOver && heldLines}
+        {problem}
+        <div className={styles.row} data-row="start row">
+          {startKey}
+          {besideKey}
+          {lineInBar && layout === 'narrow' && runLine}
+          {layout === 'desktop' && (
+            <div className={styles.beside}>
+              {runLine}
+              {wordsBeside}
+            </div>
+          )}
+          {layout === 'wide' && runLine}
+          {(layout === 'tablet' || layout === 'wide') && <div className={styles.side}>{wordsBeside}</div>}
+        </div>
+      </div>
+      {noticeAfterBar && notice}
+      {below}
+    </div>
+  );
+}
+
 export function StartBand({ entry, shown = true, impressions, size, onStart, onBusy, draft = null, onePress = false }: StartBandProps) {
   const scenario = useScenarioContext();
   const ready = useScenarioReady();
@@ -603,7 +810,6 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   const [stage, setStage] = useState<Stage | null>(null);
   const [writing, setWriting] = useState(0);
   const [failure, setFailure] = useState<VisibleFailure | null>(null);
-  const [trying, setTrying] = useState(false);
   const pressed = useRef(false);
 
   // Read on each render: the Settings tab may have saved a key since.
@@ -616,7 +822,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
   const launch = ready && payerKnown ? effectiveLaunch(facts, scenario, settings, size, who) : null;
   const { rateLimit } = facts;
   const noneLeft = who === 'host' && noFreeRunLeft(facts);
-  const { bar, place, lines, held } = useHeldBar(layout, stage === null && online && launch !== null && noneLeft);
+  const hold = useHeldBar(layout, stage === null && online && launch !== null && noneLeft, shown);
 
   const state: BandState = stage
     ?? (!online ? 'offline'
@@ -760,106 +966,25 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     // Acts on the band's state alone: each press and saved run reads the render it is called from.
   }, [onePress, state, pressStage]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const { sessions } = facts;
-  const choice = sessions.status === 'ready' ? atLimitChoice(sessions.rows) : { kind: 'neither' as const };
-  // At the limit with neither a run of this browser's nor the team's: the server's example run of the scenario, or of Mars Genesis.
-  const example = useSavedRun(scenario.id, state === 'limit' && sessions.status === 'ready' && choice.kind === 'neither');
-  const limitChoice = choice.kind !== 'neither' ? choice : example.chosen ? { kind: 'team' as const, row: savedRunRow(example.chosen.run) } : null;
-  // The saved-run list, or the server's example runs it falls back to, did not load: said with Try again.
-  const savedRunsFailed = sessions.status === 'error' || (sessions.status === 'ready' && choice.kind === 'neither' && example.failed);
-
   if (state === 'limit') {
-    // The reset time as the server last said it; none when the count could not be read again.
-    const resetAt = rateLimit.status === 'ready' ? rateLimit.answer?.resetAt : undefined;
-    const time = resetAt === undefined ? undefined : formatResetTime(resetAt) || undefined;
-    const clock = resetAt !== undefined && time ? resetClockTime(resetAt) : null;
-    const reset = atLimitReset(time, limitScope(facts));
-    const retry = () => {
-      if (trying) return;
-      if (sessions.status !== 'error') {
-        example.retry();
-        return;
-      }
-      setTrying(true);
-      void sessions.refresh().finally(() => setTrying(false));
-    };
-    const settingsHref = createSettingsKeyHref(window.location.href);
     return (
-      <div className={styles.band} data-testid="start-band" data-state={state} data-layout={layout}>
-        <div className={styles.limit} data-testid="at-limit">
-          <div className={styles.resetRow}>
-            {clock && <ClockFace time={clock} />}
-            <p className={styles.sentence} data-text="body" data-testid="at-limit-reset" role="status">{reset}</p>
-          </div>
-          <p className={styles.sentence} data-text="body" data-testid="at-limit-after">
-            {atLimitAfter(sessions.status === 'ready' && (sessions.rows.length > 0 || limitChoice !== null))}
-          </p>
-        </div>
-        <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
-        <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
-          {held && (
-            <div ref={lines} className={`${styles.lines} ${styles.over}`} data-testid="start-bar-lines">
-              <p>{reset}</p>
-            </div>
-          )}
-          <div className={styles.limitKeys}>
-            {savedRunsFailed
-              ? (
-                <div className={styles.problem} data-testid="sessions-failed">
-                  <BrokenLinkMark className={styles.problemMark} />
-                  <span className={styles.problemWords} role="status">{SAVED_RUNS_NOT_LOADED}</span>
-                  <button
-                    type="button"
-                    className={styles.tryAgain}
-                    onClick={retry}
-                    aria-disabled={trying ? 'true' : undefined}
-                  >
-                    {trying ? TRYING : TRY_AGAIN}
-                  </button>
-                </div>
-              )
-              : limitChoice && <ReplayKey choice={limitChoice} />}
-            <a
-              className={styles.textLink}
-              data-testid="add-key-link"
-              href={settingsHref}
-              onClick={() => sendEvent('qs_no_run_left_action', { action: 'add_key' })}
-            >
-              {ADD_KEY_IN_SETTINGS}
-            </a>
-          </div>
-        </div>
-      </div>
+      <LimitBand layout={layout} hold={hold} afterWords={atLimitAfter} link={{
+        href: createSettingsKeyHref(window.location.href),
+        words: ADD_KEY_IN_SETTINGS,
+        testId: 'add-key-link',
+        onClick: () => sendEvent('qs_no_run_left_action', { action: 'add_key' }),
+      }} />
     );
   }
 
   const waitingDrawn = state === 'waiting' || state === 'unloaded' || state === 'checking' || state === 'writing' || state === 'starting' || state === 'held';
-  const runLine = (
-    <RunLine
-      turns={launch ? launch.turns : LOADING_TURNS}
-      end={size > 2 ? RUN_END.report : RUN_END.verdict}
-      outline={waitingDrawn}
-    />
-  );
-  const keyProvider = who === 'own' ? keyProviderName(settings) : undefined;
-  // The held bar's lines: on the host's keys the whole notice (the day's count with its reset time, then what
-  // comes after), or whose keys the run uses.
-  const hostLines = launch && who === 'host' ? hostNoticeLines(facts) : null;
-  const barLines: string[] | null = !launch
-    ? null
-    : hostLines
-      ? [hostLines.count, ...(hostLines.after ? [hostLines.after] : [])]
-      : [who === 'own' ? ownKeyPays(keyProvider) : NOTICE_SERVER];
+  const { sessions } = facts;
+  const choice = sessions.status === 'ready' ? atLimitChoice(sessions.rows) : { kind: 'neither' as const };
 
   // What is wrong, said in the bar above the key: the page is offline, or the run did not start.
   let problem: ReactNode = null;
   if (state === 'offline') {
-    problem = (
-      <p className={styles.problem} data-testid="start-offline" aria-live="polite">
-        <BrokenLinkMark className={styles.problemMark} />
-        <span>{START_WHEN_ONLINE}</span>
-      </p>
-    );
+    problem = <OfflineLine />;
   } else if (state === 'held' && draft) {
     const keys = draft;
     problem = (
@@ -883,12 +1008,7 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
       </div>
     );
   } else if (failure && state === 'ready') {
-    problem = (
-      <p className={styles.problem} data-testid="start-failure" role="alert">
-        {failure === 'offline' ? <BrokenLinkMark className={styles.problemMark} /> : <WarningGlyph className={styles.problemMark} />}
-        <span>{FAILURE_WORDS[failure]}</span>
-      </p>
-    );
+    problem = <FailureLine offline={failure === 'offline'} words={FAILURE_WORDS[failure]} />;
   }
 
   // With a free run left, a visitor with a saved run of their own can replay it from beside Start.
@@ -900,72 +1020,50 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     )
     : null;
 
-  const lineInBar = layout === 'narrow' || layout === 'desktop' || layout === 'wide';
-  const noticeAfterBar = layout === 'desktop' || layout === 'wide';
-  const linesOver = layout === 'phone' || layout === 'narrow';
-  const barWords = barLines && !problem ? barLines : null;
-
-  // Held, the bar carries the notice beside Start before any scroll: on the host's keys the whole notice, otherwise whose keys the run uses.
-  const heldLines = held && barWords
-    ? (
-      <div
-        ref={lines}
-        className={linesOver ? `${styles.lines} ${styles.over}` : styles.lines}
-        data-testid="start-bar-lines"
-      >
-        {barWords.map((line, i) => (
-          <p key={i} data-testid={hostLines ? (i === 0 ? 'bar-count' : 'bar-after') : undefined} role={hostLines && i === 0 ? 'status' : undefined}>{line}</p>
-        ))}
-      </div>
-    )
-    : null;
-  // Resting, a bar whose lines stand in its row keeps their room unseen and unread, so the bar is one height held
-  // or resting and nothing after it moves when it comes to rest.
-  const restingRoom = !held && barWords && !linesOver
-    ? (
-      <div className={`${styles.lines} ${styles.room}`} aria-hidden="true" data-testid="start-bar-room">
-        {barWords.map((line, i) => <p key={i}>{line}</p>)}
-      </div>
-    )
-    : null;
-  const besideKey = heldLines ?? restingRoom;
-  // While the held bar carries the host's notice, the notice in the page keeps its room unseen: the count shows once.
-  const notice = launch
-    ? <StartNotice who={who} launch={launch} facts={facts} keyProvider={keyProvider} inBar={heldLines !== null && hostLines !== null} />
+  const estimate = launch && who !== 'host' && (launch.size > 2 || who === 'own')
+    ? estimateLine({
+      who,
+      usd: estimateQuickstartCostUSD(launch.size).toFixed(2),
+      provider: launch.provider ? providerName(launch.provider) : undefined,
+      models: launch.models ? modelNames(launch.models) : undefined,
+    })
     : null;
 
   return (
-    <div className={styles.band} data-testid="start-band" data-state={state} data-layout={layout}>
-      {!noticeAfterBar && notice}
-      {!lineInBar && runLine}
-      {/* A pair's optional question, directly over Start: it changes nothing in the run, and Start sends none of it.
-          While the band waits it keeps its room unseen: a day with no free run left asks nobody, so no key shows and then goes. */}
-      {(ready || state === 'waiting') && size === 2 && <WinnerPick key={scenario.id} waiting={state === 'waiting'} scenarioId={scenario.id} names={pickNames(scenario, chosenLeaders(scenario.id, settings))} />}
-      <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
-      <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
-        {linesOver && heldLines}
-        {problem}
-        <div className={styles.row} data-row="start row">
-          <StartKey
-            state={state}
-            launch={launch}
-            scenarioName={scenario.labels.name}
-            writing={writing}
-            onPress={() => { void press(); }}
-          />
-          {layout === 'narrow' && runLine}
-          {layout === 'desktop' && (
-            <div className={styles.beside}>
-              {runLine}
-              {besideKey}
-            </div>
-          )}
-          {layout === 'wide' && runLine}
-          {(layout === 'tablet' || layout === 'wide') && <div className={styles.side}>{besideKey}</div>}
-        </div>
-      </div>
-      {noticeAfterBar && notice}
-      {lastRun}
-    </div>
+    <BandView
+      state={state}
+      layout={layout}
+      hold={hold}
+      known={launch !== null}
+      who={who}
+      facts={facts}
+      afterWords={noticeAfter}
+      keyProvider={who === 'own' ? keyProviderName(settings) : undefined}
+      estimate={estimate}
+      runLine={(
+        <RunLine
+          turns={launch ? launch.turns : LOADING_TURNS}
+          end={size > 2 ? RUN_END.report : RUN_END.verdict}
+          outline={waitingDrawn}
+        />
+      )}
+      problem={problem}
+      startKey={(
+        <StartKey
+          state={state}
+          launch={launch}
+          starts={scenario.labels.name}
+          writing={writing}
+          onPress={() => { void press(); }}
+        />
+      )}
+      // A pair's optional question, directly over Start: it changes nothing in the run, and Start sends none of it.
+      // While the band waits it keeps its room unseen: a day with no free run left asks nobody, so no key shows and then goes.
+      over={(ready || state === 'waiting') && size === 2
+        ? <WinnerPick key={scenario.id} waiting={state === 'waiting'} locked={stage !== null} scenarioId={scenario.id}
+          names={pickNames(scenario, chosenLeaders(scenario.id, settings))} />
+        : null}
+      below={lastRun}
+    />
   );
 }

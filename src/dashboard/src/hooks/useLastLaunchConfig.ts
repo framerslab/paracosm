@@ -1,4 +1,4 @@
-import { hasKeyField, VISITOR_KEY_FIELDS } from '../../../engine/provider/credentials.js';
+import { hasKeyField, VISITOR_KEY_FIELDS, type VisitorKeyField } from '../../../engine/provider/credentials.js';
 import type { ActorAuthorship } from '../../../engine/types.js';
 import { isEconomicsProfileId, type DashboardEconomicsProfileId } from '../components/settings/economicsProfiles.js';
 import { MODEL_TIERS, type TierModels } from '../components/settings/modelTiers.js';
@@ -60,6 +60,16 @@ export interface KeyOverrides {
 
 /** The fields a visitor's keys are kept under: two model providers and four search services. */
 export const KEY_NAMES = ['openai', 'anthropic', 'serper', 'firecrawl', 'tavily', 'cohere'] as const satisfies ReadonlyArray<keyof KeyOverrides>;
+
+/** The request field each key travels in. OpenAI's is the plain `apiKey`: it was the first provider, and its name stuck. */
+export const KEY_REQUEST_FIELDS: Readonly<Record<keyof KeyOverrides, VisitorKeyField>> = {
+  openai: 'apiKey',
+  anthropic: 'anthropicKey',
+  serper: 'serperKey',
+  firecrawl: 'firecrawlKey',
+  tavily: 'tavilyKey',
+  cohere: 'cohereKey',
+};
 
 /** Default seed used when the stored config lacks a numeric `seed`. */
 const DEFAULT_SEED = 950;
@@ -465,15 +475,7 @@ export function forgetTabKeyOverrides(names: ReadonlyArray<keyof KeyOverrides> =
  * overrides through to their API field names. Pure function — does
  * not touch storage.
  *
- * Each override key maps to a specific request field name:
- * - `openai` → `apiKey` (historical naming — OpenAI is the default
- *   provider so the generic name stuck)
- * - `anthropic` → `anthropicKey`
- * - `serper` → `serperKey`
- * - `firecrawl` → `firecrawlKey`
- * - `tavily` → `tavilyKey`
- * - `cohere` → `cohereKey`
- *
+ * Each key goes under its request field ({@link KEY_REQUEST_FIELDS}).
  * Missing override keys are NOT added to the output (vs always
  * present with `undefined`), so the fetch body stays clean.
  */
@@ -484,11 +486,6 @@ export function buildNextRunConfig(
   const nextSeed =
     (typeof prev.seed === 'number' ? prev.seed : DEFAULT_SEED) + 1;
   const next: Record<string, unknown> = { ...prev, seed: nextSeed };
-  if (overrides.openai) next.apiKey = overrides.openai;
-  if (overrides.anthropic) next.anthropicKey = overrides.anthropic;
-  if (overrides.serper) next.serperKey = overrides.serper;
-  if (overrides.firecrawl) next.firecrawlKey = overrides.firecrawl;
-  if (overrides.tavily) next.tavilyKey = overrides.tavily;
-  if (overrides.cohere) next.cohereKey = overrides.cohere;
+  for (const name of KEY_NAMES) if (overrides[name]) next[KEY_REQUEST_FIELDS[name]] = overrides[name];
   return next;
 }

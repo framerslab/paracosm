@@ -13,8 +13,8 @@
  * of the saved session is in server-app-twin-kept.test.ts.
  *
  * Every test goes through createMarsServer over HTTP with the scenario JSON
- * under scenarios/. Only the engine is stubbed: `intervene` would call a
- * model on every turn.
+ * under scenarios/. Only the engine is stubbed: `intervene`, and `simulate`
+ * for a subject with no change, would call a model on every turn.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -51,6 +51,7 @@ async function withServer(
   intervene: Intervene,
   run: (base: string) => Promise<void>,
   runPairSimulations: NonNullable<CreateMarsServerOptions['runPairSimulations']> = async () => {},
+  simulate: Intervene = async () => { throw new Error('this run has a change'); },
 ): Promise<void> {
   const appDir = mkdtempSync(join(tmpdir(), 'paracosm-digital-twin-events-'));
   const server = createMarsServer({
@@ -58,7 +59,7 @@ async function withServer(
     maxSimsPerDay: 0,
     runHistoryStore: createNoopRunHistoryStore(),
     runPairSimulations,
-    getDigitalTwinWorld: async () => ({ scenario, intervene }) as unknown as WorldModel,
+    getDigitalTwinWorld: async () => ({ scenario, intervene, simulate }) as unknown as WorldModel,
   });
   server.listen(0);
   await once(server, 'listening');
@@ -162,6 +163,8 @@ test("each engine event goes out as a sim event tagged with its leader, between 
     assert.deepEqual(frames.map(f => f.event).filter(e => e !== 'sim_saved'), ['active_scenario', 'status', 'sim', 'sim', 'result', 'complete']);
     assert.equal(frames[0].data.id, scenario.id);
     assert.equal(frames[0].data.runKey, 'page-run-key-1');
+    // Who pays is recorded with the run, as a pair's is: a baseline is held to it.
+    assert.equal(frames[0].data.payer, 'server');
     assert.equal(frames[1].data.maxTurns, 2);
     assert.equal(frames[1].data.phase, 'parallel');
     assert.deepEqual((frames[1].data.actors as Array<{ name: string }>).map(a => a.name), [LEADER]);
@@ -181,6 +184,31 @@ test("each engine event goes out as a sim event tagged with its leader, between 
     assert.ok(other.some(f => f.event === 'active_scenario'));
     assert.ok(other.some(f => f.event === 'complete'));
   });
+});
+
+test('a subject with no change streams as any twin does, says who pays on an own key, and its failure names no intervention', async () => {
+  let fails = false;
+  const engine = async ({ onEvent }: OnEvent) => {
+    onEvent?.(turnStart);
+    onEvent?.(turnDone);
+    if (fails) throw new Error('the engine stopped');
+    return { metadata: { runId: 'plain-1' }, subject: body().subject };
+  };
+  await withServer(async () => { throw new Error('there is no change to test'); }, async base => {
+    const { intervention: _change, ...plain } = body({ runKey: 'plain-run-key-1', apiKey: 'sk-visitor-key-of-this-test' });
+    const res = await post(base, '/api/quickstart/simulate-intervention', plain);
+    assert.equal(res.status, 200, await res.clone().text());
+    const frames = await readReplay(base);
+    assert.deepEqual(frames.map(f => f.event).filter(e => e !== 'sim_saved'), ['active_scenario', 'status', 'sim', 'sim', 'result', 'complete']);
+    assert.equal(frames[0].data.kind, 'intervention', 'the page follows it as it follows a twin');
+    assert.equal(frames[0].data.payer, 'own');
+    assert.equal(JSON.stringify(frames).includes('sk-visitor-key-of-this-test'), false, 'no key reaches the stream');
+
+    fails = true;
+    const failed = await post(base, '/api/quickstart/simulate-intervention', { ...plain, runKey: 'plain-run-key-2' });
+    assert.equal(failed.status, 500);
+    assert.equal(((await failed.json()) as { error: string }).error, 'The run with no change failed: the engine stopped');
+  }, undefined, engine);
 });
 
 test('a request that names no run key gets one from the server, and a malformed key is refused', async () => {

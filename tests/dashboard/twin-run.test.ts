@@ -16,10 +16,10 @@ import { TWIN_RUN_TURNS } from '../../src/server/digital-twin-example.js';
 import {
   DEFAULT_DIGITAL_TWIN_LEADER, TWIN_MAX_POPULATION, handleSimulateIntervention, type QuickstartDeps,
 } from '../../src/server/routes/quickstart.js';
-import { deciderName, lastsLine } from '../../src/dashboard/src/components/digital-twin/DigitalTwinPanel.js';
+import { deciderName, lastsLine } from '../../src/dashboard/src/components/digital-twin/twinTurns.js';
 import {
   DEFAULT_DECIDER, DEFAULT_RUN_DRAFT, TWIN_DEFAULT_TURNS, TWIN_DEFAULT_WORLD, TWIN_MOST_PEOPLE, TWIN_TURN_BOUNDS,
-  changeSpanLine, deciderOf, isDefaultRun, readRunDraft, turnTimes, turnsFieldText, turnsOf, twinRunLine, twinRunRequest, twinSizeLine,
+  changeSpanLine, deciderOf, idFromName, isDefaultRun, readRunDraft, turnTimes, turnsFieldText, turnsOf, twinRunLine, twinRunRequest, twinSizeLine,
   twinWorld, twinWorldChoices, worldClock, worldDeciders, worldSize,
 } from '../../src/dashboard/src/components/digital-twin/twin-run.js';
 
@@ -374,4 +374,13 @@ test('the route takes the most turns the card offers and refuses one more', asyn
   const over = await postTwin(twinRunRequest({ world: TWIN_DEFAULT_WORLD, decider: null, turns: TWIN_TURN_BOUNDS.max + 1 }));
   assert.equal(over.status, 400);
   assert.equal(over.handed.length, 0);
+});
+
+test('a subject or a change given no id takes one from its name, within what the route takes', () => {
+  assert.equal(idFromName('  Maria Chen ', 'subject'), 'maria-chen');
+  assert.equal(idFromName('12-week semaglutide + lifestyle protocol', 'change'), '12-week-semaglutide-lifestyle-protocol');
+  assert.equal(idFromName('Åsa Öberg', 'subject'), 'åsa-öberg');
+  assert.equal(idFromName('***', 'subject'), 'subject', 'a name with no letter or digit');
+  const long = idFromName('a very long name '.repeat(20), 'subject');
+  assert.ok(long.length <= 80 && !long.endsWith('-'), long);
 });

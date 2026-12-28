@@ -5,18 +5,23 @@ on:
     paths:
       - tests-e2e/web-servers.ts
       - src/dashboard/src/App.tsx
-      - src/dashboard/src/components/digital-twin/DigitalTwinPanel*
-      - src/dashboard/src/components/digital-twin/DigitalTwinProgress*
+      - src/dashboard/src/components/digital-twin/Twin*
+      - src/dashboard/src/components/digital-twin/twin*
+      - src/dashboard/src/components/digital-twin/useBaselineStart.ts
+      - src/dashboard/src/components/digital-twin/useSavedTwin.ts
+      - src/dashboard/src/components/digital-twin/useTwinWorld.ts
       - src/dashboard/src/components/sim/PairRunHead.tsx
+      - src/dashboard/src/components/sim/RunPlayBar*
       - tests-e2e/support/digital-twin-server.ts
       - tests-e2e/support/digital-twin-run.ts
       - src/dashboard/src/components/digital-twin/InterventionDemoCard*
-      - src/dashboard/src/components/digital-twin/TwinRunFields.tsx
-      - src/dashboard/src/components/digital-twin/twin-run.ts
+      - src/dashboard/src/components/quickstart/first-screen/StartBand*
       - src/dashboard/src/components/quickstart/QuickstartView.tsx
       - src/runtime/orchestrator/index.ts
       - tests/runtime/orchestrator-output.test.ts
       - tests-e2e/specs/digital-twin-events.spec.ts
+      - tests-e2e/specs/builder-tabs.spec.ts
+      - tests-e2e/specs/twin-baseline.spec.ts
       - .github/workflows/twin-result-pictures.yml
 
 permissions:
@@ -28,7 +33,7 @@ concurrency:
 
 jobs:
   capture:
-    name: Capture the twin result, failure and stop
+    name: Capture the twin's turns, result, failure, stop and its run with no change
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,14 +44,14 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: '24'
-      - name: Capture the card, the result and the stop in both looks and the failure in dark
+      - name: Capture the card, its Start in each state, the run turn by turn, its result, a failure, a stop and the run with no change beside it in both looks
         env:
           TWIN_RESULT_PICTURES: '1'
         run: |
           npm ci
           npm ci --prefix src/dashboard
           npx playwright install --with-deps chromium
-          npx playwright test tests-e2e/specs/digital-twin-events.spec.ts --project=chromium-desktop --grep @twin-picture
+          npx playwright test tests-e2e/specs/digital-twin-events.spec.ts tests-e2e/specs/twin-baseline.spec.ts tests-e2e/specs/builder-tabs.spec.ts --project=chromium-desktop --grep @twin-picture
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: twin-result-pictures-${{ github.event.pull_request.head.sha }}

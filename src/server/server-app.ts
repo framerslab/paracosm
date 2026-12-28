@@ -7,7 +7,7 @@ import { resolve, dirname, relative, sep } from 'node:path';
 import { pipeline } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
-import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, forkParentRouting, localModelRouting, resolveSimulationModels, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
+import { normalizeSimulationConfig, applyDemoCaps, countMissingOrders, forkParentRouting, localModelRouting, resolveSimulationModels, DEMO_EXECUTION, DEMO_PROVIDER, minutesForTurns, MIN_SIMULATION_ACTORS, MAX_SIMULATION_ACTORS, MAX_SIMULATION_TURNS, type CostPreset, type NormalizedSimulationConfig, type SimulationSetupPayload } from '../cli/sim-config.js';
 import { runPairSimulations, runForkSimulation, runBatchSimulations, type BroadcastFn, type RunnerOptions } from '../cli/pair-runner.js';
 import {
   handleFetchSeed, handleCompileFromSeed, handleCompileFromSeedStatus,
@@ -31,10 +31,13 @@ import {
   credentialFingerprint,
   hasKeyField,
   hasProviderCredentials,
+  holdsVisitorKey,
   LOOPBACK_HOSTNAMES,
   normalizeCredential,
   resolveProviderFromCredentials,
+  VISITOR_KEY_FIELDS,
   VISITOR_KEY_TRANSPORT_REFUSAL,
+  type VisitorKeyField,
 } from '../engine/provider/credentials.js';
 import { hostedModelRouting, hostedRunModels } from './hosted-model-policy.js';
 import { addressDigest, baseUrlFor, isTextProvider, providerChoices, providerFacts, searchesByDefault, UnknownProviderError } from '../engine/provider/providers.js';
@@ -116,6 +119,7 @@ import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
 import { verdictCostUSD, verdictWinner } from './services/run-groups.js';
 import { unlink } from 'node:fs/promises';
 import { createExampleRunsReader, createSessionSummaries } from './services/example-runs.js';
+import { readTwinFirstRun, type BaselineThere, type TwinRunRouting } from './services/twin-baseline.js';
 import { isRunOutputFileName, removableRunFile, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
@@ -147,6 +151,7 @@ import {
   VERDICT_COST_KEY,
   readVisitorId,
   runCostUSD,
+  runHoldsKey,
   runRecording,
   tokenDigestOf,
   visitorCookie,
@@ -1691,9 +1696,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     /** The live run it is on, which that run's token reaches; null on a run that answers for every visitor. */
     readonly runKey: string | null;
     readonly conversation: string | null;
+    /** The keys of the visitor's it runs on, the request's or its run's; none on the server's own. Once it is routed to one provider, that one's alone. */
+    keys: Readonly<Partial<Record<VisitorKeyField, unknown>>>;
     /** Set when its conversation is cleared. */
     cleared: boolean;
-    /** Set when its visitor has the server forget their keys. */
+    /** Set when its visitor has the server forget a key it runs on. */
     keysForgotten: boolean;
   }
   /**
@@ -2343,15 +2350,25 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   /** The most worlds a dashboard on this computer keeps, one for each provider and model; the oldest leaves first. */
   const MAX_DIGITAL_TWIN_WORLDS = 8;
   /** The Digital Twin requests that have opened no run yet, oldest first: a stop, a newer run or Forget my keys of their visitor's is noted here. */
-  const waitingTwins = new Set<{ visitorId: string; key: string | undefined; tokenDigest: Buffer | null; leave: AbortController }>();
+  const waitingTwins = new Set<{
+    visitorId: string;
+    key: string | undefined;
+    tokenDigest: Buffer | null;
+    leave: AbortController;
+    /** The provider keys its run would hold: of those its request brought, the ones its calls use. */
+    keys: Readonly<Partial<Record<VisitorKeyField, unknown>>>;
+    /** The saved twin its run would be the baseline of. */
+    baselineOf: string | undefined;
+  }>();
   /**
    * Ends the wait of a visitor's Digital Twin requests, the one `runKey`
-   * names or all of them; true when there was one. A request that brings the
-   * token of one ends that one whoever's it is, and with no visitor (null)
-   * that one alone.
+   * names or all of them, and with `keys` those that brought one of these
+   * alone; true when there was one. A request that brings the token of one
+   * ends that one whoever's it is, and with no visitor (null) that one alone.
    */
-  const leaveWaitingTwins = (visitorId: string | null, runKey?: string, claim: RunClaim | null = null): boolean => {
+  const leaveWaitingTwins = (visitorId: string | null, runKey?: string, claim: RunClaim | null = null, keys?: readonly VisitorKeyField[]): boolean => {
     const leaving = [...waitingTwins].filter(twin => (runKey === undefined || twin.key === runKey)
+      && (keys === undefined || holdsVisitorKey(twin.keys, keys))
       && (twin.visitorId === visitorId || isClaimed(twin, claim)));
     for (const twin of leaving) twin.leave.abort();
     return leaving.length > 0;
@@ -2875,6 +2892,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         const override = {
           provenance: run.provenance,
           ...(totalCostUSD === undefined ? {} : { totalCostUSD }),
+          ...(run.baselineOf === null ? {} : { baselineOf: run.baselineOf }),
         };
         result = await sessionStore.saveSession(events, override, { owner: sessionOwner(run.visitorId), runKey: run.key });
       } finally {
@@ -4390,6 +4408,26 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         };
         // This request's entry in waitingTwins, when it is a Digital Twin's.
         let ownTwin: object | undefined;
+        /**
+         * Who pays for a Digital Twin run and the models it plays on, as its
+         * opening frame records them. The run's routing alone: `calls.model`
+         * is the draft's and the leaders' model, not every role's.
+         */
+        const twinRouting = (calls: QuickstartModelCalls, costPreset: CostPreset): TwinRunRouting => {
+          const modelRouting = localModelRouting({ provider: calls.provider, models: calls.runModels, baseUrl: calls.baseUrl }, env);
+          return {
+            payer: calls.apiKey || calls.anthropicKey ? 'own' : serverMode === 'hosted_demo' ? 'host' : 'server',
+            provenance: resolveRunProvenance({
+              provider: calls.provider,
+              ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
+              ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
+              ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
+              models: calls.runModels,
+              costPreset,
+            }, env),
+            ...(modelRouting ? { modelRouting } : {}),
+          };
+        };
         const quickstartDeps: QuickstartDeps = {
           compileVisitor: quickstartVisitor === ANONYMOUS_VISITOR ? undefined : quickstartVisitor,
           storeReadableCompile: (scenario, seedText) => installCompiledScenario(scenario, seedText, true),
@@ -4454,12 +4492,46 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           ...(options.compileFromSeed ? { compileFn: options.compileFromSeed } : {}),
           groundingOptions: options.quickstartGroundingOptions,
           outputDir: runsDir,
+          // A run with no change named as a saved twin's baseline is held to that
+          // twin: the caller's own on the hosted demo, any the store holds on a
+          // local server, whose operator is its one visitor. Another visitor's
+          // reads as one the store does not hold.
+          baseline: {
+            firstRun: async (sessionId) => {
+              const session = sessionStore ? await sessionStore.getSession(sessionId) : null;
+              if (!session) return null;
+              if (serverMode === 'hosted_demo') {
+                const owner = sessionOwner(readVisitorId(req));
+                if (owner === null || session.owner !== owner) return null;
+              }
+              return readTwinFirstRun(session);
+            },
+            // Under way: a request that came before this one and has opened no
+            // run yet, or the visitor's current run until its save is in the
+            // store. Then the store, which holds the ones that finished.
+            held: async (sessionId): Promise<BaselineThere | null> => {
+              const { visitorId } = runVisitorFor(req);
+              for (const twin of waitingTwins) {
+                if (twin === ownTwin) break;
+                if (twin.visitorId === visitorId && twin.baselineOf === sessionId && !twin.leave.signal.aborted) return { runKey: twin.key };
+              }
+              const current = liveRuns.current(visitorId);
+              if (current?.baselineOf === sessionId && !current.aborted && !current.errored && (current.inFlight || current.saving)) return { runKey: current.key };
+              const savedId = sessionStore ? await sessionStore.baselineHeld(sessionId) : null;
+              return savedId === null ? null : { savedId };
+            },
+            routing: twinRouting,
+            worldDigest: (scenario) => {
+              noteRunSourceDigest(scenario);
+              return scenarioSourceDigestOf(scenario);
+            },
+          },
           // A digital-twin run is its caller's run, as a /setup run is: it
           // replaces their current run and leaves every other visitor's
           // alone, and it holds a capacity slot until `finish`. Its events go
           // through the broadcast bound to it, so a late event of a twin its
           // visitor has since replaced is discarded.
-          openRun: (scenario, runKey, calls, costPreset, runToken) => {
+          openRun: (scenario, runKey, calls, costPreset, runToken, baselineOf) => {
             noteRunSourceDigest(scenario);
             // A twin on the caller's own key skips the day limit, as a /setup
             // run on one does, so its address holds all but one of the run
@@ -4480,18 +4552,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               scenario,
               seedText: briefFor(scenario.id, req, compiledScenarioMeta.get(scenario.id)?.seedText) ?? null,
               config: null,
-              // The run's routing alone: `calls.model` is the draft's and the
-              // leaders' model, not every role's.
-              provenance: resolveRunProvenance({
-                provider: calls.provider,
-                ...(calls.apiKey ? { apiKey: calls.apiKey } : {}),
-                ...(calls.anthropicKey ? { anthropicKey: calls.anthropicKey } : {}),
-                ...(calls.stayOnProvider ? { stayOnProvider: true } : {}),
-                models: calls.runModels,
-                costPreset,
-              }, env),
-              // A twin on a model on this machine says which, and a digest of where, as a /setup run does.
-              modelRouting: localModelRouting({ provider: calls.provider, models: calls.runModels, baseUrl: calls.baseUrl }, env),
+              // Who pays for it, the models it plays on and, on a model on this
+              // machine, which and a digest of where, as a /setup run says.
+              ...twinRouting(calls, costPreset),
+              // The first run it is a baseline for, which its saved row names.
+              baselineOf,
               runKey,
               token: runToken,
               ownKeyAddress: ownKeys?.apiKey || ownKeys?.anthropicKey ? IpRateLimiter.getIp(req, clientIpHeader) : null,
@@ -4514,12 +4579,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           },
           isRunKeyUsed: (runKey) => liveRuns.isKeyUsed(runKey),
           checkRoom: () => liveRuns.checkCapacity(quickstartVisitor),
-          waitToOpen: (runKey, runToken) => {
+          waitToOpen: (runKey, runToken, calls, baselineOf) => {
             const twin = {
               visitorId: runVisitorFor(req).visitorId,
               key: runKey,
               tokenDigest: runToken === undefined ? null : tokenDigestOf(runToken),
               leave: new AbortController(),
+              keys: calls.hostPaid ? {} : { apiKey: calls.apiKey, anthropicKey: calls.anthropicKey },
+              baselineOf,
             };
             ownTwin = twin;
             waitingTwins.add(twin);
@@ -5078,7 +5145,28 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
+    // POST /forget-keys lets go of the visitor's keys: those the body names
+    // by the fields a request brings them in (`{ "keys": ["apiKey"] }`), or,
+    // with no body, every one. What holds none of them goes on: a run or a
+    // chat on the server's own key, or on another key of theirs.
     if (req.url === '/forget-keys' && req.method === 'POST') {
+      let keys: readonly VisitorKeyField[] = VISITOR_KEY_FIELDS;
+      try {
+        const raw = await readBody(req, maxRequestBodyBytes);
+        const named: unknown = raw.trim() ? (JSON.parse(raw) as { keys?: unknown } | null)?.keys : undefined;
+        if (named !== undefined) {
+          const fields: readonly unknown[] = Array.isArray(named) ? named : [];
+          keys = VISITOR_KEY_FIELDS.filter(field => fields.includes(field));
+          if (keys.length === 0 || keys.length !== new Set(fields).size) {
+            res.writeHead(400, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
+            res.end(JSON.stringify({ error: `keys must name one or more of ${VISITOR_KEY_FIELDS.join(', ')}`, code: 'bad_keys' }));
+            return;
+          }
+        }
+      } catch (err) {
+        writeJsonError(res, err, 400);
+        return;
+      }
       const visitorId = readVisitorId(req);
       // The visitor's own run, and the one this tab started where another id
       // than the browser's holds it: either can hold a key of theirs, and so
@@ -5089,25 +5177,27 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // A Digital Twin whose scenario still compiles holds the key its request
       // brought, and would open and run on it: it opens none. The visitor's
       // own go, and the one whose token this brings.
-      leaveWaitingTwins(visitorId === ANONYMOUS_VISITOR ? null : visitorId, undefined, runClaimOf(req));
+      leaveWaitingTwins(visitorId === ANONYMOUS_VISITOR ? null : visitorId, undefined, runClaimOf(req), keys);
       const runs = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId), claimed]);
       // The runs their chats went to: those, else on a local server the
-      // shared run they watch, whose agents go and which stays.
+      // shared run they watch, which stays. Of its agents, those they asked
+      // go: another visitor who asks the same run keeps theirs.
       const chatRuns = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.watched(visitorId), claimed]);
-      let runConfigsDropped = 0;
-      for (const run of runs) if (run && (run.config || run.ownKeys)) runConfigsDropped += 1;
+      const holders = [...runs].filter((run): run is LiveRun => run !== undefined && runHoldsKey(run, keys));
       // A chat agent being built right now is not in the pool yet: its request closes it once it is.
       for (const chat of chatsInFlight) {
+        if (!holdsVisitorKey(chat.keys, keys)) continue;
         if (ids.has(chat.visitorId) || (claimed && chat.runKey === claimed.key)) chat.keysForgotten = true;
       }
       // Agents built on the example run or a saved run hold the key the chat
       // brought as well: they go with the rest.
       let chatAgentsDropped = 0;
-      for (const id of ids) chatAgentsDropped += chatAgentPool?.clearPoolOfVisitor(id) ?? 0;
-      for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key) ?? 0;
-      for (const run of runs) if (run) liveRuns.clear(run, 'keys_forgotten', visitorId);
+      for (const id of ids) chatAgentsDropped += chatAgentPool?.clearPoolOfVisitor(id, keys) ?? 0;
+      for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key, keys, run === claimed ? undefined : ids) ?? 0;
+      // A run that goes takes its other agents with it (onDrop, above).
+      for (const run of holders) liveRuns.clear(run, 'keys_forgotten', visitorId);
       res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
-      res.end(JSON.stringify({ runConfigsDropped, chatAgentsDropped }));
+      res.end(JSON.stringify({ runConfigsDropped: holders.length, chatAgentsDropped }));
       return;
     }
 
@@ -5252,14 +5342,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // A named run is nobody's live run: its people answer on the keys
         // the request brings, else the host's, never on a run's own.
         const chatRun = namedRun === null ? liveChatRun : undefined;
-        const asking: ChatInFlight = {
-          visitorId: chatVisitor, runKey: chatRun?.key ?? null, conversation: conversationId, cleared: false, keysForgotten: false,
-        };
-        inFlight = asking;
-        chatsInFlight.add(asking);
-        // Whether the keys it runs on were forgotten, or its conversation cleared, since this request arrived.
-        const keysForgottenSince = (): boolean => asking.keysForgotten;
-        const conversationClearedSince = (): boolean => asking.cleared;
 
         const ownChatCredentials = {
           apiKey: normalizeCredential(apiKey),
@@ -5287,6 +5369,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           && hasProviderCredentials(runChatCredentials)
           ? runChatCredentials
           : ownChatCredentials;
+        const asking: ChatInFlight = {
+          visitorId: chatVisitor, runKey: chatRun?.key ?? null, conversation: conversationId, keys: chatCredentials, cleared: false, keysForgotten: false,
+        };
+        inFlight = asking;
+        chatsInFlight.add(asking);
+        // Whether a key it runs on was forgotten, or its conversation cleared, since this request arrived.
+        const keysForgottenSince = (): boolean => asking.keysForgotten;
+        const conversationClearedSince = (): boolean => asking.cleared;
         const chatUserKey = hasProviderCredentials(chatCredentials);
         // The hosted demo's model policy (hosted-model-policy.ts), checked
         // before the chat limit counts the request.
@@ -5296,6 +5386,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           credentials: chatCredentials,
           requestedProvider: runOwnKeys?.provider,
         });
+        // Routed to one provider, the chat runs on that one's key alone.
+        if (chatRouting?.payer === 'visitor') asking.keys = { apiKey: chatRouting.apiKey, anthropicKey: chatRouting.anthropicKey };
         if (chatRouting?.payer === 'refused') {
           console.log('  [demo-mode] /chat refused: a host-paid chat needs the host OpenAI key');
           // The page says this refusal in its own words, with the way on: the visitor's own key.
@@ -5392,6 +5484,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             ...(savedModel ? { model: savedModel } : {}),
             ...(savedAddress ? { baseUrl: savedAddress } : {}),
           };
+          // It runs on none of the keys the request brought, so one taken away while the run was read is none of its own.
+          asking.keys = {};
+          asking.keysForgotten = false;
         }
 
         // Rate-limit chat per IP per hour. Runs against the host's
@@ -5614,6 +5709,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           runStopped,
           ...(lived ? { lived } : {}),
           ...(namedSource ? { visitor: chatVisitor } : {}),
+          asker: chatVisitor,
           ...(conversationKey !== undefined ? { conversation: conversationKey } : {}),
         };
         // The visitor forgot their keys while this agent was being built: it
@@ -6502,6 +6598,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         if (setupRouting) simConfig = { ...simConfig, stayOnProvider: true };
+        // A run holds the keys it can use and no other, so taking another key
+        // away in Settings leaves it running: on the demo the key of the
+        // provider it runs on, and anywhere a search service's only where it
+        // searches the web (below).
+        if (setupRouting?.payer === 'visitor') {
+          simConfig = { ...simConfig, apiKey: setupRouting.apiKey, anthropicKey: setupRouting.anthropicKey };
+        }
         if (setupRouting?.payer === 'host') {
           simConfig = applyDemoCaps(simConfig);
           console.log(
@@ -6518,6 +6621,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           .some(key => normalizeCredential(key) !== undefined);
         if (isHostedDemo && simConfig.liveSearch && !hasOwnSearchKey) {
           simConfig = { ...simConfig, liveSearch: false };
+        }
+        if (!simConfig.liveSearch) {
+          simConfig = { ...simConfig, serperKey: undefined, firecrawlKey: undefined, tavilyKey: undefined, cohereKey: undefined };
         }
 
         // `turns` is the absolute final turn, after the demo cap. A fork

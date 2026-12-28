@@ -18,8 +18,12 @@ export interface StoredSessionMeta {
   createdAt: number;
   /** `digital-twin` for a digital twin's saved run; absent for a Simulation's. */
   kind?: 'digital-twin';
-  /** A digital twin's subject and its change, by name; absent for a Simulation's, and where a twin's row names neither. */
-  twin?: { subject: string; intervention: string };
+  /** A digital twin's subject and its change, by name (null for a run with no change); absent for a Simulation's, and where a twin's row names neither. */
+  twin?: { subject: string; intervention: string | null };
+  /** The saved twin this run is the baseline of (the same run with no change), by its session's id, while the list holds it. */
+  baselineOf?: string;
+  /** This twin's newest saved baseline, by its session's id, while the list holds one. */
+  baseline?: string;
   scenarioId?: string;
   scenarioName?: string;
   leaderA?: string;

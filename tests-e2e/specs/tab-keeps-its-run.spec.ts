@@ -28,8 +28,8 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 import { twinEvents, twinRows } from '../support/digital-twin-run.js';
 import { dropRunFile, openTab } from '../support/frame.js';
 import { againItem, finishedRun } from '../support/run-again.js';
-import { clearRunOnScreen, removeKey, saveKey } from '../support/settings.js';
-import { noRunOnPage, pressStart } from '../support/start-run.js';
+import { clearRunOnScreen, keyRow, removeKey, saveKey } from '../support/settings.js';
+import { noRunOnPage, pressStart, pressTwinStart } from '../support/start-run.js';
 import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stub engine runs on a local server of its own.');
@@ -252,20 +252,26 @@ async function expectNextRun(tabs: Tabs, before: string, server = SERVER): Promi
   await expect.poll(async () => (await heldByTab(tabs.first)).runKey).toBe(await runHeldFor(await newerId(tabs), server));
 }
 
+/** A Digital Twin's view on Watch, by where its run stands. */
+const twinIn = (page: Page, phase: 'running' | 'over') => page.locator(`[data-testid="twin-run"][data-twin-phase="${phase}"]`);
+/** The heading of a finished twin's Result, and the key that takes it off the page. */
+const twinResult = (page: Page) => page.getByRole('heading', { name: 'Result', exact: true });
+const clearTwin = (page: Page) => page.getByRole('group', { name: 'Result actions' }).getByRole('button', { name: 'Clear', exact: true });
+
 /** Runs the Digital Twin card's first example and waits until the server has answered, while `answer` keeps that from the page. */
 async function runTwin(page: Page, answer: { answered: Promise<void> }): Promise<void> {
   await page.getByRole('button', { name: 'Patient · treatment' }).click();
-  await page.getByRole('button', { name: 'Run digital twin' }).click();
+  await pressTwinStart(page);
   // The server answers once the run is over: what the page shows from here came on its stream.
   await answer.answered;
-  await expect(page.getByRole('heading', { name: /Digital Twin · Running/ })).toBeVisible();
+  await expect(twinIn(page, 'running')).toBeVisible();
 }
 
-/** The whole run is on the twin's progress view. */
+/** The whole run is on the twin's view: each turn's block, with its lines of the log. */
 async function expectTwinProgress(page: Page): Promise<void> {
-  await expect(page.getByText(`${TWIN_ROWS} events`, { exact: true })).toBeVisible();
-  await expect(page.getByText('Turn 2: HbA1c is falling.')).toBeVisible();
-  await expect(page.getByText('Waiting for the first server event')).toHaveCount(0);
+  await expect(page.locator('[data-twin-log]')).toHaveCount(TWIN_ROWS);
+  await expect(page.locator('[data-twin-turn="2"] [data-twin-read]')).toContainText('Turn 2: HbA1c is falling.');
+  await expect(page.getByText('Waiting for the first turn')).toHaveCount(0);
 }
 
 async function withTabs(browser: Browser, address: string, body: (tabs: Tabs, line: Line) => Promise<void>, server = SERVER): Promise<void> {
@@ -369,8 +375,10 @@ test("a Digital Twin's progress shows its events as they arrive, though its tab'
     await expectTwinProgress(first);
 
     answer.letIn();
-    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
-    await expect(first.getByRole('heading', { name: `Playback · ${TWIN_ROWS} / ${TWIN_ROWS} events` })).toBeVisible();
+    await expect(twinResult(first)).toBeVisible();
+    // Its last turn, picked on the run line, shows every turn with every line of the log.
+    await first.locator('[data-run-mark="2"]').click();
+    await expectTwinProgress(first);
   });
 });
 
@@ -397,8 +405,8 @@ test("a run another tab starts shows in a tab whose Digital Twin it replaced, al
     await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected', { timeout: 20_000 });
     // The twin's own views keep its events, and its result; closed, they leave the tab the run its feed holds.
     answer.letIn();
-    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
-    await first.getByRole('button', { name: 'Clear · run another' }).click();
+    await expect(twinResult(first)).toBeVisible();
+    await clearTwin(first).click();
     // Clear goes back to the twin's card on the Run tab; Watch shows the feed's run.
     await openTab(first, 'sim');
     await expect(running(first)).toBeVisible();
@@ -418,8 +426,8 @@ test('a tab whose Digital Twin opened and went while its connection was down sho
     await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected', { timeout: 20_000 });
 
     answer.letIn();
-    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
-    await first.getByRole('button', { name: 'Clear · run another' }).click();
+    await expect(twinResult(first)).toBeVisible();
+    await clearTwin(first).click();
     await startPairRun(second);
     await openTab(first, 'sim');
     await expect(running(first)).toBeVisible();
@@ -432,7 +440,7 @@ test('a tab whose Digital Twin the server refused shows the run another tab star
     await secondArrives();
     await first.route(`**${TWIN_ROUTE}`, route => route.fulfill({ status: 503, json: { error: 'The server is running 3 simulations right now.' } }));
     await first.getByRole('button', { name: 'Patient · treatment' }).click();
-    await first.getByRole('button', { name: 'Run digital twin' }).click();
+    await pressTwinStart(first);
     await expect(first.getByRole('alert').filter({ hasText: 'The server is running 3 simulations right now.' }).first()).toBeVisible();
 
     await startPairRun(second);
@@ -450,9 +458,9 @@ test('Clear local data lets go of the Digital Twin a tab waits for by its key an
     await first.route(`**${TWIN_ROUTE}`, () => undefined);
     const launch = first.waitForRequest(`**${TWIN_ROUTE}`);
     await first.getByRole('button', { name: 'Patient · treatment' }).click();
-    await first.getByRole('button', { name: 'Run digital twin' }).click();
+    await pressTwinStart(first);
     const { runKey, runToken } = (await launch).postDataJSON() as { runKey: string; runToken: string };
-    await expect(first.getByRole('heading', { name: /Digital Twin · Running/ })).toBeVisible();
+    await expect(twinIn(first, 'running')).toBeVisible();
 
     // The page also posts a /clear that names no run, for the one its browser's id has.
     const clear = first.waitForRequest(sent => new URL(sent.url()).pathname === '/clear' && sent.postData() !== null);
@@ -476,7 +484,7 @@ test('where the stream with the token will not open, a Digital Twin shows its ev
     await runTwin(first, answer);
     await expectTwinProgress(first);
     answer.letIn();
-    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
+    await expect(twinResult(first)).toBeVisible();
   });
 });
 
@@ -605,14 +613,20 @@ test('another Start lets go of the run the tab started under its older visitor i
 });
 
 test('A key removed in Settings reaches the run the tab started under its older visitor id', async ({ browser }) => {
-  await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }) => {
+  await withTabs(browser, '/sim?tab=settings', async ({ first, id, secondArrives }) => {
+    await saveKey(first, 'openai', 'fixture-openai');
     await startPairRun(first);
+    const { runKey } = await heldByTab(first);
     await secondArrives();
     await openTab(first, 'settings');
-    // A key taken away in Settings has the server let go of what could hold one.
-    await saveKey(first, 'openai', 'fixture-openai');
+    // Another key is none of this run's: the server lets go of that key, and the run goes on.
+    await saveKey(first, 'anthropic', 'fixture-anthropic');
+    await removeKey(first, 'anthropic');
+    await expect(keyRow(first, 'anthropic').getByRole('status')).toHaveText(/^Key removed\./);
+    expect(await runHeldFor(id), 'a run on another key stays').toBe(runKey);
+    // The key it runs on, taken away, has the server let go of it.
     await removeKey(first, 'openai');
-    await expect.poll(() => runHeldFor(id), 'the run that can hold a key is gone').toBeNull();
+    await expect.poll(() => runHeldFor(id), 'the run on that key is gone').toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@
 import { carryOnePressWait } from './first-screen/onePress';
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { InterventionDemoCardProps } from '../digital-twin/InterventionDemoCard';
+import type { TwinStage } from '../digital-twin/TwinStartBand';
 import { CompareModal } from '../compare/CompareModal';
 import { lazyTab } from '../layout/lazyTab';
 import { ReplayLastRunCTA } from './ReplayLastRunCTA';
@@ -60,8 +61,8 @@ export interface QuickstartViewProps {
   showsDigitalTwin?: boolean;
   /** Forwarded to the InterventionDemoCard. When the digital-twin run
    *  completes, App.tsx receives the artifact, parks it in
-   *  interventionArtifact state, and switches to the SIM tab so
-   *  DigitalTwinPanel renders. The run's key comes with it, so App.tsx
+   *  interventionArtifact state, and switches to the SIM tab, where the
+   *  twin's view shows its Result. The run's key comes with it, so App.tsx
    *  drops the answer of a run the page has left since, and so does the
    *  run key the answer names, which the run's spend is shown under. */
   onInterventionResult?: (artifact: RunArtifact, runKey: string, acknowledged: string | null) => void;
@@ -74,6 +75,14 @@ export interface QuickstartViewProps {
    *  row locked until the run opens or the request settles. Unset, the row
    *  stays locked until that request settles. */
   twinOpening?: boolean;
+  /** True while a twin of this browser tab runs on Watch. The Digital twin
+   *  tab's Start then says so, on a page loaded again meanwhile as well, which
+   *  holds no request of its own to wait for. */
+  twinUnderWay?: boolean;
+  /** True while Watch holds a twin this browser tab started. The card that ran
+   *  it stands behind it then, on a page loaded again meanwhile as well, for
+   *  what Watch asks of it. */
+  twinHeld?: boolean;
   /** Told true from Start's press on Simulation until its run opens or is
    *  refused. A Start pressed while a twin shows keeps the twin's views until
    *  then: App holds a twin's answer or failure that comes meanwhile where it
@@ -81,18 +90,21 @@ export interface QuickstartViewProps {
   onSimulationStarting?: (starting: boolean) => void;
   /** Fired the instant the user clicks Run inside InterventionDemoCard,
    *  before the fetch lands. App.tsx uses it to switch to SIM
-   *  immediately so live SSE events from the run render in
-   *  DigitalTwinProgress while the synchronous fetch is still in
-   *  flight. Carries the prefilled subject + intervention. */
+   *  immediately so the run's turns show in the twin's view as they
+   *  arrive, while the synchronous fetch is still in flight. Carries the prefilled subject + intervention. */
   onInterventionStart?: (payload: {
     runKey: string;
     runToken: string;
     subject: { id: string; name: string; profile?: Record<string, unknown> };
     intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string } };
   }) => void | Promise<void>;
-  /** Returns the visitor to the Run tab after a digital-twin failure.
-   *  Returns false if the visitor has already left that run. */
-  onInterventionError?: (message: string, runKey: string) => boolean | void;
+  /** Keeps a digital twin's failure on Watch, with its cause, or, where the
+   *  server refused the run, brings the visitor back to its tab, which says why
+   *  above Start. Returns false if the visitor has already left that run. */
+  onInterventionError?: (message: string, runKey: string, refused: boolean) => boolean | void;
+  /** Watch asked for a failed twin once more and no free run is left: the
+   *  Digital twin tab says when they come back. */
+  onInterventionNoneLeft?: () => void;
   /** Forwarded to the InterventionDemoCard: the run's answer was lost on its
    *  way. When App.tsx goes on with the run from its stream, what the run came
    *  to: null, or the words of its failure. */
@@ -154,7 +166,7 @@ function mapLaunchErrorToMessage(raw: string): string {
 }
 
 /** Keeps Run drafts and compile state mounted while Watch receives events. */
-export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, onInterventionAnswerLost, twinOpening, onSimulationStarting }: QuickstartViewProps) {
+export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, onInterventionNoneLeft, onInterventionAnswerLost, twinOpening, twinUnderWay = false, twinHeld = false, onSimulationStarting }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { adminConfig } = useServerFacts();
   const { toast } = useToast();
@@ -170,7 +182,8 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
   // has opened, so its card loads the first time it is asked for.
   const [startPending, setStartPending] = useState(false);
   useEffect(() => { onSimulationStarting?.(startPending); }, [startPending, onSimulationStarting]);
-  const [twinPending, setTwinPending] = useState(false);
+  const [twinStage, setTwinStage] = useState<TwinStage | null>(null);
+  const [twinLine, setTwinLine] = useState<RunSectionLine>({ short: RUN_SECTION_NAMES.twin, whole: RUN_SECTION_NAMES.twin });
   const [simulationDraft, setSimulationDraft] = useState(false);
   // The twin's card loads when its tab first opens, so until then the row reads
   // the draft this tab keeps for it: the card stores one only while its fields are filled in.
@@ -178,8 +191,8 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
   const [simulationLine, setSimulationLine] = useState<RunSectionLine | null>(null);
   const [twinOpened, setTwinOpened] = useState(section === 'twin');
   useEffect(() => {
-    if (section === 'twin') setTwinOpened(true);
-  }, [section]);
+    if (section === 'twin' || twinHeld) setTwinOpened(true);
+  }, [section, twinHeld]);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   /**
    * One-click run path: when the user clicks LoadedScenarioCTA, run
@@ -411,10 +424,9 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
     }
   }, [scenario, adminConfig, resetRun, onRunStarted, showsDigitalTwin, toast]);
 
-  // A twin's launch holds the row from its press until the server opens its
+  // A twin's start holds the row from its press until the server opens its
   // run: a run started from either tab before then would be replaced by it.
-  const locked = startPending || (twinPending && twinOpening !== false);
-  const twinLine: RunSectionLine = { short: RUN_SECTION_NAMES.twin, whole: RUN_SECTION_NAMES.twin };
+  const locked = startPending || twinStage === 'checking' || (twinStage !== null && twinOpening !== false);
 
   return (
     <div className={styles.view}>
@@ -459,16 +471,23 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
             <p className={styles.twinLead} data-text="body">{TWIN_LEAD}</p>
           </div>
         )}
-        {/* The twin's card, with its own Run digital twin key, until the Digital twin tab is rebuilt around it. */}
+        {/* The twin's card and, under it, the tab's Start, which stands on the page while the tab shows. */}
         {twinOpened && onInterventionResult && (
           <TwinCard
+            shown={section === 'twin'}
+            entry={entry}
+            impressions={impressions}
+            opening={twinOpening}
+            underWay={twinUnderWay}
             onResult={onInterventionResult}
             onRunStart={onInterventionStart}
             onLaunch={onInterventionLaunch}
             onError={onInterventionError}
             onAnswerLost={onInterventionAnswerLost}
-            onLaunchPending={setTwinPending}
+            onNoneLeft={onInterventionNoneLeft}
+            onStage={setTwinStage}
             onDraft={setTwinDraft}
+            onRunLine={setTwinLine}
           />
         )}
       </div>

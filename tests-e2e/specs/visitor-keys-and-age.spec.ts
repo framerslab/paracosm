@@ -2,7 +2,7 @@ import { networkInterfaces } from 'node:os';
 import { openTab } from '../support/frame.js';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import { mars, settingsBody } from '../../tests/cli/helpers/run-server.js';
-import { pressStart } from '../support/start-run.js';
+import { pressStart, pressTwinStart } from '../support/start-run.js';
 import { againItem } from '../support/run-again.js';
 import { keyButton, keyField, keyGroup, keyRow, openKeyField, removeKey, saveKey, type KeyName } from '../support/settings.js';
 
@@ -403,7 +403,7 @@ test('a key taken away while a Digital Twin run waits on its reset never reaches
     await route.continue();
   });
   await page.getByRole('button', { name: 'Patient · treatment' }).click();
-  await page.getByRole('button', { name: 'Run digital twin' }).click();
+  await pressTwinStart(page);
   await clearArrived;
 
   await openTab(page, 'settings');

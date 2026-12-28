@@ -2,9 +2,9 @@
  * The dashboard server with a stub Digital Twin engine, on a port of its own.
  *
  * The server code is the real one, over HTTP and SSE, with the
- * t2d-glp1-protocol scenario read from scenarios/. Only `world.intervene`,
- * which would call a model on every turn, is stubbed: it hands the route the
- * events the engine emits, and with the subject id TWIN_ENGINE_HELD it waits
+ * t2d-glp1-protocol scenario read from scenarios/. Only `world.intervene`
+ * and `world.simulate` (a subject with no change), which would call a model on
+ * every turn, are stubbed: each hands the route the events the engine emits, and with the subject id TWIN_ENGINE_HELD it waits
  * part way through the run until the run's stop signal fires, then returns
  * its artifact marked aborted. The pair runner, which would call a model for every
  * department of every turn, is stubbed too, so a run started from the page's
@@ -20,8 +20,9 @@
  *
  * With TWIN_HOSTED=1 the same server runs as the hosted demo does
  * (PARACOSM_HOSTED_DEMO=true): a twin with no key is on the host's keys and
- * is the caller's one run of the day, counted by the address in the
- * x-real-ip header, and a twin that brings a key is on that key. The host
+ * is the caller's one run of the day (TWIN_RUNS_A_DAY sets another count),
+ * counted by the address in the x-real-ip header, and a twin that brings a
+ * key is on that key. The host
  * holds a stand-in OpenAI key, which no request reaches a model with: the
  * engine and the pair runner are the stubs below. Its analytics ids are
  * empty, so its pages load no vendor script, and the visits it counts go to
@@ -41,7 +42,8 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import type { WorldModel } from '../../src/runtime/world-model/index.js';
 import {
-  TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, twinEventsBeforeHold,
+  TWIN_BASELINE_FAILS, TWIN_BASELINE_HELD, TWIN_ENGINE_CUT, TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_PEOPLED,
+  TWIN_ENGINE_SLOW, twinArtifact, twinEvents, twinEventsBeforeHold, twinEventsCut,
   type TwinEvent,
 } from './digital-twin-run.js';
 
@@ -58,8 +60,8 @@ mkdirSync(runsDir);
 
 interface StubInterveneOptions {
   subject: { id: string };
-  intervention: unknown;
-  actor: { name: string };
+  intervention?: unknown;
+  actor: { name: string; hexaco?: unknown };
   maxTurns?: number;
   onEvent?: (event: TwinEvent) => void;
   /** The run's stop signal, which the route hands the engine on every provider. */
@@ -69,42 +71,59 @@ interface StubInterveneOptions {
 /** The longest the held engine waits for a stop: a test that never stops it leaves no run in flight for good. */
 const HELD_ENGINE_MS = 60_000;
 
-const world = {
-  scenario,
-  intervene: async ({ subject, intervention, actor, maxTurns, onEvent, signal }: StubInterveneOptions) => {
-    const events = twinEvents(actor.name, maxTurns);
-    if (subject.id === TWIN_ENGINE_FAILS) {
-      onEvent?.(events[0]);
-      throw new Error(TWIN_ENGINE_ERROR);
-    }
-    if (subject.id === TWIN_ENGINE_HELD) {
-      for (const event of twinEventsBeforeHold(actor.name, maxTurns)) {
-        onEvent?.(event);
-        await new Promise(resolve => setTimeout(resolve, 5));
-      }
-      await new Promise<void>(resolve => {
-        if (signal?.aborted) return resolve();
-        const timer = setTimeout(resolve, HELD_ENGINE_MS);
-        signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
-      });
-      return signal?.aborted ? { ...twinArtifact(subject, intervention), aborted: true } : twinArtifact(subject, intervention);
-    }
-    const gapMs = subject.id === TWIN_ENGINE_SLOW ? 150 : 5;
-    if (subject.id === TWIN_ENGINE_FALLBACK) {
-      const firstTurnEnds = events.findIndex(event => event.type === 'turn_done') + 1;
-      events.splice(firstTurnEnds, 0, {
-        type: 'validation_fallback',
-        leader: actor.name,
-        data: { site: 'commander:turn1:event1', schemaName: 'CommanderDecision', rawTextPreview: '{}', error: 'Validation failed after 3 attempts' },
-      });
-    }
-    for (const event of events) {
+/** The stub engine: a run with a change, or, for no intervention, one of the same subject with figures and decisions of its own. */
+const engine = async ({ subject, intervention, actor, maxTurns, onEvent, signal }: StubInterveneOptions) => {
+  const changed = intervention !== undefined;
+  const events = twinEvents(actor.name, maxTurns, subject.id === TWIN_ENGINE_PEOPLED, changed);
+  const artifact = twinArtifact(subject, intervention, maxTurns, actor);
+  /** Writes these events, then waits for the run's stop, as the engine waits on a model call. */
+  const hold = async (written: readonly TwinEvent[]) => {
+    for (const event of written) {
       onEvent?.(event);
-      await new Promise(resolve => setTimeout(resolve, gapMs));
+      await new Promise(resolve => setTimeout(resolve, 5));
     }
-    return twinArtifact(subject, intervention);
-  },
-} as unknown as WorldModel;
+    await new Promise<void>(resolve => {
+      if (signal?.aborted) return resolve();
+      const timer = setTimeout(resolve, HELD_ENGINE_MS);
+      signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
+    });
+    return signal?.aborted ? { ...artifact, aborted: true } : artifact;
+  };
+  if (subject.id === TWIN_ENGINE_FAILS) {
+    onEvent?.(events[0]);
+    throw new Error(TWIN_ENGINE_ERROR);
+  }
+  if (subject.id === TWIN_ENGINE_HELD) return hold(twinEventsBeforeHold(actor.name, maxTurns));
+  const firstTurn = events.filter(event => event.data.turn === 1);
+  if (!changed && subject.id === TWIN_BASELINE_HELD) return hold(firstTurn);
+  if (!changed && subject.id === TWIN_BASELINE_FAILS) {
+    for (const event of firstTurn) onEvent?.(event);
+    throw new Error(TWIN_ENGINE_ERROR);
+  }
+  if (subject.id === TWIN_ENGINE_CUT) {
+    for (const event of twinEventsCut(actor.name, maxTurns)) onEvent?.(event);
+    // The record holds the turns that were played to their end: the first alone.
+    return {
+      ...twinArtifact(subject, intervention, 1, actor.name),
+      aborted: true, providerError: { kind: 'quota', provider: 'openai', message: 'The provider said no.' },
+    };
+  }
+  const gapMs = subject.id === TWIN_ENGINE_SLOW ? 150 : 5;
+  if (subject.id === TWIN_ENGINE_FALLBACK) {
+    const firstTurnEnds = events.findIndex(event => event.type === 'turn_done') + 1;
+    events.splice(firstTurnEnds, 0, {
+      type: 'validation_fallback',
+      leader: actor.name,
+      data: { site: 'commander:turn1:event1', schemaName: 'CommanderDecision', rawTextPreview: '{}', error: 'Validation failed after 3 attempts' },
+    });
+  }
+  for (const event of events) {
+    onEvent?.(event);
+    await new Promise(resolve => setTimeout(resolve, gapMs));
+  }
+  return artifact;
+};
+const world = { scenario, intervene: engine, simulate: engine } as unknown as WorldModel;
 
 /** True when this instance runs as the hosted demo does. */
 const HOSTED = process.env.TWIN_HOSTED === '1';
@@ -126,7 +145,7 @@ const server = createMarsServer({
   ...(HOSTED && !BUILD ? { siteAnalyticsIds: { ga: '', clarity: '' }, countEventUrl: 'http://127.0.0.1:3465/api/event' } : {}),
   runHistoryStore: createNoopRunHistoryStore(),
   getDigitalTwinWorld: async () => world,
-  maxSimsPerDay: HOSTED ? 1 : 0,
+  maxSimsPerDay: HOSTED ? Number(process.env.TWIN_RUNS_A_DAY ?? 1) : 0,
   // Each test is a visitor of its own, and a pair run here holds until it is
   // stopped: nothing stops it when the test's page closes, before the
   // watchdog's grace. Under the default cap of 3 runs in flight, the tests

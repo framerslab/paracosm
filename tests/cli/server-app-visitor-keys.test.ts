@@ -10,8 +10,8 @@ import type { BroadcastFn } from '../../src/cli/pair-runner.js';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
 import { openSessionStore } from '../../src/server/stores/session.js';
 import { createSqliteRunHistoryStore } from '../../src/server/stores/sqlite-run-history.js';
-import { modelCalls, withProviderWire } from './helpers/provider-wire.js';
-import { mars, settingsBody, waitFor, withVisitors, type RunServerOptions } from './helpers/run-server.js';
+import { modelCalls, setHostKeys, withProviderWire } from './helpers/provider-wire.js';
+import { heldRun, mars, settingsBody, waitFor, withVisitors, type RunServerOptions } from './helpers/run-server.js';
 import type { Visitor } from './helpers/visitor.js';
 
 const pair = JSON.parse(readFileSync(new URL('../fixtures/mars-pair-chat-2026-11-11.json', import.meta.url), 'utf-8')) as {
@@ -163,17 +163,89 @@ test("forgetting keys drops the visitor's agents on the shared run they watch an
       const runKey = await launch(shared);
       const browser = cookied();
       assert.equal((await browser.json<{ runKey: string }>('/results')).runKey, runKey);
-      const sent = await browser.post('/chat', { ...CHAT, apiKey: KEY });
-      assert.equal(sent.status, 200, await sent.clone().text());
-      assert.equal(getPoolStats().active, 1);
+      const other = cookied();
+      for (const [asker, apiKey] of [[browser, KEY], [other, 'another-visitors-key-fixture']] as const) {
+        const sent = await asker.post('/chat', { ...CHAT, apiKey });
+        assert.equal(sent.status, 200, await sent.clone().text());
+      }
+      assert.equal(getPoolStats().active, 2, 'one agent a key');
 
-      const response = await browser.post('/forget-keys', {});
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { runConfigsDropped: 0, chatAgentsDropped: 1 });
+      const forget = async (asker: Visitor) => {
+        const response = await asker.post('/forget-keys', {});
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      assert.deepEqual(await forget(browser), { runConfigsDropped: 0, chatAgentsDropped: 1 });
+      assert.equal(getPoolStats().active, 1, "another visitor's agent on the same run stays");
+      assert.deepEqual(await forget(other), { runConfigsDropped: 0, chatAgentsDropped: 1 });
       assert.equal(getPoolStats().active, 0);
       assert.equal((await shared.json<{ runKey: string }>('/results')).runKey, runKey, 'the shared run stays');
     }, options);
   }, () => 'The engineering team kept the power on.');
+});
+
+test('a run stops when a key it holds is taken away, and goes on when another is', async () => {
+  const held = heldRun();
+  const OTHER = 'visitor-other-key-fixture';
+  const cases: Array<{ what: string; brings: Record<string, unknown>; takenAway?: string[]; stops: boolean }> = [
+    { what: 'a free run, every key', brings: {}, stops: false },
+    { what: 'a run on the OpenAI key, that key', brings: { apiKey: KEY }, takenAway: ['apiKey'], stops: true },
+    { what: 'a run on the OpenAI key, every key', brings: { apiKey: KEY }, stops: true },
+    { what: 'a run on the OpenAI key, the Anthropic key', brings: { provider: 'openai', apiKey: KEY, anthropicKey: OTHER }, takenAway: ['anthropicKey'], stops: false },
+    { what: 'a run on the Anthropic key, the OpenAI key', brings: { provider: 'anthropic', apiKey: OTHER, anthropicKey: KEY }, takenAway: ['apiKey'], stops: false },
+    { what: 'a run on the Anthropic key, that key', brings: { provider: 'anthropic', apiKey: OTHER, anthropicKey: KEY }, takenAway: ['anthropicKey'], stops: true },
+    { what: 'a run that searches the web, its search key', brings: { apiKey: KEY, tavilyKey: OTHER, liveSearch: true }, takenAway: ['tavilyKey'], stops: true },
+    { what: 'a run that searches nothing, a search key', brings: { apiKey: KEY, tavilyKey: OTHER, liveSearch: false }, takenAway: ['tavilyKey'], stops: false },
+  ];
+  await withVisitors(async ({ cookied }) => {
+    for (const [index, { what, brings, takenAway, stops }] of cases.entries()) {
+      const visitor = cookied();
+      const setup = await visitor.post('/setup', { ...settingsBody(mars), turns: 1, ...brings });
+      assert.equal(setup.status, 200, `${what}: ${await setup.clone().text()}`);
+      const { runKey } = await setup.json() as { runKey: string };
+      const run = await waitFor(() => held.runs[index], what);
+
+      const answer = await visitor.post('/forget-keys', takenAway ? { keys: takenAway } : {});
+      assert.equal(answer.status, 200, what);
+      assert.deepEqual(await answer.json(), { runConfigsDropped: stops ? 1 : 0, chatAgentsDropped: 0 }, what);
+      assert.equal(run.signal?.aborted, stops, what);
+      assert.equal((await visitor.json<{ runKey: string | null }>('/results')).runKey, stops ? null : runKey, what);
+      run.release();
+      await waitFor(() => run.settled, `the end of ${what}`);
+    }
+  }, { ...options, runner: held.runner, env: { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: 'host-model-key-fixture' } });
+});
+
+test("a key taken away closes the agents built on it, and leaves those on another key and on the server's own", async t => {
+  t.after(() => clearPool());
+  t.after(setHostKeys({ OPENAI_API_KEY: 'host-model-key-fixture' }));
+  const record = new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url).pathname;
+  const words = () => 'The engineering team kept the power on.';
+  await withProviderWire(async () => {
+    await withVisitors(async ({ cookied }) => {
+      const visitor = cookied();
+      for (const [conversation, brings] of [['no-key', {}], ['openai-key', { apiKey: KEY }], ['anthropic-key', { anthropicKey: KEY }]] as const) {
+        const response = await visitor.post('/chat', {
+          run: 'example', agentId: 'col-erik-lindqvist', leader: 'Aria Chen', conversation, message: 'What happened?', ...brings,
+        });
+        assert.equal(response.status, 200, `${conversation}: ${await response.clone().text()}`);
+      }
+      assert.equal(getPoolStats().active, 3);
+
+      // Names that are no key's let go of nothing: a caller must not read them as done.
+      for (const keys of [[], ['openai'], ['apiKey', 'openai'], 'apiKey']) {
+        const bad = await visitor.post('/forget-keys', { keys });
+        assert.equal(bad.status, 400, JSON.stringify(keys));
+        assert.equal((await bad.json() as { code: string }).code, 'bad_keys');
+      }
+      const closed = async (body: unknown) => (await (await visitor.post('/forget-keys', body)).json() as { chatAgentsDropped: number }).chatAgentsDropped;
+      assert.equal(await closed({ keys: ['tavilyKey'] }), 0);
+      assert.equal(await closed({ keys: ['anthropicKey'] }), 1);
+      assert.equal(getPoolStats().active, 2, 'the agent on the OpenAI key stays');
+      assert.equal(await closed({}), 1);
+      assert.equal(getPoolStats().active, 1, "the agent on the server's own key stays");
+    }, { ...options, extra: { ...options.extra, chatExampleRunPath: decodeURIComponent(record) } });
+  }, words, words);
 });
 
 test('visitor keys stay out of held run files, run records, sessions and logs', async t => {

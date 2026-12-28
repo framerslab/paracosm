@@ -744,7 +744,7 @@ ${band('sp-arms', 'One run, two arms', `<div class="sp-text">
     </div>
     ${armsFigure(ctx.twinRecording)}
     <div class="sp-text">
-      <p data-text="body">Over HTTP and in the demo's tab, a run is the arm with the change. The control arm runs from TypeScript with <code>twin.simulate()</code>.</p>
+      <p data-text="body">Over HTTP, the same request with no <code>intervention</code> runs the control arm. From TypeScript it is <code>twin.simulate()</code>. In the demo's tab, start the arm with the change, then press Run the subject with no change on its Result: both arms show in one chart for each figure.</p>
     </div>`)}
 ${band('sp-tells', 'What a twin run tells you', `<div class="sp-text">
       <p data-text="body">A twin run is a simulation. Its people are written by a language model from the profile you give, and no real person is asked anything. Use it before research, to find the objections and edge cases worth testing with real people.</p>

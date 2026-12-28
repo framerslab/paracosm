@@ -42,6 +42,7 @@ import type { BroadcastFn } from '../cli/pair-runner.js';
 import type { LocalModelRouting, NormalizedSimulationConfig } from '../cli/sim-config.js';
 import type { StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import type { LlmProvider, ScenarioPackage } from '../engine/types.js';
+import { holdsVisitorKey, VISITOR_KEY_FIELDS, type VisitorKeyField } from '../engine/provider/credentials.js';
 
 /** The first-party cookie that names a browser to this server. */
 export const VISITOR_COOKIE = 'paracosm_visitor';
@@ -270,6 +271,13 @@ export interface LiveRun {
   pendingLink: string | null;
   /** The session the run's save committed, or null. */
   savedSessionId: string | null;
+  /**
+   * The saved session of the twin this run is a baseline for (the same run
+   * with no change), or null. Written with the run, so a save after a restart
+   * keeps the link, and in none of its frames: a replay's link shows the
+   * baseline and gives away nothing of the first run.
+   */
+  readonly baselineOf: string | null;
   capWarned: boolean;
   /** True until the run's runner settles; the run holds a capacity slot until then. */
   inFlight: boolean;
@@ -351,6 +359,8 @@ export interface OpenRunInput {
   modelRouting?: LocalModelRouting;
   /** A fork's parent run and turn. */
   forkedFrom?: { parentRunId: string; atTurn: number } | null;
+  /** The saved session of the twin this Digital Twin run is a baseline for; null or absent for any other run. */
+  baselineOf?: string | null;
   /** The run's key; minted when absent. */
   runKey?: string;
   /** The run's token, for the tab that starts it (see {@link RunClaim}); only its digest is kept. */
@@ -432,12 +442,14 @@ const USED_KEYS_MAX = 1024;
 const PERSIST_DEBOUNCE_MS = 500;
 const SWEEP_INTERVAL_MS = 60_000;
 
-/** The fields of a run's config that hold the caller's model and search keys. */
-const RUN_KEY_FIELDS = ['apiKey', 'anthropicKey', 'serperKey', 'firecrawlKey', 'tavilyKey', 'cohereKey'] as const;
+/** Whether a run holds a key of the caller's in one of these fields: in its config, or, a Digital Twin run, as its own. */
+export function runHoldsKey(run: LiveRun, keys: readonly VisitorKeyField[]): boolean {
+  return holdsVisitorKey(run.config ?? run.ownKeys ?? {}, keys);
+}
 
 /** Lets go of the keys a run holds in memory: its config's and a Digital Twin run's own. */
 function forgetRunKeys(run: LiveRun): void {
-  if (run.config) for (const field of RUN_KEY_FIELDS) delete run.config[field];
+  if (run.config) for (const field of VISITOR_KEY_FIELDS) delete run.config[field];
   if (run.ownKeys) {
     delete run.ownKeys.apiKey;
     delete run.ownKeys.anthropicKey;
@@ -466,6 +478,7 @@ interface PersistedRun {
   ended?: boolean;
   framesLost?: boolean;
   savedSessionId?: string;
+  baselineOf?: string;
   actorTurnsDone?: number;
   pendingLink?: string;
   expectedActorTurns?: number | null;
@@ -806,6 +819,7 @@ export class LiveRunRegistry {
       insertedRunIds: [],
       pendingLink: null,
       savedSessionId: null,
+      baselineOf: input.baselineOf ?? null,
       capWarned: false,
       inFlight: true,
       stoppedBy: null,
@@ -1375,6 +1389,7 @@ export class LiveRunRegistry {
       ...(run.ended ? { ended: true } : {}),
       ...(run.framesLost ? { framesLost: true } : {}),
       ...(run.savedSessionId !== null ? { savedSessionId: run.savedSessionId } : {}),
+      ...(run.baselineOf !== null ? { baselineOf: run.baselineOf } : {}),
       ...(run.pendingLink !== null ? { pendingLink: run.pendingLink } : {}),
     };
     try {
@@ -1583,6 +1598,7 @@ export class LiveRunRegistry {
       insertedRunIds: Array.isArray(p.insertedRunIds) ? p.insertedRunIds.filter((id): id is string => typeof id === 'string') : [],
       pendingLink: typeof p.pendingLink === 'string' && p.pendingLink.length > 0 ? p.pendingLink : null,
       savedSessionId: typeof p.savedSessionId === 'string' && p.savedSessionId.length > 0 ? p.savedSessionId : null,
+      baselineOf: typeof p.baselineOf === 'string' && p.baselineOf.length > 0 ? p.baselineOf : null,
       capWarned: false,
       inFlight: false,
       stoppedBy: null,

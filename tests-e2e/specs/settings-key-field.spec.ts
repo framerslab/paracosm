@@ -251,12 +251,13 @@ test('taking keys away empties the tab, asks the server to let go, and asks agai
     await other.goto(FIELD_URL);
     await answerConsent(other);
     await saveKey(other, 'openai', 'fixture-other-visitor');
-    const requests: boolean[] = [];
+    // The keys each request asks the server to let go of, by the fields a launch brings them in.
+    const requests: unknown[] = [];
     let fail = false;
     let unblock = () => {};
     const pending = new Promise<void>(resolve => { unblock = resolve; });
     await page.route('**/forget-keys', async route => {
-      requests.push(route.request().method() === 'POST' && route.request().postData() === null);
+      requests.push([route.request().method(), route.request().postDataJSON()]);
       if (!fail) return route.continue();
       await pending;
       return route.fulfill({ status: 503 });
@@ -272,7 +273,7 @@ test('taking keys away empties the tab, asks the server to let go, and asks agai
     await all.click();
     await question.getByRole('button', { name: 'Remove all keys', exact: true }).click();
     await expect(keyGroup(page).getByText(`Keys removed. ${FREE_AGAIN}`, { exact: true })).toBeVisible();
-    expect(requests).toEqual([true]);
+    expect(requests).toEqual([['POST', { keys: ['apiKey', 'tavilyKey'] }]]);
     expect(await stored()).toEqual({ local: false, tab: false });
     await expect(keyField(page, 'openai')).toBeFocused();
     await expect(keyField(page, 'openai')).toHaveValue('');
@@ -299,7 +300,32 @@ test('taking keys away empties the tab, asks the server to let go, and asks agai
     fail = false;
     await said.getByRole('button', { name: 'Try again', exact: true }).click();
     await expect(said).toHaveText(`Key removed. ${FREE_AGAIN}`);
-    expect(requests).toEqual([true, true, true]);
+    expect(requests.slice(1)).toEqual([['POST', { keys: ['apiKey'] }], ['POST', { keys: ['apiKey'] }]]);
+
+    // An answer that comes late settles its own request alone: the same key taken away again since, with no answer, goes
+    // out with the next one.
+    await page.unroute('**/forget-keys');
+    const asked: unknown[] = [];
+    let answerFirst = () => {};
+    const late = new Promise<void>(resolve => { answerFirst = resolve; });
+    await page.route('**/forget-keys', async route => {
+      asked.push(route.request().postDataJSON());
+      if (asked.length === 2) return route.fulfill({ status: 503 });
+      if (asked.length === 1) await late;
+      return route.continue();
+    });
+    await saveKey(page, 'openai', 'fixture-openai');
+    await removeKey(page, 'openai');
+    await expect.poll(() => asked.length).toBe(1);
+    await saveKey(page, 'openai', 'fixture-openai-again');
+    await removeKey(page, 'openai');
+    await expect(said).toContainText('The server did not answer.');
+    const settled = page.waitForResponse(response => response.url().endsWith('/forget-keys') && response.ok());
+    answerFirst();
+    await settled;
+    await saveKey(page, 'anthropic', 'fixture-anthropic');
+    await removeKey(page, 'anthropic');
+    await expect.poll(() => asked).toEqual([{ keys: ['apiKey'] }, { keys: ['apiKey'] }, { keys: ['apiKey', 'anthropicKey'] }]);
     await other.reload();
     await expect(keyButton(other, 'Remove', 'openai')).toBeVisible();
   } finally {

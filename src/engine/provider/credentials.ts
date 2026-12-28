@@ -3,6 +3,9 @@ import type { LlmProvider } from '../types.js';
 /** Request fields that carry visitor keys from the dashboard. */
 export const VISITOR_KEY_FIELDS = ['apiKey', 'anthropicKey', 'serperKey', 'firecrawlKey', 'tavilyKey', 'cohereKey'] as const;
 
+/** One of {@link VISITOR_KEY_FIELDS}: a visitor's key by the field a request brings it in. */
+export type VisitorKeyField = (typeof VISITOR_KEY_FIELDS)[number];
+
 /** The refusal shown when a visitor key needs a secure connection. */
 export const VISITOR_KEY_TRANSPORT_REFUSAL = 'Send API keys over HTTPS, or use a dashboard on this computer.';
 
@@ -83,7 +86,12 @@ export function normalizeCredential(value: unknown): string | undefined {
  * this, so the page holds back what the server would refuse and no more.
  */
 export function carriesVisitorKey(body: Readonly<Record<string, unknown>>): boolean {
-  return VISITOR_KEY_FIELDS.some(field => normalizeCredential(body[field]) !== undefined);
+  return holdsVisitorKey(body, VISITOR_KEY_FIELDS);
+}
+
+/** True when a request, a run's config or anything else with the visitor key fields holds a usable key in one of `fields`. */
+export function holdsVisitorKey(holder: Readonly<Partial<Record<VisitorKeyField, unknown>>>, fields: readonly VisitorKeyField[]): boolean {
+  return fields.some(field => normalizeCredential(holder[field]) !== undefined);
 }
 
 /** True when either supported LLM provider has a real explicit key. */

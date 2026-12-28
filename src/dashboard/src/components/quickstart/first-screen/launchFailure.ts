@@ -5,7 +5,9 @@
  *
  * @module paracosm/dashboard/quickstart/first-screen/launchFailure
  */
+import { VISITOR_KEY_TRANSPORT_REFUSAL } from '../../../../../engine/provider/credentials.js';
 import type { LaunchFailureInput } from './effectiveLaunch.js';
+import { COULD_NOT_REACH, RUN_DID_NOT_START, SERVER_BUSY, SLOTS_IN_USE } from './words.js';
 
 /**
  * Why a run did not start: no connection, the day's free runs used, every
@@ -37,6 +39,18 @@ export function classifyLaunchFailure(i: LaunchFailureInput & { online?: boolean
   if (i.status === 429 || i.status === 503) return { kind: 'busy' };
   return { kind: 'other' };
 }
+
+/** The sentence above Start for each failure but the day's limit, which takes the band to its at-limit state. */
+export type VisibleFailure = Exclude<LaunchFailureKind, 'limit'> | 'key_refused';
+
+export const FAILURE_WORDS: Record<VisibleFailure, string> = {
+  offline: COULD_NOT_REACH,
+  busy: SERVER_BUSY,
+  slots: SLOTS_IN_USE,
+  'visitor-key-transport': VISITOR_KEY_TRANSPORT_REFUSAL,
+  key_refused: 'Your API key was refused. Check your API key in Settings.',
+  other: RUN_DID_NOT_START,
+};
 
 /** What the choice reads of a saved run, as GET /sessions lists it. */
 export interface ChoiceRow {

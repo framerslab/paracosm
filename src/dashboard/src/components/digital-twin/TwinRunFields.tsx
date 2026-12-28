@@ -27,7 +27,7 @@
  *
  * @module paracosm/dashboard/digital-twin/TwinRunFields
  */
-import { useCallback, useContext, useEffect, useId, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useRef, useState, type Ref } from 'react';
 import { ScenarioContext, useScenarioReady } from '../../App';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
 import { KEY_OVERRIDES_CHANGED, modelCallFields, readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
@@ -117,6 +117,8 @@ export interface TwinRun {
   followExample(): void;
   /** The card was cleared. */
   clear(): void;
+  /** The card took the fields of a twin opened from its record. */
+  restore(kept: TwinRunDraft): void;
   /** Asks the server for its list of worlds again. */
   refreshWorlds(): void;
 }
@@ -236,12 +238,13 @@ export function useTwinRun(kept: TwinRunDraft, example: TwinExampleWorld | null)
     setTurns: (text) => setDraft((was) => ({ ...was, turns: text })),
     followExample: () => setDraft((was) => ({ ...was, world: null, decider: null })),
     clear: () => setDraft(DEFAULT_RUN_DRAFT),
+    restore: setDraft,
     refreshWorlds,
   };
 }
 
 /** The Run group of the card: World, Decider and Turns on one row, and the line that says them in full. */
-export function TwinRunFields({ run, disabled }: { run: TwinRun; disabled: boolean }) {
+export function TwinRunFields({ run, disabled, turnsField }: { run: TwinRun; disabled: boolean; turnsField?: Ref<HTMLInputElement> }) {
   const capId = useId();
   return (
     <fieldset className={`${styles.formCell} ${styles.formCellWide}`} disabled={disabled}>
@@ -277,6 +280,7 @@ export function TwinRunFields({ run, disabled }: { run: TwinRun; disabled: boole
         <label className={`${styles.field} ${styles.fieldThird}`}>
           <span className={styles.fieldLabel}>Turns</span>
           <input
+            ref={turnsField}
             type="number"
             inputMode="numeric"
             min={TWIN_TURN_BOUNDS.min}

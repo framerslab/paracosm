@@ -137,7 +137,7 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
     : null;
 
   return (
-    <div className={styles.screen} data-testid="run-first-screen">
+    <div className={styles.screen} data-testid="run-first-screen" data-run-screen>
       <LinkedScenarioNote />
       <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} onLoaded={setLoaded} onChosen={onChosen}
         onFigures={redraw} />

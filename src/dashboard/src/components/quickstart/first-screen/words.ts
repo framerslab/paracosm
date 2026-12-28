@@ -367,8 +367,8 @@ export const START_WHEN_ONLINE = 'Start works when you are back online.';
 /** Said above Start when a run did not start and the page knows no nearer cause. */
 export const RUN_DID_NOT_START = 'The run did not start. Press Start again.';
 
-/** The run line's last word: a pair ends in a verdict, 3 to 300 leaders in a report. */
-export const RUN_END = { verdict: 'Verdict', report: 'Report' } as const;
+/** The run line's last word: a pair ends in a verdict, 3 to 300 leaders in a report, a digital twin in its result. */
+export const RUN_END = { verdict: 'Verdict', report: 'Report', result: 'Result' } as const;
 
 /**
  * The notice before a run on the host's keys: how many of the day's free
@@ -482,6 +482,71 @@ export const SLOTS_IN_USE = 'Every run slot on the server is in use. Press Start
 
 /** Said at the limit, in the replay key's place, when the saved-run list did not load. */
 export const SAVED_RUNS_NOT_LOADED = 'Your saved runs did not load.';
+
+/* Start on the Digital twin tab. No sentence here names an API key: a twin runs on the free runs or on the key the visitor holds. */
+
+/** What Start starts on this tab, as a screen reader says it: "Start the digital twin of Maria Chen: 2 turns, about 1 minute". */
+export const twinStarts = (subject: string): string => (subject ? `the digital twin of ${subject}` : 'the digital twin');
+
+/** Above the inactive key until the twin has both its names. */
+export const NAME_THE_TWIN = 'Name the subject and the change to start.';
+
+/** Above the inactive key while the change has a name and no description, which the run is told. */
+export const DESCRIBE_THE_CHANGE = 'Describe the change to start.';
+
+/** Above the inactive key while the subject's facts are written as JSON that cannot be read, which the run would play without. */
+export const PROFILE_NOT_JSON = 'Profile is not readable JSON. Correct it, or empty the field, to start.';
+export const SIGNALS_NOT_JSON = 'Signals is not a readable JSON list. Correct it, or empty the field, to start.';
+
+/** The key from the server's opening of the run until its answer, and the line above it. */
+export const TWIN_RUNNING = 'Running…';
+export const TWIN_ON_WATCH = 'Your digital twin is running. Its turns show on Watch.';
+
+/** The key beside Start on this tab: it moves to the Turns field. */
+export const SET_TURNS = 'Set turns';
+
+/** After the day's count, before a twin on the host's keys; nothing while the saved-run list holds none. */
+export const twinNoticeAfter = (hasSavedRun: boolean): string | null => (hasSavedRun ? 'After that, you can replay a saved run for free.' : null);
+
+/** Under the reset time at the limit; nothing while the saved-run list holds none. */
+export const twinLimitAfter = (hasSavedRun: boolean): string | null => (hasSavedRun ? 'Until then you can replay a saved run for free.' : null);
+
+/** The link under the replay key at the limit. */
+export const SAVED_RUNS_IN_LIBRARY = 'See the saved runs in Library';
+
+/* The run of a twin's subject with no change, started from its Result on Watch (digital-twin/useBaselineStart.ts, drawn by TwinRunView.tsx). Who pays and how many free runs are left is said in Start's sentences above. */
+
+/** The key on a twin's Result, and the keys that open the other run of the two. */
+export const RUN_NO_CHANGE = 'Run the subject with no change';
+export const OPEN_NO_CHANGE = 'Open the run with no change';
+export const OPEN_WITH_CHANGE = 'Open the run with the change';
+
+/** Before the day's count: this run takes one. */
+export const TAKES_A_FREE_RUN = 'This uses one of today’s free runs.';
+
+/** Under the key while the page is offline. */
+export const NO_CHANGE_OFFLINE = 'You are offline. This key works when you are back online.';
+
+/** Under the key when a press finds that run started, in another tab or before this page was opened. */
+export const NO_CHANGE_UNDER_WAY = 'The run with no change is under way already. It shows here once it is saved. If it was stopped, press the key again.';
+
+/** Said when a press finds that run saved: the page shows it. */
+export const NO_CHANGE_SAVED = { title: 'It was run before', words: 'This is the saved run with no change. Nothing new was started.' } as const;
+
+/** Under the key when a press brought no run, where Start's sentence says to press Start again. */
+export const NO_CHANGE_REFUSED = {
+  offline: 'The run with no change did not start: the server could not be reached. Check your connection and press the key again.',
+  busy: 'The server is busy. Press the key again in a moment.',
+  slots: 'Every run slot on the server is in use. Press the key again in a minute.',
+  other: 'The run with no change did not start. Press the key again.',
+} as const;
+
+/** Under the inactive key where the run would be paid for in another way than the first one was: the two would not be alike. */
+export const otherPayerLine = (first: WhoPays, now: WhoPays): string => {
+  const was = { host: 'a free run', own: 'on your own API key', server: 'on this server’s API keys' } as const;
+  const wouldBe = { host: 'be a free run', own: 'be on your own API key', server: 'be on this server’s API keys' } as const;
+  return `The first run was ${was[first]}, and this one would ${wouldBe[now]}. The two have to be alike, so it cannot start.`;
+};
 
 /** The key beside it that asks for the list again. */
 export const TRY_AGAIN = 'Try again';

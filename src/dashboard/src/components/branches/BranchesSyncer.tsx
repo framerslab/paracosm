@@ -34,6 +34,8 @@ import { twinArtifactOf } from '../digital-twin/keptTwin';
  *  useSSE() return value. */
 export interface BranchesSyncerSSEShape {
   events: Array<{ type: string; data?: unknown }>;
+  /** Grows with each run the page takes from a file, a saved replay or its history: one can take the place of another with no empty page between. */
+  loadedRuns: number;
   results: Array<{
     leader: string;
     summary: Record<string, unknown>;
@@ -52,21 +54,25 @@ export function BranchesSyncer({ sse }: { sse: BranchesSyncerSSEShape }) {
   const lastErrorCount = useRef(0);
   const lastAborted = useRef(false);
   const lastTurnByLocalId = useRef<Record<string, number>>({});
+  const lastLoaded = useRef(sse.loadedRuns);
 
-  // useSSE.reset() clears events + results before a new parent run.
+  // useSSE.reset() clears events + results before a new parent run, and a
+  // run loaded from a file takes their place at once (loadedRuns).
   // Mirror that boundary into BranchesContext so stale branches from
   // the prior run do not remain visible against the new parent. The places
-  // read so far start over with every emptied page: a run that set no parent
-  // (a digital twin's) moved them too, and the next run's results count from
-  // the first again.
+  // read so far start over with every emptied page and every loaded run: a
+  // run that set no parent (a digital twin's) moved them too, and the next
+  // run's results count from the first again.
   useEffect(() => {
-    if (sse.events.length > 0 || sse.results.length > 0) return;
+    const loaded = lastLoaded.current !== sse.loadedRuns;
+    lastLoaded.current = sse.loadedRuns;
+    if (!loaded && (sse.events.length > 0 || sse.results.length > 0)) return;
     lastResultIndex.current = -1;
     lastErrorCount.current = 0;
     lastAborted.current = false;
     lastTurnByLocalId.current = {};
     if (state.parent || state.branches.length > 0) dispatch({ type: 'PARENT_RESET' });
-  }, [sse.events.length, sse.results.length, state.parent, state.branches.length, dispatch]);
+  }, [sse.loadedRuns, sse.events.length, sse.results.length, state.parent, state.branches.length, dispatch]);
 
   // Walk new result events. PARENT_COMPLETE fires for each non-fork
   // result with an artifact: the first is the parent, the rest are the
