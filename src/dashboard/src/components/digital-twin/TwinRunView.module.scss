@@ -221,14 +221,15 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--line-words);
+  // The drawing takes the box's height, whatever its width: its square view box would make it as tall as it is wide.
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--frame-gap);
-  min-block-size: calc(2 * var(--frame-target-size));
+  block-size: calc(2 * var(--frame-target-size));
 
   svg {
     display: block;
     inline-size: 100%;
     block-size: 100%;
-    min-block-size: calc(2 * var(--frame-target-size));
     border-block-end: var(--frame-rule-width) solid var(--edge-control);
     fill: none;
     stroke: var(--text-1);
@@ -320,6 +321,12 @@
   > * {
     min-inline-size: 0;
     overflow-wrap: anywhere;
+  }
+
+  // A name keeps its words whole beside a long value, which wraps.
+  dt {
+    flex: none;
+    max-inline-size: 60%;
   }
 
   dd {

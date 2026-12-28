@@ -2605,6 +2605,7 @@ function AppContent() {
           {runExists && <RunStatusBar
             progress={{
               gameState: showsDigitalTwin ? twinState : gameState,
+              worldId: showsDigitalTwin ? twinAboutShown.worldId : sse.runFacts?.scenarioId,
               hideTrack: pairWatch && activeTab === 'sim',
               // The twin's progress counts the twin's own fallbacks.
               validationFallbacks: showsDigitalTwin && sse.ownRun ? sse.ownRun.validationFallbacks : sse.validationFallbacks,

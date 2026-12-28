@@ -2632,7 +2632,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
     const { key, bar } = startParts(root);
     await expect(key).toHaveAccessibleName(START_FREE);
     await expect(bar).toHaveAttribute('data-stuck', 'true');
-    await expect.poll(async () => (await box(bar)).y + (await box(bar)).height - (await box(consent)).y, { message: 'the Start bar ends where the consent bar starts' }).toBeLessThanOrEqual(1);
+    await expect.poll(async () => Math.abs((await box(bar)).y + (await box(bar)).height - (await box(consent)).y), { message: 'the Start bar ends where the consent bar starts' }).toBeLessThanOrEqual(1);
     const [b, c] = await Promise.all([box(bar), box(consent)]);
     expect(b.y).toBeGreaterThanOrEqual(0);
     expect(c.y + c.height).toBeLessThanOrEqual(await windowHeight() + 1);
@@ -2657,7 +2657,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       expect((await styleOf(barLines.locator('p').first())).colour).toBe(quiet);
       const [lines, start, held] = await Promise.all([box(barLines), box(key), box(bar)]);
       expect(lines.y + lines.height).toBeLessThanOrEqual(start.y + 1);
-      expect(held.y + held.height).toBeLessThanOrEqual(await windowHeight() + 1);
+      expect(Math.abs(held.y + held.height - await windowHeight()), 'no strip of the page shows under the bar').toBeLessThanOrEqual(1);
       expect(start.height).toBeGreaterThanOrEqual(64);
       // The bar is solid, on the card ground, and its lines are not a live region.
       expect(await bar.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenColour(page, '--bg-card'));
@@ -2767,7 +2767,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       await expect(runLine.getByTestId('run-end')).toHaveText('Verdict');
       await expectHeldNotice(root);
       const held = await box(bar);
-      expect(held.y + held.height).toBeLessThanOrEqual(await windowHeight() + 1);
+      expect(Math.abs(held.y + held.height - await windowHeight()), 'no strip of the page shows under the band').toBeLessThanOrEqual(1);
       for (const part of [key, runLine, barLines]) {
         const b = await box(part);
         expect(b.y).toBeGreaterThanOrEqual(held.y - 1);

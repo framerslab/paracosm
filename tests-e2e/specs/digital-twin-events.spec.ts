@@ -283,6 +283,8 @@ test.describe('Digital Twin events @twin', () => {
     const status = page.getByRole('region', { name: 'Run status' });
     await expect(status.getByRole('progressbar', { name: 'Simulation progress, turn 2 of 2' })).toHaveCount(1);
     await expect(status.locator('[aria-live="polite"]').filter({ hasText: /^Turn 2 of 2$/ })).toHaveCount(1);
+    // Its time is in the twin's own world's weeks, as the turn on Watch is, whatever scenario the page holds.
+    await expect(status).toContainText('W3');
     expect(await page.evaluate(() => (window as Window & { addedWithTurn?: boolean }).addedWithTurn)).toBe(false);
     // The server paid for the run: its status bar names no spend either.
     await expect(status).not.toContainText(/tokens|calls|\$/);
