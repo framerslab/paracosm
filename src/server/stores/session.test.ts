@@ -521,7 +521,7 @@ test('on a full store a baseline keeps the twin it is set beside, and so does ev
 test('in one ring a baseline of the oldest run keeps it, on the hosted demo and on a local server', async () => {
   for (const ownerRings of [true, false]) {
     const store = openSessionStore(':memory:', 3, { ownerRings });
-    const save = (...saved: [TimestampedEvent[], { baselineOf: string }?]) => store.saveSession(...saved, { owner: 'me' });
+    const save = (events: TimestampedEvent[]) => store.saveSession(events, undefined, { owner: 'me' });
     const twin = await save(twinEvents());
     const [second, third] = [await save(baseEvents), await save(baseEvents)];
     const baseline = await store.saveSession(...baselineSave(twin.id), { owner: 'me' });
