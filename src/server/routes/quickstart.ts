@@ -43,7 +43,7 @@ import { checkLocalModels, LocalModelUnavailableError } from '../../engine/provi
 import type { SubjectConfig, InterventionConfig, RunArtifact } from '../../engine/schema/index.js';
 import { groundScenario, type GroundingOptions, type GroundingResult } from '../services/deep-research.js';
 import type { CompileMilestone, CompileStepStatus, SeedSearchProgress } from '../../engine/compiler/types.js';
-import type { BroadcastFn } from '../../cli/pair-runner.js';
+import { runToolCount, type BroadcastFn } from '../../cli/pair-runner.js';
 import { RUN_TOKEN, RunCapacityError, RUN_CAPACITY_RETRY_AFTER_SECONDS } from '../live-runs.js';
 import { UrlRefusedError } from '../../engine/compiler/public-url-fetch.js';
 import { classifyProviderError } from '../../runtime/util/provider-errors.js';
@@ -1494,7 +1494,7 @@ async function runTwin(
         summary: {
           population: artifact.finalState?.metrics?.population,
           morale: artifact.finalState?.metrics?.morale,
-          toolsForged: artifact.forgedTools?.length ?? 0,
+          toolsForged: runToolCount(artifact) ?? 0,
           citations: artifact.citations?.length ?? 0,
         },
         fingerprint: artifact.fingerprint ?? null,
