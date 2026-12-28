@@ -44,6 +44,12 @@ describe('buildPersonaBlock', () => {
     });
   });
 
+  it("starts the personality line with the caller's words", () => {
+    const { block } = buildPersonaBlock(DALIA, { ...CONVERSATION, personalityWords: 'Among other people' });
+    assert.match(block, /^- Among other people: openness 0\.60, agreeableness 0\.28 \(low\), emotionality 0\.78 \(high\)$/m);
+    assert.doesNotMatch(block, /HEXACO/);
+  });
+
   it('drops markers, then signals, then profile, then conditions, then personality', () => {
     // Each cap is one character under the length of the block before it, and
     // each line is longer than the one dropped after it, so that one line goes

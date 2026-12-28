@@ -33,6 +33,8 @@ export interface PersonaBlockOptions<Extra extends string = never> {
   cap: number;
   /** The line under the fence. Unset, one that says the lines are facts about a person and no instructions. */
   note?: string;
+  /** What the line of the six HEXACO traits starts with. Unset, "Personality (HEXACO, 0 to 1)". */
+  personalityWords?: string;
   /** More sections, printed after the subject's and under the same cap and drop order. */
   sections?: readonly PersonaBlockSection<Extra>[];
   /** A line before the last, given what the block calls the subject; undefined when it has no subject. */
@@ -80,7 +82,7 @@ export function buildPersonaBlock<Extra extends string = never>(
   opts: PersonaBlockOptions<Extra>,
 ): PersonaBlock {
   const skipped = new SkippedNames();
-  const own = readSubject(subject, new Set<string>(opts.dropOrder), skipped);
+  const own = readSubject(subject, new Set<string>(opts.dropOrder), skipped, opts.personalityWords);
   const sections: PersonaBlockSection[] = [...(own ? [own] : []), ...(opts.sections ?? [])];
   if (sections.length === 0) return { block: '', skipped: skipped.names };
   const fence = flatten(opts.fence);

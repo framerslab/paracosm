@@ -130,13 +130,16 @@ function readProfile(value: unknown, skipped: SkippedNames): string | undefined 
   return `- Profile: ${clip(json, LIMIT.profile)}`;
 }
 
+/** What a block calls the line of the six HEXACO traits when its caller gives no words. */
+const PERSONALITY_WORDS = 'Personality (HEXACO, 0 to 1)';
+
 /**
  * The personality's two lines: the six HEXACO traits in their order, and
  * any other trait as JSON sorted by key. A trait whose line the block does
  * not hold is named in `skipped`.
  */
 function readPersonality(
-  value: unknown, fields: ReadonlySet<string>, skipped: SkippedNames,
+  value: unknown, fields: ReadonlySet<string>, skipped: SkippedNames, words: string,
 ): { personality?: string; otherTraits?: string } {
   if (value === undefined || value === null) return {};
   if (!isRecord(value)) {
@@ -172,7 +175,7 @@ function readPersonality(
     skipped.add(`subject.personality beyond ${LIST_MAX.otherTraits} other traits`);
   }
   return {
-    ...(hexaco.length > 0 ? { personality: `- Personality (HEXACO, 0 to 1): ${hexaco.join(', ')}` } : {}),
+    ...(hexaco.length > 0 ? { personality: `- ${words}: ${hexaco.join(', ')}` } : {}),
     // Written pair by pair so a key that reads as a number keeps its sorted place.
     ...(traits.items.length > 0
       ? { otherTraits: `- Other traits: {${traits.items.map(([k, v]) => `${jsonLine(k)}:${JSON.stringify(v)}`).join(',')}}${countNote(traits, ', by key')}` }
@@ -189,10 +192,11 @@ export function headingLabel(name: string | undefined, id: string | undefined): 
 /**
  * The subject's section, or undefined when the input is no record or holds
  * nothing to print. `fields` are the lines the block may hold: a field of
- * the subject outside them is named in `skipped`.
+ * the subject outside them is named in `skipped`. `personalityWords` is what
+ * the line of the six HEXACO traits starts with.
  */
 export function readSubject(
-  input: unknown, fields: ReadonlySet<string>, skipped: SkippedNames,
+  input: unknown, fields: ReadonlySet<string>, skipped: SkippedNames, personalityWords: string = PERSONALITY_WORDS,
 ): PersonaBlockSection<PersonaBlockField> | undefined {
   if (input === undefined || input === null) return undefined;
   if (!isRecord(input)) {
@@ -220,7 +224,7 @@ export function readSubject(
   add('signals', 'signals', signals && `- Signals: ${jsonLine(signals.items)}${countNote(signals)}`);
   const markers = recordList(wanted('markers'), LIST_MAX.markers, 'subject.markers', skipped, (item, path) => readMarker(item, path, skipped));
   add('markers', 'markers', markers && `- Markers: ${jsonLine(markers.items)}${countNote(markers)}`);
-  const { personality, otherTraits } = readPersonality(subject.personality, fields, skipped);
+  const { personality, otherTraits } = readPersonality(subject.personality, fields, skipped, personalityWords);
   add('personality', 'personality', personality);
   add('otherTraits', 'other traits', otherTraits);
   const conditions = stringList(
