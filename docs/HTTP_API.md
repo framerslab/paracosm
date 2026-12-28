@@ -1308,7 +1308,7 @@ Name the first run in `baselineOf`, by its saved session's id from `GET /session
 - An id that names no saved digital twin of the caller's is refused with `404` and `code: "baseline_not_found"`. On the hosted demo another visitor's run reads the same way.
 - A first run has one baseline. While one is saved, a second request is refused with `409`, `code: "baseline_exists"` and its `savedId`; while one is under way, the caller's own on the hosted demo and any browser's on a local server, with `409`, `code: "baseline_running"` and its `runKey`. One that finished is under way until it is saved. Neither is counted, and the run under way goes on. Deleting the saved one, or stopping the one under way, makes room for another.
 - Each of these refusals comes before the run is counted or opened.
-- The two saved runs are separate. Deleting either leaves the other. `GET /sessions` gives each the other's id (`baselineOf`, `baseline`). The baseline's own replay and its file do not name the first run.
+- The two saved runs are separate. Deleting either leaves the other. When the server lets saved runs go to make room, both count as saved when the newer one was, and the baseline goes first. `GET /sessions` gives each the other's id (`baselineOf`, `baseline`). The baseline's own replay and its file do not name the first run.
 - No key is kept with a saved run. A baseline of a run on the caller's own key brings that key again.
 
 ---

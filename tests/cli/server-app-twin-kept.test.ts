@@ -19,10 +19,11 @@
  *   twin is saved for.
  * - A subject runs with no change as well. As a saved twin's baseline it is a
  *   run of its own: alike in everything but the change, with its own key and
- *   its own count, saved beside the first run, each row naming the other. One
- *   that would not be alike, and one that names a run that is not the
- *   caller's, is refused before anything is counted or played. So is a second
- *   one while the first run's baseline is under way or saved.
+ *   its own count, saved beside the first run, each row naming the other, on
+ *   a demo that holds all the saved runs it can as well. One that would not
+ *   be alike, and one that names a run that is not the caller's, is refused
+ *   before anything is counted or played. So is a second one while the first
+ *   run's baseline is under way or saved.
  *
  * Every test goes through createMarsServer over HTTP. Only the engine is
  * stubbed: `intervene` and `simulate` would call a model on every turn.
@@ -35,7 +36,7 @@ import { join } from 'node:path';
 import { baselineRun, savedBaselineOf } from '../../src/dashboard/src/components/digital-twin/twinBaseline.js';
 import type { RunArtifact } from '../../src/engine/schema/index.js';
 import { DEFAULT_DIGITAL_TWIN_LEADER } from '../../src/server/routes/quickstart.js';
-import { openSessionStore, type SessionStore } from '../../src/server/stores/session.js';
+import { DEFAULT_MAX_TOTAL_SESSIONS, openSessionStore, type SessionStore } from '../../src/server/stores/session.js';
 import { VISITOR_COOKIE, atlasLab, readReplay, readScenario, startServer, waitFor, withVisitors, type Frame } from './helpers/run-server.js';
 import type { Visitor } from './helpers/visitor.js';
 
@@ -389,6 +390,24 @@ test('a saved twin\'s baseline is the first run with the change left out: a run 
     assert.deepEqual((await listSessions(a)).map(row => [row.id, row.baselineOf]), [[second.id, undefined]]);
     assert.equal((await b.get(`/sessions/${second.id}/replay`)).status, 200);
   }, { env: HOSTED, maxSimsPerDay: 2, extra });
+});
+
+test('on a demo that holds all the saved runs it can, a twin and its baseline are both kept, each naming the other', async () => {
+  const { extra } = bothArms();
+  // Each saved run another visitor's, as on a demo that has been full for a while.
+  for (let i = 0; i < DEFAULT_MAX_TOTAL_SESSIONS; i++) {
+    await extra.sessionStore.saveSession([{ ts: i, sse: 'event: complete\ndata: {}\n\n' }], undefined, { owner: `another-visitor-${i}` });
+  }
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const first = await runAndSave(a, twinBody);
+    const second = await runAndSave(a, await pageBaseline(a, first.id));
+    assert.deepEqual((await listSessions(a)).map(row => [row.id, row.baselineOf, row.baseline]), [
+      [second.id, first.id, undefined],
+      [first.id, undefined, second.id],
+    ]);
+    assert.equal(await extra.sessionStore.count(), DEFAULT_MAX_TOTAL_SESSIONS, 'two older runs made room');
+  }, { env: HOSTED, extra });
 });
 
 test('a baseline that would not be alike, or that names a run that is not the caller\'s, is refused before anything is counted or played', async () => {

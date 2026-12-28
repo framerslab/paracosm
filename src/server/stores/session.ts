@@ -7,18 +7,21 @@
  * triggering a fresh LLM-powered run. Each owner (a visitor) keeps a
  * ring of their N most recent saves, oldest evicted. A bound on every
  * owner's rows together keeps the file size predictable: past it the save
- * evicts the oldest unpinned row of the owner holding the most rows, and
- * when every owner holds one row, the oldest unpinned row in the store,
- * another owner's included. Rows an admin saved (pinned) are never
- * evicted. With `ownerRings: false` (a local server) the store keeps one
- * ring of N rows, whoever saved them.
+ * evicts the oldest unpinned row in the store, another owner's included,
+ * unless an owner holds more than their share of rows: then the one
+ * holding the most gives up their oldest. Rows an admin saved (pinned) are
+ * never evicted. With `ownerRings: false` (a local server) the store keeps
+ * one ring of N rows, whoever saved them.
  *
  * A digital twin's finished run is saved here as a Simulation's is, in the
  * same rings: its row is marked `kind: 'digital-twin'` and names its
  * subject and its change, read from the artifact its `result` frame holds.
  * A twin run with no change names its subject alone, and where it is the
  * baseline of a saved twin its row keeps that twin's id (`baselineOf`). The
- * two are rows of their own: deleting or evicting one leaves the other.
+ * two are rows of their own, and deleting one leaves the other. They are
+ * read side by side, so an eviction takes them as if both were saved when
+ * the newer one was, the baseline first: a baseline never pushes out the
+ * run it is set beside, and is never left behind without it.
  *
  * "Oldest" is the order rows were saved in: a sequence number stored with
  * each row, which a clock moved back cannot reorder. A save's insert and
@@ -52,10 +55,19 @@ export const DEFAULT_MAX_SESSIONS = SAVED_REPLAYS_A_BROWSER;
 
 /**
  * Default bound on the unpinned saved runs of every owner together. Past it
- * the owner holding the most rows gives up their oldest, and when every
- * owner holds one row, the oldest unpinned row in the store goes.
+ * the oldest unpinned row in the store goes, unless an owner holds more than
+ * {@link OWNER_SHARE}: then the one holding the most gives up their oldest.
  */
 export const DEFAULT_MAX_TOTAL_SESSIONS = 50;
+
+/**
+ * The unpinned rows an owner holds before a full store takes theirs ahead of
+ * older ones. A store that has been full for a while holds one or two rows
+ * of each of its owners, most of them old, so singling out whoever holds the
+ * most from the second row on would let a visitor's second run push out
+ * their first. Three is a day's free runs on the hosted demo.
+ */
+export const OWNER_SHARE = 3;
 
 /** A single SSE event captured at broadcast time. */
 export interface TimestampedEvent {
@@ -207,12 +219,14 @@ export interface SessionStore {
    * from the event stream and inserts. An unpinned save then evicts the
    * oldest unpinned row of its own owner when that owner holds more than
    * `maxSessions`; when every owner's unpinned rows together exceed
-   * `maxTotalSessions`, the owner holding the most rows (the one whose
-   * oldest row is oldest, on a tie) gives up their oldest, so when every
-   * owner holds one row the oldest unpinned row in the store goes, another
-   * owner's included. Rows with no owner count as one owner. With
-   * `ownerRings: false` the oldest unpinned row goes once the store holds
-   * more than `maxSessions`. "Oldest" follows the order rows were saved in.
+   * `maxTotalSessions`, the oldest unpinned row in the store goes, another
+   * owner's included, unless an owner holds more than {@link OWNER_SHARE}
+   * rows: then the one holding the most (the one whose oldest row is
+   * oldest, on a tie) gives up their oldest. Rows with no owner count as
+   * one owner. With `ownerRings: false` the oldest unpinned row goes once
+   * the store holds more than `maxSessions`. "Oldest" follows the order rows
+   * were saved in, a twin and its baseline both taken as saved when the
+   * newer one was, and the baseline goes before its twin.
    * The insert and its evictions commit together or not at all, and saves
    * on one store run one at a time, so saves that finish together keep
    * both bounds. A save under a run key already saved returns that row's
@@ -516,7 +530,7 @@ export function openSessionStore(
       );
       // An admin-saved (pinned) row is neither counted nor evicted, and
       // its save evicts nothing.
-      const evictedId = pinned ? undefined : await enforceBounds(trx, bounds, { owner: options?.owner ?? null, id });
+      const evictedId = pinned ? undefined : await enforceBounds(trx, bounds, id);
       return evictedId === undefined ? { id } : { id, evictedId };
     });
   };
@@ -673,79 +687,68 @@ interface Bounds {
   ownerRings: boolean;
 }
 
-/** The WHERE clause and parameters that select one owner's rows; rows with no owner are one owner. */
-function ownerMatch(owner: string | null): { sql: string; params: string[] } {
-  return owner === null ? { sql: 'owner IS NULL', params: [] } : { sql: 'owner = ?', params: [owner] };
+/** An unpinned row, as the bounds weigh it; rows with no owner are one owner's. */
+interface HeldRow {
+  id: string;
+  owner: string | null;
+  seq: number;
+  baselineOf: string | null;
 }
 
 /**
- * Deletes the oldest unpinned row (by save sequence) of `owner`, or of the
- * whole store when `owner` is undefined, never the row `keepId`, and returns
- * its id, or undefined when there is none.
+ * `rows` in the order they are let go of, the row saved longest ago first. A
+ * twin and its baseline both count as saved when the newer one was, and the
+ * baseline goes first, since its twin can be read alone.
  */
-async function evictOldest(adapter: StorageAdapter, owner: string | null | undefined, keepId: string | null): Promise<string | undefined> {
-  const match = owner === undefined ? { sql: '1 = 1', params: [] as string[] } : ownerMatch(owner);
-  const keep = keepId === null ? { sql: '', params: [] as string[] } : { sql: ' AND id <> ?', params: [keepId] };
-  const oldest = await adapter.get<{ id: string }>(
-    `SELECT id FROM sessions WHERE pinned = 0 AND ${match.sql}${keep.sql} ORDER BY seq ASC LIMIT 1`,
-    [...match.params, ...keep.params],
-  );
-  if (!oldest) return undefined;
-  await adapter.run('DELETE FROM sessions WHERE id = ?', [oldest.id]);
-  return oldest.id;
-}
-
-async function unpinnedCount(adapter: StorageAdapter, owner?: string | null): Promise<number> {
-  const match = owner === undefined ? { sql: '1 = 1', params: [] as string[] } : ownerMatch(owner);
-  const row = await adapter.get<{ c: number }>(`SELECT COUNT(*) AS c FROM sessions WHERE pinned = 0 AND ${match.sql}`, match.params);
-  return Number(row?.c ?? 0);
+function inEvictionOrder(rows: readonly HeldRow[]): HeldRow[] {
+  const held = new Map(rows.map(row => [row.id, row]));
+  const twinOf = (row: HeldRow): HeldRow => (row.baselineOf === null ? undefined : held.get(row.baselineOf)) ?? row;
+  const savedAt = new Map<HeldRow, number>();
+  for (const row of rows) {
+    const twin = twinOf(row);
+    savedAt.set(twin, Math.max(savedAt.get(twin) ?? twin.seq, row.seq));
+  }
+  const at = (row: HeldRow): number => savedAt.get(twinOf(row)) ?? row.seq;
+  return [...rows].sort((a, b) => at(a) - at(b)
+    || Number(twinOf(a) === a) - Number(twinOf(b) === b)
+    || a.seq - b.seq);
 }
 
 /**
- * Evicts unpinned rows until the store is within its bounds; returns the
- * last id evicted. With `saved` (a save's owner and new row), the save's
- * owner is brought within their ring first and the new row is never the
- * one evicted; with null (the store opening), every owner is.
+ * The unpinned row to let go of next for the store to come within its
+ * bounds, never the row `keepId`; undefined once it is within them. An owner
+ * over their ring gives up their oldest before the bound on every row is
+ * weighed.
  */
-async function enforceBounds(
-  adapter: StorageAdapter,
-  bounds: Bounds,
-  saved: { owner: string | null; id: string } | null,
-): Promise<string | undefined> {
+function nextToGo(rows: readonly HeldRow[], bounds: Bounds, keepId: string | null): HeldRow | undefined {
+  const oldest = (from: (row: HeldRow) => boolean): HeldRow | undefined =>
+    inEvictionOrder(rows).find(row => row.id !== keepId && from(row));
+  if (!bounds.ownerRings) return rows.length > bounds.maxSessions ? oldest(() => true) : undefined;
+  const counts = new Map<string | null, number>();
+  for (const row of rows) counts.set(row.owner, (counts.get(row.owner) ?? 0) + 1);
+  const heldBy = (owner: string | null): number => counts.get(owner) ?? 0;
+  const overRing = oldest(row => heldBy(row.owner) > bounds.maxSessions);
+  if (overRing !== undefined || rows.length <= bounds.maxTotalSessions) return overRing;
+  const most = Math.max(...counts.values());
+  return oldest(row => most <= OWNER_SHARE || heldBy(row.owner) === most);
+}
+
+/**
+ * Evicts unpinned rows until the store is within its bounds, never the row
+ * `keepId` (the one a save has just added; null as the store opens), and
+ * returns the last id evicted.
+ */
+async function enforceBounds(adapter: StorageAdapter, bounds: Bounds, keepId: string | null): Promise<string | undefined> {
+  let rows = (await adapter.all<HeldRow>('SELECT id, owner, seq, baselineOf FROM sessions WHERE pinned = 0'))
+    .map(row => ({ id: row.id, owner: row.owner ?? null, seq: Number(row.seq), baselineOf: row.baselineOf ?? null }));
   let evictedId: string | undefined;
-  const keepId = saved?.id ?? null;
-  if (!bounds.ownerRings) {
-    while (await unpinnedCount(adapter) > bounds.maxSessions) {
-      const evicted = await evictOldest(adapter, undefined, keepId);
-      if (evicted === undefined) break;
-      evictedId = evicted;
-    }
-    return evictedId;
+  for (;;) {
+    const next = nextToGo(rows, bounds, keepId);
+    if (next === undefined) return evictedId;
+    await adapter.run('DELETE FROM sessions WHERE id = ?', [next.id]);
+    rows = rows.filter(row => row.id !== next.id);
+    evictedId = next.id;
   }
-  const owners = saved
-    ? [saved.owner]
-    : (await adapter.all<{ owner: string | null }>(
-      'SELECT owner FROM sessions WHERE pinned = 0 GROUP BY owner HAVING COUNT(*) > ?',
-      [bounds.maxSessions],
-    )).map(row => row.owner ?? null);
-  for (const owner of owners) {
-    while (await unpinnedCount(adapter, owner) > bounds.maxSessions) {
-      const evicted = await evictOldest(adapter, owner, keepId);
-      if (evicted === undefined) break;
-      evictedId = evicted;
-    }
-  }
-  while (await unpinnedCount(adapter) > bounds.maxTotalSessions) {
-    // The owner holding the most rows; on a tie, the one whose oldest row
-    // is oldest. When every owner holds one row, that is the oldest row of all.
-    const largest = await adapter.get<{ owner: string | null }>(
-      'SELECT owner FROM sessions WHERE pinned = 0 GROUP BY owner ORDER BY COUNT(*) DESC, MIN(seq) ASC LIMIT 1',
-    );
-    const evicted = largest ? await evictOldest(adapter, largest.owner ?? null, keepId) : undefined;
-    if (evicted === undefined) break;
-    evictedId = evicted;
-  }
-  return evictedId;
 }
 
 /** Internal row shape — narrow `unknown` to the columns we select. */

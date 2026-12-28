@@ -2483,10 +2483,10 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   // `${APP_DIR}/data/sessions.db`; the directory is created on first
   // open. On the hosted demo each visitor keeps their 10 newest saved runs
   // and the server keeps at most 50 unpinned runs in all: past that, the
-  // save evicts the oldest run of the visitor holding the most, and when
-  // every visitor holds one, the oldest run in the store, another
-  // visitor's included. Runs an admin saved are never evicted. A local
-  // server keeps one ring of 10, whoever saved them (stores/session.ts).
+  // save evicts the oldest run in the store, another visitor's included,
+  // unless a visitor holds more than 3: then the one holding the most gives
+  // up their oldest. Runs an admin saved are never evicted. A local server
+  // keeps one ring of 10, whoever saved them (stores/session.ts).
   // The store is opened once at server start so the SQLite handle and
   // prepared statements stay warm across requests.
   // The run the home page plays stays openable on the hosted demo: unpinned,
