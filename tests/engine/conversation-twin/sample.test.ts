@@ -167,6 +167,19 @@ describe('sampleTwinProfiles, what it refuses', () => {
     assert.throws(draw({ grid: grid({ neuroticism: { min: 0, max: 0.3 } }) }), /cell "c": the norm has no domain neuroticism/);
   });
 
+  it('refuses a range that leaves the percentiles, instead of drawing from another one', () => {
+    for (const range of [{ min: -1, max: 2 }, { min: 0.7, max: 70 }, { min: Number.NaN, max: 0.3 }]) {
+      const grid: TraitGrid = { id: 'g', cells: [{ id: 'c', traits: {}, patience: range }] };
+      assert.throws(draw({ grid }), /cell "c": the range of patience must lie between 0 and 1/);
+    }
+  });
+
+  it('refuses a norm without the six domains, which would leave traits out of a profile', () => {
+    const { openness: _openness, ...five } = norm.domains;
+    assert.throws(draw({ norm: { ...norm, domains: five } }), /must have the six HEXACO domains and no other: it lacks openness$/);
+    assert.throws(draw({ norm: { ...norm, domains: { ...norm.domains, luck: norm.domains.openness } } }), /it has luck$/);
+  });
+
   it('refuses correlations no set of people can have', () => {
     // Two traits that each go with a third at 0.9 cannot run against each other at -0.9.
     const impossible: Record<string, number> = {
@@ -183,6 +196,7 @@ describe('sampleTwinProfiles, what it refuses', () => {
 
   it('refuses a count that is no count, and a list of sexes of another length', () => {
     assert.throws(draw({ n: 0 }), RangeError);
+    for (const maxTries of [Number.POSITIVE_INFINITY, 0, 1.5]) assert.throws(draw({ maxTries }), /maxTries must be a whole number above 0/);
     assert.throws(draw({ n: 2, sex: ['female'] }), /sex has 1 entries for 2 profiles/);
   });
 });

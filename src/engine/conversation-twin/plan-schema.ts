@@ -28,6 +28,11 @@ const SessionSchema = z.strictObject({
   anchors: z.array(AnchorSchema).optional(),
 });
 
+/** Whether two dates both carry a time and the second is not the later one. Two bare dates of one day say nothing of their order. */
+function notAfter(from: string, to: string): boolean {
+  return from.includes('T') && to.includes('T') && Date.parse(to) <= Date.parse(from);
+}
+
 /** Whole days from one session's calendar date to another's. */
 function daysBetween(from: string, to: string): number {
   const day = (date: string) => Date.parse(`${date.slice(0, 10)}T00:00:00Z`);
@@ -37,7 +42,11 @@ function daysBetween(from: string, to: string): number {
 /**
  * The plan every arm of a conversation keeps to. Sessions are in order:
  * numbers and dates go up, and `daysSince` agrees with the dates, since the
- * twin is told both. The limits have defaults and may be left out.
+ * twin is told both. A number may be passed over, so a plan can hold a part
+ * of a longer one under the numbers it has there.
+ *
+ * The limits have defaults and may be left out. A rule whose first slot lies
+ * beyond `maxSlots` never applies, which is how to switch it off.
  */
 export const ConversationPlanSchema = z
   .strictObject({
@@ -64,6 +73,7 @@ export const ConversationPlanSchema = z
         if (session.index <= before.index) refuse(['index'], `must be above ${before.index}, the session before it`);
         const days = daysBetween(before.date, session.date);
         if (days < 0) refuse(['date'], `is before ${before.date}, the session before it`);
+        else if (notAfter(before.date, session.date)) refuse(['date'], `is not after ${before.date}, the session before it`);
         else if (session.daysSince !== days) {
           refuse(['daysSince'], `must equal ${days}, the days from ${before.date} to ${session.date}`);
         }

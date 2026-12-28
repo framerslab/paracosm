@@ -12,6 +12,7 @@
  */
 
 import { SeededRng } from '../core/rng.js';
+import { hexacoModel } from '../traits/hexaco.js';
 import { choleskyFactor } from './matrix.js';
 import { EMOTIONALITY_SEX_DIFFERENCE_2009, normCorrelation } from './norm-tables.js';
 import { normalCdf, normalQuantile } from './normal.js';
@@ -106,6 +107,9 @@ interface ReadyCell {
 function readyCell(cell: TraitGridCell, grid: TraitGrid, domains: readonly string[]): ReadyCell {
   const where = `grid "${grid.id}", cell "${cell.id}"`;
   const steps = (name: string, range: PercentileRange | undefined): StepRange => {
+    if (range && !(range.min >= 0 && range.max <= 1)) {
+      throw new RangeError(`${where}: the range of ${name} must lie between 0 and 1, not ${range.min} to ${range.max}`);
+    }
     const found = stepsIn(range);
     if (!found) throw new Error(`${where}: the range of ${name} holds no percentile`);
     return found;
@@ -118,6 +122,18 @@ function readyCell(cell: TraitGridCell, grid: TraitGrid, domains: readonly strin
     traits: domains.map((domain) => steps(domain, cell.traits[domain])),
     patience: steps('patience', cell.patience),
   };
+}
+
+/** The norm's domains in its order, which must be the six a twin's personality has. */
+function hexacoDomains(norm: NormTable): string[] {
+  const domains = Object.keys(norm.domains);
+  const six = hexacoModel.axes.map((axis) => axis.id);
+  const wrong = [
+    ...six.filter((id) => !domains.includes(id)).map((id) => `lacks ${id}`),
+    ...domains.filter((id) => !six.includes(id)).map((id) => `has ${id}`),
+  ];
+  if (wrong.length > 0) throw new Error(`norm "${norm.id}" must have the six HEXACO domains and no other: it ${wrong.join(', ')}`);
+  return domains;
 }
 
 /** The triangular factor of the norm's correlations, which makes independent z-scores go together. */
@@ -175,18 +191,22 @@ function drawInto(
  *
  * @throws Error when a cell takes no draw within `maxTries`, naming the cell;
  * when a cell's range is empty or names a domain the norm lacks; and when the
- * norm lacks a correlation or its correlations are not positive definite.
+ * norm lacks a domain or a correlation, or its correlations are not positive
+ * definite.
+ * @throws RangeError when `n` or `maxTries` is no whole number above 0, when
+ * `sex` has another length, and when a cell's range leaves 0 to 1.
  */
 export function sampleTwinProfiles(opts: SampleTwinProfilesOptions): TraitProfileDraw[] {
   const { n, grid, norm, seed, sex, maxTries = DEFAULT_MAX_TRIES } = opts;
   if (!Number.isInteger(n) || n < 1) throw new RangeError(`n must be a whole number above 0, not ${n}`);
+  if (!Number.isInteger(maxTries) || maxTries < 1) throw new RangeError(`maxTries must be a whole number above 0, not ${maxTries}`);
   if (sex && sex.length !== n) throw new RangeError(`sex has ${sex.length} entries for ${n} profiles`);
   if (grid.cells.length === 0) throw new Error(`grid "${grid.id}" has no cells`);
   const { instrument } = norm;
   if (instrument !== 'ipip-hexaco-240') {
     throw new Error(`norm "${norm.id}" is of ${instrument}; profiles are percentiles of ipip-hexaco-240`);
   }
-  const domains = Object.keys(norm.domains);
+  const domains = hexacoDomains(norm);
   const factor = copulaFactor(norm, domains);
   const cells = grid.cells.map((cell) => readyCell(cell, grid, domains));
 

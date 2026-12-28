@@ -70,7 +70,10 @@ const HEXACO_AXES = hexacoModel.axes.map((axis) => axis.id);
  * key outside the six is allowed and prints no trait cue.
  *
  * A refused record names the field, for example
- * `patience.strikes: must equal 3 for facets.patience 0.22`.
+ * `patience.strikes: must equal 3 for facets.patience 0.22`. Every field at
+ * the top is required, so a misspelled one is refused as missing. A field the
+ * schema does not know is left out of what it returns, so that a caller's own
+ * file of people can hold more about each of them.
  */
 export const ConversationTwinSchema = z
   .object({

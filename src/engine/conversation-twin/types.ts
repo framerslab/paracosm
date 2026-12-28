@@ -77,7 +77,10 @@ export interface RatingScale {
 /** An answer in the respondent's own words. */
 export interface TextScale {
   kind: 'text';
-  /** The most sentences the answer may hold. */
+  /**
+   * The most sentences the person is asked for. A longer answer is kept as it
+   * was given: no count of sentences is sure enough to refuse one by.
+   */
   maxSentences: number;
 }
 

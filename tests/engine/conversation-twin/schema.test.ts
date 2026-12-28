@@ -181,11 +181,23 @@ describe('ConversationPlanSchema', () => {
     assert.equal(ConversationPlanSchema.parse({ ...PLAN, maxSlots: 8 }).maxSlots, 8);
   });
 
+  it('takes two sessions of one day, numbers that are passed over and a rule no slot reaches', () => {
+    const later = { ...second, index: 7, date: '2026-10-01T21:00:00+01:00', daysSince: 0 };
+    const plan = ConversationPlanSchema.parse({ sessions: [first, second, later], maxSlots: 8 });
+    assert.deepEqual(plan.sessions.map((session) => session.index), [1, 2, 7]);
+    const day = { ...first, anchors: [] };
+    assert.deepEqual(refusals(ConversationPlanSchema, { sessions: [day, { ...day, index: 2 }] }), []);
+  });
+
   const refused: Record<string, unknown> = {
     'sessions: ': { sessions: [] },
     'sessions.0.date: ': { sessions: [{ ...first, date: '28 September' }] },
     'sessions.1.index: must be above 1': { sessions: [first, { ...second, index: 1 }] },
     'sessions.1.date: is before 2026-09-28': { sessions: [first, { ...second, date: '2026-09-27' }] },
+    // One day, later first: 20:00 and then 10:00.
+    'sessions.1.date: is not after 2026-10-01T20:00:00+01:00': {
+      sessions: [{ ...second, index: 1, anchors: [], date: '2026-10-01T20:00:00+01:00' }, { ...second, date: '2026-10-01T10:00:00+01:00', daysSince: 0 }],
+    },
     // 28, 29, 30 September, 1 October: three days on.
     'sessions.1.daysSince: must equal 3': { sessions: [first, { ...second, daysSince: 4 }] },
     'sessions.1.anchors.1.slot: must be at most 5': { ...PLAN, maxSlots: 5 },
