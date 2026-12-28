@@ -44,6 +44,7 @@ Per-turn simulation execution. LLM-driven, async, stateful. Subfolders:
 - `agents/` — chat-agents, agent-memory, agent-reactions, plus `cues/{hexaco,trait}/` translation helpers
 - `world-model/` — `WorldModel` façade (replay, fork, snapshot, simulate, intervene, batch)
 - `swarm/` — pure projection functions over `RunArtifact` swarm view
+- `conversation-twin/`: the runner of a conversation twin, the public subpath of that name: the prompts, the session rules, the memory and the record; it makes no model call of its own and imports nothing that loads `@framers/agentos`
 - `research/` — citation/research memory
 - `validators/` — Zod validators for LLM responses (commander, department, director, reactions, verdict)
 - `economics/` — cost-tracker, pricing, default-models, economics-profile
@@ -67,7 +68,7 @@ The public `run`, `runMany`, `WorldModel` surface. Four files: `run.ts`, `run.te
 
 ### `cli/`
 
-The `bin/paracosm` command. Entry points (run, run-a, run-b, compile, init, serve, help, pair-runner, fetch-seed-url) and scenario-config helpers (sim-config, actors-resolver, custom-scenarios, compile-cli-options, cli-run-options, persisted-compiled-scenarios). About 20 files; all share the single job of "be the CLI."
+The `bin/paracosm` command. Entry points (run, run-a, run-b, compile, init, twin, serve, help, pair-runner, fetch-seed-url) and scenario-config helpers (sim-config, actors-resolver, custom-scenarios, compile-cli-options, cli-run-options, persisted-compiled-scenarios). About 20 files; all share the single job of "be the CLI."
 
 ### `server/`
 
@@ -127,8 +128,9 @@ A short decision tree for placing new files:
 | `paracosm/schema` | `dist/engine/schema/index.js` |
 | `paracosm/swarm` | `dist/runtime/swarm/index.js` |
 | `paracosm/digital-twin` | `dist/engine/digital-twin/index.js` |
+| `paracosm/conversation-twin` | `dist/runtime/conversation-twin/index.js` |
 
-Six entry points. No wildcard fallback. External consumers do not deep-import; the internal paths above are implementation details that may change in any release.
+Seven entry points. No wildcard fallback. External consumers do not deep-import; the internal paths above are implementation details that may change in any release.
 
 ## Tests
 
