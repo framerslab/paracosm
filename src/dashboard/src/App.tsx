@@ -338,7 +338,7 @@ function AppContent() {
   const [twinTakenUp] = useState(() => readRunningTwin(window.location.href, readTabRun()?.runKey ?? null));
   const sse = useSSE({
     replaySessionId, scenarioId: scenarioReady ? scenario.id : null, onRunCleared: handleRunCleared, launchedRunKey,
-    ownRunKey: twinTakenUp?.runKey ?? null,
+    ownRunKey: twinTakenUp?.runKey ?? null, ownRunCounted: twinTakenUp?.failure !== undefined,
   });
   const { reset: resetRun, followRun, leaveOwnRun } = sse;
   useEffect(() => {

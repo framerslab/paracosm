@@ -357,6 +357,12 @@ export interface UseSSEOptions {
    * on, as followRun makes it: shown whichever scenario it is in. Read once.
    */
   ownRunKey?: string | null;
+  /**
+   * That run had failed before the page was loaded again, and its end was
+   * counted then: its frames are shown, and none of its run events is sent
+   * once more. Read once.
+   */
+  ownRunCounted?: boolean;
 }
 
 /** The reason of a run the server let go of before the page saw its end: the page's own, no frame of a run carries it. */
@@ -451,6 +457,7 @@ export function useSSE(options: UseSSEOptions = {}) {
   // whichever scenario it is in, and every other page goes on judging it by
   // its scenario. Read when an event arrives, as above.
   const ownRunKeyRef = useRef<string | null>(options.ownRunKey ?? null);
+  const countedRunKeyRef = useRef<string | null>(options.ownRunCounted ? options.ownRunKey ?? null : null);
   // The page's own run while it is yet to open: from followRun until the run
   // opens, its request is answered or the page leaves it. A stream opened
   // with its token meanwhile is on no run, and waits for it.
@@ -1205,7 +1212,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         const newRun = runKey !== null && (fromFile || runKey !== previousRunKey);
         if (!replaySessionId && newRun) {
           const sawOpen = caughtUp || runKey === ownRunKeyRef.current || runKey === launchedRunKeyRef.current;
-          observedRun = sawOpen ? runKey : null;
+          observedRun = sawOpen && runKey !== countedRunKeyRef.current ? runKey : null;
           startedAt = runFacts?.startedAt ?? Date.now();
           terminalSent = false;
           observedFork = fork;

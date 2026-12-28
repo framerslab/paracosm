@@ -85,16 +85,31 @@ test('saveSession returns evictedId only when capacity is exceeded', async () =>
   assert.equal(b.evictedId, undefined);
 });
 
-test('past the bound on every owner\'s rows, the owner holding the most gives up their oldest row', async () => {
-  const store = openSessionStore(':memory:', 2, { maxTotalSessions: 3 });
+test('past the bound on every owner\'s rows, an owner over their share gives up their oldest row', async () => {
+  const store = openSessionStore(':memory:', 5, { maxTotalSessions: 5 });
   // A visitor's single row is the oldest in the store, so a policy that
   // evicted the oldest row of all would take it.
   const first = await store.saveSession(baseEvents, undefined, { owner: 'first' });
-  const heavy1 = await store.saveSession(baseEvents, undefined, { owner: 'heavy' });
-  const heavy2 = await store.saveSession(baseEvents, undefined, { owner: 'heavy' });
+  const heavy = [];
+  for (let i = 0; i < 4; i++) heavy.push(await store.saveSession(baseEvents, undefined, { owner: 'heavy' }));
   const last = await store.saveSession(baseEvents, undefined, { owner: 'last' });
-  assert.equal(last.evictedId, heavy1.id, "the heavy owner's oldest row goes");
-  assert.deepEqual((await store.listSessions()).map(s => s.id), [last.id, heavy2.id, first.id]);
+  assert.equal(last.evictedId, heavy[0].id, "the heavy owner's oldest row goes");
+  assert.deepEqual((await store.listSessions()).map(s => s.id), [last.id, heavy[3].id, heavy[2].id, heavy[1].id, first.id]);
+  await store.close();
+});
+
+test('on a full store an owner within their share keeps every run, and the oldest row in the store goes', async () => {
+  const store = openSessionStore(':memory:', 10, { maxTotalSessions: 10 });
+  const others: { id: string }[] = [];
+  for (let i = 0; i < 10; i++) others.push(await store.saveSession(baseEvents, undefined, { owner: `other-${i}` }));
+  // A day's runs of one visitor: none of them pushes out another of theirs.
+  const mine = [];
+  for (let i = 0; i < 3; i++) mine.push(await store.saveSession(baseEvents, undefined, { owner: 'me' }));
+  assert.deepEqual(mine.map(saved => saved.evictedId), others.slice(0, 3).map(saved => saved.id));
+  assert.deepEqual((await store.listSessions({ owner: 'me' })).map(s => s.id), mine.map(saved => saved.id).reverse());
+  // The fourth is over their share, and takes their own first.
+  const fourth = await store.saveSession(baseEvents, undefined, { owner: 'me' });
+  assert.equal(fourth.evictedId, mine[0].id);
   await store.close();
 });
 
@@ -119,8 +134,8 @@ test('saves that finish together keep each owner to their ring and the store to 
     "one owner's ring keeps the last two saves",
   );
   const others = await Promise.all(['a', 'b', 'c', 'd', 'e'].map(owner => store.saveSession(baseEvents, undefined, { owner })));
-  // c's save takes one's older row (one holds the most), d's takes one's
-  // last row and e's takes a's, each then the oldest row of all.
+  // c's save takes one's older row, d's takes one's last row and e's takes
+  // a's, each then the oldest row of all.
   assert.equal(others[2].evictedId, ones[4].id);
   assert.equal(others[3].evictedId, ones[5].id);
   assert.equal(others[4].evictedId, others[0].id);
@@ -473,6 +488,49 @@ test('a run whose result records no subject is not marked a digital twin, and a 
   assert.equal(baseline?.kind, 'digital-twin');
   assert.deepEqual(baseline?.twin, { subject: 'Maria Chen', intervention: null });
   await store.close();
+});
+
+/** What a run with no change is saved with: its own frames, and the saved twin it is the baseline of. */
+const baselineSave = (baselineOf: string) => [twinEvents({ metadata: { runId: 'twin-2' }, subject: twinArtifact.subject }), { baselineOf }] as const;
+
+test('on a full store a baseline keeps the twin it is set beside, and so does every save after it', async () => {
+  const store = openSessionStore(':memory:', 10, { maxTotalSessions: 10 });
+  const others: { id: string }[] = [];
+  for (let i = 0; i < 9; i++) others.push(await store.saveSession(baseEvents, undefined, { owner: `other-${i}` }));
+  const twin = await store.saveSession(twinEvents(), undefined, { owner: 'me' });
+  assert.equal(twin.evictedId, undefined);
+  // The store is full and every other visitor holds one run: the save lets the oldest of theirs go, not the twin.
+  const baseline = await store.saveSession(...baselineSave(twin.id), { owner: 'me' });
+  assert.equal(baseline.evictedId, others[0].id);
+  const pair = async () => (await store.listSessions({ owner: 'me' })).map(s => [s.id, s.baselineOf, s.baseline]);
+  const both = [[baseline.id, twin.id, undefined], [twin.id, undefined, baseline.id]];
+  assert.deepEqual(await pair(), both);
+  // Eight more visitors take the places of the eight older runs.
+  for (let i = 1; i < 9; i++) {
+    const later = await store.saveSession(baseEvents, undefined, { owner: `later-${i}` });
+    assert.equal(later.evictedId, others[i].id);
+  }
+  assert.deepEqual(await pair(), both);
+  // Then the pair is the oldest: the baseline goes, and its twin after it.
+  assert.equal((await store.saveSession(baseEvents, undefined, { owner: 'later-9' })).evictedId, baseline.id);
+  assert.deepEqual(await pair(), [[twin.id, undefined, undefined]]);
+  assert.equal((await store.saveSession(baseEvents, undefined, { owner: 'later-10' })).evictedId, twin.id);
+  await store.close();
+});
+
+test('in one ring a baseline of the oldest run keeps it, on the hosted demo and on a local server', async () => {
+  for (const ownerRings of [true, false]) {
+    const store = openSessionStore(':memory:', 3, { ownerRings });
+    const save = (events: TimestampedEvent[]) => store.saveSession(events, undefined, { owner: 'me' });
+    const twin = await save(twinEvents());
+    const [second, third] = [await save(baseEvents), await save(baseEvents)];
+    const baseline = await store.saveSession(...baselineSave(twin.id), { owner: 'me' });
+    const evicted = [baseline.evictedId];
+    for (let i = 0; i < 3; i++) evicted.push((await save(baseEvents)).evictedId);
+    // The two are as new as the baseline, which goes before its twin.
+    assert.deepEqual(evicted, [second.id, third.id, baseline.id, twin.id], `ownerRings ${ownerRings}`);
+    await store.close();
+  }
 });
 
 test('a twin whose name is only spaces is a digital twin all the same, that name empty', async () => {

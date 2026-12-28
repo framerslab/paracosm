@@ -137,11 +137,15 @@ function happeningOf(side: PairDecision): TwinHappening {
   };
 }
 
-/** The decisions the record holds of a turn, by the time the turn stands at. */
+/**
+ * The decisions the record holds of a turn, in the order of its events. The record says the time each was taken at. Turns
+ * that stand at one time have one each where it lists as many, and else none: it says of no decision whose it is.
+ */
 function recordedHappenings(artifact: RunArtifact | null, turn: number): TwinHappening[] {
-  const time = recordedTimes(artifact)[turn - 1];
+  const times = recordedTimes(artifact);
+  const time = times[turn - 1];
   if (time === undefined) return [];
-  return listOf((artifact as { decisions?: unknown } | null)?.decisions).flatMap((entry): TwinHappening[] => {
+  const taken = listOf((artifact as { decisions?: unknown } | null)?.decisions).flatMap((entry): TwinHappening[] => {
     if (!isRecord(entry) || entry.time !== time) return [];
     const choice = passage(entry, 'choice');
     if (!choice) return [];
@@ -153,6 +157,9 @@ function recordedHappenings(artifact: RunArtifact | null, turn: number): TwinHap
       lost: false,
     }];
   });
+  const turns = times.flatMap((each, index) => (each === time ? [index + 1] : []));
+  if (turns.length === 1) return taken;
+  return taken.length === turns.length ? [taken[turns.indexOf(turn)]] : [];
 }
 
 /** One turn of the run, as the page holds it. */
@@ -164,13 +171,12 @@ export function twinTurnAt(state: GameState, artifact: RunArtifact | null, turn:
   const held = new Map(crises.flatMap(({ index, sides }) => (sides[0] ? [[index, happeningOf(sides[0])] as const] : [])));
   const over = events.findLast((event) => event.type === 'turn_done');
   const error = words(over?.data.error);
-  // A turn whose events the page lost part of takes the decisions it lacks from the record, which lists them in the order
-  // of the turn's events: each beside what it was of, and none in place of one the page holds. An event the page holds
-  // nothing of stands by its decision, where the record lists more of them than the page holds events. Turns that stand
-  // at one time have one list there, which says of no decision whose it is: they keep what the page holds.
-  const times = recordedTimes(artifact);
-  const alone = times.filter((each) => each === times[turn - 1]).length === 1;
-  const recorded = held.size > 0 && !alone ? [] : recordedHappenings(artifact, turn);
+  // A turn whose events the page lost part of takes the decisions it lacks from the record: each beside what it was of,
+  // and none in place of one the page holds. The record lists them in the order of the turn's events and names no event,
+  // so it fills them only where it has one for each. An event the page holds nothing of stands by its decision.
+  const decided = recordedHappenings(artifact, turn);
+  const many = events.map((event) => event.data.totalEvents).find((count) => typeof count === 'number') ?? Math.max(held.size, decided.length);
+  const recorded = held.size === 0 || decided.length === many ? decided : [];
   const places = recorded.length > held.size ? new Set([...held.keys(), ...recorded.keys()]) : new Set(held.keys());
   const whole = [...places].sort((a, b) => a - b).map((place) => {
     const one = held.get(place);
@@ -178,7 +184,7 @@ export function twinTurnAt(state: GameState, artifact: RunArtifact | null, turn:
     if (!one || one.decision || !kept?.decision) return one ?? kept;
     return { ...one, decision: kept.decision, lost: false };
   });
-  const at = time ?? times[turn - 1];
+  const at = time ?? recordedTimes(artifact)[turn - 1];
   return {
     turn,
     ...(at === undefined ? {} : { time: at }),
