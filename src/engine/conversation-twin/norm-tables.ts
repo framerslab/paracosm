@@ -120,3 +120,8 @@ export const EMOTIONALITY_SEX_DIFFERENCE_2009: SexDifference = {
   men: { mean: 2.87, sd: 0.49, n: 321 },
   d: 0.96,
 };
+
+/** The norm's correlation of two domains, in either order. Undefined when the source prints none. */
+export function normCorrelation(norm: NormTable, a: string, b: string): number | undefined {
+  return norm.correlations.find((pair) => (pair.a === a && pair.b === b) || (pair.a === b && pair.b === a))?.r;
+}

@@ -1,6 +1,7 @@
 /**
- * The pure parts of a conversation twin: its record and plan, trait cues and
- * the persona block, item banks, questionnaires and norm tables. Nothing here calls a model,
+ * The pure parts of a conversation twin: its record and plan, the profile
+ * sampler, trait cues and the persona block, item banks, questionnaires and
+ * norm tables. Nothing here calls a model,
  * reads a file or loads `@framers/agentos`.
  *
  * @module paracosm/engine/conversation-twin
@@ -28,6 +29,11 @@ export { conversationTwinFromSubject } from './from-subject.js';
 export type { ConversationTwinExtras } from './from-subject.js';
 export { strikesFromPatience } from './patience.js';
 export type { PatienceStrikes } from './patience.js';
+
+export { DEFAULT_MAX_TRIES, sampleTwinProfiles } from './sample.js';
+export type { SampleTwinProfilesOptions, TraitProfileDraw, TwinSex } from './sample.js';
+export { DEFAULT_GRID_24 } from './trait-grid.js';
+export type { PercentileRange, TraitGrid, TraitGridCell } from './trait-grid.js';
 
 export { hexacoChatUserModel } from '../traits/hexaco-chat-user.js';
 export { buildCueLine, pickCues } from '../traits/cue-translator.js';
