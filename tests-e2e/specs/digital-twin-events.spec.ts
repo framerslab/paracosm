@@ -2182,11 +2182,14 @@ test.describe('Digital Twin pictures', () => {
           await page.screenshot({ path: `test-pictures/twin-result/${name}-whole-${viewport.width}-${look}.png`, animations: 'disabled' });
           await page.setViewportSize(viewport);
         };
-        await holdEngine(page);
+        const launch = await holdEngine(page);
         await startTurns(page, 3);
         await expect(turnBlock(page, 2)).toContainText('Week 8 labs');
         await expect(page.locator('html')).toHaveCSS('color-scheme', look);
         await shoot('running');
+        // The held run is stopped first: while it runs, the tab starts no other, on a page loaded again as well.
+        expect((await page.request.post('/clear', { data: { runKey: launch.runKey, stop: true } })).ok()).toBe(true);
+        await expect(running(page)).toHaveCount(0);
         await page.unroute(TWIN_ROUTE);
         await startTurns(page, 3);
         await expect(result(page)).toBeVisible();
