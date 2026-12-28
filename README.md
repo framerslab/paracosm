@@ -554,6 +554,8 @@ paracosm run --name "Reyes" --openness 0.85 --turns 6
 paracosm dashboard 6                                # auto-launch with 6 turns
 paracosm compile scenarios/lunar.json --seed-url <url> --max-searches 5
 paracosm init my-app --domain "Submarine crew of 8" --actors 3
+paracosm twin sample --n 24 --seed pool-1 --out draws.json     # trait profiles for conversation twins, no model call
+paracosm twin check twins.json                                 # exits 1 and names the fields at fault
 ```
 
 The CLI looks for `actors.json` via `--actors`, then `./actors.json`, then `./config/actors.json`, then a bundled example. `--name` renames the chosen actor, and its written orders take the new name wherever they name the old one. A back-compat `paracosm-dashboard` alias is shipped for existing scripts and Docker invocations.

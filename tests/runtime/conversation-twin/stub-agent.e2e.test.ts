@@ -452,8 +452,8 @@ describe('a questionnaire asked twice', () => {
   it('asks the same lines with one inert line more', async () => {
     const model = stubModel();
     const record = await runConversation({
-      twin: TWIN, plan: { sessions: [PLAN.sessions[0]] }, seeds: SEEDS, agent: stubAgents().keeps, generate: model.generate, retest: [1],
-      agentName: 'Iris',
+      twin: TWIN, plan: { sessions: [PLAN.sessions[0]] }, seeds: SEEDS, agent: stubAgents().keeps,
+      generate: model.generate, retest: [1], agentName: 'Iris',
     });
     const [first, second] = model.requests.filter(({ purpose }) => purpose === 'questionnaire');
     assert.equal(second.user, `${first.user}\n\nForm reference: 2`);
@@ -503,7 +503,8 @@ describe('administerInventory', () => {
 
   it('answers the short inventory with its history when asked to', async () => {
     const model = stubModel((request) => (request.purpose === 'inventory' ? answerForm(request.user) : undefined));
-    const twin = createConversationTwin({ twin: TWIN, plan: { ...PLAN, backstoryDigest: 'You met in June.' }, seeds: SEEDS, generate: model.generate });
+    const plan = { ...PLAN, backstoryDigest: 'You met in June.' };
+    const twin = createConversationTwin({ twin: TWIN, plan, seeds: SEEDS, generate: model.generate });
     const opts = { instrument: 'mini-ipip-20', seed: 'inventory-1', index: 0, batch: 10 } as const;
     const { answers: given } = await twin.administerInventory({ ...opts, withHistory: true });
     assert.deepEqual(given.map(({ value }) => value), Array<number>(20).fill(6));
