@@ -113,6 +113,7 @@
 
 .actions {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--frame-gap);
   min-inline-size: 0;
 
@@ -153,14 +154,23 @@
   &:hover, &:active { background: var(--rust); }
 }
 
-.secondary button { white-space: nowrap; }
+// The row's own arrow keys, once it scrolls: edged and worded as the figures' row is.
+.keys > button {
+  border-color: var(--edge-control);
+  color: var(--text-1);
 
-.secondaryStack {
-  display: grid;
+  &:disabled {
+    opacity: 1;
+    color: var(--text-2);
+  }
+}
+
+// Every key of the verdict in one row at every width, the filled one first.
+.keyRow {
+  align-items: center;
   gap: var(--frame-gap);
-  justify-items: start;
 
-  button { max-inline-size: 100%; }
+  > button { white-space: nowrap; }
 }
 
 @media (min-width: 600px) {
@@ -169,13 +179,6 @@
   }
 
   .evidence { max-inline-size: calc(var(--frame-column) * .4); }
-  .actions {
-    grid-template-columns: auto minmax(0, 1fr);
-    justify-content: start;
-    align-items: center;
-
-    [role='status'] { grid-column: 1 / -1; }
-  }
 }
 
 @media (min-width: 1100px) {

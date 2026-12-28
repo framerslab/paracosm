@@ -27,10 +27,11 @@ import { AiWritten } from '../../shared/AiWritten';
  *
  * @module paracosm/dashboard/quickstart/first-screen/LeaderPair
  */
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../../App';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels';
 import { leaderUnit } from '../../../hooks/useScenarioLabels.helpers';
+import { RUN_LEADERS_REQUEST, requestsRunLeadersFocus } from '../../../tab-routing';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
 import { FullPromptDialog } from './FullPromptDialog';
 import { chosenLeaders, readLaunchSettings, safeLocalStorage, type Payer } from './effectiveLaunch';
@@ -64,6 +65,31 @@ import {
   writesAllLeaders,
 } from './words';
 import styles from './LeaderPair.module.scss';
+
+/**
+ * Brings the leaders into view with the focus on them when a verdict's Change
+ * one thing and run it again asks for them: by the window event on an open
+ * page, or by the address (`focus=leaders`) on a page that opens on another
+ * scenario, once that scenario has loaded.
+ */
+function useAskedLeaders(part: { current: HTMLElement | null }, ready: boolean): void {
+  const [asked, setAsked] = useState(() => typeof window !== 'undefined' && requestsRunLeadersFocus(window.location.href));
+  useEffect(() => {
+    const ask = () => setAsked(true);
+    window.addEventListener(RUN_LEADERS_REQUEST, ask);
+    return () => window.removeEventListener(RUN_LEADERS_REQUEST, ask);
+  }, []);
+  useEffect(() => {
+    if (!asked || !ready) return undefined;
+    // The Run tab is drawn in the frame after the press that opens it.
+    const frame = requestAnimationFrame(() => {
+      setAsked(false);
+      part.current?.scrollIntoView({ block: 'start' });
+      part.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [asked, ready, part]);
+}
 
 /** From this width the two cards stand side by side. */
 const SIDE_BY_SIDE_QUERY = '(min-width: 1100px)';
@@ -315,6 +341,7 @@ export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders 
   /** The place whose card is open as its form. */
   const [editing, setEditing] = useState<number | null>(null);
   const part = useRef<HTMLElement>(null);
+  useAskedLeaders(part, ready);
   const [selection, setSelection] = useState<PromptSelection | null>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const { state, retry, online } = useLeaderPrompt(selection, payer);

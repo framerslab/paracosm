@@ -6,6 +6,7 @@ import {
   readChatPlace,
   createRunSectionHref,
   createRunSettingsHref,
+  createScenarioLeadersHref,
   createSettingsKeyHref,
   createToolLogHref,
   createWatchTurnHref,
@@ -17,6 +18,7 @@ import {
   getDashboardTabFromHref,
   getRunSectionFromHref,
   movedRunSettingsHref,
+  requestsRunLeadersFocus,
   requestsRunSettingsFocus,
   requestsSettingsKeyFocus,
   resolveSetupRedirectHref,
@@ -190,6 +192,22 @@ test('leaving the Run tab drops its section; Run settings opens the run’s figu
   assert.equal(getDashboardTabFromHref(old), 'quickstart');
   assert.equal(movedRunSettingsHref(old), 'http://localhost:3456/sim?tab=quickstart&scenario=lunar-outpost&focus=run-settings');
   assert.equal(movedRunSettingsHref('http://localhost:3456/sim?tab=settings&focus=api-key'), null);
+});
+
+test('Change one thing opens another scenario on Run’s leaders, and the ask leaves with the tab', () => {
+  assert.equal(createScenarioLeadersHref('lunar-outpost'), '/sim/scenario/lunar-outpost?focus=leaders');
+  assert.equal(createScenarioLeadersHref('lunar-outpost', 2), '/sim/scenario/lunar-outpost?focus=leaders');
+  assert.equal(createScenarioLeadersHref('lunar-outpost', 5), '/sim/scenario/lunar-outpost?focus=leaders&size=5');
+  // A visitor's own scenario can carry any id: it stays one part of the path.
+  assert.equal(createScenarioLeadersHref('my town/2?start=1'), '/sim/scenario/my%20town%2F2%3Fstart%3D1?focus=leaders');
+  // What the server's answer opens: the Run tab on that scenario, the ask kept.
+  const answered = 'http://localhost:3456/sim?focus=leaders&tab=quickstart&pick=lunar-outpost';
+  assert.equal(requestsRunLeadersFocus(answered), true);
+  assert.equal(requestsRunSettingsFocus(answered), false);
+  assert.equal(settingsKeyFocusField(answered), null);
+  assert.equal(requestsRunLeadersFocus('http://localhost:3456/sim?tab=reports&focus=leaders'), false);
+  assert.equal(requestsRunLeadersFocus('http://localhost:3456/sim?tab=quickstart'), false);
+  assert.equal(new URL(createDashboardTabHref(answered, 'sim')).searchParams.has('focus'), false);
 });
 
 test('a scenario and a view in the address belong to the tab that wrote them', () => {

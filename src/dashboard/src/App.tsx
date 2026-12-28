@@ -82,10 +82,13 @@ import { ToastProvider, useToast } from './components/shared/Toast';
 import { ShortcutsOverlay } from './components/shared/ShortcutsOverlay';
 import { HowItWorksCard } from './components/quickstart/first-screen/HowItWorksCard';
 import { RunTurnsProvider } from './components/quickstart/first-screen/runTurns';
+import { readRunPick } from './components/quickstart/first-screen/runPick';
+import { searchWithSize } from './components/quickstart/first-screen/runSize.helpers';
 import {
   createDashboardTabHref,
   createChatPlaceHref,
   createRunSectionHref,
+  createScenarioLeadersHref,
   createSettingsKeyHref,
   createToolLogHref,
   createWatchPlaceHref,
@@ -93,6 +96,7 @@ import {
   DASHBOARD_TABS,
   getDashboardTabAndSubFromHref,
   getRunSectionFromHref,
+  RUN_LEADERS_REQUEST,
   withoutUnknownRunSection,
   withoutWatchTurn,
   type DashboardTab,
@@ -1556,6 +1560,35 @@ function AppContent() {
     changeFrameTab('sim');
     requestAnimationFrame(() => document.getElementById('watch-verdict-outcome')?.focus());
   }
+  // The leader the visitor picked on Run for this pair, read at its verdict. A saved run, a file and a run this tab
+  // did not start have none.
+  const runPick = useMemo(() => {
+    const side = replaySessionId === null ? readRunPick(sse.runKey) : null;
+    return side !== null && sse.runKey !== null ? { runKey: sse.runKey, side } : null;
+  }, [replaySessionId, sse.runKey]);
+  // The saved run a verdict's Share this run links to: the one the address replays, or this live run once the server
+  // has kept it. A run opened from a file or from this browser's history has none the server is known to hold.
+  const verdictRunId = replayOnScreen ?? (replaySessionId === null && sse.runKey !== null ? currentSessionId : null);
+  // Change one thing and run it again: Run opens on the leaders of the run on screen, at its size, and starts nothing.
+  // A run of another scenario than the page's opens that scenario first, by the server's own link.
+  function changeOneThing() {
+    const leaders = Math.max(2, gameState.actorIds.length);
+    const played = sse.runFacts?.scenarioId;
+    if (played && played !== scenario.id) {
+      window.location.assign(createScenarioLeadersHref(played, leaders));
+      return;
+    }
+    chooseRunSection('simulation');
+    setActiveTab('quickstart');
+    const url = new URL(window.location.href);
+    const sized = searchWithSize(url.search, leaders);
+    if (sized !== url.search) {
+      url.search = sized;
+      window.history.replaceState(window.history.state, '', url.toString());
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+    window.dispatchEvent(new Event(RUN_LEADERS_REQUEST));
+  }
   const showRunHead = activeTab === 'sim' && !showsDigitalTwin && replaySessionId === null &&
     (pairWatch || sse.runFacts?.leaders === 2) && runExists;
   const showPairUsage = sse.runFacts?.payer === 'own';
@@ -1983,6 +2016,11 @@ function AppContent() {
                     runFacts={sse.runFacts}
                     readerStopped={readerStopped}
                     onOpenReport={() => changeFrameTab('reports')}
+                    verdictNext={{
+                      onChangeOne: changeOneThing,
+                      shareUrl: verdictRunId === null ? null : buildReplayShareUrl(window.location.origin, verdictRunId, 'sim'),
+                    }}
+                    pick={runPick}
                     shownRun={shownRun}
                     launching={launching}
                     interventionArtifact={interventionArtifact}

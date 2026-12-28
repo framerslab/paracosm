@@ -41,6 +41,10 @@
  * A saved-run list that did not load is said in the key's place with a Try
  * again key.
  *
+ * Before a pair, one optional question stands over the bar: who the visitor
+ * thinks will win (WinnerPick.tsx). It is absent from three leaders up and
+ * while no free run is left.
+ *
  * The key's bar stays at the bottom edge of the view while its place in
  * the page is below the visible area, above the consent bar when that
  * shows. On the host's keys it carries the whole notice beside Start while
@@ -66,6 +70,7 @@ import { buildReplayHref } from '../../layout/LoadMenu.helpers';
 import { estimateQuickstartCostUSD } from '../SeedInput.helpers';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
 import {
+  chosenLeaders,
   effectiveLaunch,
   effectiveTurns,
   keyProviderName,
@@ -90,6 +95,7 @@ import {
   type LaunchFailureKind,
 } from './launchFailure';
 import { BrokenLinkMark, WarningGlyph } from './marks';
+import { pickNames, readPendingPick } from './runPick';
 import { useOnline } from './useOnline';
 import { limitScope, noFreeRunLeft, readLimitScope, useServerFacts, type LimitScope, type RateLimitState, type ServerFacts, type SessionRow } from './useServerFacts';
 import {
@@ -145,6 +151,7 @@ import {
   trying as TRYING,
   writingLeaders,
 } from './words';
+import { WinnerPick } from './WinnerPick';
 import styles from './StartBand.module.scss';
 
 /** Starts the run: the launch the Run tab has always used, told to leave the first screen in view. */
@@ -640,7 +647,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     if (!forKey) forgetPressTime();
     const started = performance.now();
     const bucket = sizeBucket(launch.size);
-    if (bucket !== null) sendEvent('qs_start', { picked: 'no', key: who, size: bucket });
+    const picked = launch.size === 2 && readPendingPick(scenario.id) !== null ? 'yes' : 'no';
+    if (bucket !== null) sendEvent('qs_start', { picked, key: who, size: bucket });
     // The press, by the Run tab it was made on and the payer the notice above the key names.
     sendEvent('mk_start', { tab: 'simulation', key: who });
     setFailure(null);
@@ -930,6 +938,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     <div className={styles.band} data-testid="start-band" data-state={state} data-layout={layout}>
       {!noticeAfterBar && notice}
       {!lineInBar && runLine}
+      {/* A pair's optional question, directly over Start: it changes nothing in the run, and Start sends none of it. */}
+      {ready && size === 2 && <WinnerPick key={scenario.id} scenarioId={scenario.id} names={pickNames(scenario, chosenLeaders(scenario.id, settings))} />}
       <span ref={place} className={styles.place} aria-hidden="true" data-testid="start-band-place" />
       <div ref={bar} className={styles.bar} data-testid="start-bar" data-stuck={held ? 'true' : 'false'}>
         {linesOver && heldLines}
