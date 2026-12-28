@@ -41,14 +41,19 @@ const StyleSchema = z.strictObject({
 /** What the person wants from the conversations. */
 const GoalsSchema = z.strictObject({
   longTerm: z.string().min(1),
-  /** One goal a session, in session order. */
+  /** One goal a session, in session order, to write a plan from. The twin is told the plan's `goal` of the day. */
   bySession: z.array(z.string().min(1)),
 });
 
 /** A fact the person has told the agent or will tell it. */
 const PlantSchema = z.strictObject({
   id: z.string().min(1),
-  /** Where it is told, in the caller's words. */
+  /**
+   * Where it is told, in the caller's words. A text that names a session of
+   * the plan, such as `session 3, slot 2`, keeps the fact out of the twin's
+   * prompts until that session. Any other, such as `backstory`, is told
+   * before the first.
+   */
   where: z.string().min(1),
   fact: z.string().min(1),
   /** The words that show the fact was remembered. */
