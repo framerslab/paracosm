@@ -50,7 +50,7 @@ export interface PersonText {
   full: string;
   /** For a trait inventory: without the line of trait names and percentiles, so the answers rest on the person and not on a label. */
   unlabelled: string;
-  /** What of the subject was not applied, by name. */
+  /** What of the subject the card in `full` does not hold, by name. */
   skipped: string[];
 }
 
@@ -71,6 +71,9 @@ function styleLines({ style }: ConversationTwin): string {
 /**
  * Write who a twin is.
  *
+ * @param twin The record as its schema returned it, with the subject as the
+ * caller gave it: the schema drops a field it does not know, and `skipped`
+ * is to name it.
  * @throws RangeError when the cap is too small for the lines a card always has.
  */
 export function describePerson(twin: ConversationTwin, agent: AgentWords, blockCap: number): PersonText {
@@ -92,11 +95,16 @@ export function describePerson(twin: ConversationTwin, agent: AgentWords, blockC
     styleLines(twin),
   ].filter((part) => part !== '').join('\n\n');
 
-  const { block, skipped } = cardOf(CONVERSATION_DROP_ORDER);
+  const { block, skipped, leftOut } = cardOf(CONVERSATION_DROP_ORDER);
   return {
     full: around(block),
     unlabelled: around(cardOf(CONVERSATION_DROP_ORDER.filter((field) => field !== 'personality')).block),
-    skipped,
+    skipped: [
+      ...skipped,
+      // The block's builder takes this one for known and prints no line of it.
+      ...(twin.subject.scenarioExtensions === undefined ? [] : ['subject.scenarioExtensions']),
+      ...leftOut.map((field) => `subject.${field}`),
+    ],
   };
 }
 

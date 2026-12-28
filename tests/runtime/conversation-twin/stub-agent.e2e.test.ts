@@ -464,6 +464,31 @@ describe('a questionnaire asked twice', () => {
   });
 });
 
+describe('what of a subject the card does not hold', () => {
+  it('is named by the runner and the record, misspelled fields and those left out for length included', async () => {
+    const subject = {
+      ...TWIN.subject,
+      personality: { ...TWIN.subject.personality, riskTolerance: 0.9 },
+      condtions: ['works nights'],
+      scenarioExtensions: { team: 'blue' },
+      // 20 signals of over 200 characters: more than the card's 4,000 for this line alone.
+      signals: Array.from({ length: 20 }, () => ({ label: 'l'.repeat(80), value: 'v'.repeat(80), unit: 'u'.repeat(40) })),
+    };
+    const model = stubModel();
+    const options = {
+      twin: { ...TWIN, subject }, plan: { ...PLAN, sessions: PLAN.sessions.slice(0, 1) }, seeds: SEEDS, generate: model.generate,
+    };
+    const names = ['subject.condtions', 'subject.personality.riskTolerance', 'subject.scenarioExtensions', 'subject.signals'];
+    assert.deepEqual(createConversationTwin(options).skipped, names);
+    const record = await runConversation({ ...options, agent: stubAgents().keeps });
+    assert.deepEqual(record.skipped, names);
+    for (const { system } of model.requests) {
+      assert.ok(system.includes('\n- Left out for length: signals.\n'));
+      assert.doesNotMatch(system, /works nights|riskTolerance|blue/);
+    }
+  });
+});
+
 describe('administerInventory', () => {
   const answers = new Map(instruments.ipipHexaco240.items.map((item) => [item.text, item]));
 

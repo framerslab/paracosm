@@ -194,13 +194,16 @@ function drawInto(
  * norm lacks a domain or a correlation, or its correlations are not positive
  * definite.
  * @throws RangeError when `n` or `maxTries` is no whole number above 0, when
- * `sex` has another length, and when a cell's range leaves 0 to 1.
+ * `sex` has another length or an entry it does not take, and when a cell's
+ * range leaves 0 to 1.
  */
 export function sampleTwinProfiles(opts: SampleTwinProfilesOptions): TraitProfileDraw[] {
   const { n, grid, norm, seed, sex, maxTries = DEFAULT_MAX_TRIES } = opts;
   if (!Number.isInteger(n) || n < 1) throw new RangeError(`n must be a whole number above 0, not ${n}`);
   if (!Number.isInteger(maxTries) || maxTries < 1) throw new RangeError(`maxTries must be a whole number above 0, not ${maxTries}`);
   if (sex && sex.length !== n) throw new RangeError(`sex has ${sex.length} entries for ${n} profiles`);
+  const unknownSex = sex?.findIndex((entry) => entry !== undefined && entry !== 'female' && entry !== 'male') ?? -1;
+  if (unknownSex >= 0) throw new RangeError(`sex[${unknownSex}] must be 'female', 'male' or undefined, not ${String(sex?.[unknownSex])}`);
   if (grid.cells.length === 0) throw new Error(`grid "${grid.id}" has no cells`);
   const { instrument } = norm;
   if (instrument !== 'ipip-hexaco-240') {

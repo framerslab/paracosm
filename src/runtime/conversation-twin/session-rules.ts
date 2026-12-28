@@ -32,9 +32,9 @@ export function mustLeave(limits: SessionLimits, slot: number, strikes: number, 
   return slot >= limits.minSlotBeforeLeave && strikes >= patience;
 }
 
-/** Whether the twin may close at `slot` because it has what it came for. */
+/** Whether the twin may close at `slot` because it has what it came for. The limit on leaving out of patience has no say in it. */
 export function mayClose(limits: SessionLimits, slot: number): boolean {
-  return slot >= Math.max(limits.goalCloseFrom, limits.minSlotBeforeLeave);
+  return slot >= limits.goalCloseFrom;
 }
 
 /**

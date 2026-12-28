@@ -120,7 +120,7 @@ export const ConversationRecordSchema = z.object({
   calls: z.array(CallSchema),
   /** How many answers could not be used and were asked for once more. */
   reasks: z.number().int(),
-  /** What of the twin's subject no prompt held, by name. */
+  /** What of the twin's subject its card did not hold, by name, as the runner's `skipped` lists it. */
   skipped: z.array(z.string()),
   seeds: z.object({ items: z.string() }),
   /** SHA-256 of what the conversation was made from. */

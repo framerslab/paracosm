@@ -216,7 +216,7 @@ Key names outside the six traits print nothing and are listed in the record's `s
 
 **A plant** has a `fact`, the words that show it was remembered (`gold`), and `where` it is told. When `where` names a session of the plan, such as `session 3, slot 2`, the fact stays out of the twin's prompts until that session. Any other text, such as `backstory`, means the twin knows it from the start.
 
-The person's card in the prompt holds at most 4,000 characters (`blockCap`). Each of your values goes in on one line, with its line breaks removed, so no value can start a line of its own. When a card is too long, personality is dropped last.
+The person's card in the prompt holds at most 4,000 characters (`blockCap`). Each of your values goes in on one line, with its line breaks removed, so no value can start a line of its own. When a card is too long, whole fields are left out, personality last, and the record's `skipped` names them.
 
 If you have a `SubjectConfig` already, this adds what a twin needs:
 
@@ -263,7 +263,7 @@ A plan is a list of dated sessions. A **slot** is one turn of the person's, whic
 | `diaryWords` | 150 | The most words of a diary entry kept. A longer one is cut there and marked `diaryCut`. |
 | `backstoryDigest` | none | What happened before the first planned session, as the person remembers it. |
 
-A rule whose first slot lies past `maxSlots` never applies, so that is how to switch one off. The quick start does it to `goalCloseFrom`.
+A rule whose first slot lies past `maxSlots` never applies, so that is how to switch one off. The quick start does it to `goalCloseFrom`. Each rule stands alone. With `minSlotBeforeLeave` past the last slot, the person may say goodbye for its goal and never out of patience.
 
 In every later session the person's prompt holds its last four diary entries whole and the first sentence of each older one.
 
@@ -279,7 +279,7 @@ In every later session the person's prompt holds its last four diary entries who
 | `end` | The answers and scores about all sessions together. |
 | `models` | Every model id that answered, by what it was asked for. |
 | `calls`, `reasks` | Every model call with its purpose and model, and how many answers were asked for again. |
-| `skipped` | Fields of the subject that no prompt held. |
+| `skipped` | Names of what the person's card left out of the subject. These are traits outside the six, fields the schema does not know (a misspelled one, say), `scenarioExtensions`, list entries past their limit, and fields a full card had no room for. |
 | `seeds`, `hashes`, `paracosmVersion` | The seeds, a SHA-256 of each thing the run was made from (the trait model, each item bank, the prompt templates, the twin and the plan), and the package version. |
 
 | Field of a session | What it holds |
@@ -588,7 +588,7 @@ paracosm twin sample --n 24 --seed pool-1 --out draws.json
 paracosm twin score --instrument session-v1 --answers answers.json
 ```
 
-- `check` reads one twin or a list of them. It exits with 1 and prints the path of every field at fault.
+- `check` reads one twin or a list of them. It exits with 1 and prints the paths of the fields at fault. Rules that hold between fields, such as the strike count, are read once no field is missing or of a wrong type, so a record with both kinds of fault takes two runs.
 - `sample` writes trait draws from the default grid. The same seed writes the same file.
 - `score` prints the scores of a list of answers, each `{ "id": ..., "value": ... }`. It takes `ipip-hexaco-240`, `mini-ipip-20`, `session-v1` and `end-v1`.
 

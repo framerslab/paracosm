@@ -108,7 +108,8 @@ export async function runConversation(opts: RunConversationOptions): Promise<Con
   const twin = ConversationTwinSchema.parse(opts.twin);
   const plan = ConversationPlanSchema.parse(opts.plan);
   const calls: TwinCall[] = [];
-  const runner = createConversationTwin({ ...setup, twin, plan, onCall: (call) => calls.push(call) });
+  // The runner is given the record as it came, so that it can name what the schema drops.
+  const runner = createConversationTwin({ ...setup, plan, onCall: (call) => calls.push(call) });
   const closed = runner.state().diary.at(-1)?.session ?? Number.NEGATIVE_INFINITY;
 
   const sessions: SessionRecord[] = [];

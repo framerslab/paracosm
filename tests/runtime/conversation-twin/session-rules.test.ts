@@ -29,7 +29,17 @@ describe('strikes and leaving', () => {
     for (const [slot, frustration, strikes, granted] of cases) {
       assert.equal(leaveGranted(LIMITS, slot, feels(frustration), strikes, 2), granted, `slot ${slot}, frustration ${frustration}`);
     }
-    assert.equal(leaveGranted({ ...LIMITS, goalCloseFrom: 3 }, 4, feels(0), 0, 2), null);
-    assert.equal(leaveGranted({ ...LIMITS, goalCloseFrom: 3 }, 5, feels(0), 0, 2), 'goal');
+  });
+
+  it('keeps the two rules apart, so either can start earlier or be switched off alone', () => {
+    const early = { ...LIMITS, goalCloseFrom: 3 };
+    assert.equal(leaveGranted(early, 2, feels(0), 0, 2), null);
+    assert.equal(leaveGranted(early, 3, feels(0), 0, 2), 'goal');
+    const noPatienceRule = { ...LIMITS, minSlotBeforeLeave: 13 };
+    assert.equal(leaveGranted(noPatienceRule, 11, feels(0), 2, 2), 'goal');
+    assert.equal(leaveGranted(noPatienceRule, 12, feels(3), 3, 2), null);
+    const noGoalRule = { ...LIMITS, goalCloseFrom: 13 };
+    assert.equal(leaveGranted(noGoalRule, 12, feels(0), 0, 2), null);
+    assert.equal(leaveGranted(noGoalRule, 5, feels(3), 2, 2), 'patience');
   });
 });

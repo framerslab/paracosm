@@ -155,7 +155,9 @@ No subcommand calls a model.
 
 Subcommands:
   check <file>          Check a twin's record, or a JSON list of them, its strike
-                        count included. Exits 1 and names each field at fault.
+                        count included. Exits 1 and names the fields at fault.
+                        A missing field or one of a wrong type is named first;
+                        the rules between fields are read once those are right.
   sample                Draw trait profiles from the IPIP-HEXACO norm into a grid,
                         as JSON. The same seed gives the same bytes.
     --n <n>             Required: how many. A multiple of 24 fills the grid evenly.

@@ -15,9 +15,10 @@ export type ConversationTwinExtras =
 
 /**
  * Turn a `SubjectConfig`, such as a digital twin's, into a conversation
- * twin. The subject goes in unchanged. The id is the subject's unless one is
- * given, facts and phrases start empty, and the strike count is read from
- * `facets.patience`.
+ * twin. The subject goes in unchanged, a field its schema does not know
+ * included, so that a run can name that field in `skipped`. The id is the
+ * subject's unless one is given, facts and phrases start empty, and the
+ * strike count is read from `facets.patience`.
  *
  * @throws ZodError when a field a twin needs is missing or wrong, with the
  * field's path.
@@ -25,7 +26,7 @@ export type ConversationTwinExtras =
 export function conversationTwinFromSubject(subject: SubjectConfig, extras: ConversationTwinExtras): ConversationTwin {
   const facets = extras.facets ?? {};
   const patience = facets.patience ?? DEFAULT_PATIENCE;
-  return ConversationTwinSchema.parse({
+  const twin = ConversationTwinSchema.parse({
     id: extras.id ?? subject.id,
     subject,
     traitScale: extras.traitScale,
@@ -38,4 +39,5 @@ export function conversationTwinFromSubject(subject: SubjectConfig, extras: Conv
     plants: extras.plants ?? [],
     contradictionPhrases: extras.contradictionPhrases ?? {},
   });
+  return { ...twin, subject };
 }

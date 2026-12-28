@@ -82,7 +82,12 @@ export type AdministeredInventory = 'ipip-hexaco-240' | 'mini-ipip-20';
 
 /** One simulated person, ready to talk. */
 export interface ConversationTwinRunner {
-  /** What of the twin's `subject` no prompt holds, by name: a trait outside the six HEXACO axes, an unknown field. */
+  /**
+   * What of the twin's `subject` its card does not hold, by name: a trait
+   * outside the six HEXACO axes, a field the schema does not know,
+   * `scenarioExtensions`, what a list has past its limit, and a field left
+   * out because the card was full.
+   */
   readonly skipped: readonly string[];
   /** Start a planned session: ask how the person feels before it, 1 to 9. */
   openSession(ctx: { session: number }): Promise<{ valenceBefore: number }>;
@@ -160,7 +165,7 @@ export function createConversationTwin(opts: ConversationTwinOptions): Conversat
   const { seeds } = opts;
   const probes = guardedProbes(opts.pending ?? [], twin.plants);
   const agent = agentWords(opts.agentName);
-  const person = describePerson(twin, agent, opts.blockCap ?? DEFAULT_BLOCK_CAP);
+  const person = describePerson({ ...twin, subject: opts.twin.subject }, agent, opts.blockCap ?? DEFAULT_BLOCK_CAP);
   const line: CallLine = { generate: opts.generate, onCall: opts.onCall };
   const patience = twin.patience.strikes;
   let memory = opts.restore === undefined ? firstMemory(twin, plan) : restoredMemory(opts.restore, twin.id);

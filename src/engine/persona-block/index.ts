@@ -47,6 +47,8 @@ export interface PersonaBlock {
   block: string;
   /** What was not applied: "subject.kind", "subject.markers[2].value". Names only, never values, at most 40. */
   skipped: string[];
+  /** The fields whose lines had no room under the cap, by the names `dropOrder` gives them. The block names them too. */
+  leftOut: string[];
   /** The subject's name, or its id, as the block prints it. Absent when the block has no subject. */
   label?: string;
 }
@@ -84,14 +86,14 @@ export function buildPersonaBlock<Extra extends string = never>(
   const skipped = new SkippedNames();
   const own = readSubject(subject, new Set<string>(opts.dropOrder), skipped, opts.personalityWords);
   const sections: PersonaBlockSection[] = [...(own ? [own] : []), ...(opts.sections ?? [])];
-  if (sections.length === 0) return { block: '', skipped: skipped.names };
+  if (sections.length === 0) return { block: '', skipped: skipped.names, leftOut: [] };
   const fence = flatten(opts.fence);
-  const block = fitBlock(sections, {
+  const { block, leftOut } = fitBlock(sections, {
     fence,
     note: opts.note ?? defaultNote(fence),
     closing: opts.closing?.(own?.label),
     dropOrder: opts.dropOrder,
     cap: opts.cap,
   });
-  return { block, skipped: skipped.names, ...(own ? { label: own.label } : {}) };
+  return { block, skipped: skipped.names, leftOut, ...(own ? { label: own.label } : {}) };
 }

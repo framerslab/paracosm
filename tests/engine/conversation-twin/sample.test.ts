@@ -199,4 +199,10 @@ describe('sampleTwinProfiles, what it refuses', () => {
     for (const maxTries of [Number.POSITIVE_INFINITY, 0, 1.5]) assert.throws(draw({ maxTries }), /maxTries must be a whole number above 0/);
     assert.throws(draw({ n: 2, sex: ['female'] }), /sex has 1 entries for 2 profiles/);
   });
+
+  it('refuses a sex it does not know, as a list read from a file may hold', () => {
+    const read = (json: string) => JSON.parse(json) as ('female' | 'male' | undefined)[];
+    assert.throws(draw({ n: 2, sex: read('["female", null]') }), /sex\[1\] must be 'female', 'male' or undefined, not null/);
+    assert.throws(draw({ n: 1, sex: read('["Female"]') }), /sex\[0\] must be .*, not Female/);
+  });
 });

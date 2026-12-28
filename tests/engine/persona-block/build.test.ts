@@ -40,6 +40,7 @@ describe('buildPersonaBlock', () => {
         'END OF THE PERSON YOU PLAY',
       ].join('\n'),
       skipped: [],
+      leftOut: [],
       label: 'Dalia',
     });
   });
@@ -88,9 +89,27 @@ describe('buildPersonaBlock', () => {
 
   it('names the lines it left out', () => {
     const subject: SubjectConfig = { ...DALIA, profile: { note: 'p'.repeat(1900) } };
-    const { block } = buildPersonaBlock(subject, { ...CONVERSATION, cap: 1000 });
+    const { block, leftOut } = buildPersonaBlock(subject, { ...CONVERSATION, cap: 1000 });
+    assert.deepEqual(leftOut, ['profile']);
     assert.ok(block.includes('\n- Left out for length: profile.\nEND OF THE PERSON YOU PLAY'));
     assert.deepEqual(printed(block), ['Signals', 'Markers', 'Personality', 'Conditions']);
+  });
+
+  it('takes the lines that share a field together, or leaves them out together', () => {
+    const line = (letter: string) => ({ field: 'goal' as const, words: 'goal', text: `- Goal: ${letter.repeat(200)}` });
+    const within = (cap: number) => buildPersonaBlock<'goal'>(undefined, {
+      dropOrder: ['goal'],
+      fence: FENCE,
+      cap,
+      sections: [{ heading: 'GOALS', fixed: [], lines: [line('a'), line('b')], label: 'the goals' }],
+    });
+    const whole = within(4000);
+    assert.equal(whole.block.match(/^- Goal: /gm)?.length, 2);
+    // One character short of the whole block there is room for one of the two lines.
+    const short = within(whole.block.length - 1);
+    assert.doesNotMatch(short.block, /^- Goal: /m);
+    assert.ok(short.block.includes('\n- Left out for length: goal.\n'));
+    assert.deepEqual(short.leftOut, ['goal']);
   });
 
   it('flattens a value with a line break or a fake heading', () => {
@@ -162,6 +181,6 @@ describe('buildPersonaBlock', () => {
   });
 
   it('is empty without a subject', () => {
-    assert.deepEqual(buildPersonaBlock(undefined, CONVERSATION), { block: '', skipped: [] });
+    assert.deepEqual(buildPersonaBlock(undefined, CONVERSATION), { block: '', skipped: [], leftOut: [] });
   });
 });

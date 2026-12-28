@@ -22,19 +22,52 @@ export interface BlockFrame {
   cap: number;
 }
 
+/** A block under its cap. */
+export interface FittedBlock {
+  block: string;
+  /** The fields whose lines had no room, the last to be dropped first. */
+  leftOut: string[];
+}
+
+/** The lines of one field. They print together or not at all. */
+interface FieldLines {
+  field: string;
+  /** What the left-out line calls the field. */
+  words: string;
+  /** Characters the lines take, a line break each. */
+  cost: number;
+}
+
+/** The droppable lines by field, the last to be dropped first. */
+function linesByField(sections: readonly PersonaBlockSection[], dropOrder: readonly string[]): FieldLines[] {
+  const byField = new Map<string, PersonaBlockLine[]>();
+  for (const section of sections) {
+    for (const line of section.lines) byField.set(line.field, [...(byField.get(line.field) ?? []), line]);
+  }
+  return [...new Set([...dropOrder].reverse())].flatMap((field) => {
+    const lines = byField.get(field);
+    if (!lines) return [];
+    return [{
+      field,
+      words: [...new Set(lines.map((line) => line.words))].join(', '),
+      cost: lines.reduce((sum, line) => sum + line.text.length + 1, 0),
+    }];
+  });
+}
+
 /** The block with the lines of the fields in `include`, and a line naming `leftOut` when it holds any. */
 function assemble(
   sections: readonly PersonaBlockSection[],
   frame: BlockFrame,
   include: ReadonlySet<string>,
-  leftOut: readonly PersonaBlockLine[],
+  leftOut: readonly FieldLines[],
 ): string {
   const out: string[] = [frame.fence, frame.note];
   for (const section of sections) {
     out.push(section.heading, ...section.fixed);
     for (const line of section.lines) if (include.has(line.field)) out.push(line.text);
   }
-  if (leftOut.length > 0) out.push(`${LEFT_OUT}${leftOut.map((line) => line.words).join(', ')}.`);
+  if (leftOut.length > 0) out.push(`${LEFT_OUT}${leftOut.map(({ words }) => words).join(', ')}.`);
   if (frame.closing) out.push(frame.closing);
   out.push(`END OF ${frame.fence}`);
   return out.join('\n');
@@ -45,39 +78,32 @@ function assemble(
  * from the last of the drop order to the first: each prints whole when it
  * fits in what is left and is named in one left-out line when it does not.
  * So a field is never left out to make room for one that comes before it in
- * the drop order.
+ * the drop order. Lines that share a field count as one.
  *
  * @throws RangeError when the lines that always print exceed the cap alone.
  */
-export function fitBlock(sections: readonly PersonaBlockSection[], frame: BlockFrame): string {
+export function fitBlock(sections: readonly PersonaBlockSection[], frame: BlockFrame): FittedBlock {
   const listed = new Set(frame.dropOrder);
   const whole = assemble(sections, frame, listed, []);
-  if (whole.length <= frame.cap) return whole;
+  if (whole.length <= frame.cap) return { block: whole, leftOut: [] };
 
-  const byField = new Map<string, PersonaBlockLine>();
-  for (const section of sections) for (const line of section.lines) byField.set(line.field, line);
-  const keepOrder = new Set([...frame.dropOrder].reverse());
-  const present: PersonaBlockLine[] = [];
-  for (const field of keepOrder) {
-    const line = byField.get(field);
-    if (line) present.push(line);
-  }
+  const present = linesByField(sections, frame.dropOrder);
   // Room for the droppable lines once the lines that always print and a
   // left-out line naming every droppable line present are counted.
   let room = frame.cap - assemble(sections, frame, new Set(), present).length;
   const include = new Set<string>();
-  for (const line of present) {
-    const cost = line.text.length + 1;
+  for (const { field, cost } of present) {
     if (cost <= room) {
-      include.add(line.field);
+      include.add(field);
       room -= cost;
     }
   }
-  const block = assemble(sections, frame, include, present.filter((line) => !include.has(line.field)));
+  const leftOut = present.filter(({ field }) => !include.has(field));
+  const block = assemble(sections, frame, include, leftOut);
   if (!(block.length <= frame.cap)) {
     throw new RangeError(
       `persona block: the lines that always print take ${block.length} characters, over the cap of ${frame.cap}`,
     );
   }
-  return block;
+  return { block, leftOut: leftOut.map(({ field }) => field) };
 }

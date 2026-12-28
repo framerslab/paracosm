@@ -136,6 +136,11 @@ describe('conversationTwinFromSubject', () => {
     assert.deepEqual(ConversationTwinSchema.parse(JSON.parse(JSON.stringify(twin))), twin);
   });
 
+  it('keeps a subject field the schema does not know, for a run to name', () => {
+    const misspelled = { ...SUBJECT, condtions: ['deaf in one ear'] };
+    assert.deepEqual(conversationTwinFromSubject(misspelled, EXTRAS).subject, misspelled);
+  });
+
   it('reads the strike count from the patience it is given', () => {
     const twin = conversationTwinFromSubject(SUBJECT, { ...EXTRAS, id: 'other', facets: { patience: 0.1 } });
     assert.equal(twin.id, 'other');
