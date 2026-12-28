@@ -41,7 +41,8 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
 import type { WorldModel } from '../../src/runtime/world-model/index.js';
 import {
-  TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_PEOPLED, TWIN_ENGINE_SLOW, twinArtifact, twinEvents, twinEventsBeforeHold,
+  TWIN_ENGINE_CUT, TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_PEOPLED, TWIN_ENGINE_SLOW,
+  twinArtifact, twinEvents, twinEventsBeforeHold, twinEventsCut,
   type TwinEvent,
 } from './digital-twin-run.js';
 
@@ -88,6 +89,14 @@ const engine = async ({ subject, intervention, actor, maxTurns, onEvent, signal 
       signal?.addEventListener('abort', () => { clearTimeout(timer); resolve(); }, { once: true });
     });
     return signal?.aborted ? { ...artifact, aborted: true } : artifact;
+  }
+  if (subject.id === TWIN_ENGINE_CUT) {
+    for (const event of twinEventsCut(actor.name, maxTurns)) onEvent?.(event);
+    // The record holds the turns that were played to their end: the first alone.
+    return {
+      ...twinArtifact(subject, intervention, 1, actor.name),
+      aborted: true, providerError: { kind: 'quota', provider: 'openai', message: 'The provider said no.' },
+    };
   }
   const gapMs = subject.id === TWIN_ENGINE_SLOW ? 150 : 5;
   if (subject.id === TWIN_ENGINE_FALLBACK) {

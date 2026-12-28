@@ -76,12 +76,16 @@ export interface TwinRunViewProps {
   headed: boolean;
   /** Why a failed run failed, in one sentence. */
   failure?: string | null;
+  /** False for a run the server never opened: there is no turn of it to count, and no end. */
+  opened?: boolean;
   /** The run's calls and cost may show: a run on the visitor's own key that the server acknowledged. */
   showUsage: boolean;
   /** When the page started the run, for its clock. */
   startedAt?: number;
   /** The page followed the run as it ran, so a reader who holds a turn is told when the Result comes. */
   live: boolean;
+  /** The run ended while its reader was on another tab, and the page opened Watch on it: its Result takes the focus. Read as the view comes on the page. */
+  takesFocus?: boolean;
   keys: TwinKeys;
 }
 
@@ -113,11 +117,15 @@ function People({ state, turn, clock }: { state: GameState; turn: number; clock:
   );
 }
 
-/** Whether focus may move to what has just come on screen: it is on the page itself or on something that is not being written in. */
-function focusIsFree(): boolean {
+/**
+ * Whether focus may move to what has just come on screen: it is on the page
+ * itself or on something that is not being written in, or the page has left
+ * the tab it was on (`moved`).
+ */
+function focusIsFree(moved: boolean): boolean {
   if (document.querySelector('[aria-modal="true"]')) return false;
   const active = document.activeElement;
-  if (!active || active === document.body) return true;
+  if (moved || !active || active === document.body) return true;
   return active.closest('#tabpanel-sim') !== null && !active.matches('input, textarea, select');
 }
 
@@ -146,9 +154,10 @@ function Decisions({ turns, unit, folds }: { turns: readonly TwinTurn[]; unit?: 
 }
 
 export function TwinRunView({
-  run, phase, state, artifact, inputs, playhead, turns, total, headed, failure = null, showUsage, startedAt, live, keys,
+  run, phase, state, artifact, inputs, playhead, turns, total, headed, failure = null, opened = true, showUsage, startedAt, live, takesFocus = false, keys,
 }: TwinRunViewProps) {
   const phone = useMediaQuery('(width < 600px)');
+  const desktop = useMediaQuery('(width >= 1100px)');
   const reduced = useMediaQuery(REDUCED_MOTION_QUERY);
   const folds = useFolds();
   const about = twinAbout(inputs, artifact);
@@ -157,7 +166,8 @@ export function TwinRunView({
   const leader = state.actorIds[0];
   const side = leader === undefined ? undefined : state.actors[leader];
 
-  const figures = useMemo(() => twinFigures(state, artifact, world.measures), [state, artifact, world.measures]);
+  const named = about.worldId !== undefined;
+  const figures = useMemo(() => twinFigures(state, artifact, world.measures, named), [state, artifact, world.measures, named]);
   const read = useMemo(() => turns.map((turn) => twinTurnAt(state, artifact, turn)), [turns, state, artifact]);
   const { selected, newest } = playhead;
   const atEnd = selected === 'end';
@@ -190,14 +200,15 @@ export function TwinRunView({
   }, [selected, phone, reduced, playhead.mode]);
 
   // The end of a run the reader watched takes focus to its Result, and a failure to its sentence. A kept run opens where it opens.
-  const watched = useRef(phase === 'running');
+  const moved = useRef(takesFocus);
+  const watched = useRef(phase === 'running' || takesFocus);
   useEffect(() => {
     if (!watched.current || phase === 'running' || phase === 'over' && !atEnd) return;
     watched.current = false;
     if (phase === 'stopped') return;
     // Both stand at the top of the view, wherever the reader had read to.
     if (body.current) body.current.scrollTop = 0;
-    if (focusIsFree()) focusSoon(phase === 'failed' ? 'twin-failure' : 'twin-result-heading');
+    if (focusIsFree(moved.current)) focusSoon(phase === 'failed' ? 'twin-failure' : 'twin-result-heading');
   }, [phase, atEnd]);
 
   const turnTitle = (turn: number) => {
@@ -230,6 +241,43 @@ export function TwinRunView({
   const lines = phone && !atEnd ? null : <TwinFigureLines figures={figures} upTo={atEnd ? undefined : onScreen ?? 0} folds={folds} />;
   const drawsLines = lines !== null && figures.some((figure) => figure.points.some((point) => atEnd || point.turn <= (onScreen ?? 0)));
 
+  const beside = (people !== null || drawsLines) && <div key="side" className={styles.side}>{people}{lines}</div>;
+  // A run the server never opened has neither turns nor an end to say anything of.
+  const main = opened && (
+    <div key="main" className={styles.main}>
+      {atEnd ? (
+        <>
+          <Decisions turns={read} unit={unit} folds={folds} />
+          {/* One row of keys at every width; past its room it scrolls sideways. */}
+          <OneRowScroller label="result keys" role="group" ariaLabel="Result actions" rowClassName={styles.keyRow}>
+            <button type="button" className={styles.key} onClick={keys.onChangeOne}>Change one thing</button>
+            {keys.onDownload && <button type="button" className={styles.key} onClick={keys.onDownload}>Download the record</button>}
+            {keys.onCopyLink && <button type="button" className={styles.key} onClick={keys.onCopyLink}>Copy link</button>}
+            <button type="button" className={styles.key} onClick={keys.onClear}>Clear</button>
+          </OneRowScroller>
+        </>
+      ) : blocks.length > 0 ? (
+        <div className={styles.turns}>
+          {blocks.map((data) => (
+            <TwinTurnBlock key={`${run}:${data.turn}`} data={data} figures={figures} unit={unit}
+              latest={data.turn === newest} onScreen={data.turn === onScreen} ended={ended} folds={folds} />
+          ))}
+        </div>
+      ) : phase === 'running' ? (
+        <div className={styles.part} data-testid="twin-waiting">
+          <p data-type-role="headline">Waiting for the first turn…</p>
+          {/* The run opens once its world is ready: on a dashboard on this computer the first run on a model writes it. */}
+          {side === undefined && <p data-type-role="quiet">The first run on a model writes its world before turn 1, which takes minutes on a local model.</p>}
+        </div>
+      ) : (
+        <p data-type-role="body">No turn had arrived when the run ended.</p>
+      )}
+    </div>
+  );
+  // The order a reader tabs through is the order on screen: on a phone the people stand over the turn, on a tablet the
+  // Result's figures over its decisions, and everywhere else the turns or the decisions come first.
+  const parts = phone || (atEnd && !desktop) ? [beside, main] : [main, beside];
+
   return (
     <div className={watchStyles.root} data-watch-root="" data-testid="twin-run" data-twin-phase={phase}>
       {(turns.length > 0 || phase === 'running') && (
@@ -246,7 +294,7 @@ export function TwinRunView({
                 {facts.length > 0 && <p data-type-role="quiet">{facts.join(' · ')}</p>}
               </>
             )}
-            {counts.length > 0 && (
+            {opened && counts.length > 0 && (
               <p className={styles.counts} data-testid="twin-counts">
                 {/* The line wraps at its dots alone. */}
                 {counts.map((part, index) => (
@@ -281,37 +329,7 @@ export function TwinRunView({
             </div>
           )}
 
-          {(people !== null || drawsLines) && <div className={styles.side}>{people}{lines}</div>}
-
-          <div className={styles.main}>
-            {atEnd ? (
-              <>
-                <Decisions turns={read} unit={unit} folds={folds} />
-                {/* One row of keys at every width; past its room it scrolls sideways. */}
-                <OneRowScroller label="result keys" role="group" ariaLabel="Result actions" rowClassName={styles.keyRow}>
-                  <button type="button" className={styles.key} onClick={keys.onChangeOne}>Change one thing</button>
-                  {keys.onDownload && <button type="button" className={styles.key} onClick={keys.onDownload}>Download the record</button>}
-                  {keys.onCopyLink && <button type="button" className={styles.key} onClick={keys.onCopyLink}>Copy link</button>}
-                  <button type="button" className={styles.key} onClick={keys.onClear}>Clear</button>
-                </OneRowScroller>
-              </>
-            ) : blocks.length > 0 ? (
-              <div className={styles.turns}>
-                {blocks.map((data) => (
-                  <TwinTurnBlock key={`${run}:${data.turn}`} data={data} figures={figures} unit={unit}
-                    latest={data.turn === newest} onScreen={data.turn === onScreen} ended={ended} folds={folds} />
-                ))}
-              </div>
-            ) : phase === 'running' ? (
-              <div className={styles.part} data-testid="twin-waiting">
-                <p data-type-role="headline">Waiting for the first turn…</p>
-                {/* The run opens once its world is ready: on a dashboard on this computer the first run on a model writes it. */}
-                {side === undefined && <p data-type-role="quiet">The first run on a model writes its world before turn 1, which takes minutes on a local model.</p>}
-              </div>
-            ) : (
-              <p data-type-role="body">No turn had arrived when the run ended.</p>
-            )}
-          </div>
+          {parts}
 
           <div className={styles.about}>
             <TwinFold folds={folds} name="given" byItself={turns.length === 0} heading label="What this run was given">

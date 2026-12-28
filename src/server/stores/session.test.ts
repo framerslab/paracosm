@@ -453,11 +453,10 @@ test("a digital twin's run is marked as one, named by its subject and its change
   await store.close();
 });
 
-test('a run whose result records no subject or no change is not marked a digital twin', async () => {
+test('a run whose result records no subject is not marked a digital twin, and a subject with no change is', async () => {
   const store = openSessionStore(':memory:');
   for (const artifact of [
     { metadata: { runId: 'sim-1' }, cost: { totalUSD: 0.5 } },
-    { metadata: { runId: 'sim-2' }, subject: twinArtifact.subject },
     { metadata: { runId: 'sim-3' }, intervention: twinArtifact.intervention },
     { metadata: { runId: 'sim-4' }, subject: 'Maria Chen', intervention: 'Semaglutide' },
   ]) {
@@ -468,6 +467,11 @@ test('a run whose result records no subject or no change is not marked a digital
     // Without a twin's artifact the cost is the frames' own: the leader's last tracker.
     assert.equal(meta?.totalCostUSD, 0.02, JSON.stringify(artifact));
   }
+  // The run of a subject with no change: the baseline of a twin, and a twin's run itself.
+  const { id } = await store.saveSession(twinEvents({ metadata: { runId: 'twin-2' }, subject: twinArtifact.subject }));
+  const baseline = (await store.getSession(id))?.meta;
+  assert.equal(baseline?.kind, 'digital-twin');
+  assert.deepEqual(baseline?.twin, { subject: 'Maria Chen', intervention: null });
   await store.close();
 });
 

@@ -521,7 +521,8 @@ export function InterventionDemoCard({
       markers: example?.markers ?? [],
     };
     const durationValueNum = Number(intervention.durationValue);
-    const adherenceNum = Number(intervention.adherence);
+    // An empty field says nothing of the follow-through: a share of 0 is a figure of its own.
+    const adherenceNum = intervention.adherence.trim() === '' ? NaN : Number(intervention.adherence);
     const interventionPayload = {
       id: intervention.id.trim() || idFromName(intervention.name, 'change'),
       name: intervention.name.trim(),

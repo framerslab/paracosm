@@ -59,22 +59,30 @@ function asShown(metric: ScenarioHeaderMetric): ScenarioHeaderMetric {
  * The measures a run shows, in order: the ones its world declares, of those
  * the run recorded. Where the world is unknown, its record's own list of
  * declared keys stands in (`scenarioExtensions.declaredMetricKeys`): every
- * recorded key but a colony default the list lacks, by its key in words.
+ * recorded key but a colony default the list lacks, by its key in words. A
+ * run that names no world at all (`named` false) reads the server's own twin
+ * world's measures where it recorded any: that is the world of a request that
+ * names none.
  */
 export function shownMeasures(
   recorded: readonly string[],
   world: readonly ScenarioHeaderMetric[] | null,
   declared: ReadonlySet<string> = new Set(),
+  named = false,
 ): ScenarioHeaderMetric[] {
   const kept = new Set(recorded);
   const known = (world ?? []).filter((metric) => kept.has(metric.id)).map(asShown);
   if (known.length > 0) return known;
-  const own = TWIN_DEFAULT_MEASURES.filter((metric) => metric.id !== 'population' && kept.has(metric.id));
+  const own = named ? [] : TWIN_DEFAULT_MEASURES.filter((metric) => metric.id !== 'population' && kept.has(metric.id));
   if (own.length > 0) return own.map((metric) => ({ ...metric }));
   return recorded
     .filter((id) => !COLONY_DEFAULTS.has(id) || declared.has(id))
     .map((id) => ({ id, format: id === 'morale' ? 'percent' : 'number', label: keyWords(id) }));
 }
+
+/** A turn the engine skipped, once its model provider had ended the run: its `turn_done` is marked aborted, and nothing of it was played. */
+export const wasSkipped = (event: { type: string; data: Readonly<Record<string, unknown>> }): boolean =>
+  event.type === 'turn_done' && event.data.aborted === true;
 
 /** One measure of a run: its value at the end of each turn that recorded it. */
 export interface TwinFigure {
@@ -92,7 +100,7 @@ function readings(state: GameState, artifact: RunArtifact | null): { start?: Val
   const leader = state.actorIds[0];
   for (const event of leader === undefined ? [] : state.actors[leader]?.events ?? []) {
     const values = event.data.metrics;
-    if (event.turn === undefined || event.turn < 1 || !holdsFigures(values)) continue;
+    if (event.turn === undefined || event.turn < 1 || !holdsFigures(values) || wasSkipped(event)) continue;
     if (event.type === 'turn_done') turns.set(event.turn, values);
     else if (event.type === 'turn_start' && turns.size === 0) start ??= values;
   }
@@ -131,7 +139,7 @@ export function figureTurns(state: GameState, artifact: RunArtifact | null): num
  * of a world of one person is no figure of its subject, and is left out.
  */
 export function twinFigures(
-  state: GameState, artifact: RunArtifact | null, world: readonly ScenarioHeaderMetric[] | null,
+  state: GameState, artifact: RunArtifact | null, world: readonly ScenarioHeaderMetric[] | null, named = false,
 ): TwinFigure[] {
   const { start, turns } = readings(state, artifact);
   const order = [...turns.keys()].sort((a, b) => a - b);
@@ -141,7 +149,7 @@ export function twinFigures(
   }
   const listed = (artifact?.scenarioExtensions as { declaredMetricKeys?: unknown } | null | undefined)?.declaredMetricKeys;
   const declared = new Set<string>(Array.isArray(listed) ? listed.filter((key: unknown): key is string => typeof key === 'string') : []);
-  return shownMeasures([...recorded], world, declared).flatMap((metric) => {
+  return shownMeasures([...recorded], world, declared, named).flatMap((metric) => {
     const points = order.flatMap((turn) => {
       const value = turns.get(turn)?.[metric.id];
       return finite(value) ? [{ turn, value }] : [];

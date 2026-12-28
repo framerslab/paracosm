@@ -56,7 +56,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page, type Response, type Route } from '@playwright/test';
 import { openTab } from '../support/frame.js';
 import {
-  TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_PEOPLED, TWIN_ENGINE_SLOW, TWIN_PEOPLE,
+  TWIN_ENGINE_CUT, TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_PEOPLED, TWIN_ENGINE_SLOW, TWIN_PEOPLE,
   twinArtifact, twinDecision, twinEvents, twinEventsBeforeHold, twinRows,
 } from '../support/digital-twin-run.js';
 import { noRunOnPage, pressStart, pressTwinStart, twinAnswerHandled, twinStartBand, twinStartKey } from '../support/start-run.js';
@@ -683,6 +683,20 @@ test.describe('Digital Twin events @twin', () => {
     });
   }
 
+  test('a twin whose provider ends it at turn 2 of 4 names that turn, and shows none of the turns it never played', async ({ page }) => {
+    await page.route(TWIN_ROUTE, route => {
+      const body = route.request().postDataJSON() as { subject: Record<string, unknown> };
+      return route.continue({ postData: JSON.stringify({ ...body, subject: { ...body.subject, id: TWIN_ENGINE_CUT } }) });
+    });
+    await startTurns(page, 4);
+    await expect(failure(page)).toContainText('The run stopped at turn 2: the model provider ran out of credits.');
+    await expect(counts(page)).toContainText('turn 2/4');
+    await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Turn 2 of 4 on screen. The run stopped here.');
+    await expect(turnBlock(page, 2)).toBeVisible();
+    for (const turn of [3, 4]) await expect(turnBlock(page, turn)).toHaveCount(0);
+    await expect(figureLines(page).locator('[data-twin-figure="hba1c"]').getByRole('img')).toHaveAccessibleName('HbA1c: 7.7% at turn 1, 7.6% at turn 2');
+  });
+
   test('a twin whose answer comes back cut short shows no result: Watch keeps its turns, stopped', async ({ page }) => {
     // The server stopped the twin with no Stop from this page: its answer is what the engine had, marked aborted.
     // The answer waits until the run's events are on the page, as the server answers once its engine has returned.
@@ -906,6 +920,13 @@ test.describe('Digital Twin events @twin', () => {
     await expect(twinFailure(page)).toHaveText(`Intervention run failed: ${TWIN_ENGINE_ERROR}`);
     await openTab(page, 'sim');
     await expect(failure(page)).toBeVisible();
+
+    // A page loaded again shows the same failure over the same turns, never the run in another view.
+    await page.reload();
+    await expect(failure(page)).toContainText(`The run stopped at turn 1: ${TWIN_ENGINE_ERROR}.`);
+    await expect(turnBlock(page, 1)).toContainText('Week 4 labs');
+    await expect(page.getByText('Simulation Error')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Run a digital twin', includeHidden: true }), 'the card stands behind Watch').toBeAttached();
 
     // The same twin once more, from where it failed: its fields are the card's, and the run is one of its own.
     fails = false;
@@ -1822,6 +1843,20 @@ test('a run that ends while its reader follows it takes focus to its Result', as
   await expect(turnBlock(page, 3)).toBeVisible();
   run.answer();
   await expect(result(page)).toBeFocused();
+});
+
+test('a run that ends while its visitor is on another tab opens Watch with focus on its Result', async ({ page }) => {
+  const run = await playTwin(page);
+  run.arrive(3);
+  await expect(turnBlock(page, 3)).toBeVisible();
+  await openTab(page, 'library');
+  run.answer();
+  await expect(result(page)).toBeFocused();
+  // Leaving and coming back takes focus from nothing.
+  await openTab(page, 'library');
+  await openTab(page, 'sim');
+  await expect(result(page)).toBeVisible();
+  await expect(result(page)).not.toBeFocused();
 });
 
 test('a figure\'s line is drawn from the values its name says, in its world\'s units', async ({ page }) => {

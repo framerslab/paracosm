@@ -207,6 +207,12 @@ test('a page loaded again while its twin runs takes the twin up, by the token it
   const storage = tab();
   keepRunningTwin(running, storage);
   assert.deepEqual(readRunningTwin(page, 'twin-run-0001', storage), running);
+  // One that failed is kept with why, and a reason that is none leaves it a running one.
+  const failed = { ...running, failure: { cause: 'the model provider ran out of credits.', again: false, providerError: { kind: 'quota', provider: 'openai' } } };
+  keepRunningTwin(failed, storage);
+  assert.deepEqual(readRunningTwin(page, 'twin-run-0001', storage), failed);
+  const unsaid = tab({ [RUNNING_TWIN_KEY]: JSON.stringify({ ...running, failure: { again: true } }) });
+  assert.deepEqual(readRunningTwin(page, 'twin-run-0001', unsaid), running);
   // Another run's token, none, and an address that opens a run of its own leave it.
   assert.equal(readRunningTwin(page, 'another-run-0001', storage), null);
   assert.equal(readRunningTwin(page, null, storage), null);
