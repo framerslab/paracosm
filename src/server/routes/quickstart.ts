@@ -1,6 +1,6 @@
 import type { CostPreset } from '../../cli/sim-config.js';
 import { withoutOutputPath } from '../services/run-record.js';
-import { NO_FIRST_RUN, baselineMismatch, worldMismatch, type BaselineMismatch, type TwinFirstRun, type TwinRunRouting } from '../services/twin-baseline.js';
+import { NO_FIRST_RUN, baselineMismatch, baselineThere, worldMismatch, type BaselineMismatch, type BaselineThere, type TwinFirstRun, type TwinRunRouting } from '../services/twin-baseline.js';
 /**
  * Quickstart HTTP routes (Tier 5 onboarding). Three endpoints:
  *
@@ -525,12 +525,14 @@ export interface QuickstartDeps {
   /**
    * What a digital-twin request that names a first run (`baselineOf`) is held
    * to: that run, read from the caller's own saved session, null for an id
-   * that names none of theirs; who pays for this request's run and the
-   * models it plays on; and the digest of the source its world was made from.
-   * Omitted, no baseline can name a first run.
+   * that names none of theirs; the baseline that run has already, saved or
+   * under way for the caller, null for none; who pays for this request's run
+   * and the models it plays on; and the digest of the source its world was
+   * made from. Omitted, no baseline can name a first run.
    */
   baseline?: {
     firstRun: (sessionId: string) => Promise<TwinFirstRun | null>;
+    held: (sessionId: string) => Promise<BaselineThere | null>;
     routing: (calls: QuickstartModelCalls, costPreset: CostPreset) => TwinRunRouting;
     worldDigest: (scenario: ScenarioPackage) => string | undefined;
   };
@@ -545,8 +547,10 @@ export interface QuickstartDeps {
    * check of its model and the compile of its scenario come first. `left`
    * fires when its visitor, or a request that brings its token, stops it, or
    * its visitor starts another run meanwhile; `done` ends the note.
+   * `baselineOf` is the saved run it would be a baseline for, so a second
+   * request for that baseline finds this one.
    */
-  waitToOpen?: (runKey: string | undefined, runToken: string | undefined) => WaitingTwin;
+  waitToOpen?: (runKey: string | undefined, runToken: string | undefined, baselineOf?: string) => WaitingTwin;
   /**
    * True when a run has already opened with this key. Pages tell runs apart
    * by key and read each key off the stream, so a request naming a used key
@@ -1234,9 +1238,12 @@ export async function handleGroundScenario(
  * artifact that records no intervention. With `baselineOf`, the id of a saved
  * twin of the caller's, it is that run's baseline: it is refused before
  * anything is charged where it would not be alike in everything but the
- * change (409, `code: "baseline_unlike"` and what `differs`), and where the
- * id names no saved twin of theirs (404, `code: "baseline_not_found"`). One
- * request runs the engine once and is charged once.
+ * change (409, `code: "baseline_unlike"` and what `differs`), where that run
+ * has a baseline already, saved (409, `code: "baseline_exists"` and its
+ * `savedId`) or under way (409, `code: "baseline_running"` and its `runKey`),
+ * and where the id names no saved twin of theirs (404,
+ * `code: "baseline_not_found"`). One request runs the engine once and is
+ * charged once.
  *
  * Behaviour:
  * - If `scenarioId` is provided, resolves it via deps.getScenarioById.
@@ -1289,7 +1296,7 @@ export async function handleSimulateIntervention(
     writeRefusal(res, calls);
     return;
   }
-  const waiting = deps.waitToOpen?.(parsed.data.runKey, parsed.data.runToken);
+  const waiting = deps.waitToOpen?.(parsed.data.runKey, parsed.data.runToken, parsed.data.baselineOf);
   try {
     await runTwin(res, parsed.data, calls, deps, waiting);
   } finally {
@@ -1362,6 +1369,12 @@ async function runTwin(
     }) ?? (named ? inWorld(named) : null);
     if (mismatch) {
       unlike(mismatch);
+      return;
+    }
+    // One first run has one baseline: a second press, or another tab's, is told of the one there is.
+    const there = await deps.baseline.held(baselineOf);
+    if (there !== null) {
+      answer(409, baselineThere(there));
       return;
     }
     // Its visitor may have stopped it, or started another run, while the first one was read.

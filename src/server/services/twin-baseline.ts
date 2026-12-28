@@ -67,6 +67,16 @@ const ALIKE = 'A run with no change has to match the first run in everything els
 /** The answer for an id that names no saved digital twin of the caller's: one the store does not hold, or another visitor's. */
 export const NO_FIRST_RUN = { error: 'This server holds no saved digital twin of yours under that id.', code: 'baseline_not_found' } as const;
 
+/** The baseline a first run has already: one that is saved, by its session's id, or one under way, by its run's key where that is known. */
+export type BaselineThere = { savedId: string } | { runKey?: string };
+
+/** Why a second baseline of one first run is not run: the two would be the same run, counted twice. */
+export function baselineThere(there: BaselineThere): { error: string; code: 'baseline_exists'; savedId: string } | { error: string; code: 'baseline_running'; runKey?: string } {
+  return 'savedId' in there
+    ? { error: 'This twin’s run with no change is saved already.', code: 'baseline_exists', savedId: there.savedId }
+    : { error: 'This twin’s run with no change is under way already.', code: 'baseline_running', ...(there.runKey === undefined ? {} : { runKey: there.runKey }) };
+}
+
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 const whole = (value: unknown): number | undefined => (typeof value === 'number' && Number.isInteger(value) ? value : undefined);

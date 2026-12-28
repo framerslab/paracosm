@@ -254,6 +254,8 @@ export interface SessionStore {
   idsForRunKeys(keys: readonly string[]): Promise<string[]>;
   /** Each of `ids`' run key, for the sessions that have one. */
   runKeysOf(ids: readonly string[]): Promise<Map<string, string>>;
+  /** The id of the newest saved baseline of the twin saved as `id` (its run with no change), or null while none is held. */
+  baselineHeld(id: string): Promise<string | null>;
   /** Number of currently stored sessions. Useful for tests + smoke checks. */
   count(): Promise<number>;
   /**
@@ -547,6 +549,12 @@ export function openSessionStore(
       if (!row) return null;
       const events = JSON.parse(row.events) as TimestampedEvent[];
       return { meta: rowToMeta(row), events, owner: row.owner ?? null };
+    },
+
+    async baselineHeld(id) {
+      const adapter = await getAdapter();
+      const row = await adapter.get<{ id: string }>('SELECT id FROM sessions WHERE baselineOf = ? ORDER BY seq DESC LIMIT 1', [id]);
+      return row?.id ?? null;
     },
 
     async heldRunKeys(keys, owner) {

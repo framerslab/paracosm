@@ -119,7 +119,7 @@ import { enrichRunRecordFromArtifact } from './services/enrich-run-record.js';
 import { verdictCostUSD, verdictWinner } from './services/run-groups.js';
 import { unlink } from 'node:fs/promises';
 import { createExampleRunsReader, createSessionSummaries } from './services/example-runs.js';
-import { readTwinFirstRun, type TwinRunRouting } from './services/twin-baseline.js';
+import { readTwinFirstRun, type BaselineThere, type TwinRunRouting } from './services/twin-baseline.js';
 import { isRunOutputFileName, removableRunFile, resolveRunsDir } from './services/run-artifact-file.js';
 import { createNoopRunHistoryStore, type RunHistoryStore } from './stores/run-history.js';
 import { createSqliteRunHistoryStore } from './stores/sqlite-run-history.js';
@@ -2357,6 +2357,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     leave: AbortController;
     /** The provider keys its request brought, and its run would hold. */
     keys: Readonly<Partial<Record<VisitorKeyField, unknown>>>;
+    /** The saved twin its run would be the baseline of. */
+    baselineOf: string | undefined;
   }>();
   /**
    * Ends the wait of a visitor's Digital Twin requests, the one `runKey`
@@ -4504,6 +4506,20 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               }
               return readTwinFirstRun(session);
             },
+            // Under way: a request that came before this one and has opened no
+            // run yet, or the visitor's current run until its save is in the
+            // store. Then the store, which holds the ones that finished.
+            held: async (sessionId): Promise<BaselineThere | null> => {
+              const { visitorId } = runVisitorFor(req);
+              for (const twin of waitingTwins) {
+                if (twin === ownTwin) break;
+                if (twin.visitorId === visitorId && twin.baselineOf === sessionId && !twin.leave.signal.aborted) return { runKey: twin.key };
+              }
+              const current = liveRuns.current(visitorId);
+              if (current?.baselineOf === sessionId && !current.aborted && !current.errored && (current.inFlight || current.saving)) return { runKey: current.key };
+              const savedId = sessionStore ? await sessionStore.baselineHeld(sessionId) : null;
+              return savedId === null ? null : { savedId };
+            },
             routing: twinRouting,
             worldDigest: (scenario) => {
               noteRunSourceDigest(scenario);
@@ -4563,13 +4579,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           },
           isRunKeyUsed: (runKey) => liveRuns.isKeyUsed(runKey),
           checkRoom: () => liveRuns.checkCapacity(quickstartVisitor),
-          waitToOpen: (runKey, runToken) => {
+          waitToOpen: (runKey, runToken, baselineOf) => {
             const twin = {
               visitorId: runVisitorFor(req).visitorId,
               key: runKey,
               tokenDigest: runToken === undefined ? null : tokenDigestOf(runToken),
               leave: new AbortController(),
               keys: { apiKey: body?.apiKey, anthropicKey: body?.anthropicKey },
+              baselineOf,
             };
             ownTwin = twin;
             waitingTwins.add(twin);

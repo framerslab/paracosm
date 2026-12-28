@@ -1274,6 +1274,7 @@ On the hosted demo a caller that sent no `paracosm_visitor` cookie gets one with
 - `403`: a request from a page on another site ([Base URL and gating](#base-url-and-gating)), or provider keys sent where the server refuses them
 - `404 Scenario '<id>' not found.`: `scenarioId` names no scenario on this server
 - `404` with `code: "baseline_not_found"` and `409` with `code: "baseline_unlike"`: a `baselineOf` the server cannot hold this run to ([A run with no change](#a-run-with-no-change))
+- `409` with `code: "baseline_exists"` or `code: "baseline_running"`: the run `baselineOf` names has a baseline already, saved or under way ([A run with no change](#a-run-with-no-change))
 - `409 That run key has already opened a run.`: `runKey` names a run this server has had
 - `409` with `code: "run_left"`: the caller stopped the run (`POST /clear` with its `runKey`), had the server forget their keys (`POST /forget-keys`) or started another before the run's world was compiled, so it opened none
 - `429 Rate limit exceeded. Maximum <n> simulations per day.`: on the hosted demo, a host-paid run past the address's runs for the day, with `limit`, `remaining`, `resetAt`, `scope` and a `Retry-After` header. Past the day's total across every address, `scope` is `demo` and `error` says the demo's free runs are used up ([A run past a limit](#a-run-past-a-limit)). Runs on the caller's key are outside the daily allowance
@@ -1305,7 +1306,8 @@ Name the first run in `baselineOf`, by its saved session's id from `GET /session
 
 - The subject, the scenario (its source unchanged since, where its digest is known), the leader with its orders, the turns after the server's caps, the seed, who pays and the models must be the first run's. Send the same fields the first request sent, without `intervention`. A difference is refused with `409` and `code: "baseline_unlike"`: `differs` names the part (`subject`, `world`, `decider`, `turns`, `seed`, `payer`, `provider`, or `change` for a saved run that has none) and `error` says what the first run had.
 - An id that names no saved digital twin of the caller's is refused with `404` and `code: "baseline_not_found"`. On the hosted demo another visitor's run reads the same way.
-- Both refusals come before the run is counted or opened.
+- A first run has one baseline. While one is saved, a second request is refused with `409`, `code: "baseline_exists"` and its `savedId`; while the caller's is under way, with `409`, `code: "baseline_running"` and its `runKey`. Neither is counted, and the run under way goes on. Deleting the saved one, or stopping the one under way, makes room for another.
+- Each of these refusals comes before the run is counted or opened.
 - The two saved runs are separate. Deleting either leaves the other. `GET /sessions` gives each the other's id (`baselineOf`, `baseline`). The baseline's own replay and its file do not name the first run.
 - No key is kept with a saved run. A baseline of a run on the caller's own key brings that key again.
 

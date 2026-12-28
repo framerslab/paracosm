@@ -21,7 +21,8 @@
  *   run of its own: alike in everything but the change, with its own key and
  *   its own count, saved beside the first run, each row naming the other. One
  *   that would not be alike, and one that names a run that is not the
- *   caller's, is refused before anything is counted or played.
+ *   caller's, is refused before anything is counted or played. So is a second
+ *   one while the first run's baseline is under way or saved.
  *
  * Every test goes through createMarsServer over HTTP. Only the engine is
  * stubbed: `intervene` and `simulate` would call a model on every turn.
@@ -378,8 +379,8 @@ test('a saved twin\'s baseline is the first run with the change left out: a run 
     assert.equal(replay.includes(first.id), false, 'the replay names no other saved run');
     assert.equal(JSON.stringify(await b.json(`/sessions/${second.id}`)).includes(first.id), false);
 
-    // With none left the next is refused, as any run is, and plays nothing.
-    const refused = await a.post(TWIN_ROUTE, { ...(await pageBaseline(a, first.id)) });
+    // With none left the next run is refused, as any run is, and plays nothing.
+    const refused = await a.post(TWIN_ROUTE, { subject, options: twinBody.options });
     assert.equal(refused.status, 429, await refused.clone().text());
     assert.equal(handed.simulate.length, 1);
 
@@ -489,6 +490,62 @@ test('a subject runs with no change and no first run, and a baseline its visitor
     assert.deepEqual(kept.map(r => r.id), [id, alone.id]);
     assert.equal(kept[0].baseline, undefined, 'the first run names no baseline');
   }, { env: HOSTED, extra: twinServer(finishes, titleStub(), simulate) });
+});
+
+test('a first run has one baseline: a second request is told of the one under way or saved, is not counted and stops nothing, and a delete or a stop makes room', async () => {
+  // Each run with no change plays a turn, then waits until the test lets it end, or until its stop.
+  let end = () => {};
+  let played = 0;
+  const simulate: Intervene = async (options) => {
+    played += 1;
+    options.onEvent?.(turn('turn_start', 1));
+    options.onEvent?.(turn('turn_done', 1));
+    await new Promise<void>(resolve => {
+      end = resolve;
+      options.signal?.addEventListener('abort', () => resolve(), { once: true });
+    });
+    return options.signal?.aborted ? { ...baselineArtifact, aborted: true } : baselineArtifact;
+  };
+  await withVisitors(async ({ cookied }) => {
+    const a = cookied();
+    const { id } = await runAndSave(a, twinBody);
+    const baseline = await pageBaseline(a, id);
+    const turnIn = (count: number) => waitFor(async () => played === count && (await readReplay(a)).some(f => f.event === 'sim' && f.data.type === 'turn_done'), `run ${count} to play its turn`);
+    const refused = async () => {
+      const res = await a.post(TWIN_ROUTE, { ...baseline, runKey: `second-press-${played}-${Date.now()}` });
+      const { error: _said, ...body } = await res.json() as { error: string };
+      return [res.status, body];
+    };
+
+    // Under way: the second press is refused, takes no run of the day and leaves the first one going.
+    const first = a.post(TWIN_ROUTE, { ...baseline, runKey: 'baseline-under-way' });
+    await turnIn(1);
+    const left = await remaining(a);
+    assert.deepEqual(await refused(), [409, { code: 'baseline_running', runKey: 'baseline-under-way' }]);
+    assert.equal(await remaining(a), left);
+    end();
+    const answered = await first;
+    assert.equal(answered.status, 200, await answered.clone().text());
+    assert.equal((await answered.json() as { artifact: { aborted?: unknown } }).artifact.aborted, undefined, 'the run under way was not stopped');
+
+    // Saved: the refusal names it.
+    const savedId = await waitFor(async () => (await listSessions(a)).find(row => row.id === id)?.baseline, 'the baseline to be saved', 5000);
+    assert.deepEqual(await refused(), [409, { code: 'baseline_exists', savedId }]);
+    assert.equal(await remaining(a), left);
+    assert.equal(played, 1);
+
+    // Deleted, it makes room for another, and one its visitor stopped does as well.
+    assert.equal((await a.get(`/api/v1/runs/by-key/${encodeURIComponent(savedId)}`, { method: 'DELETE' })).status, 200);
+    const second = a.post(TWIN_ROUTE, { ...baseline, runKey: 'baseline-to-stop' });
+    await turnIn(2);
+    assert.equal((await a.post('/clear', { runKey: 'baseline-to-stop', stop: true })).status, 200);
+    assert.equal((await second).status, 200);
+    const third = a.post(TWIN_ROUTE, { ...baseline, runKey: 'baseline-after-stop' });
+    await turnIn(3);
+    end();
+    assert.equal((await third).status, 200);
+    assert.equal(await remaining(a), left - 2);
+  }, { env: HOSTED, maxSimsPerDay: 6, extra: twinServer(finishes, titleStub(), simulate) });
 });
 
 test('a baseline that finished before a restart, its save not committed, is saved after it with its link', async () => {
