@@ -795,9 +795,10 @@ function readSessionTwin(value: unknown): SessionTwin | undefined {
  */
 export function twinOfArtifact(artifact: unknown): SessionTwin | undefined {
   if (!isRecord(artifact) || !isRecord(artifact.subject)) return undefined;
-  const { subject, intervention } = artifact;
-  if (intervention === undefined || intervention === null) return readSessionTwin({ subject: subject.name, intervention: null });
-  return isRecord(intervention) ? readSessionTwin({ subject: subject.name, intervention: intervention.name }) : undefined;
+  const subject = artifact.subject.name;
+  const change = artifact.intervention;
+  if (change === undefined || change === null) return readSessionTwin({ subject, intervention: null });
+  return isRecord(change) ? readSessionTwin({ subject, intervention: change.name }) : undefined;
 }
 
 /**

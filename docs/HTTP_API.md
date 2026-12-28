@@ -1264,6 +1264,22 @@ On the hosted demo a caller that sent no `paracosm_visitor` cookie gets one with
 
 `artifact` is the run's whole `RunArtifact`, with `subject` and `intervention` recorded and `scenarioExtensions.outputPath` left out. The run holds the population its scenario declares (`setup.defaultPopulation`): 1 person in `product-first-week` and 1 patient in the clinic world, so `finalState.metrics.population` and each turn's `metrics.population` count that roster. A host-paid run on the hosted demo holds at most the demo's people cap of 30. Every department the scenario declares still reports: a roster smaller than the department list heads as many departments as it has people, and each of the others reports without a head. The route writes no output file. A run that finishes is saved as a session, as a `/setup` run is: `GET /sessions` lists it with `kind: "digital-twin"` and its subject's and its intervention's names, `GET /sessions/:id/replay` plays its frames back, its `result` frame with the artifact among them, and `DELETE /api/v1/runs/by-key/:id` with the session's id removes it. A run that fails, and one that is cut short by a stop, by its provider or by its caller's next run, writes no `result` frame and is not saved. The run keeps no turn snapshots, so `forkFromArtifact()` and `replay()` refuse its artifact; run the twin from TypeScript with `captureSnapshots: true` to fork or replay it.
 
+**A stopped run.** The run takes its stop signal on every provider. It is stopped by `POST /clear` with its `runKey` and `stop: true` (the dashboard's Stop on Watch), by its caller's next run, by `POST /forget-keys`, and when its last viewer has been gone for the server's grace time. A run that no `/events` stream ever watched is not stopped for want of a viewer. On a server of your own, callers that send no cookie are one visitor, so a second request from such a caller stops the first. On a hosted provider the model call that is out comes back and the run makes none after it; on a model on the caller's computer the stop ends the request in flight. The request then answers **200** with what the run had: `artifact.aborted` is `true`, and the artifact holds the turns that finished. When stopped by `POST /clear`, replacement, or `POST /forget-keys`, the server lets the run go, so its stream carries no later frame. When stopped by the disconnect watchdog after viewers leave, the server retains the run and can still publish its final aborted frames. The day's run a host-paid twin took stays used, and the run holds its place under the run cap until its engine has returned; the caller's next run alone is let in beside it.
+
+**Status codes**
+
+- `400 Invalid simulate-intervention payload`: the body failed the schema, or names both an `intervention` and a `baselineOf`; `issues` lists up to 5 issues as `path: message`
+- `403`: a request from a page on another site ([Base URL and gating](#base-url-and-gating)), or provider keys sent where the server refuses them
+- `404 Scenario '<id>' not found.`: `scenarioId` names no scenario on this server
+- `404` with `code: "baseline_not_found"` and `409` with `code: "baseline_unlike"`: a `baselineOf` the server cannot hold this run to ([A run with no change](#a-run-with-no-change))
+- `409 That run key has already opened a run.`: `runKey` names a run this server has had
+- `409` with `code: "run_left"`: the caller stopped the run (`POST /clear` with its `runKey`), had the server forget their keys (`POST /forget-keys`) or started another before the run's world was compiled, so it opened none
+- `429 Rate limit exceeded. Maximum <n> simulations per day.`: on the hosted demo, a host-paid run past the address's runs for the day, with `limit`, `remaining`, `resetAt`, `scope` and a `Retry-After` header. Past the day's total across every address, `scope` is `demo` and `error` says the demo's free runs are used up ([A run past a limit](#a-run-past-a-limit)). Runs on the caller's key are outside the daily allowance
+- `500 Intervention run failed: <message>`, or `500 The run with no change failed: <message>`: the run failed
+- `502 Failed to prepare digital-twin scenario.`: compiling the Digital Twin's world failed
+- `503`: the host holds no OpenAI key and the request brings no key of its own, the Digital Twin's world is not available, or the server is running as many runs as it holds (with a `Retry-After` header)
+- `503` with `code: "local_model_unavailable"`: Ollama is not running, something else answers at its address, or the model is not pulled. `error` says which and what to do; no prompt was sent and no run opened
+
 ### A run with no change
 
 Leave `intervention` out and the subject runs with no change: the control arm of a twin. Everything else is as it is for a change. One request runs the engine once, for one of the day's runs, with the same caps, models, stream, stop and save, and `artifact.intervention` is absent. The saved run opens on Watch as a twin's does, with "No change" where the change stands, and Library names it by its subject with "no change".
@@ -1290,22 +1306,6 @@ Name the first run in `baselineOf`, by its saved session's id from `GET /session
 - Both refusals come before the run is counted or opened.
 - The two saved runs are separate. Deleting either leaves the other. `GET /sessions` gives each the other's id (`baselineOf`, `baseline`). The baseline's own replay and its file do not name the first run.
 - No key is kept with a saved run. A baseline of a run on the caller's own key brings that key again.
-
-**A stopped run.** The run takes its stop signal on every provider. It is stopped by `POST /clear` with its `runKey` and `stop: true` (the dashboard's Stop on Watch), by its caller's next run, by `POST /forget-keys`, and when its last viewer has been gone for the server's grace time. A run that no `/events` stream ever watched is not stopped for want of a viewer. On a server of your own, callers that send no cookie are one visitor, so a second request from such a caller stops the first. On a hosted provider the model call that is out comes back and the run makes none after it; on a model on the caller's computer the stop ends the request in flight. The request then answers **200** with what the run had: `artifact.aborted` is `true`, and the artifact holds the turns that finished. When stopped by `POST /clear`, replacement, or `POST /forget-keys`, the server lets the run go, so its stream carries no later frame. When stopped by the disconnect watchdog after viewers leave, the server retains the run and can still publish its final aborted frames. The day's run a host-paid twin took stays used, and the run holds its place under the run cap until its engine has returned; the caller's next run alone is let in beside it.
-
-**Status codes**
-
-- `400 Invalid simulate-intervention payload`: the body failed the schema, or names both an `intervention` and a `baselineOf`; `issues` lists up to 5 issues as `path: message`
-- `403`: a request from a page on another site ([Base URL and gating](#base-url-and-gating)), or provider keys sent where the server refuses them
-- `404 Scenario '<id>' not found.`: `scenarioId` names no scenario on this server
-- `404` with `code: "baseline_not_found"` and `409` with `code: "baseline_unlike"`: a `baselineOf` the server cannot hold this run to ([A run with no change](#a-run-with-no-change))
-- `409 That run key has already opened a run.`: `runKey` names a run this server has had
-- `409` with `code: "run_left"`: the caller stopped the run (`POST /clear` with its `runKey`), had the server forget their keys (`POST /forget-keys`) or started another before the run's world was compiled, so it opened none
-- `429 Rate limit exceeded. Maximum <n> simulations per day.`: on the hosted demo, a host-paid run past the address's runs for the day, with `limit`, `remaining`, `resetAt`, `scope` and a `Retry-After` header. Past the day's total across every address, `scope` is `demo` and `error` says the demo's free runs are used up ([A run past a limit](#a-run-past-a-limit)). Runs on the caller's key are outside the daily allowance
-- `500 Intervention run failed: <message>`, or `500 The run with no change failed: <message>`: the run failed
-- `502 Failed to prepare digital-twin scenario.`: compiling the Digital Twin's world failed
-- `503`: the host holds no OpenAI key and the request brings no key of its own, the Digital Twin's world is not available, or the server is running as many runs as it holds (with a `Retry-After` header)
-- `503` with `code: "local_model_unavailable"`: Ollama is not running, something else answers at its address, or the model is not pulled. `error` says which and what to do; no prompt was sent and no run opened
 
 ---
 

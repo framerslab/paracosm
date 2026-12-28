@@ -2238,7 +2238,8 @@ function AppContent() {
                       onOpen: handleRunActionsOpen,
                     }}
                     // What a run cost shows as Reports shows it: to the visitor whose key paid, and on a server of one's own.
-                    runOnScreen={showPairUsage || sse.runFacts?.payer === 'server'
+                    // A digital twin has no report: its own views say what it cost.
+                    runOnScreen={!showsDigitalTwin && (showPairUsage || sse.runFacts?.payer === 'server')
                       ? { cost: gameState.cost, models: sse.provenance?.models, verdict: ownVerdict } : null}
                   />
                 </section>
