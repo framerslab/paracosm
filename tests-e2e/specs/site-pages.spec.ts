@@ -1459,6 +1459,12 @@ for (const viewport of VIEWPORTS) {
         }));
         expect(sizes.text).toBe(18);
         expect(sizes.smallest).toBeGreaterThanOrEqual(14);
+        // The headings start where the text does.
+        const starts = await guide.evaluate(el => ['h1', 'h2', 'h3', 'p'].map(tag => {
+          const part = el.querySelector(`:scope > ${tag}`)!;
+          return Math.round(part.getBoundingClientRect().left + parseFloat(getComputedStyle(part).paddingLeft));
+        }));
+        expect(new Set(starts).size, `h1, h2, h3 and p start at ${starts.join(', ')}`).toBe(1);
         // The page stands still sideways; the questionnaire's table scrolls in its own box.
         expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 'nothing scrolls sideways').toBeLessThanOrEqual(1);
         const wide = guide.locator('.pdh-table', { hasText: 'BUS-11, item 4' });
