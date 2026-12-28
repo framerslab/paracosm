@@ -1,0 +1,334 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "subject": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string",
+                "minLength": 1
+              },
+              "value": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              },
+              "unit": {
+                "type": "string"
+              },
+              "recordedAt": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              }
+            },
+            "required": [
+              "label",
+              "value"
+            ]
+          }
+        },
+        "markers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "category": {
+                "type": "string"
+              },
+              "value": {
+                "type": "string"
+              },
+              "interpretation": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          }
+        },
+        "personality": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "number"
+          }
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "scenarioExtensions": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {}
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "traitScale": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "const": "percentile"
+        },
+        "instrument": {
+          "type": "string",
+          "const": "ipip-hexaco-240"
+        },
+        "norm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "draw": {
+          "type": "object",
+          "properties": {
+            "seed": {
+              "type": "string"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          },
+          "required": [
+            "seed",
+            "index"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "kind",
+        "instrument",
+        "norm"
+      ],
+      "additionalProperties": false
+    },
+    "facets": {
+      "type": "object",
+      "properties": {
+        "patience": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "style": {
+      "type": "object",
+      "properties": {
+        "length": {
+          "type": "string",
+          "enum": [
+            "terse",
+            "medium",
+            "verbose"
+          ]
+        },
+        "register": {
+          "type": "string",
+          "enum": [
+            "casual",
+            "formal"
+          ]
+        },
+        "directness": {
+          "type": "string",
+          "enum": [
+            "blunt",
+            "polite"
+          ]
+        },
+        "emoji": {
+          "type": "boolean"
+        },
+        "typos": {
+          "type": "string",
+          "enum": [
+            "none",
+            "light"
+          ]
+        },
+        "words": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        }
+      },
+      "required": [
+        "length",
+        "register",
+        "directness",
+        "emoji",
+        "typos",
+        "words"
+      ],
+      "additionalProperties": false
+    },
+    "goals": {
+      "type": "object",
+      "properties": {
+        "longTerm": {
+          "type": "string",
+          "minLength": 1
+        },
+        "bySession": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      },
+      "required": [
+        "longTerm",
+        "bySession"
+      ],
+      "additionalProperties": false
+    },
+    "values": {
+      "minItems": 2,
+      "maxItems": 3,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "patience": {
+      "type": "object",
+      "properties": {
+        "strikes": {
+          "type": "number",
+          "enum": [
+            2,
+            3,
+            4,
+            5
+          ]
+        },
+        "from": {
+          "type": "string",
+          "const": "facets.patience"
+        }
+      },
+      "required": [
+        "strikes",
+        "from"
+      ],
+      "additionalProperties": false
+    },
+    "plants": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "where": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fact": {
+            "type": "string",
+            "minLength": 1
+          },
+          "gold": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "where",
+          "fact"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "contradictionPhrases": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  },
+  "required": [
+    "id",
+    "subject",
+    "traitScale",
+    "facets",
+    "style",
+    "goals",
+    "values",
+    "patience",
+    "plants",
+    "contradictionPhrases"
+  ]
+}
