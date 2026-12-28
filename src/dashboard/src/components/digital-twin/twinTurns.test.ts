@@ -71,6 +71,18 @@ test('a run whose events the page holds none of reads its turns and its decision
   assert.deepEqual(arrivedTurns(none, { subject: {}, intervention: {} } as unknown as RunArtifact), []);
 });
 
+test('a turn of two events takes the decisions it lost from the record, each beside its own event', () => {
+  const two = { ...record, decisions: [{ time: 1, choice: 'Delay the launch.' }, { time: 1, choice: 'Tell the board.' }] } as unknown as RunArtifact;
+  const decided = (index: number, decision: string) => event('decision_made', { turn: 1, time: 1, eventIndex: index, decision, aiWrittenFields: ['decision'] });
+  const opened = (index: number, title: string) => event('event_start', { turn: 1, time: 1, eventIndex: index, totalEvents: 2, title, category: 'market' });
+  const read = (...events: SimEvent[]) => twinTurnAt(computeGameState(events, true), two, 1).happenings
+    .map((one) => [one.title?.text, one.decision?.choice.text]);
+  const [first, second] = [opened(0, 'An audit opens'), opened(1, 'A board call')];
+  assert.deepEqual(read(first, decided(0, 'Delay it.'), second), [['An audit opens', 'Delay it.'], ['A board call', 'Tell the board.']], 'one of the two was lost');
+  assert.deepEqual(read(second), [[undefined, 'Delay the launch.'], ['A board call', 'Tell the board.']], 'the first event was lost whole');
+  assert.deepEqual(read(first, second), [['An audit opens', 'Delay the launch.'], ['A board call', 'Tell the board.']], 'both decisions were lost');
+});
+
 test('a twin is named by its record once there is one, and by what it was started with until then', () => {
   const inputs = {
     subject: { id: 'dana', name: 'Dana Okafor' },

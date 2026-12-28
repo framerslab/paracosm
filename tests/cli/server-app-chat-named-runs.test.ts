@@ -20,7 +20,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { withVisitors, type RunServerOptions } from './helpers/run-server.js';
+import { waitFor, withVisitors, type RunServerOptions } from './helpers/run-server.js';
 import {
   buildChatAgentInstructions,
   chatAgentPoolKey,
@@ -374,7 +374,7 @@ test('an agent still being built when the visitor forgets their keys is sent not
     const asking = v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-forgotten', message: 'What happened?', apiKey: 'visitor-model-key-fixture' });
     // One of the same visitor's on the server's own key, which nobody takes away.
     const onServerKey = v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-server-key', message: 'Who was there?' });
-    while (started < 2) await new Promise(resolve => setTimeout(resolve, 5));
+    await waitFor(() => started === 2, 'both agents to be asked for', 10_000);
     assert.equal((await v.post('/forget-keys', {})).status, 200);
     built();
     const res = await asking;

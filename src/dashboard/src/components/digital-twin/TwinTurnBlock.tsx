@@ -55,13 +55,14 @@ export function TwinDecisionWords({ decision, folds, name }: {
   );
 }
 
-function Reads({ reads }: { reads: TwinHappening['reads'] }) {
+/** What each department reported. One whose report has not come is reading while the turn goes on, and sent none once it is over. */
+function Reads({ reads, waits }: { reads: TwinHappening['reads']; waits: boolean }) {
   return (
     <ul className={styles.reads}>
       {reads.map(({ department, report, sources }) => (
         <li key={department} data-twin-read={department}>
           <span className={styles.readBy}>{departmentName(department)}</span>{' '}
-          {report ? <Said passage={report} /> : <span data-type-role="quiet">is reading…</span>}
+          {report ? <Said passage={report} /> : <span data-type-role="quiet">{waits ? 'is reading…' : 'sent no report.'}</span>}
           {sources > 0 && <span data-type-role="quiet">{` ${sources} ${sources === 1 ? 'source' : 'sources'}`}</span>}
         </li>
       ))}
@@ -179,7 +180,7 @@ export function TwinTurnBlock({ data, figures, unit, latest, onScreen, ended, fo
             )}
             {one.reads.length > 0 && (
               <TwinFold folds={folds} name={`${turn}:${index}:reads`} byItself={latest} heading label={`What the departments read${part}`}>
-                <Reads reads={one.reads} />
+                <Reads reads={one.reads} waits={waits} />
               </TwinFold>
             )}
             <div className={styles.part}>

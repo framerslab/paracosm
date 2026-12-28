@@ -161,14 +161,24 @@ export function twinTurnAt(state: GameState, artifact: RunArtifact | null, turn:
   const side = leader === undefined ? undefined : state.actors[leader];
   const events = (side?.events ?? []).filter((event) => event.turn === turn);
   const { crises, time, closed } = pairTurnAt(state, turn);
-  const happenings = crises.flatMap(({ sides }) => (sides[0] ? [happeningOf(sides[0])] : []));
+  const held = new Map(crises.flatMap(({ index, sides }) => (sides[0] ? [[index, happeningOf(sides[0])] as const] : [])));
   const over = events.findLast((event) => event.type === 'turn_done');
   const error = words(over?.data.error);
-  const recorded = happenings.some((one) => one.decision) ? [] : recordedHappenings(artifact, turn);
-  // A turn whose events the page lost part of takes its decisions from the record, each beside what it was of.
-  const whole = happenings.length === 0 ? recorded
-    : happenings.map((one, index) => (recorded[index]?.decision ? { ...one, decision: recorded[index].decision, lost: false } : one));
-  const at = time ?? recordedTimes(artifact)[turn - 1];
+  // A turn whose events the page lost part of takes the decisions it lacks from the record, which lists them in the order
+  // of the turn's events: each beside what it was of, and none in place of one the page holds. An event the page holds
+  // nothing of stands by its decision, where the record lists more of them than the page holds events. Turns that stand
+  // at one time have one list there, which says of no decision whose it is: they keep what the page holds.
+  const times = recordedTimes(artifact);
+  const alone = times.filter((each) => each === times[turn - 1]).length === 1;
+  const recorded = held.size > 0 && !alone ? [] : recordedHappenings(artifact, turn);
+  const places = recorded.length > held.size ? new Set([...held.keys(), ...recorded.keys()]) : new Set(held.keys());
+  const whole = [...places].sort((a, b) => a - b).map((place) => {
+    const one = held.get(place);
+    const kept = recorded[place];
+    if (!one || one.decision || !kept?.decision) return one ?? kept;
+    return { ...one, decision: kept.decision, lost: false };
+  });
+  const at = time ?? times[turn - 1];
   return {
     turn,
     ...(at === undefined ? {} : { time: at }),

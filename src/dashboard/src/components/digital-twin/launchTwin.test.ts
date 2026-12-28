@@ -132,5 +132,7 @@ test('at the day\'s limit a free twin is told when the runs come back, and no fa
   const stopped = twinFailure({ status: 503, body: { error: 'Ollama is not running. Start it, then try again.' } }, 'server', true);
   assert.equal(stopped.words, 'Ollama is not running. Start it, then try again.');
   assert.equal(twinFailure({ status: 401 }, 'own', true).kind, 'key_refused');
-  assert.equal(twinFailure({ status: 500 }, 'host', false).kind, 'offline', 'a page that is offline says so whatever came back');
+  assert.equal(twinFailure({ networkError: true }, 'host', false).kind, 'offline');
+  const failedThere = twinFailure({ status: 500, body: { error: 'Intervention run failed: the engine stopped' } }, 'host', false);
+  assert.equal(failedThere.words, 'Intervention run failed: the engine stopped', 'an answer that came is said, also on a page that is offline since');
 });

@@ -301,6 +301,31 @@ test('taking keys away empties the tab, asks the server to let go, and asks agai
     await said.getByRole('button', { name: 'Try again', exact: true }).click();
     await expect(said).toHaveText(`Key removed. ${FREE_AGAIN}`);
     expect(requests.slice(1)).toEqual([['POST', { keys: ['apiKey'] }], ['POST', { keys: ['apiKey'] }]]);
+
+    // An answer that comes late settles its own request alone: the same key taken away again since, with no answer, goes
+    // out with the next one.
+    await page.unroute('**/forget-keys');
+    const asked: unknown[] = [];
+    let answerFirst = () => {};
+    const late = new Promise<void>(resolve => { answerFirst = resolve; });
+    await page.route('**/forget-keys', async route => {
+      asked.push(route.request().postDataJSON());
+      if (asked.length === 2) return route.fulfill({ status: 503 });
+      if (asked.length === 1) await late;
+      return route.continue();
+    });
+    await saveKey(page, 'openai', 'fixture-openai');
+    await removeKey(page, 'openai');
+    await expect.poll(() => asked.length).toBe(1);
+    await saveKey(page, 'openai', 'fixture-openai-again');
+    await removeKey(page, 'openai');
+    await expect(said).toContainText('The server did not answer.');
+    const settled = page.waitForResponse(response => response.url().endsWith('/forget-keys') && response.ok());
+    answerFirst();
+    await settled;
+    await saveKey(page, 'anthropic', 'fixture-anthropic');
+    await removeKey(page, 'anthropic');
+    await expect.poll(() => asked).toEqual([{ keys: ['apiKey'] }, { keys: ['apiKey'] }, { keys: ['apiKey', 'anthropicKey'] }]);
     await other.reload();
     await expect(keyButton(other, 'Remove', 'openai')).toBeVisible();
   } finally {

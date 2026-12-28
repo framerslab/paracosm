@@ -57,9 +57,10 @@ export function useTabKeys(): TabKeys {
   // of a request a key saved since leaves unsaid.
   const turn = useRef(0);
   const unsaid = useRef(0);
-  // The keys taken away that the server has not said it let go of: the next
-  // request names them too, so one that was not answered is not forgotten.
-  const owed = useRef(new Set<KeyName>());
+  // The keys taken away that the server has not said it let go of, each with
+  // the place of the request that took it away: the next request names them
+  // too, so one that was not answered is not forgotten.
+  const owed = useRef(new Map<KeyName, number>());
 
   useEffect(() => {
     // A new object each time, so a refusal of the key in hand is drawn too.
@@ -76,7 +77,7 @@ export function useTabKeys(): TabKeys {
   const letGo = useCallback(async (names: readonly KeyName[], quiet = false): Promise<void> => {
     turn.current += 1;
     const asked = turn.current;
-    for (const name of names) owed.current.add(name);
+    for (const name of names) owed.current.set(name, asked);
     if (quiet) unsaid.current = asked;
     const say = (server: Removal['server']) => {
       if (asked === turn.current && asked !== unsaid.current) setRemoval({ names, server });
@@ -89,7 +90,7 @@ export function useTabKeys(): TabKeys {
       return;
     }
     say('asked');
-    const named = KEY_NAMES.filter(name => owed.current.has(name));
+    const named = new Map(owed.current);
     let answered = false;
     try {
       answered = (await fetch('/forget-keys', {
@@ -97,12 +98,13 @@ export function useTabKeys(): TabKeys {
         // The run this tab started can hold a key of the visitor's too, also
         // where the browser's visitor id is not the one it was started under.
         headers: { ...tabRunHeader(readTabRun()?.runKey), 'Content-Type': 'application/json' },
-        body: JSON.stringify({ keys: named.map(name => KEY_REQUEST_FIELDS[name]) }),
+        body: JSON.stringify({ keys: KEY_NAMES.filter(name => named.has(name)).map(name => KEY_REQUEST_FIELDS[name]) }),
       })).ok;
     } catch {
       // Unanswered: Try again asks once more.
     }
-    if (answered) for (const name of named) owed.current.delete(name);
+    // A key taken away once more since then is settled by its own request.
+    if (answered) for (const [name, place] of named) if (owed.current.get(name) === place) owed.current.delete(name);
     say(answered ? 'done' : 'failed');
   }, []);
 

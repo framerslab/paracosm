@@ -5484,6 +5484,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             ...(savedModel ? { model: savedModel } : {}),
             ...(savedAddress ? { baseUrl: savedAddress } : {}),
           };
+          // It runs on none of the keys the request brought, so one taken away while the run was read is none of its own.
+          asking.keys = {};
+          asking.keysForgotten = false;
         }
 
         // Rate-limit chat per IP per hour. Runs against the host's

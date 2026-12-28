@@ -104,7 +104,8 @@ const pageOnline = (): boolean => typeof navigator === 'undefined' || navigator.
  * running). A free run is told none that asks for an API key.
  */
 export function twinFailure(input: LaunchFailureInput, who: TwinLaunch['payer'], online: boolean = pageOnline()): TwinFailure {
-  const { kind } = classifyLaunchFailure({ ...input, online });
+  // A page that has lost its connection since says so of a request with no answer alone.
+  const { kind } = classifyLaunchFailure({ ...input, online: online || input.status !== undefined });
   const free = who === 'host' || who === 'unknown';
   if (kind === 'limit' && free) {
     const named = input.body?.resetAt;
@@ -155,7 +156,7 @@ export async function launchTwin(run: TwinRunToStart, page: TwinPage, facts: () 
 
     // The keys may have been removed in Settings while /clear was out.
     const modelFields = twinCallFields();
-    if (visitorKeyTransportError(modelFields)) return failed({ networkError: true });
+    if (visitorKeyTransportError(modelFields)) return failed({ visitorKeyTransport: true });
     // Who pays is this request's own: read from the keys it posts, held with the run's key.
     const launch = twinLaunch(facts() ?? { adminConfig: { status: 'loading' as const } }, runKey, modelFields);
     who = launch.payer;
