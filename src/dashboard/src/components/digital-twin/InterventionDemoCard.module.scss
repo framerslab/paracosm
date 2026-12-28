@@ -4,8 +4,21 @@
 // feature list's figures in both looks: Inter or JetBrains Mono at 400 or
 // 600, nothing under 15 px, words in the ink or the quiet tone (the
 // quiet-tone mixin), the accent kept for edges, marks and the focus ring,
-// the control edge on every key and field, and the run's key the view's one
-// filled key, in rust.
+// and the control edge on every key and field. The view's one filled key is
+// Start, in the band under the card.
+
+// The card and the Start band under it, in the first screen's column. The
+// band's bar stays at the view's bottom edge all the way up this column.
+.screen {
+  display: flex;
+  flex-direction: column;
+  // Read by the Start band, whose bar follows the part before it.
+  --screen-gap: var(--space-section);
+  gap: var(--screen-gap);
+  width: 100%;
+  max-width: var(--page-max);
+  margin: 0 auto;
+}
 
 .card {
   max-width: 920px;
@@ -85,6 +98,9 @@
   color: var(--text-1);
   margin-right: 4px;
 }
+
+// The row's Previous and Next keys stand clear of the key at its edge: two targets 8 px apart.
+.presetRow > .presetScroller { gap: 8px; }
 
 // The examples' row: one row whatever the width, scrolling sideways with
 // its Previous and Next keys where the keys do not fit.
@@ -321,79 +337,4 @@
   font-family: var(--mono);
   font-size: var(--font-read);
   font-weight: 400;
-}
-
-.actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding-top: 4px;
-}
-
-// The run's key and Clear, side by side.
-.keys {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  min-inline-size: 0;
-}
-
-// Run digital twin: the view's one filled key, as Start is on Simulation.
-.button {
-  @include card-key;
-  background: var(--rust);
-  border-color: var(--rust);
-  color: var(--text-contrast);
-  font-weight: 600;
-
-  &:hover:not(:disabled) {
-    border-color: var(--rust);
-    box-shadow: 0 0 0 var(--focus-ring-width) var(--rust);
-  }
-
-  // Inactive: no fill, the control edge, its words in the quiet tone.
-  &:disabled {
-    background: transparent;
-    border-color: var(--edge-control);
-    box-shadow: none;
-  }
-}
-
-.clear {
-  @include card-key;
-}
-
-.helper {
-  font-family: var(--sans);
-  font-size: var(--font-read);
-  line-height: 1.4;
-  font-weight: 400;
-  @include quiet-tone;
-}
-
-.spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid rgba(255, 217, 112, 0.3);
-  border-top-color: var(--amber);
-  border-radius: 50%;
-  animation: idc-spin 0.8s linear infinite;
-  display: inline-block;
-  vertical-align: -2px;
-  margin-right: 8px;
-}
-
-.timer {
-  color: var(--text-1);
-  font-family: var(--mono);
-  font-size: var(--font-read);
-  line-height: 1.4;
-  font-weight: 400;
-}
-
-@keyframes idc-spin {
-  from { transform: rotate(0deg); }
-  to { transform: rotate(360deg); }
 }

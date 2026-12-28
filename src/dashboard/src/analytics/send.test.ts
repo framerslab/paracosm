@@ -86,12 +86,14 @@ test('a Run tab choice and a Start press are counted and measured with their fix
   sendEvent('mk_tab', { to: 'twin' }, page.window);
   sendEvent('mk_tab', { to: 'simulation' }, page.window);
   for (const key of ['host', 'own', 'server']) sendEvent('mk_start', { tab: 'simulation', key }, page.window);
+  sendEvent('mk_start', { tab: 'twin', key: 'host' }, page.window);
   const sent = [
     ['mk_tab', { to: 'twin' }],
     ['mk_tab', { to: 'simulation' }],
     ['mk_start', { tab: 'simulation', key: 'host' }],
     ['mk_start', { tab: 'simulation', key: 'own' }],
     ['mk_start', { tab: 'simulation', key: 'server' }],
+    ['mk_start', { tab: 'twin', key: 'host' }],
   ] as const;
   assert.deepEqual(
     page.posts.map(([, request]) => JSON.parse((request as { body: string }).body)),
@@ -101,10 +103,10 @@ test('a Run tab choice and a Start press are counted and measured with their fix
   assert.deepEqual(page.recordings, []);
 
   // A value outside each control's fixed list sends nothing: a section of the
-  // frame, a tab with no Start of its own yet, a payer the page does not know, typed words.
+  // frame, a tab Run does not have, a payer the page does not know, typed words.
   const refused: Array<[string, Record<string, string>]> = [
     ['mk_tab', { to: 'quickstart' }], ['mk_tab', {}], ['mk_tab', { to: 'twin', name: 'typed-marker' }],
-    ['mk_start', { tab: 'twin', key: 'host' }], ['mk_start', { tab: 'simulation', key: 'unknown' }],
+    ['mk_start', { tab: 'watch', key: 'host' }], ['mk_start', { tab: 'simulation', key: 'unknown' }],
     ['mk_start', { tab: 'simulation' }], ['mk_start', { tab: 'simulation', key: 'own', size: '2' }],
   ];
   for (const [name, fields] of refused) sendEvent(name as Parameters<typeof sendEvent>[0], fields, page.window);

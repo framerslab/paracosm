@@ -59,6 +59,7 @@ import { readTwinRecording } from '../../src/server/digital-twin-recording.js';
 import { twinRecordingFixture } from '../support/twin-recording-fixture.js';
 import { failures, measureText, saidOf, spacingFaults } from '../support/readability.js';
 import { footOf } from '../support/site-foot.js';
+import { pressTwinStart, twinStartKey } from '../support/start-run.js';
 import { scaleText } from '../support/frame.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The page is read from the local server this suite starts.');
@@ -389,8 +390,7 @@ test('Run a digital twin opens the demo\'s Digital twin tab with the worked exam
     await key.click();
     // The tab reads the worked example from the address, then drops the parameter, so a reload keeps the visitor's edits.
     await expect(page).toHaveURL(BASE + '/sim?tab=quickstart&make=twin');
-    const run = page.getByRole('button', { name: 'Run digital twin' });
-    await expect(run).toBeVisible({ timeout: 20_000 });
+    await expect(twinStartKey(page)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole('button', { name: 'Person · product change', exact: true })).toHaveAttribute('aria-pressed', 'true');
     await expect(page.getByTestId('twin-example-blurb')).toHaveText('First Week With a Tool: a shift nurse new to the tool meets a three-step setup in short breaks on a phone.');
     const subject = page.getByRole('group', { name: 'Subject', exact: true });
@@ -401,7 +401,7 @@ test('Run a digital twin opens the demo\'s Digital twin tab with the worked exam
     // No patient and no clinical measure is in the filled fields.
     const filled = await page.locator('[class*="formGrid"]').first().evaluate((root) => [...root.querySelectorAll('input, textarea')].map((field) => (field as HTMLInputElement).value).join(' '));
     expect(filled).not.toMatch(/patient|hba1c|glucose|semaglutide|bmi/i);
-    await run.click();
+    await pressTwinStart(page);
     await expect.poll(() => posted?.scenarioId, { message: 'the run names the worked example\'s scenario' }).toBe('product-first-week');
     // The tab's run sends the docs' example whole: the request the page shows, with the tab's own run key and keys.
     const shown = JSON.parse(TWIN_REQUEST) as { subject: unknown; intervention: unknown; scenarioId: string; options: unknown };
@@ -837,7 +837,7 @@ test('one run, two arms says where each arm runs, and this build draws the recor
     await page.goto(PATH);
     await ready(page);
     const section = page.locator('main section').filter({ has: page.getByRole('heading', { level: 2, name: 'One run, two arms', exact: true }) });
-    await expect(section).toContainText("Over HTTP and in the demo's tab, a run is the arm with the change. The control arm runs from TypeScript with twin.simulate().");
+    await expect(section).toContainText("Over HTTP, the same request with no intervention runs the control arm. From TypeScript it is twin.simulate(). In the demo's tab, start the arm with the change, then press Run the subject with no change on its Result: both arms show in one chart for each figure.");
     const figure = section.getByRole('figure', { name: 'The worked example, turn by turn, with the change and as the control' });
     await expect(figure).toBeVisible();
     await expect(figure).toContainText('With the change');

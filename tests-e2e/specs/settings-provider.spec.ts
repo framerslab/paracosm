@@ -13,7 +13,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { SERVERS } from '../support/frame.js';
 import { keyGroup, keyRow, modelGroup, runStatus, searchGroup, statusWords } from '../support/settings.js';
-import { pressStart } from '../support/start-run.js';
+import { pressStart, pressTwinStart } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'These checks need the local server.');
 test.use({ baseURL: SERVERS.dashboard });
@@ -147,7 +147,7 @@ test('Ollama chosen in Settings and never launched: the Digital twin tab and Stu
 
   await page.goto('/sim?tab=quickstart&make=twin');
   await page.getByRole('button', { name: 'Patient · treatment' }).click();
-  await page.getByRole('button', { name: 'Run digital twin' }).click();
+  await pressTwinStart(page);
   const twin = '/api/quickstart/simulate-intervention';
   await expect.poll(() => posted[twin]).toBeTruthy();
   expect(posted[twin]).toMatchObject(chosen);

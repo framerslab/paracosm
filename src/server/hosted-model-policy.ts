@@ -7,7 +7,8 @@
  * On the hosted demo (`PARACOSM_HOSTED_DEMO=true`):
  *
  * - A request that brings a provider key of its own runs on that key's
- *   provider and that key. With both keys it runs on the provider it names.
+ *   provider and that key. With both keys it runs on the provider it names,
+ *   and that provider's key alone is handed on: no call goes to the other.
  *   Only OpenAI and Anthropic run here: a request naming any other provider
  *   (Ollama, which runs on the caller's own computer) is read as naming
  *   none, and no request names the address a call goes to.
@@ -48,9 +49,9 @@ export type HostedModelRouting =
       /** The request's own key pays. */
       payer: 'visitor';
       provider: LlmProvider;
-      /** The request's OpenAI key, when it brought one. */
+      /** The request's OpenAI key, where it runs on OpenAI. */
       apiKey?: string;
-      /** The request's Anthropic key, when it brought one. */
+      /** The request's Anthropic key, where it runs on Anthropic. */
       anthropicKey?: string;
       stayOnProvider: true;
     }
@@ -93,11 +94,11 @@ export function hostedModelRouting(input: HostedModelRoutingInput): HostedModelR
     // any other provider (a model on this machine among them) is read as
     // naming none.
     const requested = hasKeyField(input.requestedProvider) ? input.requestedProvider : undefined;
+    const provider = resolveProviderFromCredentials(requested, { apiKey, anthropicKey }, DEMO_PROVIDER);
     return {
       payer: 'visitor',
-      provider: resolveProviderFromCredentials(requested, { apiKey, anthropicKey }, DEMO_PROVIDER),
-      ...(apiKey ? { apiKey } : {}),
-      ...(anthropicKey ? { anthropicKey } : {}),
+      provider,
+      ...(provider === 'anthropic' ? { anthropicKey } : { apiKey }),
       stayOnProvider: true,
     };
   }

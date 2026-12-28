@@ -180,8 +180,9 @@ import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../
 import { spacingFaults } from '../support/readability.js';
 import { FOOT_LINE, FOOT_LINKS, expectFootHoldsLargeText, expectShortFoot, openFoot } from '../support/site-foot.js';
 import { libraryHeading } from '../support/library.js';
+import { useLook } from '../support/look.js';
 import { againItem } from '../support/run-again.js';
-import { pressStart } from '../support/start-run.js';
+import { pressStart, twinStartBand } from '../support/start-run.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -252,11 +253,6 @@ function screenTest(
     await context.setExtraHTTPHeaders({ 'x-real-ip': `${network}.${1 + offset % 254}` });
     await body({ page, context, browser }, info);
   });
-}
-
-/** Sets the look before the app draws. */
-async function useLook(page: Page, look: Look): Promise<void> {
-  await page.addInitScript((l) => { window.localStorage.setItem('paracosm-theme', l); }, look);
 }
 
 /** Opens /sim at one size in one look; resolves once the page shows that look. */
@@ -2279,19 +2275,27 @@ screenTest('the pick: a pair asks who will win over Start, takes, moves and clea
 
   await test.step('Start posts the same run with a pick and without one', async () => {
     const posted: unknown[] = [];
+    let held = gate();
     // Each launch is refused here, so no run starts and the day's free run stays.
     await page.route('**/setup', async (route: Route) => {
       posted.push(route.request().postDataJSON());
+      await held.opened;
       await route.fulfill({ status: 503, json: { error: 'The test holds this request.' } });
     });
     const root = await openReadyAt(page, '/sim', WIDE, 'dark');
     const { key } = startParts(root);
     for (const pick of [false, true]) {
-      if (pick) await pickParts(root).aria.click();
+      const { aria, dietrich } = pickParts(root);
+      held = gate();
+      if (pick) await aria.click();
       await expect(key).toBeEnabled();
       await key.click();
       await expect.poll(() => posted.length).toBe(pick ? 2 : 1);
+      // From the press to the answer the pick stands as it is, so the run takes the one it was started with.
+      for (const name of [aria, dietrich]) await expect(name).toBeDisabled();
+      held.open();
       await expect(root.getByTestId('start-failure')).toBeVisible();
+      for (const name of [aria, dietrich]) await expect(name).toBeEnabled();
     }
     expect(posted[0]).toMatchObject({ quickstart: { scenarioId: 'mars-genesis' } });
     expect(posted[1]).toEqual(posted[0]);
@@ -2628,7 +2632,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
     const { key, bar } = startParts(root);
     await expect(key).toHaveAccessibleName(START_FREE);
     await expect(bar).toHaveAttribute('data-stuck', 'true');
-    await expect.poll(async () => (await box(bar)).y + (await box(bar)).height - (await box(consent)).y, { message: 'the Start bar ends where the consent bar starts' }).toBeLessThanOrEqual(1);
+    await expect.poll(async () => Math.abs((await box(bar)).y + (await box(bar)).height - (await box(consent)).y), { message: 'the Start bar ends where the consent bar starts' }).toBeLessThanOrEqual(1);
     const [b, c] = await Promise.all([box(bar), box(consent)]);
     expect(b.y).toBeGreaterThanOrEqual(0);
     expect(c.y + c.height).toBeLessThanOrEqual(await windowHeight() + 1);
@@ -2653,7 +2657,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       expect((await styleOf(barLines.locator('p').first())).colour).toBe(quiet);
       const [lines, start, held] = await Promise.all([box(barLines), box(key), box(bar)]);
       expect(lines.y + lines.height).toBeLessThanOrEqual(start.y + 1);
-      expect(held.y + held.height).toBeLessThanOrEqual(await windowHeight() + 1);
+      expect(Math.abs(held.y + held.height - await windowHeight()), 'no strip of the page shows under the bar').toBeLessThanOrEqual(1);
       expect(start.height).toBeGreaterThanOrEqual(64);
       // The bar is solid, on the card ground, and its lines are not a live region.
       expect(await bar.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(await tokenColour(page, '--bg-card'));
@@ -2763,7 +2767,7 @@ screenTest('feature 10: the bar and the band', async ({ page }) => {
       await expect(runLine.getByTestId('run-end')).toHaveText('Verdict');
       await expectHeldNotice(root);
       const held = await box(bar);
-      expect(held.y + held.height).toBeLessThanOrEqual(await windowHeight() + 1);
+      expect(Math.abs(held.y + held.height - await windowHeight()), 'no strip of the page shows under the band').toBeLessThanOrEqual(1);
       for (const part of [key, runLine, barLines]) {
         const b = await box(part);
         expect(b.y).toBeGreaterThanOrEqual(held.y - 1);
@@ -5332,7 +5336,8 @@ screenTest('each of the home page’s eight Run keys names its scenario, the twi
         await expect(subject.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(twin.subjectName);
         await expect(intervention.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(twin.intervention);
         await expect(intervention.getByRole('textbox', { name: 'Description', exact: true })).not.toHaveValue('');
-        await expect(page.getByRole('button', { name: 'Run digital twin', exact: true })).toBeEnabled();
+        // Start, under the card, starts it: the twin has both its names.
+        await expect(twinStartBand(page)).toHaveAttribute('data-state', 'ready');
         // The twin runs fewer turns than the row names: one line under the example says how many of them, in the row's words.
         expect(people, `${row.name}: the row's people are the scenario's own`).toBe(bundled.people);
         const runs = await page.getByText(/^\d+ turns? · seed /).textContent();

@@ -597,13 +597,15 @@ test('on a phone, the other colony chosen after Pause while the turn\'s figures 
     await expect(other).toHaveAttribute('aria-selected', 'true');
     const framesOf = () => page.evaluate(() =>
       (window as unknown as { __figures?: Array<{ at: number; place: number; figures: string[] }> }).__figures ?? []);
-    const switchedAt = (await framesOf()).find(frame => frame.at >= turnTwo && frame.place === 1 && frame.figures.length > 0)?.at;
-    expect(switchedAt, 'the other colony\'s figures were drawn').toBeDefined();
+    // The frame that first shows the other colony can still be on its way as its tab reads as chosen.
+    const switched = async () => (await framesOf()).find(frame => frame.at >= turnTwo && frame.place === 1 && frame.figures.length > 0)?.at;
+    await expect.poll(switched, { message: 'the other colony\'s figures were drawn', intervals: [50] }).toBeDefined();
+    const switchedAt = (await switched())!;
     // Turn 2's figures count for 0.9 s from when the turn came on screen.
-    expect(switchedAt! - turnTwo, 'the other colony came on screen while turn 2\'s figures still counted').toBeLessThan(900);
-    await page.waitForFunction(at => performance.now() >= at + 1_500, switchedAt!);
+    expect(switchedAt - turnTwo, 'the other colony came on screen while turn 2\'s figures still counted').toBeLessThan(900);
+    await page.waitForFunction(at => performance.now() >= at + 1_500, switchedAt);
     await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', lineAt(2));
-    const shown = (await framesOf()).filter(frame => frame.at >= switchedAt! && frame.place === 1 && frame.figures.length > 0);
+    const shown = (await framesOf()).filter(frame => frame.at >= switchedAt && frame.place === 1 && frame.figures.length > 0);
     const settled = shown.at(-1)!.figures;
     expect(shown.filter(frame => frame.figures.join('|') !== settled.join('|')).map(frame => `${frame.at} ms: ${frame.figures.join(', ')}`),
       `every frame of the other colony shows its turn 2 figures: ${settled.join(', ')}`).toEqual([]);

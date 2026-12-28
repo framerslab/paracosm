@@ -1,36 +1,50 @@
 /**
  * A finished digital twin as the dashboard keeps and reopens it.
  *
- * - A twin's run is known by its artifact: one that records both a subject
- *   and an intervention. A saved run's replay, a run file and a run kept in
- *   this browser hold it among their results, and open in the twin's own
- *   view by it.
+ * - A twin's run is known by its artifact: one that records a subject, with
+ *   the intervention it tested, or none for the run of a subject with no
+ *   change. A saved run's replay, a run file and a run kept in this browser
+ *   hold it among their results, and open in the twin's own view by it.
  * - A twin's run file is the run file Save writes (its events and its
  *   results), marked `kind: "digital-twin"`.
  * - While a finished twin's result stands on the page that ran it, the tab
  *   keeps the id the server saved it under, so a reload of that page opens
  *   it again by its saved run's address.
+ * - While a twin runs, and while one that failed stands on Watch, the tab
+ *   keeps what it was started with beside the key of its run, and why it
+ *   failed, so a page that is loaded again goes on with it from the run's
+ *   stream.
  *
  * @module paracosm/dashboard/digital-twin/keptTwin
  */
 import type { RunArtifact } from '../../../../engine/schema/index.js';
+import type { TwinRunFacts } from './twin-run.js';
 
 /** The mark a twin's run file carries beside its events and results. */
 export const TWIN_FILE_KIND = 'digital-twin';
 
-/** A twin's subject and its change, each by the name its artifact records. */
+/** A twin's subject and its change, each by the name its artifact records; a null change for a run with none. */
 export interface TwinNames {
   subject: string;
-  intervention: string;
+  intervention: string | null;
 }
+
+/** What stands where a run with no change would name one. */
+export const NO_CHANGE = 'No change';
+/** What such a run did, in place of a change's description. */
+export const NO_CHANGE_TEXT = 'The subject ran as they are, with nothing changed.';
+
+/** Whether a run the page starts has no change: the one it shows on Watch then has no id (twinBaseline.ts), and every other has one. */
+export const isNoChange = (change: { id: string }): boolean => change.id === '';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** True for an artifact that records both a subject and an intervention: a digital twin's. */
+/** True for an artifact that records a subject, and an intervention or none: a digital twin's. */
 function isTwinArtifact(artifact: unknown): artifact is RunArtifact {
-  return isRecord(artifact) && isRecord(artifact.subject) && isRecord(artifact.intervention);
+  return isRecord(artifact) && isRecord(artifact.subject)
+    && (artifact.intervention === undefined || artifact.intervention === null || isRecord(artifact.intervention));
 }
 
 /**
@@ -47,17 +61,18 @@ export function twinArtifactOf(results: readonly unknown[] | null | undefined): 
   return null;
 }
 
-/** The subject and the change a twin's artifact names, or null when it names neither. */
+/** The subject and the change a twin's artifact names, or null when it names neither. A run with no change is named by that. */
 export function twinNamesOf(artifact: RunArtifact | null): TwinNames | null {
   if (!artifact) return null;
   const subject = typeof artifact.subject?.name === 'string' ? artifact.subject.name.trim() : '';
+  if (!artifact.intervention) return { subject, intervention: null };
   const intervention = typeof artifact.intervention?.name === 'string' ? artifact.intervention.name.trim() : '';
   return subject || intervention ? { subject, intervention } : null;
 }
 
-/** A twin's two names as one line: "Maria Chen, Semaglutide". */
+/** A twin's two names as one line: "Maria Chen, Semaglutide", or "Maria Chen, no change". */
 export function twinWords(twin: TwinNames): string {
-  return [twin.subject, twin.intervention].filter(Boolean).join(', ');
+  return [twin.subject, twin.intervention === null ? NO_CHANGE.toLowerCase() : twin.intervention].filter(Boolean).join(', ');
 }
 
 /**
@@ -85,7 +100,7 @@ const isListOf = (is: (value: unknown) => boolean) => (value: unknown): boolean 
 
 /**
  * Whether the twin's own view can draw an artifact: each part it reads
- * (DigitalTwinPanel.tsx) is absent or of its own kind. A file's JSON can
+ * (TwinRunView.tsx) is absent or of its own kind. A file's JSON can
  * hold anything, and a list that is no list, or an object where the view
  * writes a word, would stop the page as it draws.
  */
@@ -95,9 +110,9 @@ function isDrawable(artifact: RunArtifact): boolean {
       && absentOr(value.scenario, scenario => isRecord(scenario) && absentOr(scenario.id, isText) && absentOr(scenario.name, isText)))
     && isRecord(subject) && absentOr(subject.id, isWord) && absentOr(subject.name, isText)
     && absentOr(subject.signals, isListOf(signal => isRecord(signal) && absentOr(signal.label, isWord) && absentOr(signal.unit, isWord)))
-    && isRecord(intervention) && absentOr(intervention.id, isWord) && absentOr(intervention.name, isText)
-    && absentOr(intervention.description, isWord)
-    && absentOr(intervention.duration, value => isRecord(value) && absentOr(value.value, isWord) && absentOr(value.unit, isWord))
+    && absentOr(intervention, change => isRecord(change) && absentOr(change.id, isWord) && absentOr(change.name, isText)
+      && absentOr(change.description, isWord)
+      && absentOr(change.duration, value => isRecord(value) && absentOr(value.value, isWord) && absentOr(value.unit, isWord)))
     && absentOr(trajectory, value => isRecord(value) && absentOr(value.timepoints, isListOf(point => isRecord(point) && absentOr(point.label, isWord))));
 }
 
@@ -132,11 +147,16 @@ function fileWord(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 }
 
-/** The name a twin's run file downloads under, by its subject's name, else its id: "digital-twin-maria-chen-21events.json". */
+/**
+ * The name a twin's run file downloads under, by its subject's name, else its
+ * id: "digital-twin-maria-chen-21events.json". A run with no change says so,
+ * so it lands beside the first run's file and not over it.
+ */
 export function twinFileName(artifact: RunArtifact, eventCount: number): string {
   // A file made elsewhere can name its subject by a number.
   const subject = fileWord(String(artifact.subject?.name?.trim() || artifact.subject?.id || ''));
-  return `digital-twin-${subject ? `${subject}-` : ''}${eventCount}events.json`;
+  const none = artifact.subject && !artifact.intervention ? `${fileWord(NO_CHANGE)}-` : '';
+  return `digital-twin-${subject ? `${subject}-` : ''}${none}${eventCount}events.json`;
 }
 
 /** Where the tab keeps the saved run's id of the twin whose result stands on the page. */
@@ -217,6 +237,130 @@ export function keptTwinReloadHref(
   if (url.searchParams.has('replay') || url.searchParams.has('load') || url.searchParams.get('start') === '1') return null;
   url.searchParams.set('replay', id);
   return url.toString();
+}
+
+/** The part of a history entry's state that names the saved run of the twin whose result the page showed there. */
+const ENTRY_TWIN = 'paracosmTwin';
+
+/**
+ * Notes on the page's history entry the saved run of the twin whose result it
+ * shows, whose address names no saved run; null takes the note off. A visitor
+ * who goes Back from that result to a saved run's entry finds the result
+ * again on Forward ({@link entryTwinHref}).
+ */
+export function noteTwinOnEntry(sessionId: string | null, history: Pick<History, 'state' | 'replaceState'> = window.history): void {
+  const state: Record<string, unknown> = isRecord(history.state) ? history.state : {};
+  const { [ENTRY_TWIN]: noted, ...rest } = state;
+  if (noted === (sessionId ?? undefined)) return;
+  history.replaceState(sessionId === null ? rest : { ...rest, [ENTRY_TWIN]: sessionId }, '');
+}
+
+/** The address of the saved run an entry's note names, or null for an entry with no such note or that names a run itself. */
+export function entryTwinHref(href: string, state: unknown): string | null {
+  const id = isRecord(state) ? state[ENTRY_TWIN] : undefined;
+  if (typeof id !== 'string' || !SAVED_RUN_ID.test(id)) return null;
+  const url = new URL(href);
+  if (url.searchParams.has('replay') || url.searchParams.has('load')) return null;
+  url.searchParams.set('replay', id);
+  return url.toString();
+}
+
+/** Where the tab keeps what its running twin was started with. */
+export const RUNNING_TWIN_KEY = 'paracosm:runningTwin';
+
+/**
+ * A running twin as its tab keeps it: the key of its run, who pays, when it
+ * started, its subject and its change, for one that failed, why, and, for a
+ * run with no change started from a twin's Result, the saved run it is a
+ * baseline for.
+ */
+export interface RunningTwin {
+  runKey: string;
+  failure?: { cause: string; again: boolean; providerError?: { kind?: unknown; provider?: unknown } };
+  payer: 'host' | 'own' | 'server' | 'unknown';
+  startedAt: number;
+  subject: { id: string; name: string; profile?: Record<string, unknown> };
+  intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string }; run?: TwinRunFacts };
+  baselineOf?: string;
+}
+
+/** Notes the twin this tab is running, for a page loaded again while it runs. */
+export function keepRunningTwin(twin: RunningTwin, storage: Pick<Storage, 'setItem'> | null = tabStorage()): void {
+  try {
+    storage?.setItem(RUNNING_TWIN_KEY, JSON.stringify(twin));
+  } catch {
+    // Storage the browser refuses: a reload opens the page without the run, which Library lists once it is over.
+  }
+}
+
+/** Forgets that note: the run is over, was stopped, or left the page. */
+export function forgetRunningTwin(storage: Pick<Storage, 'removeItem'> | null = tabStorage()): void {
+  try {
+    storage?.removeItem(RUNNING_TWIN_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/** The run facts of a note, each part read on its own. */
+function runFactsOf(value: unknown): TwinRunFacts | undefined {
+  if (!isRecord(value) || typeof value.world !== 'string' || typeof value.decider !== 'string') return undefined;
+  const { world, decider, worldId, turns, lasts } = value;
+  return {
+    world,
+    decider,
+    ...(typeof worldId === 'string' ? { worldId } : {}),
+    ...(typeof turns === 'number' ? { turns } : {}),
+    ...(typeof lasts === 'string' ? { lasts } : {}),
+  };
+}
+
+/**
+ * The twin the tab was running, or held as failed, when the page was loaded again, or null. It is
+ * taken up only while the tab holds the token of that same run (tab-run.ts),
+ * and never on an address that opens a run of its own.
+ */
+export function readRunningTwin(
+  href: string,
+  tabRunKey: string | null,
+  storage: Pick<Storage, 'getItem'> | null = tabStorage(),
+): RunningTwin | null {
+  let kept: unknown;
+  try {
+    const url = new URL(href);
+    if (tabRunKey === null || url.searchParams.has('replay') || url.searchParams.has('load') || url.searchParams.get('start') === '1') return null;
+    kept = JSON.parse(storage?.getItem(RUNNING_TWIN_KEY) ?? 'null');
+  } catch {
+    return null;
+  }
+  if (!isRecord(kept) || kept.runKey !== tabRunKey) return null;
+  const { payer, startedAt, subject, intervention, baselineOf } = kept;
+  if (!isRecord(subject) || typeof subject.id !== 'string' || typeof subject.name !== 'string') return null;
+  if (!isRecord(intervention) || typeof intervention.id !== 'string' || typeof intervention.name !== 'string') return null;
+  const duration = isRecord(intervention.duration) && typeof intervention.duration.value === 'number' && typeof intervention.duration.unit === 'string'
+    ? { value: intervention.duration.value, unit: intervention.duration.unit } : undefined;
+  const run = runFactsOf(intervention.run);
+  const { failure } = kept;
+  const failed = isRecord(failure) && typeof failure.cause === 'string' ? {
+    cause: failure.cause,
+    again: failure.again === true,
+    ...(isRecord(failure.providerError) ? { providerError: { kind: failure.providerError.kind, provider: failure.providerError.provider } } : {}),
+  } : undefined;
+  return {
+    runKey: tabRunKey,
+    ...(failed ? { failure: failed } : {}),
+    payer: payer === 'host' || payer === 'own' || payer === 'server' ? payer : 'unknown',
+    startedAt: typeof startedAt === 'number' && Number.isFinite(startedAt) ? startedAt : Date.now(),
+    subject: { id: subject.id, name: subject.name, ...(isRecord(subject.profile) ? { profile: subject.profile } : {}) },
+    intervention: {
+      id: intervention.id,
+      name: intervention.name,
+      description: typeof intervention.description === 'string' ? intervention.description : '',
+      ...(duration ? { duration } : {}),
+      ...(run ? { run } : {}),
+    },
+    ...(typeof baselineOf === 'string' && SAVED_RUN_ID.test(baselineOf) ? { baselineOf } : {}),
+  };
 }
 
 /** How this page was loaded, as the browser records it: `navigate`, `reload`, `back_forward` or `prerender`. */

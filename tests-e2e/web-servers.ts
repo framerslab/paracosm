@@ -194,7 +194,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       name: 'digital twin',
       command: 'PORT=3457 npx tsx tests-e2e/support/digital-twin-server.ts',
       ports: [3457],
-      specs: ['digital-twin-events.spec.ts', 'tab-keeps-its-run.spec.ts'],
+      specs: ['digital-twin-events.spec.ts', 'tab-keeps-its-run.spec.ts', 'twin-baseline.spec.ts'],
       health: '',
     }),
     // The stub Digital Twin engine once more, as the hosted demo runs it:
@@ -205,6 +205,14 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       command: 'PORT=3482 TWIN_HOSTED=1 npx tsx tests-e2e/support/digital-twin-server.ts',
       ports: [3482],
       specs: ['builder-tabs.spec.ts'],
+    }),
+    // The hosted server with three runs a day: a twin and its run with no
+    // change take one each, and the third is left or spent by the case.
+    server({
+      name: 'hosted digital twin, three runs a day',
+      command: 'PORT=3509 TWIN_HOSTED=1 TWIN_RUNS_A_DAY=3 npx tsx tests-e2e/support/digital-twin-server.ts',
+      ports: [3509],
+      specs: ['twin-baseline.spec.ts'],
     }),
     // The same hosted server once for each build the builder spec
     // pictures, when the job has built them: the pull request's base on
@@ -490,7 +498,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
         'builder-compile.spec.ts', 'builder-tabs.spec.ts', 'consent-bar.spec.ts', 'digital-twin-events.spec.ts',
         'digital-twin-page.spec.ts', 'landing-below-first-screen.spec.ts', 'landing-first-screen.spec.ts',
         'landing-leader-card.spec.ts', 'run-figures.spec.ts', 'run-leaders.spec.ts', 'settings-choices-hold.spec.ts', 'sim-first-screen.spec.ts',
-        'site-header-pictures.spec.ts', 'tab-keeps-its-run.spec.ts', 'visitor-keys-and-age.spec.ts',
+        'site-header-pictures.spec.ts', 'tab-keeps-its-run.spec.ts', 'twin-baseline.spec.ts', 'visitor-keys-and-age.spec.ts',
       ],
     }),
   ];

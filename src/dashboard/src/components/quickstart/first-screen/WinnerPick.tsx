@@ -6,7 +6,9 @@
  * press on the same one clears it. The pick is kept in this browser tab by
  * the leader's place (runPick.ts); no request carries it, and the run is the
  * same with or without it. Watch says at that run's verdict whether the judge
- * chose the same leader. The two keys share one row with the question.
+ * chose the same leader. From the press of Start the pick stands as it is, so
+ * the run takes the one it was started with. The two keys share one row with
+ * the question.
  *
  * @module paracosm/dashboard/quickstart/first-screen/WinnerPick
  */
@@ -26,10 +28,12 @@ export interface WinnerPickProps {
   names: readonly [string, string];
   /** Holds the row's room unseen, while the page cannot say whether a run can start. */
   waiting?: boolean;
+  /** Start was pressed: the pick is held until the run opens or fails. */
+  locked?: boolean;
 }
 
 /** The question and its two keys. Keyed by the scenario where it is drawn, so each scenario shows its own pick. */
-export function WinnerPick({ scenarioId, names, waiting = false }: WinnerPickProps) {
+export function WinnerPick({ scenarioId, names, waiting = false, locked = false }: WinnerPickProps) {
   const questionId = useId();
   const [picked, setPicked] = useState<PickSide | null>(() => readPendingPick(scenarioId));
   const press = (side: PickSide) => {
@@ -44,8 +48,8 @@ export function WinnerPick({ scenarioId, names, waiting = false }: WinnerPickPro
       <p id={questionId} className={styles.question}>{WHO_WINS}</p>
       <div className={styles.choice} data-row="the pair's names">
         {SIDES.map((side, index) => (
-          <button key={side} type="button" className={styles.key} translate="no" aria-pressed={picked === side}
-            title={picked === side ? CLEAR_PICK : undefined} onClick={() => press(side)}>{names[index]}</button>
+          <button key={side} type="button" className={styles.key} translate="no" aria-pressed={picked === side} disabled={locked}
+            title={picked === side && !locked ? CLEAR_PICK : undefined} onClick={() => press(side)}>{names[index]}</button>
         ))}
       </div>
     </div>

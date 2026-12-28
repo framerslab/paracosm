@@ -4,7 +4,7 @@
  * run and opens its replay, and how it reads the toolbox's list, which past
  * 50 lines renders only the lines in view.
  */
-import { expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
+import { expect, type APIRequestContext, type Locator } from '@playwright/test';
 
 /** The stored pair run: tests-e2e/support/shared-run-server.ts. */
 export const PAIR_SERVER = 'http://127.0.0.1:3462';
@@ -20,8 +20,7 @@ export const WIDTHS = [
 ] as const;
 /** The widths a row of keys is checked at. */
 export const SWEEP_WIDTHS = [320, 360, 390, 430, 480, 768] as const;
-export const LOOKS = ['light', 'dark'] as const;
-export type Look = (typeof LOOKS)[number];
+export { LOOKS, useLook, type Look } from './look.js';
 
 /** The names the cohort server stores its runs under. */
 export const RUNS = {
@@ -31,23 +30,6 @@ export const RUNS = {
   reportOnlyPair: 'Mars Genesis · report-only pair',
   noForgePair: 'Mars Genesis · no forge',
 } as const;
-
-/** How many times useLook has been called in this worker: each call's number orders its script. */
-let lookCalls = 0;
-
-/** Opens every page of the test in one look. */
-export async function useLook(page: Page, look: Look): Promise<void> {
-  // Each call adds a script the page runs before its own on every load, and
-  // Playwright runs a page's scripts in no set order: the latest call's
-  // number is the highest, so its look is the one the page keeps.
-  lookCalls += 1;
-  await page.addInitScript(({ t, n }) => {
-    const w = window as unknown as { __lookCall?: number };
-    if ((w.__lookCall ?? 0) > n) return;
-    w.__lookCall = n;
-    window.localStorage.setItem('paracosm-theme', t);
-  }, { t: look, n: lookCalls });
-}
 
 interface StoredSession { id: string; scenarioName?: string }
 

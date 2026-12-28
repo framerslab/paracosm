@@ -1,16 +1,38 @@
-import type { CSSProperties } from 'react';
+import { useContext, type CSSProperties } from 'react';
+import { ScenarioContext } from '../../App';
 import type { GameState } from '../../hooks/useGameState';
+import { useScenarioById } from '../../hooks/useScenario';
 import type { ValidationFallbackBucket } from '../../hooks/useSSE';
+import { TWIN_DEFAULT_WORLD } from '../digital-twin/twin-run';
 import { Tooltip } from '../shared/Tooltip';
+import { timeInUnit } from '../shared/turnTime';
 import styles from './RunProgress.module.scss';
 
+/** The word for one step of the run's time, in the world it plays in: the page's scenario, another the server lists, or its own twin world, which no request reads. */
+function useTimeUnit(worldId: string | undefined): string | undefined {
+  const page = useContext(ScenarioContext);
+  const own = worldId === TWIN_DEFAULT_WORLD.id;
+  const onPage = worldId === undefined || page?.id === worldId;
+  const other = useScenarioById(own || onPage ? undefined : worldId);
+  return own ? TWIN_DEFAULT_WORLD.clock.unit?.one : (onPage ? page : other)?.labels.timeUnitNoun;
+}
+
+/** What stands before the time: its unit's letter (Y for a year, W for a week), or "Time" where the unit is not known or would read as the turn's own T. */
+const timeMark = (unit: string | undefined): string => {
+  const letter = unit?.trim().charAt(0).toUpperCase();
+  return letter && letter !== 'T' ? letter : 'Time ';
+};
+
 /** The current turn, in-sim time, seed and validation notes for an open run. */
-export function RunProgress({ gameState, validationFallbacks, hideTrack = false }: {
+export function RunProgress({ gameState, worldId, validationFallbacks, hideTrack = false }: {
   gameState: GameState;
+  /** The world the run plays in, by its id; without one its time is read in the page's scenario's unit. */
+  worldId?: string;
   /** Watch has its own scrubber. Retain time, seed and the fallback indicator. */
   hideTrack?: boolean;
   validationFallbacks: readonly ValidationFallbackBucket[];
 }) {
+  const timeUnit = useTimeUnit(worldId);
   // The turn's live region stays in the page from turn 0, empty until the
   // first turn: a screen reader reads a region's changes, not the words of
   // one that arrives with them.
@@ -60,7 +82,7 @@ export function RunProgress({ gameState, validationFallbacks, hideTrack = false 
         content={
           <div>
             <div className={styles.tooltipTitle}>
-              In-sim time {gameState.time}
+              In-sim time: {timeInUnit(gameState.time, timeUnit)}
             </div>
             <div>
               The time the colony thinks it's living in. Advances by
@@ -73,7 +95,7 @@ export function RunProgress({ gameState, validationFallbacks, hideTrack = false 
         }
       >
         <span className={styles.tokenInline}>
-          <span className={styles.tokenLabel}>Y</span>
+          <span className={styles.tokenLabel}>{timeMark(timeUnit)}</span>
           <strong className={styles.tokenValue}>{gameState.time}</strong>
         </span>
       </Tooltip></span>

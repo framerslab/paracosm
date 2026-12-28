@@ -7,17 +7,28 @@ import styles from './SimView.module.scss';
 
 export type RunHeadAction = 'stop' | 'details' | null;
 
+/** The heading of a digital twin's run head, by its id. */
+export const TWIN_HEAD = 'twin-run-head';
+
 interface PairRunHeadProps {
   facts: RunFacts | null;
   scenario: string;
   /** The run's turns; under 1 they are not known yet and the line leaves them out. */
   turns: number;
-  /** How many leaders the run has: 2 for a pair, 1 for a Digital Twin. */
+  /** How many leaders the run has: 2 for a pair. */
   leaders?: number;
+  /**
+   * What a digital twin's head says in the leaders' place: its world and who
+   * decides in it, one part each. A twin's head takes focus as its run opens,
+   * and on a phone its sentence and its key share a row.
+   */
+  twin?: readonly string[];
   status: string;
   warning?: boolean;
   recoveryHref?: string;
-  /** Takes the Go to Run link's press, for a head that goes there in the page; the link keeps its address. */
+  /** What that link says: Go to Run, unless it leads elsewhere. */
+  recoveryWords?: string;
+  /** Takes the link's press, for a head that goes there in the page; the link keeps its address. */
   onRecovery?: (event: MouseEvent<HTMLAnchorElement>) => void;
   recovered: boolean;
   models?: Readonly<Record<string, string>>;
@@ -57,7 +68,7 @@ function modelLine(models: PairRunHeadProps['models']) {
 }
 
 export function PairRunHead({
-  facts, scenario, turns, leaders = 2, status, warning, recoveryHref, onRecovery, recovered, models, toolCount, spend,
+  facts, scenario, turns, leaders = 2, twin, status, warning, recoveryHref, recoveryWords = 'Go to Run', onRecovery, recovered, models, toolCount, spend,
   canStop, action, stopping, stopMessage, onAskStop, onKeepWatching, onConfirmStop, onCloseDetails,
 }: PairRunHeadProps) {
   const { openToolbox } = useForgeView();
@@ -93,11 +104,12 @@ export function PairRunHead({
   const payer = facts?.payer;
   const own = payer === 'own';
   const description = [
-    `${leaders} ${leaders === 1 ? 'leader' : 'leaders'}`,
+    ...(twin ? ['Digital twin', ...twin] : [`${leaders} ${leaders === 1 ? 'leader' : 'leaders'}`]),
     turns > 0 && `${turns} ${turns === 1 ? 'turn' : 'turns'}`,
     payer === 'host' ? 'today’s free run'
       : payer === 'server' ? 'on this server’s API keys'
-      : own ? 'on your own API key' : 'payer unknown',
+      // A twin opened from a file has no payer to name.
+      : own ? 'on your own API key' : !twin && 'payer unknown',
   ].filter(Boolean).join(' · ');
   const reportedModels = modelLine(models);
 
@@ -107,8 +119,8 @@ export function PairRunHead({
       if (action === 'details') closeDetails();
       else if (action === 'stop') keepWatching();
     }}>
-      <div className={styles.runHeading}>
-        <h2 className={styles.runName} data-type-role="headline">{facts?.name ?? scenario}</h2>
+      <div className={styles.runHeading} data-twin={twin ? '' : undefined}>
+        <h2 id={twin && TWIN_HEAD} tabIndex={twin && -1} className={styles.runName} data-type-role="headline">{facts?.name ?? scenario}</h2>
         <p className={styles.runDescription} data-type-role="quiet">{description}</p>
         <p className={styles.runState} role="status" aria-atomic="true">
           {warning && <span className={styles.runGlyph} aria-hidden="true">▲ </span>}
@@ -120,7 +132,7 @@ export function PairRunHead({
             aria-label="Stop the run" onClick={onAskStop}>
             <span aria-hidden="true">□ </span>Stop
           </button>}
-        {recoveryHref && <a className={styles.runKey} href={recoveryHref} onClick={onRecovery}>Go to Run</a>}
+        {recoveryHref && <a className={styles.runKey} href={recoveryHref} onClick={onRecovery}>{recoveryWords}</a>}
       </div>
       {recovered && <p className={styles.runState} aria-live="polite">You’re back online.</p>}
       {action === 'stop' && (

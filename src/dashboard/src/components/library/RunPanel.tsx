@@ -61,9 +61,9 @@ import { forgetDeletedTwin } from '../digital-twin/keptTwin.js';
 
 /** Why Compare is inactive: the visitor's runs and the examples together are one run. */
 export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
-import { costFact, dateWords, DIGITAL_TWIN, leadersWords, outcomeWords, pointWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
+import { BESIDE_NOTE, costFact, dateWords, DIGITAL_TWIN, leadersWords, outcomeWords, pointWords, runTimeWords, turnsWords, type LibraryRow } from './libraryRows.js';
 /** Why a digital twin's panel has no Reports and no Compare key. */
-export const TWIN_KEYS_NOTE = 'A digital twin’s result and its playback open on Watch. Reports and Compare are for a Simulation’s runs.';
+export const TWIN_KEYS_NOTE = 'A digital twin’s result and its turns open on Watch. Reports and Compare are for a Simulation’s runs.';
 
 /** What the panel says when the run's file did not load. */
 export const RUN_FILE_FAILED = 'This run’s file did not load.';
@@ -1393,6 +1393,7 @@ export function RunPanel(props: RunPanelProps) {
       {!online && asksServer.length > 0 && <p id={inactiveId} className={styles.note}>{inactiveKeysWords(asksServer)}</p>}
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
       {online && compareInactive && !twin && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
+      {row.beside && <p className={styles.note} data-testid="library-twin-beside">{BESIDE_NOTE[row.beside]}</p>}
       {twin && <p className={styles.note} data-testid="library-twin-note">{TWIN_KEYS_NOTE}</p>}
       {moreExportFailed && <p ref={exportRef} role="status" className={styles.note}>The file was not made. Try again.</p>}
       {ownCohort && leadersCompared && (

@@ -1,0 +1,419 @@
+// A digital twin's run on Watch (TwinRunView.tsx): its turns, its people, its
+// figures and its Result. Everything stands in the site's column, and the
+// words take Watch's own type (`data-type-role`, sim/SimView.module.scss).
+
+.page {
+  --twin-gap: calc(2 * var(--frame-gap));
+
+  display: grid;
+  flex: none;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: calc(2 * var(--twin-gap)) calc(2 * var(--twin-gap));
+  padding: var(--twin-gap) var(--page-inset-end) calc(3 * var(--twin-gap)) var(--page-inset);
+  color: var(--text-1);
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+
+  p, h2, h3, ul, ol, dl, dd, figure { margin: 0; }
+  ul, ol { padding: 0; list-style: none; }
+
+  h2:focus-visible, p:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: var(--focus-ring-offset);
+  }
+
+  // A tablet reads the turns first, two side by side, with the people and the
+  // figures under them. At the Result the figures come before the decisions.
+  @media (min-width: 600px) {
+    &:not([data-at-end]) > .main { order: 1; }
+    &:not([data-at-end]) > .side { order: 2; }
+  }
+
+  // A desktop stands the turns, or the decisions, beside the people and the figures.
+  @media (min-width: 1100px) {
+    grid-template-columns: minmax(0, 720fr) minmax(0, 416fr);
+
+    > .intro, > .result, > .about { grid-column: 1 / -1; }
+    > .main { order: 1; grid-column: 1; }
+    > .side { order: 2; grid-column: 2; }
+
+    // With nobody and no figure to show beside them, they take the column.
+    &:not(:has(> .side)) > .main { grid-column: 1 / -1; }
+  }
+
+  // Two runs on a wide screen: their charts across the column, with the people beside them, then both runs' turns.
+  @media (min-width: 1440px) {
+    &[data-two-runs] {
+      > .side {
+        order: 1;
+        grid-column: 1 / -1;
+      }
+
+      > .side > .held:has(> .people) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 416px);
+        align-items: start;
+      }
+
+      > .main {
+        order: 2;
+        grid-column: 1 / -1;
+      }
+    }
+  }
+}
+
+.about { order: 3; }
+
+.intro, .result, .held, .main, .part, .foldBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--frame-gap);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+
+// The part's own display would show what its key has closed.
+.foldBody[hidden] { display: none; }
+
+.held, .main { gap: calc(2 * var(--twin-gap)); }
+
+.side { min-inline-size: 0; }
+
+// The figures stay in view beside a column of turns longer than the window, and end where that column ends: their place
+// is as tall as the row, so they never come over what stands under it.
+@media (min-width: 1100px) {
+  .side { align-self: stretch; }
+
+  .held {
+    position: sticky;
+    inset-block-start: var(--frame-gap);
+  }
+
+  // Two runs' charts stand taller than the window: held in place, the last ones would be out of reach.
+  .page[data-pair] .held { position: static; }
+}
+
+// The run's counts, in the terminal's own face, wrapped at their dots.
+.counts {
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.count { display: inline-block; }
+
+.failure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--frame-gap);
+}
+
+.failureMark { color: var(--amber); }
+
+.turns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--twin-gap);
+
+  @media (min-width: 600px) and (width < 1100px) {
+    &:has(> :nth-child(2)) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+}
+
+.turn {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--twin-gap);
+  min-inline-size: 0;
+  padding: var(--twin-gap);
+  border: var(--frame-rule-width) solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  overflow-wrap: anywhere;
+
+  // The turn the run line stands on wears the line's own colour.
+  &[data-on-screen] { border-block-start: var(--mark-underline) solid var(--amber); }
+
+  @media (prefers-reduced-motion: no-preference) { animation: twin-turn-in 240ms ease-out; }
+}
+
+@keyframes twin-turn-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.foldHeading { font: inherit; }
+
+.fold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--frame-gap);
+  inline-size: 100%;
+  min-block-size: var(--frame-target-size);
+  border: 0;
+  border-block-start: var(--frame-rule-width) solid var(--edge-control);
+  background: transparent;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  &[aria-expanded='true'] .foldMark { rotate: 135deg; }
+}
+
+// The mark points on while the part is closed, and down once it is open.
+.foldMark {
+  flex: none;
+  inline-size: var(--frame-gap);
+  block-size: var(--frame-gap);
+  margin-inline: calc(var(--frame-gap) / 2);
+  border: solid var(--amber);
+  border-width: var(--focus-ring-width) var(--focus-ring-width) 0 0;
+  rotate: 45deg;
+}
+
+.foldNote {
+  color: var(--text-2);
+  font-weight: 400;
+}
+
+.reads, .policies, .moves {
+  display: grid;
+  gap: var(--frame-gap);
+}
+
+.readBy { font-weight: 600; }
+
+.policies { font: 400 var(--font-read-body)/1.55 var(--sans); }
+
+.move {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 var(--twin-gap);
+  padding-block-start: calc(var(--frame-gap) / 2);
+  border-block-start: var(--frame-rule-width) solid var(--border);
+
+  > :nth-child(3) {
+    grid-column: 1 / -1;
+  }
+}
+
+.log { display: grid; }
+
+.logLine {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 0 var(--frame-gap);
+  padding-block: calc(var(--frame-gap) / 2);
+  border-block-start: var(--frame-rule-width) solid var(--border);
+  font: 400 var(--font-read)/1.4 var(--mono);
+
+  &:first-child { border-block-start: 0; }
+}
+
+.logKind { color: var(--text-2); }
+
+// The people's own field: one, in the width it has (sim/WatchGridPanels.module.scss draws a pair's).
+.people [data-testid='watch-grid'] {
+  --watch-colony-height: 280px;
+
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.lines {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--twin-gap);
+}
+
+.figure {
+  display: grid;
+  gap: calc(var(--frame-gap) / 2);
+  min-inline-size: 0;
+}
+
+.lineBox {
+  --line-words: 9rem;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--line-words);
+  // The drawing takes the box's height, whatever its width: its square view box would make it as tall as it is wide.
+  grid-template-rows: minmax(0, 1fr);
+  gap: var(--frame-gap);
+  block-size: calc(2 * var(--frame-target-size));
+
+  svg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    border-block-end: var(--frame-rule-width) solid var(--edge-control);
+    fill: none;
+    stroke: var(--text-1);
+    stroke-width: var(--focus-ring-width);
+    stroke-linecap: round;
+  }
+}
+
+.lineDot { stroke-width: calc(2 * var(--mark-chosen-rule)); }
+
+.lineEnd {
+  position: absolute;
+  inset-inline-end: 0;
+  inset-block-start: var(--line-end);
+  display: grid;
+  inline-size: var(--line-words);
+  translate: 0 -50%;
+}
+
+.lineName { font: 600 var(--font-read)/1.4 var(--sans); }
+
+// Two runs in one chart: solid in the ink with the change, dashed in the quiet tone without it. It stands taller than
+// one run's, so a name fits at each line's end.
+.pairBox {
+  block-size: calc(4 * var(--frame-target-size));
+
+  @media (width < 600px) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.withoutLine {
+  stroke: var(--text-2);
+
+  polyline { stroke-dasharray: var(--frame-gap) var(--frame-gap); }
+}
+
+// On a phone the names would take the room of the lines: the words under the chart say them.
+.pairEnd {
+  @media (width < 600px) { display: none; }
+}
+
+.pairStart { display: grid; }
+
+.pairKey { font: 600 var(--font-read-body)/1.55 var(--sans); }
+
+.pairMark {
+  display: inline-block;
+  inline-size: calc(3 * var(--frame-gap));
+  margin-inline-end: var(--frame-gap);
+  border-block-start: var(--focus-ring-width) solid var(--text-1);
+  vertical-align: middle;
+
+  &[data-line='without'] { border-block-start: var(--focus-ring-width) dashed var(--text-2); }
+}
+
+.pairTurns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--twin-gap);
+  min-inline-size: 0;
+}
+
+.pairRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--twin-gap);
+}
+
+.decisions {
+  display: grid;
+  gap: var(--twin-gap);
+
+  > li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(var(--frame-gap) / 2);
+    padding-block-start: var(--frame-gap);
+    border-block-start: var(--frame-rule-width) solid var(--edge-control);
+  }
+}
+
+.keyRow {
+  align-items: center;
+  gap: var(--frame-gap);
+}
+
+// A key of the view: the run head's own look, whole on its row.
+.key {
+  flex: none;
+  min-inline-size: var(--frame-target-size);
+  min-block-size: var(--frame-target-size);
+  padding-inline: var(--twin-gap);
+  border: var(--frame-rule-width) solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover, &:active { background: var(--bg-card); }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+
+  // The line under the row says why it takes no press.
+  &[aria-disabled='true'] {
+    background: transparent;
+    color: var(--text-2);
+    cursor: default;
+  }
+}
+
+.given {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: calc(2 * var(--twin-gap));
+
+  > section {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--frame-gap);
+    min-inline-size: 0;
+  }
+
+  @media (min-width: 600px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @media (min-width: 1100px) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+.facts { display: grid; }
+
+.fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--twin-gap);
+  padding-block: calc(var(--frame-gap) / 2);
+  border-block-start: var(--frame-rule-width) solid var(--border);
+
+  > * {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+
+  // A name keeps its words whole beside a long value, which wraps.
+  dt {
+    flex: none;
+    max-inline-size: 60%;
+  }
+
+  dd {
+    font: 400 var(--font-read)/1.4 var(--sans);
+    font-variant-numeric: tabular-nums;
+    text-align: end;
+  }
+}

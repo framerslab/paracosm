@@ -6,8 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  KEPT_TWIN_KEY, TWIN_FILE_KIND, forgetDeletedTwin, forgetKeptTwin, isTwinRunFile, keepTwinForReload, keptTwinReloadHref,
-  twinArtifactOf, twinFileName, twinFileRefused, twinNamesOf, twinNamesOfFile, twinScenarioStamp, twinWords,
+  KEPT_TWIN_KEY, RUNNING_TWIN_KEY, TWIN_FILE_KIND, entryTwinHref, forgetDeletedTwin, forgetKeptTwin, forgetRunningTwin, isTwinRunFile,
+  keepRunningTwin, keepTwinForReload, keptTwinReloadHref, noteTwinOnEntry, readRunningTwin, twinArtifactOf, twinFileName, twinFileRefused, twinNamesOf, twinNamesOfFile, twinScenarioStamp, twinWords,
 } from './keptTwin.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 
@@ -16,6 +16,9 @@ const twin = {
   subject: { id: 'patient-maria-2026', name: 'Maria Chen' },
   intervention: { id: 'glp1-12wk-protocol', name: 'Semaglutide', description: 'A 12-week protocol.' },
 } as unknown as RunArtifact;
+/** The same subject's run with no change: its artifact records the subject alone. */
+const { intervention: _change, ...unchanged } = twin;
+const baseline = { ...unchanged, metadata: { runId: 'twin-2' } } as unknown as RunArtifact;
 const simulation = { metadata: { runId: 'sim-1' } };
 
 /** Session storage as a tab holds it. */
@@ -29,15 +32,16 @@ function tab(initial: Record<string, string> = {}) {
   };
 }
 
-test('a run is a twin\'s when one of its results holds an artifact with a subject and an intervention', () => {
+test('a run is a twin\'s when one of its results holds an artifact with a subject, and an intervention or none', () => {
   assert.equal(twinArtifactOf([{ leader: 'Evaluator', artifact: twin }]), twin);
+  assert.equal(twinArtifactOf([{ leader: 'Evaluator', artifact: baseline }]), baseline);
   assert.equal(twinArtifactOf([{ leader: 'Aria', artifact: simulation }, { leader: 'Evaluator', artifact: twin }]), twin);
   for (const results of [
     [], null, undefined,
     [{ leader: 'Aria', artifact: simulation }],
     [{ leader: 'Aria' }],
-    [{ leader: 'Aria', artifact: { subject: twin.subject } }],
     [{ leader: 'Aria', artifact: { intervention: twin.intervention } }],
+    [{ leader: 'Aria', artifact: { subject: twin.subject, intervention: 'Semaglutide' } }],
     [{ leader: 'Aria', artifact: { subject: 'Maria', intervention: 'Semaglutide' } }],
     ['not a result', 4, null],
   ]) {
@@ -51,6 +55,18 @@ test('a twin is named by its subject and its change', () => {
   assert.equal(twinWords({ subject: 'Maria Chen', intervention: '' }), 'Maria Chen');
   assert.equal(twinNamesOf(null), null);
   assert.equal(twinNamesOf({ ...twin, subject: { id: 's' }, intervention: { id: 'i' } } as unknown as RunArtifact), null);
+});
+
+test('a twin run with no change is named by its subject and by that, and its file opens as a twin\'s', () => {
+  assert.deepEqual(twinNamesOf(baseline), { subject: 'Maria Chen', intervention: null });
+  assert.equal(twinWords({ subject: 'Maria Chen', intervention: null }), 'Maria Chen, no change');
+  // A change the visitor named with spaces alone is a change with no name, not a run with none.
+  assert.equal(twinWords({ subject: 'Maria Chen', intervention: '' }), 'Maria Chen');
+  const file = { events: [{ type: 'turn_done' }], results: [{ leader: 'Evaluator', artifact: baseline }] };
+  assert.equal(isTwinRunFile(file), true);
+  assert.deepEqual(twinNamesOfFile(file), { subject: 'Maria Chen', intervention: null });
+  assert.equal(twinFileRefused('maria.json', { ...file, kind: TWIN_FILE_KIND }), null, 'its view can draw it');
+  assert.equal(twinFileName(baseline, 21), 'digital-twin-maria-chen-no-change-21events.json');
 });
 
 test('a run file is a twin\'s by its mark or by what its results hold', () => {
@@ -176,4 +192,57 @@ test('the note goes when the result leaves the page, and a tab with no storage k
   const refusing = { getItem: () => { throw new Error('refused'); }, removeItem: () => {}, setItem: () => { throw new Error('refused'); } };
   assert.doesNotThrow(() => keepTwinForReload('saved-twin-1', refusing));
   assert.equal(keptTwinReloadHref('https://example.test/sim', 'reload', refusing), null);
+});
+
+test('a page loaded again while its twin runs takes the twin up, by the token its tab holds of that run', () => {
+  const page = 'https://paracosm.example/sim?tab=sim';
+  const running = {
+    runKey: 'twin-run-0001', payer: 'own' as const, startedAt: 1_800_000_000_000,
+    subject: { id: 'dana', name: 'Dana Okafor', profile: { age: 31 } },
+    intervention: {
+      id: 'setup', name: 'Three-step setup', description: 'Three questions.', duration: { value: 3, unit: 'days' },
+      run: { world: 'First Week With a Tool', worldId: 'product-first-week', decider: 'Rosa', turns: 3, lasts: '3 turns cover 4 days.' },
+    },
+  };
+  const storage = tab();
+  keepRunningTwin(running, storage);
+  assert.deepEqual(readRunningTwin(page, 'twin-run-0001', storage), running);
+  // A run with no change goes on beside the saved run it was started from; what is no saved run's id is left out.
+  keepRunningTwin({ ...running, baselineOf: 'saved-twin-1' }, storage);
+  assert.equal(readRunningTwin(page, 'twin-run-0001', storage)?.baselineOf, 'saved-twin-1');
+  keepRunningTwin({ ...running, baselineOf: 'a b&replay=x' }, storage);
+  assert.deepEqual(readRunningTwin(page, 'twin-run-0001', storage), running);
+  // One that failed is kept with why, and a reason that is none leaves it a running one.
+  const failed = { ...running, failure: { cause: 'the model provider ran out of credits.', again: false, providerError: { kind: 'quota', provider: 'openai' } } };
+  keepRunningTwin(failed, storage);
+  assert.deepEqual(readRunningTwin(page, 'twin-run-0001', storage), failed);
+  const unsaid = tab({ [RUNNING_TWIN_KEY]: JSON.stringify({ ...running, failure: { again: true } }) });
+  assert.deepEqual(readRunningTwin(page, 'twin-run-0001', unsaid), running);
+  // Another run's token, none, and an address that opens a run of its own leave it.
+  assert.equal(readRunningTwin(page, 'another-run-0001', storage), null);
+  assert.equal(readRunningTwin(page, null, storage), null);
+  for (const own of ['&replay=saved-run-0001', '&load=https://example.com/run.json', '&start=1']) {
+    assert.equal(readRunningTwin(`${page}${own}`, 'twin-run-0001', storage), null, own);
+  }
+  forgetRunningTwin(storage);
+  assert.equal(readRunningTwin(page, 'twin-run-0001', storage), null);
+  // A note that is not whole, or not one, is no twin.
+  for (const broken of ['{', 'null', '[]', '{"runKey":"twin-run-0001"}', '{"runKey":"twin-run-0001","subject":{"id":"s"},"intervention":{"id":"i","name":"n"}}']) {
+    assert.equal(readRunningTwin(page, 'twin-run-0001', tab({ [RUNNING_TWIN_KEY]: broken })), null, broken);
+  }
+});
+
+test('a history entry notes the saved run of the Result it showed, beside what else it holds, and opens it by that run\'s address', () => {
+  const entry = {
+    state: { person: 'p1' } as unknown,
+    replaceState(state: unknown) { this.state = state; },
+  };
+  const href = 'https://paracosm.test/sim?tab=sim';
+  assert.equal(entryTwinHref(href, entry.state), null);
+  noteTwinOnEntry('saved-1', entry);
+  assert.equal(entryTwinHref(href, entry.state), `${href}&replay=saved-1`);
+  assert.equal(entryTwinHref(`${href}&replay=saved-2`, entry.state), null, 'an entry that names a run keeps it');
+  noteTwinOnEntry(null, entry);
+  assert.deepEqual(entry.state, { person: 'p1' });
+  assert.equal(entryTwinHref(href, null), null);
 });

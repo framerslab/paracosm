@@ -20,9 +20,8 @@ export function forgetSavedRun(sessionId: string): void {
   lastRead.delete(sessionId);
 }
 
-/** The run's events from a saved replay's frames: its `sim` events and its `status` events, in order. */
-export function eventsFromFrames(text: string): SimEvent[] {
-  const events: SimEvent[] = [];
+/** Hands each frame of a saved replay that holds an object to `read`, by its event's name, in order. */
+function eachFrame(text: string, read: (event: string, data: Record<string, unknown>) => void): void {
   for (const block of text.split(/\r?\n\r?\n/)) {
     const lines = block.split(/\r?\n/);
     const event = lines.find(line => line.startsWith('event: '))?.slice(7).trim();
@@ -30,17 +29,28 @@ export function eventsFromFrames(text: string): SimEvent[] {
     if (!event || !raw) continue;
     try {
       const data = JSON.parse(raw) as unknown;
-      if (!data || typeof data !== 'object') continue;
-      if (event === 'sim') {
-        events.push(migrateLegacyEventShape([data as never]).events[0] as SimEvent);
-      } else if (event === 'status') {
-        events.push({ type: 'status', leader: '', data: data as Record<string, unknown> });
-      }
+      if (data && typeof data === 'object') read(event, data as Record<string, unknown>);
     } catch {
-      // A frame that is not JSON holds no event of the run.
+      // A frame that is not JSON holds nothing of the run.
     }
   }
+}
+
+/** The run's events from a saved replay's frames: its `sim` events and its `status` events, in order. */
+export function eventsFromFrames(text: string): SimEvent[] {
+  const events: SimEvent[] = [];
+  eachFrame(text, (event, data) => {
+    if (event === 'sim') events.push(migrateLegacyEventShape([data as never]).events[0] as SimEvent);
+    else if (event === 'status') events.push({ type: 'status', leader: '', data });
+  });
   return events;
+}
+
+/** What the run's `result` frames carried, in order: each leader's record. */
+export function resultsFromFrames(text: string): Array<Record<string, unknown>> {
+  const results: Array<Record<string, unknown>> = [];
+  eachFrame(text, (event, data) => { if (event === 'result') results.push(data); });
+  return results;
 }
 
 /**

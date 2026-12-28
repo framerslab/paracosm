@@ -933,7 +933,7 @@ test('the API guide names the twenty-five dashboard events the count route takes
   expect(section, 'the named event body').toContain('"n": "qs_pair_switch"');
   expect(section, 'the prompt event accepts only the two sides').toContain('| `qs_prompt_open` | A written leader’s full prompt opens | `side`: `left`, `right` | Yes |');
   expect(section, 'the Run tab event accepts only the two tabs').toContain('| `mk_tab` | A visitor chooses the other tab of the Run screen\'s row, Simulation or Digital twin, by press or by key | `to`: `simulation`, `twin` | No |');
-  expect(section, 'the Start event names its tab and its payer').toContain('| `mk_start` | An enabled Start takes a press, with `qs_start` | `tab`: `simulation`. `key`: `host`, `own`, `server` | No |');
+  expect(section, 'the Start event names its tab and its payer').toContain('| `mk_start` | An enabled Start takes a press on either tab of the Run screen | `tab`: `simulation`, `twin`. `key`: `host`, `own`, `server` | No |');
   expect(section, 'the 404 event accepts only the fixed page kinds').toContain('| `page_404` | A missing page is displayed while counting is enabled | `kind`: `page`, `docs` | No |');
   expect(section, 'the social keys event').toContain('| `lp_social_open` | One of Frame.dev\'s social keys in the landing page\'s foot takes a press | `network`: `x`, `linkedin`, `github`, `discord` | Yes |');
   expect(section, 'the GitHub key event').toContain('| `github_open` | The header\'s GitHub key takes a press in the dashboard | `from`: `header` | No |');

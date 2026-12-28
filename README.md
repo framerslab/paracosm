@@ -93,7 +93,7 @@ const baseline = await twin.simulate({ subject, actor, maxTurns: 4, seed: 11 });
 
 `intervene()` and `simulate()` hold the population the scenario declares (`setup.defaultPopulation`: 1 for both bundled twin scenarios, `product-first-week` and `t2d-glp1-protocol`), or 100 for a scenario that declares none, and `finalState.metrics.population` counts that roster. Pass `initialPopulation` to set another number, as `twin.intervene({ subject, intervention, actor, initialPopulation: 12 })`; give both arms the same number and seed so they start from the same roster. Every department the scenario declares reports each time an event calls on it: a roster smaller than the department list heads as many departments as it has people, and each of the others reports without a head.
 
-Over HTTP, `POST /api/quickstart/simulate-intervention` on a `paracosm dashboard` server runs the twin with its intervention and returns the run's `RunArtifact` ([HTTP API](docs/HTTP_API.md#post-apiquickstartsimulate-intervention)). The example's request names `"scenarioId": "product-first-week"`, the bundled scenario of one person's first week with a tool ([`scenarios/product-first-week.json`](scenarios/product-first-week.json)), so its measures are setup, minutes to a first result, sessions and the return the next day. Run the control arm, the same subject, actor and seed with no intervention, with `twin.simulate()` as above. [Watch a twin run](https://paracosm.agentos.sh/demo/digital-twin-first-week.mp4). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
+Over HTTP, `POST /api/quickstart/simulate-intervention` on a `paracosm dashboard` server runs the twin with its intervention, or with none for the control arm, and returns the run's `RunArtifact` ([HTTP API](docs/HTTP_API.md#post-apiquickstartsimulate-intervention)). The example's request names `"scenarioId": "product-first-week"`, the bundled scenario of one person's first week with a tool ([`scenarios/product-first-week.json`](scenarios/product-first-week.json)), so its measures are setup, minutes to a first result, sessions and the return the next day. Run the control arm, the same subject, actor and seed with no intervention, with `twin.simulate()` as above, or over HTTP with the same request and no `intervention`. [Watch a twin run](https://paracosm.agentos.sh/demo/digital-twin-first-week.mp4). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
 
 ---
 
@@ -400,9 +400,10 @@ scenario, its leaders and its size can be changed before a run. A row of two
 tabs stands at its top.
 **Simulation**, the default, shows the scenario, its colony at turn 0, its
 two leaders and **Start**. **Digital twin** (`/sim?tab=quickstart&make=twin`)
-holds a subject, the change to test on it and **Run digital twin**. The
-address keeps the tab you chose, so a reload or a shared link opens it again.
-The arrow keys, Home and End move between the two tabs.
+holds a subject and the change to test on it, with the same **Start** in the
+same place, which starts the twin. The address keeps the tab you chose, so a
+reload or a shared link opens it again. The arrow keys, Home and End move
+between the two tabs.
 
 Under the scenario's name, **Read the whole scenario** opens its full text
 with **Details**, **Edit this scenario** and, for a built-in, **The file on
@@ -431,8 +432,8 @@ opens that run's leaders side by side.
 
 Each tab keeps what you typed in this browser tab while the other is shown,
 through a change of look, Back and a reload. A tab that holds a draft the
-other tab hides shows a dot beside its name. From a press of Start or Run
-digital twin until the server opens the run or the launch fails, both tabs are
+other tab hides shows a dot beside its name. From a press of Start on either
+tab until the server opens the run or the launch fails, both tabs are
 unavailable.
 
 On **Digital twin**, the **Run** group sets three things for the twin.
@@ -455,39 +456,95 @@ typed. The run's models are told the duration and judge at each turn whether
 the change is running, and a run's file records no turn as inside or outside
 it, so the line says nothing of what a model decided. A world that names no
 unit of time for its turns, or one whose unit has no length in days or
-months, says so in place of a comparison. **Watch** repeats the line under
-the change's duration and names the world and the decider, and the result
-repeats the line and names the decider.
+months, says so in place of a comparison. On **Watch**, **What this run was
+given** repeats the line beside the subject, the change, the world and the
+decider.
 
-Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
-Run digital twin opens the twin's turns as they arrive, then its result. A run
-on the hosted demo's keys shows no dollar, token or call figure.
+**Start** on Digital twin says the twin's turns and about how long they take,
+and waits until the subject and the change are named and the change is
+described. **Set turns** beside it goes to the Turns field. Both tabs' runs
+come out of one count of the day's free runs, which each press reads again.
+With none left, both tabs say when they come back, the twin's fields stay as
+you wrote them, and the key in Start's place replays your last run. A run the
+server cannot start, with every run slot in use or a world it no longer holds,
+brings you back to the tab with the reason above Start. One that fails after
+it has started says why on Watch, with the way back and **Try again**.
+
+Both tabs open their run on **Watch**: the pair, turn by turn, or the twin's
+turns as they arrive, then its Result. A run on the hosted demo's keys shows
+no dollar, token or call figure.
+
+A twin's run has one mark a turn on the run line and one block a turn. A block
+says what happened, what the departments read, what was decided and why, and
+what moved: each figure from its value at the turn before, in the names and
+units of the world the twin runs in. **Show the log** opens the turn's events.
+The arrow keys move between the turns that have arrived. A phone shows one
+turn at a time, a tablet two side by side, and a wide window the turns beside
+the figures drawn turn by turn. A world of more than one person shows its
+people on the living grid.
+
+When the run is over, **Result** draws each figure from the first turn to the
+last and lists the decisions in order with their reasons. **Watch it again**
+plays the turns from the first. **Change one thing** goes back to the Digital
+twin tab with its fields kept, on the name of the change. For a twin opened
+from Library, a link or a file, it fills that tab from the twin's record, and
+leaves a twin you wrote there as it is.
+
+**Run the subject with no change**, on the Result of your own saved twin, runs
+the same subject in the same world, under the same decider, for the same turns
+and from the same seed, with the change left out. The line under the key says
+who pays before you press it: one of today's free runs, or your own key. It is
+a run like any other, with its own Stop and its own place in Library, and its
+inputs come from the first run's record, so what you have written on the tab
+since stays yours. Its figures come into the first run's charts turn by turn,
+and on a phone, which shows one turn at a time, at the Result:
+one chart a figure, solid with the change and dashed without it, each line
+named at its end with its last value, and on a phone in the words under the
+chart. In a window 1,440 px wide or more, both runs' turns stand side by side
+under the charts, and the run line moves both. Two runs of a model are two
+runs, and the page says so: either could come out differently if it ran again.
+Whichever of the two you open, from Library, by its address or after a reload,
+the other stands beside it while the server holds both, with a key that opens
+it. A twin has one such run at a time: once it is deleted, the key is back.
+Somebody you send a link gets the run it names and nothing of the other. With
+no free run left the key says when they come back, and a run the server cannot
+start leaves the first Result as it was, with the reason under the key.
+
+A run that fails says so where it was, with the turn it stopped at and the
+cause, and keeps the turns that arrived. **Back to the Digital twin** returns
+to the fields, and **Try again** runs the same twin once more, except where the
+same press would be refused again, as with a refused key or a day with no free
+run left; there **Clear** takes the failure off the page. A reload while a twin
+runs goes on with it.
 
 A running twin has the **Stop** a pair has, at the top of Watch (on a phone,
 for a run that is not on your own key, **Stop the run** in the run actions
 menu). It asks first, then ends the run on the server: the model call that is
 out comes back, and the twin makes none after it. Watch then says at which
-turn you stopped it and keeps the turns and events that arrived, with
-**Replay**, **Reset** and a slider to step through them. A stopped twin shows
-no result, since the run never reached one. **Go to Run** opens the Digital
-twin tab with its fields as you left them; the card takes its next run once
-the stopped run's last model call has come back. Stopping keeps the free run
-used. Starting another run while a twin runs stops the twin the same way.
+turn you stopped it and keeps the turns that arrived, which the run line plays
+from the first. A stopped twin shows no result, since the run never reached
+one. **Go to Run** opens the Digital twin tab with its fields as you left them,
+and **Start** takes the next run at once. Stopping keeps the free run used.
+Starting another run while a twin runs stops the twin the same way.
 
 A digital twin that finishes is kept as a Simulation's run is: the server
 saves it for the browser that ran it, under the same limits, and saving it
 calls no model. A reload of the page that ran it opens the result again, with
-its **Playback**, at the saved run's address (`/sim?tab=sim&replay=<id>`).
+its turns, at the saved run's address (`/sim?tab=sim&replay=<id>`).
 **Library** lists it among the saved replays as a digital twin, by its subject
 and its change, with its scenario, turns, date and cost. Its row has
 **Watch**, which opens the result in the twin's own view, **Copy link** and
 **Delete**; **Reports** and **Compare** are for a Simulation's runs, as the
-open run says. **Download file** on the result writes the twin's run file,
+open run says. **Download the record** on the result writes the twin's run file,
 which **Choose a file** in Studio, or a drop on the dashboard, opens in the
 same view; a file that holds no twin's result, or one that cannot be read, is
 refused by its name. While the result is open, **Save** in the run actions menu
-writes that same file, and **Copy link** there copies the saved run's address,
-which opens on Watch. **Clear · run another** takes the result off the page and returns
+writes that same file, and **Copy link**, there and on the result, copies the
+saved run's address, which opens on Watch. A saved run of the subject with no
+change, started from a Result or over the
+[HTTP API](docs/HTTP_API.md#a-run-with-no-change), is listed as "Maria Chen, no
+change" and opens the same ways, with "No change" where the change stands. Each
+of the two rows says that the other run is kept. **Clear** takes the result off the page and returns
 to the Digital twin tab; the saved run stays in Library until it is deleted
 there or newer runs take its place. A twin that failed, was stopped or was
 replaced by another run keeps nothing. On Watch, a result opened again shows

@@ -75,6 +75,8 @@ export function OneRowScroller({
     const active = document.activeElement;
     if (active === nextRef.current && !nextRef.current?.disabled && !next && previous) handFocusTo.current = 'previous';
     else if (active === previousRef.current && !previousRef.current?.disabled && !previous && next) handFocusTo.current = 'next';
+    // A row that came back from its end before the keys were drawn keeps focus where it is.
+    else if (handFocusTo.current === 'previous' ? next : previous) handFocusTo.current = null;
     setEdges(e => (e.scrolls === scrolls && e.previous === previous && e.next === next ? e : { scrolls, previous, next }));
   }, [overflow]);
 
@@ -104,15 +106,15 @@ export function OneRowScroller({
 
   useEffect(() => {
     const to = handFocusTo.current;
-    if (!to) return;
+    // Once the key it leaves is disabled as drawn. On a busy page the effect of
+    // the drawing before can run after the row has reached its end: the drawing
+    // to come hands focus over.
+    if (!to || (to === 'previous' ? nextRef : previousRef).current?.disabled !== true) return;
     handFocusTo.current = null;
     // Only while focus is still on an arrow key, or fell to the page when the
     // key was disabled: a control the person moved to keeps its focus.
     const active = document.activeElement;
     if (active && active !== document.body && active !== previousRef.current && active !== nextRef.current) return;
-    // And only while the key it leaves is disabled as drawn: a row that came
-    // back from its end before the keys were drawn keeps focus where it is.
-    if ((to === 'previous' ? nextRef : previousRef).current?.disabled !== true) return;
     (to === 'previous' ? previousRef : nextRef).current?.focus();
   }, [edges]);
 
