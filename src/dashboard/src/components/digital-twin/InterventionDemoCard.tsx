@@ -87,11 +87,12 @@ export interface InterventionDemoCardProps {
   onError?: (message: string, runKey: string) => boolean | void;
   /**
    * Told that the run's answer never came from Paracosm: the connection
-   * dropped, or a proxy in front of the server gave up on a long run. True
-   * when the page goes on with the run from its stream, which brings its
-   * result or says how it ended; else the run is reported as failed.
+   * dropped, or a proxy in front of the server gave up on a long run. Where
+   * the page goes on with the run from its stream, a promise of what the run
+   * came to there: null, or the words of its failure, which the page has said.
+   * Null where it cannot, and the run is reported as failed.
    */
-  onAnswerLost?: (runKey: string) => boolean;
+  onAnswerLost?: (runKey: string) => Promise<string | null> | null;
   onRunStart?: (payload: {
     /** The key the run opens with on the event stream. */
     runKey: string;
@@ -525,6 +526,16 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
     const reportFailure = (message: string) => {
       if (onError?.(message, runKey) !== false) setRunError(message);
     };
+    /** Waits for the end the run's stream brings, and says a failure of it here; a run the page cannot follow failed as `message` says. */
+    const waitOnStream = async (message: string) => {
+      const ended = onAnswerLost?.(runKey);
+      if (!ended) {
+        reportFailure(message);
+        return;
+      }
+      const failure = await ended;
+      if (failure !== null) setRunError(failure);
+    };
     onLaunchPending?.(true);
     try {
       // Wait for the previous run's reset so its /clear cannot stop this run.
@@ -564,7 +575,7 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
         }),
       }).catch(() => undefined);
       if (!res) {
-        if (!onAnswerLost?.(runKey)) reportFailure(CONNECTION_ERROR);
+        await waitOnStream(CONNECTION_ERROR);
         return;
       }
       if (!res.ok) {
@@ -573,14 +584,17 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
         // The server holds no scenario of the world's id: its list is read again, so the card stops offering it.
         if (res.status === 404) twinRun.refreshWorlds();
         // A 5xx with no word of Paracosm's own is a proxy's: the run can be going on behind it.
-        if (!message && res.status >= 500 && onAnswerLost?.(runKey)) return;
-        reportFailure(message || RUN_ERROR);
+        if (!message && res.status >= 500) await waitOnStream(RUN_ERROR);
+        else reportFailure(message || RUN_ERROR);
         return;
       }
       // A run on a model on this machine answers 200 as it starts, so its failure comes in the body.
       const body = await res.json().catch(() => undefined) as { artifact?: RunArtifact; error?: unknown; visitorId?: string; runKey?: unknown } | null | undefined;
       // An answer cut in its body is lost as well.
-      if (body === undefined && onAnswerLost?.(runKey)) return;
+      if (body === undefined) {
+        await waitOnStream(RUN_ERROR);
+        return;
+      }
       if (!body?.artifact) {
         reportFailure(typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : RUN_ERROR);
         return;

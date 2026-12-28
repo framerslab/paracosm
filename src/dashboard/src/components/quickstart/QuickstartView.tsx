@@ -94,8 +94,9 @@ export interface QuickstartViewProps {
    *  Returns false if the visitor has already left that run. */
   onInterventionError?: (message: string, runKey: string) => boolean | void;
   /** Forwarded to the InterventionDemoCard: the run's answer was lost on its
-   *  way. Returns true when App.tsx goes on with the run from its stream. */
-  onInterventionAnswerLost?: (runKey: string) => boolean;
+   *  way. When App.tsx goes on with the run from its stream, what the run came
+   *  to: null, or the words of its failure. */
+  onInterventionAnswerLost?: (runKey: string) => Promise<string | null> | null;
 }
 
 /** The fields of /setup's answer a launch reads: where the run opens, its key and the token this tab keeps of it. */
