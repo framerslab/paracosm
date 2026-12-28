@@ -13,14 +13,18 @@
  * starts any twin.
  *
  * Each of the two saved rows names the other (GET /sessions), which is how a
- * twin's baseline is found.
+ * twin's baseline is found, and how the page knows the other run of the one
+ * on screen. A visitor's list holds their own runs alone, so somebody who
+ * opens one of the two by its link is shown that one and told of no other.
  *
  * @module paracosm/dashboard/digital-twin/twinBaseline
  */
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import type { StoredSessionMeta } from '../../hooks/useSessions.js';
+import { FAILURE_WORDS } from '../quickstart/first-screen/launchFailure.js';
+import { NO_CHANGE_REFUSED, RUN_DID_NOT_START } from '../quickstart/first-screen/words.js';
 import { NO_CHANGE, NO_CHANGE_TEXT } from './keptTwin.js';
-import type { TwinRunToStart } from './launchTwin.js';
+import type { TwinFailure, TwinRunToStart } from './launchTwin.js';
 import { DEFAULT_DECIDER, deciderOf, twinRunRequest } from './twin-run.js';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -52,7 +56,10 @@ export function baselineRun(artifact: RunArtifact, savedId: string): TwinRunToSt
     request: { subject, baselineOf: savedId, ...twinRunRequest({ world, decider, turns, seed: metadata.seed }) },
     watch: {
       subject: { id: subject.id, name: subject.name, ...(subject.profile ? { profile: subject.profile } : {}) },
-      intervention: { id: '', name: NO_CHANGE, description: NO_CHANGE_TEXT, run: { world: world.name, decider: decider?.name ?? DEFAULT_DECIDER } },
+      intervention: {
+        id: '', name: NO_CHANGE, description: NO_CHANGE_TEXT,
+        run: { world: world.name, worldId: world.id, decider: decider?.name ?? DEFAULT_DECIDER, turns },
+      },
     },
   };
 }
@@ -61,4 +68,23 @@ export function baselineRun(artifact: RunArtifact, savedId: string): TwinRunToSt
 export function savedBaselineOf(rows: readonly StoredSessionMeta[], savedId: string | null): StoredSessionMeta | null {
   const id = savedId === null ? undefined : rows.find(row => row.id === savedId)?.baseline;
   return id === undefined ? null : rows.find(row => row.id === id) ?? null;
+}
+
+/** The other run of the pair a saved twin is one of: its baseline, or the run it is a baseline for. Null while the list holds one of the two alone. */
+export function otherRunOf(rows: readonly StoredSessionMeta[], savedId: string | null): string | null {
+  const row = savedId === null ? undefined : rows.find(each => each.id === savedId);
+  const other = row?.baselineOf ?? row?.baseline;
+  return other !== undefined && rows.some(each => each.id === other) ? other : null;
+}
+
+/** Whether a saved twin is one its visitor may run a baseline of: a row of their own list, with a change. One the team pinned is listed to everybody. */
+export function mayHaveBaseline(rows: readonly StoredSessionMeta[], savedId: string | null): boolean {
+  const row = savedId === null ? undefined : rows.find(each => each.id === savedId);
+  return row !== undefined && row.pinned !== true && row.kind === 'digital-twin' && row.baselineOf === undefined && row.twin?.intervention !== null;
+}
+
+/** Why a baseline did not start, for the line under its key: Start's sentences, which say to press Start, in words for this key. */
+export function baselineRefusal({ kind, words }: Pick<TwinFailure, 'kind' | 'words'>): string {
+  if (kind === 'offline' || kind === 'busy' || kind === 'slots') return words === FAILURE_WORDS[kind] ? NO_CHANGE_REFUSED[kind] : words;
+  return words === RUN_DID_NOT_START ? NO_CHANGE_REFUSED.other : words;
 }

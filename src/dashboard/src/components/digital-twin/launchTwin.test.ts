@@ -83,6 +83,7 @@ test('a start with no run comes back as the sentence for above Start, and the pa
     // Neither of these was refused: one got no answer, and the server had opened the other.
     [async () => { throw new TypeError('Failed to fetch'); }, 'Could not reach the server. Check your connection and press Start again.', 'failed'],
     [json(500, { error: 'Intervention run failed: the engine stopped' }), 'Intervention run failed: the engine stopped', 'failed'],
+    [json(500, { error: 'The run with no change failed: the engine stopped' }), 'The run with no change failed: the engine stopped', 'failed'],
   ];
   for (const [answer, words, how] of cases) {
     serverAnswers(answer);
@@ -90,6 +91,19 @@ test('a start with no run comes back as the sentence for above Start, and the pa
     assert.equal((await launchTwin(run, handlers, hosted))?.words, words);
     assert.match(String(told.at(-1)), new RegExp(`^error \\S+ ${how}: `), words);
     assert.ok(told.at(-1)?.endsWith(words), told.join(' | '));
+  }
+});
+
+test('a second baseline of one first run is refused with the one there is: saved, by its id, or under way', async () => {
+  for (const [answer, baseline] of [
+    [json(409, { error: 'It is saved already.', code: 'baseline_exists', savedId: 'saved-2' }), { savedId: 'saved-2' }],
+    [json(409, { error: 'It is under way already.', code: 'baseline_running', runKey: 'run-2' }), { savedId: null }],
+    [json(409, { error: 'It played on other models.', code: 'baseline_unlike', differs: 'provider' }), undefined],
+  ] as const) {
+    serverAnswers(answer);
+    const { told, handlers } = page();
+    assert.deepEqual((await launchTwin(run, handlers, hosted))?.baseline, baseline);
+    assert.match(String(told.at(-1)), /^error \S+ refused: /);
   }
 });
 

@@ -382,7 +382,7 @@ function ReplayKey({ choice }: { choice: { kind: 'own' | 'team'; row: SessionRow
 }
 
 /** The host's count sentence, with the reset time when the server gave one. */
-function hostCountLine(rateLimit: RateLimitState): string {
+export function hostCountLine(rateLimit: RateLimitState): string {
   const { status, answer } = rateLimit;
   if (status === 'loading') return NOTICE_COUNT_LOADING;
   if (status === 'unlimited') return NOTICE_COUNT_UNLIMITED;

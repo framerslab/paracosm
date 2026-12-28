@@ -157,6 +157,16 @@ test('a twin run with no change is named by its subject and by that, and the sea
   assert.equal(rowMatches(row, 'semaglutide'), false);
 });
 
+test('each of a twin\'s two runs says the other one is kept, while the list holds both', () => {
+  const twin = (links: { baseline?: string; baselineOf?: string }, intervention: string | null) => savedRow({
+    id: 'twin-4', createdAt: 1, eventCount: 3, kind: 'digital-twin', twin: { subject: 'Maria Chen', intervention }, scenarioName: 'T2D + GLP-1 Care', ...links,
+  }, new Map());
+  assert.equal(rowOutcome(twin({ baseline: 'twin-5' }, 'Semaglutide')), 'Beside its run with no change');
+  assert.equal(rowOutcome(twin({ baselineOf: 'twin-3' }, null)), 'Beside its run with the change');
+  assert.match(rowName(twin({ baseline: 'twin-5' }, 'Semaglutide')), /, Beside its run with no change$/);
+  assert.equal(rowOutcome(twin({}, 'Semaglutide')), '', 'the other one was deleted, or never ran');
+});
+
 test('a Simulation\'s saved run is no twin\'s, whatever names its row carries', () => {
   const row = savedRow({ id: 'replay-3', createdAt: 1, eventCount: 3, title: 'A title', twin: { subject: 'Maria Chen', intervention: 'Semaglutide' } }, new Map());
   assert.equal(row.twin, undefined);

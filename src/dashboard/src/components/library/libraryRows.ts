@@ -82,10 +82,27 @@ export interface LibraryRow {
    * Simulation's run.
    */
   twin?: TwinNames;
+  /**
+   * A twin whose subject ran both with a change and with none, both runs in
+   * this list: which of the two the other one is.
+   */
+  beside?: 'with' | 'without';
 }
 
 /** What a digital twin's row and panel say it is. */
 export const DIGITAL_TWIN = 'Digital twin';
+
+/** What the row of each of a twin's two runs says of the other, where a Simulation's run says how it came out. */
+const BESIDE: Record<NonNullable<LibraryRow['beside']>, string> = {
+  with: 'Beside its run with the change',
+  without: 'Beside its run with no change',
+};
+
+/** The same in the open run's panel, with where the two show. */
+export const BESIDE_NOTE: Record<NonNullable<LibraryRow['beside']>, string> = {
+  with: 'This run is beside the one with the change, which is kept too. Watch shows the two together.',
+  without: 'The same subject ran with no change as well, and that run is kept too. Watch shows the two together.',
+};
 
 /**
  * What a twin adds to its row: its names, and its subject and its change as
@@ -177,6 +194,8 @@ export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, str
     ...(meta.launchKey ? { launchKey: meta.launchKey } : {}),
     title: meta.title,
     ...(meta.kind === 'digital-twin' ? twinRow(meta.twin ?? { subject: '', intervention: '' }) : {}),
+    // The server names the other run while the visitor's list holds both.
+    ...(meta.kind !== 'digital-twin' ? {} : meta.baselineOf !== undefined ? { beside: 'with' as const } : meta.baseline !== undefined ? { beside: 'without' as const } : {}),
   };
 }
 
@@ -344,9 +363,10 @@ export function outcomeWords(outcome: RunOutcome): string {
   }
 }
 
-/** What a row says of how its run came out: nothing for a digital twin's, which no judge compares with another run. */
-export function rowOutcome(row: Pick<LibraryRow, 'outcome' | 'twin'>): string {
-  return row.twin && row.outcome.kind === 'none' ? '' : outcomeWords(row.outcome);
+/** What a row says of how its run came out. No judge compares a digital twin's with another run: it says which run stands beside it, or nothing. */
+export function rowOutcome(row: Pick<LibraryRow, 'outcome' | 'twin' | 'beside'>): string {
+  if (!row.twin || row.outcome.kind !== 'none') return outcomeWords(row.outcome);
+  return row.beside ? BESIDE[row.beside] : '';
 }
 
 /** The Cost cell: dollars and cents, "under $0.01" below a cent, "Not recorded" where the record holds none. */

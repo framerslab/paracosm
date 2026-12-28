@@ -241,13 +241,18 @@ export function keptTwinReloadHref(
 /** Where the tab keeps what its running twin was started with. */
 export const RUNNING_TWIN_KEY = 'paracosm:runningTwin';
 
-/** A running twin as its tab keeps it: the key of its run, who pays, when it started, and its subject and change. */
+/**
+ * A running twin as its tab keeps it: the key of its run, who pays, when it
+ * started, its subject and its change, and, for a run with no change started
+ * from a twin's Result, the saved run it is a baseline for.
+ */
 export interface RunningTwin {
   runKey: string;
   payer: 'host' | 'own' | 'server' | 'unknown';
   startedAt: number;
   subject: { id: string; name: string; profile?: Record<string, unknown> };
   intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string }; run?: TwinRunFacts };
+  baselineOf?: string;
 }
 
 /** Notes the twin this tab is running, for a page loaded again while it runs. */
@@ -300,7 +305,7 @@ export function readRunningTwin(
     return null;
   }
   if (!isRecord(kept) || kept.runKey !== tabRunKey) return null;
-  const { payer, startedAt, subject, intervention } = kept;
+  const { payer, startedAt, subject, intervention, baselineOf } = kept;
   if (!isRecord(subject) || typeof subject.id !== 'string' || typeof subject.name !== 'string') return null;
   if (!isRecord(intervention) || typeof intervention.id !== 'string' || typeof intervention.name !== 'string') return null;
   const duration = isRecord(intervention.duration) && typeof intervention.duration.value === 'number' && typeof intervention.duration.unit === 'string'
@@ -318,6 +323,7 @@ export function readRunningTwin(
       ...(duration ? { duration } : {}),
       ...(run ? { run } : {}),
     },
+    ...(typeof baselineOf === 'string' && SAVED_RUN_ID.test(baselineOf) ? { baselineOf } : {}),
   };
 }
 

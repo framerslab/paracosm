@@ -139,7 +139,7 @@ function Moved({ figures, data, ended }: { figures: readonly TwinFigure[]; data:
 }
 
 /** One turn's block. `latest` is the newest turn that has arrived, whose reads stand open. */
-export function TwinTurnBlock({ data, figures, unit, latest, onScreen, ended, folds }: {
+export function TwinTurnBlock({ data, figures, unit, latest, onScreen, ended, folds, which, beside = false }: {
   data: TwinTurn;
   figures: readonly TwinFigure[];
   /** The world's word for one step of its time. */
@@ -150,13 +150,18 @@ export function TwinTurnBlock({ data, figures, unit, latest, onScreen, ended, fo
   /** The run goes on no more: it is over, was stopped or failed. */
   ended: boolean;
   folds: Folds;
+  /** Which of two runs the turn is of, where both stand on the page: "with the change". */
+  which?: string;
+  /** The block is of the run that stands beside the one on screen. */
+  beside?: boolean;
 }) {
   const { turn, happenings } = data;
-  const id = `twin-turn-${turn}`;
+  const id = `${beside ? 'beside' : 'twin'}-turn-${turn}`;
   const waits = !ended && !data.closed;
   return (
-    <article className={styles.turn} aria-labelledby={id} data-twin-turn={turn} data-on-screen={onScreen || undefined}>
-      <h2 id={id} tabIndex={-1} data-type-role="turn-title">{turnName(turn, data.time, unit)}</h2>
+    <article className={styles.turn} aria-labelledby={id} data-twin-turn={beside ? undefined : turn} data-beside-turn={beside ? turn : undefined}
+      data-on-screen={onScreen || undefined}>
+      <h2 id={id} tabIndex={-1} data-type-role="turn-title">{turnName(turn, data.time, unit)}{which && `, ${which}`}</h2>
       {happenings.length === 0 && (
         <p data-type-role="body">{waits ? 'What happens in this turn is being written…'
           : data.events.length === 0 ? 'This page holds no events of this turn.' : 'The run stopped before anything happened in this turn.'}</p>

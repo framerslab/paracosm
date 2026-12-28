@@ -26,7 +26,9 @@ interface PairRunHeadProps {
   status: string;
   warning?: boolean;
   recoveryHref?: string;
-  /** Takes the Go to Run link's press, for a head that goes there in the page; the link keeps its address. */
+  /** What that link says: Go to Run, unless it leads elsewhere. */
+  recoveryWords?: string;
+  /** Takes the link's press, for a head that goes there in the page; the link keeps its address. */
   onRecovery?: (event: MouseEvent<HTMLAnchorElement>) => void;
   recovered: boolean;
   models?: Readonly<Record<string, string>>;
@@ -66,7 +68,7 @@ function modelLine(models: PairRunHeadProps['models']) {
 }
 
 export function PairRunHead({
-  facts, scenario, turns, leaders = 2, twin, status, warning, recoveryHref, onRecovery, recovered, models, toolCount, spend,
+  facts, scenario, turns, leaders = 2, twin, status, warning, recoveryHref, recoveryWords = 'Go to Run', onRecovery, recovered, models, toolCount, spend,
   canStop, action, stopping, stopMessage, onAskStop, onKeepWatching, onConfirmStop, onCloseDetails,
 }: PairRunHeadProps) {
   const { openToolbox } = useForgeView();
@@ -130,7 +132,7 @@ export function PairRunHead({
             aria-label="Stop the run" onClick={onAskStop}>
             <span aria-hidden="true">□ </span>Stop
           </button>}
-        {recoveryHref && <a className={styles.runKey} href={recoveryHref} onClick={onRecovery}>Go to Run</a>}
+        {recoveryHref && <a className={styles.runKey} href={recoveryHref} onClick={onRecovery}>{recoveryWords}</a>}
       </div>
       {recovered && <p className={styles.runState} aria-live="polite">You’re back online.</p>}
       {action === 'stop' && (

@@ -216,6 +216,14 @@ export function pointsTo(figure: TwinFigure, turn: number | undefined): TwinFigu
   return turn === undefined ? figure.points : figure.points.filter((point) => point.turn <= turn);
 }
 
+/** The figures with a point to draw, each with its points up to a turn; every turn with none given. */
+export function drawnFigures(figures: readonly TwinFigure[], upTo: number | undefined): Array<{ figure: TwinFigure; points: TwinFigure['points'] }> {
+  return figures.flatMap((figure) => {
+    const points = pointsTo(figure, upTo);
+    return points.length > 0 ? [{ figure, points }] : [];
+  });
+}
+
 /** A figure's line in words, for its name: "HbA1c: 7.7% at turn 1, 7.6% at turn 2". */
 export function lineWords(figure: TwinFigure, points: TwinFigure['points']): string {
   return `${figure.label}: ${points.map((point) => `${measureText(figure.metric, point.value)} at turn ${point.turn}`).join(', ')}`;

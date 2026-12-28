@@ -8,7 +8,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
-import { baselineRun, savedBaselineOf } from './twinBaseline.js';
+import { COULD_NOT_REACH, RUN_DID_NOT_START, SLOTS_IN_USE } from '../quickstart/first-screen/words.js';
+import { baselineRefusal, baselineRun, mayHaveBaseline, otherRunOf, savedBaselineOf } from './twinBaseline.js';
 
 const leader = {
   name: 'Nadia Chen', archetype: 'The Clinician', unit: 'Clinic',
@@ -39,7 +40,8 @@ test('a baseline\'s request is the first run\'s, its change left out: the subjec
     subject: { id: 'persona-dana', name: 'Dana Okafor', profile: { age: 31 } },
     intervention: {
       id: '', name: 'No change', description: 'The subject ran as they are, with nothing changed.',
-      run: { world: 'First Week With a Tool', decider: 'Nadia Chen' },
+      // The world by its id, whose measures and units Watch draws, and the turns, whose marks stand before the first arrives.
+      run: { world: 'First Week With a Tool', worldId: 'product-first-week', decider: 'Nadia Chen', turns: 3 },
     },
   });
 });
@@ -68,4 +70,26 @@ test('a saved twin\'s baseline is the row it names, while the list holds it', ()
   assert.equal(savedBaselineOf(rows, 'saved-0'), null, 'a twin with none');
   assert.equal(savedBaselineOf(rows.slice(1), 'saved-1'), null, 'one the list has let go');
   assert.equal(savedBaselineOf(rows, null), null, 'a twin that is not saved');
+  // Either run names the other one, for as long as the list holds both.
+  assert.deepEqual(['saved-1', 'saved-2', 'saved-0', 'elsewhere', null].map(id => otherRunOf(rows, id)), ['saved-2', 'saved-1', null, null, null]);
+  assert.deepEqual([otherRunOf(rows.slice(1), 'saved-1'), otherRunOf(rows.slice(0, 1), 'saved-2')], [null, null]);
+});
+
+test('only a saved twin of the visitor\'s own, with a change, may have a baseline run', () => {
+  const twin = (id: string, more: Record<string, unknown> = {}) => ({
+    id, createdAt: 1, eventCount: 3, kind: 'digital-twin' as const, twin: { subject: 'Maria Chen', intervention: 'Semaglutide' as string | null }, ...more,
+  });
+  const rows = [
+    twin('own'), twin('none', { twin: { subject: 'Maria Chen', intervention: null } }), twin('beside', { baselineOf: 'own' }), twin('pinned', { pinned: true }),
+    { id: 'pair', createdAt: 1, eventCount: 3 },
+  ];
+  assert.equal(mayHaveBaseline(rows, 'own'), true);
+  for (const id of ['none', 'beside', 'pinned', 'pair', 'another-visitor', null]) assert.equal(mayHaveBaseline(rows, id), false, String(id));
+});
+
+test('a baseline that did not start says to press its own key, and the server\'s own reason stands as it is', () => {
+  assert.match(baselineRefusal({ kind: 'offline', words: COULD_NOT_REACH }), /could not be reached\. Check your connection and press the key again\.$/);
+  assert.equal(baselineRefusal({ kind: 'slots', words: SLOTS_IN_USE }), 'Every run slot on the server is in use. Press the key again in a minute.');
+  assert.equal(baselineRefusal({ kind: 'other', words: RUN_DID_NOT_START }), 'The run with no change did not start. Press the key again.');
+  assert.equal(baselineRefusal({ kind: 'other', words: 'The first run played on other models than this one would.' }), 'The first run played on other models than this one would.');
 });

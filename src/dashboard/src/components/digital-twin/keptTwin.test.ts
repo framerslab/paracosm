@@ -207,6 +207,11 @@ test('a page loaded again while its twin runs takes the twin up, by the token it
   const storage = tab();
   keepRunningTwin(running, storage);
   assert.deepEqual(readRunningTwin(page, 'twin-run-0001', storage), running);
+  // A run with no change goes on beside the saved run it was started from; what is no saved run's id is left out.
+  keepRunningTwin({ ...running, baselineOf: 'saved-twin-1' }, storage);
+  assert.equal(readRunningTwin(page, 'twin-run-0001', storage)?.baselineOf, 'saved-twin-1');
+  keepRunningTwin({ ...running, baselineOf: 'a b&replay=x' }, storage);
+  assert.deepEqual(readRunningTwin(page, 'twin-run-0001', storage), running);
   // Another run's token, none, and an address that opens a run of its own leave it.
   assert.equal(readRunningTwin(page, 'another-run-0001', storage), null);
   assert.equal(readRunningTwin(page, null, storage), null);

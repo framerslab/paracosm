@@ -514,6 +514,40 @@ export const twinLimitAfter = (hasSavedRun: boolean): string | null => (hasSaved
 /** The link under the replay key at the limit. */
 export const SAVED_RUNS_IN_LIBRARY = 'See the saved runs in Library';
 
+/* The run of a twin's subject with no change, started from its Result on Watch (digital-twin/TwinBaselineKey.tsx). Who pays and how many free runs are left is said in Start's sentences above. */
+
+/** The key on a twin's Result, and the keys that open the other run of the two. */
+export const RUN_NO_CHANGE = 'Run the subject with no change';
+export const OPEN_NO_CHANGE = 'Open the run with no change';
+export const OPEN_WITH_CHANGE = 'Open the run with the change';
+
+/** Before the day's count: this run takes one. */
+export const TAKES_A_FREE_RUN = 'This uses one of today’s free runs.';
+
+/** Under the key while the page is offline. */
+export const NO_CHANGE_OFFLINE = 'You are offline. This key works when you are back online.';
+
+/** Under the key when a press finds that run started, in another tab or before this page was opened. */
+export const NO_CHANGE_UNDER_WAY = 'The run with no change is under way already. It shows here once it is saved.';
+
+/** Said when a press finds that run saved: the page shows it. */
+export const NO_CHANGE_SAVED = { title: 'It was run before', words: 'This is the saved run with no change. Nothing new was started.' } as const;
+
+/** Under the key when a press brought no run, where Start's sentence says to press Start again. */
+export const NO_CHANGE_REFUSED = {
+  offline: 'The run with no change did not start: the server could not be reached. Check your connection and press the key again.',
+  busy: 'The server is busy. Press the key again in a moment.',
+  slots: 'Every run slot on the server is in use. Press the key again in a minute.',
+  other: 'The run with no change did not start. Press the key again.',
+} as const;
+
+/** Under the inactive key where the run would be paid for in another way than the first one was: the two would not be alike. */
+export const otherPayerLine = (first: WhoPays, now: WhoPays): string => {
+  const was = { host: 'a free run', own: 'on your own API key', server: 'on this server’s API keys' } as const;
+  const wouldBe = { host: 'be a free run', own: 'be on your own API key', server: 'be on this server’s API keys' } as const;
+  return `The first run was ${was[first]}, and this one would ${wouldBe[now]}. The two have to be alike, so it cannot start.`;
+};
+
 /** The key beside it that asks for the list again. */
 export const TRY_AGAIN = 'Try again';
 

@@ -23,6 +23,7 @@ import { FAILURE_WORDS, classifyLaunchFailure, formatResetTime, type LaunchFailu
 import { readLimitScope, type LimitScope, type ServerFacts } from '../quickstart/first-screen/useServerFacts.js';
 import { atLimitReset } from '../quickstart/first-screen/words.js';
 import type { TwinRunFacts, TwinRunRequest } from './twin-run.js';
+import { engineFailed } from './twinFailure.js';
 
 /** What a run's request says of the run: its subject, its change or the run it is a baseline for, its world, decider, turns and seed. */
 export type TwinRequest = TwinRunRequest & { subject: object } & ({ intervention: object; baselineOf?: undefined } | { intervention?: undefined; baselineOf: string });
@@ -54,9 +55,10 @@ export interface TwinPage {
   /**
    * Returns false when the page has left the run and its failure should stay
    * silent. `refused` where the server would not start the run: nothing of it
-   * is on Watch, and the tab says why above Start.
+   * is on Watch, and the tab says why above Start. `failure` is the same
+   * failure by its kind, as the start is handed it.
    */
-  onError?: (message: string, runKey: string, refused: boolean) => boolean | void;
+  onError?: (message: string, runKey: string, refused: boolean, failure: TwinFailure) => boolean | void;
   /**
    * Told that the run's answer never came from Paracosm: the connection
    * dropped, or a proxy in front of the server gave up on a long run. Where
@@ -73,6 +75,15 @@ export interface TwinFailure {
   words: string;
   resetAt?: number;
   scope?: LimitScope;
+  /** The first run of a baseline has one already: saved, by its session's id, or under way (null). Absent for any other failure. */
+  baseline?: { savedId: string | null };
+}
+
+/** The baseline a refusal says a first run has already (src/server/services/twin-baseline.ts); undefined for any other answer. */
+function baselineThere({ status, body }: LaunchFailureInput): TwinFailure['baseline'] {
+  if (status !== 409) return undefined;
+  if (body?.code === 'baseline_running') return { savedId: null };
+  return body?.code === 'baseline_exists' && typeof body.savedId === 'string' ? { savedId: body.savedId } : undefined;
 }
 
 /** Where a twin's model calls go, as Settings says now: a model on this machine, else the visitor's own key. */
@@ -108,7 +119,8 @@ export function twinFailure(input: LaunchFailureInput, who: TwinLaunch['payer'],
   }
   if (who === 'own' && (input.status === 401 || input.status === 403)) return { kind: 'key_refused', words: FAILURE_WORDS.key_refused };
   const said = typeof input.body?.error === 'string' ? input.body.error.trim() : '';
-  if (kind === 'limit' || kind === 'other' || (kind === 'busy' && !free)) return { kind: 'other', words: said || FAILURE_WORDS.other };
+  const baseline = baselineThere(input);
+  if (kind === 'limit' || kind === 'other' || (kind === 'busy' && !free)) return { kind: 'other', words: said || FAILURE_WORDS.other, ...(baseline ? { baseline } : {}) };
   return { kind, words: FAILURE_WORDS[kind] };
 }
 
@@ -127,8 +139,8 @@ export async function launchTwin(run: TwinRunToStart, page: TwinPage, facts: () 
   const failed = (input: LaunchFailureInput): TwinFailure | null => {
     const failure = twinFailure(input, who);
     // The engine's own failure is of a run the server had opened, and one that never reached the server got no answer to be refused by.
-    const refused = !input.networkError && !/^Intervention run failed:/i.test(failure.words);
-    return page.onError?.(failure.words, runKey, refused) === false ? null : failure;
+    const refused = !input.networkError && !engineFailed(failure.words);
+    return page.onError?.(failure.words, runKey, refused, failure) === false ? null : failure;
   };
   /** What a run whose answer was lost came to on its stream, or why it is a failure where the page cannot follow it. */
   const lost = async (input: LaunchFailureInput): Promise<TwinFailure | null> => {

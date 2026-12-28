@@ -40,6 +40,29 @@
     // With nobody and no figure to show beside them, they take the column.
     &:not(:has(> .side)) > .main { grid-column: 1 / -1; }
   }
+
+  // Two runs on a wide screen: their charts across the column, with the people beside them, then both runs' turns.
+  @media (min-width: 1440px) {
+    &[data-two-runs] {
+      > .side {
+        position: static;
+        order: 1;
+        grid-column: 1 / -1;
+
+        &:has(> .people) {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 416px);
+          align-items: start;
+
+          > .people { order: 1; }
+        }
+      }
+
+      > .main {
+        order: 2;
+        grid-column: 1 / -1;
+      }
+    }
+  }
 }
 
 .about { order: 3; }
@@ -221,14 +244,15 @@
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--line-words);
+  // The drawing takes the box's height, whatever its width: its square view box would make it as tall as it is wide.
+  grid-template-rows: minmax(0, 1fr);
   gap: var(--frame-gap);
-  min-block-size: calc(2 * var(--frame-target-size));
+  block-size: calc(2 * var(--frame-target-size));
 
   svg {
     display: block;
     inline-size: 100%;
     block-size: 100%;
-    min-block-size: calc(2 * var(--frame-target-size));
     border-block-end: var(--frame-rule-width) solid var(--edge-control);
     fill: none;
     stroke: var(--text-1);
@@ -249,6 +273,53 @@
 }
 
 .lineName { font: 600 var(--font-read)/1.4 var(--sans); }
+
+// Two runs in one chart: solid in the ink with the change, dashed in the quiet tone without it. It stands taller than
+// one run's, so a name fits at each line's end.
+.pairBox {
+  block-size: calc(4 * var(--frame-target-size));
+
+  @media (width < 600px) { grid-template-columns: minmax(0, 1fr); }
+}
+
+.withoutLine {
+  stroke: var(--text-2);
+
+  polyline { stroke-dasharray: var(--frame-gap) var(--frame-gap); }
+}
+
+// On a phone the names would take the room of the lines: the words under the chart say them.
+.pairEnd {
+  @media (width < 600px) { display: none; }
+}
+
+.pairStart { display: grid; }
+
+.pairKey { font: 600 var(--font-read-body)/1.55 var(--sans); }
+
+.pairMark {
+  display: inline-block;
+  inline-size: calc(3 * var(--frame-gap));
+  margin-inline-end: var(--frame-gap);
+  border-block-start: var(--focus-ring-width) solid var(--text-1);
+  vertical-align: middle;
+
+  &[data-line='without'] { border-block-start: var(--focus-ring-width) dashed var(--text-2); }
+}
+
+.pairTurns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--twin-gap);
+  min-inline-size: 0;
+}
+
+.pairRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--twin-gap);
+}
 
 .decisions {
   display: grid;
