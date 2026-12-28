@@ -6,6 +6,7 @@
 import { carryOnePressWait } from './first-screen/onePress';
 import { memo, useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import type { InterventionDemoCardProps } from '../digital-twin/InterventionDemoCard';
+import type { TwinStage } from '../digital-twin/TwinStartBand';
 import { CompareModal } from '../compare/CompareModal';
 import { lazyTab } from '../layout/lazyTab';
 import { ReplayLastRunCTA } from './ReplayLastRunCTA';
@@ -169,7 +170,8 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
   // has opened, so its card loads the first time it is asked for.
   const [startPending, setStartPending] = useState(false);
   useEffect(() => { onSimulationStarting?.(startPending); }, [startPending, onSimulationStarting]);
-  const [twinPending, setTwinPending] = useState(false);
+  const [twinStage, setTwinStage] = useState<TwinStage | null>(null);
+  const [twinLine, setTwinLine] = useState<RunSectionLine>({ short: RUN_SECTION_NAMES.twin, whole: RUN_SECTION_NAMES.twin });
   const [simulationDraft, setSimulationDraft] = useState(false);
   // The twin's card loads when its tab first opens, so until then the row reads
   // the draft this tab keeps for it: the card stores one only while its fields are filled in.
@@ -410,10 +412,9 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
     }
   }, [scenario, adminConfig, resetRun, onRunStarted, showsDigitalTwin, toast]);
 
-  // A twin's launch holds the row from its press until the server opens its
+  // A twin's start holds the row from its press until the server opens its
   // run: a run started from either tab before then would be replaced by it.
-  const locked = startPending || (twinPending && twinOpening !== false);
-  const twinLine: RunSectionLine = { short: RUN_SECTION_NAMES.twin, whole: RUN_SECTION_NAMES.twin };
+  const locked = startPending || twinStage === 'checking' || (twinStage !== null && twinOpening !== false);
 
   return (
     <div className={styles.view}>
@@ -458,16 +459,21 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
             <p className={styles.twinLead} data-text="body">{TWIN_LEAD}</p>
           </div>
         )}
-        {/* The twin's card, with its own Run digital twin key, until the Digital twin tab is rebuilt around it. */}
+        {/* The twin's card and, under it, the tab's Start, which stands on the page while the tab shows. */}
         {twinOpened && onInterventionResult && (
           <TwinCard
+            shown={section === 'twin'}
+            entry={entry}
+            impressions={impressions}
+            opening={twinOpening}
             onResult={onInterventionResult}
             onRunStart={onInterventionStart}
             onLaunch={onInterventionLaunch}
             onError={onInterventionError}
             onAnswerLost={onInterventionAnswerLost}
-            onLaunchPending={setTwinPending}
+            onStage={setTwinStage}
             onDraft={setTwinDraft}
+            onRunLine={setTwinLine}
           />
         )}
       </div>

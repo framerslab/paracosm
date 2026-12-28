@@ -23,7 +23,8 @@ import { AiWritten, isAiWritten } from '../shared/AiWritten';
  * `onDownload`, which writes the twin's run file, and "Clear · run another"
  * calls `onDismiss`, which the parent (App.tsx) uses to take the result off
  * the page. The same panel shows a twin the page just ran and one kept
- * before: a saved run's replay, or a run file opened again.
+ * before: a saved run's replay, or a run file opened again. A run of the
+ * subject with no change says "No change" where the change stands.
  *
  * @module paracosm/dashboard/digital-twin/DigitalTwinPanel
  */
@@ -31,6 +32,7 @@ import { useMemo, useState, useEffect, useRef, type CSSProperties } from 'react'
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import type { GameState } from '../../hooks/useGameState';
 import styles from './DigitalTwinPanel.module.scss';
+import { NO_CHANGE, NO_CHANGE_TEXT } from './keptTwin';
 import { changeSpanLine } from './twin-run';
 
 export interface DigitalTwinPanelProps {
@@ -353,7 +355,7 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, onDownload, showU
     <div className={styles.root}>
       <div className={styles.headerRow}>
         <div>
-          <h2 className={styles.title}>Digital Twin · Intervention Result</h2>
+          <h2 className={styles.title}>{intervention ? 'Digital Twin · Intervention Result' : 'Digital Twin · Result with no change'}</h2>
           <span className={styles.subTitle}>
             {metadata?.scenario?.name ?? 'scenario'} · seed {metadata?.seed ?? '?'} · {trajectory?.timepoints?.length ?? 0} turns
           </span>
@@ -402,9 +404,10 @@ export function DigitalTwinPanel({ artifact, state, onDismiss, onDownload, showU
             <span className={styles.cardLabel}>Intervention</span>
             <span className={styles.cardId}>{intervention?.id}</span>
           </div>
-          <div className={styles.cardName}>{intervention?.name}</div>
-          {intervention?.description && (
-            <p className={styles.description}>{intervention.description}</p>
+          {/* The run of a subject with no change says so where the change stands. */}
+          <div className={styles.cardName}>{intervention ? intervention.name : NO_CHANGE}</div>
+          {(!intervention || intervention.description) && (
+            <p className={styles.description}>{intervention ? intervention.description : NO_CHANGE_TEXT}</p>
           )}
           <div className={styles.kvList}>
             {intervention?.duration && (

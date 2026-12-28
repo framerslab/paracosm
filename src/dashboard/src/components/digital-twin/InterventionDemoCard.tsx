@@ -7,16 +7,20 @@
  * example of a person and a product change, medical, policy, product) load
  * example payloads for users who want a starting point.
  *
- * Click hits POST /api/quickstart/simulate-intervention with the
- * dynamically-built SubjectConfig + InterventionConfig and a run key the
- * card mints, which the parent (App.tsx) follows on the event stream, so
- * the page tells its own run from any other. On 200 the artifact is
- * forwarded to the parent, which parks it and switches to the SIM tab so
- * DigitalTwinPanel renders the result.
+ * The card stands on the Run tab's Digital twin tab, and that tab's Start
+ * band under it starts the twin (TwinStartBand.tsx): the key Simulation's
+ * Start is, in the same place. A press on the host's keys reads the day's
+ * count again and posts nothing when no free run is left, so the visitor
+ * stays on the tab with what they wrote. Else the run starts
+ * (launchTwin.ts): the page opens Watch and follows it on the event stream
+ * by its key, and gets its artifact when it is over. A run the server
+ * refuses, or one that fails, brings the visitor back to this tab with its
+ * fields as they were and the reason above Start.
  *
- * The card stands on the Run tab's Digital twin tab. Its fields are kept as
- * that tab's draft in this browser tab, so a reload or Back keeps them, and
- * it tells the tab row whether it holds a draft and when a launch is pending.
+ * The card's fields are kept as that tab's draft in this browser tab, so a
+ * reload or Back keeps them. It tells the tab row whether it holds a draft,
+ * what its run is, and how far a start has come. Clear, the last key of the
+ * examples' row, empties the fields.
  *
  * Its empty fields' hints are the docs' worked example, a person and a
  * product change (Dana Okafor and "Three-step setup", README.md and
@@ -51,24 +55,25 @@
  * @module paracosm/dashboard/digital-twin/InterventionDemoCard
  */
 import { useEffect, useRef, useState } from 'react';
+import { sendEvent } from '../../analytics/send';
 import { draftString, readDraftObject, writeDraft } from '../quickstart/builder-draft';
-import type { RunArtifact } from '../../../../engine/schema/index.js';
+import type { RunSectionLine } from '../quickstart/RunSectionTabs';
 import styles from './InterventionDemoCard.module.scss';
 import { OneRowScroller } from '../shared/OneRowScroller';
-import { emitLaunched } from '../../scenario-sync';
-import { newRunToken } from '../../tab-run';
-import { modelCallFields, readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
-import { sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
-import { safeLocalStorage, twinLaunch, type TwinLaunch } from '../quickstart/first-screen/effectiveLaunch';
-import { figureRange } from '../quickstart/first-screen/words';
-import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
+import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
+import { minutesForTurns, payer, readLaunchSettings, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
+import type { RunEntry, RunImpressions } from '../quickstart/first-screen/StartBand';
+import { DESCRIBE_THE_CHANGE, NAME_THE_TWIN, NBSP, countOf, figureRange, minutesFigure } from '../quickstart/first-screen/words';
+import { useServerFacts } from '../quickstart/first-screen/useServerFacts';
+import { launchTwin, twinCallFields, type TwinFailure, type TwinPage, type TwinRunToStart } from './launchTwin';
 import { TwinRunFields, useTwinRun } from './TwinRunFields';
+import { TwinStartBand, type TwinStage } from './TwinStartBand';
 import {
   DEFAULT_RUN_DRAFT,
-  TWIN_DEFAULT_TURNS,
   TWIN_SEED,
   TWIN_TURN_BOUNDS,
   changeSpanLine,
+  idFromName,
   isDefaultRun,
   readRunDraft,
   turnTimes,
@@ -77,47 +82,26 @@ import {
   type TwinRunFacts,
 } from './twin-run';
 
-export interface InterventionDemoCardProps {
+export interface InterventionDemoCardProps extends TwinPage {
+  /** True while the Run tab shows the Digital twin tab: the band stands on the page only then. */
+  shown?: boolean;
+  /** How the visitor reached Run, and the views counted for that entry, which Run's two bands share. */
+  entry?: RunEntry | null;
+  impressions?: { current: RunImpressions };
   /**
-   * The run's artifact, with the key the run was started under and the run
-   * key the answer names (null when it names none).
+   * False once the server's stream has named the run that was started last:
+   * from then its request waits for the run alone, and Start says it runs.
    */
-  onResult: (artifact: RunArtifact, runKey: string, acknowledged: string | null) => void;
-  /** Returns false when the page has left the run and its failure should stay silent. */
-  onError?: (message: string, runKey: string) => boolean | void;
+  opening?: boolean;
   /**
-   * Told that the run's answer never came from Paracosm: the connection
-   * dropped, or a proxy in front of the server gave up on a long run. True
-   * when the page goes on with the run from its stream, which brings its
-   * result or says how it ended; else the run is reported as failed.
+   * Told how far a start has come: from the press until its request settles,
+   * then null. The Run tab's row is locked while it opens.
    */
-  onAnswerLost?: (runKey: string) => boolean;
-  onRunStart?: (payload: {
-    /** The key the run opens with on the event stream. */
-    runKey: string;
-    /** The run's token, which its request names beside the key: with both, this tab's stream follows the run from its opening. */
-    runToken: string;
-    subject: { id: string; name: string; profile?: Record<string, unknown> };
-    /**
-     * The change, and with it the run's world, its decider and how long the
-     * change lasts against its turns (`run`). The page hands this object on
-     * to Watch as it is, so what the card puts in `run` shows there.
-     */
-    intervention: { id: string; name: string; description: string; duration?: { value: number; unit: string }; run?: TwinRunFacts };
-  }) => void | Promise<void>;
-  /**
-   * Told the run's launch as its request goes out: the run's key and who
-   * pays, read from the provider keys that request posts.
-   */
-  onLaunch?: (launch: TwinLaunch) => void;
-  /**
-   * Told true from the Run press until its request settles, false after.
-   * The page frees the Run tab's row sooner, once the server's stream names
-   * the run.
-   */
-  onLaunchPending?: (pending: boolean) => void;
+  onStage?: (stage: TwinStage | null) => void;
   /** Told whether the card's fields hold a draft. */
   onDraft?: (holds: boolean) => void;
+  /** Told the run line the Run tab's row shows for this tab. */
+  onRunLine?: (line: RunSectionLine) => void;
 }
 
 interface SubjectForm {
@@ -375,21 +359,12 @@ function safeParseJson(value: string, fallback: unknown): unknown {
   }
 }
 
-/** A run key. crypto.randomUUID exists only in a secure context, and a server on a LAN address is not one. */
-function newRunKey(): string {
-  return globalThis.crypto?.randomUUID?.() ?? `run-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-}
-
-const CONNECTION_ERROR = 'Paracosm could not reach the server. Check your connection and try again.';
-const RUN_ERROR = 'The run failed on the server. Try again.';
-
-/** Where a twin's model calls go, as Settings says now. */
-const callFields = () => modelCallFields(sessionProviderKeys(readTabKeyOverrides()), safeLocalStorage());
-
-export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunStart, onLaunch, onLaunchPending, onDraft }: InterventionDemoCardProps) {
+export function InterventionDemoCard({
+  onResult, onError, onAnswerLost, onRunStart, onLaunch,
+  shown = true, entry = null, impressions, opening, onStage, onDraft, onRunLine,
+}: InterventionDemoCardProps) {
   // Read when the request goes out: the server may have answered since the press.
-  // Where a view renders the card without the server's answers, a run that brings no key has no known payer.
-  const facts = useServerFactsIfProvided();
+  const facts = useServerFacts();
   const factsNow = useRef(facts);
   factsNow.current = facts;
   // A twin scenario the address names fills the card with its example, in place of a kept draft.
@@ -403,15 +378,25 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
   const [subject, setSubject] = useState<SubjectForm>(kept?.subject ?? EMPTY_SUBJECT);
   const [intervention, setIntervention] = useState<InterventionForm>(kept?.intervention ?? EMPTY_INTERVENTION);
   const [signalsJson, setSignalsJson] = useState<string>(kept?.signalsJson ?? EMPTY_SIGNALS);
-  const [running, setRunning] = useState(false);
-  const [transportNotice, setTransportNotice] = useState<string>();
-  const [runError, setRunError] = useState<string>();
-  const runButton = useRef<HTMLButtonElement>(null);
+  // How far the start has come, null while none is out; and why the last one brought no run.
+  const [started, setStarted] = useState<'checking' | 'starting' | null>(null);
+  const [failure, setFailure] = useState<TwinFailure | null>(null);
+  // A press is taken once: a second one before the page draws the first starts nothing.
+  const pressed = useRef(false);
+  const stage: TwinStage | null = started === 'starting' && opening === false ? 'running' : started;
+  const running = stage !== null;
+  useEffect(() => { onStage?.(stage); }, [stage, onStage]);
+  // The run that opened took one of the day's free runs, which both tabs count.
   useEffect(() => {
-    if (runError) runButton.current?.focus();
-  }, [runError]);
+    if (stage === 'running') void factsNow.current.rateLimit.refresh();
+  }, [stage]);
+  // The page comes back from Watch to say why: focus goes to the key, under the sentence that says it.
+  const startKey = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (failure) startKey.current?.focus();
+  }, [failure]);
+  const turnsField = useRef<HTMLInputElement>(null);
 
-  const [elapsedSec, setElapsedSec] = useState(0);
   const [activePreset, setActivePreset] = useState<string | null>(kept?.activePreset ?? null);
 
   // The run's world, decider and turns. The world opens on the chosen example's own scenario, where it has one.
@@ -461,27 +446,33 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
     twinRun.clear();
   };
 
-  const formIsValid = subject.id.trim().length > 0
-    && subject.name.trim().length > 0
-    && intervention.id.trim().length > 0
-    && intervention.name.trim().length > 0
-    && intervention.description.trim().length > 0
-    && twinRun.turns !== null;
+  // What the run waits for, said above Start. A subject or a change given no id takes one from its name.
+  const waitsFor = !subject.name.trim() || !intervention.name.trim() ? NAME_THE_TWIN
+    : !intervention.description.trim() ? DESCRIBE_THE_CHANGE
+      : twinRun.turns === null ? figureRange('Turns', { min: TWIN_TURN_BOUNDS.min, max: twinRun.mostTurns })
+        : null;
 
-  const handleRun = async () => {
-    // The run's world, decider and turns as they stand at the press.
-    const { world, decider, deciderName, turns, clock } = twinRun;
-    if (running || !formIsValid || turns === null) return;
-    setRunError(undefined);
-    const transportError = visitorKeyTransportError(callFields());
-    setTransportNotice(transportError);
-    if (transportError) return;
+  // Read on each render: the Settings tab may have saved a key since.
+  const who = payer(facts, readLaunchSettings(safeLocalStorage()).overrides);
+
+  // The tab row's line: the twin's world, then its turns, and on the host's keys about how long.
+  const short = `Digital twin · ${twinRun.world.name}`;
+  const whole = [
+    short,
+    twinRun.turns === null ? null : countOf(twinRun.turns, 'turn', 'turns'),
+    twinRun.turns === null || who !== 'host' ? null : `about ${minutesFigure(minutesForTurns(twinRun.turns))}${NBSP}min`,
+  ].filter(Boolean).join(' · ');
+  useEffect(() => { onRunLine?.({ short, whole }); }, [short, whole, onRunLine]);
+
+  /** The run the fields make, as they stand at the press. */
+  const runOfFields = (turns: number): TwinRunToStart => {
+    const { world, decider, deciderName, clock } = twinRun;
     const profile = safeParseJson(subject.profileJson, {}) as Record<string, unknown>;
     const signals = safeParseJson(signalsJson, []) as Array<Record<string, unknown>>;
     // What the chosen example carries beyond the form's fields: its subject's markers and its intervention's risks.
     const example = activePreset ? PRESETS[activePreset] : undefined;
     const subjectPayload = {
-      id: subject.id.trim(),
+      id: subject.id.trim() || idFromName(subject.name, 'subject'),
       name: subject.name.trim(),
       profile: subject.description.trim()
         ? { ...profile, description: subject.description.trim() }
@@ -492,7 +483,7 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
     const durationValueNum = Number(intervention.durationValue);
     const adherenceNum = Number(intervention.adherence);
     const interventionPayload = {
-      id: intervention.id.trim(),
+      id: intervention.id.trim() || idFromName(intervention.name, 'change'),
       name: intervention.name.trim(),
       description: intervention.description.trim(),
       duration: Number.isFinite(durationValueNum) && durationValueNum > 0
@@ -513,24 +504,10 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
         : { unread: { worldId: world.id, turns, ...(duration ? { duration } : {}) } }),
     };
 
-    setRunning(true);
-    setElapsedSec(0);
-    const startedAt = Date.now();
-    const tick = window.setInterval(() => {
-      setElapsedSec(Math.round((Date.now() - startedAt) / 1000));
-    }, 500);
-
-    const runKey = newRunKey();
-    const runToken = newRunToken();
-    const reportFailure = (message: string) => {
-      if (onError?.(message, runKey) !== false) setRunError(message);
-    };
-    onLaunchPending?.(true);
-    try {
-      // Wait for the previous run's reset so its /clear cannot stop this run.
-      await onRunStart?.({
-        runKey,
-        runToken,
+    return {
+      // The world, the decider and the turns the Run group holds.
+      request: { subject: subjectPayload, intervention: interventionPayload, ...twinRunRequest({ world, decider, turns }) },
+      watch: {
         subject: { id: subjectPayload.id, name: subjectPayload.name, profile: subjectPayload.profile },
         intervention: {
           id: interventionPayload.id,
@@ -539,60 +516,43 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
           duration: interventionPayload.duration,
           run: runFacts,
         },
-      });
+      },
+    };
+  };
 
-      // The keys may have been removed in Settings while /clear was out.
-      const modelFields = callFields();
-      if (visitorKeyTransportError(modelFields)) {
-        reportFailure(CONNECTION_ERROR);
-        return;
+  const start = async () => {
+    const { turns } = twinRun;
+    if (pressed.current || running || waitsFor !== null || turns === null) return;
+    pressed.current = true;
+    setFailure(null);
+    const transportError = visitorKeyTransportError(twinCallFields());
+    if (transportError) {
+      pressed.current = false;
+      setFailure({ kind: 'visitor-key-transport', words: transportError });
+      return;
+    }
+    // The press, by the Run tab it was made on and the payer the notice names.
+    sendEvent('mk_start', { tab: 'twin', key: who });
+    const run = runOfFields(turns);
+    try {
+      if (who === 'host') {
+        // The count may have been spent since the page read it, on either tab: read it again, and post nothing when none is left.
+        setStarted('checking');
+        const fresh = await factsNow.current.rateLimit.refresh();
+        if (fresh.status === 'ready' && fresh.answer?.remaining === 0) return;
       }
-      // Who pays is this request's own: read from the keys it posts, held with the run's key.
-      onLaunch?.(twinLaunch(factsNow.current ?? { adminConfig: { status: 'loading' as const } }, runKey, modelFields));
-      const res = await fetch('/api/quickstart/simulate-intervention', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          subject: subjectPayload,
-          intervention: interventionPayload,
-          // The world, the decider and the turns the Run group holds.
-          ...twinRunRequest({ world, decider, turns }),
-          runKey,
-          runToken,
-          // Where Settings says the run goes: a model on this machine, else the visitor's own key.
-          ...modelFields,
-        }),
-      }).catch(() => undefined);
-      if (!res) {
-        if (!onAnswerLost?.(runKey)) reportFailure(CONNECTION_ERROR);
-        return;
-      }
-      if (!res.ok) {
-        const body = await res.json().catch(() => null) as { error?: unknown } | null;
-        const message = typeof body?.error === 'string' ? body.error.trim() : '';
-        // The server holds no scenario of the world's id: its list is read again, so the card stops offering it.
-        if (res.status === 404) twinRun.refreshWorlds();
-        // A 5xx with no word of Paracosm's own is a proxy's: the run can be going on behind it.
-        if (!message && res.status >= 500 && onAnswerLost?.(runKey)) return;
-        reportFailure(message || RUN_ERROR);
-        return;
-      }
-      // A run on a model on this machine answers 200 as it starts, so its failure comes in the body.
-      const body = await res.json().catch(() => undefined) as { artifact?: RunArtifact; error?: unknown; visitorId?: string; runKey?: unknown } | null | undefined;
-      // An answer cut in its body is lost as well.
-      if (body === undefined && onAnswerLost?.(runKey)) return;
-      if (!body?.artifact) {
-        reportFailure(typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : RUN_ERROR);
-        return;
-      }
-      emitLaunched(window, body);
-      onResult(body.artifact, runKey, typeof body.runKey === 'string' ? body.runKey : null);
-    } catch {
-      reportFailure(RUN_ERROR);
+      setStarted('starting');
+      const failed = await launchTwin(run, { onRunStart, onLaunch, onResult, onError, onAnswerLost }, () => factsNow.current);
+      // The day's limit was met since the count was read: both tabs say so, with the refusal's own reset time.
+      if (failed?.kind === 'limit') factsNow.current.markLimitMet(failed.resetAt, failed.scope);
+      // The server may hold the run's world no more: its list is read again, so the card stops offering it.
+      if (failed?.kind === 'other') twinRun.refreshWorlds();
+      setFailure(failed?.kind === 'limit' ? null : failed);
+      // A refused run gives its free run back, and one that ended spent it: the count is read again either way.
+      if (who === 'host') void factsNow.current.rateLimit.refresh();
     } finally {
-      window.clearInterval(tick);
-      setRunning(false);
-      onLaunchPending?.(false);
+      pressed.current = false;
+      setStarted(null);
     }
   };
 
@@ -613,10 +573,8 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
       : twinRun.clockFailed
         ? `The length of a turn in ${twinRun.world.name} did not load, so the change cannot be placed against its turns.`
         : null;
-  // The turns the lines below say: the run's, or the default's while the field holds none a run can take.
-  const turnsSaid = twinRun.turns ?? TWIN_DEFAULT_TURNS;
 
-  return (
+  const card = (
     <div className={styles.card}>
       <div className={styles.heading}>
         <h2 className={styles.title} data-text="heading">Run a digital twin</h2>
@@ -645,6 +603,10 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
               {preset.label}
             </button>
           ))}
+          {/* An empty form is a start as an example is, so Clear ends their row and stands alone on none. */}
+          <button type="button" onClick={clearForm} className={styles.presetButton} disabled={running}>
+            Clear
+          </button>
         </OneRowScroller>
       </div>
       {activePreset && (
@@ -785,44 +747,34 @@ export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunSta
           {lastsLine && <p className={styles.note} data-testid="twin-lasts">{lastsLine}</p>}
         </fieldset>
 
-        <TwinRunFields run={twinRun} disabled={running} />
+        <TwinRunFields run={twinRun} disabled={running} turnsField={turnsField} />
       </div>
 
-      <div className={styles.actions}>
-        {/* The run's key and Clear share a row, so neither key stands alone. */}
-        <div className={styles.keys}>
-          <button
-            ref={runButton}
-            onClick={handleRun}
-            disabled={running || !formIsValid}
-            className={styles.button}
-            data-read-exception="primary-key-label"
-          >
-            {running ? 'Running…' : 'Run digital twin'}
-          </button>
-          <button
-            type="button"
-            onClick={clearForm}
-            className={styles.clear}
-            disabled={running}
-          >
-            Clear
-          </button>
-        </div>
-        {running ? (
-          <span className={styles.timer} role="status" aria-live="polite">
-            <span className={styles.spinner} aria-hidden="true" />
-            {/* About 20 to 45 seconds a turn: 40 to 90 for the two a twin takes unset. */}
-            {elapsedSec}s elapsed · {turnsSaid} {turnsSaid === 1 ? 'turn' : 'turns'} × LLM decisions, typically {20 * turnsSaid}-{45 * turnsSaid}s
-          </span>
-        ) : (
-          <span className={styles.helper} role={runError || transportNotice ? 'alert' : undefined}>
-            {runError ?? transportNotice ?? (twinRun.turns === null
-              ? figureRange('Turns', { min: TWIN_TURN_BOUNDS.min, max: twinRun.mostTurns })
-              : `${turnsSaid} ${turnsSaid === 1 ? 'turn' : 'turns'} · seed ${TWIN_SEED} · economy preset`)}
-          </span>
-        )}
-      </div>
+      {twinRun.turns !== null && (
+        <p className={styles.note} data-testid="twin-settings-line">
+          {twinRun.turns} {twinRun.turns === 1 ? 'turn' : 'turns'} · seed {TWIN_SEED} · economy preset
+        </p>
+      )}
+    </div>
+  );
+
+  return (
+    <div className={styles.screen} data-run-screen>
+      {card}
+      {shown && (
+        <TwinStartBand
+          entry={entry}
+          impressions={impressions}
+          stage={stage}
+          waitsFor={waitsFor}
+          subject={subject.name}
+          turns={twinRun.turns}
+          failure={failure}
+          startKey={startKey}
+          onStart={() => { void start(); }}
+          onSetTurns={() => turnsField.current?.focus()}
+        />
+      )}
     </div>
   );
 }

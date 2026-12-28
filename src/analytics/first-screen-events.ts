@@ -78,7 +78,7 @@ const EVENTS = Object.freeze({
   mk_source: rule(false, { how: ['catalog', 'brief', 'url', 'pdf'] }),
   mk_compile: rule(false, { how: ['brief', 'url', 'pdf'], key: ['host', 'own', 'server'] }),
   mk_compiled: rule(false, { result: ['done', 'refused_limit', 'failed', 'timeout'] }),
-  mk_start: rule(false, { tab: ['simulation'], key: ['host', 'own', 'server'] }),
+  mk_start: rule(false, { tab: ['simulation', 'twin'], key: ['host', 'own', 'server'] }),
   // The landing page's own events, counted as the landing page's. The
   // digital twin API page sends its demo key (from twin_page), its closing
   // line's link to the same tab (twin_page_closing) and its copy keys as
