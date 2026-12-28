@@ -178,6 +178,8 @@ test('the world a twin runs in: the visitor\'s choice, else the example\'s own, 
   const mine = { id: 'my-clinic', name: 'My Clinic' };
   assert.deepEqual(twinWorld({ chosen: mine, example: null, onRun: MARS, listed: listing(MARS) }), { world: MARS, letGo: mine });
   assert.deepEqual(twinWorld({ chosen: mine, example: FIRST_WEEK, onRun: MARS, listed: listing(MARS, FIRST_WEEK) }), { world: FIRST_WEEK, letGo: mine });
+  // One the server opens by its id though the list leaves it out stands.
+  assert.deepEqual(twinWorld({ chosen: mine, example: FIRST_WEEK, onRun: MARS, listed: listing(MARS, FIRST_WEEK), opens: mine.id }), { world: mine, letGo: null });
   // Until the list loads, the choice stands.
   assert.deepEqual(twinWorld({ chosen: mine, example: null, onRun: MARS, listed: null }), { world: mine, letGo: null });
   // The scenario loaded on Run is the server's by its own answer, and its own twin world needs no listing.

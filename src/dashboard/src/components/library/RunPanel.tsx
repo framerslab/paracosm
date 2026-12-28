@@ -1200,7 +1200,7 @@ export function RunPanel(props: RunPanelProps) {
     ...(own ? ['Replay', 'Export'] : []),
     ...(row.kind === 'own' || row.kind === 'saved' ? ['Delete'] : []),
   ];
-  const offlineId = online ? undefined : inactiveId;
+  const offlineId = online || asksServer.length === 0 ? undefined : inactiveId;
   const compare = () => {
     pressed('compare')();
     if (ownCohort) setLeadersCompared(value => !value);
@@ -1390,7 +1390,7 @@ export function RunPanel(props: RunPanelProps) {
           </>}
         </>}
       </div>
-      {!online && <p id={inactiveId} className={styles.note}>{inactiveKeysWords(asksServer)}</p>}
+      {!online && asksServer.length > 0 && <p id={inactiveId} className={styles.note}>{inactiveKeysWords(asksServer)}</p>}
       {runLive && copyEntry && !row.sessionId && <p id={waitsId} className={styles.note}>{WATCH_WAITS}</p>}
       {online && compareInactive && !twin && <p id={compareId} className={styles.note}>{COMPARE_NEEDS_TWO}</p>}
       {twin && <p className={styles.note} data-testid="library-twin-note">{TWIN_KEYS_NOTE}</p>}

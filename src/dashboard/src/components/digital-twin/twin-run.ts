@@ -112,7 +112,9 @@ const idFits = (id: string): boolean => id.length >= 3 && id.length <= 80;
  * that world is the visitor's choice it comes back as `letGo`, so the card
  * can say so. The scenario loaded on Run needs no listing, since the list
  * leaves out some the server opens by their id; `onRun` is null once the
- * server says it holds that one no more. The world carries the name the
+ * server says it holds that one no more. `opens` is the id of the visitor's
+ * choice where the list lacks it and the server has not said it is gone: that
+ * world stands too. The world carries the name the
  * list gives it now, so one renamed since it was chosen is called by its
  * new name.
  */
@@ -121,9 +123,10 @@ export function twinWorld(o: {
   example?: TwinWorld | null;
   onRun: TwinWorld | null;
   listed: ReadonlyMap<string, string | undefined> | null;
+  opens?: string | null;
 }): { world: TwinWorld; letGo: TwinWorld | null } {
   const held = (world: TwinWorld | null | undefined): boolean => !!world && idFits(world.id)
-    && (o.listed === null || o.listed.has(world.id) || world.id === TWIN_DEFAULT_WORLD.id || world.id === o.onRun?.id);
+    && (o.listed === null || o.listed.has(world.id) || world.id === TWIN_DEFAULT_WORLD.id || world.id === o.onRun?.id || world.id === o.opens);
   const world = [o.chosen, o.example, o.onRun].find((candidate): candidate is TwinWorld => held(candidate))
     ?? { id: TWIN_DEFAULT_WORLD.id, name: TWIN_DEFAULT_WORLD.name };
   // The server's own twin world is named by the card, whatever a listed copy of its id is called.

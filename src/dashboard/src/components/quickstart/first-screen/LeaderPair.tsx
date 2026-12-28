@@ -37,7 +37,7 @@ import { takeAskedLeaders, withAskedLeaders } from './askedLeaders';
 import { FullPromptDialog } from './FullPromptDialog';
 import { chosenLeaders, readLaunchSettings, safeLocalStorage, type Payer } from './effectiveLaunch';
 import { LeaderForm } from './LeaderForm';
-import { MOST_OWN_LEADERS, placedLeaders, withEdit, withPlace, withoutPlace, writeRunLeaders, writtenLeaders, type ChosenLeaders, type PlacedLeader } from './runLeaders';
+import { MOST_OWN_LEADERS, placedLeaders, withEdit, withPlace, withoutOwn, withoutPlace, writeRunLeaders, writtenLeaders, type ChosenLeaders, type PlacedLeader } from './runLeaders';
 import { useLeaderPrompt, type PromptSelection } from './useLeaderPrompt';
 import { SectionMark } from './marks';
 import { ScoreBar, ScoreRows, TRAIT_ORDER, readScores, scoreFigure, traitShown, type HexacoTrait } from './ScoreRows';
@@ -451,7 +451,7 @@ export function LeaderPair({ size = 2, payer, settled = true, locked = false, on
       {!locked && (
         <button type="button" className={styles.wordKey} onClick={() => {
           setEditing(null);
-          keep({ ...chosen, own: false });
+          keep(withoutOwn(chosen));
           focusPart();
         }}>{LET_PARACOSM_WRITE}</button>
       )}
@@ -489,7 +489,7 @@ export function LeaderPair({ size = 2, payer, settled = true, locked = false, on
     );
   };
   /** The name Put back gives the leader of a place. */
-  const unsetName = (index: number) => placedLeaders(scenario, size, withPlace(chosen, index))?.[index]?.leader.name;
+  const unsetName = (index: number) => placedLeaders(scenario, size, withPlace(size, chosen, index))?.[index]?.leader.name;
   /** The form in a card's place, or null while it is shut. */
   const formOf = (index: number) => {
     const item = cards[index];
@@ -503,7 +503,7 @@ export function LeaderPair({ size = 2, payer, settled = true, locked = false, on
         place={{ label: labels.Place, unit: leaderUnit(scenario, index) }}
         free={payer === 'host'}
         onLeader={leader => keep(withEdit(scenario, size, chosen, index, leader))}
-        onPutBack={() => keep(withPlace(chosen, index))}
+        onPutBack={() => keep(withPlace(size, chosen, index))}
         onDone={() => {
           setEditing(null);
           focusEdit(index);

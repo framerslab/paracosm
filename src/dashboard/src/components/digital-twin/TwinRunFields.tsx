@@ -142,16 +142,23 @@ export function useTwinRun(kept: TwinRunDraft, example: TwinExampleWorld | null)
   const { answer: worlds, again: readWorldsAgain } = useAnswer<CatalogScenario[]>(WORLDS, askWorlds);
   const listed = worlds.status === 'ready' ? new Map(worlds.value.map((row) => [row.id, row.name])) : null;
   // The list leaves out a scenario that opens by its id alone, and one the server has let go: when it lacks the scenario
-  // loaded on Run, the server is asked for that one by its id, and only its answer that it holds none drops it.
-  const unlistedOnRun = onRunWorld && listed && !listed.has(onRunWorld.id) ? onRunWorld.id : null;
+  // loaded on Run or the one the visitor chose, the server is asked for that one by its id, and only its answer that it
+  // holds none drops it.
+  const unlisted = (asked: TwinWorld | null): string | null =>
+    (asked && listed && asked.id !== TWIN_DEFAULT_WORLD.id && !listed.has(asked.id) ? asked.id : null);
+  const unlistedOnRun = unlisted(onRunWorld);
   const { answer: onRunRead, again: readOnRunAgain } = useAnswer<ScenarioClientPayload>(unlistedOnRun, askWorld);
   const heldOnRun = onRunRead.status === 'gone' ? null : onRunWorld;
+  const unlistedChoice = draft.world?.id === onRunWorld?.id ? null : unlisted(draft.world);
+  const { answer: choiceRead, again: readChoiceAgain } = useAnswer<ScenarioClientPayload>(unlistedChoice, askWorld);
+  const opens = choiceRead.status === 'gone' ? null : unlistedChoice;
   const refreshWorlds = useCallback(() => {
     readWorldsAgain();
     readOnRunAgain();
-  }, [readWorldsAgain, readOnRunAgain]);
+    readChoiceAgain();
+  }, [readWorldsAgain, readOnRunAgain, readChoiceAgain]);
   useEffect(() => subscribeScenarioUpdates(window, refreshWorlds), [refreshWorlds]);
-  const { world, letGo } = twinWorld({ chosen: draft.world, example, onRun: heldOnRun, listed });
+  const { world, letGo } = twinWorld({ chosen: draft.world, example, onRun: heldOnRun, listed, opens });
   const ordered = worlds.status === 'ready' ? orderScenarios(worlds.value) : { bundled: [], yours: [] };
   const choices = twinWorldChoices({ ...ordered, known: heldOnRun ? [world, heldOnRun] : [world] });
 

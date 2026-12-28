@@ -1251,11 +1251,15 @@ Run a digital twin with one subject, one intervention and one leader. The endpoi
 
 On a model on your own computer the server checks the model, then starts the answer at once, since the compile and the run can take an hour: a 200, a space every 20 seconds, and the JSON when the run ends. A failure after that point is `{ "error": "..." }` with the 200 already sent, so read `artifact`, then `error`.
 
+On a hosted provider nothing is sent until the run is over, and a proxy in front of the server can give up on a long run before then. The run goes on. Its stream (`GET /events?run=<runKey>`) carries the same artifact in its `result` frame, so name a `runKey` in the body and read it there.
+
 **200 response**
 
 ```json
 { "artifact": { "metadata": { "mode": "turn-loop" } }, "durationMs": 48211, "runKey": "a1b2c3d4", "visitorId": "..." }
 ```
+
+On the hosted demo a caller that sent no `paracosm_visitor` cookie gets one with this answer, for the visitor its run is saved for.
 
 `artifact` is the run's whole `RunArtifact`, with `subject` and `intervention` recorded and `scenarioExtensions.outputPath` left out. The run holds the population its scenario declares (`setup.defaultPopulation`): 1 person in `product-first-week` and 1 patient in the clinic world, so `finalState.metrics.population` and each turn's `metrics.population` count that roster. A host-paid run on the hosted demo holds at most the demo's people cap of 30. Every department the scenario declares still reports: a roster smaller than the department list heads as many departments as it has people, and each of the others reports without a head. The route writes no output file. A run that finishes is saved as a session, as a `/setup` run is: `GET /sessions` lists it with `kind: "digital-twin"` and its subject's and its intervention's names, `GET /sessions/:id/replay` plays its frames back, its `result` frame with the artifact among them, and `DELETE /api/v1/runs/by-key/:id` with the session's id removes it. A run that fails, and one that is cut short by a stop, by its provider or by its caller's next run, writes no `result` frame and is not saved. The run is the arm with the intervention. Its control arm, the same subject, leader and seed with no intervention, runs from TypeScript with `twin.simulate()`. The run keeps no turn snapshots, so `forkFromArtifact()` and `replay()` refuse its artifact; run the twin from TypeScript with `captureSnapshots: true` to fork or replay it.
 

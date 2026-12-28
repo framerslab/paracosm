@@ -85,6 +85,13 @@ export interface InterventionDemoCardProps {
   onResult: (artifact: RunArtifact, runKey: string, acknowledged: string | null) => void;
   /** Returns false when the page has left the run and its failure should stay silent. */
   onError?: (message: string, runKey: string) => boolean | void;
+  /**
+   * Told that the run's answer never came from Paracosm: the connection
+   * dropped, or a proxy in front of the server gave up on a long run. True
+   * when the page goes on with the run from its stream, which brings its
+   * result or says how it ended; else the run is reported as failed.
+   */
+  onAnswerLost?: (runKey: string) => boolean;
   onRunStart?: (payload: {
     /** The key the run opens with on the event stream. */
     runKey: string;
@@ -379,7 +386,7 @@ const RUN_ERROR = 'The run failed on the server. Try again.';
 /** Where a twin's model calls go, as Settings says now. */
 const callFields = () => modelCallFields(sessionProviderKeys(readTabKeyOverrides()), safeLocalStorage());
 
-export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, onLaunchPending, onDraft }: InterventionDemoCardProps) {
+export function InterventionDemoCard({ onResult, onError, onAnswerLost, onRunStart, onLaunch, onLaunchPending, onDraft }: InterventionDemoCardProps) {
   // Read when the request goes out: the server may have answered since the press.
   // Where a view renders the card without the server's answers, a run that brings no key has no known payer.
   const facts = useServerFactsIfProvided();
@@ -557,7 +564,7 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         }),
       }).catch(() => undefined);
       if (!res) {
-        reportFailure(CONNECTION_ERROR);
+        if (!onAnswerLost?.(runKey)) reportFailure(CONNECTION_ERROR);
         return;
       }
       if (!res.ok) {
@@ -565,11 +572,15 @@ export function InterventionDemoCard({ onResult, onError, onRunStart, onLaunch, 
         const message = typeof body?.error === 'string' ? body.error.trim() : '';
         // The server holds no scenario of the world's id: its list is read again, so the card stops offering it.
         if (res.status === 404) twinRun.refreshWorlds();
+        // A 5xx with no word of Paracosm's own is a proxy's: the run can be going on behind it.
+        if (!message && res.status >= 500 && onAnswerLost?.(runKey)) return;
         reportFailure(message || RUN_ERROR);
         return;
       }
       // A run on a model on this machine answers 200 as it starts, so its failure comes in the body.
-      const body = await res.json() as { artifact?: RunArtifact; error?: unknown; visitorId?: string; runKey?: unknown } | null;
+      const body = await res.json().catch(() => undefined) as { artifact?: RunArtifact; error?: unknown; visitorId?: string; runKey?: unknown } | null | undefined;
+      // An answer cut in its body is lost as well.
+      if (body === undefined && onAnswerLost?.(runKey)) return;
       if (!body?.artifact) {
         reportFailure(typeof body?.error === 'string' && body.error.trim() ? body.error.trim() : RUN_ERROR);
         return;

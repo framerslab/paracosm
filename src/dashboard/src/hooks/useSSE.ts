@@ -5,7 +5,7 @@ import { eventKey } from './sseEventKey';
 import { createFeedHold, opensRunToJudge, type FeedHold } from './feedHold';
 import { ownAbort, ownEvent } from './forkHistory';
 import { consumeScenarioSwitched, subscribeLaunched } from '../scenario-sync';
-import { forgetTabRun, keepTabRun, readTabRun, tabRunHeader } from '../tab-run';
+import { forgetTabRun, keepTabRun, noteDroppedRun, readDroppedRun, readTabRun, tabRunHeader } from '../tab-run';
 import { FetchEventStream, type EventStream } from './fetchEventStream';
 import { refreshOnSimSaved, savedSessions } from './useSessions';
 import { RunProvenanceSchema } from '../../../engine/schema/primitives.js';
@@ -308,6 +308,9 @@ export interface OwnRun {
   validationFallbacks: ValidationFallbackBucket[];
   /** What the run's first frame says of it: its scenario, and the version of it the run plays. */
   runFacts: RunFacts | null;
+  /** What its `result` frame carried, and its errors: the page reads them where the run's own answer never came. */
+  results: SSEState['results'];
+  errors: string[];
 }
 
 /**
@@ -426,9 +429,11 @@ export function useSSE(options: UseSSEOptions = {}) {
   const retainedStopRef = useRef<string | null>(null);
   // The key of the run this page took off itself while the server went on
   // holding it (a Digital Twin's result the visitor cleared): the feed
-  // replays that run on every connect, and the page skips it. It lasts until
-  // the page is loaded again. Read when an event arrives, as above.
-  const droppedRunKeyRef = useRef<string | null>(null);
+  // replays that run on every connect, and the page skips it. The tab keeps
+  // it (tab-run.ts), so a reload skips the run too. Read when an event
+  // arrives, as above.
+  const [droppedBefore] = useState(readDroppedRun);
+  const droppedRunKeyRef = useRef<string | null>(droppedBefore);
   // Whether the feed is on that run: its frames are skipped until another
   // run opens. A launch empties the page and forgets the key of the run it
   // held (runKeyRef), while the feed can go on sending the last run's frames
@@ -554,16 +559,23 @@ export function useSSE(options: UseSSEOptions = {}) {
    * Takes the run on the page off it and leaves what the server holds of it
    * alone: nothing is posted. The feed does not bring that run back to this
    * page. A saved replay's run goes with the replay, which the caller leaves
-   * next; a run from a file is no run of the feed's, and just goes.
+   * next. A run from a file is no run of the feed's: it goes, and the stream
+   * is opened again, since a run that opened behind the file did so unseen
+   * and the page has to judge it from its first frame.
    */
   const dropRun = useCallback((): void => {
-    const key = shownFromFileRef.current ? null : runKeyRef.current;
-    if (key !== null) droppedRunKeyRef.current = key;
-    if (replaySessionId && !shownFromFileRef.current) return;
+    const fromFile = shownFromFileRef.current;
+    const key = fromFile ? null : runKeyRef.current;
+    if (key !== null) {
+      droppedRunKeyRef.current = key;
+      noteDroppedRun(key);
+    }
+    if (replaySessionId && !fromFile) return;
     clearLocalRun();
     runKeyRef.current = key;
     // The feed is on that run until another opens.
     if (key !== null) feedOnDroppedRunRef.current = true;
+    if (fromFile) reconnectRef.current?.();
   }, [clearLocalRun, replaySessionId]);
 
   /**
@@ -667,6 +679,7 @@ export function useSSE(options: UseSSEOptions = {}) {
     const feedOnIt = runKeyRef.current === own;
     if (feedOnIt) {
       droppedRunKeyRef.current = own;
+      noteDroppedRun(own);
       feedOnDroppedRunRef.current = true;
     }
     if (waitingRunKeyRef.current !== null) {
@@ -1230,7 +1243,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             ...emptyRun(),
             ownRunScenarioId: isOwnRun ? id : null,
             heldOwnRun: prev.ownRunScenarioId !== null && !isOwnRun
-              ? { events: prev.events, isComplete: true, validationFallbacks: prev.validationFallbacks, runFacts: prev.runFacts }
+              ? { events: prev.events, isComplete: true, validationFallbacks: prev.validationFallbacks, runFacts: prev.runFacts, results: prev.results, errors: prev.errors }
               : prev.heldOwnRun,
           }));
         } else if (newRun && fork && !replaySessionId) {
@@ -1508,13 +1521,20 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // pipeline. Dedupe keyed on status+id so buffer replay after
       // reconnect doesn't double-toast the same save.
       on('sim_saved', (e: MessageEvent) => {
-        if (skipped()) return;
+        // The run this page took off itself is saved all the same: the page
+        // says nothing of it, and the saved-run list takes it in.
+        const dropped = feedOnDroppedRunRef.current && !replaySessionId;
+        if (skipped() && !dropped) return;
         try {
           const data = JSON.parse(e.data);
           const evt: SimEvent = { type: 'sim_saved', leader: '', data };
           const key = `sim_saved|${runKeyRef.current ?? ''}|${data.status ?? ''}|${data.id ?? ''}|${data.reason ?? ''}`;
           if (seenEventKeys.has(key)) return;
           seenEventKeys.add(key);
+          if (dropped) {
+            void refreshOnSimSaved(savedSessions, data);
+            return;
+          }
           setState(prev => ({
             ...prev,
             events: [...prev.events, evt],
@@ -1618,7 +1638,10 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
   // A provider error stays: it is about the account, not the scenario.
   const ownRunElsewhere = state.ownRunScenarioId !== null && state.ownRunScenarioId !== scenarioId;
   const ownRun: OwnRun | null = state.heldOwnRun
-    ?? (ownRunElsewhere ? { events: state.events, isComplete: state.isComplete, validationFallbacks: state.validationFallbacks, runFacts: state.runFacts } : null);
+    ?? (ownRunElsewhere ? {
+      events: state.events, isComplete: state.isComplete, validationFallbacks: state.validationFallbacks, runFacts: state.runFacts,
+      results: state.results, errors: state.errors,
+    } : null);
   // The render that follows the page's leaving a saved replay comes before
   // the connection effect drops the replay's run. That render shows what the
   // effect will leave, so no view takes the replay's run for a new one (the

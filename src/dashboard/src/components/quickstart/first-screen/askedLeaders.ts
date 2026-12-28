@@ -11,7 +11,7 @@
  */
 import type { LeaderInfo } from '../../../hooks/useGameState.js';
 import type { ScenarioClientPayload } from '../../../hooks/useScenario.js';
-import { isLeader, MOST_OWN_LEADERS, placedLeaders, writtenLeaders, type ChosenLeaders, type RunLeader } from './runLeaders.js';
+import { isLeader, MOST_OWN_LEADERS, placedLeaders, type ChosenLeaders, type RunLeader } from './runLeaders.js';
 import { isRecord } from './scenarioStore.js';
 
 /** Session storage key of the leaders asked for, with their run's scenario. */
@@ -58,13 +58,14 @@ export function takeAskedLeaders(scenarioId: string, storage: () => TabStorage =
 
 /**
  * The visitor's leaders for a scenario with a run's own put in place, where
- * Paracosm would otherwise write a run of `size` new ones. Null where nothing
- * changes: Run holds that many leaders already, the run had another number of
- * them, or the visitor has a version of their own of a leader the scenario
- * writes, which this would replace.
+ * Paracosm would otherwise write a run of `size` new ones. They are kept for a
+ * run of that size alone, beside the visitor's own, so neither a leader the
+ * visitor wrote nor the scenario's pair gives way to them. Null where nothing
+ * changes: the scenario or the visitor fills a run of that size, or the run
+ * watched had another number of leaders.
  */
 export function withAskedLeaders(scenario: Pick<ScenarioClientPayload, 'presets'>, size: number, chosen: ChosenLeaders, asked: readonly RunLeader[]): ChosenLeaders | null {
-  if (asked.length !== size || placedLeaders(scenario, size, chosen) !== null) return null;
-  if (writtenLeaders(scenario).some((_, index) => Object.hasOwn(chosen.places ?? {}, index))) return null;
-  return { own: true, places: Object.fromEntries(asked.map((leader, index) => [index, leader])) };
+  const { asked: _before, ...held } = chosen;
+  if (asked.length !== size || placedLeaders(scenario, size, held) !== null) return null;
+  return { ...held, asked: { size, places: Object.fromEntries(asked.map((leader, index) => [index, leader])) } };
 }

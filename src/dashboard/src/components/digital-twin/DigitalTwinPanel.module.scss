@@ -264,8 +264,9 @@
   }
 }
 
-// Of five turns or more, a phone names every other one and the last.
+// Of four turns a phone names the first and the last, and of five or more every other one and the last.
 @media (max-width: 720px) {
+  .chartTurn:first-child:nth-last-child(4) ~ .chartTurn:not(:last-child),
   .chartTurn:first-child:nth-last-child(n + 5) ~ .chartTurn:nth-child(even):not(:last-child),
   .chartTurn:first-child:nth-last-child(n + 5) ~ .chartTurn:nth-last-child(2) {
     display: none;

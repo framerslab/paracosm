@@ -1177,6 +1177,9 @@ function AppContent() {
   const pageRunIsTwin = keptTwinArtifact !== null || twinPending
     || (interventionArtifact !== null && sse.ownRun === null && twinFeedShown);
   const menuOnTwin = pageRunIsTwin || (interventionArtifact !== null && activeTab === 'sim');
+  // Reports sets a run's leaders side by side under a verdict. A twin has one
+  // leader and no judge, running or finished, so Reports says where it is.
+  const reportsOnTwin = pageRunIsTwin || (interventionRunning !== null && sse.ownRun === null && twinFeedShown);
   const sharedSessionId = menuOnTwin && interventionArtifact !== null ? twinSavedId : currentSessionId;
 
   // Copy a deep link that opens the current run on the viz tab. Used
@@ -1327,20 +1330,25 @@ function AppContent() {
   const handleSimulationStarting = useCallback((starting: boolean) => {
     simulationStartingRef.current = starting;
   }, []);
+  // A twin that ended before its last turn has no result: Watch keeps the
+  // progress view as it stood, stopped, and the page stays on the tab it is on.
+  const keepTwinStopped = useCallback((runKey: string) => {
+    twinRunKeyRef.current = null;
+    twinResultKeyRef.current = runKey;
+    twinLeftReplayRef.current = null;
+    setTwinStop(stop => (stop?.runKey === runKey ? stop : { runKey, by: 'other' }));
+  }, []);
   const handleInterventionResult = useCallback((artifact: RunArtifact, runKey: string, acknowledged: string | null) => {
     if (runKey !== twinRunKeyRef.current) return;
-    twinRunKeyRef.current = null;
     // A twin that was stopped answers with what its engine had, marked
-    // aborted. That is no result: Watch keeps the progress view as it stood,
-    // stopped, and the page stays on the tab it is on. A twin a provider
-    // error ended keeps its panel, with the provider's words over it.
+    // aborted. A twin a provider error ended keeps its panel, with the
+    // provider's words over it.
     const cut = artifact as RunArtifact & { aborted?: unknown; providerError?: unknown };
     if (cut.aborted === true && !cut.providerError) {
-      twinResultKeyRef.current = runKey;
-      twinLeftReplayRef.current = null;
-      setTwinStop(stop => (stop?.runKey === runKey ? stop : { runKey, by: 'other' }));
+      keepTwinStopped(runKey);
       return;
     }
+    twinRunKeyRef.current = null;
     twinResultKeyRef.current = runKey;
     twinLeftReplayRef.current = null;
     setInterventionRunning(null);
@@ -1351,7 +1359,7 @@ function AppContent() {
     setUserTriggeredRun(true);
     // The result waits on Watch while a Start pressed on Simulation is out.
     if (!simulationStartingRef.current) setActiveTab('sim');
-  }, [setActiveTab]);
+  }, [setActiveTab, keepTwinStopped]);
   const handleInterventionDismiss = useCallback(() => {
     twinRunKeyRef.current = null;
     twinResultKeyRef.current = null;
@@ -1391,6 +1399,38 @@ function AppContent() {
     toast('error', 'Digital twin failed', message);
     return true;
   }, [leaveOwnRun, setActiveTab, toast, forgetTwinLaunch]);
+  // The twin whose answer was lost on its way here while the server went on
+  // with the run, by its run key: the phone slept, the network changed, or a
+  // proxy in front of the server gave up waiting for a long run. The run's
+  // stream, which comes back by itself, brings the result its answer would
+  // have, or says how the run ended, and Watch keeps the progress view
+  // meanwhile. A run the stream has not named may never have opened, so its
+  // lost answer is a failure.
+  const [twinAnswerLost, setTwinAnswerLost] = useState<string | null>(null);
+  const feedRunKeyRef = useRef(sse.runKey);
+  feedRunKeyRef.current = sse.runKey;
+  const handleInterventionAnswerLost = useCallback((runKey: string): boolean => {
+    if (runKey !== twinRunKeyRef.current || runKey !== feedRunKeyRef.current) return false;
+    setTwinAnswerLost(runKey);
+    return true;
+  }, []);
+  useEffect(() => {
+    if (twinAnswerLost === null) return;
+    // The page stopped that run, left it, or started another since.
+    if (twinRunKeyRef.current !== twinAnswerLost) {
+      setTwinAnswerLost(null);
+      return;
+    }
+    const onFeed = sse.runKey === twinAnswerLost;
+    const run = sse.ownRun ?? (onFeed ? { results: sse.results, errors: sse.errors, isComplete: shownRunComplete } : null);
+    const artifact = twinArtifactOf(run?.results);
+    if (!artifact && onFeed && run !== null && !run.isComplete) return;
+    setTwinAnswerLost(null);
+    if (artifact) handleInterventionResult(artifact, twinAnswerLost, twinAnswerLost);
+    else if (run?.errors.length) handleInterventionError(`Intervention run failed: ${run.errors[0]}`, twinAnswerLost);
+    // Another run took its place, or the server let it go.
+    else keepTwinStopped(twinAnswerLost);
+  }, [twinAnswerLost, sse.runKey, sse.ownRun, sse.results, sse.errors, shownRunComplete, handleInterventionResult, handleInterventionError, keepTwinStopped]);
   // While the twin runs, the stream names its run: the run's own frame
   // carries the key the launch was posted under.
   const streamRunKey = sse.runKey;
@@ -1404,7 +1444,7 @@ function AppContent() {
     if (openingTwinKey !== null && streamRunKey === openingTwinKey) setOpeningTwinKey(null);
   }, [openingTwinKey, streamRunKey]);
   const cohortResultIds = shownRunComplete && !sse.isAborted
-    ? [...new Set(sse.results.flatMap(result => result.artifact?.metadata.runId ? [result.artifact.metadata.runId] : []))]
+    ? [...new Set(sse.results.flatMap(result => result?.artifact?.metadata?.runId ? [result.artifact.metadata.runId] : []))]
     : [];
   const cohortRunId = cohortResultIds.length > 2 ? cohortResultIds[0] : undefined;
   const forkEnded = sse.forkOutcome !== null && sse.forkOutcome.runKey === sse.runKey;
@@ -1678,6 +1718,8 @@ function AppContent() {
       try {
         const answer = await fetch(`/scenario?${new URLSearchParams({ id: played })}`, { cache: 'no-store' });
         if (answer.status === 404) return 'missing';
+        // A 503 is a scenario still loading, and its link answers with a page that asks again.
+        if (!answer.ok && answer.status !== 503) return 'unreachable';
       } catch {
         return 'unreachable';
       }
@@ -2050,6 +2092,7 @@ function AppContent() {
                   onInterventionResult={handleInterventionResult}
                   onInterventionLaunch={handleInterventionLaunch}
                   onInterventionError={handleInterventionError}
+                  onInterventionAnswerLost={handleInterventionAnswerLost}
                   twinOpening={openingTwinKey !== null}
                   onSimulationStarting={handleSimulationStarting}
                 />
@@ -2208,13 +2251,13 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <ReportView key={shownRun} state={showPairUsage || sse.runFacts?.payer === 'server' ? gameState : {
+                  {reportsOnTwin ? <EmptyTab kind="twin" /> : <ReportView key={shownRun} state={showPairUsage || sse.runFacts?.payer === 'server' ? gameState : {
                     ...gameState, cost: { totalTokens: 0, totalCostUSD: 0, llmCalls: 0 }, costByActor: {},
                   }} verdict={ownVerdict ?? sse.verdict} shownRun={shownRun} runFacts={sse.runFacts}
                     replay={replaySessionId} onSave={menuSave ?? handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
                     provenance={sse.provenance} reportSections={scenario.ui.reportSections} feedRead={sse.feedRead}
                     scenarioRetrying={scenarioFailed} feedFailed={sse.status === 'error'} retryFeed={sse.reconnect}
-                    runStarting={runStarting} />
+                    runStarting={runStarting} />}
                 </section>
               )}
 

@@ -57,6 +57,8 @@ export interface OpenedRun {
   runKey: string;
   /** The visitor the run belongs to. */
   visitorId: string;
+  /** The Set-Cookie that makes a caller who sent no cookie the visitor the run belongs to; absent for any other caller. */
+  setCookie?: string;
   /** Writes one of the run's events; once the run is replaced or cleared, its events go nowhere. */
   broadcast: BroadcastFn;
   /** Fires when the run is stopped, replaced or left by every viewer. */
@@ -1516,5 +1518,5 @@ async function runTwin(
     durationMs,
     runKey,
     ...(opened ? { visitorId: opened.visitorId } : {}),
-  });
+  }, opened?.setCookie ? { 'Set-Cookie': opened.setCookie } : {});
 }

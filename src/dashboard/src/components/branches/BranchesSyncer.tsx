@@ -55,19 +55,17 @@ export function BranchesSyncer({ sse }: { sse: BranchesSyncerSSEShape }) {
 
   // useSSE.reset() clears events + results before a new parent run.
   // Mirror that boundary into BranchesContext so stale branches from
-  // the prior run do not remain visible against the new parent.
+  // the prior run do not remain visible against the new parent. The places
+  // read so far start over with every emptied page: a run that set no parent
+  // (a digital twin's) moved them too, and the next run's results count from
+  // the first again.
   useEffect(() => {
-    if (
-      sse.events.length === 0 &&
-      sse.results.length === 0 &&
-      (state.parent || state.branches.length > 0)
-    ) {
-      lastResultIndex.current = -1;
-      lastErrorCount.current = 0;
-      lastAborted.current = false;
-      lastTurnByLocalId.current = {};
-      dispatch({ type: 'PARENT_RESET' });
-    }
+    if (sse.events.length > 0 || sse.results.length > 0) return;
+    lastResultIndex.current = -1;
+    lastErrorCount.current = 0;
+    lastAborted.current = false;
+    lastTurnByLocalId.current = {};
+    if (state.parent || state.branches.length > 0) dispatch({ type: 'PARENT_RESET' });
   }, [sse.events.length, sse.results.length, state.parent, state.branches.length, dispatch]);
 
   // Walk new result events. PARENT_COMPLETE fires for each non-fork
@@ -79,7 +77,7 @@ export function BranchesSyncer({ sse }: { sse: BranchesSyncerSSEShape }) {
     if (results.length - 1 <= lastResultIndex.current) return;
     for (let i = lastResultIndex.current + 1; i < results.length; i++) {
       const r = results[i];
-      if (!r.artifact) continue;
+      if (!r?.artifact) continue;
       // A digital twin's run is no parent to fork.
       if (twinArtifactOf([r]) !== null) continue;
       if (r.forkedFrom) {

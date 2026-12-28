@@ -4473,8 +4473,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
                   ...(calls.baseUrl ? { baseUrl: calls.baseUrl } : {}),
                 }
               : null;
+            const { visitorId, setCookie } = runVisitorFor(req);
             const run = liveRuns.open({
-              visitorId: runVisitorFor(req).visitorId,
+              visitorId,
               kind: 'intervention',
               scenario,
               seedText: briefFor(scenario.id, req, compiledScenarioMeta.get(scenario.id)?.seedText) ?? null,
@@ -4505,6 +4506,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
             return {
               runKey: run.key,
               visitorId: run.visitorId,
+              ...(setCookie ? { setCookie } : {}),
               broadcast: liveRuns.broadcastFor(run),
               ...(run.controller ? { signal: run.controller.signal } : {}),
               finish: () => liveRuns.finish(run),

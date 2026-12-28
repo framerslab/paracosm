@@ -67,7 +67,7 @@ test('no two leaders share a name after one is taken out or put back', () => {
   };
   // Dietrich moves up to the first place; the second, put back, is the scenario's Dietrich too.
   const moved = withoutPlace(mars, 3, { own: true }, 0);
-  distinct(2, withPlace(moved, 1));
+  distinct(2, withPlace(2, moved, 1));
   // A leader the visitor named "Leader 3" keeps the name when the ones after it are counted again.
   for (let index = 0; index < 5; index++) distinct(4, withoutPlace(mars, 5, { own: true, places: { 0: { ...mine, name: 'Leader 3' } } }, index));
   for (let index = 0; index < 8; index++) distinct(7, withoutPlace(mars, 8, { own: true }, index));
@@ -97,7 +97,7 @@ test('an edited part is no longer marked as written by a model, and Put back rem
   const written = { ...aria, aiAuthorship: { model: 'gpt-6-luna', fields: ['name', 'instructions'] } };
   assert.deepEqual(editedLeader(written, { name: 'Ada' }).aiAuthorship, { model: 'gpt-6-luna', fields: ['instructions'] });
   assert.equal('aiAuthorship' in editedLeader(editedLeader(written, { name: 'Ada' }), { instructions: 'Go.' }), false);
-  assert.deepEqual(withPlace(withPlace({}, 0, mine), 0), { places: {} });
+  assert.deepEqual(withPlace(2, withPlace(2, {}, 0, mine), 0), { places: {} });
   // A name typed and typed back is no change.
   const [{ leader }] = placedLeaders(mars, 2)!;
   const typed = withEdit(mars, 2, {}, 0, editedLeader(leader, { name: 'Ada' }));

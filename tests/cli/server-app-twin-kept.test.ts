@@ -13,14 +13,21 @@
  * - A twin that failed, one its provider stopped and one its visitor stopped
  *   keep nothing.
  * - A local server keeps it in its one ring and lists it to its operator.
+ * - One that finished before the server stopped, its save not committed, is
+ *   saved once when the server is back.
+ * - A caller that sent no cookie gets one with the answer, for the visitor its
+ *   twin is saved for.
  *
  * Every test goes through createMarsServer over HTTP. Only the engine is
  * stubbed: `intervene` would call a model on every turn.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { openSessionStore, type SessionStore } from '../../src/server/stores/session.js';
-import { readReplay, readScenario, waitFor, withVisitors, type Frame } from './helpers/run-server.js';
+import { VISITOR_COOKIE, readReplay, readScenario, startServer, waitFor, withVisitors, type Frame } from './helpers/run-server.js';
 import type { Visitor } from './helpers/visitor.js';
 
 const HOSTED = { PARACOSM_HOSTED_DEMO: 'true', OPENAI_API_KEY: 'host-openai-key-of-this-test', PARACOSM_ENABLE_RUN_HISTORY_ROUTES: 'true' };
@@ -234,4 +241,48 @@ test('a local server keeps a finished twin in its one ring and lists it to its o
     assert.equal(deleted.status, 200, await deleted.clone().text());
     assert.deepEqual(await listSessions(visitor()), []);
   }, { extra: twinServer(finishes) });
+});
+
+test('a twin that finished before a restart, its save not committed, is saved once after it', async () => {
+  const appDir = mkdtempSync(join(tmpdir(), 'paracosm-twin-restart-'));
+  try {
+    const neverSaves: SessionStore = { ...memoryStore(), saveSession: () => new Promise(() => {}) };
+    const first = await startServer({ appDir, env: HOSTED, extra: { ...twinServer(finishes), sessionStore: neverSaves } });
+    const a = first.cookied();
+    const visitorId = a.cookies.get(VISITOR_COOKIE)!;
+    try {
+      const res = await a.post(TWIN_ROUTE, twinBody);
+      assert.equal(res.status, 200, await res.clone().text());
+      await waitFor(async () => (await readReplay(a)).some(f => f.event === 'complete'), 'the twin to finish');
+    } finally {
+      await first.close();
+    }
+    const second = await startServer({ appDir, env: HOSTED, extra: twinServer(finishes) });
+    try {
+      const again = second.visitor({ [VISITOR_COOKIE]: visitorId });
+      const rows = await waitFor(async () => { const r = await listSessions(again); return r.length > 0 && r; }, 'the twin to be saved after the restart', 5000);
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0].kind, 'digital-twin');
+      assert.deepEqual(rows[0].twin, { subject: 'Maria Chen', intervention: 'Semaglutide' });
+      assert.equal(rows[0].turnCount, 2);
+    } finally {
+      await second.close();
+    }
+  } finally {
+    rmSync(appDir, { recursive: true, force: true });
+  }
+});
+
+test('a caller with no cookie is given the visitor its twin is saved for, and lists it', async () => {
+  await withVisitors(async ({ visitor }) => {
+    const script = visitor();
+    const res = await script.post(TWIN_ROUTE, twinBody);
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.equal(script.cookies.get(VISITOR_COOKIE), (await res.json() as { visitorId?: string }).visitorId);
+    const rows = await waitFor(async () => { const r = await listSessions(script); return r.length > 0 && r; }, 'the twin to be saved', 5000);
+    assert.equal(rows[0].kind, 'digital-twin');
+    // A caller that sends its cookie is given none again.
+    const again = await script.post(TWIN_ROUTE, twinBody);
+    assert.deepEqual(again.headers.getSetCookie().filter(line => line.startsWith(`${VISITOR_COOKIE}=`)), []);
+  }, { env: HOSTED, extra: twinServer(finishes) });
 });

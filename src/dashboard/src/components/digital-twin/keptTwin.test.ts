@@ -114,6 +114,7 @@ test('a twin\'s file is named by its subject and its count of events', () => {
   assert.equal(twinFileName(twin, 21), 'digital-twin-maria-chen-21events.json');
   assert.equal(twinFileName({ ...twin, subject: { id: 'persona-dana', name: '  ' } } as unknown as RunArtifact, 3), 'digital-twin-persona-dana-3events.json');
   assert.equal(twinFileName({ ...twin, subject: undefined } as unknown as RunArtifact, 3), 'digital-twin-3events.json');
+  assert.equal(twinFileName({ ...twin, subject: { id: 42 } } as unknown as RunArtifact, 3), 'digital-twin-42-3events.json');
   assert.equal(twinFileName({ ...twin, subject: { id: 's', name: `${'A very long name '.repeat(5)}` } } as unknown as RunArtifact, 3).length <= 'digital-twin--3events.json'.length + 40, true);
   assert.doesNotMatch(twinFileName({ ...twin, subject: { id: 's', name: '../../etc/passwd' } } as unknown as RunArtifact, 1), /[/\\.]{2}|\//);
 });

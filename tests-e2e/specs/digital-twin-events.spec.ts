@@ -38,6 +38,11 @@
  * Watch keeps what arrived: the turn it stopped at, the events and their
  * playback, and the way back to the card, whose fields are as they were. A
  * stopped twin shows no result.
+ *
+ * A twin's answer comes once its run is over, so a long run's can be lost on
+ * the way: a phone that sleeps, a network that changes, a proxy that gives up
+ * waiting. The page took the run for failed and let go of it while the server
+ * went on. It follows the run on its stream now, to its result or its end.
  */
 import { readFileSync } from 'node:fs';
 import { test, expect, type Page, type Route } from '@playwright/test';
@@ -372,6 +377,11 @@ test.describe('Digital Twin events @twin', () => {
     await expect(playback(page, ROWS)).toBeVisible();
     await expect(page.getByRole('button', { name: 'Replay', exact: true })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: /^Watching a saved digital twin: Maria Chen, 12-week semaglutide/ })).toBeVisible();
+    // Reports, which sets a run's leaders side by side under a verdict, says where the twin is.
+    await openTab(page, 'reports');
+    await expect(page.getByRole('heading', { name: 'A digital twin has no report.', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'Open Watch', exact: true }).click();
+    await expect(result(page)).toBeVisible();
     // The two-column run view is not drawn for it, and its address asks for no turn.
     await expect(page.getByRole('slider', { name: 'Run line' })).toHaveCount(0);
     await expect(page).not.toHaveURL(/watchPlay/);
@@ -734,6 +744,50 @@ test.describe('Digital Twin events @twin', () => {
     await expect(runTab(page)).toHaveAttribute('aria-current', 'page');
   });
 
+  /**
+   * Lets the twin's request through to the server, which runs `subjectId` to
+   * its end, and gives the page `answer` in place of the server's own when the
+   * returned function is called.
+   */
+  async function loseAnswer(page: Page, subjectId: string, answer: (route: Route) => Promise<void>): Promise<() => void> {
+    let lose = () => {};
+    const lost = new Promise<void>(resolve => { lose = resolve; });
+    await page.route(TWIN_ROUTE, async route => {
+      const body = route.request().postDataJSON() as { subject: Record<string, unknown> };
+      void route.fetch({ postData: JSON.stringify({ ...body, subject: { ...body.subject, id: subjectId } }) }).catch(() => undefined);
+      await lost;
+      await answer(route);
+    });
+    return lose;
+  }
+
+  for (const { name, answer } of [
+    { name: 'a connection that drops', answer: (route: Route) => route.abort('connectionreset') },
+    { name: 'a proxy that gives up waiting', answer: (route: Route) => route.fulfill({ status: 524, contentType: 'text/html', body: '<h1>A timeout occurred</h1>' }) },
+  ]) {
+    test(`${name} takes a twin's answer, and the page goes on with the run to its result`, async ({ page }) => {
+      const lose = await loseAnswer(page, TWIN_ENGINE_SLOW, answer);
+      await startRun(page);
+      await expect(page.getByText('Turn 1: HbA1c is falling.')).toBeVisible();
+      lose();
+      await twinAnswerHandled(page);
+      // The run's stream brings the result, and the server saves the run as any finished twin's.
+      await expect(result(page)).toBeVisible();
+      await expect(playback(page, ROWS)).toBeVisible();
+      await expect(page.getByText('Digital twin failed')).toHaveCount(0);
+      await savedTwinId(page);
+    });
+  }
+
+  test('a twin that failed while its answer was lost says why', async ({ page }) => {
+    const lose = await loseAnswer(page, TWIN_ENGINE_FAILS, route => route.abort('connectionreset'));
+    await startRun(page);
+    await expect(page.getByText('Week 4 labs').first()).toBeVisible();
+    lose();
+    await expect(twinActions(page).getByRole('alert')).toHaveText(`Intervention run failed: ${TWIN_ENGINE_ERROR}`);
+    await expect(running(page)).toHaveCount(0);
+  });
+
   test('a run in the page\'s scenario that takes the feed leaves the twin\'s progress and playback as they were', async ({ page }) => {
     // The answer and the stream come from here, as in the reconnect tests
     // below, so another visitor's run can arrive during this page's twin.
@@ -872,6 +926,10 @@ test.describe('Digital Twin events @twin', () => {
     await openTab(page, 'sim');
     await expect(noRunOnPage(page)).toBeVisible();
     await expect(result(page)).toHaveCount(0);
+    // A reload of the tab replays the run once more, and the page stays without it.
+    await page.reload();
+    await expect(noRunOnPage(page)).toBeVisible();
+    await expect(result(page)).toHaveCount(0);
 
     // Start empties the page for the run it asks for. The feed is on the cleared twin until another run opens, and
     // the frames it sends of that one before then are none of the new run's.
@@ -962,6 +1020,20 @@ test.describe('Digital Twin events @twin', () => {
     await expect(page.getByText('broken.json holds a digital twin’s result that cannot be read.')).toBeVisible();
     await expect(page.getByRole('dialog', { name: 'Load simulation' })).toHaveCount(0);
     await expect(page.getByTestId('kind-line')).toHaveCount(0);
+  });
+
+  test('a twin\'s file that says nothing of its run opens with what it holds', async ({ page }) => {
+    await page.goto('/sim?tab=studio');
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Choose a file', exact: true }).click();
+    const file = {
+      kind: 'digital-twin', schemaVersion: 3, events: twinEvents(LEADER),
+      results: [{ leader: LEADER, artifact: { subject: { name: SUBJECT }, intervention: { name: CHANGE } } }],
+    };
+    await (await chooser).setFiles({ name: 'bare.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(file)) });
+    await page.getByRole('dialog', { name: 'Load simulation' }).getByRole('button', { name: /^(Load|Replace current simulation)$/ }).click();
+    await expect(result(page)).toBeVisible();
+    await expect(resultPanel(page).getByText(SUBJECT, { exact: true })).toBeVisible();
   });
 });
 

@@ -93,6 +93,9 @@ export interface QuickstartViewProps {
   /** Returns the visitor to the Run tab after a digital-twin failure.
    *  Returns false if the visitor has already left that run. */
   onInterventionError?: (message: string, runKey: string) => boolean | void;
+  /** Forwarded to the InterventionDemoCard: the run's answer was lost on its
+   *  way. Returns true when App.tsx goes on with the run from its stream. */
+  onInterventionAnswerLost?: (runKey: string) => boolean;
 }
 
 /** The fields of /setup's answer a launch reads: where the run opens, its key and the token this tab keeps of it. */
@@ -150,7 +153,7 @@ function mapLaunchErrorToMessage(raw: string): string {
 }
 
 /** Keeps Run drafts and compile state mounted while Watch receives events. */
-export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, twinOpening, onSimulationStarting }: QuickstartViewProps) {
+export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, onInterventionAnswerLost, twinOpening, onSimulationStarting }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { adminConfig } = useServerFacts();
   const { toast } = useToast();
@@ -462,6 +465,7 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
             onRunStart={onInterventionStart}
             onLaunch={onInterventionLaunch}
             onError={onInterventionError}
+            onAnswerLost={onInterventionAnswerLost}
             onLaunchPending={setTwinPending}
             onDraft={setTwinDraft}
           />

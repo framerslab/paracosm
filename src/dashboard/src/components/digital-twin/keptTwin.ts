@@ -134,7 +134,8 @@ function fileWord(text: string): string {
 
 /** The name a twin's run file downloads under, by its subject's name, else its id: "digital-twin-maria-chen-21events.json". */
 export function twinFileName(artifact: RunArtifact, eventCount: number): string {
-  const subject = fileWord(artifact.subject?.name?.trim() || artifact.subject?.id || '');
+  // A file made elsewhere can name its subject by a number.
+  const subject = fileWord(String(artifact.subject?.name?.trim() || artifact.subject?.id || ''));
   return `digital-twin-${subject ? `${subject}-` : ''}${eventCount}events.json`;
 }
 
