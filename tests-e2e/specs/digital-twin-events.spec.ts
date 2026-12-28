@@ -84,6 +84,8 @@ const CHANGE = '12-week semaglutide + lifestyle protocol';
 const downloadKey = (page: Page) => page.getByRole('button', { name: 'Download file', exact: true });
 /** A saved twin's row in Library, by the id the server saved it under. */
 const libraryRow = (page: Page, id: string) => page.locator(`#tabpanel-library tr[data-run-key="saved:${id}"]`);
+/** Where the browser keeps its own copies of runs (hooks/useLocalHistory.helpers.ts). */
+const HISTORY_KEY = 'paracosm-local-history-v2';
 const libraryPanel = (page: Page) => page.getByTestId('library-run-panel');
 
 /**
@@ -831,7 +833,7 @@ test.describe('Digital Twin events @twin', () => {
       { id: 'patient-maria-2026', name: SUBJECT },
       { id: 'glp1-12wk-protocol', name: CHANGE, description: 'A 12-week protocol.' },
     );
-    const body = [
+    let body = [
       sse('connected', {}),
       sse('active_scenario', { id: 'mars-genesis', name: 'mars-genesis', runKey: 'a-finished-twins-run', kind: 'intervention', forkedFrom: null }),
       sse('status', { phase: 'parallel', maxTurns: 2, actors: [{ name: LEADER, archetype: 'The Methodical Evaluator' }] }),
@@ -858,6 +860,96 @@ test.describe('Digital Twin events @twin', () => {
     await openTab(page, 'sim');
     await expect(noRunOnPage(page)).toBeVisible();
     await expect(result(page)).toHaveCount(0);
+
+    // Start empties the page for the run it asks for. The feed is on the cleared twin until another run opens, and
+    // the frames it sends of that one before then are none of the new run's.
+    await refuseRuns(page);
+    body = [sse('connected', {}), ...twinEvents(LEADER).map(event => sse('sim', event)), sse('replay_done', {})].join('');
+    await pressStart(page);
+    await expect(page.getByTestId('start-failure')).toHaveText(RUN_DID_NOT_START);
+    const started = served;
+    await expect.poll(() => served).toBeGreaterThan(started + 1);
+    await openTab(page, 'sim');
+    await expect(noRunOnPage(page)).toBeVisible();
+    await expect(page.getByText('Week 8 labs')).toHaveCount(0);
+  });
+
+  test('the run actions menu on a kept twin copies its link to Watch and saves its own file', async ({ page, context, baseURL }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: baseURL });
+    await startRun(page);
+    await expect(result(page)).toBeVisible();
+    const id = await savedTwinId(page);
+    await page.goto(`/sim?replay=${id}&tab=sim`);
+    await expect(result(page)).toBeVisible();
+
+    // The link opens the twin where its result is: on Watch, never on Visualization.
+    await page.getByRole('button', { name: 'Open run actions menu' }).click();
+    await expect(page.getByRole('menuitem', { name: /Share viz link/ })).toHaveCount(0);
+    await page.getByRole('menuitem', { name: 'Copy link', exact: true }).click();
+    await expect(page.getByRole('status', { name: 'Share link' }).getByRole('textbox', { name: 'Link to this run' }))
+      .toHaveValue(new RegExp(`/sim\\?replay=${id}&tab=sim$`));
+
+    // Save writes the file Download file writes: a twin's, in the twin's own scenario, on a page whose scenario is another.
+    await page.getByRole('button', { name: 'Open run actions menu' }).click();
+    const [saved] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: 'Save', exact: true }).click()]);
+    expect(saved.suggestedFilename()).toMatch(/^digital-twin-maria-chen-\d+events\.json$/);
+    const file = JSON.parse(readFileSync(await saved.path(), 'utf8')) as { kind?: string; scenario?: { id?: string } };
+    expect(file.kind).toBe('digital-twin');
+    expect(file.scenario?.id).toBe('t2d-glp1-protocol');
+  });
+
+  test('Delete on a kept twin takes the copy this browser keeps of its run as well', async ({ page }) => {
+    await startRun(page);
+    await expect(result(page)).toBeVisible();
+    const id = await savedTwinId(page);
+    const { sessions } = await (await page.request.get('/sessions')).json() as { sessions: Array<{ id: string; launchKey?: string }> };
+    const launchKey = sessions.find(session => session.id === id)?.launchKey;
+    expect(launchKey, 'the list names the key of the twin\'s run').toBeTruthy();
+    // The copy a page keeps of a twin run in its own scenario: under the run's key, with no replay of its own.
+    const artifact = twinArtifact(
+      { id: 'patient-maria-2026', name: SUBJECT },
+      { id: 'glp1-12wk-protocol', name: CHANGE, description: 'A 12-week protocol.' },
+    );
+    await page.evaluate(({ key, copy }) => window.localStorage.setItem(key, JSON.stringify([copy])), {
+      key: HISTORY_KEY,
+      copy: {
+        id: 1_800_000_000_000, createdAt: new Date().toISOString(), scenarioShortName: 'Mars Genesis', runKey: launchKey, verdict: null,
+        events: twinEvents(LEADER), results: [{ leader: LEADER, summary: {}, fingerprint: null, artifact }],
+        summary: { actorNames: [LEADER], turnCount: 2, eventCount: twinEvents(LEADER).length },
+      },
+    });
+    await page.goto('/sim?tab=library');
+    const row = libraryRow(page, id);
+    await expect(row).toBeVisible();
+    // One run is one row: the server's, with the browser's copy behind it.
+    await expect(page.locator('#tabpanel-library [data-run-key^="browser:"]')).toHaveCount(0);
+    await row.click();
+    await libraryPanel(page).getByRole('button', { name: 'Delete', exact: true }).click();
+    await page.getByRole('alertdialog', { name: 'Delete this run?' }).getByRole('button', { name: 'Delete this run' }).click();
+    await expect(row).toHaveCount(0);
+    await expect.poll(() => page.evaluate(key => (JSON.parse(window.localStorage.getItem(key) ?? '[]') as unknown[]).length, HISTORY_KEY)).toBe(0);
+    await page.reload();
+    await expect(page.locator('#tabpanel-library')).toBeVisible();
+    await expect(page.locator('#tabpanel-library [data-run-key^="browser:"]')).toHaveCount(0);
+    await expect(libraryRow(page, id)).toHaveCount(0);
+  });
+
+  test('a twin\'s file that holds no result, or one that cannot be read, is refused by its name', async ({ page }) => {
+    await page.goto('/sim?tab=studio');
+    const choose = async (name: string, value: unknown) => {
+      const chooser = page.waitForEvent('filechooser');
+      await page.getByRole('button', { name: /^Choose (a|another) file$/ }).click();
+      await (await chooser).setFiles({ name, mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value)) });
+    };
+    const file = { kind: 'digital-twin', schemaVersion: 3, events: twinEvents(LEADER) };
+    await choose('emptied.json', { ...file, results: [] });
+    await expect(page.getByText('emptied.json is marked as a digital twin’s saved run, and it holds no twin’s result to open.')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Load simulation' })).toHaveCount(0);
+    const broken = { ...twinArtifact({ id: 's', name: SUBJECT }, { id: 'i', name: CHANGE }), trajectory: { timepoints: { 0: {} } } };
+    await choose('broken.json', { ...file, results: [{ leader: LEADER, artifact: broken }] });
+    await expect(page.getByText('broken.json holds a digital twin’s result that cannot be read.')).toBeVisible();
+    await expect(page.getByRole('dialog', { name: 'Load simulation' })).toHaveCount(0);
+    await expect(page.getByTestId('kind-line')).toHaveCount(0);
   });
 });
 

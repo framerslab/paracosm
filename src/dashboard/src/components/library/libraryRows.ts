@@ -174,6 +174,7 @@ export function savedRow(meta: StoredSessionMeta, names: ReadonlyMap<string, str
     openId: meta.id,
     sessionId: meta.id,
     durationMs: meta.durationMs,
+    ...(meta.launchKey ? { launchKey: meta.launchKey } : {}),
     title: meta.title,
     ...(meta.kind === 'digital-twin' ? twinRow(meta.twin ?? { subject: '', intervention: '' }) : {}),
   };

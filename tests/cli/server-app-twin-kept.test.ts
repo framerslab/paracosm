@@ -82,6 +82,7 @@ interface SessionRow {
   totalCostUSD?: number;
   title?: string;
   recorded?: boolean;
+  launchKey?: string;
 }
 
 async function listSessions(v: Visitor): Promise<SessionRow[]> {
@@ -126,6 +127,10 @@ test('a finished twin is saved for its visitor on the hosted demo: listed as a t
     assert.equal(row.turnCount, 2);
     assert.equal(row.totalCostUSD, 0.042, "the cost its artifact records");
     assert.equal(row.recorded, false, 'no run record holds it: the Library lists it as a row of its own');
+    // The run's own key, which the copy its browser keeps carries: the Library deletes that copy with the row.
+    const opened = (await readReplay(a)).find(f => f.event === 'active_scenario')!;
+    assert.equal(typeof opened.data.runKey, 'string');
+    assert.equal(row.launchKey, opened.data.runKey);
     assert.deepEqual(await listSessions(b), [], "another visitor's list does not hold it");
 
     // The probe a page makes before it opens the replay names it a twin too.

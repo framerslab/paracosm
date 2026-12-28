@@ -120,8 +120,10 @@ test('a digital twin\'s saved run is a row that says so, named by its subject an
   const row = savedRow({
     id: 'twin-1', createdAt: Date.parse('2026-12-08T09:14:00.000Z'), eventCount: 21, kind: 'digital-twin',
     twin: { subject: 'Maria Chen', intervention: 'Semaglutide' }, scenarioId: 't2d-glp1-protocol', scenarioName: 'T2D + GLP-1 Care',
-    leaderA: 'Cautious Methodical Evaluator', turnCount: 2, totalCostUSD: 0.018, trajectory: [1, 1],
+    leaderA: 'Cautious Methodical Evaluator', turnCount: 2, totalCostUSD: 0.018, trajectory: [1, 1], launchKey: 'launch-1',
   }, new Map());
+  // The key this browser's own copy of the run carries: a delete takes that copy by it.
+  assert.equal(row.launchKey, 'launch-1');
   assert.equal(row.key, 'saved:twin-1');
   assert.deepEqual(row.twin, { subject: 'Maria Chen', intervention: 'Semaglutide' });
   assert.equal(ownTitle(row), 'Maria Chen, Semaglutide');

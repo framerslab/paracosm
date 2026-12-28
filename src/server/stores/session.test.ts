@@ -453,13 +453,13 @@ test("a digital twin's run is marked as one, named by its subject and its change
   await store.close();
 });
 
-test('a run whose result names no subject or no change is not marked a digital twin', async () => {
+test('a run whose result records no subject or no change is not marked a digital twin', async () => {
   const store = openSessionStore(':memory:');
   for (const artifact of [
     { metadata: { runId: 'sim-1' }, cost: { totalUSD: 0.5 } },
     { metadata: { runId: 'sim-2' }, subject: twinArtifact.subject },
     { metadata: { runId: 'sim-3' }, intervention: twinArtifact.intervention },
-    { metadata: { runId: 'sim-4' }, subject: { id: 's', name: '   ' }, intervention: twinArtifact.intervention },
+    { metadata: { runId: 'sim-4' }, subject: 'Maria Chen', intervention: 'Semaglutide' },
   ]) {
     const { id } = await store.saveSession(twinEvents(artifact));
     const meta = (await store.getSession(id))?.meta;
@@ -467,6 +467,21 @@ test('a run whose result names no subject or no change is not marked a digital t
     assert.equal(meta?.twin, undefined, JSON.stringify(artifact));
     // Without a twin's artifact the cost is the frames' own: the leader's last tracker.
     assert.equal(meta?.totalCostUSD, 0.02, JSON.stringify(artifact));
+  }
+  await store.close();
+});
+
+test('a twin whose name is only spaces is a digital twin all the same, that name empty', async () => {
+  const store = openSessionStore(':memory:');
+  for (const [subject, intervention, twin] of [
+    ['   ', 'Semaglutide', { subject: '', intervention: 'Semaglutide' }],
+    ['Maria Chen', ' ', { subject: 'Maria Chen', intervention: '' }],
+    [' ', ' ', { subject: '', intervention: '' }],
+  ] as const) {
+    const { id } = await store.saveSession(twinEvents({ ...twinArtifact, subject: { id: 's', name: subject }, intervention: { id: 'i', name: intervention } }));
+    const meta = (await store.getSession(id))?.meta;
+    assert.equal(meta?.kind, 'digital-twin', JSON.stringify(twin));
+    assert.deepEqual(meta?.twin, twin);
   }
   await store.close();
 });
