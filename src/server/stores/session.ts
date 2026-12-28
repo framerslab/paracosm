@@ -69,7 +69,7 @@ export interface TimestampedEvent {
  */
 export type SessionKind = 'digital-twin';
 
-/** The subject a digital twin ran and the change it tested, each by the name its artifact records. */
+/** The subject a digital twin ran and the change it tested, each by the name its artifact records; empty where that name is blank. */
 export interface SessionTwin {
   subject: string;
   intervention: string;
@@ -750,25 +750,27 @@ interface SessionRow extends SessionMetaRow {
 /** The longest name a listing keeps of a twin's subject or change: the route's own bound on each. */
 const TWIN_NAME_MAX = 120;
 
-/** A stored or given pair of names as a {@link SessionTwin}; undefined unless both are there. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** A stored or given pair of names as a {@link SessionTwin}, each empty where it is blank or no text; undefined for no pair. */
 function readSessionTwin(value: unknown): SessionTwin | undefined {
-  if (!value || typeof value !== 'object') return undefined;
-  const { subject, intervention } = value as { subject?: unknown; intervention?: unknown };
-  const subjectName = typeof subject === 'string' ? subject.trim().slice(0, TWIN_NAME_MAX) : '';
-  const interventionName = typeof intervention === 'string' ? intervention.trim().slice(0, TWIN_NAME_MAX) : '';
-  return subjectName && interventionName ? { subject: subjectName, intervention: interventionName } : undefined;
+  if (!isRecord(value)) return undefined;
+  const name = (part: unknown): string => (typeof part === 'string' ? part.trim().slice(0, TWIN_NAME_MAX) : '');
+  return { subject: name(value.subject), intervention: name(value.intervention) };
 }
 
 /**
  * The subject and the change a run's artifact records, by name. An artifact
  * that records both is a digital twin's: on this server only
- * `POST /api/quickstart/simulate-intervention` gives a run a subject.
- * Undefined for any other artifact.
+ * `POST /api/quickstart/simulate-intervention` gives a run a subject. It is
+ * one whatever it names them: the route takes a name of spaces alone, which
+ * is listed as an empty one. Undefined for any other artifact.
  */
 export function twinOfArtifact(artifact: unknown): SessionTwin | undefined {
-  if (!artifact || typeof artifact !== 'object') return undefined;
-  const { subject, intervention } = artifact as { subject?: { name?: unknown } | null; intervention?: { name?: unknown } | null };
-  return readSessionTwin({ subject: subject?.name, intervention: intervention?.name });
+  if (!isRecord(artifact) || !isRecord(artifact.subject) || !isRecord(artifact.intervention)) return undefined;
+  return readSessionTwin({ subject: artifact.subject.name, intervention: artifact.intervention.name });
 }
 
 function rowToMeta(row: SessionMetaRow): SessionMeta {

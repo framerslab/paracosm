@@ -48,6 +48,8 @@ export interface StoredSessionMeta {
    * when the server cannot tell.
    */
   recorded?: boolean;
+  /** The key its launch was run under, which this browser's own copy of the run carries; on a session no record holds. */
+  launchKey?: string;
   /** How the run ended, read from its frames; on a session no record holds. */
   outcome?: import('../../../server/services/run-groups.js').RunOutcome;
   /** Its first leader's population a turn, up to 8 points; on a session no record holds. */

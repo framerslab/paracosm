@@ -484,7 +484,10 @@ and its change, with its scenario, turns, date and cost. Its row has
 **Delete**; **Reports** and **Compare** are for a Simulation's runs, as the
 open run says. **Download file** on the result writes the twin's run file,
 which **Choose a file** in Studio, or a drop on the dashboard, opens in the
-same view. **Clear · run another** takes the result off the page and returns
+same view; a file that holds no twin's result, or one that cannot be read, is
+refused by its name. While the result is open, **Save** in the run actions menu
+writes that same file, and **Copy link** there copies the saved run's address,
+which opens on Watch. **Clear · run another** takes the result off the page and returns
 to the Digital twin tab; the saved run stays in Library until it is deleted
 there or newer runs take its place. A twin that failed, was stopped or was
 replaced by another run keeps nothing. On Watch, a result opened again shows
@@ -543,7 +546,7 @@ The dashboard ships two ways to produce a shareable run link, both landing the v
 
 **From the dashboard UI** — four places copy `paracosm.agentos.sh/sim?replay=<sessionId>&tab=viz` to the clipboard:
 
-- **Share viz link** in the header's run actions menu, while a run is open and has a saved replay.
+- **Share viz link** in the header's run actions menu, while a run is open and has a saved replay. For a digital twin the key is **Copy link**, and its link opens the twin's result on Watch (`&tab=sim`).
 - **Share viz link** in a run's detail drawer. Open Library from More, then open the run.
 - **Copy viz share link** on a leader's results card in Run.
 - **Share** on a Library row whose replay was linked when the run was saved.

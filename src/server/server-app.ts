@@ -6127,11 +6127,17 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // read once from its frames, since the Library lists it as a row.
         const unrecorded = recorded ? sessions.filter(meta => !meta.pinned && !recorded.has(meta.id)).map(meta => meta.id) : [];
         const summaries = unrecorded.length > 0 ? await summariseSessions(sessionStore, unrecorded).catch(() => new Map()) : new Map();
+        // It carries its launch's key too, as a run record's row does: the
+        // Library knows the copy its browser keeps of the run by it, so a
+        // delete takes that copy as well.
+        const launches = unrecorded.length > 0 ? await sessionStore.runKeysOf(unrecorded).catch(() => new Map<string, string>()) : new Map<string, string>();
         const answer = recorded ? sessions.map(meta => {
           const summary = summaries.get(meta.id);
+          const launchKey = launches.get(meta.id);
           return {
             ...meta,
             recorded: recorded.has(meta.id),
+            ...(launchKey !== undefined ? { launchKey } : {}),
             ...(summary ? {
               outcome: summary.outcome,
               trajectory: summary.trajectory,

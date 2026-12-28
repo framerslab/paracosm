@@ -429,6 +429,11 @@ export function useSSE(options: UseSSEOptions = {}) {
   // replays that run on every connect, and the page skips it. It lasts until
   // the page is loaded again. Read when an event arrives, as above.
   const droppedRunKeyRef = useRef<string | null>(null);
+  // Whether the feed is on that run: its frames are skipped until another
+  // run opens. A launch empties the page and forgets the key of the run it
+  // held (runKeyRef), while the feed can go on sending the last run's frames
+  // until the new one opens.
+  const feedOnDroppedRunRef = useRef(false);
   // The key of the run this page started itself (followRun), a Digital Twin
   // run, null otherwise. The page minted the key and named it in its request,
   // so it knows its own run from any other on the stream. That run is shown
@@ -556,8 +561,9 @@ export function useSSE(options: UseSSEOptions = {}) {
     if (key !== null) droppedRunKeyRef.current = key;
     if (replaySessionId && !shownFromFileRef.current) return;
     clearLocalRun();
-    // The feed is on that run until another opens: its later frames are skipped by its key.
     runKeyRef.current = key;
+    // The feed is on that run until another opens.
+    if (key !== null) feedOnDroppedRunRef.current = true;
   }, [clearLocalRun, replaySessionId]);
 
   /**
@@ -659,7 +665,10 @@ export function useSSE(options: UseSSEOptions = {}) {
     if (own === null) return;
     ownRunKeyRef.current = null;
     const feedOnIt = runKeyRef.current === own;
-    if (feedOnIt) droppedRunKeyRef.current = own;
+    if (feedOnIt) {
+      droppedRunKeyRef.current = own;
+      feedOnDroppedRunRef.current = true;
+    }
     if (waitingRunKeyRef.current !== null) {
       forgetTabRun(waitingRunKeyRef.current);
       waitingRunKeyRef.current = null;
@@ -858,7 +867,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     const skipped = () => {
       if (shownFromFileRef.current) return true;
       if (replaySessionId) return false;
-      if (droppedRunKeyRef.current !== null && runKeyRef.current === droppedRunKeyRef.current) return true;
+      if (feedOnDroppedRunRef.current) return true;
       if (retainedStopRef.current !== null || pendingStopRef.current?.cleared) return true;
       if (ownRunKeyRef.current !== null && runKeyRef.current === ownRunKeyRef.current) return false;
       if (skipBufferedRunRef.current === true) return true;
@@ -1152,8 +1161,9 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         } catch { /* no id: the run is shown, as one from before runs named it */ }
         if (runKey !== null && runKey === waitingRunKeyRef.current) waitingRunKeyRef.current = null;
         // The run this page took off itself, replayed on a connect: the page
-        // stays without it, and its frames are skipped by its key.
-        if (!replaySessionId && runKey !== null && runKey === droppedRunKeyRef.current) {
+        // stays without it, and its frames are skipped until another opens.
+        if (!replaySessionId) feedOnDroppedRunRef.current = runKey !== null && runKey === droppedRunKeyRef.current;
+        if (feedOnDroppedRunRef.current && !replaySessionId) {
           runKeyRef.current = runKey;
           runScenarioIdRef.current = id;
           return;

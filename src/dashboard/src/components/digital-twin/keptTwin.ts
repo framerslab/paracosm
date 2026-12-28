@@ -76,6 +76,57 @@ export function twinNamesOfFile(value: unknown): TwinNames | null {
   return twinNamesOf(twinArtifactOf(Array.isArray(value.results) ? value.results : null));
 }
 
+/** Nothing, or a value of the kind `is` tells: what a file may hold where the twin's view reads one. */
+const absentOr = (value: unknown, is: (value: unknown) => boolean): boolean => value === undefined || value === null || is(value);
+const isText = (value: unknown): boolean => typeof value === 'string';
+/** What the view writes as it stands. */
+const isWord = (value: unknown): boolean => typeof value === 'string' || typeof value === 'number';
+const isListOf = (is: (value: unknown) => boolean) => (value: unknown): boolean => Array.isArray(value) && value.every(is);
+
+/**
+ * Whether the twin's own view can draw an artifact: each part it reads
+ * (DigitalTwinPanel.tsx) is absent or of its own kind. A file's JSON can
+ * hold anything, and a list that is no list, or an object where the view
+ * writes a word, would stop the page as it draws.
+ */
+function isDrawable(artifact: RunArtifact): boolean {
+  const { metadata, subject, intervention, trajectory } = artifact as unknown as Record<string, unknown>;
+  return absentOr(metadata, value => isRecord(value) && absentOr(value.runId, isText) && absentOr(value.seed, isWord)
+      && absentOr(value.scenario, scenario => isRecord(scenario) && absentOr(scenario.id, isText) && absentOr(scenario.name, isText)))
+    && isRecord(subject) && absentOr(subject.id, isWord) && absentOr(subject.name, isText)
+    && absentOr(subject.signals, isListOf(signal => isRecord(signal) && absentOr(signal.label, isWord) && absentOr(signal.unit, isWord)))
+    && isRecord(intervention) && absentOr(intervention.id, isWord) && absentOr(intervention.name, isText)
+    && absentOr(intervention.description, isWord)
+    && absentOr(intervention.duration, value => isRecord(value) && absentOr(value.value, isWord) && absentOr(value.unit, isWord))
+    && absentOr(trajectory, value => isRecord(value) && absentOr(value.timepoints, isListOf(point => isRecord(point) && absentOr(point.label, isWord))));
+}
+
+/**
+ * Why a digital twin's run file cannot open, by the file's name, or null for
+ * one that can and for every other file. A file marked a twin's with no
+ * twin's result among its results has nothing for the twin's own view to
+ * show, and a twin opens in no other; a result that view cannot draw is
+ * refused before it is drawn.
+ */
+export function twinFileRefused(name: string, value: unknown): string | null {
+  if (!isRecord(value)) return null;
+  const artifact = twinArtifactOf(Array.isArray(value.results) ? value.results : null);
+  if (artifact === null) {
+    return value.kind === TWIN_FILE_KIND ? `${name} is marked as a digital twin’s saved run, and it holds no twin’s result to open.` : null;
+  }
+  return isDrawable(artifact) ? null : `${name} holds a digital twin’s result that cannot be read.`;
+}
+
+/** The scenario a twin's run file is stamped with: the one its artifact says it ran in, or null when it names none. */
+export function twinScenarioStamp(artifact: RunArtifact): { id: string; version: string; shortName: string; sourceDigest?: string } | null {
+  const played = artifact.metadata?.scenario;
+  if (!played?.id) return null;
+  return {
+    id: played.id, version: played.version ?? '', shortName: played.name ?? played.id,
+    ...(played.sourceDigest ? { sourceDigest: played.sourceDigest } : {}),
+  };
+}
+
 /** A name as a file name's part: lower case, letters and digits, a dash between words, 40 characters at most. */
 function fileWord(text: string): string {
   return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');

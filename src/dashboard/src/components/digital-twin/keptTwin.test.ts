@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   KEPT_TWIN_KEY, TWIN_FILE_KIND, forgetDeletedTwin, forgetKeptTwin, isTwinRunFile, keepTwinForReload, keptTwinReloadHref,
-  twinArtifactOf, twinFileName, twinNamesOf, twinNamesOfFile, twinWords,
+  twinArtifactOf, twinFileName, twinFileRefused, twinNamesOf, twinNamesOfFile, twinScenarioStamp, twinWords,
 } from './keptTwin.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 
@@ -63,6 +63,51 @@ test('a run file is a twin\'s by its mark or by what its results hold', () => {
   assert.equal(isTwinRunFile(null), false);
   assert.deepEqual(twinNamesOfFile(file), { subject: 'Maria Chen', intervention: 'Semaglutide' });
   assert.equal(twinNamesOfFile({ kind: TWIN_FILE_KIND, events: [] }), null);
+});
+
+test('a file marked a twin\'s that holds no twin\'s result is refused by its name, and any other file is not', () => {
+  const marked = { kind: TWIN_FILE_KIND, events: [{ type: 'turn_done' }] };
+  const words = 'maria.json is marked as a digital twin’s saved run, and it holds no twin’s result to open.';
+  assert.equal(twinFileRefused('maria.json', marked), words, 'no results');
+  assert.equal(twinFileRefused('maria.json', { ...marked, results: [] }), words, 'no result');
+  assert.equal(twinFileRefused('maria.json', { ...marked, results: [{ leader: 'Evaluator', artifact: simulation }] }), words, 'a Simulation\'s result');
+  assert.equal(twinFileRefused('maria.json', { ...marked, results: [{ leader: 'Evaluator', artifact: twin }] }), null);
+  assert.equal(twinFileRefused('run.json', { events: marked.events, results: [] }), null, 'a Simulation\'s file');
+  assert.equal(twinFileRefused('run.json', null), null);
+});
+
+test('a twin\'s file whose result its view cannot draw is refused by its name, marked or not', () => {
+  const file = (artifact: Record<string, unknown>) => ({ events: [{ type: 'turn_done' }], results: [{ leader: 'Evaluator', artifact: { ...twin, ...artifact } }] });
+  const words = 'maria.json holds a digital twin’s result that cannot be read.';
+  for (const artifact of [
+    { trajectory: { timepoints: { 0: {} } } },
+    { trajectory: { timepoints: [null] } },
+    { trajectory: { timepoints: [{ label: { turn: 1 } }] } },
+    { subject: { name: { first: 'Maria' } } },
+    { subject: { name: 'Maria Chen', signals: 'HRV' } },
+    { subject: { name: 'Maria Chen', signals: [null] } },
+    { intervention: { name: 'Semaglutide', duration: { value: {}, unit: 'weeks' } } },
+    { metadata: { runId: 7 } },
+    { metadata: { runId: 'twin-1', scenario: { id: 't2d', name: ['T2D'] } } },
+  ]) {
+    assert.equal(twinFileRefused('maria.json', file(artifact)), words, JSON.stringify(artifact));
+    assert.equal(twinFileRefused('maria.json', { ...file(artifact), kind: TWIN_FILE_KIND }), words, JSON.stringify(artifact));
+  }
+  for (const artifact of [
+    {},
+    { trajectory: null, metadata: null },
+    { trajectory: { timeUnit: { singular: 'week', plural: 'weeks' }, timepoints: [{ time: 4, label: 'Week 4', worldSnapshot: { metrics: { hba1c: 7.6 } } }] } },
+    { subject: { id: 's', name: 'Maria Chen', signals: [{ label: 'HRV', value: 42, unit: 'ms' }] },
+      intervention: { id: 'i', name: 'Semaglutide', description: 'A protocol.', duration: { value: 12, unit: 'weeks' } } },
+  ]) assert.equal(twinFileRefused('maria.json', file(artifact)), null, JSON.stringify(artifact));
+});
+
+test('a twin\'s file is stamped with the scenario its artifact ran in', () => {
+  const ran = (scenario: unknown) => ({ ...twin, metadata: { runId: 'twin-1', scenario } }) as unknown as RunArtifact;
+  assert.deepEqual(twinScenarioStamp(ran({ id: 't2d-glp1-protocol', name: 'T2D + GLP-1 Care', version: '1.2.0', sourceDigest: 'sha256:ab' })),
+    { id: 't2d-glp1-protocol', version: '1.2.0', shortName: 'T2D + GLP-1 Care', sourceDigest: 'sha256:ab' });
+  assert.deepEqual(twinScenarioStamp(ran({ id: 't2d-glp1-protocol' })), { id: 't2d-glp1-protocol', version: '', shortName: 't2d-glp1-protocol' });
+  assert.equal(twinScenarioStamp(twin), null, 'an artifact that names no scenario');
 });
 
 test('a twin\'s file is named by its subject and its count of events', () => {

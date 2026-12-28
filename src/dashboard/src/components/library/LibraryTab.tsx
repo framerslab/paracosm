@@ -567,7 +567,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       initialRunId={selectedKey ?? undefined}
       takeFocus={selectedKey !== null}
       onRemoveCopy={savedRuns?.onRemove}
-      replayCopies={row.sessionId ? history.filter(entry => entry.replayId === row.sessionId) : undefined}
+      replayCopies={row.sessionId || row.launchKey ? history.filter(entry =>
+        (row.sessionId !== undefined && entry.replayId === row.sessionId) || (row.launchKey !== undefined && entry.runKey === row.launchKey)) : undefined}
       onDeleted={onDeleted}
       onCompare={() => setChoosing(row)}
       onEscape={stagedEscape}

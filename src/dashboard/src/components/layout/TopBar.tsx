@@ -49,6 +49,8 @@ interface TopBarProps {
    * exists, so the handler doesn't have to defend against null ids.
    */
   onShareViz?: () => void;
+  /** The link the menu copies is a digital twin's, which opens on Watch: the item says Copy link, as its Library row does. */
+  sharesTwin?: boolean;
   runExists: boolean;
   /** The run on screen is over: the menu offers to run it again with the next seed. */
   canRunAgain?: boolean;
@@ -75,7 +77,7 @@ export function runActionsAnchor(): HTMLElement | null {
  */
 export function TopBar({
   activeTab, onTabChange, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
-  onWatchStop, onRunDetails, onEditScenario, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, runExists, canRunAgain = false,
+  onWatchStop, onRunDetails, onEditScenario, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, sharesTwin = false, runExists, canRunAgain = false,
   replayLine,
 }: TopBarProps) {
   const { setTheme } = useTheme();
@@ -270,9 +272,9 @@ export function TopBar({
               type="button"
               onClick={() => { setOverflowOpen(false); onShareViz(); }}
               className={styles.overflowItem}
-              title="Copy a deep link that opens this run on the visualization tab"
+              title={sharesTwin ? 'Copy a link that opens this digital twin on Watch' : 'Copy a deep link that opens this run on the visualization tab'}
             >
-              Share viz link
+              {sharesTwin ? 'Copy link' : 'Share viz link'}
             </button>
           )}
           {hasEvents && onCopy && (
