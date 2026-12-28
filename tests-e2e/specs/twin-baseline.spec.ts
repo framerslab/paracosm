@@ -594,6 +594,10 @@ for (const width of [390, 768, 1100, 1440]) {
       }
       expect((await costLine(page).boundingBox())!.y).toBeGreaterThanOrEqual(keys[0]!.y + keys[0]!.height);
       await check('the key');
+      const given = twinView(page).getByText('What this run was given', { exact: true });
+      await given.scrollIntoViewIfNeeded();
+      const lastFigure = (await page.getByTestId('twin-figures').boundingBox())!;
+      expect((await given.boundingBox())!.y, 'the figures end above what the run was given').toBeGreaterThanOrEqual(lastFigure.y + lastFigure.height);
 
       await resultKey(page, NO_CHANGE_KEY).click();
       await expect(resultKey(page, OPEN_WITH)).toBeVisible();

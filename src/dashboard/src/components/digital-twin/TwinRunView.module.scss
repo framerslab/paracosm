@@ -47,11 +47,11 @@
       > .side {
         order: 1;
         grid-column: 1 / -1;
+      }
 
-        &:has(> .people) {
-          grid-template-columns: minmax(0, 1fr) minmax(0, 416px);
-          align-items: start;
-        }
+      > .side > .held:has(> .people) {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 416px);
+        align-items: start;
       }
 
       > .main {
@@ -64,7 +64,7 @@
 
 .about { order: 3; }
 
-.intro, .result, .side, .main, .part, .foldBody {
+.intro, .result, .held, .main, .part, .foldBody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
@@ -76,17 +76,22 @@
 // The part's own display would show what its key has closed.
 .foldBody[hidden] { display: none; }
 
-.side, .main { gap: calc(2 * var(--twin-gap)); }
+.held, .main { gap: calc(2 * var(--twin-gap)); }
 
-// The figures stay in view beside a column of turns longer than the window.
+.side { min-inline-size: 0; }
+
+// The figures stay in view beside a column of turns longer than the window, and end where that column ends: their place
+// is as tall as the row, so they never come over what stands under it.
 @media (min-width: 1100px) {
-  .side {
+  .side { align-self: stretch; }
+
+  .held {
     position: sticky;
     inset-block-start: var(--frame-gap);
   }
 
   // Two runs' charts stand taller than the window: held in place, the last ones would be out of reach.
-  .page[data-pair] > .side { position: static; }
+  .page[data-pair] .held { position: static; }
 }
 
 // The run's counts, in the terminal's own face, wrapped at their dots.

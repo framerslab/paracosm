@@ -337,7 +337,9 @@ export function TwinRunView({
 
   // Two runs' charts stand first, the people beside them.
   const sidePart = (people !== null || lines !== null) && (
-    <div key="side" className={styles.side}>{twoRuns ? <>{lines}{people}</> : <>{people}{lines}</>}</div>
+    <div key="side" className={styles.side}>
+      <div className={styles.held}>{twoRuns ? <>{lines}{people}</> : <>{people}{lines}</>}</div>
+    </div>
   );
   // A run the server never opened has neither turns nor an end to say anything of.
   const main = opened && (
