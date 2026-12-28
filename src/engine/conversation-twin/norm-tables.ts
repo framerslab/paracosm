@@ -82,7 +82,9 @@ export const IPIP_HEXACO_NORM_2007: NormTable = {
 /**
  * Mini-IPIP norms from Appendix A of Sibley et al. (2011), the "Overall"
  * row of the NZ European sample, the largest group the paper tabulates.
- * The paper prints no correlations between the scales.
+ * The paper prints no correlations between scale scores. Those in its
+ * Figure 1 are between the latent factors of a six-factor model, so they are
+ * left out here.
  */
 export const MINI_IPIP_NORM_2011: NormTable = {
   id: 'mini-ipip-nz-european-2011',

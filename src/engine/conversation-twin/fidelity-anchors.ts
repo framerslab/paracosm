@@ -69,8 +69,8 @@ export const FIDELITY_ANCHORS: readonly PublishedAnchor[] = [
     statistic: 'retest',
     value: 0.3,
     meaning:
-      'Standard deviation of repeated answers on a 5-point scale that models of 400 billion parameters and more ' +
-      'exceed.',
+      'Standard deviation of the answers to one question on a 5-point scale, over runs with the questions ' +
+      'reordered or reworded, that models of 400 billion parameters and more exceed.',
     source: TOSATO_2025,
   },
 ];

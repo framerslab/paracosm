@@ -22,7 +22,9 @@ export function petsSource(item: string, wording: string): ItemSource {
  * Credit for an item of the expectation-confirmation model. `CI`, `SAT` and
  * `CON` number the continuance, satisfaction and confirmation items. "BLS"
  * in the wording is the system that reprint studied, the Blackboard Learning
- * System; it prints `CI1` to `CI3` as `CITI1` to `CITI3`.
+ * System; it prints `CI1` to `CI3` as `CITI1` to `CITI3`. Its third is not
+ * the 2001 paper's, which asks about wishing to stop and is reverse-scored;
+ * the wording and the keying here are the reprint's.
  */
 export function continuanceSource(item: string, wording: string): ItemSource {
   return { instrument: 'expectation-confirmation model', item, wording, ...CONTINUANCE_MODEL };

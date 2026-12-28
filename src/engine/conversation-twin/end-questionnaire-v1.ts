@@ -126,8 +126,8 @@ const ITEMS: readonly Item[] = [
       source: presenceSource(`SP${index + 1}`, `There is a sense of ${facet} in the Website`),
       label: 'validated',
       adapted:
-        'The website becomes the conversations with the agent; the scale runs from strongly disagree to ' +
-        'strongly agree.',
+        'The website becomes the conversations with the agent; the present becomes the past; the scale runs ' +
+        'from strongly disagree to strongly agree.',
       licence: 'cited; permission not confirmed',
       keyed: '+',
     }),
@@ -194,7 +194,9 @@ function idsOf(prefix: string): string[] {
 /**
  * The end questionnaire. `E1` keeps the BUS-11's own five points and its
  * published conversion: the mean divided by 5, times 100. On answers of 1
- * to 5 that runs from 20 to 100.
+ * to 5 that runs from 20 to 100. The paper converts each factor by itself and
+ * averages the percentages; `E1` converts one mean over the seven items of two
+ * factors, so it is not a score the paper gives.
  */
 export const END_QUESTIONNAIRE_V1: Questionnaire = {
   id: 'end-v1',
@@ -211,7 +213,13 @@ export const END_QUESTIONNAIRE_V1: Questionnaire = {
       percent: { divisor: 5, source: BORSCI_SCHMETTOW_2024 },
     },
     { id: 'E4-understanding', name: 'Understanding and trust (PETS)', min: 1, max: 7, items: plusKeyed(idsOf('E4-U')) },
-    { id: 'E4-empathy', name: 'Empathy (PETS)', min: 1, max: 7, items: plusKeyed(idsOf('E4-E')) },
+    {
+      id: 'E4-empathy',
+      name: 'Emotional responsiveness (PETS, 4 of 6 items)',
+      min: 1,
+      max: 7,
+      items: plusKeyed(idsOf('E4-E')),
+    },
     { id: 'E5', name: 'Social presence', min: 1, max: 7, items: plusKeyed(idsOf('E5-')) },
     { id: 'E6-continuance', name: 'Intention to continue', min: 1, max: 7, items: plusKeyed(idsOf('E6-CI')) },
     { id: 'E6-satisfaction', name: 'Satisfaction', min: 1, max: 7, items: plusKeyed(SATISFACTION_IDS) },

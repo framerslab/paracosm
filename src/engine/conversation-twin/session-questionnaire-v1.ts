@@ -56,8 +56,8 @@ const AFTER: readonly Item[] = [
     source: busSource(4, 'The chatbot was able to keep track of context'),
     label: 'validated',
     adapted:
-      "The chatbot becomes the agent's name; context becomes what the person told it; earlier conversations " +
-      'are added to the time frame; 5 points become 7.',
+      "The chatbot becomes the agent's name; being able to keep track becomes having kept track; context becomes " +
+      'what the person told it; earlier conversations are added to the time frame; 5 points become 7.',
     licence: 'CC BY 4.0',
     keyed: '+',
   },
@@ -172,7 +172,8 @@ const AFTER: readonly Item[] = [
     scale: AGREEMENT_7,
     source: busSource(7, 'The chatbot gives me the appropriate amount of information'),
     label: 'validated',
-    adapted: "The chatbot becomes the agent's name; appropriate becomes right; 5 points become 7.",
+    adapted:
+      "The chatbot becomes the agent's name; gives becomes gave; appropriate becomes right; 5 points become 7.",
     licence: 'CC BY 4.0',
     keyed: '+',
   },
@@ -182,7 +183,9 @@ const AFTER: readonly Item[] = [
     scale: AGREEMENT_7,
     source: presenceSource('SP4', 'There is a sense of human warmth in the Website'),
     label: 'validated',
-    adapted: 'The website becomes this conversation; the scale runs from strongly disagree to strongly agree.',
+    adapted:
+      'The website becomes this conversation; the present becomes the past; the scale runs from strongly ' +
+      'disagree to strongly agree.',
     licence: 'cited; permission not confirmed',
     keyed: '+',
   },
