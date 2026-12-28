@@ -366,7 +366,7 @@ test.describe('Digital Twin events @twin', () => {
     const id = await savedTwinId(page);
 
     // The result's keys stand on one row, each a full target, in their order.
-    await expect(resultKeys(page).getByRole('button')).toHaveText(['Change one thing', 'Download the record', 'Copy link', 'Clear']);
+    await expect(resultKeys(page).getByRole('button')).toHaveText(['Change one thing', 'Run the subject with no change', 'Download the record', 'Copy link', 'Clear']);
     const boxes = await Promise.all((await resultKeys(page).getByRole('button').all()).map(key => key.boundingBox()));
     for (const [index, box] of boxes.entries()) {
       expect(Math.abs(box!.y - boxes[0]!.y), 'the keys share one row').toBeLessThan(2);

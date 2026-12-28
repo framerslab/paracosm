@@ -16,8 +16,6 @@ export type Side = 'with' | 'without';
 /** The two runs in the order every chart, line and row has them. */
 export const SIDES: readonly Side[] = ['with', 'without'];
 
-export const otherSide = (side: Side): Side => (side === 'with' ? 'without' : 'with');
-
 /** What each run is called beside the other. */
 export const SIDE_NAMES: Readonly<Record<Side, string>> = { with: 'With the change', without: 'Without it' };
 

@@ -42,7 +42,7 @@ import { TwinPairTurns } from './TwinPairTurns';
 import styles from './TwinRunView.module.scss';
 import { TwinDecisionWords, TwinTurnBlock, turnName } from './TwinTurnBlock';
 import { drawnFigures, twinFigures } from './twinFigures';
-import { drawnPairs, otherSide, pairFigures, type Side } from './twinPair';
+import { drawnPairs, pairFigures, type Side } from './twinPair';
 import { aboutParts, arrivedTurns, twinAbout, twinTurnAt, type TwinInputs, type TwinTurn } from './twinTurns';
 import { clockText, twinTitle } from './twinWords';
 import type { SavedTwin } from './useSavedTwin';
@@ -197,7 +197,6 @@ export function TwinRunView({
   const ended = phase !== 'running';
   // The other run of the subject: its own figures and turns, never mixed into this one's.
   const mine: Side = about.names?.intervention === null ? 'without' : 'with';
-  const theirs = otherSide(mine);
   const besideFigures = useMemo(() => (beside ? twinFigures(beside.state, beside.artifact, world.measures) : []), [beside, world.measures]);
   const besideTurns = useMemo(() => (beside ? arrivedTurns(beside.state, beside.artifact) : []), [beside]);
   const besideRead = useMemo(() => (beside && wide ? besideTurns.map((turn) => twinTurnAt(beside.state, beside.artifact, turn)) : []), [beside, besideTurns, wide]);
@@ -332,7 +331,8 @@ export function TwinRunView({
           turnTitle={turnTitle} focusTurn={focusTurn} focusVerdict={() => focusSoon('twin-result-heading')} onPlay={() => undefined} />
       )}
       <div ref={body} className={watchStyles.scrollableBody}>
-        <div className={styles.page} data-testid="twin-page" data-at-end={atEnd || undefined} data-two-runs={twoRuns || undefined}>
+        <div className={styles.page} data-testid="twin-page" data-at-end={atEnd || undefined}
+          data-pair={paired !== null || undefined} data-two-runs={twoRuns || undefined}>
           <div className={styles.intro}>
             {!headed && (
               <>

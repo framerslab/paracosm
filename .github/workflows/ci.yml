@@ -182,6 +182,9 @@ jobs:
       - name: Digital Twin events end-to-end test
         run: npx playwright test tests-e2e/specs/digital-twin-events.spec.ts --project=chromium-desktop
 
+      - name: Digital Twin with no change end-to-end test
+        run: npx playwright test tests-e2e/specs/twin-baseline.spec.ts --project=chromium-desktop
+
       - name: Dashboard display end-to-end test
         run: npx playwright test tests-e2e/specs/dashboard-display.spec.ts --project=chromium-desktop
 
