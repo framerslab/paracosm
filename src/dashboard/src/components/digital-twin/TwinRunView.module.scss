@@ -5,6 +5,10 @@
 .page {
   --twin-gap: calc(2 * var(--frame-gap));
 
+  // The page holds what it places: a word for screen readers alone (.sr-only,
+  // placed absolutely) scrolls with it instead of lengthening the document
+  // past the window's foot.
+  position: relative;
   display: grid;
   flex: none;
   grid-template-columns: minmax(0, 1fr);
