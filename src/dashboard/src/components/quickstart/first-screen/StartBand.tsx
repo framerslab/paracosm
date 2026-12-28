@@ -127,6 +127,8 @@ import {
   COMPILING,
   GO_TO_BRIEF,
   GO_TO_DRAFT,
+  HELD_LOADING,
+  HELD_READING,
   LOAD,
   LOADING_IT,
   READING,
@@ -190,6 +192,8 @@ export function noRunImpressions(): RunImpressions {
 /** A brief that waits to be made a scenario, as the band shows it. */
 export interface WaitingBrief {
   compiling: boolean;
+  /** False while a link or PDF is read into an empty brief (or while a load clears it): there is no draft to clear. */
+  hasDraft?: boolean;
   /** The picked example's name while the brief holds it untouched; null for the visitor's own draft. */
   example: string | null;
   next: BriefNext;
@@ -1024,14 +1028,17 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
     problem = <OfflineLine />;
   } else if (state === 'held' && draft) {
     const keys = draft;
+    const hasDraft = keys.hasDraft !== false;
     problem = (
       <div className={styles.held} data-testid="start-held">
         <p className={styles.heldWords} id={HELD_WORDS_ID} role="status">{keys.compiling
           ? keys.example ? compilingExample(keys.example)
             : `Compiling your brief. Load the new scenario when it is ready, or clear the brief to start ${scenario.labels.name}.`
-          : keys.next.does === 'load' ? heldReady(keys.next.name)
-            : keys.next.does === 'none' ? heldNoCompile(scenario.labels.name)
-              : keys.example ? heldExample(keys.example, scenario.labels.name) : heldDraft(scenario.labels.name)}</p>
+          : keys.next.busy === 'reading' ? HELD_READING
+            : keys.next.does === 'load' ? heldReady(keys.next.name)
+              : keys.next.busy === 'loading' ? HELD_LOADING
+                : keys.next.does === 'none' ? heldNoCompile(scenario.labels.name)
+                  : keys.example ? heldExample(keys.example, scenario.labels.name) : heldDraft(scenario.labels.name)}</p>
         <div className={styles.heldKeys}>
           <a
             className={styles.textLink}
@@ -1041,9 +1048,11 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
               keys.onGo();
             }}
           >
-            {keys.example ? GO_TO_BRIEF : GO_TO_DRAFT}
+            {keys.example || !hasDraft ? GO_TO_BRIEF : GO_TO_DRAFT}
           </a>
-          <button type="button" className={styles.clearDraft} disabled={keys.compiling} onClick={keys.onClear}>{keys.example ? backTo(scenario.labels.name) : CLEAR_DRAFT}</button>
+          {hasDraft && (
+            <button type="button" className={styles.clearDraft} disabled={keys.compiling || Boolean(keys.next.busy)} onClick={keys.onClear}>{keys.example ? backTo(scenario.labels.name) : CLEAR_DRAFT}</button>
+          )}
         </div>
       </div>
     );

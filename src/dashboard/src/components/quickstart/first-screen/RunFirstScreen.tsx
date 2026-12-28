@@ -137,9 +137,10 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
     onRunLine?.(short === null || whole === null ? null : { short, whole });
   }, [short, whole, onRunLine]);
 
-  const held = compiling || draft.trim().length >= DRAFT_HOLDS_AT
+  const hasDraft = own && draft.trim() !== '';
+  const held = compiling || Boolean(next.busy) || draft.trim().length >= DRAFT_HOLDS_AT
     ? {
-      compiling, example: example?.name ?? null, next,
+      compiling, hasDraft, example: example?.name ?? null, next,
       onGo: () => goToDraft.current(), onClear: () => setBrief(''), onNext: () => { if (next.does !== 'none') steps.current[next.does](); },
     }
     : null;

@@ -296,6 +296,30 @@ test('a short or offline brief stays editable and unsupported files explain the 
     await part.getByRole('button', { name: 'Open Write', exact: true }).click();
     await expect(field).toBeFocused();
     await expect(field).toHaveValue(brief);
+
+    // Reading a link with an empty brief still holds Start inactive and shows Reading without calling it a draft.
+    await field.fill('');
+    await field.blur();
+    await part.getByRole('tab', { name: 'Link', exact: true }).click();
+    await expect(page.getByTestId('start-held')).toHaveCount(0);
+    let finishRead = () => {};
+    const readingLink = new Promise<void>(resolve => { finishRead = resolve; });
+    await page.unroute('**/api/quickstart/fetch-seed');
+    await page.route('**/api/quickstart/fetch-seed', async route => {
+      await readingLink;
+      await route.fulfill({ status: 422, json: { error: 'This page could not be read.' } });
+    });
+    await part.getByRole('textbox', { name: 'Public link' }).fill('https://example.org/empty-brief');
+    await part.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await expect(page.getByTestId('start-key')).toHaveText('Reading');
+    await expect(page.getByTestId('start-key')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByTestId('start-held')).toContainText('Reading into the brief.');
+    await expect(page.getByTestId('start-held').getByRole('link', { name: 'Go to the brief', exact: true })).toBeVisible();
+    await expect(page.getByTestId('start-held').getByRole('button')).toHaveCount(0);
+    await expect(page.getByText(/your draft|draft brief/i).filter({ visible: true })).toHaveCount(0);
+    finishRead();
+    await expect(part.getByRole('alert')).toHaveText('This page could not be read. Paste the page’s text into Write.');
+    await expect(page.getByTestId('start-held')).toHaveCount(0);
   } finally {
     await context.close();
   }

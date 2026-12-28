@@ -704,6 +704,10 @@ export const COMPILING = 'Compiling';
 export const LOADING_IT = 'Loading';
 /** The inactive key's word while a link or a PDF is read into the brief. */
 export const READING = 'Reading';
+/** Start's sentence while a link or a PDF is read into the brief. */
+export const HELD_READING = 'Reading into the brief. Compile it once it is in.';
+/** Start's sentence while the compiled scenario loads. */
+export const HELD_LOADING = 'Loading the new scenario.';
 /** What Compile acts on where the brief is the visitor's own draft. */
 export const YOUR_BRIEF = 'your brief';
 

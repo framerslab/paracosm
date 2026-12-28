@@ -235,11 +235,15 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   }, [brief]);
   useEffect(() => {
     goToDraft.current = () => {
+      if (reading !== '') {
+        sectionRef.current?.scrollIntoView({ block: 'center' });
+        return;
+      }
       showBrief.current = true;
       setSource('Write');
       setAsked(count => count + 1);
     };
-  }, [goToDraft]);
+  }, [goToDraft, reading]);
   // The Write tab is open: the field comes into the middle of the view, clear
   // of the Run tab's stuck row above and Start's bar below, takes focus, and is
   // marked for a moment. The loaded scenario's text is selected whole, so
