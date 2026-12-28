@@ -20,6 +20,7 @@ import { GENERAL_AUDIENCE_GUIDANCE } from '../util/audience.js';
 import {
   credentialFingerprint,
   resolveProviderFromCredentials,
+  type VisitorKeyField,
 } from '../../engine/provider/credentials.js';
 import { apiKeyFor, baseUrlFor, fallbackChainFor, localCallLimits, providerFacts, staysOnProvider } from '../../engine/provider/providers.js';
 import { replyEffort } from '../../engine/provider/reply-effort.js';
@@ -208,6 +209,8 @@ interface PoolEntry {
   visitor?: string;
   /** The conversation the agent holds; clearPoolOfConversation closes it. */
   conversation?: string;
+  /** The field of the visitor's key the agent was built with; absent for one on the server's own. */
+  keyField?: VisitorKeyField;
 }
 
 // ============================================================================
@@ -392,6 +395,7 @@ export async function getOrCreateChatAgent(
   const entry: PoolEntry = {
     agent: chatAgent, session, model, lastUsed: Date.now(), activeChats: 0, colonistName: colonist.name,
     runKey: opts.runKey, visitor: opts.visitor, conversation: opts.conversation,
+    keyField: providerApiKey === undefined ? undefined : provider === 'anthropic' ? 'anthropicKey' : 'apiKey',
   };
   pool.set(key, entry);
 
@@ -898,15 +902,20 @@ export function dropChatAgent(key: string): boolean {
   return true;
 }
 
+/** Whether an agent was built with a visitor's key in one of `fields`. With none named, every agent is meant. */
+const holdsKeyIn = (entry: PoolEntry, fields: readonly VisitorKeyField[] | undefined): boolean =>
+  fields === undefined || (entry.keyField !== undefined && fields.includes(entry.keyField));
+
 /**
  * Closes the agents built for one visitor on named runs (the example run
  * and saved runs), and returns the count. A visitor who forgets their keys
- * leaves no agent holding one.
+ * names the fields of those (`keys`): no agent holding one is left, and an
+ * agent on the server's own key, or on another key of theirs, stays.
  */
-export function clearPoolOfVisitor(visitor: string): number {
+export function clearPoolOfVisitor(visitor: string, keys?: readonly VisitorKeyField[]): number {
   let dropped = 0;
   for (const [key, entry] of pool) {
-    if (entry.visitor !== visitor) continue;
+    if (entry.visitor !== visitor || !holdsKeyIn(entry, keys)) continue;
     dropPoolEntry(key, entry);
     dropped++;
   }
@@ -937,11 +946,11 @@ export function clearPoolOfConversation(conversation: string, owner: { visitor?:
   return dropped;
 }
 
-/** Closes the agents of one run, or every agent if no run is given, and returns the count. */
-export function clearPool(runKey?: string): number {
+/** Closes the agents of one run, or every agent if no run is given, and returns the count; with `keys`, those built with a visitor's key in one of these fields alone. */
+export function clearPool(runKey?: string, keys?: readonly VisitorKeyField[]): number {
   let dropped = 0;
   for (const [key, entry] of pool) {
-    if (runKey !== undefined && entry.runKey !== runKey) continue;
+    if ((runKey !== undefined && entry.runKey !== runKey) || !holdsKeyIn(entry, keys)) continue;
     dropPoolEntry(key, entry);
     dropped++;
   }

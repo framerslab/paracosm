@@ -361,10 +361,10 @@ test('someone who died is told the people of the turns they lived, never those w
 test('an agent still being built when the visitor forgets their keys is sent nothing', async () => {
   let built!: () => void;
   const building = new Promise<void>(resolve => { built = resolve; });
-  let started = false;
+  let started = 0;
   const sent: string[] = [];
   const chatAgent = async () => {
-    started = true;
+    started += 1;
     await building;
     return { isNew: true, model: 'stub-chat', session: { send: async (message: string) => { sent.push(message); return { text: 'An answer.', usage: {} }; } } };
   };
@@ -372,18 +372,22 @@ test('an agent still being built when the visitor forgets their keys is sent not
     const v = cookied();
     const other = cookied();
     const asking = v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-forgotten', message: 'What happened?', apiKey: 'visitor-model-key-fixture' });
-    while (!started) await new Promise(resolve => setTimeout(resolve, 5));
+    // One of the same visitor's on the server's own key, which nobody takes away.
+    const onServerKey = v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, conversation: 'conv-server-key', message: 'Who was there?' });
+    while (started < 2) await new Promise(resolve => setTimeout(resolve, 5));
     assert.equal((await v.post('/forget-keys', {})).status, 200);
     built();
     const res = await asking;
     assert.equal(res.status, 409, await res.clone().text());
     assert.equal((await res.json() as { code: string }).code, 'keys_forgotten');
-    assert.equal(sent.length, 0, 'the agent built with the forgotten key was sent nothing');
+    assert.equal((await onServerKey).status, 200, "a question on the server's own key is answered");
+    assert.equal(sent.length, 1, 'the agent built with the forgotten key was sent nothing');
+    assert.match(sent[0], /Who was there\?/);
 
     // A request that begins after the keys were forgotten, and another visitor's, are answered.
     assert.equal((await v.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'And now?' })).status, 200);
     assert.equal((await other.post('/chat', { run: 'example', agentId: ERIK, leader: ARIA, message: 'And me?' })).status, 200);
-    assert.equal(sent.length, 2);
+    assert.equal(sent.length, 3);
   }, serverWith(stubAgents(), { extra: { chatAgent: chatAgent as unknown as ReturnType<typeof stubAgents>['chatAgent'] } }));
 });
 

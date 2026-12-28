@@ -306,7 +306,7 @@ for (const [control, path, body, code] of [
         const newer = cookied();
         await waitFor(async () => (await readReplay(newer, '', fromItsTab(run))).some(f => f.event === 'complete'), "the run's end, by its token");
         const asks = asker === 'with no visitor id' ? visitor() : older;
-        const answer = post(asks, '/chat', { ...asksLena(run.runKey), conversation: 'a-talk' }, fromItsTab(run));
+        const answer = post(asks, '/chat', { ...asksLena(run.runKey), conversation: 'a-talk', apiKey: 'visitor-model-key-fixture' }, fromItsTab(run));
         try {
           await waitFor(chat.waits, 'the question to reach its agent');
           assert.equal((await post(newer, path, body, fromItsTab(run))).status, 200);
@@ -438,6 +438,7 @@ const TWIN_ENDS: Array<{ who: string; ends: boolean; ask: (older: Visitor, newer
   { who: 'Forget my keys with its token under a newer visitor id ends', ends: true, ask: (_older, newer, run) => post(newer, '/forget-keys', {}, fromItsTab(run)) },
   { who: 'a run its tab starts under a newer visitor id ends', ends: true, ask: (_older, newer, run) => post(newer, '/setup', settingsBody(mars), fromItsTab(run)) },
   { who: "another visitor's Forget my keys leaves", ends: false, ask: (_older, newer) => post(newer, '/forget-keys', {}) },
+  { who: 'taking another key away leaves', ends: false, ask: older => post(older, '/forget-keys', { keys: ['anthropicKey', 'tavilyKey'] }) },
 ];
 for (const { who, ask, ends } of TWIN_ENDS) {
   test(`${who} a Digital Twin whose scenario still compiles`, async () => {
@@ -469,10 +470,10 @@ test("Forget my keys with a run's token leaves the Digital Twin another tab of i
   const twin = heldTwin(new Promise<void>(resolve => { compiled = resolve; }));
   await withVisitors(async ({ cookied }) => {
     const older = cookied();
-    const run = await start(older);
+    const run = await start(older, { ...settingsBody(mars), apiKey: 'visitor-model-key-fixture' });
     const waiting = newTwin();
     const atStart = twin.asked();
-    const answer = post(older, TWIN_ROUTE, { ...twinBody, ...waiting });
+    const answer = post(older, TWIN_ROUTE, { ...twinBody, ...waiting, apiKey: 'visitor-model-key-fixture' });
     try {
       await waitFor(() => twin.asked() > atStart, 'the twin to wait for its scenario');
       assert.equal((await post(cookied(), '/forget-keys', {}, fromItsTab(run))).status, 200);

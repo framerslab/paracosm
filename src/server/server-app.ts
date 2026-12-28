@@ -31,10 +31,13 @@ import {
   credentialFingerprint,
   hasKeyField,
   hasProviderCredentials,
+  holdsVisitorKey,
   LOOPBACK_HOSTNAMES,
   normalizeCredential,
   resolveProviderFromCredentials,
+  VISITOR_KEY_FIELDS,
   VISITOR_KEY_TRANSPORT_REFUSAL,
+  type VisitorKeyField,
 } from '../engine/provider/credentials.js';
 import { hostedModelRouting, hostedRunModels } from './hosted-model-policy.js';
 import { addressDigest, baseUrlFor, isTextProvider, providerChoices, providerFacts, searchesByDefault, UnknownProviderError } from '../engine/provider/providers.js';
@@ -148,6 +151,7 @@ import {
   VERDICT_COST_KEY,
   readVisitorId,
   runCostUSD,
+  runHoldsKey,
   runRecording,
   tokenDigestOf,
   visitorCookie,
@@ -1692,9 +1696,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     /** The live run it is on, which that run's token reaches; null on a run that answers for every visitor. */
     readonly runKey: string | null;
     readonly conversation: string | null;
+    /** The keys of the visitor's it runs on, the request's or its run's; none on the server's own. */
+    readonly keys: Readonly<Partial<Record<VisitorKeyField, unknown>>>;
     /** Set when its conversation is cleared. */
     cleared: boolean;
-    /** Set when its visitor has the server forget their keys. */
+    /** Set when its visitor has the server forget a key it runs on. */
     keysForgotten: boolean;
   }
   /**
@@ -2344,15 +2350,23 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
   /** The most worlds a dashboard on this computer keeps, one for each provider and model; the oldest leaves first. */
   const MAX_DIGITAL_TWIN_WORLDS = 8;
   /** The Digital Twin requests that have opened no run yet, oldest first: a stop, a newer run or Forget my keys of their visitor's is noted here. */
-  const waitingTwins = new Set<{ visitorId: string; key: string | undefined; tokenDigest: Buffer | null; leave: AbortController }>();
+  const waitingTwins = new Set<{
+    visitorId: string;
+    key: string | undefined;
+    tokenDigest: Buffer | null;
+    leave: AbortController;
+    /** The provider keys its request brought, and its run would hold. */
+    keys: Readonly<Partial<Record<VisitorKeyField, unknown>>>;
+  }>();
   /**
    * Ends the wait of a visitor's Digital Twin requests, the one `runKey`
-   * names or all of them; true when there was one. A request that brings the
-   * token of one ends that one whoever's it is, and with no visitor (null)
-   * that one alone.
+   * names or all of them, and with `keys` those that brought one of these
+   * alone; true when there was one. A request that brings the token of one
+   * ends that one whoever's it is, and with no visitor (null) that one alone.
    */
-  const leaveWaitingTwins = (visitorId: string | null, runKey?: string, claim: RunClaim | null = null): boolean => {
+  const leaveWaitingTwins = (visitorId: string | null, runKey?: string, claim: RunClaim | null = null, keys?: readonly VisitorKeyField[]): boolean => {
     const leaving = [...waitingTwins].filter(twin => (runKey === undefined || twin.key === runKey)
+      && (keys === undefined || holdsVisitorKey(twin.keys, keys))
       && (twin.visitorId === visitorId || isClaimed(twin, claim)));
     for (const twin of leaving) twin.leave.abort();
     return leaving.length > 0;
@@ -4555,6 +4569,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
               key: runKey,
               tokenDigest: runToken === undefined ? null : tokenDigestOf(runToken),
               leave: new AbortController(),
+              keys: { apiKey: body?.apiKey, anthropicKey: body?.anthropicKey },
             };
             ownTwin = twin;
             waitingTwins.add(twin);
@@ -5113,7 +5128,28 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
+    // POST /forget-keys lets go of the visitor's keys: those the body names
+    // by the fields a request brings them in (`{ "keys": ["apiKey"] }`), or,
+    // with no body, every one. What holds none of them goes on: a run or a
+    // chat on the server's own key, or on another key of theirs.
     if (req.url === '/forget-keys' && req.method === 'POST') {
+      let keys: readonly VisitorKeyField[] = VISITOR_KEY_FIELDS;
+      try {
+        const raw = await readBody(req, maxRequestBodyBytes);
+        const named: unknown = raw.trim() ? (JSON.parse(raw) as { keys?: unknown } | null)?.keys : undefined;
+        if (named !== undefined) {
+          const fields: readonly unknown[] = Array.isArray(named) ? named : [];
+          keys = VISITOR_KEY_FIELDS.filter(field => fields.includes(field));
+          if (keys.length === 0 || keys.length !== new Set(fields).size) {
+            res.writeHead(400, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
+            res.end(JSON.stringify({ error: `keys must name one or more of ${VISITOR_KEY_FIELDS.join(', ')}`, code: 'bad_keys' }));
+            return;
+          }
+        }
+      } catch (err) {
+        writeJsonError(res, err, 400);
+        return;
+      }
       const visitorId = readVisitorId(req);
       // The visitor's own run, and the one this tab started where another id
       // than the browser's holds it: either can hold a key of theirs, and so
@@ -5124,25 +5160,26 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // A Digital Twin whose scenario still compiles holds the key its request
       // brought, and would open and run on it: it opens none. The visitor's
       // own go, and the one whose token this brings.
-      leaveWaitingTwins(visitorId === ANONYMOUS_VISITOR ? null : visitorId, undefined, runClaimOf(req));
+      leaveWaitingTwins(visitorId === ANONYMOUS_VISITOR ? null : visitorId, undefined, runClaimOf(req), keys);
       const runs = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId), claimed]);
       // The runs their chats went to: those, else on a local server the
       // shared run they watch, whose agents go and which stays.
       const chatRuns = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.watched(visitorId), claimed]);
-      let runConfigsDropped = 0;
-      for (const run of runs) if (run && (run.config || run.ownKeys)) runConfigsDropped += 1;
+      const holders = [...runs].filter((run): run is LiveRun => run !== undefined && runHoldsKey(run, keys));
       // A chat agent being built right now is not in the pool yet: its request closes it once it is.
       for (const chat of chatsInFlight) {
+        if (!holdsVisitorKey(chat.keys, keys)) continue;
         if (ids.has(chat.visitorId) || (claimed && chat.runKey === claimed.key)) chat.keysForgotten = true;
       }
       // Agents built on the example run or a saved run hold the key the chat
       // brought as well: they go with the rest.
       let chatAgentsDropped = 0;
-      for (const id of ids) chatAgentsDropped += chatAgentPool?.clearPoolOfVisitor(id) ?? 0;
-      for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key) ?? 0;
-      for (const run of runs) if (run) liveRuns.clear(run, 'keys_forgotten', visitorId);
+      for (const id of ids) chatAgentsDropped += chatAgentPool?.clearPoolOfVisitor(id, keys) ?? 0;
+      for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key, keys) ?? 0;
+      // A run that goes takes its other agents with it (onDrop, above).
+      for (const run of holders) liveRuns.clear(run, 'keys_forgotten', visitorId);
       res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
-      res.end(JSON.stringify({ runConfigsDropped, chatAgentsDropped }));
+      res.end(JSON.stringify({ runConfigsDropped: holders.length, chatAgentsDropped }));
       return;
     }
 
@@ -5287,14 +5324,6 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         // A named run is nobody's live run: its people answer on the keys
         // the request brings, else the host's, never on a run's own.
         const chatRun = namedRun === null ? liveChatRun : undefined;
-        const asking: ChatInFlight = {
-          visitorId: chatVisitor, runKey: chatRun?.key ?? null, conversation: conversationId, cleared: false, keysForgotten: false,
-        };
-        inFlight = asking;
-        chatsInFlight.add(asking);
-        // Whether the keys it runs on were forgotten, or its conversation cleared, since this request arrived.
-        const keysForgottenSince = (): boolean => asking.keysForgotten;
-        const conversationClearedSince = (): boolean => asking.cleared;
 
         const ownChatCredentials = {
           apiKey: normalizeCredential(apiKey),
@@ -5322,6 +5351,14 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           && hasProviderCredentials(runChatCredentials)
           ? runChatCredentials
           : ownChatCredentials;
+        const asking: ChatInFlight = {
+          visitorId: chatVisitor, runKey: chatRun?.key ?? null, conversation: conversationId, keys: chatCredentials, cleared: false, keysForgotten: false,
+        };
+        inFlight = asking;
+        chatsInFlight.add(asking);
+        // Whether a key it runs on was forgotten, or its conversation cleared, since this request arrived.
+        const keysForgottenSince = (): boolean => asking.keysForgotten;
+        const conversationClearedSince = (): boolean => asking.cleared;
         const chatUserKey = hasProviderCredentials(chatCredentials);
         // The hosted demo's model policy (hosted-model-policy.ts), checked
         // before the chat limit counts the request.
@@ -6537,6 +6574,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           return;
         }
         if (setupRouting) simConfig = { ...simConfig, stayOnProvider: true };
+        // A run holds the keys it can use and no other, so taking another key
+        // away in Settings leaves it running: on the demo the key of the
+        // provider it runs on, and anywhere a search service's only where it
+        // searches the web (below).
+        if (setupRouting?.payer === 'visitor') {
+          simConfig = { ...simConfig, apiKey: setupRouting.apiKey, anthropicKey: setupRouting.anthropicKey };
+        }
         if (setupRouting?.payer === 'host') {
           simConfig = applyDemoCaps(simConfig);
           console.log(
@@ -6553,6 +6597,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           .some(key => normalizeCredential(key) !== undefined);
         if (isHostedDemo && simConfig.liveSearch && !hasOwnSearchKey) {
           simConfig = { ...simConfig, liveSearch: false };
+        }
+        if (!simConfig.liveSearch) {
+          simConfig = { ...simConfig, serperKey: undefined, firecrawlKey: undefined, tavilyKey: undefined, cohereKey: undefined };
         }
 
         // `turns` is the absolute final turn, after the demo cap. A fork

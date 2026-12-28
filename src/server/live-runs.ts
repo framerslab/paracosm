@@ -42,6 +42,7 @@ import type { BroadcastFn } from '../cli/pair-runner.js';
 import type { LocalModelRouting, NormalizedSimulationConfig } from '../cli/sim-config.js';
 import type { StartingColony } from '../runtime/orchestrator/snapshot-agents.js';
 import type { LlmProvider, ScenarioPackage } from '../engine/types.js';
+import { holdsVisitorKey, VISITOR_KEY_FIELDS, type VisitorKeyField } from '../engine/provider/credentials.js';
 
 /** The first-party cookie that names a browser to this server. */
 export const VISITOR_COOKIE = 'paracosm_visitor';
@@ -441,12 +442,14 @@ const USED_KEYS_MAX = 1024;
 const PERSIST_DEBOUNCE_MS = 500;
 const SWEEP_INTERVAL_MS = 60_000;
 
-/** The fields of a run's config that hold the caller's model and search keys. */
-const RUN_KEY_FIELDS = ['apiKey', 'anthropicKey', 'serperKey', 'firecrawlKey', 'tavilyKey', 'cohereKey'] as const;
+/** Whether a run holds a key of the caller's in one of these fields: in its config, or, a Digital Twin run, as its own. */
+export function runHoldsKey(run: LiveRun, keys: readonly VisitorKeyField[]): boolean {
+  return holdsVisitorKey(run.config ?? run.ownKeys ?? {}, keys);
+}
 
 /** Lets go of the keys a run holds in memory: its config's and a Digital Twin run's own. */
 function forgetRunKeys(run: LiveRun): void {
-  if (run.config) for (const field of RUN_KEY_FIELDS) delete run.config[field];
+  if (run.config) for (const field of VISITOR_KEY_FIELDS) delete run.config[field];
   if (run.ownKeys) {
     delete run.ownKeys.apiKey;
     delete run.ownKeys.anthropicKey;
