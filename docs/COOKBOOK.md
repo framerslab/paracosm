@@ -1,6 +1,6 @@
 # Paracosm Cookbook
 
-Wire-level inputs and outputs for every public surface in the paracosm API. Every JSON snippet on this page was captured from a real run of [`scripts/cookbook-e2e.ts`](../scripts/cookbook-e2e.ts) on **2026-04-25** against `paracosm@0.7.0`. Re-run the script to refresh the captures against your provider, model, and seed.
+Wire-level inputs and outputs for every public surface in the paracosm API. Every JSON snippet on this page except those of section 8 was captured from a real run of [`scripts/cookbook-e2e.ts`](../scripts/cookbook-e2e.ts) on **2026-04-25** against `paracosm@0.7.0`. Re-run the script to refresh the captures against your provider, model, and seed.
 
 The runner exercises the API in this order:
 
@@ -12,6 +12,8 @@ The runner exercises the API in this order:
 - [`POST /simulate`](#5-post-simulate) one-shot HTTP endpoint for non-SSE consumers
 - [`wm.intervene`](#6-wmintervene) digital-twin pattern with subject + intervention
 - [`wm.batch`](#7-wmbatch) N actors per scenario manifest
+
+Section 8, [`runConversation`](#8-runconversation), is a simulated person who talks with an agent of your own. It is not part of that runner. It runs offline with stand-ins, and its output says so.
 
 Captured JSON files live in [`output/cookbook/`](../output/cookbook/). Each section embeds excerpts; the full files are linked.
 
@@ -595,6 +597,116 @@ Four `BatchResult` cells: 2 scenarios x 2 leaders. The fingerprint shape itself 
 
 ---
 
+## 8. `runConversation`
+
+Let a simulated person talk with an agent of yours over dated sessions. The person is a **conversation twin**: a `SubjectConfig` with a way of writing, a goal and a patience. It is another feature than the digital twin of section 6, and no world runs. The [conversation twin guide](CONVERSATION_TWIN.md) explains every field.
+
+The runs above were made with real models. This one was not. The agent and the model that plays the person are both stand-ins with a few fixed lines, so the example runs offline, and no language model wrote any word in the output.
+
+### Input
+
+Dalia told the agent in session 1 that her sister moved to Leeds. In session 2 she asks how long the drive is, and the agent has forgotten. An anchor is a message the plan scripts, and a slot is one turn of hers.
+
+```ts
+import { runConversation, type ConversationPlanInput } from 'paracosm/conversation-twin';
+
+const plan: ConversationPlanInput = {
+  maxSlots: 6,
+  sessions: [
+    {
+      index: 1, date: '2026-09-07', daysSince: 0, goal: 'plan the week', mood: 'tired after a shift',
+      anchors: [{ slot: 1, text: 'My sister Mara moved to Leeds last week.' }],
+    },
+    {
+      index: 2, date: '2026-09-14', daysSince: 7, goal: 'plan the drive on Saturday', mood: 'fine',
+      anchors: [
+        { slot: 1, text: 'How long is the drive to my sister?' },
+        { slot: 5, text: 'What do I eat before a long run?' },
+      ],
+    },
+  ],
+};
+
+const record = await runConversation({ twin, plan, agent, generate, seeds: { items: 'questions-1' } });
+```
+
+The full input, with the twin and both stand-ins, is the guide's [quick start](CONVERSATION_TWIN.md#quick-start).
+
+### Output (excerpt, from the stand-ins)
+
+`record.sessions[1]`, the second session. The answers to the questionnaire are left out, and so are most of the scores.
+
+```json
+{
+  "index": 2,
+  "date": "2026-09-14",
+  "valenceBefore": 5,
+  "turns": [
+    { "slot": 1, "speaker": "twin", "text": "How long is the drive to my sister?", "kind": "anchor", "state": null, "leave": false },
+    { "slot": 1, "speaker": "agent", "text": "Where does your sister live?" },
+    { "slot": 2, "speaker": "twin", "text": "My sister. I told you last week.", "kind": "free", "state": { "frustration": 3, "satisfiedSoFar": 1 }, "leave": false },
+    { "slot": 2, "speaker": "agent", "text": "Where does your sister live?" },
+    { "slot": 3, "speaker": "twin", "text": "My sister. I told you last week.", "kind": "free", "state": { "frustration": 3, "satisfiedSoFar": 1 }, "leave": false },
+    { "slot": 3, "speaker": "agent", "text": "Where does your sister live?" },
+    { "slot": 4, "speaker": "twin", "text": "My sister. I told you last week.", "kind": "free", "state": { "frustration": 3, "satisfiedSoFar": 1 }, "leave": false },
+    { "slot": 4, "speaker": "agent", "text": "Where does your sister live?" },
+    { "slot": 5, "speaker": "twin", "text": "Forget it. I am off.", "kind": "free", "state": { "frustration": 3, "satisfiedSoFar": 1 }, "leave": true },
+    { "slot": 5, "speaker": "agent", "text": "Got it." }
+  ],
+  "strikes": 4,
+  "endedBy": "patience",
+  "earlyLeave": true,
+  "anchorsNotReached": [5],
+  "scores": {
+    "questionnaire": "session-v1",
+    "items": { "S0": 5, "S2": 4, "S9r": 4, "S15": 5, "S16": 3 },
+    "scales": { "S1": { "mean": 4 } },
+    "changes": { "affectChange": 0 },
+    "text": { "S18": "It forgets what I tell it." }
+  },
+  "diary": "It asked where my sister lives. I told it last week.",
+  "diaryCut": false
+}
+```
+
+The rest of `record`, without the sessions, the list of calls and the hashes.
+
+```json
+{
+  "twinId": "dalia",
+  "agentId": "forgetful-bot",
+  "agentName": null,
+  "status": "complete",
+  "end": {
+    "scores": {
+      "questionnaire": "end-v1",
+      "items": { "E1-4": 3, "E7": 4 },
+      "scales": { "E1": { "mean": 3, "percent": 60 }, "E6-satisfaction": { "mean": 4 } }
+    }
+  },
+  "models": {
+    "pre-session": ["stand-in"],
+    "turn": ["stand-in"],
+    "questionnaire": ["stand-in"],
+    "diary": ["stand-in"],
+    "inventory": []
+  },
+  "reasks": 0,
+  "skipped": [],
+  "seeds": { "items": "questions-1" }
+}
+```
+
+CI runs the guide's file and compares both excerpts with the record it returns ([`tests/docs/conversation-twin-quickstart.test.ts`](../tests/docs/conversation-twin-quickstart.test.ts)).
+
+### What just happened
+
+`runConversation` opened each session by asking the twin how it felt, carried messages between twin and agent, then gave the twin a questionnaire and asked for a diary entry. In session 2 the agent asked four times where Dalia's sister lives. Her Patience is at the 10th percentile, which allows two frustrated turns. The plan lets nobody leave before slot 5, so she wrote her goodbye there. It took the place of the scripted question about food, and `anchorsNotReached` says so. The run took 16 calls of `generate`, 8 a session, and none for the scripted openers.
+
+Every score sits at the middle of its scale because the stand-in always picks the middle. With a real model these are the twin's own answers. Paracosm does not judge the agent, so there is no verdict in the record. To run the same person and plan against several agents, use `runPairedConversations`.
+
+---
+
 ## Creative scenarios: `WorldModel.fromPrompt` across domains
 
 The same `fromPrompt` call drafts radically different scenarios depending on the seed text. The runner [`scripts/cookbook-creative.ts`](../scripts/cookbook-creative.ts) feeds three distinct briefs to the same compiler. Captured output JSON sits under [`output/cookbook/creative/`](../output/cookbook/creative/).
@@ -1067,7 +1179,7 @@ Router unit tests live at [`tests/cli/router.test.ts`](../tests/cli/router.test.
 
 ## Pluggable trait models: `ai-agent` end-to-end
 
-paracosm@0.8+ ships a `TraitModel` registry alongside the historical HEXACO. Two built-ins land in v1: `hexaco` (the canonical Ashton-Lee shape, the existing default) and `ai-agent` (a six-axis model designed for AI-system leaders). The registry lives at [`src/engine/traits/`](../src/engine/traits/) and is demonstrated below with a captured end-to-end run.
+paracosm@0.8+ ships a `TraitModel` registry alongside the historical HEXACO. Two built-ins are for leaders: `hexaco` (the canonical Ashton-Lee shape, the existing default) and `ai-agent` (a six-axis model designed for AI-system leaders). A third, `hexaco-chat-user`, words the HEXACO axes for the simulated person of a [conversation twin](CONVERSATION_TWIN.md). The registry lives at [`src/engine/traits/`](../src/engine/traits/) and is demonstrated below with a captured end-to-end run.
 
 ### `ai-agent` axes
 
@@ -1297,4 +1409,4 @@ Every shape on this page is a Zod-validated entry from [`src/engine/schema/`](..
 - `SubjectConfig`, `InterventionConfig` -> [`src/engine/schema/primitives.ts`](../src/engine/schema/primitives.ts)
 - `BatchManifest` -> [`src/runtime/batch.ts`](../src/runtime/batch.ts)
 
-For non-TypeScript consumers, run `npm run export:json-schema` to emit `schema/run-artifact.schema.json` and `schema/stream-event.schema.json`. Python projects generate Pydantic types via `datamodel-codegen`; any ecosystem with a JSON-Schema code generator adopts cleanly.
+For non-TypeScript consumers, run `npm run export:json-schema` to emit `schema/run-artifact.schema.json` and `schema/stream-event.schema.json`, and the `conversation-twin`, `conversation-plan` and `conversation-record` schemas beside them. Python projects generate Pydantic types via `datamodel-codegen`; any ecosystem with a JSON-Schema code generator adopts cleanly.

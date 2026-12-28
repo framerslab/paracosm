@@ -127,6 +127,8 @@ Run one scenario as timelines from the same seed, roster and dice. An LLM event 
 
 HEXACO-PI-R six-factor model (Ashton & Lee 2007, Personality and Social Psychology Review 11(2), [doi:10.1177/1088868306294907](https://doi.org/10.1177/1088868306294907)). Drift under three forces: leader-pull, role-activation, outcome-reinforcement. See [`src/engine/core/state.ts`](../../src/engine/core/state.ts) and [`src/runtime/hexaco-cues/`](../../src/runtime/hexaco-cues/).
 
+A conversation twin draws its traits as percentiles within the IPIP-HEXACO norms ([Ashton, Lee and Goldberg 2007](https://projects.ori.org/lrg/PDFs_papers/Ashton_Lee_Goldberg_2007_PAID.pdf)) and can be given that inventory's 240 items to check how closely its answers follow the traits it was assigned. See the [conversation twin guide](../CONVERSATION_TWIN.md#check-the-traits).
+
 ### 5. Research-grounded
 
 Seed-ingestion pipeline via AgentOS `WebSearchService` (Firecrawl, Tavily, Serper, Brave in parallel) with Cohere `rerank-v3.5` neural reranking. DOI-linked citations propagate through every department report. See [`src/engine/compiler/seed-ingestion.ts`](../../src/engine/compiler/seed-ingestion.ts) and [`src/runtime/research/`](../../src/runtime/research/).

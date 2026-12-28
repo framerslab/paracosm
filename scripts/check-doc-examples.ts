@@ -1,7 +1,8 @@
 #!/usr/bin/env npx tsx
 /**
- * Type-check TypeScript examples from the landing page, Quickstart and the
- * digital twin API page against the local paracosm package.
+ * Type-check TypeScript examples from the landing page, Quickstart, the
+ * digital twin API page and the conversation twin docs against the local
+ * paracosm package.
  *
  * Catches doc/code drift before publish: if a public-facing example
  * imports from a removed subpath, calls a renamed method, or uses an
@@ -105,6 +106,44 @@ for (const b of tsBlocks) {
   writeFileSync(`${SANDBOX}/wrapped/${b.id}.ts`, wrapped);
 }
 
+// The conversation twin docs: every TypeScript block of the guide, and those of
+// the README and the cookbook that import the subpath. A block is a whole
+// module as it stands, so it is checked as written. The names it uses from an
+// earlier block are declared with their real types, never as any.
+const TWIN_SUBPATH = 'paracosm/conversation-twin';
+const TWIN_NAMES: Record<string, string> = {
+  twin: 'ConversationTwin',
+  plan: 'ConversationPlanInput',
+  agent: 'TwinAgent',
+  withMemory: 'TwinAgent',
+  withoutMemory: 'TwinAgent',
+  generate: 'TwinGenerate',
+  draws: 'TraitProfileDraw[]',
+  twins: 'ConversationTwin[]',
+};
+let twinBlocks = 0;
+for (const { file, everyBlock } of [
+  { file: 'docs/CONVERSATION_TWIN.md', everyBlock: true },
+  { file: 'README.md', everyBlock: false },
+  { file: 'docs/COOKBOOK.md', everyBlock: false },
+]) {
+  const found = [...readFileSync(`${REPO_ROOT}/${file}`, 'utf8').matchAll(/^```(?:ts|typescript)\n([\s\S]*?)^```$/gm)]
+    .map(([, code]) => code)
+    .filter((code) => everyBlock || code.includes(TWIN_SUBPATH));
+  if (found.length === 0) {
+    console.error(`check-doc-examples: found no conversation twin example in ${file}.`);
+    process.exit(1);
+  }
+  found.forEach((code, i) => {
+    const declared = Object.entries(TWIN_NAMES)
+      .filter(([name]) => new RegExp(`\\b${name}\\b`).test(code) && !new RegExp(`^const ${name}\\b`, 'm').test(code))
+      .map(([name, type]) => `declare const ${name}: import('${TWIN_SUBPATH}').${type};`);
+    const id = `${file.replace(/\W+/g, '-').toLowerCase()}-${i + 1}`;
+    writeFileSync(`${SANDBOX}/wrapped/${id}.ts`, [...declared, code].join('\n'));
+  });
+  twinBlocks += found.length;
+}
+
 // ── Step 4: write a tsconfig with `paths` mapping for `paracosm` ──────
 // The wrapped examples import from `paracosm` and `paracosm/<sub>`. In the
 // sandbox we don't have node_modules — point those imports at the local
@@ -137,6 +176,7 @@ const sandboxTsconfig = {
       'paracosm/schema': [`${REPO_ROOT}/src/engine/schema/index.ts`],
       'paracosm/swarm': [`${REPO_ROOT}/src/runtime/swarm/index.ts`],
       'paracosm/digital-twin': [`${REPO_ROOT}/src/engine/digital-twin/index.ts`],
+      [TWIN_SUBPATH]: [`${REPO_ROOT}/src/runtime/conversation-twin/index.ts`],
     },
   },
   include: [`wrapped/*.ts`],
@@ -176,4 +216,4 @@ if (failed > 0) {
   process.stderr.write(`\n${failed} doc example(s) failed to type-check\n`);
   process.exit(1);
 }
-process.stdout.write(`\nAll ${tsBlocks.length} doc examples type-check\n`);
+process.stdout.write(`\nAll ${tsBlocks.length + twinBlocks} doc examples type-check\n`);
