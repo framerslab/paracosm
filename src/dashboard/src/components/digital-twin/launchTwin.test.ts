@@ -83,6 +83,7 @@ test('a start with no run comes back as the sentence for above Start, and the pa
     // Neither of these was refused: one got no answer, and the server had opened the other.
     [async () => { throw new TypeError('Failed to fetch'); }, 'Could not reach the server. Check your connection and press Start again.', 'failed'],
     [json(500, { error: 'Intervention run failed: the engine stopped' }), 'Intervention run failed: the engine stopped', 'failed'],
+    [json(500, { error: 'The run with no change failed: the engine stopped' }), 'The run with no change failed: the engine stopped', 'failed'],
   ];
   for (const [answer, words, how] of cases) {
     serverAnswers(answer);

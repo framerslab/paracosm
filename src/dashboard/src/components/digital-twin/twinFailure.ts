@@ -19,6 +19,12 @@ export interface TwinFailure {
   providerError?: { kind?: unknown; provider?: unknown };
 }
 
+/** How the route opens the words of an engine that threw: for a run with a change, and for one with none. */
+const ENGINE_FAILED = /^(?:Intervention run|The run with no change) failed:\s*/i;
+
+/** Whether a failure's words are the engine's own: the server had opened the run, so it was not refused. */
+export const engineFailed = (message: string): boolean => ENGINE_FAILED.test(message);
+
 /**
  * The cause of a failure from the sentence the twin's tab says of it above
  * Start: the engine's own words without the route's opening, or a connection
@@ -26,7 +32,7 @@ export interface TwinFailure {
  * alone, and never stands on Watch.
  */
 export function failureCause(message: string): string {
-  const said = message.replace(/^Intervention run failed:\s*/i, '').trim();
+  const said = message.replace(ENGINE_FAILED, '').trim();
   if (!said) return 'the server gave no reason.';
   if (/^Could not reach the server\b/.test(said)) return 'Could not reach the server.';
   return /[.!?]$/.test(said) ? said : `${said}.`;

@@ -23,6 +23,7 @@ import { FAILURE_WORDS, classifyLaunchFailure, formatResetTime, type LaunchFailu
 import { readLimitScope, type LimitScope, type ServerFacts } from '../quickstart/first-screen/useServerFacts.js';
 import { atLimitReset } from '../quickstart/first-screen/words.js';
 import type { TwinRunFacts, TwinRunRequest } from './twin-run.js';
+import { engineFailed } from './twinFailure.js';
 
 /** What a run's request says of the run: its subject, its change or the run it is a baseline for, its world, decider, turns and seed. */
 export type TwinRequest = TwinRunRequest & { subject: object } & ({ intervention: object; baselineOf?: undefined } | { intervention?: undefined; baselineOf: string });
@@ -127,7 +128,7 @@ export async function launchTwin(run: TwinRunToStart, page: TwinPage, facts: () 
   const failed = (input: LaunchFailureInput): TwinFailure | null => {
     const failure = twinFailure(input, who);
     // The engine's own failure is of a run the server had opened, and one that never reached the server got no answer to be refused by.
-    const refused = !input.networkError && !/^Intervention run failed:/i.test(failure.words);
+    const refused = !input.networkError && !engineFailed(failure.words);
     return page.onError?.(failure.words, runKey, refused) === false ? null : failure;
   };
   /** What a run whose answer was lost came to on its stream, or why it is a failure where the page cannot follow it. */
