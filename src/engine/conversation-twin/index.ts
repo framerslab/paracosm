@@ -1,6 +1,6 @@
 /**
- * The pure parts of a conversation twin: trait cues and the persona block,
- * item banks, questionnaires and norm tables. Nothing here calls a model,
+ * The pure parts of a conversation twin: its record and plan, trait cues and
+ * the persona block, item banks, questionnaires and norm tables. Nothing here calls a model,
  * reads a file or loads `@framers/agentos`.
  *
  * @module paracosm/engine/conversation-twin
@@ -19,6 +19,15 @@ export {
   IPIP_HEXACO_NORM_2007,
   MINI_IPIP_NORM_2011,
 } from './norm-tables.js';
+
+export { ConversationTwinSchema } from './twin-schema.js';
+export type { ConversationPlant, ConversationStyle, ConversationTwin } from './twin-schema.js';
+export { ConversationPlanSchema } from './plan-schema.js';
+export type { ConversationPlan, ConversationPlanInput, ConversationPlanSession } from './plan-schema.js';
+export { conversationTwinFromSubject } from './from-subject.js';
+export type { ConversationTwinExtras } from './from-subject.js';
+export { strikesFromPatience } from './patience.js';
+export type { PatienceStrikes } from './patience.js';
 
 export { hexacoChatUserModel } from '../traits/hexaco-chat-user.js';
 export { buildCueLine, pickCues } from '../traits/cue-translator.js';
