@@ -5,7 +5,7 @@
  *
  * It opens the tab the page's Run a digital twin key opens
  * (/sim?tab=quickstart&make=twin&twin=product-first-week), holds on the filled
- * fields, presses Run digital twin, waits for the result and holds on it. The
+ * fields, presses the tab's Start, waits for the result and holds on it. The
  * edit keeps the fields and the result at normal speed and plays the wait for
  * the run faster, with one caption a part burned in. A run that does not reach
  * its result records nothing: the clip shows a real run or none.
@@ -76,8 +76,8 @@ const TURNS = 2;
 const CAPTIONS = {
   fields: ['The worked example, filled in:', 'Dana Okafor and a three-step setup'],
   wait: (speed) => ON_OWN_KEY
-    ? [`Run digital twin: ${TURNS} turns,`, `shown at ${speed}× speed`]
-    : [`Run digital twin: ${TURNS} turns on the`, `demo's keys, shown at ${speed}× speed`],
+    ? [`Start: ${TURNS} turns,`, `shown at ${speed}× speed`]
+    : [`Start: ${TURNS} turns on the demo's keys,`, `shown at ${speed}× speed`],
   result: ['The result: the turns, the decisions', "and the measures of Dana's first week"],
 };
 
@@ -163,7 +163,7 @@ if (EDIT) {
       }
     }
     await dismissConsent();
-    const run = page.getByRole('button', { name: 'Run digital twin', exact: true });
+    const run = page.getByRole('button', { name: /^Start the digital twin of / });
     await run.first().waitFor({ state: 'visible', timeout: 30_000 });
     const subject = page.getByRole('group', { name: 'Subject', exact: true });
     const change = page.getByRole('group', { name: 'Intervention', exact: true });
@@ -194,7 +194,7 @@ if (EDIT) {
     );
     await run.first().click();
     marks.pressed = now();
-    log('pressed Run digital twin');
+    log('pressed Start');
 
     const response = await answered.catch(() => null);
     if (!response) {

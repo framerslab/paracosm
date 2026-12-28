@@ -93,7 +93,7 @@ const baseline = await twin.simulate({ subject, actor, maxTurns: 4, seed: 11 });
 
 `intervene()` and `simulate()` hold the population the scenario declares (`setup.defaultPopulation`: 1 for both bundled twin scenarios, `product-first-week` and `t2d-glp1-protocol`), or 100 for a scenario that declares none, and `finalState.metrics.population` counts that roster. Pass `initialPopulation` to set another number, as `twin.intervene({ subject, intervention, actor, initialPopulation: 12 })`; give both arms the same number and seed so they start from the same roster. Every department the scenario declares reports each time an event calls on it: a roster smaller than the department list heads as many departments as it has people, and each of the others reports without a head.
 
-Over HTTP, `POST /api/quickstart/simulate-intervention` on a `paracosm dashboard` server runs the twin with its intervention and returns the run's `RunArtifact` ([HTTP API](docs/HTTP_API.md#post-apiquickstartsimulate-intervention)). The example's request names `"scenarioId": "product-first-week"`, the bundled scenario of one person's first week with a tool ([`scenarios/product-first-week.json`](scenarios/product-first-week.json)), so its measures are setup, minutes to a first result, sessions and the return the next day. Run the control arm, the same subject, actor and seed with no intervention, with `twin.simulate()` as above. [Watch a twin run](https://paracosm.agentos.sh/demo/digital-twin-first-week.mp4). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
+Over HTTP, `POST /api/quickstart/simulate-intervention` on a `paracosm dashboard` server runs the twin with its intervention, or with none for the control arm, and returns the run's `RunArtifact` ([HTTP API](docs/HTTP_API.md#post-apiquickstartsimulate-intervention)). The example's request names `"scenarioId": "product-first-week"`, the bundled scenario of one person's first week with a tool ([`scenarios/product-first-week.json`](scenarios/product-first-week.json)), so its measures are setup, minutes to a first result, sessions and the return the next day. Run the control arm, the same subject, actor and seed with no intervention, with `twin.simulate()` as above, or over HTTP with the same request and no `intervention`. [Watch a twin run](https://paracosm.agentos.sh/demo/digital-twin-first-week.mp4). The [digital twin API page](https://paracosm.agentos.sh/digital-twin) shows the request, the response and how to run the control arm.
 
 ---
 
@@ -400,9 +400,10 @@ scenario, its leaders and its size can be changed before a run. A row of two
 tabs stands at its top.
 **Simulation**, the default, shows the scenario, its colony at turn 0, its
 two leaders and **Start**. **Digital twin** (`/sim?tab=quickstart&make=twin`)
-holds a subject, the change to test on it and **Run digital twin**. The
-address keeps the tab you chose, so a reload or a shared link opens it again.
-The arrow keys, Home and End move between the two tabs.
+holds a subject and the change to test on it, with the same **Start** in the
+same place, which starts the twin. The address keeps the tab you chose, so a
+reload or a shared link opens it again. The arrow keys, Home and End move
+between the two tabs.
 
 Under the scenario's name, **Read the whole scenario** opens its full text
 with **Details**, **Edit this scenario** and, for a built-in, **The file on
@@ -431,8 +432,8 @@ opens that run's leaders side by side.
 
 Each tab keeps what you typed in this browser tab while the other is shown,
 through a change of look, Back and a reload. A tab that holds a draft the
-other tab hides shows a dot beside its name. From a press of Start or Run
-digital twin until the server opens the run or the launch fails, both tabs are
+other tab hides shows a dot beside its name. From a press of Start on either
+tab until the server opens the run or the launch fails, both tabs are
 unavailable.
 
 On **Digital twin**, the **Run** group sets three things for the twin.
@@ -459,9 +460,18 @@ months, says so in place of a comparison. **Watch** repeats the line under
 the change's duration and names the world and the decider, and the result
 repeats the line and names the decider.
 
-Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
-Run digital twin opens the twin's turns as they arrive, then its result. A run
-on the hosted demo's keys shows no dollar, token or call figure.
+**Start** on Digital twin says the twin's turns and about how long they take,
+and waits until the subject and the change are named and the change is
+described. **Set turns** beside it goes to the Turns field. Both tabs' runs
+come out of one count of the day's free runs, which each press reads again.
+With none left, both tabs say when they come back, the twin's fields stay as
+you wrote them, and the key in Start's place replays your last run. A run the
+server cannot start, with every run slot in use or a world it no longer holds,
+brings you back to the tab with the reason above Start.
+
+Both tabs open their run on **Watch**: the pair, turn by turn, or the twin's
+turns as they arrive, then its result. A run on the hosted demo's keys shows
+no dollar, token or call figure.
 
 A running twin has the **Stop** a pair has, at the top of Watch (on a phone,
 for a run that is not on your own key, **Stop the run** in the run actions
@@ -487,7 +497,10 @@ which **Choose a file** in Studio, or a drop on the dashboard, opens in the
 same view; a file that holds no twin's result, or one that cannot be read, is
 refused by its name. While the result is open, **Save** in the run actions menu
 writes that same file, and **Copy link** there copies the saved run's address,
-which opens on Watch. **Clear · run another** takes the result off the page and returns
+which opens on Watch. A saved run of the subject with no change, which the
+[HTTP API](docs/HTTP_API.md#a-run-with-no-change) starts, is listed as "Maria
+Chen, no change" and opens the same ways, with "No change" where the change
+stands. **Clear · run another** takes the result off the page and returns
 to the Digital twin tab; the saved run stays in Library until it is deleted
 there or newer runs take its place. A twin that failed, was stopped or was
 replaced by another run keeps nothing. On Watch, a result opened again shows
