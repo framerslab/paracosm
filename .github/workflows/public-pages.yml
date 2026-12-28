@@ -1,0 +1,35 @@
+name: Public pages
+
+# Asks the live site what a visitor gets, after each deploy and once a day. The
+# deploy's own checks ask the server on its port. Visitors reach it through a
+# proxy that has rules of its own, and a redirect rule there can take pages from
+# a server that is well. Each page here has to answer 200 itself, so a redirect
+# is red as well.
+on:
+  workflow_run:
+    workflows: ['Build, Deploy & Publish']
+    types: [completed]
+    branches: [master]
+  schedule:
+    - cron: '23 14 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ask:
+    name: Ask the live site
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Each page answers 200 itself
+        env:
+          SITE: https://paracosm.agentos.sh
+        run: |
+          red=0
+          for page in / /sim /docs/modules.html /docs/documents/Conversation_twins.html; do
+            answer=$(curl -sS -o /dev/null --retry 4 --retry-all-errors --max-time 20 -w '%{http_code} %{redirect_url}' "$SITE$page") || answer="no answer"
+            echo "$page: $answer"
+            [ "${answer%% *}" = 200 ] || red=1
+          done
+          exit "$red"

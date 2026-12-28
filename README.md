@@ -117,7 +117,7 @@ for (const session of record.sessions) {
 }
 ```
 
-The record holds what the twin said, felt and answered. Paracosm does not judge your agent. The [conversation twin guide](docs/CONVERSATION_TWIN.md) has a quick start that runs offline, every question with its source and licence, and the limits. Nobody has compared these twins with real users.
+The record holds what the twin said, felt and answered. Paracosm does not judge your agent. The [conversation twin guide](docs/CONVERSATION_TWIN.md) has a quick start that runs offline, every question with its source and licence, and the limits. Nobody has compared these twins with real users. The method, and what a twin cannot show, are in [Testing a chatbot with simulated users who come back](https://agentos.sh/blog/digital-twins-as-an-evaluation-instrument/) on the AgentOS blog.
 
 ---
 

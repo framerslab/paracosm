@@ -74,6 +74,7 @@ const result = await wm.simulate({
 Paracosm's posts are on the AgentOS blog: https://agentos.sh/blog/
 
 - [Digital twin playtesting: one player persona, two arms, one seed](https://agentos.sh/blog/digital-twin-playtesting/): a player persona as a twin, the paired intervene() and simulate() calls on one seed, a five-twin study's results and its known biases.
+- [Testing a chatbot with simulated users who come back](https://agentos.sh/blog/digital-twins-as-an-evaluation-instrument/): what a conversation twin is, how one is built on a published scale, how it is checked, what its ratings cannot show, and every figure marked not measured.
 - [LLM multi-agent simulation: three Paracosm runs side by side](https://agentos.sh/blog/llm-multi-agent-simulation-three-runs/): a clinic, an AI lab and a bookstore run as leader pairs, with cost, forged tools and personality drift.
 
 ## License
