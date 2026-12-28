@@ -120,6 +120,15 @@ export function forgetKeptTwin(storage: Pick<Storage, 'removeItem'> | null = tab
   }
 }
 
+/** Forgets that note when it names a saved run just deleted, which a reload could open no more. */
+export function forgetDeletedTwin(sessionId: string, storage: Pick<Storage, 'getItem' | 'removeItem'> | null = tabStorage()): void {
+  try {
+    if (storage?.getItem(KEPT_TWIN_KEY) === sessionId) storage.removeItem(KEPT_TWIN_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
 /**
  * The address a load of the page opens when the tab holds that note: the
  * same address with `replay=<id>`, the saved run's own address form, so the

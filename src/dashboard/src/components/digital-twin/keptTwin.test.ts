@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  KEPT_TWIN_KEY, TWIN_FILE_KIND, forgetKeptTwin, isTwinRunFile, keepTwinForReload, keptTwinReloadHref,
+  KEPT_TWIN_KEY, TWIN_FILE_KIND, forgetDeletedTwin, forgetKeptTwin, isTwinRunFile, keepTwinForReload, keptTwinReloadHref,
   twinArtifactOf, twinFileName, twinNamesOf, twinNamesOfFile, twinWords,
 } from './keptTwin.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
@@ -109,6 +109,15 @@ test('an id that is not a saved run\'s is neither kept nor put in an address', (
   keepTwinForReload('<script>', storage);
   assert.equal(storage.held.has(KEPT_TWIN_KEY), false);
   assert.equal(keptTwinReloadHref('https://example.test/sim', 'reload', tab({ [KEPT_TWIN_KEY]: 'a b&replay=x' })), null);
+});
+
+test('the note goes with the saved run it names when that run is deleted, and with no other', () => {
+  const storage = tab({ [KEPT_TWIN_KEY]: 'saved-twin-1' });
+  forgetDeletedTwin('another-run', storage);
+  assert.equal(storage.held.get(KEPT_TWIN_KEY), 'saved-twin-1');
+  forgetDeletedTwin('saved-twin-1', storage);
+  assert.equal(storage.held.has(KEPT_TWIN_KEY), false);
+  assert.doesNotThrow(() => forgetDeletedTwin('saved-twin-1', null));
 });
 
 test('the note goes when the result leaves the page, and a tab with no storage keeps none', () => {

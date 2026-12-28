@@ -57,6 +57,7 @@ import { sendEvent } from '../../analytics/send';
 import { LEADERS_FAILED, LeadersComparison } from './LeadersComparison.js';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { inactiveKeysWords, OFFLINE_RUN } from './offline.js';
+import { forgetDeletedTwin } from '../digital-twin/keptTwin.js';
 
 /** Why Compare is inactive: the visitor's runs and the examples together are one run. */
 export const COMPARE_NEEDS_TWO = 'Compare needs a second run.';
@@ -1227,7 +1228,10 @@ export function RunPanel(props: RunPanelProps) {
       }
       // What was read of it goes from memory too, so it is not shown while offline.
       for (const id of runIds) forgetRunArtifact(id);
-      if (row.sessionId) forgetSavedRun(row.sessionId);
+      if (row.sessionId) {
+        forgetSavedRun(row.sessionId);
+        forgetDeletedTwin(row.sessionId);
+      }
       if (browserCopy) props.onRemoveCopy?.(browserCopy);
       for (const copy of props.replayCopies ?? []) if (copy !== browserCopy) props.onRemoveCopy?.(copy);
       sendEvent('library_run_delete', { kept: row.kind === 'browser' ? 'browser' : 'server' });
