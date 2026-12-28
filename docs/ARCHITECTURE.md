@@ -734,6 +734,28 @@ screens show both series for the selected figure in one chart.
 At the end, [PairVerdict](../src/dashboard/src/components/sim/PairVerdict.tsx)
 uses the recorded verdict and opens the same run in Reports. The shared
 playhead still selects any arrived turn from the verdict's replay bar.
+Its keys stand in one row at every width
+([VerdictKeys](../src/dashboard/src/components/sim/VerdictKeys.tsx)), and a
+ranking of three leaders or more has the two that go on from a run. Change one
+thing and run it again opens Run with the focus on the leaders, at the run's
+size: the page's own Run tab by a window event (`RUN_LEADERS_REQUEST` in
+`tab-routing.ts`), or, for a run of another scenario than the page's,
+`/sim/scenario/<id>?focus=leaders`. It launches nothing. Share this run copies
+the saved run's address on Watch (`buildReplayShareUrl` with `sim`); it is
+there for the saved run the address replays and for a live run the server has
+saved, and not for a copy loaded from a file or from this browser's history.
+
+**The pick.** Before a pair, the Start band asks who will win
+([WinnerPick](../src/dashboard/src/components/quickstart/first-screen/WinnerPick.tsx)).
+[runPick](../src/dashboard/src/components/quickstart/first-screen/runPick.ts)
+keeps the answer in the tab's session storage by the leader's place, under the
+scenario it was made for. When the server takes the launch the pick moves to
+that run's key, so the verdict of that run alone reads it
+([pick-line](../src/dashboard/src/components/sim/pick-line.ts)), after a
+reload too. No request, address or saved file carries it. Two events are
+measured under the visitor's yes to measurement, with fixed values and no name:
+`qs_pick` (`left`, `right`, `cleared`) and `watch_pick_shown` (whether the
+judge chose the leader picked). Neither is counted or named to a recording.
 
 The play bar's Focus key, the F key or `watchFocus=1` in the address open
 Watch's focus view ([watchFocus](../src/dashboard/src/components/sim/watchFocus.ts)):

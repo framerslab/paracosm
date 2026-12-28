@@ -480,6 +480,13 @@ Choose a scenario and two leaders on **Run**, then press **Start**. **Watch**
 shows the current crisis, both recorded decisions and figures from each
 colony's own grid. Use the colony switch to compare the two sides on a phone.
 
+Over **Start**, a pair asks one optional question, **Who do you think will
+win?**, with the two leaders' names as its keys. Press a name to pick it, the
+other to change your mind, and the same one again to clear it. The pick
+changes nothing in the run and is not sent with it: this browser tab keeps it,
+and that run's verdict says whether the judge chose the same leader. A run of
+three leaders or more asks nothing, and a saved run says nothing of a pick.
+
 Press **Pause** to hold the turn and its grids while the simulation continues.
 Use the run line or step keys to read turns that have arrived. **Play** shows
 the arrived turns one at a time from the turn on screen, 6 seconds a turn, and
@@ -492,7 +499,15 @@ The verdict follows the final turn on **Watch**. It shows the outcome, where
 the leaders split, both final colonies and the judge's scores. Open **How the
 judge reasoned** when the run includes an explanation. Use **See the full
 report** to open the same run in **Reports**, or **Watch it again** to
-play the recorded turns back from the first. A saved run opened on Watch
+play the recorded turns back from the first. **Change one thing and run it
+again** opens **Run** on that run's scenario with its leaders in view, so you
+can change a leader or a figure and press **Start**; it starts nothing itself.
+For your own run they stand as you last set them, and for a run someone shared
+or an example they are the scenario's own.
+**Share this run** copies a link that plays the run on Watch for anyone who
+opens it. It shows once the server has saved the run; a run opened from a file
+or kept in this browser alone has no such key. The verdict's keys stand in one
+row, which scrolls sideways on a phone. A saved run opened on Watch
 plays from turn 1, a turn about every 6 seconds at 1x, and its verdict comes
 after the last turn; a link that names a turn opens on that turn. If the run finishes without a
 judgment, Watch keeps the final figures and says no verdict came back.
@@ -523,16 +538,16 @@ The CLI looks for `actors.json` via `--actors`, then `./actors.json`, then `./co
 
 ### Share a sim with a one-click link
 
-The dashboard ships two ways to produce a shareable run link, both landing the viewer on the Visualization tab with no upload step.
+The dashboard ships two ways to produce a shareable run link, with no upload step for the viewer.
 
-**From the dashboard UI** — four places copy `paracosm.agentos.sh/sim?replay=<sessionId>&tab=viz` to the clipboard:
+**From the dashboard UI**, **Share this run** at a verdict on Watch copies `paracosm.agentos.sh/sim?replay=<sessionId>&tab=sim`, which plays the run on Watch. Four more places copy `paracosm.agentos.sh/sim?replay=<sessionId>&tab=viz`, which opens it on the Visualization tab:
 
 - **Share viz link** in the header's run actions menu, while a run is open and has a saved replay.
 - **Share viz link** in a run's detail drawer. Open Library from More, then open the run.
 - **Copy viz share link** on a leader's results card in Run.
 - **Share** on a Library row whose replay was linked when the run was saved.
 
-All four routes hit the public `/sessions/:id/replay` SSE endpoint so the viewer streams the stored run directly. Anyone who has the link and can reach the dashboard that made it can watch the run; a link made on a dashboard served at `localhost` opens only on that computer. Every one of these keys shows the link in a field after the press, with whether it was copied and who can open it; when the browser refuses the clipboard or does not answer within three seconds, the note says so and the link stays in the field to copy by hand.
+All five hit the public `/sessions/:id/replay` SSE endpoint so the viewer streams the stored run directly. Anyone who has the link and can reach the dashboard that made it can watch the run; a link made on a dashboard served at `localhost` opens only on that computer. Every one of these keys shows the link in a field after the press, with whether it was copied and who can open it; when the browser refuses the clipboard or does not answer within three seconds, the note says so and the link stays in the field to copy by hand.
 
 **By URL construction** — any remote `.json` save can be turned into a deep link that fetches, parses, and lands on the tab you choose. No upload step, no preview modal. A file on another site than the dashboard's is fetched after the viewer answers one question that names that site.
 
