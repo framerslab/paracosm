@@ -247,6 +247,7 @@ test('an example starts the brief over, is never called a draft, and goes on fro
     await key.click();
     await expect(key).toHaveText('Loading');
     await expect(key).toHaveAttribute('aria-disabled', 'true');
+    await expect(waits).toContainText('Loading the new scenario.');
     load();
     await again;
     await expect(page.getByRole('heading', { level: 1, name: made, exact: true })).toBeVisible();

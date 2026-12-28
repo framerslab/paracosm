@@ -1035,8 +1035,8 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           ? keys.example ? compilingExample(keys.example)
             : `Compiling your brief. Load the new scenario when it is ready, or clear the brief to start ${scenario.labels.name}.`
           : keys.next.busy === 'reading' ? HELD_READING
-            : keys.next.does === 'load' ? heldReady(keys.next.name)
-              : keys.next.busy === 'loading' ? HELD_LOADING
+            : keys.next.busy === 'loading' ? HELD_LOADING
+              : keys.next.does === 'load' ? heldReady(keys.next.name)
                 : keys.next.does === 'none' ? heldNoCompile(scenario.labels.name)
                   : keys.example ? heldExample(keys.example, scenario.labels.name) : heldDraft(scenario.labels.name)}</p>
         <div className={styles.heldKeys}>
