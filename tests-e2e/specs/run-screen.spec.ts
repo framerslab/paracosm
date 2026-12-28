@@ -29,7 +29,7 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The pair screen uses its own fix
 // so a regression in an earlier journey still leaves release picture evidence.
 test.describe.configure({ mode: 'default' });
 
-async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false, scenario?: string) {
+async function openPair(browser: Browser, origin: string, width: number, look: string, visitor: number, reducedMotion: 'reduce' | 'no-preference' = 'reduce', ownKey = false, releaseSweep = false, scenario?: string, pick?: string) {
   // Keep each case in its own range so the hosted quota is independent.
   const fixtureNetworks = ['192.0.2', '198.51.100', '203.0.113'];
   const address = `${fixtureNetworks[Math.floor(visitor / 256)]}.${visitor % 256}`;
@@ -71,6 +71,11 @@ async function openPair(browser: Browser, origin: string, width: number, look: s
   await page.goto('/sim?tab=quickstart');
   const reject = page.getByRole('button', { name: 'Reject all', exact: true });
   if (await reject.isVisible()) await reject.click();
+  if (pick) {
+    const key = page.getByTestId('winner-pick').getByRole('button', { name: pick, exact: true });
+    await key.click();
+    await expect(key).toHaveAttribute('aria-pressed', 'true');
+  }
   const accepted = page.waitForResponse(response => new URL(response.url()).pathname === '/setup');
   await pressStart(page);
   const response = await accepted;
@@ -1092,7 +1097,8 @@ async function readPictureMatrix(page: Page, runKey: string, width: number, look
   const verdict = page.getByRole('main', { name: 'Watch', exact: true }).getByText(headline, { exact: true });
   await expect(verdict).toBeVisible();
   if (!prior) {
-    const keys = ['See the full report', 'Copy the verdict', 'Read all 6 turns at once'];
+    // Share this run comes in once the server has kept the run: each box is read after the keys before it.
+    const keys = ['See the full report', 'Change one thing and run it again', 'Share this run', 'Copy the verdict', 'Read all 6 turns at once'];
     const boxes = [];
     for (const name of keys) {
       const key = page.getByRole('button', { name, exact: true });
@@ -1447,10 +1453,11 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(reasoning).toBeVisible();
       await expect(reasoning.locator('xpath=ancestor-or-self::*[@data-ai-generated="true"][1]')).toHaveCount(1);
       await captureVerdict(page, 'verdict-reasoning-dark');
-      // The end holds three keys and nothing more; one of them is filled.
-      for (const name of ['See the full report', 'Copy the verdict', 'Read all 6 turns at once']) {
+      // The end holds five keys, one of them filled, and no line about a pick nobody made.
+      for (const name of ['See the full report', 'Change one thing and run it again', 'Share this run', 'Copy the verdict', 'Read all 6 turns at once']) {
         await expect(verdict.getByRole('button', { name, exact: true })).toBeVisible();
       }
+      await expect(verdict.getByTestId('pick-line')).toHaveCount(0);
       await expect(watch.locator('[data-read-exception="primary-key-label"]')).toHaveCount(1);
       await expect(watch.getByRole('button', { name: /Run again with seed/ })).toHaveCount(0);
       await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
@@ -1526,21 +1533,35 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
       await expect(outcome(page)).toBeFocused();
       await expect(verdict.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible();
-      // On a phone the fold stands under Judged by, then the filled key, then the two plain keys under it.
-      const order = await Promise.all([
+      // On a phone the fold stands under Judged by, and the five keys under it in one row that scrolls sideways, the filled one first.
+      const keys = ['See the full report', 'Change one thing and run it again', 'Share this run', 'Copy the verdict', 'Read all 6 turns at once']
+        .map(name => verdict.getByRole('button', { name, exact: true }));
+      for (const key of keys) await expect(key).toBeVisible();
+      const [judged, fold, ...row] = await Promise.all([
         verdict.getByText('Judged by gpt-4o-mini', { exact: true }),
         verdict.getByRole('button', { name: 'How the judge reasoned' }),
-        verdict.getByRole('button', { name: 'See the full report', exact: true }),
-        verdict.getByRole('button', { name: 'Copy the verdict', exact: true }),
-        verdict.getByRole('button', { name: 'Read all 6 turns at once', exact: true }),
+        ...keys,
       ].map(async part => (await part.boundingBox())!));
-      for (let i = 1; i < order.length; i++) {
-        expect(order[i].y, `part ${i} stands under part ${i - 1}`).toBeGreaterThan(order[i - 1].y);
+      expect(fold.y).toBeGreaterThan(judged.y);
+      expect(row[0].y).toBeGreaterThan(fold.y);
+      expect(fold.height).toBeGreaterThanOrEqual(44);
+      const middles = row.map(key => key.y + key.height / 2);
+      expect(Math.max(...middles) - Math.min(...middles), 'the keys stand on one row').toBeLessThanOrEqual(1);
+      for (const [index, key] of row.entries()) {
+        expect(key.height).toBeGreaterThanOrEqual(index === 0 ? 48 : 44);
+        if (index > 0) expect(key.x, `key ${index} stands after key ${index - 1}`).toBeGreaterThanOrEqual(row[index - 1].x + row[index - 1].width);
       }
-      expect(order[2].width, 'See the full report spans the column').toBeGreaterThan(300);
-      expect(order[2].height).toBeGreaterThanOrEqual(48);
-      for (const part of [order[1], order[3], order[4]]) expect(part.height).toBeGreaterThanOrEqual(44);
       await captureVerdict(page, 'verdict-win-dark');
+      // The arrow at the row's end brings the last key in.
+      const forward = verdict.getByRole('button', { name: 'Show next verdict actions', exact: true });
+      await expect(forward).toBeEnabled();
+      for (let press = 0; press < 6 && await forward.isEnabled(); press++) {
+        const before = (await keys[4].boundingBox())!.x;
+        await forward.click();
+        await expect.poll(async () => (await keys[4].boundingBox())!.x).toBeLessThan(before);
+        await settle(verdict);
+      }
+      await expect(keys[4]).toBeInViewport({ ratio: 0.9 });
       // The replay goes back to turn 1, and the end mark returns to the verdict.
       await watch.getByRole('button', { name: 'Watch it again', exact: true }).click();
       await expect(line).toHaveAttribute('aria-valuenow', '1');
@@ -1602,6 +1623,164 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await page.request.post('/clear');
       await context.close();
     }
+  }
+});
+
+const CHANGE_ONE_THING = 'Change one thing and run it again';
+const SHARE_THIS_RUN = 'Share this run';
+
+test('a pick made on Run is answered at that run’s verdict, and the verdict goes on to Run and to a link', async ({ browser }, info) => {
+  test.setTimeout(480_000);
+  let visitor = 640 + info.retry * 12;
+  const tied = { a: { survival: 7, prosperity: 7, morale: 6, innovation: 8 }, b: { survival: 7, prosperity: 7, morale: 7, innovation: 7 } };
+  for (const [look, width, pick, fields, line] of [
+    ['dark', 1440, pairNames[0], { winner: 'B', winnerName: pairNames[1], scores: winScores }, 'You picked Aria Chen. The judge chose Dietrich Voss.'],
+    ['light', 1440, pairNames[0], { winner: 'A', winnerName: pairNames[0], scores: winScores }, 'You picked Aria Chen. The judge chose Aria Chen too.'],
+    ['light', 390, pairNames[1], { winner: 'A', winnerName: pairNames[0], scores: winScores }, 'You picked Dietrich Voss. The judge chose Aria Chen.'],
+    ['dark', 390, pairNames[1], { winner: 'tie', winnerName: 'Tie', scores: tied }, 'You picked Dietrich Voss. The judge called it a tie.'],
+  ] as const) {
+    await test.step(`${width} in the ${look} look`, async () => {
+      const { page, context, runKey } = await openPair(browser, host, width, look, visitor++, 'reduce', false, false, undefined, pick);
+      try {
+        const verdict = verdictRegion(page);
+        const said = verdict.getByTestId('pick-line');
+        const position = page.getByRole('slider', { name: 'Run line' });
+        for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+        await expect(position).toHaveAttribute('aria-valuenow', '6');
+        // The verdict on its way says nothing of the pick.
+        await expect(verdict.getByText('The verdict is on its way.', { exact: true })).toBeVisible();
+        await expect(said).toHaveCount(0);
+        await releaseVerdict(page, runKey, fields);
+        await expect(said).toHaveText(line);
+        const change = verdict.getByRole('button', { name: CHANGE_ONE_THING, exact: true });
+        const share = verdict.getByRole('button', { name: SHARE_THIS_RUN, exact: true });
+        await expect(share).toBeVisible({ timeout: 30_000 });
+        await captureVerdict(page, `verdict-pick-${look}`, 'after', said);
+        await captureVerdict(page, `verdict-keys-${look}`, 'after', verdict.getByRole('button', { name: 'See the full report', exact: true }));
+        if (width === 1440 && look === 'light') return;
+
+        // A reload at the verdict keeps the line: it belongs to this tab's run.
+        await page.reload();
+        await expect(position).toHaveAttribute('aria-valuetext', 'Verdict', { timeout: 30_000 });
+        await expect(said).toHaveText(line);
+
+        const id = await page.evaluate(async () => {
+          const { sessions } = await (await fetch('/sessions')).json() as { sessions: Array<{ id: string }> };
+          return sessions[0]?.id ?? '';
+        });
+        const address = `${host}/sim?replay=${encodeURIComponent(id)}&tab=sim`;
+        await answerClipboard(page, 'ok');
+        await share.click();
+        const note = verdict.getByRole('status', { name: 'Share link' });
+        await expect(note.getByText('Link copied.', { exact: true })).toBeVisible();
+        await expect(note.getByRole('textbox', { name: 'Link to this run' })).toHaveValue(address);
+        expect(await page.evaluate(() => (window as unknown as { watchCopies: string[] }).watchCopies)).toEqual([address]);
+        await captureVerdict(page, `verdict-shared-${look}`, 'after', note);
+        await note.getByRole('button', { name: 'Close', exact: true }).click();
+        await expect(note).toHaveCount(0);
+        await expect(share).toBeFocused();
+        // A browser that refuses the clipboard leaves the link in the field.
+        await answerClipboard(page, 'refused');
+        await share.click();
+        await expect(note.getByText('The browser refused to copy the link. Select the link and copy it.', { exact: true })).toBeVisible();
+        await expect(note.getByRole('textbox', { name: 'Link to this run' })).toHaveValue(address);
+
+        // Anyone who opens the link watches the run, and reads nothing of a pick that was not theirs.
+        const other = await browser.newContext({ baseURL: host, viewport: { width, height: pictureHeight(width) }, reducedMotion: 'reduce' });
+        try {
+          const guest = await other.newPage();
+          await guest.goto(address);
+          await expect(guest.locator('#watch-turn-heading')).toContainText(/Turn \d of 6, Year \d{4}/, { useInnerText: true, timeout: 30_000 });
+          await guest.goto(`${address}&watchTurn=end`);
+          const theirs = verdictRegion(guest);
+          await expect(theirs.getByRole('button', { name: SHARE_THIS_RUN, exact: true })).toBeVisible({ timeout: 30_000 });
+          await expect(theirs.getByRole('button', { name: CHANGE_ONE_THING, exact: true })).toBeVisible();
+          await expect(theirs.getByTestId('pick-line')).toHaveCount(0);
+        } finally {
+          await other.close();
+        }
+
+        // Run opens on this run's leaders with the focus on them, with no run started.
+        const launches: string[] = [];
+        page.on('request', request => {
+          if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') launches.push(request.url());
+        });
+        await change.click();
+        await expect(page).toHaveURL(/[?&]tab=quickstart\b/);
+        const leaders = page.getByTestId('leaders');
+        await expect(leaders).toBeFocused();
+        await expect(leaders).toBeInViewport();
+        await expect(leaders.getByText(pairNames[0], { exact: true }).first()).toBeVisible();
+        // The day's one free run is spent: Run says so, and asks nobody to pick for a run that cannot start.
+        await expect(page.getByTestId('at-limit')).toBeVisible();
+        await expect(page.getByTestId('winner-pick')).toHaveCount(0);
+        expect(launches).toEqual([]);
+
+        // The same run opened as a saved one has no pick, in the tab that made it too.
+        await page.goto(`${address}&watchTurn=end`);
+        await expect(share).toBeVisible({ timeout: 30_000 });
+        await expect(said).toHaveCount(0);
+      } finally {
+        await page.request.post('/clear');
+        await context.close();
+      }
+    });
+  }
+});
+
+test('Change one thing puts the leaders Paracosm wrote back in place, and says so where the scenario cannot be run', async ({ browser }) => {
+  test.setTimeout(120_000);
+  const context = await browser.newContext({ baseURL: host, viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  try {
+    const page = await context.newPage();
+    const launches: string[] = [];
+    page.on('request', request => {
+      if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') launches.push(request.url());
+    });
+    await page.goto('/sim?tab=sim');
+    await waitForRunConnection(page);
+    const reject = page.getByRole('button', { name: 'Reject all', exact: true });
+    if (await reject.isVisible()) await reject.click();
+    const verdict = verdictRegion(page);
+    const change = verdict.getByRole('button', { name: CHANGE_ONE_THING, exact: true });
+    const hexaco = { openness: 0.8, conscientiousness: 0.4, extraversion: 0.5, agreeableness: 0.5, emotionality: 0.5, honestyHumility: 0.6 };
+    const recorded = (scenario: string) => {
+      const recording = watchPairReplay(3);
+      const roster = { type: 'status', data: { phase: 'parallel', actors: pairNames.map((name, index) => ({
+        name, archetype: index ? 'The Ledger Keeper' : 'The Tide Reader', unit: 'Base One', hexaco, instructions: `${name} keeps the sea out.`,
+      })) } };
+      return { ...recording, events: [roster, ...recording.events], scenario: { id: scenario, shortName: scenario, version: '1.0.0' } } as unknown as ReturnType<typeof watchPairReplay>;
+    };
+
+    // A what-if another visitor compiled for themselves: this server answers 404 for it, and the page stays on the run.
+    await loadPairRecording(page, recorded('another-visitors-what-if'));
+    await change.click();
+    const said = verdict.getByRole('status', { name: 'Open Run result' });
+    await expect(said).toHaveText('Run cannot open this run’s scenario. It is another visitor’s own, or the server has not kept it.');
+    await expect(page).toHaveURL(url => url.pathname === '/sim' && url.searchParams.get('tab') === 'sim');
+    await expect(verdict).toBeVisible();
+
+    // A scenario with no written leaders: Run holds the two of the run watched, each with an Edit key, and Start would post them.
+    await loadPairRecording(page, recorded('watch-unwritten-leaders'));
+    await change.click();
+    const leaders = page.getByTestId('leaders');
+    await expect(leaders).toBeFocused({ timeout: 30_000 });
+    await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'quickstart' && !url.searchParams.has('focus'));
+    for (const [index, name] of pairNames.entries()) {
+      const card = leaders.getByRole('article', { name, exact: true });
+      await expect(card.getByTestId('leader-title')).toHaveText(index ? 'The Ledger Keeper' : 'The Tide Reader');
+      await expect(card.getByRole('button', { name: `Edit ${name}`, exact: true })).toBeVisible();
+    }
+    await expect(leaders.getByTestId('own-leaders')).toHaveText('This run takes these 2 leaders.');
+    await expect(page.getByTestId('winner-pick').getByRole('button')).toHaveText([...pairNames]);
+    // They are kept as the visitor's for that scenario: a reload has them, and takes no focus.
+    await page.reload();
+    await expect(leaders.getByRole('article', { name: pairNames[0], exact: true })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('winner-pick')).toBeVisible();
+    await expect(leaders).not.toBeFocused();
+    expect(launches).toEqual([]);
+  } finally {
+    await context.close();
   }
 });
 
@@ -1678,6 +1857,19 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
       // The page's pick is Mars Genesis, in years; the run's own scenario counts weeks.
       await page.getByRole('slider', { name: 'Run line' }).press('Home');
       await expect(page.locator('#watch-turn-heading')).toContainText(/Turn \d of 6, Week \d+/, { useInnerText: true });
+      // Change one thing and run it again leaves the saved run for Run, on the run's own scenario and its leaders.
+      await page.getByRole('slider', { name: 'Run line' }).locator('[data-run-mark="end"]').click();
+      await verdict.getByRole('button', { name: 'Change one thing and run it again', exact: true }).click();
+      await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'quickstart' && !url.searchParams.has('replay'));
+      const leaders = page.getByTestId('leaders');
+      await expect(leaders).toBeFocused({ timeout: 30_000 });
+      // The address keeps no ask for the leaders, so a reload stays where the reader is.
+      await expect(page).toHaveURL(url => !url.searchParams.has('focus'));
+      await expect(leaders.getByText(winner, { exact: true }).first()).toBeVisible();
+      // The question stands unanswered for the next pair.
+      await expect(page.getByTestId('winner-pick').getByRole('button')).toHaveCount(2);
+      await expect(page.getByTestId('winner-pick').getByRole('button', { pressed: true })).toHaveCount(0);
+      expect((await (await page.request.get('/scenario')).json() as { id: string }).id).toBe(scenario);
     } finally {
       await page.request.post('/clear');
       await context.close();
@@ -1727,6 +1919,9 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
     await loadPairRecording(page, recorded({ reasoning: judgeReasoning }, ['verdictModel']));
     await expect(verdict.getByRole('heading', { name: 'Dietrich Voss wins.', exact: true })).toBeVisible();
     await expect(verdict.getByRole('status', { name: 'Verdict copy result' })).toHaveText('');
+    // A run opened from a file is none the server is known to hold: it has no link to share, and goes on to Run.
+    await expect(verdict.getByRole('button', { name: 'Change one thing and run it again', exact: true })).toBeVisible();
+    await expect(verdict.getByRole('button', { name: 'Share this run', exact: true })).toHaveCount(0);
 
     // QA 9.10: the longest headline the schema takes wraps whole at 320 px; 200% text keeps three columns.
     const headline = 'Warming winds and widespread wildfires overwhelmed Mars while reserves dwindled.';

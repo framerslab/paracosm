@@ -147,7 +147,7 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
       <SharedColonyPanel size={runSize} />
       <RunSize size={runSize} limits={limits} mode={mode} onSize={setSize} locked={starting} />
       <FictionalNote />
-      <LeaderPair size={runSize} payer={who} locked={starting} onSize={setSize} onLeaders={redraw} />
+      <LeaderPair size={runSize} payer={who} settled={payerKnown} locked={starting} onSize={setSize} onLeaders={redraw} />
       <FirstScreenNotes />
       <StartBand entry={entry} shown={shown} impressions={impressions} size={runSize} onStart={onStart} onBusy={setStarting} draft={held}
         onePress={onePress === 'start'} />

@@ -27,11 +27,13 @@ import { AiWritten } from '../../shared/AiWritten';
  *
  * @module paracosm/dashboard/quickstart/first-screen/LeaderPair
  */
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../../App';
 import { useScenarioLabels } from '../../../hooks/useScenarioLabels';
 import { leaderUnit } from '../../../hooks/useScenarioLabels.helpers';
+import { RUN_LEADERS_FOCUS, RUN_LEADERS_REQUEST, requestsRunLeadersFocus } from '../../../tab-routing';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
+import { takeAskedLeaders, withAskedLeaders } from './askedLeaders';
 import { FullPromptDialog } from './FullPromptDialog';
 import { chosenLeaders, readLaunchSettings, safeLocalStorage, type Payer } from './effectiveLaunch';
 import { LeaderForm } from './LeaderForm';
@@ -64,6 +66,41 @@ import {
   writesAllLeaders,
 } from './words';
 import styles from './LeaderPair.module.scss';
+
+/**
+ * Brings the leaders into view with the focus on them when a verdict's Change
+ * one thing and run it again asks for them: by the window event on an open
+ * page, or by the address (`focus=leaders`) on a page that opens on another
+ * scenario, once that scenario has loaded. `onServe` runs first, to put the
+ * run's leaders in place. The address loses the ask with it, so a reload or
+ * another scenario leaves the page where it is.
+ */
+function useAskedLeaders(part: { current: HTMLElement | null }, ready: boolean, onServe: () => void): void {
+  const serve = useRef(onServe);
+  serve.current = onServe;
+  const [asked, setAsked] = useState(() => typeof window !== 'undefined' && requestsRunLeadersFocus(window.location.href));
+  useEffect(() => {
+    const ask = () => setAsked(true);
+    window.addEventListener(RUN_LEADERS_REQUEST, ask);
+    return () => window.removeEventListener(RUN_LEADERS_REQUEST, ask);
+  }, []);
+  useEffect(() => {
+    if (!asked || !ready) return undefined;
+    // The Run tab is drawn in the frame after the press that opens it.
+    const frame = requestAnimationFrame(() => {
+      setAsked(false);
+      const url = new URL(window.location.href);
+      if (url.searchParams.get('focus') === RUN_LEADERS_FOCUS) {
+        url.searchParams.delete('focus');
+        window.history.replaceState(window.history.state, '', url.toString());
+      }
+      serve.current();
+      part.current?.scrollIntoView({ block: 'start' });
+      part.current?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [asked, ready, part]);
+}
 
 /** From this width the two cards stand side by side. */
 const SIDE_BY_SIDE_QUERY = '(min-width: 1100px)';
@@ -297,6 +334,8 @@ export interface LeaderPairProps {
   size?: number;
   /** The payer Start would use with the current settings. */
   payer: Payer;
+  /** False while the payer, and with it the run's size, can change as the server answers. */
+  settled?: boolean;
   /** True from Start's press until the run opens or fails: the run posted keeps its leaders. */
   locked?: boolean;
   /** Asks for another number of leaders: one fewer once a leader is removed. */
@@ -306,7 +345,7 @@ export interface LeaderPairProps {
 }
 
 /** The run's leaders: two cards side by side from 1,100 px, one card under a switch below it; a card each for three to eight the visitor writes. */
-export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders }: LeaderPairProps) {
+export function LeaderPair({ size = 2, payer, settled = true, locked = false, onSize, onLeaders }: LeaderPairProps) {
   const scenario = useScenarioContext();
   const ready = useScenarioReady();
   const sideBySide = useMediaQuery(SIDE_BY_SIDE_QUERY);
@@ -351,6 +390,11 @@ export function LeaderPair({ size = 2, payer, locked = false, onSize, onLeaders 
     writeRunLeaders(safeLocalStorage(), scenario.id, leaders);
     onLeaders?.();
   };
+  useAskedLeaders(part, ready && settled, () => {
+    const asked = takeAskedLeaders(scenario.id);
+    const leaders = asked && withAskedLeaders(scenario, size, chosen, asked);
+    if (leaders) keep(leaders);
+  });
   /** Moves the focus once the cards are drawn again: to a leader's Edit, or to the leaders' part of the screen. */
   const focusPart = () => requestAnimationFrame(() => part.current?.focus({ preventScroll: true }));
   const focusEdit = (index: number) => requestAnimationFrame(() => {

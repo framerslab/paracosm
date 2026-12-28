@@ -13,6 +13,8 @@
   min-width: 0;
   color: var(--text-1);
   font-family: var(--sans);
+  // Brought into view by a verdict's Change one thing: clear of the tab row, which sticks over it from 1,100 px.
+  scroll-margin-top: calc(var(--frame-target-size) + 4 * var(--frame-gap));
 
   // Focused by script alone, once the key that was pressed is gone.
   &:focus {

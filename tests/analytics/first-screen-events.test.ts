@@ -51,6 +51,22 @@ test('a run playing on Watch says how it started, each turn it reached with the 
   assert.equal(countedPageOf('turn_reached'), '/sim');
 });
 
+test('a pick and its answer at the verdict are measured in fixed values, and neither counted, recorded nor named', () => {
+  for (const pick of ['left', 'right', 'cleared']) {
+    assert.deepEqual(checkedFirstScreenEvent('qs_pick', { pick }), { name: 'qs_pick', fields: { pick }, record: false, count: false, measure: true });
+  }
+  for (const matched of ['true', 'false']) {
+    assert.deepEqual(checkedFirstScreenEvent('watch_pick_shown', { matched }), { name: 'watch_pick_shown', fields: { matched }, record: false, count: false, measure: true });
+  }
+  // A leader's name, a value off the list and a field of its own never leave the page.
+  assert.equal(checkedFirstScreenEvent('qs_pick', { pick: 'Aria Chen' }), null);
+  assert.equal(checkedFirstScreenEvent('qs_pick', { pick: 'left', leader: 'Aria Chen' }), null);
+  assert.equal(checkedFirstScreenEvent('watch_pick_shown', { matched: 'tie' }), null);
+  assert.equal(checkedFirstScreenEvent('watch_pick_shown', { matched: 'true', winner: 'Aria Chen' }), null);
+  // Start says whether a pick stood when it was pressed.
+  for (const picked of ['yes', 'no']) assert.ok(checkedFirstScreenEvent('qs_start', { picked, key: 'host', size: '2' }), picked);
+});
+
 test('turn numbers and seconds watched fall in turn_reached\'s ranges', () => {
   assert.deepEqual([1, 6, 7, 12, 13, 100].map(turnBucket), ['1', '6', '7_12', '7_12', '13_plus', '13_plus']);
   assert.deepEqual([0, 1.5, -1].map(turnBucket), [null, null, null]);

@@ -556,7 +556,7 @@ The body holds exactly `n`, `u` and `p`. `n` names an event in the table. `u` is
 | Event | Sent when | Fields and their values | Clarity |
 |-------|-----------|-------------------------|---------|
 | `qs_view` | The Run screen's input shows, once its state is known | `state`: `ready`, `no_run_left`. `entry`: `direct`, `from_landing`, `from_tab` | Yes |
-| `qs_start` | An enabled Start takes a press | `picked`: `yes`, `no`. `key`: `host`, `own`, `server`. `size`: `2`, `3_8`, `9_24`, `25_100`, `101_300` | Yes |
+| `qs_start` | An enabled Start takes a press | `picked`: `yes`, `no` (whether the visitor picked a leader under Who do you think will win?). `key`: `host`, `own`, `server`. `size`: `2`, `3_8`, `9_24`, `25_100`, `101_300` | Yes |
 | `run_started` | A launch from the Run screen opens Watch | `key`: `host`, `own` | Yes |
 | `run_failed` | That launch ends before its run opens | `reason`: `no_run_left` (the address's free runs of the day), `demo_limit` (the demo's across every address), `capacity`, `network`, `key_refused`, `other` | Yes |
 | `qs_how_open` | The header opens How it works | none | No |

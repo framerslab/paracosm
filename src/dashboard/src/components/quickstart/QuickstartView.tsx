@@ -14,6 +14,7 @@ import { RUN_SECTION_NAMES, RunSectionTabs, runPanelId, runTabId, type RunSectio
 import { readDraftObject } from './builder-draft';
 import { noRunImpressions, type RunEntry, type RunImpressions } from './first-screen/StartBand';
 import { chosenRunFields, presetLeadersForLaunch, readLaunchSettings, rememberLaunch, safeLocalStorage, type LoadedRunOptions, type TwinLaunch } from './first-screen/effectiveLaunch';
+import { bindPickToRun } from './first-screen/runPick';
 import { useServerFacts } from './first-screen/useServerFacts';
 import type { ActorConfig } from '../../../../engine/types.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
@@ -104,6 +105,8 @@ function handOffLaunch(redirect: string, { runKey, runToken }: SetupAnswer, body
   // the run key to show that run's verdict and notices when it finishes.
   try { window.localStorage.setItem('paracosm:launchPending', '1'); } catch { /* private mode */ }
   keepTabRun(runKey, runToken);
+  // The leader the visitor picked for this pair stays in the tab with it: Watch says at its verdict whether the judge agreed.
+  bindPickToRun(runKey, scenarioId, Array.isArray(body.actors) ? body.actors.length : 0);
   markRunLaunchHandoff(runKey, Boolean(normalizeCredential(body.apiKey) || normalizeCredential(body.anthropicKey)));
   // A run key's launch keeps counting on the run's page.
   carryOnePressWait();
