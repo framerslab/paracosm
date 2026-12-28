@@ -61,10 +61,9 @@ export const RESTORED_NAME = 'Ada Example';
 
 const twinCard = (page: Page): Locator => page.getByRole('heading', { name: 'Run a digital twin' }).locator('xpath=../..');
 const twinName = (page: Page): Locator => twinCard(page).getByRole('group', { name: 'Subject' }).getByLabel('Name', { exact: true });
-const twinRunning = (page: Page): Locator => page.getByRole('heading', { name: /Digital Twin · Running/ });
-const twinResult = (page: Page): Locator => page.getByRole('heading', { name: 'Digital Twin · Intervention Result' });
-const twinStat = (page: Page, label: string): Locator =>
-  page.locator('[class*="statsBar"]').getByText(label, { exact: true }).locator('xpath=..');
+const twinRunning = (page: Page): Locator => page.locator('[data-testid="twin-run"][data-twin-phase="running"]');
+const twinResult = (page: Page): Locator => page.getByRole('heading', { name: 'Result', exact: true });
+const twinCounts = (page: Page): Locator => page.getByTestId('twin-counts');
 
 /**
  * A browser context on one side's server at one layout and look, as one
@@ -93,7 +92,7 @@ export async function openBuilder(
 
 /**
  * Puts every scroller of the page at its top and waits until none moves: a
- * list that glides to its newest row as frames arrive (the twin's event log)
+ * page that glides to its newest part as frames arrive (the twin's turns)
  * is stopped and set back, and two reads 250 ms apart must agree at the top.
  */
 export async function builderToTop(page: Page): Promise<void> {
@@ -147,8 +146,8 @@ export async function driveBuilderState(page: Page, side: BuilderSide, state: Bu
   await twinCard(page).getByRole('button', { name: 'Run digital twin' }).click();
   await expect(twinRunning(page)).toBeVisible();
   // Every frame of the run has arrived; its answer waits.
-  await expect(twinStat(page, 'Turn')).toContainText('2 / 2');
-  await expect(twinStat(page, 'Tools forged')).toContainText('1');
+  await expect(twinCounts(page)).toContainText('turn 2/2');
+  await expect(twinCounts(page)).toContainText('1 tool');
   if (state === 'twin-result') {
     release();
     await expect(twinResult(page)).toBeVisible();

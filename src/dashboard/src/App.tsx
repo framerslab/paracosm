@@ -2013,7 +2013,7 @@ function AppContent() {
     if (!showTwinHead || !focusTwinHead.current) return;
     focusTwinHead.current = false;
     document.getElementById(TWIN_HEAD)?.focus({ preventScroll: true });
-  }, [showTwinHead]);
+  }, [showTwinHead, interventionRunning]);
   const twinAboutShown = twinAbout(interventionRunning, twinRecord);
   const twinView: TwinRunViewProps | null = twinRunId === null ? null : {
     run: twinRunId,

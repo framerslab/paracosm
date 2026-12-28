@@ -252,20 +252,26 @@ async function expectNextRun(tabs: Tabs, before: string, server = SERVER): Promi
   await expect.poll(async () => (await heldByTab(tabs.first)).runKey).toBe(await runHeldFor(await newerId(tabs), server));
 }
 
+/** A Digital Twin's view on Watch, by where its run stands. */
+const twinIn = (page: Page, phase: 'running' | 'over') => page.locator(`[data-testid="twin-run"][data-twin-phase="${phase}"]`);
+/** The heading of a finished twin's Result, and the key that takes it off the page. */
+const twinResult = (page: Page) => page.getByRole('heading', { name: 'Result', exact: true });
+const clearTwin = (page: Page) => page.getByRole('group', { name: 'Result actions' }).getByRole('button', { name: 'Clear', exact: true });
+
 /** Runs the Digital Twin card's first example and waits until the server has answered, while `answer` keeps that from the page. */
 async function runTwin(page: Page, answer: { answered: Promise<void> }): Promise<void> {
   await page.getByRole('button', { name: 'Patient · treatment' }).click();
   await page.getByRole('button', { name: 'Run digital twin' }).click();
   // The server answers once the run is over: what the page shows from here came on its stream.
   await answer.answered;
-  await expect(page.getByRole('heading', { name: /Digital Twin · Running/ })).toBeVisible();
+  await expect(twinIn(page, 'running')).toBeVisible();
 }
 
-/** The whole run is on the twin's progress view. */
+/** The whole run is on the twin's view: each turn's block, with its lines of the log. */
 async function expectTwinProgress(page: Page): Promise<void> {
-  await expect(page.getByText(`${TWIN_ROWS} events`, { exact: true })).toBeVisible();
-  await expect(page.getByText('Turn 2: HbA1c is falling.')).toBeVisible();
-  await expect(page.getByText('Waiting for the first server event')).toHaveCount(0);
+  await expect(page.locator('[data-twin-log]')).toHaveCount(TWIN_ROWS);
+  await expect(page.locator('[data-twin-turn="2"] [data-twin-read]')).toContainText('Turn 2: HbA1c is falling.');
+  await expect(page.getByText('Waiting for the first turn')).toHaveCount(0);
 }
 
 async function withTabs(browser: Browser, address: string, body: (tabs: Tabs, line: Line) => Promise<void>, server = SERVER): Promise<void> {
@@ -369,8 +375,10 @@ test("a Digital Twin's progress shows its events as they arrive, though its tab'
     await expectTwinProgress(first);
 
     answer.letIn();
-    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
-    await expect(first.getByRole('heading', { name: `Playback · ${TWIN_ROWS} / ${TWIN_ROWS} events` })).toBeVisible();
+    await expect(twinResult(first)).toBeVisible();
+    // Its last turn, picked on the run line, shows every turn with every line of the log.
+    await first.locator('[data-run-mark="2"]').click();
+    await expectTwinProgress(first);
   });
 });
 
@@ -397,8 +405,8 @@ test("a run another tab starts shows in a tab whose Digital Twin it replaced, al
     await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected', { timeout: 20_000 });
     // The twin's own views keep its events, and its result; closed, they leave the tab the run its feed holds.
     answer.letIn();
-    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
-    await first.getByRole('button', { name: 'Clear · run another' }).click();
+    await expect(twinResult(first)).toBeVisible();
+    await clearTwin(first).click();
     // Clear goes back to the twin's card on the Run tab; Watch shows the feed's run.
     await openTab(first, 'sim');
     await expect(running(first)).toBeVisible();
@@ -418,8 +426,8 @@ test('a tab whose Digital Twin opened and went while its connection was down sho
     await expect(connection(first)).toHaveAttribute('data-run-connection', 'connected', { timeout: 20_000 });
 
     answer.letIn();
-    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
-    await first.getByRole('button', { name: 'Clear · run another' }).click();
+    await expect(twinResult(first)).toBeVisible();
+    await clearTwin(first).click();
     await startPairRun(second);
     await openTab(first, 'sim');
     await expect(running(first)).toBeVisible();
@@ -452,7 +460,7 @@ test('Clear local data lets go of the Digital Twin a tab waits for by its key an
     await first.getByRole('button', { name: 'Patient · treatment' }).click();
     await first.getByRole('button', { name: 'Run digital twin' }).click();
     const { runKey, runToken } = (await launch).postDataJSON() as { runKey: string; runToken: string };
-    await expect(first.getByRole('heading', { name: /Digital Twin · Running/ })).toBeVisible();
+    await expect(twinIn(first, 'running')).toBeVisible();
 
     // The page also posts a /clear that names no run, for the one its browser's id has.
     const clear = first.waitForRequest(sent => new URL(sent.url()).pathname === '/clear' && sent.postData() !== null);
@@ -476,7 +484,7 @@ test('where the stream with the token will not open, a Digital Twin shows its ev
     await runTwin(first, answer);
     await expectTwinProgress(first);
     answer.letIn();
-    await expect(first.getByRole('heading', { name: 'Digital Twin · Intervention Result' })).toBeVisible();
+    await expect(twinResult(first)).toBeVisible();
   });
 });
 

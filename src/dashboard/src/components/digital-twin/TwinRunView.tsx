@@ -236,7 +236,7 @@ export function TwinRunView({
           turnTitle={turnTitle} focusTurn={focusTurn} focusVerdict={() => focusSoon('twin-result-heading')} onPlay={() => undefined} />
       )}
       <div ref={body} className={watchStyles.scrollableBody}>
-        <div className={styles.page} data-at-end={atEnd || undefined}>
+        <div className={styles.page} data-testid="twin-page" data-at-end={atEnd || undefined}>
           <div className={styles.intro}>
             {!headed && (
               <>

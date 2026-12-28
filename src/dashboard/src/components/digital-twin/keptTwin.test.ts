@@ -6,8 +6,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  KEPT_TWIN_KEY, TWIN_FILE_KIND, forgetDeletedTwin, forgetKeptTwin, isTwinRunFile, keepTwinForReload, keptTwinReloadHref,
-  twinArtifactOf, twinFileName, twinFileRefused, twinNamesOf, twinNamesOfFile, twinScenarioStamp, twinWords,
+  KEPT_TWIN_KEY, RUNNING_TWIN_KEY, TWIN_FILE_KIND, forgetDeletedTwin, forgetKeptTwin, forgetRunningTwin, isTwinRunFile,
+  keepRunningTwin, keepTwinForReload, keptTwinReloadHref, readRunningTwin, twinArtifactOf, twinFileName, twinFileRefused, twinNamesOf, twinNamesOfFile, twinScenarioStamp, twinWords,
 } from './keptTwin.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 
@@ -176,4 +176,31 @@ test('the note goes when the result leaves the page, and a tab with no storage k
   const refusing = { getItem: () => { throw new Error('refused'); }, removeItem: () => {}, setItem: () => { throw new Error('refused'); } };
   assert.doesNotThrow(() => keepTwinForReload('saved-twin-1', refusing));
   assert.equal(keptTwinReloadHref('https://example.test/sim', 'reload', refusing), null);
+});
+
+test('a page loaded again while its twin runs takes the twin up, by the token its tab holds of that run', () => {
+  const page = 'https://paracosm.example/sim?tab=sim';
+  const running = {
+    runKey: 'twin-run-0001', payer: 'own' as const, startedAt: 1_800_000_000_000,
+    subject: { id: 'dana', name: 'Dana Okafor', profile: { age: 31 } },
+    intervention: {
+      id: 'setup', name: 'Three-step setup', description: 'Three questions.', duration: { value: 3, unit: 'days' },
+      run: { world: 'First Week With a Tool', worldId: 'product-first-week', decider: 'Rosa', turns: 3, lasts: '3 turns cover 4 days.' },
+    },
+  };
+  const storage = tab();
+  keepRunningTwin(running, storage);
+  assert.deepEqual(readRunningTwin(page, 'twin-run-0001', storage), running);
+  // Another run's token, none, and an address that opens a run of its own leave it.
+  assert.equal(readRunningTwin(page, 'another-run-0001', storage), null);
+  assert.equal(readRunningTwin(page, null, storage), null);
+  for (const own of ['&replay=saved-run-0001', '&load=https://example.com/run.json', '&start=1']) {
+    assert.equal(readRunningTwin(`${page}${own}`, 'twin-run-0001', storage), null, own);
+  }
+  forgetRunningTwin(storage);
+  assert.equal(readRunningTwin(page, 'twin-run-0001', storage), null);
+  // A note that is not whole, or not one, is no twin.
+  for (const broken of ['{', 'null', '[]', '{"runKey":"twin-run-0001"}', '{"runKey":"twin-run-0001","subject":{"id":"s"},"intervention":{"id":"i","name":"n"}}']) {
+    assert.equal(readRunningTwin(page, 'twin-run-0001', tab({ [RUNNING_TWIN_KEY]: broken })), null, broken);
+  }
 });
