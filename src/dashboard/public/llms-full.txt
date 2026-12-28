@@ -259,6 +259,7 @@ Largest cost lever: tool reuse after turn 3. Anthropic prompt cache hits the sha
 Paracosm's posts are on the AgentOS blog (https://agentos.sh/blog/):
 
 - Digital twin playtesting: one player persona, two arms, one seed: https://agentos.sh/blog/digital-twin-playtesting/
+- Testing a chatbot with simulated users who come back: https://agentos.sh/blog/digital-twins-as-an-evaluation-instrument/
 - LLM multi-agent simulation: three Paracosm runs side by side: https://agentos.sh/blog/llm-multi-agent-simulation-three-runs/
 - Playtesting a Game with AI Digital Twins in Paracosm: https://agentos.sh/blog/paracosm-playtesting-ai-digital-twins/
 - Paracosm launch post: https://agentos.sh/blog/paracosm-launch/
