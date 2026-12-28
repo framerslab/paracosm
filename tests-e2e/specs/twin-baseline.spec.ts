@@ -65,7 +65,13 @@ async function hostedVisitor(browser: Browser, options: { ownKey?: boolean } = {
     baseURL: HOSTED, viewport: { width: 1440, height: 900 }, extraHTTPHeaders: { 'x-real-ip': `198.19.${bytes[0]}.${bytes[1]}` },
   });
   if (options.ownKey) await context.addInitScript(() => window.sessionStorage.setItem('paracosm:keyOverrides', '{"openai":"sk-fixture"}'));
-  return { context, page: await context.newPage() };
+  const page = await context.newPage();
+  // The hosted demo asks about its visit counts first: answered, its bar stands over nothing on the page.
+  await page.goto('/sim?tab=quickstart&make=twin');
+  const consent = page.getByRole('region', { name: 'Analytics choices' });
+  await consent.getByRole('button', { name: 'Reject all', exact: true }).click();
+  await expect(consent).toBeHidden();
+  return { context, page };
 }
 
 /** What each twin request of this page was sent, in order. */
@@ -239,7 +245,7 @@ test('no line, point or value of the second run shows before its turn arrived', 
 
   const hba1c = figure(page, 'hba1c');
   await expect(page.getByTestId('twin-waiting')).toBeVisible();
-  await expect(page.locator('[data-run-mark]'), 'the marks of its turns stand at once').toHaveCount(4);
+  await expect(page.locator('#tabpanel-sim [data-run-mark]'), 'the marks of its turns stand at once').toHaveCount(4);
   await expect(line(hba1c, 'with')).toHaveAttribute('data-turns', '1 2 3');
   await expect(twinView(page).locator('[data-twin-line="without"], [data-twin-end="without"], [data-twin-values="without"]')).toHaveCount(0);
   await expect(hba1c.getByRole('img')).toHaveAccessibleName('HbA1c. With the change: 7.7% at turn 1, 7.6% at turn 2, 7.5% at turn 3');
@@ -560,6 +566,7 @@ test.describe('Pictures of the two together', () => {
           await page.screenshot({ path: `test-pictures/twin-result/${name}-whole-${viewport.width}-${look}.png`, animations: 'disabled' });
           await page.setViewportSize(viewport);
         };
+        const sent = sentRuns(page);
         await firstRun(page, { turns: 3, subjectId: TWIN_BASELINE_HELD });
         await expect(page.locator('html')).toHaveCSS('color-scheme', look);
         await costLine(page).scrollIntoViewIfNeeded();
@@ -567,6 +574,9 @@ test.describe('Pictures of the two together', () => {
         await resultKey(page, NO_CHANGE_KEY).click();
         await expect(page.locator('[data-twin-turn="1"]')).toBeVisible();
         await shoot('pair-running');
+        // The held run is stopped first: while it runs, the tab starts no other.
+        expect((await page.request.post('/clear', { data: { runKey: sent.at(-1)?.runKey, stop: true } })).ok()).toBe(true);
+        await expect(inPhase(page, 'running')).toHaveCount(0);
         await bothRuns(page, 3);
         await shoot('pair-result');
         await mark(page, 2).click();
