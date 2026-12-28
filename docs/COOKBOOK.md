@@ -841,9 +841,10 @@ Open Studio from More to inspect a run artifact. To open a dashboard run saved a
 
 A saved `.json` run can be turned into a shareable URL that auto-fetches the file and lands the viewer directly on a chosen tab. The exchange runs entirely client-side: the dashboard fetches the URL, parses it through the same `fromJson` path as a manual drop, and switches tabs without a server roundtrip. Designed for one-click posts to subreddits like r/dataisbeautiful or r/internetisbeautiful where the audience won't tolerate an upload step.
 
-Four surfaces produce these links from inside the dashboard so you don't have to construct them by hand:
+Five surfaces produce links to a run from inside the dashboard so you don't have to construct them by hand:
 
-- **Share viz link** in the header's run actions menu, while the open run has a saved replay. Copies `paracosm.agentos.sh/sim?replay=<sessionId>&tab=viz`.
+- **Share this run** at a verdict on Watch, once the server has saved the run. Copies `paracosm.agentos.sh/sim?replay=<sessionId>&tab=sim`, which plays the run on Watch.
+- **Share viz link** in the header's run actions menu, while the open run has a saved replay. Copies `paracosm.agentos.sh/sim?replay=<sessionId>&tab=viz`. For a digital twin the key is **Copy link**, and its link ends in `&tab=sim`: it opens the twin's result on Watch.
 - **Share viz link** in the run detail drawer. Open Library from More, then open a run with a linked replay.
 - **Copy viz share link** on a leader's [results card](../src/dashboard/src/components/quickstart/QuickstartResults.tsx) in Run.
 - **Library card → Share**: on a run whose session was linked when it was saved. Same URL shape.

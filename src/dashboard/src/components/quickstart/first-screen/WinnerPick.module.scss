@@ -1,0 +1,108 @@
+// The question before a pair, over Start: the words at the left and the two
+// leaders' names as one two-way choice beside them, in the look of the
+// leaders' switch (LeaderPair.module.scss). One row at every width from
+// 320 px: a name too long for its key wraps inside it.
+
+.pick {
+  display: flex;
+  // Text set to twice its size gives the names a line of their own; at its own size the two parts share one row.
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  color: var(--text-1);
+  font-family: var(--sans);
+}
+
+// Unseen, unread and out of the Tab order, with the row's room kept.
+.room {
+  visibility: hidden;
+}
+
+.question {
+  flex: 1 1 6.5em;
+  margin: 0;
+  min-width: 0;
+  font-size: var(--font-read);
+  line-height: 1.4;
+  font-weight: 400;
+  text-wrap: balance;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  flex: 2 1 11em;
+  min-width: 0;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-lg);
+  font-size: var(--font-read);
+  overflow: hidden;
+}
+
+.key {
+  min-width: 0;
+  // Room for a name on two lines, so the row keeps its height when the heavier weight of a pick wraps one.
+  min-height: 56px;
+  padding: 7px 8px 4px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--text-1);
+  font-family: var(--sans);
+  font-size: inherit;
+  line-height: 1.4;
+  font-weight: 400;
+  text-align: center;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+
+  & + & {
+    border-left: 1px solid var(--edge-control);
+  }
+
+  &:hover {
+    background: var(--bg-card);
+  }
+
+  &:active {
+    background: var(--bg-panel);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: -3px;
+  }
+
+  // The leader picked, as the switch marks the leader shown.
+  &[aria-pressed='true'] {
+    font-weight: 600;
+    border-bottom-color: var(--amber);
+  }
+}
+
+@media (min-width: 600px) {
+  .pick {
+    gap: 24px;
+  }
+
+  .question,
+  .choice {
+    font-size: var(--font-read-body);
+  }
+
+  .question {
+    flex: 0 1 auto;
+  }
+
+  .choice {
+    flex: 1 1 11em;
+    max-width: 480px;
+  }
+
+  .key {
+    min-height: 48px;
+    padding-inline: 16px;
+  }
+}

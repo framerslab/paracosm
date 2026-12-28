@@ -299,6 +299,12 @@ export const writesAllLeaders = (n: number): string =>
 /** Who pays for a run: the host's keys, the visitor's own key, or the server it runs on. */
 type WhoPays = 'host' | 'own' | 'server';
 
+/** The optional question over Start before a pair. */
+export const WHO_WINS = 'Who do you think will win?';
+
+/** What pressing the leader already picked does, said on its key. */
+export const CLEAR_PICK = 'Press again to clear your pick';
+
 /** The first line of the Start key; set in capitals by its style. */
 export const START = 'Start';
 

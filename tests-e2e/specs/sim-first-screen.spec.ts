@@ -63,6 +63,14 @@
  *   needs, posts exactly one /setup and opens Watch; the first screen stays
  *   until then.
  *
+ * The pick (who the visitor thinks will win):
+ * - Before a pair, one optional question stands over Start with the two
+ *   leaders' names as its two keys, in one row. A press picks, a press on the
+ *   other moves the pick, and a second press on the same one clears it. It is
+ *   kept in the tab over a reload, and what Start posts is the same with it
+ *   and without it. Three leaders or more, and a day with no free run left,
+ *   show no question.
+ *
  * At the day's limit, and when Start fails (feature 10):
  * - With no free run left and no key saved, two paragraphs take the
  *   notice's place, the first with the reset time and zone beside a clock
@@ -2212,6 +2220,108 @@ screenTest('feature 10: one press, three stages, then Watch', async ({ page, con
   }
 });
 
+/** The pair's optional question over Start, and its two keys by the leaders' names. */
+const pickParts = (root: Locator) => {
+  const part = root.getByRole('group', { name: 'Who do you think will win?', exact: true });
+  return {
+    part,
+    keys: part.getByRole('button'),
+    picked: part.getByRole('button', { pressed: true }),
+    aria: part.getByRole('button', { name: ARIA.name, exact: true }),
+    dietrich: part.getByRole('button', { name: DIETRICH.name, exact: true }),
+  };
+};
+
+screenTest('the pick: a pair asks who will win over Start, takes, moves and clears it, and Start sends none of it', async ({ page }) => {
+  test.setTimeout(240_000);
+  for (const size of [PHONE, WIDE]) {
+    for (const look of LOOKS) {
+      await test.step(`${size.width} in the ${look} look`, async () => {
+        const root = await openReadyAt(page, '/sim', size, look);
+        const { part, keys, picked, aria, dietrich } = pickParts(root);
+        await expect(keys).toHaveText([ARIA.name, DIETRICH.name]);
+        await expect(picked).toHaveCount(0);
+
+        // One row straight over Start, no taller than Start's own key.
+        await scrollToBandPlace(root);
+        const [asked, first, second, bar] = await Promise.all([box(part), box(aria), box(dietrich), box(startParts(root).bar)]);
+        expect(asked.height).toBeLessThanOrEqual(65);
+        expect(asked.y + asked.height).toBeLessThanOrEqual(bar.y + 1);
+        expect(Math.abs(first.y - second.y)).toBeLessThanOrEqual(1);
+        expect(second.x).toBeGreaterThanOrEqual(first.x + first.width - 2);
+        for (const key of [first, second]) {
+          expect(key.height).toBeGreaterThanOrEqual(44);
+          expect(key.width).toBeGreaterThanOrEqual(44);
+        }
+
+        await aria.click();
+        await expect(aria).toHaveAttribute('aria-pressed', 'true');
+        await expect(aria).toHaveAccessibleDescription('Press again to clear your pick');
+        await expect(picked).toHaveCount(1);
+        await page.mouse.move(0, 0);
+        expect.soft(await measureReadability(page), 'every word and edge at its figure with a pick made').toEqual([]);
+        expect.soft(await rowsOnOneRow(page)).toEqual([]);
+        await picture(page, `pick-made-${size.width}-${look}`);
+        await dietrich.press('Enter');
+        await expect(dietrich).toHaveAttribute('aria-pressed', 'true');
+        await expect(aria).toHaveAttribute('aria-pressed', 'false');
+
+        // The tab keeps the pick over a reload, by the leader's place and with no name.
+        await page.reload();
+        await expect(dietrich).toHaveAttribute('aria-pressed', 'true');
+        expect(await page.evaluate(() => window.sessionStorage.getItem('paracosm:pick'))).toBe('{"scenarioId":"mars-genesis","side":"B"}');
+        await dietrich.click();
+        await expect(picked).toHaveCount(0);
+        expect(await page.evaluate(() => window.sessionStorage.getItem('paracosm:pick'))).toBeNull();
+      });
+    }
+  }
+
+  await test.step('Start posts the same run with a pick and without one', async () => {
+    const posted: unknown[] = [];
+    // Each launch is refused here, so no run starts and the day's free run stays.
+    await page.route('**/setup', async (route: Route) => {
+      posted.push(route.request().postDataJSON());
+      await route.fulfill({ status: 503, json: { error: 'The test holds this request.' } });
+    });
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { key } = startParts(root);
+    for (const pick of [false, true]) {
+      if (pick) await pickParts(root).aria.click();
+      await expect(key).toBeEnabled();
+      await key.click();
+      await expect.poll(() => posted.length).toBe(pick ? 2 : 1);
+      await expect(root.getByTestId('start-failure')).toBeVisible();
+    }
+    expect(posted[0]).toMatchObject({ quickstart: { scenarioId: 'mars-genesis' } });
+    expect(posted[1]).toEqual(posted[0]);
+    // A run the server refused takes no pick with it: the visitor's stands for the next press.
+    await expect(pickParts(root).aria).toHaveAttribute('aria-pressed', 'true');
+    await page.unroute('**/setup');
+  });
+
+  await test.step('with no free run left, nothing is asked', async () => {
+    await routeNoRunLeft(page);
+    const root = await openReadyAt(page, '/sim', PHONE, 'light');
+    await expect(root.getByTestId('at-limit')).toBeVisible();
+    await expect(pickParts(root).part).toHaveCount(0);
+    await page.unroute('**/rate-limit');
+  });
+
+  await test.step('from three leaders up, nothing is asked', async () => {
+    await saveKey(page);
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { fewer, field, more } = sizeParts(root);
+    await expect(pickParts(root).part).toBeVisible();
+    await more.click();
+    await expect(field).toHaveValue('3');
+    await expect(pickParts(root).part).toHaveCount(0);
+    await fewer.click();
+    await expect(field).toHaveValue('2');
+    await expect(pickParts(root).part).toBeVisible();
+  });
+});
+
 screenTest('feature 10: checking and offline', async ({ page, context }) => {
   test.setTimeout(180_000);
   for (const look of LOOKS) {
@@ -2223,6 +2333,12 @@ screenTest('feature 10: checking and offline', async ({ page, context }) => {
       // An inactive Start has no fill: the control edge, its words in the quiet tone, and it says what it waits for.
       await expect(key).toHaveText(CHECKING);
       await expect(key).toBeDisabled();
+      // Until the count says a run can start nobody is asked to pick, and the question keeps its room so nothing moves.
+      const asked = root.getByTestId('start-band').getByText('Who do you think will win?', { exact: true });
+      await expect(pickParts(root).part).toHaveCount(0);
+      await expect(asked).toHaveCount(1);
+      await expect(asked).toBeHidden();
+      expect((await box(asked)).height).toBeGreaterThan(0);
       const quiet = await tokenColour(page, look === 'light' ? '--text-3' : '--text-2');
       const edge = await tokenColour(page, '--edge-control');
       const drawn = await key.evaluate((el) => {
@@ -2251,6 +2367,8 @@ screenTest('feature 10: checking and offline', async ({ page, context }) => {
       held.open();
       await expect(key).toHaveAccessibleName(START_FREE);
       await expect(key).toBeEnabled();
+      await expect(asked).toBeVisible();
+      await expect(pickParts(root).keys).toHaveCount(2);
       // At rest the marks are filled in the control edge.
       expect(await marks.first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(edge);
       await page.unroute('**/rate-limit');
@@ -3519,6 +3637,36 @@ screenTest('feature 14: Watch from 3, at 24 and at 300', async ({ page }) => {
         await picture(page, `watch-${leaders}-${size.width}-dark`);
       });
     }
+  }
+});
+
+screenTest('a ranking of four leaders goes on to Run at its size and has a link to share, with no pick', async ({ page }) => {
+  test.setTimeout(180_000);
+  const { sessions } = await (await page.request.get(`${REPLAYS}/sessions`)).json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+  const run = sessions.find((row) => row.scenarioName === 'Mars Genesis · 4 leaders, 3 ranked');
+  expect(run, 'the stored run with a ranking').toBeDefined();
+  for (const size of [WIDE, PHONE]) {
+    await test.step(`${size.width} in the dark look`, async () => {
+      await page.setViewportSize(size);
+      await useLook(page, 'dark');
+      await page.goto(`${REPLAYS}/sim?replay=${encodeURIComponent(run!.id)}&tab=sim`);
+      const watch = page.locator('#tabpanel-sim');
+      const change = watch.getByRole('button', { name: 'Change one thing and run it again', exact: true });
+      const share = watch.getByRole('button', { name: 'Share this run', exact: true });
+      await expect(change).toBeVisible({ timeout: 60_000 });
+      await expect(share).toBeVisible();
+      await expect(watch.getByTestId('pick-line')).toHaveCount(0);
+      const [first, second] = await Promise.all([box(change), box(share)]);
+      expect(Math.abs(first.y + first.height / 2 - second.y - second.height / 2), 'the two keys share one row').toBeLessThanOrEqual(1);
+      await change.scrollIntoViewIfNeeded();
+      await picture(page, `watch-ranking-keys-${size.width}-dark`);
+      await change.click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('tab') === 'quickstart' && url.searchParams.get('size') === '4');
+      const root = page.locator(FIRST_SCREEN);
+      await expect(root.getByTestId('leaders')).toBeFocused();
+      await expect(sizeParts(root).field).toHaveValue('4');
+      await expect(pickParts(root).part).toHaveCount(0);
+    });
   }
 });
 

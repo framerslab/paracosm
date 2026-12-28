@@ -19,6 +19,7 @@ import {
   type PreviewState,
   type PreviewSource,
 } from './useLoadPreview.helpers.js';
+import { twinFileRefused } from '../components/digital-twin/keptTwin.js';
 import type { RunProvenance } from '../../../engine/schema/index.js';
 import type { SimEvent } from './useSSE';
 import type { ParseResult } from './useGamePersistence';
@@ -95,6 +96,12 @@ export function useLoadPreview(opts: UseLoadPreviewOptions): UseLoadPreviewApi {
         } else {
           onError?.('No valid game data found in file.');
         }
+        return;
+      }
+      const refused = twinFileRefused(file.name, parsed.data);
+      if (refused !== null) {
+        dispatch({ type: 'open-failed' });
+        onError?.(refused);
         return;
       }
       const metadata = extractPreviewMetadata(

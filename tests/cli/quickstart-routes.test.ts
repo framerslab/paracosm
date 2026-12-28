@@ -724,8 +724,11 @@ test("simulate-intervention writes the run's events through the run it opened an
     openRun: () => run.handle,
   } as Partial<QuickstartDeps>));
   assert.equal(get().status, 200);
-  assert.deepEqual(run.frames.map(f => f.event), ['status', 'sim', 'complete']);
+  // The run's result goes on its stream before its end, with the artifact the answer carries.
+  assert.deepEqual(run.frames.map(f => f.event), ['status', 'sim', 'result', 'complete']);
   assert.equal(run.frames[1].actorId, 'Lead');
+  assert.deepEqual((run.frames[2].data as { artifact?: unknown }).artifact, { metadata: { runId: 'twin-1' } });
+  assert.deepEqual(get().body.artifact, { metadata: { runId: 'twin-1' } });
   assert.equal(run.finished(), 1);
 });
 

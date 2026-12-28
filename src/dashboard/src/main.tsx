@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { onePressWatchHref } from './components/quickstart/first-screen/onePress';
+import { keptTwinReloadHref, pageNavigationType } from './components/digital-twin/keptTwin';
 import { movedRunSettingsHref, savedRunPlayHref } from './tab-routing';
 import { keepScrollbarWidth } from './theme/scrollbarWidth';
 import './theme/tokens.css';
@@ -11,6 +12,11 @@ migrateLegacyKeyOverrides();
 // The width a classic scrollbar takes from a panel, which the page frame gives back (theme/scrollbarWidth.ts).
 keepScrollbarWidth();
 
+// A reload of the tab whose finished digital twin stood on the page opens the
+// twin again by its saved run's address (components/digital-twin/keptTwin.ts).
+// It comes first: the lines below then read the address of a saved run.
+const keptTwin = keptTwinReloadHref(window.location.href, pageNavigationType());
+if (keptTwin) window.history.replaceState(window.history.state, '', keptTwin);
 // A run key's press (`start=1`) opens on Watch, where its run starts: the Run
 // tab, mounted out of view, starts it (components/quickstart/first-screen/onePress.ts).
 const onePressWatch = onePressWatchHref(window.location.href);

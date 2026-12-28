@@ -5,9 +5,13 @@ import styles from './ReportView.module.scss';
 
 const runDate = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-/** Opens a different saved recording through the dashboard's replay route. */
+/**
+ * Opens a different saved recording through the dashboard's replay route.
+ * A digital twin's saved run is not listed: its result opens on Watch, in
+ * the twin's own view, from Library.
+ */
 export function ReportRunPicker({ replay, scenarioId }: { replay?: string | null; scenarioId: string }) {
-  const { sessions } = useSessions();
+  const sessions = useSessions().sessions.filter(run => run.kind !== 'digital-twin');
   const [scenario, setScenario] = useState(scenarioId);
   const { disclosure, trigger, close, onKeyDown, onToggle } = useReportDisclosure();
   const groups = new Map<string, string>();

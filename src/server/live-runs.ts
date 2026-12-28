@@ -589,6 +589,16 @@ function parseFrame(msg: string): { event: string; data: unknown } | null {
 const sseFrame = (event: string, data: unknown) => `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 
 /**
+ * Whether a finished run whose save was not decided can be saved after a
+ * restart. The save checks a run against its expected actor-turn count. A
+ * digital twin has none, since it runs with no config, and needs none: its
+ * route writes `complete` unaborted only once its engine has played every turn.
+ */
+function savedAfterRestart(run: Pick<LiveRun, 'expectedActorTurns' | 'kind'>): boolean {
+  return run.expectedActorTurns !== null || run.kind === 'intervention';
+}
+
+/**
  * Every run the server holds, by key and by visitor, with the event streams
  * that watch them. It admits runs under the server's cap, gives each run the
  * broadcast its runner writes through, arms each run's disconnect watchdog,
@@ -971,11 +981,12 @@ export class LiveRunRegistry {
    * The runs read back at boot that finished (their buffer holds a
    * `complete`, and no abort or error) and whose save was not decided
    * before the server stopped. A run written with no expected actor-turn
-   * count is left out: its save cannot be checked for a full run.
+   * count is left out, since its save cannot be checked for a full run,
+   * unless it is a digital twin's ({@link savedAfterRestart}).
    */
   finishedUnsaved(): LiveRun[] {
     return [...this.runs.values()].filter(run => !run.inFlight && !run.saved && !run.saving && !run.aborted && !run.errored
-      && run.expectedActorTurns !== null
+      && savedAfterRestart(run)
       && run.ended);
   }
 
@@ -1457,7 +1468,7 @@ export class LiveRunRegistry {
       const ended = run.ended;
       // Only a finished run whose save is still to be decided is saved from
       // its recording file; any other run's file goes.
-      if (!ended || run.saved || run.aborted || run.errored || run.expectedActorTurns === null) this.removeRecording(run);
+      if (!ended || run.saved || run.aborted || run.errored || !savedAfterRestart(run)) this.removeRecording(run);
       if (!ended) {
         for (const msg of [
           sseFrame('sim', { type: 'sim_aborted', leader: '', data: { reason: 'server_restarted' } }),
