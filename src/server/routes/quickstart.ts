@@ -490,11 +490,12 @@ export interface QuickstartDeps {
    * event, which carries `runKey` (the page's key when given); the page's
    * `runToken`, when given, reaches the run from then on. The handler
    * writes the roster and turn count, every event runSimulation emits as a
-   * `sim` event tagged with its leader, as the pair runner does, and the run's
-   * `complete` through the returned broadcast, so the SIM tab renders live
-   * progress while the synchronous fetch is still in flight, and calls
-   * `finish` once the engine has returned or thrown. Without it the run still
-   * works, but the user sees nothing until the artifact returns.
+   * `sim` event tagged with its leader, as the pair runner does, the run's
+   * `result` with its artifact, and the run's `complete` through the returned
+   * broadcast, so the SIM tab renders live progress while the synchronous
+   * fetch is still in flight, and calls `finish` once the engine has returned
+   * or thrown. Without it the run still works, but the user sees nothing
+   * until the artifact returns, and the run is saved nowhere.
    *
    * `calls` is the routing of the request the run is for. A run on the
    * caller's own key counts for its address under the run cap, as a /setup
@@ -1211,7 +1212,9 @@ export async function handleGroundScenario(
  *   (`setup.defaultPopulation`: 1 for both built-in twin scenarios), within
  *   the hosted demo's people cap on the host's keys.
  *
- * Response shape: `{ artifact, durationMs }` on success.
+ * Response shape: `{ artifact, durationMs }` on success. The same artifact
+ * goes out on the run's stream in a `result` frame before `complete`, which
+ * is how a finished run's saved session comes to hold it.
  *
  * On a model on this machine the model is checked first (503 with what to do
  * when Ollama is stopped or does not hold it), then the answer starts: its
@@ -1463,6 +1466,24 @@ async function runTwin(
       send('complete', { timestamp: new Date().toISOString(), aborted: true });
       answer(500, { error: `Intervention run failed: ${message}` });
       return;
+    }
+
+    // The run's result, as the pair runner writes one for each leader: the
+    // artifact goes on the run's stream as well as in the answer, so the
+    // session a finished run is saved as holds it, and opens again in the
+    // twin's own view. It carries no path on this server.
+    if (artifact) {
+      send('result', {
+        leader: effectiveLeader.name,
+        summary: {
+          population: artifact.finalState?.metrics?.population,
+          morale: artifact.finalState?.metrics?.morale,
+          toolsForged: artifact.forgedTools?.length ?? 0,
+          citations: artifact.citations?.length ?? 0,
+        },
+        fingerprint: artifact.fingerprint ?? null,
+        artifact: withoutOutputPath(artifact),
+      });
     }
 
     // A run the provider stopped or a signal cancelled returns partial

@@ -439,6 +439,22 @@ Both tabs open their run on **Watch**. Start opens the pair, turn by turn;
 Run digital twin opens the twin's turns as they arrive, then its result. A run
 on the hosted demo's keys shows no dollar, token or call figure.
 
+A digital twin that finishes is kept as a Simulation's run is: the server
+saves it for the browser that ran it, under the same limits, and saving it
+calls no model. A reload of the page that ran it opens the result again, with
+its **Playback**, at the saved run's address (`/sim?tab=sim&replay=<id>`).
+**Library** lists it among the saved replays as a digital twin, by its subject
+and its change, with its scenario, turns, date and cost. Its row has
+**Watch**, which opens the result in the twin's own view, **Copy link** and
+**Delete**; **Reports** and **Compare** are for a Simulation's runs, as the
+open run says. **Download file** on the result writes the twin's run file,
+which **Choose a file** in Studio, or a drop on the dashboard, opens in the
+same view. **Clear · run another** takes the result off the page and returns
+to the Digital twin tab; the saved run stays in Library until it is deleted
+there or newer runs take its place. A twin that failed, was stopped or was
+replaced by another run keeps nothing. On Watch, a result opened again shows
+no dollar, token or call figure.
+
 ### Watch a pair
 
 Choose a scenario and two leaders on **Run**, then press **Start**. **Watch**

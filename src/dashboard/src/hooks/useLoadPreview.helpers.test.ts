@@ -132,6 +132,29 @@ test('extractPreviewMetadata: legacy fixture (no schemaVersion) reports legacy +
   assert.equal(meta!.eventCount, 2);
 });
 
+test('extractPreviewMetadata: a digital twin\'s file names its subject and its change, and is not matched against the page\'s scenario', () => {
+  const twinFixture = {
+    ...canonicalFixture,
+    kind: 'digital-twin',
+    verdict: null,
+    scenario: { id: 't2d-glp1-protocol', version: '', shortName: 'T2D + GLP-1 Care' },
+    results: [{
+      leader: 'Aria Chen',
+      artifact: { subject: { id: 'patient-maria', name: 'Maria Chen' }, intervention: { id: 'glp1', name: 'Semaglutide' } },
+    }],
+  };
+  const current = { id: 'mars-genesis', name: 'Mars Genesis' };
+  const meta = extractPreviewMetadata(twinFixture, { name: 'digital-twin-maria-chen-4events.json', size: 2048 }, current);
+  assert.deepEqual(meta!.twin, { subject: 'Maria Chen', intervention: 'Semaglutide' });
+  assert.equal(meta!.scenarioMatch, undefined, 'the twin\'s view reads nothing of the page\'s scenario');
+  // The mark alone makes the file a twin's, with no name to show.
+  assert.deepEqual(extractPreviewMetadata({ ...twinFixture, results: [] }, undefined, current)!.twin, { subject: '', intervention: '' });
+  // A Simulation's file is matched against the page's scenario as before, and names no twin.
+  const plain = extractPreviewMetadata(canonicalFixture, undefined, current)!;
+  assert.equal(plain.twin, undefined);
+  assert.ok(plain.scenarioMatch);
+});
+
 test('extractPreviewMetadata: empty events returns null', () => {
   const meta = extractPreviewMetadata({ events: [] });
   assert.equal(meta, null);

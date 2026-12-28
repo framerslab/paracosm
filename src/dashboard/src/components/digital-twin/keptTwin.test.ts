@@ -1,0 +1,124 @@
+/**
+ * A finished digital twin as the dashboard keeps and reopens it: which run
+ * is a twin's, what its file is, and when a load of the page opens the
+ * saved twin again.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  KEPT_TWIN_KEY, TWIN_FILE_KIND, forgetKeptTwin, isTwinRunFile, keepTwinForReload, keptTwinReloadHref,
+  twinArtifactOf, twinFileName, twinNamesOf, twinNamesOfFile, twinWords,
+} from './keptTwin.js';
+import type { RunArtifact } from '../../../../engine/schema/index.js';
+
+const twin = {
+  metadata: { runId: 'twin-1' },
+  subject: { id: 'patient-maria-2026', name: 'Maria Chen' },
+  intervention: { id: 'glp1-12wk-protocol', name: 'Semaglutide', description: 'A 12-week protocol.' },
+} as unknown as RunArtifact;
+const simulation = { metadata: { runId: 'sim-1' } };
+
+/** Session storage as a tab holds it. */
+function tab(initial: Record<string, string> = {}) {
+  const held = new Map(Object.entries(initial));
+  return {
+    held,
+    getItem: (key: string) => held.get(key) ?? null,
+    setItem: (key: string, value: string) => { held.set(key, value); },
+    removeItem: (key: string) => { held.delete(key); },
+  };
+}
+
+test('a run is a twin\'s when one of its results holds an artifact with a subject and an intervention', () => {
+  assert.equal(twinArtifactOf([{ leader: 'Evaluator', artifact: twin }]), twin);
+  assert.equal(twinArtifactOf([{ leader: 'Aria', artifact: simulation }, { leader: 'Evaluator', artifact: twin }]), twin);
+  for (const results of [
+    [], null, undefined,
+    [{ leader: 'Aria', artifact: simulation }],
+    [{ leader: 'Aria' }],
+    [{ leader: 'Aria', artifact: { subject: twin.subject } }],
+    [{ leader: 'Aria', artifact: { intervention: twin.intervention } }],
+    [{ leader: 'Aria', artifact: { subject: 'Maria', intervention: 'Semaglutide' } }],
+    ['not a result', 4, null],
+  ]) {
+    assert.equal(twinArtifactOf(results as unknown[] | null | undefined), null, JSON.stringify(results));
+  }
+});
+
+test('a twin is named by its subject and its change', () => {
+  assert.deepEqual(twinNamesOf(twin), { subject: 'Maria Chen', intervention: 'Semaglutide' });
+  assert.equal(twinWords({ subject: 'Maria Chen', intervention: 'Semaglutide' }), 'Maria Chen, Semaglutide');
+  assert.equal(twinWords({ subject: 'Maria Chen', intervention: '' }), 'Maria Chen');
+  assert.equal(twinNamesOf(null), null);
+  assert.equal(twinNamesOf({ ...twin, subject: { id: 's' }, intervention: { id: 'i' } } as unknown as RunArtifact), null);
+});
+
+test('a run file is a twin\'s by its mark or by what its results hold', () => {
+  const file = { kind: TWIN_FILE_KIND, events: [{ type: 'turn_done' }], results: [{ leader: 'Evaluator', artifact: twin }], schemaVersion: 3 };
+  assert.equal(isTwinRunFile(file), true);
+  assert.equal(isTwinRunFile({ ...file, kind: undefined }), true, 'a file whose mark was taken out');
+  assert.equal(isTwinRunFile({ kind: TWIN_FILE_KIND, events: [] }), true);
+  assert.equal(isTwinRunFile({ events: [{ type: 'turn_done' }], results: [{ leader: 'Aria', artifact: simulation }] }), false);
+  assert.equal(isTwinRunFile([file]), false);
+  assert.equal(isTwinRunFile(null), false);
+  assert.deepEqual(twinNamesOfFile(file), { subject: 'Maria Chen', intervention: 'Semaglutide' });
+  assert.equal(twinNamesOfFile({ kind: TWIN_FILE_KIND, events: [] }), null);
+});
+
+test('a twin\'s file is named by its subject and its count of events', () => {
+  assert.equal(twinFileName(twin, 21), 'digital-twin-maria-chen-21events.json');
+  assert.equal(twinFileName({ ...twin, subject: { id: 'persona-dana', name: '  ' } } as unknown as RunArtifact, 3), 'digital-twin-persona-dana-3events.json');
+  assert.equal(twinFileName({ ...twin, subject: undefined } as unknown as RunArtifact, 3), 'digital-twin-3events.json');
+  assert.equal(twinFileName({ ...twin, subject: { id: 's', name: `${'A very long name '.repeat(5)}` } } as unknown as RunArtifact, 3).length <= 'digital-twin--3events.json'.length + 40, true);
+  assert.doesNotMatch(twinFileName({ ...twin, subject: { id: 's', name: '../../etc/passwd' } } as unknown as RunArtifact, 1), /[/\\.]{2}|\//);
+});
+
+test('a reload of the tab that holds a saved twin opens it by its saved run\'s address, once', () => {
+  const id = '6f1c2f4e-0d0b-4f5e-9d6f-7a1c0e2b3d4a';
+  const storage = tab();
+  keepTwinForReload(id, storage);
+  assert.equal(storage.held.get(KEPT_TWIN_KEY), id);
+  assert.equal(keptTwinReloadHref('https://example.test/sim?tab=sim', 'reload', storage), `https://example.test/sim?tab=sim&replay=${id}`);
+  assert.equal(storage.held.has(KEPT_TWIN_KEY), false, 'the note is spent: the address says what the page shows');
+  assert.equal(keptTwinReloadHref('https://example.test/sim?tab=sim', 'reload', storage), null);
+});
+
+test('a step back or forward to the page opens the saved twin too, and any other load leaves it to Library', () => {
+  const id = 'saved-twin-1';
+  assert.equal(keptTwinReloadHref('https://example.test/sim?tab=library', 'back_forward', tab({ [KEPT_TWIN_KEY]: id })), `https://example.test/sim?tab=library&replay=${id}`);
+  for (const navigation of ['navigate', 'prerender', undefined]) {
+    const storage = tab({ [KEPT_TWIN_KEY]: id });
+    assert.equal(keptTwinReloadHref('https://example.test/sim?tab=sim', navigation, storage), null, String(navigation));
+    assert.equal(storage.held.has(KEPT_TWIN_KEY), false, 'the note does not outlast the load');
+  }
+});
+
+test('an address that names a saved run, a file or a run to start is left as it is', () => {
+  const id = 'saved-twin-1';
+  for (const href of [
+    'https://example.test/sim?tab=sim&replay=another-run',
+    'https://example.test/sim?load=https%3A%2F%2Fexample.test%2Frun.json',
+    'https://example.test/sim?start=1',
+  ]) {
+    assert.equal(keptTwinReloadHref(href, 'reload', tab({ [KEPT_TWIN_KEY]: id })), null, href);
+  }
+});
+
+test('an id that is not a saved run\'s is neither kept nor put in an address', () => {
+  const storage = tab();
+  keepTwinForReload('<script>', storage);
+  assert.equal(storage.held.has(KEPT_TWIN_KEY), false);
+  assert.equal(keptTwinReloadHref('https://example.test/sim', 'reload', tab({ [KEPT_TWIN_KEY]: 'a b&replay=x' })), null);
+});
+
+test('the note goes when the result leaves the page, and a tab with no storage keeps none', () => {
+  const storage = tab({ [KEPT_TWIN_KEY]: 'saved-twin-1' });
+  forgetKeptTwin(storage);
+  assert.equal(storage.held.has(KEPT_TWIN_KEY), false);
+  assert.doesNotThrow(() => keepTwinForReload('saved-twin-1', null));
+  assert.doesNotThrow(() => forgetKeptTwin(null));
+  assert.equal(keptTwinReloadHref('https://example.test/sim', 'reload', null), null);
+  const refusing = { getItem: () => { throw new Error('refused'); }, removeItem: () => {}, setItem: () => { throw new Error('refused'); } };
+  assert.doesNotThrow(() => keepTwinForReload('saved-twin-1', refusing));
+  assert.equal(keptTwinReloadHref('https://example.test/sim', 'reload', refusing), null);
+});

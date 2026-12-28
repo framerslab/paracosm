@@ -1,6 +1,7 @@
 /**
  * What a file read on Studio's Author tab is, in the tab's words: the kind
- * line for a scenario, a saved run or a bundle, and the sentence for JSON
+ * line for a scenario, a saved run (a digital twin's named as one) or a
+ * bundle, and the sentence for JSON
  * that is none of the three, naming what it lacks and what it holds.
  *
  * @module paracosm/dashboard/studio/fileKind
@@ -38,9 +39,14 @@ export function bundleRefused(name: string, reason: string): string {
   return `${name} is a bundle Studio cannot open. ${/[.!?]$/.test(said) ? said : `${said}.`}`;
 }
 
-/** The kind line: what a file read on the tab is, and where it opens. */
-export function kindLine(name: string, kind: 'scenario' | 'run_watch' | 'run_studio' | 'bundle', runs = 0): string {
+/**
+ * The kind line: what a file read on the tab is, and where it opens. A
+ * digital twin's run file (`twin_watch`) is named as one: it opens on Watch
+ * in the twin's own view.
+ */
+export function kindLine(name: string, kind: 'scenario' | 'run_watch' | 'twin_watch' | 'run_studio' | 'bundle', runs = 0): string {
   if (kind === 'scenario') return `${name} is a scenario. It opens here to edit.`;
   if (kind === 'bundle') return `${name} is a bundle of ${runs} runs. Opening it in Studio…`;
+  if (kind === 'twin_watch') return `${name} is a digital twin’s saved run. Opening it on Watch…`;
   return `${name} is a saved run. Opening it ${kind === 'run_watch' ? 'on Watch' : 'in Studio'}…`;
 }

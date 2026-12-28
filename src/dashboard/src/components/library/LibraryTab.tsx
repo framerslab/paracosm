@@ -29,6 +29,13 @@
  * and the run beside it roundtrip through query params, so any view is a
  * link.
  *
+ * A digital twin's saved run is a row of the same list, among the saved
+ * replays no record holds: it says it is a digital twin, names its subject
+ * and its change, and follows the search, the scenario, the range, the
+ * order and the pages as any row does. It is compared with no run: it is
+ * not picked as a second run, it has no box in the table, and a link that
+ * sets one beside a run opens the run alone.
+ *
  * @module paracosm/dashboard/library/LibraryTab
  */
 import * as React from 'react';
@@ -85,6 +92,8 @@ export const WHERE_RUNS_ARE_KEPT = 'Where runs are kept';
 const WHERE_RUNS_ARE_KEPT_HREF = 'https://github.com/framerslab/paracosm/blob/master/docs/FAQ.md#where-are-my-runs-kept';
 /** The address prefix of an open example run. */
 const EXAMPLE_PREFIX = 'example:';
+/** What the choosing line adds when a digital twin's row is pressed as the second run. */
+export const TWIN_NOT_COMPARED = 'A digital twin is compared with no run. Pick another run.';
 
 /** The browser's kept runs and what the Library does with them (App.tsx). */
 export interface SavedRunsProps {
@@ -295,6 +304,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     window.history.replaceState({}, '', url.toString());
   }, [withKey]);
   React.useEffect(() => { if (choosing) choosingRef.current?.focus(); }, [choosing]);
+  // A digital twin's row pressed as the second run: the choice stays open, and its line says why.
+  const [twinPressed, setTwinPressed] = React.useState(false);
+  React.useEffect(() => { if (!choosing) setTwinPressed(false); }, [choosing]);
   // At desktop width the list's first run (on a first visit, the first
   // example) stands open until the visitor closes a run; after that the list
   // stands alone until a row is opened.
@@ -386,6 +398,11 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // While a second run is picked, a row's key sets that run beside the first.
   const pick = (key: string) => {
     if (!choosing || key === choosing.key) return;
+    // A digital twin is compared with no run.
+    if (knownRows.some(row => row.key === key && row.twin)) {
+      setTwinPressed(true);
+      return;
+    }
     setWithKey(key);
     setSelectedKey(choosing.key);
     setChoosing(null);
@@ -504,10 +521,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   };
   // The same run named twice (a run and one of its leader records) is one run, not two.
   const partnerSame = partner !== null && selectedFound !== null && partner.key === selectedFound.key;
+  // A digital twin is compared with no run: a link that sets one beside a run, or a run beside one, opens the run alone.
+  const partnerTwin = withKey !== null && (partner?.twin !== undefined || selectedFound?.twin !== undefined);
   // A run beside it that no source holds once each has answered, the runs
   // this browser keeps included once they are known: the comparison gives
   // way to the open run's panel, and the address follows.
-  const partnerGone = partnerSame || (withKey !== null && partner === null && !partnerFailed && (
+  const partnerGone = partnerSame || partnerTwin || (withKey !== null && partner === null && !partnerFailed && (
     partnerLookupKey !== null ? partnerLookup.status === 'none'
       : withKey.startsWith(EXAMPLE_PREFIX) ? examples.examples !== null
         : withKey.startsWith('saved:') ? sessionsRead
@@ -517,13 +536,15 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const partnerProblem = !partnerFailed ? null
     : online ? <LoadProblem className={styles.error} message={PARTNER_FAILED} onRetry={retryPartner} />
       : <p className={styles.offline} role="status">{OFFLINE_PARTNER}</p>;
-  const comparing = selectedFound !== null && partner !== null && !partnerSame;
+  const comparing = selectedFound !== null && partner !== null && !partnerSame && !partnerTwin;
   // Compare needs a second run among them all, whatever the filters leave
   // in view: the visitor's own runs as the server counts them across every
   // scenario, the browser's and the saved ones, and the examples. While
   // that count has not come and a filter is on, Compare stays usable.
   const ownRunsAll = counts !== null ? counts.reduce((sum, entry) => sum + entry.runs, 0) : filtersActive ? null : groups.answer?.total ?? 0;
-  const compareInactive = ownRunsAll !== null && ownRunsAll + browserRows.length + savedRows.length + (examples.examples?.length ?? 0) <= 1;
+  // A digital twin's run is none of them.
+  const comparable = (rows: readonly LibraryRow[]) => rows.filter(row => !row.twin).length;
+  const compareInactive = ownRunsAll !== null && ownRunsAll + comparable(browserRows) + comparable(savedRows) + (examples.examples?.length ?? 0) <= 1;
   const keptCopyOf = (row: LibraryRow): LocalHistoryEntry | undefined => row.kind === 'browser'
     ? history.find(entry => entry.id === row.entryId)
     : row.launchKey ? history.find(entry => entry.runKey === row.launchKey) : undefined;
@@ -567,7 +588,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // While a second run is picked: the line over the list, with its Cancel.
   const choosingLine = choosing && (
     <div className={styles.choosing}>
-      <p ref={choosingRef} tabIndex={-1} role="status">{`Pick a run to set beside ${choosing.scenario}, ${dateWordsOf(choosing)}.`}</p>
+      <p ref={choosingRef} tabIndex={-1} role="status">{`Pick a run to set beside ${choosing.scenario}, ${dateWordsOf(choosing)}.${twinPressed ? ` ${TWIN_NOT_COMPARED}` : ''}`}</p>
       <button type="button" className={styles.showAll} onClick={() => setChoosing(null)}>Cancel</button>
     </div>
   );

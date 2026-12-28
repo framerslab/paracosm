@@ -26,7 +26,7 @@ export type LegalPage = 'privacy' | 'terms';
  * tests/cli/server-app-site-pages.test.ts holds to this record.
  */
 export const LEGAL_UPDATED: Readonly<Record<LegalPage, string>> = Object.freeze({
-  privacy: '2026-12-24',
+  privacy: '2026-12-25',
   terms: '2026-12-24',
 });
 
@@ -107,9 +107,9 @@ export function privacyMain(ctx: LegalPageContext): string {
         p(`Strictly necessary, and always on: the dashboard sets two cookies of its own. <code>paracosm_scenario</code> is set when you pick a scenario or start a run in a scenario other than the one you picked. It holds only that scenario's id and lasts 30 days, so the dashboard reopens on your pick. <code>paracosm_visitor</code> holds a random id this server gives your browser the first time you open the dashboard. It lasts 30 days and identifies your browser to this server alone.`),
       ]),
       clause('runs', 'Runs and replays', [
-        p(`To run a simulation, we send its prompts to OpenAI or Anthropic, depending on the model used. This includes any orders you write for a leader and, in a Digital Twin run, the subject and the change you describe. A Digital Twin run is not saved for replay. Our server holds its events, which can repeat what you typed, until you start another run or clear it, or until nobody has read or watched it for ${ctx.keyIdleMinutes} minutes. Until then anyone who has that run's key can read them.`),
-        p(`Our server saves finished runs for replay. A saved run includes the scenario, its leaders, the sequence of turns, decisions and results. It can also hold the brief you started from. Your visitor cookie lets this browser list your saved runs. Everyone can also see runs our team has pinned.`),
-        p(`Anyone with a replay link can watch that run and see what it shows, including any orders you wrote that appear in the replay. For your own unpinned run, the original brief is visible only to your browser.`),
+        p(`To run a simulation, we send its prompts to OpenAI or Anthropic, depending on the model used. This includes any orders you write for a leader and, in a Digital Twin run, the subject and the change you describe. A Digital Twin run that finishes is saved for replay, as the next paragraphs describe; one that fails or is stopped is not. Our server also holds a Digital Twin run's events, which can repeat what you typed, until you start another run or clear it, or until nobody has read or watched it for ${ctx.keyIdleMinutes} minutes. Until then anyone who has that run's key can read them.`),
+        p(`Our server saves finished runs for replay. A saved run includes the scenario, its leaders, the sequence of turns, decisions and results. It can also hold the brief you started from. A saved Digital Twin run includes the subject and the change you described, with its result. Your visitor cookie lets this browser list your saved runs. Everyone can also see runs our team has pinned.`),
+        p(`Anyone with a replay link can watch that run and see what it shows, including any orders you wrote that appear in the replay and, for a Digital Twin run, the subject and the change you described. For your own unpinned run, the original brief is visible only to your browser.`),
         p(`We keep your saved replay until ten newer runs are saved for your browser. The demo has room for 50 unpinned replays in total, so a replay can be removed sooner. Team runs that we pin stay outside these limits.`),
         p(`This browser keeps a separate history of runs on this device. Clearing this site's data in your browser removes that local history. Saved replays on our server follow the limits above.`),
       ]),

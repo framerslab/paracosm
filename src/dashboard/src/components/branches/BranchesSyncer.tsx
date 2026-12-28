@@ -8,7 +8,9 @@
  *
  * - Each sse.result with an `artifact` and no `forkedFrom` →
  *   `PARENT_COMPLETE`: the first is the trunk run, the rest are its
- *   other leaders' artifacts.
+ *   other leaders' artifacts. A digital twin's result is passed over:
+ *   its run is one subject under one change, with no snapshot to branch
+ *   from, and it is no parent of a fork.
  * - sse.result with an `artifact` and a `forkedFrom.atTurn` that
  *   matches a currently-running branch's `forkedAtTurn` →
  *   `BRANCH_COMPLETE` for that branch.
@@ -25,6 +27,7 @@
  */
 import { useEffect, useRef } from 'react';
 import { useBranchesContext } from './BranchesContext';
+import { twinArtifactOf } from '../digital-twin/keptTwin';
 
 /** Minimal sse-shape the syncer reads. Accepts any object with the
  *  listed fields so tests can pass a bare object in place of the full
@@ -77,6 +80,8 @@ export function BranchesSyncer({ sse }: { sse: BranchesSyncerSSEShape }) {
     for (let i = lastResultIndex.current + 1; i < results.length; i++) {
       const r = results[i];
       if (!r.artifact) continue;
+      // A digital twin's run is no parent to fork.
+      if (twinArtifactOf([r]) !== null) continue;
       if (r.forkedFrom) {
         const match = state.branches.find(
           b => b.status === 'running' && b.forkedAtTurn === r.forkedFrom!.atTurn,

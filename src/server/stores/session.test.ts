@@ -416,3 +416,99 @@ test('saveSession explicit leaders override wins over derived', async () => {
   assert.deepEqual(stored.meta.leaders, ['Custom1', 'Custom2', 'Custom3']);
   await store.close();
 });
+
+// A digital twin's run writes its artifact in a `result` frame. The store
+// reads the run's kind, its subject and its change from that frame, so a
+// listing names the twin without reading its frames.
+const twinArtifact = {
+  metadata: { runId: 'twin-1' },
+  subject: { id: 'patient-maria-2026', name: '  Maria Chen ' },
+  intervention: { id: 'glp1-12wk-protocol', name: 'Semaglutide', description: 'A 12-week protocol.' },
+  cost: { totalUSD: 0.042, llmCalls: 12 },
+};
+const twinEvents = (artifact: Record<string, unknown> = twinArtifact): TimestampedEvent[] => [
+  makeEvent('active_scenario', { id: 't2d-glp1-protocol', name: 'Type 2 diabetes', kind: 'intervention' }, 1000),
+  makeEvent('status', { phase: 'parallel', maxTurns: 2, actors: [{ name: 'Evaluator' }] }, 1100),
+  makeEvent('sim', { type: 'turn_done', leader: 'Evaluator', data: { turn: 1, _cost: { totalCostUSD: 0.01 } } }, 2000),
+  makeEvent('sim', { type: 'turn_done', leader: 'Evaluator', data: { turn: 2, _cost: { totalCostUSD: 0.02 } } }, 3000),
+  makeEvent('result', { leader: 'Evaluator', artifact }, 3500),
+  makeEvent('complete', {}, 4000),
+];
+
+test("a digital twin's run is marked as one, named by its subject and its change and costed from its artifact", async () => {
+  const store = openSessionStore(':memory:');
+  const { id } = await store.saveSession(twinEvents(), undefined, { owner: 'a' });
+  const [listed] = await store.listSessions({ owner: 'a' });
+  const read = (await store.getSession(id))?.meta;
+  for (const meta of [listed, read]) {
+    assert.equal(meta?.id, id);
+    assert.equal(meta?.kind, 'digital-twin');
+    assert.deepEqual(meta?.twin, { subject: 'Maria Chen', intervention: 'Semaglutide' });
+    assert.equal(meta?.scenarioId, 't2d-glp1-protocol');
+    assert.equal(meta?.leaderA, 'Evaluator');
+    assert.equal(meta?.leaderB, undefined);
+    assert.equal(meta?.turnCount, 2);
+    assert.equal(meta?.totalCostUSD, 0.042, "the artifact's cost, not the last frame's tracker");
+  }
+  await store.close();
+});
+
+test('a run whose result names no subject or no change is not marked a digital twin', async () => {
+  const store = openSessionStore(':memory:');
+  for (const artifact of [
+    { metadata: { runId: 'sim-1' }, cost: { totalUSD: 0.5 } },
+    { metadata: { runId: 'sim-2' }, subject: twinArtifact.subject },
+    { metadata: { runId: 'sim-3' }, intervention: twinArtifact.intervention },
+    { metadata: { runId: 'sim-4' }, subject: { id: 's', name: '   ' }, intervention: twinArtifact.intervention },
+  ]) {
+    const { id } = await store.saveSession(twinEvents(artifact));
+    const meta = (await store.getSession(id))?.meta;
+    assert.equal(meta?.kind, undefined, JSON.stringify(artifact));
+    assert.equal(meta?.twin, undefined, JSON.stringify(artifact));
+    // Without a twin's artifact the cost is the frames' own: the leader's last tracker.
+    assert.equal(meta?.totalCostUSD, 0.02, JSON.stringify(artifact));
+  }
+  await store.close();
+});
+
+test("a twin's names are kept to 120 characters each", async () => {
+  const store = openSessionStore(':memory:');
+  const long = 'x'.repeat(300);
+  const { id } = await store.saveSession(twinEvents({ subject: { id: 's', name: long }, intervention: { id: 'i', name: long } }));
+  const meta = (await store.getSession(id))?.meta;
+  assert.equal(meta?.twin?.subject.length, 120);
+  assert.equal(meta?.twin?.intervention.length, 120);
+  await store.close();
+});
+
+test('a store file from before a twin was saved opens, keeps its rows and saves a twin', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'paracosm-session-twin-'));
+  const file = join(dir, 'sessions.db');
+  try {
+    // The table as it was before the `kind` and `twin` columns, with one saved run.
+    const raw = await createDatabase({ file });
+    await raw.exec(`
+      CREATE TABLE sessions (
+        id TEXT PRIMARY KEY, createdAt INTEGER NOT NULL, scenarioId TEXT, scenarioName TEXT,
+        leaderA TEXT, leaderB TEXT, turnCount INTEGER, eventCount INTEGER NOT NULL, durationMs INTEGER,
+        totalCostUSD REAL, events TEXT NOT NULL, title TEXT, seedText TEXT, leaders TEXT, owner TEXT,
+        pinned INTEGER NOT NULL DEFAULT 0, seq INTEGER, runKey TEXT, provenance TEXT
+      );
+    `);
+    await raw.run(
+      'INSERT INTO sessions (id, createdAt, scenarioId, eventCount, events, owner, seq) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      ['older-run', 1, 'mars', baseEvents.length, JSON.stringify(baseEvents), 'a', 1],
+    );
+    await raw.close();
+
+    const store = openSessionStore(file, 10);
+    const { id } = await store.saveSession(twinEvents(), undefined, { owner: 'a' });
+    const listed = await store.listSessions({ owner: 'a' });
+    assert.deepEqual(listed.map(s => [s.id, s.kind]), [[id, 'digital-twin'], ['older-run', undefined]]);
+    assert.deepEqual(listed[0].twin, { subject: 'Maria Chen', intervention: 'Semaglutide' });
+    assert.equal((await store.getSession('older-run'))?.events.length, baseEvents.length);
+    await store.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

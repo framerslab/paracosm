@@ -13,6 +13,10 @@
  * evicted. With `ownerRings: false` (a local server) the store keeps one
  * ring of N rows, whoever saved them.
  *
+ * A digital twin's finished run is saved here as a Simulation's is, in the
+ * same rings: its row is marked `kind: 'digital-twin'` and names its
+ * subject and its change, read from the artifact its `result` frame holds.
+ *
  * "Oldest" is the order rows were saved in: a sequence number stored with
  * each row, which a clock moved back cannot reorder. A save's insert and
  * its evictions commit in one transaction, and opening the store trims
@@ -59,6 +63,19 @@ export interface TimestampedEvent {
 }
 
 /**
+ * What a saved run was, where it was not a Simulation: `digital-twin` for
+ * the run of one subject under one change
+ * (`POST /api/quickstart/simulate-intervention`).
+ */
+export type SessionKind = 'digital-twin';
+
+/** The subject a digital twin ran and the change it tested, each by the name its artifact records. */
+export interface SessionTwin {
+  subject: string;
+  intervention: string;
+}
+
+/**
  * Public metadata for a stored session — what `/sessions` returns to
  * the dashboard so users can pick which run to replay. Excludes the
  * events blob to keep the listing payload light.
@@ -67,6 +84,10 @@ export interface SessionMeta {
   id: string;
   /** Wall-clock ms when the save endpoint was hit. */
   createdAt: number;
+  /** `digital-twin` for a digital twin's saved run; absent for a Simulation's. */
+  kind?: SessionKind;
+  /** A digital twin's subject and change, by name; absent for a Simulation's. */
+  twin?: SessionTwin;
   scenarioId?: string;
   scenarioName?: string;
   provenance?: RunProvenance;
@@ -140,6 +161,10 @@ export interface ListSessionsScope {
 
 /** Optional metadata override accepted by `saveSession`. */
 export interface SessionMetaOverride {
+  /** See {@link SessionMeta.kind}. Read from the run's `result` frame when not given. */
+  kind?: SessionKind;
+  /** See {@link SessionMeta.twin}. Read from the run's `result` frame when not given. */
+  twin?: SessionTwin;
   scenarioId?: string;
   scenarioName?: string;
   provenance?: RunProvenance;
@@ -279,7 +304,9 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
       pinned INTEGER NOT NULL DEFAULT 0,
       seq INTEGER,
       runKey TEXT,
-      provenance TEXT
+      provenance TEXT,
+      kind TEXT,
+      twin TEXT
     );
   `);
   await adapter.exec(`CREATE INDEX IF NOT EXISTS idx_sessions_createdAt ON sessions(createdAt);`);
@@ -298,6 +325,8 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
     await adapter.exec('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS seq INTEGER');
     await adapter.exec('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS runKey TEXT');
     await adapter.exec('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS provenance TEXT');
+    await adapter.exec('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS kind TEXT');
+    await adapter.exec('ALTER TABLE sessions ADD COLUMN IF NOT EXISTS twin TEXT');
   } else if (isSqliteAdapter(adapter)) {
     const columns = await adapter.all<{ name: string }>('PRAGMA table_info(sessions)');
     const addColumnIfMissing = async (name: string, ddl: string) => {
@@ -317,6 +346,8 @@ async function bootstrapSchema(adapter: StorageAdapter): Promise<void> {
     await addColumnIfMissing('seq', 'ALTER TABLE sessions ADD COLUMN seq INTEGER');
     await addColumnIfMissing('runKey', 'ALTER TABLE sessions ADD COLUMN runKey TEXT');
     await addColumnIfMissing('provenance', 'ALTER TABLE sessions ADD COLUMN provenance TEXT');
+    await addColumnIfMissing('kind', 'ALTER TABLE sessions ADD COLUMN kind TEXT');
+    await addColumnIfMissing('twin', 'ALTER TABLE sessions ADD COLUMN twin TEXT');
   }
   await adapter.exec('CREATE INDEX IF NOT EXISTS idx_sessions_seq ON sessions(seq)');
   await adapter.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_runKey ON sessions(runKey)');
@@ -418,6 +449,10 @@ export function openSessionStore(
       : null;
     const pinned = options?.pinned === true;
     const runKey = !pinned && options?.runKey ? options.runKey : null;
+    // A digital twin's run is marked as one, with its subject and its change
+    // by name, so a listing names it without reading its frames.
+    const twin = override?.twin ?? derived.twin;
+    const kind = override?.kind ?? derived.kind ?? (twin ? 'digital-twin' : undefined);
 
     // The insert and its evictions commit together: a failure part way
     // rolls the insert back, so neither bound is ever left exceeded.
@@ -429,9 +464,9 @@ export function openSessionStore(
       const seq = (await lastSeq(trx)) + 1;
       await trx.run(
         `INSERT INTO sessions
-           (id, createdAt, scenarioId, scenarioName, leaderA, leaderB, turnCount, eventCount, durationMs, totalCostUSD, events, seedText, leaders, owner, pinned, seq, runKey, provenance)
+           (id, createdAt, scenarioId, scenarioName, leaderA, leaderB, turnCount, eventCount, durationMs, totalCostUSD, events, seedText, leaders, owner, pinned, seq, runKey, provenance, kind, twin)
          VALUES
-           (@id, @createdAt, @scenarioId, @scenarioName, @leaderA, @leaderB, @turnCount, @eventCount, @durationMs, @totalCostUSD, @events, @seedText, @leaders, @owner, @pinned, @seq, @runKey, @provenance)`,
+           (@id, @createdAt, @scenarioId, @scenarioName, @leaderA, @leaderB, @turnCount, @eventCount, @durationMs, @totalCostUSD, @events, @seedText, @leaders, @owner, @pinned, @seq, @runKey, @provenance, @kind, @twin)`,
         {
           id,
           createdAt,
@@ -451,6 +486,8 @@ export function openSessionStore(
           seq,
           runKey,
           provenance: provenance ? JSON.stringify(provenance) : null,
+          kind: kind ?? null,
+          twin: twin ? JSON.stringify(twin) : null,
         },
       );
       // An admin-saved (pinned) row is neither counted nor evicted, and
@@ -470,7 +507,7 @@ export function openSessionStore(
 
     async listSessions(scope) {
       const adapter = await getAdapter();
-      const columns = 'id, createdAt, scenarioId, scenarioName, leaderA, leaderB, turnCount, eventCount, durationMs, totalCostUSD, title, seedText, leaders, pinned, provenance';
+      const columns = 'id, createdAt, scenarioId, scenarioName, leaderA, leaderB, turnCount, eventCount, durationMs, totalCostUSD, title, seedText, leaders, pinned, provenance, kind, twin';
       const rows = scope === undefined
         ? await adapter.all<SessionMetaRow>(`SELECT ${columns} FROM sessions ORDER BY seq DESC`)
         : scope.owner === null
@@ -699,11 +736,39 @@ interface SessionMetaRow {
   /** JSON-encoded `string[]` (or null on legacy rows / pair runs). */
   leaders: string | null;
   pinned?: number | null;
+  /** `digital-twin`, or null for a Simulation's run and on rows saved before the column was. */
+  kind?: string | null;
+  /** JSON-encoded {@link SessionTwin}, or null. */
+  twin?: string | null;
 }
 
 interface SessionRow extends SessionMetaRow {
   events: string;
   owner: string | null;
+}
+
+/** The longest name a listing keeps of a twin's subject or change: the route's own bound on each. */
+const TWIN_NAME_MAX = 120;
+
+/** A stored or given pair of names as a {@link SessionTwin}; undefined unless both are there. */
+function readSessionTwin(value: unknown): SessionTwin | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { subject, intervention } = value as { subject?: unknown; intervention?: unknown };
+  const subjectName = typeof subject === 'string' ? subject.trim().slice(0, TWIN_NAME_MAX) : '';
+  const interventionName = typeof intervention === 'string' ? intervention.trim().slice(0, TWIN_NAME_MAX) : '';
+  return subjectName && interventionName ? { subject: subjectName, intervention: interventionName } : undefined;
+}
+
+/**
+ * The subject and the change a run's artifact records, by name. An artifact
+ * that records both is a digital twin's: on this server only
+ * `POST /api/quickstart/simulate-intervention` gives a run a subject.
+ * Undefined for any other artifact.
+ */
+export function twinOfArtifact(artifact: unknown): SessionTwin | undefined {
+  if (!artifact || typeof artifact !== 'object') return undefined;
+  const { subject, intervention } = artifact as { subject?: { name?: unknown } | null; intervention?: { name?: unknown } | null };
+  return readSessionTwin({ subject: subject?.name, intervention: intervention?.name });
 }
 
 function rowToMeta(row: SessionMetaRow): SessionMeta {
@@ -722,6 +787,16 @@ function rowToMeta(row: SessionMetaRow): SessionMeta {
   if (row.title) meta.title = row.title;
   if (row.seedText) meta.seedText = row.seedText;
   if (row.pinned) meta.pinned = true;
+  if (row.kind === 'digital-twin') {
+    meta.kind = 'digital-twin';
+    // A row whose names cannot be read keeps its kind and names none.
+    if (row.twin) {
+      try {
+        const twin = readSessionTwin(JSON.parse(row.twin));
+        if (twin) meta.twin = twin;
+      } catch { /* The kind alone is listed. */ }
+    }
+  }
   if (row.provenance) {
     try {
       const provenance = readRunProvenance(JSON.parse(row.provenance));
@@ -758,11 +833,16 @@ function rowToMeta(row: SessionMetaRow): SessionMeta {
  * cumulative `_cost.totalCostUSD` (one tracker per actor, carried inside a
  * sim frame's `data` or at its top), summed over the actors, with what the
  * run's verdict cost, which its own frame carries.
+ *
+ * A digital twin's run writes its artifact in a `result` frame: the run is
+ * marked a digital twin's from it, named by its subject and its change, and
+ * costs what that artifact records where no `complete` frame carries a total.
  */
 function deriveMetadata(events: TimestampedEvent[]): SessionMetaOverride {
   const out: SessionMetaOverride = {};
   const actorCosts = new Map<string, number>();
   let aggregateCost: number | undefined;
+  let twinCost: number | undefined;
   let judged = 0;
   for (const { sse } of events) {
     const lines = sse.split('\n');
@@ -850,6 +930,16 @@ function deriveMetadata(events: TimestampedEvent[]): SessionMetaOverride {
       judged = verdictCostUSD(innerType, data) ?? judged;
       continue;
     }
+    if (eventType === 'result') {
+      const artifact = (data as { artifact?: unknown }).artifact;
+      const twin = twinOfArtifact(artifact);
+      if (twin) {
+        out.kind = 'digital-twin';
+        out.twin = twin;
+        const cost = (artifact as { cost?: { totalUSD?: unknown } }).cost?.totalUSD;
+        if (typeof cost === 'number' && Number.isFinite(cost) && cost >= 0) twinCost = cost;
+      }
+    }
     // Each actor's tracker is cumulative, so its highest value is its last.
     const nested = data.data && typeof data.data === 'object'
       ? (data.data as { _cost?: { totalCostUSD?: unknown } })._cost?.totalCostUSD
@@ -863,6 +953,7 @@ function deriveMetadata(events: TimestampedEvent[]): SessionMetaOverride {
   }
   const actorSum = [...actorCosts.values()].reduce((sum, cost) => sum + cost, 0);
   if (aggregateCost !== undefined) out.totalCostUSD = aggregateCost;
+  else if (twinCost !== undefined) out.totalCostUSD = twinCost;
   else if (actorSum > 0) out.totalCostUSD = actorSum + judged;
   return out;
 }

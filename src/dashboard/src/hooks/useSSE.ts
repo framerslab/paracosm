@@ -32,6 +32,8 @@ export interface RunFacts {
   /** The accepted pair roster, when this run recorded a starting colony. */
   startingColony?: StartingColony;
   headerMetrics?: ScenarioHeaderMetric[];
+  /** `intervention` for a digital twin's run, as its first frame says; absent for any other run. */
+  kind?: 'intervention';
 }
 
 function readStartingColony(value: unknown, scenarioId: unknown): StartingColony | undefined {
@@ -83,6 +85,7 @@ function readRunFacts(data: Record<string, unknown> | null): RunFacts {
     startingColony: readStartingColony(data?.startingColony, data?.id),
     headerMetrics: readHeaderMetrics(data?.headerMetrics),
     fictionNote: typeof data?.fictionNote === 'string' && data.fictionNote.trim() ? data.fictionNote.trim() : undefined,
+    ...(data?.kind === 'intervention' ? { kind: 'intervention' as const } : {}),
   };
 }
 

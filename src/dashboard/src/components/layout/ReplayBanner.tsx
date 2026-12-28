@@ -21,6 +21,7 @@ import { readInstead, savedRunInsteadWords } from '../quickstart/first-screen/on
 import type { PairResultWords } from './VerdictBanner';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
+import { twinWords } from '../digital-twin/keptTwin';
 import { runActionsAnchor } from './TopBar';
 import styles from './ReplayBanner.module.scss';
 import watchStyles from '../sim/SimView.module.scss';
@@ -250,14 +251,17 @@ function ReplayBannerContent({
   );
 
   if (watch) {
-    const roster = meta?.leaderA && meta.leaderB
-      ? `${meta.leaderA} and ${meta.leaderB}` : formatRoster(meta);
+    // A digital twin's saved run is named as one, by its subject and its change in place of its one leader.
+    const twin = meta?.kind === 'digital-twin';
+    const saved = twin ? 'saved digital twin' : 'saved run';
+    const roster = twin ? twinWords(meta?.twin ?? { subject: '', intervention: '' })
+      : meta?.leaderA && meta.leaderB ? `${meta.leaderA} and ${meta.leaderB}` : formatRoster(meta);
     const label = roster && meta?.scenarioName
       ? `${roster} on ${meta.scenarioName}` : meta?.title ?? meta?.scenarioName ?? roster;
     const sentence = instead
       ? <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} scope={instead.scope} />
       : <p role="status" aria-atomic="true">
-        Watching a saved run{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
+        Watching a {saved}{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
       </p>;
     const ofScenario = meta?.scenarioName ? ` of ${meta.scenarioName}` : '';
     // The compact line leads with what a saved run played in place of a run has to say, as a phone cuts its end:
@@ -265,7 +269,7 @@ function ReplayBannerContent({
     // result can be told, its words take the scenario's place: a phone's row has room for one of the two.
     const why = instead && (instead.whatIf ? 'Your what-if did not run' : instead.scope === 'demo' ? 'Demo’s free runs used up' : 'No free run left');
     const line = why ? `${why}: a saved run${result ? `, ${result.short}` : ofScenario}`
-      : result ? `Saved run: ${result.short}` : `Saved run${ofScenario}`;
+      : result ? `Saved run: ${result.short}` : `${twin ? 'Saved digital twin' : 'Saved run'}${ofScenario}`;
     // One section for both looks. On a phone (`compact`) the line and its keys stand on one
     // row and the full sentence opens from the line; otherwise the sentence stands beside its keys. Leave and
     // Close keep their elements across the change, so a key that has focus keeps it, and keeps its action.

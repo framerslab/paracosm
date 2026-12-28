@@ -1,0 +1,169 @@
+/**
+ * A finished digital twin as the dashboard keeps and reopens it.
+ *
+ * - A twin's run is known by its artifact: one that records both a subject
+ *   and an intervention. A saved run's replay, a run file and a run kept in
+ *   this browser hold it among their results, and open in the twin's own
+ *   view by it.
+ * - A twin's run file is the run file Save writes (its events and its
+ *   results), marked `kind: "digital-twin"`.
+ * - While a finished twin's result stands on the page that ran it, the tab
+ *   keeps the id the server saved it under, so a reload of that page opens
+ *   it again by its saved run's address.
+ *
+ * @module paracosm/dashboard/digital-twin/keptTwin
+ */
+import type { RunArtifact } from '../../../../engine/schema/index.js';
+
+/** The mark a twin's run file carries beside its events and results. */
+export const TWIN_FILE_KIND = 'digital-twin';
+
+/** A twin's subject and its change, each by the name its artifact records. */
+export interface TwinNames {
+  subject: string;
+  intervention: string;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** True for an artifact that records both a subject and an intervention: a digital twin's. */
+function isTwinArtifact(artifact: unknown): artifact is RunArtifact {
+  return isRecord(artifact) && isRecord(artifact.subject) && isRecord(artifact.intervention);
+}
+
+/**
+ * The digital twin's artifact among a run's results, or null when the run
+ * is not a twin's. `results` is what a run's `result` frames carried, as the
+ * page, a run file and a run kept in this browser hold them.
+ */
+export function twinArtifactOf(results: readonly unknown[] | null | undefined): RunArtifact | null {
+  if (!Array.isArray(results)) return null;
+  for (const result of results) {
+    const artifact = isRecord(result) ? result.artifact : undefined;
+    if (isTwinArtifact(artifact)) return artifact;
+  }
+  return null;
+}
+
+/** The subject and the change a twin's artifact names, or null when it names neither. */
+export function twinNamesOf(artifact: RunArtifact | null): TwinNames | null {
+  if (!artifact) return null;
+  const subject = typeof artifact.subject?.name === 'string' ? artifact.subject.name.trim() : '';
+  const intervention = typeof artifact.intervention?.name === 'string' ? artifact.intervention.name.trim() : '';
+  return subject || intervention ? { subject, intervention } : null;
+}
+
+/** A twin's two names as one line: "Maria Chen, Semaglutide". */
+export function twinWords(twin: TwinNames): string {
+  return [twin.subject, twin.intervention].filter(Boolean).join(', ');
+}
+
+/**
+ * Whether parsed JSON is a digital twin's run file: it carries the mark, or
+ * its results hold a twin's artifact (a file whose mark was taken out reads
+ * the same).
+ */
+export function isTwinRunFile(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  return value.kind === TWIN_FILE_KIND || twinArtifactOf(Array.isArray(value.results) ? value.results : null) !== null;
+}
+
+/** The subject and the change of a twin's run file, or null for any other file. */
+export function twinNamesOfFile(value: unknown): TwinNames | null {
+  if (!isRecord(value)) return null;
+  return twinNamesOf(twinArtifactOf(Array.isArray(value.results) ? value.results : null));
+}
+
+/** A name as a file name's part: lower case, letters and digits, a dash between words, 40 characters at most. */
+function fileWord(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+}
+
+/** The name a twin's run file downloads under, by its subject's name, else its id: "digital-twin-maria-chen-21events.json". */
+export function twinFileName(artifact: RunArtifact, eventCount: number): string {
+  const subject = fileWord(artifact.subject?.name?.trim() || artifact.subject?.id || '');
+  return `digital-twin-${subject ? `${subject}-` : ''}${eventCount}events.json`;
+}
+
+/** Where the tab keeps the saved run's id of the twin whose result stands on the page. */
+export const KEPT_TWIN_KEY = 'paracosm:keptTwin';
+
+/** A saved run's id as the server mints it (a UUID); anything else is not put in an address. */
+const SAVED_RUN_ID = /^[\w-]{1,100}$/;
+
+function tabStorage(): Storage | null {
+  try {
+    return typeof window === 'undefined' ? null : window.sessionStorage;
+  } catch {
+    return null;
+  }
+}
+
+/** Notes the saved run of the twin whose result the page shows, for a reload of this tab. */
+export function keepTwinForReload(sessionId: string, storage: Pick<Storage, 'setItem'> | null = tabStorage()): void {
+  if (!SAVED_RUN_ID.test(sessionId)) return;
+  try {
+    storage?.setItem(KEPT_TWIN_KEY, sessionId);
+  } catch {
+    // Storage the browser refuses: a reload then opens the page without the result, which Library still lists.
+  }
+}
+
+/** Forgets that note: the result left the page, so a reload opens it no more. */
+export function forgetKeptTwin(storage: Pick<Storage, 'removeItem'> | null = tabStorage()): void {
+  try {
+    storage?.removeItem(KEPT_TWIN_KEY);
+  } catch {
+    // Nothing was kept.
+  }
+}
+
+/**
+ * The address a load of the page opens when the tab holds that note: the
+ * same address with `replay=<id>`, the saved run's own address form, so the
+ * twin opens again as any saved run does. Only a reload, or a step back or
+ * forward to the page, brings the result back; any other load leaves it to
+ * Library. An address that already names a saved run, a file to load or a
+ * run to start is left as it is. The note is spent either way: from here the
+ * address says what the page shows.
+ *
+ * @param href The address the page loaded on.
+ * @param navigation How the page was loaded: the navigation entry's `type`.
+ * @returns The address to show, or null to keep `href`.
+ */
+export function keptTwinReloadHref(
+  href: string,
+  navigation: string | undefined,
+  storage: Pick<Storage, 'getItem' | 'removeItem'> | null = tabStorage(),
+): string | null {
+  let id: string | null = null;
+  try {
+    id = storage?.getItem(KEPT_TWIN_KEY) ?? null;
+    storage?.removeItem(KEPT_TWIN_KEY);
+  } catch {
+    return null;
+  }
+  if (id === null || !SAVED_RUN_ID.test(id)) return null;
+  if (navigation !== 'reload' && navigation !== 'back_forward') return null;
+  let url: URL;
+  try {
+    url = new URL(href);
+  } catch {
+    return null;
+  }
+  if (url.searchParams.has('replay') || url.searchParams.has('load') || url.searchParams.get('start') === '1') return null;
+  url.searchParams.set('replay', id);
+  return url.toString();
+}
+
+/** How this page was loaded, as the browser records it: `navigate`, `reload`, `back_forward` or `prerender`. */
+export function pageNavigationType(): string | undefined {
+  try {
+    const [entry] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+    return entry?.type;
+  } catch {
+    return undefined;
+  }
+}

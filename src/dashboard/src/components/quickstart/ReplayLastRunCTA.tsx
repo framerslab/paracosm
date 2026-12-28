@@ -26,6 +26,7 @@ import * as React from 'react';
 import { useSessions } from '../../hooks/useSessions';
 import { buildReplayHref } from '../layout/LoadMenu.helpers';
 import { formatRoster } from '../layout/ReplayBanner';
+import { twinWords } from '../digital-twin/keptTwin';
 import styles from './ReplayLastRunCTA.module.scss';
 
 void React;
@@ -54,7 +55,11 @@ export function ReplayLastRunCTA() {
   // the +N-more cap. Empty string when neither leaders nor leaderA/B
   // are populated, in which case we fall through to seedTeaser/id.
   const rosterLabel = formatRoster(session, 3);
+  // A digital twin's saved run is named as one, by its subject and its
+  // change: its replay opens in the twin's own view on Watch.
+  const twinLabel = session.kind === 'digital-twin' && session.twin ? twinWords(session.twin) : '';
   const subtitle =
+    (twinLabel && `Digital twin: ${twinLabel}`) ||
     session.title ||
     session.scenarioName ||
     rosterLabel ||

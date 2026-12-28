@@ -1,7 +1,8 @@
 /**
  * Two-stage-load preview dialog. After the user picks a file, this
  * dialog shows the file's metadata (scenario name, leader list, turn
- * count, schema version, verdict presence) so they can confirm before
+ * count, schema version, verdict presence, and for a digital twin's file
+ * its subject and its change) so they can confirm before
  * the events stream is dispatched and the current simulation state is
  * replaced.
  *
@@ -11,6 +12,7 @@
 import { useEffect } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import type { PreviewMetadata } from '../../hooks/useLoadPreview.helpers';
+import { twinWords } from '../digital-twin/keptTwin';
 import styles from './LoadPreviewModal.module.scss';
 
 interface LoadPreviewModalProps {
@@ -117,6 +119,16 @@ export function LoadPreviewModal({
         <div className={styles.metaTable}>
           <div className={styles.metaLabel}>Scenario</div>
           <div className={styles.metaValue}>{metadata.scenarioName}</div>
+
+          {/* A digital twin's file says so, with its subject and its change: it opens in the twin's own view. */}
+          {metadata.twin && (
+            <>
+              <div className={styles.metaLabel}>Kind</div>
+              <div className={styles.metaValue}>
+                {twinWords(metadata.twin) ? `Digital twin: ${twinWords(metadata.twin)}` : 'Digital twin'}
+              </div>
+            </>
+          )}
 
           <div className={styles.metaLabel}>Actors</div>
           <div className={styles.metaValue}>

@@ -16,6 +16,10 @@ import { useEffect, useSyncExternalStore } from 'react';
 export interface StoredSessionMeta {
   id: string;
   createdAt: number;
+  /** `digital-twin` for a digital twin's saved run; absent for a Simulation's. */
+  kind?: 'digital-twin';
+  /** A digital twin's subject and its change, by name; absent for a Simulation's, and where a twin's row names neither. */
+  twin?: { subject: string; intervention: string };
   scenarioId?: string;
   scenarioName?: string;
   leaderA?: string;

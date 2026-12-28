@@ -2,7 +2,8 @@
  * How a run kept in this browser reads as a row's outcome: the turn a
  * failed run failed at, and the verdict a fork of one leader keeps from
  * its parent, which is not the fork's own. An example's row names two
- * leaders and a search reads every one.
+ * leaders and a search reads every one. A digital twin's saved run is a
+ * row that says so, by its subject and its change.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -113,4 +114,50 @@ test('the result line names the metric it draws: population for a run the engine
   const won = { ...run, outcome: { kind: 'verdict' as const, name: 'Dietrich Voss' } };
   assert.equal(resultName(ownRow(won, new Map())), 'Population by turn, 2 points, from 0.5 to 0.6');
   assert.equal(resultName(ownRow({ ...won, trajectoryLeader: 'Aria Chen' }, new Map())), 'Population of Aria Chen’s colony by turn, 2 points, from 0.5 to 0.6');
+});
+
+test('a digital twin\'s saved run is a row that says so, named by its subject and its change, and draws no line', () => {
+  const row = savedRow({
+    id: 'twin-1', createdAt: Date.parse('2026-12-08T09:14:00.000Z'), eventCount: 21, kind: 'digital-twin',
+    twin: { subject: 'Maria Chen', intervention: 'Semaglutide' }, scenarioId: 't2d-glp1-protocol', scenarioName: 'T2D + GLP-1 Care',
+    leaderA: 'Cautious Methodical Evaluator', turnCount: 2, totalCostUSD: 0.018, trajectory: [1, 1],
+  }, new Map());
+  assert.equal(row.key, 'saved:twin-1');
+  assert.deepEqual(row.twin, { subject: 'Maria Chen', intervention: 'Semaglutide' });
+  assert.equal(ownTitle(row), 'Maria Chen, Semaglutide');
+  // Population by turn says nothing of a run about one subject.
+  assert.deepEqual(row.trajectory, []);
+  assert.match(rowName(row), /^Maria Chen, Semaglutide, Digital twin, T2D \+ GLP-1 Care, Cautious Methodical Evaluator, 2 turns, /);
+  // The search finds it by its subject, by its change and by its leader; the scenario filter by its world.
+  assert.equal(rowMatches(row, 'maria'), true);
+  assert.equal(rowMatches(row, 'semaglutide'), true);
+  assert.equal(rowMatches(row, 'evaluator'), true);
+  assert.equal(rowMatches(row, 'dietrich'), false);
+  assert.equal(rowInScenario(row, 't2d-glp1-protocol', new Map()), true);
+});
+
+test('a twin\'s row that names neither its subject nor its change is still a twin\'s, titled by its scenario', () => {
+  const row = savedRow({ id: 'twin-2', createdAt: 1, eventCount: 3, kind: 'digital-twin', scenarioName: 'T2D + GLP-1 Care' }, new Map());
+  assert.deepEqual(row.twin, { subject: '', intervention: '' });
+  assert.equal(ownTitle(row), undefined);
+  assert.match(rowName(row), /^Digital twin, T2D \+ GLP-1 Care, /);
+});
+
+test('a Simulation\'s saved run is no twin\'s, whatever names its row carries', () => {
+  const row = savedRow({ id: 'replay-3', createdAt: 1, eventCount: 3, title: 'A title', twin: { subject: 'Maria Chen', intervention: 'Semaglutide' } }, new Map());
+  assert.equal(row.twin, undefined);
+  assert.equal(row.title, 'A title');
+});
+
+test('a run this browser keeps is a twin\'s when its results hold a twin\'s artifact', () => {
+  const artifact = { subject: { id: 'patient-maria', name: 'Maria Chen' }, intervention: { id: 'glp1', name: 'Semaglutide' } };
+  const kept = entry({
+    summary: { actorNames: ['Cautious Methodical Evaluator'], turnCount: 2, eventCount: 18 },
+    results: [{ leader: 'Cautious Methodical Evaluator', artifact }],
+  });
+  const row = browserRow(kept, new Map());
+  assert.deepEqual(row.twin, { subject: 'Maria Chen', intervention: 'Semaglutide' });
+  assert.equal(ownTitle(row), 'Maria Chen, Semaglutide');
+  assert.match(rowName(row), /^Maria Chen, Semaglutide, Kept in this browser only, Digital twin, /);
+  assert.equal(browserRow(entry({ results: [{ leader: 'Aria Chen', artifact: { metadata: { runId: 'r' } } }] }), new Map()).twin, undefined);
 });
