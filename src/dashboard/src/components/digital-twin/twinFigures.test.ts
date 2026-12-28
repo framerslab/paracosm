@@ -11,6 +11,7 @@ import type { RunArtifact } from '../../../../engine/schema/index.js';
 import {
   TWIN_DEFAULT_MEASURES, lineWords, measureChange, measureText, movedIn, numberText, shownMeasures, twinFigures,
 } from './twinFigures.js';
+import { arrivedTurns } from './twinTurns.js';
 
 const LEADER = 'Evaluator';
 const plain = (text: string): string => text.replace(/\u00a0/g, ' ');
@@ -58,6 +59,22 @@ test('a run of a world the page does not know shows its keys in words, but the c
   // The measures of a world that recorded none of them are no names for this run's.
   assert.deepEqual(shownMeasures(keys, TWIN_DEFAULT_MEASURES).map((metric) => metric.id), ['morale', 'marketShare']);
   assert.deepEqual(shownMeasures(['population', 'hba1c', 'morale'], null).map((metric) => metric.label), ['HbA1c']);
+  // A world the run names and the page cannot read is not the server's own: a shared key takes no name of it.
+  assert.deepEqual(shownMeasures(['weight', 'marketShare'], null, new Set(), true).map((metric) => metric.label), ['Weight', 'Market share']);
+});
+
+test('the turns an engine skipped after its provider ended the run are no turns of it', () => {
+  const cut = computeGameState([
+    event('turn_start', { turn: 1, title: 'Week 4 labs', metrics: { hba1c: 7.8 } }),
+    event('turn_done', { turn: 1, metrics: { hba1c: 7.7 } }),
+    event('turn_done', { turn: 2, metrics: { hba1c: 7.7 }, aborted: true, providerError: { kind: 'quota', provider: 'openai' } }),
+    event('turn_done', { turn: 3, metrics: { hba1c: 7.7 }, aborted: true, providerError: { kind: 'quota', provider: 'openai' } }),
+  ], true);
+  assert.deepEqual(twinFigures(cut, null, TWIN_DEFAULT_MEASURES)[0].points, [{ turn: 1, value: 7.7 }]);
+  assert.deepEqual(arrivedTurns(cut, null), [1]);
+  // A key the provider refused ends the run before its first turn.
+  const refused = computeGameState([event('turn_done', { turn: 1, metrics: { hba1c: 7.8 }, aborted: true })], true);
+  assert.deepEqual(arrivedTurns(refused, null), []);
 });
 
 test('what a turn moved is each figure from its value at the turn before, the first from what the run opened on', () => {

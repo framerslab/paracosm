@@ -51,8 +51,6 @@
         &:has(> .people) {
           grid-template-columns: minmax(0, 1fr) minmax(0, 416px);
           align-items: start;
-
-          > .people { order: 1; }
         }
       }
 

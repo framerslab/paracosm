@@ -10,8 +10,9 @@
  * - While a finished twin's result stands on the page that ran it, the tab
  *   keeps the id the server saved it under, so a reload of that page opens
  *   it again by its saved run's address.
- * - While a twin runs, the tab keeps what it was started with beside the key
- *   of its run, so a page that is loaded again goes on with it from the run's
+ * - While a twin runs, and while one that failed stands on Watch, the tab
+ *   keeps what it was started with beside the key of its run, and why it
+ *   failed, so a page that is loaded again goes on with it from the run's
  *   stream.
  *
  * @module paracosm/dashboard/digital-twin/keptTwin
@@ -243,11 +244,13 @@ export const RUNNING_TWIN_KEY = 'paracosm:runningTwin';
 
 /**
  * A running twin as its tab keeps it: the key of its run, who pays, when it
- * started, its subject and its change, and, for a run with no change started
- * from a twin's Result, the saved run it is a baseline for.
+ * started, its subject and its change, for one that failed, why, and, for a
+ * run with no change started from a twin's Result, the saved run it is a
+ * baseline for.
  */
 export interface RunningTwin {
   runKey: string;
+  failure?: { cause: string; again: boolean; providerError?: { kind?: unknown; provider?: unknown } };
   payer: 'host' | 'own' | 'server' | 'unknown';
   startedAt: number;
   subject: { id: string; name: string; profile?: Record<string, unknown> };
@@ -264,7 +267,7 @@ export function keepRunningTwin(twin: RunningTwin, storage: Pick<Storage, 'setIt
   }
 }
 
-/** Forgets that note: the run is over, was stopped or failed, or left the page. */
+/** Forgets that note: the run is over, was stopped, or left the page. */
 export function forgetRunningTwin(storage: Pick<Storage, 'removeItem'> | null = tabStorage()): void {
   try {
     storage?.removeItem(RUNNING_TWIN_KEY);
@@ -287,7 +290,7 @@ function runFactsOf(value: unknown): TwinRunFacts | undefined {
 }
 
 /**
- * The twin the tab was running when the page was loaded again, or null. It is
+ * The twin the tab was running, or held as failed, when the page was loaded again, or null. It is
  * taken up only while the tab holds the token of that same run (tab-run.ts),
  * and never on an address that opens a run of its own.
  */
@@ -311,8 +314,15 @@ export function readRunningTwin(
   const duration = isRecord(intervention.duration) && typeof intervention.duration.value === 'number' && typeof intervention.duration.unit === 'string'
     ? { value: intervention.duration.value, unit: intervention.duration.unit } : undefined;
   const run = runFactsOf(intervention.run);
+  const { failure } = kept;
+  const failed = isRecord(failure) && typeof failure.cause === 'string' ? {
+    cause: failure.cause,
+    again: failure.again === true,
+    ...(isRecord(failure.providerError) ? { providerError: { kind: failure.providerError.kind, provider: failure.providerError.provider } } : {}),
+  } : undefined;
   return {
     runKey: tabRunKey,
+    ...(failed ? { failure: failed } : {}),
     payer: payer === 'host' || payer === 'own' || payer === 'server' ? payer : 'unknown',
     startedAt: typeof startedAt === 'number' && Number.isFinite(startedAt) ? startedAt : Date.now(),
     subject: { id: subject.id, name: subject.name, ...(isRecord(subject.profile) ? { profile: subject.profile } : {}) },

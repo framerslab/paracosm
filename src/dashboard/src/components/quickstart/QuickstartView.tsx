@@ -79,6 +79,10 @@ export interface QuickstartViewProps {
    *  tab's Start then says so, on a page loaded again meanwhile as well, which
    *  holds no request of its own to wait for. */
   twinUnderWay?: boolean;
+  /** True while Watch holds a twin this browser tab started. The card that ran
+   *  it stands behind it then, on a page loaded again meanwhile as well, for
+   *  what Watch asks of it. */
+  twinHeld?: boolean;
   /** Told true from Start's press on Simulation until its run opens or is
    *  refused. A Start pressed while a twin shows keeps the twin's views until
    *  then: App holds a twin's answer or failure that comes meanwhile where it
@@ -162,7 +166,7 @@ function mapLaunchErrorToMessage(raw: string): string {
 }
 
 /** Keeps Run drafts and compile state mounted while Watch receives events. */
-export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, onInterventionNoneLeft, onInterventionAnswerLost, twinOpening, twinUnderWay = false, onSimulationStarting }: QuickstartViewProps) {
+export const QuickstartView = memo(function QuickstartView({ entry, section = 'simulation', onSection, resetRun, onRunStarted, showsDigitalTwin = false, onInterventionResult, onInterventionLaunch, onInterventionStart, onInterventionError, onInterventionNoneLeft, onInterventionAnswerLost, twinOpening, twinUnderWay = false, twinHeld = false, onSimulationStarting }: QuickstartViewProps) {
   const scenario = useScenarioContext();
   const { adminConfig } = useServerFacts();
   const { toast } = useToast();
@@ -187,8 +191,8 @@ export const QuickstartView = memo(function QuickstartView({ entry, section = 's
   const [simulationLine, setSimulationLine] = useState<RunSectionLine | null>(null);
   const [twinOpened, setTwinOpened] = useState(section === 'twin');
   useEffect(() => {
-    if (section === 'twin') setTwinOpened(true);
-  }, [section]);
+    if (section === 'twin' || twinHeld) setTwinOpened(true);
+  }, [section, twinHeld]);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   /**
    * One-click run path: when the user clicks LoadedScenarioCTA, run

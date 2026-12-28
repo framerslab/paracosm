@@ -29,6 +29,13 @@ export const TWIN_ENGINE_HELD = 'twin-engine-held';
 export const TWIN_BASELINE_HELD = 'twin-baseline-held';
 export const TWIN_BASELINE_FAILS = 'twin-baseline-fails';
 
+/**
+ * A subject id whose run the model provider ends in its second turn, its
+ * credits spent: the stub engine then writes what the engine writes of the
+ * turns it skips (twinEventsCut) and returns what it had.
+ */
+export const TWIN_ENGINE_CUT = 'twin-engine-cut';
+
 /** A subject id that makes the stub engine hold a world of {@link TWIN_PEOPLE} people, as a lab's is, where the patient's holds one. */
 export const TWIN_ENGINE_PEOPLED = 'twin-engine-peopled';
 export const TWIN_PEOPLE = 24;
@@ -128,6 +135,22 @@ export function twinEventsBeforeHold(leader: string, turns = 2): TwinEvent[] {
   const events = twinEvents(leader, turns);
   const secondTurn = events.findIndex(event => event.type === 'turn_start' && event.data.turn === 2);
   return secondTurn < 0 ? events : events.slice(0, secondTurn + 2);
+}
+
+/**
+ * What the engine writes of a run its model provider ends in the second turn:
+ * two turns as any run's, then, for each turn left, the `turn_done` alone that
+ * says it was skipped.
+ */
+export function twinEventsCut(leader: string, turns = 3): TwinEvent[] {
+  const skipped = Array.from({ length: Math.max(0, turns - 2) }, (_, index): TwinEvent => ({
+    type: 'turn_done', leader,
+    data: {
+      turn: index + 3, time: twinTime(index + 3), metrics: twinMetrics(2), statuses: {}, environment: {}, toolsForged: 1,
+      aborted: true, providerError: { kind: 'quota', provider: 'openai', message: 'The provider said no.' },
+    },
+  }));
+  return [...twinEvents(leader, 2), ...skipped];
 }
 
 /** The lines a page's log holds for twinEvents: every event but decision_made, which the page folds into the outcome. */

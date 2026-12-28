@@ -1696,8 +1696,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     /** The live run it is on, which that run's token reaches; null on a run that answers for every visitor. */
     readonly runKey: string | null;
     readonly conversation: string | null;
-    /** The keys of the visitor's it runs on, the request's or its run's; none on the server's own. */
-    readonly keys: Readonly<Partial<Record<VisitorKeyField, unknown>>>;
+    /** The keys of the visitor's it runs on, the request's or its run's; none on the server's own. Once it is routed to one provider, that one's alone. */
+    keys: Readonly<Partial<Record<VisitorKeyField, unknown>>>;
     /** Set when its conversation is cleared. */
     cleared: boolean;
     /** Set when its visitor has the server forget a key it runs on. */
@@ -2355,7 +2355,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     key: string | undefined;
     tokenDigest: Buffer | null;
     leave: AbortController;
-    /** The provider keys its request brought, and its run would hold. */
+    /** The provider keys its run would hold: of those its request brought, the ones its calls use. */
     keys: Readonly<Partial<Record<VisitorKeyField, unknown>>>;
     /** The saved twin its run would be the baseline of. */
     baselineOf: string | undefined;
@@ -4579,13 +4579,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           },
           isRunKeyUsed: (runKey) => liveRuns.isKeyUsed(runKey),
           checkRoom: () => liveRuns.checkCapacity(quickstartVisitor),
-          waitToOpen: (runKey, runToken, baselineOf) => {
+          waitToOpen: (runKey, runToken, calls, baselineOf) => {
             const twin = {
               visitorId: runVisitorFor(req).visitorId,
               key: runKey,
               tokenDigest: runToken === undefined ? null : tokenDigestOf(runToken),
               leave: new AbortController(),
-              keys: { apiKey: body?.apiKey, anthropicKey: body?.anthropicKey },
+              keys: calls.hostPaid ? {} : { apiKey: calls.apiKey, anthropicKey: calls.anthropicKey },
               baselineOf,
             };
             ownTwin = twin;
@@ -5180,7 +5180,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       leaveWaitingTwins(visitorId === ANONYMOUS_VISITOR ? null : visitorId, undefined, runClaimOf(req), keys);
       const runs = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.current(visitorId), claimed]);
       // The runs their chats went to: those, else on a local server the
-      // shared run they watch, whose agents go and which stays.
+      // shared run they watch, which stays. Of its agents, those they asked
+      // go: another visitor who asks the same run keeps theirs.
       const chatRuns = new Set([visitorId === ANONYMOUS_VISITOR ? undefined : liveRuns.watched(visitorId), claimed]);
       const holders = [...runs].filter((run): run is LiveRun => run !== undefined && runHoldsKey(run, keys));
       // A chat agent being built right now is not in the pool yet: its request closes it once it is.
@@ -5192,7 +5193,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       // brought as well: they go with the rest.
       let chatAgentsDropped = 0;
       for (const id of ids) chatAgentsDropped += chatAgentPool?.clearPoolOfVisitor(id, keys) ?? 0;
-      for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key, keys) ?? 0;
+      for (const run of chatRuns) if (run) chatAgentsDropped += chatAgentPool?.clearPool(run.key, keys, run === claimed ? undefined : ids) ?? 0;
       // A run that goes takes its other agents with it (onDrop, above).
       for (const run of holders) liveRuns.clear(run, 'keys_forgotten', visitorId);
       res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
@@ -5385,6 +5386,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           credentials: chatCredentials,
           requestedProvider: runOwnKeys?.provider,
         });
+        // Routed to one provider, the chat runs on that one's key alone.
+        if (chatRouting?.payer === 'visitor') asking.keys = { apiKey: chatRouting.apiKey, anthropicKey: chatRouting.anthropicKey };
         if (chatRouting?.payer === 'refused') {
           console.log('  [demo-mode] /chat refused: a host-paid chat needs the host OpenAI key');
           // The page says this refusal in its own words, with the way on: the visitor's own key.
@@ -5703,6 +5706,7 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
           runStopped,
           ...(lived ? { lived } : {}),
           ...(namedSource ? { visitor: chatVisitor } : {}),
+          asker: chatVisitor,
           ...(conversationKey !== undefined ? { conversation: conversationKey } : {}),
         };
         // The visitor forgot their keys while this agent was being built: it

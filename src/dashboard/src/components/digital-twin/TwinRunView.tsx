@@ -102,12 +102,16 @@ export interface TwinRunViewProps {
   headed: boolean;
   /** Why a failed run failed, in one sentence. */
   failure?: string | null;
+  /** False for a run the server never opened: there is no turn of it to count, and no end. */
+  opened?: boolean;
   /** The run's calls and cost may show: a run on the visitor's own key that the server acknowledged. */
   showUsage: boolean;
   /** When the page started the run, for its clock. */
   startedAt?: number;
   /** The page followed the run as it ran, so a reader who holds a turn is told when the Result comes. */
   live: boolean;
+  /** The run ended while its reader was on another tab, and the page opened Watch on it: its Result takes the focus. Read as the view comes on the page. */
+  takesFocus?: boolean;
   keys: TwinKeys;
   /** The other run of this subject, read whole from its saved replay: with no change beside one with it, and the other way round. */
   beside?: SavedTwin | null;
@@ -143,11 +147,15 @@ function People({ state, turn, clock }: { state: GameState; turn: number; clock:
   );
 }
 
-/** Whether focus may move to what has just come on screen: it is on the page itself or on something that is not being written in. */
-function focusIsFree(): boolean {
+/**
+ * Whether focus may move to what has just come on screen: it is on the page
+ * itself or on something that is not being written in, or the page has left
+ * the tab it was on (`moved`).
+ */
+function focusIsFree(moved: boolean): boolean {
   if (document.querySelector('[aria-modal="true"]')) return false;
   const active = document.activeElement;
-  if (!active || active === document.body) return true;
+  if (moved || !active || active === document.body) return true;
   return active.closest('#tabpanel-sim') !== null && !active.matches('input, textarea, select');
 }
 
@@ -176,9 +184,11 @@ function Decisions({ turns, unit, folds }: { turns: readonly TwinTurn[]; unit?: 
 }
 
 export function TwinRunView({
-  run, phase, state, artifact, inputs, playhead, turns, total, headed, failure = null, showUsage, startedAt, live, keys, beside = null, other = null,
+  run, phase, state, artifact, inputs, playhead, turns, total, headed, failure = null, opened = true, showUsage, startedAt, live, takesFocus = false, keys,
+  beside = null, other = null,
 }: TwinRunViewProps) {
   const phone = useMediaQuery('(width < 600px)');
+  const desktop = useMediaQuery('(width >= 1100px)');
   const wide = useMediaQuery('(width >= 1440px)');
   const reduced = useMediaQuery(REDUCED_MOTION_QUERY);
   const folds = useFolds();
@@ -188,7 +198,8 @@ export function TwinRunView({
   const leader = state.actorIds[0];
   const side = leader === undefined ? undefined : state.actors[leader];
 
-  const figures = useMemo(() => twinFigures(state, artifact, world.measures), [state, artifact, world.measures]);
+  const named = about.worldId !== undefined;
+  const figures = useMemo(() => twinFigures(state, artifact, world.measures, named), [state, artifact, world.measures, named]);
   const read = useMemo(() => turns.map((turn) => twinTurnAt(state, artifact, turn)), [turns, state, artifact]);
   const { selected, newest } = playhead;
   const atEnd = selected === 'end';
@@ -197,7 +208,7 @@ export function TwinRunView({
   const ended = phase !== 'running';
   // The other run of the subject: its own figures and turns, never mixed into this one's.
   const mine: Side = about.names?.intervention === null ? 'without' : 'with';
-  const besideFigures = useMemo(() => (beside ? twinFigures(beside.state, beside.artifact, world.measures) : []), [beside, world.measures]);
+  const besideFigures = useMemo(() => (beside ? twinFigures(beside.state, beside.artifact, world.measures, named) : []), [beside, world.measures, named]);
   const besideTurns = useMemo(() => (beside ? arrivedTurns(beside.state, beside.artifact) : []), [beside]);
   const besideRead = useMemo(() => (beside && wide ? besideTurns.map((turn) => twinTurnAt(beside.state, beside.artifact, turn)) : []), [beside, besideTurns, wide]);
   const paired = useMemo(() => (beside ? pairFigures(mine === 'with' ? { with: figures, without: besideFigures } : { with: besideFigures, without: figures }) : null),
@@ -229,19 +240,20 @@ export function TwinRunView({
   }, [selected, phone, reduced, playhead.mode]);
 
   // The end of a run the reader watched takes focus to its Result, and a failure to its sentence. A kept run opens where it opens.
-  const watched = useRef(phase === 'running');
+  const moved = useRef(takesFocus);
+  const watched = useRef(phase === 'running' || takesFocus);
   useEffect(() => {
     if (!watched.current || phase === 'running' || phase === 'over' && !atEnd) return;
     watched.current = false;
     if (phase === 'stopped') return;
     // Both stand at the top of the view, wherever the reader had read to.
     if (body.current) body.current.scrollTop = 0;
-    if (focusIsFree()) focusSoon(phase === 'failed' ? 'twin-failure' : 'twin-result-heading');
+    if (focusIsFree(moved.current)) focusSoon(phase === 'failed' ? 'twin-failure' : 'twin-result-heading');
   }, [phase, atEnd]);
 
   // A press on the key that brought no run leaves the reader at the key, where the words say why.
   useEffect(() => {
-    if (other?.does !== 'run' || !atEnd || !other.takesFocus() || !focusIsFree()) return;
+    if (other?.does !== 'run' || !atEnd || !other.takesFocus() || !focusIsFree(false)) return;
     requestAnimationFrame(() => document.getElementById('twin-no-change-key')?.focus());
   });
 
@@ -323,6 +335,39 @@ export function TwinRunView({
       mine={mine} upTo={upTo} newest={newest} unit={unit} folds={folds} />
   );
 
+  // Two runs' charts stand first, the people beside them.
+  const sidePart = (people !== null || lines !== null) && (
+    <div key="side" className={styles.side}>{twoRuns ? <>{lines}{people}</> : <>{people}{lines}</>}</div>
+  );
+  // A run the server never opened has neither turns nor an end to say anything of.
+  const main = opened && (
+    <div key="main" className={styles.main}>
+      {atEnd ? (
+        // Two runs side by side fill the page with their turns, which hold the decisions: the keys stand over them.
+        twoRuns ? <>{resultKeys}{pairTurns}</> : <><Decisions turns={read} unit={unit} folds={folds} />{resultKeys}</>
+      ) : blocks.length > 0 && twoRuns ? pairTurns : blocks.length > 0 ? (
+        <div className={styles.turns}>
+          {blocks.map((data) => (
+            <TwinTurnBlock key={`${run}:${data.turn}`} data={data} figures={figures} unit={unit}
+              latest={data.turn === newest} onScreen={data.turn === onScreen} ended={ended} folds={folds} />
+          ))}
+        </div>
+      ) : phase === 'running' ? (
+        <div className={styles.part} data-testid="twin-waiting">
+          <p data-type-role="headline">Waiting for the first turn…</p>
+          {/* The run opens once its world is ready: on a dashboard on this computer the first run on a model writes it. */}
+          {side === undefined && <p data-type-role="quiet">The first run on a model writes its world before turn 1, which takes minutes on a local model.</p>}
+        </div>
+      ) : (
+        <p data-type-role="body">No turn had arrived when the run ended.</p>
+      )}
+    </div>
+  );
+  // The order a reader tabs through is the order on screen: on a phone the people stand over the turn, on a tablet the
+  // Result's figures over its decisions, two runs' charts over their turns, and everywhere else the turns or the
+  // decisions come first.
+  const parts = phone || (atEnd && !desktop) || twoRuns ? [sidePart, main] : [main, sidePart];
+
   return (
     <div className={watchStyles.root} data-watch-root="" data-testid="twin-run" data-twin-phase={phase}>
       {(turns.length > 0 || phase === 'running') && (
@@ -340,7 +385,7 @@ export function TwinRunView({
                 {facts.length > 0 && <p data-type-role="quiet">{facts.join(' · ')}</p>}
               </>
             )}
-            {counts.length > 0 && (
+            {opened && counts.length > 0 && (
               <p className={styles.counts} data-testid="twin-counts">
                 {/* The line wraps at its dots alone. */}
                 {counts.map((part, index) => (
@@ -376,29 +421,7 @@ export function TwinRunView({
             </div>
           )}
 
-          {(people !== null || lines !== null) && <div className={styles.side}>{people}{lines}</div>}
-
-          <div className={styles.main}>
-            {atEnd ? (
-              // Two runs side by side fill the page with their turns, which hold the decisions: the keys stand over them.
-              twoRuns ? <>{resultKeys}{pairTurns}</> : <><Decisions turns={read} unit={unit} folds={folds} />{resultKeys}</>
-            ) : blocks.length > 0 && twoRuns ? pairTurns : blocks.length > 0 ? (
-              <div className={styles.turns}>
-                {blocks.map((data) => (
-                  <TwinTurnBlock key={`${run}:${data.turn}`} data={data} figures={figures} unit={unit}
-                    latest={data.turn === newest} onScreen={data.turn === onScreen} ended={ended} folds={folds} />
-                ))}
-              </div>
-            ) : phase === 'running' ? (
-              <div className={styles.part} data-testid="twin-waiting">
-                <p data-type-role="headline">Waiting for the first turn…</p>
-                {/* The run opens once its world is ready: on a dashboard on this computer the first run on a model writes it. */}
-                {side === undefined && <p data-type-role="quiet">The first run on a model writes its world before turn 1, which takes minutes on a local model.</p>}
-              </div>
-            ) : (
-              <p data-type-role="body">No turn had arrived when the run ended.</p>
-            )}
-          </div>
+          {parts}
 
           <div className={styles.about}>
             <TwinFold folds={folds} name="given" byItself={turns.length === 0} heading label="What this run was given">

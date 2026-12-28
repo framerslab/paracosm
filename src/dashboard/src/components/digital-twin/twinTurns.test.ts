@@ -94,6 +94,7 @@ test('a failure says its turn and its cause, and offers the same twin again only
   assert.equal(failureLine({ opened: false, cause: refused }, 0), 'The run did not start: Could not reach the server.');
   assert.equal(failureLine({ opened: true, cause: failureCause('Intervention run failed: stub engine failed') }, 1), 'The run stopped at turn 1: stub engine failed.');
   assert.equal(failureLine({ opened: true, cause: failureCause('Intervention run failed:') }, 0), 'The run stopped before the first turn: the server gave no reason.');
+  assert.equal(failureLine({ opened: true, cause: failureCause('The run with no change failed: stub engine failed') }, 1), 'The run stopped at turn 1: stub engine failed.');
   const silent = providerFailure({ kind: 'network', provider: 'openai' });
   assert.equal(failureLine({ opened: true, cause: silent.cause }, 2), 'The run stopped at turn 2: the model provider did not answer.');
   assert.deepEqual(['auth', 'quota', 'rate_limit', 'network'].map((kind) => providerFailure({ kind }).again), [false, false, true, true]);

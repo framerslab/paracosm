@@ -13,7 +13,7 @@ import { useRunPlayhead } from './hooks/useRunPlayhead';
 import { usePlaybackEvents } from './hooks/usePlaybackEvents';
 import { pairPlaybackIdentity, restoreAsk } from './hooks/playbackEvents';
 import { runningTurnLine } from './components/sim/runLine';
-import { computeGameState, useGameState } from './hooks/useGameState';
+import { computeGameState, useGameState, type GameState } from './hooks/useGameState';
 import { useGamePersistence } from './hooks/useGamePersistence';
 import { useLocalHistory } from './hooks/useLocalHistory';
 import { useLoadPreview, type UseLoadPreviewApi } from './hooks/useLoadPreview';
@@ -620,14 +620,14 @@ function AppContent() {
   // server took another run from the page, or the views were dismissed) is
   // dropped: the server goes on with the twin and still answers, and that
   // late answer would put the panel back over what the page shows since.
-  const twinRunKeyRef = useRef<string | null>(twinTakenUp?.runKey ?? null);
+  const twinRunKeyRef = useRef<string | null>(twinTakenUp && !twinTakenUp.failure ? twinTakenUp.runKey : null);
   // The key of the run whose result the panel shows, null when it shows
   // none. The result is a view of that run. When the server says it let go
   // of the run (run_cleared: Delete server data, the visitor's Clear local
   // data in another tab, the server's held-run caps), the result leaves the
   // page with the feed's other views of the run: the server holds nothing
   // of it to show again.
-  const twinResultKeyRef = useRef<string | null>(null);
+  const twinResultKeyRef = useRef<string | null>(twinTakenUp?.failure ? twinTakenUp.runKey : null);
   // The launch of the twin the page shows: its run key and who pays, read
   // from the provider keys its request posted and never from what Settings
   // holds since. And the run key the server has named for that launch: the
@@ -657,12 +657,13 @@ function AppContent() {
   // ended it. Watch keeps what the run was given and the turns that arrived,
   // and writes the cause where the run was, with the way back and Try again.
   // `record` is what a run its provider ended answered with.
-  const [twinFailure, setTwinFailure] = useState<(TwinFailure & { record?: RunArtifact }) | null>(null);
+  const [twinFailure, setTwinFailure] = useState<(TwinFailure & { record?: RunArtifact }) | null>(
+    () => (twinTakenUp?.failure ? { runKey: twinTakenUp.runKey, opened: true, ...twinTakenUp.failure } : null));
   const twinFailureNow = useRef(twinFailure);
   twinFailureNow.current = twinFailure;
   // The saved replay a twin's launch left for the live feed, put back if
   // that launch fails, so the visitor's replay address is not lost.
-  const twinLeftReplayRef = useRef<string | null>(null);
+  const twinLeftReplayRef = useRef<string | null>(twinTakenUp?.baselineOf ?? null);
   // The saved run the page's own run is a baseline for: the same subject with
   // its change left out, started from that run's Result. It stands beside the
   // new run, and comes back where the server refuses that one.
@@ -767,6 +768,8 @@ function AppContent() {
   // page's while the feed is on that run.
   const twinFeedShown = sse.ownRun !== null || (twinLaunchHeld !== null && sse.runKey === twinLaunchHeld.runKey);
   const twinFeedEvents = !twinFeedShown ? NO_EVENTS : sse.ownRun ? sse.ownRun.events : sse.events;
+  const twinFeedNow = useRef<GameState>(NO_TWIN_STATE);
+  twinFeedNow.current = twinFeedShown ? interventionState : NO_TWIN_STATE;
   // The saved run of the twin whose result stands on the page, once the
   // server has saved it (`sim_saved` on the run's stream). The tab keeps its
   // id while the result stands, so a reload opens the twin again by its saved
@@ -1097,6 +1100,8 @@ function AppContent() {
     if (sse.errors.length <= lastErrorCount.current) return;
     const newErrors = sse.errors.slice(lastErrorCount.current);
     lastErrorCount.current = sse.errors.length;
+    // A digital twin's failure is said on Watch, where its run was, and by a notice of its own on any other tab.
+    if (twinLaunchHeld !== null && sse.runKey === twinLaunchHeld.runKey) return;
     const banner = sse.providerError;
     for (const err of newErrors) {
       if (banner && isRedundantProviderErrorToast(err, banner.kind)) {
@@ -1106,7 +1111,7 @@ function AppContent() {
       const short = err.length > 120 ? err.slice(0, 120) + '...' : err;
       toast('error', 'Simulation Error', short);
     }
-  }, [sse.errors, sse.providerError, toast]);
+  }, [sse.errors, sse.providerError, sse.runKey, twinLaunchHeld, toast]);
 
   // Narrative event/outcome toasts were removed. Event titles, descriptions,
   // and per-leader outcome verdicts are already shown in the sim flow column
@@ -1213,13 +1218,14 @@ function AppContent() {
   }, [gameState, scenario, toast]);
 
   // Sharable session id for the currently visible run. Two sources:
-  //   1. The replay query param when the user landed via a share link.
+  //   1. The replay query param when the user landed via a share link,
+  //      while that replay is what the page shows.
   //   2. The latest `sim_saved` event with status='saved' from the
   //      server's autoSaveOnComplete pass.
   // Stays null until one of those exists so the TopBar's Share menu
   // item stays hidden for fresh / in-flight sims that haven't yet
   // produced a sharable id.
-  const currentSessionId = replaySessionId ?? findLatestSavedSessionId(sse.events);
+  const currentSessionId = replayOnScreen ?? findLatestSavedSessionId(sse.events);
   // The run actions menu acts on a digital twin where the run the page holds
   // is a twin's (a kept one, or one just run in the page's scenario), and on
   // Watch while a twin's result stands there. Its link then opens the twin on
@@ -1232,7 +1238,11 @@ function AppContent() {
   // Reports sets a run's leaders side by side under a verdict. A twin has one
   // leader and no judge, running or finished, so Reports says where it is.
   const reportsOnTwin = pageRunIsTwin || (interventionRunning !== null && sse.ownRun === null && twinFeedShown);
-  const sharedSessionId = menuOnTwin && interventionArtifact !== null ? twinSavedId : currentSessionId;
+  // The saved run a twin's Copy link names: the one the page ran, once the server has kept it, or the one the address
+  // replays. A twin opened from a file has none the server is known to hold.
+  const twinLinkId = interventionArtifact !== null ? twinSavedId
+    : replayOnScreen ?? (sse.runKey !== null ? findLatestSavedSessionId(sse.events) : null);
+  const sharedSessionId = menuOnTwin ? twinLinkId : currentSessionId;
 
   // Copy a deep link that opens the current run on the viz tab. Used
   // for social shares (r/dataisbeautiful etc.) where viewers click
@@ -1405,14 +1415,19 @@ function AppContent() {
   activeTabNow.current = activeTab;
   // A twin that failed stays on Watch with its cause, the turns that arrived
   // and what it was given. A run that never opened is waited for no more. On
-  // another tab a notice says it, and Watch holds the rest.
-  const failTwin = useCallback((runKey: string, failure: Omit<TwinFailure, 'runKey' | 'opened'> & { record?: RunArtifact }, opened: boolean, said: string) => {
+  // another tab a notice says it in the words Watch has, and Watch holds the
+  // rest.
+  const failTwin = useCallback((runKey: string, failure: Omit<TwinFailure, 'runKey' | 'opened'> & { record?: RunArtifact }, opened: boolean) => {
     twinRunKeyRef.current = null;
     if (opened) twinResultKeyRef.current = runKey;
     else leaveOwnRun();
     setTwinFailure({ runKey, opened, ...failure });
-    if (activeTabNow.current !== 'sim') toast('error', 'Digital twin failed', said);
+    if (activeTabNow.current === 'sim') return;
+    const lastTurn = arrivedTurns(twinFeedNow.current, failure.record ?? null).at(-1) ?? 0;
+    toast('error', 'Digital twin failed', failureLine({ opened, cause: failure.cause }, lastTurn));
   }, [leaveOwnRun, toast]);
+  // The Result of a run that ends while its visitor is on another tab takes focus as the page opens Watch on it.
+  const focusTwinResult = useRef(false);
   const handleInterventionResult = useCallback((artifact: RunArtifact, runKey: string, acknowledged: string | null) => {
     if (runKey !== twinRunKeyRef.current) return;
     const cut = artifact as RunArtifact & { aborted?: unknown; providerError?: { kind?: unknown; provider?: unknown; message?: unknown } | null };
@@ -1420,8 +1435,7 @@ function AppContent() {
     // the engine had when the provider stopped answering.
     if (cut.providerError) {
       setTwinAcknowledged(acknowledged);
-      const failure = providerFailure(cut.providerError);
-      failTwin(runKey, { ...failure, record: artifact }, true, failureLine({ opened: true, cause: failure.cause }, artifact.trajectory?.timepoints?.length ?? 0));
+      failTwin(runKey, { ...providerFailure(cut.providerError), record: artifact }, true);
       return;
     }
     // A twin that was stopped answers with what its engine had, marked
@@ -1440,7 +1454,9 @@ function AppContent() {
     setTwinAcknowledged(acknowledged);
     setUserTriggeredRun(true);
     // The result waits on Watch while a Start pressed on Simulation is out.
-    if (!simulationStartingRef.current) setActiveTab('sim');
+    if (simulationStartingRef.current) return;
+    focusTwinResult.current = activeTabNow.current !== 'sim';
+    setActiveTab('sim');
   }, [setActiveTab, keepTwinStopped, failTwin]);
   // Run's Digital twin tab, whose card keeps its fields, with focus on the name of the change where it is asked for.
   const openTwinTab = useCallback((onChange: boolean) => {
@@ -1503,7 +1519,7 @@ function AppContent() {
       giveBackReplay();
       return true;
     }
-    failTwin(runKey, { cause: failureCause(message), again: true }, opened, message);
+    failTwin(runKey, { cause: failureCause(message), again: true }, opened);
     return true;
   }, [failTwin, leaveDigitalTwin, openTwinTab, giveBackReplay, toast]);
   // A launch that left a saved replay and failed gives the replay back once the visitor leaves the failure on Watch: one
@@ -1518,6 +1534,17 @@ function AppContent() {
     leaveDigitalTwin();
     giveBackReplay();
   }, [twinFailure, activeTab, leaveDigitalTwin, giveBackReplay]);
+  // Leaves a twin the server has let go of while the page was loaded again. The first run of a baseline is what the page
+  // has to show then.
+  const leaveGoneTwin = useCallback(() => {
+    leaveDigitalTwin();
+    giveBackReplay();
+  }, [leaveDigitalTwin, giveBackReplay]);
+  // One that failed before the page was loaded again stands while the server holds its run, whose turns come back with it.
+  useEffect(() => {
+    if (!twinTakenUp?.failure || twinFailure?.runKey !== twinTakenUp.runKey) return;
+    if (sse.feedRead && sse.runKey !== twinTakenUp.runKey && sse.ownRun === null) leaveGoneTwin();
+  }, [twinTakenUp, twinFailure, sse.feedRead, sse.runKey, sse.ownRun, leaveGoneTwin]);
   // A twin that never opened leaves Watch to the next run the feed names: one another tab of this browser started.
   const feedRuns = gameState.isRunning;
   useEffect(() => {
@@ -1538,7 +1565,7 @@ function AppContent() {
   // it holds, the twin's view waits, and a run the server has let go of
   // meanwhile leaves the page.
   const [twinAnswerLost, setTwinAnswerLost] = useState<{ runKey: string; ended: (failure: string | null) => void } | null>(
-    () => (twinTakenUp ? { runKey: twinTakenUp.runKey, ended: () => undefined } : null));
+    () => (twinTakenUp && !twinTakenUp.failure ? { runKey: twinTakenUp.runKey, ended: () => undefined } : null));
   const handleInterventionAnswerLost = useCallback((runKey: string): Promise<string | null> | null => {
     if (runKey !== twinRunKeyRef.current || runKey !== feedRunKeyRef.current) return null;
     return new Promise(ended => { setTwinAnswerLost({ runKey, ended }); });
@@ -1557,10 +1584,7 @@ function AppContent() {
     if (takenUp && !onFeed && sse.ownRun === null) {
       if (!sse.feedRead) return;
       setTwinAnswerLost(null);
-      twinLeftReplayRef.current = baselineOfNow.current;
-      leaveDigitalTwin();
-      // The first run of a baseline the server has let go of is what the page has to show.
-      giveBackReplay();
+      leaveGoneTwin();
       return;
     }
     const run = sse.ownRun ?? (onFeed ? { results: sse.results, errors: sse.errors, isComplete: shownRunComplete } : null);
@@ -1570,15 +1594,12 @@ function AppContent() {
     const failure = !artifact && run?.errors.length ? `Intervention run failed: ${run.errors[0]}` : null;
     if (artifact) handleInterventionResult(artifact, runKey, runKey);
     else if (failure) handleInterventionError(failure, runKey);
-    else if (onFeed && sse.providerError) {
-      const cut = providerFailure(sse.providerError);
-      failTwin(runKey, cut, true, failureLine({ opened: true, cause: cut.cause }, 0));
-    }
+    else if (onFeed && sse.providerError) failTwin(runKey, providerFailure(sse.providerError), true);
     // Another run took its place, or the server let it go.
     else keepTwinStopped(runKey);
     ended(failure);
     // `interventionRunning` and `twinStop` change when the page leaves the run or stops it, which ends the wait as well.
-  }, [twinAnswerLost, twinTakenUp, interventionRunning, twinStop, sse.runKey, sse.feedRead, sse.ownRun, sse.results, sse.errors, sse.providerError, shownRunComplete, handleInterventionResult, handleInterventionError, keepTwinStopped, leaveDigitalTwin, failTwin, giveBackReplay]);
+  }, [twinAnswerLost, twinTakenUp, interventionRunning, twinStop, sse.runKey, sse.feedRead, sse.ownRun, sse.results, sse.errors, sse.providerError, shownRunComplete, handleInterventionResult, handleInterventionError, keepTwinStopped, leaveGoneTwin, failTwin]);
   // While the twin runs, the stream names its run: the run's own frame
   // carries the key the launch was posted under.
   const streamRunKey = sse.runKey;
@@ -1587,21 +1608,30 @@ function AppContent() {
       setTwinAcknowledged(streamRunKey);
     }
   }, [interventionRunning, twinLaunchHeld, streamRunKey]);
-  // While a twin runs the tab keeps what it was started with, for a page loaded again meanwhile.
+  // While a twin runs, and while one that failed stands on Watch, the tab keeps what it was started with and why it
+  // failed, for a page loaded again meanwhile.
   const twinUnderWay = interventionRunning !== null && interventionArtifact === null && twinFailure === null
     && twinLaunchHeld !== null && twinStop?.runKey !== twinLaunchHeld.runKey;
+  const twinFailedThere = twinFailure?.opened ? twinFailure : null;
   useEffect(() => {
-    if (!twinUnderWay || interventionRunning === null || twinLaunchHeld === null) {
+    if (!twinUnderWay && twinFailedThere === null || interventionRunning === null || twinLaunchHeld === null) {
       forgetRunningTwin();
       return;
     }
-    keepRunningTwin({ runKey: twinLaunchHeld.runKey, payer: twinLaunchHeld.payer, ...interventionRunning, ...(baselineOf === null ? {} : { baselineOf }) });
-  }, [twinUnderWay, interventionRunning, twinLaunchHeld, baselineOf]);
-  // A baseline that was stopped or that failed is kept nowhere: a page loaded again shows its first run.
-  const baselineCut = baselineOf !== null && twinLaunchHeld !== null && (twinFailure !== null || twinStop?.runKey === twinLaunchHeld.runKey);
+    const failure = twinFailedThere && {
+      cause: twinFailedThere.cause, again: twinFailedThere.again,
+      ...(twinFailedThere.providerError ? { providerError: twinFailedThere.providerError } : {}),
+    };
+    keepRunningTwin({
+      runKey: twinLaunchHeld.runKey, payer: twinLaunchHeld.payer, ...interventionRunning,
+      ...(failure ? { failure } : {}), ...(baselineOf === null ? {} : { baselineOf }),
+    });
+  }, [twinUnderWay, twinFailedThere, interventionRunning, twinLaunchHeld, baselineOf]);
+  // A baseline that was stopped is kept nowhere: a page loaded again shows its first run.
+  const stoppedBaselineOf = baselineOf !== null && twinLaunchHeld !== null && twinStop?.runKey === twinLaunchHeld.runKey ? baselineOf : null;
   useEffect(() => {
-    if (baselineCut && baselineOf !== null) keepTwinForReload(baselineOf);
-  }, [baselineCut, baselineOf]);
+    if (stoppedBaselineOf !== null) keepTwinForReload(stoppedBaselineOf);
+  }, [stoppedBaselineOf]);
   // The twin launched last is open on the server once its stream names its run.
   useEffect(() => {
     if (openingTwinKey !== null && streamRunKey === openingTwinKey) setOpeningTwinKey(null);
@@ -1654,10 +1684,6 @@ function AppContent() {
     }
     openTwinTab(true);
   };
-  // The saved run a twin's Copy link names: the one the page ran, once the server has kept it, or the one the address
-  // replays. A twin opened from a file has none the server is known to hold.
-  const twinLinkId = interventionArtifact !== null ? twinSavedId
-    : replayOnScreen ?? (sse.runKey !== null ? findLatestSavedSessionId(sse.events) : null);
   const twinLinkNow = useRef(twinLinkId);
   twinLinkNow.current = twinLinkId;
   // The two runs of one subject, with its change and without it. The visitor's list names the other run of a saved one,
@@ -2188,6 +2214,10 @@ function AppContent() {
     focusTwinHead.current = false;
     document.getElementById(TWIN_HEAD)?.focus({ preventScroll: true });
   }, [showTwinHead, interventionRunning]);
+  // The view reads the ask as it comes on the page, and it is spent then.
+  useEffect(() => {
+    if (twinOnWatch) focusTwinResult.current = false;
+  }, [twinOnWatch]);
   const twinAboutShown = twinAbout(interventionRunning, twinRecord);
   const twinView: TwinRunViewProps | null = twinRunId === null ? null : {
     run: twinRunId,
@@ -2200,6 +2230,8 @@ function AppContent() {
     total: twinTurns,
     headed: showTwinHead,
     failure: twinFailure === null ? null : failureLine(twinFailure, twinTurnsIn.at(-1) ?? 0),
+    opened: twinFailure === null || twinFailure.opened,
+    takesFocus: focusTwinResult.current,
     showUsage: showTwinUsage,
     startedAt: interventionRunning?.startedAt,
     live: liveTwin,
@@ -2416,6 +2448,7 @@ function AppContent() {
                   onInterventionAnswerLost={handleInterventionAnswerLost}
                   twinOpening={openingTwinKey !== null}
                   twinUnderWay={twinUnderWay}
+                  twinHeld={interventionRunning !== null}
                   onSimulationStarting={handleSimulationStarting}
                 />
               </section>

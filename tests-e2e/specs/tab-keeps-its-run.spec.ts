@@ -28,7 +28,7 @@ import { test, expect, type Browser, type BrowserContext, type Page } from '@pla
 import { twinEvents, twinRows } from '../support/digital-twin-run.js';
 import { dropRunFile, openTab } from '../support/frame.js';
 import { againItem, finishedRun } from '../support/run-again.js';
-import { clearRunOnScreen, removeKey, saveKey } from '../support/settings.js';
+import { clearRunOnScreen, keyRow, removeKey, saveKey } from '../support/settings.js';
 import { noRunOnPage, pressStart, pressTwinStart } from '../support/start-run.js';
 import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
 
@@ -613,14 +613,20 @@ test('another Start lets go of the run the tab started under its older visitor i
 });
 
 test('A key removed in Settings reaches the run the tab started under its older visitor id', async ({ browser }) => {
-  await withTabs(browser, '/sim?tab=quickstart', async ({ first, id, secondArrives }) => {
+  await withTabs(browser, '/sim?tab=settings', async ({ first, id, secondArrives }) => {
+    await saveKey(first, 'openai', 'fixture-openai');
     await startPairRun(first);
+    const { runKey } = await heldByTab(first);
     await secondArrives();
     await openTab(first, 'settings');
-    // A key taken away in Settings has the server let go of what could hold one.
-    await saveKey(first, 'openai', 'fixture-openai');
+    // Another key is none of this run's: the server lets go of that key, and the run goes on.
+    await saveKey(first, 'anthropic', 'fixture-anthropic');
+    await removeKey(first, 'anthropic');
+    await expect(keyRow(first, 'anthropic').getByRole('status')).toHaveText(/^Key removed\./);
+    expect(await runHeldFor(id), 'a run on another key stays').toBe(runKey);
+    // The key it runs on, taken away, has the server let go of it.
     await removeKey(first, 'openai');
-    await expect.poll(() => runHeldFor(id), 'the run that can hold a key is gone').toBeNull();
+    await expect.poll(() => runHeldFor(id), 'the run on that key is gone').toBeNull();
   });
 });
 

@@ -56,7 +56,7 @@ import { readFileSync } from 'node:fs';
 import { test, expect, type Locator, type Page, type Response, type Route } from '@playwright/test';
 import { openTab } from '../support/frame.js';
 import {
-  TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_PEOPLED, TWIN_ENGINE_SLOW, TWIN_PEOPLE,
+  TWIN_ENGINE_CUT, TWIN_ENGINE_ERROR, TWIN_ENGINE_FAILS, TWIN_ENGINE_FALLBACK, TWIN_ENGINE_HELD, TWIN_ENGINE_PEOPLED, TWIN_ENGINE_SLOW, TWIN_PEOPLE,
   twinArtifact, twinDecision, twinEvents, twinEventsBeforeHold, twinRows,
 } from '../support/digital-twin-run.js';
 import { noRunOnPage, pressStart, pressTwinStart, twinAnswerHandled, twinStartBand, twinStartKey } from '../support/start-run.js';
@@ -397,7 +397,7 @@ test.describe('Digital Twin events @twin', () => {
     await expectWholeRun(page);
     await expect(page.getByRole('button', { name: 'Watch it again', exact: true })).toBeVisible();
     // The saved run's line stands in the run head's place, so the view says what the twin is of.
-    await expect(runHead(page)).toHaveCount(0);
+    await expect(page.locator('#twin-run-head')).toHaveCount(0);
     await expect(twinView(page).getByRole('heading', { name: `${SUBJECT} under ${CHANGE}`, exact: true })).toBeVisible();
     await expect(twinView(page).getByText(`World: T2D + GLP-1 Care · Decider: ${LEADER} · 2 turns`, { exact: true })).toBeVisible();
     await expect(page.getByRole('status').filter({ hasText: /^Watching a saved digital twin: Maria Chen, 12-week semaglutide/ })).toBeVisible();
@@ -534,7 +534,7 @@ test.describe('Digital Twin events @twin', () => {
     const preview = page.getByRole('dialog', { name: 'Load simulation' });
     await expect(preview).toContainText(`Digital twin: ${SUBJECT}, no change`);
     await preview.getByRole('button', { name: /^(Load|Replace current simulation)$/ }).click();
-    await expect(runHead(page).getByRole('heading', { name: `${SUBJECT} with no change`, exact: true })).toBeVisible();
+    await expect(page.locator('#tabpanel-sim').getByRole('heading', { name: `${SUBJECT} with no change`, exact: true })).toBeVisible();
     await expect(result(page)).toBeVisible();
   });
 
@@ -682,6 +682,20 @@ test.describe('Digital Twin events @twin', () => {
       await expect(changeName(page), 'focus goes to the name of the change').toBeFocused();
     });
   }
+
+  test('a twin whose provider ends it at turn 2 of 4 names that turn, and shows none of the turns it never played', async ({ page }) => {
+    await page.route(TWIN_ROUTE, route => {
+      const body = route.request().postDataJSON() as { subject: Record<string, unknown> };
+      return route.continue({ postData: JSON.stringify({ ...body, subject: { ...body.subject, id: TWIN_ENGINE_CUT } }) });
+    });
+    await startTurns(page, 4);
+    await expect(failure(page)).toContainText('The run stopped at turn 2: the model provider ran out of credits.');
+    await expect(counts(page)).toContainText('turn 2/4');
+    await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Turn 2 of 4 on screen. The run stopped here.');
+    await expect(turnBlock(page, 2)).toBeVisible();
+    for (const turn of [3, 4]) await expect(turnBlock(page, turn)).toHaveCount(0);
+    await expect(figureLines(page).locator('[data-twin-figure="hba1c"]').getByRole('img')).toHaveAccessibleName('HbA1c: 7.7% at turn 1, 7.6% at turn 2');
+  });
 
   test('a twin whose answer comes back cut short shows no result: Watch keeps its turns, stopped', async ({ page }) => {
     // The server stopped the twin with no Stop from this page: its answer is what the engine had, marked aborted.
@@ -906,6 +920,13 @@ test.describe('Digital Twin events @twin', () => {
     await expect(twinFailure(page)).toHaveText(`Intervention run failed: ${TWIN_ENGINE_ERROR}`);
     await openTab(page, 'sim');
     await expect(failure(page)).toBeVisible();
+
+    // A page loaded again shows the same failure over the same turns, never the run in another view.
+    await page.reload();
+    await expect(failure(page)).toContainText(`The run stopped at turn 1: ${TWIN_ENGINE_ERROR}.`);
+    await expect(turnBlock(page, 1)).toContainText('Week 4 labs');
+    await expect(page.getByText('Simulation Error')).toHaveCount(0);
+    await expect(page.getByRole('heading', { name: 'Run a digital twin', includeHidden: true }), 'the card stands behind Watch').toBeAttached();
 
     // The same twin once more, from where it failed: its fields are the card's, and the run is one of its own.
     fails = false;
@@ -1754,7 +1775,7 @@ test('the turns of a twin arrive one at a time, each block with its own turn, an
   await expect(page.getByTestId('twin-waiting')).toContainText('Waiting for the first turn…');
   await expect(runLine(page)).toHaveAttribute('aria-valuetext', 'Waiting for turn 1');
   // The marks stand at once: three turns, then the Result.
-  await expect(page.locator('[data-run-mark]')).toHaveCount(4);
+  await expect(page.locator('#tabpanel-sim [data-run-mark]')).toHaveCount(4);
 
   for (const turn of [1, 2, 3]) {
     run.arrive(turn);
@@ -1822,6 +1843,20 @@ test('a run that ends while its reader follows it takes focus to its Result', as
   await expect(turnBlock(page, 3)).toBeVisible();
   run.answer();
   await expect(result(page)).toBeFocused();
+});
+
+test('a run that ends while its visitor is on another tab opens Watch with focus on its Result', async ({ page }) => {
+  const run = await playTwin(page);
+  run.arrive(3);
+  await expect(turnBlock(page, 3)).toBeVisible();
+  await openTab(page, 'library');
+  run.answer();
+  await expect(result(page)).toBeFocused();
+  // Leaving and coming back takes focus from nothing.
+  await openTab(page, 'library');
+  await openTab(page, 'sim');
+  await expect(result(page)).toBeVisible();
+  await expect(result(page)).not.toBeFocused();
 });
 
 test('a figure\'s line is drawn from the values its name says, in its world\'s units', async ({ page }) => {
@@ -2147,11 +2182,14 @@ test.describe('Digital Twin pictures', () => {
           await page.screenshot({ path: `test-pictures/twin-result/${name}-whole-${viewport.width}-${look}.png`, animations: 'disabled' });
           await page.setViewportSize(viewport);
         };
-        await holdEngine(page);
+        const launch = await holdEngine(page);
         await startTurns(page, 3);
         await expect(turnBlock(page, 2)).toContainText('Week 8 labs');
         await expect(page.locator('html')).toHaveCSS('color-scheme', look);
         await shoot('running');
+        // The held run is stopped first: while it runs, the tab starts no other, on a page loaded again as well.
+        expect((await page.request.post('/clear', { data: { runKey: launch.runKey, stop: true } })).ok()).toBe(true);
+        await expect(running(page)).toHaveCount(0);
         await page.unroute(TWIN_ROUTE);
         await startTurns(page, 3);
         await expect(result(page)).toBeVisible();

@@ -163,13 +163,21 @@ test("forgetting keys drops the visitor's agents on the shared run they watch an
       const runKey = await launch(shared);
       const browser = cookied();
       assert.equal((await browser.json<{ runKey: string }>('/results')).runKey, runKey);
-      const sent = await browser.post('/chat', { ...CHAT, apiKey: KEY });
-      assert.equal(sent.status, 200, await sent.clone().text());
-      assert.equal(getPoolStats().active, 1);
+      const other = cookied();
+      for (const [asker, apiKey] of [[browser, KEY], [other, 'another-visitors-key-fixture']] as const) {
+        const sent = await asker.post('/chat', { ...CHAT, apiKey });
+        assert.equal(sent.status, 200, await sent.clone().text());
+      }
+      assert.equal(getPoolStats().active, 2, 'one agent a key');
 
-      const response = await browser.post('/forget-keys', {});
-      assert.equal(response.status, 200);
-      assert.deepEqual(await response.json(), { runConfigsDropped: 0, chatAgentsDropped: 1 });
+      const forget = async (asker: Visitor) => {
+        const response = await asker.post('/forget-keys', {});
+        assert.equal(response.status, 200);
+        return response.json();
+      };
+      assert.deepEqual(await forget(browser), { runConfigsDropped: 0, chatAgentsDropped: 1 });
+      assert.equal(getPoolStats().active, 1, "another visitor's agent on the same run stays");
+      assert.deepEqual(await forget(other), { runConfigsDropped: 0, chatAgentsDropped: 1 });
       assert.equal(getPoolStats().active, 0);
       assert.equal((await shared.json<{ runKey: string }>('/results')).runKey, runKey, 'the shared run stays');
     }, options);

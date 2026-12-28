@@ -175,6 +175,7 @@ import { DEFAULT_MODELS } from '../../src/cli/sim-config.js';
 import { compileScenario } from '../../src/engine/compiler/index.js';
 import { QUICKSTART_TEMPLATES } from '../../src/dashboard/src/components/quickstart/quickstart-templates.js';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
+import { useLook } from '../support/forge-view-pages.js';
 import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { spacingFaults } from '../support/readability.js';
@@ -252,11 +253,6 @@ function screenTest(
     await context.setExtraHTTPHeaders({ 'x-real-ip': `${network}.${1 + offset % 254}` });
     await body({ page, context, browser }, info);
   });
-}
-
-/** Sets the look before the app draws. */
-async function useLook(page: Page, look: Look): Promise<void> {
-  await page.addInitScript((l) => { window.localStorage.setItem('paracosm-theme', l); }, look);
 }
 
 /** Opens /sim at one size in one look; resolves once the page shows that look. */
@@ -2279,19 +2275,27 @@ screenTest('the pick: a pair asks who will win over Start, takes, moves and clea
 
   await test.step('Start posts the same run with a pick and without one', async () => {
     const posted: unknown[] = [];
+    let held = gate();
     // Each launch is refused here, so no run starts and the day's free run stays.
     await page.route('**/setup', async (route: Route) => {
       posted.push(route.request().postDataJSON());
+      await held.opened;
       await route.fulfill({ status: 503, json: { error: 'The test holds this request.' } });
     });
     const root = await openReadyAt(page, '/sim', WIDE, 'dark');
     const { key } = startParts(root);
     for (const pick of [false, true]) {
-      if (pick) await pickParts(root).aria.click();
+      const { aria, dietrich } = pickParts(root);
+      held = gate();
+      if (pick) await aria.click();
       await expect(key).toBeEnabled();
       await key.click();
       await expect.poll(() => posted.length).toBe(pick ? 2 : 1);
+      // From the press to the answer the pick stands as it is, so the run takes the one it was started with.
+      for (const name of [aria, dietrich]) await expect(name).toBeDisabled();
+      held.open();
       await expect(root.getByTestId('start-failure')).toBeVisible();
+      for (const name of [aria, dietrich]) await expect(name).toBeEnabled();
     }
     expect(posted[0]).toMatchObject({ quickstart: { scenarioId: 'mars-genesis' } });
     expect(posted[1]).toEqual(posted[0]);

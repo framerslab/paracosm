@@ -13,7 +13,7 @@ import { hasChoice, pairTurnAt, type PairDecision } from '../sim/pair-turn.js';
 import { isAiWrittenPassage } from '../shared/authorship.js';
 import { isNoChange, twinNamesOf, type TwinNames } from './keptTwin.js';
 import { changeSpanLine, type TwinRunFacts } from './twin-run.js';
-import { figureTurns } from './twinFigures.js';
+import { figureTurns, wasSkipped } from './twinFigures.js';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const words = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
@@ -74,13 +74,13 @@ function recordedTimes(artifact: RunArtifact | null): Array<number | undefined> 
   return list.map((point) => (isRecord(point) && typeof point.time === 'number' && Number.isFinite(point.time) ? point.time : undefined));
 }
 
-/** The turns that have arrived, in order: those the page holds an event of, and those the run's record holds. */
+/** The turns that have arrived, in order: those the page holds an event of, and those the run's record holds. A turn the engine skipped is none of them. */
 export function arrivedTurns(state: GameState, artifact: RunArtifact | null): number[] {
   const turns = new Set<number>();
   const leader = state.actorIds[0];
   const side = leader === undefined ? undefined : state.actors[leader];
   if (side?.opening) turns.add(1);
-  for (const event of side?.events ?? []) if (event.turn !== undefined && event.turn > 0) turns.add(event.turn);
+  for (const event of side?.events ?? []) if (event.turn !== undefined && event.turn > 0 && !wasSkipped(event)) turns.add(event.turn);
   if (artifact) {
     recordedTimes(artifact).forEach((_, index) => turns.add(index + 1));
     if (turns.size === 0) for (const turn of figureTurns(state, artifact)) turns.add(turn);

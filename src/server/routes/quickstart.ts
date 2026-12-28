@@ -546,11 +546,11 @@ export interface QuickstartDeps {
    * Notes a digital-twin request from its start until it opens its run: the
    * check of its model and the compile of its scenario come first. `left`
    * fires when its visitor, or a request that brings its token, stops it, or
-   * its visitor starts another run meanwhile; `done` ends the note.
-   * `baselineOf` is the saved run it would be a baseline for, so a second
-   * request for that baseline finds this one.
+   * its visitor starts another run meanwhile, or takes back a key `calls`
+   * run on; `done` ends the note. `baselineOf` is the saved run it would be a
+   * baseline for, so a second request for that baseline finds this one.
    */
-  waitToOpen?: (runKey: string | undefined, runToken: string | undefined, baselineOf?: string) => WaitingTwin;
+  waitToOpen?: (runKey: string | undefined, runToken: string | undefined, calls: QuickstartModelCalls, baselineOf?: string) => WaitingTwin;
   /**
    * True when a run has already opened with this key. Pages tell runs apart
    * by key and read each key off the stream, so a request naming a used key
@@ -1296,7 +1296,7 @@ export async function handleSimulateIntervention(
     writeRefusal(res, calls);
     return;
   }
-  const waiting = deps.waitToOpen?.(parsed.data.runKey, parsed.data.runToken, parsed.data.baselineOf);
+  const waiting = deps.waitToOpen?.(parsed.data.runKey, parsed.data.runToken, calls, parsed.data.baselineOf);
   try {
     await runTwin(res, parsed.data, calls, deps, waiting);
   } finally {

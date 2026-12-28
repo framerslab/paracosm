@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
+import type { StoredSessionMeta } from '../../hooks/useSessions.js';
 import { COULD_NOT_REACH, RUN_DID_NOT_START, SLOTS_IN_USE } from '../quickstart/first-screen/words.js';
 import { baselineRefusal, baselineRun, mayHaveBaseline, otherRunOf, savedBaselineOf } from './twinBaseline.js';
 
@@ -76,10 +77,10 @@ test('a saved twin\'s baseline is the row it names, while the list holds it', ()
 });
 
 test('only a saved twin of the visitor\'s own, with a change, may have a baseline run', () => {
-  const twin = (id: string, more: Record<string, unknown> = {}) => ({
-    id, createdAt: 1, eventCount: 3, kind: 'digital-twin' as const, twin: { subject: 'Maria Chen', intervention: 'Semaglutide' as string | null }, ...more,
+  const twin = (id: string, more: Partial<StoredSessionMeta> = {}): StoredSessionMeta => ({
+    id, createdAt: 1, eventCount: 3, kind: 'digital-twin', twin: { subject: 'Maria Chen', intervention: 'Semaglutide' }, ...more,
   });
-  const rows = [
+  const rows: StoredSessionMeta[] = [
     twin('own'), twin('none', { twin: { subject: 'Maria Chen', intervention: null } }), twin('beside', { baselineOf: 'own' }), twin('pinned', { pinned: true }),
     { id: 'pair', createdAt: 1, eventCount: 3 },
   ];
