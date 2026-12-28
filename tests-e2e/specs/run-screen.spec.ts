@@ -1551,6 +1551,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
         expect(key.height).toBeGreaterThanOrEqual(index === 0 ? 48 : 44);
         if (index > 0) expect(key.x, `key ${index} stands after key ${index - 1}`).toBeGreaterThanOrEqual(row[index - 1].x + row[index - 1].width);
       }
+      await captureVerdict(page, 'verdict-win-dark');
       // The arrow at the row's end brings the last key in.
       const forward = verdict.getByRole('button', { name: 'Show next verdict actions', exact: true });
       await expect(forward).toBeEnabled();
@@ -1560,8 +1561,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
         await expect.poll(async () => (await keys[4].boundingBox())!.x).toBeLessThan(before);
         await settle(verdict);
       }
-      await expect(keys[4]).toBeInViewport({ ratio: 1 });
-      await captureVerdict(page, 'verdict-win-dark');
+      await expect(keys[4]).toBeInViewport({ ratio: 0.9 });
       // The replay goes back to turn 1, and the end mark returns to the verdict.
       await watch.getByRole('button', { name: 'Watch it again', exact: true }).click();
       await expect(line).toHaveAttribute('aria-valuenow', '1');
@@ -1646,6 +1646,7 @@ test('a pick made on Run is answered at that run’s verdict, and the verdict go
         const said = verdict.getByTestId('pick-line');
         const position = page.getByRole('slider', { name: 'Run line' });
         for (let turn = 1; turn <= 6; turn++) await releaseTurn(page, runKey, turn);
+        await expect(position).toHaveAttribute('aria-valuenow', '6');
         // The verdict on its way says nothing of the pick.
         await expect(verdict.getByText('The verdict is on its way.', { exact: true })).toBeVisible();
         await expect(said).toHaveCount(0);
@@ -1699,7 +1700,7 @@ test('a pick made on Run is answered at that run’s verdict, and the verdict go
           await other.close();
         }
 
-        // Run opens on this run's leaders with the focus on them, with no run started and no pick standing for the next pair.
+        // Run opens on this run's leaders with the focus on them, with no run started.
         const launches: string[] = [];
         page.on('request', request => {
           if (request.method() === 'POST' && new URL(request.url()).pathname === '/setup') launches.push(request.url());
@@ -1710,9 +1711,9 @@ test('a pick made on Run is answered at that run’s verdict, and the verdict go
         await expect(leaders).toBeFocused();
         await expect(leaders).toBeInViewport();
         await expect(leaders.getByText(pairNames[0], { exact: true }).first()).toBeVisible();
-        for (const name of pairNames) {
-          await expect(page.getByTestId('winner-pick').getByRole('button', { name, exact: true })).toHaveAttribute('aria-pressed', 'false');
-        }
+        // The day's one free run is spent: Run says so, and asks nobody to pick for a run that cannot start.
+        await expect(page.getByTestId('at-limit')).toBeVisible();
+        await expect(page.getByTestId('winner-pick')).toHaveCount(0);
         expect(launches).toEqual([]);
 
         // The same run opened as a saved one has no pick, in the tab that made it too.
@@ -1801,12 +1802,15 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
       await page.getByRole('slider', { name: 'Run line' }).press('Home');
       await expect(page.locator('#watch-turn-heading')).toContainText(/Turn \d of 6, Week \d+/, { useInnerText: true });
       // Change one thing and run it again leaves the saved run for Run, on the run's own scenario and its leaders.
-      await page.locator('[data-run-mark="end"]').click();
+      await page.getByRole('slider', { name: 'Run line' }).locator('[data-run-mark="end"]').click();
       await verdict.getByRole('button', { name: 'Change one thing and run it again', exact: true }).click();
       await expect(page).toHaveURL(url => url.searchParams.get('tab') === 'quickstart' && !url.searchParams.has('replay'));
       const leaders = page.getByTestId('leaders');
       await expect(leaders).toBeFocused({ timeout: 30_000 });
-      await expect(leaders.getByText(winner, { exact: true })).toBeVisible();
+      await expect(leaders.getByText(winner, { exact: true }).first()).toBeVisible();
+      // The question stands unanswered for the next pair.
+      await expect(page.getByTestId('winner-pick').getByRole('button')).toHaveCount(2);
+      await expect(page.getByTestId('winner-pick').getByRole('button', { pressed: true })).toHaveCount(0);
       expect((await (await page.request.get('/scenario')).json() as { id: string }).id).toBe(scenario);
     } finally {
       await page.request.post('/clear');

@@ -63,6 +63,14 @@
  *   needs, posts exactly one /setup and opens Watch; the first screen stays
  *   until then.
  *
+ * The pick (who the visitor thinks will win):
+ * - Before a pair, one optional question stands over Start with the two
+ *   leaders' names as its two keys, in one row. A press picks, a press on the
+ *   other moves the pick, and a second press on the same one clears it. It is
+ *   kept in the tab over a reload, and what Start posts is the same with it
+ *   and without it. Three leaders or more, and a day with no free run left,
+ *   show no question.
+ *
  * At the day's limit, and when Start fails (feature 10):
  * - With no free run left and no key saved, two paragraphs take the
  *   notice's place, the first with the reset time and zone beside a clock
@@ -2210,6 +2218,108 @@ screenTest('feature 10: one press, three stages, then Watch', async ({ page, con
     // The stub run holds a run slot until its visitor clears it.
     await page.request.post(`${SERVER}/clear`).catch(() => undefined);
   }
+});
+
+/** The pair's optional question over Start, and its two keys by the leaders' names. */
+const pickParts = (root: Locator) => {
+  const part = root.getByRole('group', { name: 'Who do you think will win?', exact: true });
+  return {
+    part,
+    keys: part.getByRole('button'),
+    picked: part.getByRole('button', { pressed: true }),
+    aria: part.getByRole('button', { name: ARIA.name, exact: true }),
+    dietrich: part.getByRole('button', { name: DIETRICH.name, exact: true }),
+  };
+};
+
+screenTest('the pick: a pair asks who will win over Start, takes, moves and clears it, and Start sends none of it', async ({ page }) => {
+  test.setTimeout(240_000);
+  for (const size of [PHONE, WIDE]) {
+    for (const look of LOOKS) {
+      await test.step(`${size.width} in the ${look} look`, async () => {
+        const root = await openReadyAt(page, '/sim', size, look);
+        const { part, keys, picked, aria, dietrich } = pickParts(root);
+        await expect(keys).toHaveText([ARIA.name, DIETRICH.name]);
+        await expect(picked).toHaveCount(0);
+
+        // One row straight over Start, no taller than Start's own key.
+        await scrollToBandPlace(root);
+        const [asked, first, second, bar] = await Promise.all([box(part), box(aria), box(dietrich), box(startParts(root).bar)]);
+        expect(asked.height).toBeLessThanOrEqual(65);
+        expect(asked.y + asked.height).toBeLessThanOrEqual(bar.y + 1);
+        expect(Math.abs(first.y - second.y)).toBeLessThanOrEqual(1);
+        expect(second.x).toBeGreaterThanOrEqual(first.x + first.width - 2);
+        for (const key of [first, second]) {
+          expect(key.height).toBeGreaterThanOrEqual(44);
+          expect(key.width).toBeGreaterThanOrEqual(44);
+        }
+
+        await aria.click();
+        await expect(aria).toHaveAttribute('aria-pressed', 'true');
+        await expect(aria).toHaveAccessibleDescription('Press again to clear your pick');
+        await expect(picked).toHaveCount(1);
+        await page.mouse.move(0, 0);
+        expect.soft(await measureReadability(page), 'every word and edge at its figure with a pick made').toEqual([]);
+        expect.soft(await rowsOnOneRow(page)).toEqual([]);
+        await picture(page, `pick-made-${size.width}-${look}`);
+        await dietrich.press('Enter');
+        await expect(dietrich).toHaveAttribute('aria-pressed', 'true');
+        await expect(aria).toHaveAttribute('aria-pressed', 'false');
+
+        // The tab keeps the pick over a reload, by the leader's place and with no name.
+        await page.reload();
+        await expect(dietrich).toHaveAttribute('aria-pressed', 'true');
+        expect(await page.evaluate(() => window.sessionStorage.getItem('paracosm:pick'))).toBe('{"scenarioId":"mars-genesis","side":"B"}');
+        await dietrich.click();
+        await expect(picked).toHaveCount(0);
+        expect(await page.evaluate(() => window.sessionStorage.getItem('paracosm:pick'))).toBeNull();
+      });
+    }
+  }
+
+  await test.step('Start posts the same run with a pick and without one', async () => {
+    const posted: unknown[] = [];
+    // Each launch is refused here, so no run starts and the day's free run stays.
+    await page.route('**/setup', async (route: Route) => {
+      posted.push(route.request().postDataJSON());
+      await route.fulfill({ status: 503, json: { error: 'The test holds this request.' } });
+    });
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { key } = startParts(root);
+    for (const pick of [false, true]) {
+      if (pick) await pickParts(root).aria.click();
+      await expect(key).toBeEnabled();
+      await key.click();
+      await expect.poll(() => posted.length).toBe(pick ? 2 : 1);
+      await expect(root.getByTestId('start-failure')).toBeVisible();
+    }
+    expect(posted[0]).toMatchObject({ quickstart: { scenarioId: 'mars-genesis' } });
+    expect(posted[1]).toEqual(posted[0]);
+    // A run the server refused takes no pick with it: the visitor's stands for the next press.
+    await expect(pickParts(root).aria).toHaveAttribute('aria-pressed', 'true');
+    await page.unroute('**/setup');
+  });
+
+  await test.step('with no free run left, nothing is asked', async () => {
+    await routeNoRunLeft(page);
+    const root = await openReadyAt(page, '/sim', PHONE, 'light');
+    await expect(root.getByTestId('at-limit')).toBeVisible();
+    await expect(pickParts(root).part).toHaveCount(0);
+    await page.unroute('**/rate-limit');
+  });
+
+  await test.step('from three leaders up, nothing is asked', async () => {
+    await saveKey(page);
+    const root = await openReadyAt(page, '/sim', WIDE, 'dark');
+    const { fewer, field, more } = sizeParts(root);
+    await expect(pickParts(root).part).toBeVisible();
+    await more.click();
+    await expect(field).toHaveValue('3');
+    await expect(pickParts(root).part).toHaveCount(0);
+    await fewer.click();
+    await expect(field).toHaveValue('2');
+    await expect(pickParts(root).part).toBeVisible();
+  });
 });
 
 screenTest('feature 10: checking and offline', async ({ page, context }) => {
