@@ -1,11 +1,12 @@
 /**
- * Built-in trait model registration. Imported by `engine/index.ts`
- * so the singleton `traitModelRegistry` has 'hexaco' and 'ai-agent'
- * available as soon as `paracosm` is imported anywhere.
+ * Built-in trait model registration. Imported by `engine/index.ts` and
+ * `engine/conversation-twin/index.ts` so the singleton `traitModelRegistry`
+ * has 'hexaco', 'ai-agent' and 'hexaco-chat-user' available as soon as
+ * `paracosm` or `paracosm/conversation-twin` is imported anywhere.
  *
  * Registration is idempotent at process startup (the registry's
  * `register` throws on duplicate, so this file imports exactly
- * once via the engine barrel).
+ * once, whichever barrel asks for it first).
  *
  * @module paracosm/engine/traits/builtins
  */
@@ -13,6 +14,7 @@
 import { traitModelRegistry } from './index.js';
 import { hexacoModel } from './hexaco.js';
 import { aiAgentModel } from './ai-agent.js';
+import { hexacoChatUserModel } from './hexaco-chat-user.js';
 
 let registered = false;
 
@@ -24,6 +26,7 @@ export function registerBuiltinTraitModels(): void {
   if (registered) return;
   traitModelRegistry.register(hexacoModel);
   traitModelRegistry.register(aiAgentModel);
+  traitModelRegistry.register(hexacoChatUserModel);
   registered = true;
 }
 

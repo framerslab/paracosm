@@ -1,9 +1,14 @@
 /**
- * The pure parts of a conversation twin: item banks, questionnaires and
- * norm tables.
+ * The pure parts of a conversation twin: trait cues and the persona block,
+ * item banks, questionnaires and norm tables. Nothing here calls a model,
+ * reads a file or loads `@framers/agentos`.
  *
  * @module paracosm/engine/conversation-twin
  */
+
+// The built-in trait models register themselves on the singleton registry
+// as a side effect of this import.
+import '../traits/builtins.js';
 
 export * from './types.js';
 export { instruments } from './instruments.js';
@@ -14,3 +19,18 @@ export {
   IPIP_HEXACO_NORM_2007,
   MINI_IPIP_NORM_2011,
 } from './norm-tables.js';
+
+export { hexacoChatUserModel } from '../traits/hexaco-chat-user.js';
+export { buildCueLine, pickCues } from '../traits/cue-translator.js';
+export type { CuesOptions } from '../traits/cue-translator.js';
+export { traitModelRegistry, traitZone } from '../traits/index.js';
+export type { TraitModel, TraitProfile } from '../traits/index.js';
+
+export { CONVERSATION_DROP_ORDER, buildPersonaBlock } from '../persona-block/index.js';
+export type {
+  PersonaBlock,
+  PersonaBlockField,
+  PersonaBlockLine,
+  PersonaBlockOptions,
+  PersonaBlockSection,
+} from '../persona-block/index.js';
