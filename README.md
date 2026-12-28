@@ -496,7 +496,8 @@ and from the same seed, with the change left out. The line under the key says
 who pays before you press it: one of today's free runs, or your own key. It is
 a run like any other, with its own Stop and its own place in Library, and its
 inputs come from the first run's record, so what you have written on the tab
-since stays yours. Its figures come into the first run's charts turn by turn:
+since stays yours. Its figures come into the first run's charts turn by turn,
+and on a phone, which shows one turn at a time, at the Result:
 one chart a figure, solid with the change and dashed without it, each line
 named at its end with its last value, and on a phone in the words under the
 chart. In a window 1,440 px wide or more, both runs' turns stand side by side
