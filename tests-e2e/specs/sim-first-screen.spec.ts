@@ -5112,7 +5112,7 @@ screenTest('Make or choose a scenario: the examples wrap onto rows, a chosen one
         await keys.nth(3).click();
         await expect(field).toHaveValue(chosen.seedText);
         await expect(field).toHaveAttribute('data-shows', 'draft');
-        await expect(loaded).toHaveText(loadedWithDraft('Mars Genesis'));
+        await expect(loaded).toHaveText(`The brief shows the example ${chosen.name}. Compile it to run it. Mars Genesis stays loaded until then.`);
         for (let i = 0; i < QUICKSTART_TEMPLATES.length; i += 1) {
           await expect(keys.nth(i)).toHaveAttribute('aria-pressed', i === 3 ? 'true' : 'false');
         }
@@ -5551,10 +5551,10 @@ screenTest('draft scenario', async ({ page }) => {
       await field.fill(DRAFT.slice(0, 200));
       const held = root.getByTestId('start-held');
       await expect(held).toContainText(HELD);
-      await expect(key).toHaveAttribute('aria-disabled', 'true');
+      // The key takes the draft's next step in Start's place.
+      await expect(key).toHaveAccessibleName('Compile your brief');
+      await expect(key).not.toHaveAttribute('aria-disabled', 'true');
       await expect(activeStart(root)).toHaveCount(0);
-      // An inactive Start has no fill.
-      expect((await styleOf(key)).ground).not.toBe(await tokenColour(page, '--rust'));
       const go = held.getByRole('link', { name: 'Go to your draft', exact: true });
       const clear = held.getByRole('button', { name: 'Clear your draft', exact: true });
       await expect(go).toBeVisible();

@@ -2,8 +2,9 @@ import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from '
 import { KEY_OVERRIDES_CHANGED } from '../../../hooks/useLastLaunchConfig';
 import { useScenarioContext, useScenarioReady } from '../../../App';
 import { readPromptFromUrl } from '../SeedInput';
-import { BriefCompiler, type LoadedScenario } from '../BriefCompiler';
+import { BriefCompiler, type BriefNext, type BriefSteps, type LoadedScenario } from '../BriefCompiler';
 import { readReplacedBrief, readSimulationBrief, replacedOnChoice, writeReplacedBrief, writeSimulationBrief, type SimulationBrief } from '../builder-draft';
+import { exampleIn } from '../quickstart-templates';
 import type { RunSectionLine } from '../RunSectionTabs';
 import { effectiveTurns, minutesForTurns, payer, readLaunchSettings, safeLocalStorage } from './effectiveLaunch';
 import { FictionalNote, FirstScreenNotes } from './FirstScreenNotes';
@@ -85,21 +86,25 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
     setOwn(edited || text !== '');
   }, []);
   const [link, setLink] = useState(initial.link);
+  // An example picked and left as it is: the brief keeps it through a reload, and nothing calls it the visitor's draft.
+  const example = own ? exampleIn(draft) : null;
   useEffect(() => {
     const hasDraft = draft.trim() !== '';
     writeSimulationBrief({ brief: draft, prompt: initial.prompt, link: hasDraft ? link : undefined });
     if (!hasDraft && link !== undefined) setLink(undefined);
-    onDraft?.(hasDraft);
-  }, [draft, initial.prompt, link, onDraft]);
+    onDraft?.(hasDraft && example === null);
+  }, [draft, example, initial.prompt, link, onDraft]);
   useEffect(() => { onStarting?.(starting); }, [starting, onStarting]);
   // Keep the active draft through the reload if storage cannot save the Undo copy.
   const onChosen = useCallback((scenarioName: string) => {
-    const replaced = replacedOnChoice({ draft: own ? draft : '', link, kept: readReplacedBrief(), scenario: scenarioName });
+    const replaced = replacedOnChoice({ draft: own && example === null ? draft : '', link, kept: readReplacedBrief(), scenario: scenarioName });
     if (!writeReplacedBrief(replaced)) return;
     writeSimulationBrief({ brief: '', prompt: initial.prompt });
-  }, [own, draft, initial.prompt, link]);
+  }, [own, draft, example, initial.prompt, link]);
   const goToDraft = useRef<() => void>(() => undefined);
   const [compiling, setCompiling] = useState(false);
+  const steps = useRef<BriefSteps>({ compile: () => undefined, load: () => undefined });
+  const [next, setNext] = useState<BriefNext>({ does: 'compile' });
 
   // Drawn again when a key is saved, or a figure or a leader of the run is set: every part below reads them from the browser.
   const [, refreshPayer] = useState(0);
@@ -133,7 +138,10 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   }, [short, whole, onRunLine]);
 
   const held = compiling || draft.trim().length >= DRAFT_HOLDS_AT
-    ? { compiling, onGo: () => goToDraft.current(), onClear: () => setBrief('') }
+    ? {
+      compiling, example: example?.name ?? null, next,
+      onGo: () => goToDraft.current(), onClear: () => setBrief(''), onNext: () => { if (next.does !== 'none') steps.current[next.does](); },
+    }
     : null;
 
   return (
@@ -142,7 +150,7 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
       <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} onLoaded={setLoaded} onChosen={onChosen}
         onFigures={redraw} />
       <BriefCompiler brief={draft} own={own} loaded={scenarioReady ? loaded : null} link={link} payer={who} size={runSize} locked={starting}
-        onBrief={setBrief} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft}
+        onBrief={setBrief} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft} steps={steps} onNext={setNext}
         focusCompile={shown && prompt !== ''} onePress={onePress === 'compile'} />
       <SharedColonyPanel size={runSize} />
       <RunSize size={runSize} limits={limits} mode={mode} onSize={setSize} locked={starting} />

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { QUICKSTART_TEMPLATES } from './quickstart-templates.js';
+import { QUICKSTART_TEMPLATES, exampleIn } from './quickstart-templates.js';
 
 test('quickstart templates: ids are unique (React keys + telemetry)', () => {
   const ids = QUICKSTART_TEMPLATES.map(t => t.id);
@@ -35,4 +35,12 @@ test('quickstart templates: every label looks like a "What if …?" question (ma
 
 test('quickstart templates: list has at least 5 entries (matches landing-page chip count)', () => {
   assert.ok(QUICKSTART_TEMPLATES.length >= 5, `expected ≥5 templates, got ${QUICKSTART_TEMPLATES.length}`);
+});
+
+test('exampleIn: an example is one only word for word, and an edit of it is the visitor\'s', () => {
+  for (const t of QUICKSTART_TEMPLATES) {
+    assert.equal(exampleIn(t.seedText), t);
+    assert.equal(exampleIn(`${t.seedText} And one more line.`), null);
+  }
+  assert.equal(exampleIn(''), null);
 });
