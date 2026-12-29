@@ -20,6 +20,8 @@ test('the letters of a saved verdict read as the leaders', () => {
   // A verb nobody listed is read by its shape and by what follows it.
   assert.equal(named('A survived with fewer deaths; B lost more people. A maintains its lead. A scores 43 against 37.'),
     'Aria Chen survived with fewer deaths; Dietrich Voss lost more people. Aria Chen maintains its lead. Aria Chen scores 43 against 37.');
+  // Many things follow a verb, since no article stands before them.
+  assert.equal(named('A protected colonists; B lost more people. A reduced rations by half.'), 'Aria Chen protected colonists; Dietrich Voss lost more people. Aria Chen reduced rations by half.');
   assert.equal(named('A secured the water loop. A collapsed, B did not. A recovered.'), 'Aria Chen secured the water loop. Aria Chen collapsed, Dietrich Voss did not. Aria Chen recovered.');
 });
 
@@ -29,6 +31,7 @@ test('the article, and a letter that names something else, stay as they are', ()
     'The run was close. A single tank failed in turn 2.',
     'Notes:\n- A red-team paper went public.',
     'A failed tank cost four lives. A need for water grew. A measured, careful plan held.',
+    'A proposed rations cut stalled. A managed crisis in turn 3.',
     'A systems failure followed. A series of leaks. A crisis in the loop. A Mars colony in trouble.',
     'A limited approach, a hundred times over. A shared on-site lab. A loss of power.',
     'They fell back to Plan B after Tank A leaked.',

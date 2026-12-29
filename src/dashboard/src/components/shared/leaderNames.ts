@@ -24,14 +24,21 @@ const DOES = new Set([
   'took', 'trailed', 'trails', 'turned', 'used', 'uses', 'versus', 'vs', 'was', 'went', 'wins', 'withstood', 'won',
 ]);
 
-/** Any other word with a verb's shape: "survived", "maintains", and not "need", "crisis", "loss" or "series". */
-const VERB_SHAPED = /^(?!(?:[a-z]*(?:ss|us|is|ics)|bias|gas|headquarters|hundred|lens|means|series|species)$)(?:[a-z]{2,}[^e]ed|[a-z]{3,}s)$/;
+/** Words in s and ed that are one thing and no verb: "crisis", "loss", "series", "hundred". */
+const ONE_THING = '(?:[a-z]*(?:ss|us|is|ics)|bias|gas|headquarters|hundred|lens|means|series|species)\\b';
+
+/** Any other word with a verb's shape: "survived", "maintains", and not "need" or "crisis". */
+const VERB_SHAPED = new RegExp(`^(?!${ONE_THING})(?:[a-z]{2,}[^e]ed|[a-z]{3,}s)$`);
+
+/** A number, a small word, or the clause's end: none of them is the noun an article stands before. */
+const NO_NOUN = '(?:\\s+(?:\\d|(?:a|all|an|at|back|behind|better|both|by|down|every|fewer|for|from|higher|in|into|its|it|less|lower|more|most|no|not|off|on|only|out|over|the|their|them|through|to|twice|under|until|up|well|with|without|worse)(?![-\\w]))'
+  + '|\\s*(?:[.;:!?)]|,\\s+(?:B|and|but|so|while|whereas)\\b|$))';
 
 /**
- * What can follow a verb and never the noun an article stands before: a number, a small word, or the clause's end.
- * It tells "A survived with fewer deaths" from "A failed tank", "A systems failure" and "A measured, careful plan".
+ * What follows a verb and never an article: no noun, or many things. It tells "A survived with fewer deaths" and
+ * "A protected colonists" from "A failed tank", "A systems failure" and "A measured, careful plan".
  */
-const AFTER_A_VERB = /^(?:\s+(?:\d|(?:a|all|an|at|back|behind|better|both|by|down|every|fewer|for|from|higher|in|into|its|it|less|lower|more|most|no|not|off|on|only|out|over|the|their|them|through|to|twice|under|until|up|well|with|without|worse)(?![-\w]))|\s*(?:[.;:!?)]|,\s+(?:B|and|but|so|while|whereas)\b|$))/;
+const AFTER_A_VERB = new RegExp(`^(?:${NO_NOUN}|\\s+(?!${ONE_THING})[a-z]{3,}s(?:\\s+(?:and|or)\\b|${NO_NOUN}))`);
 
 /** Words before a letter that make it the name of a thing in the scenario: "Tank A", "Modules A and B". */
 const THING = /\b(?:appendix|bay|block|category|class|exhibit|gate|grade|group|hepatitis|level|line|model|module|option|part|phase|plan|point|schedule|section|sector|series|site|stage|tank|team|tier|type|unit|version|vitamin|wing|zone)s?\s(?:[AB](?:,|\s(?:and|or|&))\s)?$/i;
