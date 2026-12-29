@@ -9,14 +9,14 @@
  * @module paracosm/dashboard/result/TurnStage
  */
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCitationContext } from '../../hooks/useCitationRegistry';
 import { useToolContext } from '../../hooks/useToolRegistry';
 import { TalkWithLink } from '../chat/TalkWithLink';
 import { useForgeView } from '../forge/ForgeViewProvider';
 import { AiWritten } from '../shared/AiWritten';
 import { isAiWrittenPassage } from '../shared/authorship';
-import { CitationPills } from '../shared/CitationPills';
 import { departmentName, type ToolLine } from '../sim/trace';
-import { ToolName, Verdict } from '../sim/TraceCard';
+import { SourceLink, ToolName, Verdict } from '../sim/TraceCard';
 import { changeWords, planWords, type ResultNouns, type TurnWords } from './result-words';
 import { SIDES, type ResultFigure, type ResultPlan, type ResultTurn, type Side } from './run-result';
 import { SideMark } from './SideMark';
@@ -56,6 +56,24 @@ function Reasons({ plans, name }: { plans: readonly ResultPlan[]; name: string }
   ))}</>;
 }
 
+/** The sources a report cites, each under its number in the run's list, with a link to it. */
+function Cited({ citations }: { citations: unknown }) {
+  const registry = useCitationContext();
+  const cited = new Map<number, { url: string; text: string }>();
+  for (const one of Array.isArray(citations) ? citations as Array<{ url?: unknown; text?: unknown } | null> : []) {
+    const url = typeof one?.url === 'string' ? one.url.trim() : '';
+    const text = typeof one?.text === 'string' ? one.text.trim() : '';
+    const number = registry.getNumber(url || text);
+    if (number > 0 && !cited.has(number)) cited.set(number, { url, text });
+  }
+  if (cited.size === 0) return null;
+  return (
+    <ul className={styles.cited} aria-label="Sources it cites">
+      {[...cited].map(([number, { url, text }]) => <li key={number} title={text}>[{number}] {url ? <SourceLink url={url} /> : text}</li>)}
+    </ul>
+  );
+}
+
 function Reports({ plans, name }: { plans: readonly ResultPlan[]; name: string }) {
   const reports = plans.flatMap(plan => [...plan.reports].map(([department, report]) => ({ key: `${plan.eventIndex}:${department}`, department, report })))
     .filter(({ report }) => summaryOf(report));
@@ -64,7 +82,7 @@ function Reports({ plans, name }: { plans: readonly ResultPlan[]; name: string }
     <div key={key} className={styles.record}>
       <h4>{departmentName(department)}</h4>
       <AiWritten as="p" authored={isAiWrittenPassage(report, 'summary', summaryOf(report))}>{summaryOf(report)}</AiWritten>
-      <CitationPills citations={Array.isArray(report?.citationList) ? report.citationList as Array<{ text: string; url: string }> : []} label="" inline />
+      <Cited citations={report?.citationList} />
     </div>
   ))}</>;
 }

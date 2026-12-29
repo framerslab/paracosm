@@ -1,7 +1,7 @@
 /** The space between two leaders' lines: whose it is, where it is cut, and the scale it is drawn on. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { endLabelPlaces, layGapChart, pathOf, scaleFor } from './gap-chart';
+import { endLabelPlaces, layGapChart, pathOf, scaleFor, tickTurns } from './gap-chart';
 import type { ResultFigure } from './run-result';
 
 const figure = (a: Array<number | undefined>, b: Array<number | undefined>, better: 'higher' | 'lower' = 'higher'): ResultFigure => ({
@@ -71,4 +71,16 @@ it('the two end labels stay apart and inside the chart', () => {
   assert.deepEqual(endLabelPlaces([50, 54], 40, { top: 10, bottom: 100 }), [32, 72]);
   assert.deepEqual(endLabelPlaces([98, 96], 40, { top: 10, bottom: 100 }), [100, 60]);
   assert.equal(pathOf([{ x: 0, y: 1.234 }, { x: 10, y: 2 }], true), 'M0 1.23L10 2Z');
+});
+
+describe('the turns numbered under it', () => {
+  it('are all of a short run, and round ones of a long one between its first and its last', () => {
+    const run = (turns: number) => Array.from({ length: turns }, (_, i) => i + 1);
+    assert.deepEqual(tickTurns(run(6)), [1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(tickTurns(run(12)), [1, 2, 4, 6, 8, 10, 12]);
+    assert.deepEqual(tickTurns(run(30)), [1, 5, 10, 15, 20, 25, 30]);
+    // 100 would stand against 101.
+    assert.deepEqual(tickTurns(run(101)), [1, 20, 40, 60, 80, 101]);
+    for (const turns of [11, 13, 24, 47, 99, 300]) assert.ok(tickTurns(run(turns)).length <= 10, String(turns));
+  });
 });

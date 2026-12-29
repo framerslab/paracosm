@@ -185,8 +185,8 @@ td.since { color: var(--text-2); }
   padding: 4px 0 16px;
 }
 
-// ── A phone: the figure and what both came to on one line, its turns under it ─
-@media (width < 700px) {
+// ── Under a desktop's width: the figure and what both came to on one line, its turns under it ─
+@media (width < 1024px) {
   .scroller { overflow-x: auto; }
 
   .table {
@@ -212,10 +212,15 @@ td.since { color: var(--text-2); }
       grid-area: 1 / 1 / 2 / -1;
       justify-self: end;
       padding: 0 !important;
-      font-size: 14px;
 
       // The first leader's value stands left of the second's.
-      &:not(:has(+ .since)) { margin-inline-end: 112px; }
+      &:not(:has(+ .since)) { margin-inline-end: 128px; }
+
+      @media (width < 600px) {
+        font-size: 14px;
+
+        &:not(:has(+ .since)) { margin-inline-end: 112px; }
+      }
     }
 
     .finalMark {
@@ -226,8 +231,11 @@ td.since { color: var(--text-2); }
     }
 
     .square { grid-row: 2; padding-block-end: 8px; }
-    .cell { gap: 2px; }
-    .cell > i { flex-basis: 11px; inline-size: 11px; }
+
+    @media (width < 600px) {
+      .cell { gap: 2px; }
+      .cell > i { flex-basis: 11px; inline-size: 11px; }
+    }
 
     .opened {
       display: block;
@@ -240,5 +248,4 @@ td.since { color: var(--text-2); }
     thead [data-on] button > span { border-width: 2px; }
   }
 
-  .key { font-size: 14px; }
 }

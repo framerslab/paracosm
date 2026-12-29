@@ -3,18 +3,6 @@ import type { CitationRegistry } from '../../hooks/useCitationRegistry';
 import { webAddress } from './webAddress';
 import styles from './ReferencesSection.module.scss';
 
-interface ReferencesSectionProps {
-  registry: CitationRegistry;
-  /** Optional title override — defaults to "References". */
-  title?: string;
-  /** When true, render as a collapsible details element. */
-  collapsible?: boolean;
-  /** When true, start expanded. Ignored unless collapsible. */
-  defaultOpen?: boolean;
-  /** Optional callback fired when the user toggles the collapsible state. */
-  onToggle?: (open: boolean) => void;
-}
-
 type Entry = CitationRegistry['list'][number];
 
 function renderEntry(entry: Entry) {
@@ -138,19 +126,12 @@ function FilterBar({ actors, departments, actorFilter, departmentFilter, onActor
 }
 
 /**
- * Numbered references list rendered at the bottom of a report or shown
- * inside a modal. Each entry's number matches the inline `[N]` pill
- * rendered in specialist_done citation rows.
- *
- * Filter bar (actor + department selects) sits above the list so the
- * user can pivot a single combined list into per-actor / per-department
- * slices — previously every reference rendered as one flat 24-entry
- * block regardless of who cited it, which was the user-reported pain
- * for cohort runs.
- *
- * Two-column responsive grid mirrors the side-by-side leader columns.
+ * The run's sources as a numbered list, each number the one a department's
+ * report cites it by, with a filter by leader and by department over it: a
+ * run of many leaders cites more than one flat list reads as. The page that
+ * shows it gives it its heading and its fold.
  */
-export function ReferencesSection({ registry, title = 'References', collapsible = false, defaultOpen = false, onToggle }: ReferencesSectionProps) {
+export function ReferencesSection({ registry }: { registry: CitationRegistry }) {
   const [actorFilter, setActorFilter] = useState<string | null>(null);
   const [departmentFilter, setDepartmentFilter] = useState<string | null>(null);
 
@@ -206,29 +187,7 @@ export function ReferencesSection({ registry, title = 'References', collapsible 
     ? <ol className={styles.list}>{filtered.map(renderEntry)}</ol>
     : <div className={styles.empty}>No references match the current filters.</div>;
 
-  if (collapsible) {
-    return (
-      <details
-        open={defaultOpen}
-        onToggle={onToggle ? (e) => onToggle((e.currentTarget as HTMLDetailsElement).open) : undefined}
-        className={styles.wrap}
-      >
-        <summary className={styles.summary}>
-          {title} · {registry.list.length}
-        </summary>
-        {filterBar}
-        {inner}
-      </details>
-    );
-  }
-
-  return (
-    <div className={styles.wrap}>
-      <h3 className={styles.title}>{title} · {registry.list.length}</h3>
-      {filterBar}
-      {inner}
-    </div>
-  );
+  return <>{filterBar}{inner}</>;
 }
 
 /** Just the inner numbered list — for embedding inside a modal. */

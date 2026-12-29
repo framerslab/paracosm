@@ -10,8 +10,8 @@ import { gunzipSync } from 'node:zlib';
 import { computeGameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import type { SimEvent } from '../../hooks/useSSE';
-import { leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type RunResult } from './run-result';
-import { amountWords, changeWords, figureNoun, headline, leadSummary, peopleWords, reason, turnFindings, type ResultState } from './result-words';
+import { changesUpTo, leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type RunResult } from './run-result';
+import { amountWords, changeWords, chartWords, figureNoun, figureTitle, headline, leadChange, leadSummary, peopleWords, planWords, reason, turnFindings, type ResultState } from './result-words';
 
 const frames = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
   .toString('utf8').trim().split('\n').map(line => JSON.parse(line) as [string, Record<string, unknown>]);
@@ -85,6 +85,25 @@ describe('the example run', () => {
       '5: Aria Chen gains and still falls back. Aria Chen adds 9.7 months of food, Dietrich Voss 24 months.',
       '6: the run ends. Aria Chen’s colony ends with 37 colonists, Dietrich Voss’s with 43.',
     ]);
+  });
+
+  it('names a figure over its chart with its unit once, and reads the chart out turn by turn', () => {
+    assert.deepEqual(mars.figures.map(figure => figureTitle(figure, NOUNS)), ['Colonists', 'Morale, %', 'Months of food', 'Power, kW', 'Modules', 'Science']);
+    assert.equal(chartWords(food, mars.names, NOUNS),
+      'Months of food, turn by turn. Aria Chen: 21, 17, 20, 23, 33, 43. Dietrich Voss: 19, 27, 46, 62, 85, 113. Dietrich Voss goes ahead at turn 2.');
+    assert.equal(chartWords(food, mars.names, NOUNS, true), 'Months of food, turn by turn. Aria Chen: 21, 17, 20, 23, 33, 43.');
+  });
+
+  it('says the turn the lead changed for good, and nothing where one leader led throughout', () => {
+    assert.deepEqual(mars.figures.map(leadChange), [{ side: 1, turn: 4 }, null, { side: 1, turn: 2 }, null, null, null]);
+  });
+
+  it('says how a plan came out, and counts the people up to a turn', () => {
+    assert.deepEqual(mars.turns[1].sides.map(side => planWords(side.plans[0])), ['Risky choice, it failed.', 'Cautious choice, it failed.']);
+    assert.equal(planWords({ ...mars.turns[1].sides[0].plans[0], worked: null }), 'Risky choice.');
+    assert.equal(planWords({ ...mars.turns[1].sides[0].plans[0], risky: null, worked: null }), '');
+    assert.deepEqual(changesUpTo(mars), [{ born: 23, died: 16 }, { born: 25, died: 12 }]);
+    assert.deepEqual(changesUpTo(mars, 0), [{ born: 0, died: 0 }, { born: 0, died: 0 }]);
   });
 
   it('says a figure’s change over a turn as one colony’s, never as two leaders’', () => {

@@ -57,10 +57,20 @@ export function ReportSideNav({ scrollRoot, sections }: { scrollRoot: RefObject<
       <OneRowScroller label="sections" previousName="Previous sections" nextName="Next sections" rowClassName={styles.wordRow}>
         {sections.map(([id, label]) => (
           <a key={id} href={`#${id}`} aria-current={activeId === id ? 'location' : undefined}
-            onClick={() => {
+            onClick={event => {
+              const root = scrollRoot.current;
+              const section = root?.querySelector<HTMLElement>(`#${id}`);
+              // A press with a modifier follows the link as the browser would.
+              if (!root || !section || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              // The report's own box scrolls to the part, and the page round it keeps its place.
+              event.preventDefault();
+              const url = new URL(window.location.href);
+              url.hash = id;
+              if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
               chosen.current = id;
               setActiveId(id);
-              scrollRoot.current?.querySelector<HTMLElement>(`#${id} :is(h1, h2)`)?.focus({ preventScroll: true });
+              root.scrollTop += section.getBoundingClientRect().top - root.getBoundingClientRect().top - 8;
+              section.querySelector<HTMLElement>(':is(h1, h2)')?.focus({ preventScroll: true });
             }}>
             {label}
           </a>

@@ -729,31 +729,6 @@ button.foldHead {
   color: var(--text-1);
 }
 
-// ── Reports' page: the fold that holds the list ───────────────────────────
-
-.pageFold {
-  padding: 12px 16px;
-  border-top: 1px solid var(--border);
-  background: var(--bg-card);
-}
-
-.pageFoldSummary {
-  min-height: 44px;
-  font-family: var(--mono);
-  font-size: var(--forge-text-body);
-  font-weight: 600;
-  line-height: 44px;
-  color: var(--text-1);
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--amber);
-    outline-offset: 2px;
-  }
-}
-
-.pageFold[open] > .pageFoldSummary { margin-bottom: 8px; }
-
 // ── By the window's width: the filter, and the keys' height ───────────────
 
 @media (min-width: 600px) {
@@ -821,11 +796,6 @@ button.foldHead {
   .foldHeadDept .foldName { grid-column: 2; }
 
   .foldHeadDept .foldCount { grid-column: 3; }
-
-  .pageFoldSummary {
-    min-height: 32px;
-    line-height: 32px;
-  }
 }
 
 // Group and Actors share the filter's row from here, where the dialog is

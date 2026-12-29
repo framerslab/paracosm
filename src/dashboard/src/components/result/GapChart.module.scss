@@ -249,7 +249,8 @@ button.tick {
 
 .tickTurn { font-weight: 600; }
 .tickTime { color: var(--text-2); font-family: var(--mono); font-size: 14px; }
-.tick[data-on] .tickTurn { color: var(--amber); }
+// The turn on screen, ringed as it is in the table of who led.
+.tick[data-on] .tickTurn { border-radius: 11px; box-shadow: 0 0 0 1px var(--text-1); padding-inline: 7px; }
 
 // The two lines need their years only where there is room for them.
 @media (width < 600px) {

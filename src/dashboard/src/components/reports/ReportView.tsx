@@ -23,9 +23,8 @@ import { useRecordedHeaderMetrics, useScenarioById } from '../../hooks/useScenar
 import type { RunFacts } from '../../hooks/useSSE';
 import { useShareLink } from '../../hooks/useShareLink';
 import { useToolContext } from '../../hooks/useToolRegistry';
-import { OUTCOME_WORDS, TOOLBOX_TITLE } from '../forge/forgeWords';
+import { OUTCOME_WORDS } from '../forge/forgeWords';
 import { ToolboxList } from '../forge/ToolboxList';
-import toolboxStyles from '../forge/ToolboxList.module.scss';
 import { CostBreakdownModal } from '../layout/CostBreakdownModal';
 import { EmptyTab } from '../layout/EmptyTab';
 import { TabLoading } from '../layout/lazyTab';
@@ -422,13 +421,13 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         <section id="toolbox" className={styles.section}>
           <h2 tabIndex={-1}>Tools</h2>
           {toolbox.list.length === 0 ? <p>This run forged no tools.</p> : (
-            <details open={toolsOpen} className={toolboxStyles.pageFold} onToggle={event => {
+            <details open={toolsOpen} className={styles.fold} onToggle={event => {
               const { open } = event.currentTarget;
               // A visitor opened the fold; the open state kept from an earlier visit sends nothing.
               if (open && !toolsOpen) sendForgeEvent({ name: 'forge_toolbox_open', from: 'reports' });
               setToolsOpen(open);
             }}>
-              <summary className={toolboxStyles.pageFoldSummary}>{TOOLBOX_TITLE}</summary>
+              <summary>{toolbox.list.length} {toolbox.list.length === 1 ? 'tool' : 'tools'} the departments made</summary>
               <ToolboxList inPage />
             </details>
           )}
@@ -437,7 +436,10 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         <section id="references" className={styles.section}>
           <h2 tabIndex={-1}>Sources</h2>
           {citations.list.length === 0 ? <p>The reports cite no sources.</p>
-            : <ReferencesSection registry={citations} title="References" collapsible defaultOpen={refsOpen} onToggle={setRefsOpen} />}
+            : <details open={refsOpen} className={styles.fold} onToggle={event => setRefsOpen(event.currentTarget.open)}>
+              <summary>{citations.list.length} {citations.list.length === 1 ? 'source' : 'sources'} the reports cite</summary>
+              <ReferencesSection registry={citations} />
+            </details>}
         </section>
 
         <section id="report-details" className={styles.section}>
@@ -451,7 +453,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
               </dd>
             </div>}
           </dl>
-          {hasArcs && <details className={styles.arcs}>
+          {hasArcs && <details className={styles.fold}>
             <summary>How the leaders changed</summary>
             <div className={styles.arcPair}>
               {followed.actorIds.map((id, side) => <CommanderTrajectoryCard key={id} events={state.actors[id]?.events ?? []}
