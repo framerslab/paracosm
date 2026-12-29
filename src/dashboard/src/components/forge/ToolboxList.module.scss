@@ -765,7 +765,11 @@ button.foldHead {
 }
 
 @media (min-width: 768px) {
-  .segments { display: flex; }
+  // The segments keep their own width, so Find a tool gives way and never touches the last of them.
+  .segments {
+    display: flex;
+    flex: none;
+  }
 
   .menu { display: none; }
 
