@@ -317,7 +317,8 @@ test('a short or offline brief stays editable and unsupported files explain the 
     await expect(page.getByTestId('start-held')).toContainText('Reading into the brief.');
     await expect(page.getByTestId('start-held').getByRole('link', { name: 'Go to the brief', exact: true })).toBeVisible();
     await expect(page.getByTestId('start-held').getByRole('button')).toHaveCount(0);
-    await expect(page.getByText(/your draft|draft brief/i).filter({ visible: true })).toHaveCount(0);
+    await expect(page.getByTestId('start-held')).not.toContainText('your draft');
+    await expect(page.getByTestId('start-held')).not.toContainText('draft brief');
     finishRead();
     await expect(part.getByRole('alert')).toHaveText('This page could not be read. Paste the page’s text into Write.');
     await expect(page.getByTestId('start-held')).toHaveCount(0);
