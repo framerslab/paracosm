@@ -670,6 +670,10 @@
   }
 }
 
+@media (width >= 768px) {
+  .pair[data-unheaded] .resultHead { display: none; }
+}
+
 .resultPeople { margin-inline-start: auto; }
 .resultPeopleShort { display: none; }
 

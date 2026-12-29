@@ -34,7 +34,7 @@ import { useOnline } from '../quickstart/first-screen/useOnline';
 import { readFates } from '../result/fates';
 import { LeadMatrix } from '../result/LeadMatrix';
 import { PeopleFates } from '../result/PeopleFates';
-import { leadChange, leadSummary } from '../result/result-words';
+import { leadChange, leadSummary, peopleWords } from '../result/result-words';
 import { changesUpTo } from '../result/run-result';
 import { RunResultView } from '../result/RunResultView';
 import { TurnStage } from '../result/TurnStage';
@@ -59,6 +59,7 @@ import { reportPassages } from '../../exports/report-passages';
 import { CohortVerdict } from './CohortVerdict';
 import { CommanderTrajectoryCard } from './CommanderTrajectoryCard';
 import { MetricSparklines, ReportFinalFigures, finalFigureLines } from './MetricSparklines';
+import { playWords } from './playWords';
 import { readReactions } from './reactions';
 import { ReportDownloads } from './ReportDownloads';
 import { ReportRunPicker } from './ReportRunPicker';
@@ -91,13 +92,6 @@ const turnInHash = (): number | null => {
   const match = /^#turn-(\d+)$/.exec(window.location.hash);
   return match ? Number(match[1]) : null;
 };
-
-/** How long the whole run plays, as the key that plays it says: "Play the run, 36 seconds". */
-export function playWords(turns: number, speed: number): string {
-  const seconds = Math.round(turns * TURN_STEP_MS / speed / 1000);
-  const minutes = Math.round(seconds / 60);
-  return `Play the run, ${seconds <= 90 ? `${seconds} ${seconds === 1 ? 'second' : 'seconds'}` : `${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`}`;
-}
 
 interface ReportViewProps {
   state: GameState;
@@ -223,9 +217,12 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const scroller = useRef<HTMLDivElement>(null);
   const toStage = useCallback((focus: boolean) => {
     requestAnimationFrame(() => {
-      const heading = scroller.current?.querySelector<HTMLElement>('[data-turn-heading]');
-      heading?.closest('article')?.scrollIntoView({ block: 'start' });
-      if (focus) heading?.focus({ preventScroll: true });
+      const root = scroller.current;
+      const heading = root?.querySelector<HTMLElement>('[data-turn-heading]');
+      if (!root || !heading) return;
+      // The report's own box scrolls to it; the page round it keeps its place.
+      root.scrollTop += heading.getBoundingClientRect().top - root.getBoundingClientRect().top - 12;
+      if (focus) heading.focus({ preventScroll: true });
     });
   }, []);
 
@@ -324,7 +321,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     return <>
       <WatchGridPanels layout="result" state={followed} slots={places} turn={shown} paused={paused} motion={replaying && shownAt > 0} turnHoldMs={TURN_STEP_MS / playhead.speed}
         final={!state.isRunning} startingColony={runFacts?.startingColony} clock={clockOfRun}
-        fieldOf={fieldIn(where)} crowd={runView.crowd} changes={live} />
+        fieldOf={fieldIn(where)} crowd={runView.crowd} changes={live} headed={where === 'result'} />
       {runView.card && cardIn === where && <div className={styles.fieldCard}>{runView.card}</div>}
     </>;
   };
@@ -408,6 +405,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           {stageTurn ? <TurnStage turn={stageTurn} words={turnWords[shownAt]} before={turnWords[shownAt - 1]} after={turnWords[shownAt + 1]}
             names={names} authored={authored} nouns={nouns} figure={figure} alone={result.alone} timeOf={longTime}
             colonies={colonies('stage')} places={places} records={reportSections}
+            people={[0, 1].map(side => peopleWords(stageTurn.sides[side].people, stageTurn.sides[side].born, stageTurn.sides[side].died)) as [string, string]}
             said={[reactions[0]?.get(turn) ?? [], reactions[1]?.get(turn) ?? []]}
             tools={[0, 1].map(side => tools.filter(tool => tool.place === side && tool.turn === turn)) as [ToolLine[], ToolLine[]]}
             again={again.keyFor(turn)} onTurn={next => openTurn(next, 'stage')} onTab={hold} />

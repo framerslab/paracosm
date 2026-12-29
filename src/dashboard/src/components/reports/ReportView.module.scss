@@ -79,6 +79,8 @@
 .scroll {
   // Sized by this box, so the first screen holds the whole result (`cqb`).
   container: report-body / size;
+  // Words for a screen reader are placed out of the flow: held here, they never lengthen the page itself.
+  position: relative;
   flex: 1 1 0;
   min-block-size: 0;
   min-inline-size: 0;

@@ -41,7 +41,7 @@
 .table {
   inline-size: 100%;
   // Squares are never thinner than this: a run of many turns scrolls inside its own box.
-  min-inline-size: calc(var(--turns) * 18px + 470px);
+  min-inline-size: calc(var(--turns) * 18px + 540px);
   table-layout: fixed;
   border-collapse: separate;
   border-spacing: 0;
@@ -64,7 +64,7 @@
   thead th:first-child { inline-size: 132px; }
 }
 
-.leader { inline-size: 134px; }
+.leader { inline-size: 152px; }
 .since { inline-size: 104px; }
 
 thead .leader {
@@ -128,7 +128,7 @@ thead .leader {
 }
 
 // ── A turn's squares ────────────────────────────────────────────────────
-.square { text-align: center; }
+.table .square { text-align: center; }
 
 .cell {
   display: inline-flex;

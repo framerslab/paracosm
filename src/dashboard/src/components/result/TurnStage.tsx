@@ -105,7 +105,7 @@ function Tools({ tools, name }: { tools: readonly ToolLine[]; name: string }) {
   ))}</>;
 }
 
-export function TurnStage({ turn, words, before, after, names, authored, nouns, figure, alone, timeOf, colonies, places, records, said, tools, again, onTurn, onTab }: {
+export function TurnStage({ turn, words, before, after, names, authored, nouns, figure, alone, timeOf, colonies, people, places, records, said, tools, again, onTurn, onTab }: {
   turn: ResultTurn;
   words: TurnWords;
   /** The turns either side of it, for the keys at its foot. */
@@ -118,8 +118,9 @@ export function TurnStage({ turn, words, before, after, names, authored, nouns, 
   figure: ResultFigure | null;
   alone: boolean;
   timeOf?: (turn: number) => string | undefined;
-  /** The two colonies as the turn left them. */
+  /** The two colonies as the turn left them, and each one's people in words: "38 alive, 1 died, 9 born". */
   colonies: ReactNode;
+  people: readonly [string, string];
   /** The leaders' places among the run's, from 0, for the links to its people. */
   places: readonly [number, number];
   /** The parts of a turn the scenario reports on: 'departments', 'quotes'. A scenario that names none shows them all. */
@@ -180,7 +181,7 @@ export function TurnStage({ turn, words, before, after, names, authored, nouns, 
                   {plans.length > 1 && planWords(plan) && <p className={styles.quiet}>{planWords(plan)}</p>}
                 </div>)}
               </div>
-              {change && <p className={styles.change}>{change}</p>}
+              <p className={styles.after}><span className={styles.change}>{change}</span><span className={styles.peopleNow}>{people[side]}</span></p>
             </section>
           );
         })}

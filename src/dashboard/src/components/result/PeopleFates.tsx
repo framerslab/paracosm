@@ -10,7 +10,7 @@ import { TalkWithLink } from '../chat/TalkWithLink';
 import { AiWritten } from '../shared/AiWritten';
 import { departmentName } from '../sim/trace';
 import type { Fate } from './fates';
-import { figureNoun, listed, peopleWords, plainNumber, type ResultNouns } from './result-words';
+import { figureNoun, peopleWords, plainNumber, type ResultNouns } from './result-words';
 import { SIDES, valuesAt, type RunResult } from './run-result';
 import { SideMark } from './SideMark';
 import styles from './PeopleFates.module.scss';
@@ -22,11 +22,14 @@ const FIRST = 8;
 export function fatesLine(fates: readonly Fate[], result: RunResult, nouns: ResultNouns): string {
   const people = nouns.people.toLowerCase();
   if (result.alone) return '';
-  if (fates.length === 0) return `Nobody who lived under one leader died under the other.`;
+  const start = result.startedWith === null ? '' : `Both began with the same ${plainNumber(result.startedWith)} ${people}. `;
+  if (fates.length === 0) return `${start}Nobody who lived under one leader died under the other.`;
+  // The leader more of them live under comes first.
   const only = SIDES.map(side => fates.filter(fate => fate.died[side] === null).length);
-  const lived = SIDES.filter(side => only[side] > 0).map(side => `${only[side]} under ${result.names[side]}`);
-  const start = result.startedWith === null ? '' : `Both colonies began with the same ${plainNumber(result.startedWith)} ${people}. `;
-  return `${start}${plainNumber(fates.length)} ${fates.length === 1 ? 'is' : 'are'} alive under one leader and dead under the other: ${listed(lived)}.`;
+  const first = only[1] > only[0] ? 1 : 0;
+  const [more, fewer] = [only[first], only[1 - first]];
+  const who = `${more}${start ? ' of them' : ` ${more === 1 ? 'person' : 'people'}`} ${more === 1 ? 'is' : 'are'}`;
+  return `${start}${who} alive under ${result.names[first]} and dead under ${result.names[1 - first]}${fewer > 0 ? `, ${fewer} the other way round` : ''}.`;
 }
 
 export function PeopleFates({ fates, result, nouns, authored, places }: {

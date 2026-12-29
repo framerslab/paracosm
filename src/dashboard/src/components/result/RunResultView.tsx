@@ -72,6 +72,7 @@ export function RunResultView({ result, title, why, figure, nouns, authored, ver
   return (
     <section aria-label="Verdict" className={styles.root} data-at-turn={at?.words.turn} data-testid="run-result">
       <div className={[styles.result, className].filter(Boolean).join(' ')} data-scored={scores.length > 0 || undefined}>
+        {/* Under a tablet's width the head's parts are the block's own, and the keys end it. */}
         <div className={styles.head}>
           <div className={styles.titleRow}>
             <Heading id={headingId} tabIndex={-1} className={styles.title}><AiWritten authored={nameWritten}>{title}</AiWritten></Heading>
@@ -84,8 +85,10 @@ export function RunResultView({ result, title, why, figure, nouns, authored, ver
               <AiWritten authored={nameWritten}>{at ? turnLine(at.words) : whole}</AiWritten>{reasonsKey}
             </p>
           </div>
-          {note}
-          {open && verdict && <JudgeReasons id={reasonsId} verdict={verdict} title={title} names={result.names} turns={result.turns.length} />}
+          {(note || open && verdict) && <div className={styles.more}>
+            {note}
+            {open && verdict && <JudgeReasons id={reasonsId} verdict={verdict} title={title} names={result.names} turns={result.turns.length} />}
+          </div>}
         </div>
         {figure && <div className={styles.chart}>
           <GapChart figure={figure} names={result.names} authored={authored} nouns={nouns} alone={result.alone} timeOf={timeOf}

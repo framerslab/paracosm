@@ -10,30 +10,19 @@
 .result {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'head' 'chart' 'colonies' 'scores';
-  gap: 20px;
+  grid-template-areas: 'title' 'why' 'more' 'chart' 'colonies' 'scores' 'keys';
+  // Each part keeps its own room over it, so a part the run has not got leaves none.
+  gap: 0;
   min-inline-size: 0;
   color: var(--text-1);
   background: var(--bg-deep);
   overflow-wrap: anywhere;
 }
 
-.head {
-  grid-area: head;
-  display: grid;
-  gap: 6px;
-  min-inline-size: 0;
-}
-
-.titleRow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  justify-content: space-between;
-  gap: 12px 24px;
-}
+.head, .titleRow { display: contents; }
 
 .title {
+  grid-area: title;
   flex: 1 1 320px;
   min-inline-size: 0;
   font: 600 clamp(26px, 3.6cqi + 8px, 40px)/1.17 var(--sans);
@@ -47,15 +36,27 @@
 }
 
 .titleKeys {
+  grid-area: keys;
   display: flex;
   flex: none;
   gap: 12px;
+  margin-block-start: 24px;
+}
+
+.more {
+  grid-area: more;
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin-block-start: 8px;
 }
 
 // The reason, and in its place a turn's words while the run plays: all of them share one cell, so the longest holds its height.
 .why {
+  grid-area: why;
   display: grid;
   max-inline-size: 1080px;
+  margin-block-start: 6px;
   font: 400 var(--font-read-body)/1.45 var(--sans);
 
   @container run-result (width >= 880px) { font-size: 20px; line-height: 1.35; }
@@ -135,9 +136,9 @@
   &:hover { background: var(--bg-card); }
 }
 
-.chart { grid-area: chart; min-inline-size: 0; }
-.scores { grid-area: scores; min-inline-size: 0; }
-.colonies { grid-area: colonies; min-inline-size: 0; }
+.chart { grid-area: chart; min-inline-size: 0; margin-block-start: 20px; }
+.scores { grid-area: scores; min-inline-size: 0; margin-block-start: 28px; }
+.colonies { grid-area: colonies; min-inline-size: 0; margin-block-start: 20px; }
 
 @container run-result (width >= 880px) {
   .result {
@@ -147,11 +148,23 @@
       'head head'
       'chart scores'
       'colonies colonies';
-    gap: 12px 0;
 
     // No scores: the figure takes the whole row.
     &:not([data-scored]) { grid-template-areas: 'head head' 'chart chart' 'colonies colonies'; }
   }
+
+  .head { grid-area: head; display: block; min-inline-size: 0; }
+
+  .titleRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    justify-content: space-between;
+    gap: 12px 24px;
+  }
+
+  .titleKeys { margin-block-start: 0; }
+  .chart, .scores, .colonies { margin-block-start: 12px; }
 
   // One hairline between the figure and the scores.
   .scores {

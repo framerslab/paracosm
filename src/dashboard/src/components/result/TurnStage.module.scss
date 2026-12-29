@@ -94,10 +94,21 @@
   @media (width >= 1100px) { min-block-size: calc(3 * 1.45em); }
 }
 
-.change {
+// What the turn left: the run's figure, and the colony's people over their field.
+.after {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
   margin: 0;
-  font: 500 var(--font-read-body)/1.4 var(--mono);
+  font: 400 var(--font-read)/1.4 var(--sans);
 }
+
+.change { font: 500 var(--font-read-body)/1.4 var(--mono); }
+
+// A phone's fields stand under both sides' words, and say their people themselves.
+@media (width < 768px) { .peopleNow { display: none; } }
 
 .colonies {
   --result-field: 216px;
@@ -225,4 +236,27 @@
 
   // Two findings would not share a phone's row.
   @media (width < 768px) { .stepWords { display: none; } }
+}
+
+// Under a tablet's width the key that runs again from the turn stands between the keys to the turns either side of it.
+@media (width < 768px) {
+  .stage {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'words words words'
+      'sides sides sides'
+      'colonies colonies colonies'
+      'records records records'
+      'before again after';
+    align-items: center;
+  }
+
+  .top, .steps { display: contents; }
+  .top > :first-child { grid-area: words; }
+  .top > :not(:first-child) { grid-area: again; justify-self: center; }
+  .sides { grid-area: sides; }
+  .colonies { grid-area: colonies; }
+  .records { grid-area: records; }
+  .steps > :first-child { grid-area: before; }
+  .steps > :last-child { grid-area: after; }
 }

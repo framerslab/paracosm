@@ -3,7 +3,8 @@
  * from the left in the first leader's colour or from the right in the
  * second's, one for a slim lead and four for a wide one. Each row ends with
  * what both leaders came to and since when the one ahead has led, and opens in
- * place on the figure's own two lines.
+ * place on the figure's own two lines. The figure the two ended furthest apart
+ * on stands first.
  *
  * A run of more turns than the squares have room for draws one square a turn,
  * brighter the wider the lead.
@@ -14,7 +15,7 @@ import { Fragment, useId, useState, type CSSProperties } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { GapChart } from './GapChart';
 import { figureTitle, valueWords, type ResultNouns } from './result-words';
-import { SIDES, leadStrength, valuesAt, type ResultFigure } from './run-result';
+import { SIDES, endGap, leadStrength, valuesAt, type ResultFigure } from './run-result';
 import { SideMark } from './SideMark';
 import styles from './LeadMatrix.module.scss';
 
@@ -27,7 +28,7 @@ const HOW_WIDE = ['', 'slim', 'clear', 'wide', 'very wide'] as const;
 const rowName = (figure: ResultFigure, nouns: ResultNouns): string =>
   (figure.metric.id === 'population' ? figureTitle(figure, nouns) : figure.label);
 
-export function LeadMatrix({ figures, names, authored, nouns, turn, timeOf, onTurn }: {
+export function LeadMatrix({ figures: recorded, names, authored, nouns, turn, timeOf, onTurn }: {
   figures: readonly ResultFigure[];
   names: readonly [string, string];
   authored: readonly [boolean, boolean];
@@ -40,6 +41,7 @@ export function LeadMatrix({ figures, names, authored, nouns, turn, timeOf, onTu
 }) {
   const rowsId = useId();
   const [open, setOpen] = useState<string | null>(null);
+  const figures = [...recorded].sort((a, b) => endGap(b) - endGap(a));
   const turns = [...new Set(figures.flatMap(figure => figure.turns.filter(one => one > 0)))].sort((a, b) => a - b);
   const single = turns.length > FOUR_SQUARES;
   if (figures.length === 0 || turns.length === 0) return null;

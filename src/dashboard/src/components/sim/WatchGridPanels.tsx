@@ -95,7 +95,7 @@ export const COLONY_NOT_IN_REPLAY = 'This leader\u2019s colony is not in this ru
 
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, stage, fieldOf, crowd, anyRejected = false, slots, layout, absent, clock, vizLinks = true, motion = false, runGetsScreen = false, turnHoldMs, changes,
+  onLeader, onRetry, stage, fieldOf, crowd, anyRejected = false, slots, layout, absent, clock, vizLinks = true, motion = false, runGetsScreen = false, turnHoldMs, changes, headed = true,
 }: {
   state: GameState;
   place?: number;
@@ -129,6 +129,8 @@ export function WatchGridPanels({
   layout?: 'report' | 'library' | 'result';
   /** With `layout="result"`: how many were born and died in each colony up to the turn on screen. */
   changes?: ReadonlyArray<{ born: number; died: number }>;
+  /** With `layout="result"`: false where the leaders and their people are named right over the fields, from a tablet's width up. */
+  headed?: boolean;
   /**
    * With `layout="library"` and one colony in `state`: the chosen leader the
    * replay does not hold, and the place (0 or 1) they were chosen for. That
@@ -193,7 +195,7 @@ export function WatchGridPanels({
 
   return (
     <div className={styles.pair} data-watch-place={layout === 'report' || layout === 'result' || layout === 'library' && !onSelectPlace ? undefined : place + 1} data-layout={layout} data-final={final}
-      data-stage={stage ? '' : undefined} data-colonies={stage || layout === 'result' ? actorIds.length : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
+      data-stage={stage ? '' : undefined} data-unheaded={headed ? undefined : ''} data-colonies={stage || layout === 'result' ? actorIds.length : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
       {onSelectPlace && <OneRowScroller label="leaders" role="tablist" ariaLabel="Shown colony" className={styles.placeSwitch} rowClassName={styles.placeRow}>
         {actorIds.map((id, index) => {
           const leader = state.actors[id]?.leader;

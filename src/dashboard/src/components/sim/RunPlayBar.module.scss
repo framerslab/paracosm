@@ -419,7 +419,7 @@
   .speedMenu { inset-block: auto 100%; }
 
   @media (width >= 1100px) {
-    --play-height: 72px;
+    --play-height: 76px;
 
     margin-block-end: calc(8px + var(--play-consent-space, 0px));
 
@@ -430,7 +430,7 @@
       position: absolute;
       inset-block-start: 100%;
       display: block;
-      margin-block-start: -6px;
+      margin-block-start: -4px;
       color: var(--text-1);
       font: 400 14px/1.2 var(--sans);
       white-space: nowrap;
