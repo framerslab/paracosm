@@ -1,5 +1,5 @@
 import { Fragment, useId, type CSSProperties, type ReactNode } from 'react';
-import { STATIONS, glyphFor, type AttemptMark, type LineModel, type StationId, type StationState } from './forgeLine';
+import { STATIONS, type AttemptMark, type LineModel, type StationId, type StationState } from './forgeLine';
 import { LINE_STATE_WORDS, OUTCOME_WORDS, STATION_WORDS, STATIONS_LIST_NAME, attemptRow, stationName } from './forgeWords';
 import { OutcomeGlyph } from './OutcomeGlyph';
 import styles from './ForgeLine.module.scss';
@@ -44,7 +44,7 @@ function Cell({ model, station, size }: { model: LineModel; station: StationId; 
  * that attempt's glyph, its words and a chevron, and a link to that attempt.
  */
 function AttemptRow({ mark, onAttempt, href }: { mark: AttemptMark; onAttempt?: (attempt: number) => void; href: string }) {
-  const kind = glyphFor(mark.outcome);
+  const kind = mark.glyph;
   return (
     <div className={styles.fork} data-fork={mark.attempt}>
       <a
@@ -80,10 +80,9 @@ function defaultResult(state: StationState): ReactNode {
  * At trace size the line runs down the trace's left side as a list named
  * "The forge's stations": each station is a button, named by its station
  * and state, that opens its evidence in place, a region named by the
- * station, and closes it again. A
- * station the forge never reached, an unknown one, or one with no evidence
- * has nothing to open: it is marked aria-disabled, its one line says why,
- * and it is left out of the tab order.
+ * station, and closes it again. A station the forge never reached, or one
+ * with no evidence, has nothing to open: it is marked aria-disabled, its one
+ * line says why, and it is left out of the tab order.
  *
  * Every other attempt of the tool leaves the line at the station where it
  * stopped, as one row in the ink with its glyph, its words ("Attempt 1 ·
@@ -112,7 +111,7 @@ export function ForgeLine({ model, size, colour, open, onToggle, stationResult, 
                 {spursHere.length > 0 && (
                   <span className={styles.spur} data-spurs={spursHere.length}>
                     {spursHere.map((s) => (
-                      <OutcomeGlyph key={s.attempt} kind={glyphFor(s.outcome)} size={10} />
+                      <OutcomeGlyph key={s.attempt} kind={s.glyph} size={10} />
                     ))}
                   </span>
                 )}
@@ -130,7 +129,7 @@ export function ForgeLine({ model, size, colour, open, onToggle, stationResult, 
         const state = model.stations[station];
         const evidence = renderEvidence?.(station);
         const hasEvidence = evidence !== undefined && evidence !== null && evidence !== false;
-        const openable = forgeGot(state) && hasEvidence;
+        const openable = state !== 'notReached' && hasEvidence;
         const isOpen = openable && !!open?.has(station);
         const result = stationResult?.(station) ?? defaultResult(state);
         const resultId = `${baseId}-${station}-result`;
@@ -149,6 +148,7 @@ export function ForgeLine({ model, size, colour, open, onToggle, stationResult, 
             data-station={station}
             data-state={state}
             data-open={isOpen || undefined}
+            data-wide={station === 'code' || station === 'tests' || undefined}
             data-rail={railTo(model.stations[STATIONS[i + 1]])}
           >
             <button

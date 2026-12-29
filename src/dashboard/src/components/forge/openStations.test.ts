@@ -11,12 +11,13 @@ import type { SimEvent } from '../../hooks/useSSE';
 import { computeGameState } from '../../hooks/useGameState';
 import { buildToolRegistry } from '../../hooks/toolRegistry.helpers';
 import { forgeLineModel } from './forgeLine';
+import { readForgeTrace } from './forgeTrace';
 import {
   OPEN_STATIONS_KEY,
+  evidenceOf,
   initialOpen,
   keepStations,
   readKeptStations,
-  recordEvidence,
   runKeyOf,
 } from './openStations';
 
@@ -74,7 +75,7 @@ const run = buildToolRegistry(computeGameState([
 const passed = run.getEntryFor(0, 'mars_landing_site_score')!;
 const didNotPass = run.getEntryFor(0, 'radiation_dose_budget')!;
 const opening = (entry: typeof passed, kept: Parameters<typeof initialOpen>[1]) =>
-  [...initialOpen(forgeLineModel(entry, Number.NaN), kept, recordEvidence(entry.outcome === 'passed'))].sort();
+  [...initialOpen(forgeLineModel(entry, Number.NaN), kept, evidenceOf(entry.outcome === 'passed', null))].sort();
 
 test('the stations kept on this run open beside the station that decided the outcome', () => {
   const storage = deviceStorage();
@@ -90,9 +91,16 @@ test('the stations kept on this run open beside the station that decided the out
 test('a kept station with no evidence on this tool stays closed', () => {
   const storage = deviceStorage();
   keepStations(storage, 'session-1', ['judge', 'added', 'code']);
-  // The tool that did not pass opens on Request; its Judge and Added hold nothing, and no tool's Code holds anything.
-  assert.deepEqual(opening(didNotPass, readKeptStations(storage, 'session-1')), ['request']);
-  assert.deepEqual(opening(passed, readKeptStations(storage, 'session-1')), ['added', 'judge']);
+  // The tool that did not pass was never added, so its Added holds nothing. Its Code and Judge say what the run did not keep.
+  assert.deepEqual(opening(didNotPass, readKeptStations(storage, 'session-1')), ['code', 'judge', 'request']);
+  assert.deepEqual(opening(passed, readKeptStations(storage, 'session-1')), ['added', 'code', 'judge']);
+});
+
+test('with a trace, a station opens when the trace holds something of it', () => {
+  const refused = evidenceOf(false, readForgeTrace({ outcome: 'refused', stage: 'code_validation', request: { implementation: { mode: 'sandbox', code: 'x' } } }));
+  assert.deepEqual([refused('request'), refused('code'), refused('judge'), refused('added')], [true, true, false, false]);
+  const approved = evidenceOf(true, readForgeTrace({ outcome: 'approved', stage: 'approved', verdict: { approved: true, confidence: 0.9, reasoning: 'Fine.' } }));
+  assert.deepEqual([approved('code'), approved('tests'), approved('judge'), approved('added')], [true, true, true, true]);
 });
 
 test('a 21st run drops the oldest run\'s set', () => {

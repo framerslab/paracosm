@@ -2,16 +2,24 @@
  * The forge's line: the five stations every forge passes (Request, Code,
  * Tests, Judge, Added), read for one attempt of one actor's tool.
  *
- * This reads the run's record as the dashboard holds it: each forge's
- * `forge_attempt` frame says whether the judge approved it, and a tool a
- * department reported with no frame of its own takes its report's outcome.
- * The record does not say where a forge that did not pass stopped, so its
- * line fills Request alone and reads the three stations after it as
- * unknown; an approved forge fills all five. An earlier attempt's spur and
- * the next attempt's branch leave the line after Request.
+ * Each forge's `forge_attempt` frame holds its trace (forgeTrace.ts), whose
+ * stage says where the forge ended: the stations before it are filled, it
+ * holds the outcome's glyph, and the ones after it were not reached. An
+ * approved forge fills all five.
+ *
+ * A run saved before traces says only whether the judge approved a forge,
+ * and a tool a department reported with no frame of its own takes its
+ * report's outcome. Such a record does not say where a forge that did not
+ * pass stopped, so its line fills Request alone and reads the three stations
+ * after it as unknown.
+ *
+ * An earlier attempt's spur and the next attempt's branch leave the line at
+ * the station where that attempt stopped, or after Request where no trace
+ * says.
  */
-import type { RecordOutcome, ToolEntry } from '../../hooks/useToolRegistry';
+import type { ForgeAttemptRecord, RecordOutcome, ToolEntry } from '../../hooks/useToolRegistry';
 import { getActorColorVar } from '../../hooks/useGameState';
+import { lastStation, traceGlyph, type ForgeTraceView } from './forgeTrace';
 
 export type StationId = 'request' | 'code' | 'tests' | 'judge' | 'added';
 
@@ -32,7 +40,8 @@ export type GlyphKind = 'passed' | 'rejected' | 'notJudged' | 'refused' | 'faile
 export interface AttemptMark {
   attempt: number;
   station: StationId;
-  outcome: RecordOutcome;
+  /** Its outcome's glyph, whose word stands beside it. */
+  glyph: GlyphKind;
 }
 
 export interface LineModel {
@@ -46,13 +55,27 @@ export interface LineModel {
   branch: AttemptMark | null;
 }
 
-/** The glyph of an outcome on the run's record. */
+/** The glyph of an outcome on a record that holds no trace. */
 export function glyphFor(outcome: RecordOutcome): GlyphKind {
   return outcome === 'passed' ? 'passed' : 'didNotPass';
 }
 
-/** Where another attempt leaves the line: the record does not say where a forge stopped, so after Request. */
-const RECORD_FORK: StationId = 'request';
+/** An attempt's glyph: its trace's outcome, which tells a rejection, a refusal and a failure apart, else the record's. */
+export function attemptGlyph(attempt: Pick<ForgeAttemptRecord, 'approved' | 'trace'>): GlyphKind {
+  return attempt.trace ? traceGlyph(attempt.trace) : glyphFor(attempt.approved ? 'passed' : 'did_not_pass');
+}
+
+/** A tool's glyph: its latest attempt's, or its report's outcome where the run holds no attempt. */
+export function toolGlyph(entry: Pick<ToolEntry, 'attempts' | 'outcome'>): GlyphKind {
+  const latest = entry.attempts[entry.attempts.length - 1];
+  return latest ? attemptGlyph(latest) : glyphFor(entry.outcome);
+}
+
+/** Where a forge with a trace ended: its stage's station, or for an error thrown on the way the last one it shows. */
+const stoppedAt = (trace: ForgeTraceView): StationId => trace.station ?? lastStation(trace);
+
+/** Where another attempt leaves the line: where it stopped, and after Request where no trace says. */
+const forkOf = (attempt: ForgeAttemptRecord): StationId => (attempt.trace ? stoppedAt(attempt.trace) : 'request');
 
 function recordLine(outcome: RecordOutcome): Pick<LineModel, 'stations' | 'stop' | 'deciding'> {
   if (outcome === 'passed') {
@@ -66,6 +89,19 @@ function recordLine(outcome: RecordOutcome): Pick<LineModel, 'stations' | 'stop'
     stations: { request: 'reached', code: 'unknown', tests: 'unknown', judge: 'unknown', added: 'notReached' },
     stop: null,
     deciding: 'request',
+  };
+}
+
+/** The line of a forge with its trace: filled up to where it stopped, the outcome's glyph there, the rest not reached. */
+function traceLine(trace: ForgeTraceView): Pick<LineModel, 'stations' | 'stop' | 'deciding'> {
+  if (trace.outcome === 'approved') return recordLine('passed');
+  const station = stoppedAt(trace);
+  const place = STATIONS.indexOf(station);
+  const stateAt = (i: number): StationState => (i < place ? 'reached' : i === place ? 'stopped' : 'notReached');
+  return {
+    stations: { request: stateAt(0), code: stateAt(1), tests: stateAt(2), judge: stateAt(3), added: stateAt(4) },
+    stop: { station, glyph: traceGlyph(trace) },
+    deciding: station,
   };
 }
 
@@ -91,15 +127,14 @@ export function forgeLineModel(entry: ToolEntry, attempt: number): LineModel {
     return { ...recordLine(entry.outcome), spurs: [], branch: null };
   }
   const shownAt = attemptNumber(entry, attempt);
-  const outcomeOf = (approved: boolean): RecordOutcome => (approved ? 'passed' : 'did_not_pass');
   const shown = attempts[shownAt - 1];
   const next = attempts[shownAt];
+  const line = shown.trace ? traceLine(shown.trace) : recordLine(shown.approved ? 'passed' : 'did_not_pass');
   return {
-    ...recordLine(outcomeOf(shown.approved)),
-    spurs: attempts.slice(0, shownAt - 1).map((a) => ({
-      attempt: a.attempt, station: RECORD_FORK, outcome: outcomeOf(a.approved),
-    })),
-    branch: next ? { attempt: next.attempt, station: RECORD_FORK, outcome: outcomeOf(next.approved) } : null,
+    ...line,
+    spurs: attempts.slice(0, shownAt - 1).map((a) => ({ attempt: a.attempt, station: forkOf(a), glyph: attemptGlyph(a) })),
+    // The next attempt followed this one from where this one stopped; after Request where no trace says.
+    branch: next ? { attempt: next.attempt, station: line.stop?.station ?? 'request', glyph: attemptGlyph(next) } : null,
   };
 }
 

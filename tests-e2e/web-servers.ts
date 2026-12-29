@@ -322,7 +322,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       name: 'cohort runs',
       command: 'PORT=3467 npx tsx tests-e2e/support/cohort-run-server.ts',
       ports: [3467],
-      specs: ['forged-tool-view.spec.ts', 'phone-rows-and-grid-window.spec.ts', 'phone-rows-more.spec.ts'],
+      specs: ['forged-tool-parts.spec.ts', 'forged-tool-view.spec.ts', 'phone-rows-and-grid-window.spec.ts', 'phone-rows-more.spec.ts'],
     }),
     // The same server with one finished Mars Genesis pair run stored as a
     // session, built from the engine's kernel and the hosted demo's

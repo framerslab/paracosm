@@ -262,6 +262,15 @@
     padding-bottom: 0;
   }
 
+  // Code and Tests hold wide things: they open under the names, over the
+  // whole width right of the line.
+  .station[data-wide] .evidence {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    max-width: none;
+    padding-bottom: 8px;
+  }
+
   // The row stands in the evidence column, the elbow reaching back across the names.
   .fork {
     --fork-reach: calc(var(--rail-col) / 2 + var(--names-col));

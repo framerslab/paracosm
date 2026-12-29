@@ -1,4 +1,5 @@
 import { useMemo, createContext, useContext } from 'react';
+import type { ForgeTraceView } from '../components/forge/forgeTrace';
 import type { GameState } from './useGameState';
 import { buildToolRegistry } from './toolRegistry.helpers';
 
@@ -24,6 +25,10 @@ export interface ForgeAttemptRecord {
   outputFields: string[];
   /** The ProcessedEvent id of its forge_attempt frame. */
   eventId: string;
+  /** The forge's trace: its code, its tests and the judge's words. Null on a run saved without them. */
+  trace: ForgeTraceView | null;
+  /** The trace's size in bytes when it was over what a run keeps; null otherwise. */
+  traceTooLarge: number | null;
 }
 
 /** Tools, forges and their outcomes. Forges are the forge_attempt frames; passed and didNotPass add up to them. */

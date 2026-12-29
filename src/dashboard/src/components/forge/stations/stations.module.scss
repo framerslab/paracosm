@@ -270,6 +270,227 @@
       &::before { content: none; }
     }
   }
+
+  // A test's card: its hairline is the card's own.
+  .tests {
+    tbody tr + tr td { border-top: 0; }
+
+    td {
+      grid-template-columns: 5.5em minmax(0, 1fr);
+      padding: 4px 0;
+    }
+  }
+
+  // A cell's lines stand in its second column, beside the column's name.
+  .tests td > * { grid-column: 2; }
+}
+
+// ── Code: the code as it ran, its keys and where it ran ───────────────────
+// The two keys share one row at the box's right; what Copy code says stands
+// before them, in the room the row leaves.
+.codeKeys {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+
+  > .switch { flex: none; }
+
+  > .recordSaid {
+    flex: 1 1 0;
+    order: -1;
+    min-width: 0;
+    text-align: right;
+  }
+}
+
+// The code on the code ground, in a box that scrolls inside itself. Its line
+// numbers are drawn, so a copy made by hand holds the code alone.
+.codeBox {
+  --gutter: 3.5ch;
+
+  max-height: 60vh;
+  margin: 0;
+  padding: 12px 0;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font-family: var(--mono);
+  font-size: var(--forge-text-meta);
+  line-height: 1.5;
+  counter-reset: line;
+  tab-size: 2;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  code {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    font: inherit;
+  }
+}
+
+.codeLine {
+  display: block;
+  padding-right: 12px;
+  white-space: pre;
+  counter-increment: line;
+
+  // The number stays at the box's left edge while the code scrolls sideways.
+  &::before {
+    content: counter(line);
+    content: counter(line) #{'/'} '';
+    position: sticky;
+    left: 0;
+    display: inline-block;
+    box-sizing: border-box;
+    width: calc(var(--gutter) + 24px);
+    padding-right: 12px;
+    background: var(--bg-deep);
+    color: var(--forge-quiet);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+    user-select: none;
+  }
+}
+
+.codeBox[data-wrap] {
+  code { width: auto; }
+
+  .codeLine {
+    padding-left: calc(var(--gutter) + 24px);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+
+    &::before { margin-left: calc(-1 * (var(--gutter) + 24px)); }
+  }
+}
+
+// The tools a composed tool chains, in order.
+.steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 1.6em;
+  font-size: var(--forge-text-meta);
+  line-height: 1.4;
+  color: var(--text-1);
+
+  code {
+    margin-left: 8px;
+    font-family: var(--mono);
+    overflow-wrap: anywhere;
+  }
+}
+
+.stepName { font-weight: 600; }
+
+// ── Tests: each test, its answers and its result ──────────────────────────
+// The fields' own table: a hairline between tests, so a test of several
+// lines reads as one.
+.tests {
+  tbody tr + tr td { border-top: 1px solid var(--forge-edge); }
+
+  td { padding-bottom: 8px; }
+}
+
+// One field of a value: it wraps under itself, not under the next field.
+.valueLine {
+  display: block;
+  padding-left: 1ch;
+  text-indent: -1ch;
+}
+
+.valueKey { color: var(--forge-quiet); }
+
+// An answer that is not the one the agent expected: underlined and heavier.
+.valueLine mark {
+  background: none;
+  color: var(--text-1);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--problem);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.testResult {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.testError {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+// ── Judge: its words, and its four checks ─────────────────────────────────
+.judgeWords {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--amber);
+  font-size: var(--forge-text-body);
+  line-height: 1.5;
+  color: var(--text-1);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.checks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: grid;
+    grid-template-columns: 7.5em minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 4px;
+  }
+}
+
+.checkName {
+  font-size: var(--forge-text-meta);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.checkAnswer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--forge-text-meta);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.checkWords {
+  grid-column: 2;
+  display: grid;
+  gap: 4px;
+}
+
+.checkMark {
+  flex-shrink: 0;
+  color: var(--forge-quiet);
+
+  &[data-check-mark='Yes'] { color: var(--green); }
+  &[data-check-mark='No'],
+  &[data-check-mark='Unlikely'] { color: var(--problem); }
 }
 
 // ── Judge: the confidence and its meter ───────────────────────────────────

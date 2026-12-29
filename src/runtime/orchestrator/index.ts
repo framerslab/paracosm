@@ -52,6 +52,7 @@ import {
 } from './commander-setup.js';
 import { applyCommanderPolicy, policyEffectTablesFor, type PolicyEffectTables } from './commander-policy.js';
 import { buildForgeGuidance } from './forge-guidance.js';
+import { forgeTraceBudget, type ForgeTraceFields } from './forge-trace.js';
 import { buildAvailableToolsBlock, buildForgedToolbox, eventToolModifiers, forgedToolNames, recordEventForges, type ForgedLedger } from './tool-ledger.js';
 import { buildCitationCatalog } from '../io/citations-catalog.js';
 import type { Department, HexacoProfile, HexacoSnapshot, TurnOutcome } from '../../engine/core/state.js';
@@ -196,9 +197,10 @@ export interface SimEventPayloadMap {
     inputFields: string[];
     outputFields: string[];
     errorReason?: string;
-    timestamp: string;
+    /** When the forge ended, in epoch milliseconds. */
+    timestamp: number;
     eventIndex?: number;
-  };
+  } & ForgeTraceFields;
   /** Commander is about to read department reports and pick an option. */
   decision_pending: { eventIndex: number };
   /** Commander picked. `reasoning` is the full CoT; `rationale` is the compressed version. */
@@ -1024,13 +1026,18 @@ async function runWithResearch(
     // around each specialist completion emit to attribute forges to the right event.
   // This is the source of truth — the LLM's self-reported `forgedToolsUsed`
   // is supplementary because it frequently omits tools it actually forged.
-  const deptForgeBuckets = new Map<Department, CapturedForge[]>();
+  // Each holds its trace as the run keeps it (forge-trace.ts), so the event,
+  // the artifact's `forgeAttempts` and a saved run hold one record.
+  type RunForge = Omit<CapturedForge, 'trace'> & ForgeTraceFields;
+  const deptForgeBuckets = new Map<Department, RunForge[]>();
+  const traceFieldsOf = forgeTraceBudget();
   // Track current event/turn for forge_attempt SSE emission so each
   // real-time forge can be attributed to the surrounding event.
   let currentEmitContext: { turn: number; time: number; eventIndex: number } = { turn: 0, time: startTime, eventIndex: 0 };
-  const captureForge = (dept: Department) => (record: CapturedForge) => {
+  const captureForge = (dept: Department) => ({ trace, ...record }: CapturedForge) => {
+    const traceFields = traceFieldsOf(trace);
     const bucket = deptForgeBuckets.get(dept) ?? [];
-    bucket.push(record);
+    bucket.push({ ...record, ...traceFields });
     deptForgeBuckets.set(dept, bucket);
     // Feed the cost-tracker rollup so `_cost.forgeStats` ships live on
     // every subsequent SSE payload and finalCost().forgeStats lands in
@@ -1063,6 +1070,7 @@ async function runWithResearch(
       outputFields: outputProps.slice(0, 8),
       errorReason: record.errorReason,
       timestamp: record.timestamp,
+      ...traceFields,
     });
   };
 
@@ -1088,7 +1096,10 @@ async function runWithResearch(
   const activeDepartments = new Set<Department>(resolveActiveDepartments(opts.activeDepartments, sc.departments) as Department[]);
   for (const cfg of sc.departments.filter(d => activeDepartments.has(d.id as Department))) {
     const dept = cfg.id as Department;
-    const wrapped = wrapForgeTool(forgeTool, `${sid}-${dept}`, sid, dept, captureForge(dept), { twinRun: !!twinContext });
+    const wrapped = wrapForgeTool(forgeTool, `${sid}-${dept}`, sid, dept, captureForge(dept), {
+      twinRun: !!twinContext,
+      author: { provider, model: modelConfig.departments || cfg.defaultModel },
+    });
     // call_forged_tool lets this dept execute any tool another dept
     // (or this one) forged in a prior turn. Reuse costs ~zero vs a
     // fresh forge, so including it in the tools array on turn 1 is
@@ -1145,7 +1156,7 @@ async function runWithResearch(
   // `barCheck`: how the choice stands against the bar the decision prompt
   // stated, when it stated one (see checkBarDeparture).
   const allCommanderDecisions: Array<{ turn: number; time: number; eventIndex: number; eventTitle: string; decision: CommanderDecision; outcome: TurnOutcome; barCheck?: BarCheck }> = [];
-  const allForges: Array<CapturedForge & { turn: number; time: number; eventIndex: number }> = [];
+  const allForges: Array<RunForge & { turn: number; time: number; eventIndex: number }> = [];
   const allAgentReactions: Array<{ turn: number; time: number; reactions: import('../agents/agent-reactions.js').AgentReaction[] }> = [];
   const allDirectorEvents: Array<{ turn: number; time: number; eventIndex: number; event: DirectorEvent & { aiWrittenFields?: EventAuthorship }; pacing: string }> = [];
   // Per-turn slots that fill during the inner event loop and then get

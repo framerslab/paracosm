@@ -5,33 +5,44 @@ import { useShareLink } from '../../hooks/useShareLink';
 import { sendForgeEvent } from '../../analytics/forgeEvents';
 import { useToolContext, type RecordOutcome, type ToolEntry } from '../../hooks/useToolRegistry';
 import { ActorTile } from './ActorTile';
-import { STATIONS, attemptNumber, forgeLineModel, glyphFor, lineColour, usesOf, type StationId } from './forgeLine';
+import { STATIONS, attemptGlyph, attemptNumber, forgeLineModel, glyphFor, lineColour, usesOf, type StationId } from './forgeLine';
 import { ForgeLine } from './ForgeLine.tsx';
+import type { ForgeTraceView } from './forgeTrace';
 import {
   ATTEMPT_WORDS,
   CLOSE_TRACE,
   COPY_LINK,
+  JUDGE_NO_VERDICT,
   OPEN_ALL,
   RECORD_OUTCOME_SENTENCES,
   RECORD_WORDS,
   actorLabel,
   attemptCount,
   attemptOfTotal,
+  chainLine,
+  codeLine,
   forgedToolLabel,
   judgeApprovedLine,
+  judgeRejectedLine,
+  stageSentence,
+  testsSentence,
   traceDialogName,
+  traceOutcomeSentence,
   usedTimes,
 } from './forgeWords';
 import { LookKey } from './LookKey';
 import { linkTab, toolLink } from './forgeUrl';
-import { initialOpen, keepStations, readKeptStations, recordEvidence, runKeyOf } from './openStations';
+import { evidenceOf, initialOpen, keepStations, readKeptStations, runKeyOf } from './openStations';
 import { OutcomeGlyph } from './OutcomeGlyph';
 import { RecordPanel, recordFrames } from './RecordPanel';
 import { AddedStation } from './stations/AddedStation';
+import { CodeStation } from './stations/CodeStation';
 import { JudgeStation } from './stations/JudgeStation';
-import { NotRecorded } from './stations/NotRecorded';
+import { NoTrace, NotRecorded } from './stations/NotRecorded';
 import { RecordedReason } from './stations/RecordedReason';
 import { RequestDescription, RequestStation } from './stations/RequestStation';
+import { StopReason } from './stations/StopReason';
+import { TestsStation } from './stations/TestsStation';
 import styles from './TraceDialog.module.scss';
 
 /** What the trace shows, for the page's address: its attempt (0 with none) and its open stations, in the line's order. */
@@ -91,22 +102,32 @@ function deviceStorage(): Storage | null {
   }
 }
 
+/** The code's lines, as its box counts them. */
+const lineCount = (code: string): number => code.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').length;
+
 /**
  * One forged tool's trace, read from the run's record: whose tool it is and
  * its number, one sentence saying what happened to it, and the forge's line
  * of five stations, each a key that opens what the run recorded in place.
  *
- * The record says whether a forge was approved and no more. An approved
- * forge fills its five stations; any other fills Request alone, and the
- * reason the run recorded stands under the head with no station named.
- * Request opens the actor's line and the tool's fields on every forge, Judge
- * the confidence and Added the uses of a passed one; the record holds no
- * code and no tests, so Code and Tests have nothing to open.
+ * Request opens the actor's line, why the agent made the tool and its
+ * fields; Code the code as it ran, or the tools it chains; Tests each test
+ * with its input, the answer the agent expected and the answer the code gave;
+ * Judge the judge's own words and its four checks; Added the tool's uses. A
+ * forge that stopped says why at the station where it did, and the ones
+ * after it read "Not reached".
+ *
+ * A run saved before traces says whether a forge was approved and no more.
+ * An approved forge fills its five stations; any other fills Request alone,
+ * and the reason the run recorded stands under the head with no station
+ * named. Code and Tests open all the same, to say that the run was saved
+ * without them and that a new run keeps them.
  *
  * The trace opens with the station that decided the outcome open: Judge on a
- * passed forge, Request on any other. The stations a visitor opens are kept
- * on this device for the run, and open beside the deciding one on the run's
- * next tool. Open all opens every station that holds evidence.
+ * passed forge, the one that stopped any other, and Request where the record
+ * does not say. The stations a visitor opens are kept on this device for the
+ * run, and open beside the deciding one on the run's next tool. Open all
+ * opens every station that holds evidence.
  *
  * A tool forged more than once opens at its latest attempt, so its head says
  * what its forge said last. Previous attempt and Next attempt swap the trace
@@ -161,10 +182,11 @@ export function TraceDialog({
   const passed = outcome === 'passed';
   const reason = shown ? shown.errorReason : entry.errorReason ?? null;
   const confidence = shown?.confidence ?? entry.confidence;
+  const trace = shown?.trace ?? null;
   const model = forgeLineModel(entry, shownAt);
-  const hasEvidence = useMemo(() => recordEvidence(passed), [passed]);
-  /** The stations whose keys open something: the forge got there and the record holds evidence for it. */
-  const openable = STATIONS.filter((s) => (model.stations[s] === 'reached' || model.stations[s] === 'stopped') && hasEvidence(s));
+  const hasEvidence = useMemo(() => evidenceOf(passed, trace), [passed, trace]);
+  /** The stations whose keys open something: the forge got there, or its record does not say, and there is evidence for it. */
+  const openable = STATIONS.filter((s) => model.stations[s] !== 'notReached' && hasEvidence(s));
 
   // The run the open stations are kept for, and the set this trace opens with.
   const keptFor = useMemo(() => runKeyOf(window.location.href, runKey), [runKey]);
@@ -223,8 +245,8 @@ export function TraceDialog({
   const showAttempt = (n: number, fromRow: boolean) => {
     const next = attemptNumber(entry, n);
     if (next === 0 || next === shownAt) return;
-    const nextPassed = entry.attempts[next - 1].approved;
-    setOpenSet(initialOpen(forgeLineModel(entry, next), [...openSet], recordEvidence(nextPassed)));
+    const { approved, trace: nextTrace } = entry.attempts[next - 1];
+    setOpenSet(initialOpen(forgeLineModel(entry, next), [...openSet], evidenceOf(approved, nextTrace)));
     focusRowRef.current = fromRow ? shownAt : null;
     setChosen(next);
   };
@@ -281,21 +303,33 @@ export function TraceDialog({
     onShowInEventLog();
   };
 
+  /** A traced station's one line; null for one the forge did not reach, which keeps the line's own word for it. */
+  const tracedResult = (station: StationId, of: ForgeTraceView): ReactNode => {
+    if (model.stations[station] === 'notReached') return null;
+    if (station === 'code') return of.mode === 'compose' ? chainLine(of.steps?.length ?? 0) : of.code ? codeLine(lineCount(of.code.text), of.runner) : null;
+    if (station === 'tests' && of.tests.some((test) => test.result !== 'notRun')) return testsSentence(of.tests);
+    if (station === 'judge' && of.judge) {
+      if (of.judge.error) return JUDGE_NO_VERDICT;
+      return of.outcome === 'rejected' ? judgeRejectedLine(of.judge.confidence) : judgeApprovedLine(of.judge.confidence ?? confidence);
+    }
+    return model.stations[station] === 'stopped' ? stageSentence(of.stage) : null;
+  };
+
   // Each closed station's one line. A station the record says nothing of keeps the line's own word for it.
   const stationResult = (station: StationId): ReactNode => {
-    switch (station) {
-      case 'request': return <RequestDescription entry={entry} attempt={shown} />;
-      case 'code': return passed ? <NotRecorded station="code" /> : null;
-      case 'tests': return passed ? <NotRecorded station="tests" /> : null;
-      case 'judge': return passed ? judgeApprovedLine(confidence) : null;
-      case 'added': return passed ? usedTimes(usesOf(entry)) : null;
-    }
+    if (station === 'request') return <RequestDescription entry={entry} attempt={shown} />;
+    if (station === 'added' && passed) return usedTimes(usesOf(entry));
+    if (trace) return tracedResult(station, trace);
+    if (!passed) return null;
+    return station === 'judge' ? judgeApprovedLine(confidence) : station === 'added' ? null : <NotRecorded station={station} />;
   };
 
   // What each station opens: the run's record of it, or nothing where the record holds none.
   const actor = registry.actors[entry.actorIndex];
-  const renderEvidence = (station: StationId): ReactNode => {
-    if (!hasEvidence(station)) return null;
+  const noTrace = (station: 'code' | 'tests' | 'judge') => (
+    <NoTrace station={station} passed={passed} tooLarge={shown?.traceTooLarge ?? null} />
+  );
+  const evidence = (station: StationId): ReactNode => {
     switch (station) {
       case 'request':
         return (
@@ -311,10 +345,19 @@ export function TraceDialog({
             onGoToEvent={onGoToEvent}
           />
         );
-      case 'judge': return <JudgeStation confidence={confidence} />;
-      case 'added': return <AddedStation entry={entry} />;
-      default: return null;
+      case 'code': return trace ? <CodeStation trace={trace} tool={entry.name} /> : noTrace(station);
+      case 'tests': return trace ? <TestsStation trace={trace} tool={entry.name} /> : noTrace(station);
+      case 'judge':
+        if (trace) return <JudgeStation confidence={trace.judge?.confidence ?? null} judge={trace.judge} />;
+        return passed ? <JudgeStation confidence={confidence} /> : noTrace(station);
+      case 'added': return passed ? <AddedStation entry={entry} /> : null;
     }
+  };
+  const renderEvidence = (station: StationId): ReactNode => {
+    if (!hasEvidence(station)) return null;
+    // Where the forge stopped, why comes first. A judge's no gives its reasons in the judge's own words.
+    const stopped = trace !== null && model.stop?.station === station && trace.outcome !== 'rejected';
+    return stopped ? <><StopReason trace={trace} />{evidence(station)}</> : evidence(station);
   };
 
   return (
@@ -426,10 +469,10 @@ export function TraceDialog({
             {entry.name}
           </h2>
           <p className={styles.outcome} data-forge-outcome data-text="heading">
-            <OutcomeGlyph kind={glyphFor(outcome)} size={20} />
-            <span>{RECORD_OUTCOME_SENTENCES[outcome]}</span>
+            <OutcomeGlyph kind={shown ? attemptGlyph(shown) : glyphFor(outcome)} size={20} />
+            <span>{trace ? traceOutcomeSentence(trace) : RECORD_OUTCOME_SENTENCES[outcome]}</span>
           </p>
-          {!passed && <RecordedReason reason={reason} />}
+          {!passed && !trace && <RecordedReason reason={reason} />}
         </div>
 
         <div className={styles.line}>

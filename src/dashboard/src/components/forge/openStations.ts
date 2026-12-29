@@ -9,6 +9,7 @@
  * set a run, for the 20 runs written last.
  */
 import { STATIONS, type LineModel, type StationId } from './forgeLine';
+import type { ForgeTraceView } from './forgeTrace';
 
 /** The storage entry: `{ [runKey: string]: StationId[] }`, at most 20 runs, the oldest dropped. */
 export const OPEN_STATIONS_KEY = 'paracosm:forgeOpenStations';
@@ -73,13 +74,20 @@ export function initialOpen(model: LineModel, kept: StationId[], hasEvidence: (s
 }
 
 /**
- * The stations that hold evidence on the run's record. Request holds the
- * actor's line, what the tool does and its fields on every forge; Judge holds
- * the verdict and Added the uses of a passed forge; the record holds no code
- * and no tests, so Code and Tests hold nothing.
+ * The stations that open something on a forge. With its trace, each station
+ * the forge got to opens what the trace holds of it. With none, on a run
+ * saved before traces, Request opens the actor's line, what the tool does
+ * and its fields; Judge a passed forge's confidence; and Code, Tests and the
+ * Judge of a forge that did not pass open to say what the run did not keep.
+ * Added opens the uses of a passed forge alone.
  */
-export function recordEvidence(passed: boolean): (station: StationId) => boolean {
-  return (station) => station === 'request' || (passed && (station === 'judge' || station === 'added'));
+export function evidenceOf(passed: boolean, trace: ForgeTraceView | null): (station: StationId) => boolean {
+  if (!trace) return (station) => station !== 'added' || passed;
+  return (station) => {
+    if (station === 'added') return passed || trace.station === 'added';
+    if (station === 'judge') return trace.judge !== null;
+    return true;
+  };
 }
 
 /** The run a set is kept for: the replayed session's id, else the run's key, else 'live'. */

@@ -236,6 +236,8 @@ export function createEmergentEngine(
   const judgeConfig = {
     judgeModel,
     promotionModel: judgeModel,
+    // Named in a forge's trace beside the judge's model, as the provider asked for.
+    providerId: provider,
     generateText: llmCb,
     generateTextWithSystem: llmCbWithSystem,
   } as unknown as ConstructorParameters<typeof EmergentJudge>[0];
@@ -418,21 +420,14 @@ export function createCallForgedTool(forgedExecutables: Map<string, ITool>): ITo
 /**
  * Captured forge event — the ground-truth record of an actual forge call,
  * independent of whether the LLM remembered to self-report it in its JSON.
+ *
+ * AgentOS's own capture with its `scope` named as the department it is here:
+ * the forge's name, description, mode and schemas, whether the judge approved
+ * it and how sure it was, the reason it did not pass (240 characters at
+ * most), when it ended, and `trace`, the full record of the forge
+ * (forge-trace.ts says what a run keeps of it).
  */
-export interface CapturedForge {
-  name: string;
-  description: string;
-  mode: string;
-  inputSchema: unknown;
-  outputSchema: unknown;
-  approved: boolean;
-  confidence: number;
-  output: unknown;
-  errorReason?: string;
-  department: string;
-  /** Wall-clock ms timestamp so we can attribute forges to the surrounding event. */
-  timestamp: number;
-}
+export type CapturedForge = Omit<AgentOSCapturedForge, 'scope'> & { department: string };
 
 /**
  * Wrap the raw forge_tool meta-tool so each department's forge attempts
@@ -445,7 +440,8 @@ export interface CapturedForge {
  * without a schema-level migration. Internally the AgentOS version does
  * all the normalization, shape validation, schema inference, and capture
  * — paracosm contributes the pm2-format console logging and the
- * department-shaped capture record.
+ * department-shaped capture record. Whatever AgentOS captures arrives with
+ * it, the forge's trace included.
  */
 export function wrapForgeTool(
   raw: ForgeToolMetaTool,
@@ -456,29 +452,20 @@ export function wrapForgeTool(
   /**
    * `twinRun`: the run has a subject or an intervention, whose text a model
    * can repeat in a tool's name or a judge in its reason, so the lines name
-   * no tool and give no reason.
+   * no tool and give no reason. `author`: the provider and model the
+   * department was asked to run on, which a forge's trace names as the model
+   * asked for.
    */
-  options: { twinRun?: boolean } = {},
+  options: { twinRun?: boolean; author?: { provider?: string; model?: string } } = {},
 ): ITool {
   return wrapForgeToolAgentOS({
     raw,
     agentId,
     sessionId,
     scope: dept,
-    capture: (record: AgentOSCapturedForge) => {
-      capture({
-        name: record.name,
-        description: record.description,
-        mode: record.mode,
-        inputSchema: record.inputSchema,
-        outputSchema: record.outputSchema,
-        approved: record.approved,
-        confidence: record.confidence,
-        output: record.output,
-        errorReason: record.errorReason,
-        department: record.scope ?? dept,
-        timestamp: record.timestamp,
-      });
+    ...(options.author ? { author: options.author } : {}),
+    capture: ({ scope, ...record }: AgentOSCapturedForge) => {
+      capture({ ...record, department: scope ?? dept });
     },
     log: (event: ForgeLogEvent) => {
       const scopeLabel = event.scope ?? dept;
