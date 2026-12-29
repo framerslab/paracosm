@@ -76,6 +76,48 @@ test('a slash after a condition starts a pattern, one after a value divides, and
   assert.deepEqual(codeLines(unsure), { lines: [unsure], laidOut: false });
 });
 
+/** Statements that make a tool's one line long enough to be laid out. */
+const REST = 'const reading=input.first_reading+input.second_reading;'.repeat(4);
+const laid = (statements: string): string => {
+  const { lines, laidOut } = codeLines(`function execute(input){${statements}${REST}return 1;}`);
+  assert.equal(laidOut, true, statements);
+  return lines.join('\n');
+};
+
+test('marks the code keeps apart stay apart where they would read as another, and a division that assigns is one mark', () => {
+  const text = laid('let n=1 .toFixed();n= + +input.x- -input.y;n/=2;n=n++ +n;n=n+ ++input.z;const [first]=input.list;const caf\u00e9=~n;');
+  for (const kept of ['let n = 1 .toFixed();', 'n = + +input.x - -input.y;', 'n /= 2;', 'n = n++ + n;', 'n = n + ++input.z;', 'const [first] = input.list;', 'const caf\u00e9 = ~n;']) {
+    assert.ok(text.includes(kept), `${kept} in\n${text}`);
+  }
+  assert.ok(laid('const f=()=>{return + +input.x};').includes('return + +input.x'));
+});
+
+test('a brace in a template\u2019s own comment or pattern does not end it', () => {
+  for (const template of ['`${/* } */ `a;b`}`', '`${input.x.replace(/}/g,"`")};c`', '`${input.x // }\n};d`']) {
+    assert.ok(laid(`const s=${template};`).includes(`const s = ${template};`), template);
+  }
+});
+
+test('code this reader loses its place in stays as it was written', () => {
+  for (const code of ['const a=\\u0061;', `const s=${'`${'.repeat(40)}1${'}`'.repeat(40)};`]) {
+    const whole = `function execute(input){${code}${REST}return 1;}`;
+    assert.deepEqual(codeLines(whole), { lines: [whole], laidOut: false });
+  }
+});
+
+test('objects in objects without end are not turned into more white space than code', () => {
+  const deep = `function execute(input){return ${'{a:'.repeat(4000)}0${'}'.repeat(4000)};}`;
+  const started = performance.now();
+  assert.deepEqual(codeLines(deep), { lines: [deep], laidOut: false });
+  assert.ok(performance.now() - started < 2_000);
+});
+
+test('code that starts on its second line, ends a note in spaces and breaks an empty block is laid out all the same', () => {
+  const { lines, laidOut } = codeLines(`\nfunction execute(input){// reads both   \nif(input.x){\n}${REST}return 1;}`);
+  assert.equal(laidOut, true);
+  assert.deepEqual(lines.slice(0, 5), ['function execute(input) {', '  // reads both', '  if (input.x) {', '  }', '  const reading = input.first_reading + input.second_reading;']);
+});
+
 test('the longest code a run keeps is laid out at once', () => {
   const code = `function execute(input){return {${Array.from({ length: 6000 }, (_, i) => `field_${i}:input.f${i}`).join(',')}};}`;
   assert.ok(code.length > 120 * 1024);

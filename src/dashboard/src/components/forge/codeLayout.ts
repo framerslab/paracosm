@@ -10,7 +10,9 @@
  * and its value on the next line are two); only more of them are added, after
  * marks where a break changes nothing.
  * Code whose own lines are short is left as it is, and so is code this reader
- * cannot follow to its end.
+ * cannot follow to its end. The lines made here are read again before they are
+ * shown: they hold the same words and marks in the same order, or the code
+ * stays as it was written.
  *
  * @module paracosm/dashboard/forge/codeLayout
  */
@@ -19,42 +21,40 @@
 const LONG_LINE = 160;
 /** An object or a list of arguments up to this long stays on one line. */
 const SHORT = 88;
+/** Templates inside templates deeper than this are followed no further. */
+const DEEPEST = 20;
 
 type Kind = 'word' | 'mark' | 'text' | 'note' | 'line-note';
 interface Token {
   text: string;
   kind: Kind;
+  /** The code has white space before it. */
+  spaced: boolean;
   /** The code breaks its line before it. */
   broke: boolean;
 }
+
+/** A name, a word of the language or the digits of a number. */
+const NAME = /[$\u200c\u200d\p{ID_Continue}]+/uy;
+/** The language's marks. Any other character outside a string means the reader has lost its place. */
+const MARK = /[{}()[\].;,<>=+\-*%&|^!~?:#@]/;
+/** Where a line of code ends. */
+const LINE_END = /[\n\u2028\u2029]/g;
 
 /** Words after which a slash starts a pattern, never a division. */
 const BEFORE_PATTERN = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'instanceof']);
 /** Words whose brackets hold a condition: a slash after them starts a statement, and so a pattern. */
 const CONDITIONAL = new Set(['if', 'while', 'for', 'with']);
 
-/** The end of a template literal that starts at `from`, its `${}` parts read as code; -1 where it has none. */
-function templateEnd(code: string, from: number): number {
+/** The end of a template literal that starts at `from`, its `${}` parts read as the code they are; -1 where it has none. */
+function templateEnd(code: string, from: number, depth: number): number {
   for (let at = from + 1; at < code.length; at += 1) {
     if (code[at] === '\\') at += 1;
     else if (code[at] === '`') return at + 1;
     else if (code[at] === '$' && code[at + 1] === '{') {
-      let depth = 1;
-      for (at += 2; at < code.length && depth > 0; at += 1) {
-        const mark = code[at];
-        if (mark === '{') depth += 1;
-        else if (mark === '}') depth -= 1;
-        else if (mark === '`') {
-          const inner = templateEnd(code, at);
-          if (inner < 0) return -1;
-          at = inner - 1;
-        } else if (mark === '"' || mark === "'") {
-          const inner = stringEnd(code, at);
-          if (inner < 0) return -1;
-          at = inner - 1;
-        }
-      }
-      at -= 1;
+      const part = read(code, at + 2, depth + 1);
+      if (!part) return -1;
+      at = part.end - 1;
     }
   }
   return -1;
@@ -85,8 +85,13 @@ function patternEnd(code: string, from: number): number {
   return -1;
 }
 
-/** The code as its words, marks, strings and comments; null where one of them has no end. */
-function read(code: string): Token[] | null {
+/**
+ * The code from `from` as its words, marks, strings and comments, and where it
+ * ends: the code's own end, or inside a template (`depth` over 0) past the
+ * brace that closes its `${`. Null where one of its parts has no end.
+ */
+function read(code: string, from = 0, depth = 0): { tokens: Token[]; end: number } | null {
+  if (depth > DEEPEST) return null;
   const tokens: Token[] = [];
   /** The last token that is no comment, and the one before it. */
   let last: Token | undefined;
@@ -94,43 +99,62 @@ function read(code: string): Token[] | null {
   /** For each open round bracket, whether it holds a condition; and whether the one closed last did. */
   const conditions: boolean[] = [];
   let conditionClosed = false;
+  /** How many braces of its own stand open. */
+  let braces = 0;
+  let spaced = false;
   let broke = false;
-  let at = 0;
+  let at = from;
   while (at < code.length) {
     const mark = code[at];
-    if (/\s/.test(mark)) { broke ||= mark === '\n' || mark === '\r'; at += 1; continue; }
+    if (/\s/.test(mark)) { spaced = true; broke ||= /[\n\r\u2028\u2029]/.test(mark); at += 1; continue; }
+    if (depth > 0 && mark === '}' && braces === 0) return { tokens, end: at + 1 };
     let end = at + 1;
     let kind: Kind = 'mark';
-    if (mark === '"' || mark === "'") { end = stringEnd(code, at); kind = 'text'; }
-    else if (mark === '`') { end = templateEnd(code, at); kind = 'text'; }
-    else if (mark === '/' && code[at + 1] === '/') { end = code.indexOf('\n', at); if (end < 0) end = code.length; kind = 'line-note'; }
-    else if (mark === '/' && code[at + 1] === '*') { end = code.indexOf('*/', at) + 2; if (end < 2) return null; kind = 'note'; }
+    NAME.lastIndex = at;
+    const name = NAME.exec(code);
+    if (name) {
+      end = at + name[0].length;
+      // A number's own dot and its exponent's sign belong to it.
+      if (/\d/.test(mark)) while (/[\w.]/.test(code[end] ?? '') || /[+-]/.test(code[end] ?? '') && /[eE]/.test(code[end - 1]) && !/^0x/i.test(code.slice(at, at + 2))) end += 1;
+      kind = 'word';
+    } else if (mark === '"' || mark === "'") { end = stringEnd(code, at); kind = 'text'; }
+    else if (mark === '`') { end = templateEnd(code, at, depth); kind = 'text'; }
+    else if (mark === '/' && code[at + 1] === '/') { LINE_END.lastIndex = at; end = LINE_END.exec(code)?.index ?? code.length; kind = 'line-note'; }
+    else if (mark === '/' && code[at + 1] === '*') { end = code.indexOf('*/', at + 2) + 2; if (end < 2) return null; kind = 'note'; }
     else if (mark === '/') {
       // After a brace a slash divides an object or starts a statement, and which is not known here.
       if (last?.text === '}') return null;
-      const counted = (last?.text === '++' || last?.text === '--') && earlier !== undefined && (earlier.kind === 'word' || /^[)\]]$/.test(earlier.text));
+      const counted = (last?.text === '++' || last?.text === '--') && earlier !== undefined && isValueEnd(earlier);
       const pattern = !last || last.kind === 'word' && BEFORE_PATTERN.has(last.text)
         || last.kind === 'mark' && !counted && (last.text === ')' ? conditionClosed : last.text !== ']');
       if (pattern) { end = patternEnd(code, at); kind = 'text'; }
-    } else if (/[\w$]/.test(mark)) {
-      while (/[\w$]/.test(code[end] ?? '')) end += 1;
-      // A number's own dot and its exponent's sign belong to it.
-      if (/^\d/.test(code.slice(at, end))) while (/[\w.]/.test(code[end] ?? '') || /[+-]/.test(code[end] ?? '') && /[eE]$/.test(code.slice(at, end))) end += 1;
-      kind = 'word';
+      else if (code[at + 1] === '=') end = at + 2;
     } else {
-      const sign = /^(?:>>>=|\.\.\.|===|!==|\*\*=|<<=|>>=|>>>|&&=|\|\|=|\?\?=|=>|==|!=|<=|>=|&&|\|\||\?\?|\?\.(?!\d)|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|<<|>>|\*\*)/.exec(code.slice(at, at + 4));
+      if (!MARK.test(mark)) return null;
+      const sign = /^(?:>>>=|\.\.\.|===|!==|\*\*=|<<=|>>=|>>>|&&=|\|\|=|\?\?=|=>|==|!=|<=|>=|&&|\|\||\?\?|\?\.(?!\d)|\+\+|--|\+=|-=|\*=|%=|&=|\|=|\^=|<<|>>|\*\*)/.exec(code.slice(at, at + 4));
       if (sign) end = at + sign[0].length;
     }
     if (end < 0) return null;
-    const token: Token = { text: code.slice(at, end), kind, broke };
-    if (token.text === '(' && kind === 'mark') conditions.push(last?.kind === 'word' && CONDITIONAL.has(last.text));
-    else if (token.text === ')' && kind === 'mark') conditionClosed = conditions.pop() === true;
+    const text = code.slice(at, end);
+    const token: Token = { text: kind === 'line-note' ? text.trimEnd() : text, kind, spaced, broke };
+    if (kind === 'mark') {
+      if (text === '(') conditions.push(last?.kind === 'word' && CONDITIONAL.has(last.text));
+      else if (text === ')') conditionClosed = conditions.pop() === true;
+      else if (text === '{') braces += 1;
+      else if (text === '}') braces -= 1;
+    }
     tokens.push(token);
     if (kind !== 'note' && kind !== 'line-note') [earlier, last] = [last, token];
+    spaced = false;
     broke = false;
     at = end;
   }
-  return tokens;
+  return depth > 0 ? null : { tokens, end: at };
+}
+
+/** Whether a value can end here: a name, a string, a bracket that closes one. */
+function isValueEnd({ kind, text }: Token): boolean {
+  return kind === 'text' || kind === 'word' && !BEFORE_PATTERN.has(text) || kind === 'mark' && (text === ')' || text === ']' || text === '}');
 }
 
 const OPENS: Readonly<Record<string, string>> = { '{': '}', '(': ')', '[': ']' };
@@ -160,8 +184,9 @@ const SPACED = new Set(['=', '==', '===', '!=', '!==', '<', '>', '<=', '>=', '&&
 function joins(tokens: readonly Token[], i: number): boolean {
   const { text } = tokens[i];
   if (text !== '+' && text !== '-') return SPACED.has(text);
-  const before = tokens[i - 1];
-  return before !== undefined && (before.kind === 'text' || before.kind === 'word' && !BEFORE_PATTERN.has(before.text) || /^[)\]}]$/.test(before.text));
+  const [earlier, before] = [tokens[i - 2], tokens[i - 1]];
+  if (before?.text === '++' || before?.text === '--') return earlier !== undefined && isValueEnd(earlier);
+  return before !== undefined && isValueEnd(before);
 }
 
 function spaceBetween(tokens: readonly Token[], i: number, ternary: ReadonlySet<number>): string {
@@ -177,7 +202,10 @@ function spaceBetween(tokens: readonly Token[], i: number, ternary: ReadonlySet<
   if (a.text === '}' && words(b)) return ' ';
   if (b.text === '(' && a.kind === 'word' && /^(?:if|for|while|switch|catch|return|typeof|await|of|in|case)$/.test(a.text)) return ' ';
   if (a.text === ')' && words(b)) return ' ';
-  if (words(b) && a.kind === 'word' || a.kind === 'word' && (b.text === '[' || b.text === '!' || b.text === '-' || b.text === '+') && BEFORE_PATTERN.has(a.text)) return ' ';
+  if (a.kind === 'word' && BEFORE_PATTERN.has(a.text) && /^(?:[[!~]|[+-]{1,2})$/.test(b.text)) return ' ';
+  if (b.text === '[' && /^(?:const|let|var)$/.test(a.text)) return ' ';
+  // Two the code keeps apart, which would read as one mark or one number: `+ +x`, `1 .toFixed()`.
+  if (b.spaced && (/^[+-]/.test(b.text) && a.text.endsWith(b.text[0]) || b.text === '.' && /^\d/.test(a.text))) return ' ';
   return '';
 }
 
@@ -196,8 +224,9 @@ function ternaryColons(tokens: readonly Token[]): Set<number> {
   return colons;
 }
 
+/** The code laid out, a line each; null where it cannot be followed, or where laying it out would change it. */
 function lay(code: string): string | null {
-  const tokens = read(code);
+  const tokens = read(code)?.tokens;
   if (!tokens) return null;
   const paired = pairs(tokens);
   if (!paired) return null;
@@ -220,16 +249,24 @@ function lay(code: string): string | null {
   };
 
   const lines: string[] = [];
+  /** Blocks in blocks without end would be more white space than code: such code stays as it is. */
+  const most = 4 * code.length + 1_024;
+  let size = 0;
   let line = '';
   let indent = 0;
   const end = () => {
-    if (line.trim()) lines.push('  '.repeat(Math.max(0, indent)) + line.trim());
+    const words = line.trim();
+    if (words) {
+      size += 2 * indent + words.length + 1;
+      if (size <= most) lines.push('  '.repeat(Math.max(0, indent)) + words);
+    }
     line = '';
   };
   /** Each brace whose insides stand on lines of their own: where it opens and closes, and whether it holds statements. */
   const open: Array<{ from: number; close: number; block: boolean }> = [];
   let parens = 0;
   for (let i = 0; i < tokens.length; i += 1) {
+    if (size > most) return null;
     const { text, kind, broke } = tokens[i];
     const holder = open.at(-1);
     if (broke) end();
@@ -249,7 +286,7 @@ function lay(code: string): string | null {
       const close = closing.get(i)!;
       const block = isBlock(i);
       // A short object the code keeps on one line, and a block with nothing in it, stay on the line.
-      const whole = close === i + 1 || !block && close - i <= SHORT && !tokens.slice(i + 1, close + 1).some(token => token.broke || token.kind === 'line-note')
+      const whole = (close === i + 1 || !block && close - i <= SHORT) && !tokens.slice(i + 1, close + 1).some(token => token.broke || token.kind === 'line-note')
         ? flat(i, close) : null;
       if (whole !== null && (close === i + 1 || whole.length <= SHORT)) {
         line += whole.slice(1);
@@ -265,21 +302,26 @@ function lay(code: string): string | null {
     else if (text === ',' && holder && !holder.block && inside[i] === holder.from) end();
   }
   end();
-  return lines.join('\n');
+  const laid = lines.join('\n');
+  // Only white space may differ: the same words and marks in the same order, and every line break of the code's own.
+  const again = size <= most ? read(laid)?.tokens : undefined;
+  return again?.length === tokens.length && again.every(({ text, kind, broke }, i) => text === tokens[i].text && kind === tokens[i].kind && (broke || !tokens[i].broke || i === 0))
+    ? laid : null;
 }
 
-/** The code's words with no white space: what laying it out leaves as it was. */
-const bare = (code: string): string => code.replace(/\s+/g, '');
-
-export interface CodeLines { lines: string[]; laidOut: boolean }
+/** A tool's code as the view shows it. */
+export interface CodeLines {
+  /** The lines, in order. */
+  lines: string[];
+  /** Whether the lines were made here, from code whose own were too long to read. */
+  laidOut: boolean;
+}
 
 function readLines(code: string): CodeLines {
-  const own = code.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
-  if (!own.some(line => line.length > LONG_LINE)) return { lines: own, laidOut: false };
-  const laid = lay(code);
-  if (laid === null || bare(laid) !== bare(code)) return { lines: own, laidOut: false };
-  const lines = laid.split('\n');
-  return lines.length > own.filter(line => line.trim()).length ? { lines, laidOut: true } : { lines: own, laidOut: false };
+  const text = code.replace(/\r\n?/g, '\n').replace(/\n+$/, '');
+  const own = text.split('\n');
+  const laid = own.some(line => line.length > LONG_LINE) ? lay(text)?.split('\n') : undefined;
+  return laid && laid.length > own.filter(line => line.trim()).length ? { lines: laid, laidOut: true } : { lines: own, laidOut: false };
 }
 
 /** The code read last: a tool's Code station and the line over it ask for the same one with every render. */
