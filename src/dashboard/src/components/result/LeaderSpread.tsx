@@ -9,8 +9,8 @@
 import type { CSSProperties, ReactNode } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { columnsOf, standingAt, type Cohort, type CohortFigure } from './cohort';
-import { figureTitle, listed, valueWords, type ResultNouns } from './result-words';
-import { SIDES } from './run-result';
+import { figureTitle, listed, valueWords, type ResultNouns } from './resultWords';
+import { SIDES } from './runResult';
 import { SideMark } from './SideMark';
 import styles from './LeaderSpread.module.scss';
 

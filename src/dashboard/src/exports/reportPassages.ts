@@ -4,14 +4,14 @@
  * where the page shows one at a time. It is written from the run's own
  * record, so what a fold hides or a tab leaves out is in the file.
  *
- * @module paracosm/dashboard/exports/report-passages
+ * @module paracosm/dashboard/exports/reportPassages
  */
 import { fatesLine } from '../components/result/PeopleFates';
 import type { Fate } from '../components/result/fates';
 import { judgeWords } from '../components/result/JudgeReasons';
 import { readScores, scoreWords } from '../components/result/JudgeScores';
-import { changeWords, figureTitle, leadSummary, peopleWords, planWords, valueWords } from '../components/result/result-words';
-import { SIDES, lastTogether, type ResultPlan } from '../components/result/run-result';
+import { changeWords, figureTitle, leadSummary, peopleWords, planWords, valueWords } from '../components/result/resultWords';
+import { SIDES, lastTogether, type ResultPlan } from '../components/result/runResult';
 import type { Reaction } from '../components/result/TurnStage';
 import type { RunResultReading } from '../components/result/useRunResult';
 import { isAiWrittenPassage } from '../components/shared/authorship';
@@ -72,7 +72,9 @@ export function reportPassages({ reading, title, why, notes, authored, verdict, 
 
   // The result.
   heading(title);
-  line(why.join(' '), named);
+  // A larger run opens on the judge's summary where it has one, as its page does, and says it once.
+  const opening = cohort && verdict?.mode === 'cohort' && verdict.skipped !== true ? judgeWords(verdict, 0).summary : '';
+  line(opening || why.join(' '), Boolean(opening) || named);
   for (const note of notes) line(note);
   const scores = readScores(judged);
   if (scores.length > 0) {
@@ -81,9 +83,10 @@ export function reportPassages({ reading, title, why, notes, authored, verdict, 
   }
   if (verdict && verdict.skipped !== true) {
     const judge = judgeWords(verdict, result.turns.length);
-    if (judge.headline || judge.summary || judge.split || judge.reasoning) heading('The judge’s reasons');
+    const ranked = cohort && Array.isArray(verdict.rankings) && verdict.rankings.length > 0;
+    if (judge.headline || judge.summary && !opening || judge.split || judge.reasoning || ranked) heading('The judge’s reasons');
     line(judge.headline, true);
-    line(judge.summary, true);
+    if (!opening) line(judge.summary, true);
     line(judge.split && `Where they split${judge.turn === null ? '' : `, turn ${judge.turn}`}: ${judge.split}`, true);
     line(judge.reasoning, true);
     // A larger run's judge ranks the leaders, each with its reason.

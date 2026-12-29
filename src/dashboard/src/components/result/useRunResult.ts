@@ -9,9 +9,9 @@ import type { GameState } from '../../hooks/useGameState';
 import type { ScenarioClientPayload, ScenarioHeaderMetric } from '../../hooks/useScenario';
 import type { RunFacts } from '../../hooks/useSSE';
 import { isJudgedPairVerdict } from '../sim/verdict-stats';
-import { PLAIN_NOUNS, headline, reason, turnFindings, type ResultNouns, type ResultState, type TurnWords } from './result-words';
+import { PLAIN_NOUNS, headline, reason, turnFindings, type ResultNouns, type ResultState, type TurnWords } from './resultWords';
 import { readScores } from './JudgeScores';
-import { otherSide, readRunResult, storyFigure, winnerOf, type ResultFigure, type RunResult, type Side } from './run-result';
+import { otherSide, readRunResult, storyFigure, winnerOf, type ResultFigure, type RunResult, type Side } from './runResult';
 
 export interface RunResultReading {
   result: RunResult;

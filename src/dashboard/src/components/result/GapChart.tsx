@@ -15,9 +15,9 @@
  */
 import { useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from 'react';
 import { AiWritten } from '../shared/AiWritten';
-import { endLabelPlaces, layGapChart, pathOf, scaleFor, tickTurns, type GapGeometry } from './gap-chart';
-import { chartWords, figureTitle, leadChange, plainNumber, valueWords, type ResultNouns } from './result-words';
-import { SIDES, type ResultFigure, type Side } from './run-result';
+import { endLabelPlaces, layGapChart, pathOf, scaleFor, tickTurns, type GapGeometry } from './chartGeometry';
+import { chartWords, figureTitle, leadChange, plainNumber, valueWords, type ResultNouns } from './resultWords';
+import { SIDES, type ResultFigure, type Side } from './runResult';
 import { SideMark } from './SideMark';
 import styles from './GapChart.module.scss';
 

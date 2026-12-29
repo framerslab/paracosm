@@ -39,6 +39,15 @@ describe('how the leaders stand', () => {
     assert.deepEqual(FIVE.figures.map(one => one.label), ['Population', 'Morale', 'Risk']);
   });
 
+  it('reads a percentage’s scale from the scenario’s measure where the run saved its header without it', () => {
+    const saved = { id: 'hull', format: 'percent', label: 'Hull Integrity' };
+    const state = computeGameState([
+      { type: 'status', leader: '', data: { phase: 'parallel', maxTurns: 1, actors: ['Ada', 'Bo', 'Cy'].map(name => ({ name, archetype: '', unit: '', hexaco: {} })) } },
+      ...['Ada', 'Bo', 'Cy'].map((leader, i) => ({ type: 'turn_done', leader, data: { turn: 1, time: 1, metrics: { hull: 70 + i } } })),
+    ] as unknown as Parameters<typeof computeGameState>[0], true);
+    assert.deepEqual(readCohort(state, [saved], [{ ...saved, max: 100, initial: 100 }]).figures[0].values, [[70], [71], [72]]);
+  });
+
   it('finds the middle, the two ends and who stands best, reading which way is better', () => {
     const people = standingAt(figure('population'))!;
     // A leader that stopped stands where it stopped.

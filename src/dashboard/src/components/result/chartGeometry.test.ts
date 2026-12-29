@@ -1,8 +1,8 @@
 /** The space between two leaders' lines: whose it is, where it is cut, and the scale it is drawn on. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { endLabelPlaces, layGapChart, pathOf, scaleFor, stretchesOf, tickTurns } from './gap-chart';
-import type { ResultFigure } from './run-result';
+import { endLabelPlaces, layGapChart, pathOf, scaleFor, stretchesOf, tickTurns } from './chartGeometry';
+import type { ResultFigure } from './runResult';
 
 const figure = (a: Array<number | undefined>, b: Array<number | undefined>, better: 'higher' | 'lower' = 'higher'): ResultFigure => ({
   metric: { id: 'food', format: 'number' }, label: 'Food', better, turns: a.map((_, i) => i + 1), values: [a, b],

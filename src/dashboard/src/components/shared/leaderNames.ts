@@ -41,7 +41,7 @@ const NO_NOUN = '(?:\\s+(?:\\d|(?:a|all|an|at|back|behind|better|both|by|down|ev
  * What follows a verb and never an article: no noun, the other leader, or many things. It tells "A survived with fewer
  * deaths", "A beats B on food" and "A protected colonists" from "A failed tank", "A systems failure" and "A measured, careful plan".
  */
-const AFTER_A_VERB = new RegExp(`^(?:${NO_NOUN}|\\s+B\\b|\\s+(?!${ONE_THING})[a-z]{3,}s(?:\\s+(?:and|or)\\b|${NO_NOUN}))`, 'i');
+const AFTER_A_VERB = new RegExp(`^(?:${NO_NOUN}|\\s+B\\b|\\s+(?!${ONE_THING})(?:[a-z]{3,}s|people|children)(?:\\s+(?:and|or)\\b|${NO_NOUN}))`, 'i');
 
 /**
  * What never follows the article "A": a vowel's sound ("A earned more", and not "A one-off"), the clause's end, or a figure

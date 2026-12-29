@@ -4,9 +4,9 @@
  *
  * All of it is read from the run's own events, so a saved run, a loaded file
  * and a run still playing read the same, and no model is asked anything. The
- * words made from it are result-words.ts.
+ * words made from it are resultWords.ts.
  *
- * @module paracosm/dashboard/result/run-result
+ * @module paracosm/dashboard/result/runResult
  */
 import type { GameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
@@ -123,6 +123,14 @@ export function lastTogether({ alone, finished }: Pick<RunResult, 'alone' | 'fin
   if (alone || finished[0] === finished[1]) return null;
   const side: Side = finished[0] < finished[1] ? 0 : 1;
   return { side, turn: finished[side] };
+}
+
+/** The header's figures with their scale. A run saved before a figure carried its own reads it from the scenario's measure. */
+export function withScale<T extends readonly ScenarioHeaderMetric[] | undefined>(headers: T, measures: readonly ScenarioHeaderMetric[]): T {
+  return headers?.map(metric => {
+    const measure = measures.find(one => one.id === metric.id);
+    return measure ? { ...metric, max: metric.max ?? measure.max, initial: metric.initial ?? measure.initial } : metric;
+  }) as unknown as T;
 }
 
 /** Which of two values leads, reading the figure's direction. */
@@ -280,13 +288,8 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
     (scored.get(metric.id)?.better ?? metric.better ?? measures.find(one => one.id === metric.id)?.better) === 'lower' ? 'lower' : 'higher';
   const labelOf = (metric: ScenarioHeaderMetric): string => scored.get(metric.id)?.label?.trim() || figureLabel(metric);
 
-  // A run saved before a header figure carried its scale reads that from the scenario's own measure too.
-  const scaled = headers?.map(metric => {
-    const measure = measures.find(one => one.id === metric.id);
-    return measure ? { ...metric, max: metric.max ?? measure.max, initial: metric.initial ?? measure.initial } : metric;
-  });
   const rows = last > 0
-    ? pairFigureRows({ ...state, actorIds: ids }, last, scaled, start).map(row => readFigure(row, labelOf(row.metric), directionOf(row.metric)))
+    ? pairFigureRows({ ...state, actorIds: ids }, last, withScale(headers, measures), start).map(row => readFigure(row, labelOf(row.metric), directionOf(row.metric)))
     : [];
   // A figure neither leader recorded has nothing to draw or to compare.
   const figures = rows.filter(figure => figure.values.some(values => values.some(value => value !== undefined)));

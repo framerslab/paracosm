@@ -3,13 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { headline, reason, turnFindings } from '../components/result/result-words';
-import { readRunResult, storyFigure } from '../components/result/run-result';
+import { headline, reason, turnFindings } from '../components/result/resultWords';
+import { readRunResult, storyFigure } from '../components/result/runResult';
 import type { RunResultReading } from '../components/result/useRunResult';
 import { computeGameState } from '../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../hooks/useScenario';
 import type { SimEvent } from '../hooks/useSSE';
-import { reportPassages, type ReportContent } from './report-passages';
+import { reportPassages, type ReportContent } from './reportPassages';
 
 const frames = gunzipSync(readFileSync(new URL('../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
   .toString('utf8').trim().split('\n').map(line => JSON.parse(line) as [string, Record<string, unknown>]);
@@ -72,6 +72,15 @@ test('a turn holds both leaders’ crises, choices, reasons and reports, each un
   // The rule's own sentences are nobody's; the judge's, the people's and the reports' are a model's.
   assert.equal(turn[0].authored, false);
   assert.equal(turn.find(passage => passage.text.startsWith('Liam Kowalski'))!.authored, true);
+});
+
+test('a larger run opens on the judge’s summary, as its page does, and says it once', () => {
+  const verdict = { mode: 'cohort', summary: 'Mira kept the most people.', rankings: [{ rank: 1, actorName: 'Mira Sol', rationale: 'Steady food.' }] };
+  const passages = reportPassages({ ...content, cohort: true, title: 'Mira Sol comes first of 3', why: ['A typical colony ended with 38 colonists.'], verdict, judged: null });
+  assert.deepEqual(passages.slice(0, 4).map(one => [one.heading || one.text, one.authored]), [
+    ['Mira Sol comes first of 3', false], ['Mira kept the most people.', true], ['The judge’s reasons', false], ['1. Mira Sol. Steady food.', true],
+  ]);
+  assert.equal(passages.filter(one => one.text.includes('Mira kept')).length, 1);
 });
 
 test('a leader who stopped earlier has no line at the turns after it', () => {

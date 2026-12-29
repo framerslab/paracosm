@@ -15,8 +15,8 @@ import { AiWritten } from '../shared/AiWritten';
 import { GapChart } from './GapChart';
 import { JudgeReasons, hasJudgeWords } from './JudgeReasons';
 import { JudgeScores, readScores } from './JudgeScores';
-import type { ResultNouns, TurnWords } from './result-words';
-import type { ResultFigure, RunResult } from './run-result';
+import type { ResultNouns, TurnWords } from './resultWords';
+import type { ResultFigure, RunResult } from './runResult';
 import styles from './RunResultView.module.scss';
 
 export interface RunResultViewProps {

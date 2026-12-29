@@ -4,9 +4,9 @@
  * lead changed is a place on the page. Plain geometry, so it runs under
  * node:test; GapChart.tsx draws it.
  *
- * @module paracosm/dashboard/result/gap-chart
+ * @module paracosm/dashboard/result/chartGeometry
  */
-import type { ResultFigure, Side } from './run-result';
+import type { ResultFigure, Side } from './runResult';
 
 export interface Point { x: number; y: number }
 

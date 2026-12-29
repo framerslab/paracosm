@@ -7,7 +7,7 @@
 import * as React from 'react';
 import { CohortResult } from '../result/CohortResult';
 import { cohortTitle } from '../result/cohort';
-import { PLAIN_NOUNS } from '../result/result-words';
+import { PLAIN_NOUNS } from '../result/resultWords';
 import { VerdictDetails } from '../sim/VerdictCard';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import styles from './VerdictModal.module.scss';

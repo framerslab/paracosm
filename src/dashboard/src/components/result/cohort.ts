@@ -10,7 +10,8 @@ import type { GameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import { headerMetricValue } from '../layout/StatsBar.helpers';
 import { figureLabel, undeclaredMetric } from '../sim/pair-figures';
-import { levelWords, listed, valueWords, type ResultNouns } from './result-words';
+import { levelWords, listed, valueWords, type ResultNouns } from './resultWords';
+import { withScale } from './runResult';
 
 /** One figure of every leader, in the units it is shown in. */
 export interface CohortFigure {
@@ -46,8 +47,8 @@ export interface Standing {
 
 /**
  * Reads every leader's figures. `headers` are the scenario's; without them,
- * every figure a leader recorded. `measures` say which way is better for a
- * header a run saved without its direction.
+ * every figure a leader recorded. `measures` say which way is better, and the
+ * scale, for a header a run saved without them.
  */
 export function readCohort(state: GameState, headers: readonly ScenarioHeaderMetric[] | undefined, measures: readonly ScenarioHeaderMetric[] = []): Cohort {
   const frames = state.actorIds.map(id => {
@@ -60,7 +61,7 @@ export function readCohort(state: GameState, headers: readonly ScenarioHeaderMet
   });
   const turns = [...new Set(frames.flatMap(one => [...one.keys()]))].sort((a, b) => a - b);
   const ids = headers ? [] : [...new Set(frames.flatMap(one => [...one.values()].flatMap(metrics => Object.keys(metrics).filter(id => typeof metrics[id] === 'number'))))];
-  const figures = (headers ?? ids.map(undeclaredMetric)).flatMap((metric): CohortFigure[] => {
+  const figures = (withScale(headers, measures) ?? ids.map(undeclaredMetric)).flatMap((metric): CohortFigure[] => {
     const values = frames.map(one => turns.map(turn => {
       const raw = one.get(turn)?.[metric.id];
       return typeof raw === 'number' && Number.isFinite(raw) ? headerMetricValue(raw, metric) : undefined;

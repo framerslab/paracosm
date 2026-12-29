@@ -10,9 +10,9 @@ import { gunzipSync } from 'node:zlib';
 import { computeGameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import type { SimEvent } from '../../hooks/useSSE';
-import { changesUpTo, endValues, lastTogether, leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type PlanEffect, type ResultFigure, type ResultPlan, type RunResult } from './run-result';
+import { changesUpTo, endValues, lastTogether, leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type PlanEffect, type ResultFigure, type ResultPlan, type RunResult } from './runResult';
 import { resultStateOf } from './useRunResult';
-import { amountWords, beganWith, changeWords, chartWords, figureNoun, figureTitle, headline, isMany, leadChange, leadSummary, levelWords, peopleWords, plainNumber, planWords, reason, turnFindings, valueWords, type ResultState } from './result-words';
+import { amountWords, beganWith, changeWords, chartWords, figureNoun, figureTitle, headline, isMany, leadChange, leadSummary, levelWords, peopleWords, plainNumber, planWords, reason, turnFindings, valueWords, type ResultState } from './resultWords';
 
 const frames = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
   .toString('utf8').trim().split('\n').map(line => JSON.parse(line) as [string, Record<string, unknown>]);
@@ -132,14 +132,18 @@ describe('the example run', () => {
   });
 });
 
-/** A run of `turns` turns whose leaders record the figures given, turn by turn, with no plan's outcome. */
+/** A run whose leaders record the figures given, turn by turn, with no plan's outcome. A leader with a shorter list stopped at its end. */
 function runOf(series: Record<string, readonly [readonly number[], readonly number[]]>, metrics: ScenarioHeaderMetric[], leaders = ['Mira Sol', 'Theo Reyes']): RunResult {
   const turns = Object.values(series)[0][0].length;
   const made: SimEvent[] = [{ type: 'status', leader: '', data: { phase: 'parallel', maxTurns: turns, actors: leaders.map(name => ({ name, archetype: '', unit: '', hexaco: {} })) } } as unknown as SimEvent];
   for (let turn = 1; turn <= turns; turn += 1) {
-    leaders.forEach((leader, side) => made.push({
-      type: 'turn_done', leader, data: { turn, time: turn, metrics: Object.fromEntries(Object.entries(series).map(([id, values]) => [id, values[side][turn - 1]])) },
-    } as unknown as SimEvent));
+    leaders.forEach((leader, side) => {
+      const kept = Object.values(series)[0][side].length;
+      if (kept > 0 && turn > kept) return;
+      made.push({
+        type: 'turn_done', leader, data: { turn, time: turn, metrics: Object.fromEntries(Object.entries(series).map(([id, values]) => [id, values[side][turn - 1]])) },
+      } as unknown as SimEvent);
+    });
   }
   return readRunResult({ state: computeGameState(made, true), headers: metrics, measures: metrics });
 }
@@ -349,26 +353,37 @@ describe('other ends', () => {
     const run = runOf({ foodMonthsReserve: [[21, Number.NaN, 20], [19, 27, Number.NaN]] }, [HEADERS[2]]);
     assert.equal(chartWords(run.figures[0], run.names), 'Months of food reserve, turn by turn. Mira Sol: 21, not recorded, 20. Theo Reyes: 19, 27.');
     const start: ResultFigure = { ...run.figures[0], turns: [0, 1, 2], values: [[30, 32, 35], [undefined, 31, 34]] };
+    const long = Array.from({ length: 13 }, (_, i) => (i === 5 ? Number.NaN : 20 + i));
+    const thirteen = runOf({ foodMonthsReserve: [long, long.map((_, i) => 10 + i)] }, [HEADERS[2]]);
+    assert.match(chartWords(thirteen.figures[0], thirteen.names), /Mira Sol: from 20 to 32, with 1 turn not recorded\. Theo Reyes: from 10 to 22\./);
     assert.match(chartWords(start, run.names), /Mira Sol: 30, 32, 35\. Theo Reyes: not recorded, 31, 34\./);
   });
 
   it('compares two leaders’ risks over the turns both finished, in three sentences at most', () => {
-    const run = runOf({ scienceOutput: [[12, 18, 24, 30], [10, 12, 14, 16]] }, [HEADERS[5]]);
+    const run = runOf({ scienceOutput: [[12, 18, 24, 30], [10, 12]] }, [HEADERS[5]]);
+    assert.deepEqual(run.finished, [4, 2]);
     const plan = (risky: boolean) => ({ risky, worked: true, effects: [], crisis: '', reports: new Map() }) as unknown as ResultPlan;
     const early: RunResult = {
-      ...run, startedWith: 30, finished: [4, 2],
+      ...run, startedWith: 30,
       turns: run.turns.map((turn, i) => ({ ...turn, sides: [{ ...turn.sides[0], plans: [plan(i >= 2)] }, { ...turn.sides[1], plans: i < 2 ? [plan(false)] : [] }] as const })),
     };
     assert.deepEqual(reason(early, { kind: 'unjudged' }, early.figures[0], NOUNS), [
-      'Theo Reyes stopped at turn 2, so the two are compared there.', 'Mira Sol’s colony ended ahead on science, 30 to 16.', 'It led from the first turn.',
+      'Theo Reyes stopped at turn 2, so the two are compared there.', 'Mira Sol’s colony ended ahead on science, 18 to 12.', 'It led from the first turn.',
     ]);
+    // Neither has the figure at the turn one stopped at: the turn the values are of is named.
+    const gap = { ...runOf({ scienceOutput: [[12, 18, 24], [10, Number.NaN]] }, [HEADERS[5]]), startedWith: null };
+    assert.equal(reason(gap, { kind: 'unjudged' }, gap.figures[0], NOUNS)[0], 'Theo Reyes stopped at turn 2, so the two are compared at turn 1.');
+    // A tie says what both began with only where there is room for it.
+    const even = { ...runOf({ scienceOutput: [[12, 18, 24], [10, 12]], foodMonthsReserve: [[20, 20, 20], [20, 20]] }, [HEADERS[5], HEADERS[2]]), startedWith: 30 };
+    assert.deepEqual(reason(even, judged(null), even.figures[0], NOUNS), ['Both began with the same 30 colonists.', 'Mira Sol finished ahead on science.', 'Food reserve ended level.']);
+    assert.equal(reason(even, judged(1), even.figures[0], NOUNS).length, 3);
   });
 
   it('says a lead held only where a later turn shows it, and none was taken where the first turn has no record', () => {
     const now = runOf({ foodMonthsReserve: [[20, 30], [25, 27]] }, [HEADERS[2]]);
     assert.deepEqual(reason(now, { kind: 'playing', turn: 2 }, now.figures[0], NOUNS), ['Mira Sol went ahead on food reserve at turn 2.']);
     const late = runOf({ foodMonthsReserve: [[Number.NaN, 20, 25], [Number.NaN, 15, 18]] }, [HEADERS[2]]);
-    assert.deepEqual(reason(late, judged(0), late.figures[0], NOUNS), ['Mira Sol led on food reserve from the first turn.']);
+    assert.deepEqual(reason(late, judged(0), late.figures[0], NOUNS), ['Mira Sol led on food reserve from the first turn both recorded.']);
     assert.ok(!turnFindings(late, late.figures[0], NOUNS).some(one => /goes ahead/.test(one.finding)));
     // Theo Reyes gains most at turn 3 and is still ahead there: nobody falls back.
     const narrows = runOf({ foodMonthsReserve: [[20, 22, 35, 80], [40, 42, 50, 50]] }, [HEADERS[2]]);

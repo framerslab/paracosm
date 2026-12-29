@@ -50,7 +50,7 @@ import { LivingSwarmGrid, type RunField } from '../viz/grid/LivingSwarmGrid';
 import type { ColonyCrowd } from '../viz/grid/fieldCrowd';
 import { ResultKey, TileKey } from '../viz/grid/TileKey';
 import { SideMark } from '../result/SideMark';
-import { peopleWords } from '../result/result-words';
+import { peopleWords } from '../result/resultWords';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { aliveOnlyHere, colonyHistory, colonyStartTime, latestTurn, libraryTime, type RunClock } from './watch-grid.helpers';
 import styles from './WatchGridPanels.module.scss';

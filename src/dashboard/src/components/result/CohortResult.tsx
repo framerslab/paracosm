@@ -14,7 +14,7 @@ import { cohortReason, readRanking, type Cohort } from './cohort';
 import { JudgeReasons, judgeWords } from './JudgeReasons';
 import { scoreWords } from './JudgeScores';
 import { LeaderSpread } from './LeaderSpread';
-import type { ResultNouns } from './result-words';
+import type { ResultNouns } from './resultWords';
 import styles from './CohortResult.module.scss';
 
 /** The verdict as text, for the copy key: the page's headline, the judge's words and the ranking. */

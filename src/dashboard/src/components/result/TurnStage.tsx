@@ -17,8 +17,8 @@ import { AiWritten } from '../shared/AiWritten';
 import { isAiWrittenPassage } from '../shared/authorship';
 import { departmentName, type ToolLine } from '../sim/trace';
 import { SourceLink, ToolName, Verdict } from '../sim/TraceCard';
-import { changeWords, planWords, type ResultNouns, type TurnWords } from './result-words';
-import { SIDES, type ResultFigure, type ResultPlan, type ResultTurn, type Side } from './run-result';
+import { changeWords, planWords, type ResultNouns, type TurnWords } from './resultWords';
+import { SIDES, type ResultFigure, type ResultPlan, type ResultTurn, type Side } from './runResult';
 import { SideMark } from './SideMark';
 import styles from './TurnStage.module.scss';
 

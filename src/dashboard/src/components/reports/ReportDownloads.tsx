@@ -11,7 +11,7 @@ export function ReportDownloads({ title, onSave, provenance, verdict, passages }
   onSave: () => void;
   provenance?: RunProvenance | null;
   verdict?: Record<string, unknown> | null;
-  /** The whole report in words, every turn included, in the page's order (exports/report-passages.ts). */
+  /** The whole report in words, every turn included, in the page's order (exports/reportPassages.ts). */
   passages: () => Passage[];
 }) {
   const [status, setStatus] = useState('');

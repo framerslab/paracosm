@@ -10,8 +10,8 @@ import { TalkWithLink } from '../chat/TalkWithLink';
 import { AiWritten } from '../shared/AiWritten';
 import { departmentName } from '../sim/trace';
 import type { Fate } from './fates';
-import { beganWith, figureNoun, peopleWords, type ResultNouns } from './result-words';
-import { SIDES, lastTogether, type RunResult } from './run-result';
+import { beganWith, figureNoun, peopleWords, type ResultNouns } from './resultWords';
+import { SIDES, lastTogether, type RunResult } from './runResult';
 import { SideMark } from './SideMark';
 import styles from './PeopleFates.module.scss';
 

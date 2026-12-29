@@ -752,10 +752,10 @@ screens show both series for the selected figure in one chart.
 who won and by how much, why in up to three short sentences, the figure it
 turned on drawn over the turns, the judge's scores and the two colonies. A turn
 with no reading breaks the lines there too, and the space between them.
-[run-result.ts](../src/dashboard/src/components/result/run-result.ts) reads
+[runResult.ts](../src/dashboard/src/components/result/runResult.ts) reads
 every figure of the two leaders from the run's events, who led on it and since
 when, and what each plan did.
-[result-words.ts](../src/dashboard/src/components/result/result-words.ts)
+[resultWords.ts](../src/dashboard/src/components/result/resultWords.ts)
 makes the sentences from them by rule, so no model is asked, and a sentence
 says that a plan cost or added something only where the run recorded that as
 the plan's outcome. The headline is told on the figure the winner ended
@@ -775,7 +775,7 @@ other are listed. A run of three leaders or more opens on what a typical one
 ended with, the judge's ranking and where every leader stands on each figure
 ([cohort.ts](../src/dashboard/src/components/result/cohort.ts)); the rest of its
 report follows two of them. The downloads are written from the same words
-([report-passages.ts](../src/dashboard/src/exports/report-passages.ts)), with
+([reportPassages.ts](../src/dashboard/src/exports/reportPassages.ts)), with
 every turn whole.
 
 On Watch, [PairVerdict](../src/dashboard/src/components/sim/PairVerdict.tsx)

@@ -5,7 +5,7 @@
  *
  * @module paracosm/dashboard/result/SideMark
  */
-import type { Side } from './run-result';
+import type { Side } from './runResult';
 import styles from './SideMark.module.scss';
 
 export function SideMark({ side, className }: { side: Side; className?: string }) {

@@ -6,7 +6,7 @@
  */
 import type { CSSProperties } from 'react';
 import { AiWritten } from '../shared/AiWritten';
-import { SIDES } from './run-result';
+import { SIDES } from './runResult';
 import { SideMark } from './SideMark';
 import styles from './JudgeScores.module.scss';
 

@@ -135,7 +135,7 @@ Yes, in two places that hold the same conversations: beside the colonies on Watc
 
 A judge model does, once the last turn is over. It reads both colonies' final figures, scores the two leaders on survival, prosperity, morale and innovation, and names a winner or a tie. No code checks its choice against the figures.
 
-The headline, the sentence under it and each turn's line are not the judge's: they are made by rule from the figures the run recorded, and say that a plan cost or added something only where the run recorded that as the plan's outcome ([`result-words.ts`](../src/dashboard/src/components/result/result-words.ts)). The judge's own words open under **The judge's reasons**, on Watch and in the report. A run whose judge did not answer says so, and shows the same figures without the scores.
+The headline, the sentence under it and each turn's line are not the judge's: they are made by rule from the figures the run recorded, and say that a plan cost or added something only where the run recorded that as the plan's outcome ([`resultWords.ts`](../src/dashboard/src/components/result/resultWords.ts)). The judge's own words open under **The judge's reasons**, on Watch and in the report. A run whose judge did not answer says so, and shows the same figures without the scores.
 
 With three leaders or more the judge ranks them instead, up to 50. A larger run has no ranking: its report shows where every leader stands on each figure.
 

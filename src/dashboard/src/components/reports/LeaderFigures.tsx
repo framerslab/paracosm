@@ -7,9 +7,9 @@
  */
 import { Fragment, useState, type FormEvent } from 'react';
 import type { Cohort, CohortFigure } from '../result/cohort';
-import { stretchesOf } from '../result/gap-chart';
-import { figureTitle, valueWords, type ResultNouns } from '../result/result-words';
-import { SIDES } from '../result/run-result';
+import { stretchesOf } from '../result/chartGeometry';
+import { figureTitle, valueWords, type ResultNouns } from '../result/resultWords';
+import { SIDES } from '../result/runResult';
 import { SideMark } from '../result/SideMark';
 import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';

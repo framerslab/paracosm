@@ -14,9 +14,9 @@
 import { Fragment, useId, useState, type CSSProperties } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { GapChart } from './GapChart';
-import { tickTurns } from './gap-chart';
-import { figureTitle, valueWords, type ResultNouns } from './result-words';
-import { SIDES, endGap, endValues, leadStrength, type ResultFigure } from './run-result';
+import { tickTurns } from './chartGeometry';
+import { figureTitle, valueWords, type ResultNouns } from './resultWords';
+import { SIDES, endGap, endValues, leadStrength, type ResultFigure } from './runResult';
 import { SideMark } from './SideMark';
 import styles from './LeadMatrix.module.scss';
 
