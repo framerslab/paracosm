@@ -239,8 +239,16 @@ test('an example starts the brief over, is never called a draft, and goes on fro
     const made = (await result.getByRole('heading', { level: 3 }).innerText()).replace(/^Compiled: /, '');
     await expect(waits).toContainText(`${made} is ready. Load it`);
     await expect(key).toHaveAccessibleName(`Load ${made}`);
+    // While it loads the key is inactive and says so.
+    let load = () => {};
+    const loading = new Promise<void>(resolve => { load = resolve; });
+    await page.route('**/scenario/switch', async route => { await loading; await route.continue(); });
     const again = page.waitForEvent('load');
     await key.click();
+    await expect(key).toHaveText('Loading');
+    await expect(key).toHaveAttribute('aria-disabled', 'true');
+    await expect(waits).toContainText('Loading the new scenario.');
+    load();
     await again;
     await expect(page.getByRole('heading', { level: 1, name: made, exact: true })).toBeVisible();
     await expect(waits).toHaveCount(0);
@@ -289,6 +297,31 @@ test('a short or offline brief stays editable and unsupported files explain the 
     await part.getByRole('button', { name: 'Open Write', exact: true }).click();
     await expect(field).toBeFocused();
     await expect(field).toHaveValue(brief);
+
+    // Reading a link with an empty brief still holds Start inactive and shows Reading without calling it a draft.
+    await field.fill('');
+    await field.blur();
+    await part.getByRole('tab', { name: 'Link', exact: true }).click();
+    await expect(page.getByTestId('start-held')).toHaveCount(0);
+    let finishRead = () => {};
+    const readingLink = new Promise<void>(resolve => { finishRead = resolve; });
+    await page.unroute('**/api/quickstart/fetch-seed');
+    await page.route('**/api/quickstart/fetch-seed', async route => {
+      await readingLink;
+      await route.fulfill({ status: 422, json: { error: 'This page could not be read.' } });
+    });
+    await part.getByRole('textbox', { name: 'Public link' }).fill('https://example.org/empty-brief');
+    await part.getByRole('button', { name: 'Fetch', exact: true }).click();
+    await expect(page.getByTestId('start-key')).toHaveText('Reading');
+    await expect(page.getByTestId('start-key')).toHaveAttribute('aria-disabled', 'true');
+    await expect(page.getByTestId('start-held')).toContainText('Reading into the brief.');
+    await expect(page.getByTestId('start-held').getByRole('link', { name: 'Go to the brief', exact: true })).toBeVisible();
+    await expect(page.getByTestId('start-held').getByRole('button')).toHaveCount(0);
+    await expect(page.getByTestId('start-held')).not.toContainText('your draft');
+    await expect(page.getByTestId('start-held')).not.toContainText('draft brief');
+    finishRead();
+    await expect(part.getByRole('alert')).toHaveText('This page could not be read. Paste the page’s text into Write.');
+    await expect(page.getByTestId('start-held')).toHaveCount(0);
   } finally {
     await context.close();
   }

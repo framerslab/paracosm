@@ -686,7 +686,7 @@ export const heldReady = (made: string): string => `${made} is ready. Load it to
 
 /** Start's sentence while the brief waits and no compile is left today. */
 export const heldNoCompile = (scenario: string): string =>
-  `No compile is left today on the free demo. Go back to ${scenario} to start it.`;
+  `No compile is left today. Go back to ${scenario} to start it.`;
 
 /** The key that takes a picked example out of the brief. */
 export const backTo = (scenario: string): string => `Back to ${scenario}`;
@@ -696,8 +696,19 @@ export const GO_TO_BRIEF = 'Go to the brief';
 
 /** The big key's words while the brief waits: its first line, then what it acts on. */
 export const COMPILE = 'Compile';
+/** The key's first line once the compiled scenario can be loaded. */
 export const LOAD = 'Load';
+/** The inactive key's word while the brief compiles. */
 export const COMPILING = 'Compiling';
+/** The inactive key's word while the compiled scenario loads. */
+export const LOADING_IT = 'Loading';
+/** The inactive key's word while a link or a PDF is read into the brief. */
+export const READING = 'Reading';
+/** Start's sentence while a link or a PDF is read into the brief. */
+export const HELD_READING = 'Reading into the brief. Compile it once it is in.';
+/** Start's sentence while the compiled scenario loads. */
+export const HELD_LOADING = 'Loading the new scenario.';
+/** What Compile acts on where the brief is the visitor's own draft. */
 export const YOUR_BRIEF = 'your brief';
 
 /* Make or choose a scenario: the loaded scenario, the examples and the compile's hint. */

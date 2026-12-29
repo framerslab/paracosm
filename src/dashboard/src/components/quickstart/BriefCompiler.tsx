@@ -79,7 +79,10 @@ export interface LoadedScenario {
 }
 
 /** What the brief can do next, told to the Start band: compile, load what it made, or neither, with no compile left today. */
-export type BriefNext = { does: 'compile' } | { does: 'load'; name: string } | { does: 'none' };
+export type BriefNext = ({ does: 'compile' } | { does: 'load'; name: string } | { does: 'none' }) & {
+  /** What the brief is at just now, so that no step can be taken yet. */
+  busy?: 'reading' | 'loading';
+};
 
 /** The brief's two steps, for the Start band's key. */
 export interface BriefSteps { compile: () => void; load: () => void }
@@ -232,11 +235,15 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   }, [brief]);
   useEffect(() => {
     goToDraft.current = () => {
+      if (reading !== '') {
+        sectionRef.current?.scrollIntoView({ block: 'center' });
+        return;
+      }
       showBrief.current = true;
       setSource('Write');
       setAsked(count => count + 1);
     };
-  }, [goToDraft]);
+  }, [goToDraft, reading]);
   // The Write tab is open: the field comes into the middle of the view, clear
   // of the Run tab's stuck row above and Start's bar below, takes focus, and is
   // marked for a moment. The loaded scenario's text is selected whole, so
@@ -554,9 +561,10 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   });
   const madeName = scenario?.labels.name;
   const noCompile = limited && !resumeAvailable;
+  const busy = loading ? 'loading' : reading !== '' ? 'reading' : undefined;
   useEffect(() => {
-    onNext(madeName !== undefined ? { does: 'load', name: madeName } : { does: noCompile ? 'none' : 'compile' });
-  }, [madeName, noCompile, onNext]);
+    onNext({ ...(madeName !== undefined ? { does: 'load', name: madeName } as const : { does: noCompile ? 'none' : 'compile' } as const), busy });
+  }, [madeName, noCompile, busy, onNext]);
   return (
     <section id="scenario-brief-compiler" ref={sectionRef} className={styles.compiler} data-testid="write-your-own" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} className={styles.heading} data-text="heading">Make or choose a scenario</h2>
