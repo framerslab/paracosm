@@ -10,7 +10,7 @@ import { gunzipSync } from 'node:zlib';
 import { computeGameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import type { SimEvent } from '../../hooks/useSSE';
-import { changesUpTo, endValues, lastTogether, leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type PlanEffect, type ResultPlan, type RunResult } from './run-result';
+import { changesUpTo, endValues, lastTogether, leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type PlanEffect, type ResultFigure, type ResultPlan, type RunResult } from './run-result';
 import { amountWords, beganWith, changeWords, chartWords, figureNoun, figureTitle, headline, isMany, leadChange, leadSummary, levelWords, peopleWords, plainNumber, planWords, reason, turnFindings, valueWords, type ResultState } from './result-words';
 
 const frames = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
@@ -169,14 +169,16 @@ describe('other ends', () => {
     assert.equal(headline(ready, judged(0), storyFigure(ready, 0), lab), 'Mira Sol wins, 22 points ahead on release readiness');
     const revenue = runOf({ arr: [[6, 9], [6, 6]] }, [{ id: 'arr', format: 'number', label: 'ARR', unit: 'USD' }]);
     assert.equal(headline(revenue, judged(0), storyFigure(revenue, 0), lab), 'Mira Sol wins, 50% ahead on ARR');
-    assert.deepEqual(reason(revenue, judged(0), storyFigure(revenue, 0), lab), ['Mira Sol went ahead on ARR at turn 2 and stayed there.']);
+    assert.deepEqual(reason(revenue, judged(0), storyFigure(revenue, 0), lab), ['Mira Sol went ahead on ARR at turn 2.']);
+    const longer = runOf({ arr: [[6, 9, 9], [6, 6, 6]] }, [{ id: 'arr', format: 'number', label: 'ARR', unit: 'USD' }]);
+    assert.deepEqual(reason(longer, judged(0), storyFigure(longer, 0), lab), ['Mira Sol went ahead on ARR at turn 2 and stayed there.']);
     assert.equal(headline(ready, { kind: 'playing', turn: 2 }, storyFigure(ready, undefined), lab), 'After turn 2, Mira Sol is ahead on release readiness, 82% to 60%');
   });
 
   it('says how a run nobody judged ended, the figure and its unit once', () => {
     const revenue = runOf({ arr: [[6, 9], [6, 6]] }, [{ id: 'arr', format: 'number', label: 'ARR', unit: 'USD' }]);
     assert.deepEqual(reason(revenue, { kind: 'unjudged' }, storyFigure(revenue, undefined), lab).map(said => said.replace(/\u00a0/g, ' ')),
-      ['Mira Sol’s lab ended ahead on ARR, 9 USD to 6.', 'It went ahead at turn 2 and stayed there.']);
+      ['Mira Sol’s lab ended ahead on ARR, 9 USD to 6.', 'It went ahead at turn 2.']);
     const science = runOf({ scienceOutput: [[12, 18], [10, 12]] }, [HEADERS[5]]);
     assert.deepEqual(reason(science, { kind: 'stopped', turn: 2 }, storyFigure(science, undefined), NOUNS),
       ['Mira Sol’s colony ended ahead on science, 18 to 12.', 'It led from the first turn.']);
@@ -190,11 +192,11 @@ describe('other ends', () => {
     const [first, second] = run.turns;
     const told: RunResult = { ...run, turns: [first, { ...second, sides: [{ ...second.sides[0], plans: [plan(true, false, [effect(5, false)])] }, { ...second.sides[1], plans: [plan(false, true, [effect(-6, true)])] }] }] };
     assert.deepEqual(reason(told, judged(1), figure, lab), [
-      'At turn 2 a risky plan failed and added 5 points of spec gaming rate to Mira Sol’s lab.', 'Theo Reyes took no risks and led from there.',
+      'At turn 2 a risky plan failed and added 5 points of spec gaming rate to Mira Sol’s lab.', 'Theo Reyes took no risks.',
     ]);
     assert.deepEqual(turnFindings(told, figure, lab)[1], { turn: 2, finding: 'Mira Sol’s plan fails', line: 'It adds 5 points of spec gaming rate. Theo Reyes’s works.' });
     const gained: RunResult = { ...told, turns: [first, { ...second, sides: [{ ...second.sides[0], plans: [] }, told.turns[1].sides[1]] }] };
-    assert.deepEqual(reason(gained, judged(1), figure, lab), ['At turn 2 a cautious plan worked and took off 6 points of spec gaming rate, and Theo Reyes led from there.']);
+    assert.deepEqual(reason(gained, judged(1), figure, lab), ['At turn 2 a cautious plan worked and took off 6 points of spec gaming rate, and Theo Reyes went ahead.']);
   });
 
   it('says a score that runs from 0 to 1, and one of millions, in digits that say something', () => {
@@ -298,6 +300,31 @@ describe('other ends', () => {
   it('reads out a turn with nothing recorded in its place, and stops at the last one recorded', () => {
     const run = runOf({ foodMonthsReserve: [[21, Number.NaN, 20], [19, 27, Number.NaN]] }, [HEADERS[2]]);
     assert.equal(chartWords(run.figures[0], run.names), 'Months of food reserve, turn by turn. Mira Sol: 21, not recorded, 20. Theo Reyes: 19, 27.');
+    const start: ResultFigure = { ...run.figures[0], turns: [0, 1, 2], values: [[30, 32, 35], [undefined, 31, 34]] };
+    assert.match(chartWords(start, run.names), /Mira Sol: 30, 32, 35\. Theo Reyes: not recorded, 31, 34\./);
+  });
+
+  it('compares two leaders’ risks over the turns both finished, in three sentences at most', () => {
+    const run = runOf({ scienceOutput: [[12, 18, 24, 30], [10, 12, 14, 16]] }, [HEADERS[5]]);
+    const plan = (risky: boolean) => ({ risky, worked: true, effects: [], crisis: '', reports: new Map() }) as unknown as ResultPlan;
+    const early: RunResult = {
+      ...run, startedWith: 30, finished: [4, 2],
+      turns: run.turns.map((turn, i) => ({ ...turn, sides: [{ ...turn.sides[0], plans: [plan(i >= 2)] }, { ...turn.sides[1], plans: i < 2 ? [plan(false)] : [] }] as const })),
+    };
+    assert.deepEqual(reason(early, { kind: 'unjudged' }, early.figures[0], NOUNS), [
+      'Theo Reyes stopped at turn 2, so the two are compared there.', 'Mira Sol’s colony ended ahead on science, 30 to 16.', 'It led from the first turn.',
+    ]);
+  });
+
+  it('says a lead held only where a later turn shows it, and none was taken where the first turn has no record', () => {
+    const now = runOf({ foodMonthsReserve: [[20, 30], [25, 27]] }, [HEADERS[2]]);
+    assert.deepEqual(reason(now, { kind: 'playing', turn: 2 }, now.figures[0], NOUNS), ['Mira Sol went ahead on food reserve at turn 2.']);
+    const late = runOf({ foodMonthsReserve: [[Number.NaN, 20, 25], [Number.NaN, 15, 18]] }, [HEADERS[2]]);
+    assert.deepEqual(reason(late, judged(0), late.figures[0], NOUNS), ['Mira Sol led on food reserve from the first turn.']);
+    assert.ok(!turnFindings(late, late.figures[0], NOUNS).some(one => /goes ahead/.test(one.finding)));
+    // Theo Reyes gains most at turn 3 and is still ahead there: nobody falls back.
+    const narrows = runOf({ foodMonthsReserve: [[20, 22, 35, 80], [40, 42, 50, 50]] }, [HEADERS[2]]);
+    assert.ok(!turnFindings(narrows, narrows.figures[0], NOUNS).some(one => /falls back/.test(one.finding)));
   });
 
   it('calls nothing level that nobody can compare yet', () => {

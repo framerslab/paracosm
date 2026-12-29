@@ -71,7 +71,7 @@ export function readCohort(state: GameState, headers: readonly ScenarioHeaderMet
   });
   return {
     names: state.actorIds.map(id => state.actors[id]?.leader?.name?.trim() || id),
-    authored: state.actorIds.map(id => state.actors[id]?.leader?.aiAuthorship?.fields.includes('name') === true),
+    authored: state.actorIds.map(id => state.actors[id]?.leader?.aiAuthorship?.fields?.includes('name') === true),
     turns, figures,
   };
 }
@@ -93,7 +93,7 @@ export function standingAt(figure: CohortFigure, at = Number.POSITIVE_INFINITY):
   return {
     values, middle, low: Math.min(first, last), high: Math.max(first, last),
     best: level ? [] : placed.filter(one => said(one.value) === said(first)).map(one => one.place),
-    leading: new Set(placed.filter(one => !better(quarter, one.value) && better(one.value, middle)).map(one => one.place)),
+    leading: new Set(level ? [] : placed.filter(one => !better(quarter, one.value) && better(one.value, middle)).map(one => one.place)),
   };
 }
 
@@ -112,7 +112,8 @@ export function columnsOf(standing: Standing): { columns: number[][]; centre: (v
   const columnOf = (value: number) => (count === 1 ? 0 : each ? Math.round(value - low) : Math.min(count - 1, Math.floor((value - low) / (high - low) * count)));
   const columns = Array.from({ length: count }, (): number[] => []);
   standing.values.forEach((value, place) => { if (value !== undefined) columns[columnOf(value)].push(place); });
-  return { columns, centre: value => (columnOf(value) + 0.5) / count * 100 };
+  // Between two whole numbers the middle one can stand between their columns.
+  return { columns, centre: value => ((count > 1 && each ? value - low : columnOf(value)) + 0.5) / count * 100 };
 }
 
 /** The leaders in the best quarter of the most figures, and of how many of how many; null where nobody is in more than one. */
@@ -120,7 +121,9 @@ export function standouts(cohort: Cohort): { places: readonly number[]; count: n
   const told = cohort.figures.map(figure => standingAt(figure)).filter((one): one is Standing => one !== null && one.best.length > 0);
   const counts = cohort.names.map((_, place) => told.filter(one => one.leading.has(place)).length);
   const count = Math.max(0, ...counts);
-  return count < 2 ? null : { places: counts.flatMap((one, place) => (one === count ? [place] : [])), count, of: told.length };
+  const places = counts.flatMap((one, place) => (one === count ? [place] : []));
+  // Nobody stands out where everybody does.
+  return count < 2 || places.length === cohort.names.length ? null : { places, count, of: told.length };
 }
 
 /** How a run of many leaders came out, or stands while it plays: what a typical one ended with, and who stands out. */
@@ -182,9 +185,11 @@ export function cohortTitle({ verdict, leaders, turn, maxTurns, playing, stopped
   /** Whose run went on from a turn of an earlier one: "Mira Sol’s colony". */
   again?: string | null;
 }): string {
-  if (playing) return `${leaders} leaders, turn ${turn} of ${maxTurns}`;
+  if (playing) return `${leaders} leaders, turn ${Math.max(1, turn)} of ${maxTurns}`;
   const ranking = verdict?.skipped ? [] : readRanking(verdict);
-  if (ranking[0]?.rank === 1) return `${ranking[0].name} ranks first of ${ranking.length}`;
+  const firsts = ranking.filter(one => one.rank === 1).map(one => one.name);
+  if (firsts.length > 1) return `${firsts.length > 3 ? `${firsts.length} leaders` : listed(firsts)} tie for first of ${ranking.length}`;
+  if (firsts.length === 1) return ranking.length > 1 ? `${firsts[0]} ranks first of ${ranking.length}` : `${firsts[0]} is the one leader the judge ranked`;
   // An older file can have lost the first of the ranking, or all of it: the winner it names came first, and nobody else is said to have.
   const winner = verdict?.mode === 'cohort' && !verdict.skipped && typeof verdict.winner === 'string' ? verdict.winner.trim() : '';
   if (winner) return `${winner} ranks first`;

@@ -1398,7 +1398,7 @@ async function answerClipboard(page: Page, answer: 'ok' | 'refused') {
 async function expectScores(verdict: Locator, names: readonly [string, string], scores: typeof winScores) {
   const part = verdict.getByRole('region', { name: 'The judge’s scores, out of 10' });
   const axes = [['Survival', 'survival'], ['Prosperity', 'prosperity'], ['Morale', 'morale'], ['Innovation', 'innovation']] as const;
-  await expect(part.getByRole('term')).toHaveText(axes.map(([label, axis]) => (Math.abs(scores.a[axis] - scores.b[axis]) < 0.5 ? `${label}level` : label)));
+  await expect(part.getByRole('term')).toHaveText(axes.map(([label, axis]) => (Math.abs(scores.a[axis] - scores.b[axis]) < 0.5 ? `${label} level` : label)));
   await expect(part.getByRole('definition')).toHaveText(axes.flatMap(([, axis]) => [`${names[0]} ${scores.a[axis].toFixed(1)}`, `${names[1]} ${scores.b[axis].toFixed(1)}`]));
 }
 

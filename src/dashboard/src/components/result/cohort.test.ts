@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { computeGameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import type { SimEvent } from '../../hooks/useSSE';
-import { cohortReason, cohortTitle, columnsOf, readCohort, readRanking, standingAt, standouts } from './cohort';
+import { cohortReason, cohortTitle, columnsOf, readCohort, readRanking, standingAt, standouts, type Cohort } from './cohort';
 
 const HEADERS: ScenarioHeaderMetric[] = [
   { id: 'population', format: 'number', label: 'Population', unit: '', initial: 30 },
@@ -90,6 +90,19 @@ describe('how the leaders stand', () => {
   });
 });
 
+it('says nobody stands out where everybody does, and marks a middle between two whole numbers between them', () => {
+  const figureOf = (id: string, ...values: number[]) => ({ metric: { id, format: 'number' as const }, label: id, better: 'higher' as const, values: values.map(value => [value]) });
+  const each: Cohort = {
+    names: ['Mira Sol', 'Theo Reyes', 'Ada Kern'], authored: [false, false, false], turns: [1],
+    figures: [figureOf('a', 9, 1, 1), figureOf('b', 9, 1, 1), figureOf('c', 1, 9, 1), figureOf('d', 1, 9, 1), figureOf('e', 1, 1, 9), figureOf('f', 1, 1, 9)],
+  };
+  assert.equal(standouts(each), null);
+  const two = columnsOf(standingAt(figureOf('people', 10, 10, 11, 11))!);
+  assert.deepEqual([10, 10.5, 11].map(two.centre), [25, 50, 75]);
+  // What reads level has nobody in front.
+  assert.equal(standingAt(figureOf('food', 10.04, 10, 10, 9.96))!.leading.size, 0);
+});
+
 describe('the judge’s ranking', () => {
   const entry = (rank: number, actorName: string, scores: unknown = { survival: 8, prosperity: 7, morale: 6, innovation: 5 }) => ({ rank, actorName, actorIndex: rank - 1, rationale: 'Kept a reserve.', scores });
 
@@ -102,6 +115,8 @@ describe('the judge’s ranking', () => {
   it('heads the page with who came first of those ranked, or says nobody ranked them', () => {
     const title = (verdict: Record<string, unknown> | null, leaders = 4, playing = false) => cohortTitle({ verdict, leaders, turn: 2, maxTurns: 6, playing });
     assert.equal(title({ mode: 'cohort', rankings: [entry(1, 'Mira Sol'), entry(2, 'Theo Reyes'), entry(3, 'Ada Kern')] }), 'Mira Sol ranks first of 3');
+    assert.equal(title({ mode: 'cohort', rankings: [entry(1, 'Mira Sol'), entry(1, 'Theo Reyes'), entry(3, 'Ada Kern')] }), 'Mira Sol and Theo Reyes tie for first of 3');
+    assert.equal(title({ mode: 'cohort', rankings: [entry(1, 'Mira Sol')] }), 'Mira Sol is the one leader the judge ranked');
     // An older file that lost the first entry names nobody as first.
     assert.equal(title({ mode: 'cohort', rankings: [entry(2, 'Theo Reyes'), entry(3, 'Ada Kern'), { rank: 1, actorName: '' }] }), 'The judge ranked 2 leaders');
     // The winner it still names ranked first, with or without a ranking left.

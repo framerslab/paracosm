@@ -102,7 +102,7 @@ function Voices({ said, name, colony, settlement }: { said: readonly Reaction[];
         </p>
       </div>
     ))}
-    {!all && said.length > VOICES && <button type="button" className={styles.edgeKey} onClick={() => setAll(true)}>Show all {said.length} who spoke</button>}
+    {said.length > VOICES && <button type="button" className={styles.edgeKey} aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Show the first ${VOICES}` : `Show all ${said.length} who spoke`}</button>}
   </>;
 }
 
@@ -154,7 +154,9 @@ export function TurnStage({ turn, words, before, after, names, authored, nouns, 
   onTab?: () => void;
 }) {
   const tabs = TABS.filter(([key]) => !records?.length || PART[key] === undefined || records.includes(PART[key]!));
-  const [tab, setTab] = useState<Tab>('reasons');
+  const [chosen, setTab] = useState<Tab>('reasons');
+  // A tab the scenario does not report on is not there to stay on.
+  const tab = tabs.some(([key]) => key === chosen) ? chosen : tabs[0][0];
   const id = useId();
   const keys = useRef<HTMLDivElement>(null);
   const sides: readonly Side[] = alone ? [0] : SIDES;

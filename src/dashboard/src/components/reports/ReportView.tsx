@@ -150,7 +150,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const places = useMemo((): readonly [number, number] => [Math.max(0, actorIds.indexOf(aId ?? '')), Math.max(0, actorIds.indexOf(bId ?? ''))], [actorIds, aId, bId]);
   const followed = useMemo(() => ({ ...state, actorIds: [aId, bId].filter((id): id is string => id !== null) }), [state, aId, bId]);
   const authored = useMemo((): readonly [boolean, boolean] => [aId, bId].map(id => (
-    id !== null && state.actors[id]?.leader?.aiAuthorship?.fields.includes('name') === true)) as [boolean, boolean], [state.actors, aId, bId]);
+    id !== null && state.actors[id]?.leader?.aiAuthorship?.fields?.includes('name') === true)) as [boolean, boolean], [state.actors, aId, bId]);
 
   // Nobody judges a run that went on from a turn of another: the verdict it still holds is that other run's, and
   // nothing the report says or downloads as this run's reads it.
@@ -263,11 +263,12 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const latest = useRef({ select, toWhole, turnNumbers });
   latest.current = { select, toWhole, turnNumbers };
   useEffect(() => {
-    let handled = '';
+    let handled = { href: '', at: 0 };
     const onHistory = (event: Event) => {
-      // Going back fires both events for one address, `popstate` first.
-      if (event.type === 'hashchange' && handled === window.location.href) return;
-      handled = window.location.href;
+      // One move between two addresses fires both events, `popstate` first.
+      const now = performance.now();
+      if (event.type === 'hashchange' && handled.href === window.location.href && now - handled.at < 1_000) return;
+      handled = { href: window.location.href, at: now };
       const named = turnInHash();
       asked.current = null;
       if (named !== null && latest.current.turnNumbers.includes(named)) {
