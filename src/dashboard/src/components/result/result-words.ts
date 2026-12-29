@@ -144,13 +144,18 @@ function howFar(figure: ResultFigure, winner: Side, nouns: ResultNouns): string 
   return `wins, ${Math.round((ratio - 1) * 100)}% ahead on ${noun}`;
 }
 
-/** The same distance as a statement about a run nobody judged, or one still playing: "has more than twice the food". */
-function holds(figure: ResultFigure, side: Side, nouns: ResultNouns, verb: 'has' | 'ended with'): string {
+/** Two values of a figure, their unit said once: "27 months to 17", "88% to 76%". */
+function valuePair(values: readonly [number | undefined, number | undefined], metric: ScenarioHeaderMetric): string {
+  const second = valueWords(values[1], metric);
+  return `${valueWords(values[0], metric)} to ${values[1] === undefined || second.endsWith('%') ? second : plainNumber(values[1])}`;
+}
+
+/** The same distance as a statement about a run nobody judged, or one still playing: "has more than twice the food", "is ahead on science, 18 to 12". */
+function holds(figure: ResultFigure, side: Side, nouns: ResultNouns, playing: boolean): string {
   const values = valuesAt(figure);
-  const noun = figureNoun(figure, nouns);
   const said = howFar(figure, side, nouns);
-  if (said?.startsWith('wins with ')) return `${verb} ${said.slice('wins with '.length)}`;
-  return `${verb} ${valueWords(values[side], figure.metric)} ${isPercent(figure.metric) ? noun : `of ${noun}`} to ${valueWords(values[otherSide(side)], figure.metric)}`;
+  if (said?.startsWith('wins with ')) return `${playing ? 'has' : 'ended with'} ${said.slice('wins with '.length)}`;
+  return `${playing ? 'is' : 'ended'} ahead on ${figureNoun(figure, nouns)}, ${valuePair([values[side], values[otherSide(side)]], figure.metric)}`;
 }
 
 /** Where the run stands, for its headline. */
@@ -182,7 +187,7 @@ export function headline(result: RunResult, state: ResultState, figure: ResultFi
   const after = state.kind === 'stopped' ? `The run stopped at turn ${state.turn}` : `After turn ${state.turn}`;
   if (state.kind === 'stopped') return after;
   return figure && (figure.ahead === 0 || figure.ahead === 1)
-    ? `${after}, ${names[figure.ahead]} ${holds(figure, figure.ahead, nouns, 'has')}` : `${after}, the two are level`;
+    ? `${after}, ${names[figure.ahead]} ${holds(figure, figure.ahead, nouns, true)}` : `${after}, the two are level`;
 }
 
 function aloneHeadline(result: RunResult, state: ResultState, nouns: ResultNouns): string {
@@ -222,9 +227,9 @@ export function reason(result: RunResult, state: ResultState, figure: ResultFigu
   if (result.startedWith !== null) said.push(`Both began with the same ${plainNumber(result.startedWith)} ${nouns.people.toLowerCase()}.`);
   const winner = state.kind === 'judged' ? state.winner : figure?.ahead === 0 || figure?.ahead === 1 ? figure.ahead : null;
   if (!figure || winner === null) return [...said, ...leadSummary(result, nouns)];
-  if (state.kind !== 'judged' && state.kind !== 'judging') {
-    if (state.kind !== 'playing') said.push(`${possessive(names[winner])} ${nouns.settlement} ${holds(figure, winner, nouns, 'ended with')}.`);
-  }
+  // A run nobody judged says first how its two ended, and the sentence after it goes on about the same colony.
+  const ended = state.kind === 'unjudged' || state.kind === 'stopped';
+  if (ended) said.push(`${possessive(names[winner])} ${nouns.settlement} ${holds(figure, winner, nouns, false)}.`);
   const loser = otherSide(winner);
   const [won, lost] = [risksOf(result, winner), risksOf(result, loser)];
   const careful = won.plans > 0 && won.risks === 0 && lost.risks > 0;
@@ -245,8 +250,8 @@ export function reason(result: RunResult, state: ResultState, figure: ResultFigu
     const noun = figureNoun(figure, nouns);
     const opened = figure.turns.find(turn => turn > 0) ?? figure.turns[0];
     said.push(figure.since <= (opened ?? 1)
-      ? `${names[winner]} led on ${noun} from the first turn.`
-      : `${names[winner]} went ahead on ${noun} at turn ${figure.since} and stayed there.`);
+      ? `${ended ? 'It led' : `${names[winner]} led on ${noun}`} from the first turn.`
+      : `${ended ? 'It went ahead' : `${names[winner]} went ahead on ${noun}`} at turn ${figure.since} and stayed there.`);
   }
   if (careful) said.push(`${names[loser]} took ${lost.risks === lost.plans ? 'a risk every turn' : `${lost.risks} ${lost.risks === 1 ? 'risk' : 'risks'}`}, ${names[winner]} none.`);
   else if (won.plans > 0 && lost.plans > 0 && won.risks !== lost.risks) {
@@ -324,11 +329,7 @@ export function turnFindings(result: RunResult, figure: ResultFigure | null, nou
   const valueAt = (side: Side, turn: number) => (figure ? valuesAt(figure, turn)[side] : undefined);
   const whose = (side: Side) => `${possessive(names[side])} ${nouns.settlement}`;
   /** The story figure's two values as a pair, the leader's first, the unit said once: "27 months to 17". */
-  const pair = (first: Side, turn: number) => {
-    const other = valueAt(otherSide(first), turn);
-    const second = valueWords(other, figure!.metric);
-    return `${valueWords(valueAt(first, turn), figure!.metric)} to ${other === undefined || second.endsWith('%') ? second : plainNumber(other)}`;
-  };
+  const pair = (first: Side, turn: number) => valuePair([valueAt(first, turn), valueAt(otherSide(first), turn)], figure!.metric);
 
   return turns.map((one, i): TurnWords => {
     const before = turns[i - 1];
@@ -417,9 +418,12 @@ export function changeWords(figure: ResultFigure, side: Side, turn: number): str
   const [is, was] = [figure.values[side][at], at > 0 ? figure.values[side][at - 1] : undefined];
   if (is === undefined) return '';
   if (was === undefined) return `${figure.label} ${valueWords(is, figure.metric)}`;
-  if (plainNumber(is) === plainNumber(was)) return `${figure.label} holds at ${valueWords(is, figure.metric)}`;
+  // "Modules hold at 3", "Food holds at 21 months".
+  const many = /[^s]s$/.test(figure.label);
+  if (plainNumber(is) === plainNumber(was)) return `${figure.label} ${many ? 'hold' : 'holds'} at ${valueWords(is, figure.metric)}`;
   const unit = valueWords(was, figure.metric).endsWith('%') ? valueWords(was, figure.metric) : `${was < 0 ? '−' : ''}${plainNumber(was)}`;
-  return `${figure.label} ${is > was ? 'rises' : 'falls'} from ${unit} to ${valueWords(is, figure.metric)}`;
+  const moved = is > was ? 'rise' : 'fall';
+  return `${figure.label} ${many ? moved : `${moved}s`} from ${unit} to ${valueWords(is, figure.metric)}`;
 }
 
 /** A colony's people at the end: "37 alive, 16 died, 23 born", what is 0 left out. */

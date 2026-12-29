@@ -62,6 +62,7 @@
   // The words over the line where the lead changed stand over the plot's own top.
   margin-block-start: 22px;
   touch-action: pan-y;
+  container-type: inline-size;
 
   @media (width < 600px) { margin-block-start: 28px; }
 }
@@ -80,7 +81,7 @@
   inset-inline-start: 0;
   inset-block-end: 2px;
   color: var(--text-2);
-  font: 400 14px/1 var(--mono);
+  font: 400 var(--font-read)/1 var(--mono);
 }
 
 .drawing {
@@ -148,16 +149,26 @@
     background: color-mix(in srgb, var(--text-1) 72%, transparent);
   }
 
-  &[data-far] .changeWords { inset-inline: auto 10px; }
+  &[data-far] {
+    --room: var(--x);
+
+    .changeWords { inset-inline: auto 10px; }
+  }
 }
 
+// One line where there is room for it beside the line; on a phone a long name takes a second.
 .changeWords {
   position: absolute;
   inset-block-start: -4px;
   inset-inline-start: 10px;
+  display: -webkit-box;
+  inline-size: max-content;
+  max-inline-size: calc((100cqi - var(--chart-start) - var(--chart-end)) * var(--room, calc(100 - var(--x))) / 100 - 10px);
+  overflow: hidden;
   color: var(--text-1);
   font: 400 var(--font-read)/1.4 var(--sans);
-  white-space: nowrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 // ── The values at the ends of the lines ─────────────────────────────────
@@ -261,7 +272,7 @@ button.tick {
 }
 
 .tickTurn { font-weight: 600; }
-.tickTime { color: var(--text-2); font-family: var(--mono); font-size: 14px; }
+.tickTime { color: var(--text-2); font-family: var(--mono); }
 // The turn on screen, ringed as it is in the table of who led.
 .tick[data-on] .tickTurn { border-radius: 11px; box-shadow: 0 0 0 1px var(--text-1); padding-inline: 7px; }
 

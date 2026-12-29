@@ -65,6 +65,8 @@ for (const width of [320, 390, 640, 800]) {
 
       await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
       const verdict = page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
+      // The judge's own headline opens with the judge's reasons, under the result's.
+      await verdict.getByRole('button', { name: /^The judge’s reasons/ }).click();
       const title = verdict.getByText(headline, { exact: true });
       await expectMark(title);
       await expectQuietPage(page);
@@ -109,7 +111,8 @@ test('a long winner name leaves every word of the verdict headline and its retur
   await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeVisible();
   await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
   const verdict = page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
-  await expect(verdict.getByRole('heading', { name: `${leader} wins.`, exact: true })).toBeVisible();
+  await expect(verdict.getByRole('heading', { name: new RegExp(`^${leader} wins\\b`) })).toBeVisible();
+  await verdict.getByRole('button', { name: /^The judge’s reasons/ }).click();
   const title = verdict.getByText(headline, { exact: true });
   await expectMark(title);
   await settle(verdict);

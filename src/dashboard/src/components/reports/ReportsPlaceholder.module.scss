@@ -12,11 +12,13 @@
   @media (width < 600px) { gap: 16px; font-size: var(--font-read); }
 }
 
-// One key of the heading's row, at its size.
-.key {
-  inline-size: 7rem;
+// The two keys of the heading's row, Share and Download, at their sizes.
+.shareKey, .downloadKey {
+  inline-size: 92px;
   block-size: 44px;
 }
+
+.downloadKey { inline-size: 145px; }
 
 // The bar at the report's foot.
 .bar {

@@ -14,7 +14,7 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { test, expect, type Browser, type Locator, type Page } from '@playwright/test';
-import { measureText, saidOf, type TextMeasure } from '../support/readability.js';
+import { FIGURES, measureText, saidOf, type TextMeasure } from '../support/readability.js';
 import { RUN_LABELS } from '../support/run-view.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored runs live on a local server of their own.');
@@ -100,11 +100,13 @@ const bring = (page: Page, id: string) => report(page).evaluate((root, section) 
   root.scrollTop += root.querySelector(`#${section}`)!.getBoundingClientRect().top - root.getBoundingClientRect().top - 8;
 }, id);
 
-/** Every size and every contrast on the part, at the site's reading figures. */
-function readable(all: readonly TextMeasure[], where: string) {
+/** Every size and every contrast on the part, at the site's reading figures; a mark such as a cross is no word. */
+function readable(measured: readonly TextMeasure[], where: string) {
+  const all = measured.filter(one => /[\p{L}\p{N}]/u.test(one.text));
   expect(all.length, `${where}: words were read`).toBeGreaterThan(10);
-  expect(all.filter(one => one.px < 14).map(saidOf), `${where}: nothing under 14 px`).toEqual([]);
-  expect(all.filter(one => one.ratio < (one.inactive ? 4.5 : 7)).map(saidOf), `${where}: 7:1 or better`).toEqual([]);
+  expect(all.filter(one => one.px < FIGURES.otherPx).map(saidOf), `${where}: nothing under ${FIGURES.otherPx} px`).toEqual([]);
+  expect(all.filter(one => one.ratio < (one.inactive ? FIGURES.glyphRatio : FIGURES.otherRatio)).map(saidOf), `${where}: 7:1 or better`).toEqual([]);
+  expect(measured.filter(one => one.ratio < FIGURES.glyphRatio).map(saidOf), `${where}: the marks`).toEqual([]);
 }
 
 for (const look of LOOKS) {
@@ -389,8 +391,10 @@ test('Play runs the lines, the colonies and the words from turn 1 to the end tog
 });
 
 test('the lines draw themselves once as the verdict comes on screen, and under reduced motion everything stands complete', async ({ browser }) => {
+  // Under reduced motion the site gives every change a hundredth of a millisecond: that is no motion.
   const running = (page: Page) => page.evaluate(() => document.getAnimations()
-    .filter(one => one.playState === 'running' && (one.effect as KeyframeEffect).target instanceof Element && ((one.effect as KeyframeEffect).target as Element).closest('[data-testid="run-result"]')).length);
+    .filter(one => one.playState === 'running' && Number(one.effect?.getComputedTiming().duration) > 20
+      && (one.effect as KeyframeEffect).target instanceof Element && ((one.effect as KeyframeEffect).target as Element).closest('[data-testid="run-result"]')).length);
   const moving = await open(browser, { motion: 'no-preference', at: '&tab=sim&watchTurn=6' });
   try {
     await expect(line(moving.page)).toHaveAttribute('aria-valuenow', '6', { timeout: 30_000 });

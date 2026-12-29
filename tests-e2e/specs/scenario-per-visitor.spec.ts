@@ -367,13 +367,13 @@ test.describe('Scenario per visitor @scenario', () => {
 
     // This page holds no pick, so it is on Mars Genesis.
     await openSaved('mars-genesis');
-    await expect(page.locator('#turn-1')).toBeVisible();
+    await openReportTurn(page, 1);
     await expect(forkButton()).toHaveCount(1);
 
     await expect(page.getByRole('note')).toHaveCount(0);
 
     await openSaved('atlas-lab');
-    await expect(page.locator('#turn-1')).toBeVisible();
+    await openReportTurn(page, 1);
     await expect(page.getByRole('note')).toContainText('This run is in Atlas Lab');
     await expect(forkButton()).toHaveCount(0);
   });

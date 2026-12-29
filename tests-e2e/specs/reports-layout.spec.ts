@@ -37,7 +37,7 @@ for (const viewport of sizes) {
 
         // The run came back with no verdict, and the report says so as its one heading of the first level.
         await expect(report.getByRole('heading', { level: 1 })).toHaveText('No verdict came back for this run');
-        await expect(wordsOver(page).getByRole('link')).toHaveText(['Result', 'Turns', 'People', 'Tools', 'Sources', 'Details']);
+        await expect(wordsOver(page).getByRole('link')).toHaveText(['Result', 'Who led', 'Turns', 'People', 'Tools', 'Sources', 'Details']);
         for (const name of ['People', 'Tools', 'Sources', 'Details']) {
           await expect(report.getByRole('heading', { level: 2, name, exact: true })).toBeAttached();
         }

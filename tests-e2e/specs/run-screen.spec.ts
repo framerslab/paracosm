@@ -249,7 +249,7 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
         await watch.getByRole('button', { name: 'Back to one turn at a time' }).click();
         await expect(watch.locator('#watch-turn-heading')).toBeFocused();
         await release(page, runKey, 'verdict');
-        await expect(watch.getByText('Stored water protected the colony.', { exact: true })).toBeVisible();
+        await expect((await openReasons(verdictRegion(page))).getByText('Stored water protected the colony.', { exact: true })).toBeVisible();
         await expect(watch.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
         await expectInkOutsideCanvas(watch);
       } finally {
@@ -423,13 +423,13 @@ test('one playhead follows the pair from Watch into Viz', async ({ browser }, in
     await key('Pause').click();
     await release(page, runKey, 'verdict');
     await expect(watch.getByText('The verdict is in. Press Latest to see it, or keep going and it follows turn 6.')).toBeVisible();
-    await expect(watch.getByText('Stored water protected the colony.', { exact: true })).toHaveCount(0);
+    await expect(verdictRegion(page)).toHaveCount(0);
     await key('Latest').click();
     await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
     await expect(key('Back')).toHaveCount(0);
     await expect(key('Forward')).toHaveCount(0);
     await expect(key('Latest')).toHaveCount(0);
-    await expect(watch.getByText('Stored water protected the colony.', { exact: true })).toBeVisible();
+    await expect(verdictRegion(page).getByTestId('run-result')).toBeVisible();
     await key('Watch it again').click();
     await turn(1);
     await expect(key('Latest')).toHaveCount(0);
@@ -723,7 +723,7 @@ test('a pair that ends without a verdict reaches the end of its line', async ({ 
     await expect(line.locator('[data-run-mark="end"]')).toHaveAttribute('data-arrived', 'true');
     await watch.getByRole('button', { name: 'Latest', exact: true }).click();
     await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
-    await expect(watch.getByText('No verdict came back for this run.', { exact: true })).toBeVisible();
+    await expect(verdictRegion(page).getByRole('heading', { name: 'No verdict came back for this run', exact: true })).toBeVisible();
   } finally {
     await page.request.post('/clear');
     await context.close();
@@ -1409,8 +1409,8 @@ async function openReasons(verdict: Locator): Promise<Locator> {
   return verdict.getByTestId('judge-reasons');
 }
 
-/** What the page says of this fixture's pair: a judged winner leads on none of its recorded figures by a wide share. */
-const WINS_ON_SCORES = 'Aria Chen wins on the judge’s scores';
+/** What the page says of this fixture's pair: the figure its judged winner ended furthest ahead on. */
+const WINS = 'Aria Chen wins, 50% ahead on science';
 
 test('the pair verdict stays with its run and opens Reports', async ({ browser }, info) => {
   test.setTimeout(480_000);
@@ -1437,7 +1437,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       });
       await context.setOffline(false);
       await expectNoEndNotice(page, runKey);
-      await expect(verdict.getByRole('heading', { name: WINS_ON_SCORES, exact: true })).toBeVisible({ timeout: 30_000 });
+      await expect(verdict.getByRole('heading', { name: WINS, exact: true })).toBeVisible({ timeout: 30_000 });
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
       // A verdict that arrives on its own never takes focus.
       await expect(outcome(page)).not.toBeFocused();
@@ -1472,7 +1472,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       const copyResult = verdict.getByRole('status', { name: 'Verdict copy result' });
       await expect(copyResult).toHaveText('The verdict was copied as text.');
       expect(await page.evaluate(() => (window as unknown as { watchCopies: string[] }).watchCopies)).toEqual([[
-        `${WINS_ON_SCORES}.`,
+        `${WINS}.`,
         'Stored water protected the colony.',
         'The second colony kept more water available.',
         'Where they split, turn 3: The reserve supplied the wells through the dust season.',
@@ -1490,7 +1490,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(page).toHaveURL(/[?&]tab=reports\b/);
       const report = page.getByRole('region', { name: 'Turn-by-turn report' });
       // The report opens on the same words, as its own heading.
-      await expect(report.getByRole('heading', { level: 1, name: WINS_ON_SCORES, exact: true })).toBeVisible();
+      await expect(report.getByRole('heading', { level: 1, name: WINS, exact: true })).toBeVisible();
       await expect(report.getByTestId('turn-stage')).toBeAttached();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       await expect.poll(() => report.evaluate(node => node.scrollTop)).toBe(0);
@@ -1536,7 +1536,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await watch.getByRole('button', { name: 'Latest', exact: true }).click();
       await expect(line).toHaveAttribute('aria-valuetext', 'Verdict');
       await expect(outcome(page)).toBeFocused();
-      await expect(verdict.getByRole('heading', { name: WINS_ON_SCORES, exact: true })).toBeVisible();
+      await expect(verdict.getByRole('heading', { name: WINS, exact: true })).toBeVisible();
       // On a phone the keys stand under the result in one row that scrolls sideways, the filled one first.
       const keys = ['Read the report', 'Talk with the people', 'Change one thing and run it again', 'Share']
         .map(name => verdict.getByRole('button', { name, exact: true }));
@@ -1600,9 +1600,9 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
       await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', 'Verdict');
       await expect(verdict.getByRole('heading', { name: 'No verdict came back for this run', exact: true })).toBeVisible();
       // The figure the two ended furthest apart on is drawn all the same, with what both came to, and no scores beside it.
-      const chart = verdict.locator('[data-figure="population"]');
-      await expect(chart.locator('[data-chart-value="0"]:visible')).toHaveText('14');
-      await expect(chart.locator('[data-chart-value="1"]:visible')).toHaveText('15');
+      const chart = verdict.locator('[data-figure="scienceOutput"]');
+      await expect(chart.locator('[data-chart-value="0"]:visible')).toHaveText('18');
+      await expect(chart.locator('[data-chart-value="1"]:visible')).toHaveText('12');
       await expect(verdict.getByTestId('judge-scores')).toHaveCount(0);
       await expect(verdict.getByRole('button', { name: 'Read the report', exact: true })).toBeVisible();
       await expect(verdict.getByRole('button', { name: /^The judge’s reasons/ })).toHaveCount(0);
@@ -1796,9 +1796,9 @@ test('a run’s end is told once: by Watch where it shows, by one notice on anot
         if (tab === 'reports') await openTab(page, 'reports');
         await releaseVerdict(page, runKey, { winner: 'A', winnerName: pairNames[0], scores: winScores });
         if (tab === 'sim') {
-          await expect(verdictRegion(page).getByRole('heading', { name: WINS_ON_SCORES, exact: true })).toBeVisible();
+          await expect(verdictRegion(page).getByRole('heading', { name: WINS, exact: true })).toBeVisible();
           // The figure's line ends at the last turn, under the year the run counts it as.
-          if (width >= 600) await expect(verdictRegion(page).locator('[data-figure="population"]')).toContainText('62075');
+          if (width >= 600) await expect(verdictRegion(page).locator('[data-figure]')).toContainText('62075');
           await expectNoEndNotice(page, runKey);
           // An end seen on Watch is not told again on the way to another tab.
           await openTab(page, 'reports');
@@ -1940,7 +1940,12 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
     await settle(page.locator('body'));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
     await expect(verdict.getByTestId('judge-scores').getByRole('definition')).toHaveCount(8);
-    expect(await verdict.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true);
+    expect(await verdict.evaluate(node => {
+      const edge = node.getBoundingClientRect().left + node.clientWidth + 1;
+      const past = [...node.querySelectorAll('*')].filter(part => part.getBoundingClientRect().right > edge)
+        .map(part => `${part.tagName.toLowerCase()}.${part.getAttribute('class') ?? ''} "${(part.textContent ?? '').slice(0, 30)}"`);
+      return node.scrollWidth > node.clientWidth + 1 ? past : [];
+    }), 'nothing of the verdict runs past its edge').toEqual([]);
   } finally {
     await saved.close();
   }

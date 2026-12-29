@@ -122,7 +122,7 @@ export function GapChart({ figure, names, authored = [false, false], nouns, alon
         ))}
         <div ref={box} className={styles.drawing} data-draws={draws || undefined}>
           {partial && <Lines drawn={whole} sides={sides} faint />}
-          {changed && <span className={styles.change} data-far={whole.xOf(changed.turn) > 55 || undefined} style={at(whole.xOf(changed.turn))}>
+          {changed && <span className={styles.change} data-far={whole.xOf(changed.turn) > 55 || undefined} style={{ ...at(whole.xOf(changed.turn)), '--x': whole.xOf(changed.turn) } as CSSProperties}>
             <span className={styles.changeWords}><AiWritten authored={authored[changed.side]}>{names[changed.side]}</AiWritten> goes ahead</span>
           </span>}
           <Lines drawn={drawn} sides={sides} />

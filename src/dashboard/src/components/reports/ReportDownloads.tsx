@@ -35,7 +35,7 @@ export function ReportDownloads({ title, onSave, provenance, verdict, passages }
   };
   return (
     <details ref={disclosure} className={styles.downloads} onKeyDown={onKeyDown} onToggle={onToggle}>
-      <summary ref={trigger} role="button">Download</summary>
+      <summary ref={trigger} role="button">Download <span aria-hidden="true">▾</span></summary>
       <div className={styles.popPanel}>
         <div className={styles.popHead}>
           <span>Download the report</span>

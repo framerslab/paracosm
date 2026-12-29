@@ -169,7 +169,8 @@
 .downloads > summary, .savedRunPicker > summary {
   list-style: none;
 
-  &::after { content: '▾'; font-size: 14px; }
+  // The arrow is a mark of its own size, outside the key's name.
+  > span { font-size: 14px; }
   &::-webkit-details-marker { display: none; }
 }
 

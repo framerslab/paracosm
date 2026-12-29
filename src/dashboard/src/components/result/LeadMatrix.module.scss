@@ -217,9 +217,7 @@ td.since { color: var(--text-2); }
       &:not(:has(+ .since)) { margin-inline-end: 128px; }
 
       @media (width < 600px) {
-        font-size: 14px;
-
-        &:not(:has(+ .since)) { margin-inline-end: 112px; }
+        &:not(:has(+ .since)) { margin-inline-end: 118px; }
       }
     }
 

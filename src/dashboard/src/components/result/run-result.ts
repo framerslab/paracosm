@@ -254,11 +254,13 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
     (scored.get(metric.id)?.better ?? metric.better) === 'lower' ? 'lower' : 'higher';
   const labelOf = (metric: ScenarioHeaderMetric): string => scored.get(metric.id)?.label?.trim() || figureLabel(metric);
 
-  const figures = last > 0
+  const rows = last > 0
     ? pairFigureRows({ ...state, actorIds: ids }, last, headers, start).map(row => readFigure(row, labelOf(row.metric), directionOf(row.metric)))
     : [];
+  // A figure neither leader recorded has nothing to draw or to compare.
+  const figures = rows.filter(figure => figure.values.some(values => values.some(value => value !== undefined)));
   const shown = new Set(figures.map(figure => figure.metric.id));
-  const known = new Map([...measures, ...figures.map(figure => figure.metric)].map(metric =>
+  const known = new Map([...measures, ...rows.map(row => row.metric)].map(metric =>
     [metric.id, { metric, label: labelOf(metric), better: directionOf(metric), shown: shown.has(metric.id) }] as const));
 
   const turns = numbers.map((turn): ResultTurn => {

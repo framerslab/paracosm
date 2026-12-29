@@ -24,7 +24,7 @@ export function ReportRunPicker({ replay, scenarioId }: { replay?: string | null
 
   return (
     <details ref={disclosure} className={styles.savedRunPicker} onKeyDown={onKeyDown} onToggle={onToggle}>
-      <summary ref={trigger} role="button">Read another run</summary>
+      <summary ref={trigger} role="button">Read another run <span aria-hidden="true">▾</span></summary>
       <div className={styles.popPanel}>
         <div className={styles.popHead}>
           <span>Saved runs</span>

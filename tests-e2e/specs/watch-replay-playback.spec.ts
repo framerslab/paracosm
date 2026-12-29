@@ -148,14 +148,14 @@ for (const { size, look, reducedMotion } of [
       const allTurns = watch.getByRole('button', { name: 'Back to one turn at a time', exact: true });
       const onScreen = async () => Number(await line.getAttribute('aria-valuenow'));
 
-      await test.step('before Play, Watch shows the position the run line names and one turn, never every turn', async () => {
+      await test.step('before Play, Watch shows the run\'s end, which the run line names, and never every turn', async () => {
         await expect(line).toHaveAttribute('aria-valuetext', LINE_AT_END);
         await expect(key('Watch it again')).toBeEnabled();
         await expect(playKey).toHaveAttribute('aria-pressed', 'false');
-        // The stored run sent no verdict, so its end shows its last turn under the end's own words.
-        await expect(watch.getByRole('region', { name: 'Verdict', exact: true })).toBeVisible();
-        await expect(turnPages).toHaveCount(1);
-        await expect(turnPages).toHaveAccessibleName(pageOf(SIX_TURNS));
+        // The stored run sent no verdict, so its end says so over what the two came to.
+        await expect(watch.getByRole('region', { name: 'Verdict', exact: true })
+          .getByRole('heading', { name: 'No verdict came back for this run', exact: true })).toBeVisible();
+        await expect(turnPages).toHaveCount(0);
         await expect(allTurns).toHaveCount(0);
         await expect(watch.locator('[id^="turn-row-"]')).toHaveCount(0);
         await picture('before-play');

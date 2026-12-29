@@ -25,7 +25,7 @@ export function ReportsPlaceholder() {
             <div className={resultStyles.head}>
               <div className={resultStyles.titleRow}>
                 <div className={resultStyles.title} data-placeholder-box="report-title"><PlaceholderLine width="70%" /></div>
-                <div className={styles.keys}><Placeholder className={own.key} /><Placeholder className={own.key} /></div>
+                <div className={styles.keys}><Placeholder className={own.shareKey} /><Placeholder className={own.downloadKey} /></div>
               </div>
               <div className={`${resultStyles.why} ${watchStyles.why}`}><div>
                 <PlaceholderLine width="96%" />

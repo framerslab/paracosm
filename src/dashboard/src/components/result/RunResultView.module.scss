@@ -59,7 +59,8 @@
   margin-block-start: 6px;
   font: 400 var(--font-read-body)/1.45 var(--sans);
 
-  @container run-result (width >= 880px) { font-size: 20px; line-height: 1.35; }
+  // Two lines at least beside a wide window's figure, as the placeholder draws them: nothing under it moves as the run arrives.
+  @container run-result (width >= 880px) { min-block-size: 2.7em; font-size: 20px; line-height: 1.35; }
 
   > * {
     grid-area: 1 / 1;

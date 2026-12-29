@@ -458,9 +458,9 @@ test('Reports waits for the first turn of an identified run that is starting', a
   try {
     await page.goto('/sim?tab=reports');
     const reports = page.locator('#tabpanel-reports');
-    await expect(reports.getByRole('status').filter({ hasText: 'Awaiting first turn' })).toBeVisible();
+    await expect(reports.getByRole('status').filter({ hasText: 'The report starts when the run’s first turn begins.' })).toBeVisible();
     feed.send(...remaining);
-    await expect(reports.locator('#turn-2')).toBeVisible();
+    await expect(reports.getByTestId('turn-stage')).toBeVisible();
     const paints = await settle(page);
     expect(paints.filter(paint => paint.empty === EMPTY.reports), said(paints)).toEqual([]);
   } finally {

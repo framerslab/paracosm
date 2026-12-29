@@ -110,7 +110,7 @@ describe('the example run', () => {
     const said = (side: 0 | 1, turn: number) => changeWords(food, side, turn).replace(/\u00a0/g, ' ');
     assert.deepEqual([said(0, 2), said(1, 2), said(0, 1)], ['Food falls from 21 to 17 months', 'Food rises from 19 to 27 months', 'Food 21 months']);
     const modules = mars.figures.find(figure => figure.metric.id === 'infrastructureModules')!;
-    assert.equal(changeWords(modules, 0, 2), 'Modules holds at 3');
+    assert.equal(changeWords(modules, 0, 2), 'Modules hold at 3');
   });
 
   it('reads the run as it plays: the newest whole turn, and the turns so far', () => {
@@ -161,6 +161,22 @@ describe('other ends', () => {
     const revenue = runOf({ arr: [[6, 9], [6, 6]] }, [{ id: 'arr', format: 'number', label: 'ARR', unit: 'USD' }]);
     assert.equal(headline(revenue, judged(0), storyFigure(revenue, 0), lab), 'Mira Sol wins, 50% ahead on ARR');
     assert.deepEqual(reason(revenue, judged(0), storyFigure(revenue, 0), lab), ['Mira Sol went ahead on ARR at turn 2 and stayed there.']);
+    assert.equal(headline(ready, { kind: 'playing', turn: 2 }, storyFigure(ready, undefined), lab), 'After turn 2, Mira Sol is ahead on release readiness, 82% to 60%');
+  });
+
+  it('says how a run nobody judged ended, the figure and its unit once', () => {
+    const revenue = runOf({ arr: [[6, 9], [6, 6]] }, [{ id: 'arr', format: 'number', label: 'ARR', unit: 'USD' }]);
+    assert.deepEqual(reason(revenue, { kind: 'unjudged' }, storyFigure(revenue, undefined), lab).map(said => said.replace(/\u00a0/g, ' ')),
+      ['Mira Sol’s lab ended ahead on ARR, 9 USD to 6.', 'It went ahead at turn 2 and stayed there.']);
+    const science = runOf({ science: [[12, 18], [10, 12]] }, [HEADERS[5]]);
+    assert.deepEqual(reason(science, { kind: 'stopped', turn: 2 }, storyFigure(science, undefined), NOUNS),
+      ['Mira Sol’s colony ended ahead on science, 18 to 12.', 'It led from the first turn.']);
+  });
+
+  it('leaves out a figure neither leader recorded', () => {
+    const run = runOf({ population: [[30, 37], [30, 31]] }, HEADERS);
+    assert.deepEqual(run.figures.map(figure => figure.metric.id), ['population']);
+    assert.equal(storyFigure(runOf({ other: [[1], [1]] }, HEADERS), undefined), null);
   });
 
   it('writes an amount in its own unit', () => {
