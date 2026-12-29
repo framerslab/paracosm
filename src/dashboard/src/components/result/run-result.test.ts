@@ -98,9 +98,10 @@ describe('the example run', () => {
     const playing = readRunResult({ state: computeGameState(events, false), headers: HEADERS, measures: HEADERS, upTo: 3 });
     assert.equal(playing.turns.length, 3);
     const figure = storyFigure(playing, undefined);
-    assert.equal(headline(playing, { kind: 'playing', turn: 3 }, figure, NOUNS).replace(/\u00a0/g, ' '), 'After turn 3, Dietrich Voss has more than twice the food reserve');
+    // Three turns in, the widest lead is on modules: 9 to 3.
+    assert.equal(headline(playing, { kind: 'playing', turn: 3 }, figure, NOUNS), 'After turn 3, Dietrich Voss has three times the modules');
     assert.equal(headline(playing, { kind: 'unjudged' }, figure, NOUNS), 'No verdict came back for this run');
-    assert.match(reason(playing, { kind: 'unjudged' }, figure, NOUNS).join(' '), /Dietrich Voss’s colony ended with more than twice the food reserve\./);
+    assert.match(reason(playing, { kind: 'unjudged' }, figure, NOUNS).join(' '), /Dietrich Voss’s colony ended with three times the modules\./);
   });
 });
 

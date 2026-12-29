@@ -91,8 +91,10 @@ function howFar(figure: ResultFigure, winner: Side, nouns: ResultNouns): string 
     return ratio < 0.5 ? `wins with less than half the ${noun}` : `wins, ${Math.round((1 - ratio) * 100)}% lower on ${noun}`;
   }
   if (ratio > 10) return `wins with more than ten times the ${noun}`;
-  if (ratio > 2) return `wins with more than ${NUMBERS[Math.min(5, Math.floor(ratio === Math.floor(ratio) ? ratio - 1 : ratio))]} the ${noun}`;
-  if (ratio >= 1.9) return `wins with about twice the ${noun}`;
+  const whole = Math.round(ratio);
+  if (whole >= 2 && whole <= 5 && Math.abs(ratio - whole) < 0.05) return `wins with ${NUMBERS[whole]} the ${noun}`;
+  if (ratio > 2) return `wins with more than ${NUMBERS[Math.min(5, Math.floor(ratio))]} the ${noun}`;
+  if (ratio >= 1.9) return `wins with almost twice the ${noun}`;
   if (isPercent(figure.metric)) return `wins, ${plainNumber(won - lost)} points ahead on ${noun}`;
   return `wins, ${Math.round((ratio - 1) * 100)}% ahead on ${noun}`;
 }
