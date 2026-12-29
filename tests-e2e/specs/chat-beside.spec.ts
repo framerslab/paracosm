@@ -359,7 +359,17 @@ for (const { size, look } of [{ size: WIDE, look: 'dark' }, { size: WIDE, look: 
         await expect(link).toBeFocused();
       });
 
+      // A phone's card lies over the play keys, the Talk key among them: its own key is the way in there.
       if (!phone) {
+        await test.step('a press on the Talk key puts his card away too, and it is back as the panel closes', async () => {
+          await talkKey(watch(page)).click();
+          await expect(chat(page)).toBeVisible();
+          await expect(erik).toBeHidden();
+          await page.keyboard.press('Escape');
+          await expect(chat(page)).toBeHidden();
+          await expect(erik).toBeVisible();
+        });
+
         await test.step('while it is open a person pressed on the grid shows their card over the fields, and is a key press from the panel', async () => {
           await link.press('Enter');
           await expect(messageTo(page, 'Erik')).toBeFocused();
@@ -599,6 +609,14 @@ test("a turn's link leaves a phone's conversation for that turn", async ({ brows
     await expect(page.locator('#watch-turn-heading')).toBeFocused();
     await talkKey(watch(page)).click();
     await expect(answerTo(page, 'What happened at turn 2?')).toBeVisible();
+    // So does the link on the Chat page, where the panel was left open on Watch: the turn is in view, not the panel.
+    await chat(page).getByRole('button', { name: 'More', exact: true }).click();
+    await chat(page).getByRole('dialog').getByRole('button', { name: 'Open in Chat', exact: true }).click();
+    await expect(place(page)).toHaveAttribute('data-chat-place', 'page');
+    await turnLink(page).click();
+    await expect(chat(page)).toBeHidden();
+    await onTurn(page, turn);
+    await expect(page.locator('#watch-turn-heading')).toBeInViewport();
   } finally {
     await context.close();
   }
