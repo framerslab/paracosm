@@ -506,6 +506,85 @@ test('the run plays on while an answer writes itself out beside it', async ({ br
   }
 });
 
+test('a long answer is read from its question, while it is written and once it is whole, and follows on where the reader is at its end', async ({ browser, request }, info) => {
+  const { context, page } = await open(browser, info, `/sim?replay=${await savedRun(request)}&tab=sim&watchTurn=3`);
+  try {
+    await onTurn(page, 3);
+    await talkKey(watch(page)).click();
+    await person(page, 'Erik Lindqvist').click();
+    const log = chat(page).getByRole('log');
+    /** The question once its answer is in, brought to the head of the messages with the answer's first words under it. */
+    const readFrom = async (question: string) => {
+      const asked = log.getByText(question, { exact: true }).last();
+      await expect(asked).toBeInViewport({ ratio: 0.99 });
+      await expect(answerTo(page, question).last()).toBeInViewport();
+      const [top, messages] = [await boxOf(asked), await boxOf(log.locator('xpath=..'))];
+      expect(top.y - messages.y, 'it stands at the head of the messages').toBeLessThanOrEqual(48);
+    };
+    // Every place the question stands in from the moment its answer outgrows the view.
+    await log.evaluate(messages => {
+      const scroller = messages.parentElement!;
+      const seen: number[] = [];
+      Object.assign(window, { questionTops: seen });
+      new MutationObserver(() => {
+        const asked = [...messages.children].filter(message => /at length/.test(message.textContent ?? ''))[0];
+        if (asked && scroller.scrollHeight > scroller.clientHeight) seen.push(Math.round(asked.getBoundingClientRect().top - scroller.getBoundingClientRect().top));
+      }).observe(messages, { childList: true, subtree: true, characterData: true });
+    });
+    const first = 'Tell me at length what happened at turn 2.';
+    await ask(page, 'Erik', first);
+    await expect(answerTo(page, first)).toContainText('This is line 40 of a long account.');
+    await expect(chat(page).getByRole('button', { name: /^Drew on \d+ events?$/ })).toHaveAttribute('aria-expanded', 'true');
+    await readFrom(first);
+    const tops = await page.evaluate(() => (window as unknown as { questionTops: number[] }).questionTops);
+    const head = tops.findIndex(top => top <= 48);
+    expect(tops.slice(Math.max(0, head)).filter(top => top < -1), 'the question never leaves the view above it').toEqual([]);
+
+    await test.step('the next answer is read from its own question, and so is the first one after a clear', async () => {
+      const second = 'And at length, what of turn 4?';
+      await ask(page, 'Erik', second);
+      await expect(answerTo(page, second)).toContainText('This is line 40 of a long account.');
+      await readFrom(second);
+      await chat(page).getByRole('button', { name: 'More', exact: true }).click();
+      await chat(page).getByRole('dialog').getByRole('button', { name: 'Clear', exact: true }).click();
+      await chat(page).getByRole('group', { name: 'Clear this conversation with Erik?', exact: true }).getByRole('button', { name: 'Clear it', exact: true }).click();
+      await expect(answerTo(page, second)).toHaveCount(0);
+      await ask(page, 'Erik', first);
+      await expect(answerTo(page, first)).toContainText('This is line 40 of a long account.');
+      await readFrom(first);
+    });
+  } finally {
+    await context.close();
+  }
+});
+
+test('a phone turned upright keeps the panel over the run: no card stands over it, focus is in it, and Escape closes it', async ({ browser, request }, info) => {
+  const { context, page } = await open(browser, info, `/sim?replay=${await savedRun(request)}&tab=sim&watchTurn=3`, { size: { width: 844, height: 900 } });
+  try {
+    await onTurn(page, 3);
+    await talkKey(watch(page)).click();
+    await expect(people(page)).toBeFocused();
+    // A person is read beside the panel, on the side of the run it leaves in view.
+    await pressPerson(page, 1, 'col-erik-lindqvist');
+    const erik = card(page, 'Erik Lindqvist');
+    await expect(erik).toBeVisible();
+    await page.keyboard.press('Tab');
+    expect(await place(page).evaluate(panel => panel.contains(document.activeElement)), 'focus is with the run').toBe(false);
+
+    await page.setViewportSize(PHONE);
+    await expect(watch(page)).toHaveAttribute('inert', '');
+    await expect(chat(page)).toBeVisible();
+    await expect(erik, 'his card waits under the panel').toBeHidden();
+    await expect.poll(() => place(page).evaluate(panel => panel.contains(document.activeElement)), { message: 'focus came into the panel' }).toBe(true);
+    await picture(page, 'watch-turned-upright-390-dark');
+    await page.keyboard.press('Escape');
+    await expect(chat(page)).toBeHidden();
+    await expect(erik, 'his card is back').toBeVisible();
+  } finally {
+    await context.close();
+  }
+});
+
 test("a turn's link leaves a phone's conversation for that turn", async ({ browser, request }, info) => {
   const { context, page } = await open(browser, info, `/sim?replay=${await savedRun(request)}&tab=sim&watchTurn=5`, { size: PHONE });
   try {
@@ -648,6 +727,12 @@ test('from 600 to 1099 px it stands over the run\'s right side, which keeps its 
       await expect(chat(page).getByRole('region', { name: 'People', exact: true })).toBeHidden();
       await expect(chat(page).getByText(/^You are talking with simulated people\./).last()).toBeInViewport({ ratio: 0.99 });
       await picture(page, `${tab}-over-conversation-${size.width}x${size.height}-dark`);
+      // Scrolled to its end, a panel taller than the window keeps the way back to the people and the x.
+      await chat(page).evaluate(scroller => { scroller.scrollTop = scroller.scrollHeight; });
+      for (const key of [chat(page).getByRole('button', { name: 'People', exact: true }), closeKey(page)]) {
+        await expect(key, `${where}: at the panel's end`).toBeInViewport({ ratio: 0.99 });
+      }
+      await expect(messageTo(page, 'Erik')).toBeInViewport({ ratio: 0.99 });
     } finally {
       await context.close();
     }

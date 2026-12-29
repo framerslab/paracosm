@@ -988,6 +988,17 @@ button.link {
   border-block-end: var(--frame-rule-width) solid var(--chat-edge);
 
   @include narrow { padding: 8px 16px 12px; }
+
+  // Beside the run its first row stays in view for the whole conversation (.headRow), so the row is the
+  // conversation's own part, and the lines under it take the head's padding and its rule.
+  :where([data-chat-place='beside']) & {
+    display: contents;
+
+    > .headLines {
+      padding: 0 16px 12px;
+      border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+    }
+  }
 }
 
 .headRow {
@@ -1001,8 +1012,7 @@ button.link {
     position: sticky;
     inset-block-start: 0;
     z-index: 1;
-    margin-block-start: -8px;
-    padding-block-start: 8px;
+    padding: 8px 16px 0;
     background: var(--bg-deep);
   }
 }

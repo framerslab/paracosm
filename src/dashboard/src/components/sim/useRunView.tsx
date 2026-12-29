@@ -154,11 +154,13 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   }
   // The conversation beside the run opens (chat/useTalkBeside.ts), or is asked for another person: the card on screen,
   // the one that person was asked from included, is put away, still pinned, and is back as the conversation closes, so
-  // the run keeps its room meanwhile and a phone's sheet never stands over the panel. A card pinned while it is open shows.
+  // the run keeps its room meanwhile and a phone's sheet never stands over the panel. A card pinned while it is open shows,
+  // until the panel covers the run whole, as on a phone turned upright.
   const talks = useContext(ChatLinksContext)?.beside ?? 0;
   const [putAway, setPutAway] = useState<{ talks: number; pin: Pin | null }>({ talks: 0, pin: null });
   if (putAway.talks !== talks) setPutAway({ talks, pin: talks === 0 ? null : pinned });
-  const aside = talks !== 0 && pinned !== null && putAway.pin === pinned;
+  const runCovered = useMediaQuery('(width < 600px)');
+  const aside = talks !== 0 && pinned !== null && (runCovered || putAway.pin === pinned);
   const opener = useRef<HTMLElement | null>(null);
   const show = useCallback((id: string, from: HTMLElement | null, byKeyboard: boolean) => {
     opener.current = from;

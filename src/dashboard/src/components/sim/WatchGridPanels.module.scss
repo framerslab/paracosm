@@ -553,6 +553,8 @@
 // The room it leaves two fields can be a tablet's: Watch's body (SimView.module.scss) is the container asked.
 @media (width >= 1100px) {
   @container (width < 800px) {
+    .pair[data-stage] .panelHead { flex-wrap: wrap; gap: 0 8px; }
+    .pair[data-stage] .people { margin-inline-start: 0; }
     .pair[data-stage] .stageFigures { @include figures-in-pairs; }
   }
 }

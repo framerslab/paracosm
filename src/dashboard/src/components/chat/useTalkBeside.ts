@@ -77,8 +77,10 @@ export function useTalkBeside(run: string, fits: boolean): TalkBeside {
   const returning = useRef(false);
 
   const open = useCallback<TalkBeside['open']>((from, person) => {
-    // Safari gives a pressed key no focus of its own, so the key says which one it is.
-    opener.current = from ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    // Safari gives a pressed key no focus of its own, so the key says which one it is. The page's body, which holds the
+    // focus nothing else has, is no place to go back to.
+    const at = document.activeElement;
+    opener.current = from ?? (at instanceof HTMLElement && at !== document.body ? at : null);
     returning.current = false;
     presses.current += 1;
     const press = presses.current;

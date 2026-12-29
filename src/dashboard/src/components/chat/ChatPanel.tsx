@@ -632,16 +632,34 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
     else (listRef.current ?? findRef.current)?.focus({ preventScroll: target === 'list' });
   }, [focusTick, selectedId, phoneView, colonyIndex]);
 
+  // A phone turned upright beside the run: the panel covers the run now, and what had focus there is out of reach.
+  // Focus comes to the conversation or to the list, never to the field, whose keyboard nobody asked for.
+  const stood = useRef({ beside, phoneWindow });
+  useEffect(() => {
+    const turned = beside && phoneWindow && stood.current.beside && !stood.current.phoneWindow;
+    stood.current = { beside, phoneWindow };
+    const at = document.activeElement;
+    if (!turned || (at !== null && at !== document.body && at.closest('[inert]') === null)) return;
+    focusNext.current = selectedId !== null && phoneView === 'conversation' ? 'log' : 'list';
+    setFocusTick(tick => tick + 1);
+    // The turn alone moves focus, whoever is on screen then.
+  }, [beside, phoneWindow]);
+
   // The messages follow the newest one unless the visitor scrolled up to read.
   const pinned = useRef(true);
   /** The question whose answer the view beside the run was last brought to the head of, by its conversation and its place in it. */
   const headed = useRef<string | null>(null);
+  /** Where the view was brought to for it: a scroll that ends there is the panel's own and follows nothing. */
+  const headedTop = useRef<number | null>(null);
   useEffect(() => {
+    // A conversation cleared begins again: its next first question is another one.
+    if (!messages.some(message => message.role === 'user')) headed.current = null;
     const scroller = scrollerRef.current;
     if (!scroller || !pinned.current) return;
     // Beside the run the view is short. A conversation with nothing asked opens at its head, on the notice and the
     // questions, and the events that open under an answer would take its words out of the view: once an answer outgrows
-    // it, its question stands at the view's head, with the words under it, and the reader scrolls on.
+    // it, its question stands at the view's head, with the words under it, and the reader scrolls on. From there the
+    // view follows the newest words again once the reader has scrolled to them.
     const at = messages.findLastIndex(message => message.role === 'user');
     scroller.scrollTop = beside && at < 0 ? 0 : scroller.scrollHeight;
     if (!beside) return;
@@ -652,6 +670,8 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
     if (above <= 0) return;
     headed.current = question;
     scroller.scrollTop -= above;
+    headedTop.current = scroller.scrollTop;
+    pinned.current = false;
     // An answer being written grows without a new message: its words keep the end in view too. Beside the run
     // the messages are another width, so their place is found again as the panel comes and goes there.
   }, [messages.length, answering, note, selectedKey, written, beside]);
@@ -702,7 +722,17 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
     else window.history.replaceState(window.history.state, '', href);
   };
 
+  /** The latest press that asked for a person here and was answered. */
+  const askedPress = useRef(0);
+  /** A person asked for who is not here yet is waited for until somebody is chosen in the panel, which is the later choice. */
+  const dropAsk = () => {
+    if (askedFor === null || askedFor.press === askedPress.current) return;
+    askedPress.current = askedFor.press;
+    takeLinkOrigin();
+  };
+
   const choose = (person: ChatPerson, focus: 'field' | 'log' = 'field', at: { colony?: number; write?: boolean; from?: ChooseFrom | null } = {}) => {
+    dropAsk();
     // Where the choice was made, as a fixed word; null for a choice that is no visitor's (the back key).
     if (at.from !== null) sendPersonChoose(at.from ?? (finding ? 'find' : 'list'));
     focusNext.current = focus;
@@ -720,11 +750,13 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
     // holds in this panel and in one mounted for the run alike.
     if (isExample && !exampleAsked) setExampleAsked(true);
     pinned.current = true;
+    headed.current = null;
     if (at.write !== false) writePlace(at.colony ?? colonyIndex, person.id, 'push');
   };
 
   const chooseColony = (index: number) => {
     if (index === colonyIndex || !colonies[index]) return;
+    dropAsk();
     // The same person stays chosen where they live in that colony too. Two
     // colonies can give one id to two children born in the same year, so
     // the same person is the same id under the same name.
@@ -771,7 +803,6 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   // conversation, else to the list, whose head the panel opens at. A panel
   // that only shows again, as its tab comes back, moves no focus.
   const openedBefore = useRef(0);
-  const askedPress = useRef(0);
   useEffect(() => {
     if (!beside) return;
     if (exampleAsked && screenHasPeople) {
@@ -789,8 +820,10 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
     }
     let toList = !inConversation;
     if (askedFor !== null && askedFor.press !== askedPress.current) {
-      const person = colonies[askedFor.colony]?.people.find(candidate => candidate.id === askedFor.agentId);
-      if (person || !peopleMayArrive) {
+      const theirs = colonies[askedFor.colony]?.people ?? [];
+      const person = theirs.find(candidate => candidate.id === askedFor.agentId);
+      // A colony with people already here lists everyone in its latest roster: whoever is not in it is not waited for.
+      if (person || theirs.length > 0 || !peopleMayArrive) {
         askedPress.current = askedFor.press;
         // Spent, also where nobody is found: a later choice is not counted as this press's own.
         const from = takeLinkOrigin() ?? 'link';
@@ -2345,55 +2378,57 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
                   </>
                 )}
               </div>
-              <span className="sr-only" role="status">{said}</span>
-              {copiedAll === 'refused' && <p className={styles.problem} role="alert"><WarningGlyph />{words.COPY_REFUSED}</p>}
-              {storageOff && <p className={styles.problem} role="status"><WarningGlyph />{words.STORAGE_OFF}</p>}
-              <p className={styles.quiet}>{words.headLine(selected, state.actors[colony.leader]?.leader?.name || colony.leader, settlement)}</p>
-              {livedLine(colony, selected) && (
-                <p className={styles.quiet}>
-                  {livedLine(colony, selected, colonies.length > 1 && otherHomes.length === 0 ? words.colonyName(leaderNameOf(colony.leader), settlement) : undefined)}
-                </p>
-              )}
-              {phone && colonies.length === 2 && otherHomes.length > 0 && (
-                <div className={styles.livedUnder}>
-                  <span className={styles.quiet}>{words.LIVED_UNDER}</span>
-                  <div className={styles.besideSwitch} role="tablist" aria-label={words.LIVED_UNDER}>
-                    {colonies.map((candidate, index) => (
-                      <button
-                        key={candidate.leader}
-                        type="button"
-                        role="tab"
-                        className={styles.besideTab}
-                        aria-selected={index === colonyIndex}
-                        aria-label={words.halfName(selected, leaderNameOf(candidate.leader))}
-                        onClick={() => chooseColony(index)}
-                      >
-                        <span translate="no">{leaderNameOf(candidate.leader)}</span>
-                      </button>
-                    ))}
+              <div className={styles.headLines}>
+                <span className="sr-only" role="status">{said}</span>
+                {copiedAll === 'refused' && <p className={styles.problem} role="alert"><WarningGlyph />{words.COPY_REFUSED}</p>}
+                {storageOff && <p className={styles.problem} role="status"><WarningGlyph />{words.STORAGE_OFF}</p>}
+                <p className={styles.quiet}>{words.headLine(selected, state.actors[colony.leader]?.leader?.name || colony.leader, settlement)}</p>
+                {livedLine(colony, selected) && (
+                  <p className={styles.quiet}>
+                    {livedLine(colony, selected, colonies.length > 1 && otherHomes.length === 0 ? words.colonyName(leaderNameOf(colony.leader), settlement) : undefined)}
+                  </p>
+                )}
+                {phone && colonies.length === 2 && otherHomes.length > 0 && (
+                  <div className={styles.livedUnder}>
+                    <span className={styles.quiet}>{words.LIVED_UNDER}</span>
+                    <div className={styles.besideSwitch} role="tablist" aria-label={words.LIVED_UNDER}>
+                      {colonies.map((candidate, index) => (
+                        <button
+                          key={candidate.leader}
+                          type="button"
+                          role="tab"
+                          className={styles.besideTab}
+                          aria-selected={index === colonyIndex}
+                          aria-label={words.halfName(selected, leaderNameOf(candidate.leader))}
+                          onClick={() => chooseColony(index)}
+                        >
+                          <span translate="no">{leaderNameOf(candidate.leader)}</span>
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                </div>
-              )}
-              {phone && colonies.length > 2 && otherHomes.length > 0 && (
-                <ColonyPicker
-                  colonies={[colonyIndex, ...otherHomes].sort((a, b) => a - b).map(pickerColony)}
-                  total={colonies.length}
-                  chosen={colonyIndex}
-                  label={words.underOf(leaderNameOf(colony.leader), colonyIndex + 1, colonies.length)}
-                  settlement={settlement}
-                  onChoose={chooseColony}
-                />
-              )}
-              {!turnsBeside && (
-                <p className={styles.folds}>
-                  <button type="button" className={styles.textKey} aria-expanded={livedOpen} onClick={() => toggleHeadPart(livedOpen, setLivedOpen)}>
-                    {words.livedThrough(selected)}
-                  </button>
-                  <button type="button" className={styles.textKey} aria-expanded={aboutOpen} onClick={() => toggleHeadPart(aboutOpen, setAboutOpen)}>
-                    {words.aboutPerson(selected)}
-                  </button>
-                </p>
-              )}
+                )}
+                {phone && colonies.length > 2 && otherHomes.length > 0 && (
+                  <ColonyPicker
+                    colonies={[colonyIndex, ...otherHomes].sort((a, b) => a - b).map(pickerColony)}
+                    total={colonies.length}
+                    chosen={colonyIndex}
+                    label={words.underOf(leaderNameOf(colony.leader), colonyIndex + 1, colonies.length)}
+                    settlement={settlement}
+                    onChoose={chooseColony}
+                  />
+                )}
+                {!turnsBeside && (
+                  <p className={styles.folds}>
+                    <button type="button" className={styles.textKey} aria-expanded={livedOpen} onClick={() => toggleHeadPart(livedOpen, setLivedOpen)}>
+                      {words.livedThrough(selected)}
+                    </button>
+                    <button type="button" className={styles.textKey} aria-expanded={aboutOpen} onClick={() => toggleHeadPart(aboutOpen, setAboutOpen)}>
+                      {words.aboutPerson(selected)}
+                    </button>
+                  </p>
+                )}
+              </div>
             </header>
 
             <div className={styles.conversationBody} ref={bodyRef}>
@@ -2408,6 +2443,8 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
               className={styles.scroller}
               onScroll={event => {
                 const element = event.currentTarget;
+                if (headedTop.current !== null && Math.abs(element.scrollTop - headedTop.current) < 1) return;
+                headedTop.current = null;
                 pinned.current = element.scrollHeight - element.scrollTop - element.clientHeight < 40;
               }}
             >
