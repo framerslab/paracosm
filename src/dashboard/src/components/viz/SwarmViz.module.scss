@@ -419,8 +419,11 @@ $read-size: 15px;
   line-height: 1.3;
 }
 
-// On a phone the views stand as a menu and the keys are 44 px wide as well as tall.
+// On a phone the views stand as a menu and the keys are 44 px wide as well as tall. The events menu is as wide as its
+// chosen words, so the row's five keys stand in view at 390 px.
 @media (width < 600px) {
+  .row { gap: 6px; }
+  .rowSelect { field-sizing: content; }
   .stage { padding-block: 2px; }
   .fieldRow { gap: 0; }
   .cardSlot { inline-size: calc(100% - 2 * var(--page-inset)); }

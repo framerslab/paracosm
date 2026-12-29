@@ -630,11 +630,25 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
 
   // The messages follow the newest one unless the visitor scrolled up to read.
   const pinned = useRef(true);
+  /** The question whose answer the view beside the run was last brought to the head of, by its conversation and its place in it. */
+  const headed = useRef<string | null>(null);
   useEffect(() => {
     const scroller = scrollerRef.current;
-    if (scroller && pinned.current) scroller.scrollTop = scroller.scrollHeight;
+    if (!scroller || !pinned.current) return;
+    scroller.scrollTop = scroller.scrollHeight;
+    if (!beside) return;
+    // Beside the run the view is short: the events that open under an answer would take its words out of it. Once an
+    // answer outgrows the view, its question stands at the view's head, with the words under it, and the reader scrolls on.
+    const at = messages.findLastIndex(message => message.role === 'user');
+    const question = `${selectedKey}#${at}`;
+    const over = logRef.current?.children[at]?.getBoundingClientRect().top;
+    if (over === undefined || headed.current === question) return;
+    const above = scroller.getBoundingClientRect().top + 12 - over;
+    if (above <= 0) return;
+    headed.current = question;
+    scroller.scrollTop -= above;
     // An answer being written grows without a new message: its words keep the end in view too. Beside the run
-    // the messages are another width, so the newest is brought into view again as the panel comes and goes there.
+    // the messages are another width, so their place is found again as the panel comes and goes there.
   }, [messages.length, answering, note, selectedKey, written, beside]);
 
   // The chosen row stays in view, also when a ring or a link chose it.

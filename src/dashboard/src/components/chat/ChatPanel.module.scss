@@ -285,9 +285,9 @@ button.link {
 
 // Beside the run the panel's two keys, Open in Chat and the one that closes
 // it, join the row at its head: the title's over the people, and the name's
-// over a conversation (.headRow), where Open in Chat stands in More. The
-// title's row holds its place as the people scroll, so the way out of the
-// panel is in view wherever a reader is in the list.
+// over a conversation (.headRow), where Open in Chat stands in More. Each
+// row holds its place as the panel scrolls under it, so the way out is in
+// view wherever a reader is.
 .titleRow {
   position: sticky;
   inset-block-start: 0;
@@ -296,7 +296,7 @@ button.link {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: -16px -16px 0;
+  margin: -16px -16px 8px;
   padding: 8px 16px;
   border-block-end: var(--frame-rule-width) solid var(--chat-edge);
   background: var(--bg-panel);
@@ -989,6 +989,16 @@ button.link {
   align-items: center;
   gap: 16px;
   min-inline-size: 0;
+
+  // Beside the run, in a window too short for a conversation's head and its field, the panel scrolls and this row stays.
+  :where([data-chat-place='beside']) & {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    margin-block-start: -8px;
+    padding-block-start: 8px;
+    background: var(--bg-deep);
+  }
 }
 
 // Copy, Download and Clear at the right of the name, from 560 px of conversation.

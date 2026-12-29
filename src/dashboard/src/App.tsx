@@ -2099,6 +2099,8 @@ function AppContent() {
   const showTwinUsage = showsDigitalTwin && twinUsageShown(twinLaunchHeld, twinAcknowledged);
   const showStatusCost = showsDigitalTwin ? showTwinUsage : showPairUsage;
   const phoneHead = useMediaQuery('(width < 600px)');
+  // On a phone the conversation covers the run whole, so no key and no screen reader reaches the run under it.
+  const runCovered = talk.shown && phoneHead;
   // On a phone a saved run's result stands in its saved-run line, so one line stands over the field and not two (#594).
   // Only the replay's own result: a run opened over it leaves its address there and is another run.
   const savedRunResult = phoneHead && replayOnScreen !== null && sse.status !== 'replay_not_found' && pairReturn && ownVerdict
@@ -2508,6 +2510,7 @@ function AppContent() {
                 <section
                   id="tabpanel-sim"
                   aria-label={TAB_NAMES.sim}
+                  inert={runCovered}
                   data-pair-typography={pairWatch || cohortWatch || showRunHead || twinOnWatch || undefined}
                   // tabIndex={-1}: panel contains its own focusable
                   // descendants (buttons, inputs, etc.), so per ARIA APG
@@ -2600,6 +2603,7 @@ function AppContent() {
                 <section
                   id="tabpanel-viz"
                   aria-label={TAB_NAMES.viz}
+                  inert={runCovered}
                   // tabIndex={-1}: panel contains its own focusable
                   // descendants (buttons, inputs, etc.), so per ARIA APG
                   // we don't insert an extra Tab stop on the panel
@@ -2799,7 +2803,7 @@ function AppContent() {
                     window.history.replaceState(window.history.state, '', createSettingsKeyHref(window.location.href));
                   }}
                   onOpenWatchTurn={(turn, place) => {
-                    if (talk.shown && phoneHead) {
+                    if (runCovered) {
                       // On a phone the conversation covers the run: it makes way for the turn it opens, which takes the focus.
                       talk.close('leave');
                       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

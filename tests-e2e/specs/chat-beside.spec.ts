@@ -175,6 +175,7 @@ for (const look of LOOKS) {
           await expect(page.getByRole('status', { name: /^Simulation status/ })).toBeInViewport();
           if (phone) {
             expect([panel.x, panel.width], 'it covers the run whole').toEqual([0, size.width]);
+            await expect(watch(page), 'no key reaches the run under it').toHaveAttribute('inert', '');
           } else {
             await expect(talk).toHaveAttribute('aria-expanded', 'true');
             expect([panel.x, panel.width], 'it stands at the window\'s side').toEqual([size.width - BESIDE, BESIDE]);
@@ -197,6 +198,10 @@ for (const look of LOOKS) {
           await expect(chat(page).getByText(/ · Aria Chen's colony · Simulated person$/)).toBeVisible();
           await ask(page, 'Erik', 'What happened at turn 2?');
           expect(chats).toHaveLength(1);
+          // The events it drew on open under the answer, and its words stay in view over them.
+          await expect(chat(page).getByRole('button', { name: /^Drew on \d+ events?$/ })).toHaveAttribute('aria-expanded', 'true');
+          await expect(chat(page).getByRole('log').getByText('What happened at turn 2?', { exact: true })).toBeInViewport({ ratio: 0.99 });
+          await expect(answerTo(page, 'What happened at turn 2?')).toBeInViewport();
           await asItWas('after a question');
           await expectNoSideways(page, 'in a conversation');
           // The head is one row: the way back to the people, the name, More and the x.
@@ -225,12 +230,7 @@ for (const look of LOOKS) {
         await test.step('it opens again on the same conversation, and its x closes it', async () => {
           await talk.click();
           await expect(chat(page).getByRole('heading', { name: 'Erik Lindqvist', exact: true })).toBeVisible();
-          await expect(answerTo(page, 'What happened at turn 2?')).toBeVisible();
-          // The newest line is in view, as it was left.
-          expect(await chat(page).getByRole('log').evaluate(log => {
-            const scroller = log.parentElement!;
-            return scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-          })).toBeLessThanOrEqual(2);
+          await expect(answerTo(page, 'What happened at turn 2?'), 'the newest answer is in view').toBeInViewport();
           await expect(messageTo(page, 'Erik')).toBeFocused();
           expect(chats).toHaveLength(1);
           await closeKey(page).click();
@@ -399,7 +399,7 @@ for (const look of LOOKS) {
         const address = page.url();
         await talk.click();
         await expect(people(page)).toBeFocused();
-        await expect(talk).toHaveAttribute('aria-expanded', 'true');
+        if (!phone) await expect(talk).toHaveAttribute('aria-expanded', 'true');
         expect(page.url()).toBe(address);
         expect(await markedTab(page)).toEqual(['viz']);
         await expectNoSideways(page, 'open');
