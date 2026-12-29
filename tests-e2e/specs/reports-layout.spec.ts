@@ -72,8 +72,9 @@ for (const viewport of sizes) {
             for (let up = el.parentElement; up && up !== node; up = up.parentElement) if (getComputedStyle(up).overflowX !== 'visible') return true;
             return false;
           };
+          // What a closed fold or a closed panel holds is laid out and not drawn.
           return Array.from(node.querySelectorAll('*'))
-            .filter(el => el.getBoundingClientRect().right > right + 0.5 && !held(el))
+            .filter(el => el.getBoundingClientRect().right > right + 0.5 && !held(el) && !el.closest('details:not([open]) > :not(summary)'))
             .map(el => `${el.closest('section')?.id} ${el.tagName}.${el.getAttribute('class')} +${Math.round(el.getBoundingClientRect().right - right)} ${el.textContent?.trim().slice(0, 40)}`);
         });
         expect.soft(await pastTheEdge(), 'the report').toEqual([]);

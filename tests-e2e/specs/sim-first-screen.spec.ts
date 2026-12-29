@@ -3451,10 +3451,12 @@ for (const reload of [false, true]) {
       await expect(notifications.getByRole('button', { name: 'Dismiss', exact: true })).toHaveCount(1);
       expect(await forkPage.evaluate(() => sessionStorage.getItem('paracosm:terminalToastFingerprint'))).toBe(runKey);
 
-      // The fork ends with no verdict of its own, and the pair's verdict stays in Reports.
+      // The fork ends with no verdict of its own.
       await openTab(forkPage, 'reports');
       const report = forkPage.getByRole('region', { name: 'Turn-by-turn report' });
-      await expect(report.getByRole('heading', { level: 1, name: /^Priya Kapoor wins/ })).toHaveCount(1);
+      // Nobody judged the fork: its report names whose run it is, and says its parent's winner as its parent's.
+      await expect(report.getByRole('heading', { level: 1, name: /’s .+, run again$/ })).toHaveCount(1);
+      await expect(report.getByText('The run it went on from was judged: Priya Kapoor won.', { exact: true })).toBeVisible();
       await expect(report.getByText('verdict pending', { exact: false })).toHaveCount(0);
     } finally {
       await page.request.post(`${SERVER}/clear`).catch(() => undefined);

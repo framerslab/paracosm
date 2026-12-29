@@ -357,6 +357,10 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     ['Judged by', typeof verdict?.verdictModel === 'string' ? verdict.verdictModel : ''],
   ] as Array<[string, string]>).filter(([, said]) => said !== '');
   const fiction = fictionNoteOf(runFacts?.fictionNote, runFacts?.scenarioId);
+  // The verdict a run again still holds is that of the run it went on from: said as that, and under its own line.
+  const before = runAgain !== null && isJudgedPairVerdict(verdict) && verdict ? verdict.winner === 'tie' ? 'The run it went on from was judged a tie.'
+    : typeof verdict.winnerName === 'string' && verdict.winnerName.trim() ? `The run it went on from was judged: ${verdict.winnerName.trim()} won.` : '' : '';
+  const lines = [before, fiction].filter(Boolean);
 
   const passages = () => reportPassages({
     reading, title: cohort ? everyoneTitle : title, why: compared ? cohortReason(compared, nouns, state.isRunning) : why, authored, verdict: verdict ?? null, judged, cohort, fates, rosters, details,
@@ -393,13 +397,13 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
               {shareNote}
               {leaders > 50 && verdict?.skipped === true && verdict.reason === 'cohort_too_large' &&
                 <p className={styles.quiet}>No ranking: the judge ranks up to 50 leaders.</p>}
-              {fiction && <p className={styles.quiet}>{fiction}</p>}
+              {lines.map(line => <p key={line} className={styles.quiet}>{line}</p>)}
             </>}>
             <LeaderPicker actorIds={actorIds} state={state} picked={[aId, bId]} onPick={setPicked} />
           </CohortResult>}
           <RunResultView result={result} title={title} why={why} figure={figure} nouns={nouns} authored={authored} verdict={judged}
             as={cohort ? 'h2' : 'h1'} headingId="report-result" keys={cohort ? undefined : keys}
-            note={!cohort && (shareNote || fiction) ? <>{shareNote}{fiction && <p className={styles.quiet}>{fiction}</p>}</> : undefined}
+            note={!cohort && (shareNote || lines.length > 0) ? <>{shareNote}{lines.map(line => <p key={line} className={styles.quiet}>{line}</p>)}</> : undefined}
             at={at} turnWords={turnWords} timeOf={timeOf} onTurn={next => openTurn(next)} draws={draws} copyAs="markdown" colonies={colonies('result')} className={styles.result} />
         </section>
 
