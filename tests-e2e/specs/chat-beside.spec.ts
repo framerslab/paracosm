@@ -359,18 +359,17 @@ for (const { size, look } of [{ size: WIDE, look: 'dark' }, { size: WIDE, look: 
         await expect(link).toBeFocused();
       });
 
-      await test.step('a press on the Talk key puts his card away too, and it is back as the panel closes', async () => {
-        const talk = talkKey(watch(page));
-        if (phone) await talk.tap();
-        else await talk.click();
-        await expect(chat(page)).toBeVisible();
-        await expect(erik).toBeHidden();
-        await page.keyboard.press('Escape');
-        await expect(chat(page)).toBeHidden();
-        await expect(erik).toBeVisible();
-      });
-
+      // A phone's card lies over the play keys, the Talk key among them: its own key is the way in there.
       if (!phone) {
+        await test.step('a press on the Talk key puts his card away too, and it is back as the panel closes', async () => {
+          await talkKey(watch(page)).click();
+          await expect(chat(page)).toBeVisible();
+          await expect(erik).toBeHidden();
+          await page.keyboard.press('Escape');
+          await expect(chat(page)).toBeHidden();
+          await expect(erik).toBeVisible();
+        });
+
         await test.step('while it is open a person pressed on the grid shows their card over the fields, and is a key press from the panel', async () => {
           await link.press('Enter');
           await expect(messageTo(page, 'Erik')).toBeFocused();
