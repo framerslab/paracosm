@@ -14,7 +14,7 @@ import { test, expect, type APIRequestContext, type Locator, type Page } from '@
 import { COHORT_SERVER, LOOKS, PICTURES, WIDTHS, replayUrl, sessionIdByName, useLook, type Look } from '../support/forge-view-pages.js';
 import { HABITAT, LANDING, MORALE, RADIATION, RATION, ROVER, SHELTER, WATER } from '../support/pair-run.js';
 import {
-  LANDING_CODE, LANDING_JUDGE, LANDING_WHY, MORALE_TRACE_BYTES, RATION_JUDGE, SHELTER_CODE, TRACED_PAIR,
+  LANDING_CODE, LANDING_JUDGE, LANDING_WHY, MORALE_TRACE_BYTES, RADIATION_CODE, RATION_JUDGE, SHELTER_CODE, TRACED_PAIR,
 } from '../support/traced-pair-run.js';
 import { FIGURES, failures, measureGlyphs, measureTargets, measureText, saidOf, settle, targetFailures } from '../support/readability.js';
 
@@ -240,6 +240,15 @@ test('a judge that gave no verdict, a tool of tools, cut code and a trace the ru
   await expect(notJudged.locator('[data-forge-outcome] svg')).toHaveAttribute('data-glyph', 'notJudged');
   await expect(stationOf(notJudged, 'judge')).toContainText("The judge's reply could not be read, so nothing is known of what it said about the code.");
   await expect(stationOf(notJudged, 'judge').locator('[data-check]')).toHaveCount(0);
+  // Its code came on one line: it is laid out to read, no line past the box on a desktop, and says so.
+  await expect(stationOf(notJudged, 'code')).toContainText('10 lines, ran isolated in QuickJS');
+  const laid = await press(notJudged, 'code');
+  await expect(laid.locator('[data-code-line]')).toHaveCount(10);
+  const text = await laid.locator('[data-code-line]').allInnerTexts();
+  expect(text.join('').replace(/\s+/g, '')).toBe(RADIATION_CODE.replace(/\s+/g, ''));
+  await expect(laid.locator('[data-code-laid-out]')).toBeVisible();
+  expect(await laid.locator('[data-forge-code]').evaluate(el => el.scrollWidth - el.clientWidth), 'the code fits its box').toBeLessThanOrEqual(0);
+  await picture(page, WIDTHS[1], 'light', 'laid-out');
 
   const rover = await openTool(page, request, ROVER, WIDTHS[1], 'light');
   await expect(stationOf(rover, 'code')).toContainText('A chain of 2 steps');
