@@ -74,6 +74,8 @@ export interface ResultPlan {
   decisionAuthored: boolean;
   rationale: string;
   rationaleAuthored: boolean;
+  /** What the choice put in place, each in the run's own words. */
+  policies: ReadonlyArray<{ text: string; authored: boolean }>;
   /** The engine's class of the outcome, '' while it has not come. */
   outcome: string;
   /** The plan was a risk; null where the engine's class does not say. */
@@ -108,9 +110,19 @@ export interface RunResult {
   turns: readonly ResultTurn[];
   /** The people both colonies began with; null where the two differ or the run does not say. */
   startedWith: number | null;
-  /** Born and died over the run so far, by leader. */
+  /** The last turn each leader finished, 0 for one that has finished none. */
+  finished: readonly [number, number];
+  /** Alive at that turn, and born and died up to it, by leader. */
+  alive: readonly [number | undefined, number | undefined];
   born: readonly [number, number];
   died: readonly [number, number];
+}
+
+/** Which of two leaders came less far, and the turn they last finished together; null where both finished the same. */
+export function lastTogether({ alone, finished }: Pick<RunResult, 'alone' | 'finished'>): { side: Side; turn: number } | null {
+  if (alone || finished[0] === finished[1]) return null;
+  const side: Side = finished[0] < finished[1] ? 0 : 1;
+  return { side, turn: finished[side] };
 }
 
 /** Which of two values leads, reading the figure's direction. */
@@ -188,6 +200,8 @@ function readPlan(side: PairDecision | undefined, eventIndex: number, measures: 
     crisisAuthored: wrote(side.crisis, 'title'), crisisTextAuthored: wrote(side.crisis, 'description'),
     decision, decisionAuthored: isAiWrittenPassage(side.choice, 'decision', decision),
     rationale, rationaleAuthored: isAiWrittenPassage(side.choice, 'rationale', rationale),
+    policies: (Array.isArray(side.choice?.selectedPolicies) ? side.choice.selectedPolicies as unknown[] : [])
+      .flatMap(policy => (text(policy) ? [{ text: text(policy), authored: isAiWrittenPassage(side.choice, 'selectedPolicies', text(policy)) }] : [])),
     outcome,
     risky: /^risky_/.test(outcome) ? true : /^conservative_/.test(outcome) ? false : null,
     worked: /_success$/.test(outcome) ? true : /_failure$/.test(outcome) ? false : null,
@@ -196,15 +210,18 @@ function readPlan(side: PairDecision | undefined, eventIndex: number, measures: 
   };
 }
 
-/** Born and died in a turn, as the kernel counted them when the turn opened. */
+/** Born and died in a turn, as the kernel counted them when the turn opened. A turn run again from an earlier one counts as it went the last time. */
 function changesOf(state: GameState, id: string | undefined, turn: number): { born: number; died: number } {
+  const events = id ? state.actors[id]?.events ?? [] : [];
+  const newest = events.findLastIndex(event => event.type === 'turn_start' && event.turn === turn);
+  const earlier = events.findLastIndex((event, i) => i < newest && event.type === 'turn_done' && (event.turn ?? 0) >= turn);
   let born = 0;
   let died = 0;
-  for (const event of id ? state.actors[id]?.events ?? [] : []) {
-    if (event.type !== 'turn_start' || event.turn !== turn) continue;
+  events.forEach((event, i) => {
+    if (event.type !== 'turn_start' || event.turn !== turn || i <= earlier) return;
     born += Number(event.data.births) || 0;
     died += Number(event.data.deaths) || 0;
-  }
+  });
   return { born, died };
 }
 
@@ -250,8 +267,9 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
   const last = numbers.at(-1) ?? 0;
 
   const scored = new Map((scenarioStatRows(verdict?.finalStats) ?? []).map(row => [row.id, row]));
+  // A run saved before a header figure carried its direction reads it from the scenario's own measure.
   const directionOf = (metric: ScenarioHeaderMetric): 'higher' | 'lower' =>
-    (scored.get(metric.id)?.better ?? metric.better) === 'lower' ? 'lower' : 'higher';
+    (scored.get(metric.id)?.better ?? metric.better ?? measures.find(one => one.id === metric.id)?.better) === 'lower' ? 'lower' : 'higher';
   const labelOf = (metric: ScenarioHeaderMetric): string => scored.get(metric.id)?.label?.trim() || figureLabel(metric);
 
   const rows = last > 0
@@ -281,7 +299,13 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
     };
   });
 
-  const sum = (side: Side, key: 'born' | 'died') => turns.reduce((all, turn) => all + turn.sides[side][key], 0);
+  const finished = SIDES.map(side => {
+    const id = ids[side];
+    return Math.max(0, ...(id ? state.actors[id]?.events ?? [] : []).flatMap(event => (
+      event.type === 'turn_done' && typeof event.turn === 'number' && (upTo === undefined || event.turn <= upTo) ? [event.turn] : [])));
+  }) as unknown as RunResult['finished'];
+  const until = (side: Side) => turns.filter(turn => finished[side] === 0 || turn.turn <= finished[side]);
+  const sum = (side: Side, key: 'born' | 'died') => until(side).reduce((all, turn) => all + turn.sides[side][key], 0);
   const began = ids.map(id => {
     if (start) return start.population;
     const first = state.actors[id]?.events.find(event => event.type === 'turn_start' && event.turn === numbers[0]);
@@ -292,6 +316,8 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
   return {
     names, alone: ids.length < 2, figures, turns,
     startedWith: began.length > 0 && began[0] !== null && began.every(one => one === began[0]) ? began[0] : null,
+    finished,
+    alive: SIDES.map(side => until(side).findLast(turn => turn.sides[side].people !== undefined)?.sides[side].people) as unknown as RunResult['alive'],
     born: [sum(0, 'born'), sum(1, 'born')],
     died: [sum(0, 'died'), sum(1, 'died')],
   };
@@ -334,6 +360,12 @@ export function endGap(figure: ResultFigure): number {
 export function valuesAt(figure: ResultFigure, turn?: number): readonly [number | undefined, number | undefined] {
   const at = turn === undefined ? figure.led.findLastIndex(one => one !== null) : figure.turns.indexOf(turn);
   return at < 0 ? [undefined, undefined] : [figure.values[0][at], figure.values[1][at]];
+}
+
+/** What each leader came to: at the last turn both recorded, or each one's own last where no turn has both. */
+export function endValues(figure: ResultFigure): readonly [number | undefined, number | undefined] {
+  return figure.led.some(one => one !== null) ? valuesAt(figure)
+    : [figure.values[0].findLast(value => value !== undefined), figure.values[1].findLast(value => value !== undefined)];
 }
 
 /**

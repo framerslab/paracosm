@@ -30,7 +30,11 @@
   }
 }
 
-.keys { flex: none; }
+.keys {
+  flex: none;
+
+  @container run-result (width < 880px) { flex: 1 0 100%; }
+}
 
 .why {
   max-inline-size: 1080px;

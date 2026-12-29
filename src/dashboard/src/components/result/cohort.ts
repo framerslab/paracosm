@@ -44,8 +44,12 @@ export interface Standing {
   leading: ReadonlySet<number>;
 }
 
-/** Reads every leader's figures. `headers` are the scenario's; without them, every figure a leader recorded. */
-export function readCohort(state: GameState, headers: readonly ScenarioHeaderMetric[] | undefined): Cohort {
+/**
+ * Reads every leader's figures. `headers` are the scenario's; without them,
+ * every figure a leader recorded. `measures` say which way is better for a
+ * header a run saved without its direction.
+ */
+export function readCohort(state: GameState, headers: readonly ScenarioHeaderMetric[] | undefined, measures: readonly ScenarioHeaderMetric[] = []): Cohort {
   const frames = state.actorIds.map(id => {
     const turns = new Map<number, Record<string, unknown>>();
     for (const event of state.actors[id]?.events ?? []) {
@@ -62,7 +66,8 @@ export function readCohort(state: GameState, headers: readonly ScenarioHeaderMet
       return typeof raw === 'number' && Number.isFinite(raw) ? headerMetricValue(raw, metric) : undefined;
     }));
     if (!values.some(line => line.some(value => value !== undefined))) return [];
-    return [{ metric, label: figureLabel(metric), better: metric.better === 'lower' ? 'lower' : 'higher', values }];
+    const better = metric.better ?? measures.find(one => one.id === metric.id)?.better;
+    return [{ metric, label: figureLabel(metric), better: better === 'lower' ? 'lower' : 'higher', values }];
   });
   return {
     names: state.actorIds.map(id => state.actors[id]?.leader?.name?.trim() || id),
@@ -165,17 +170,20 @@ export function readRanking(verdict: Record<string, unknown> | null | undefined)
 }
 
 /** The heading of a run of many leaders: who the judge put first, that it stopped, or that nobody judged it. */
-export function cohortTitle({ verdict, leaders, turn, maxTurns, playing, stopped = false }: {
+export function cohortTitle({ verdict, leaders, turn, maxTurns, playing, stopped = false, again = null }: {
   verdict: Record<string, unknown> | null | undefined;
   leaders: number;
   turn: number;
   maxTurns: number;
   playing: boolean;
   stopped?: boolean;
+  /** Whose run went on from a turn of an earlier one: "Mira Sol’s colony". */
+  again?: string | null;
 }): string {
   if (playing) return `${leaders} leaders, turn ${turn} of ${maxTurns}`;
   const ranking = verdict?.skipped ? [] : readRanking(verdict);
   if (ranking.length > 0) return `${ranking[0].name} ranks first of ${ranking.length}`;
   if (stopped) return `The run stopped at turn ${turn}`;
+  if (again) return `${again}, run again`;
   return leaders > 50 ? `${leaders} leaders, compared by their figures` : 'No verdict came back for this run';
 }

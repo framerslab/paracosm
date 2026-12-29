@@ -10,8 +10,8 @@ import { gunzipSync } from 'node:zlib';
 import { computeGameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import type { SimEvent } from '../../hooks/useSSE';
-import { changesUpTo, leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type PlanEffect, type ResultPlan, type RunResult } from './run-result';
-import { amountWords, changeWords, chartWords, figureNoun, figureTitle, headline, leadChange, leadSummary, peopleWords, planWords, reason, turnFindings, type ResultState } from './result-words';
+import { changesUpTo, endValues, lastTogether, leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type PlanEffect, type ResultPlan, type RunResult } from './run-result';
+import { amountWords, changeWords, chartWords, figureNoun, figureTitle, headline, leadChange, leadSummary, levelWords, peopleWords, plainNumber, planWords, reason, turnFindings, valueWords, type ResultState } from './result-words';
 
 const frames = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
   .toString('utf8').trim().split('\n').map(line => JSON.parse(line) as [string, Record<string, unknown>]);
@@ -195,6 +195,79 @@ describe('other ends', () => {
     assert.deepEqual(turnFindings(told, figure, lab)[1], { turn: 2, finding: 'Mira Sol’s plan fails', line: 'It adds 5 points of spec gaming rate. Theo Reyes’s works.' });
     const gained: RunResult = { ...told, turns: [first, { ...second, sides: [{ ...second.sides[0], plans: [] }, told.turns[1].sides[1]] }] };
     assert.deepEqual(reason(gained, judged(1), figure, lab), ['At turn 2 a cautious plan worked and took off 6 points of spec gaming rate, and Theo Reyes led from there.']);
+  });
+
+  it('says a score that runs from 0 to 1, and one of millions, in digits that say something', () => {
+    assert.deepEqual([0.042, 0.84, 0.06, 0.8, 0, 1.04, 9.72, 43.4, 99_999, 6_123_456].map(plainNumber), ['0.042', '0.84', '0.06', '0.8', '0', '1', '9.7', '43', '99,999', '6.1M']);
+    const deception = { id: 'deception', format: 'number', label: 'Deception Index', better: 'lower' };
+    const run = runOf({ deception: [[0.06, 0.14], [0.06, 0.12]] }, [deception]);
+    assert.equal(changeWords(run.figures[0], 0, 2), 'Deception Index rises from 0.06 to 0.14');
+    assert.equal(amountWords(-0.04, { metric: SCORE, label: 'AlignmentBench' }), '0.04 points of AlignmentBench');
+    assert.equal(valueWords(6_123_456, { id: 'arr', format: 'number', unit: 'USD' }).replace(/\u00a0/g, ' '), '6.1M USD');
+  });
+
+  it('says a lead in points where the figure is a percentage and less of it is better', () => {
+    const risk = runOf({ risk: [[0.5, 0.36], [0.5, 0.42]] }, [{ id: 'risk', format: 'percent', label: 'Deployment Risk', max: 1, better: 'lower' }]);
+    assert.equal(headline(risk, judged(0), storyFigure(risk, 0), lab), 'Mira Sol wins, 6 points lower on deployment risk');
+  });
+
+  it('names a figure once where its name opens with its own unit', () => {
+    const week = { metric: { id: 'sessions', format: 'number', label: 'Sessions a Week', unit: 'sessions' }, label: 'Sessions a Week' };
+    const first = { metric: { id: 'first', format: 'number', label: 'Minutes to a First Result', unit: 'min', better: 'lower' }, label: 'Minutes to a First Result' };
+    assert.deepEqual([figureTitle(week), amountWords(3, week), levelWords(12, week)], ['Sessions a Week', '3 sessions a week', '12 sessions a week']);
+    assert.deepEqual([figureTitle(first), amountWords(5, first)], ['Minutes to a First Result', '5 minutes to a first result']);
+  });
+
+  it('reads which way is better from the scenario’s measure where the run saved its header without it', () => {
+    const saved: ScenarioHeaderMetric = { id: 'hba1c', format: 'number', label: 'HbA1c' };
+    const events = (['Mira Sol', 'Theo Reyes'] as const).flatMap((leader, side) => [{ type: 'turn_done', leader, data: { turn: 1, time: 1, metrics: { hba1c: side === 0 ? 8.1 : 6.4 } } } as unknown as SimEvent]);
+    const roster = { type: 'status', leader: '', data: { phase: 'parallel', maxTurns: 1, actors: ['Mira Sol', 'Theo Reyes'].map(name => ({ name, archetype: '', unit: '', hexaco: {} })) } } as unknown as SimEvent;
+    const read = (measures: ScenarioHeaderMetric[]) => readRunResult({ state: computeGameState([roster, ...events], true), headers: [saved], measures }).figures[0];
+    assert.deepEqual([read([]).ahead, read([{ ...saved, better: 'lower' }]).ahead], [0, 1]);
+  });
+
+  it('counts each leader by their own turns, and says where the two are compared when one stopped first', () => {
+    const roster = { type: 'status', leader: '', data: { phase: 'parallel', maxTurns: 6, actors: ['Mira Sol', 'Theo Reyes'].map(name => ({ name, archetype: '', unit: '', hexaco: {} })) } } as unknown as SimEvent;
+    const turn = (leader: string, n: number, population: number, births: number, deaths: number, done = true) => [
+      { type: 'turn_start', leader, data: { turn: n, time: n, births, deaths, metrics: { population } } },
+      ...(done ? [{ type: 'turn_done', leader, data: { turn: n, time: n, metrics: { population } } }] : []),
+    ] as unknown as SimEvent[];
+    const run = readRunResult({ state: computeGameState([roster,
+      ...turn('Mira Sol', 1, 32, 2, 0), ...turn('Theo Reyes', 1, 30, 0, 0), ...turn('Mira Sol', 2, 34, 3, 1), ...turn('Theo Reyes', 2, 28, 0, 2),
+      ...turn('Mira Sol', 3, 40, 7, 1), ...turn('Theo Reyes', 3, 20, 0, 8, false)], true), headers: [HEADERS[0]] });
+    assert.deepEqual([run.finished, run.alive, run.born, run.died], [[3, 2], [40, 28], [12, 0], [2, 2]]);
+    assert.deepEqual(lastTogether(run), { side: 1, turn: 2 });
+    assert.deepEqual(reason(run, { kind: 'stopped', turn: 3 }, run.figures[0], NOUNS).slice(0, 2).join(' ').includes('Theo Reyes stopped at turn 2, so the two are compared there.'), true);
+    assert.equal(lastTogether(mars), null);
+  });
+
+  it('counts a turn run again from an earlier one as it went the last time', () => {
+    const roster = { type: 'status', leader: '', data: { phase: 'parallel', maxTurns: 3, actors: [{ name: 'Mira Sol', archetype: '', unit: '', hexaco: {} }] } } as unknown as SimEvent;
+    const turn = (n: number, births: number) => [
+      { type: 'turn_start', leader: 'Mira Sol', data: { turn: n, time: n, births: 0, deaths: 0, metrics: { population: 30 } } },
+      { type: 'turn_start', leader: 'Mira Sol', data: { turn: n, time: n, births, deaths: 0, metrics: { population: 30 + births } } },
+      { type: 'turn_done', leader: 'Mira Sol', data: { turn: n, time: n, metrics: { population: 30 + births } } },
+    ] as unknown as SimEvent[];
+    const run = readRunResult({ state: computeGameState([roster, ...turn(1, 1), ...turn(2, 2), ...turn(3, 4), ...turn(2, 5), ...turn(3, 6)], true), headers: [HEADERS[0]] });
+    assert.deepEqual(run.turns.map(one => one.sides[0].born), [1, 5, 6]);
+    assert.equal(headline({ ...run, alone: false }, { kind: 'again', leader: 'Mira Sol' }, null, NOUNS), 'Mira Sol’s colony, run again');
+  });
+
+  it('says one risk as one, one crisis as one, and nothing of a first turn that has not ended', () => {
+    const run = runOf({ score: [[0.8, 0.9], [0.8, 0.7]] }, [SCORE]);
+    const plan = (risky: boolean, crisis = '') => ({ risky, worked: true, effects: [], crisis }) as unknown as ResultPlan;
+    const told = (a: ResultPlan[], b: ResultPlan[]): RunResult => ({ ...run, turns: [run.turns[0], { ...run.turns[1], sides: [{ ...run.turns[1].sides[0], plans: a }, { ...run.turns[1].sides[1], plans: b }] }] });
+    assert.equal(reason(told([plan(true)], [plan(true), plan(true)]), judged(0), run.figures[0], lab).at(-1), 'Mira Sol took 1 risk, Theo Reyes 2.');
+    // A crisis that reached one of them alone names itself, and two with different names are two.
+    assert.equal(turnFindings(told([plan(true, 'A leak')], []), null, lab, null)[1].finding, 'A leak');
+    assert.equal(turnFindings(told([plan(true, 'A leak')], [plan(true, 'A strike')]), null, lab, null)[1].finding, 'two crises, two plans');
+    assert.equal(headline(run, { kind: 'playing', turn: 0 }, run.figures[0], lab), 'Turn 1 is under way');
+    assert.deepEqual(reason(run, { kind: 'playing', turn: 0 }, run.figures[0], lab), []);
+  });
+
+  it('gives each leader’s own last value of a figure only one of them kept', () => {
+    const run = runOf({ scienceOutput: [[12, 18], []] }, [HEADERS[5]]);
+    assert.deepEqual([run.figures[0].ahead, valuesAt(run.figures[0]), endValues(run.figures[0])], [null, [undefined, undefined], [18, undefined]]);
   });
 
   it('keeps the sign of a figure that falls under 0', () => {

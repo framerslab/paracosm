@@ -195,31 +195,29 @@ td.since { color: var(--text-2); }
 
     thead, tbody { display: block; }
 
+    // The name and the two values share a line where they fit, and the values take one of their own where they do not.
     tr {
-      display: grid;
-      grid-template-columns: repeat(var(--turns), minmax(0, 1fr));
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
       align-items: center;
+      justify-content: flex-end;
+
+      &::before { content: ''; order: 2; flex: 1 0 100%; block-size: 0; }
     }
 
-    thead th:first-child, thead .leader, thead .since, td.since { display: none; }
-
-    .name {
-      grid-area: 1 / 1 / 2 / -1;
-      justify-self: start;
+    // Out of sight and still read: a cell's place in its row is what a screen reader names it by.
+    thead th:first-child, thead .leader, thead .since, td.since {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
     }
 
-    .final {
-      grid-area: 1 / 1 / 2 / -1;
-      justify-self: end;
-      padding: 0 !important;
+    .name { order: 0; flex: 1 1 auto; min-inline-size: 0; }
 
-      // The first leader's value stands left of the second's.
-      &:not(:has(+ .since)) { margin-inline-end: 128px; }
-
-      @media (width < 600px) {
-        &:not(:has(+ .since)) { margin-inline-end: 118px; }
-      }
-    }
+    .final { order: 1; flex: none; padding: 0 0 0 16px !important; white-space: nowrap; }
 
     .finalMark {
       display: inline-block;
@@ -228,7 +226,9 @@ td.since { color: var(--text-2); }
       margin-inline-end: 6px;
     }
 
-    .square { grid-row: 2; padding-block-end: 8px; }
+    // A pixel under an even share, so that the row's last never falls to a line of its own.
+    .turn, .square { order: 3; flex: 1 1 calc(100% / var(--turns) - 1px); min-inline-size: 0; }
+    .square { padding-block-end: 8px; }
 
     @media (width < 600px) {
       .cell { gap: 2px; }

@@ -8,7 +8,7 @@ import { clearRunLaunchHandoff, readRunLaunchHandoff } from './scenario-sync';
 import { ADMIN_TOKEN_HEADER, ADMIN_TOKEN_WHERE, adminTokenState, clearAdminToken, dropUnsendableAdminToken, readAdminToken, subscribeAdminToken } from './admin-token';
 import { deriveLabels } from './hooks/useScenarioLabels.helpers';
 import { RUN_LET_GO, useSSE, type AskToLetGo, type SimEvent } from './hooks/useSSE';
-import { ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
+import { forkLeader, ownAbort, withoutHistoryAborts } from './hooks/forkHistory';
 import { useRunPlayhead } from './hooks/useRunPlayhead';
 import { usePlaybackEvents } from './hooks/usePlaybackEvents';
 import { pairPlaybackIdentity, restoreAsk } from './hooks/playbackEvents';
@@ -395,6 +395,8 @@ function AppContent() {
   // The page reads a verdict with the leaders' names in the judge's words; a saved file and this browser's copy keep it as recorded.
   const readVerdict = useMemo(() => namedVerdict(sse.verdict), [sse.verdict]);
   const ownVerdict = recordedVerdict && readVerdict;
+  /** The leader of a run that went on from a turn of an earlier one, whose verdict the page still holds; null for any other run. */
+  const runAgain = useMemo(() => (recordedVerdict ? null : forkLeader(sse.events)), [recordedVerdict, sse.events]);
   const gameState = useGameState(sse.events, shownRunComplete, sse.results, ownVerdict);
   const runStarting = sse.runKey !== null && !shownRunComplete &&
     sse.events.some(event => event.type === 'status' && event.data?.phase === 'starting');
@@ -2671,7 +2673,7 @@ function AppContent() {
                     shareUrl={verdictRunId === null ? null : buildReplayShareUrl(window.location.origin, verdictRunId, 'reports')}
                     provenance={sse.provenance} reportSections={scenario.ui.reportSections} feedRead={sse.feedRead}
                     scenarioRetrying={scenarioFailed} feedFailed={sse.status === 'error'} retryFeed={sse.reconnect}
-                    runStarting={runStarting} />}
+                    runStarting={runStarting} runAgain={runAgain} />}
                 </section>
               )}
 

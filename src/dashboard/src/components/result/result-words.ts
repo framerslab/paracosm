@@ -11,7 +11,7 @@
  */
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import {
-  SIDES, endGap, leadOf, otherSide, valuesAt,
+  SIDES, endGap, lastTogether, leadOf, otherSide, valuesAt,
   type PlanEffect, type ResultFigure, type ResultPlan, type ResultTurn, type RunResult, type Side,
 } from './run-result';
 
@@ -44,11 +44,19 @@ export function figureNoun(figure: Pick<ResultFigure, 'metric' | 'label'>, nouns
   return figure.metric.id === 'population' ? nouns.people.toLowerCase() : lower(figure.label);
 }
 
-/** A number as a sentence writes it: whole from 10 up, one decimal under it, none where it is 0. */
+const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
+
+/**
+ * A number as a sentence writes it, without its sign: whole from 10 up, one
+ * decimal from 1, and under 1 two digits that say something, since a score
+ * can run from 0 to 1: "43", "9.7", "0.84", "0.042". Six figures and more
+ * are written short: "6.1M".
+ */
 export function plainNumber(value: number): string {
   const size = Math.abs(value);
-  const rounded = size >= 10 ? Math.round(size) : Math.round(size * 10) / 10;
-  return (Number.isInteger(rounded) ? rounded : Number(rounded.toFixed(1))).toLocaleString('en-US');
+  if (size >= 100_000) return COMPACT.format(size);
+  const rounded = size >= 10 ? Math.round(size) : size >= 1 ? Math.round(size * 10) / 10 : Number(size.toPrecision(2));
+  return rounded.toLocaleString('en-US', { maximumFractionDigits: 3 });
 }
 
 /** The same with its sign, for a figure that can fall under 0: "−3". */
@@ -67,12 +75,18 @@ export function valueWords(value: number | undefined, metric: ScenarioHeaderMetr
   return metric.unit && !SILENT.has(metric.unit) ? `${number}\u00a0${metric.unit}` : number;
 }
 
+/** A figure whose name opens with its own unit: "Sessions a Week" in sessions, "Minutes to a First Result" in min. */
+function namesItsUnit({ metric, label }: Pick<ResultFigure, 'metric' | 'label'>): boolean {
+  const unit = metric.unit?.toLowerCase() ?? '';
+  return unit.length > 2 && label.toLowerCase().startsWith(unit);
+}
+
 /** An amount of a figure: "7 months of food", "12 points of morale", "2.7 modules", "3 colonists". */
 export function amountWords(amount: number, figure: Pick<ResultFigure, 'metric' | 'label'>, nouns: ResultNouns = PLAIN_NOUNS): string {
   const noun = figureNoun(figure, nouns);
   const number = plainNumber(amount);
   const { metric } = figure;
-  if (metric.id === 'population') return `${number} ${noun}`;
+  if (metric.id === 'population' || namesItsUnit(figure)) return `${number} ${noun}`;
   if (isPercent(metric) || metric.unit === '%') return `${number} ${number === '1' ? 'point' : 'points'} of ${noun}`;
   if (metric.unit && !SILENT.has(metric.unit)) return `${number} ${metric.unit} of ${noun}`;
   return /s$/.test(noun) ? `${number} ${noun}` : `${number} ${number === '1' ? 'point' : 'points'} of ${noun}`;
@@ -83,7 +97,7 @@ export function levelWords(value: number, figure: Pick<ResultFigure, 'metric' | 
   const noun = figureNoun(figure, nouns);
   const number = signed(value);
   const { metric } = figure;
-  if (metric.id === 'population') return `${number} ${noun}`;
+  if (metric.id === 'population' || namesItsUnit(figure)) return `${number} ${noun}`;
   if (isPercent(metric) || metric.unit === '%') return `${number}% ${noun}`;
   if (metric.unit && !SILENT.has(metric.unit)) return `${number} ${metric.unit} of ${noun}`;
   return /[^s]s$/.test(noun) ? `${number} ${noun}` : `${noun} at ${number}`;
@@ -96,7 +110,7 @@ export function figureTitle(figure: Pick<ResultFigure, 'metric' | 'label'>, noun
   const { metric, label } = figure;
   if (metric.id === 'population') return capital(nouns.people.toLowerCase());
   const unit = isPercent(metric) ? '%' : metric.unit ?? '';
-  if (unit !== '%' && SILENT.has(unit)) return label;
+  if (unit !== '%' && SILENT.has(unit) || namesItsUnit(figure)) return label;
   // A unit that is a word of its own ("months") leads; a sign or a symbol follows the name.
   return /^[a-z]{4,}s$/.test(unit) ? `${capital(unit)} of ${figureNoun(figure, nouns)}` : `${label}, ${unit}`;
 }
@@ -146,15 +160,17 @@ function howFar(figure: ResultFigure, winner: Side, nouns: ResultNouns): string 
   if (won < 0 || lost < 0 || lost === 0) return `wins, ahead on ${noun}`;
   if (endGap(figure) < NARROW) return 'wins narrowly';
   const ratio = won / lost;
+  const percent = isPercent(figure.metric) || figure.metric.unit === '%';
   if (figure.better === 'lower') {
-    return ratio < 0.5 ? `wins with less than half the ${noun}` : `wins, ${Math.round((1 - ratio) * 100)}% lower on ${noun}`;
+    if (ratio < 0.5) return `wins with less than half the ${noun}`;
+    return percent ? `wins, ${plainNumber(lost - won)} points lower on ${noun}` : `wins, ${Math.round((1 - ratio) * 100)}% lower on ${noun}`;
   }
   if (ratio > 10) return `wins with more than ten times the ${noun}`;
   const whole = Math.round(ratio);
   if (whole >= 2 && whole <= 5 && Math.abs(ratio - whole) < 0.05) return `wins with ${NUMBERS[whole]} the ${noun}`;
   if (ratio > 2) return `wins with more than ${NUMBERS[Math.min(5, Math.floor(ratio))]} the ${noun}`;
   if (ratio >= 1.9) return `wins with almost twice the ${noun}`;
-  if (isPercent(figure.metric)) return `wins, ${plainNumber(won - lost)} points ahead on ${noun}`;
+  if (percent) return `wins, ${plainNumber(won - lost)} points ahead on ${noun}`;
   return `wins, ${Math.round((ratio - 1) * 100)}% ahead on ${noun}`;
 }
 
@@ -180,7 +196,9 @@ export type ResultState =
   | { kind: 'unjudged' }
   /** The run is over and the judge is reading it. */
   | { kind: 'judging' }
-  /** The run plays, or stopped before its end: the newest turn whole. */
+  /** A run that went on from a turn of an earlier one under one leader: nobody judges it. */
+  | { kind: 'again'; leader: string }
+  /** The run plays, or stopped before its end: the newest turn whole, 0 while the first is under way. */
   | { kind: 'playing'; turn: number }
   | { kind: 'stopped'; turn: number };
 
@@ -198,6 +216,8 @@ export function headline(result: RunResult, state: ResultState, figure: ResultFi
     return `${names[state.winner]} ${far === null || far === 'wins narrowly' && state.clear ? 'wins on the judge’s scores' : far}`;
   }
   if (state.kind === 'unjudged') return 'No verdict came back for this run';
+  if (state.kind === 'again') return `${possessive(state.leader)} ${nouns.settlement}, run again`;
+  if (state.kind === 'playing' && state.turn === 0) return 'Turn 1 is under way';
   if (state.kind === 'judging') return 'The verdict is on its way';
   const after = state.kind === 'stopped' ? `The run stopped at turn ${state.turn}` : `After turn ${state.turn}`;
   if (state.kind === 'stopped') return after;
@@ -240,11 +260,15 @@ export function reason(result: RunResult, state: ResultState, figure: ResultFigu
   const { names } = result;
   const said: string[] = [];
   if (result.startedWith !== null) said.push(`Both began with the same ${plainNumber(result.startedWith)} ${nouns.people.toLowerCase()}.`);
+  // Nothing has been compared before the first turn has ended.
+  if (state.kind === 'playing' && state.turn === 0) return said;
   const winner = state.kind === 'judged' ? state.winner : figure?.ahead === 0 || figure?.ahead === 1 ? figure.ahead : null;
   const summary = () => leadSummary(result, nouns, state.kind === 'playing');
   if (!figure || winner === null) return [...said, ...summary()];
+  const behind = lastTogether(result);
+  if (state.kind !== 'playing' && behind && behind.turn > 0) said.push(`${names[behind.side]} stopped at turn ${behind.turn}, so the two are compared there.`);
   // A run nobody judged says first how its two ended, and the sentence after it goes on about the same colony.
-  const ended = state.kind === 'unjudged' || state.kind === 'stopped';
+  const ended = state.kind === 'unjudged' || state.kind === 'stopped' || state.kind === 'again';
   if (ended) said.push(`${possessive(names[winner])} ${nouns.settlement} ${holds(figure, winner, nouns, false)}.`);
   // Three sentences at most: with how it ended said, what both began with makes way for what happened.
   const brief = () => (said.length > 3 ? said.slice(1) : said);
@@ -276,7 +300,8 @@ export function reason(result: RunResult, state: ResultState, figure: ResultFigu
   }
   if (careful) said.push(`${names[loser]} took ${lost.risks === lost.plans && lost.risks > 1 ? 'a risk with every plan' : `${lost.risks} ${lost.risks === 1 ? 'risk' : 'risks'}`}, ${names[winner]} none.`);
   else if (won.plans > 0 && lost.plans > 0 && won.risks !== lost.risks) {
-    said.push(`${names[0]} took ${risksOf(result, 0).risks} risks, ${names[1]} ${risksOf(result, 1).risks}.`);
+    const [a, b] = SIDES.map(side => risksOf(result, side).risks);
+    said.push(`${names[0]} took ${a === 0 ? 'no risks' : `${a} ${a === 1 ? 'risk' : 'risks'}`}, ${names[1]} ${b === 0 ? 'none' : b}.`);
   }
   return brief();
 }
@@ -379,7 +404,7 @@ export function turnFindings(result: RunResult, figure: ResultFigure | null, nou
         line: [took && `It ${took}.`, worked[otherSide(side)] && `${possessive(names[otherSide(side)])} works.`].filter(Boolean).join(' ') };
     }
     if (figure && (figure.ahead === 0 || figure.ahead === 1) && figure.since === one.turn && i > 0 && once('ahead')) {
-      return { turn: one.turn, finding: `${names[figure.ahead]} goes ahead`, line: `${names[figure.ahead]} leads on ${noun}, ${pair(figure.ahead, one.turn)}, and stays ahead to the end.` };
+      return { turn: one.turn, finding: `${names[figure.ahead]} goes ahead`, line: `${names[figure.ahead]} leads on ${noun}, ${pair(figure.ahead, one.turn)}${ending === null ? '' : ', and stays ahead to the end'}.` };
     }
     if (figure && figure.better === 'higher') {
       const [a, b] = [valueAt(0, one.turn), valueAt(1, one.turn)];
@@ -416,12 +441,13 @@ export function turnFindings(result: RunResult, figure: ResultFigure | null, nou
     }
     const [mine, theirs] = SIDES.map(side => one.sides[side].plans[0]?.crisis ?? '');
     const same = mine !== '' && mine === theirs;
+    const both = mine !== '' && theirs !== '';
     const outcomes = worked.every(told => told === true) ? 'Both plans work.' : '';
     const lead = figure ? leadOf(valueAt(0, one.turn), valueAt(1, one.turn), figure.better) : null;
     const stands = figure && (lead === 0 || lead === 1) ? `${names[lead]} ends the turn ahead on ${noun}, ${pair(lead, one.turn)}.` : '';
     return {
       turn: one.turn,
-      finding: same ? (once('one crisis') ? 'one crisis, two plans' : mine) : once('two crises') ? 'two crises, two plans' : mine || theirs || 'the run goes on',
+      finding: same ? (once('one crisis') ? 'one crisis, two plans' : mine) : both && once('two crises') ? 'two crises, two plans' : mine || theirs || (last ? `the run ${ending}` : 'the run goes on'),
       line: [outcomes, stands].filter(Boolean).join(' '),
     };
   });
@@ -434,7 +460,7 @@ function aloneTurn(result: RunResult, one: ResultTurn, before: ResultTurn | unde
   const moved = figure && before ? [valuesAt(figure, before.turn)[0], valuesAt(figure, one.turn)[0]] : [];
   const line = took ? `It ${took}.`
     : moved[0] !== undefined && moved[1] !== undefined && figure
-      ? `${figure.label} goes from ${valueWords(moved[0], figure.metric)} to ${valueWords(moved[1], figure.metric)}.`
+      ? `${changeWords(figure, 0, one.turn)}.`
       : was !== undefined && is !== undefined && was !== is ? `The ${nouns.settlement} goes from ${was} ${nouns.people.toLowerCase()} to ${is}.` : '';
   return { turn: one.turn, finding: plan?.worked === false ? 'the plan fails' : plan?.crisis || `turn ${one.turn} of the run`, line };
 }

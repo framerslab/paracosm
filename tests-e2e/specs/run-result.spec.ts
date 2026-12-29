@@ -470,6 +470,71 @@ test('a tie, a run no judge scored and one that ends with one leader each say wh
   }
 });
 
+test('a turn opened from the page is left by Back for the whole run, and reaching the end moves focus to the result', async ({ browser }) => {
+  const { context, page } = await open(browser, { at: REPORT });
+  try {
+    await expect(report(page)).toHaveAttribute('data-report-turn', 'end', { timeout: 30_000 });
+    await page.getByTestId('lead-matrix').getByRole('button', { name: /^Turn 3\b/ }).click();
+    await expect(page).toHaveURL(/#turn-3$/);
+    await expect(report(page)).toHaveAttribute('data-report-turn', '3');
+    await page.goBack();
+    await expect(report(page)).toHaveAttribute('data-report-turn', 'end');
+    // Forward from the last turn takes Back and Forward off the bar: focus goes to the result, not to the page's body.
+    await line(page).press('ArrowLeft');
+    await expect(report(page)).toHaveAttribute('data-report-turn', '6');
+    await page.getByRole('button', { name: 'Forward', exact: true }).press('Enter');
+    await expect(report(page)).toHaveAttribute('data-report-turn', 'end');
+    await expect(report(page).getByRole('heading', { level: 1 })).toBeFocused();
+    // Each column of the table is said by its own head at every width.
+    for (const width of [1440, 768, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      const heads = await page.getByTestId('lead-matrix').getByRole('columnheader').count();
+      expect(await page.getByTestId('lead-matrix').locator('tbody tr[data-figure]').first().locator('[role="rowheader"], [role="cell"]').count(), `${width} px: a head for each cell`).toBe(heads);
+    }
+  } finally {
+    await context.close();
+  }
+});
+
+test('on a phone the Download panel opens inside the page, and a figure’s name and its two values stand clear of each other', async ({ browser }) => {
+  for (const size of [PHONE, { width: 320, height: 844 }, { width: 768, height: 1024 }]) {
+    const { context, page } = await open(browser, { size, at: REPORT });
+    try {
+      await expect(heading(page)).toBeVisible({ timeout: 30_000 });
+      const inside = async (panel: Locator, what: string) => {
+        await expect(panel).toBeVisible();
+        const box = await boxOf(panel);
+        expect(box.x, `${what} at ${size.width} px`).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width, `${what} at ${size.width} px`).toBeLessThanOrEqual(size.width);
+      };
+      const download = report(page).getByRole('button', { name: 'Download', exact: true });
+      await download.scrollIntoViewIfNeeded();
+      await download.click();
+      await inside(download.locator('xpath=following-sibling::div'), 'the Download panel');
+      await page.keyboard.press('Escape');
+      const another = report(page).getByRole('button', { name: 'Read another run', exact: true });
+      await another.scrollIntoViewIfNeeded();
+      await inside(another, 'the key that opens the saved runs');
+      await another.click();
+      await inside(another.locator('xpath=following-sibling::div'), 'the saved runs');
+      await page.keyboard.press('Escape');
+      for (const row of await page.getByTestId('lead-matrix').locator('tbody tr[data-figure]').all()) {
+        const parts = await row.evaluate(node => {
+          const words = [...node.querySelectorAll('th button > span'), ...[...node.children].filter(cell => cell.getAttribute('role') === 'cell' && /\d|recorded/.test(cell.textContent ?? '') && !cell.querySelector('i'))];
+          return words.map(part => { const { left, right, top, bottom } = part.getBoundingClientRect(); return { left, right, top, bottom }; }).filter(part => part.right - part.left > 2);
+        });
+        for (const [i, a] of parts.entries()) {
+          for (const b of parts.slice(i + 1)) {
+            expect(a.right <= b.left + 0.5 || b.right <= a.left + 0.5 || a.bottom <= b.top + 0.5 || b.bottom <= a.top + 0.5, `${await row.getAttribute('data-figure')} at ${size.width} px: no words over others`).toBe(true);
+          }
+        }
+      }
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('a run of 24 leaders, and one of 300, follow two of them, the first two until others are chosen', async ({ browser }) => {
   test.setTimeout(180_000);
   for (const [run, leaders] of [['leaders24', 24], ['leaders300', 300]] as const) {

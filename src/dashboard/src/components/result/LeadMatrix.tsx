@@ -14,8 +14,9 @@
 import { Fragment, useId, useState, type CSSProperties } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { GapChart } from './GapChart';
+import { tickTurns } from './gap-chart';
 import { figureTitle, valueWords, type ResultNouns } from './result-words';
-import { SIDES, endGap, leadStrength, valuesAt, type ResultFigure } from './run-result';
+import { SIDES, endGap, endValues, leadStrength, type ResultFigure } from './run-result';
 import { SideMark } from './SideMark';
 import styles from './LeadMatrix.module.scss';
 
@@ -44,6 +45,8 @@ export function LeadMatrix({ figures: recorded, names, authored, nouns, turn, ti
   const figures = [...recorded].sort((a, b) => endGap(b) - endGap(a));
   const turns = [...new Set(figures.flatMap(figure => figure.turns.filter(one => one > 0)))].sort((a, b) => a - b);
   const single = turns.length > FOUR_SQUARES;
+  // A long run numbers every second turn, or fifth and so on; the rest keep a mark to press.
+  const numbered = new Set(tickTurns(turns, 14));
   if (figures.length === 0 || turns.length === 0) return null;
 
   return (
@@ -68,7 +71,7 @@ export function LeadMatrix({ figures: recorded, names, authored, nouns, turn, ti
                 return <th key={one} scope="col" role="columnheader" className={styles.turn} data-on={turn === one || undefined}>
                   <button type="button" onClick={() => onTurn(one)} aria-current={turn === one ? 'true' : undefined}
                     aria-label={`Turn ${one}${when ? `, ${when}` : ''}`} title={when ? `Turn ${one}, ${when}` : `Turn ${one}`}>
-                    <span>{one}</span>
+                    <span data-numbered={numbered.has(one) || undefined}>{numbered.has(one) || turn === one ? one : '·'}</span>
                   </button>
                 </th>;
               })}
@@ -81,7 +84,7 @@ export function LeadMatrix({ figures: recorded, names, authored, nouns, turn, ti
           <tbody role="rowgroup">
             {figures.map((figure, row) => {
               const shown = open === figure.metric.id;
-              const finals = valuesAt(figure);
+              const finals = endValues(figure);
               const panel = `${rowsId}-${row}`;
               return <Fragment key={figure.metric.id}>
                 <tr role="row" data-figure={figure.metric.id} data-last={row === figures.length - 1 || undefined}>
@@ -104,9 +107,9 @@ export function LeadMatrix({ figures: recorded, names, authored, nouns, turn, ti
                     </td>;
                   })}
                   {SIDES.map(side => <td key={side} role="cell" className={styles.final}>
-                    <SideMark side={side} className={styles.finalMark} />{valueWords(finals[side], figure.metric)}
+                    <SideMark side={side} className={styles.finalMark} />{finals[side] === undefined ? 'not recorded' : valueWords(finals[side], figure.metric)}
                   </td>)}
-                  <td role="cell" className={styles.since}>{figure.since === null ? 'level' : `turn ${figure.since === 0 ? 1 : figure.since}`}</td>
+                  <td role="cell" className={styles.since}>{figure.ahead === null ? 'not recorded' : figure.since === null ? 'level' : `turn ${figure.since === 0 ? 1 : figure.since}`}</td>
                 </tr>
                 {shown && <tr role="row" id={panel} className={styles.opened} data-last={row === figures.length - 1 || undefined}>
                   <td role="cell" colSpan={turns.length + 4}>

@@ -11,7 +11,7 @@ import type { Fate } from '../components/result/fates';
 import { judgeWords } from '../components/result/JudgeReasons';
 import { readScores, scoreWords } from '../components/result/JudgeScores';
 import { changeWords, figureTitle, leadSummary, peopleWords, planWords, valueWords } from '../components/result/result-words';
-import { SIDES, valuesAt, type ResultPlan } from '../components/result/run-result';
+import { SIDES, lastTogether, type ResultPlan } from '../components/result/run-result';
 import type { Reaction } from '../components/result/TurnStage';
 import type { RunResultReading } from '../components/result/useRunResult';
 import { isAiWrittenPassage } from '../components/shared/authorship';
@@ -122,6 +122,7 @@ export function reportPassages({ reading, title, why, authored, verdict, judged,
         line(plan.decision && `The choice: ${plan.decision}`, plan.decisionAuthored);
         if (plans.length > 1) line(planWords(plan));
         line(plan.rationale && `Why: ${plan.rationale}`, plan.rationaleAuthored);
+        line(plan.policies.length > 0 ? `Put in place: ${plan.policies.map(policy => policy.text).join('; ')}` : '', plan.policies.some(policy => policy.authored));
         out.push(...reportLines(plan, sourceNumber));
       }
       for (const one of said(side, turn.turn)) line(`${one.name}${one.role ? `, ${one.role}` : ''}: “${one.quote}”`, true);
@@ -136,11 +137,10 @@ export function reportPassages({ reading, title, why, authored, verdict, judged,
       const how = SIDES.map(side => `${fate.died[side] === null ? 'alive' : `died at turn ${fate.died[side]}`} under ${names[side]}`);
       line(`${fate.name}, ${[fate.role, departmentName(fate.department)].filter(Boolean).join(', ')}: ${how.join(', ')}.`);
     }
-    const population = result.figures.find(figure => figure.metric.id === 'population');
-    const alive = population ? valuesAt(population) : [undefined, undefined];
+    const behind = lastTogether(result);
     for (const side of SIDES) {
-      const people = peopleWords(alive[side], result.born[side], result.died[side]);
-      if (people) line(`${names[side]}: ${people}.`, authored[side]);
+      const people = peopleWords(result.alive[side], result.born[side], result.died[side]);
+      if (people) line(`${names[side]}: ${people}${behind ? `, at turn ${result.finished[side]}` : ''}.`, authored[side]);
     }
   }
 

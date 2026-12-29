@@ -8,7 +8,7 @@
  *
  * @module paracosm/dashboard/result/TurnStage
  */
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useCitationContext } from '../../hooks/useCitationRegistry';
 import { useToolContext } from '../../hooks/useToolRegistry';
 import { TalkWithLink } from '../chat/TalkWithLink';
@@ -52,6 +52,8 @@ function Reasons({ plans, name }: { plans: readonly ResultPlan[]; name: string }
       {plan.crisisText && <AiWritten as="p" authored={plan.crisisTextAuthored}>{plan.crisisText}</AiWritten>}
       {plan.rationale ? <p><strong>Why: </strong><AiWritten authored={plan.rationaleAuthored}>{plan.rationale}</AiWritten></p>
         : <p className={styles.quiet}>No reason was recorded.</p>}
+      {plan.policies.length > 0 && <p><strong>Put in place: </strong>
+        {plan.policies.map((policy, i) => <Fragment key={i}>{i > 0 && '; '}<AiWritten authored={policy.authored}>{policy.text}</AiWritten></Fragment>)}</p>}
     </div>
   ))}</>;
 }
@@ -87,9 +89,9 @@ function Reports({ plans, name }: { plans: readonly ResultPlan[]; name: string }
   ))}</>;
 }
 
-function Voices({ said, name, colony }: { said: readonly Reaction[]; name: string; colony: number }) {
+function Voices({ said, name, colony, settlement }: { said: readonly Reaction[]; name: string; colony: number; settlement: string }) {
   const [all, setAll] = useState(false);
-  if (said.length === 0) return <p className={styles.quiet}>Nobody in {name}’s colony spoke this turn.</p>;
+  if (said.length === 0) return <p className={styles.quiet}>Nobody in {name}’s {settlement} spoke this turn.</p>;
   return <>
     {(all ? said : said.slice(0, VOICES)).map((one, i) => (
       <div key={`${one.agentId ?? one.name}:${i}`} className={styles.record}>
@@ -218,7 +220,7 @@ export function TurnStage({ turn, words, before, after, names, authored, nouns, 
             <p className={styles.panelName}><SideMark side={side} />{names[side]}</p>
             {tab === 'reasons' && <Reasons plans={turn.sides[side].plans} name={names[side]} />}
             {tab === 'reports' && <Reports plans={turn.sides[side].plans} name={names[side]} />}
-            {tab === 'people' && <Voices key={turn.turn} said={said[side]} name={names[side]} colony={places[side]} />}
+            {tab === 'people' && <Voices key={turn.turn} said={said[side]} name={names[side]} colony={places[side]} settlement={nouns.settlement} />}
             {tab === 'tools' && <Tools tools={tools[side]} name={names[side]} />}
           </div>)}
         </div>

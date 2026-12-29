@@ -22,8 +22,8 @@ const DOES = new Set([
   'then', 'took', 'trailed', 'trails', 'turned', 'used', 'uses', 'versus', 'vs', 'was', 'wins', 'won',
 ]);
 
-/** Words before a letter that make it the name of a thing in the scenario. */
-const THING = /\b(?:appendix|bay|block|category|class|exhibit|gate|grade|group|hepatitis|level|line|model|module|option|part|phase|plan|point|schedule|section|sector|series|site|stage|tank|team|tier|type|unit|version|vitamin|wing|zone)\s$/i;
+/** Words before a letter that make it the name of a thing in the scenario: "Tank A", "Modules A and B". */
+const THING = /\b(?:appendix|bay|block|category|class|exhibit|gate|grade|group|hepatitis|level|line|model|module|option|part|phase|plan|point|schedule|section|sector|series|site|stage|tank|team|tier|type|unit|version|vitamin|wing|zone)s?\s(?:[AB](?:,|\s(?:and|or|&))\s)?$/i;
 
 /** The head of a sentence, a list item or a quotation: where the article "A" is a capital. */
 const HEAD = /(?:^|[.!?:]\s+|[\n\r]\s*|(?:^|\s)[-•*]\s+|["“‘(]\s*)$/;

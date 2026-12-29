@@ -26,6 +26,7 @@ test('the article, and a letter that names something else, stay as they are', ()
     'Notes:\n- A red-team paper went public.',
     'They fell back to Plan B after Tank A leaked.',
     'An A/B test of vitamin B12 and vitamin B.',
+    'Modules A and B failed, and so did Tanks A or B.',
     'She said “A quiet poison” again.',
   ]) assert.equal(named(text), text);
 });

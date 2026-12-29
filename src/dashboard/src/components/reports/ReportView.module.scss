@@ -163,7 +163,8 @@
   &:hover { background: var(--bg-card); }
   &[aria-disabled] { color: var(--text-2); cursor: default; }
 
-  @media (width < 600px) { padding-inline: 16px; font-size: var(--font-read); }
+  // On a phone two keys share a row, and one whose words need it takes a second line.
+  @media (width < 600px) { min-inline-size: 0; padding-inline: 14px; font-size: var(--font-read); white-space: normal; }
 }
 
 .downloads > summary, .savedRunPicker > summary {
@@ -189,8 +190,13 @@
 
 .again { display: grid; justify-items: end; gap: 6px; }
 
-// A key's own panel, under it and over the report.
-.downloads, .savedRunPicker { position: relative; }
+// A key's own panel, under it and over the report. The row of keys holds the panel of a key at the page's left, so that
+// it opens inside the page whatever stands before the key.
+.downloads { position: relative; }
+
+@container run-result (width < 880px) {
+  .downloads { position: static; }
+}
 
 .popPanel {
   position: absolute;
@@ -240,6 +246,10 @@
 .savedRunPicker .popPanel {
   inset-block: auto calc(100% + 4px);
   inset-inline: 0 auto;
+}
+
+@container run-result (width < 880px) {
+  .downloads .popPanel { inset-inline: 0 auto; }
 }
 
 // The panel's name and its Close key share the panel's first row.

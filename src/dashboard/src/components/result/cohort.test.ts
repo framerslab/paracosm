@@ -97,5 +97,7 @@ describe('the judge’s ranking', () => {
     assert.equal(title({ skipped: true, mode: 'cohort' }, 300), '300 leaders, compared by their figures');
     assert.equal(title(null, 4, true), '4 leaders, turn 2 of 6');
     assert.equal(cohortTitle({ verdict: null, leaders: 4, turn: 2, maxTurns: 6, playing: false, stopped: true }), 'The run stopped at turn 2');
+    // Two leaders and a third who took over one of their runs: nobody judges that one.
+    assert.equal(cohortTitle({ verdict: null, leaders: 3, turn: 6, maxTurns: 6, playing: false, again: 'Ada Kern’s colony' }), 'Ada Kern’s colony, run again');
   });
 });

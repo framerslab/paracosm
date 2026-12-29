@@ -11,7 +11,7 @@ import { AiWritten } from '../shared/AiWritten';
 import { departmentName } from '../sim/trace';
 import type { Fate } from './fates';
 import { figureNoun, peopleWords, plainNumber, type ResultNouns } from './result-words';
-import { SIDES, valuesAt, type RunResult } from './run-result';
+import { SIDES, lastTogether, type RunResult } from './run-result';
 import { SideMark } from './SideMark';
 import styles from './PeopleFates.module.scss';
 
@@ -45,7 +45,7 @@ export function PeopleFates({ fates, recorded, result, nouns, authored, places }
 }) {
   const [all, setAll] = useState(false);
   const people = result.figures.find(figure => figure.metric.id === 'population');
-  const alive = people ? valuesAt(people) : [undefined, undefined];
+  const behind = lastTogether(result);
   const sides = result.alone ? [0 as const] : SIDES;
   return (
     <div className={styles.people}>
@@ -74,7 +74,7 @@ export function PeopleFates({ fates, recorded, result, nouns, authored, places }
       {!all && fates.length > FIRST && <button type="button" className={styles.more} onClick={() => setAll(true)}>Show all {fates.length}</button>}
       <ul className={styles.counts}>
         {sides.map(side => <li key={side}>
-          <SideMark side={side} /><span><AiWritten authored={authored[side]}>{result.names[side]}</AiWritten>: {peopleWords(alive[side], result.born[side], result.died[side]) || `no ${people ? figureNoun(people, nouns) : 'people'} recorded`}</span>
+          <SideMark side={side} /><span><AiWritten authored={authored[side]}>{result.names[side]}</AiWritten>: {peopleWords(result.alive[side], result.born[side], result.died[side]) || `no ${people ? figureNoun(people, nouns) : 'people'} recorded`}{behind && `, at turn ${result.finished[side]}`}</span>
         </li>)}
       </ul>
     </div>

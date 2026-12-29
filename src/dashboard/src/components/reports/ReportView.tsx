@@ -35,7 +35,7 @@ import { cohortReason, cohortTitle, readCohort } from '../result/cohort';
 import { readFates } from '../result/fates';
 import { LeadMatrix } from '../result/LeadMatrix';
 import { PeopleFates } from '../result/PeopleFates';
-import { leadChange, leadSummary, peopleWords } from '../result/result-words';
+import { leadChange, leadSummary, peopleWords, possessive } from '../result/result-words';
 import { changesUpTo } from '../result/run-result';
 import { RunResultView } from '../result/RunResultView';
 import { SideMark } from '../result/SideMark';
@@ -120,9 +120,11 @@ interface ReportViewProps {
   retryFeed?: () => void;
   /** The feed identified a run and reported its starting phase. */
   runStarting?: boolean;
+  /** The leader of a run that went on from a turn of an earlier one, whose verdict is not its own; null for any other run. */
+  runAgain?: string | null;
 }
 
-export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, shareUrl = null, provenance, reportSections, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting }: ReportViewProps) {
+export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave, onWatch, shareUrl = null, provenance, reportSections, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, runAgain = null }: ReportViewProps) {
   const citations = useCitationContext();
   const toolbox = useToolContext();
   const [refsOpen, setRefsOpen] = usePersistedToggle('paracosm-reports-refs-open', false);
@@ -145,19 +147,22 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   // The two leaders the report follows. A pair is both of its own; a larger run's first two until others are chosen.
   const { actorIds } = state;
   const [picked, setPicked] = useState<readonly [string | null, string | null]>([null, null]);
-  const aId = picked[0] !== null && actorIds.includes(picked[0]) ? picked[0] : actorIds[0] ?? null;
-  const bId = picked[1] !== null && actorIds.includes(picked[1]) ? picked[1] : actorIds.find(id => id !== aId) ?? null;
   const cohort = actorIds.length > 2;
+  // A run again under a new leader stands beside the two of the run it went on from: its own leader comes first.
+  const againId = cohort && runAgain !== null ? actorIds.find(id => state.actors[id]?.leader?.name === runAgain) : undefined;
+  const aId = picked[0] !== null && actorIds.includes(picked[0]) ? picked[0] : againId ?? actorIds[0] ?? null;
+  const bId = picked[1] !== null && actorIds.includes(picked[1]) ? picked[1] : actorIds.find(id => id !== aId) ?? null;
   const places = useMemo((): readonly [number, number] => [Math.max(0, actorIds.indexOf(aId ?? '')), Math.max(0, actorIds.indexOf(bId ?? ''))], [actorIds, aId, bId]);
   const followed = useMemo(() => ({ ...state, actorIds: [aId, bId].filter((id): id is string => id !== null) }), [state, aId, bId]);
   const authored = useMemo((): readonly [boolean, boolean] => [aId, bId].map(id => (
     id !== null && state.actors[id]?.leader?.aiAuthorship?.fields.includes('name') === true)) as [boolean, boolean], [state.actors, aId, bId]);
 
-  const judged = !cohort && isJudgedPairVerdict(verdict) ? verdict ?? null : null;
+  // Nobody judges a run that went on from a turn of another: the verdict it still holds is that other run's.
+  const judged = !cohort && runAgain === null && isJudgedPairVerdict(verdict) ? verdict ?? null : null;
   const hasEvents = followed.actorIds.some(id => (state.actors[id]?.events.length ?? 0) > 0);
   const reading = useRunResult({
     wanted: hasEvents, state: followed, headers, measures: scenario?.ui.measures, start: runFacts?.startingColony,
-    verdict: judged, over: !state.isRunning, stopped: state.isAborted === true, scenario,
+    verdict: judged, over: !state.isRunning, stopped: state.isAborted === true, scenario, again: runAgain,
   });
   const result = reading?.result;
   const turnNumbers = useMemo(() => result?.turns.map(one => one.turn) ?? [], [result]);
@@ -167,7 +172,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const over = !state.isRunning && turnNumbers.length > 0;
   // A run that stopped has no end of its own to open: its last turn is as far as it came.
   const stopped = !state.isRunning && state.isAborted === true;
-  const identity = `report:${shownRun ?? ''}:${aId ?? ''}:${bId ?? ''}`;
+  const identity = `report:${shownRun ?? ''}`;
   const playhead = useRunPlayhead(identity, turnNumbers, over && !stopped, over, false);
   /** The run as far as it has come is on screen, not one of its turns. */
   const whole = playhead.selected === 'end' || playhead.mode === 'follow';
@@ -181,7 +186,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const progress = useTurnProgress(clock, LINE_MS, replaying);
   const shownAt = turnNumbers.indexOf(turn);
   const turnWords = reading?.turns ?? [];
-  const at = !whole && over && shownAt >= 0 ? {
+  const at = !whole && shownAt >= 0 ? {
     words: turnWords[shownAt], upTo: replaying ? (turnNumbers[shownAt - 1] ?? turn) + (turn - (turnNumbers[shownAt - 1] ?? turn)) * progress : turn,
   } : null;
 
@@ -190,7 +195,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const start = useMemo(() => runFacts?.startingColony && startingColonySnapshot(runFacts.startingColony), [runFacts?.startingColony]);
   const names = result?.names ?? ['Leader 1', 'Leader 2'] as const;
   const runView = useRunView({
-    state: followed, slots: places, run: hasEvents ? identity : null, playhead, turn, paused, snapshots, start, names,
+    state: followed, slots: places, run: hasEvents ? `${identity}:${aId ?? ''}:${bId ?? ''}` : null, playhead, turn, paused, snapshots, start, names,
     embedded: true, links: true, from: 'reports',
   });
   /** Where the card of a pressed person opens: under the field they stand in. */
@@ -211,7 +216,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const fates = useMemo(() => readFates([snapshots[aId ?? ''], snapshots[bId ?? '']]), [snapshots, aId, bId]);
   const rosters = [aId, bId].every(id => (snapshots[id ?? '']?.length ?? 0) > 0);
   // How every leader stands, and the end table, whichever two the report follows.
-  const compared = useMemo(() => (cohort ? readCohort(state, headers) : null), [state, cohort, headers]);
+  const compared = useMemo(() => (cohort ? readCohort(state, headers, scenario?.ui.measures) : null), [state, cohort, headers, scenario?.ui.measures]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const toStage = useCallback((focus: boolean) => {
@@ -225,8 +230,14 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     });
   }, []);
 
+  /** A turn the address asked for that has not come yet. A reader who goes elsewhere first is not pulled back to it. */
+  const asked = useRef<number | null>(typeof window === 'undefined' ? null : turnInHash());
+  /** The turn on screen is one the address named: Back past it goes to the whole run. */
+  const byAddress = useRef(false);
   /** Opens a turn from the page: the address names it, so Back returns to the one before and a copied address opens it. */
   const openTurn = (next: number, go: 'stay' | 'stage' = 'stay') => {
+    asked.current = null;
+    byAddress.current = true;
     playhead.select(next);
     const url = new URL(window.location.href);
     url.hash = `turn-${next}`;
@@ -235,20 +246,27 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   };
 
   // The address names a turn as the report opens, once that turn is here, and as Back and Forward move between them.
-  const asked = useRef<number | null>(typeof window === 'undefined' ? null : turnInHash());
-  const { select } = playhead;
+  const { select, latest: toWhole } = playhead;
   useEffect(() => {
     if (asked.current === null || !turnNumbers.includes(asked.current)) return;
     select(asked.current);
     asked.current = null;
+    byAddress.current = true;
     toStage(true);
   }, [turnNumbers, toStage]);
-  const latest = useRef({ select, turnNumbers });
-  latest.current = { select, turnNumbers };
+  const latest = useRef({ select, toWhole, turnNumbers });
+  latest.current = { select, toWhole, turnNumbers };
   useEffect(() => {
     const onHistory = () => {
       const named = turnInHash();
+      asked.current = null;
+      // Back past the first turn opened: the report as it was before it, the whole run.
+      if (window.location.hash === '' && byAddress.current) {
+        byAddress.current = false;
+        latest.current.toWhole();
+      }
       if (named === null || !latest.current.turnNumbers.includes(named)) return;
+      byAddress.current = true;
       latest.current.select(named);
       toStage(true);
     };
@@ -303,7 +321,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const longTime = (one: number) => turnTime(one, result.turns.find(other => other.turn === one)?.time, unit);
   const leaders = actorIds.length;
 
-  const everyoneTitle = cohortTitle({ verdict, leaders, turn: state.turn, maxTurns: state.maxTurns, playing: state.isRunning, stopped });
+  const everyoneTitle = cohortTitle({ verdict, leaders, turn: state.turn, maxTurns: state.maxTurns, playing: state.isRunning, stopped,
+    again: runAgain === null ? null : `${possessive(runAgain)} ${nouns.settlement}` });
   const title = cohort ? `${names[0]} and ${names[1]}` : reading.title;
   const why = cohort ? leadSummary(result, nouns, state.isRunning) : reading.why;
 
@@ -464,7 +483,10 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       {turnNumbers.length > 0 && <RunPlayBar key={identity} playhead={playhead} arrivedTurns={turnNumbers} maxTurns={state.isRunning ? state.maxTurns : lastTurn ?? 1}
         stopped={stopped} verdict={judged !== null} endName={judged ? 'Verdict' : 'End'}
         turnTitle={one => ({ label: [`Turn ${one}${timeOf(one) ? `, ${timeOf(one)}` : ''}`, turnWords[turnNumbers.indexOf(one)]?.finding].filter(Boolean).join(': '), authored: authored[0] || authored[1] })}
-        focusTurn={() => undefined} focusVerdict={() => undefined} onPlay={showPlaying}
+        focusTurn={() => undefined} focusVerdict={() => scroller.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })} onPlay={() => {
+          asked.current = null;
+          showPlaying();
+        }}
         report={{ startLabel: narrow ? 'Play the run' : playWords(turnNumbers.length, playhead.speed), note: change ? { turn: change.turn, words: 'The lead changed' } : undefined }} />}
 
       {costOpen && state.cost && state.cost.llmCalls > 0 && (

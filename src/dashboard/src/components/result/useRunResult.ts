@@ -42,23 +42,26 @@ function scoredClear(verdict: Record<string, unknown> | null | undefined): boole
 }
 
 /** Where a run stands, for its headline: judged, over with no verdict, stopped, or still playing. */
-export function resultStateOf({ verdict, over, stopped, newest }: {
+export function resultStateOf({ verdict, over, stopped, newest, again = null }: {
   verdict: Record<string, unknown> | null | undefined;
   over: boolean;
   stopped: boolean;
-  /** The last turn that ended. */
+  /** The last turn that ended, 0 while the first is under way. */
   newest: number;
+  /** The leader of a run that went on from a turn of an earlier one. */
+  again?: string | null;
 }): ResultState {
   if (isJudgedPairVerdict(verdict ?? null)) return { kind: 'judged', winner: winnerOf(verdict) ?? null, clear: scoredClear(verdict) };
   if (stopped) return { kind: 'stopped', turn: newest };
-  return over ? { kind: 'unjudged' } : { kind: 'playing', turn: newest };
+  if (!over) return { kind: 'playing', turn: newest };
+  return again === null ? { kind: 'unjudged' } : { kind: 'again', leader: again };
 }
 
 /**
  * Reads the result of the two leaders `state` lists first, or null while
  * `wanted` is false: a page that shows no result reads no run.
  */
-export function useRunResult({ wanted, state, headers, measures, start, verdict, over, stopped, scenario }: {
+export function useRunResult({ wanted, state, headers, measures, start, verdict, over, stopped, scenario, again = null }: {
   wanted: boolean;
   /** The run, listing the two leaders read. */
   state: GameState;
@@ -72,6 +75,8 @@ export function useRunResult({ wanted, state, headers, measures, start, verdict,
   stopped: boolean;
   /** The run's own scenario; undefined while unknown. */
   scenario: Pick<ScenarioClientPayload, 'labels'> | undefined;
+  /** The leader of a run that went on from a turn of an earlier one, which nobody judges. */
+  again?: string | null;
 }): RunResultReading | null {
   const settlement = scenario?.labels.settlementNoun;
   const people = scenario?.labels.populationNoun;
@@ -79,8 +84,9 @@ export function useRunResult({ wanted, state, headers, measures, start, verdict,
     if (!wanted) return null;
     const nouns = nounsOf(scenario);
     const result = readRunResult({ state, headers, measures, start, verdict });
-    const newest = result.turns.at(-1)?.turn ?? 0;
-    const stands = resultStateOf({ verdict, over, stopped, newest });
+    // An old file can leave out where its turns ended: a run that is over is then read by the turns it has.
+    const newest = Math.max(...result.finished) || (over || stopped ? result.turns.at(-1)?.turn ?? 0 : 0);
+    const stands = resultStateOf({ verdict, over, stopped, newest, again });
     const figure = storyFigure(result, stands.kind === 'judged' ? stands.winner : undefined);
     const times = new Map(result.turns.map(one => [one.turn, one.time]));
     return {
@@ -93,5 +99,5 @@ export function useRunResult({ wanted, state, headers, measures, start, verdict,
         return time === undefined || time === turn ? undefined : String(time);
       },
     };
-  }, [wanted, state, headers, measures, start, verdict, over, stopped, settlement, people]);
+  }, [wanted, state, headers, measures, start, verdict, over, stopped, settlement, people, again]);
 }

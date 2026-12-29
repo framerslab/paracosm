@@ -46,7 +46,8 @@
     }
 
     thead tr { border-block-end-color: var(--edge-control); }
-    thead th:first-child { display: none; }
+    // Said to a screen reader, and out of the row the two leaders share.
+    thead th:first-child { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
     tbody th { grid-column: 1 / -1; inline-size: auto; padding-block-end: 0; }
     th, td { padding-inline-end: 8px; border: 0; }
   }
