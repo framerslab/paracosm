@@ -9,6 +9,8 @@ export interface ScenarioHeaderMetric {
   format: string;
   label?: string;
   unit?: string;
+  /** Which way is better, where the scenario says: higher where it does not. */
+  better?: string;
   max?: number;
   initial?: number;
 }

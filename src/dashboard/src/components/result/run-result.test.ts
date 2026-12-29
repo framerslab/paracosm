@@ -1,0 +1,163 @@
+/**
+ * What the result reads of a run and what it says of it, on the hosted demo's
+ * example run (the one the end-to-end specs play) and on runs written by hand
+ * for the ends that run does not have.
+ */
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { computeGameState } from '../../hooks/useGameState';
+import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
+import type { SimEvent } from '../../hooks/useSSE';
+import { leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type RunResult } from './run-result';
+import { amountWords, changeWords, figureNoun, headline, leadSummary, peopleWords, reason, turnFindings, type ResultState } from './result-words';
+
+const frames = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
+  .toString('utf8').trim().split('\n').map(line => JSON.parse(line) as [string, Record<string, unknown>]);
+const events = frames.flatMap(([event, data]): SimEvent[] =>
+  event === 'sim' ? [data as unknown as SimEvent] : event === 'status' ? [{ type: 'status', leader: '', data } as unknown as SimEvent] : []);
+const verdict = frames.find(([event]) => event === 'verdict')![1];
+
+/** Mars Genesis's header figures, as GET /scenario sends them. */
+const HEADERS: ScenarioHeaderMetric[] = [
+  { id: 'population', format: 'number', label: 'Population', unit: '', initial: 100 },
+  { id: 'morale', format: 'percent', label: 'Morale', unit: '%', max: 1, initial: 0.85 },
+  { id: 'foodMonthsReserve', format: 'number', label: 'Food Reserve', unit: 'months', initial: 18 },
+  { id: 'powerKw', format: 'number', label: 'Power', unit: 'kW', initial: 400 },
+  { id: 'infrastructureModules', format: 'number', label: 'Modules', unit: '', initial: 3 },
+  { id: 'scienceOutput', format: 'number', label: 'Science', unit: '', initial: 0 },
+];
+const NOUNS = { settlement: 'colony', people: 'colonists' };
+
+const mars = readRunResult({ state: computeGameState(events, true), headers: HEADERS, measures: HEADERS, verdict });
+const judged = (winner: 0 | 1 | null): ResultState => ({ kind: 'judged', winner });
+
+describe('the example run', () => {
+  const food = mars.figures.find(figure => figure.metric.id === 'foodMonthsReserve')!;
+
+  it('reads every figure of both leaders, who led it and since when', () => {
+    assert.deepEqual(mars.names, ['Aria Chen', 'Dietrich Voss']);
+    assert.deepEqual(mars.figures.map(figure => [figure.label, figure.ahead, figure.since]), [
+      ['Population', 1, 4], ['Morale', 'level', null], ['Food', 1, 2], ['Power', 0, 1], ['Modules', 1, 1], ['Science', 'level', null],
+    ]);
+    assert.deepEqual(valuesAt(food).map(value => Math.round(value!)), [43, 113]);
+    assert.deepEqual(food.led, [0, 1, 1, 1, 1, 1]);
+    assert.deepEqual(food.turns.map((_, at) => leadStrength(food, at)), [1, 3, 4, 4, 4, 4]);
+    assert.equal(storyFigure(mars, winnerOf(verdict)), food, 'the result is told on the figure the winner leads by most');
+  });
+
+  it('counts the people: 30 at the start, those born and those who died', () => {
+    assert.equal(mars.startedWith, 30);
+    assert.deepEqual([mars.born, mars.died], [[23, 25], [16, 12]]);
+    assert.deepEqual(mars.turns.at(-1)!.sides.map(side => side.people), [37, 43]);
+    assert.equal(peopleWords(37, 23, 16), '37 alive, 16 died, 23 born');
+  });
+
+  it('reads each plan, how it came out and what the run recorded that it did', () => {
+    const [aria] = mars.turns[1].sides[0].plans;
+    assert.equal(aria.crisis, 'Perchlorate in the Water Loop');
+    assert.equal(aria.crisisWhole, 'Perchlorate in the Water Loop: Quiet Poison, Slow Fallout');
+    assert.deepEqual([aria.risky, aria.worked], [true, false]);
+    assert.deepEqual(aria.effects.map(effect => [effect.id, Math.round(effect.amount), effect.good]), [
+      ['foodMonthsReserve', -7, false], ['morale', -12, false], ['powerKw', -4, false],
+    ]);
+  });
+
+  it('says who won, by how much and why, and claims a cost only where the run recorded it', () => {
+    assert.equal(headline(mars, judged(1), food, NOUNS), 'Dietrich Voss wins with more than twice the food');
+    assert.deepEqual(reason(mars, judged(1), food, NOUNS), [
+      'Both began with the same 30 colonists.',
+      'At turn 2 a risky plan failed and cost Aria Chen’s colony 7 months of food.',
+      'Dietrich Voss took no risks and led from there.',
+    ]);
+    assert.deepEqual(leadSummary(mars, NOUNS), [
+      'Dietrich Voss finished ahead on colonists, food and modules, Aria Chen on power.', 'Morale and science ended level.',
+    ]);
+  });
+
+  it('gives each turn a finding of its own', () => {
+    assert.deepEqual(turnFindings(mars, food, NOUNS).map(({ turn, finding, line }) => `${turn}: ${finding}. ${line}`.replace(/\u00a0/g, ' ')), [
+      '1: one crisis, two plans. Both plans work. Aria Chen ends the turn ahead on food, 21 months to 19.',
+      '2: both plans fail. Aria Chen’s costs 7 months of food and 12 points of morale. Dietrich Voss’s costs 8 points of morale.',
+      '3: Dietrich Voss has more than twice the food. 46 months to 20.',
+      '4: both lose colonists. Aria Chen’s colony goes from 40 to 37, Dietrich Voss’s from 41 to 39.',
+      '5: Aria Chen gains and still falls back. Aria Chen adds 9.7 months of food, Dietrich Voss 24 months.',
+      '6: the run ends. Aria Chen’s colony ends with 37 colonists, Dietrich Voss’s with 43.',
+    ]);
+  });
+
+  it('says a figure’s change over a turn as one colony’s, never as two leaders’', () => {
+    const said = (side: 0 | 1, turn: number) => changeWords(food, side, turn).replace(/\u00a0/g, ' ');
+    assert.deepEqual([said(0, 2), said(1, 2), said(0, 1)], ['Food falls from 21 to 17 months', 'Food rises from 19 to 27 months', 'Food 21 months']);
+    const modules = mars.figures.find(figure => figure.metric.id === 'infrastructureModules')!;
+    assert.equal(changeWords(modules, 0, 2), 'Modules holds at 3');
+  });
+
+  it('reads the run as it plays: the newest whole turn, and the turns so far', () => {
+    const playing = readRunResult({ state: computeGameState(events, false), headers: HEADERS, measures: HEADERS, upTo: 3 });
+    assert.equal(playing.turns.length, 3);
+    const figure = storyFigure(playing, undefined);
+    assert.equal(headline(playing, { kind: 'playing', turn: 3 }, figure, NOUNS).replace(/\u00a0/g, ' '), 'After turn 3, Dietrich Voss has more than twice the food reserve');
+    assert.equal(headline(playing, { kind: 'unjudged' }, figure, NOUNS), 'No verdict came back for this run');
+    assert.match(reason(playing, { kind: 'unjudged' }, figure, NOUNS).join(' '), /Dietrich Voss’s colony ended with more than twice the food reserve\./);
+  });
+});
+
+/** A run of `turns` turns whose leaders record the figures given, turn by turn, with no plan's outcome. */
+function runOf(series: Record<string, readonly [readonly number[], readonly number[]]>, metrics: ScenarioHeaderMetric[], leaders = ['Mira Sol', 'Theo Reyes']): RunResult {
+  const turns = Object.values(series)[0][0].length;
+  const made: SimEvent[] = [{ type: 'status', leader: '', data: { phase: 'parallel', maxTurns: turns, actors: leaders.map(name => ({ name, archetype: '', unit: '', hexaco: {} })) } } as unknown as SimEvent];
+  for (let turn = 1; turn <= turns; turn += 1) {
+    leaders.forEach((leader, side) => made.push({
+      type: 'turn_done', leader, data: { turn, time: turn, metrics: Object.fromEntries(Object.entries(series).map(([id, values]) => [id, values[side][turn - 1]])) },
+    } as unknown as SimEvent));
+  }
+  return readRunResult({ state: computeGameState(made, true), headers: metrics, measures: metrics });
+}
+
+describe('other ends', () => {
+  const RATE: ScenarioHeaderMetric = { id: 'rate', format: 'percent', label: 'Spec Gaming Rate', max: 1, better: 'lower' };
+  const SCORE: ScenarioHeaderMetric = { id: 'score', format: 'number', label: 'AlignmentBench', unit: 'score' };
+  const lab = { settlement: 'lab', people: 'researchers' };
+
+  it('reads which way is better, and calls two close values level', () => {
+    assert.deepEqual([leadOf(0.02, 0.08, 'lower'), leadOf(0.02, 0.08), leadOf(99.1, 98.5), leadOf(0, 0), leadOf(undefined, 1)], [0, 1, 'level', 'level', null]);
+    const run = runOf({ rate: [[0.08, 0.02], [0.08, 0.07]] }, [RATE]);
+    assert.equal(headline(run, judged(0), storyFigure(run, 0), lab), 'Mira Sol wins with less than half the spec gaming rate');
+  });
+
+  it('says a narrow win, a tie and a win the figures do not show as what they are', () => {
+    const near = runOf({ score: [[0.8, 0.86], [0.8, 0.8]] }, [SCORE]);
+    assert.equal(headline(near, judged(0), storyFigure(near, 0), lab), 'Mira Sol wins narrowly');
+    assert.equal(headline(near, judged(null), storyFigure(near, null), lab), 'Mira Sol and Theo Reyes tie');
+    assert.equal(headline(near, judged(1), storyFigure(near, 1), lab), 'Theo Reyes wins on the judge’s scores');
+    assert.deepEqual(reason(near, judged(1), storyFigure(near, 1), lab), ['Mira Sol finished ahead on AlignmentBench.']);
+  });
+
+  it('says a lead in points where the figure is a percentage, and in per cent where it is not', () => {
+    const ready = runOf({ ready: [[0.5, 0.82], [0.5, 0.6]] }, [{ id: 'ready', format: 'percent', label: 'Release Readiness', max: 1 }]);
+    assert.equal(headline(ready, judged(0), storyFigure(ready, 0), lab), 'Mira Sol wins, 22 points ahead on release readiness');
+    const revenue = runOf({ arr: [[6, 9], [6, 6]] }, [{ id: 'arr', format: 'number', label: 'ARR', unit: 'USD' }]);
+    assert.equal(headline(revenue, judged(0), storyFigure(revenue, 0), lab), 'Mira Sol wins, 50% ahead on ARR');
+    assert.deepEqual(reason(revenue, judged(0), storyFigure(revenue, 0), lab), ['Mira Sol went ahead on ARR at turn 2 and stayed there.']);
+  });
+
+  it('writes an amount in its own unit', () => {
+    const figure = (metric: ScenarioHeaderMetric) => ({ metric, label: metric.label ?? metric.id });
+    assert.equal(amountWords(-7, figure(HEADERS[2])), '7 months of food reserve');
+    assert.equal(amountWords(-12, figure(HEADERS[1])), '12 points of morale');
+    assert.equal(amountWords(2.69, figure(HEADERS[4])), '2.7 modules');
+    assert.equal(amountWords(3.2, figure(HEADERS[5])), '3.2 points of science');
+    assert.equal(amountWords(4, figure(HEADERS[0]), NOUNS), '4 colonists');
+    assert.deepEqual(['HbA1c', 'Red-team Coverage', 'O2 Reserve', '10-yr Mortality'].map(label => figureNoun({ metric: SCORE, label })),
+      ['HbA1c', 'red-team coverage', 'O2 reserve', '10-yr mortality']);
+  });
+
+  it('tells a run of one leader with no winner and no second colony', () => {
+    const alone = runOf({ population: [[30, 37], []], arr: [[6, 9], []] }, [HEADERS[0], { id: 'arr', format: 'number', label: 'Food', unit: 'months' }], ['Mira Sol']);
+    assert.equal(alone.alone, true);
+    assert.equal(headline(alone, { kind: 'unjudged' }, null, NOUNS), 'Mira Sol’s colony ends with 37 colonists and 9 months of food');
+    assert.equal(turnFindings(alone, null, NOUNS).length, 2);
+  });
+});

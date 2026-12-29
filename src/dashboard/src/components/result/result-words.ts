@@ -1,0 +1,381 @@
+/**
+ * A run's result in words: who won and by how much, why, what each turn held
+ * and who led on what.
+ *
+ * Every sentence is made by rule from the run's own figures and its recorded
+ * outcomes (run-result.ts), and no model is asked. A sentence says that a plan
+ * cost or added something only where the run recorded it as that plan's
+ * outcome; anywhere else it says what happened and claims no cause.
+ *
+ * @module paracosm/dashboard/result/result-words
+ */
+import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
+import {
+  SIDES, endGap, leadOf, otherSide, valuesAt,
+  type PlanEffect, type ResultFigure, type ResultPlan, type ResultTurn, type RunResult, type Side,
+} from './run-result';
+
+/** The scenario's own words, plain ones where it gives none. */
+export interface ResultNouns {
+  /** What a leader runs: "colony", "lab", "clinic". */
+  settlement: string;
+  /** Who lives there: "colonists", "researchers". */
+  people: string;
+}
+
+export const PLAIN_NOUNS: ResultNouns = { settlement: 'colony', people: 'people' };
+
+/** "Aria Chen’s". */
+export const possessive = (name: string): string => `${name}’s`;
+
+/** "a", "a and b", "a, b and c". */
+export function listed(words: readonly string[]): string {
+  return words.length < 2 ? words[0] ?? '' : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`;
+}
+
+const NUMBERS = ['', 'once', 'twice', 'three times', 'four times', 'five times'];
+
+/** A name's own capitals stay ("HbA1c", "BMI"); a word that is only a heading's reads as an ordinary one. */
+const lower = (label: string): string =>
+  label.split(' ').map(word => (/^[A-Z][a-z]+(?:[-'’][a-z]+)*$/.test(word) ? word.toLowerCase() : word)).join(' ');
+
+/** A figure's name inside a sentence: "food", "modules", and the scenario's word for its people. */
+export function figureNoun(figure: Pick<ResultFigure, 'metric' | 'label'>, nouns: ResultNouns = PLAIN_NOUNS): string {
+  return figure.metric.id === 'population' ? nouns.people.toLowerCase() : lower(figure.label);
+}
+
+/** A number as a sentence writes it: whole from 10 up, one decimal under it, none where it is 0. */
+export function plainNumber(value: number): string {
+  const size = Math.abs(value);
+  const rounded = size >= 10 ? Math.round(size) : Math.round(size * 10) / 10;
+  return (Number.isInteger(rounded) ? rounded : Number(rounded.toFixed(1))).toLocaleString('en-US');
+}
+
+/** Units that say nothing beside a figure's name. */
+const SILENT = new Set(['', '%', 'frac', 'score', 'people']);
+
+const isPercent = (metric: ScenarioHeaderMetric): boolean => metric.format === 'percent';
+
+/** A value with its unit and no name: "43 months", "99%", "15". */
+export function valueWords(value: number | undefined, metric: ScenarioHeaderMetric): string {
+  if (value === undefined) return 'n/a';
+  const number = `${value < 0 && plainNumber(value) !== '0' ? '−' : ''}${plainNumber(value)}`;
+  if (metric.format === 'percent' || metric.unit === '%') return `${number}%`;
+  return metric.unit && !SILENT.has(metric.unit) ? `${number}\u00a0${metric.unit}` : number;
+}
+
+/** An amount of a figure: "7 months of food", "12 points of morale", "2.7 modules", "3 colonists". */
+export function amountWords(amount: number, figure: Pick<ResultFigure, 'metric' | 'label'>, nouns: ResultNouns = PLAIN_NOUNS): string {
+  const noun = figureNoun(figure, nouns);
+  const number = plainNumber(amount);
+  const { metric } = figure;
+  if (metric.id === 'population') return `${number} ${noun}`;
+  if (isPercent(metric) || metric.unit === '%') return `${number} ${number === '1' ? 'point' : 'points'} of ${noun}`;
+  if (metric.unit && !SILENT.has(metric.unit)) return `${number} ${metric.unit} of ${noun}`;
+  return /s$/.test(noun) ? `${number} ${noun}` : `${number} ${number === '1' ? 'point' : 'points'} of ${noun}`;
+}
+
+/** Under this share of the larger value, the widest lead of a winner is a narrow one. */
+const NARROW = 0.1;
+
+/** How far the winner is ahead on a figure, as a headline says it after the name; null where no figure says it. */
+function howFar(figure: ResultFigure, winner: Side, nouns: ResultNouns): string | null {
+  const values = valuesAt(figure);
+  const [won, lost] = [values[winner], values[otherSide(winner)]];
+  if (won === undefined || lost === undefined || figure.ahead !== winner) return null;
+  const noun = figureNoun(figure, nouns);
+  if (won < 0 || lost < 0 || lost === 0) return `wins, ahead on ${noun}`;
+  if (endGap(figure) < NARROW) return 'wins narrowly';
+  const ratio = won / lost;
+  if (figure.better === 'lower') {
+    return ratio < 0.5 ? `wins with less than half the ${noun}` : `wins, ${Math.round((1 - ratio) * 100)}% lower on ${noun}`;
+  }
+  if (ratio > 10) return `wins with more than ten times the ${noun}`;
+  if (ratio > 2) return `wins with more than ${NUMBERS[Math.min(5, Math.floor(ratio === Math.floor(ratio) ? ratio - 1 : ratio))]} the ${noun}`;
+  if (ratio >= 1.9) return `wins with about twice the ${noun}`;
+  if (isPercent(figure.metric)) return `wins, ${plainNumber(won - lost)} points ahead on ${noun}`;
+  return `wins, ${Math.round((ratio - 1) * 100)}% ahead on ${noun}`;
+}
+
+/** The same distance as a statement about a run nobody judged, or one still playing: "has more than twice the food". */
+function holds(figure: ResultFigure, side: Side, nouns: ResultNouns, verb: 'has' | 'ended with'): string {
+  const values = valuesAt(figure);
+  const noun = figureNoun(figure, nouns);
+  const said = howFar(figure, side, nouns);
+  if (said?.startsWith('wins with ')) return `${verb} ${said.slice('wins with '.length)}`;
+  return `${verb} ${valueWords(values[side], figure.metric)} ${isPercent(figure.metric) ? noun : `of ${noun}`} to ${valueWords(values[otherSide(side)], figure.metric)}`;
+}
+
+/** Where the run stands, for its headline. */
+export type ResultState =
+  | { kind: 'judged'; winner: Side | null }
+  /** The run ended and no verdict came. */
+  | { kind: 'unjudged' }
+  /** The run is over and the judge is reading it. */
+  | { kind: 'judging' }
+  /** The run plays, or stopped before its end: the newest turn whole. */
+  | { kind: 'playing'; turn: number }
+  | { kind: 'stopped'; turn: number };
+
+/**
+ * The result in one line: "Dietrich Voss wins with more than twice the food".
+ * It names the winner, how much and in what, on the figure the winner leads
+ * by most (`storyFigure`).
+ */
+export function headline(result: RunResult, state: ResultState, figure: ResultFigure | null, nouns: ResultNouns = PLAIN_NOUNS): string {
+  const { names } = result;
+  if (result.alone) return aloneHeadline(result, state, nouns);
+  if (state.kind === 'judged') {
+    if (state.winner === null) return `${names[0]} and ${names[1]} tie`;
+    const far = figure && howFar(figure, state.winner, nouns);
+    return `${names[state.winner]} ${far ?? 'wins on the judge’s scores'}`;
+  }
+  if (state.kind === 'unjudged') return 'No verdict came back for this run';
+  if (state.kind === 'judging') return 'The verdict is on its way';
+  const after = state.kind === 'stopped' ? `The run stopped at turn ${state.turn}` : `After turn ${state.turn}`;
+  if (state.kind === 'stopped') return after;
+  return figure && (figure.ahead === 0 || figure.ahead === 1)
+    ? `${after}, ${names[figure.ahead]} ${holds(figure, figure.ahead, nouns, 'has')}` : `${after}, the two are level`;
+}
+
+function aloneHeadline(result: RunResult, state: ResultState, nouns: ResultNouns): string {
+  const whose = `${possessive(result.names[0])} ${nouns.settlement}`;
+  const people = result.figures.find(figure => figure.metric.id === 'population');
+  const first = result.figures.find(figure => figure !== people);
+  const said = [people && valuesAt(people, people.turns.at(-1))[0], first && valuesAt(first, first.turns.at(-1))[0]];
+  const parts = [
+    said[0] === undefined ? '' : `${plainNumber(said[0])} ${nouns.people.toLowerCase()}`,
+    first && said[1] !== undefined ? amountWords(said[1], first, nouns) : '',
+  ].filter(Boolean);
+  const verb = state.kind === 'playing' ? 'has' : state.kind === 'stopped' ? 'stopped with' : 'ends with';
+  return parts.length > 0 ? `${whose} ${verb} ${listed(parts)}` : `${whose}, turn by turn`;
+}
+
+/** The plans one leader made and how many of them were risks. */
+export function risksOf(result: RunResult, side: Side): { plans: number; risks: number; worked: number } {
+  const plans = result.turns.flatMap(turn => turn.sides[side].plans).filter(plan => plan.risky !== null);
+  return { plans: plans.length, risks: plans.filter(plan => plan.risky).length, worked: plans.filter(plan => plan.worked).length };
+}
+
+const effectOn = (plan: ResultPlan, id: string, good: boolean): PlanEffect | undefined =>
+  plan.effects.find(effect => effect.id === id && effect.good === good);
+
+const kindOf = (plan: ResultPlan): string => (plan.risky === null ? 'a plan' : plan.risky ? 'a risky plan' : 'a cautious plan');
+
+/**
+ * Why, in one to three short sentences: what both began with, what happened on
+ * the figure at the turn from which the winner led for good, and how the two
+ * leaders chose. A cost or a gain is a plan's own only where the run recorded
+ * it as the plan's outcome.
+ */
+export function reason(result: RunResult, state: ResultState, figure: ResultFigure | null, nouns: ResultNouns = PLAIN_NOUNS): string[] {
+  if (result.alone) return aloneReason(result, nouns);
+  const { names } = result;
+  const said: string[] = [];
+  if (result.startedWith !== null) said.push(`Both began with the same ${plainNumber(result.startedWith)} ${nouns.people.toLowerCase()}.`);
+  const winner = state.kind === 'judged' ? state.winner : figure?.ahead === 0 || figure?.ahead === 1 ? figure.ahead : null;
+  if (!figure || winner === null) return [...said, ...leadSummary(result, nouns)];
+  if (state.kind !== 'judged' && state.kind !== 'judging') {
+    if (state.kind !== 'playing') said.push(`${possessive(names[winner])} ${nouns.settlement} ${holds(figure, winner, nouns, 'ended with')}.`);
+  }
+  const loser = otherSide(winner);
+  const [won, lost] = [risksOf(result, winner), risksOf(result, loser)];
+  const careful = won.plans > 0 && won.risks === 0 && lost.risks > 0;
+  if (figure.ahead !== winner) return [...said, ...leadSummary(result, nouns)];
+  const since = result.turns.find(turn => turn.turn === figure.since);
+  const cost = since?.sides[loser].plans.find(plan => plan.worked === false && effectOn(plan, figure.metric.id, false));
+  const gain = since?.sides[winner].plans.find(plan => plan.worked === true && effectOn(plan, figure.metric.id, true));
+  if (since && cost) {
+    const amount = amountWords(effectOn(cost, figure.metric.id, false)!.amount, figure, nouns);
+    said.push(`At turn ${since.turn} ${kindOf(cost)} failed and cost ${possessive(names[loser])} ${nouns.settlement} ${amount}.`);
+    said.push(careful ? `${names[winner]} took no risks and led from there.` : `${names[winner]} led from there.`);
+    return said;
+  }
+  if (since && since.turn !== result.turns[0]?.turn && gain) {
+    const amount = amountWords(effectOn(gain, figure.metric.id, true)!.amount, figure, nouns);
+    said.push(`At turn ${since.turn} ${kindOf(gain)} worked and added ${amount}, and ${names[winner]} led from there.`);
+  } else if (figure.since !== null) {
+    const noun = figureNoun(figure, nouns);
+    const opened = figure.turns.find(turn => turn > 0) ?? figure.turns[0];
+    said.push(figure.since <= (opened ?? 1)
+      ? `${names[winner]} led on ${noun} from the first turn.`
+      : `${names[winner]} went ahead on ${noun} at turn ${figure.since} and stayed there.`);
+  }
+  if (careful) said.push(`${names[loser]} took ${lost.risks === lost.plans ? 'a risk every turn' : `${lost.risks} ${lost.risks === 1 ? 'risk' : 'risks'}`}, ${names[winner]} none.`);
+  else if (won.plans > 0 && lost.plans > 0 && won.risks !== lost.risks) {
+    said.push(`${names[0]} took ${risksOf(result, 0).risks} risks, ${names[1]} ${risksOf(result, 1).risks}.`);
+  }
+  return said;
+}
+
+function aloneReason(result: RunResult, nouns: ResultNouns): string[] {
+  const { plans, risks, worked } = risksOf(result, 0);
+  const said: string[] = [];
+  if (result.startedWith !== null) said.push(`It began with ${plainNumber(result.startedWith)} ${nouns.people.toLowerCase()}.`);
+  if (plans > 0) said.push(`${risks === 0 ? 'No plan was a risk' : risks === plans ? 'Every plan was a risk' : `${risks} of ${plans} plans ${risks === 1 ? 'was a risk' : 'were risks'}`}, and ${worked === plans ? 'all of them' : `${worked} of ${plans}`} worked.`);
+  return said;
+}
+
+/** Who finished ahead on what, in one or two sentences: "Dietrich Voss finished ahead on food and modules, Aria Chen on power. Morale ended level." */
+export function leadSummary(result: RunResult, nouns: ResultNouns = PLAIN_NOUNS): string[] {
+  const on = (side: Side) => result.figures.filter(figure => figure.ahead === side).map(figure => figureNoun(figure, nouns));
+  const level = result.figures.filter(figure => figure.ahead === 'level').map(figure => figureNoun(figure, nouns));
+  const [a, b] = [on(0), on(1)];
+  const first: Side = b.length > a.length ? 1 : 0;
+  const [more, fewer] = first === 0 ? [a, b] : [b, a];
+  const said: string[] = [];
+  if (more.length > 0) {
+    said.push(`${result.names[first]} finished ahead on ${listed(more)}${fewer.length > 0 ? `, ${result.names[otherSide(first)]} on ${listed(fewer)}` : ''}.`);
+  }
+  if (level.length > 0) {
+    const text = listed(level);
+    said.push(`${text.charAt(0).toUpperCase()}${text.slice(1)} ended level.`);
+  }
+  return said;
+}
+
+/** What a turn says over its two columns. */
+export interface TurnWords {
+  turn: number;
+  /** What happened, after "Turn 2: ". */
+  finding: string;
+  line: string;
+}
+
+/** Under this share of what a figure starts at, a plan's effect on it is too small to say. */
+const SLIGHT = 0.02;
+
+/**
+ * What a plan's outcome took, at most two things, the largest first: "7 months
+ * of food and 12 points of morale". The figures the result shows come before
+ * any other measure, which is named only where the plan took none of them.
+ */
+function costs(plan: ResultPlan | undefined, nouns: ResultNouns): string {
+  const took = (plan?.effects ?? []).filter(effect => !effect.good && effect.weight >= SLIGHT);
+  const shown = took.filter(effect => effect.shown);
+  return listed((shown.length > 0 ? shown : took).slice(0, 2).map(effect => amountWords(effect.amount, effect, nouns)));
+}
+
+const plansWorked = (plans: readonly ResultPlan[]): boolean | null => {
+  const told = plans.filter(plan => plan.worked !== null);
+  return told.length === 0 ? null : told.every(plan => plan.worked);
+};
+
+/**
+ * Each turn's finding, made by rule: the first of these that is true and that
+ * no earlier turn has said. Both plans failed; one did; the lead on the
+ * result's figure changed for good; one leader's reached twice the other's;
+ * both lost people; the one behind gained its most and still fell back; one
+ * crisis met both; the run ended. A turn with none of them says its crisis.
+ */
+export function turnFindings(result: RunResult, figure: ResultFigure | null, nouns: ResultNouns = PLAIN_NOUNS): TurnWords[] {
+  const { names, turns } = result;
+  const people = nouns.people.toLowerCase();
+  const said = new Set<string>();
+  const once = (key: string): boolean => (said.has(key) ? false : (said.add(key), true));
+  const noun = figure ? figureNoun(figure, nouns) : '';
+  const valueAt = (side: Side, turn: number) => (figure ? valuesAt(figure, turn)[side] : undefined);
+  const whose = (side: Side) => `${possessive(names[side])} ${nouns.settlement}`;
+  /** The story figure's two values as a pair, the leader's first, the unit said once: "27 months to 17". */
+  const pair = (first: Side, turn: number) => {
+    const other = valueAt(otherSide(first), turn);
+    const second = valueWords(other, figure!.metric);
+    return `${valueWords(valueAt(first, turn), figure!.metric)} to ${other === undefined || second.endsWith('%') ? second : plainNumber(other)}`;
+  };
+
+  return turns.map((one, i): TurnWords => {
+    const before = turns[i - 1];
+    const last = i === turns.length - 1;
+    if (result.alone) return aloneTurn(result, one, before, figure, nouns);
+    const worked = SIDES.map(side => plansWorked(one.sides[side].plans));
+    const failed = SIDES.filter(side => worked[side] === false);
+    const failing = (side: Side) => one.sides[side].plans.find(plan => plan.worked === false);
+    const cost = (side: Side) => costs(failing(side), nouns);
+
+    if (failed.length === 2 && once('both fail')) {
+      const [a, b] = SIDES.map(cost);
+      return { turn: one.turn, finding: 'both plans fail', line: a && b
+        ? `${possessive(names[0])} costs ${a}. ${possessive(names[1])} costs ${b}.` : 'Neither plan did what it was for.' };
+    }
+    if (failed.length === 1 && once(`fails ${failed[0]}`)) {
+      const [side] = failed;
+      const took = cost(side);
+      return { turn: one.turn, finding: `${possessive(names[side])} plan fails`,
+        line: [took && `It costs the ${nouns.settlement} ${took}.`, worked[otherSide(side)] && `${possessive(names[otherSide(side)])} works.`].filter(Boolean).join(' ') };
+    }
+    if (figure && (figure.ahead === 0 || figure.ahead === 1) && figure.since === one.turn && i > 0 && once('ahead')) {
+      return { turn: one.turn, finding: `${names[figure.ahead]} goes ahead`, line: `${names[figure.ahead]} leads on ${noun}, ${pair(figure.ahead, one.turn)}, and stays ahead to the end.` };
+    }
+    if (figure && figure.better === 'higher') {
+      const [a, b] = [valueAt(0, one.turn), valueAt(1, one.turn)];
+      const lead = leadOf(a, b, 'higher');
+      if ((lead === 0 || lead === 1) && a !== undefined && b !== undefined && a > 0 && b > 0) {
+        const ratio = lead === 0 ? a / b : b / a;
+        if (ratio > 2 && !last && once('twice')) return { turn: one.turn, finding: `${names[lead]} has more than twice the ${noun}`, line: `${pair(lead, one.turn)}.` };
+      }
+    }
+    const crowd = (side: Side) => [before?.sides[side].people, one.sides[side].people] as const;
+    const shrank = SIDES.every(side => { const [was, is] = crowd(side); return was !== undefined && is !== undefined && is < was; });
+    if (shrank && once('shrink')) {
+      return { turn: one.turn, finding: `both lose ${people}`,
+        line: `${whose(0)} goes from ${crowd(0)[0]} to ${crowd(0)[1]}, ${possessive(names[1])} from ${crowd(1)[0]} to ${crowd(1)[1]}.` };
+    }
+    if (figure && before && !last && (figure.ahead === 0 || figure.ahead === 1)) {
+      const behind = otherSide(figure.ahead);
+      const step = (side: Side, at: number) => {
+        const [is, was] = [valueAt(side, turns[at].turn), at > 0 ? valueAt(side, turns[at - 1].turn) : undefined];
+        return is === undefined || was === undefined ? undefined : is - was;
+      };
+      const gained = step(behind, i);
+      const other = step(figure.ahead, i);
+      const most = gained !== undefined && gained > 0 && turns.slice(1, i).every((_, at) => (step(behind, at + 1) ?? 0) < gained);
+      if (most && i > 1 && other !== undefined && other > gained && figure.better === 'higher' && once('still')) {
+        return { turn: one.turn, finding: `${names[behind]} gains and still falls back`,
+          line: `${names[behind]} adds ${amountWords(gained, figure, nouns)}, ${names[figure.ahead]} ${valueWords(other, figure.metric)}.` };
+      }
+    }
+    if (last) {
+      const [a, b] = SIDES.map(side => one.sides[side].people);
+      return { turn: one.turn, finding: 'the run ends', line: a !== undefined && b !== undefined
+        ? `${whose(0)} ends with ${a} ${people}, ${possessive(names[1])} with ${b}.` : '' };
+    }
+    const [mine, theirs] = SIDES.map(side => one.sides[side].plans[0]?.crisis ?? '');
+    const same = mine !== '' && mine === theirs;
+    const outcomes = worked.every(told => told === true) ? 'Both plans work.' : '';
+    const lead = figure ? leadOf(valueAt(0, one.turn), valueAt(1, one.turn), figure.better) : null;
+    const stands = figure && (lead === 0 || lead === 1) ? `${names[lead]} ends the turn ahead on ${noun}, ${pair(lead, one.turn)}.` : '';
+    return {
+      turn: one.turn,
+      finding: same ? (once('one crisis') ? 'one crisis, two plans' : mine) : once('two crises') ? 'two crises, two plans' : mine || theirs || 'the run goes on',
+      line: [outcomes, stands].filter(Boolean).join(' '),
+    };
+  });
+}
+
+function aloneTurn(result: RunResult, one: ResultTurn, before: ResultTurn | undefined, figure: ResultFigure | null, nouns: ResultNouns): TurnWords {
+  const [plan] = one.sides[0].plans;
+  const took = costs(plan?.worked === false ? plan : undefined, nouns);
+  const [was, is] = [before?.sides[0].people, one.sides[0].people];
+  const moved = figure && before ? [valuesAt(figure, before.turn)[0], valuesAt(figure, one.turn)[0]] : [];
+  const line = took ? `It costs the ${nouns.settlement} ${took}.`
+    : moved[0] !== undefined && moved[1] !== undefined && figure
+      ? `${figure.label} goes from ${valueWords(moved[0], figure.metric)} to ${valueWords(moved[1], figure.metric)}.`
+      : was !== undefined && is !== undefined && was !== is ? `The ${nouns.settlement} goes from ${was} ${nouns.people.toLowerCase()} to ${is}.` : '';
+  return { turn: one.turn, finding: plan?.worked === false ? 'the plan fails' : plan?.crisis || `turn ${one.turn} of the run`, line };
+}
+
+/** A figure's change over a turn: "Food falls from 21 to 17 months", "Modules hold at 3". */
+export function changeWords(figure: ResultFigure, side: Side, turn: number): string {
+  const at = figure.turns.indexOf(turn);
+  const [is, was] = [figure.values[side][at], at > 0 ? figure.values[side][at - 1] : undefined];
+  if (is === undefined) return '';
+  if (was === undefined) return `${figure.label} ${valueWords(is, figure.metric)}`;
+  if (plainNumber(is) === plainNumber(was)) return `${figure.label} holds at ${valueWords(is, figure.metric)}`;
+  const unit = valueWords(was, figure.metric).endsWith('%') ? valueWords(was, figure.metric) : `${was < 0 ? '−' : ''}${plainNumber(was)}`;
+  return `${figure.label} ${is > was ? 'rises' : 'falls'} from ${unit} to ${valueWords(is, figure.metric)}`;
+}
+
+/** A colony's people at the end: "37 alive, 16 died, 23 born", what is 0 left out. */
+export function peopleWords(alive: number | undefined, born: number, died: number): string {
+  return [alive === undefined ? '' : `${alive} alive`, died > 0 ? `${died} died` : '', born > 0 ? `${born} born` : ''].filter(Boolean).join(', ');
+}
