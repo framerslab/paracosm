@@ -36,8 +36,8 @@ const frames = readFileSync(input, 'utf-8').split('\n\n').filter(frame => frame.
 
 const pick = (source, keys) => Object.fromEntries(keys.filter(key => source?.[key] !== undefined && source[key] !== null).map(key => [key, source[key]]));
 const TURN = ['turn', 'time'];
-/** The most people the page names, whose own words a snapshot keeps. */
-const NAMED = 5;
+/** The most people of note a run has (OF_NOTE in src/dashboard/src/components/viz/grid/crowd.ts). */
+const OF_NOTE = 5;
 
 const opening = frames.find(frame => frame.event === 'active_scenario')?.data;
 const roster = frames.find(frame => frame.event === 'status' && Array.isArray(frame.data.actors))?.data.actors ?? [];
@@ -47,8 +47,10 @@ if (!Array.isArray(colony?.agents)) throw new Error('The run records no starting
 const header = Array.isArray(opening.headerMetrics) ? opening.headerMetrics.map(metric => metric.id) : [];
 /** The figures the page has a row for: the scenario's header, or every one where the run names no header. */
 const figures = metrics => (header.length > 0 ? pick(metrics, header) : metrics ?? {});
-const first = frames.find(frame => frame.event === 'sim' && frame.data.type === 'systems_snapshot');
-const noted = new Set((first?.data.data.agents ?? []).filter(agent => agent.featured).slice(0, NAMED).map(agent => agent.agentId));
+/** The people the page names, whose own words a snapshot keeps, by its rule: those featured and alive in the first roster that features anyone (peopleOfNote in crowd.ts). */
+const noted = new Set(frames.filter(({ event, data }) => event === 'sim' && data.type === 'systems_snapshot')
+  .map(({ data }) => (data.data.agents ?? []).filter(agent => agent.featured && agent.alive !== false))
+  .find(featured => featured.length > 0)?.slice(0, OF_NOTE).map(agent => agent.agentId));
 
 /** Each leader's event now, in the words a person's memory opens with. */
 const event = new Map();
