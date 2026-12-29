@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  buildChatColony, departmentsOf, findPeople, firstName, livedLine, livedTurns, questionsFor, recordLine, runSpan, shortTitle,
+  buildChatColony, departmentsOf, findPeople, firstName, holdsPeople, livedLine, livedTurns, questionsFor, recordLine, runSpan, shortTitle,
   spineRows, startersOf, turnTag,
   type ChatSourceEvent, type ChatTurn,
 } from './chatRun.js';
@@ -207,6 +207,29 @@ test("events that begin after the run's first turn say who was there, never when
   // An entry of the roster that is no object names nobody.
   assert.equal(buildChatColony('Leader', '', events).people.length, 4);
 });
+
+test('a run holds people from its first roster on, or from the first who reacted, as the list Chat builds does', () => {
+  const start: ChatSourceEvent = { type: 'turn_start', data: { turn: 1, time: 2035, title: 'Landfall' } };
+  const roster = (turn: number, ...agents: unknown[]): ChatSourceEvent => ({ type: 'systems_snapshot', data: { turn, time: 2034 + turn, agents } });
+  const said = (...reactions: unknown[]): ChatSourceEvent => ({ type: 'agent_reactions', data: { turn: 1, time: 2035, reactions } });
+  const cases: Array<[string, boolean, ChatSourceEvent[]]> = [
+    ['no event', false, []],
+    ['a turn under way, with nobody listed', false, [start]],
+    ['a roster', true, [start, roster(1, { agentId: 'a', name: 'Ada' })]],
+    ['somebody who died is somebody to talk with', true, [start, roster(1, { agentId: 'a', name: 'Ada', alive: false })]],
+    ['reactions before the first roster', true, [start, said({ agentId: 'a', name: 'Ada' })]],
+    ['a reaction that names its person alone', true, [start, said({ name: 'Ada' })]],
+    ['entries that name nobody', false, [start, said(null, {}, { agentId: '' }), roster(1, null, 'Ada', { name: 'Ada' })]],
+    ['reactions under a roster that lists nobody', false, [start, said({ agentId: 'a' }), roster(1)]],
+    ['a roster with no turn is no turn of the run', false, [{ type: 'systems_snapshot', data: { agents: [{ agentId: 'a' }] } }]],
+  ];
+  for (const [what, held, events] of cases) {
+    assert.equal(holdsPeople(events), held, what);
+    assert.equal(buildChatColony('Leader', '', events).people.length > 0, held, `${what}, as the list has it`);
+  }
+  assert.equal(holdsPeople(record.events.filter(event => event.leader === 'Aria Chen')), true);
+});
+
 test("a turn's record says what the leader decided and how it ended, from the run's own figures", () => {
   assert.equal(recordLine(aria, aria.turns[1]), 'Aria Chen decided: Run the full cycle and re-calibrate on the fly. It failed: 1 died, 9 were born.');
   assert.equal(

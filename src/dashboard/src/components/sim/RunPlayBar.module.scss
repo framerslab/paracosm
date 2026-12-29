@@ -14,9 +14,11 @@
   z-index: 2;
   flex: 0 0 auto;
   // The page frame (assets/site-header.css): the bar starts and ends where
-  // the header's row does, at the verdict and while the run plays.
-  inline-size: calc(100% - 2 * var(--page-inset));
-  margin-inline: auto;
+  // the header's row does, at the verdict and while the run plays. Beside an
+  // open conversation it ends with the fields (--page-inset-far, App.module.scss).
+  --play-inset-far: var(--page-inset-far, var(--page-inset));
+  inline-size: calc(100% - var(--page-inset) - var(--play-inset-far));
+  margin-inline: var(--page-inset) var(--play-inset-far);
   margin-block: var(--frame-gap);
   border: var(--frame-rule-width) solid var(--edge-control);
   background: var(--bg-card);
@@ -321,6 +323,11 @@
   .word { display: none; }
 }
 
+// With the Talk key the marks stand alone up to a wider bar, so the run line keeps its room.
+@container (max-width: 60em) {
+  .controls:has(.talkKey) .word { display: none; }
+}
+
 // Watch's focus view (watchFocus.ts): the bar's key to it, and the bar at the
 // fields' foot that fades after a while with no move and comes back at any.
 // While the speed menu is open the bar stands over the page: a menu that opens up
@@ -328,12 +335,23 @@
 // marks stand on layers of their own.
 .bar[data-menu] { z-index: var(--z-popover); }
 
-// A column of its own after the speed, made only where the key stands.
-.focusKey { grid-area: 1 / 7; }
+// A column of its own after the speed for each of the two, made only where the key stands.
+.talkKey, .focusKey { grid-area: 1 / 7; }
+.talkKey + .focusKey { grid-area: 1 / 8; }
 
-// Six keys on one row from 320 px: under 360 px they stand with no gap between them.
+.talkKey[aria-expanded='true'] { background: var(--bg-panel); }
+
+.talkKey > svg { flex: none; }
+
+// Seven keys on one row from 320 px. The gap between them gives way first. Under 360 px each key is its target and no
+// more, and the row reaches into the bar's own inset.
+@media (max-width: 599px) {
+  .keys { column-gap: clamp(0px, calc((100% - 7 * var(--frame-target-size)) / 6), var(--frame-gap)); }
+}
+
 @media (max-width: 359px) {
-  .keys { gap: 0; }
+  .keys { margin-inline: calc(var(--frame-gap) / 2 - var(--page-inset)); }
+  .keys > .key:not(:has(.restart)), .speed > .key { padding-inline: 0; }
 }
 
 .focusGlyph {

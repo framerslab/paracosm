@@ -7,13 +7,13 @@
  *
  * @module paracosm/dashboard/sim/useRunView
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { sendEvent } from '../../analytics/send';
 import type { GameState } from '../../hooks/useGameState';
 import type { RunPlayhead } from '../../hooks/useRunPlayhead';
 import { createWatchPinHref, watchPinFromHref } from '../../tab-routing';
-import { TalkWithLink } from '../chat/TalkWithLink';
+import { ChatLinksContext, TalkWithLink } from '../chat/TalkWithLink';
 import type { LinkOrigin } from '../chat/chatEvents';
 import { ClickPopover } from '../viz/grid/ClickPopover';
 import type { FieldMark } from '../viz/grid/fieldMarks';
@@ -152,6 +152,13 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
     if (pinsRun.current !== null && pinned) setPinned(null);
     pinsRun.current = run;
   }
+  // The conversation beside the run opens (chat/useTalkBeside.ts), or is asked for another person: the card on screen,
+  // the one that person was asked from included, is put away, still pinned, and is back as the conversation closes, so
+  // the run keeps its room meanwhile and a phone's sheet never stands over the panel. A card pinned while it is open shows.
+  const talks = useContext(ChatLinksContext)?.beside ?? 0;
+  const [putAway, setPutAway] = useState<{ talks: number; pin: Pin | null }>({ talks: 0, pin: null });
+  if (putAway.talks !== talks) setPutAway({ talks, pin: talks === 0 ? null : pinned });
+  const aside = talks !== 0 && pinned !== null && putAway.pin === pinned;
   const opener = useRef<HTMLElement | null>(null);
   const show = useCallback((id: string, from: HTMLElement | null, byKeyboard: boolean) => {
     opener.current = from;
@@ -183,8 +190,9 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   // A person is looked for once the leader's own rosters have come, so an address's pin waits for them.
   const gone = pinned !== null && !line && !cell && (who ? (colony?.length ?? 0) > 0 : state.isComplete);
   useEffect(() => {
-    if (gone) unpin();
-  }, [gone, unpin]);
+    // A reader in the conversation beside the run keeps their place there.
+    if (gone) unpin(talks === 0);
+  }, [gone, unpin, talks]);
 
   const held = pinned && !gone ? pinned.id : null;
   useEffect(() => {
@@ -250,7 +258,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   if (line && pinned) {
     const replays = line.turn !== turn || atEnd || paused;
     // A run shown outside Watch keeps no key to the forge view or to Chat: both read the run on Watch.
-    card = <TraceCard line={line} focus={pinned.focus} onClose={unpin} forged={!embedded}
+    card = <TraceCard line={line} focus={pinned.focus} onClose={unpin} forged={!embedded} aside={aside}
       report={line.kind === 'tool' ? all.filter((one): one is SourceLine => one.kind === 'source' && one.place === line.place &&
         one.turn === line.turn && one.departments.includes(line.department)) : []}
       play={replays && playhead.turns.includes(line.turn) && <button type="button" className={styles.key} onClick={() => {
@@ -259,8 +267,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
         unpin(false);
       }}>Play turn {line.turn}</button>} />;
   } else if (who && cell && pinned) {
-    card = <div className={styles.card} data-kind="person">
-      <ClickPopover docked payload={{ cell, x: 0, y: 0, focus: pinned.focus }} containerW={0} containerH={0}
+    card = <div className={styles.card} data-kind="person" hidden={aside}>
+      <ClickPopover docked aside={aside} payload={{ cell, x: 0, y: 0, focus: pinned.focus }} containerW={0} containerH={0}
         sideColor="var(--text-1)" snapshots={history} words={wordsOf(whoPlace, who.agentId)} onClose={unpin} hexacoById={traits}
         actions={embedded ? undefined : <TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from={from} className={styles.talk}>
           Talk with {cell.name}

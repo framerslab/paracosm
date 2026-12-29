@@ -164,6 +164,8 @@ test("Chat's five events take their fixed values alone, are counted and measured
     assert.deepEqual(checkedFirstScreenEvent(name, fields), { name, fields, record: false, count: true, measure: true }, name);
     assert.equal(countedPageOf(name as Parameters<typeof countedPageOf>[0]), '/sim');
   }
+  // Chat shows as its tab, by its address or a link, or beside the run on Watch and Visualization.
+  for (const from of ['tab', 'link', 'beside']) assert.ok(checkedFirstScreenEvent('chat_open', { from }), from);
   // A value off its list, a person's name or id, a typed word, a missing or an extra field: none is taken.
   assert.equal(checkedFirstScreenEvent('chat_person_choose', { from: 'Erik Lindqvist' }), null);
   assert.equal(checkedFirstScreenEvent('chat_person_choose', { from: 'list', agent: 'col-erik-lindqvist' }), null);

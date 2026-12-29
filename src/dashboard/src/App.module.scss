@@ -29,11 +29,52 @@
 }
 
 .main {
+  position: relative;
   flex: 0 0 100%;
   overflow: hidden;
   background: var(--bg-deep);
   display: flex;
   flex-direction: column;
+}
+
+// The conversation beside the run (components/chat/useTalkBeside.ts): the
+// Chat tab's own panel at the side of Watch or Visualization. On a phone it
+// covers the run whole, between the header and the run's status line. From
+// 600 px it stands over the run's right side. From 1,100 px the run is laid
+// out in the room it leaves: the rows start where the header's row does, as
+// they did, and end a gutter from the panel (--page-inset-far, and
+// --page-inset-end, the same less a scrollbar).
+.chatBeside {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-end: 0;
+  z-index: var(--z-beside);
+  display: flex;
+  box-sizing: border-box;
+  flex-direction: column;
+  inline-size: 100%;
+  background: var(--bg-deep);
+
+  @media (min-width: 600px) {
+    inline-size: 380px;
+    border-inline-start: var(--frame-rule-width) solid var(--edge-control);
+    box-shadow: var(--raised-shadow);
+  }
+
+  @media (min-width: 1100px) {
+    inline-size: var(--chat-beside-width);
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 1100px) {
+  .main[data-chat-beside] {
+    --chat-beside-width: 400px;
+    --page-inset-far: var(--page-gutter);
+    --page-inset-end: max(0px, calc(var(--page-gutter) - var(--scrollbar-w)));
+
+    padding-inline-end: var(--chat-beside-width);
+  }
 }
 
 // On a short Viz screen the replay chrome, panel and footer share the
@@ -46,6 +87,12 @@
     .main {
       flex: 1 0 auto;
       overflow: visible;
+    }
+
+    // The conversation keeps to the window, under the header, while the page scrolls past it.
+    .chatBeside {
+      position: fixed;
+      inset-block: var(--frame-row-height) 0;
     }
   }
 }

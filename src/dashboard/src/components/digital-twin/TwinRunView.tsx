@@ -28,6 +28,7 @@ import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 import type { GameState } from '../../hooks/useGameState';
 import type { RunPlayhead } from '../../hooks/useRunPlayhead';
+import type { TalkKey } from '../chat/useTalkBeside';
 import type { RunClock } from '../sim/watch-grid.helpers';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { RunPlayBar } from '../sim/RunPlayBar';
@@ -117,6 +118,8 @@ export interface TwinRunViewProps {
   beside?: SavedTwin | null;
   /** The key for that other run; absent where there is none to run or to open. */
   other?: TwinOtherKey | null;
+  /** The conversation beside the run (chat/useTalkBeside.ts), for the play bar's Talk key; absent for a run with nobody Chat can reach. */
+  talk?: TalkKey;
 }
 
 /** How long the people of a turn move before their field comes to rest, in milliseconds. */
@@ -185,7 +188,7 @@ function Decisions({ turns, unit, folds }: { turns: readonly TwinTurn[]; unit?: 
 
 export function TwinRunView({
   run, phase, state, artifact, inputs, playhead, turns, total, headed, failure = null, opened = true, showUsage, startedAt, live, takesFocus = false, keys,
-  beside = null, other = null,
+  beside = null, other = null, talk,
 }: TwinRunViewProps) {
   const phone = useMediaQuery('(width < 600px)');
   const desktop = useMediaQuery('(width >= 1100px)');
@@ -375,7 +378,7 @@ export function TwinRunView({
       {(turns.length > 0 || phase === 'running') && (
         <RunPlayBar playhead={playhead} arrivedTurns={turns} maxTurns={phase === 'over' ? newest ?? 1 : total}
           stopped={phase === 'stopped' || phase === 'failed'} endName="Result" announces={live}
-          turnTitle={turnTitle} focusTurn={focusTurn} focusVerdict={() => focusSoon('twin-result-heading')} onPlay={() => undefined} />
+          turnTitle={turnTitle} focusTurn={focusTurn} focusVerdict={() => focusSoon('twin-result-heading')} onPlay={() => undefined} talk={talk} />
       )}
       <div ref={body} className={watchStyles.scrollableBody}>
         <div className={styles.page} data-testid="twin-page" data-at-end={atEnd || undefined}

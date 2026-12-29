@@ -431,19 +431,22 @@
   }
 }
 
+// A colony's four figures two by two, where its field is too narrow for them on one row.
+@mixin figures-in-pairs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 12px;
+
+  > div, > div + div { padding-inline-start: 0; border: 0; }
+  dt, dd { white-space: normal; }
+}
+
 // Two fields side by side on a tablet: each is too narrow for its head and its figures on one row.
 @media (600px <= width < 1100px) {
   .pair[data-stage] .panelHead { flex-wrap: wrap; gap: 0 8px; }
   .pair[data-stage] .people { margin-inline-start: 0; }
 
-  .stageFigures {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px 12px;
-
-    > div, > div + div { padding-inline-start: 0; border: 0; }
-    dt, dd { white-space: normal; }
-  }
+  .stageFigures { @include figures-in-pairs; }
 }
 
 @media (width >= 1100px) {
@@ -497,6 +500,59 @@
     .traceSlot { grid-column: 2; }
     .legend { grid-column: 1; }
   }
+}
+
+// ── The conversation beside the run (App.module.scss) ───────────────────
+// The trace gives its column up, so each colony's field keeps its width, and
+// the turn's heading stands over the two fields, as on a tablet. A card pinned
+// meanwhile stands over the fields' end, as in the focus view.
+@media (width >= 1100px) {
+  :global(main[data-chat-beside]) .pair[data-stage] {
+    position: relative;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: auto auto auto minmax(240px, 1fr) auto auto auto;
+
+    &[data-colonies='1'] { grid-template-columns: minmax(0, 1fr); }
+
+    .heading {
+      grid-area: 1 / 1 / auto / -1;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+
+    .column { grid-row: 2 / span 5; }
+
+    .legend {
+      grid-row: 7;
+      grid-column: 1 / -1;
+    }
+
+    .traceSlot {
+      display: none;
+
+      > :global(#watch-trace) > :not([data-kind]) { display: none; }
+
+      &:has(> :global(#watch-trace) > [data-kind]:not([hidden])) {
+        position: absolute;
+        // Over the field's people, marks and hover cards, which stand on layers up to 11 (ClickPopover.module.scss).
+        z-index: 12;
+        inset: 0 0 auto auto;
+        display: grid;
+        grid-area: 2 / -2 / 7 / -1;
+        inline-size: min(380px, 100%);
+        max-block-size: 100%;
+        padding: 0;
+        border: 0;
+        background: var(--bg-deep);
+      }
+    }
+  }
+}
+
+// The room it leaves two fields can be a tablet's: Watch's body (SimView.module.scss) is the container asked.
+@container (width < 800px) {
+  .pair[data-stage] .stageFigures { @include figures-in-pairs; }
 }
 
 // ── The Library's open run (layout="library") ───────────────────────────

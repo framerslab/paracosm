@@ -536,10 +536,10 @@
   --watch-run-focus: calc(2 * var(--frame-rule-width));
   margin-block-end: var(--frame-gap);
   padding-block: var(--frame-gap);
-  // The header row's own side insets: the frame's side padding, and from
-  // the width of the frame's column up, that column centred in the window.
-  // The run's name and its keys start and end where the header's row does.
-  padding-inline: max(var(--frame-side-padding), calc((100vw - var(--frame-column)) / 2));
+  // The header row's own side insets (--page-inset, assets/site-header.css):
+  // the run's name and its keys start and end where the header's row does,
+  // and beside an open conversation they end with the fields.
+  padding-inline: var(--page-inset) var(--page-inset-far, var(--page-inset));
   border-block-end: var(--frame-rule-width) solid var(--edge-control);
   color: var(--text-1);
   font: 400 var(--font-read)/1.4 var(--sans);

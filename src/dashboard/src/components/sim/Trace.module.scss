@@ -254,6 +254,9 @@
     linear-gradient(transparent, color-mix(in srgb, var(--text-1) 34%, transparent)) bottom / 100% 12px no-repeat scroll,
     var(--bg-card);
 
+  // Put away while the conversation it was on screen for stands beside the run (useRunView.tsx).
+  &[hidden] { display: none; }
+
   h3 { font: 600 var(--font-read-body)/1.4 var(--sans); }
   h4 { font: 600 var(--font-read)/1.4 var(--sans); }
   ul { margin: 0; padding: 0; list-style: none; }

@@ -4,10 +4,14 @@ import { pressReachesControl } from '../../../hooks/useFocusTrap.js';
 /** How far a finger may move and still tap. */
 const TAP_PX = 10;
 
+/** The conversation that stands beside the run (App.tsx). A person asks there about the card they read, so a press in it leaves the card. */
+const TALK_BESIDE = '[data-chat-place="beside"]';
+
 /**
- * Closes an open card by Escape and by a press outside it. `onClose` gets
- * whether focus goes back to the key that opened the card: not when the press
- * outside landed on another control, which takes focus itself.
+ * Closes an open card by Escape and by a press outside it, where a press in
+ * the conversation beside the run is none. `onClose` gets whether focus goes
+ * back to the key that opened the card: not when the press outside landed on
+ * another control, which takes focus itself.
  */
 export function usePinnedClose(open: boolean, card: RefObject<HTMLElement | null>, onClose: (restoreOpener?: boolean) => void): void {
   useEffect(() => {
@@ -21,7 +25,7 @@ export function usePinnedClose(open: boolean, card: RefObject<HTMLElement | null
     const outside = (event: Event) => {
       const target = event.target;
       if (!(target instanceof Node) || card.current?.contains(target)) return;
-      if (target instanceof Element && target.closest('[aria-modal="true"]')) return;
+      if (target instanceof Element && target.closest(`[aria-modal="true"], ${TALK_BESIDE}`)) return;
       const restoreOpener = !pressReachesControl(target);
       if (restoreOpener) event.preventDefault();
       onClose(restoreOpener);

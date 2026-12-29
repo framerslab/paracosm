@@ -42,8 +42,9 @@ $read-size: 15px;
 .root {
   --viz-read-size: #{$read-size};
   // A row's right inset in the page frame (assets/site-header.css): the
-  // frame's own, less the scroll area's scrollbar inside it (.body).
-  --viz-inset-end: var(--page-inset);
+  // frame's own, less the scroll area's scrollbar inside it (.body). Beside
+  // an open conversation the rows end a gutter from it (App.module.scss).
+  --viz-inset-end: var(--page-inset-far, var(--page-inset));
 
   position: relative;
   display: flex;
@@ -169,7 +170,7 @@ $read-size: 15px;
   }
 
   .body {
-    --viz-inset-end: var(--page-inset);
+    --viz-inset-end: var(--page-inset-far, var(--page-inset));
 
     flex: none;
     overflow: visible;
@@ -292,7 +293,7 @@ $read-size: 15px;
   position: absolute;
   z-index: 25;
   inset-block-start: 8px;
-  inset-inline: var(--page-inset);
+  inset-inline: var(--page-inset) var(--viz-inset-end, var(--page-inset));
   display: flex;
   flex-direction: column;
   align-items: center;

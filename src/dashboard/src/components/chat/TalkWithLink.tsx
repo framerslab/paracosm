@@ -1,12 +1,13 @@
 /**
- * A person's name as a link that opens Chat with that person chosen, from
- * wherever the product names a person of the run: Watch's event cards,
- * Reports and Visualization's person card.
+ * A person's name as a link that opens the conversation with that person,
+ * from wherever the product names a person of the run. On Watch and on
+ * Visualization, a name on an event card or the key of a person's card opens
+ * it beside the run (useTalkBeside.ts); in Reports a name opens the Chat page.
  *
- * The link's address names the colony and the person (`colony`, `agent`),
- * as choosing them in Chat does, so it opens the same person in a new tab
- * too. Where the run records no id for the person, or the page gives no
- * way to Chat, the name stands as plain words.
+ * The link's address is the Chat page's on every tab, and names the colony
+ * and the person (`colony`, `agent`), as choosing them there does, so a new
+ * tab opens the same person. Where the run records no id for the person, or
+ * the page gives no way to Chat, the name stands as plain words.
  *
  * Design: docs/design/chat-redesign-2026-12-06, FEATURES.md feature 11.
  */
@@ -23,8 +24,10 @@ export interface ChatLinks {
    * then a key that opens Chat in the page.
    */
   hrefFor(agentId: string, colony: number): string | null;
-  /** Opens Chat there, in the page. */
-  open(agentId: string, colony: number): void;
+  /** Opens the conversation in the page: beside the run on Watch and Visualization, else on the Chat page. `from` is what was pressed. */
+  open(agentId: string, colony: number, from?: HTMLElement | null): void;
+  /** Counts the presses that opened the conversation beside the run on screen; 0 while it does not stand there. */
+  beside: number;
   /** The leader of the colony at a place, for the link's name; undefined where the run names none. */
   leaderOf(colony: number): string | undefined;
   /** The scenario's word for a colony. */
@@ -55,7 +58,7 @@ export function talkWithName(name: string, leader?: string, settlement = 'colony
 }
 
 /**
- * A person's name as a link that opens Chat with that person chosen in
+ * A person's name as a link that opens the conversation with them in
  * their colony, by id. It reads its addresses and what a press does from
  * {@link ChatLinksContext}; outside one, or for a person the run gives no
  * id, it is the name as plain words. A press with a modifier key follows
@@ -76,9 +79,9 @@ export function TalkWithLink({ agentId, name, colony, from, className, style, ch
         style={style}
         aria-label={label}
         translate="no"
-        onClick={() => {
+        onClick={event => {
           noteLinkOrigin(from);
-          links.open(agentId, colony);
+          links.open(agentId, colony, event.currentTarget);
         }}
       >
         <span className={styles.talkWithWords}>{children ?? name}</span>
@@ -97,7 +100,7 @@ export function TalkWithLink({ agentId, name, colony, from, className, style, ch
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         noteLinkOrigin(from);
-        links.open(agentId, colony);
+        links.open(agentId, colony, event.currentTarget);
       }}
     >
       {/* The words stand above every link's press area, so a press on a name is that name's. */}

@@ -1,5 +1,6 @@
 /**
- * The Chat tab: talking with the people of a run.
+ * Talking with the people of a run: the Chat tab, and the same panel beside
+ * the run on Watch and Visualization.
  *
  * Two columns. At the left the people of one colony, under a small map of
  * it; at the right the conversation with the chosen person, or, before
@@ -8,6 +9,11 @@
  * are the example run's, the run the home page plays, whose record the
  * build ships, so there is always someone to talk with. On a phone the
  * people are the first screen and a conversation is the whole screen.
+ *
+ * Beside a run (App.tsx, useTalkBeside.ts) the one mounted panel is a phone's
+ * column at any width, with two keys more: Open in Chat, which goes on to the
+ * tab with the same person and conversation, and the x that closes it. The
+ * address, the page's title and the / key stay the open tab's.
  *
  * A person is their id: the list is everyone in the colony's latest
  * snapshot, and the panel sends `/chat` the id, the leader and the run.
@@ -56,6 +62,7 @@ import {
   type ChatColony, type ChatPerson, type ChatQuestion, type ChatStarter,
 } from './chatRun';
 import { readAllowance, useChatAllowance, useChatExampleRun, useSavedRunHeld } from './useChatSources';
+import type { ChatAsk } from './useTalkBeside';
 import * as words from './chatWords';
 import styles from './ChatPanel.module.scss';
 
@@ -99,6 +106,16 @@ interface ChatPanelProps {
   state: GameState;
   /** Whether Chat is the open tab: the panel stays mounted behind the others. */
   active: boolean;
+  /** Whether the panel stands beside the run on Watch or Visualization, never while Chat is the open tab. */
+  beside: boolean;
+  /** Counts the presses that opened it beside the run; each new one moves focus into the panel. 0 while it does not stand there. */
+  opened: number;
+  /** A person chosen from outside the panel, by their card or their name on the open tab; null for none. */
+  ask: ChatAsk | null;
+  /** Closes the panel beside the run. */
+  onClose: () => void;
+  /** Opens the Chat tab on who is on screen here: the person, or null for a colony's list. */
+  onOpenPage: (agentId: string | null, colony: number) => void;
   /** The saved run on screen, by its session id; null for a live run or none. */
   savedRun: string | null;
   /**
@@ -232,15 +249,21 @@ function OutlinedRows({ count, label }: { count: number; label: string }) {
 }
 
 /**
- * The Chat tab's panel. It stays mounted behind the other tabs, keyed by
- * the run on screen, so a conversation survives a look at Watch and a new
- * run starts with none.
+ * The Chat tab's panel, which also stands beside the run on Watch and
+ * Visualization. It stays mounted behind the other tabs, keyed by the run on
+ * screen, so both places hold the same conversations, one survives a look at
+ * another tab, and a new run starts with none.
  */
-export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, savedRunFailed = false, onRetrySavedRun, feedRead = true, onChatUsage, onStartRun, onOpenWatchTurn, onAddKey }: ChatPanelProps) {
+export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClose, onOpenPage, savedRun, liveRunKey, savedRunMissing = false, savedRunRead = false, savedRunFailed = false, onRetrySavedRun, feedRead = true, onChatUsage, onStartRun, onOpenWatchTurn, onAddKey }: ChatPanelProps) {
   const scenario = useScenarioContext();
-  const phone = useMediaQuery('(max-width: 599.98px)');
+  /** Whether the panel is on screen: it reads the run, the hour's messages and the keys, and draws, in either place. */
+  const shows = active || beside;
+  const phoneWindow = useMediaQuery('(max-width: 599.98px)');
+  // Beside a run the panel is a phone's one column, whatever the window's width (ChatPanel.module.scss).
+  const phone = phoneWindow || beside;
   // From 1,100 px the person's turns stand at the left of the messages; below, behind a disclosure of the head.
-  const besideMessages = useMediaQuery('(min-width: 1100px)');
+  const roomForTurns = useMediaQuery('(min-width: 1100px)');
+  const besideMessages = roomForTurns && !beside;
   const noticeId = useId();
   const turnsId = useId();
   const listId = useId();
@@ -250,7 +273,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   // new one for every event of a run in flight.
   const heldScreenColonies = useRef<ChatColony[]>(NO_COLONIES);
   const screenColonies = useMemo(() => {
-    if (active) {
+    if (shows) {
       heldScreenColonies.current = state.actorIds.map(id => buildChatColony(
         id,
         state.actors[id]?.leader?.archetype ?? '',
@@ -258,7 +281,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
       ));
     }
     return heldScreenColonies.current;
-  }, [state, active]);
+  }, [state, shows]);
   const screenHasPeople = screenColonies.some(colony => colony.people.length > 0);
   const readingSaved = savedRun !== null && !savedRunMissing && !savedRunRead && !screenHasPeople;
   // A live run whose first turn has not ended: its people are not here yet.
@@ -273,7 +296,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const listsScreen = screenHasPeople && !exampleAsked;
   const showsExample = exampleAsked || (!screenHasPeople && !readingSaved && (!waitingForRun || exampleMeanwhile));
 
-  const { state: example, retry: retryExample } = useChatExampleRun(active && showsExample);
+  const { state: example, retry: retryExample } = useChatExampleRun(shows && showsExample);
   const exampleColonies = useMemo(() => (example.status === 'ready'
     ? example.record.leaders.map(leader => buildChatColony(
       leader.name,
@@ -303,7 +326,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
 
   // The example run opens on Watch only where this server holds its saved session.
   const exampleSession = example.status === 'ready' ? example.record.session ?? null : null;
-  const exampleOnWatch = useSavedRunHeld(active && isExample ? exampleSession : null);
+  const exampleOnWatch = useSavedRunHeld(shows && isExample ? exampleSession : null);
 
   const [colonyPick, setColonyPick] = useState(0);
   const colonyIndex = colonies[colonyPick]?.people.length
@@ -534,8 +557,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const questionsShown = !answering && draft.trim() === '' ? questionsLeft : [];
 
   // The hour's free messages, the server's figures.
-  const { allowance, setAllowance } = useChatAllowance(active);
-  const ownKey = active && hasSessionProviderKey(readTabKeyOverrides());
+  const { allowance, setAllowance } = useChatAllowance(shows);
+  const ownKey = shows && hasSessionProviderKey(readTabKeyOverrides());
   // The hour's free messages are spent: this address's, or the whole
   // demo's. Until the hour ends nothing is sent on the host's key, from any
   // conversation; a visitor on their own key has no hourly limit.
@@ -565,13 +588,11 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   // mounts for the first time was opened by the page's address.
   const openAsMounted = useRef(active);
   useEffect(() => {
-    if (!active) {
-      openAsMounted.current = false;
-      return;
-    }
-    sendChatOpen(openAsMounted.current && firstMount ? 'address' : hasLinkOrigin() ? 'link' : 'tab');
+    if (!active) openAsMounted.current = false;
+    if (!shows) return;
+    sendChatOpen(beside ? 'beside' : openAsMounted.current && firstMount ? 'address' : hasLinkOrigin() ? 'link' : 'tab');
     firstMount = false;
-  }, [active]);
+  }, [active, beside]);
 
   // The panel is mounted anew for each run on screen. An answer that
   // arrives after it has gone belongs to the run it was asked of: its usage
@@ -591,7 +612,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   const scrollerRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   /** Where focus goes once the chosen person's conversation is drawn. */
-  const focusNext = useRef<'field' | 'log' | 'row' | null>(null);
+  const focusNext = useRef<'field' | 'log' | 'row' | 'list' | null>(null);
   const [focusTick, setFocusTick] = useState(0);
   const [activeRowId, setActiveRowId] = useState<string | null>(null);
   const rowDomId = (id: string) => `${listId}-row-${id.replace(/[^A-Za-z0-9_-]/g, '_')}`;
@@ -602,8 +623,9 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
     focusNext.current = null;
     if (target === 'field') fieldRef.current?.focus();
     else if (target === 'log') logRef.current?.focus();
-    // The list, or Find where Find's words match nobody and no list is drawn.
-    else (listRef.current ?? findRef.current)?.focus();
+    // The list, or Find where Find's words match nobody and no list is drawn. A panel that opens on its
+    // people opens at its head: the list takes the keys from there, and the arrow keys bring its rows into view.
+    else (listRef.current ?? findRef.current)?.focus({ preventScroll: target === 'list' });
   }, [focusTick, selectedId, phoneView, colonyIndex]);
 
   // The messages follow the newest one unless the visitor scrolled up to read.
@@ -611,15 +633,16 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (scroller && pinned.current) scroller.scrollTop = scroller.scrollHeight;
-    // An answer being written grows without a new message: its words keep the end in view too.
-  }, [messages.length, answering, note, selectedKey, written]);
+    // An answer being written grows without a new message: its words keep the end in view too. Beside the run
+    // the messages are another width, so the newest is brought into view again as the panel comes and goes there.
+  }, [messages.length, answering, note, selectedKey, written, beside]);
 
   // The chosen row stays in view, also when a ring or a link chose it.
   useEffect(() => {
-    if (!selectedId || !active) return;
+    if (!selectedId || !shows) return;
     document.getElementById(rowDomId(selectedId))?.scrollIntoView({ block: 'nearest' });
     // rowDomId is stable for one mount.
-  }, [selectedId, colonyIndex, active]);
+  }, [selectedId, colonyIndex, shows]);
 
   // The address names who is on screen: run, colony and agent. A choice
   // made on the page is written to it, a new entry for a person so the back
@@ -639,12 +662,22 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
    * before it wrote any.
    */
   const wroteRun = useRef<string | null | undefined>(leftStandIn ? EXAMPLE_RUN : undefined);
-  const writePlace = (colonyAt: number, agent: string | null, how: 'push' | 'replace') => {
-    if (!active) return;
+  /** The Chat tab's address with a place of this run in it, noted as the panel's own: it is not read back as a choice. */
+  const placeHref = (colonyAt: number, agent: string | null): string => {
     const href = createChatPlaceHref(window.location.href, { run: runInAddress, colony: colonyAt, agent });
     placeInAddress.current = placeMark(readChatPlace(href));
     wroteRun.current = runInAddress;
     addressLeft = { href, run: runShown, standIn: isExample && !exampleAsked && agent === null };
+    return href;
+  };
+  const writePlace = (colonyAt: number, agent: string | null, how: 'push' | 'replace') => {
+    if (!active) {
+      // Beside the run the address is the open tab's. An address of Chat's that comes back later (the back key) no
+      // longer says who is on screen here, so it is read anew.
+      if (beside) placeInAddress.current = null;
+      return;
+    }
+    const href = placeHref(colonyAt, agent);
     if (href === window.location.href) return;
     if (how === 'push') window.history.pushState(window.history.state, '', href);
     else window.history.replaceState(window.history.state, '', href);
@@ -712,6 +745,69 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
   // Whether a colony of the run on screen that has nobody yet may still get
   // its people: a live run not yet ended, or a saved run still being read.
   const peopleMayArrive = listsScreen && (savedRun !== null ? !savedRunRead : !state.isComplete);
+
+  // The panel opens beside the run, or is asked for a person there. It lists
+  // the people of the run on screen, so the example run, asked for on the tab
+  // before, gives way to them. Focus goes to the question field of a
+  // conversation, else to the list, whose head the panel opens at. A panel
+  // that only shows again, as its tab comes back, moves no focus.
+  const openedBefore = useRef(0);
+  const askedPress = useRef(0);
+  useEffect(() => {
+    if (!beside) return;
+    if (exampleAsked && screenHasPeople) {
+      setSelectedId(null);
+      setPhoneView('people');
+      setExampleAsked(false);
+      return;
+    }
+    const pressed = opened !== openedBefore.current;
+    openedBefore.current = opened;
+    if (pressed) {
+      // What was said over the list of an address read on the tab.
+      setPersonMissing(false);
+      setOtherBrowser(false);
+    }
+    let toList = !inConversation;
+    if (askedFor !== null && askedFor.press !== askedPress.current) {
+      const person = colonies[askedFor.colony]?.people.find(candidate => candidate.id === askedFor.agentId);
+      if (person || !peopleMayArrive) {
+        askedPress.current = askedFor.press;
+        // Spent, also where nobody is found: a later choice is not counted as this press's own.
+        const from = takeLinkOrigin() ?? 'link';
+        setAskingElse(null);
+        placeInAddress.current = null;
+        if (person) {
+          if (askedFor.colony !== colonyIndex) setColonyPick(askedFor.colony);
+          choose(person, 'field', { write: false, from });
+          return;
+        }
+        setSelectedId(null);
+        setPhoneView('people');
+        setPersonMissing(true);
+        toList = true;
+      }
+    }
+    if (!pressed) return;
+    focusNext.current = toList ? 'list' : 'field';
+    setFocusTick(tick => tick + 1);
+    // `choose` only sets state; the effect follows the presses and the people on screen.
+  }, [beside, opened, askedFor, exampleAsked, screenHasPeople, colonies, peopleMayArrive]);
+
+  /**
+   * Goes on from beside the run to the Chat tab, on who is on screen here.
+   * The tab's address names them, noted as the panel's own, so nobody is
+   * chosen anew, and focus stays in the conversation.
+   */
+  const openPage = () => {
+    const agent = selected?.id ?? null;
+    placeHref(colonyIndex, agent);
+    addressSeen.current = true;
+    setMoreOpen(false);
+    focusNext.current = selected && (!phoneWindow || phoneView === 'conversation') ? 'field' : 'list';
+    setFocusTick(tick => tick + 1);
+    onOpenPage(agent, colonyIndex);
+  };
   useEffect(() => {
     if (!active || !hasPeople) return undefined;
     const read = (fromHistory = false) => {
@@ -1894,14 +1990,35 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
 
   const ringsForAll = (colony?.living ?? 0) < MAP_RING_LIMIT;
 
+  /** The x that closes the panel beside the run, at the end of the row over the people, and of the one over a conversation. */
+  const closeKey = beside && (
+    <button type="button" className={styles.closeKey} aria-label={words.CLOSE_CONVERSATION} title={words.CLOSE_CONVERSATION} onClick={() => onClose()}>×</button>
+  );
+  /** Escape beside the run: what is open in the panel has taken its own by now, then the choice of someone else, then the panel. */
+  const onEscape = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key !== 'Escape' || event.defaultPrevented || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (askingElse !== null) giveUpAskingElse();
+    else onClose();
+  };
+
   return (
     <div
       className={styles.layout}
       role="region"
       aria-label={words.HEADING}
       data-view={inConversation && phone ? 'conversation' : 'people'}
+      onKeyDown={beside ? onEscape : undefined}
     >
       <section className={styles.people} aria-label={words.PEOPLE}>
+        {beside && (
+          <div className={styles.titleRow}>
+            <h2 className={styles.heading}>{words.HEADING}</h2>
+            <button type="button" className={styles.textKey} onClick={openPage}>{words.OPEN_IN_CHAT}</button>
+            {closeKey}
+          </div>
+        )}
         {askingElse !== null && selected && (
           <p className={styles.choosing} role="status">
             {/* On a phone the conversation is another screen: one key leads back to it. */}
@@ -1914,7 +2031,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
             <span className={styles.name}>{words.CHOOSE_WHO_ELSE}</span>
           </p>
         )}
-        <h2 className={styles.heading}>{words.HEADING}</h2>
+        {!beside && <h2 className={styles.heading}>{words.HEADING}</h2>}
         {colony && scenarioName && (
           <p className={styles.quiet}>
             {words.runLine(scenarioName, isExample, runSpan(colony))}
@@ -2166,6 +2283,8 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                   {words.PEOPLE}
                 </button>
                 <h2 className={styles.personName} translate="no">{selected.name}</h2>
+                {/* Clear's question takes a row of its own under the name, so the x stands before it. */}
+                {clearAsked && closeKey}
                 {clearAsked ? (
                   <div
                     className={styles.clearAsk}
@@ -2202,6 +2321,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                     >
                       {words.MORE}
                     </button>
+                    {closeKey}
                   </>
                 )}
               </div>
@@ -2613,6 +2733,7 @@ export function ChatPanel({ state, active, savedRun, liveRunKey, savedRunMissing
                     closeMore();
                   }}
                 >
+                  {beside && <button type="button" className={styles.sheetRow} onClick={openPage}>{words.OPEN_IN_CHAT}</button>}
                   {takeAwayKey('copy', true)}
                   {takeAwayKey('download', true)}
                   {takeAwayKey('clear', true)}
