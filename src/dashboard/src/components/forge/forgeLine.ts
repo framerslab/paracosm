@@ -14,8 +14,8 @@
  * after it as unknown.
  *
  * An earlier attempt's spur and the next attempt's branch leave the line at
- * the station where that attempt stopped, or after Request where no trace
- * says.
+ * the station where the earlier of the two ended, or after Request where no
+ * trace says.
  */
 import type { ForgeAttemptRecord, RecordOutcome, ToolEntry } from '../../hooks/useToolRegistry';
 import { getActorColorVar } from '../../hooks/useGameState';
@@ -74,7 +74,7 @@ export function toolGlyph(entry: Pick<ToolEntry, 'attempts' | 'outcome'>): Glyph
 /** Where a forge with a trace ended: its stage's station, or for an error thrown on the way the last one it shows. */
 export const stoppedAt = (trace: ForgeTraceView): StationId => trace.station ?? lastStation(trace);
 
-/** Where another attempt leaves the line: where it stopped, and after Request where no trace says. */
+/** Where one attempt gives way to another: where it ended, Added for one that passed, and after Request where no trace says. */
 const forkOf = (attempt: ForgeAttemptRecord): StationId => (attempt.trace ? stoppedAt(attempt.trace) : 'request');
 
 function recordLine(outcome: RecordOutcome): Pick<LineModel, 'stations' | 'stop' | 'deciding'> {
@@ -133,8 +133,8 @@ export function forgeLineModel(entry: ToolEntry, attempt: number): LineModel {
   return {
     ...line,
     spurs: attempts.slice(0, shownAt - 1).map((a) => ({ attempt: a.attempt, station: forkOf(a), glyph: attemptGlyph(a) })),
-    // The next attempt followed this one from where this one stopped; after Request where no trace says.
-    branch: next ? { attempt: next.attempt, station: line.stop?.station ?? 'request', glyph: attemptGlyph(next) } : null,
+    // The next attempt followed this one from where this one ended; after Request where no trace says.
+    branch: next ? { attempt: next.attempt, station: forkOf(shown), glyph: attemptGlyph(next) } : null,
   };
 }
 

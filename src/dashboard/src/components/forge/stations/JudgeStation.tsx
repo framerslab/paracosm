@@ -72,10 +72,16 @@ function Checks({ checks }: { checks: readonly JudgeCheck[] }) {
  * Judge: the notice that a model's review is no audit, then the judge's own
  * words, the model that was asked, its confidence and its four checks. A
  * judge that gave no verdict says which of its call and its reply failed, and
- * nothing of the code. On the record of a run saved before traces, the
- * station holds the confidence and says the judge's words were not recorded.
+ * nothing of the code. With no trace, on the record of a run saved before
+ * traces, the station holds the confidence and says the judge's words were
+ * not recorded, or the note that says why this tool has none.
  */
-export function JudgeStation({ confidence, judge = null }: { confidence: number | null; judge?: TracedJudge | null }) {
+export function JudgeStation({ confidence, judge = null, note = null }: {
+  confidence: number | null;
+  judge?: TracedJudge | null;
+  /** Why this tool has no trace in a run that keeps them. */
+  note?: string | null;
+}) {
   if (judge?.error) {
     return (
       <div className={styles.open}>
@@ -99,7 +105,7 @@ export function JudgeStation({ confidence, judge = null }: { confidence: number 
       {judge?.model && <p className={styles.meta}>{judgedBy(judge.model)}</p>}
       {confidence !== null && <Confidence confidence={confidence} />}
       {judge?.checks && <Checks checks={judge.checks} />}
-      {!judge && <p className={styles.quiet}>{JUDGE_WORDS.wordsNotRecorded}</p>}
+      {!judge && <p className={styles.quiet}>{note ?? JUDGE_WORDS.wordsNotRecorded}</p>}
     </div>
   );
 }

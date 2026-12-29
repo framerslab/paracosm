@@ -112,6 +112,30 @@ export function withoutOutputPath(artifact: RunArtifact): RunArtifact {
   return { ...artifact, scenarioExtensions: rest as RunArtifact['scenarioExtensions'] };
 }
 
+/**
+ * An artifact as a run's stream carries it on a `result` frame: without its
+ * output path, and without the trace of each forge, which the same stream
+ * already sent on that forge's `forge_attempt` event. A run's stream is held
+ * in memory, saved as the run's session and kept by the visitor's browser, so
+ * each trace is in it once. The artifact file keeps them.
+ */
+export function artifactOnStream(artifact: RunArtifact): RunArtifact {
+  const copy = withoutOutputPath(artifact);
+  const ext = copy.scenarioExtensions as { paracosmInternal?: { forgeAttempts?: unknown } } | undefined;
+  const forges = ext?.paracosmInternal?.forgeAttempts;
+  if (!ext || !Array.isArray(forges)) return copy;
+  const forgeAttempts = forges.map((forge: unknown) => {
+    if (!forge || typeof forge !== 'object' || !('trace' in forge)) return forge;
+    const { trace, ...kept } = forge;
+    void trace;
+    return kept;
+  });
+  return {
+    ...copy,
+    scenarioExtensions: { ...ext, paracosmInternal: { ...ext.paracosmInternal, forgeAttempts } } as RunArtifact['scenarioExtensions'],
+  };
+}
+
 /** Resolve the same assignments as the runner without exposing its credentials. */
 export function resolveRunProvenance(
   options: Parameters<typeof resolveSimulationRouting>[0],

@@ -108,6 +108,9 @@ test('with a trace, a station opens when the trace holds something of it', () =>
     outcome: 'refused', stage: 'shape_check', request: { implementation: { mode: 'sandbox', code: 'x' } }, tests: [{ index: 0, input: {}, ran: false }],
   }));
   assert.deepEqual([early('code'), early('tests'), early('judge')], [true, true, false]);
+  // A chain of tools whose steps were cut opens Code to say so.
+  const chain = { mode: 'compose', request: { implementation: { mode: 'compose', steps: { $trace: 'cut', bytes: 9_000, head: '[' } } } };
+  assert.equal(evidenceOf(true, readForgeTrace({ outcome: 'approved', stage: 'approved', ...chain }))('code'), true);
   // Where the forge stopped opens for its reason, whatever else the trace holds there.
   assert.equal(evidenceOf(false, readForgeTrace({ outcome: 'failed', stage: 'executor_unavailable' }))('tests'), true);
 });

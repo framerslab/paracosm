@@ -14,15 +14,15 @@
  * here, so the view can say what was cut.
  */
 import type { GlyphKind, StationId } from './forgeLine';
-import { failedTestsLine } from './forgeWords';
+import { TESTS_WORDS, failedTestsLine } from './forgeWords';
 
 type Fields = Record<string, unknown>;
 
 const isObject = (value: unknown): value is Fields =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** How much of a field was kept, when it was cut: `total` is null where the whole length is not known. */
-export interface Cut { kept: number; total: number | null }
+/** How much of a field was kept, when it was cut: the characters kept, and the size of the whole, null where it is not known. */
+export interface Cut { kept: number; bytes: number | null }
 
 /** A text of the trace: whole, or the start that was kept. */
 export interface KeptText { text: string; cut: Cut | null }
@@ -48,6 +48,7 @@ export interface KeptValue { lines: ValueLine[]; cut: Cut | null }
  */
 export type TestResult = 'matched' | 'different' | 'ran' | 'threw' | 'notRun';
 
+/** One test case of the request: what it gave the code, the answer the agent expected, and what came back. */
 export interface TracedTest {
   /** Its place in the request, from 1. */
   n: number;
@@ -66,10 +67,15 @@ export interface JudgeCheck {
   words: string[];
 }
 
+/** What the judge said of a forge: its verdict, its words and its four checks, or why it gave none. */
 export interface TracedJudge {
   /** Why the judge gave no verdict, when its call failed or its reply could not be read. */
   error: 'llm_call_failed' | 'reply_unparsable' | null;
   reasoning: KeptText | null;
+  /** The verdict that decided the forge: AgentOS passes a tool its judge marked safe and correct, and no other. */
+  approved: boolean | null;
+  /** The judge's own closing answer where the verdict went the other way; null where the two agree, or it gave none. */
+  overruled: 'yes' | 'no' | null;
   /** The judge's own confidence, on a rejection too; null when it gave none. */
   confidence: number | null;
   /** The model the run asked to judge: another can have answered. */
@@ -78,8 +84,10 @@ export interface TracedJudge {
   checks: JudgeCheck[] | null;
 }
 
+/** One step of a tool that chains other tools: its name and the tool it calls. */
 export interface TracedStep { name: string; tool: string }
 
+/** One forge as the view reads it: how it ended and where, what was asked, the tests, the judge and the runner. */
 export interface ForgeTraceView {
   outcome: 'approved' | 'rejected' | 'refused' | 'failed';
   stage: string;
@@ -99,6 +107,8 @@ export interface ForgeTraceView {
   tests: TracedTest[];
   /** Tests the trace left out past the first 16. */
   testsLeftOut: number;
+  /** The code was handed to its runner by at least one test: one that is no code at all stops each test before that. */
+  codeRan: boolean;
   runner: { name: string; isolates: boolean } | null;
   judge: TracedJudge | null;
   /** The model the department was asked to run on. */
@@ -115,7 +125,7 @@ const isUnwritable = (value: unknown): value is { kind: string } =>
 
 const cutOf = (value: { bytes: number | null; head: string }): Cut => ({
   kept: value.head.length,
-  total: typeof value.bytes === 'number' && Number.isFinite(value.bytes) ? value.bytes : null,
+  bytes: typeof value.bytes === 'number' && Number.isFinite(value.bytes) ? value.bytes : null,
 });
 
 function readText(value: unknown): KeptText | null {
@@ -134,9 +144,9 @@ function inline(value: unknown): string {
   return JSON.stringify(value) ?? 'undefined';
 }
 
-/** Two numbers are one answer when they differ by a rounding of the last digits alone. */
+/** Two numbers are one answer when they differ by a rounding of the last digits alone, however small they are. */
 const sameNumber = (a: number, b: number): boolean =>
-  a === b || Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
+  a === b || Math.abs(a - b) <= Math.max(Number.EPSILON, 1e-9 * Math.max(Math.abs(a), Math.abs(b)));
 
 /** Whether what came back holds every part the agent expected; a list must match whole. */
 function answers(expected: unknown, got: unknown): boolean {
@@ -150,26 +160,34 @@ function answers(expected: unknown, got: unknown): boolean {
   return expected === got;
 }
 
-/** A value as lines: one a field for an object that has any, else one line. */
+/** A value as lines: one a field for an object that has any, and one for each expected field that did not come back; else one line. */
 function readValue(value: unknown, expected?: unknown): KeptValue | null {
   if (value === undefined) return null;
   if (isCut(value)) return { lines: [{ key: null, text: value.head, differs: false }], cut: cutOf(value) };
-  if (isObject(value) && !isUnwritable(value) && Object.keys(value).length > 0) {
+  const fields = isObject(value) && !isUnwritable(value) ? value : null;
+  const missing = fields && isObject(expected) ? Object.keys(expected).filter((key) => !(key in fields)) : [];
+  if (fields && Object.keys(fields).length + missing.length > 0) {
     return {
-      lines: Object.entries(value).map(([key, field]) => ({
-        key,
-        text: inline(field),
-        differs: isObject(expected) && key in expected && !answers(expected[key], field),
-      })),
+      lines: [
+        ...Object.entries(fields).map(([key, field]) => ({
+          key,
+          text: inline(field),
+          differs: isObject(expected) && key in expected && !answers(expected[key], field),
+        })),
+        ...missing.map((key) => ({ key, text: TESTS_WORDS.notGiven, differs: true })),
+      ],
       cut: null,
     };
   }
   return { lines: [{ key: null, text: inline(value), differs: expected !== undefined && !answers(expected, value) }], cut: null };
 }
 
-/** An expected answer that says something: AgentOS writes `{}` for a test case that gave none. */
+/** An expected answer that says something: AgentOS writes `{}` for a test case that gave none, and a null is the agent's own. */
 const saysSomething = (expected: unknown): boolean =>
-  expected !== undefined && expected !== null && !(isObject(expected) && Object.keys(expected).length === 0);
+  expected !== undefined && !(isObject(expected) && Object.keys(expected).length === 0);
+
+/** What AgentOS answers a test whose code it did not hand to the runner, since it does not parse or was refused first. */
+const BEFORE_THE_CODE = /^(SyntaxError before execution|Code validation failed)\b/;
 
 function readTest(raw: unknown, place: number): TracedTest | null {
   if (!isObject(raw)) return null;
@@ -208,8 +226,12 @@ function readJudge(trace: Fields): TracedJudge | null {
   const listed = (values: unknown): string[] =>
     (Array.isArray(values) ? values : []).flatMap((value) => readText(value)?.text ?? []);
   const failed = Array.isArray(detail?.failedTests) ? detail.failedTests.filter((n): n is number => typeof n === 'number') : [];
+  const approved = readBoolean(verdict?.approved);
+  const answer = error === null ? readBoolean(detail?.judgeApproved) : null;
   return {
     error,
+    approved,
+    overruled: approved === null || answer === null || answer === approved ? null : answer ? 'yes' : 'no',
     reasoning: error === null ? readText(verdict?.reasoning) : null,
     confidence: typeof verdict?.confidence === 'number' ? verdict.confidence : null,
     model: readString(detail?.judgeModel) ?? readString(by.model),
@@ -279,24 +301,45 @@ export function readForgeTrace(raw: unknown): ForgeTraceView | null {
   const runner = isObject(raw.executor) && typeof raw.executor.name === 'string'
     ? { name: raw.executor.name, isolates: raw.executor.isolates === true }
     : null;
+  const tests = (Array.isArray(raw.tests) ? raw.tests : []).flatMap((test, i) => readTest(test, i) ?? []);
   return {
     outcome,
     stage: raw.stage,
     station: STATION_OF_STAGE[raw.stage] ?? null,
     reason: readText(raw.reason),
-    justification: readText(raw.justification),
+    // A model that gave no reason may have written null for it, which AgentOS keeps as its text.
+    justification: raw.justification === 'null' ? null : readText(raw.justification),
     mode: raw.mode === 'sandbox' || raw.mode === 'compose' ? raw.mode : null,
     code: made.mode === 'compose' ? null : readText(made.code),
     steps: made.mode === 'compose' ? readSteps(made.steps) : null,
     granted: (Array.isArray(made.allowlist) ? made.allowlist : []).flatMap((name) => readText(name)?.text ?? []),
     inputSchema: request.inputSchema,
     outputSchema: request.outputSchema,
-    tests: (Array.isArray(raw.tests) ? raw.tests : []).flatMap((test, i) => readTest(test, i) ?? []),
+    tests,
     testsLeftOut: typeof sizes.testsOmitted === 'number' && sizes.testsOmitted > 0 ? sizes.testsOmitted : 0,
+    codeRan: tests.some((test) => test.result !== 'notRun' && !BEFORE_THE_CODE.test(test.error ?? '')),
     runner,
     judge: readJudge(raw),
     author: readString(by.model),
   };
+}
+
+/** Each trace as it was read, by its own object: a live run reads its events again on every one that arrives, and a trace never changes. */
+const tracesRead = new WeakMap<object, ForgeTraceView | null>();
+
+/**
+ * What a `forge_attempt` event says of its forge: its trace, or, where the run
+ * did not keep the trace, how the forge ended and where, with nothing of its
+ * parts. Null on a run saved before traces.
+ */
+export function traceOfEvent(data: Record<string, unknown>): ForgeTraceView | null {
+  const { trace } = data;
+  if (!isObject(trace)) return readForgeTrace({ outcome: data.forgeOutcome, stage: data.stage });
+  const known = tracesRead.get(trace);
+  if (known !== undefined) return known;
+  const read = readForgeTrace(trace);
+  tracesRead.set(trace, read);
+  return read;
 }
 
 /** The outcome's glyph and word: a judge that gave no verdict is told apart from a judge's no. */
@@ -309,9 +352,9 @@ export function traceGlyph(trace: Pick<ForgeTraceView, 'outcome' | 'judge'>): Gl
   }
 }
 
-/** The last station a trace shows the forge got to, for a stop whose stage names none: an error thrown on the way. */
+/** The last station a trace shows the forge got to, for a stop whose stage names none: an error thrown on the way, past Judge once it approved. */
 export function lastStation(trace: Pick<ForgeTraceView, 'tests' | 'judge' | 'code' | 'steps'>): StationId {
-  if (trace.judge) return 'judge';
+  if (trace.judge) return trace.judge.approved === true ? 'added' : 'judge';
   if (trace.tests.some((test) => test.result !== 'notRun')) return 'tests';
   if (trace.code || trace.steps) return 'code';
   return 'request';

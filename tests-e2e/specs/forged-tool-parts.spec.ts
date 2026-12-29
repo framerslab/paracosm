@@ -12,9 +12,9 @@
  */
 import { test, expect, type APIRequestContext, type Locator, type Page } from '@playwright/test';
 import { COHORT_SERVER, LOOKS, PICTURES, WIDTHS, replayUrl, sessionIdByName, useLook, type Look } from '../support/forge-view-pages.js';
-import { LANDING, MORALE, RADIATION, RATION, ROVER, SHELTER, WATER } from '../support/pair-run.js';
+import { HABITAT, LANDING, MORALE, RADIATION, RATION, ROVER, SHELTER, WATER } from '../support/pair-run.js';
 import {
-  LANDING_CODE, LANDING_JUDGE, LANDING_WHY, MORALE_TRACE_BYTES, RATION_JUDGE, SHELTER_CODE, TRACED_PAIR, WATER_CODE_BYTES,
+  LANDING_CODE, LANDING_JUDGE, LANDING_WHY, MORALE_TRACE_BYTES, RATION_JUDGE, SHELTER_CODE, TRACED_PAIR,
 } from '../support/traced-pair-run.js';
 import { FIGURES, failures, measureGlyphs, measureTargets, measureText, saidOf, settle, targetFailures } from '../support/readability.js';
 
@@ -22,7 +22,7 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stored run lives on a local 
 test.use({ deviceScaleFactor: 2 });
 
 /** The run's tools by their numbers: each actor's in the order it forged them. */
-const NUMBERS: Record<string, number> = { [LANDING]: 1, [RATION]: 2, [SHELTER]: 3, [WATER]: 4, [RADIATION]: 5, [ROVER]: 6, [MORALE]: 7 };
+const NUMBERS: Record<string, number> = { [LANDING]: 1, [RATION]: 2, [SHELTER]: 3, [WATER]: 4, [RADIATION]: 5, [ROVER]: 6, [MORALE]: 7, [HABITAT]: 8 };
 
 type Size = (typeof WIDTHS)[number];
 const WALKS: Array<{ size: Size; look: Look }> = WIDTHS.flatMap(size => LOOKS.map(look => ({ size, look })));
@@ -91,6 +91,12 @@ test('Code opens the code as it ran, with its line numbers, Copy code and Wrap l
       // The copy holds the code byte for byte, under a line that says a model wrote it.
       await code.getByRole('button', { name: 'Copy code', exact: true }).click();
       await expect(code.getByRole('status')).toHaveText('Copied');
+      // What the key said stands on one line at the narrowest phone too, under the two keys.
+      if (size.width < FIGURES.desktopFrom) {
+        await page.setViewportSize({ width: 320, height: size.height });
+        expect(await code.getByRole('status').evaluate(el => el.getBoundingClientRect().height), 'Copied reads on one line at 320 px').toBeLessThan(30);
+        await page.setViewportSize(size);
+      }
       const copied = await page.evaluate(() => (window as unknown as { copied?: string }).copied ?? '');
       expect(copied).toBe(`// Written by an AI model during a Paracosm run; model asked for: gpt-5.4-mini. Reviewed by a model, not audited. Check before reuse.\n${LANDING_CODE}`);
 
@@ -185,7 +191,7 @@ test('a refused forge stops at Code, with the reason over the code that never ra
   for (const { size, look } of [WALKS[1], WALKS[2]]) {
     await test.step(`${size.width} in the ${look} look`, async () => {
       const trace = await openTool(page, request, SHELTER, size, look);
-      await expect(outcome(trace)).toHaveText('Refused. Paracosm runs synchronous code only, and this code waits on something or loads a module.');
+      await expect(outcome(trace)).toHaveText('Refused. Paracosm runs synchronous code only, and refuses any code that holds the word async or import.');
       expect(await line(trace)).toEqual(['reached', 'stopped', 'notReached', 'notReached', 'notReached']);
       const code = stationOf(trace, 'code');
       await expect(keyOf(trace, 'code')).toHaveAttribute('aria-expanded', 'true');
@@ -206,7 +212,28 @@ test('a refused forge stops at Code, with the reason over the code that never ra
   }
 });
 
-test('a judge that gave no verdict, a tool of tools, cut code and a trace too large each say so', async ({ page, request }) => {
+test('a tool refused at Code and forged again: the next attempt leaves the line under the code, never across it', async ({ page, request }) => {
+  for (const width of [768, 1100, 1440]) {
+    await test.step(`${width}`, async () => {
+      const trace = await openTool(page, request, HABITAT, { width, height: 900 }, 'dark', { attempt: '1' });
+      await expect(outcome(trace)).toContainText('Refused.');
+      const code = stationOf(trace, 'code');
+      await expect(keyOf(trace, 'code')).toHaveAttribute('aria-expanded', 'true');
+      const next = code.getByRole('link', { name: 'Attempt 2 · Passed', exact: true });
+      await expect(next).toBeVisible();
+      const [key, evidence, row] = await Promise.all(
+        [keyOf(trace, 'code'), code.getByRole('region').first(), next].map(one => one.boundingBox()));
+      expect(evidence!.y, 'the code stands under its station').toBeGreaterThanOrEqual(key!.y + key!.height - 1);
+      expect(row!.y, "and the next attempt's row under the code").toBeGreaterThanOrEqual(evidence!.y + evidence!.height - 1);
+      await picture(page, { width }, 'dark', 'forged-again');
+      await next.click();
+      await expect(outcome(trace)).toHaveText('Passed. The judge approved it.');
+      await expect(code.getByRole('link', { name: 'Attempt 1 · Refused', exact: true })).toBeVisible();
+    });
+  }
+});
+
+test('a judge that gave no verdict, a tool of tools, cut code and a trace the run did not keep each say so', async ({ page, request }) => {
   test.setTimeout(120_000);
   const notJudged = await openTool(page, request, RADIATION, WIDTHS[1], 'light');
   await expect(outcome(notJudged)).toHaveText("Not judged. The judge's reply could not be read, so the tool was not used.");
@@ -215,20 +242,26 @@ test('a judge that gave no verdict, a tool of tools, cut code and a trace too la
   await expect(stationOf(notJudged, 'judge').locator('[data-check]')).toHaveCount(0);
 
   const rover = await openTool(page, request, ROVER, WIDTHS[1], 'light');
-  await expect(stationOf(rover, 'code')).toContainText('Chains 2 tools');
+  await expect(stationOf(rover, 'code')).toContainText('A chain of 2 steps');
   const chain = await press(rover, 'code');
   await expect(chain.getByText('This tool chains other tools. It has no code of its own.', { exact: true })).toBeVisible();
   await expect(chain.getByRole('listitem')).toHaveText([/terrain.*mars_landing_site_score/, /route.*web_search/]);
+  const chainTests = await press(rover, 'tests');
+  await expect(chainTests.getByText('The same agent chose the steps, and wrote the tests and the expected answers.', { exact: true })).toBeVisible();
 
   const water = await openTool(page, request, WATER, WIDTHS[0], 'dark');
   const cut = await press(water, 'code');
-  await expect(cut.getByText(new RegExp(`^The first [\\d,]+ of about ${WATER_CODE_BYTES.toLocaleString('en-US')} characters were kept\\.$`))).toBeVisible();
+  await expect(cut.getByText(/^The first [\d,]+ characters were kept\. The whole is 80 KB\.$/)).toBeVisible();
   await expect(stationOf(water, 'judge')).toContainText('The judge gave no words of its own.');
   await expectNoSideways(page, water);
 
+  // The run kept how this forge ended and where, and none of its parts.
   const morale = await openTool(page, request, MORALE, WIDTHS[1], 'dark');
+  await expect(outcome(morale)).toHaveText('Rejected by the judge.');
+  expect(await line(morale)).toEqual(['reached', 'reached', 'reached', 'stopped', 'notReached']);
+  await expect(morale.getByText('The judge did not approve it.', { exact: true })).toBeVisible();
   const large = await press(morale, 'code');
-  await expect(large).toContainText(`This forge's record was too large to keep: ${Math.ceil(MORALE_TRACE_BYTES / 1024)} KB. The run kept its outcome and its reason.`);
+  await expect(large).toContainText(`This run kept only this forge's outcome and its reason. Its whole record was ${Math.ceil(MORALE_TRACE_BYTES / 1024)} KB.`);
 });
 
 test('a link opens a tool with Code and Tests open, and the toolbox names each outcome', async ({ page, request }) => {
@@ -239,20 +272,33 @@ test('a link opens a tool with Code and Tests open, and the toolbox names each o
   await expect(trace.locator('[data-test]')).toHaveCount(3);
   await trace.getByRole('button', { name: 'Close the trace' }).click();
   await page.getByRole('button', { name: /^Open Forged Toolbox/ }).click();
-  const toolbox = page.getByRole('dialog', { name: 'Forged toolbox, 7 tools', exact: true });
+  const toolbox = page.getByRole('dialog', { name: 'Forged toolbox, 8 tools', exact: true });
   const words = await toolbox.locator('[data-tool-row]').evaluateAll(all =>
     all.map(row => `${row.getAttribute('data-tool-name')}: ${row.querySelector('[data-row-outcome]')?.textContent}`));
   expect(words).toEqual([
-    `${LANDING}: Passed`, `${RATION}: Passed`, `${SHELTER}: Refused`, `${WATER}: Passed`, `${RADIATION}: Not judged`, `${ROVER}: Passed`, `${MORALE}: Did not pass`,
+    `${LANDING}: Passed`, `${RATION}: Passed`, `${SHELTER}: Refused`, `${WATER}: Passed`, `${RADIATION}: Not judged`, `${ROVER}: Passed`, `${MORALE}: Rejected by the judge`,
+    `${HABITAT}: Passed`,
   ]);
-  await picture(page, WIDTHS[1], 'dark', 'toolbox');
+  // The longest outcome keeps to its own column, clear of what the tool does and inside its row.
+  for (const width of [768, 1100, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await settle(toolbox);
+    const rejected = toolbox.locator(`[data-tool-name="${MORALE}"]`);
+    const [row, word, does] = await Promise.all(
+      [rejected.getByRole('button'), rejected.locator('[data-row-outcome] > span'), rejected.locator('[data-row-does]')].map(one => one.boundingBox()));
+    expect(word!.x + word!.width, `${width}: the outcome ends inside its row`).toBeLessThanOrEqual(row!.x + row!.width + 0.5);
+    const beside = word!.y < does!.y + does!.height && does!.y < word!.y + word!.height && does!.x > word!.x;
+    if (beside) expect(word!.x + word!.width, `${width}: and before what the tool does`).toBeLessThanOrEqual(does!.x);
+    await picture(page, { width }, 'dark', 'toolbox');
+  }
 });
 
 test('every word, glyph and key of each trace reads at its size and contrast, with every station open', async ({ page, request }) => {
   test.setTimeout(420_000);
   for (const look of LOOKS) {
-    for (const tool of [LANDING, RATION, SHELTER, WATER, RADIATION, ROVER, MORALE]) {
-      const more = tool === RATION ? { attempt: '1' } : undefined;
+    for (const tool of [LANDING, RATION, HABITAT, WATER, RADIATION, ROVER, MORALE]) {
+      // The first attempt of a tool forged again: rejected by the judge, and refused at Code.
+      const more = tool === RATION || tool === HABITAT ? { attempt: '1' } : undefined;
       const trace = await openTool(page, request, tool, WIDTHS[0], look, more);
       const all = trace.getByRole('button', { name: 'Open all stations', exact: true });
       if (await all.count()) await all.click();

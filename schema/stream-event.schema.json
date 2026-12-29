@@ -544,6 +544,15 @@
             "forgeId": {
               "type": "string"
             },
+            "forgeOutcome": {
+              "type": "string",
+              "enum": [
+                "approved",
+                "rejected",
+                "refused",
+                "failed"
+              ]
+            },
             "stage": {
               "type": "string"
             },

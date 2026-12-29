@@ -87,7 +87,7 @@ export function evidenceOf(passed: boolean, trace: ForgeTraceView | null): (stat
   const stopped = passed ? null : stoppedAt(trace);
   const held: Record<StationId, boolean> = {
     request: true,
-    code: trace.code !== null || trace.steps !== null,
+    code: trace.code !== null || trace.mode === 'compose',
     tests: trace.tests.length > 0,
     judge: trace.judge !== null,
     added: passed,

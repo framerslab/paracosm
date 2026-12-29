@@ -1,4 +1,4 @@
-import { readForgeTrace, type ForgeTraceView } from '../components/forge/forgeTrace';
+import { traceOfEvent } from '../components/forge/forgeTrace';
 import type { GameState, ProcessedEvent } from './useGameState';
 import type {
   ActorSummary,
@@ -31,21 +31,6 @@ function toolName(raw: unknown): string {
 }
 
 const fieldList = (raw: unknown): string[] => (Array.isArray(raw) ? (raw as string[]) : []);
-
-/**
- * Each trace as it was read, by the frame's own object: the registry is built
- * again on every event of a live run, and a frame's trace never changes.
- */
-const tracesRead = new WeakMap<object, ForgeTraceView | null>();
-
-function traceOf(raw: unknown): ForgeTraceView | null {
-  if (typeof raw !== 'object' || raw === null) return null;
-  const known = tracesRead.get(raw);
-  if (known !== undefined) return known;
-  const read = readForgeTrace(raw);
-  tracesRead.set(raw, read);
-  return read;
-}
 
 /**
  * A department report that lists its tools in a shape the page cannot read:
@@ -159,8 +144,8 @@ function actorTools(
         inputFields: fieldList(d.inputFields),
         outputFields: fieldList(d.outputFields),
         eventId: evt.id,
-        trace: traceOf(d.trace),
-        traceTooLarge: d.trace === null && typeof d.traceBytes === 'number' ? d.traceBytes : null,
+        trace: traceOfEvent(d),
+        traceLeftOut: d.trace === null && typeof d.traceBytes === 'number' ? d.traceBytes : null,
       };
       entry.attempts.push(attempt);
       if (department) entry.departments.add(department);
@@ -246,6 +231,7 @@ function actorTools(
         rejected: !a.approved,
         confidence: a.confidence ?? undefined,
         actorName,
+        attempt: a.attempt,
       }));
       entry.reforgeCount = Math.max(0, entry.attempts.length - 1);
       entry.rejectedReforges = entry.attempts.filter(a => !a.approved).length;

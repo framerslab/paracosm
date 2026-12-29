@@ -361,3 +361,12 @@ test('forkParentForPost: the fork posts the end-of-turn snapshots it branches fr
   assert.ok('kernelSnapshotsAfterProgression' in parent.scenarioExtensions, 'the run the page holds keeps them');
   assert.equal(forkFinalTurn(posted), 2);
 });
+
+test('forkParentForPost: the fork posts each forge without its trace, and the run the page holds keeps it', () => {
+  const forgeAttempts = [{ name: 'site_score', approved: true, trace: { outcome: 'approved', stage: 'approved' } }, { name: 'older', approved: false }];
+  const parent = { scenarioExtensions: { paracosmInternal: { simulation: 'mars-genesis-v3', forgeAttempts } } };
+  assert.deepEqual(forkParentForPost(parent).scenarioExtensions, {
+    paracosmInternal: { simulation: 'mars-genesis-v3', forgeAttempts: [{ name: 'site_score', approved: true }, { name: 'older', approved: false }] },
+  });
+  assert.ok('trace' in parent.scenarioExtensions.paracosmInternal.forgeAttempts[0]);
+});

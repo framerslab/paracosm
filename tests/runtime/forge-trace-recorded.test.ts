@@ -12,8 +12,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEmergentEngine, wrapForgeTool, type CapturedForge } from '../../src/runtime/orchestrator/emergent-setup.js';
-import { forgeTraceBudget, runForgeTrace } from '../../src/runtime/orchestrator/forge-trace.js';
+import { MAX_RUN_TRACE_BYTES, MAX_STREAM_TRACE_BYTES, forgeTraceBudget, runForgeTrace, traceShareOf } from '../../src/runtime/orchestrator/forge-trace.js';
 import { buildResultsPayloadFromEventBuffer } from '../../src/server/server-app.js';
+import { artifactOnStream } from '../../src/server/services/run-record.js';
 import { StreamEventSchema } from '../../src/engine/schema/index.js';
 import { readForgeTrace, traceGlyph, testsInOrder, type ForgeTraceView } from '../../src/dashboard/src/components/forge/forgeTrace.js';
 import { withStubOpenAi } from './helpers/stub-openai-transport.js';
@@ -158,7 +159,7 @@ test('a trace past its size, or past the run\'s, is left out with its size, and 
   assert.ok(trace);
   const bytes = Buffer.byteLength(JSON.stringify(runForgeTrace(trace)));
   const tooLarge = forgeTraceBudget({ traceBytes: bytes - 1 })(trace);
-  assert.deepEqual([tooLarge.trace, tooLarge.traceBytes, tooLarge.stage], [null, bytes, 'approved']);
+  assert.deepEqual([tooLarge.trace, tooLarge.traceBytes, tooLarge.forgeOutcome, tooLarge.stage], [null, bytes, 'approved', 'approved']);
 
   const run = forgeTraceBudget({ runBytes: bytes * 2 });
   assert.ok(run(trace).trace, 'the first fits');
@@ -166,6 +167,12 @@ test('a trace past its size, or past the run\'s, is left out with its size, and 
   assert.ok(run(trace).trace, 'and the next that fits is kept');
   assert.equal(run(trace).trace, null, 'the run is full');
   assert.deepEqual(run(undefined), {}, 'a forge with no trace adds no field');
+});
+
+test('the leaders of a large run share its traces, and none takes more than a leader of a small one', () => {
+  assert.deepEqual([1, 2, 32].map(traceShareOf), [MAX_RUN_TRACE_BYTES, MAX_RUN_TRACE_BYTES, MAX_RUN_TRACE_BYTES]);
+  for (const leaders of [33, 100, 300]) assert.ok(traceShareOf(leaders) * leaders <= MAX_STREAM_TRACE_BYTES, `${leaders} leaders`);
+  assert.ok(traceShareOf(300) > 50_000, 'and each of 300 still keeps its ordinary forges');
 });
 
 test('a forge_attempt event with its trace fits the stream\'s schema, and the results summary leaves the trace out', async () => {
@@ -181,9 +188,17 @@ test('a forge_attempt event with its trace fits the stream\'s schema, and the re
   const parsed = StreamEventSchema.safeParse(event);
   assert.ok(parsed.success, JSON.stringify(parsed.error?.issues));
 
+  // The run's result frame holds its artifact, whose forges are on the stream already.
+  const artifact = artifactOnStream({
+    scenarioExtensions: { outputPath: '/srv/runs/a.json', paracosmInternal: { forgeAttempts: [{ name: record.name, ...forgeTraceBudget()(record.trace) }] } },
+  } as never);
+  assert.deepEqual((artifact.scenarioExtensions as { paracosmInternal: unknown }).paracosmInternal, {
+    forgeAttempts: [{ name: 'site_score', forgeId: record.trace?.forgeId, forgeOutcome: 'approved', stage: 'approved' }],
+  });
   const summary = buildResultsPayloadFromEventBuffer([
     `event: status\ndata: ${JSON.stringify({ phase: 'parallel', actors: [{ name: 'Aria Chen', archetype: 'The Visionary' }] })}\n\n`,
     `event: sim\ndata: ${JSON.stringify(event)}\n\n`,
+    `event: result\ndata: ${JSON.stringify({ leader: 'the-visionary', artifact })}\n\n`,
   ]);
   const text = JSON.stringify(summary);
   assert.ok(text.includes('site_score'), 'the summary lists the forge');

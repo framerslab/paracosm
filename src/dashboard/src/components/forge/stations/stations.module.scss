@@ -277,7 +277,8 @@
 
 // ── Code: the code as it ran, its keys and where it ran ───────────────────
 // The two keys share one row at the box's right; what Copy code says stands
-// before them, in the room the row leaves.
+// before them in the room the row leaves, and under them on a phone, whose
+// row the keys fill.
 .codeKeys {
   display: flex;
   align-items: center;
@@ -292,6 +293,21 @@
     order: -1;
     min-width: 0;
     text-align: right;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .codeKeys {
+    flex-wrap: wrap;
+    row-gap: 0;
+
+    // The status stays in place, empty, until Copy code has something to say.
+    > .recordSaid {
+      flex-basis: 100%;
+      order: 1;
+    }
+
+    > .recordSaid:not(:empty) { margin-top: 8px; }
   }
 }
 
@@ -368,11 +384,11 @@
   font-size: var(--forge-text-meta);
   line-height: 1.4;
   color: var(--text-1);
+  overflow-wrap: anywhere;
 
   code {
     margin-left: 8px;
     font-family: var(--mono);
-    overflow-wrap: anywhere;
   }
 }
 
@@ -420,11 +436,13 @@
   text-underline-offset: 3px;
 }
 
+// The result's word stays whole: its column gives way to nothing.
 .testResult {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .testError {

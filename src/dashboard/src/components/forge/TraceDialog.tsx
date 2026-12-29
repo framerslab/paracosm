@@ -13,9 +13,12 @@ import {
   CLOSE_TRACE,
   COPY_LINK,
   JUDGE_NO_VERDICT,
+  NOT_KEPT,
+  NOT_RECORDED,
   OPEN_ALL,
   RECORD_OUTCOME_SENTENCES,
   RECORD_WORDS,
+  UNFORGED,
   actorLabel,
   attemptCount,
   attemptOfTotal,
@@ -23,10 +26,12 @@ import {
   codeLine,
   forgedToolLabel,
   judgeApprovedLine,
+  judgeOverruledLine,
   judgeRejectedLine,
   stageSentence,
   testsSentence,
   traceDialogName,
+  traceNotKept,
   traceOutcomeSentence,
   usedTimes,
 } from './forgeWords';
@@ -38,7 +43,7 @@ import { RecordPanel, recordFrames } from './RecordPanel';
 import { AddedStation } from './stations/AddedStation';
 import { CodeStation } from './stations/CodeStation';
 import { JudgeStation } from './stations/JudgeStation';
-import { NoTrace, NotRecorded } from './stations/NotRecorded';
+import { NoTrace } from './stations/NoTrace';
 import { RecordedReason } from './stations/RecordedReason';
 import { RequestDescription, RequestStation } from './stations/RequestStation';
 import { StopReason } from './stations/StopReason';
@@ -118,6 +123,9 @@ const lineCount = (code: string): number => code.replace(/\r\n?/g, '\n').replace
  * after it read "Not reached": the code and the tests of a forge refused
  * before they ran open all the same, as they arrived.
  *
+ * A forge whose trace the run did not keep still says how it ended and where,
+ * and its Code, Tests and Judge say that the run kept no more.
+ *
  * A run saved before traces says whether a forge was approved and no more.
  * An approved forge fills its five stations; any other fills Request alone,
  * and the reason the run recorded stands under the head with no station
@@ -183,7 +191,18 @@ export function TraceDialog({
   const passed = outcome === 'passed';
   const reason = shown ? shown.errorReason : entry.errorReason ?? null;
   const confidence = shown?.confidence ?? entry.confidence;
-  const trace = shown?.trace ?? null;
+  /** How the forge ended and where, as its trace says; null on a run saved before traces. */
+  const ended = shown?.trace ?? null;
+  const leftOut = shown?.traceLeftOut ?? null;
+  /** The trace's parts, for the stations; null where the run kept none of them. */
+  const trace = leftOut === null ? ended : null;
+  /** A tool one report names and no forge made, in a run that keeps each forge: nothing here was judged. */
+  const unforged = useMemo(
+    () => total === 0 && registry.list.some((one) => one.attempts.some((made) => made.trace !== null)),
+    [total, registry],
+  );
+  /** Why this tool's parts are missing in a run that keeps them; null on a run saved before traces. */
+  const missing = leftOut !== null ? traceNotKept(leftOut) : unforged ? UNFORGED.station : null;
   const model = forgeLineModel(entry, shownAt);
   const hasEvidence = useMemo(() => evidenceOf(passed, trace), [passed, trace]);
   const openable = STATIONS.filter(hasEvidence);
@@ -245,8 +264,8 @@ export function TraceDialog({
   const showAttempt = (n: number, fromRow: boolean) => {
     const next = attemptNumber(entry, n);
     if (next === 0 || next === shownAt) return;
-    const { approved, trace: nextTrace } = entry.attempts[next - 1];
-    setOpenSet(initialOpen(forgeLineModel(entry, next), [...openSet], opensKept(approved, nextTrace)));
+    const { approved, trace: nextTrace, traceLeftOut } = entry.attempts[next - 1];
+    setOpenSet(initialOpen(forgeLineModel(entry, next), [...openSet], opensKept(approved, traceLeftOut === null ? nextTrace : null)));
     focusRowRef.current = fromRow ? shownAt : null;
     setChosen(next);
   };
@@ -306,10 +325,14 @@ export function TraceDialog({
   /** A traced station's one line; null for one the forge did not reach, which keeps the line's own word for it. */
   const tracedResult = (station: StationId, of: ForgeTraceView): ReactNode => {
     if (model.stations[station] === 'notReached') return null;
-    if (station === 'code') return of.mode === 'compose' ? chainLine(of.steps?.length ?? 0) : of.code ? codeLine(lineCount(of.code.text), of.runner) : null;
+    if (station === 'code') {
+      if (of.mode === 'compose') return chainLine(of.steps?.length ?? null);
+      return of.code ? codeLine(lineCount(of.code.text), of.codeRan ? of.runner : null) : null;
+    }
     if (station === 'tests' && of.tests.some((test) => test.result !== 'notRun')) return testsSentence(of.tests);
     if (station === 'judge' && of.judge) {
       if (of.judge.error) return JUDGE_NO_VERDICT;
+      if (of.judge.overruled) return judgeOverruledLine(of.judge.overruled, of.judge.confidence);
       return of.outcome === 'rejected' ? judgeRejectedLine(of.judge.confidence) : judgeApprovedLine(of.judge.confidence ?? confidence);
     }
     return model.stations[station] === 'stopped' ? stageSentence(of.stage) : null;
@@ -320,14 +343,16 @@ export function TraceDialog({
     if (station === 'request') return <RequestDescription entry={entry} attempt={shown} />;
     if (station === 'added' && passed) return usedTimes(usesOf(entry));
     if (trace) return tracedResult(station, trace);
-    if (!passed) return null;
-    return station === 'judge' ? judgeApprovedLine(confidence) : station === 'added' ? null : <NotRecorded station={station} />;
+    if (!passed) return ended && model.stations[station] === 'stopped' ? stageSentence(ended.stage) : null;
+    if (station === 'added') return null;
+    if (unforged) return UNFORGED.line;
+    return station === 'judge' ? judgeApprovedLine(confidence) : (leftOut === null ? NOT_RECORDED : NOT_KEPT)[station];
   };
 
   // What each station opens: the run's record of it, or nothing where the record holds none.
   const actor = registry.actors[entry.actorIndex];
   const noTrace = (station: 'code' | 'tests' | 'judge') => (
-    <NoTrace station={station} passed={passed} tooLarge={shown?.traceTooLarge ?? null} />
+    <NoTrace station={station} passed={passed} note={missing} />
   );
   const evidence = (station: StationId): ReactNode => {
     switch (station) {
@@ -349,15 +374,16 @@ export function TraceDialog({
       case 'tests': return trace ? <TestsStation trace={trace} tool={entry.name} /> : noTrace(station);
       case 'judge':
         if (trace) return <JudgeStation confidence={trace.judge?.confidence ?? null} judge={trace.judge} />;
-        return passed ? <JudgeStation confidence={confidence} /> : noTrace(station);
+        return passed && !unforged ? <JudgeStation confidence={confidence} note={missing} /> : noTrace(station);
       case 'added': return passed ? <AddedStation entry={entry} /> : null;
     }
   };
   const renderEvidence = (station: StationId): ReactNode => {
     if (!hasEvidence(station)) return null;
     // Where the forge stopped, why comes first. A judge's no gives its reasons in the judge's own words.
+    // One shape for every attempt, so a re-forge that arrives keeps the station's own box, and the focus in it.
     const stopped = trace !== null && model.stop?.station === station && trace.outcome !== 'rejected';
-    return stopped ? <><StopReason trace={trace} />{evidence(station)}</> : evidence(station);
+    return <>{stopped && <StopReason trace={trace} />}{evidence(station)}</>;
   };
 
   return (
@@ -471,7 +497,7 @@ export function TraceDialog({
           <div className={styles.outcomeRow}>
             <p className={styles.outcome} data-forge-outcome data-text="heading">
               <OutcomeGlyph kind={shown ? attemptGlyph(shown) : glyphFor(outcome)} size={20} />
-              <span>{trace ? traceOutcomeSentence(trace) : RECORD_OUTCOME_SENTENCES[outcome]}</span>
+              <span>{ended ? traceOutcomeSentence(ended) : unforged ? `${UNFORGED[outcome]} ${UNFORGED.line}` : RECORD_OUTCOME_SENTENCES[outcome]}</span>
             </p>
             {openable.length > 1 && (
               <button

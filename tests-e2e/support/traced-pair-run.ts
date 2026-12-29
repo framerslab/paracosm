@@ -5,7 +5,7 @@
  * where each forge ended. The runs of pair-run.ts and forge-fixtures.ts are
  * runs saved before traces.
  *
- * Seven tools from eight forges, one for each way a forge ends:
+ * Eight tools from ten forges, one for each way a forge ends:
  *
  *   Aria Chen
  *     engineering 1   mars_landing_site_score     passed; three tests, one with another answer than expected
@@ -16,13 +16,14 @@
  *     medical 1       perchlorate_water_response_score   passed; its code was cut at the trace's cap
  *     engineering 1   radiation_dose_budget       not judged: the judge's reply could not be read
  *     governance 2    rover_route_planner         passed; it chains two tools
- *     psychology 2    crew_morale_index           did not pass; its trace was too large to keep
+ *     psychology 2    crew_morale_index           rejected by the judge; the run did not keep its trace
+ *     engineering 2   habitat_pressure_check      refused at Code, then forged again in the same event, passed
  *
  * Importing this file starts nothing: the cohort server stores these frames.
  */
 import type { RunForgeTrace } from '../../src/runtime/orchestrator/forge-trace.js';
 import {
-  ARIA, DEPARTMENTS, DIETRICH, LANDING, LANDING_TEXT, MORALE, RADIATION, RATION, ROVER, SCENARIO, SHELTER, SHELTER_REASON, WATER, WATER_TEXT,
+  ARIA, DEPARTMENTS, DIETRICH, HABITAT, LANDING, LANDING_TEXT, MORALE, RADIATION, RATION, ROVER, SCENARIO, SHELTER, SHELTER_REASON, WATER, WATER_TEXT,
 } from './pair-run.js';
 import { crewOf, departmentReport, forge, frame, leaderTurn, systemsSnapshot, tool } from './run-frames.js';
 
@@ -204,6 +205,24 @@ const rover = traced({
   judgeDetail: DETAIL,
 });
 
+const habitatText = 'Checks the habitat pressure against its limits.';
+const habitatRequest = (code: string) => ({
+  name: HABITAT, description: habitatText, inputSchema: fields('kpa'), outputSchema: fields('margin_kpa'),
+  implementation: { mode: 'sandbox' as const, code, allowlist: [] },
+});
+const habitatRefused = traced({
+  forgeId: 'forge_habitat_1', recordedBy: 'wrapper', outcome: 'refused', stage: 'host_refused', toolName: HABITAT, reason: SHELTER_REASON,
+  request: habitatRequest('async function execute(input) {\n  return { margin_kpa: input.kpa - 52 };\n}'),
+  tests: [{ index: 0, input: { kpa: 70 }, expectedOutput: { margin_kpa: 18 }, ran: false }],
+});
+const habitatPassed = traced({
+  forgeId: 'forge_habitat_2', outcome: 'approved', stage: 'approved', toolName: HABITAT, executor: RUNNER,
+  request: habitatRequest('function execute(input) {\n  return { margin_kpa: input.kpa - 52 };\n}'),
+  tests: [{ index: 0, input: { kpa: 70 }, expectedOutput: { margin_kpa: 18 }, ran: true, result: { success: true, output: { margin_kpa: 18 } } }],
+  verdict: verdict(true, 0.9, 'It takes the lower limit from the reading.'),
+  judgeDetail: DETAIL,
+});
+
 const time = (turn: number): number => 2035 + (turn - 1) * 8;
 const second = (n: number): string => `2026-11-16T01:52:${String(n).padStart(2, '0')}.000Z`;
 
@@ -212,7 +231,7 @@ function withTrace(leader: string, turn: number, department: string, name: strin
   return forge(leader, turn, time(turn), department, name, text, confidence, {
     approved: trace.outcome === 'approved',
     ...(typeof trace.reason === 'string' ? { errorReason: trace.reason.slice(0, 240) } : {}),
-    timestamp: second(at), forgeId: trace.forgeId, stage: trace.stage, trace, ...more,
+    timestamp: second(at), forgeId: trace.forgeId, forgeOutcome: trace.outcome, stage: trace.stage, trace, ...more,
   });
 }
 
@@ -260,9 +279,15 @@ export function tracedPairFrames(): string[] {
     ...departmentReport(D, 2, 'psychology',
       [forge(D, 2, time(2), 'psychology', MORALE, "Indexes crew morale from the week's check-ins.", 0, {
         approved: false, errorReason: 'The judge did not approve it.', timestamp: second(42),
-        forgeId: 'forge_morale', stage: 'judge_rejected', trace: null, traceBytes: MORALE_TRACE_BYTES,
+        forgeId: 'forge_morale', forgeOutcome: 'rejected', stage: 'judge_rejected', trace: null, traceBytes: MORALE_TRACE_BYTES,
       })],
       [tool(MORALE, "Indexes crew morale from the week's check-ins.", 'psychology', 2, true, 0, { ...failed, history: [row(2, 'psychology', true, true, 0)] })]),
+    ...departmentReport(D, 2, 'engineering',
+      [
+        withTrace(D, 2, 'engineering', HABITAT, habitatText, 0, 46, habitatRefused),
+        withTrace(D, 2, 'engineering', HABITAT, habitatText, 0.9, 48, habitatPassed),
+      ],
+      [tool(HABITAT, habitatText, 'engineering', 2, true, 0.9, { history: [row(2, 'engineering', true, false, 0.9)] })]),
     systemsSnapshot(A, 2, time(2), crewOf(A, 2, DEPARTMENTS, 30)),
     systemsSnapshot(D, 2, time(2), crewOf(D, 2, DEPARTMENTS, 30)),
 

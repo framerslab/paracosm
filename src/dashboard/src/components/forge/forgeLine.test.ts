@@ -122,6 +122,26 @@ test('a forge with its trace stops at the station its stage names, with the outc
   assert.deepEqual([approved.line.stop, approved.line.deciding, approved.glyph], [null, 'judge', 'passed']);
 });
 
+test('a forge whose trace the run did not keep still stops at the station its event names', () => {
+  const forge = forgeEnded(1, 'engineering', 'site_score', false, 10);
+  const entry = buildToolRegistry(computeGameState(
+    departmentReport(1, 'engineering', [{ ...forge, data: { ...forge.data, forgeOutcome: 'rejected', stage: 'judge_rejected', trace: null, traceBytes: 143_360 } }], []), true,
+  )).getEntryFor(0, 'site_score')!;
+  assert.deepEqual([forgeLineModel(entry, 1).stop, toolGlyph(entry), entry.attempts[0].traceLeftOut], [{ station: 'judge', glyph: 'rejected' }, 'rejected', 143_360]);
+});
+
+test('the attempt after one that passed leaves the line at Added, from either of the two', () => {
+  const made = (second: number, outcome: string, stage: string): SimEvent => {
+    const forge = forgeEnded(1, 'engineering', 'site_score', outcome === 'approved', second);
+    return { ...forge, data: { ...forge.data, trace: { outcome, stage } } };
+  };
+  const entry = buildToolRegistry(computeGameState(
+    departmentReport(1, 'engineering', [made(10, 'approved', 'approved'), made(20, 'refused', 'host_refused')], []), true,
+  )).getEntryFor(0, 'site_score')!;
+  assert.deepEqual(forgeLineModel(entry, 1).branch, { attempt: 2, station: 'added', glyph: 'refused' });
+  assert.deepEqual(forgeLineModel(entry, 2).spurs, [{ attempt: 1, station: 'added', glyph: 'passed' }]);
+});
+
 test('a report-only tool reads from its report', () => {
   // A run saved before forge events were sent: the tool is in its department's report alone.
   const reportOnly = buildToolRegistry(computeGameState(

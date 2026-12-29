@@ -5,8 +5,18 @@ import { testsInOrder, type ForgeTraceView, type KeptValue, type TestResult } fr
 import { TESTS_WORDS, TEST_RESULT_WORDS, keptOf, testsLeftOut, testsSentence, testsTableName } from '../forgeWords';
 import styles from './stations.module.scss';
 
-/** A result's glyph beside its word; a test with no answer to hold it to, or that never ran, has its word alone. */
+/** A result's glyph beside its word; a test with no answer to hold it to, or that never ran, has a dash. */
 const RESULT_GLYPHS: Partial<Record<TestResult, GlyphKind>> = { matched: 'passed', different: 'didNotPass', threw: 'failed' };
+
+function ResultMark({ result }: { result: TestResult }) {
+  const glyph = RESULT_GLYPHS[result];
+  if (glyph) return <OutcomeGlyph kind={glyph} size={20} />;
+  return (
+    <svg className={styles.checkMark} width="20" height="20" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+      <path d="M6 10H14" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" />
+    </svg>
+  );
+}
 
 /** A value of a test: a line a field, those that are not the answer the agent expected marked. */
 function Value({ value, none }: { value: KeptValue | null; none: string }) {
@@ -39,7 +49,9 @@ export function TestsStation({ trace, tool }: { trace: ForgeTraceView; tool: str
     <div className={styles.open}>
       <p className={styles.body} data-text="body">{testsSentence(tests)}</p>
       {tests.length > 0 && (
-        <p className={styles.meta}>{differs && trace.outcome === 'approved' ? TESTS_WORDS.guessed : TESTS_WORDS.sameAgent}</p>
+        <p className={styles.meta}>
+          {differs && trace.outcome === 'approved' ? TESTS_WORDS.guessed : trace.mode === 'compose' ? TESTS_WORDS.sameAgentChain : TESTS_WORDS.sameAgent}
+        </p>
       )}
       {tests.length > 0 && (
         <AiWritten as="div" authored>
@@ -51,24 +63,21 @@ export function TestsStation({ trace, tool }: { trace: ForgeTraceView; tool: str
               </tr>
             </thead>
             <tbody role="rowgroup">
-              {testsInOrder(tests).map((one) => {
-                const glyph = RESULT_GLYPHS[one.result];
-                return (
-                  <tr key={one.n} role="row" data-test={one.n} data-result={one.result}>
-                    <td role="cell" data-label={test}>{one.n}</td>
-                    <td role="cell" data-label={input} data-code=""><Value value={one.input} none={TESTS_WORDS.noInput} /></td>
-                    <td role="cell" data-label={expected} data-code=""><Value value={one.expected} none={TESTS_WORDS.noExpected} /></td>
-                    <td role="cell" data-label={got} data-code=""><Value value={one.got} none={TESTS_WORDS.nothing} /></td>
-                    <td role="cell" data-label={result}>
-                      <span className={styles.testResult}>
-                        {glyph && <OutcomeGlyph kind={glyph} size={20} />}
-                        <span>{TEST_RESULT_WORDS[one.result]}</span>
-                      </span>
-                      {one.error && <span className={styles.testError} translate="no">{one.error}</span>}
-                    </td>
-                  </tr>
-                );
-              })}
+              {testsInOrder(tests).map((one) => (
+                <tr key={one.n} role="row" data-test={one.n} data-result={one.result}>
+                  <td role="cell" data-label={test}>{one.n}</td>
+                  <td role="cell" data-label={input} data-code=""><Value value={one.input} none={TESTS_WORDS.noInput} /></td>
+                  <td role="cell" data-label={expected} data-code=""><Value value={one.expected} none={TESTS_WORDS.noExpected} /></td>
+                  <td role="cell" data-label={got} data-code=""><Value value={one.got} none={TESTS_WORDS.nothing} /></td>
+                  <td role="cell" data-label={result}>
+                    <span className={styles.testResult}>
+                      <ResultMark result={one.result} />
+                      <span>{TEST_RESULT_WORDS[one.result]}</span>
+                    </span>
+                    {one.error && <span className={styles.testError} translate="no">{one.error}</span>}
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </AiWritten>

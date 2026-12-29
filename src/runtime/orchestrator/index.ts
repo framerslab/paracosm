@@ -462,6 +462,12 @@ export interface RunOptions extends RuntimeCredentialOptions {
    */
   _resumeFrom?: import('../../engine/core/snapshot.js').KernelSnapshot;
   /**
+   * Internal-only: the batch runner sets this to each leader's share of the
+   * bytes one run's forge traces may take ({@link traceShareOf}). Absent, a
+   * run keeps 512 KiB of them. Not part of the public API.
+   */
+  _forgeTraceBytes?: number;
+  /**
    * Cost-vs-quality switch for model routing. Defaults to `'quality'`
    * which keeps department agents on the flagship tier (gpt-6.2-sol /
    * claude-sonnet-5-5) for reliable tool forging — ~$0.60 per 6-turn run
@@ -1030,7 +1036,7 @@ async function runWithResearch(
   // the artifact's `forgeAttempts` and a saved run hold one record.
   type RunForge = Omit<CapturedForge, 'trace'> & ForgeTraceFields;
   const deptForgeBuckets = new Map<Department, RunForge[]>();
-  const traceFieldsOf = forgeTraceBudget();
+  const traceFieldsOf = forgeTraceBudget({ runBytes: opts._forgeTraceBytes });
   // Track current event/turn for forge_attempt SSE emission so each
   // real-time forge can be attributed to the surrounding event.
   let currentEmitContext: { turn: number; time: number; eventIndex: number } = { turn: 0, time: startTime, eventIndex: 0 };

@@ -95,13 +95,16 @@ const ForgeAttemptDataSchema = z.object({
   eventIndex: z.number().int().optional(),
   /** The forge's id: one for each forge_tool call. Absent on a run saved before traces. */
   forgeId: z.string().optional(),
+  /** How the forge ended: the judge approved or rejected it, a check refused it, or something broke. */
+  forgeOutcome: z.enum(['approved', 'rejected', 'refused', 'failed']).optional(),
   /** Where the forge ended, by AgentOS's stage code: `approved`, `judge_rejected`, `code_validation` and the rest. */
   stage: z.string().optional(),
   /**
    * AgentOS's trace of the forge (`ForgeTrace` of `@framers/agentos`)
    * without the ids of the host that ran it: the code or the steps, each
    * test case with what it gave, the judge's verdict and its reasons, and
-   * the runner. Null when it was too large to keep on the event.
+   * the runner. Null when it was too large, or the run held as much of them
+   * as it keeps.
    */
   trace: z.record(z.string(), z.unknown()).nullable().optional(),
   /** The trace's size in bytes of JSON, beside `trace: null`. */

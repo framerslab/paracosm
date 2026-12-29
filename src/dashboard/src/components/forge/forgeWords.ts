@@ -94,6 +94,20 @@ export const NOT_RECORDED = {
   tests: 'The tests were not recorded for this run.',
 } as const;
 
+/** The same line on a forge of a run that keeps them, whose trace was too large or came once the run was full. */
+export const NOT_KEPT = {
+  code: "This run did not keep this tool's code.",
+  tests: "This run did not keep this tool's tests.",
+} as const;
+
+/** A tool one department's report names and no forge of the run made, in a run that keeps each forge. */
+export const UNFORGED = {
+  passed: "Listed as passed in a department's report.",
+  did_not_pass: "Listed as not passed in a department's report.",
+  line: 'The run holds no forge of this tool.',
+  station: "The run holds no forge of this tool, so there is no code, no test and no judge's word of it to show.",
+} as const;
+
 /** What Code, Tests and Judge say, opened on a forge whose run kept no trace of it. */
 export const NO_TRACE_WORDS = {
   code: 'This run was saved without the code of its tools. A new run keeps the code as it ran.',
@@ -103,15 +117,21 @@ export const NO_TRACE_WORDS = {
   unknown: 'Its record does not say whether the forge got this far.',
 } as const;
 
-/** What the same stations say of a forge whose trace was over the size a run keeps: "143 KB". */
-export const tooLargeToKeep = (bytes: number): string =>
-  `This forge's record was too large to keep: ${countWord(Math.ceil(bytes / 1024))} KB. The run kept its outcome and its reason.`;
+/** What the same stations say of a forge whose trace the run did not keep: it was too large, or the run was full. */
+export const traceNotKept = (bytes: number): string =>
+  `This run kept only this forge's outcome and its reason. Its whole record was ${countWord(Math.ceil(bytes / 1024))} KB.`;
 
 /** What happened to a forge, in one sentence, as its trace tells it. */
 export function traceOutcomeSentence(trace: Pick<ForgeTraceView, 'outcome' | 'stage' | 'judge'>): string {
   switch (trace.outcome) {
-    case 'approved': return RECORD_OUTCOME_SENTENCES.passed;
+    case 'approved':
+      return trace.judge?.overruled === 'no'
+        ? "Passed. The judge's own answer was no, but it marked the tool safe and correct, and those two checks decide."
+        : RECORD_OUTCOME_SENTENCES.passed;
     case 'rejected':
+      if (trace.judge?.overruled === 'yes') {
+        return "Rejected. The judge's own answer was yes, but it did not mark the tool both safe and correct, and those two checks decide.";
+      }
       if (trace.judge?.error === 'llm_call_failed') return "Not judged. The judge's call failed, so the tool was not used.";
       if (trace.judge?.error === 'reply_unparsable') return "Not judged. The judge's reply could not be read, so the tool was not used.";
       return 'Rejected by the judge.';
@@ -135,7 +155,7 @@ const STAGE_SENTENCES: Readonly<Record<string, string>> = {
   human_denied: 'A person denied it.',
   approval_timed_out: 'Nobody approved it in time.',
   approval_failed: 'The approval request broke.',
-  host_refused: 'Paracosm runs synchronous code only, and this code waits on something or loads a module.',
+  host_refused: 'Paracosm runs synchronous code only, and refuses any code that holds the word async or import.',
   sandbox_disabled: 'Running code is switched off.',
   allowlist_unknown: 'The code asked for a permission that does not exist.',
   effects_need_ceiling: 'The code asked to write or send something, and no limit was set for that.',
@@ -167,11 +187,17 @@ export const STOP_WORDS = {
   noText: 'The forge gave no reason of its own.',
 } as const;
 
-/** How much of a long text was kept: "The first 4,096 of about 9,120 characters were kept." */
-export function keptOf(cut: { kept: number; total: number | null }): string {
-  return cut.total === null
-    ? `The first ${countWord(cut.kept)} characters were kept.`
-    : `The first ${countWord(cut.kept)} of about ${countWord(cut.total)} characters were kept.`;
+/** A size in words: "700 bytes", "8.8 KB", "80 KB". */
+export function sizeWord(bytes: number): string {
+  if (bytes < 1024) return `${countWord(bytes)} bytes`;
+  const kb = bytes / 1024;
+  return `${kb < 10 ? kb.toFixed(1) : countWord(Math.round(kb))} KB`;
+}
+
+/** How much of a long text was kept: "The first 4,096 characters were kept. The whole is 80 KB." */
+export function keptOf(cut: { kept: number; bytes: number | null }): string {
+  const kept = `The first ${countWord(cut.kept)} characters were kept.`;
+  return cut.bytes === null ? kept : `${kept} The whole is ${sizeWord(cut.bytes)}.`;
 }
 
 /** Judge's one line on an approved forge, the confidence to two places: "Approved · confidence 0.98 out of 1". */
@@ -181,6 +207,10 @@ export const judgeApprovedLine = (confidence: number): string =>
 /** Judge's one line on a rejected forge: "Rejected · confidence 0.41 out of 1", or the verdict alone where the judge gave no confidence. */
 export const judgeRejectedLine = (confidence: number | null): string =>
   (confidence === null ? 'Rejected' : `Rejected · confidence ${confidence.toFixed(2)} out of 1`);
+
+/** Judge's one line where its two deciding checks went against its own closing answer: "Its own answer was no · confidence 0.90 out of 1". */
+export const judgeOverruledLine = (answer: 'yes' | 'no', confidence: number | null): string =>
+  `Its own answer was ${answer}${confidence === null ? '' : ` · confidence ${confidence.toFixed(2)} out of 1`}`;
 
 /** Judge's one line on a forge the judge gave no verdict on. */
 export const JUDGE_NO_VERDICT = 'The judge gave no verdict.';
@@ -272,9 +302,12 @@ export const CODE_WORDS = {
   copyFailed: 'Could not copy. Select the code and copy it.',
   wrap: 'Wrap lines',
   neverRan: 'This code never ran. The forge stopped before the tests.',
+  /** Each test ended before the code was handed to its runner: it does not parse. */
+  neverRead: 'This code never ran. Each test stopped on an error in how it is written.',
   notIsolated: "Ran in the server's own process, without isolation.",
   grantedNothing: 'Granted to the code: nothing beyond its inputs.',
   chains: 'This tool chains other tools. It has no code of its own.',
+  stepsCut: 'Its steps were too long to keep.',
   unreadable: 'This code could not be shown. The raw record below holds it.',
 } as const;
 
@@ -295,8 +328,9 @@ export function codeLine(lines: number, runner: { name: string; isolates: boolea
   return runner?.isolates ? `${long}, ran isolated in ${RUNNER_NAMES[runner.name] ?? runner.name}` : long;
 }
 
-/** Code's one line on a tool that chains others: "Chains 2 tools". */
-export const chainLine = (steps: number): string => `Chains ${counted(steps, 'tool', 'tools')}`;
+/** Code's one line on a tool that chains others: "A chain of 2 steps", with no count where its steps were cut. */
+export const chainLine = (steps: number | null): string =>
+  (steps === null ? 'A chain of other tools' : `A chain of ${counted(steps, 'step', 'steps')}`);
 
 /** The code box's name for a screen reader. */
 export const codeBoxName = (tool: string, lines: number): string => `Code of ${tool}, ${counted(lines, 'line', 'lines')}`;
@@ -311,9 +345,13 @@ export const TESTS_WORDS = {
   noExpected: 'None given',
   noInput: 'None',
   nothing: 'Nothing',
+  /** In place of a field the agent expected and the answer left out. */
+  notGiven: 'not given',
   /** Under the sentence on a passed tool whose answers differ: what the judge asks of a test. */
   guessed: 'The agent wrote these tests, and its expected answers, before the code ran. A different answer does not fail a tool: the judge asks that every test runs and gives back the declared fields.',
   sameAgent: 'The same agent wrote the code, the tests and the expected answers.',
+  /** On a tool that chains others, which has no code of its own. */
+  sameAgentChain: 'The same agent chose the steps, and wrote the tests and the expected answers.',
   none: 'The request held no tests.',
 } as const;
 
@@ -355,6 +393,7 @@ export const judgeConfidence = (confidence: number): string =>
 export const ADDED_WORDS = {
   output: 'Output the run recorded',
   firstTest: 'What its first test gave',
+  firstTestNothing: 'Its first test gave no answer.',
   testNotRecorded: "This forge's test was not recorded.",
   notUsed: 'Not used after it was forged.',
 } as const;

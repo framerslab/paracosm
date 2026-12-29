@@ -23,9 +23,9 @@ const COPIED_FOR_MS = 5_000;
  * Code on a forge with its trace: the code the agent wrote, as it ran, with
  * line numbers, in a box that scrolls inside itself; Copy code, whose copy
  * starts with a line saying a model wrote it; Wrap lines, kept on this
- * device; then where the code ran and what it was granted. Code the forge
- * stopped before running says so. A tool that chains other tools holds no
- * code, and lists its steps in order.
+ * device; then where the code ran and what it was granted. Code that never
+ * ran says so, and why. A tool that chains other tools holds no code, and
+ * lists its steps in order.
  */
 export function CodeStation({ trace, tool }: { trace: ForgeTraceView; tool: string }) {
   const [wrap, setWrap] = useState(keptWrap);
@@ -33,15 +33,20 @@ export function CodeStation({ trace, tool }: { trace: ForgeTraceView; tool: stri
   const timer = useRef<number | undefined>(undefined);
   /** Each copy is numbered, so a late answer to an earlier press says nothing. */
   const press = useRef(0);
-  useEffect(() => () => {
-    press.current += 1;
-    window.clearTimeout(timer.current);
-  }, []);
+  // What a copy said is said of the code it copied: another attempt's code starts with nothing said.
+  useEffect(() => {
+    setSaid(null);
+    return () => {
+      press.current += 1;
+      window.clearTimeout(timer.current);
+    };
+  }, [trace]);
 
   if (trace.mode === 'compose') {
     return (
       <div className={styles.open}>
         <p className={styles.body} data-text="body">{CODE_WORDS.chains}</p>
+        {trace.steps === null && <p className={styles.quiet}>{CODE_WORDS.stepsCut}</p>}
         {trace.steps && trace.steps.length > 0 && (
           <AiWritten as="div" authored>
             <ol className={styles.steps}>
@@ -60,7 +65,7 @@ export function CodeStation({ trace, tool }: { trace: ForgeTraceView; tool: stri
   if (!trace.code) return <p className={styles.quiet}>{CODE_WORDS.unreadable}</p>;
 
   const lines = trace.code.text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
-  const ran = trace.tests.some((test) => test.result !== 'notRun');
+  const tried = trace.tests.some((test) => test.result !== 'notRun');
 
   const copy = () => {
     const mine = ++press.current;
@@ -117,7 +122,9 @@ export function CodeStation({ trace, tool }: { trace: ForgeTraceView; tool: stri
       </AiWritten>
       {trace.code.cut && <p className={styles.quiet}>{keptOf(trace.code.cut)}</p>}
       <p className={styles.meta} data-forge-runner>
-        {ran ? <>{trace.runner && `${ranIn(trace.runner)} `}{grantedTo(trace.granted)}</> : CODE_WORDS.neverRan}
+        {trace.codeRan
+          ? <>{trace.runner && `${ranIn(trace.runner)} `}{grantedTo(trace.granted)}</>
+          : tried ? CODE_WORDS.neverRead : CODE_WORDS.neverRan}
       </p>
     </div>
   );

@@ -1,5 +1,5 @@
 import type { CostPreset } from '../../cli/sim-config.js';
-import { withoutOutputPath } from '../services/run-record.js';
+import { artifactOnStream, withoutOutputPath } from '../services/run-record.js';
 import { NO_FIRST_RUN, baselineMismatch, baselineThere, worldMismatch, type BaselineMismatch, type BaselineThere, type TwinFirstRun, type TwinRunRouting } from '../services/twin-baseline.js';
 /**
  * Quickstart HTTP routes (Tier 5 onboarding). Three endpoints:
@@ -1590,7 +1590,7 @@ async function runTwin(
           citations: artifact.citations?.length ?? 0,
         },
         fingerprint: artifact.fingerprint ?? null,
-        artifact: withoutOutputPath(artifact),
+        artifact: artifactOnStream(artifact),
       });
     }
     send('complete', {

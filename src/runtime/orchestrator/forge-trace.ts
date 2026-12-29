@@ -14,9 +14,10 @@
  *
  * AgentOS caps every field of a trace, and a run caps the traces: one over
  * {@link MAX_FORGE_TRACE_BYTES} stays off its event, and so does each one
- * that would take the run's traces past {@link MAX_RUN_TRACE_BYTES}. Such an
- * event carries `trace: null` with the trace's size, so a reader tells "too
- * large to keep" from "saved before traces".
+ * that would take a leader's traces past its share ({@link traceShareOf}). Such an
+ * event carries `trace: null` with the trace's size, so a reader tells "not
+ * kept" from "saved before traces", and still says how the forge ended and at
+ * which stage.
  *
  * @module paracosm/runtime/orchestrator/forge-trace
  */
@@ -27,6 +28,13 @@ export const MAX_FORGE_TRACE_BYTES = 128 * 1024;
 
 /** The most bytes the traces of one leader's run may take together: 512 KiB, about a hundred ordinary forges. */
 export const MAX_RUN_TRACE_BYTES = 512 * 1024;
+
+/** The most bytes the traces of every leader of one run may take together: 16 MiB, since the server holds the run's whole stream. */
+export const MAX_STREAM_TRACE_BYTES = 16 * 1024 * 1024;
+
+/** Each leader's share of a run's trace bytes: 512 KiB up to 32 leaders, and about 56 KB, some nine ordinary forges, of a run of 300. */
+export const traceShareOf = (leaders: number): number =>
+  Math.min(MAX_RUN_TRACE_BYTES, Math.floor(MAX_STREAM_TRACE_BYTES / Math.max(1, leaders)));
 
 /** AgentOS's trace of a forge without the ids of the host that ran it. */
 export type RunForgeTrace = Omit<ForgeTrace, 'agentId' | 'sessionId' | 'correlationId' | 'toolId'>;
@@ -45,9 +53,11 @@ export function runForgeTrace(trace: ForgeTrace): RunForgeTrace {
 export interface ForgeTraceFields {
   /** The forge's id: one for each forge_tool call. */
   forgeId?: string;
+  /** How the forge ended: the judge approved or rejected it, a check refused it, or something broke. */
+  forgeOutcome?: ForgeTrace['outcome'];
   /** Where the forge ended, by AgentOS's stage code: `approved`, `judge_rejected`, `code_validation` and the rest. */
   stage?: string;
-  /** The trace, or null when it was too large to keep. Absent on a forge that has none. */
+  /** The trace, or null when the run did not keep it. Absent on a forge that has none. */
   trace?: RunForgeTrace | null;
   /** The trace's size as JSON, beside `trace: null`. */
   traceBytes?: number;
@@ -67,7 +77,7 @@ export function forgeTraceBudget(
     if (!trace) return {};
     const kept = runForgeTrace(trace);
     const bytes = Buffer.byteLength(JSON.stringify(kept), 'utf8');
-    const fields = { forgeId: trace.forgeId, stage: trace.stage };
+    const fields = { forgeId: trace.forgeId, forgeOutcome: trace.outcome, stage: trace.stage };
     if (bytes > most || bytes > left) return { ...fields, trace: null, traceBytes: bytes };
     left -= bytes;
     return { ...fields, trace: kept };

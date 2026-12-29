@@ -878,10 +878,13 @@ button.foldHead {
     padding-top: 8px;
   }
 
+  // "Rejected by the judge" takes a second line in its column, level with its glyph's first.
   .outcome {
     grid-column: 3;
     grid-row: 1;
     align-self: start;
+    align-items: flex-start;
+    white-space: normal;
   }
 
   .does {

@@ -129,8 +129,8 @@ function FieldsTable({ caption, rows, none }: { caption: string; rows: FieldRow[
   );
 }
 
-/** A schema an attempt's trace holds whole: its fields can be listed. One cut at its cap cannot. */
-const wholeSchema = (schema: unknown): unknown => (isObject(schema) && isObject(schema.properties) ? schema : undefined);
+/** A schema an attempt's trace holds whole, one with no fields of its own included. One cut at its cap is none. */
+const wholeSchema = (schema: unknown): unknown => (isObject(schema) && !('$trace' in schema) ? schema : undefined);
 
 /**
  * Request: the actor the tool was forged under, by its tile's label and
