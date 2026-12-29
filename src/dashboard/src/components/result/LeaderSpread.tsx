@@ -1,13 +1,12 @@
 /**
  * Where every leader of a run of three or more stands on each of its figures:
- * a line from the least anyone came to up to the most, with the leaders heaped
- * along it, the middle one marked and the two the page follows under it. The
- * line keeps its ends from turn to turn, so the heap moves along it as the run
- * plays.
+ * a line from the lowest of them to the highest, with the leaders heaped along
+ * it, the middle one marked and the two the page follows under it. As the run
+ * plays, the heaps are those of the turn on screen.
  *
  * @module paracosm/dashboard/result/LeaderSpread
  */
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { columnsOf, standingAt, type Cohort, type CohortFigure } from './cohort';
 import { figureTitle, listed, valueWords, type ResultNouns } from './result-words';
 import { SIDES } from './run-result';
@@ -25,17 +24,19 @@ function whoWords(places: readonly number[], names: readonly string[]): string {
   return places.length <= 2 ? listed(places.map(place => names[place])) : `${names[places[0]]} and ${places.length - 1} more`;
 }
 
-export function LeaderSpread({ cohort, nouns, marked, at }: {
+export function LeaderSpread({ cohort, nouns, marked, at, children }: {
   cohort: Cohort;
   nouns: ResultNouns;
   /** The places of the two leaders the page follows. */
   marked?: readonly [number, number];
   /** The turn on screen, by its place among the cohort's turns; the last when left out. */
   at?: number;
+  /** What stands at the start of the row that says how to read the lines: the choice of the two. */
+  children?: ReactNode;
 }) {
   const rows = cohort.figures.flatMap(figure => {
     const standing = standingAt(figure, at);
-    return standing ? [{ figure, standing, ...columnsOf(figure, standing) }] : [];
+    return standing ? [{ figure, standing, ...columnsOf(standing) }] : [];
   });
   if (rows.length === 0) return null;
   const tallest = Math.max(...rows.flatMap(row => row.columns.map(column => column.length)));
@@ -43,10 +44,13 @@ export function LeaderSpread({ cohort, nouns, marked, at }: {
 
   return (
     <div className={styles.spread} data-testid="leader-spread">
-      <p className={styles.key}>
-        <span><i className={styles.keySquare} aria-hidden="true" />{squares ? 'One square is one leader,' : 'The taller, the more leaders,'}</span>
-        <span><i className={styles.keyMiddle} aria-hidden="true" />the middle one.</span>
-      </p>
+      <div className={styles.over}>
+        {children}
+        <p className={styles.key}>
+          <span><i className={styles.keySquare} aria-hidden="true" />{squares ? 'One square is one leader,' : 'The taller, the more leaders,'}</span>
+          <span><i className={styles.keyMiddle} aria-hidden="true" />the middle one.</span>
+        </p>
+      </div>
       <table role="table" className={styles.table}>
         <thead role="rowgroup">
           <tr role="row">

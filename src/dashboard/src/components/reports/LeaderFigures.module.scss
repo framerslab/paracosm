@@ -36,28 +36,44 @@
     color: var(--text-1);
     font-size: 17px;
     fill: currentColor;
-
-    circle, rect { fill: var(--bg-deep); stroke: currentColor; }
-    .band { fill: currentColor; fill-opacity: 0.16; stroke: none; }
   }
+}
+
+.base { fill: none; stroke: color-mix(in srgb, var(--text-1) 34%, transparent); }
+.band { fill: currentColor; fill-opacity: 0.16; }
+.middle { fill: none; stroke: currentColor; stroke-width: 2; stroke-dasharray: 1 5; stroke-linecap: round; }
+
+// The two leaders the report follows, in the colours and the shapes they have everywhere else on it.
+.leader {
+  fill: var(--eng);
+  stroke: var(--eng);
+
+  polyline { fill: none; stroke-width: 2.5; stroke-linejoin: round; }
+  circle, rect { stroke: var(--bg-deep); stroke-width: 1.5; }
+
+  &[data-side='0'] { fill: var(--vis); stroke: var(--vis); }
 }
 
 .values {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px 12px;
+  display: grid;
+  gap: 4px;
   list-style: none;
-  margin: 0;
-  padding: 0;
+  margin: 8px 0 0;
+  padding: 0 0 0 calc(100% * 60 / 320);
 
   li {
     display: flex;
-    gap: 4px;
+    align-items: center;
+    gap: 8px;
     min-width: 0;
     overflow-wrap: anywhere;
+
+    > :first-child { flex: none; inline-size: 12px; }
   }
 }
+
+.middleKey { border-block-start: 2px dotted currentColor; }
+.bandKey { block-size: 12px; background: color-mix(in srgb, currentColor 22%, transparent); }
 
 .section button, .tableControls button, .tableControls input, .tableControls select {
   min-height: 44px;
@@ -80,6 +96,29 @@
     padding: 8px 4px;
     border-bottom: 1px solid var(--border);
     overflow-wrap: anywhere;
+  }
+
+  td { font-family: var(--mono); }
+  tbody th { font-weight: 400; }
+  tbody th > span { margin-inline-start: 8px; vertical-align: -1px; }
+
+  // A column's head is the key that sorts by it.
+  thead th { padding-block: 0; border-bottom-color: var(--edge-control); }
+
+  thead button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--text-1);
+    font: 600 var(--font-read)/1.4 var(--sans);
+    text-align: start;
+    cursor: pointer;
+
+    &:hover { text-decoration: underline; text-underline-offset: 4px; }
   }
 }
 

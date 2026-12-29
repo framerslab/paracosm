@@ -9,7 +9,8 @@ export type ReportSection = readonly [id: string, label: string];
  * The section the reader is at. Sections that share a row share a top edge,
  * so among those the one the reader chose stays current, and the first of the
  * row stands for it otherwise. A chosen section the page cannot scroll up to
- * the line, at the report's end, stays current while it shows.
+ * the line, at the report's end, stays current while it shows; a reader who
+ * scrolls to the end without choosing is at the last one.
  */
 export function currentSection(
   tops: ReadonlyArray<readonly [string, number | null]>,
@@ -22,6 +23,7 @@ export function currentSection(
   if (chosen && chosenTop !== null && bottom.atEnd && chosenTop < bottom.viewBottom) return chosen;
   const last = passed.at(-1);
   if (!last) return 'summary';
+  if (bottom.atEnd && passed.length > 1) return tops.findLast(([, top]) => top !== null && top < bottom.viewBottom)?.[0] ?? last[0];
   const row = passed.filter(([, top]) => Math.abs(top - last[1]) < 1).map(([id]) => id);
   if (chosen && row.includes(chosen)) return chosen;
   return row[0];

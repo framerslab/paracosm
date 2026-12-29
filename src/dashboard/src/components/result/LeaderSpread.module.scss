@@ -10,6 +10,15 @@
   color: var(--text-1);
 }
 
+// The choice of the two, and how to read the lines, on one row where both fit.
+.over {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 24px;
+}
+
 .key {
   display: flex;
   flex-wrap: wrap;
@@ -60,16 +69,17 @@
     inline-size: 104px;
 
     &:first-child { inline-size: 120px; }
-    &:nth-child(2) { inline-size: 96px; }
+    &:nth-child(2) { inline-size: 108px; }
     &:nth-child(3) { inline-size: auto; }
+    &:nth-child(4) { inline-size: 124px; }
     &:last-child { inline-size: 200px; }
   }
 
-  tbody th, tbody td { block-size: 58px; }
-  td { font-family: var(--mono); }
+  tbody th, tbody td { block-size: 52px; }
+  td { font-family: var(--mono); white-space: nowrap; }
 
-  .best { font-family: var(--sans); }
-  .high { padding-inline-start: 16px; }
+  .best { font-family: var(--sans); white-space: normal; }
+  .high, thead th:nth-child(4) { padding-inline-start: 16px; }
   .low { padding-inline-end: 16px; text-align: end; }
 }
 
@@ -79,7 +89,7 @@
   display: grid;
   grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
   align-items: end;
-  block-size: 36px;
+  block-size: 32px;
   margin-block-end: 16px;
   border-block-end: 1px solid color-mix(in srgb, var(--text-1) 34%, transparent);
 }
@@ -95,8 +105,8 @@
 
 .square {
   flex: none;
-  inline-size: min(8px, 100%);
-  block-size: 8px;
+  inline-size: min(7px, 100%);
+  block-size: 7px;
   border-radius: 1px;
   background: var(--spread-ink);
 }

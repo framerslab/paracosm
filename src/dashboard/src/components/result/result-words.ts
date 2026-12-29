@@ -78,11 +78,12 @@ export function amountWords(amount: number, figure: Pick<ResultFigure, 'metric' 
 /** Where a figure stands: "38 colonists", "94% morale", "12 months of food", "science at 60". */
 export function levelWords(value: number, figure: Pick<ResultFigure, 'metric' | 'label'>, nouns: ResultNouns = PLAIN_NOUNS): string {
   const noun = figureNoun(figure, nouns);
+  const number = `${value < 0 && plainNumber(value) !== '0' ? '−' : ''}${plainNumber(value)}`;
   const { metric } = figure;
-  if (metric.id === 'population') return `${plainNumber(value)} ${noun}`;
-  if (isPercent(metric) || metric.unit === '%') return `${valueWords(value, metric)} ${noun}`;
-  if (metric.unit && !SILENT.has(metric.unit)) return `${valueWords(value, metric)} of ${noun}`;
-  return /[^s]s$/.test(noun) ? `${plainNumber(value)} ${noun}` : `${noun} at ${plainNumber(value)}`;
+  if (metric.id === 'population') return `${number} ${noun}`;
+  if (isPercent(metric) || metric.unit === '%') return `${number}% ${noun}`;
+  if (metric.unit && !SILENT.has(metric.unit)) return `${number} ${metric.unit} of ${noun}`;
+  return /[^s]s$/.test(noun) ? `${number} ${noun}` : `${noun} at ${number}`;
 }
 
 const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;

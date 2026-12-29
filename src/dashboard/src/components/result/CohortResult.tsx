@@ -38,7 +38,7 @@ export function CohortResult({ title, verdict, cohort, nouns, headingId, as: Hea
   keys?: ReactNode;
   /** A line under the reason. */
   note?: ReactNode;
-  /** What stands between the ranking and the figures: the report's choice of two leaders. */
+  /** The report's choice of the two leaders it follows, over the figures. */
   children?: ReactNode;
   /** The places of the two leaders the page follows. */
   marked?: readonly [number, number];
@@ -69,8 +69,7 @@ export function CohortResult({ title, verdict, cohort, nouns, headingId, as: Hea
       <CohortRanking ranking={ranking} />
       {cohort && cohort.figures.length > 0 && <div className={styles.compared}>
         <h2 className={styles.part}>How the {cohort.names.length} leaders compare</h2>
-        {children}
-        <LeaderSpread cohort={cohort} nouns={nouns} marked={marked} at={at} />
+        <LeaderSpread cohort={cohort} nouns={nouns} marked={marked} at={at}>{children}</LeaderSpread>
       </div>}
     </div>
   );

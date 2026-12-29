@@ -218,7 +218,21 @@ test.describe('the report at 1,440 px', () => {
     await expect(pager.getByText('Page 7 of 12', { exact: true })).toBeVisible();
     await expect(table.locator('tbody tr').first().locator('td').first()).toHaveText('A151');
     // The first column is the leader's actor number in the run, never a rank the verdict could contradict.
-    await expect(table.getByRole('columnheader').first()).toHaveText('Actor');
+    await expect(table.getByRole('columnheader')).toHaveText([/^Actor/, 'Leader', 'Colonists', 'Morale', 'Food Reserve', 'Power', 'Modules', 'Science']);
+    // A column's head sorts by it, the best first, and turns the order round at a second press.
+    const morale = table.getByRole('columnheader', { name: 'Morale' });
+    const shownMorale = async () => (await table.locator('tbody tr').evaluateAll(rows => rows.map(row => Number.parseInt(row.children[3].textContent!, 10))));
+    await morale.getByRole('button').click();
+    await expect(morale).toHaveAttribute('aria-sort', 'descending');
+    await expect(pager.getByText('Page 1 of 12', { exact: true })).toBeVisible();
+    expect(await shownMorale()).toEqual((await shownMorale()).sort((a, b) => b - a));
+    await morale.getByRole('button').click();
+    await expect(morale).toHaveAttribute('aria-sort', 'ascending');
+    expect(await shownMorale()).toEqual((await shownMorale()).sort((a, b) => a - b));
+    await table.getByRole('columnheader', { name: 'Actor' }).getByRole('button').click();
+    await field.fill('7');
+    await field.press('Enter');
+    await expect(table.locator('tbody tr').first().locator('td').first()).toHaveText('A151');
     await expect(page).toHaveURL(/[?&]leaders-page=7\b/);
     await page.reload();
     await expect(report.getByRole('form', { name: 'Pages of the end table' }).getByText('Page 7 of 12', { exact: true }))
@@ -253,7 +267,7 @@ test.describe('the report at 1,440 px', () => {
     await expect(ranking.getByRole('rowheader')).toHaveText(['Aria Chen', 'Dietrich Voss', 'Yuki Tanaka']);
     await expect(ranking.getByRole('row').nth(1).getByRole('cell')).toHaveText(['1', '8.0', '7.0', '6.0', '5.0', 'Recorded reserve at the last turn.']);
     await page.screenshot({ path: 'test-pictures/reports-layout/ranked-1440-light.png', animations: 'disabled' });
-    await expect(report.locator('#led').getByText('Median of 4 leaders', { exact: false }).first()).toBeAttached();
+    await expect(report.locator('#led').getByText('Middle of 4 leaders', { exact: false }).first()).toBeAttached();
     await expect(report.locator('#led [data-cohort-band]').first()).toBeAttached();
   });
 

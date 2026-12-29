@@ -747,10 +747,39 @@ series up to the selected turn. Missing readings break a line and a recorded
 zero stays a reading. Phones show both histories beside each figure. Wider
 screens show both series for the selected figure in one chart.
 
-At the end, [PairVerdict](../src/dashboard/src/components/sim/PairVerdict.tsx)
-uses the recorded verdict and opens the same run in Reports. The shared
-playhead still selects any arrived turn from the verdict's replay bar.
-Its keys stand in one row at every width
+**The result.** A run ends on its result, and its report opens on the same one
+([RunResultView](../src/dashboard/src/components/result/RunResultView.tsx)):
+who won and by how much, why in one or two sentences, the figure it turned on
+drawn over the turns, the judge's scores and the two colonies.
+[run-result.ts](../src/dashboard/src/components/result/run-result.ts) reads
+every figure of the two leaders from the run's events, who led on it and since
+when, and what each plan did.
+[result-words.ts](../src/dashboard/src/components/result/result-words.ts)
+makes the sentences from them by rule, so no model is asked, and a sentence
+says that a plan cost or added something only where the run recorded that as
+the plan's outcome. The headline is told on the figure the winner ended
+furthest ahead on. The judge's own words open under the reason, with the
+leaders' names where it wrote "A" and "B" (`namedVerdict` in
+[leaderNames.ts](../src/dashboard/src/components/shared/leaderNames.ts)).
+
+The report ([ReportView](../src/dashboard/src/components/reports/ReportView.tsx))
+plays the run on a playhead of its own: the lines, the fields and the words go
+turn by turn, and Watch stays where it was. Under the result, a table says who
+led on each figure at each turn
+([LeadMatrix](../src/dashboard/src/components/result/LeadMatrix.tsx)), one turn
+stands in full
+([TurnStage](../src/dashboard/src/components/result/TurnStage.tsx), `#turn-3`
+in the address), and the people who lived under one leader and died under the
+other are listed. A run of three leaders or more opens on what a typical one
+ended with, the judge's ranking and where every leader stands on each figure
+([cohort.ts](../src/dashboard/src/components/result/cohort.ts)); the rest of its
+report follows two of them. The downloads are written from the same words
+([report-passages.ts](../src/dashboard/src/exports/report-passages.ts)), with
+every turn whole.
+
+On Watch, [PairVerdict](../src/dashboard/src/components/sim/PairVerdict.tsx)
+holds the result and the run's trace, and the play bar still selects any turn
+that has arrived. Its keys stand in one row at every width
 ([VerdictKeys](../src/dashboard/src/components/sim/VerdictKeys.tsx)), and a
 ranking of three leaders or more has the two that go on from a run. Change one
 thing and run it again opens Run with the focus on the leaders, at the run's

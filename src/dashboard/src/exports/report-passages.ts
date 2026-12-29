@@ -92,7 +92,7 @@ export function reportPassages({ reading, title, why, authored, verdict, judged,
 
   // Who led.
   if (!result.alone && result.figures.length > 0) {
-    heading(cohort ? `Who led, ${names[0]} and ${names[1]}` : 'Who led, turn by turn');
+    heading(cohort ? `Who led, ${names[0]} or ${names[1]}` : 'Who led, turn by turn');
     line(leadSummary(result, nouns).join(' '), named);
   } else if (result.figures.length > 0) heading('The figures, turn by turn');
   for (const figure of result.figures) {

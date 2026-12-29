@@ -17,7 +17,7 @@ import type { RunProvenance } from '../../../../engine/schema/index.js';
 import { useScenarioContext } from '../../App';
 import { sendForgeEvent } from '../../analytics/forgeEvents';
 import { useCitationContext } from '../../hooks/useCitationRegistry';
-import { getActorColorVar, type GameState } from '../../hooks/useGameState';
+import type { GameState } from '../../hooks/useGameState';
 import { TURN_STEP_MS, useRunPlayhead } from '../../hooks/useRunPlayhead';
 import { useRecordedHeaderMetrics, useScenarioById } from '../../hooks/useScenario';
 import type { RunFacts } from '../../hooks/useSSE';
@@ -58,13 +58,12 @@ import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { reportPassages } from '../../exports/report-passages';
 import { CommanderTrajectoryCard } from './CommanderTrajectoryCard';
-import { MetricSparklines, ReportFinalFigures, finalFigureLines } from './MetricSparklines';
+import { LeaderCharts, ReportFinalFigures, finalFigureLines } from './LeaderFigures';
 import { playWords } from './playWords';
 import { readReactions } from './reactions';
 import { ReportDownloads } from './ReportDownloads';
 import { ReportRunPicker } from './ReportRunPicker';
 import { ReportSideNav, type ReportSection } from './ReportSideNav';
-import { collectMetricSeries, collectMetricSeriesCohort } from './reports-shared';
 import { useRunAgain } from './useRunAgain';
 import styles from './ReportView.module.scss';
 
@@ -212,8 +211,6 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const fates = useMemo(() => readFates([snapshots[aId ?? ''], snapshots[bId ?? '']]), [snapshots, aId, bId]);
   // How every leader stands, and the end table, whichever two the report follows.
   const compared = useMemo(() => (cohort ? readCohort(state, headers) : null), [state, cohort, headers]);
-  const everyone = useMemo(() => (cohort ? collectMetricSeriesCohort(state, getActorColorVar) : []), [state, cohort]);
-  const followedSeries = useMemo(() => (cohort ? collectMetricSeries(state, aId, bId) : []), [state, cohort, aId, bId]);
 
   const scroller = useRef<HTMLDivElement>(null);
   const toStage = useCallback((focus: boolean) => {
@@ -349,7 +346,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       tool.description, `${OUTCOME_WORDS[tool.outcome === 'passed' ? 'passed' : 'didNotPass']}.`,
     ].filter(Boolean).join(' ')),
     sources: citations.list.map(source => `[${source.n}] ${source.text}${source.url ? `, ${source.url}` : ''}`),
-    figures: cohort ? finalFigureLines(everyone, actorIds) : [],
+    figures: compared ? finalFigureLines(compared, nouns) : [],
     sourceNumber: address => citations.getNumber(address),
   });
 
@@ -387,12 +384,12 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         </section>
 
         {compares && <section id="led" className={styles.section}>
-          <h2 tabIndex={-1}>Who led, turn by turn</h2>
+          <h2 tabIndex={-1}>{cohort ? `Who led, ${names[0]} or ${names[1]}` : 'Who led, turn by turn'}</h2>
           {!cohort && <p className={styles.lead}>{leadSummary(result, nouns).join(' ')}</p>}
           <LeadMatrix figures={result.figures} names={names} authored={authored} nouns={nouns} turn={turn} timeOf={timeOf} onTurn={next => openTurn(next)} />
-          {cohort && <>
-            <MetricSparklines metrics={followedSeries} leaderAName={names[0]} leaderBName={names[1]} cohort={everyone} />
-            <ReportFinalFigures metrics={everyone} actorIds={actorIds} />
+          {compared && <>
+            <LeaderCharts cohort={compared} places={places} nouns={nouns} />
+            <ReportFinalFigures cohort={compared} places={places} nouns={nouns} />
           </>}
         </section>}
 

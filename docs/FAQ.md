@@ -24,6 +24,7 @@ Words used throughout:
 - [What does a shared link do?](#what-does-a-shared-link-do)
 - [Where are my runs kept?](#where-are-my-runs-kept)
 - [Can I talk with the people of a run?](#can-i-talk-with-the-people-of-a-run)
+- [Who says which leader won, and why?](#who-says-which-leader-won-and-why)
 - [What does a fork reuse, and what does it generate fresh?](#what-does-a-fork-reuse-and-what-does-it-generate-fresh)
 - [Why can two leaders on one seed lose the same people?](#why-can-two-leaders-on-one-seed-lose-the-same-people)
 - [Why did the two demo leaders choose alike, and what makes them differ?](#why-did-the-two-demo-leaders-choose-alike-and-what-makes-them-differ)
@@ -130,9 +131,17 @@ The routes behind the list are in [HTTP_API.md](HTTP_API.md#get-apiv1runs): `GET
 
 Yes, in two places that hold the same conversations: beside the colonies on Watch and Visualization, by **Talk** or by the key on a person's card, and on the Chat tab. A model writes each answer from that person's own record in the run ([Talking with the people of a run](COOKBOOK.md#talking-with-the-people-of-a-run-the-chat-tab-and-post-chat)).
 
+## Who says which leader won, and why?
+
+A judge model does, once the last turn is over. It reads both colonies' final figures, scores the two leaders on survival, prosperity, morale and innovation, and names a winner or a tie. No code checks its choice against the figures.
+
+The headline, the sentence under it and each turn's line are not the judge's: they are made by rule from the figures the run recorded, and say that a plan cost or added something only where the run recorded that as the plan's outcome ([`result-words.ts`](../src/dashboard/src/components/result/result-words.ts)). The judge's own words open under **The judge's reasons**, on Watch and in the report. A run whose judge did not answer says so, and shows the same figures without the scores.
+
+With three leaders or more the judge ranks them instead, up to 50. A larger run has no ranking: its report shows where every leader stands on each figure.
+
 ## What does a fork reuse, and what does it generate fresh?
 
-A fork starts a new branch from the end of one turn of a saved run, with one leader, often a different one. The dashboard's Reports tab has a fork button on each turn; the library call is `wm.forkFromArtifact(artifact, atTurn)` ([`world-model/index.ts`, lines 580 to 614](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/runtime/world-model/index.ts#L580-L614)).
+A fork starts a new branch from the end of one turn of a saved run, with one leader, often a different one. In the dashboard, the report has **Run again from turn 3** (or whichever turn is on screen) on every turn but the last; the library call is `wm.forkFromArtifact(artifact, atTurn)` ([`world-model/index.ts`, lines 580 to 614](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/runtime/world-model/index.ts#L580-L614)).
 
 Reused from the trunk, without rerunning it: the kernel snapshot at the end of that turn. That is every person (age, health, dose, bone density, psych, department, partner, and the memory, stances and relationships their reactions left), the colony's numbers, the event log, the seed the dice are keyed by, and the kernel's own stream ([`kernel.ts`, lines 369 to 414](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/engine/core/kernel.ts#L369-L414)). The fork runs from the next turn on ([`orchestrator/index.ts`, lines 655 to 675](https://github.com/framerslab/paracosm/blob/063c9ee6843c43c5285ac7f602f3f5790b4874f2/src/runtime/orchestrator/index.ts#L655-L675)).
 

@@ -35,7 +35,7 @@ describe('how the leaders stand', () => {
   it('reads every figure somebody recorded, and leaves out the one nobody did', () => {
     assert.deepEqual(FIVE.names, ['Leader 1', 'Leader 2', 'Leader 3', 'Leader 4', 'Leader 5']);
     assert.deepEqual(FIVE.turns, [1, 2]);
-    assert.deepEqual(FIVE.figures.map(one => [one.label, one.least, one.most].join(' ')), ['Population 30 44', 'Morale 70 94', 'Risk 10 50']);
+    assert.deepEqual(FIVE.figures.map(one => one.label), ['Population', 'Morale', 'Risk']);
   });
 
   it('finds the middle, the two ends and who stands best, reading which way is better', () => {
@@ -49,21 +49,21 @@ describe('how the leaders stand', () => {
     assert.deepEqual([standingAt(figure('population'), 0)!.best, standingAt(figure('population'), 0)!.middle], [[], 30]);
   });
 
-  it('heaps the leaders in columns that keep their places from turn to turn', () => {
-    const people = figure('population');
-    const now = columnsOf(people, standingAt(people)!);
+  it('heaps the leaders in columns from the lowest of them to the highest', () => {
+    const now = columnsOf(standingAt(figure('population'))!);
     // Whole numbers from 30 to 44: a column for each.
     assert.equal(now.columns.length, 15);
     assert.deepEqual(now.columns.flatMap((places, column) => (places.length > 0 ? [[30 + column, places]] : [])), [[30, [4]], [38, [1, 3]], [41, [0]], [44, [2]]]);
-    assert.equal(now.centre(30), columnsOf(people, standingAt(people, 0)!).centre(30));
+    assert.deepEqual([now.centre(30), now.centre(37), now.centre(44)].map(Math.round), [3, 50, 97]);
     const many = runOf(Array.from({ length: 300 }, (_, place) => [{ population: 1000 + place }]));
-    const spread = columnsOf(many.figures[0], standingAt(many.figures[0])!);
+    const spread = columnsOf(standingAt(many.figures[0])!);
     assert.equal(spread.columns.length, 24);
     assert.equal(spread.columns.flat().length, 300);
     assert.ok(spread.centre(1299) < 100 && spread.centre(1000) > 0);
     // Everyone level: one column in the middle.
     const level = runOf([[{ population: 5 }], [{ population: 5 }], [{ population: 5 }]]);
-    assert.deepEqual(columnsOf(level.figures[0], standingAt(level.figures[0])!).columns, [[0, 1, 2]]);
+    const one = columnsOf(standingAt(level.figures[0])!);
+    assert.deepEqual([one.columns, one.centre(5)], [[[0, 1, 2]], 50]);
   });
 
   it('says what a typical leader ended with and who stands out, in the scenario’s words', () => {

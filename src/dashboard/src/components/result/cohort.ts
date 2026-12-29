@@ -19,9 +19,6 @@ export interface CohortFigure {
   better: 'higher' | 'lower';
   /** By a leader's place in the run, then by the cohort's turns; undefined where a turn recorded none. */
   values: ReadonlyArray<readonly (number | undefined)[]>;
-  /** The least and the most any leader came to at any turn: the ends of the figure's line. */
-  least: number;
-  most: number;
 }
 
 export interface Cohort {
@@ -62,15 +59,8 @@ export function readCohort(state: GameState, headers: readonly ScenarioHeaderMet
       const raw = one.get(turn)?.[metric.id];
       return typeof raw === 'number' && Number.isFinite(raw) ? headerMetricValue(raw, metric) : undefined;
     }));
-    let [least, most] = [Infinity, -Infinity];
-    for (const line of values) {
-      for (const value of line) {
-        if (value === undefined) continue;
-        least = Math.min(least, value);
-        most = Math.max(most, value);
-      }
-    }
-    return least > most ? [] : [{ metric, label: figureLabel(metric), better: metric.better === 'lower' ? 'lower' : 'higher', values, least, most }];
+    if (!values.some(line => line.some(value => value !== undefined))) return [];
+    return [{ metric, label: figureLabel(metric), better: metric.better === 'lower' ? 'lower' : 'higher', values }];
   });
   return { names: state.actorIds.map(id => state.actors[id]?.leader?.name?.trim() || id), turns, figures };
 }
@@ -98,15 +88,15 @@ export function standingAt(figure: CohortFigure, at = Number.POSITIVE_INFINITY):
 const COLUMNS = 24;
 
 /**
- * The leaders along a figure's line, in columns of near values from its least
- * to its most: a figure counted in whole numbers has a column for each where
- * they fit. The columns stand at the same places at every turn.
+ * The leaders along a line from the lowest to the highest of them, in columns
+ * of near values: whole numbers have a column each where they fit. Everyone
+ * level stands in one column, in the line's middle.
  */
-export function columnsOf(figure: CohortFigure, standing: Standing): { columns: number[][]; centre: (value: number) => number } {
-  const { least, most } = figure;
-  const whole = figure.values.every(line => line.every(value => value === undefined || Number.isInteger(value)));
-  const count = least === most ? 1 : whole && most - least < COLUMNS ? most - least + 1 : COLUMNS;
-  const columnOf = (value: number) => (count === 1 ? 0 : whole && most - least < COLUMNS ? value - least : Math.min(count - 1, Math.floor((value - least) / (most - least) * count)));
+export function columnsOf(standing: Standing): { columns: number[][]; centre: (value: number) => number } {
+  const { low, high } = standing;
+  const each = high - low < COLUMNS && standing.values.every(value => value === undefined || Number.isInteger(value));
+  const count = low === high ? 1 : each ? high - low + 1 : COLUMNS;
+  const columnOf = (value: number) => (count === 1 ? 0 : each ? Math.round(value - low) : Math.min(count - 1, Math.floor((value - low) / (high - low) * count)));
   const columns = Array.from({ length: count }, (): number[] => []);
   standing.values.forEach((value, place) => { if (value !== undefined) columns[columnOf(value)].push(place); });
   return { columns, centre: value => (columnOf(value) + 0.5) / count * 100 };
