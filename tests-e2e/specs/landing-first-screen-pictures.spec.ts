@@ -94,10 +94,13 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 900 
         await replay.locator('.lp-side-a .lp-person[aria-label^="Dr. Yuki Tanaka"]').hover();
         await page.waitForTimeout(400);
         await shoot('person');
+        // The first leader forges at turn 1 of this run, and at turn 2 neither does.
+        await replay.locator('.lp-range').press('ArrowLeft');
         await replay.locator('.lp-side-a .lp-forge').first().click();
         await page.waitForTimeout(400);
         await shoot('tool');
         await page.keyboard.press('Escape');
+        await replay.locator('.lp-range').press('ArrowRight');
         await replay.locator('.lp-line-item[data-kind="report"] .lp-line-open').first().click();
         await page.waitForTimeout(400);
         await shoot('source');
