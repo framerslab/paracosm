@@ -4,12 +4,15 @@ import { pressReachesControl } from '../../../hooks/useFocusTrap.js';
 /** How far a finger may move and still tap. */
 const TAP_PX = 10;
 
-/** The conversation that stands beside the run (App.tsx). A person asks there about the card they read, so a press in it leaves the card. */
-const TALK_BESIDE = '[data-chat-place="beside"]';
+/**
+ * The conversation that stands beside the run (App.tsx), and the keys that open it. A person asks there about the card
+ * they read, so a press in it leaves the card, and one that opens it puts the card away and does not close it.
+ */
+const TALK_BESIDE = '[data-chat-place="beside"], [data-talk-key]';
 
 /**
  * Closes an open card by Escape and by a press outside it, where a press in
- * the conversation beside the run is none. `onClose` gets whether focus goes
+ * the conversation beside the run, or on its key, is none. `onClose` gets whether focus goes
  * back to the key that opened the card: not when the press outside landed on
  * another control, which takes focus itself.
  */

@@ -2803,8 +2803,9 @@ function AppContent() {
                     window.history.replaceState(window.history.state, '', createSettingsKeyHref(window.location.href));
                   }}
                   onOpenWatchTurn={(turn, place) => {
-                    if (runCovered) {
-                      // On a phone the conversation covers the run: it makes way for the turn it opens, which takes the focus.
+                    if (phoneHead) {
+                      // On a phone the conversation covers the run, also one left open there before the Chat page: it makes
+                      // way for the turn it opens, which takes the focus.
                       talk.close('leave');
                       if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
                       focusWhenShown('watch-turn-heading');
