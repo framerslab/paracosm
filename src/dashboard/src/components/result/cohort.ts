@@ -116,8 +116,8 @@ export function standouts(cohort: Cohort): { places: readonly number[]; count: n
   return count < 2 ? null : { places: counts.flatMap((one, place) => (one === count ? [place] : [])), count, of: told.length };
 }
 
-/** How a run of many leaders came out: what a typical one ended with, and who stands out. */
-export function cohortReason(cohort: Cohort, nouns: ResultNouns): string[] {
+/** How a run of many leaders came out, or stands while it plays: what a typical one ended with, and who stands out. */
+export function cohortReason(cohort: Cohort, nouns: ResultNouns, playing = false): string[] {
   const people = cohort.figures.find(figure => figure.metric.id === 'population');
   const shown = [people, ...cohort.figures.filter(figure => figure !== people)].filter((figure): figure is CohortFigure => figure !== undefined).slice(0, 2);
   const typical = shown.flatMap(figure => {
@@ -125,7 +125,7 @@ export function cohortReason(cohort: Cohort, nouns: ResultNouns): string[] {
     return standing ? [levelWords(standing.middle, figure, nouns)] : [];
   });
   const said: string[] = [];
-  if (typical.length > 0) said.push(`A typical ${nouns.settlement} ended with ${listed(typical)}.`);
+  if (typical.length > 0) said.push(`${playing ? `So far a typical ${nouns.settlement} has` : `A typical ${nouns.settlement} ended with`} ${listed(typical)}.`);
   const out = standouts(cohort);
   if (out) {
     const one = out.places.length === 1;
@@ -164,16 +164,18 @@ export function readRanking(verdict: Record<string, unknown> | null | undefined)
   }).sort((a, b) => a.rank - b.rank);
 }
 
-/** The heading of a run of many leaders: who the judge put first, or that nobody judged it. */
-export function cohortTitle({ verdict, leaders, turn, maxTurns, playing }: {
+/** The heading of a run of many leaders: who the judge put first, that it stopped, or that nobody judged it. */
+export function cohortTitle({ verdict, leaders, turn, maxTurns, playing, stopped = false }: {
   verdict: Record<string, unknown> | null | undefined;
   leaders: number;
   turn: number;
   maxTurns: number;
   playing: boolean;
+  stopped?: boolean;
 }): string {
   if (playing) return `${leaders} leaders, turn ${turn} of ${maxTurns}`;
   const ranking = verdict?.skipped ? [] : readRanking(verdict);
   if (ranking.length > 0) return `${ranking[0].name} ranks first of ${ranking.length}`;
+  if (stopped) return `The run stopped at turn ${turn}`;
   return leaders > 50 ? `${leaders} leaders, compared by their figures` : 'No verdict came back for this run';
 }

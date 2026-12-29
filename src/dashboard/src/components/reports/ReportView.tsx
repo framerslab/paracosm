@@ -209,6 +209,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const reactions = useMemo(() => followed.actorIds.map(id => readReactions(state.actors[id]?.events ?? [])), [followed, state.actors]);
   const tools = useMemo(() => traceLines(followed, places).filter((line): line is ToolLine => line.kind === 'tool'), [followed, places]);
   const fates = useMemo(() => readFates([snapshots[aId ?? ''], snapshots[bId ?? '']]), [snapshots, aId, bId]);
+  const rosters = [aId, bId].every(id => (snapshots[id ?? '']?.length ?? 0) > 0);
   // How every leader stands, and the end table, whichever two the report follows.
   const compared = useMemo(() => (cohort ? readCohort(state, headers) : null), [state, cohort, headers]);
 
@@ -302,9 +303,9 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const longTime = (one: number) => turnTime(one, result.turns.find(other => other.turn === one)?.time, unit);
   const leaders = actorIds.length;
 
-  const everyoneTitle = cohortTitle({ verdict, leaders, turn: state.turn, maxTurns: state.maxTurns, playing: state.isRunning });
+  const everyoneTitle = cohortTitle({ verdict, leaders, turn: state.turn, maxTurns: state.maxTurns, playing: state.isRunning, stopped });
   const title = cohort ? `${names[0]} and ${names[1]}` : reading.title;
-  const why = cohort ? leadSummary(result, nouns) : reading.why;
+  const why = cohort ? leadSummary(result, nouns, state.isRunning) : reading.why;
 
   const hold = () => { if (replaying) playhead.toggle(); };
   const colonies = (where: 'result' | 'stage') => {
@@ -339,7 +340,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const fiction = fictionNoteOf(runFacts?.fictionNote, runFacts?.scenarioId);
 
   const passages = () => reportPassages({
-    reading, title: cohort ? everyoneTitle : title, why: compared ? cohortReason(compared, nouns) : why, authored, verdict: verdict ?? null, judged, cohort, fates, details,
+    reading, title: cohort ? everyoneTitle : title, why: compared ? cohortReason(compared, nouns, state.isRunning) : why, authored, verdict: verdict ?? null, judged, cohort, fates, rosters, details,
     said: (side, one) => reactions[side]?.get(one) ?? [],
     tools: toolbox.list.map(tool => [
       `${tool.n}. ${tool.name}, ${tool.actorName}, ${tool.firstForgedDepartment}, turn ${tool.firstForgedTurn}.`,
@@ -368,7 +369,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
 
         <section id="summary" aria-label="Result" className={styles.summary}>
           {compared && <CohortResult title={everyoneTitle} as="h1" headingId="report-cohort" verdict={verdict} cohort={compared} nouns={nouns} keys={<div className={styles.keys}>{keys}</div>}
-            marked={places} at={whole || !compared.turns.includes(turn) ? undefined : compared.turns.indexOf(turn)}
+            marked={places} playing={state.isRunning} at={whole || !compared.turns.includes(turn) ? undefined : compared.turns.indexOf(turn)}
             note={<>
               {shareNote}
               {leaders > 50 && verdict?.skipped === true && verdict.reason === 'cohort_too_large' &&
@@ -385,7 +386,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
 
         {compares && <section id="led" className={styles.section}>
           <h2 tabIndex={-1}>{cohort ? `Who led, ${names[0]} or ${names[1]}` : 'Who led, turn by turn'}</h2>
-          {!cohort && <p className={styles.lead}>{leadSummary(result, nouns).join(' ')}</p>}
+          {!cohort && <p className={styles.lead}>{leadSummary(result, nouns, state.isRunning).join(' ')}</p>}
           <LeadMatrix figures={result.figures} names={names} authored={authored} nouns={nouns} turn={turn} timeOf={timeOf} onTurn={next => openTurn(next)} />
           {compared && <>
             <LeaderCharts cohort={compared} places={places} nouns={nouns} />
@@ -406,7 +407,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
 
         {!result.alone && <section id="people" className={styles.section}>
           <h2 tabIndex={-1}>People</h2>
-          <PeopleFates fates={fates} result={result} nouns={nouns} authored={authored} places={places} />
+          <PeopleFates fates={fates} recorded={rosters} result={result} nouns={nouns} authored={authored} places={places} />
         </section>}
 
         {/* Tools and Sources fold closed until the reader opens them; the open state is kept for the next visit. The

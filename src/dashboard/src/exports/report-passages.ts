@@ -31,6 +31,8 @@ export interface ReportContent {
   /** The run has three leaders or more, and the report follows two of them. */
   cohort: boolean;
   fates: readonly Fate[];
+  /** The run kept both colonies' rosters. */
+  rosters: boolean;
   said: (side: 0 | 1, turn: number) => readonly Reaction[];
   tools: readonly string[];
   sources: readonly string[];
@@ -57,7 +59,7 @@ function reportLines(plan: ResultPlan, sourceNumber: ReportContent['sourceNumber
   });
 }
 
-export function reportPassages({ reading, title, why, authored, verdict, judged, cohort, fates, said, tools, sources, figures, details, sourceNumber }: ReportContent): Passage[] {
+export function reportPassages({ reading, title, why, authored, verdict, judged, cohort, fates, rosters, said, tools, sources, figures, details, sourceNumber }: ReportContent): Passage[] {
   const { result, nouns, timeOf } = reading;
   const { names } = result;
   const sides = result.alone ? [0 as const] : SIDES;
@@ -93,7 +95,7 @@ export function reportPassages({ reading, title, why, authored, verdict, judged,
   // Who led.
   if (!result.alone && result.figures.length > 0) {
     heading(cohort ? `Who led, ${names[0]} or ${names[1]}` : 'Who led, turn by turn');
-    line(leadSummary(result, nouns).join(' '), named);
+    line(leadSummary(result, nouns, reading.state.kind === 'playing').join(' '), named);
   } else if (result.figures.length > 0) heading('The figures, turn by turn');
   for (const figure of result.figures) {
     const series = sides.map(side => `${names[side]} ${figure.values[side].map(value => valueWords(value, figure.metric)).join(', ')}`);
@@ -129,7 +131,7 @@ export function reportPassages({ reading, title, why, authored, verdict, judged,
   // The people the two colonies parted on.
   if (!result.alone) {
     heading('People');
-    line(fatesLine(fates, result, nouns), named);
+    line(fatesLine(fates, result, nouns, rosters), named);
     for (const fate of fates) {
       const how = SIDES.map(side => `${fate.died[side] === null ? 'alive' : `died at turn ${fate.died[side]}`} under ${names[side]}`);
       line(`${fate.name}, ${[fate.role, departmentName(fate.department)].filter(Boolean).join(', ')}: ${how.join(', ')}.`);

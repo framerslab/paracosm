@@ -32,6 +32,7 @@ const reading: RunResultReading = {
 const content: ReportContent = {
   reading, title: reading.title, why: reading.why, authored: [false, false], verdict, judged: verdict, cohort: false,
   fates: [{ agentId: 'a', name: 'Amara Osei', role: 'Senior Hydroponics Specialist', department: 'agriculture', died: [6, null] }],
+  rosters: true,
   said: (side, turn) => (side === 0 && turn === 2 ? [{ agentId: 'l', name: 'Liam Kowalski', role: 'Junior Hydroponics Specialist', mood: 'anxious', quote: 'Great.' }] : []),
   tools: ['1. radiation_risk, Dietrich Voss, medical, turn 1. Passed.'], sources: ['[1] Perchlorate in the soil, https://example.org/a'], figures: [],
   details: [['Scenario', 'Mars Genesis'], ['Turns', '6']],

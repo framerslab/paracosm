@@ -10,7 +10,8 @@ import type { ScenarioClientPayload, ScenarioHeaderMetric } from '../../hooks/us
 import type { RunFacts } from '../../hooks/useSSE';
 import { isJudgedPairVerdict } from '../sim/verdict-stats';
 import { PLAIN_NOUNS, headline, reason, turnFindings, type ResultNouns, type ResultState, type TurnWords } from './result-words';
-import { readRunResult, storyFigure, winnerOf, type ResultFigure, type RunResult } from './run-result';
+import { readScores } from './JudgeScores';
+import { SIDES, readRunResult, storyFigure, winnerOf, type ResultFigure, type RunResult } from './run-result';
 
 export interface RunResultReading {
   result: RunResult;
@@ -33,6 +34,13 @@ export function nounsOf(scenario: Pick<ScenarioClientPayload, 'labels'> | undefi
   };
 }
 
+/** Whether the judge's four scores together put one leader a tenth or more ahead of the other. */
+function scoredClear(verdict: Record<string, unknown> | null | undefined): boolean {
+  const rows = readScores(verdict).filter(row => row.values.every(value => value !== undefined));
+  const [a, b] = SIDES.map(side => rows.reduce((sum, row) => sum + row.values[side]!, 0));
+  return Math.max(a, b) > 0 && Math.abs(a - b) / Math.max(a, b) >= 0.1;
+}
+
 /** Where a run stands, for its headline: judged, over with no verdict, stopped, or still playing. */
 export function resultStateOf({ verdict, over, stopped, newest }: {
   verdict: Record<string, unknown> | null | undefined;
@@ -41,7 +49,7 @@ export function resultStateOf({ verdict, over, stopped, newest }: {
   /** The last turn that ended. */
   newest: number;
 }): ResultState {
-  if (isJudgedPairVerdict(verdict ?? null)) return { kind: 'judged', winner: winnerOf(verdict) ?? null };
+  if (isJudgedPairVerdict(verdict ?? null)) return { kind: 'judged', winner: winnerOf(verdict) ?? null, clear: scoredClear(verdict) };
   if (stopped) return { kind: 'stopped', turn: newest };
   return over ? { kind: 'unjudged' } : { kind: 'playing', turn: newest };
 }
@@ -79,7 +87,7 @@ export function useRunResult({ wanted, state, headers, measures, start, verdict,
       result, state: stands, figure, nouns,
       title: headline(result, stands, figure, nouns),
       why: reason(result, stands, figure, nouns),
-      turns: turnFindings(result, figure, nouns),
+      turns: turnFindings(result, figure, nouns, stands.kind === 'playing' ? null : stands.kind === 'stopped' ? 'stops' : 'ends'),
       timeOf: turn => {
         const time = times.get(turn);
         return time === undefined || time === turn ? undefined : String(time);

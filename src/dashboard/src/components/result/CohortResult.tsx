@@ -26,7 +26,7 @@ export function rankingText(verdict: Record<string, unknown>, title: string): st
   ].filter(Boolean).join('\n');
 }
 
-export function CohortResult({ title, verdict, cohort, nouns, headingId, as: Heading = 'h2', keys, note, children, marked, at }: {
+export function CohortResult({ title, verdict, cohort, nouns, headingId, as: Heading = 'h2', keys, note, children, marked, at, playing = false, authored }: {
   title: string;
   verdict: Record<string, unknown> | null | undefined;
   /** Every leader's figures; null where the page has another view of them. */
@@ -44,21 +44,26 @@ export function CohortResult({ title, verdict, cohort, nouns, headingId, as: Hea
   marked?: readonly [number, number];
   /** The turn on screen, by its place among the cohort's turns. */
   at?: number;
+  /** The run is still under way. */
+  playing?: boolean;
+  /** Whether a model wrote each leader's name, by their place in the run; `cohort` says it where it is given. */
+  authored?: readonly boolean[];
 }) {
   const [open, setOpen] = useState(false);
   const reasonsId = useId();
   const ranking = useMemo(() => (verdict?.skipped ? [] : readRanking(verdict)), [verdict]);
-  const reason = useMemo(() => (cohort ? cohortReason(cohort, nouns).join(' ') : ''), [cohort, nouns]);
+  const reason = useMemo(() => (cohort ? cohortReason(cohort, nouns, playing).join(' ') : ''), [cohort, nouns, playing]);
+  const wrote = cohort?.authored ?? authored ?? [];
   const said = judgeWords(ranking.length > 0 ? verdict : null, 0);
   const more = said.headline || said.split || said.reasoning;
   return (
     <div className={styles.root} data-testid="cohort-result">
       <div className={styles.head}>
-        <Heading id={headingId} tabIndex={-1} className={styles.title}>{title}</Heading>
+        <Heading id={headingId} tabIndex={-1} className={styles.title}><AiWritten authored={ranking.length > 0 && wrote[ranking[0].place] === true}>{title}</AiWritten></Heading>
         {keys && <div className={styles.keys}>{keys}</div>}
       </div>
       <p className={styles.why} data-testid="result-reason">
-        <AiWritten authored={Boolean(said.summary) || cohort?.authored.some(Boolean) === true}>{said.summary || reason}</AiWritten>
+        <AiWritten authored={Boolean(said.summary) || wrote.some(Boolean)}>{said.summary || reason}</AiWritten>
         {more && verdict && <>{' '}<button type="button" className={styles.reasonsKey} aria-expanded={open} aria-controls={open ? reasonsId : undefined} onClick={() => {
           if (!open) sendEvent('watch_fold', { fold: 'judge' });
           setOpen(!open);
@@ -66,7 +71,7 @@ export function CohortResult({ title, verdict, cohort, nouns, headingId, as: Hea
       </p>
       {note}
       {open && verdict && <JudgeReasons id={reasonsId} verdict={verdict} title={title} names={['', '']} turns={0} text={rankingText(verdict, title)} told={said.summary ? 'summary' : undefined} />}
-      <CohortRanking ranking={ranking} />
+      <CohortRanking ranking={ranking} authored={wrote} />
       {cohort && cohort.figures.length > 0 && <div className={styles.compared}>
         <h2 className={styles.part}>How the {cohort.names.length} leaders compare</h2>
         <LeaderSpread cohort={cohort} nouns={nouns} marked={marked} at={at}>{children}</LeaderSpread>

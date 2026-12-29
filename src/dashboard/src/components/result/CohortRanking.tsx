@@ -14,7 +14,11 @@ import styles from './CohortRanking.module.scss';
 /** How many show before the key is pressed. */
 const FIRST = 5;
 
-export function CohortRanking({ ranking, as: Heading = 'h2' }: { ranking: readonly RankedLeader[]; as?: 'h2' | 'h3' }) {
+export function CohortRanking({ ranking, authored = [] }: {
+  ranking: readonly RankedLeader[];
+  /** Whether a model wrote each leader's name, by their place in the run. */
+  authored?: readonly boolean[];
+}) {
   const [all, setAll] = useState(false);
   const tableId = useId();
   if (ranking.length === 0) return null;
@@ -22,7 +26,7 @@ export function CohortRanking({ ranking, as: Heading = 'h2' }: { ranking: readon
   return (
     <div className={styles.ranking} data-testid="cohort-ranking">
       <div className={styles.head}>
-        <Heading className={styles.title}>The judge’s ranking, each score out of 10</Heading>
+        <h2 className={styles.title}>The judge’s ranking, each score out of 10</h2>
         {ranking.length > FIRST && <button type="button" className={styles.allKey} aria-expanded={all} aria-controls={tableId} onClick={() => setAll(!all)}>
           {all ? `Show the first ${FIRST}` : `Show all ${ranking.length}`}
         </button>}
@@ -40,7 +44,7 @@ export function CohortRanking({ ranking, as: Heading = 'h2' }: { ranking: readon
           {shown.map(one => (
             <tr role="row" key={`${one.rank}:${one.place}:${one.name}`}>
               <td role="cell" className={styles.rank}>{one.rank}</td>
-              <th scope="row" role="rowheader" className={styles.name}>{one.name}</th>
+              <th scope="row" role="rowheader" className={styles.name}><AiWritten authored={authored[one.place] === true}>{one.name}</AiWritten></th>
               {RANKED_ON.map(([id, label], i) => (
                 <td key={id} role="cell" className={styles.score} data-score={label}>
                   <span>{scoreWords(one.scores[i])}</span>

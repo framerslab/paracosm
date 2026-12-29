@@ -299,6 +299,9 @@ test.describe('the report at 1,440 px', () => {
     await expect(report.getByRole('heading', { level: 1, name: '3 leaders, turn 1 of 2', exact: true })).toBeVisible();
     await expect(stageOf(report)).toHaveAttribute('data-turn', '1');
     await expect(report.locator('#summary [data-testid="watch-grid"]')).toHaveAttribute('data-final', 'false');
+    // Nothing in it speaks of an end that has not come.
+    await expect(report.getByTestId('cohort-result').getByTestId('result-reason')).toContainText(/^So far a typical colony has \d+ colonists/);
+    expect(await report.innerText()).not.toMatch(/the run ends|ended with|ends with|finished ahead|ended level/);
   });
 });
 

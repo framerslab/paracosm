@@ -18,11 +18,12 @@ import styles from './PeopleFates.module.scss';
 /** How many people stand before the rest are asked for. */
 const FIRST = 8;
 
-/** The sentence over the list: how many lived under one leader and died under the other. */
-export function fatesLine(fates: readonly Fate[], result: RunResult, nouns: ResultNouns): string {
+/** The sentence over the list: how many lived under one leader and died under the other. `recorded` is false for a run that kept no roster of its people. */
+export function fatesLine(fates: readonly Fate[], result: RunResult, nouns: ResultNouns, recorded = true): string {
   const people = nouns.people.toLowerCase();
   if (result.alone) return '';
   const start = result.startedWith === null ? '' : `Both began with the same ${plainNumber(result.startedWith)} ${people}. `;
+  if (!recorded) return `${start}The run did not record who they were.`;
   if (fates.length === 0) return `${start}Nobody who lived under one leader died under the other.`;
   // The leader more of them live under comes first.
   const only = SIDES.map(side => fates.filter(fate => fate.died[side] === null).length);
@@ -32,8 +33,10 @@ export function fatesLine(fates: readonly Fate[], result: RunResult, nouns: Resu
   return `${start}${who} alive under ${result.names[first]} and dead under ${result.names[1 - first]}${fewer > 0 ? `, ${fewer} the other way round` : ''}.`;
 }
 
-export function PeopleFates({ fates, result, nouns, authored, places }: {
+export function PeopleFates({ fates, recorded, result, nouns, authored, places }: {
   fates: readonly Fate[];
+  /** The run kept both colonies' rosters. */
+  recorded: boolean;
   result: RunResult;
   nouns: ResultNouns;
   authored: readonly [boolean, boolean];
@@ -46,7 +49,7 @@ export function PeopleFates({ fates, result, nouns, authored, places }: {
   const sides = result.alone ? [0 as const] : SIDES;
   return (
     <div className={styles.people}>
-      {!result.alone && <p>{fatesLine(fates, result, nouns)}</p>}
+      {!result.alone && <p>{fatesLine(fates, result, nouns, recorded)}</p>}
       {fates.length > 0 && <table role="table" className={styles.table}>
         <thead role="rowgroup">
           <tr role="row">

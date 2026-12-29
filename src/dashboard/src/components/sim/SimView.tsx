@@ -369,6 +369,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       {verdict.mode === 'cohort'
         ? <section aria-label="Verdict" className={styles.cohortVerdict}>
           <CohortResult key={shownRun} headingId="watch-verdict-outcome" verdict={verdict} cohort={null} nouns={PLAIN_NOUNS}
+            authored={state.actorIds.map(id => state.actors[id]?.leader?.aiAuthorship?.fields.includes('name') === true)}
             title={cohortTitle({ verdict, leaders: state.actorIds.length, turn: state.turn, maxTurns: state.maxTurns, playing: false })} />
         </section>
         : <VerdictPanel verdict={verdict} shownRun={shownRun} />}

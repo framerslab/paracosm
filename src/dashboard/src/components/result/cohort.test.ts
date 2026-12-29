@@ -73,6 +73,8 @@ describe('how the leaders stand', () => {
       'A typical colony ended with 38 colonists and 88% morale.',
       'Leader 1 stands in the top quarter on 3 of 3 figures, more than anyone else.',
     ]);
+    // While it plays nothing has ended.
+    assert.equal(cohortReason(FIVE, NOUNS, true)[0], 'So far a typical colony has 38 colonists and 88% morale.');
     const level = runOf([[{ population: 5 }], [{ population: 5 }], [{ population: 5 }]]);
     assert.equal(standouts(level), null);
     assert.deepEqual(cohortReason(level, NOUNS), ['A typical colony ended with 5 colonists.']);
@@ -94,5 +96,6 @@ describe('the judge’s ranking', () => {
     assert.equal(title(null), 'No verdict came back for this run');
     assert.equal(title({ skipped: true, mode: 'cohort' }, 300), '300 leaders, compared by their figures');
     assert.equal(title(null, 4, true), '4 leaders, turn 2 of 6');
+    assert.equal(cohortTitle({ verdict: null, leaders: 4, turn: 2, maxTurns: 6, playing: false, stopped: true }), 'The run stopped at turn 2');
   });
 });
