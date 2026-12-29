@@ -175,6 +175,8 @@
 .end {
   position: absolute;
   display: grid;
+  // As wide as its words: the last turn stands at the box's end, with no room of its own to take from it.
+  inline-size: max-content;
   margin-inline-start: 18px;
   translate: 0 -50%;
   pointer-events: none;

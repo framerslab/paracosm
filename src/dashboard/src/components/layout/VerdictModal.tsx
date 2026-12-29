@@ -1,15 +1,15 @@
-import { AiWritten } from '../shared/AiWritten';
 /**
  * Full-verdict modal triggered from the global VerdictBanner. Renders
- * either the pair-mode VerdictDetails (A vs B scoreboard) or a cohort
- * ranking table depending on `verdict.mode`. Focus is trapped while
+ * either the pair-mode VerdictDetails (A vs B scoreboard) or the judge's
+ * ranking of a larger run, depending on `verdict.mode`. Focus is trapped while
  * open; backdrop click + Escape (handled by the caller) dismiss.
  */
 import * as React from 'react';
-import type { CSSProperties } from 'react';
+import { CohortResult } from '../result/CohortResult';
+import { cohortTitle } from '../result/cohort';
+import { PLAIN_NOUNS } from '../result/result-words';
 import { VerdictDetails } from '../sim/VerdictCard';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
-import { getActorColorVar } from '../../hooks/useGameState';
 import styles from './VerdictModal.module.scss';
 
 void React; // dashboard SSR tests run without the automatic JSX runtime
@@ -19,107 +19,11 @@ interface VerdictModalProps {
   onClose: () => void;
 }
 
-interface CohortRankingEntry {
-  actorName: string;
-  actorIndex: number;
-  rank: number;
-  rationale: string;
-  scores?: {
-    survival?: number;
-    prosperity?: number;
-    morale?: number;
-    innovation?: number;
-  };
-}
-
-/**
- * Runtime type guard for one cohort ranking entry. The server side
- * sends a Zod-validated payload but saved sessions (loaded back into
- * the UI months later) can carry arbitrary JSON that no longer matches
- * the current schema. Filtering through this guard keeps the modal
- * from crashing on a stale shape and silently drops malformed rows
- * instead of rendering `#undefined` badges or NaN scores.
- */
-function isValidRankingEntry(raw: unknown): raw is CohortRankingEntry {
-  if (!raw || typeof raw !== 'object') return false;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.actorName !== 'string' || r.actorName.length === 0) return false;
-  if (typeof r.actorIndex !== 'number' || !Number.isFinite(r.actorIndex)) return false;
-  if (typeof r.rank !== 'number' || !Number.isFinite(r.rank)) return false;
-  if (typeof r.rationale !== 'string') return false;
-  if (r.scores != null && typeof r.scores !== 'object') return false;
-  return true;
-}
-
-export function CohortVerdictDetails({ v }: { v: Record<string, unknown> }) {
-  const headline = String(v.headline || '');
-  const summary = String(v.summary || '');
-  const keyDivergence = String(v.keyDivergence || '');
-  const rankings: CohortRankingEntry[] = Array.isArray(v.rankings)
-    ? (v.rankings as unknown[]).filter(isValidRankingEntry)
-    : [];
-  const reasoning = String(v.reasoning || '');
-  // A saved verdict can carry an empty actors list beside full rankings;
-  // the rankings then give the cohort size.
-  const actorCount = Array.isArray(v.actors) && v.actors.length > 0 ? v.actors.length : rankings.length;
-
-  return (
-    <div className={styles.cohortDetails}>
-      <header className={styles.cohortHeader}>
-        <AiWritten as="h2" className={styles.cohortHeadline} authored={Boolean(headline)}>{headline}</AiWritten>
-        {actorCount > 0 && <p className={styles.cohortCount}>Cohort of {actorCount}</p>}
-        {summary && <AiWritten as="p" className={styles.cohortSummary} authored>{summary}</AiWritten>}
-        {keyDivergence && (
-          <p className={styles.cohortDivergence}>
-            <strong>Key divergence:</strong> {keyDivergence}
-          </p>
-        )}
-      </header>
-
-      <ol className={styles.cohortRankings}>
-        {rankings
-          .slice()
-          .sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
-          .map((r) => {
-            const color = getActorColorVar(r.actorIndex);
-            return (
-              <li
-                key={`${r.rank ?? 'unranked'}-${r.actorName}-${r.actorIndex}`}
-                className={styles.cohortRankingEntry}
-                style={{ '--actor-color': color } as CSSProperties}
-              >
-                <div className={styles.cohortRankBadge}>#{r.rank ?? '?'}</div>
-                <div className={styles.cohortRankBody}>
-                  <div className={styles.cohortRankName}>{r.actorName}</div>
-                  <div className={styles.cohortRankScores}>
-                    <span title="Survival">S {r.scores?.survival ?? '?'}</span>
-                    <span title="Prosperity">P {r.scores?.prosperity ?? '?'}</span>
-                    <span title="Morale">M {r.scores?.morale ?? '?'}</span>
-                    <span title="Innovation">I {r.scores?.innovation ?? '?'}</span>
-                  </div>
-                  {r.rationale && <AiWritten as="p" className={styles.cohortRankRationale} authored>{r.rationale}</AiWritten>}
-                </div>
-              </li>
-            );
-          })}
-      </ol>
-
-      {reasoning && (
-        <details className={styles.cohortReasoning}>
-          <summary>Full reasoning</summary>
-          <AiWritten as="pre" authored>{reasoning}</AiWritten>
-        </details>
-      )}
-    </div>
-  );
-}
-
 export function VerdictModal({ verdict, onClose }: VerdictModalProps) {
   const dialogRef = useFocusTrap<HTMLDivElement>(true);
   // Skipped-verdict short-circuit: the banner already explains the
   // skip, the modal has no winning-side data to render. Bail before
-  // the cohort/pair branches read fields the skipped payload lacks
-  // (e.g. CohortVerdictDetails would throw on a missing `rankings`).
+  // the cohort/pair branches read fields the skipped payload lacks.
   if (verdict.skipped) return null;
   const mode = verdict.mode === 'cohort' ? 'cohort' : 'pair';
   const winner = verdict.winner;
@@ -152,7 +56,8 @@ export function VerdictModal({ verdict, onClose }: VerdictModalProps) {
           ×
         </button>
         {mode === 'cohort'
-          ? <CohortVerdictDetails v={verdict} />
+          ? <CohortResult headingId="verdict-dialog-title" verdict={verdict} cohort={null} nouns={PLAIN_NOUNS}
+            title={cohortTitle({ verdict, leaders: 0, turn: 0, maxTurns: 0, playing: false })} />
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           : <VerdictDetails v={verdict as any} />}
       </div>

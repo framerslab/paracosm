@@ -48,7 +48,7 @@ export function verdictText(verdict: Record<string, unknown>, title: string, nam
   ].filter(Boolean).join('\n');
 }
 
-export function JudgeReasons({ id, verdict, title, names, turns, copyAs = 'text' }: {
+export function JudgeReasons({ id, verdict, title, names, turns, copyAs = 'text', text, told }: {
   id: string;
   verdict: Record<string, unknown>;
   /** The result's headline, which opens the copied text. */
@@ -57,6 +57,10 @@ export function JudgeReasons({ id, verdict, title, names, turns, copyAs = 'text'
   /** How many turns the run has, for the turn the judge names. */
   turns: number;
   copyAs?: 'text' | 'markdown';
+  /** What the copy key copies, for a verdict on more than two leaders. */
+  text?: string;
+  /** The judge's part the page has already said over these. */
+  told?: 'summary';
 }) {
   const said = judgeWords(verdict, turns);
   const [copied, setCopied] = useState<'copied' | 'refused' | null>(null);
@@ -72,7 +76,7 @@ export function JudgeReasons({ id, verdict, title, names, turns, copyAs = 'text'
     setCopied(null);
     let result: 'copied' | 'refused';
     try {
-      await writeClipboardText(copyAs === 'markdown' ? verdictMarkdown(verdict) : verdictText(verdict, title, names, turns));
+      await writeClipboardText(text ?? (copyAs === 'markdown' ? verdictMarkdown(verdict) : verdictText(verdict, title, names, turns)));
       result = 'copied';
     } catch {
       result = 'refused';
@@ -85,7 +89,7 @@ export function JudgeReasons({ id, verdict, title, names, turns, copyAs = 'text'
   return (
     <div id={id} className={styles.reasons} data-testid="judge-reasons">
       {said.headline && <p className={styles.reasonsLead}><AiWritten authored>{said.headline}</AiWritten></p>}
-      {said.summary && <p><AiWritten authored>{said.summary}</AiWritten></p>}
+      {said.summary && told !== 'summary' && <p><AiWritten authored>{said.summary}</AiWritten></p>}
       {said.split && <p>
         <strong>Where they split{said.turn === null ? '' : `, turn ${said.turn}`}: </strong><AiWritten authored>{said.split}</AiWritten>
       </p>}

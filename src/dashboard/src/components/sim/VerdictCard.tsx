@@ -1,8 +1,6 @@
 import { AiWritten } from '../shared/AiWritten';
 import * as React from 'react';
 import { useEffect, useMemo, useRef, useState, useCallback, type CSSProperties } from 'react';
-import { CohortVerdictDetails } from '../layout/VerdictModal';
-import { getActorColorVar } from '../../hooks/useGameState';
 import { writeClipboardText } from '../../hooks/writeClipboardText';
 import styles from './VerdictCard.module.scss';
 import { finalStatsTitle, formatScenarioStat, scenarioStatLabel, scenarioStatRows, statLeader, type ScenarioStatRow } from './verdict-stats';
@@ -350,20 +348,12 @@ export function VerdictDetails({ v, onExport, copied, notCopied, pairTone, showO
 }
 
 /**
- * Inline full-width verdict panel. Branches on `verdict.mode`:
- * pair-mode renders the A-vs-B VerdictDetails (scores + final stats);
- * cohort-mode renders the N-actor CohortVerdictDetails (ranked list,
- * per-actor scores, key divergence). Both share the same collapsible
- * panel chrome so the SIM and Reports tabs swap panels seamlessly when
- * the run shape changes.
- *
- * Previously cohort runs returned null here — the panel checked
- * `v.scores` which only exists on the pair shape, so 3+ actor runs
- * showed no verdict in the SIM body even when `cohort_verdict` had
- * landed cleanly.
+ * Inline full-width verdict panel: the scores and the final stats of a verdict
+ * on two, for a run whose page has no result of its own. The judge's ranking
+ * of a larger run is result/CohortResult.tsx.
  */
 export function VerdictPanel({ verdict: raw, shownRun, pairTone = false, showOutcome = true }: VerdictCardProps) {
-  const v = raw as unknown as VerdictData & { mode?: string; rankings?: unknown; winnerIndex?: number };
+  const v = raw as unknown as VerdictData;
   const { copied, notCopied, exportVerdict } = useVerdictExport(v, shownRun);
   // Collapsible: clicking the close button shrinks the panel to a
   // single-line summary so the SIM area is not dominated by the
@@ -371,20 +361,11 @@ export function VerdictPanel({ verdict: raw, shownRun, pairTone = false, showOut
   // re-expands. State is per-session in-memory; remounting (page
   // reload, replay change) restores the expanded default.
   const [expanded, setExpanded] = useState(true);
-  if (!v.winner) return null;
-  const mode: 'pair' | 'cohort' = v.mode === 'cohort' ? 'cohort' : 'pair';
-  // Pair shape: bail without scores (back-compat: an older verdict
-  // payload without scores can't render the score bars).
-  if (mode === 'pair' && !v.scores) return null;
-  // Cohort shape: bail without rankings.
-  if (mode === 'cohort' && !Array.isArray(v.rankings)) return null;
-  const winColor = mode === 'cohort'
-    ? getActorColorVar(typeof v.winnerIndex === 'number' ? v.winnerIndex : 0)
-    : pairTone ? 'var(--edge-control)' : winColorFor(v.winner);
+  // Without scores (an older verdict payload) there are no score bars to render.
+  if (!v.winner || !v.scores) return null;
+  const winColor = pairTone ? 'var(--edge-control)' : winColorFor(v.winner);
   if (!expanded) {
-    const headline = v.headline ?? (mode === 'cohort'
-      ? `${String(v.winner)} leads`
-      : `${v.winner === 'tie' ? 'Tied' : `${v.winner.toUpperCase()} wins`}`);
+    const headline = v.headline ?? (v.winner === 'tie' ? 'Tied' : `${v.winner.toUpperCase()} wins`);
     return (
       <button
         type="button"
@@ -415,9 +396,7 @@ export function VerdictPanel({ verdict: raw, shownRun, pairTone = false, showOut
       >
         ×
       </button>
-      {mode === 'cohort'
-        ? <CohortVerdictDetails v={v as unknown as Record<string, unknown>} />
-        : <VerdictDetails v={v} onExport={exportVerdict} copied={copied} notCopied={notCopied} pairTone={pairTone} showOutcome={showOutcome} />}
+      <VerdictDetails v={v} onExport={exportVerdict} copied={copied} notCopied={notCopied} pairTone={pairTone} showOutcome={showOutcome} />
     </div>
   );
 }

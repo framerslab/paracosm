@@ -56,7 +56,8 @@ for (const viewport of sizes) {
         await expect(tools.locator('[data-toolbox-list="page"]')).toBeVisible();
         const cardText = await report.evaluate(node => Array.from(node.querySelectorAll<HTMLElement>('[data-testid="turn-stage"] *, #toolbox [data-toolbox-list="page"] *'))
           .filter(text => text instanceof HTMLElement && text.clientWidth > 0 && getComputedStyle(text).display !== 'inline' && !text.closest('.sr-only')
-            && getComputedStyle(text).clipPath === 'none'
+            // The first and the last station's names may run into the room at their row's ends (ToolboxList.module.scss).
+            && !text.closest('[data-toolbox-stations]') && getComputedStyle(text).clipPath === 'none'
             && Array.from(text.childNodes).some(child => child.nodeType === Node.TEXT_NODE && child.textContent?.trim()))
           .map(text => ({ text: text.textContent?.trim(), width: text.clientWidth, scrollWidth: text.scrollWidth })));
         const clipped = cardText.filter(({ width, scrollWidth }) => scrollWidth > width);
@@ -121,7 +122,7 @@ test.describe('the report at 1,440 px', () => {
     expect(html).toContain('<h1>Mars Genesis</h1>');
     const headings = Array.from(html.matchAll(/<h2>([^<]*)<\/h2>/g), match => match[1]);
     expect(headings.map(heading => heading.replace(/^(Turn \d+).*/, '$1'))).toEqual([
-      'No verdict came back for this run', 'Turn 1', 'Turn 2', 'People', 'Tools', 'Sources', 'Details',
+      'No verdict came back for this run', 'Who led, turn by turn', 'Turn 1', 'Turn 2', 'People', 'Tools', 'Sources', 'Details',
     ]);
     expect(html).toMatch(/<h2>Turn 1, \d{4}: [^<]+<\/h2>/);
     // Each leader's side of a turn under the leader's name.
@@ -246,6 +247,12 @@ test.describe('the report at 1,440 px', () => {
   test('a cohort verdict ranks the leaders it judged, and the charts draw the whole cohort', async ({ page }) => {
     const report = await openReport(page, COHORTS, 'Mars Genesis · 4 leaders, 3 ranked');
     await expect(report.getByRole('heading', { level: 1, name: 'Aria Chen ranks first of 3', exact: true })).toBeVisible();
+    // The judge's own summary is the reason, and its ranking says why each leader stands where it does.
+    await expect(report.getByTestId('cohort-result').getByTestId('result-reason')).toContainText('Three of the four leaders finished and were ranked.');
+    const ranking = report.getByTestId('cohort-ranking').getByRole('table');
+    await expect(ranking.getByRole('rowheader')).toHaveText(['Aria Chen', 'Dietrich Voss', 'Yuki Tanaka']);
+    await expect(ranking.getByRole('row').nth(1).getByRole('cell')).toHaveText(['1', '8.0', '7.0', '6.0', '5.0', 'Recorded reserve at the last turn.']);
+    await page.screenshot({ path: 'test-pictures/reports-layout/ranked-1440-light.png', animations: 'disabled' });
     await expect(report.locator('#led').getByText('Median of 4 leaders', { exact: false }).first()).toBeAttached();
     await expect(report.locator('#led [data-cohort-band]').first()).toBeAttached();
   });

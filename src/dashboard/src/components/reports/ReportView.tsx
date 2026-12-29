@@ -30,12 +30,15 @@ import { EmptyTab } from '../layout/EmptyTab';
 import { TabLoading } from '../layout/lazyTab';
 import { runTabStart } from '../layout/runTabStart';
 import { useOnline } from '../quickstart/first-screen/useOnline';
+import { CohortResult } from '../result/CohortResult';
+import { cohortReason, cohortTitle, readCohort } from '../result/cohort';
 import { readFates } from '../result/fates';
 import { LeadMatrix } from '../result/LeadMatrix';
 import { PeopleFates } from '../result/PeopleFates';
 import { leadChange, leadSummary, peopleWords } from '../result/result-words';
 import { changesUpTo } from '../result/run-result';
 import { RunResultView } from '../result/RunResultView';
+import { SideMark } from '../result/SideMark';
 import { TurnStage } from '../result/TurnStage';
 import { useRunResult } from '../result/useRunResult';
 import { useReveal } from '../shared/Loading';
@@ -48,14 +51,12 @@ import { RunPlayBar } from '../sim/RunPlayBar';
 import { traceLines, type ToolLine } from '../sim/trace';
 import { useTurnClock, useTurnProgress } from '../sim/turnClock';
 import { useRunView } from '../sim/useRunView';
-import { VerdictPanel } from '../sim/VerdictCard';
 import { isJudgedPairVerdict } from '../sim/verdict-stats';
 import { runClock } from '../sim/watch-grid.helpers';
 import { WatchGridPanels } from '../sim/WatchGridPanels';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { reportPassages } from '../../exports/report-passages';
-import { CohortVerdict } from './CohortVerdict';
 import { CommanderTrajectoryCard } from './CommanderTrajectoryCard';
 import { MetricSparklines, ReportFinalFigures, finalFigureLines } from './MetricSparklines';
 import { playWords } from './playWords';
@@ -209,7 +210,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const reactions = useMemo(() => followed.actorIds.map(id => readReactions(state.actors[id]?.events ?? [])), [followed, state.actors]);
   const tools = useMemo(() => traceLines(followed, places).filter((line): line is ToolLine => line.kind === 'tool'), [followed, places]);
   const fates = useMemo(() => readFates([snapshots[aId ?? ''], snapshots[bId ?? '']]), [snapshots, aId, bId]);
-  // The end table keeps every leader, whichever two the report follows.
+  // How every leader stands, and the end table, whichever two the report follows.
+  const compared = useMemo(() => (cohort ? readCohort(state, headers) : null), [state, cohort, headers]);
   const everyone = useMemo(() => (cohort ? collectMetricSeriesCohort(state, getActorColorVar) : []), [state, cohort]);
   const followedSeries = useMemo(() => (cohort ? collectMetricSeries(state, aId, bId) : []), [state, cohort, aId, bId]);
 
@@ -303,13 +305,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const longTime = (one: number) => turnTime(one, result.turns.find(other => other.turn === one)?.time, unit);
   const leaders = actorIds.length;
 
-  // A cohort verdict ranks the leaders that finished: one that stopped or met a provider error is left out of its list.
-  const rankedActors = verdict?.actors;
-  const rankings = verdict?.rankings;
-  const ranked = Array.isArray(rankedActors) ? rankedActors.length : Array.isArray(rankings) ? rankings.length : leaders;
-  const cohortTitle = state.isRunning ? `${leaders} leaders, turn ${state.turn} of ${state.maxTurns}`
-    : verdict?.mode === 'cohort' && typeof verdict.winner === 'string' && !verdict.skipped ? `${verdict.winner} ranks first of ${ranked}`
-      : leaders > 50 ? `${leaders} leaders, compared by their figures` : 'No verdict came back for this run';
+  const everyoneTitle = cohortTitle({ verdict, leaders, turn: state.turn, maxTurns: state.maxTurns, playing: state.isRunning });
   const title = cohort ? `${names[0]} and ${names[1]}` : reading.title;
   const why = cohort ? leadSummary(result, nouns) : reading.why;
 
@@ -346,7 +342,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const fiction = fictionNoteOf(runFacts?.fictionNote, runFacts?.scenarioId);
 
   const passages = () => reportPassages({
-    reading, title: cohort ? cohortTitle : title, why, authored, verdict: verdict ?? null, judged, cohort, fates, details,
+    reading, title: cohort ? everyoneTitle : title, why: compared ? cohortReason(compared, nouns) : why, authored, verdict: verdict ?? null, judged, cohort, fates, details,
     said: (side, one) => reactions[side]?.get(one) ?? [],
     tools: toolbox.list.map(tool => [
       `${tool.n}. ${tool.name}, ${tool.actorName}, ${tool.firstForgedDepartment}, turn ${tool.firstForgedTurn}.`,
@@ -374,18 +370,16 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         {again.notice}
 
         <section id="summary" aria-label="Result" className={styles.summary}>
-          {cohort && <>
-            <div className={styles.cohortHead}>
-              <h1 tabIndex={-1} className={styles.cohortTitle}>{cohortTitle}</h1>
-              <div className={styles.keys}>{keys}</div>
-            </div>
-            {shareNote}
-            {leaders > 50 && verdict?.skipped === true && verdict.reason === 'cohort_too_large' &&
-              <p className={styles.quiet}>No ranking: the judge ranks up to 50 leaders.</p>}
-            {verdict && !verdict.skipped && <VerdictPanel verdict={verdict} shownRun={shownRun} pairTone showOutcome={false} />}
-            <CohortVerdict state={state} />
+          {compared && <CohortResult title={everyoneTitle} as="h1" headingId="report-cohort" verdict={verdict} cohort={compared} nouns={nouns} keys={<div className={styles.keys}>{keys}</div>}
+            marked={places} at={whole || !compared.turns.includes(turn) ? undefined : compared.turns.indexOf(turn)}
+            note={<>
+              {shareNote}
+              {leaders > 50 && verdict?.skipped === true && verdict.reason === 'cohort_too_large' &&
+                <p className={styles.quiet}>No ranking: the judge ranks up to 50 leaders.</p>}
+              {fiction && <p className={styles.quiet}>{fiction}</p>}
+            </>}>
             <LeaderPicker actorIds={actorIds} state={state} picked={[aId, bId]} onPick={setPicked} />
-          </>}
+          </CohortResult>}
           <RunResultView result={result} title={title} why={why} figure={figure} nouns={nouns} authored={authored} verdict={judged}
             as={cohort ? 'h2' : 'h1'} headingId="report-result" keys={cohort ? undefined : keys}
             note={!cohort && (shareNote || fiction) ? <>{shareNote}{fiction && <p className={styles.quiet}>{fiction}</p>}</> : undefined}
@@ -495,7 +489,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   );
 }
 
-/** The two leaders a larger run's report follows, chosen by name. */
+/** The two leaders a larger run's report follows, chosen by name, each beside the mark they are drawn with. */
 function LeaderPicker({ actorIds, state, picked, onPick }: {
   actorIds: readonly string[];
   state: GameState;
@@ -505,11 +499,15 @@ function LeaderPicker({ actorIds, state, picked, onPick }: {
   const nameOf = (id: string) => state.actors[id]?.leader?.name ?? id;
   return (
     <div className={styles.leaderPicker} role="group" aria-label="The two leaders this report follows">
-      {(['First leader', 'Second leader'] as const).map((label, side) => <label key={label}>{label}
-        <select value={picked[side] ?? ''} onChange={event => onPick(side === 0 ? [event.target.value, picked[1]] : [picked[0], event.target.value])}>
-          {actorIds.map((id, place) => <option key={id} value={id} disabled={id === picked[1 - side]}>{place + 1} {nameOf(id)}</option>)}
-        </select>
-      </label>)}
+      <span>Marked here, and followed below:</span>
+      <div>
+        {(['First leader', 'Second leader'] as const).map((label, side) => <label key={label}>
+          <SideMark side={side as 0 | 1} /><span className="sr-only">{label}</span>
+          <select value={picked[side] ?? ''} onChange={event => onPick(side === 0 ? [event.target.value, picked[1]] : [picked[0], event.target.value])}>
+            {actorIds.map((id, place) => <option key={id} value={id} disabled={id === picked[1 - side]}>{place + 1} {nameOf(id)}</option>)}
+          </select>
+        </label>)}
+      </div>
     </div>
   );
 }

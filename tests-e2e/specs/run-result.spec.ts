@@ -98,7 +98,8 @@ const END = '&tab=sim&watchTurn=end';
 /** Brings a part of the report to the top of its box, as the words over it do. */
 const bring = (page: Page, id: string) => report(page).evaluate((root, section) => {
   root.scrollTop += root.querySelector(`#${section}`)!.getBoundingClientRect().top - root.getBoundingClientRect().top - 8;
-}, id);
+}, id).then(() => expect(page.getByRole('navigation', { name: 'Report sections' }).locator(`a[href="#${id}"]`), `the word over the report names the part it shows: ${id}`)
+  .toHaveAttribute('aria-current', 'location'));
 
 /** Every size and every contrast on the part, at the site's reading figures; a mark such as a cross is no word. */
 function readable(measured: readonly TextMeasure[], where: string) {
@@ -477,11 +478,25 @@ test('a run of 24 leaders, and one of 300, follow two of them, the first two unt
       try {
         await expect(report(page).getByRole('heading', { level: 1 })).toBeVisible({ timeout: 45_000 });
         await nothingSideways(page, `${leaders} leaders, ${size.width} px`);
+        // What a typical leader ended with, then where every one of them stands on each figure, the two followed marked on every line.
+        await expect(page.getByTestId('cohort-result').getByTestId('result-reason')).toContainText(/^A typical colony ended with \d+ colonists and \d+% morale\./);
+        const spread = page.getByTestId('leader-spread');
+        await expect(spread.getByRole('rowheader')).toHaveText(['Colonists', 'Morale', 'Food Reserve', 'Power', 'Modules', 'Science']);
+        for (const row of await spread.locator('tbody tr').all()) {
+          await expect(row.locator('[data-side="0"]')).toHaveCount(1);
+          await expect(row.locator('[data-side="1"]')).toHaveCount(1);
+        }
+        readable(await measureText(page, page.getByTestId('cohort-result')), `${leaders} leaders, ${size.width} px`);
         const follow = page.getByRole('group', { name: 'The two leaders this report follows' });
         const names = await follow.getByRole('combobox').evaluateAll(selects => (selects as HTMLSelectElement[]).map(select => select.selectedOptions[0].text.replace(/^\d+ /, '')));
         await expect(result(page).getByRole('heading', { level: 2 })).toHaveText(`${names[0]} and ${names[1]}`);
         await expect(stage(page)).toBeVisible();
         await picture(page, `report-${size.width}-dark-${leaders}-leaders`);
+        for (const id of ['led', 'turns']) {
+          await bring(page, id);
+          await picture(page, `report-${size.width}-dark-${leaders}-leaders-${id}`);
+        }
+        await report(page).evaluate(root => { root.scrollTop = 0; });
         // Another leader for the first: the rest of the report follows.
         const other = await follow.getByRole('combobox', { name: 'First leader' }).locator('option').nth(6).textContent();
         await follow.getByRole('combobox', { name: 'First leader' }).selectOption({ label: other! });

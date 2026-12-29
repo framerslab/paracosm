@@ -32,10 +32,23 @@
 
   tbody th { inline-size: 46%; }
 
+  // A phone's row: who, across it, and under them how it went under each leader.
   @media (width < 600px) {
+    display: block;
     font-size: var(--font-read);
 
-    th, td { padding-inline-end: 8px; }
+    thead, tbody { display: block; }
+
+    tr {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      border-block-end: 1px solid color-mix(in srgb, var(--edge-control) 50%, transparent);
+    }
+
+    thead tr { border-block-end-color: var(--edge-control); }
+    thead th:first-child { display: none; }
+    tbody th { grid-column: 1 / -1; inline-size: auto; padding-block-end: 0; }
+    th, td { padding-inline-end: 8px; border: 0; }
   }
 }
 

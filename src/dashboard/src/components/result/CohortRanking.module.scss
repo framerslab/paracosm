@@ -1,0 +1,111 @@
+// The judge's ranking of a larger run (CohortRanking.tsx): one row a leader.
+
+.ranking {
+  container: cohort-ranking / inline-size;
+  display: grid;
+  gap: 4px;
+  min-inline-size: 0;
+  color: var(--text-1);
+}
+
+// The heading and the key that shows the rest share a row.
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-block-size: 44px;
+}
+
+.title { min-inline-size: 0; font: 600 20px/1.3 var(--sans); }
+
+.allKey {
+  flex: none;
+  min-block-size: 44px;
+  padding-inline: 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+}
+
+.table {
+  inline-size: 100%;
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  th, td {
+    padding: 12px 16px 12px 0;
+    border-block-end: 1px solid color-mix(in srgb, var(--text-1) 16%, transparent);
+    text-align: start;
+    vertical-align: top;
+    overflow-wrap: anywhere;
+  }
+
+  thead th {
+    padding-block: 8px;
+    border-block-end-color: var(--edge-control);
+    font-weight: 600;
+
+    &:first-child { inline-size: 64px; }
+    &:nth-child(2) { inline-size: 200px; }
+    &:last-child { inline-size: auto; }
+  }
+
+  thead .score { inline-size: 104px; }
+}
+
+.rank { font: 500 22px/1.2 var(--mono); }
+.name { font: 600 var(--font-read-body)/1.35 var(--sans); }
+.why { font: 400 var(--font-read-body)/1.45 var(--sans); }
+
+// A score and, under it, how much of ten it is.
+.score {
+  > span { display: block; font: 500 var(--font-read-body)/1.35 var(--mono); }
+
+  > i {
+    display: block;
+    inline-size: calc(100% * var(--score));
+    block-size: 6px;
+    margin-block-start: 4px;
+    border-radius: 1px;
+    background: color-mix(in srgb, var(--text-1) 62%, var(--bg-deep));
+  }
+}
+
+// ── Under a tablet's width: the rank and the name, the four scores on one row, then why ─
+@container cohort-ranking (width < 860px) {
+  .table {
+    display: block;
+
+    tbody { display: block; }
+    thead { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
+    tbody tr {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px 12px;
+      padding-block: 14px;
+      border-block-end: 1px solid color-mix(in srgb, var(--text-1) 16%, transparent);
+    }
+
+    tbody th, tbody td { padding: 0; border: 0; }
+
+    .rank { grid-area: 1 / 1; }
+    .name { grid-area: 1 / 1 / 2 / -1; padding-inline-start: 40px; }
+
+    .score {
+      grid-row: 2;
+
+      &::before { content: attr(data-score); display: block; color: var(--text-2); }
+    }
+
+    .why { grid-area: 3 / 1 / 4 / -1; }
+  }
+}

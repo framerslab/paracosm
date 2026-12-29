@@ -36,6 +36,9 @@ import { fictionNoteOf } from './fiction-notes';
 import { useRecordedHeaderMetrics, useScenarioById } from '../../hooks/useScenario';
 import { PairFigures } from './PairFigures';
 import { pairFigureRows } from './pair-figures';
+import { CohortResult } from '../result/CohortResult';
+import { cohortTitle } from '../result/cohort';
+import { PLAIN_NOUNS } from '../result/result-words';
 import { useRunResult } from '../result/useRunResult';
 import { EmptyTab } from '../layout/EmptyTab';
 import { useOnePressStage, onePressWaitCarried } from '../quickstart/first-screen/onePress';
@@ -363,7 +366,12 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
 
   const verdictPanel = !pair && state.isComplete && verdict?.winner
     ? <Fragment key="verdict">
-      <VerdictPanel verdict={verdict} shownRun={shownRun} />
+      {verdict.mode === 'cohort'
+        ? <section aria-label="Verdict" className={styles.cohortVerdict}>
+          <CohortResult key={shownRun} headingId="watch-verdict-outcome" verdict={verdict} cohort={null} nouns={PLAIN_NOUNS}
+            title={cohortTitle({ verdict, leaders: state.actorIds.length, turn: state.turn, maxTurns: state.maxTurns, playing: false })} />
+        </section>
+        : <VerdictPanel verdict={verdict} shownRun={shownRun} />}
       <VerdictKeys key={shownRun} {...verdictNext} className={styles.verdictKeys} />
     </Fragment>
     : null;

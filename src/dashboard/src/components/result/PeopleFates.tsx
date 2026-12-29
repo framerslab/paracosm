@@ -47,21 +47,21 @@ export function PeopleFates({ fates, result, nouns, authored, places }: {
   return (
     <div className={styles.people}>
       {!result.alone && <p>{fatesLine(fates, result, nouns)}</p>}
-      {fates.length > 0 && <table className={styles.table}>
-        <thead>
-          <tr>
-            <th scope="col">{people ? 'Who' : 'Person'}</th>
-            {SIDES.map(side => <th key={side} scope="col"><SideMark side={side} /><AiWritten authored={authored[side]}>{result.names[side]}</AiWritten></th>)}
+      {fates.length > 0 && <table role="table" className={styles.table}>
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader">{people ? 'Who' : 'Person'}</th>
+            {SIDES.map(side => <th key={side} scope="col" role="columnheader"><SideMark side={side} /><AiWritten authored={authored[side]}>{result.names[side]}</AiWritten></th>)}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {(all ? fates : fates.slice(0, FIRST)).map(fate => (
-            <tr key={fate.agentId}>
-              <th scope="row">
+            <tr role="row" key={fate.agentId}>
+              <th scope="row" role="rowheader">
                 <TalkWithLink agentId={fate.agentId} name={fate.name} colony={places[fate.died[0] === null ? 0 : 1]} from="reports" className={styles.name} />
                 <span className={styles.role}>{[fate.role, departmentName(fate.department)].filter(Boolean).join(', ')}</span>
               </th>
-              {SIDES.map(side => <td key={side} data-died={fate.died[side] !== null || undefined}>
+              {SIDES.map(side => <td role="cell" key={side} data-died={fate.died[side] !== null || undefined}>
                 {fate.died[side] === null ? 'Alive' : <><span className={styles.cross} aria-hidden="true">✕</span>Died, turn {fate.died[side]}</>}
               </td>)}
             </tr>

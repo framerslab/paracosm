@@ -75,6 +75,16 @@ export function amountWords(amount: number, figure: Pick<ResultFigure, 'metric' 
   return /s$/.test(noun) ? `${number} ${noun}` : `${number} ${number === '1' ? 'point' : 'points'} of ${noun}`;
 }
 
+/** Where a figure stands: "38 colonists", "94% morale", "12 months of food", "science at 60". */
+export function levelWords(value: number, figure: Pick<ResultFigure, 'metric' | 'label'>, nouns: ResultNouns = PLAIN_NOUNS): string {
+  const noun = figureNoun(figure, nouns);
+  const { metric } = figure;
+  if (metric.id === 'population') return `${plainNumber(value)} ${noun}`;
+  if (isPercent(metric) || metric.unit === '%') return `${valueWords(value, metric)} ${noun}`;
+  if (metric.unit && !SILENT.has(metric.unit)) return `${valueWords(value, metric)} of ${noun}`;
+  return /[^s]s$/.test(noun) ? `${plainNumber(value)} ${noun}` : `${noun} at ${plainNumber(value)}`;
+}
+
 const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
 
 /** A figure's heading over its chart, its unit said once: "Months of food", "Power, kW", "Morale, %", "Modules". */
@@ -197,7 +207,7 @@ function aloneHeadline(result: RunResult, state: ResultState, nouns: ResultNouns
   const said = [people && valuesAt(people, people.turns.at(-1))[0], first && valuesAt(first, first.turns.at(-1))[0]];
   const parts = [
     said[0] === undefined ? '' : `${plainNumber(said[0])} ${nouns.people.toLowerCase()}`,
-    first && said[1] !== undefined ? amountWords(said[1], first, nouns) : '',
+    first && said[1] !== undefined ? levelWords(said[1], first, nouns) : '',
   ].filter(Boolean);
   const verb = state.kind === 'playing' ? 'has' : state.kind === 'stopped' ? 'stopped with' : 'ends with';
   return parts.length > 0 ? `${whose} ${verb} ${listed(parts)}` : `${whose}, turn by turn`;
@@ -230,6 +240,8 @@ export function reason(result: RunResult, state: ResultState, figure: ResultFigu
   // A run nobody judged says first how its two ended, and the sentence after it goes on about the same colony.
   const ended = state.kind === 'unjudged' || state.kind === 'stopped';
   if (ended) said.push(`${possessive(names[winner])} ${nouns.settlement} ${holds(figure, winner, nouns, false)}.`);
+  // Three sentences at most: with how it ended said, what both began with makes way for what happened.
+  const brief = () => (said.length > 3 ? said.slice(1) : said);
   const loser = otherSide(winner);
   const [won, lost] = [risksOf(result, winner), risksOf(result, loser)];
   const careful = won.plans > 0 && won.risks === 0 && lost.risks > 0;
@@ -241,7 +253,7 @@ export function reason(result: RunResult, state: ResultState, figure: ResultFigu
     const amount = amountWords(effectOn(cost, figure.metric.id, false)!.amount, figure, nouns);
     said.push(`At turn ${since.turn} ${kindOf(cost)} failed and cost ${possessive(names[loser])} ${nouns.settlement} ${amount}.`);
     said.push(careful ? `${names[winner]} took no risks and led from there.` : `${names[winner]} led from there.`);
-    return said;
+    return brief();
   }
   if (since && since.turn !== result.turns[0]?.turn && gain) {
     const amount = amountWords(effectOn(gain, figure.metric.id, true)!.amount, figure, nouns);
@@ -257,7 +269,7 @@ export function reason(result: RunResult, state: ResultState, figure: ResultFigu
   else if (won.plans > 0 && lost.plans > 0 && won.risks !== lost.risks) {
     said.push(`${names[0]} took ${risksOf(result, 0).risks} risks, ${names[1]} ${risksOf(result, 1).risks}.`);
   }
-  return said;
+  return brief();
 }
 
 function aloneReason(result: RunResult, nouns: ResultNouns): string[] {

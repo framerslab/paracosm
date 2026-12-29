@@ -290,35 +290,27 @@
 }
 
 // ── A run of three leaders or more ──────────────────────────────────────
-.cohortHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  justify-content: space-between;
-  gap: 12px 24px;
-}
-
-.cohortTitle {
-  flex: 1 1 320px;
-  font: 600 26px/1.2 var(--sans);
-  text-wrap: balance;
-
-  @media (width >= 600px) { font-size: 34px; }
-  @media (width >= 1100px) { font-size: 40px; }
-}
-
 .leaderPicker {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 24px;
-  margin-block-start: 12px;
+  align-items: center;
+  gap: 4px 16px;
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  // The two choices keep one row at every width.
+  > div {
+    display: flex;
+    flex: 0 1 auto;
+    gap: 16px;
+    min-inline-size: 0;
+  }
 
   label {
     display: inline-flex;
+    flex: 0 1 auto;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-inline-size: 0;
-    font: 600 var(--font-read)/1.4 var(--sans);
   }
 
   select { min-inline-size: 0; }

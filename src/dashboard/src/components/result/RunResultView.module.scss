@@ -76,14 +76,17 @@
 }
 
 .reasonsKey {
+  // It keeps to one line, and takes a second only where its words are wider than the page.
+  display: inline-block;
+  max-inline-size: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
+  text-align: start;
   text-decoration: underline;
   text-underline-offset: 4px;
-  white-space: nowrap;
   cursor: pointer;
 
   &:hover { text-decoration-thickness: 2px; }

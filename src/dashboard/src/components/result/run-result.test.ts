@@ -168,7 +168,7 @@ describe('other ends', () => {
     const revenue = runOf({ arr: [[6, 9], [6, 6]] }, [{ id: 'arr', format: 'number', label: 'ARR', unit: 'USD' }]);
     assert.deepEqual(reason(revenue, { kind: 'unjudged' }, storyFigure(revenue, undefined), lab).map(said => said.replace(/\u00a0/g, ' ')),
       ['Mira Sol’s lab ended ahead on ARR, 9 USD to 6.', 'It went ahead at turn 2 and stayed there.']);
-    const science = runOf({ science: [[12, 18], [10, 12]] }, [HEADERS[5]]);
+    const science = runOf({ scienceOutput: [[12, 18], [10, 12]] }, [HEADERS[5]]);
     assert.deepEqual(reason(science, { kind: 'stopped', turn: 2 }, storyFigure(science, undefined), NOUNS),
       ['Mira Sol’s colony ended ahead on science, 18 to 12.', 'It led from the first turn.']);
   });

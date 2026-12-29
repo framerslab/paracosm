@@ -243,6 +243,7 @@ td.since { color: var(--text-2); }
 
     // The frame would cross the values between two rows: the turn's number carries it alone.
     [data-on] { border-width: 0 !important; }
+    thead [data-on] { border-block-end-width: 1px !important; }
     thead [data-on] button > span { border-width: 2px; }
   }
 

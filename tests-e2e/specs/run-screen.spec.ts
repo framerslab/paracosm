@@ -120,15 +120,16 @@ const tones = (element: Locator) => element.evaluate(node => {
   return { color, backgroundColor, borderBlockEndColor, borderBlockStartColor };
 }, undefined, { timeout: 10_000 });
 
-async function expectInkOutsideCanvas(watch: Locator) {
-  const offenders = await watch.evaluate(root => {
+/** Nothing off the colonies' canvas is in the second leader's colour. At the verdict its marks, points and bars are, and only words must not be. */
+async function expectInkOutsideCanvas(watch: Locator, words = false) {
+  const offenders = await watch.evaluate((root, words) => {
     const swatch = document.createElement('span');
     swatch.style.color = 'var(--eng)';
     root.append(swatch);
     const teal = getComputedStyle(swatch).color;
     swatch.remove();
     return Array.from(root.querySelectorAll('*'))
-      .filter(element => element.tagName !== 'CANVAS' && element.getClientRects().length > 0)
+      .filter(element => element.tagName !== 'CANVAS' && element.getClientRects().length > 0 && (!words || element.textContent?.trim()))
       .filter(element => {
         const style = getComputedStyle(element);
         return [style.color, style.backgroundColor, style.borderTopColor, style.borderRightColor, style.borderBottomColor, style.borderLeftColor].includes(teal);
@@ -139,7 +140,7 @@ async function expectInkOutsideCanvas(watch: Locator) {
         label: element.getAttribute('aria-label'),
         text: element.textContent?.trim().slice(0, 80),
       }));
-  });
+  }, words);
   expect(offenders).toEqual([]);
 }
 
@@ -251,7 +252,7 @@ test('one turn compares the two decisions while they arrive', async ({ browser }
         await release(page, runKey, 'verdict');
         await expect((await openReasons(verdictRegion(page))).getByText('Stored water protected the colony.', { exact: true })).toBeVisible();
         await expect(watch.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
-        await expectInkOutsideCanvas(watch);
+        await expectInkOutsideCanvas(watch, true);
       } finally {
         await page.request.post('/clear');
         await context.close();
@@ -1942,7 +1943,11 @@ test('the verdict keeps its run’s fiction note and reads each recorded field o
     await expect(verdict.getByTestId('judge-scores').getByRole('definition')).toHaveCount(8);
     expect(await verdict.evaluate(node => {
       const edge = node.getBoundingClientRect().left + node.clientWidth + 1;
-      const past = [...node.querySelectorAll('*')].filter(part => part.getBoundingClientRect().right > edge)
+      const held = (part: Element) => {
+        for (let up = part.parentElement; up && up !== node; up = up.parentElement) if (getComputedStyle(up).overflowX !== 'visible') return true;
+        return false;
+      };
+      const past = [...node.querySelectorAll('*')].filter(part => part.getBoundingClientRect().right > edge && !held(part))
         .map(part => `${part.tagName.toLowerCase()}.${part.getAttribute('class') ?? ''} "${(part.textContent ?? '').slice(0, 30)}"`);
       return node.scrollWidth > node.clientWidth + 1 ? past : [];
     }), 'nothing of the verdict runs past its edge').toEqual([]);
