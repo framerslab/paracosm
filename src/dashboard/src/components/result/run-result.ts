@@ -12,7 +12,7 @@ import type { GameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import type { RunFacts } from '../../hooks/useSSE';
 import { headerMetricValue } from '../layout/StatsBar.helpers';
-import { isAiWritten, isAiWrittenPassage } from '../shared/authorship';
+import { isAiWrittenPassage } from '../shared/authorship';
 import { figureLabel, pairFigureRows } from '../sim/pair-figures';
 import { pairTurnAt, type PairDecision } from '../sim/pair-turn';
 import { scenarioStatRows } from '../sim/verdict-stats';
@@ -150,6 +150,10 @@ function readFigure(row: ReturnType<typeof pairFigureRows>[number], label: strin
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
+/** Whether a record lists a field among the ones a model wrote. */
+const wrote = (source: Record<string, unknown> | undefined, field: string): boolean =>
+  Array.isArray(source?.aiWrittenFields) && source.aiWrittenFields.includes(field);
+
 /** A crisis's title up to its colon, where words follow it: the rest opens with the crisis. */
 export function shortTitle(title: string): string {
   const colon = title.indexOf(':');
@@ -181,7 +185,7 @@ function readPlan(side: PairDecision | undefined, eventIndex: number, measures: 
   return {
     eventIndex,
     crisis: shortTitle(crisisWhole), crisisWhole, crisisText,
-    crisisAuthored: isAiWritten(side.crisis, 'title'), crisisTextAuthored: isAiWritten(side.crisis, 'description'),
+    crisisAuthored: wrote(side.crisis, 'title'), crisisTextAuthored: wrote(side.crisis, 'description'),
     decision, decisionAuthored: isAiWrittenPassage(side.choice, 'decision', decision),
     rationale, rationaleAuthored: isAiWrittenPassage(side.choice, 'rationale', rationale),
     outcome,
