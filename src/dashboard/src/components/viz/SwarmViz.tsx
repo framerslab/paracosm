@@ -851,8 +851,12 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     onNavigateToChat?.(name, agentId, colony);
   }, [onNavigateToChat]);
 
-  // Media-query hooks run on every render, the empty state's included.
-  const touchKeys = useMediaQuery(TOUCH_KEYS_QUERY);
+  // Media-query hooks run on every render, the empty state's included. Under 900 px of room the row's keys fold into
+  // More and the timeline keeps its turns alone: in a narrow window, and in one under 1,300 px whose side an open
+  // conversation takes (400 px from 1,100 px, App.module.scss).
+  const narrowWindow = useMediaQuery(TOUCH_KEYS_QUERY);
+  const windowOfTwo = useMediaQuery('(min-width: 1100px) and (max-width: 1299.98px)');
+  const touchKeys = narrowWindow || windowOfTwo && talk?.open === true;
 
   // The run view's field, lines and cards for the leaders on screen. A run of 3 or more leaders reads its own two alone.
   const watched = useMemo(() => isCohort ? { ...state, actorIds: shownIds } : state, [isCohort, state, shownIds]);
@@ -1121,9 +1125,9 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       className={styles.jumpLatest}
     >
       Latest · T{maxTurn}
-      <span className={styles.jumpLatestBehind}>
+      {!touchKeys && <span className={styles.jumpLatestBehind}>
         ({maxTurn - 1 - currentTurn} turn{maxTurn - 1 - currentTurn === 1 ? '' : 's'} behind)
-      </span>
+      </span>}
     </button>
   );
 

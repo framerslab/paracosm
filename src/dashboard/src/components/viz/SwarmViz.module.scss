@@ -367,10 +367,6 @@ $read-size: 15px;
   text-overflow: ellipsis;
 }
 
-@media (width < 900px) {
-  .jumpLatestBehind { display: none; }
-}
-
 .toast {
   align-self: center;
   max-width: 520px;

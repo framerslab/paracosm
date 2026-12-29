@@ -603,6 +603,12 @@ test("the play bar and Visualization's row stay one row with the Talk key, at 32
           await talk.click();
           await expect(chat(page)).toBeVisible();
           await expectOneRow(bar, `${where}, open`);
+          if (tab === 'viz') {
+            // The timeline has room for its turns, and ends with the fields.
+            const timeline = panel.getByTestId('viz-timeline');
+            expect((await boxOf(timeline.getByRole('list', { name: 'Turns', exact: true }))).width, `${where}, open: the turns`).toBeGreaterThanOrEqual(180);
+            expect(await timeline.evaluate(row => row.scrollWidth - row.clientWidth), `${where}, open: the timeline`).toBeLessThanOrEqual(0);
+          }
           await expect(talk, `${where}, open`).toBeInViewport({ ratio: 0.99 });
           await expectNoSideways(page, `${where}, open`);
           await picture(page, `${tab}-open-${width}-dark`);
@@ -636,12 +642,36 @@ test('from 600 to 1099 px it stands over the run\'s right side, which keeps its 
       await expectNoSideways(page, where);
       await picture(page, `${tab}-over-${size.width}x${size.height}-dark`);
       await person(page, 'Erik Lindqvist').click();
-      await expect(messageTo(page, 'Erik')).toBeInViewport();
+      // In a short window too the field, the x and the head of the conversation, the notice, are in view together.
+      await expect(messageTo(page, 'Erik')).toBeInViewport({ ratio: 0.99 });
       await expect(closeKey(page)).toBeInViewport({ ratio: 0.99 });
+      await expect(chat(page).getByRole('region', { name: 'People', exact: true })).toBeHidden();
+      await expect(chat(page).getByText(/^You are talking with simulated people\./).last()).toBeInViewport({ ratio: 0.99 });
       await picture(page, `${tab}-over-conversation-${size.width}x${size.height}-dark`);
     } finally {
       await context.close();
     }
+  }
+});
+
+test('the question field stands clear of the consent bar, as the play bar does', async ({ browser, request }, info) => {
+  const { context, page } = await open(browser, info, `/sim?replay=${await savedRun(request)}&tab=sim&watchTurn=3`, { size: PHONE });
+  try {
+    await onTurn(page, 3);
+    // This server carries no consent bar: one of its shape, by the id the page looks for.
+    await page.evaluate(() => {
+      const bar = document.createElement('div');
+      bar.id = 'pcc';
+      bar.style.cssText = 'position: fixed; inset: auto 0 0; height: 220px; z-index: 2147483000; background: #333';
+      document.body.append(bar);
+    });
+    await talkKey(watch(page)).click();
+    await person(page, 'Erik Lindqvist').click();
+    await expect.poll(async () => { const box = await boxOf(messageTo(page, 'Erik')); return box.y + box.height; }).toBeLessThanOrEqual(PHONE.height - 220);
+    await page.evaluate(() => document.getElementById('pcc')!.remove());
+    await expect.poll(async () => { const box = await boxOf(messageTo(page, 'Erik')); return box.y + box.height; }).toBeGreaterThan(PHONE.height - 220);
+  } finally {
+    await context.close();
   }
 });
 

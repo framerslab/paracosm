@@ -77,8 +77,14 @@ $wide: 1440px;
   }
 
   // Beside the run the title's row stays over the people as they scroll
-  // (.titleRow): what is brought into view stands under it.
-  :where([data-chat-place='beside']) & { scroll-padding-block-start: 88px; }
+  // (.titleRow): what is brought into view stands under it. A scroll that
+  // reaches the panel's end moves nothing of the run's page, and the field
+  // stands clear of the consent bar (useConsentCover).
+  :where([data-chat-place='beside']) & {
+    padding-block-end: var(--consent-cover, 0px);
+    overscroll-behavior: contain;
+    scroll-padding-block-start: 88px;
+  }
 }
 
 :global(.light) .layout {
@@ -1266,6 +1272,13 @@ button.link {
   }
 
   @include narrow { padding: 16px; }
+
+  // Beside the run a short window keeps this much of the messages in view: past it the panel itself scrolls, under
+  // the head's row and over the field.
+  :where([data-chat-place='beside']) & {
+    min-block-size: 160px;
+    overscroll-behavior: contain;
+  }
 }
 
 .log {

@@ -48,6 +48,7 @@ import { WarningGlyph } from './WarningGlyph';
 import { copyHead, readSources, reportsNamed, type AnswerSource } from './answerEvents';
 import { pairedAskingAt } from './pairing';
 import { markKeyRefused } from '../settings/refusedKeys';
+import { useConsentCover } from '../settings/useConsentCover';
 import { readAnswerStream } from './answerStream';
 import {
   hasLinkOrigin, sendAnswer, sendChatOpen, sendMessageSend, sendPersonChoose, takeLinkOrigin,
@@ -267,6 +268,9 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   const noticeId = useId();
   const turnsId = useId();
   const listId = useId();
+  // How much of the panel the consent bar covers: beside a run it keeps that much room at its foot, as the play bar does.
+  const layoutRef = useRef<HTMLDivElement>(null);
+  useConsentCover(layoutRef);
 
   // The run on screen. The panel stays mounted behind the other tabs, so
   // while it is hidden it keeps the reading it had rather than building a
@@ -635,11 +639,12 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   useEffect(() => {
     const scroller = scrollerRef.current;
     if (!scroller || !pinned.current) return;
-    scroller.scrollTop = scroller.scrollHeight;
-    if (!beside) return;
-    // Beside the run the view is short: the events that open under an answer would take its words out of it. Once an
-    // answer outgrows the view, its question stands at the view's head, with the words under it, and the reader scrolls on.
+    // Beside the run the view is short. A conversation with nothing asked opens at its head, on the notice and the
+    // questions, and the events that open under an answer would take its words out of the view: once an answer outgrows
+    // it, its question stands at the view's head, with the words under it, and the reader scrolls on.
     const at = messages.findLastIndex(message => message.role === 'user');
+    scroller.scrollTop = beside && at < 0 ? 0 : scroller.scrollHeight;
+    if (!beside) return;
     const question = `${selectedKey}#${at}`;
     const over = logRef.current?.children[at]?.getBoundingClientRect().top;
     if (over === undefined || headed.current === question) return;
@@ -2019,6 +2024,7 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
 
   return (
     <div
+      ref={layoutRef}
       className={styles.layout}
       role="region"
       aria-label={words.HEADING}

@@ -67,6 +67,16 @@
   }
 }
 
+// It comes in from the run's side, as quickly as a card pinned from a field does.
+@media (prefers-reduced-motion: no-preference) {
+  .chatBeside { animation: beside-in 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+
+@keyframes beside-in {
+  from { opacity: 0; transform: translateX(16px); }
+  to { opacity: 1; transform: none; }
+}
+
 @media (min-width: 1100px) {
   .main[data-chat-beside] {
     --chat-beside-width: 400px;
