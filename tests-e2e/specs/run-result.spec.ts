@@ -65,3 +65,25 @@ for (const look of LOOKS) {
     });
   }
 }
+
+for (const look of LOOKS) {
+  for (const size of SIZES) {
+    test(`a report opens on the run's result, ${size.width} px, ${look}`, async ({ browser }) => {
+      test.setTimeout(90_000);
+      const { context, page } = await open(browser, { size, look, at: '&tab=reports' });
+      try {
+        const report = page.getByRole('region', { name: 'Turn-by-turn report', exact: true });
+        await expect(report.getByRole('heading', { level: 1, name: 'Dietrich Voss wins with more than twice the food', exact: true })).toBeVisible({ timeout: 30_000 });
+        await expect(report.locator('[data-person]').first()).toBeAttached();
+        await nothingSideways(page, `${size.width} px`);
+        await picture(page, `report-${size.width}-${look}`);
+        for (const [i, id] of ['led', 'turns', 'people', 'report-details'].entries()) {
+          await report.evaluate((root, section) => root.querySelector(`#${section}`)!.scrollIntoView({ block: 'start' }), id);
+          await picture(page, `report-${size.width}-${look}-${i + 2}-${id}`);
+        }
+      } finally {
+        await context.close();
+      }
+    });
+  }
+}

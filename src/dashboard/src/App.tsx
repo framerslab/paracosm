@@ -2664,6 +2664,7 @@ function AppContent() {
                     ...gameState, cost: { totalTokens: 0, totalCostUSD: 0, llmCalls: 0 }, costByActor: {},
                   }} verdict={ownVerdict ?? sse.verdict} shownRun={shownRun} runFacts={sse.runFacts}
                     replay={replaySessionId} onSave={menuSave ?? handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
+                    shareUrl={verdictRunId === null ? null : buildReplayShareUrl(window.location.origin, verdictRunId, 'reports')}
                     provenance={sse.provenance} reportSections={scenario.ui.reportSections} feedRead={sse.feedRead}
                     scenarioRetrying={scenarioFailed} feedFailed={sse.status === 'error'} retryFeed={sse.reconnect}
                     runStarting={runStarting} />}

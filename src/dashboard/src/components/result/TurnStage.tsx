@@ -33,6 +33,8 @@ export interface Reaction {
 
 const TABS = [['reasons', 'Reasons'], ['reports', 'Reports'], ['people', 'People'], ['tools', 'Tools']] as const;
 type Tab = typeof TABS[number][0];
+/** The part of a scenario's report a tab shows, where a scenario can leave it out. */
+const PART: Partial<Record<Tab, string>> = { reports: 'departments', people: 'quotes' };
 
 /** How many of a turn's voices stand before the rest are asked for. */
 const VOICES = 3;
@@ -103,7 +105,7 @@ function Tools({ tools, name }: { tools: readonly ToolLine[]; name: string }) {
   ))}</>;
 }
 
-export function TurnStage({ turn, words, before, after, names, authored, nouns, figure, alone, timeOf, colonies, places, said, tools, again, onTurn, onTab }: {
+export function TurnStage({ turn, words, before, after, names, authored, nouns, figure, alone, timeOf, colonies, places, records, said, tools, again, onTurn, onTab }: {
   turn: ResultTurn;
   words: TurnWords;
   /** The turns either side of it, for the keys at its foot. */
@@ -120,6 +122,8 @@ export function TurnStage({ turn, words, before, after, names, authored, nouns, 
   colonies: ReactNode;
   /** The leaders' places among the run's, from 0, for the links to its people. */
   places: readonly [number, number];
+  /** The parts of a turn the scenario reports on: 'departments', 'quotes'. A scenario that names none shows them all. */
+  records?: readonly string[];
   said: readonly [readonly Reaction[], readonly Reaction[]];
   tools: readonly [readonly ToolLine[], readonly ToolLine[]];
   /** The key that runs again from this turn, where the run can. */
@@ -128,6 +132,7 @@ export function TurnStage({ turn, words, before, after, names, authored, nouns, 
   /** A tab was opened by the reader: a run that plays holds its turn. */
   onTab?: () => void;
 }) {
+  const tabs = TABS.filter(([key]) => !records?.length || PART[key] === undefined || records.includes(PART[key]!));
   const [tab, setTab] = useState<Tab>('reasons');
   const id = useId();
   const keys = useRef<HTMLDivElement>(null);
@@ -138,12 +143,12 @@ export function TurnStage({ turn, words, before, after, names, authored, nouns, 
     onTab?.();
   };
   const onKey = (event: KeyboardEvent<HTMLDivElement>) => {
-    const at = TABS.findIndex(([key]) => key === tab);
-    const to = event.key === 'ArrowRight' ? (at + 1) % TABS.length : event.key === 'ArrowLeft' ? (at + TABS.length - 1) % TABS.length
-      : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : -1;
+    const at = tabs.findIndex(([key]) => key === tab);
+    const to = event.key === 'ArrowRight' ? (at + 1) % tabs.length : event.key === 'ArrowLeft' ? (at + tabs.length - 1) % tabs.length
+      : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : -1;
     if (to < 0) return;
     event.preventDefault();
-    choose(TABS[to][0]);
+    choose(tabs[to][0]);
     keys.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[to]?.focus();
   };
 
@@ -185,7 +190,7 @@ export function TurnStage({ turn, words, before, after, names, authored, nouns, 
 
       <div className={styles.records}>
         <div ref={keys} role="tablist" aria-label={`What turn ${turn.turn} recorded`} className={styles.tabs} onKeyDown={onKey}>
-          {TABS.map(([key, label]) => <button key={key} type="button" role="tab" id={`${id}-tab-${key}`} aria-selected={tab === key}
+          {tabs.map(([key, label]) => <button key={key} type="button" role="tab" id={`${id}-tab-${key}`} aria-selected={tab === key}
             aria-controls={`${id}-panel`} tabIndex={tab === key ? 0 : -1} onClick={() => choose(key)}>{label}</button>)}
         </div>
         <div role="tabpanel" id={`${id}-panel`} aria-labelledby={`${id}-tab-${tab}`} className={styles.panel}>

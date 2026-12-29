@@ -193,7 +193,7 @@ export function WatchGridPanels({
 
   return (
     <div className={styles.pair} data-watch-place={layout === 'report' || layout === 'result' || layout === 'library' && !onSelectPlace ? undefined : place + 1} data-layout={layout} data-final={final}
-      data-stage={stage ? '' : undefined} data-colonies={stage ? actorIds.length : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
+      data-stage={stage ? '' : undefined} data-colonies={stage || layout === 'result' ? actorIds.length : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
       {onSelectPlace && <OneRowScroller label="leaders" role="tablist" ariaLabel="Shown colony" className={styles.placeSwitch} rowClassName={styles.placeRow}>
         {actorIds.map((id, index) => {
           const leader = state.actors[id]?.leader;

@@ -606,10 +606,8 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   // The heads share one row, so the two fields start and end together whatever their words take.
   grid-template-rows: auto minmax(var(--watch-colony-height), 1fr) auto auto;
-  gap: 8px 16px;
+  gap: 0 16px;
   block-size: 100%;
-
-  @media (width >= 600px) { column-gap: 16px; }
 
   .column {
     display: grid;
@@ -641,7 +639,9 @@
   }
 
   .below:not(:empty) { grid-row: 3; padding-block-start: 8px; }
-  .legend { padding-inline: 0; }
+  .legend { margin-block-start: 8px; padding-inline: 0; }
+
+  &[data-colonies='1'] { grid-template-columns: minmax(0, 1fr); }
 }
 
 .resultHead {

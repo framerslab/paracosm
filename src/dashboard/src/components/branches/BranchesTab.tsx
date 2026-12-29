@@ -28,9 +28,8 @@ export function BranchesTab() {
         <h2>No branches yet</h2>
         <p>
           Run a simulation with snapshot capture enabled (default for dashboard runs),
-          then open the <strong>Reports</strong> tab and click{' '}
-          <code>&#x21B3; Fork at {labels.Time} N</code> on any completed turn to branch
-          with a different leader.
+          then open the <strong>Reports</strong> tab and press{' '}
+          <strong>Run again from turn N</strong> on any turn to branch with a different leader.
         </p>
       </div>
     );

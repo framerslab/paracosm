@@ -1,6 +1,6 @@
 /**
  * ForkModal (Tier 2 Spec 2B). Opens when the user clicks the
- * `↳ Fork at {Time} N` button in a Reports-tab turn row. Lets the
+ * "Run again from turn N" key of a turn in Reports. Lets the
  * user override the leader, optionally override the seed, and
  * optionally inject custom events, then fires the fork-POST to
  * `/setup` via the `onConfirm` callback.
@@ -126,7 +126,7 @@ export function ForkModal(props: ForkModalProps) {
       >
         <header className={styles.header}>
           <h3 id="fork-modal-title">
-            Fork at {labels.Time} {atTurn}
+            Run again from turn {atTurn}
           </h3>
           <button
             type="button"

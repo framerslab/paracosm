@@ -6,32 +6,6 @@
  */
 import type { GameState } from '../../hooks/useGameState';
 
-export type OutcomeKey =
-  | 'conservative_success'
-  | 'conservative_failure'
-  | 'risky_success'
-  | 'risky_failure';
-
-/** Four known outcome keys map to matching Badge colors; unknown falls back. */
-export function outcomeColor(outcome: string | undefined): string {
-  switch (outcome) {
-    case 'conservative_success': return 'var(--green)';
-    case 'risky_success':        return 'var(--amber)';
-    case 'conservative_failure': return 'var(--rust-dim, var(--rust))';
-    case 'risky_failure':        return 'var(--rust)';
-    default:                     return 'var(--text-3)';
-  }
-}
-
-/** Shared when both sides ran the same first event title, divergent otherwise. */
-export function classifyTurn(
-  aFirstTitle: string | undefined,
-  bFirstTitle: string | undefined,
-): 'shared' | 'divergent' {
-  if (!aFirstTitle || !bFirstTitle) return 'divergent';
-  return aFirstTitle === bFirstTitle ? 'shared' : 'divergent';
-}
-
 /** Per-actor entry in the cohort metric series. */
 export interface CohortMetricSeriesPoint {
   actorId: string;
@@ -144,32 +118,4 @@ export function collectMetricSeriesCohort(
       points: p.events ? seriesForSide(p.events, def.id) : [],
     })),
   }));
-}
-
-export interface RunStripCell {
-  turn: number;
-  time?: number;
-  diverged: boolean;
-  a: { title?: string; outcome?: string; category?: string };
-  b: { title?: string; outcome?: string; category?: string };
-}
-
-/** Build a cell per turn from the existing `turns` map ReportView already derives. */
-export function collectRunStripData(
-  turns: Array<[number, {
-    a: { time?: number; events: Map<number, { title?: string; outcome?: string; category?: string }> };
-    b: { time?: number; events: Map<number, { title?: string; outcome?: string; category?: string }> };
-  }]>,
-): RunStripCell[] {
-  return turns.map(([turnNum, sides]) => {
-    const aFirst = sides.a.events.get(0);
-    const bFirst = sides.b.events.get(0);
-    return {
-      turn: turnNum,
-      time: sides.a.time ?? sides.b.time,
-      diverged: classifyTurn(aFirst?.title, bFirst?.title) === 'divergent',
-      a: { title: aFirst?.title, outcome: aFirst?.outcome, category: aFirst?.category },
-      b: { title: bFirst?.title, outcome: bFirst?.outcome, category: bFirst?.category },
-    };
-  });
 }

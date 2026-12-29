@@ -1,6 +1,5 @@
-// Migrated from inline `style={{}}` per the no-inline-styles convention.
-// Dynamic values (per-side leader color, mood color, stat tone, divergence
-// tint) flow in via CSS custom properties set on the consuming element.
+// A run's report (ReportView.tsx): the row of words over it, the report, which
+// scrolls inside its own box, and the bar that plays the run at its foot.
 
 .empty {
   flex: 1;
@@ -8,179 +7,236 @@
   scrollbar-gutter: var(--scrollbar-gutter);
   // The page frame (assets/site-header.css), the scrollbar's width given
   // back from the right inset.
-  padding: var(--space-section) var(--page-inset-end) var(--space-section) var(--page-inset);
+  padding: 40px var(--page-inset-end) 40px var(--page-inset);
   background: var(--bg-deep);
-}
+  color: var(--text-1);
+  font: 400 var(--font-read-body)/1.5 var(--sans);
 
-.emptyMsg {
-  color: var(--text-3);
-  font-size: var(--font-lg);
-  text-align: center;
-  padding: 40px;
-}
-
-.emptyMsgRunning {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  flex-wrap: wrap;
+  > p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    margin: 0;
+  }
 }
 
 .emptySpinner {
-  width: 18px;
-  height: 18px;
-  border: 2px solid color-mix(in srgb, var(--text-3) 30%, transparent);
-  border-top-color: var(--text-3);
+  flex: none;
+  inline-size: 18px;
+  block-size: 18px;
+  border: 2px solid color-mix(in srgb, var(--text-2) 30%, transparent);
+  border-block-start-color: var(--text-2);
   border-radius: 50%;
-  animation: reportEmptySpinnerRotate 0.9s linear infinite;
-  flex-shrink: 0;
+  animation: report-wait 0.9s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .emptySpinner { animation: none; }
 }
 
-@keyframes reportEmptySpinnerRotate {
+@keyframes report-wait {
   to { transform: rotate(360deg); }
 }
 
 .layout {
   display: flex;
   flex: 1;
-  gap: 12px;
-  width: 100%;
-  min-height: 0;
-  min-width: 0;
-  box-sizing: border-box;
-  // The page frame (assets/site-header.css): the report and its contents
-  // rail start and end where the header's row does.
-  padding-inline: var(--page-inset);
+  flex-direction: column;
+  min-block-size: 0;
+  min-inline-size: 0;
+  background: var(--bg-deep);
 }
 
-.scroll {
-  flex: 1;
-  min-width: 0;
-  overflow-y: auto;
-  padding-block: 16px 24px;
-  scroll-padding-block-start: 64px;
-  overflow-wrap: anywhere;
-  color: var(--text-1);
-  background: var(--bg-deep);
+// ── The report's parts, one row of words ────────────────────────────────
+.words {
+  flex: none;
+  padding-inline: var(--page-inset);
 
-  @media (width >= 1024px) { scroll-padding-block-start: 16px; }
+  a {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    min-block-size: 44px;
+    border-block: 3px solid transparent;
+    color: var(--text-1);
+    font: 400 var(--font-read-body)/1.3 var(--sans);
+    text-decoration: none;
+    white-space: nowrap;
 
-  // Under 1,024 px the report is the frame's last column: its scrollbar
-  // stands in the gutter beside the frame (--scrollbar-w,
-  // assets/site-header.css). From 1,024 px the contents rail ends the row.
-  @media (width < 1024px) {
-    margin-inline-end: calc(-1 * var(--scrollbar-w));
-    scrollbar-gutter: var(--scrollbar-gutter);
+    &:hover { border-block-end-color: var(--edge-control); }
+    &[aria-current='location'] { border-block-end-color: var(--text-1); }
+
+    @media (width < 600px) { min-inline-size: 44px; justify-content: center; font-size: var(--font-read); }
   }
 }
 
-.reportHead {
+.wordRow { gap: 32px; }
+@media (width < 600px) { .wordRow { gap: 16px; } }
+
+// ── The report ──────────────────────────────────────────────────────────
+.scroll {
+  // Sized by this box, so the first screen holds the whole result (`cqb`).
+  container: report-body / size;
+  flex: 1 1 0;
+  min-block-size: 0;
+  min-inline-size: 0;
+  overflow: hidden auto;
+  scrollbar-gutter: var(--scrollbar-gutter);
+  padding: 8px var(--page-inset-end) 32px var(--page-inset);
+  scroll-padding-block-start: 8px;
+  color: var(--text-1);
+  font: 400 var(--font-read-body)/1.5 var(--sans);
+  overflow-wrap: anywhere;
+}
+
+.summary { display: grid; gap: 20px; min-inline-size: 0; }
+
+@media (width >= 1100px) {
+  .result {
+    --result-field: 168px;
+
+    min-block-size: calc(100cqb - 16px);
+  }
+}
+
+.section {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 12px;
+  margin-block-start: 56px;
+  min-inline-size: 0;
 
-  h1, p { margin: 0; }
-  h1 { font-size: var(--font-3xl); font-weight: 600; }
+  > p { margin: 0; }
+
+  > h2 {
+    font: 600 24px/1.25 var(--sans);
+
+    @media (width >= 600px) { font-size: 30px; }
+
+    &:focus-visible {
+      outline: var(--focus-ring-width) solid var(--amber);
+      outline-offset: 4px;
+    }
+  }
 }
 
-.outcome {
-  font-size: var(--font-read-body);
-  font-weight: 600;
-  text-wrap: balance;
+.lead { max-inline-size: 90ch; }
+.quiet { margin: 0; color: var(--text-2); font: 400 var(--font-read)/1.4 var(--sans); }
+.runLine { color: var(--text-2); font: 400 var(--font-read)/1.4 var(--sans); }
+.notice { margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--edge-control); border-radius: var(--radius-md); }
+
+// The card of a person pressed on a field opens under the field.
+.fieldCard {
+  max-inline-size: 640px;
+  margin-block-start: 12px;
 }
 
-.runLine { font-size: var(--font-read); color: var(--text-3); }
-
-.runPicker {
+// ── Keys ────────────────────────────────────────────────────────────────
+.keys {
+  position: relative;
   display: flex;
-  align-items: start;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-// Rows of keys stay one row at every width: a key's words wrap inside it.
-.reportActions, .forkControls {
-  display: flex;
-  align-items: start;
-  gap: 8px;
   flex-wrap: nowrap;
-  min-width: 0;
-
-  > * { min-width: 0; }
+  align-items: start;
+  gap: 12px;
+  min-inline-size: 0;
 }
 
-// The menus' panels open over the report, as wide as the row of keys.
-.reportActions { position: relative; }
-
-.reportActions button, .downloads summary, .savedRunPicker summary, .savedRunPicker select,
-.runPicker select, .turnPicker select, .forkControls select {
-  box-sizing: border-box;
-  min-height: 44px;
-  padding: 8px 12px;
-  border-radius: var(--radius-md);
+.edgeKey, .downloads > summary, .savedRunPicker > summary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-block-size: 44px;
+  padding-inline: 20px;
   border: 1px solid var(--edge-control);
-  background: var(--bg-panel);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
   color: var(--text-1);
-  font: inherit;
-  font-size: var(--font-read);
-  text-align: start;
+  font: 600 var(--font-read-body)/1.3 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+  &[aria-disabled] { color: var(--text-2); cursor: default; }
+
+  @media (width < 600px) { padding-inline: 16px; font-size: var(--font-read); }
+}
+
+.downloads > summary, .savedRunPicker > summary {
+  list-style: none;
+
+  &::after { content: '▾'; font-size: 14px; }
+  &::-webkit-details-marker { display: none; }
+}
+
+.wordKey {
+  min-block-size: 44px;
+  margin-inline-start: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 4px;
   cursor: pointer;
 }
 
-.downloads {
-  flex: 0 1 260px;
+.again { display: grid; justify-items: end; gap: 6px; }
 
-  @media (width < 600px) { flex: 1 1 auto; }
-}
-
-.savedRunPicker { flex: 0 0 auto; }
-
-.downloads, .savedRunPicker {
-  summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    list-style: none;
-    &::after { content: '▾'; }
-    &::-webkit-details-marker { display: none; }
-  }
-}
+// A key's own panel, under it and over the report.
+.downloads, .savedRunPicker { position: relative; }
 
 .popPanel {
   position: absolute;
-  inset-inline: 0;
-  top: calc(100% + 4px);
-  z-index: 3;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: 20;
   display: grid;
   gap: 4px;
   box-sizing: border-box;
+  inline-size: min(320px, 100vw - 2 * var(--page-gutter));
   max-block-size: min(360px, 60dvh);
-  overflow-x: hidden;
-  overflow-y: auto;
+  overflow: hidden auto;
   padding: 8px;
-  background: var(--bg-panel);
   border: 1px solid var(--edge-control);
   border-radius: var(--radius-md);
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
-  font-size: var(--font-read);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-md);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  > button, > .popHead > button {
+    min-block-size: 44px;
+    padding-inline: 12px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-1);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+
+    &:hover { background: var(--bg-card); }
+    &:disabled { color: var(--text-2); cursor: default; }
+  }
 
   > label {
     display: flex;
     align-items: center;
     gap: 8px;
-    min-height: 44px;
-    min-width: 0;
+    min-block-size: 44px;
+    min-inline-size: 0;
   }
 
-  select { min-width: 0; flex: 1; }
-  p { margin: 0; }
+  select { flex: 1; min-inline-size: 0; }
+  p { margin: 0; padding-inline: 12px; }
+}
+
+.savedRunPicker .popPanel {
+  inset-block: auto calc(100% + 4px);
+  inset-inline: 0 auto;
 }
 
 // The panel's name and its Close key share the panel's first row.
@@ -189,13 +245,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-width: 0;
+  min-inline-size: 0;
+  padding-inline-start: 12px;
   font-weight: 600;
 }
 
 .savedRunOptions {
   display: grid;
-  min-width: 0;
+  min-inline-size: 0;
 
   a {
     display: flex;
@@ -203,9 +260,9 @@
     align-items: baseline;
     justify-content: space-between;
     gap: 8px;
-    min-height: 44px;
-    min-width: 0;
     box-sizing: border-box;
+    min-block-size: 44px;
+    min-inline-size: 0;
     padding: 8px 12px;
     color: var(--text-1);
     text-decoration: none;
@@ -216,580 +273,85 @@
   }
 }
 
-.runPicker label, .turnPicker, .forkControls label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: var(--font-read);
-}
-
-.runPicker select { min-width: 0; max-width: 100%; }
-.turnPicker { margin-bottom: 12px; }
-
-.rail, .contents {
-  a {
-    display: flex;
-    align-items: center;
-    min-height: 44px;
-    box-sizing: border-box;
-    padding-inline: 12px;
-    color: var(--text-1);
-    font-size: var(--font-read);
-    text-decoration: none;
-
-    &:hover { text-decoration: underline; }
-    &[aria-current='location'] {
-      box-shadow: inset 0 -2px var(--amber);
-      font-weight: 600;
-    }
-  }
-}
-
-.rail {
-  flex: 0 0 160px;
-  min-width: 0;
-  overflow-y: auto;
-  margin-top: 16px;
-  align-self: flex-start;
+.popPanel select, .leaderPicker select {
   box-sizing: border-box;
-  max-height: calc(100% - 16px);
-  border-inline-start: 1px solid var(--edge-control);
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-panel);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
 }
 
-.contents {
-  position: sticky;
-  top: -16px;
-  z-index: 2;
-  background: var(--bg-deep);
-  border-block: 1px solid var(--edge-control);
-  a { flex: 0 0 auto; }
+// ── A run of three leaders or more ──────────────────────────────────────
+.cohortHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px 24px;
 }
 
-.reportSection {
-  min-width: 0;
+.cohortTitle {
+  flex: 1 1 320px;
+  font: 600 26px/1.2 var(--sans);
+  text-wrap: balance;
 
-  // A section's own lines, such as "This run forged no tools.", read at the
-  // body size: the page's phone base is smaller.
-  > p { font-size: var(--font-read-body); }
-  border-top: 1px solid var(--border);
-  margin-top: 16px;
-  padding-block: 12px;
+  @media (width >= 600px) { font-size: 34px; }
+  @media (width >= 1100px) { font-size: 40px; }
+}
 
-  > h2, > h3 {
-    margin: 0 0 10px;
-    font-size: var(--font-read-body);
-    color: var(--text-1);
+.leaderPicker {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  margin-block-start: 12px;
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    min-inline-size: 0;
+    font: 600 var(--font-read)/1.4 var(--sans);
   }
+
+  select { min-inline-size: 0; }
 }
 
-// Tools, Sources and the run's details: two side by side from 1,100 px. In
-// the page frame (assets/site-header.css) the report's column is 1,028 px
-// at most beside its contents rail, the room it had at a 1,232 px window,
-// so three in a row would leave the tools' list too narrow for its station
-// names.
-.endSections {
-  display: grid;
-  gap: 12px;
-
-  @media (width >= 1100px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
+// ── The run's details ───────────────────────────────────────────────────
 .runDetails {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 8px 12px;
-  font-size: var(--font-read);
-  dd { margin: 0; }
-  dt { color: var(--text-3); }
-}
-
-.actorPairPicker {
-  margin-bottom: 12px;
-  font-size: var(--font-read);
-
-  summary {
-    min-height: 44px;
-    align-content: center;
-    cursor: pointer;
-    color: var(--text-1);
-  }
-}
-
-.jumpInlineBtn {
-  background: none;
-  border: none;
-  color: var(--amber);
-  text-decoration: underline;
-  cursor: pointer;
-  font: inherit;
-  padding: 0;
+  gap: 0;
   margin: 0;
+
+  > div {
+    display: grid;
+    grid-template-columns: minmax(110px, 180px) minmax(0, 1fr);
+    gap: 16px;
+    align-items: baseline;
+    padding-block: 8px;
+    border-block-end: 1px solid color-mix(in srgb, var(--edge-control) 40%, transparent);
+  }
+
+  dt { color: var(--text-2); }
+  dd { margin: 0; }
 }
 
-.trajectoryGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.costBar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding: 10px 14px;
-  border-radius: 8px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  font-family: var(--mono);
-  font-size: var(--font-md);
-}
-
-.costLabel {
-  color: var(--text-3);
-  letter-spacing: 0.5px;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.costAmount {
-  color: var(--green);
-  font-weight: 800;
-  font-size: var(--font-lg);
-}
-
-.costMeta { color: var(--text-3); }
-
-.costBtn {
-  margin-left: auto;
-  font-family: var(--mono);
-  font-size: var(--font-xs);
-  font-weight: 700;
-  padding: 4px 10px;
-  border-radius: 4px;
-  background: var(--bg-card);
-  color: var(--amber);
-  border: 1px solid var(--amber-dim);
-  cursor: pointer;
-}
-
-.turnSection {
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 16px 20px;
-  margin-bottom: 14px;
-  box-shadow: var(--card-shadow);
-}
-
-.turnSection.diverged {
-  background: color-mix(in srgb, var(--bg-panel) 90%, var(--rust) 10%);
-  border-left: 3px solid var(--rust);
-}
-
-.turnHeader {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 10px;
-}
-
-.turnTitle {
-  font-size: var(--font-2xl);
-  font-weight: 800;
-  font-family: var(--mono);
-  color: var(--text-1);
-}
-
-.turnEventCount {
-  font-size: var(--font-xs);
-  font-weight: 600;
-  color: var(--text-3);
-  margin-left: 8px;
-  font-family: var(--mono);
-}
-
-.turnHeaderRight {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.divergenceFlag {
-  font-size: var(--font-sm);
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  font-family: var(--mono);
-  color: var(--text-3);
-}
-
-.divergenceFlag.diverged { color: var(--rust); }
-
-.eventGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-}
-
-.eventGridSpaced {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.footerGrid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  margin-top: 12px;
-}
-
-// N-actor turn-by-turn tracks. Each event row scrolls horizontally so
-// 3-300 actor columns line up cleanly without forcing the whole page
-// to scroll. min-width on the cells keeps each EventSide legible at
-// large cohort sizes; the grid template scales with --n-actor-cell-min
-// so a future tweak (smaller cells for 100+ actor runs) is one CSS
-// var away. Mirrors the MultiActorTurnGrid pattern from the SIM tab.
-.nActorEventTrack {
-  --n-actor-cell-min: 320px;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(var(--n-actor-cell-min), 1fr);
-  gap: 12px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.nActorEventTrackSpaced {
-  --n-actor-cell-min: 320px;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(var(--n-actor-cell-min), 1fr);
-  gap: 12px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  margin-bottom: 12px;
-}
-
-.nActorFooterTrack {
-  --n-actor-cell-min: 320px;
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(var(--n-actor-cell-min), 1fr);
-  gap: 12px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  margin-top: 12px;
-}
-
-@media (max-width: 720px) {
-  // On phones a 320px floor wastes half the row to scroll-snap; tighten
-  // to 240px so two cells fit the typical phone viewport without making
-  // EventSide read like a modal.
-  .nActorEventTrack,
-  .nActorEventTrackSpaced,
-  .nActorFooterTrack {
-    --n-actor-cell-min: 240px;
+.arcs {
+  > summary {
+    min-block-size: 44px;
+    align-content: center;
+    font-weight: 600;
+    cursor: pointer;
   }
 }
 
-.aboutDetails {
-  margin-top: 16px;
-  padding: 10px 14px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: var(--font-xs);
-  font-family: var(--mono);
-  color: var(--text-3);
-}
-
-.aboutSummary {
-  cursor: pointer;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-2);
-}
-
-.aboutBody {
-  margin-top: 10px;
+.arcPair {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 10px;
-}
+  gap: 16px;
 
-.aboutBlockTitle {
-  font-weight: 800;
-  color: var(--amber);
-  margin-bottom: 4px;
-}
-
-.aboutChips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.aboutChip {
-  font-size: var(--font-2xs);
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated, var(--bg-card));
-  color: var(--amber);
-}
-
-.aboutChipNeutral {
-  font-size: var(--font-2xs);
-  font-weight: 700;
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
-  color: var(--text-2);
-}
-
-// EventSide
-
-.eventCard {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 14px 16px;
-}
-
-.eventHeading {
-  font-size: var(--font-lg);
-  font-family: var(--mono);
-  font-weight: 800;
-  // --side-color set inline (var(--vis) or var(--eng)).
-  color: var(--side-color, var(--text-1));
-  margin-bottom: 8px;
-}
-
-.eventSubLabel {
-  font-size: var(--font-2xs);
-  color: var(--text-3);
-  margin-left: 8px;
-  font-weight: 600;
-}
-
-.eventAwaiting {
-  font-size: var(--font-sm);
-  color: var(--text-3);
-}
-
-.eventTitle {
-  font-size: var(--font-lg);
-  font-weight: 700;
-  color: var(--text-1);
-  margin-bottom: 4px;
-}
-
-.categoryPill {
-  font-size: var(--font-2xs);
-  color: var(--text-3);
-  background: var(--bg-deep);
-  padding: 1px 6px;
-  border-radius: 3px;
-  margin-left: 6px;
-  font-family: var(--mono);
-}
-
-.emergentPill {
-  font-size: var(--font-3xs);
-  font-weight: 800;
-  color: var(--rust);
-  font-family: var(--mono);
-  margin-left: 6px;
-}
-
-.eventDescription {
-  font-size: var(--font-sm);
-  color: var(--text-3);
-  line-height: 1.5;
-  margin-bottom: 8px;
-  font-style: italic;
-}
-
-.eventDecision {
-  font-size: var(--font-md);
-  color: var(--text-2);
-  line-height: 1.6;
-  margin-bottom: 6px;
-}
-
-.eventOutcomeRow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-
-.eventPolicies {
-  font-size: var(--font-2xs);
-  color: var(--text-3);
-  font-family: var(--mono);
-}
-
-.eventDetails { margin-bottom: 8px; }
-
-.eventDetailsSummary {
-  font-size: var(--font-xs);
-  font-weight: 600;
-  cursor: pointer;
-  color: var(--side-color, var(--amber));
-  font-family: var(--mono);
-}
-
-.eventRationale {
-  font-size: var(--font-sm);
-  color: var(--text-2);
-  line-height: 1.6;
-  margin-top: 4px;
-  font-style: italic;
-  padding-left: 8px;
-  border-left: 2px solid var(--side-color, var(--border));
-}
-
-.deptList {
-  margin-top: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.deptItem {
-  font-size: var(--font-sm);
-  padding: 4px 8px;
-  background: var(--bg-deep);
-  border-radius: 4px;
-  border-left: 2px solid var(--side-color, var(--border));
-}
-
-.deptHead {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
-.deptName {
-  font-weight: 700;
-  color: var(--text-1);
-}
-
-.deptMeta {
-  font-size: var(--font-2xs);
-  color: var(--text-3);
-  font-family: var(--mono);
-}
-
-.deptSummary {
-  color: var(--text-2);
-  line-height: 1.5;
-  margin-top: 2px;
-}
-
-// TurnSharedFooter
-
-.footerCard {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 10px 12px;
-}
-
-.footerDetails { margin-bottom: 8px; }
-.footerDetailsLast { margin-bottom: 0; }
-
-.footerSummary {
-  font-size: var(--font-xs);
-  font-weight: 600;
-  cursor: pointer;
-  color: var(--side-color, var(--amber));
-  font-family: var(--mono);
-}
-
-.systemsRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px 12px;
-  margin-top: 4px;
-  font-size: var(--font-xs);
-  font-family: var(--mono);
-}
-
-.systemItem { color: var(--text-2); }
-.systemKey { color: var(--text-3); }
-.systemValue {
-  font-weight: 700;
-  color: var(--text-1);
-}
-
-.reactionsList {
-  margin-top: 4px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.reactionItem {
-  font-size: var(--font-sm);
-  padding: 4px 8px;
-  background: var(--bg-deep);
-  border-radius: 4px;
-  line-height: 1.5;
-}
-
-.reactionHead {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 2px;
-}
-
-.reactionName {
-  font-weight: 700;
-  color: var(--side-color, var(--text-1));
-}
-
-.moodPill {
-  font-size: var(--font-3xs);
-  font-weight: 800;
-  font-family: var(--mono);
-  padding: 1px 5px;
-  border-radius: 3px;
-  // --mood-color set inline; bg uses color-mix on the same color.
-  color: var(--mood-color, var(--text-3));
-  background: color-mix(in srgb, var(--mood-color, var(--text-3)) 12%, transparent);
-}
-
-.reactionQuote {
-  color: var(--text-2);
-  font-style: italic;
-}
-
-.reactionRole {
-  font-size: var(--font-2xs);
-  color: var(--text-3);
-  margin-top: 2px;
-}
-
-// Shown above the report when the run's parent artifact is in another
-// scenario than the page's, in place of the fork controls.
-.forkNotice {
-  margin: 0 0 16px;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
-  border-radius: 8px;
-  background: color-mix(in srgb, var(--amber) 8%, transparent);
-  color: var(--text-2);
-  font-size: var(--font-sm);
+  @media (width >= 768px) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
