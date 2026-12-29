@@ -33,8 +33,8 @@ export interface WatchFocus {
   close: (how: FocusClosed) => void;
 }
 
-/** Elements whose keys a reader is typing into: F is a letter there. */
-const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+/** Elements whose keys a reader is typing into: F is a letter there, and in the conversation beside the run every key is its own. */
+const TYPING = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [data-chat-place]';
 
 /**
  * The focus view's state for a run Watch shows as a stage (`able`: a pair, or

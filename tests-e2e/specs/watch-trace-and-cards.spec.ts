@@ -34,6 +34,9 @@
  *   chosen leader's field, trace and cards work as a pair's do, with a second
  *   leader set beside it.
  * - Under reduced motion no tile, person or line moves and the trace fills.
+ * - Beside an open conversation (#728) the trace gives its column up, each
+ *   field keeps its width, a pinned card stands over the fields' end, and the
+ *   verdict is laid out in the room that is left.
  * - The focus view (#615): the play bar's Focus key, F or the address open it,
  *   and the fields fill the screen with the bar alone at their foot; the bar
  *   fades with no move and comes back at one; 2x and 4x hold a turn for a half
@@ -895,6 +898,61 @@ for (const look of LOOKS) {
         await run.getByRole('button', { name: 'See it on Watch', exact: true }).tap();
         await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
       });
+    } finally {
+      await page.context().close();
+    }
+  });
+}
+
+for (const look of LOOKS) {
+  test(`beside an open conversation the fields keep their width, a card stands over their end and the verdict fits, at 1440 and 1100 px in ${look}`, async ({ browser }) => {
+    test.setTimeout(120_000);
+    const page = await openRun(browser, { look, at: 'watchTurn=2', reduced: true });
+    try {
+      await onTurn(page, 2);
+      const talk = page.locator('[data-watch-play-keys]').getByRole('button', { name: 'Talk with the people of this run', exact: true });
+      const conversation = page.locator('#tabpanel-chat');
+      const widths: number[] = [];
+      for (const place of [1, 2] as const) widths.push((await field(page, place).boundingBox())!.width);
+      await talk.click();
+      await expect(conversation).toHaveAttribute('data-chat-place', 'beside');
+      for (const width of [1440, 1100]) {
+        await page.setViewportSize({ width, height: 900 });
+        const edge = (await conversation.boundingBox())!.x;
+        await expect(page.locator('#watch-trace'), `${width} px: the trace gives its column up`).toBeHidden();
+        for (const place of [1, 2] as const) {
+          const box = (await field(page, place).boundingBox())!;
+          if (width === 1440) expect(box.width, `field ${place} keeps its width`).toBeGreaterThanOrEqual(widths[place - 1] - 1);
+          expect(box.x + box.width, `${width} px: field ${place} ends before the conversation`).toBeLessThanOrEqual(edge - 16);
+          // Each colony's four figures stand whole in its width.
+          const figures = page.getByTestId('watch-stage-figures').nth(place - 1);
+          expect(await figures.evaluate(row => row.scrollWidth - row.clientWidth), `${width} px: colony ${place}'s figures`).toBeLessThanOrEqual(1);
+        }
+        await picture(page, `beside-talk-turn-2-${width}-${look}`);
+
+        // A tool pressed on the field: its card, which the trace holds when it is on screen, stands over the fields' end.
+        await marks(page, 1).first().click();
+        const box = (await pinned(page).boundingBox())!;
+        const second = (await field(page, 2).boundingBox())!;
+        expect(box.x, `${width} px: the card stands over the second colony`).toBeGreaterThanOrEqual(second.x - 1);
+        expect(box.x + box.width).toBeLessThanOrEqual(edge);
+        await picture(page, `beside-talk-card-${width}-${look}`);
+        await pinned(page).getByRole('button', { name: /^Close/ }).click();
+        await expect(pinned(page)).toHaveCount(0);
+      }
+
+      await line(page).locator('[data-run-mark="end"]').click();
+      await expect(page.locator('#watch-verdict-outcome')).toBeVisible();
+      for (const width of [1100, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const edge = (await conversation.boundingBox())!.x;
+        const past = await page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true }).evaluate((verdict, x) => Array.from(verdict.querySelectorAll('*'))
+          .filter(part => { const at = part.getBoundingClientRect(); return at.width > 1 && at.height > 1 && !part.closest('[data-fade-start]') && at.right > x; })
+          .map(part => `${part.tagName} ${(part.textContent ?? '').slice(0, 40)}`), edge);
+        expect(past, `${width} px: nothing of the verdict stands under the conversation`).toEqual([]);
+        await picture(page, `beside-talk-verdict-${width}-${look}`);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(WIDE.width);
     } finally {
       await page.context().close();
     }

@@ -89,7 +89,9 @@ const chatAgent = (async (
     const named = given.length === 0 || /name no record/i.test(question)
       ? 'none'
       : [...new Set([given[0], given[given.length - 1]]), 't99-crisis-1'].map(id => `[${id}]`).join(', ');
-    return `${profile.name}, ${profile.role ?? 'no role'}, under ${opts.leader}: ${memories.length} records of ${opts.runKey}. You asked: ${question}\nDrew on: ${named}`;
+    // A question that holds "at length" is answered at more length than a panel beside the run shows at once.
+    const more = /at length/i.test(question) ? ` ${Array.from({ length: 40 }, (_, line) => `This is line ${line + 1} of a long account.`).join(' ')}` : '';
+    return `${profile.name}, ${profile.role ?? 'no role'}, under ${opts.leader}: ${memories.length} records of ${opts.runKey}. You asked: ${question}${more}\nDrew on: ${named}`;
   };
   return {
     isNew,

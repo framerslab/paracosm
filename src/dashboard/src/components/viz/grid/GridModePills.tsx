@@ -64,12 +64,13 @@ export function GridModePills({
     // The menu is never narrower than its chosen word: in the monospaced
     // face each character takes 1ch and the 0.08em letter spacing. The
     // padding, the edges and the arrow take 32 to 35 px more (measured in
-    // Chromium: "LIVING" needs 98 px, "DIVERGENCE · 60" 200 px), so 44 px
-    // leaves room to spare. It grows into the row's free space.
+    // Chromium: "LIVING" needs 98 px, "DIVERGENCE · 60" 200 px), so 36 px
+    // holds them: the words' own letters take less than 1ch each. It grows
+    // into the row's free space.
     const chosen = MODES.find(m => m.key === mode);
     const chosenCount = counts?.[mode];
     const chosenWord = `${chosen?.label ?? ''}${typeof chosenCount === 'number' && chosenCount > 0 ? ` · ${chosenCount}` : ''}`;
-    const wordWidth = `calc(${chosenWord.length} * 1ch + 44px)`;
+    const wordWidth = `calc(${chosenWord.length} * 1ch + 36px)`;
     return (
       <select
         aria-label="Grid viz mode"

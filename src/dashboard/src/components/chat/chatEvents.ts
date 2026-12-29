@@ -23,8 +23,8 @@ export type AnswerResult = 'answered' | 'stopped' | 'failed' | 'limit_visitor' |
 export type FollowWhere = 'spine' | 'under' | 'more';
 
 // A link to Chat is pressed on another tab; Chat reads the address a moment
-// later, as it becomes the open tab. The tab the link was on is held here
-// between the two.
+// later, as it becomes the open tab, or is told the person where the panel
+// opens beside the run. The tab the link was on is held here between the two.
 let linkOrigin: LinkOrigin | null = null;
 
 /** Records the tab a link to Chat was pressed on, for the choice Chat makes from the link's address. */
@@ -49,10 +49,10 @@ let opened = false;
 
 /**
  * Chat shows: counted the first time in a page load, with how it came to
- * show (the address the page was loaded on, a link from another tab, or a
- * change of tab).
+ * show (the address the page was loaded on, a link from another tab, a
+ * change of tab, or `beside` the run on Watch or Visualization).
  */
-export function sendChatOpen(from: 'tab' | 'address' | 'link'): void {
+export function sendChatOpen(from: 'tab' | 'address' | 'link' | 'beside'): void {
   if (opened) return;
   opened = true;
   sendEvent('chat_open', { from });

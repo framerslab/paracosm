@@ -1,4 +1,4 @@
-import { withoutOutputPath } from '../server/services/run-record.js';
+import { artifactOnStream } from '../server/services/run-record.js';
 import { DEFAULT_KEY_PERSONNEL, type NormalizedSimulationConfig } from './sim-config.js';
 import { marsScenario } from '../engine/scenarios/index.js';
 import { apiKeyForProvider } from '../engine/provider/credentials.js';
@@ -18,6 +18,7 @@ import {
   type VerdictWords,
 } from './verdict-scores.js';
 import { resolveVerdictModel } from '../runtime/economics/economics-profile.js';
+import { traceShareOf } from '../runtime/orchestrator/forge-trace.js';
 import { verdictCost, type CallUsage } from '../runtime/economics/cost-tracker.js';
 import { MODEL_PRICING } from '../runtime/economics/pricing.js';
 import { providerFacts } from '../engine/provider/providers.js';
@@ -329,7 +330,7 @@ export async function runPairSimulations(
         // without reconstructing from the event stream. Skipped when
         // captureSnapshots is off to keep the SSE payload lean on
         // hosted-demo runs that don't need fork capability.
-        artifact: simConfig.captureSnapshots ? withoutOutputPath(result) : undefined,
+        artifact: simConfig.captureSnapshots ? artifactOnStream(result) : undefined,
       });
       if (onArtifact) {
         try { await onArtifact(result, leader); } catch (err) {
@@ -494,7 +495,7 @@ export async function runForkSimulation(
       // simulate call above); emit the full artifact so the dashboard
       // can keep forking recursively without the event-stream
       // reconstruction the spec originally assumed.
-      artifact: withoutOutputPath(result),
+      artifact: artifactOnStream(result),
     });
     if (onArtifact) {
       try { await onArtifact(result, leader); } catch (err) {
@@ -593,6 +594,7 @@ export async function runBatchSimulations(
       scenario,
       signal,
       captureSnapshots: simConfig.captureSnapshots ?? false,
+      _forgeTraceBytes: traceShareOf(actors.length),
       apiKey: simConfig.apiKey,
       anthropicKey: simConfig.anthropicKey,
       stayOnProvider: simConfig.stayOnProvider,
@@ -614,7 +616,7 @@ export async function runBatchSimulations(
           citations: result.citations?.length ?? 0,
         },
         fingerprint: result.fingerprint ?? null,
-        artifact: simConfig.captureSnapshots ? withoutOutputPath(result) : undefined,
+        artifact: simConfig.captureSnapshots ? artifactOnStream(result) : undefined,
       });
       if (onArtifact) {
         try { await onArtifact(result, leader); } catch (err) {

@@ -11,6 +11,7 @@ import { DraftScenarioSchema } from '../../src/engine/compiler/compile-from-seed
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import type { ScenarioPackage } from '../../src/engine/types.js';
 import { buildRunArtifact } from '../../src/runtime/io/build-artifact.js';
+import { traceShareOf } from '../../src/runtime/orchestrator/forge-trace.js';
 import { buildForgedToolbox } from '../../src/runtime/orchestrator/tool-ledger.js';
 import { MODEL_PRICING } from '../../src/runtime/economics/pricing.js';
 
@@ -572,8 +573,10 @@ test('a batch takes no further actor once its run is aborted', async () => {
   try {
     const controller = new AbortController();
     const calls: string[] = [];
-    const runSimulationImpl = async (leader: { name: string }, _keyPersonnel: unknown, opts: { signal?: AbortSignal }) => {
+    const shares = new Set<unknown>();
+    const runSimulationImpl = async (leader: { name: string }, _keyPersonnel: unknown, opts: { signal?: AbortSignal; _forgeTraceBytes?: number }) => {
       calls.push(leader.name);
+      shares.add(opts._forgeTraceBytes);
       if (calls.length === 2) controller.abort('user_aborted');
       await new Promise<void>(resolve => {
         if (opts.signal?.aborted) resolve();
@@ -591,6 +594,7 @@ test('a batch takes no further actor once its run is aborted', async () => {
       runSimulationImpl,
     );
     assert.deepEqual(calls, ['Leader 1', 'Leader 2']);
+    assert.deepEqual([...shares], [traceShareOf(6)], "each leader is given its share of the run's forge traces");
     const complete = frames.find(f => f.event === 'complete');
     assert.equal(complete?.data.aborted, true);
   } finally {

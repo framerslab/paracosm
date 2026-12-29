@@ -531,11 +531,48 @@
               "type": "string"
             },
             "timestamp": {
-              "type": "string"
+              "type": [
+                "number",
+                "string"
+              ]
             },
             "eventIndex": {
               "type": "integer",
               "minimum": -9007199254740991,
+              "maximum": 9007199254740991
+            },
+            "forgeId": {
+              "type": "string"
+            },
+            "forgeOutcome": {
+              "type": "string",
+              "enum": [
+                "approved",
+                "rejected",
+                "refused",
+                "failed"
+              ]
+            },
+            "stage": {
+              "type": "string"
+            },
+            "trace": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {}
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "traceBytes": {
+              "type": "integer",
+              "minimum": 0,
               "maximum": 9007199254740991
             }
           },

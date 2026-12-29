@@ -1964,6 +1964,30 @@ test('a world of more than one person shows its people beside the turns, and a p
   // The count of a world of more than one is a figure of it.
   await openFold(figureLines(page), /^Show all \d+ figures$/);
   await expect(figureLines(page).locator('[data-twin-figure="population"]')).toBeVisible();
+  // The run is of another scenario than the page's, in a state of its own that Chat does not read: no key to talk with it.
+  const talk = page.locator('#tabpanel-sim [data-talk-key]');
+  await expect(talk).toHaveCount(0);
+  // Opened again from its saved run it is the page's own, and its people are there to talk with beside its Result.
+  await page.reload();
+  await expect(result(page)).toBeVisible();
+  await talk.click();
+  const chat = page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
+  await expect(chat.getByRole('option')).toHaveCount(TWIN_PEOPLE);
+  await expect(result(page)).toBeVisible();
+  for (const width of [1100, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    // The twin's page is laid out in the room beside the conversation: nothing of it stands under the panel.
+    const room = (await page.locator('#tabpanel-chat').boundingBox())!.x;
+    const past = await page.getByTestId('twin-page').evaluate((view, edge) => Array.from(view.querySelectorAll('*'))
+      .filter(node => { const at = node.getBoundingClientRect(); return at.width > 1 && at.height > 1 && !node.closest('[data-fade-start]') && at.right > edge; })
+      .map(node => `${node.tagName} ${(node.textContent ?? '').slice(0, 40)}`), room);
+    expect(past, `${width} px: under the conversation`).toEqual([]);
+    await settle(twinView(page));
+    await page.screenshot({ path: `test-pictures/chat-beside/twin-people-${width}.png`, animations: 'disabled' });
+  }
+  await page.keyboard.press('Escape');
+  await expect(chat).toBeHidden();
+  await expect(talk).toBeFocused();
 
   await page.unroute(TWIN_ROUTE);
   await startTurns(page, 2);

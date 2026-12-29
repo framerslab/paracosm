@@ -87,6 +87,8 @@ import { readTabRun } from './tab-run';
 import { ChatPanel } from './components/chat/ChatPanel';
 import { ChatLinksContext, type ChatLinks } from './components/chat/TalkWithLink';
 import { noteLinkOrigin } from './components/chat/chatEvents';
+import { holdsPeople } from './components/chat/chatRun';
+import { useTalkBeside, type TalkKey } from './components/chat/useTalkBeside';
 import type { SettingsPanelProps } from './components/settings/SettingsPanel';
 import type { WipeOutcome } from './components/settings/StoredData';
 import { markKeyRefused } from './components/settings/refusedKeys';
@@ -1144,49 +1146,6 @@ function AppContent() {
   // launch-stalled, rate-limited, and simulation errors. The server's
   // `replay_done` SSE marker stays in place for future transient UX.
 
-  // Chat handoff from the VIZ drilldown. Sets the URL hash so
-  // ChatPanel can read it on mount or on hashchange, then switches
-  // tabs. Hash survives the tab switch so preselection works even
-  // though ChatPanel re-renders when the chat tab becomes active.
-  // A person's name on Watch, in Reports and on Visualization's person card
-  // opens Chat with that person chosen. The address names the colony and the
-  // person, as choosing them in Chat does; Chat reads it as it becomes the
-  // open tab. A saved run keeps the name it was opened by, and the visitor's
-  // own live run is named `live`.
-  const chatRunName = replaySessionId ? null : sse.runKey ? 'live' : null;
-  // A run loaded from a file or restored from this browser's history has no
-  // address of its own, and the address may still name the replay it
-  // replaced: its names open Chat in the page, and are no links to open
-  // elsewhere, where another run would answer to the same id.
-  const chatRunDetached = replayOnScreen === null && (replaySessionId !== null || !sse.runKey);
-  const chatLinks = useMemo<ChatLinks>(() => {
-    const placeOf = (agentId: string, colony: number) => createChatPlaceHref(window.location.href, { run: chatRunName, colony, agent: agentId });
-    return {
-      hrefFor: (agentId, colony) => (chatRunDetached ? null : placeOf(agentId, colony)),
-      open: (agentId, colony) => {
-        window.history.replaceState(window.history.state, '', placeOf(agentId, colony));
-        setActiveTab('chat');
-      },
-      leaderOf: colony => {
-        const id = gameState.actorIds[colony];
-        return id === undefined ? undefined : gameState.actors[id]?.leader?.name || id;
-      },
-      settlement: scenario.labels.settlementNoun || 'colony',
-    };
-  }, [chatRunName, chatRunDetached, gameState.actorIds, gameState.actors, scenario.labels.settlementNoun, setActiveTab]);
-
-  // Visualization's person card: by the person's id and colony where the
-  // card knows them, else by name, the link older runs carry.
-  const navigateToChat = useCallback((colonistName: string, agentId?: string, colony?: number) => {
-    noteLinkOrigin('viz');
-    if (agentId && colony !== undefined) {
-      chatLinks.open(agentId, colony);
-      return;
-    }
-    window.location.hash = `chat=${encodeURIComponent(colonistName)}`;
-    setActiveTab('chat');
-  }, [chatLinks, setActiveTab]);
-
   const handleCopySummary = useCallback(() => {
     // Generalised to N actors. Pair runs render the existing two-actor
     // summary with an inline "Key Divergence" callout when both actors
@@ -1683,6 +1642,63 @@ function AppContent() {
   // A twin the page runs or ran shows its own events alone: until its stream has named it, and for one that never
   // opened, the page's feed can hold another run of this browser's.
   const twinState = !liveTwin ? gameState : twinFeedShown && (twinFailure === null || twinFailure.opened) ? interventionState : NO_TWIN_STATE;
+  // The conversation beside the run: on Watch and Visualization the one Chat
+  // panel opens at the side of the colonies, over a run that has people (#728).
+  // Chat reads the page's own state, so a digital twin that runs in a state of
+  // its own, in another scenario than the page's, has nobody it can reach.
+  const runHoldsPeople = useMemo(() => gameState.actorIds.some(id => holdsPeople(gameState.actors[id]?.events ?? [])), [gameState]);
+  const talkFits = runHoldsPeople && (activeTab === 'viz' || activeTab === 'sim' && (!showsDigitalTwin || twinState === gameState));
+  const talk = useTalkBeside(shownRun, talkFits);
+  const talkKey: TalkKey | undefined = talkFits ? { open: talk.shown, toggle: talk.toggle, close: talk.close } : undefined;
+
+  // A person's name on Watch, in Reports and on Visualization's person card
+  // opens the conversation with them. Beside the run on Watch and
+  // Visualization, where the address stays as it is, and on the Chat page from
+  // Reports, whose address names the colony and the person, as choosing them
+  // in Chat does: Chat reads it as it becomes the open tab. The link's own
+  // address is the Chat page's on every tab. A saved run keeps the name it was
+  // opened by, and the visitor's own live run is named `live`.
+  const chatRunName = replaySessionId ? null : sse.runKey ? 'live' : null;
+  // A run loaded from a file or restored from this browser's history has no
+  // address of its own, and the address may still name the replay it
+  // replaced: its names open the conversation in the page, and are no links to
+  // open elsewhere, where another run would answer to the same id.
+  const chatRunDetached = replayOnScreen === null && (replaySessionId !== null || !sse.runKey);
+  const chatPlaceOf = useCallback((agentId: string | null, colony: number) => (
+    createChatPlaceHref(window.location.href, { run: chatRunName, colony, agent: agentId })
+  ), [chatRunName]);
+  const openChatPage = useCallback((agentId: string | null, colony: number) => {
+    window.history.replaceState(window.history.state, '', chatPlaceOf(agentId, colony));
+    setActiveTab('chat');
+  }, [chatPlaceOf, setActiveTab]);
+  const openTalk = talk.open;
+  const chatLinks = useMemo<ChatLinks>(() => ({
+    hrefFor: (agentId, colony) => (chatRunDetached ? null : chatPlaceOf(agentId, colony)),
+    open: (agentId, colony, from = null) => {
+      if (talkFits) openTalk(from, { agentId, colony });
+      else openChatPage(agentId, colony);
+    },
+    beside: talk.press,
+    leaderOf: colony => {
+      const id = gameState.actorIds[colony];
+      return id === undefined ? undefined : gameState.actors[id]?.leader?.name || id;
+    },
+    settlement: scenario.labels.settlementNoun || 'colony',
+  }), [chatPlaceOf, chatRunDetached, talkFits, openTalk, openChatPage, talk.press, gameState.actorIds, gameState.actors, scenario.labels.settlementNoun]);
+
+  // Visualization's older person card: by the person's id and colony where the
+  // card knows them, as any link does, else by name on the Chat page. That
+  // address carries the name in its hash (`#chat=Name`), as links to older
+  // runs do, and ChatPanel reads it as it changes.
+  const navigateToChat = useCallback((colonistName: string, agentId?: string, colony?: number) => {
+    noteLinkOrigin('viz');
+    if (agentId && colony !== undefined) {
+      chatLinks.open(agentId, colony);
+      return;
+    }
+    window.location.hash = `chat=${encodeURIComponent(colonistName)}`;
+    setActiveTab('chat');
+  }, [chatLinks, setActiveTab]);
   // Clear on a kept twin's result. The run goes from the page alone, and a
   // saved replay is left as Leave the replay leaves it. The server is asked
   // for nothing, so the saved run stays in Library; the Run tab opens on
@@ -2083,6 +2099,8 @@ function AppContent() {
   const showTwinUsage = showsDigitalTwin && twinUsageShown(twinLaunchHeld, twinAcknowledged);
   const showStatusCost = showsDigitalTwin ? showTwinUsage : showPairUsage;
   const phoneHead = useMediaQuery('(width < 600px)');
+  // On a phone the conversation covers the run whole, so no key and no screen reader reaches the run under it.
+  const runCovered = talk.shown && phoneHead;
   // On a phone a saved run's result stands in its saved-run line, so one line stands over the field and not two (#594).
   // Only the replay's own result: a run opened over it leaves its address there and is another run.
   const savedRunResult = phoneHead && replayOnScreen !== null && sse.status !== 'replay_not_found' && pairReturn && ownVerdict
@@ -2281,6 +2299,7 @@ function AppContent() {
     },
     beside: besideTwin,
     other: twinOther,
+    talk: talkKey,
   };
   const watchEntered = useRef<string | null>(null);
   const watchEndSeen = useRef(new Set<string>());
@@ -2427,6 +2446,7 @@ function AppContent() {
               className={styles.main}
               role="main"
               data-run-connection={sse.status}
+              data-chat-beside={talk.shown || undefined}
               aria-label={TAB_NAMES[activeTab]}
             >
               {/* SR-only h1 anchors the heading hierarchy per tab. Sighted
@@ -2490,6 +2510,7 @@ function AppContent() {
                 <section
                   id="tabpanel-sim"
                   aria-label={TAB_NAMES.sim}
+                  inert={runCovered}
                   data-pair-typography={pairWatch || cohortWatch || showRunHead || twinOnWatch || undefined}
                   // tabIndex={-1}: panel contains its own focusable
                   // descendants (buttons, inputs, etc.), so per ARIA APG
@@ -2573,6 +2594,7 @@ function AppContent() {
                     twinPending={twinPending}
                     watchRun={showRunHead}
                     askedTurn={watchTurnAsked}
+                    talk={talkKey}
                   />}
                 </section>
               )}
@@ -2581,6 +2603,7 @@ function AppContent() {
                 <section
                   id="tabpanel-viz"
                   aria-label={TAB_NAMES.viz}
+                  inert={runCovered}
                   // tabIndex={-1}: panel contains its own focusable
                   // descendants (buttons, inputs, etc.), so per ARIA APG
                   // we don't insert an extra Tab stop on the panel
@@ -2589,7 +2612,7 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch || cohortWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch || cohortWatch ? watchPlayhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} />
+                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch || cohortWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch || cohortWatch ? watchPlayhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} talk={talkKey} />
                 </section>
               )}
 
@@ -2742,17 +2765,29 @@ function AppContent() {
 
                   The panel lists the people of the run on screen, a saved
                   run included, and with no run the example run's people, so
-                  it is mounted whatever the page shows. */}
+                  it is mounted whatever the page shows.
+
+                  It is the one panel in both its places, as this tab and
+                  beside the run on Watch and Visualization (`talk`), so both
+                  hold the same conversations. `data-chat-place` says where it
+                  stands: its styles follow the place and not the window's
+                  width alone (ChatPanel.module.scss). */}
               <section
                 id="tabpanel-chat"
                 aria-label={TAB_NAMES.chat}
                 tabIndex={-1}
-                className={activeTab === 'chat' ? styles.chatSurfaceVisible : styles.chatSurfaceHidden}
+                data-chat-place={activeTab === 'chat' ? 'page' : talk.shown ? 'beside' : undefined}
+                className={activeTab === 'chat' ? styles.chatSurfaceVisible : talk.shown ? styles.chatBeside : styles.chatSurfaceHidden}
               >
                 <ChatPanel
                   key={shownRun}
                   state={gameState}
                   active={activeTab === 'chat'}
+                  beside={talk.shown}
+                  opened={talk.press}
+                  ask={talk.ask}
+                  onClose={talk.close}
+                  onOpenPage={openChatPage}
                   savedRun={replayOnScreen}
                   liveRunKey={replaySessionId ? null : sse.runKey}
                   savedRunMissing={sse.status === 'replay_not_found'}
@@ -2768,6 +2803,12 @@ function AppContent() {
                     window.history.replaceState(window.history.state, '', createSettingsKeyHref(window.location.href));
                   }}
                   onOpenWatchTurn={(turn, place) => {
+                    if (runCovered) {
+                      // On a phone the conversation covers the run: it makes way for the turn it opens, which takes the focus.
+                      talk.close('leave');
+                      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+                      focusWhenShown('watch-turn-heading');
+                    }
                     // Watch reads the colony a phone shows from the address, and the turn from the run's playhead.
                     window.history.replaceState(window.history.state, '', createWatchPlaceHref(window.location.href, place));
                     if (pairWatch) playhead.select(turn);

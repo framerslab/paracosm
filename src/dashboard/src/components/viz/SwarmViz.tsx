@@ -46,6 +46,9 @@ import { useRunView } from '../sim/useRunView';
 import { departmentName, verdictWords, type ToolLine } from '../sim/trace';
 import { VizField } from './VizField';
 import { SPEEDS, VizTimeline } from './VizTimeline';
+import { HEADING as TALK_NAME, TALK } from '../chat/chatWords';
+import { TalkGlyph } from '../chat/TalkGlyph';
+import type { TalkKey } from '../chat/useTalkBeside';
 import {
   computeDivergence,
   type CellSnapshot,
@@ -90,8 +93,10 @@ interface SwarmVizProps {
   playhead?: RunPlayhead;
   stoppedPair?: boolean;
   state: GameState;
-  /** Opens Chat with a person: by id and colony (their place among the run's, from 0) where the card knows them. */
+  /** Opens the conversation with a person: by id and colony (their place among the run's, from 0) where the card knows them. */
   onNavigateToChat?: (colonistName: string, agentId?: string, colony?: number) => void;
+  /** The conversation beside the run (chat/useTalkBeside.ts), for the row's Talk key; undefined for a run with nobody to talk with. */
+  talk?: TalkKey;
 }
 
 /** True when a snapshot carries any of the four readings ECOLOGY draws. */
@@ -119,6 +124,9 @@ const MOOD_ORDER = ['positive', 'hopeful', 'neutral', 'anxious', 'negative', 'de
 
 /** A control Space presses: the tab's playback shortcut leaves Space to it. */
 const PRESSABLE = 'button, a[href], summary, [role="button"], [role="link"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"]';
+
+/** The conversation beside the run: a key pressed in it is the conversation's, and moves nothing here. */
+const IN_CONVERSATION = '[data-chat-place]';
 
 /** The tab's own panel: a phone's pinned card is a sheet at its foot. */
 const TAB_PANEL = 'tabpanel-viz';
@@ -160,7 +168,7 @@ function panelLaidOut(root: HTMLElement, body: HTMLElement | null) {
  * Playback is the pair's shared playhead (or a larger run's), so a turn
  * chosen here is the turn Watch shows; a run with neither plays on its own.
  */
-export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, startingColony, onNavigateToChat }: SwarmVizProps) {
+export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, startingColony, onNavigateToChat, talk }: SwarmVizProps) {
   const provenance = useRunExportProvenance();
   const snapshotMap = useVizSnapshots(state);
   const start = useMemo(() => startingColony && startingColonySnapshot(startingColony), [startingColony]);
@@ -693,7 +701,7 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       const tag = target?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.closest(IN_CONVERSATION)) return;
       // A dialog over the tab keeps its own keys; Escape still closes the
       // help, and from inside the help, which holds focus while open, ? closes it.
       const dialog = target?.closest('[role="dialog"]');
@@ -843,8 +851,12 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     onNavigateToChat?.(name, agentId, colony);
   }, [onNavigateToChat]);
 
-  // Media-query hooks run on every render, the empty state's included.
-  const touchKeys = useMediaQuery(TOUCH_KEYS_QUERY);
+  // Media-query hooks run on every render, the empty state's included. Under 900 px of room the row's keys fold into
+  // More and the timeline keeps its turns alone: in a narrow window, and in one under 1,300 px whose side an open
+  // conversation takes (400 px from 1,100 px, App.module.scss).
+  const narrowWindow = useMediaQuery(TOUCH_KEYS_QUERY);
+  const windowOfTwo = useMediaQuery('(min-width: 1100px) and (max-width: 1299.98px)');
+  const touchKeys = narrowWindow || windowOfTwo && talk?.open === true;
 
   // The run view's field, lines and cards for the leaders on screen. A run of 3 or more leaders reads its own two alone.
   const watched = useMemo(() => isCohort ? { ...state, actorIds: shownIds } : state, [isCohort, state, shownIds]);
@@ -953,12 +965,12 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
     }
   }, []);
 
-  // D toggles Diff, except while typing or with a dialog over the tab.
+  // D toggles Diff, except while typing, in the conversation beside the run, or with a dialog over the tab.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target instanceof Element ? e.target : null;
       if (target && target.matches('input, textarea, select, [contenteditable=true]')) return;
-      if (helpOpen || target?.closest('[role="dialog"]')) return;
+      if (helpOpen || target?.closest(`[role="dialog"], ${IN_CONVERSATION}`)) return;
       if (e.key === 'd' || e.key === 'D') {
         e.preventDefault();
         setDiffOverlay(!diffOverlayOn);
@@ -1113,9 +1125,9 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
       className={styles.jumpLatest}
     >
       Latest · T{maxTurn}
-      <span className={styles.jumpLatestBehind}>
+      {!touchKeys && <span className={styles.jumpLatestBehind}>
         ({maxTurn - 1 - currentTurn} turn{maxTurn - 1 - currentTurn === 1 ? '' : 's'} behind)
-      </span>
+      </span>}
     </button>
   );
 
@@ -1265,6 +1277,14 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
                 labels={scenarioLabels}
               />
             </div>
+            {talk && (
+              // A phone's row has room for the mark alone.
+              <button type="button" data-talk-key="" onClick={event => talk.toggle(event.currentTarget)}
+                aria-label={TALK_NAME} title={TALK_NAME} aria-expanded={talk.open} aria-controls="tabpanel-chat"
+                className={oneField ? `${styles.rowKey} ${styles.iconKey}` : styles.rowKey}>
+                <TalkGlyph />{!oneField && TALK}
+              </button>
+            )}
             {gridMode === 'forge' && (
               <button type="button" aria-haspopup="dialog" onClick={(e) => forgeView.openToolbox(e.currentTarget, 'viz')} className={styles.rowKey}>
                 {vizToolboxKey(toolRegistry.list.length)}
@@ -1277,7 +1297,8 @@ export function SwarmViz({ state, isReplay, playhead, stoppedPair = false, start
             <select aria-label="Events shown" value={chronicleFilter} onChange={event => setChronicleFilter(event.target.value as ChronicleFilter)} className={styles.rowSelect}>
               {CHRONICLE_FILTERS.map(filter => {
                 const n = filter.key === 'all' ? chronicle.length : chronicle.filter(event => event.kind === filter.key).length;
-                return <option key={filter.key} value={filter.key}>{filter.label} · {n}</option>;
+                // The menu's own name says events: on a phone its first word is enough, and the row keeps its keys in view.
+                return <option key={filter.key} value={filter.key}>{oneField && filter.key === 'all' ? 'All' : filter.label} · {n}</option>;
               })}
             </select>
             {!touchKeys && storyKey}

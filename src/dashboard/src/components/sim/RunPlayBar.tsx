@@ -2,6 +2,9 @@ import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties
 import { sendEvent } from '../../analytics/send';
 import { RUN_SPEEDS, type RunPlayhead, type RunSpeed } from '../../hooks/useRunPlayhead';
 import type { WatchTurn } from '../../tab-routing';
+import { HEADING as TALK_NAME, TALK } from '../chat/chatWords';
+import { TalkGlyph } from '../chat/TalkGlyph';
+import type { TalkKey } from '../chat/useTalkBeside';
 import { heldAnnouncement } from './runLine';
 import styles from './RunPlayBar.module.scss';
 
@@ -28,6 +31,8 @@ interface RunPlayBarProps {
    * focus while it is on, and then fades after a while with no pointer move.
    */
   focus?: { on: boolean; toggle: () => void };
+  /** The conversation beside the run (chat/useTalkBeside.ts): the bar carries its Talk key where the run has people. */
+  talk?: TalkKey;
 }
 
 /** How long the bar stays in the focus view with no move, touch or key, in milliseconds. */
@@ -90,7 +95,7 @@ const INTERACTIVE = [
 ].join(',');
 
 /** A run's arrived turns and the controls for reading them: a pair's, a larger run's or a digital twin's. */
-export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrupted: cutShort = stopped, verdict = false, endName = 'Verdict', announces = false, turnTitle, focusTurn, focusVerdict, onPlay, focus }: RunPlayBarProps) {
+export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrupted: cutShort = stopped, verdict = false, endName = 'Verdict', announces = false, turnTitle, focusTurn, focusVerdict, onPlay, focus, talk }: RunPlayBarProps) {
   const sight = useBarSight(focus?.on === true);
   const { selected, newest, endReady, endSeen, mode, speed, hasBack, hasForward } = playhead;
   const atEnd = selected === 'end';
@@ -359,6 +364,11 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
               </button>)}
             </div>}
           </div>
+          {talk && <button type="button" className={`${styles.key} ${styles.talkKey}`} data-talk-key=""
+            aria-label={TALK_NAME} title={TALK_NAME} aria-expanded={talk.open} aria-controls="tabpanel-chat"
+            onClick={event => talk.toggle(event.currentTarget)}>
+            <TalkGlyph /><span className={styles.word}>{TALK}</span>
+          </button>}
           {focus && <button type="button" className={`${styles.key} ${styles.focusKey}`} data-focus-key=""
             aria-label={focus.on ? 'Exit focus' : 'Focus'} title={focus.on ? 'Exit focus (Escape)' : 'Focus: the run alone on the screen (F). Escape leaves it.'}
             onClick={focus.toggle}>
