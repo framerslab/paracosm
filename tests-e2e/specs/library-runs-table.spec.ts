@@ -977,6 +977,8 @@ test.describe('what the open run says of a file or a colony that is not there', 
     // The first in the replay and the second not: the places the other way round.
     leaders = ['Sarah Lindgren', 'Someone Else'];
     await page.reload();
+    // Both places are drawn until the replay is read.
+    await expect(field).toHaveCount(1);
     await expect(field).toHaveAttribute('data-place', '1');
     await expect(empty).toHaveAttribute('data-place', '2');
     await expect(empty).toContainText('Leader 2');
