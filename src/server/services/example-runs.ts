@@ -154,7 +154,16 @@ export function createSessionSummaries(kept = SESSION_SUMMARIES_KEPT): (
 }
 
 /**
- * The example runs of a session store: its pinned sessions and the home
+ * Runs the home page played before the one it plays now. The hosted server
+ * pinned each as it started, so it stays saved and an address that names it
+ * still opens it, but it is no example any more: this one was saved before a
+ * run kept its tools' code and tests.
+ */
+export const EARLIER_HOME_RUNS: ReadonlySet<string> = new Set(['694fff92-b3b1-4329-9fc6-247eed0ffd48']);
+
+/**
+ * The example runs of a session store: its pinned sessions, but for the ones
+ * the home page played before ({@link EARLIER_HOME_RUNS}), and the home
  * page's session (`landingSessionId`) while the store holds it, newest
  * first. Each is summed up once from its frames; its title, which the
  * server writes after the save and an admin may change, is read fresh
@@ -168,7 +177,7 @@ export function createExampleRunsReader(): (
   return async (store, landingSessionId) => {
     // Every session's listing (no frames): which are pinned, which the store holds, and their titles.
     const metas = new Map((await store.listSessions()).map(meta => [meta.id, meta]));
-    const ids = [...metas.values()].filter(meta => meta.pinned).map(meta => meta.id);
+    const ids = [...metas.values()].filter(meta => meta.pinned && !EARLIER_HOME_RUNS.has(meta.id)).map(meta => meta.id);
     if (landingSessionId && metas.has(landingSessionId) && !ids.includes(landingSessionId)) ids.push(landingSessionId);
     const found = await summaries(store, ids);
     return ids.map(id => {

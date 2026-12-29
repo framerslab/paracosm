@@ -2,7 +2,7 @@
  * The records an answer of `POST /chat` drew on: which of a person's
  * records the route gives the model for a question, what the model is
  * sent, and what the route keeps of the ids the model names. Read against
- * the example run's own record (src/dashboard/src/landing/chat-example-run.json).
+ * a saved pair run's record kept for tests (tests/fixtures/example-run/chat-example-run.json).
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { extractColonistMemories } from '../runtime/agents/chat-agents.js';
 import { answerLengthSoFar, questionWithRecords, readNamedRecords, recordsForQuestion, sourcesOf } from './chat-sources.js';
 
 const record = JSON.parse(
-  readFileSync(new URL('../dashboard/src/landing/chat-example-run.json', import.meta.url), 'utf-8'),
+  readFileSync(new URL('../../tests/fixtures/example-run/chat-example-run.json', import.meta.url), 'utf-8'),
 ) as { events: Array<{ type: string; leader: string; data: Record<string, unknown> }> };
 const underAria = record.events.filter(event => event.leader === 'Aria Chen');
 const erik = extractColonistMemories('col-erik-lindqvist', underAria, 'year');

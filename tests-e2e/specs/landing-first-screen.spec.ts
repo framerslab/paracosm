@@ -161,8 +161,11 @@ const colony = (page: Page, side: 0 | 1) => replay(page).locator(`.lp-side-${sid
 const card = (page: Page) => replay(page).locator('.lp-peek');
 /** A person on a colony's field. */
 const personOn = (page: Page, side: 0 | 1, name: string) => colony(page, side).locator(`.lp-person[data-person="${digest.names.indexOf(name)}"]`);
-/** The frame of the run whose first leader forges the tool Done when 3 names. */
-const RISK_TOOL = 'perchlorate_water_risk_score';
+/** The first turn after the landing in which both colonies forge a tool, and the first colony's: the cards are read on that turn. */
+const forging = () => {
+  const { turn, sides } = digest.frames.find(frame => frame.turn > 1 && frame.sides.every(side => side.tools.length > 0))!;
+  return { turn, tool: sides[0].tools[0] };
+};
 
 /** How many people each colony's field draws alive, in the leaders' order. */
 async function alivePeople(page: Page): Promise<number[]> {
@@ -1218,10 +1221,11 @@ test('the trace holds the newest source with its link and the newest tool with i
   const { page, close } = await open(browser, 'dark', { reducedMotion: 'reduce' });
   try {
     await ready(page);
-    await showFrame(page, 2);
+    const own = forging();
+    await showFrame(page, own.turn);
     const lines = replay(page).locator('.lp-line-item');
-    const recorded = [1, 2].flatMap(turn => digest.frames[turn - 1].trace.map(item => ({ turn, item })));
-    await expect(lines, 'every tool, report and decision so far, and each turn’s two crises').toHaveCount(recorded.length + 4);
+    const recorded = digest.frames.slice(0, own.turn).flatMap(({ turn, trace }) => trace.map(item => ({ turn, item })));
+    await expect(lines, 'every tool, report and decision so far, and each turn’s two crises').toHaveCount(recorded.length + 2 * own.turn);
     const newest = (kind: TraceItem['kind']) => recorded.findLast(({ item }) => item.kind === kind)!;
 
     const report = newest('report');
@@ -1246,9 +1250,9 @@ test('the trace holds the newest source with its link and the newest tool with i
     // The rest stand newest first: the turn on a line never rises.
     const turnsDown = await lines.evaluateAll(items => items.slice(2).map(item => Number(item.querySelector('.lp-line-turn')!.textContent!.replace(/\D/g, ''))));
     expect(turnsDown).toEqual([...turnsDown].sort((a, b) => b - a));
-    const risk = lines.filter({ hasText: digest.leaders[0].name }).filter({ hasText: RISK_TOOL });
-    await expect(risk).toContainText('Medical');
-    await expect(risk).toContainText('0.98');
+    const ownLine = lines.filter({ hasText: digest.leaders[0].name }).filter({ hasText: own.tool.name });
+    await expect(ownLine).toContainText(new RegExp(own.tool.department.replace(/-/g, ' '), 'i'));
+    await expect(ownLine).toContainText(own.tool.score.toFixed(2));
 
     // The panel scrolls inside itself, and is one stop from the keyboard.
     expect(await replay(page).locator('.lp-trace-list').evaluate(list => list.scrollHeight > list.clientHeight)).toBe(true);
@@ -1272,8 +1276,9 @@ for (const look of LOOKS) {
     const { page, errors, close } = await open(browser, look, { viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
     try {
       await ready(page);
-      await showFrame(page, 2);
-      const side = digest.frames[1].sides[0];
+      const { turn, tool } = forging();
+      await showFrame(page, turn);
+      const { sides: [side, other], trace } = digest.frames[turn - 1];
 
       // A person, under the pointer: their department, mood and words.
       const yuki = digest.names.indexOf('Dr. Yuki Tanaka');
@@ -1293,10 +1298,9 @@ for (const look of LOOKS) {
       await expect(card(page), 'it goes as the pointer leaves').toBeHidden();
 
       // A tool, pressed: what it takes, what it gives, the judge's answer and its confidence.
-      const tool = side.tools.find(candidate => candidate.name === RISK_TOOL)!;
-      const forge = colony(page, 0).locator(`.lp-forge[aria-label*="${RISK_TOOL}"]`);
+      const forge = colony(page, 0).locator(`.lp-forge[aria-label*="${tool.name}"]`);
       await forge.click();
-      const pinned = replay(page).getByRole('dialog', { name: RISK_TOOL });
+      const pinned = replay(page).getByRole('dialog', { name: tool.name });
       await expect(pinned).toBeVisible();
       // The card keeps to its own colony's field: the other colony, the figures and the mark itself stay in sight.
       const [over, own, figures, pressed] = await Promise.all([pinned, colony(page, 0), colony(page, 0).locator('.lp-gauges'), forge].map(async part => (await part.boundingBox())!));
@@ -1325,12 +1329,12 @@ for (const look of LOOKS) {
       // A decision is cut to one line over the field; a press opens the whole.
       await colony(page, 1).locator('.lp-act button').click();
       const decided = replay(page).getByRole('dialog', { name: `${digest.leaders[1].name} decided` });
-      await expect(decided).toContainText(digest.frames[1].sides[1].decision);
+      await expect(decided).toContainText(other.decision);
       await page.keyboard.press('Escape');
       await expect(decided).toBeHidden();
 
       // A source: every source its department cited, each with its link.
-      const report = digest.frames[1].trace.find((item): item is Extract<TraceItem, { kind: 'report' }> => item.kind === 'report' && item.side === 0)!;
+      const report = trace.find((item): item is Extract<TraceItem, { kind: 'report' }> => item.kind === 'report' && item.side === 0)!;
       await colony(page, 0).locator('.lp-report').first().click();
       const sources = replay(page).getByRole('dialog', { name: /cited \d+ sources?$/ });
       await expect(sources.locator('li')).toHaveCount(report.sources.length);
@@ -1342,7 +1346,7 @@ for (const look of LOOKS) {
       await page.keyboard.press('Escape');
 
       // A trace line and its mark light each other.
-      const line = replay(page).locator('.lp-line-item').filter({ hasText: digest.leaders[0].name }).filter({ hasText: RISK_TOOL });
+      const line = replay(page).locator('.lp-line-item').filter({ hasText: digest.leaders[0].name }).filter({ hasText: tool.name });
       await forge.hover();
       await expect(line).toHaveAttribute('data-lit', '1');
       await page.mouse.move(40, 500);
@@ -1415,7 +1419,8 @@ test('on a phone one colony shows at a time, and a tap opens a person, a tool an
   const { page, errors, close } = await open(browser, 'dark', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
   try {
     await ready(page);
-    await showFrame(page, 2);
+    const { turn } = forging();
+    await showFrame(page, turn);
     await expect(colony(page, 0)).toBeVisible();
     await expect(colony(page, 1)).toBeHidden();
     const within = async () => {
@@ -1433,7 +1438,7 @@ test('on a phone one colony shows at a time, and a tap opens a person, a tool an
     await expect(other).toHaveAttribute('aria-pressed', 'true');
     await expect(colony(page, 1)).toBeVisible();
     await expect(colony(page, 0)).toBeHidden();
-    const tool = digest.frames[1].sides[1].tools[0];
+    const tool = digest.frames[turn - 1].sides[1].tools[0];
     await colony(page, 1).locator('.lp-forge').first().tap();
     await expect(replay(page).getByRole('dialog', { name: tool.name })).toContainText(tool.inputs[0]);
     await within();
@@ -1637,15 +1642,15 @@ test('a person alive in one colony and dead in the other is marked in both', asy
 test('a tool the judge rejected says so in the trace and on its card, with the reason', async ({ browser }) => {
   const reason = 'The tool returns a field its schema does not declare.';
   const changed: Digest = structuredClone(digest);
-  Object.assign(changed.frames[1].sides[0].tools[0], { passed: false, score: 0.41, reason });
+  const { turn, tool: { name } } = forging();
+  Object.assign(changed.frames[turn - 1].sides[0].tools[0], { passed: false, score: 0.41, reason });
   const { page, close } = await open(browser, 'light', {
     reducedMotion: 'reduce',
     beforeGoto: page => page.route('**/landing-replay.json', route => route.fulfill({ json: changed })),
   });
   try {
     await ready(page);
-    await showFrame(page, 2);
-    const name = changed.frames[1].sides[0].tools[0].name;
+    await showFrame(page, turn);
     const line = replay(page).locator('.lp-line-item[data-rejected]');
     await expect(line).toHaveCount(1);
     await expect(replay(page).locator('.lp-tile-key').getByText('Rejected tool', { exact: true }), 'the key names its mark').toBeVisible();

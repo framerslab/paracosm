@@ -2,15 +2,15 @@
  * A leader's card on the home page's saved run (issue #651): hovering or
  * focusing a leader's name shows the leader's name and archetype, the six
  * HEXACO scores, each a bar with its score, and the orders the run records
- * the leader running on, in full. The pinned run records no orders, so its
- * cards show the scores alone, never a preset's orders the run may not have
- * run on. Served by the real server at / with the real build's digest of
- * the pinned run (GET /landing-replay.json).
+ * the leader running on, in full. (A run that records none shows the scores
+ * alone, never a preset's orders it may not have run on: replayDigest.test.ts.)
+ * Served by the real server at / with the real build's digest of the pinned
+ * run (GET /landing-replay.json).
  *
  * What it proves, at 390 by 844 and 1,440 by 900 px in both looks:
  * - the name (each side's head from 768 px, the switch on a phone) names its
  *   card with aria-describedby, and hover opens the card with the same rows,
- *   words and scores as the traits table under the run, and no orders;
+ *   words and scores as the traits table under the run, and the leader's orders;
  * - the card overlays the run, adds no height to the page, its scores fill
  *   its width, it scrolls only inside itself, and its words are 15 px or
  *   larger at 7:1 or more;
@@ -54,7 +54,7 @@ test.beforeAll(async ({ request }) => {
   leaders = (await response.json() as { leaders: Leader[] }).leaders;
   expect(leaders).toHaveLength(2);
   for (const leader of leaders) {
-    expect(leader.instructions, `the pinned run records no orders for ${leader.name}, and the digest takes none from the scenario`).toBe('');
+    expect(leader.instructions, `the pinned run records the orders ${leader.name} ran on`).toMatch(new RegExp(`^You are ${leader.name}, `));
   }
 });
 
@@ -120,7 +120,7 @@ const pageHeight = (page: Page) => page.evaluate(() => document.documentElement.
 
 for (const viewport of VIEWPORTS) {
   for (const look of LOOKS) {
-    test(`a leader's name opens the card with the traits table's scores and no orders at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
+    test(`a leader's name opens the card with the traits table's scores and the leader's orders at ${viewport.width} px in the ${look} look`, async ({ browser }) => {
       const { page, errors, close } = await open(browser, look, { viewport });
       try {
         for (const side of [0, 1] as const) {
@@ -138,9 +138,8 @@ for (const viewport of VIEWPORTS) {
           expect(rows, 'six trait rows').toHaveLength(6);
           expect(rows, "the card's rows are the traits table's").toEqual(await tableRows(page, side));
           for (const [key, , score] of rows) expect(score).toBe(leaders[side].hexaco[key].toFixed(2));
-          // The pinned run records no orders: the card shows the scores alone.
-          await expect(card.locator('.lp-leader-orders')).toHaveCount(0);
-          await expect(card).not.toContainText('orders');
+          // The orders the run records, in full.
+          await expect(card.locator('.lp-leader-orders')).toHaveText(leaders[side].instructions);
           // Over the run, taking no room of its own, filling its width and scrolling only inside itself.
           expect(await pageHeight(page), 'the card adds no height to the page').toBe(height);
           const box = await cardBox(card);
@@ -178,7 +177,7 @@ for (const viewport of VIEWPORTS) {
           }
           await expect(name).toBeFocused();
           await expect(cardOf(page, side)).toBeVisible();
-          await expect(cardOf(page, side).locator('.lp-leader-orders')).toHaveCount(0);
+          await expect(cardOf(page, side).locator('.lp-leader-orders')).toHaveText(leaders[side].instructions);
           expect(await cardRows(cardOf(page, side))).toEqual(await tableRows(page, side));
           const card = cardOf(page, side);
           if (viewport.width < 768 && await card.evaluate(box => box.scrollHeight > box.clientHeight + 1)) {

@@ -12,7 +12,10 @@ import { leaderTraits } from '../components/shared/leaderTraits';
 
 const scenarios = fileURLToPath(new URL('../../../../scenarios/', import.meta.url));
 const scenarioFiles = readdirSync(scenarios).filter(name => name.endsWith('.json')).map(name => JSON.parse(readFileSync(scenarios + name, 'utf-8')) as unknown);
-const pinned = JSON.parse(readFileSync(new URL('./pinned-run.json', import.meta.url), 'utf-8')) as SavedRun;
+/** The run the home page plays. */
+const shipped = JSON.parse(readFileSync(new URL('./pinned-run.json', import.meta.url), 'utf-8')) as SavedRun;
+/** An earlier saved pair run, kept for tests: its stream records no orders. */
+const pinned = JSON.parse(readFileSync(new URL('../../../../tests/fixtures/example-run/pinned-run.json', import.meta.url), 'utf-8')) as SavedRun;
 const mars = JSON.parse(readFileSync(scenarios + 'mars.json', 'utf-8')) as {
   presets: Array<{ leaders: Array<{ name: string; archetype: string; instructions: string; hexaco: Record<string, number> }> }>;
 };
@@ -24,8 +27,15 @@ function rosterOf(run: SavedRun): Array<Record<string, unknown>> {
 }
 
 describe("each leader's orders in the digest", () => {
+  it('are, for the run the home page plays, those it records for each leader', () => {
+    const digest = buildLandingReplay(shipped, scenarioFiles);
+    assert.deepEqual(digest.leaders.map(leader => leader.instructionsFrom), ['run', 'run']);
+    assert.deepEqual(digest.leaders.map(leader => leader.instructions), rosterOf(shipped).map(actor => actor.instructions));
+    for (const leader of digest.leaders) assert.match(leader.instructions, new RegExp(`^You are ${leader.name}, `));
+  });
+
   it("are empty for a leader the run's stream records none for, even when that leader is the scenario's preset leader", () => {
-    // The pinned run's stream records each leader's name, archetype and scores, and no orders.
+    // This run's stream records each leader's name, archetype and scores, and no orders.
     assert.ok(rosterOf(pinned).every(actor => actor.instructions === undefined));
     const digest = buildLandingReplay(pinned, scenarioFiles);
     for (const leader of digest.leaders) {

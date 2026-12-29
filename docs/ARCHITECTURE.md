@@ -932,6 +932,16 @@ was born in, which sets its strength, and the person it grew from, whom its
 card names. The tiles a turn ends with stay under the next three turns',
 fainter each turn.
 
+That run is recorded again in three steps. Make a pair run of 6 to 8 turns on
+the hosted demo and, in the browser that made it, save
+`GET /sessions/<id>/replay` and `GET /sessions/<id>`. Cut the page's record and
+Chat's from them
+([cut-landing-run.mjs](../scripts/cut-landing-run.mjs),
+[cut-chat-example-run.mjs](../scripts/cut-chat-example-run.mjs)). Deploy: the
+hosted server pins the run its page names as it starts, so no later save evicts
+it. Tests that quote a run's people and turns read an earlier one, kept in
+`tests/fixtures/example-run/`.
+
 A leader's name opens the leader's card, on the landing page's run (each
 colony's head from 768 px, the switch on a phone) and on Watch (each colony's
 head and tab, and the actor bar): the name and archetype, the scores on the
@@ -950,7 +960,7 @@ scenario gives that leader under the words "The scenario’s orders for this
 leader", so they never read as orders the run recorded
 ([leaderOrders.ts](../src/dashboard/src/components/shared/leaderOrders.ts)).
 The landing page's card takes only the orders its pinned run records, never a
-preset's: that run records none, so its cards show the scores alone.
+preset's.
 A fork's `fork-running` frame names the fork's own leader the same way.
 Hover or focus opens the card, and leaving both the name and the card, or
 Escape, closes it. A press on a name with no press of its own keeps the card

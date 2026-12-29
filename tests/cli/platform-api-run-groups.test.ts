@@ -13,7 +13,7 @@ import { handlePlatformApiRoute } from '../../src/server/routes/platform-api.js'
 import { createSqliteRunHistoryStore } from '../../src/server/stores/sqlite-run-history.js';
 import type { RunRecord } from '../../src/server/services/run-record.js';
 import type { RunGroupRow } from '../../src/server/services/run-groups.js';
-import { createExampleRunsReader, createSessionSummaries, summariseExampleRun } from '../../src/server/services/example-runs.js';
+import { EARLIER_HOME_RUNS, createExampleRunsReader, createSessionSummaries, summariseExampleRun } from '../../src/server/services/example-runs.js';
 import { openSessionStore, type TimestampedEvent } from '../../src/server/stores/session.js';
 
 function record(overrides: Partial<RunRecord>): RunRecord {
@@ -295,6 +295,20 @@ test('the example runs are the pinned sessions and the landing page\'s session, 
   assert.deepEqual(both, [owned.id, pinned.id].sort());
   assert.deepEqual((await read(store, 'gone')).map(example => example.id), [pinned.id], 'a landing session the store does not hold is no example');
   await store.close();
+});
+
+test('a run the home page played before stays saved and is no example, unless the page plays it again', async () => {
+  const [earlier] = EARLIER_HOME_RUNS;
+  const events: TimestampedEvent[] = [{ ts: 1, sse: 'event: complete\ndata: {}\n\n' }];
+  const metas = [earlier, 'home', 'an-admins'].map((id, at) => ({ id, createdAt: at + 1, eventCount: 1, leaderA: 'Aria Chen', leaderB: 'Dietrich Voss', pinned: true }));
+  const store = {
+    listSessions: async () => metas,
+    existingIds: async (ids: readonly string[]) => new Set(ids),
+    getSession: async (id: string) => ({ meta: metas.find(meta => meta.id === id)!, events, owner: null }),
+  };
+  const idsOf = async (home: string | null) => (await createExampleRunsReader()(store, home)).map(example => example.id);
+  assert.deepEqual(await idsOf('home'), ['an-admins', 'home']);
+  assert.deepEqual(await idsOf(earlier), ['an-admins', 'home', earlier]);
 });
 
 test('a grouped search and a leader filter look at the caller\'s own records, and keep a run whole', async () => {
