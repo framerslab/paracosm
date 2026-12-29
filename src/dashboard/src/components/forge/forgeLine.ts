@@ -72,7 +72,7 @@ export function toolGlyph(entry: Pick<ToolEntry, 'attempts' | 'outcome'>): Glyph
 }
 
 /** Where a forge with a trace ended: its stage's station, or for an error thrown on the way the last one it shows. */
-const stoppedAt = (trace: ForgeTraceView): StationId => trace.station ?? lastStation(trace);
+export const stoppedAt = (trace: ForgeTraceView): StationId => trace.station ?? lastStation(trace);
 
 /** Where another attempt leaves the line: where it stopped, and after Request where no trace says. */
 const forkOf = (attempt: ForgeAttemptRecord): StationId => (attempt.trace ? stoppedAt(attempt.trace) : 'request');

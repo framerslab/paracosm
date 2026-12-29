@@ -80,9 +80,9 @@ function defaultResult(state: StationState): ReactNode {
  * At trace size the line runs down the trace's left side as a list named
  * "The forge's stations": each station is a button, named by its station
  * and state, that opens its evidence in place, a region named by the
- * station, and closes it again. A station the forge never reached, or one
- * with no evidence, has nothing to open: it is marked aria-disabled, its one
- * line says why, and it is left out of the tab order.
+ * station, and closes it again. A station with no evidence has nothing to
+ * open: it is marked aria-disabled, its one line says why, and it is left out
+ * of the tab order.
  *
  * Every other attempt of the tool leaves the line at the station where it
  * stopped, as one row in the ink with its glyph, its words ("Attempt 1 ·
@@ -128,8 +128,7 @@ export function ForgeLine({ model, size, colour, open, onToggle, stationResult, 
       {STATIONS.map((station, i) => {
         const state = model.stations[station];
         const evidence = renderEvidence?.(station);
-        const hasEvidence = evidence !== undefined && evidence !== null && evidence !== false;
-        const openable = state !== 'notReached' && hasEvidence;
+        const openable = evidence !== undefined && evidence !== null && evidence !== false;
         const isOpen = openable && !!open?.has(station);
         const result = stationResult?.(station) ?? defaultResult(state);
         const resultId = `${baseId}-${station}-result`;

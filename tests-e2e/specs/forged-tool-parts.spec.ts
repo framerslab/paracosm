@@ -82,7 +82,7 @@ test('Code opens the code as it ran, with its line numbers, Copy code and Wrap l
       const code = await press(trace, 'code');
       const box = code.getByRole('region', { name: `Code of ${LANDING}, 10 lines`, exact: true });
       await expect(box).toBeVisible();
-      const lines = await box.locator('code > span').evaluateAll(all => all.map(one => (one.textContent === '\n' ? '' : one.textContent)));
+      const lines = await box.locator('[data-code-line]').evaluateAll(all => all.map(one => (one.textContent === '\n' ? '' : one.textContent)));
       expect(lines.join('\n')).toBe(LANDING_CODE.trimEnd());
       await expect(code.locator('[data-forge-runner]')).toHaveText('Ran isolated in QuickJS. Granted to the code: nothing beyond its inputs.');
       await expectNoSideways(page, trace);
@@ -192,10 +192,15 @@ test('a refused forge stops at Code, with the reason over the code that never ra
       await expect(code.getByRole('heading', { name: 'Why it was refused', exact: true })).toBeVisible();
       await expect(code.locator('[data-forge-code]')).toContainText(SHELTER_CODE.split('\n')[0]);
       await expect(code.getByText('This code never ran. The forge stopped before the tests.', { exact: true })).toBeVisible();
-      for (const station of ['tests', 'judge', 'added']) {
+      for (const station of ['judge', 'added']) {
         await expect(keyOf(trace, station)).toHaveAttribute('aria-disabled', 'true');
         await expect(stationOf(trace, station)).toContainText('Not reached');
       }
+      // The tests never ran, and they open as the agent wrote them.
+      await expect(stationOf(trace, 'tests')).toContainText('Not reached');
+      const tests = await press(trace, 'tests');
+      await expect(tests.getByText('The test did not run.', { exact: true })).toBeVisible();
+      await expect(tests.locator('[data-test]')).toHaveAttribute('data-result', 'notRun');
       await picture(page, size, look, 'refused');
     });
   }

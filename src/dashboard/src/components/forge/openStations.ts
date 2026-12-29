@@ -8,7 +8,7 @@
  * stays closed. The sets are kept in one entry of the device's storage, one
  * set a run, for the 20 runs written last.
  */
-import { STATIONS, type LineModel, type StationId } from './forgeLine';
+import { STATIONS, stoppedAt, type LineModel, type StationId } from './forgeLine';
 import type { ForgeTraceView } from './forgeTrace';
 
 /** The storage entry: `{ [runKey: string]: StationId[] }`, at most 20 runs, the oldest dropped. */
@@ -75,19 +75,35 @@ export function initialOpen(model: LineModel, kept: StationId[], hasEvidence: (s
 
 /**
  * The stations that open something on a forge. With its trace, each station
- * the forge got to opens what the trace holds of it. With none, on a run
- * saved before traces, Request opens the actor's line, what the tool does
- * and its fields; Judge a passed forge's confidence; and Code, Tests and the
- * Judge of a forge that did not pass open to say what the run did not keep.
- * Added opens the uses of a passed forge alone.
+ * the trace holds something of opens it: the code and the tests of a forge
+ * refused before they ran too, and the station where it stopped always, for
+ * its reason. With none, on a run saved before traces, Request opens the
+ * actor's line, what the tool does and its fields; Judge a passed forge's
+ * confidence; and Code, Tests and the Judge of a forge that did not pass open
+ * to say what the run did not keep. Added opens the uses of a passed forge.
  */
 export function evidenceOf(passed: boolean, trace: ForgeTraceView | null): (station: StationId) => boolean {
   if (!trace) return (station) => station !== 'added' || passed;
-  return (station) => {
-    if (station === 'added') return passed || trace.station === 'added';
-    if (station === 'judge') return trace.judge !== null;
-    return true;
+  const stopped = passed ? null : stoppedAt(trace);
+  const held: Record<StationId, boolean> = {
+    request: true,
+    code: trace.code !== null || trace.steps !== null,
+    tests: trace.tests.length > 0,
+    judge: trace.judge !== null,
+    added: passed,
   };
+  return (station) => held[station] || station === stopped;
+}
+
+/**
+ * The stations that open by themselves when a visitor kept them open or a
+ * link names them: those that hold something of the run's own. On a run saved
+ * before traces, the note that it kept no code, no tests or no judge's words
+ * opens at a press alone.
+ */
+export function opensKept(passed: boolean, trace: ForgeTraceView | null): (station: StationId) => boolean {
+  if (trace) return evidenceOf(passed, trace);
+  return (station) => station === 'request' || (passed && (station === 'judge' || station === 'added'));
 }
 
 /** The run a set is kept for: the replayed session's id, else the run's key, else 'live'. */

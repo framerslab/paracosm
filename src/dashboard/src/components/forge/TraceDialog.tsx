@@ -32,7 +32,7 @@ import {
 } from './forgeWords';
 import { LookKey } from './LookKey';
 import { linkTab, toolLink } from './forgeUrl';
-import { evidenceOf, initialOpen, keepStations, readKeptStations, runKeyOf } from './openStations';
+import { evidenceOf, initialOpen, keepStations, opensKept, readKeptStations, runKeyOf } from './openStations';
 import { OutcomeGlyph } from './OutcomeGlyph';
 import { RecordPanel, recordFrames } from './RecordPanel';
 import { AddedStation } from './stations/AddedStation';
@@ -115,7 +115,8 @@ const lineCount = (code: string): number => code.replace(/\r\n?/g, '\n').replace
  * with its input, the answer the agent expected and the answer the code gave;
  * Judge the judge's own words and its four checks; Added the tool's uses. A
  * forge that stopped says why at the station where it did, and the ones
- * after it read "Not reached".
+ * after it read "Not reached": the code and the tests of a forge refused
+ * before they ran open all the same, as they arrived.
  *
  * A run saved before traces says whether a forge was approved and no more.
  * An approved forge fills its five stations; any other fills Request alone,
@@ -185,15 +186,14 @@ export function TraceDialog({
   const trace = shown?.trace ?? null;
   const model = forgeLineModel(entry, shownAt);
   const hasEvidence = useMemo(() => evidenceOf(passed, trace), [passed, trace]);
-  /** The stations whose keys open something: the forge got there, or its record does not say, and there is evidence for it. */
-  const openable = STATIONS.filter((s) => model.stations[s] !== 'notReached' && hasEvidence(s));
+  const openable = STATIONS.filter(hasEvidence);
 
   // The run the open stations are kept for, and the set this trace opens with.
   const keptFor = useMemo(() => runKeyOf(window.location.href, runKey), [runKey]);
   const [openSet, setOpenSet] = useState<Set<StationId>>(() => {
     const storage = deviceStorage();
     const kept = storage ? readKeptStations(storage, keptFor) : [];
-    return initialOpen(model, [...kept, ...(open ?? [])], hasEvidence);
+    return initialOpen(model, [...kept, ...(open ?? [])], opensKept(passed, trace));
   });
 
   // The stations the trace opened with beyond the one that decided the
@@ -246,7 +246,7 @@ export function TraceDialog({
     const next = attemptNumber(entry, n);
     if (next === 0 || next === shownAt) return;
     const { approved, trace: nextTrace } = entry.attempts[next - 1];
-    setOpenSet(initialOpen(forgeLineModel(entry, next), [...openSet], evidenceOf(approved, nextTrace)));
+    setOpenSet(initialOpen(forgeLineModel(entry, next), [...openSet], opensKept(approved, nextTrace)));
     focusRowRef.current = fromRow ? shownAt : null;
     setChosen(next);
   };
@@ -258,8 +258,8 @@ export function TraceDialog({
     if (followedRef.current === shownAt) return;
     followedRef.current = shownAt;
     if (chosen !== undefined) return;
-    setOpenSet((now) => initialOpen(model, [...now], hasEvidence));
-  }, [shownAt, chosen, model, hasEvidence]);
+    setOpenSet((now) => initialOpen(model, [...now], opensKept(passed, trace)));
+  }, [shownAt, chosen, model, passed, trace]);
   useEffect(() => {
     const row = focusRowRef.current;
     focusRowRef.current = null;
@@ -468,16 +468,12 @@ export function TraceDialog({
           <h2 ref={headNameRef} className={`${styles.name} ${styles.nameInHead}`} tabIndex={-1} translate="no" data-text="heading">
             {entry.name}
           </h2>
-          <p className={styles.outcome} data-forge-outcome data-text="heading">
-            <OutcomeGlyph kind={shown ? attemptGlyph(shown) : glyphFor(outcome)} size={20} />
-            <span>{trace ? traceOutcomeSentence(trace) : RECORD_OUTCOME_SENTENCES[outcome]}</span>
-          </p>
-          {!passed && !trace && <RecordedReason reason={reason} />}
-        </div>
-
-        <div className={styles.line}>
-          {openable.length > 1 && (
-            <div className={styles.lineHead}>
+          <div className={styles.outcomeRow}>
+            <p className={styles.outcome} data-forge-outcome data-text="heading">
+              <OutcomeGlyph kind={shown ? attemptGlyph(shown) : glyphFor(outcome)} size={20} />
+              <span>{trace ? traceOutcomeSentence(trace) : RECORD_OUTCOME_SENTENCES[outcome]}</span>
+            </p>
+            {openable.length > 1 && (
               <button
                 type="button"
                 className={styles.key}
@@ -486,8 +482,12 @@ export function TraceDialog({
               >
                 {allOpen ? OPEN_ALL.close : OPEN_ALL.open}
               </button>
-            </div>
-          )}
+            )}
+          </div>
+          {!passed && !trace && <RecordedReason reason={reason} />}
+        </div>
+
+        <div className={styles.line}>
           <ForgeLine
             model={model}
             size="trace"

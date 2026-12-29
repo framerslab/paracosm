@@ -105,8 +105,13 @@ export function CodeStation({ trace, tool }: { trace: ForgeTraceView; tool: stri
           translate="no"
         >
           <code>
-            {/* An empty line keeps its break, so a selection copied by hand keeps it too. */}
-            {lines.map((line, i) => <span key={i} className={styles.codeLine}>{line === '' ? '\n' : line}</span>)}
+            {lines.map((line, i) => (
+              <span key={i} className={styles.codeLine}>
+                <span className={styles.lineNumber} aria-hidden="true" data-text="lineNumber">{i + 1}</span>
+                {/* An empty line keeps its break, so a selection copied by hand keeps it too. */}
+                <span className={styles.lineText} data-code-line>{line === '' ? '\n' : line}</span>
+              </span>
+            ))}
           </code>
         </pre>
       </AiWritten>

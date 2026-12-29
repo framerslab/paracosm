@@ -25,6 +25,7 @@
 
 .heading {
   margin: 0;
+  font-family: var(--sans);
   font-size: var(--forge-text-body);
   font-weight: 600;
   line-height: 1.4;
@@ -270,19 +271,6 @@
       &::before { content: none; }
     }
   }
-
-  // A test's card: its hairline is the card's own.
-  .tests {
-    tbody tr + tr td { border-top: 0; }
-
-    td {
-      grid-template-columns: 5.5em minmax(0, 1fr);
-      padding: 4px 0;
-    }
-  }
-
-  // A cell's lines stand in its second column, beside the column's name.
-  .tests td > * { grid-column: 2; }
 }
 
 // ── Code: the code as it ran, its keys and where it ran ───────────────────
@@ -306,9 +294,10 @@
 }
 
 // The code on the code ground, in a box that scrolls inside itself. Its line
-// numbers are drawn, so a copy made by hand holds the code alone.
+// numbers are left out of a selection, so a copy made by hand holds the code
+// alone.
 .codeBox {
-  --gutter: 3.5ch;
+  --gutter: calc(3.5ch + 24px);
 
   max-height: 60vh;
   margin: 0;
@@ -320,7 +309,6 @@
   font-family: var(--mono);
   font-size: var(--forge-text-meta);
   line-height: 1.5;
-  counter-reset: line;
   tab-size: 2;
 
   &:focus-visible {
@@ -337,38 +325,35 @@
 }
 
 .codeLine {
-  display: block;
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr);
   padding-right: 12px;
-  white-space: pre;
-  counter-increment: line;
+}
 
-  // The number stays at the box's left edge while the code scrolls sideways.
-  &::before {
-    content: counter(line);
-    content: counter(line) #{'/'} '';
-    position: sticky;
-    left: 0;
-    display: inline-block;
-    box-sizing: border-box;
-    width: calc(var(--gutter) + 24px);
-    padding-right: 12px;
-    background: var(--bg-deep);
-    color: var(--forge-quiet);
-    font-variant-numeric: tabular-nums;
-    text-align: right;
-    user-select: none;
-  }
+// The number stays at the box's left edge while the code scrolls sideways.
+.lineNumber {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  padding-right: 12px;
+  background: var(--bg-deep);
+  color: var(--forge-quiet);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+
+.lineText {
+  min-width: 0;
+  white-space: pre;
 }
 
 .codeBox[data-wrap] {
   code { width: auto; }
 
-  .codeLine {
-    padding-left: calc(var(--gutter) + 24px);
+  .lineText {
     white-space: pre-wrap;
     overflow-wrap: anywhere;
-
-    &::before { margin-left: calc(-1 * (var(--gutter) + 24px)); }
   }
 }
 
@@ -393,11 +378,24 @@
 
 // ── Tests: each test, its answers and its result ──────────────────────────
 // The fields' own table: a hairline between tests, so a test of several
-// lines reads as one.
-.tests {
-  tbody tr + tr td { border-top: 1px solid var(--forge-edge); }
+// lines reads as one. Below 600 px each test is a card, whose hairline is the
+// fields' own.
+@media (min-width: 600px) {
+  .tests {
+    tbody tr + tr td { border-top: 1px solid var(--forge-edge); }
 
-  td { padding-bottom: 8px; }
+    td { padding-bottom: 8px; }
+  }
+}
+
+@media (max-width: 599.98px) {
+  .tests td {
+    grid-template-columns: 5.5em minmax(0, 1fr);
+    padding: 4px 0;
+
+    // A cell's lines stand in its second column, beside the column's name.
+    > * { grid-column: 2; }
+  }
 }
 
 // One field of a value: it wraps under itself, not under the next field.

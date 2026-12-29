@@ -33,6 +33,9 @@ const judged = (approved: boolean, more: Record<string, unknown> = {}) => JSON.s
 
 const SCORE_CODE = 'function execute(input) {\n  const score = input.a * 10 + input.b.valueOf();\n  return { score };\n}';
 
+/** Two tests both answer right: AgentOS refuses a request with fewer. */
+const TWO_RIGHT = [{ input: { a: 1, b: 1 }, expectedOutput: { score: 11 } }, { input: { a: 2, b: 0 }, expectedOutput: { score: 20 } }];
+
 const request = (code: string, testCases: unknown[], more: Record<string, unknown> = {}) => ({
   name: 'site_score',
   description: 'Scores a site.',
@@ -116,24 +119,31 @@ test('a rejected forge keeps the test that threw and what the judge held against
 });
 
 test('a judge whose reply cannot be read is told apart from a judge\'s no', async () => {
-  const trace = onThePage(await forgeOnce(request(SCORE_CODE, [{ input: { a: 1, b: 1 }, expectedOutput: { score: 11 } }]), 'I would rather not say.'));
+  const trace = onThePage(await forgeOnce(request(SCORE_CODE, TWO_RIGHT), 'I would rather not say.'));
   assert.equal(trace.judge?.error, 'reply_unparsable');
   assert.equal(traceGlyph(trace), 'notJudged');
   assert.equal(trace.judge?.reasoning, null);
 });
 
+test('a request refused before the engine keeps the code and the tests as they arrived', async () => {
+  const trace = onThePage(await forgeOnce(request(SCORE_CODE, TWO_RIGHT.slice(0, 1)), judged(true)));
+  assert.deepEqual([trace.outcome, trace.stage, trace.station], ['refused', 'shape_check', 'request']);
+  assert.equal(trace.code?.text, SCORE_CODE);
+  assert.deepEqual(trace.tests.map((one) => one.result), ['notRun']);
+});
+
 test('code this server refuses is kept with the reason, at Code, with no test run', async () => {
   const trace = onThePage(await forgeOnce(
-    request('async function execute(input) { return { score: 1 }; }', [{ input: { a: 1, b: 1 }, expectedOutput: { score: 11 } }]), judged(true)));
+    request('async function execute(input) { return { score: 1 }; }', TWO_RIGHT), judged(true)));
   assert.equal(trace.outcome, 'refused');
   assert.equal(trace.station, 'code');
   assert.match(trace.reason?.text ?? '', /synchronous/);
   assert.match(trace.code?.text ?? '', /async function/);
-  assert.deepEqual(trace.tests.map((one) => one.result), ['notRun']);
+  assert.deepEqual(trace.tests.map((one) => one.result), ['notRun', 'notRun']);
 });
 
 test('the run\'s copy names no agent, session, correlation or tool id of this server', async () => {
-  const record = await forgeOnce(request(SCORE_CODE, [{ input: { a: 1, b: 1 }, expectedOutput: { score: 11 } }]), judged(true));
+  const record = await forgeOnce(request(SCORE_CODE, TWO_RIGHT), judged(true));
   assert.ok(record.trace, 'the capture holds the trace');
   assert.equal(JSON.stringify(record.trace).includes(SESSION), true, "AgentOS's own trace names the session");
   const sent = JSON.stringify(runForgeTrace(record.trace));
@@ -144,7 +154,7 @@ test('the run\'s copy names no agent, session, correlation or tool id of this se
 });
 
 test('a trace past its size, or past the run\'s, is left out with its size, and the next one is still tried', async () => {
-  const { trace } = await forgeOnce(request(SCORE_CODE, [{ input: { a: 1, b: 1 }, expectedOutput: { score: 11 } }]), judged(true));
+  const { trace } = await forgeOnce(request(SCORE_CODE, TWO_RIGHT), judged(true));
   assert.ok(trace);
   const bytes = Buffer.byteLength(JSON.stringify(runForgeTrace(trace)));
   const tooLarge = forgeTraceBudget({ traceBytes: bytes - 1 })(trace);
@@ -159,7 +169,7 @@ test('a trace past its size, or past the run\'s, is left out with its size, and 
 });
 
 test('a forge_attempt event with its trace fits the stream\'s schema, and the results summary leaves the trace out', async () => {
-  const record = await forgeOnce(request(SCORE_CODE, [{ input: { a: 1, b: 1 }, expectedOutput: { score: 11 } }]), judged(true));
+  const record = await forgeOnce(request(SCORE_CODE, TWO_RIGHT), judged(true));
   const event = JSON.parse(JSON.stringify({
     type: 'forge_attempt', leader: 'Aria Chen', turn: 1, time: 2035,
     data: {

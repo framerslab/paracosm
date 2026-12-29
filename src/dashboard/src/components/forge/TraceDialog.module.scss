@@ -228,6 +228,23 @@
   padding: 16px max(var(--trace-pad), env(safe-area-inset-right)) 8px max(var(--trace-pad), env(safe-area-inset-left));
 }
 
+// The outcome sentence with Open all at its right: a key never stands on a
+// row of its own.
+.outcomeRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+
+  // The sentence's first line stands level with the key's words.
+  > .outcome {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding-top: 9px;
+  }
+}
+
 // The outcome is said once, in the ink; its glyph carries the colour.
 .outcome {
   display: flex;
@@ -399,14 +416,17 @@
 
   .nameInHead { display: none; }
 
-  // The outcome sentence has the attempt keys at its right.
+  // The outcome sentence has the attempt keys at its right, then Open all.
   .head { grid-template-columns: minmax(0, 1fr) auto; }
 
-  .outcome {
+  .outcomeRow {
     grid-column: 1;
     grid-row: 1;
-    font-size: var(--font-2xl);
+
+    > .outcome { padding-top: 0; }
   }
+
+  .outcome { font-size: var(--font-2xl); }
 
   .attempts {
     grid-column: 2;
@@ -430,11 +450,4 @@
   // (assets/site-header.css), as wide as the dialog would be: the dialog
   // leaves two section spaces of the grid in view at each side.
   :global(body:has(.viz-content)) .dialog { width: calc(var(--page-max) - 4 * var(--space-section)); }
-}
-
-// Open all, at the line's head, at its right.
-.lineHead {
-  display: flex;
-  justify-content: flex-end;
-  padding-bottom: 8px;
 }
