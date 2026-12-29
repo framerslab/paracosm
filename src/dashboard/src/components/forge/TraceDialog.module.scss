@@ -426,6 +426,9 @@
     > .outcome { padding-top: 0; }
   }
 
+  // A tool forged once has no attempt keys: Open all stands at the row's end.
+  .head:not([data-attempts]) .outcomeRow { grid-column: 1 / -1; }
+
   .outcome { font-size: var(--font-2xl); }
 
   .attempts {

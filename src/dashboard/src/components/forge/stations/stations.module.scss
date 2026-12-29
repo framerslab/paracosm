@@ -119,7 +119,9 @@
 // ── Request: the declared fields ──────────────────────────────────────────
 .fieldsBar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 // Raw JSON: a switch, its track drawn in the edge tone and in the accent when on.

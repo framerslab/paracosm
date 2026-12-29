@@ -206,6 +206,7 @@ export function RequestStation({ entry, attempt, actor, onGoToEvent }: RequestSt
       <div className={styles.part}>
         {hasSchema && (
           <div className={styles.fieldsBar}>
+            <h3 className={styles.heading} data-text="heading">{REQUEST_WORDS.fields}</h3>
             <button
               type="button"
               role="switch"

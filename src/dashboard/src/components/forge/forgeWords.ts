@@ -218,6 +218,7 @@ export const goToEvent = (eventTitle: string): string => `Go to the event: ${eve
 export const REQUEST_WORDS = {
   whyMade: 'Why it was made',
   whatItDoes: 'What it does',
+  fields: 'What it takes and gives',
   inputFields: 'Input fields',
   outputFields: 'Output fields',
   columns: ['Field', 'Type', 'Required', 'Description'],

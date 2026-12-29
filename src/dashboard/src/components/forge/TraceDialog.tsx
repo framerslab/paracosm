@@ -433,7 +433,7 @@ export function TraceDialog({
           </div>
         )}
 
-        <div className={styles.head} data-forge-head>
+        <div className={styles.head} data-forge-head data-attempts={total > 1 || undefined}>
           {total > 1 && (
             <div className={styles.attempts} role="group" aria-label={attemptOfTotal(shownAt, total)}>
               <button
