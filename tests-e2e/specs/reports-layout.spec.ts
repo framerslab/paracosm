@@ -287,10 +287,13 @@ test.describe('the report at 1,440 px', () => {
       const verdict = page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
       await expect(verdict.getByRole('heading', { level: 2, name: 'Aria Chen ranks first of 3', exact: true })).toBeVisible({ timeout: 60_000 });
       await expect(verdict.getByTestId('cohort-ranking').getByRole('rowheader')).toHaveText(['Aria Chen', 'Dietrich Voss', 'Yuki Tanaka']);
-      await expect(page.locator('#tabpanel-sim').getByRole('button', { name: 'Change one thing and run it again', exact: true })).toBeAttached();
+      const keys = page.locator('#tabpanel-sim');
+      for (const name of ['Read the report', 'Talk with the people', 'Change one thing and run it again']) await expect(keys.getByRole('button', { name, exact: true })).toBeAttached();
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
       await verdict.scrollIntoViewIfNeeded();
       await page.screenshot({ path: `test-pictures/reports-layout/ranked-watch-${size.width}-light.png`, animations: 'disabled' });
+      await keys.getByRole('button', { name: 'Read the report', exact: true }).click();
+      await expect(page.getByRole('region', { name: 'Turn-by-turn report' }).getByRole('heading', { level: 1, name: 'Aria Chen ranks first of 3', exact: true })).toBeVisible();
     }
   });
 

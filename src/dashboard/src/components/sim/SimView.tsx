@@ -373,7 +373,10 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
             title={cohortTitle({ verdict, leaders: state.actorIds.length, turn: state.turn, maxTurns: state.maxTurns, playing: false })} />
         </section>
         : <VerdictPanel verdict={verdict} shownRun={shownRun} />}
-      <VerdictKeys key={shownRun} {...verdictNext} className={styles.verdictKeys} />
+      <VerdictKeys key={shownRun} {...verdictNext} talk={talk} className={styles.verdictKeys} onReport={() => {
+        sendEvent('watch_report_open', { from: 'verdict' });
+        onOpenReport();
+      }} />
     </Fragment>
     : null;
   const trace = <TracePanel lines={runView.lines} arriving={runView.arriving} turn={playhead.selected === null ? 0 : turn}
