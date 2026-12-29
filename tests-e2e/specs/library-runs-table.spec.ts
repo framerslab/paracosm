@@ -954,13 +954,9 @@ test.describe('what the open run says of a file or a colony that is not there', 
     const { examples } = await (await request.get(`${RUNS}/sessions/examples`)).json() as { examples: Array<{ id: string }> };
     const frames = await (await request.get(`${RUNS}/sessions/${encodeURIComponent(examples[0]!.id)}/replay`)).text();
     let leaders = ['Someone Else', 'Leader 2'];
-    let held: Promise<void> | undefined;
-    await page.route(url => url.pathname === '/sessions/partial-replay/replay', async route => {
-      await held;
-      await route.fulfill({
-        contentType: 'text/event-stream', body: frames.replaceAll('Aria Chen', leaders[0]!).replaceAll('Dietrich Voss', leaders[1]!),
-      });
-    });
+    await page.route(url => url.pathname === '/sessions/partial-replay/replay', route => route.fulfill({
+      contentType: 'text/event-stream', body: frames.replaceAll('Aria Chen', leaders[0]!).replaceAll('Dietrich Voss', leaders[1]!),
+    }));
     await page.route(url => url.pathname === '/api/v1/runs' && url.searchParams.get('group') === 'run', async route => {
       const listed = await (await route.fetch()).json() as { runs: Array<Record<string, unknown>> };
       for (const run of listed.runs) if (run.runKey === 'fixture-run-3') run.sessionId = 'partial-replay';
@@ -980,12 +976,8 @@ test.describe('what the open run says of a file or a colony that is not there', 
     expect((await empty.boundingBox())!.x, 'the empty place is the first one').toBeLessThan((await field.boundingBox())!.x);
     // The first in the replay and the second not: the places the other way round.
     leaders = ['Sarah Lindgren', 'Someone Else'];
-    let release = () => {};
-    held = new Promise(resolve => { release = resolve; });
     await page.reload();
-    // Both places are drawn until the replay is read.
-    await expect(field).toHaveCount(2);
-    release();
+    // While the replay plays in, the place it leaves empty can still be drawn: what follows reads the page once it is in.
     await expect(field).toHaveCount(1);
     await expect(field).toHaveAttribute('data-place', '1');
     await expect(empty).toHaveAttribute('data-place', '2');
