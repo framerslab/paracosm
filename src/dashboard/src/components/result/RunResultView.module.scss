@@ -1,0 +1,162 @@
+// A run's result (RunResultView.tsx): the headline and the reason, the figure
+// it turned on beside the judge's scores, and the two colonies under both. It
+// lays itself out by its own room: the conversation can stand beside it.
+
+.root {
+  container: run-result / inline-size;
+  min-inline-size: 0;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'head' 'chart' 'colonies' 'scores';
+  gap: 20px;
+  min-inline-size: 0;
+  color: var(--text-1);
+  background: var(--bg-deep);
+  overflow-wrap: anywhere;
+}
+
+.head {
+  grid-area: head;
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.titleRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.title {
+  flex: 1 1 320px;
+  min-inline-size: 0;
+  font: 600 clamp(26px, 3.6cqi + 8px, 40px)/1.17 var(--sans);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: 4px;
+  }
+}
+
+.titleKeys {
+  display: flex;
+  flex: none;
+  gap: 12px;
+}
+
+// The reason, and in its place a turn's words while the run plays: all of them share one cell, so the longest holds its height.
+.why {
+  display: grid;
+  max-inline-size: 1080px;
+  font: 400 var(--font-read-body)/1.45 var(--sans);
+
+  @container run-result (width >= 880px) { font-size: 20px; line-height: 1.35; }
+
+  > * {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+}
+
+.weight {
+  visibility: hidden;
+  pointer-events: none;
+
+  &::before { content: attr(data-words) ' The judge’s reasons ▾'; }
+}
+
+.reasonsKey {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { text-decoration-thickness: 2px; }
+
+  // A finger's target, without the line growing taller.
+  @media (pointer: coarse) {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -10px -8px;
+    }
+  }
+}
+
+.reasons {
+  display: grid;
+  gap: 12px;
+  max-inline-size: 75ch;
+  margin-block: 6px 4px;
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+
+  > p { margin: 0; }
+  strong { font-weight: 600; }
+}
+
+.reasonsLead { font-weight: 600; }
+.reasoning { white-space: pre-line; }
+
+.reasonsFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.edgeKey {
+  min-block-size: 44px;
+  padding-inline: 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+}
+
+.chart { grid-area: chart; min-inline-size: 0; }
+.scores { grid-area: scores; min-inline-size: 0; }
+.colonies { grid-area: colonies; min-inline-size: 0; }
+
+@container run-result (width >= 880px) {
+  .result {
+    grid-template-columns: minmax(0, 1fr) 376px;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'head head'
+      'chart scores'
+      'colonies colonies';
+    gap: 14px 0;
+
+    // No scores: the figure takes the whole row.
+    &:not([data-scored]) { grid-template-areas: 'head head' 'chart chart' 'colonies colonies'; }
+  }
+
+  // One hairline between the figure and the scores.
+  .scores {
+    margin-inline-start: 28px;
+    padding-inline-start: 28px;
+    border-inline-start: 1px solid var(--edge-control);
+  }
+}

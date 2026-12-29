@@ -17,6 +17,41 @@ export interface MoodSwatch {
   color: string;
 }
 
+/**
+ * The key under a run's result, where the fields show the run at one turn and
+ * mark no source and no tool: what a ring, a square and a cross are.
+ */
+export function ResultKey({ className, gap = false }: {
+  className?: string;
+  /** Someone is alive in one colony and dead in the other. */
+  gap?: boolean;
+}) {
+  return (
+    <p className={[styles.key, styles.resultKey, className].filter(Boolean).join(' ')} data-testid="tile-key">
+      <span>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle className={styles.keyRing} cx="8" cy="8" r="5" /></svg>
+        A person
+      </span>
+      <span>
+        <svg width="35" height="16" viewBox="0 0 35 16" aria-hidden="true" focusable="false">
+          {[4, 2].map((strength, i) => <rect key={strength} className={styles.keyTile} x={i * 19} width="16" height="16" fillOpacity={TILE_OPACITY[strength]} />)}
+        </svg>
+        Game of Life squares: bright ones are new, dim ones older
+      </span>
+      {gap && <>
+        <span>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path className={styles.keyGap} strokeLinecap="round" d="M3 3l10 10M13 3L3 13" /></svg>
+          Died here, alive in the other colony
+        </span>
+        <span>
+          <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle className={styles.keyGap} cx="8" cy="8" r="5" /></svg>
+          Alive only here
+        </span>
+      </>}
+    </p>
+  );
+}
+
 export function TileKey({ className, featured = false, gap = false, lost = false, rejected = false, higher = false, sources = true, moods, reuse = false, note, end }: {
   className?: string;
   /** Sources are marked on these fields: false where a view marks only tools. */

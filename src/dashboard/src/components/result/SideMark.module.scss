@@ -1,0 +1,13 @@
+.mark {
+  display: inline-block;
+  flex: none;
+  inline-size: 14px;
+  block-size: 14px;
+  border-radius: 2px;
+  background: var(--eng);
+
+  &[data-side='0'] {
+    border-radius: 50%;
+    background: var(--vis);
+  }
+}

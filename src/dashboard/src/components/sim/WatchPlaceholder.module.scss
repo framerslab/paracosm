@@ -7,53 +7,31 @@
   > :last-child { flex: 1 1 auto; }
 }
 
-// The verdict's own fade belongs to the verdict; its placeholder holds still.
-.still {
-  animation: none;
+// The reason takes two lines of a wide window, and about five of a phone's.
+.why {
+  min-block-size: calc(2 * 1.35 * 20px);
+
+  @media (width < 1100px) { min-block-size: calc(3 * 1.45 * var(--font-read-body)); }
+  @media (width < 600px) { min-block-size: calc(5 * 1.45 * var(--font-read-body)); }
 }
 
-// The verdict's outcome line: the outcome's own size.
-.outcome {
-  font: 600 var(--font-3xl)/1.4 var(--sans);
+// The figure's own box: its heading, the lines (GapChart.tsx) and the turns under them.
+.chart {
+  display: grid;
+  grid-template-rows: 26px minmax(0, 1fr);
+  gap: 8px;
+  block-size: 286px;
+  font: 600 20px/1.3 var(--sans);
+
+  @media (width < 600px) { block-size: 338px; }
 }
 
-// The colony's key under each card, at a key's height.
-.key {
-  display: flex;
-  align-items: center;
-  min-block-size: var(--frame-target-size);
-  font: 400 var(--font-read)/1.4 var(--sans);
+.scores {
+  display: grid;
+  grid-template-rows: 26px minmax(0, 1fr);
+  gap: 8px;
+  block-size: 253px;
+  font: 600 20px/1.3 var(--sans);
 }
 
-// A colony card's head: the leader's row at a key's height (its number,
-// name, archetype and turn) and the people line, each about as wide as a
-// run's own. They stand on one row where the card has room for both and
-// wrap below that, as the card's own head does: in the page frame the
-// verdict's cards are 647 px wide at 1,440 px, and the head is one row.
-.headKey {
-  flex: 0 1 auto;
-  display: flex;
-  align-items: center;
-  min-block-size: var(--frame-target-size);
-  font: 600 var(--font-read-body)/1.55 var(--sans);
-}
-
-.headQuiet {
-  flex: 0 1 auto;
-  font: 400 var(--font-read)/1.4 var(--sans);
-}
-
-// On a card narrower than a line, the line is the card's width.
-.headKey, .headQuiet {
-  min-inline-size: 0;
-  max-inline-size: 100%;
-
-  > * { max-inline-size: 100%; }
-}
-
-// The card's field, at the living field's own least height.
-.field {
-  display: flex;
-  flex: 1 1 auto;
-  min-block-size: calc(var(--watch-colony-height) - var(--frame-target-size) - 2 * var(--frame-rule-width));
-}
+.field { display: flex; min-block-size: 0; }

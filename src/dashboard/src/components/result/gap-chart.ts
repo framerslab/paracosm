@@ -149,3 +149,16 @@ export function endLabelPlaces(ends: readonly [number | undefined, number | unde
   const [upper, under] = [middle - apart / 2, middle + apart / 2];
   return a <= b ? [upper, under] : [under, upper];
 }
+
+/**
+ * The turns that carry a number under the chart: all of them up to `most`,
+ * else every second, fifth or tenth and so on with the first and the last. A
+ * number that would stand too near the last gives way to it.
+ */
+export function tickTurns(turns: readonly number[], most = 10): readonly number[] {
+  if (turns.length <= most) return turns;
+  const [first, last] = [turns[0], turns[turns.length - 1]];
+  const step = [2, 5, 10, 20, 25, 50, 100].find(one => (last - first) / one <= most - 2) ?? Math.ceil((last - first) / (most - 2));
+  return turns.filter(turn => turn === first || turn === last
+    || (turn % step === 0 && turn - first >= step / 2 && last - turn >= step / 2));
+}

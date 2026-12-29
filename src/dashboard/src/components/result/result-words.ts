@@ -75,6 +75,51 @@ export function amountWords(amount: number, figure: Pick<ResultFigure, 'metric' 
   return /s$/.test(noun) ? `${number} ${noun}` : `${number} ${number === '1' ? 'point' : 'points'} of ${noun}`;
 }
 
+const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
+
+/** A figure's heading over its chart, its unit said once: "Months of food", "Power, kW", "Morale, %", "Modules". */
+export function figureTitle(figure: Pick<ResultFigure, 'metric' | 'label'>, nouns: ResultNouns = PLAIN_NOUNS): string {
+  const { metric, label } = figure;
+  if (metric.id === 'population') return capital(nouns.people.toLowerCase());
+  const unit = isPercent(metric) ? '%' : metric.unit ?? '';
+  if (unit !== '%' && SILENT.has(unit)) return label;
+  // A unit that is a word of its own ("months") leads; a sign or a symbol follows the name.
+  return /^[a-z]{4,}s$/.test(unit) ? `${capital(unit)} of ${figureNoun(figure, nouns)}` : `${label}, ${unit}`;
+}
+
+/** The most values a chart's spoken words list for a leader: a longer run says its first and its last. */
+const SPOKEN = 12;
+
+/** A chart in words, for a reader who hears it: each leader's values turn by turn, and who went ahead when. */
+export function chartWords(figure: ResultFigure, names: readonly [string, string], nouns: ResultNouns = PLAIN_NOUNS, alone = false): string {
+  const series = (side: Side): string => {
+    const known = figure.values[side].filter((value): value is number => value !== undefined);
+    if (known.length === 0) return `${names[side]}: not recorded.`;
+    const said = known.length <= SPOKEN ? known.map(plainNumber).join(', ') : `from ${plainNumber(known[0])} to ${plainNumber(known[known.length - 1])}`;
+    return `${names[side]}: ${said}.`;
+  };
+  const turned = !alone && leadChange(figure);
+  return [
+    `${figureTitle(figure, nouns)}, turn by turn.`,
+    ...(alone ? [series(0)] : SIDES.map(series)),
+    turned ? `${names[turned.side]} goes ahead at turn ${turned.turn}.` : '',
+  ].filter(Boolean).join(' ');
+}
+
+/** The turn from which one leader led to the end, where the other led or the two were level before it; null where nobody caught up. */
+export function leadChange(figure: ResultFigure): { side: Side; turn: number } | null {
+  if ((figure.ahead !== 0 && figure.ahead !== 1) || figure.since === null) return null;
+  const first = figure.turns.find((turn, i) => turn > 0 && figure.led[i] !== null);
+  return first !== undefined && figure.since > first ? { side: figure.ahead, turn: figure.since } : null;
+}
+
+/** How a leader's plan came out: "Risky choice, it failed." */
+export function planWords(plan: ResultPlan): string {
+  const kind = plan.risky === null ? 'The choice' : plan.risky ? 'Risky choice' : 'Cautious choice';
+  if (plan.worked === null) return plan.risky === null ? '' : `${kind}.`;
+  return `${kind}${plan.risky === null ? '' : ', it'} ${plan.worked ? 'worked' : 'failed'}.`;
+}
+
 /** Under this share of the larger value, the widest lead of a winner is a narrow one. */
 const NARROW = 0.1;
 
