@@ -5,8 +5,14 @@
  */
 import { departmentName, firstName, type ChatColony, type ChatPerson } from './chatRun';
 
-/** The heading of the people column. */
+/** The heading of the people column, and the name of the key that opens the panel beside a run. */
 export const HEADING = 'Talk with the people of this run';
+/** The word on that key, on Watch's play bar and in Visualization's row. */
+export const TALK = 'Talk';
+/** The key beside a run that goes on to the Chat page, on the same person and conversation. */
+export const OPEN_IN_CHAT = 'Open in Chat';
+/** The name of the x that closes the panel beside a run. */
+export const CLOSE_CONVERSATION = 'Close the conversation';
 /**
  * The example run's sentence, shown under the run's line while Chat lists
  * the example run's people. It is one sentence in three parts:

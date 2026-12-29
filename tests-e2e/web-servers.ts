@@ -139,7 +139,7 @@ const FRAME_SERVERS_SPECS = [
 ];
 
 const CHAT_SPECS = [
-  'chat-address.spec.ts', 'chat-answer-events.spec.ts', 'chat-ask-same.spec.ts', 'chat-conversation.spec.ts',
+  'chat-address.spec.ts', 'chat-answer-events.spec.ts', 'chat-ask-same.spec.ts', 'chat-beside.spec.ts', 'chat-conversation.spec.ts',
   'chat-events.spec.ts', 'chat-first-visit.spec.ts', 'chat-free-messages.spec.ts', 'chat-keep.spec.ts',
   'chat-links.spec.ts', 'chat-look.spec.ts', 'chat-person-turns.spec.ts', 'chat-questions.spec.ts',
 ];
@@ -378,13 +378,14 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
     })),
     // The same server with stored Mars Genesis runs of 3, 24 and 300
     // leaders, one turn each from the engine's kernel, for the first
-    // screen spec's cases that open a larger run on the Sim tab, and the
-    // Reports and site polish specs.
+    // screen spec's cases that open a larger run on the Sim tab, the
+    // Reports and site polish specs, and the spec that talks with a larger
+    // run's people beside it.
     server({
       name: 'cohort replays',
       command: 'PORT=3471 npx tsx tests-e2e/support/cohort-replay-server.ts',
       ports: [3471],
-      specs: ['reports-layout.spec.ts', 'sim-first-screen.spec.ts', 'site-polish.spec.ts'],
+      specs: ['chat-beside.spec.ts', 'reports-layout.spec.ts', 'sim-first-screen.spec.ts', 'site-polish.spec.ts'],
     }),
     // The same server with one finished Mars Genesis pair run of six turns
     // stored as a session, for the spec that reads the run view's toasts

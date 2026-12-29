@@ -7,6 +7,7 @@ import { RunPlayBar } from './RunPlayBar';
 import { useScenarioContext } from '../../App';
 import { sendEvent } from '../../analytics/send';
 import { TwinRunView, type TwinRunViewProps } from '../digital-twin/TwinRunView';
+import type { TalkKey } from '../chat/useTalkBeside';
 import { useCitationContext } from '../../hooks/useCitationRegistry';
 import { useToolContext } from '../../hooks/useToolRegistry';
 import { ActorBar } from '../layout/ActorBar';
@@ -101,6 +102,9 @@ interface SimViewProps {
    *  side-by-side layout has turn rows, so while one is asked Watch opens
    *  in it, a cohort of more than 50 included. */
   askedTurn?: number | null;
+  /** The conversation beside the run (chat/useTalkBeside.ts), for the play
+   *  bar's Talk key; undefined for a run with nobody to talk with. */
+  talk?: TalkKey;
 }
 
 // LeaderColumn (the per-leader scrolling-column helper) was removed
@@ -108,7 +112,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, verdictNext, pick = null, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, twin = null, twinPending = false, askedTurn = null }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, verdictNext, pick = null, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, twin = null, twinPending = false, askedTurn = null, talk }: SimViewProps) {
   const scenario = useScenarioContext();
   // A digital twin has a view of its own. Its one leader does not slot into
   // the parallel-actor layout, so mixing the two would only confuse the read.
@@ -254,6 +258,16 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   const readFrom = useRef(0);
   const keepPlace = useCallback(() => { readFrom.current = body.current?.scrollTop ?? 0; }, []);
   const focus = useWatchFocus(pair || cohort, keepPlace);
+  // The focus view shows the run alone and the conversation stands beside it: whichever opens closes the other.
+  const talkOpen = talk?.open === true;
+  const together = useRef({ focus: false, talk: false });
+  useLayoutEffect(() => {
+    const before = together.current;
+    together.current = { focus: focus.on, talk: talkOpen };
+    if (!focus.on || !talkOpen) return;
+    if (before.focus && !before.talk) focus.close('key');
+    else talk?.close('leave');
+  }, [focus.on, talkOpen]);
   // Leaving the view brings the reader back to where they were reading.
   const wasFocused = useRef(focus.on);
   useLayoutEffect(() => {
@@ -667,7 +681,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       {(pair || cohort) && <RunPlayBar key={shownRun ?? 'none'} playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}
         stopped={pair ? stoppedPair : state.isComplete || cohortStopped} interrupted={pair ? stoppedPair : cohortStopped} verdict={Boolean(verdict?.winner)} turnTitle={turnTitle} focusTurn={focusTurn}
         focusVerdict={focusVerdict} onPlay={() => setStack(null)} announces={liveRun}
-        focus={{ on: focus.on, toggle: () => focus.on ? focus.close('key') : focus.open('key') }} />}
+        focus={{ on: focus.on, toggle: () => focus.on ? focus.close('key') : focus.open('key') }} talk={talk} />}
       {/* The evidence keys stand in the trace, and Run again in the header's run actions menu: nothing covers the
           foot of the screen. */}
       <div ref={body} className={styles.scrollableBody} data-watch-body={pair || cohort || undefined} data-one-leader={oneLeader || undefined}>

@@ -18,6 +18,25 @@ $wide: 1440px;
   outline-offset: var(--focus-ring-offset);
 }
 
+// The panel stands in two places (App.tsx): as the Chat tab
+// (`data-chat-place='page'`), where the window's width is its own, and beside
+// the run on Watch and Visualization (`'beside'`), one narrow column in a
+// window of any width. So a rule for a phone also holds beside a run, and a
+// rule from a width up holds for the page alone. `:where` adds nothing to a
+// rule's weight: the order of the rules decides, as the two media queries
+// alone would have it. A selector that names a part of the panel over `&`
+// stands outside these two, so the place stays the outermost part of it.
+@mixin narrow {
+  @media (max-width: $phone) { @content; }
+  :where([data-chat-place='beside']) & { @content; }
+}
+
+@mixin from($width) {
+  @media (min-width: $width) {
+    :where([data-chat-place='page']) & { @content; }
+  }
+}
+
 .layout {
   --chat-quiet: var(--text-2);
   --chat-edge: var(--edge-control);
@@ -46,15 +65,25 @@ $wide: 1440px;
   // starts and the conversation ends where the header's row does, its words
   // and its rules alike. A phone's one screen keeps the gutter inside its
   // own padding.
-  @media (min-width: $tablet) {
+  @include from($tablet) {
     --chat-pad-end: 0px;
     padding-inline: var(--page-inset);
   }
 
   // A phone shows one screen at a time: the people, or the conversation.
-  @media (max-width: $phone) {
+  @include narrow {
     flex-direction: column;
     overflow-y: auto;
+  }
+
+  // Beside the run the title's row stays over the people as they scroll
+  // (.titleRow): what is brought into view stands under it. A scroll that
+  // reaches the panel's end moves nothing of the run's page, and the field
+  // stands clear of the consent bar (useConsentCover).
+  :where([data-chat-place='beside']) & {
+    padding-block-end: var(--consent-cover, 0px);
+    overscroll-behavior: contain;
+    scroll-padding-block-start: 88px;
   }
 }
 
@@ -75,15 +104,17 @@ $wide: 1440px;
   border-inline-end: var(--frame-rule-width) solid var(--chat-edge);
   scrollbar-width: thin;
 
-  @media (min-width: $desktop) { inline-size: 320px; }
-  @media (min-width: $wide) { inline-size: 340px; }
+  @include from($desktop) { inline-size: 320px; }
+  @include from($wide) { inline-size: 340px; }
 
-  @media (max-width: $phone) {
+  @include narrow {
     inline-size: 100%;
     overflow: visible;
     border-inline-end: 0;
+  }
 
-    .layout[data-view='conversation'] & { display: none; }
+  .layout[data-view='conversation'] & {
+    @include narrow { display: none; }
   }
 }
 
@@ -94,8 +125,8 @@ $wide: 1440px;
   min-width: 0;
   min-height: 0;
 
-  @media (max-width: $phone) {
-    .layout[data-view='people'] & { display: none; }
+  .layout[data-view='people'] & {
+    @include narrow { display: none; }
   }
 }
 
@@ -209,7 +240,7 @@ button.link {
   &:focus-visible { @include focus-ring; text-decoration: underline; text-underline-offset: 3px; }
   &:disabled { color: var(--chat-quiet); cursor: default; }
 
-  @media (max-width: $phone) { min-block-size: 44px; }
+  @include narrow { min-block-size: 44px; }
 }
 
 .warning {
@@ -254,6 +285,60 @@ button.link {
   border: var(--frame-rule-width) solid var(--chat-edge);
   border-radius: var(--radius-md);
   opacity: 0.5;
+}
+
+// ------------------------------------------------------- beside the run
+
+// Beside the run the panel's two keys, Open in Chat and the one that closes
+// it, join the row at its head: the title's over the people, and the name's
+// over a conversation (.headRow), where Open in Chat stands in More. Each
+// row holds its place as the panel scrolls under it, so the way out is in
+// view wherever a reader is.
+.titleRow {
+  position: sticky;
+  inset-block-start: 0;
+  // Over the colony picker's popover, which scrolls with the people.
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -16px -16px 8px;
+  padding: 8px 16px;
+  border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+  background: var(--bg-panel);
+
+  // The title at the size Watch gives a panel's own, as the trace's.
+  .heading {
+    flex: 1;
+    min-inline-size: 0;
+    font-size: var(--font-read-body);
+    line-height: 1.4;
+  }
+
+  .textKey { flex-shrink: 0; }
+}
+
+// The x, as the trace's pinned cards draw theirs (sim/Trace.module.scss).
+.closeKey {
+  flex: none;
+  inline-size: 36px;
+  block-size: 36px;
+  padding: 0;
+  border: var(--frame-rule-width) solid var(--chat-edge);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--font-read-body);
+  line-height: 1;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+  &:focus-visible { @include focus-ring; }
+
+  @media (max-width: $phone), (pointer: coarse) {
+    inline-size: 44px;
+    block-size: 44px;
+  }
 }
 
 // ----------------------------------------------------------- the people
@@ -517,7 +602,7 @@ button.link {
 
   svg { display: block; }
 
-  @media (max-width: $phone) { block-size: 72px; }
+  @include narrow { block-size: 72px; }
 }
 
 .mapTile {
@@ -734,14 +819,14 @@ button.link {
 
   // From 600 px the first screen ends at the frame's edge and its scrollbar
   // stands in the gutter beside it (--scrollbar-w, assets/site-header.css).
-  @media (min-width: $tablet) {
+  @include from($tablet) {
     margin-inline-end: calc(-1 * var(--scrollbar-w));
     scrollbar-gutter: var(--scrollbar-gutter);
   }
 
   // On a phone the three people stand in the people column, between the
   // map and the list, and the page is the one scroller.
-  @media (max-width: $phone) {
+  @include narrow {
     gap: 16px;
     margin-block-start: 24px;
     padding: 0;
@@ -749,12 +834,12 @@ button.link {
   }
 
   // From 1,100 px the run's turns stand at the left of the three people.
-  @media (min-width: $desktop) {
+  @include from($desktop) {
     grid-template-columns: 240px minmax(0, 760px);
     gap: 40px;
   }
 
-  @media (min-width: $wide) {
+  @include from($wide) {
     grid-template-columns: 300px minmax(0, 760px);
   }
 }
@@ -764,7 +849,7 @@ button.link {
 
   .notice { margin-block-start: 8px; }
 
-  @media (min-width: $desktop) {
+  @include from($desktop) {
     grid-column: 2;
     grid-row: 1;
   }
@@ -773,7 +858,7 @@ button.link {
 .firstTurns {
   min-inline-size: 0;
 
-  @media (min-width: $desktop) {
+  @include from($desktop) {
     grid-column: 1;
     grid-row: 1;
   }
@@ -825,11 +910,11 @@ button.link {
 }
 
 .turnsHeading {
-  @media (max-width: $phone) { display: none; }
+  @include narrow { display: none; }
 }
 
 .turnsToggle {
-  @media (min-width: $tablet) { display: none; }
+  @include from($tablet) { display: none; }
 }
 
 .turns {
@@ -837,7 +922,7 @@ button.link {
   padding: 0;
   list-style: none;
 
-  @media (max-width: $phone) {
+  @include narrow {
     &[data-open='false'] { display: none; }
   }
 }
@@ -902,7 +987,18 @@ button.link {
   padding: 16px var(--chat-pad-end) 12px 24px;
   border-block-end: var(--frame-rule-width) solid var(--chat-edge);
 
-  @media (max-width: $phone) { padding: 8px 16px 12px; }
+  @include narrow { padding: 8px 16px 12px; }
+
+  // Beside the run its first row stays in view for the whole conversation (.headRow), so the row is the
+  // conversation's own part, and the lines under it take the head's padding and its rule.
+  :where([data-chat-place='beside']) & {
+    display: contents;
+
+    > .headLines {
+      padding: 0 16px 12px;
+      border-block-end: var(--frame-rule-width) solid var(--chat-edge);
+    }
+  }
 }
 
 .headRow {
@@ -910,6 +1006,15 @@ button.link {
   align-items: center;
   gap: 16px;
   min-inline-size: 0;
+
+  // Beside the run, in a window too short for a conversation's head and its field, the panel scrolls and this row stays.
+  :where([data-chat-place='beside']) & {
+    position: sticky;
+    inset-block-start: 0;
+    z-index: 1;
+    padding: 8px 16px 0;
+    background: var(--bg-deep);
+  }
 }
 
 // Copy, Download and Clear at the right of the name, from 560 px of conversation.
@@ -991,7 +1096,7 @@ button.link {
 .peopleKey {
   flex-shrink: 0;
 
-  @media (min-width: $tablet) { display: none; }
+  @include from($tablet) { display: none; }
 }
 
 .personName {
@@ -1036,7 +1141,7 @@ button.link {
   border-inline-end: var(--frame-rule-width) solid var(--chat-edge);
   scrollbar-width: thin;
 
-  @media (min-width: $wide) { inline-size: 300px; }
+  @include from($wide) { inline-size: 300px; }
 }
 
 .thread {
@@ -1171,12 +1276,19 @@ button.link {
 
   // From 600 px the conversation ends at the frame's edge and its scrollbar
   // stands in the gutter beside it (--scrollbar-w, assets/site-header.css).
-  @media (min-width: $tablet) {
+  @include from($tablet) {
     margin-inline-end: calc(-1 * var(--scrollbar-w));
     scrollbar-gutter: var(--scrollbar-gutter);
   }
 
-  @media (max-width: $phone) { padding: 16px; }
+  @include narrow { padding: 16px; }
+
+  // Beside the run a short window keeps this much of the messages in view: past it the panel itself scrolls, under
+  // the head's row and over the field.
+  :where([data-chat-place='beside']) & {
+    min-block-size: 160px;
+    overscroll-behavior: contain;
+  }
 }
 
 .log {
@@ -1243,7 +1355,7 @@ button.link {
 
   .quiet { margin: 0; }
 
-  @media (min-width: $desktop) {
+  @include from($desktop) {
     grid-template-columns: minmax(0, auto) minmax(0, 1fr);
 
     .questionEvent { text-align: end; }
@@ -1290,7 +1402,7 @@ button.link {
   padding: 12px var(--chat-pad-end) 0 24px;
   border-block-start: var(--frame-rule-width) solid var(--chat-edge);
 
-  @media (max-width: $phone) { padding: 12px 16px 0; }
+  @include narrow { padding: 12px 16px 0; }
 }
 
 // The field, what stands over it and the line under it are the thread's own.
@@ -1335,7 +1447,7 @@ button.link {
 .allowance {
   padding: 0 var(--chat-pad-end) 0 24px;
 
-  @media (max-width: $phone) { padding: 0 16px; }
+  @include narrow { padding: 0 16px; }
 }
 
 .thread > .allowance { margin-block: 8px 0; }
@@ -1351,7 +1463,7 @@ button.link {
     padding: 12px var(--chat-pad-end) 0 24px;
     border-block-start: var(--frame-rule-width) solid var(--chat-edge);
 
-    @media (max-width: $phone) { padding: 12px 16px 0; }
+    @include narrow { padding: 12px 16px 0; }
 
     // The rule that opens the field's row is this block's own.
     + .fieldRow { border-block-start: 0; }
@@ -1498,7 +1610,7 @@ p.lengthLine {
 
   &:not(:empty) { margin-block-start: 8px; }
 
-  @media (max-width: $phone) { padding: 0 16px; }
+  @include narrow { padding: 0 16px; }
 }
 
 // ------------------------------------------- the events an answer drew on

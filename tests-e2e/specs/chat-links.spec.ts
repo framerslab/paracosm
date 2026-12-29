@@ -1,10 +1,13 @@
 /**
- * A person's name as a link that opens Chat with that person chosen
+ * A person's name as a link that opens the conversation with that person
  * (issue #449; docs/design/chat-redesign-2026-12-06, feature 11).
  *
- * Wherever the product names a person of the run, in Reports beside their
- * words, on Watch's event cards and on Visualization's person card, the
- * name opens Chat with that person chosen in that colony, by their id.
+ * Wherever the product names a person of the run, the name opens the
+ * conversation with that person chosen in that colony, by their id: in
+ * Reports, beside their words, on the Chat page, and on Watch's event cards
+ * and Visualization's person card beside the run (issue #728). The link's
+ * own address is the Chat page's on every tab, so a press with a modifier
+ * key opens that page in a new tab.
  *
  * The server is the first-visit spec's (tests-e2e/support/chat-example-server.ts);
  * the run on screen is its one saved run, the example run's own events.
@@ -56,6 +59,17 @@ async function expectChatWith(page: Page, name: string, colony: '1' | '2', saved
   await expect(chat.getByText(new RegExp(` · ${leader}'s colony · Simulated person$`))).toBeVisible();
   // Arriving by a link puts focus on the message field.
   await expect(chat.getByRole('textbox', { name: /^Message to / })).toBeFocused();
+}
+
+/** After a press on a person's link on Watch or Visualization: they are chosen in that colony beside the run, whose tab and address stay. */
+async function expectBesideWith(page: Page, name: string, colony: '1' | '2', before: string) {
+  const chat = chatOf(page);
+  await expect(page.locator('#tabpanel-chat')).toHaveAttribute('data-chat-place', 'beside');
+  await expect(chat.getByRole('heading', { name, exact: true })).toBeVisible();
+  const leader = colony === '1' ? 'Aria Chen' : 'Dietrich Voss';
+  await expect(chat.getByText(new RegExp(` · ${leader}'s colony · Simulated person$`))).toBeVisible();
+  await expect(chat.getByRole('textbox', { name: /^Message to / })).toBeFocused();
+  expect(page.url()).toBe(before);
 }
 
 for (const [width, height, look] of [[1440, 900, 'dark'], [390, 844, 'light']] as const) {
@@ -118,7 +132,7 @@ test("a name in the other colony's column opens Chat in that colony", async ({ b
   }
 });
 
-test("on Watch a person's name beside their words opens Chat with them chosen", async ({ browser, request }, info) => {
+test("on Watch a person's name beside their words opens the conversation beside the run, and Chat in a new tab by a modifier key", async ({ browser, request }, info) => {
   const saved = await savedRun(request);
   const { context, page } = await open(browser, info, 1440, 900, 'light', `/sim?replay=${encodeURIComponent(saved)}&tab=sim&watchTurn=end`);
   try {
@@ -135,14 +149,21 @@ test("on Watch a person's name beside their words opens Chat with them chosen", 
     const colony = (await link.getAttribute('href'))!.match(/[?&]colony=(\d)/)![1] as '1' | '2';
     await expect(link).toHaveAccessibleName(new RegExp(`^Talk with ${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} in `));
     await page.screenshot({ path: `${PICTURES}/watch-names-1440-light.png`, animations: 'disabled' });
+    const before = page.url();
     await link.click();
-    await expectChatWith(page, name, colony, saved);
+    await expectBesideWith(page, name, colony, before);
+    // Its x gives focus back to the name.
+    await chatOf(page).getByRole('button', { name: 'Close the conversation', exact: true }).click();
+    await expect(link).toBeFocused();
+    const [chatTab] = await Promise.all([context.waitForEvent('page'), link.click({ modifiers: ['ControlOrMeta'] })]);
+    await expect(page.locator('#tabpanel-chat')).toBeHidden();
+    await expectChatWith(chatTab, name, colony, saved);
   } finally {
     await context.close();
   }
 });
 
-test("Visualization's person card opens Chat with that person by id", async ({ browser, request }, info) => {
+test("Visualization's person card opens the conversation beside the run with that person by id", async ({ browser, request }, info) => {
   const saved = await savedRun(request);
   const { context, page } = await open(browser, info, 1440, 900, 'dark', `/sim?replay=${encodeURIComponent(saved)}&tab=viz`);
   try {
@@ -157,10 +178,15 @@ test("Visualization's person card opens Chat with that person by id", async ({ b
     await expect(card).toBeVisible();
     const talk = card.getByRole('link', { name: /^Talk with Erik Lindqvist\b/ });
     const colony = (await talk.getAttribute('href'))!.match(/[?&]colony=(\d)/)![1] as '1' | '2';
+    await expect(talk).toHaveAttribute('href', /[?&]agent=col-erik-lindqvist(&|$)/);
+    const before = page.url();
     await talk.click();
-    await expectChatWith(page, 'Erik Lindqvist', colony, saved);
-    expect(query(page).get('agent')).toBe('col-erik-lindqvist');
-    expect(new URL(page.url()).hash).toBe('');
+    await expectBesideWith(page, 'Erik Lindqvist', colony, before);
+    expect(query(page).get('tab')).toBe('viz');
+    await expect(card, 'the card stands aside').toBeHidden();
+    await page.keyboard.press('Escape');
+    await expect(card, 'and is back').toBeVisible();
+    await expect(talk).toBeFocused();
   } finally {
     await context.close();
   }

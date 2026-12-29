@@ -40,6 +40,8 @@ interface ClickPopoverProps {
   words?: string;
   /** Keys at the card's foot, in place of Chat's. */
   actions?: ReactNode;
+  /** The card is put away for now, and comes back as it was: no key and no press closes it meanwhile. */
+  aside?: boolean;
 }
 
 /** The card's labels, as the floating card and the docked one write them. */
@@ -91,6 +93,7 @@ export function ClickPopover(props: ClickPopoverProps) {
     docked = false,
     words,
     actions,
+    aside = false,
   } = props;
   const labels = docked ? DOCKED_LABELS : FLOATING_LABELS;
   const headerRef = useRef<HTMLDivElement | null>(null);
@@ -114,7 +117,7 @@ export function ClickPopover(props: ClickPopoverProps) {
     }
   }, [keepHeaderInView, payload]);
 
-  usePinnedClose(payload !== null, panelRef, onClose);
+  usePinnedClose(payload !== null && !aside, panelRef, onClose);
 
   const hexaco = useMemo(() => {
     if (!payload || !hexacoById) return undefined;

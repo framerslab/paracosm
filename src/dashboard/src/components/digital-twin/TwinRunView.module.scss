@@ -45,6 +45,16 @@
     &:not(:has(> .side)) > .main { grid-column: 1 / -1; }
   }
 
+  // Beside an open conversation (App.module.scss) a window under 1,300 px leaves the run a tablet's room: its two parts
+  // stand one under the other.
+  @media (min-width: 1100px) and (max-width: 1299.98px) {
+    :global(main[data-chat-beside]) & {
+      grid-template-columns: minmax(0, 1fr);
+
+      > .main, > .side { grid-column: 1; }
+    }
+  }
+
   // Two runs on a wide screen: their charts across the column, with the people beside them, then both runs' turns.
   @media (min-width: 1440px) {
     &[data-two-runs] {

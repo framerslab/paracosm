@@ -65,10 +65,11 @@ const EVENTS = Object.freeze({
   watch_pick_shown: rule(false, { matched: ['true', 'false'] }, false),
   watch_report_open: rule(true, { from: ['verdict'] }, false),
   tab_change: rule(false, { to: ['quickstart', 'sim', 'reports', 'studio', 'viz', 'chat', 'library', 'settings', 'about'] }),
-  // The Chat tab: it shows (once a page load), a person is chosen, a message
-  // is sent, an answer arrives, stops or fails, and a turn an answer drew on
-  // is opened on Watch. Fixed values alone, and never named to a recording.
-  chat_open: rule(false, { from: ['tab', 'address', 'link'] }),
+  // Chat: it shows (once a page load) as its tab, or beside the run on Watch
+  // or Visualization, a person is chosen, a message is sent, an answer
+  // arrives, stops or fails, and a turn an answer drew on is opened on Watch.
+  // Fixed values alone, and never named to a recording.
+  chat_open: rule(false, { from: ['tab', 'address', 'link', 'beside'] }),
   chat_person_choose: rule(false, { from: ['list', 'grid', 'find', 'start', 'colony', 'link', 'watch', 'reports', 'viz'] }),
   chat_message_send: rule(false, { how: ['typed', 'question'], turn: ['first', 'later'] }),
   chat_answer: rule(false, { result: ['answered', 'stopped', 'failed', 'limit_visitor', 'limit_demo', 'busy'] }),

@@ -65,7 +65,7 @@ function Fields({ title, names, none }: { title: string; names: readonly string[
   );
 }
 
-export function TraceCard({ line, report, focus, onClose, play, talk, forged = true }: {
+export function TraceCard({ line, report, focus, onClose, play, talk, forged = true, aside = false }: {
   line: TraceLine;
   /** For a tool: the sources its department cited in the same turn. */
   report: readonly SourceLine[];
@@ -80,12 +80,14 @@ export function TraceCard({ line, report, focus, onClose, play, talk, forged = t
    * the run on Watch, so a card of another run (the Library's open run) does not.
    */
   forged?: boolean;
+  /** The card is put away for now, and comes back as it was: no key and no press closes it meanwhile. */
+  aside?: boolean;
 }) {
   const card = useRef<HTMLDivElement>(null);
   const close = useRef<HTMLButtonElement>(null);
   const registry = useToolContext();
   const { openTrace } = useForgeView();
-  usePinnedClose(true, card, onClose);
+  usePinnedClose(!aside, card, onClose);
   useEffect(() => {
     if (focus) close.current?.focus({ preventScroll: true });
   }, [focus, line.id]);
@@ -94,7 +96,7 @@ export function TraceCard({ line, report, focus, onClose, play, talk, forged = t
   const name = line.kind === 'tool' ? `${line.name}, forged tool`
     : line.kind === 'source' ? `${line.text}, source` : `${line.leader}’s decision in turn ${line.turn}`;
   return (
-    <div ref={card} role="dialog" aria-label={name} className={styles.card} data-kind={line.kind}>
+    <div ref={card} role="dialog" aria-label={name} className={styles.card} data-kind={line.kind} hidden={aside}>
       <div className={styles.cardHead}>
         <h3 translate={line.kind === 'tool' ? 'no' : undefined}>{line.kind === 'tool' ? <ToolName name={line.name} /> : title}</h3>
         <button ref={close} type="button" className={styles.close} aria-label={line.kind === 'tool' ? 'Close the tool’s card' : line.kind === 'source' ? 'Close the source’s card' : 'Close the decision’s card'}

@@ -288,6 +288,28 @@ export function buildChatColony(leader: string, archetype: string, events: reado
   return { leader, archetype, people, living: people.filter(person => person.alive).length, turns };
 }
 
+/**
+ * Whether a leader's events hold anyone {@link buildChatColony} would list:
+ * somebody in the latest roster, or, where no roster has come, somebody who
+ * reacted. The page asks it as each event of a run arrives, so it reads back
+ * from the newest event and builds nothing.
+ *
+ * @param events The leader's events, in order.
+ */
+export function holdsPeople(events: readonly ChatSourceEvent[]): boolean {
+  const named = (entries: unknown, ids: readonly string[]): boolean => Array.isArray(entries) && entries.some(
+    (entry: unknown) => typeof entry === 'object' && entry !== null && ids.some(id => textOf((entry as Record<string, unknown>)[id]) !== ''),
+  );
+  let reacted = false;
+  for (let index = events.length - 1; index >= 0; index--) {
+    const { type, data } = events[index];
+    if (numberOf(data?.turn) === undefined) continue;
+    if (type === 'systems_snapshot' && Array.isArray(data.agents)) return named(data.agents, ['agentId']);
+    if (type === 'agent_reactions') reacted ||= named(data.reactions, ['agentId', 'name']);
+  }
+  return reacted;
+}
+
 /** A department's id as a name: `engineering` reads Engineering. */
 export function departmentName(id: string): string {
   const words = id.trim().replace(/[_-]+/g, ' ');
