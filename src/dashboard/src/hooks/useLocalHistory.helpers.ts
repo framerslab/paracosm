@@ -116,19 +116,45 @@ export function readHistory(storage: StorageLike): LocalHistoryEntry[] {
 }
 
 /**
- * Serialize + write the ring. Answers whether the storage took it: false
- * where it refused, as a full one does, and what it held before stays.
+ * A run without the trace of each tool it forged: `trace: null` with the
+ * trace's size beside it, as the run itself sends one too large to keep.
+ */
+export function withoutForgeTraces(entry: LocalHistoryEntry): LocalHistoryEntry {
+  if (!entry.events?.some(event => event.type === 'forge_attempt' && event.data?.trace)) return entry;
+  return {
+    ...entry,
+    events: entry.events.map(event => (event.type === 'forge_attempt' && event.data?.trace
+      ? { ...event, data: { ...event.data, trace: null, traceBytes: new TextEncoder().encode(JSON.stringify(event.data.trace)).length } }
+      : event)),
+  };
+}
+
+/**
+ * Serialize + write the ring. A storage too full for it is asked once more
+ * with the code, the tests and the judge's words of the runs' tools left
+ * out, so a run is kept without them before it is not kept. Answers whether
+ * the storage took it: false where it refused both, and what it held before
+ * stays.
  */
 export function writeHistory(
   storage: StorageLike,
   entries: LocalHistoryEntry[],
 ): boolean {
-  try {
-    storage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(entries));
-    return true;
-  } catch {
-    return false;
+  const slim = () => {
+    const kept = entries.map(withoutForgeTraces);
+    return kept.some((entry, i) => entry !== entries[i]) ? kept : null;
+  };
+  for (const ring of [() => entries, slim]) {
+    const asked = ring();
+    if (asked === null) return false;
+    try {
+      storage.setItem(HISTORY_STORAGE_KEY, JSON.stringify(asked));
+      return true;
+    } catch {
+      // Too full, or refused outright: the smaller ring is asked for next.
+    }
   }
+  return false;
 }
 
 /** Takes the ring out of the storage, which works where a write is refused. Answers whether it went. */

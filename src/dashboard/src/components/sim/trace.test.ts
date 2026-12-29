@@ -54,6 +54,18 @@ describe('traceLines', () => {
     assert.ok(tools.every(line => line.eventId !== ''));
   });
 
+  it('tells a forge no judge scored from one the judge turned down', () => {
+    const ended = (more: Record<string, unknown>) => {
+      const forge = { type: 'forge_attempt', leader: 'Aria Chen', data: { turn: 1, time: 2035, eventIndex: 0, department: 'medical', name: 'dose', approved: false, confidence: 0, ...more } };
+      const [line] = traceLines(computeGameState([forge] as unknown as SimEvent[], true)).filter((one): one is ToolLine => one.kind === 'tool');
+      return verdictWords(line);
+    };
+    assert.equal(ended({ forgeOutcome: 'refused', stage: 'host_refused' }), 'Refused');
+    assert.equal(ended({ forgeOutcome: 'failed', stage: 'thrown' }), 'Failed');
+    assert.equal(ended({ forgeOutcome: 'rejected', stage: 'judge_rejected', confidence: 0.41 }), 'Rejected 0.41');
+    assert.equal(ended({ confidence: 0.41 }), 'Rejected 0.41', 'a run saved before traces does not say');
+  });
+
   it('says what came of each decision and why the leader took it', () => {
     const decisions = lines.filter((line): line is DecisionLine => line.kind === 'decision');
     assert.deepEqual(decisions.filter(line => line.turn === 2).map(line => [line.place, line.outcome]).sort(), [[0, 'risky_failure'], [1, 'conservative_failure']]);

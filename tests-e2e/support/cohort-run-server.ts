@@ -1,6 +1,6 @@
 /**
- * The dashboard server with five generated Mars Genesis runs stored as the
- * server stores a finished run, on a port of its own.
+ * The dashboard server with six Mars Genesis runs stored as the server
+ * stores a finished run, on a port of its own.
  *
  * The server code is the real one, over HTTP. Each run's stream is written
  * from a seed by tests-e2e/support/forge-fixtures.ts and saved in the session
@@ -15,6 +15,10 @@
  * - "Mars Genesis · report-only pair": two tools in department reports and
  *   no forge frame, as an older saved run holds them;
  * - "Mars Genesis · no forge": two actors whose reports name no tool.
+ *
+ * The sixth, "Mars Genesis · traced pair", is written by hand in
+ * tests-e2e/support/traced-pair-run.ts: its forges carry their traces, one for
+ * each way a forge ends.
  *
  * Each run is saved under its label as the scenario name, so a test finds
  * its id in the server's own GET /sessions. The run history is empty.
@@ -31,6 +35,8 @@ import { openSessionStore, type TimestampedEvent } from '../../src/server/stores
 import { createSqliteRunHistoryStore } from '../../src/server/stores/sqlite-run-history.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { DOZENS, DOZENS_A7_UNREADABLE, MAXIMUM, NO_FORGE_PAIR, REPORT_ONLY_PAIR, generateCohortRun } from './forge-fixtures.js';
+import { ARIA, DIETRICH } from './pair-run.js';
+import { TRACED_PAIR, tracedPairFrames } from './traced-pair-run.js';
 
 const appDir = mkdtempSync(join(tmpdir(), 'paracosm-e2e-cohort-run-'));
 const runsDir = join(appDir, 'runs');
@@ -43,16 +49,15 @@ const build = process.env.BUILDER_COMPILE_DIST;
 
 // The capture starts as a first visit. The live run below supplies its own session.
 if (!build) {
+  const save = async (label: string, frames: string[], first?: string, second?: string) => {
+    const events: TimestampedEvent[] = frames.map((sse, i) => ({ ts: startTs + i * 250, sse }));
+    await sessionStore.saveSession(events, { scenarioId: marsScenario.id, scenarioName: label, leaderA: first, leaderB: second });
+  };
   for (const spec of [DOZENS, MAXIMUM, DOZENS_A7_UNREADABLE, REPORT_ONLY_PAIR, NO_FORGE_PAIR]) {
-    const events: TimestampedEvent[] = generateCohortRun(spec).map((sse, i) => ({ ts: startTs + i * 250, sse }));
     const [first, second] = spec.namedActors ?? [];
-    await sessionStore.saveSession(events, {
-      scenarioId: marsScenario.id,
-      scenarioName: spec.label,
-      leaderA: first?.name,
-      leaderB: second?.name,
-    });
+    await save(spec.label, generateCohortRun(spec), first?.name, second?.name);
   }
+  await save(TRACED_PAIR, tracedPairFrames(), ARIA.name, DIETRICH.name);
 }
 
 const liveFixture = process.env.BUILDER_COHORT_FIXTURE === '1';

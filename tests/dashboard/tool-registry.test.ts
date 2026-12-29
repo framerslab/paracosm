@@ -110,6 +110,7 @@ test('a tool whose only forge did not pass is a row of its actor', () => {
   assert.ok(e, 'dust_storm_shelter_plan is a row, though no report lists it');
   assert.equal(e.outcome, 'did_not_pass');
   assert.equal(e.attempts.length, 1);
+  assert.deepEqual(e.history.map((row) => row.attempt), [1], 'its history is its forges, each naming its own');
   assert.deepEqual([e.actorIndex, e.actorName], [0, ARIA.name]);
   assert.equal(e.attempts[0].errorReason, SHELTER_REASON);
   assert.equal(e.errorReason, SHELTER_REASON);

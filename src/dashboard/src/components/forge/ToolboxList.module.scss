@@ -765,7 +765,11 @@ button.foldHead {
 }
 
 @media (min-width: 768px) {
-  .segments { display: flex; }
+  // The segments keep their own width, so Find a tool gives way and never touches the last of them.
+  .segments {
+    display: flex;
+    flex: none;
+  }
 
   .menu { display: none; }
 
@@ -878,10 +882,13 @@ button.foldHead {
     padding-top: 8px;
   }
 
+  // "Rejected by the judge" takes a second line in its column, level with its glyph's first.
   .outcome {
     grid-column: 3;
     grid-row: 1;
     align-self: start;
+    align-items: flex-start;
+    white-space: normal;
   }
 
   .does {

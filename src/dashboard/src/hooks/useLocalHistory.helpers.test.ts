@@ -170,6 +170,27 @@ test('readHistory: round-trips a write', () => {
   assert.deepEqual(readHistory(storage).map(e => e.id), [2, 1]);
 });
 
+test('writeHistory: a storage too full for the tools\' traces keeps the run without them', () => {
+  const trace = { outcome: 'approved', stage: 'approved', request: { implementation: { mode: 'sandbox', code: 'x'.repeat(5_000) } } };
+  const run = { ...mkEntry(2), events: [{ type: 'forge_attempt', leader: 'Alice', data: { name: 'site_score', trace } }] as never };
+  const room = (most: number): StorageLike => {
+    const kept = fakeStorage();
+    return { ...kept, setItem: (key, value) => { if (value.length > most) throw new Error('QuotaExceededError'); kept.setItem(key, value); } };
+  };
+  const roomy = room(100_000);
+  assert.equal(writeHistory(roomy, [run]), true);
+  assert.deepEqual(readHistory(roomy)[0].events[0].data?.trace, trace, 'a trace that fits is kept');
+
+  const tight = room(2_000);
+  assert.equal(writeHistory(tight, [run, mkEntry(1)]), true);
+  const [kept] = readHistory(tight);
+  assert.deepEqual(kept.events[0].data, { name: 'site_score', trace: null, traceBytes: JSON.stringify(trace).length });
+  assert.equal((run.events as Array<{ data: { trace: unknown } }>)[0].data.trace, trace, 'the run on the page keeps its own');
+
+  assert.equal(writeHistory(room(10), [run]), false, 'a storage with no room at all keeps nothing');
+  assert.equal(writeHistory(room(10), [mkEntry(1)]), false);
+});
+
 test('readHistory: malformed JSON returns []', () => {
   const storage = fakeStorage({ 'paracosm-local-history-v1': 'not json' });
   assert.deepEqual(readHistory(storage), []);

@@ -4,6 +4,7 @@
  */
 import type { RecordOutcome } from '../../hooks/useToolRegistry';
 import type { GlyphKind, StationId, StationState } from './forgeLine';
+import type { ForgeTraceView, JudgeCheck, TestResult, TracedTest } from './forgeTrace';
 
 /** The five stations' names, in the order a forge passes them. */
 export const STATION_WORDS: Readonly<Record<StationId, string>> = {
@@ -87,15 +88,132 @@ export const RECORDED_REASON = {
   none: 'The record gave no reason.',
 } as const;
 
-/** The one line of a station whose evidence the run did not record. */
+/** The one line of a closed station whose evidence the run did not record. */
 export const NOT_RECORDED = {
   code: 'The code was not recorded for this run.',
   tests: 'The tests were not recorded for this run.',
 } as const;
 
+/** The same line on a forge of a run that keeps them, whose trace was too large or came once the run was full. */
+export const NOT_KEPT = {
+  code: "This run did not keep this tool's code.",
+  tests: "This run did not keep this tool's tests.",
+} as const;
+
+/** A tool one department's report names and no forge of the run made, in a run that keeps each forge. */
+export const UNFORGED = {
+  passed: "Listed as passed in a department's report.",
+  did_not_pass: "Listed as not passed in a department's report.",
+  line: 'The run holds no forge of this tool.',
+  station: "The run holds no forge of this tool, so there is no code, no test and no judge's word of it to show.",
+} as const;
+
+/** What Code, Tests and Judge say, opened on a forge whose run kept no trace of it. */
+export const NO_TRACE_WORDS = {
+  code: 'This run was saved without the code of its tools. A new run keeps the code as it ran.',
+  tests: 'This run was saved without the tests of its tools. A new run keeps each test, the answer the agent expected and the answer the code gave.',
+  judge: 'This run was saved without the judge\'s words. A new run keeps them.',
+  /** On a forge that did not pass: the old record names no station. */
+  unknown: 'Its record does not say whether the forge got this far.',
+} as const;
+
+/** What the same stations say of a forge whose trace the run did not keep: it was too large, or the run was full. */
+export const traceNotKept = (bytes: number): string =>
+  `This run kept only this forge's outcome and its reason. Its whole record was ${countWord(Math.ceil(bytes / 1024))} KB.`;
+
+/** What happened to a forge, in one sentence, as its trace tells it. */
+export function traceOutcomeSentence(trace: Pick<ForgeTraceView, 'outcome' | 'stage' | 'judge'>): string {
+  switch (trace.outcome) {
+    case 'approved':
+      return trace.judge?.overruled === 'no'
+        ? "Passed. The judge's own answer was no, but it marked the tool safe and correct, and those two checks decide."
+        : RECORD_OUTCOME_SENTENCES.passed;
+    case 'rejected':
+      if (trace.judge?.overruled === 'yes') {
+        return "Rejected. The judge's own answer was yes, but it did not mark the tool both safe and correct, and those two checks decide.";
+      }
+      if (trace.judge?.error === 'llm_call_failed') return "Not judged. The judge's call failed, so the tool was not used.";
+      if (trace.judge?.error === 'reply_unparsable') return "Not judged. The judge's reply could not be read, so the tool was not used.";
+      return 'Rejected by the judge.';
+    case 'refused': return `Refused. ${stageSentence(trace.stage)}`;
+    case 'failed': return `Failed. ${stageSentence(trace.stage)}`;
+  }
+}
+
+/** Why a forge stopped at each stage of AgentOS's trace, in one plain sentence. */
+const STAGE_SENTENCES: Readonly<Record<string, string>> = {
+  guardrail_refused: 'A guardrail did not let this forge run.',
+  schema_check: "The request did not match the forge's form.",
+  shape_check: 'The request was incomplete.',
+  name_refused: "The tool's name is not allowed.",
+  description_missing: 'The request gave no description.',
+  self_change_refused: 'This agent may not make tools of its own.',
+  refused_before_approval: 'Forging was switched off for this agent.',
+  engine_disabled: 'Forging is switched off.',
+  orchestrator_refused: 'The host did not let this forge run.',
+  permission_check_failed: 'The permission check broke.',
+  human_denied: 'A person denied it.',
+  approval_timed_out: 'Nobody approved it in time.',
+  approval_failed: 'The approval request broke.',
+  host_refused: 'Paracosm runs synchronous code only, and refuses any code that holds the word async or import.',
+  sandbox_disabled: 'Running code is switched off.',
+  allowlist_unknown: 'The code asked for a permission that does not exist.',
+  effects_need_ceiling: 'The code asked to write or send something, and no limit was set for that.',
+  capability_not_granted: 'The code asked for a permission it was not granted.',
+  code_validation: 'The code failed its check before it ran.',
+  compose_refused: 'The chain of tools was not allowed.',
+  compose_needs_step_output: 'A step of the chain had no test answer to stand in for it.',
+  caller_context_required: 'A step of the chain needed a permission the test did not carry.',
+  executor_unavailable: 'The code runner could not start.',
+  test_responses_refused: "The answers given for the tests' requests were not allowed.",
+  judge_rejected: 'The judge did not approve it.',
+  test_output_unserializable: "A test's answer could not be written down.",
+  compose_refused_after_judge: 'The chain of tools was refused after the judge approved it.',
+  step_cycle: 'The chain of tools loops back on itself.',
+  removed_while_forging: 'The tool was removed while it was being made.',
+  activation_failed: 'The tool could not be switched on.',
+  registration_failed: 'The tool could not be added.',
+  thrown: 'An error stopped the forge.',
+};
+
+/** The stage in one sentence; a stage this page does not know is named by its code. */
+export const stageSentence = (stage: string): string =>
+  STAGE_SENTENCES[stage] ?? `It stopped at a step this page does not know: ${stage}.`;
+
+/** At the station where a forge stopped: why, in the forge's own words. */
+export const STOP_WORDS = {
+  refused: 'Why it was refused',
+  failed: 'Why it failed',
+  noText: 'The forge gave no reason of its own.',
+} as const;
+
+/** A size in words: "700 bytes", "8.8 KB", "80 KB". */
+export function sizeWord(bytes: number): string {
+  if (bytes < 1024) return `${countWord(bytes)} bytes`;
+  const kb = bytes / 1024;
+  return `${kb < 10 ? kb.toFixed(1) : countWord(Math.round(kb))} KB`;
+}
+
+/** How much of a long text was kept: "The first 4,096 characters were kept. The whole is 80 KB." */
+export function keptOf(cut: { kept: number; bytes: number | null }): string {
+  const kept = `The first ${countWord(cut.kept)} characters were kept.`;
+  return cut.bytes === null ? kept : `${kept} The whole is ${sizeWord(cut.bytes)}.`;
+}
+
 /** Judge's one line on an approved forge, the confidence to two places: "Approved · confidence 0.98 out of 1". */
 export const judgeApprovedLine = (confidence: number): string =>
   `Approved · confidence ${confidence.toFixed(2)} out of 1`;
+
+/** Judge's one line on a rejected forge: "Rejected · confidence 0.41 out of 1", or the verdict alone where the judge gave no confidence. */
+export const judgeRejectedLine = (confidence: number | null): string =>
+  (confidence === null ? 'Rejected' : `Rejected · confidence ${confidence.toFixed(2)} out of 1`);
+
+/** Judge's one line where its two deciding checks went against its own closing answer: "Its own answer was no · confidence 0.90 out of 1". */
+export const judgeOverruledLine = (answer: 'yes' | 'no', confidence: number | null): string =>
+  `Its own answer was ${answer}${confidence === null ? '' : ` · confidence ${confidence.toFixed(2)} out of 1`}`;
+
+/** Judge's one line on a forge the judge gave no verdict on. */
+export const JUDGE_NO_VERDICT = 'The judge gave no verdict.';
 
 /** Added's one line on an approved forge: "Used 3 times", "Used 1 time". */
 export const usedTimes = (n: number): string => (n === 1 ? 'Used 1 time' : `Used ${n} times`);
@@ -126,9 +244,11 @@ export function actorLine(parts: {
 /** The link from Request to the event the tool was made for. */
 export const goToEvent = (eventTitle: string): string => `Go to the event: ${eventTitle}`;
 
-/** Request: what the tool does and its declared fields. */
+/** Request: why the agent made the tool, what it does and its declared fields. */
 export const REQUEST_WORDS = {
+  whyMade: 'Why it was made',
   whatItDoes: 'What it does',
+  fields: 'What it takes and gives',
   inputFields: 'Input fields',
   outputFields: 'Output fields',
   columns: ['Field', 'Type', 'Required', 'Description'],
@@ -141,21 +261,139 @@ export const REQUEST_WORDS = {
   no: 'No',
 } as const;
 
-/** Judge on the run's record: the verdict's confidence, and no words of the judge's own. */
+/** Judge: the verdict's confidence, the judge's own words and its four checks. */
 export const JUDGE_WORDS = {
   heading: 'What the judge said',
   notice: "A model's review of this code, not a security audit. Check before reuse.",
   meterName: "The judge's confidence",
   wordsNotRecorded: "The judge's words were not recorded for this run.",
+  noWords: 'The judge gave no words of its own.',
+  checksName: "The judge's checks",
+  llm_call_failed: "The judge's call failed, so nothing was said about the code.",
+  reply_unparsable: "The judge's reply could not be read, so nothing is known of what it said about the code.",
 } as const;
+
+/** Who judged: the model the run asked for. */
+export const judgedBy = (model: string): string => `Reviewed by the judge · model asked for: ${model}`;
+
+/** Each check's name. */
+export const CHECK_NAMES: Readonly<Record<JudgeCheck['id'], string>> = {
+  safe: 'Safe',
+  correct: 'Correct',
+  repeatable: 'Repeatable',
+  finishes: 'Finishes',
+};
+
+/** A check's answer. The judge says yes or no on the first two, and what is likely on the other two. */
+export function checkAnswer(check: Pick<JudgeCheck, 'id' | 'passed'>): 'Yes' | 'No' | 'Likely' | 'Unlikely' | 'Not stated' {
+  if (check.passed === null) return 'Not stated';
+  const stated = check.id === 'safe' || check.id === 'correct';
+  return check.passed ? (stated ? 'Yes' : 'Likely') : (stated ? 'No' : 'Unlikely');
+}
+
+/** The tests the judge named as failed, by the judge's own count. */
+export const failedTestsLine = (numbers: readonly number[]): string =>
+  `Tests the judge marked failed: ${numbers.join(', ')} (its own numbering)`;
+
+/** Code: the code as it ran, its keys and where it ran. */
+export const CODE_WORDS = {
+  copy: 'Copy code',
+  copied: 'Copied',
+  copyFailed: 'Could not copy. Select the code and copy it.',
+  wrap: 'Wrap lines',
+  neverRan: 'This code never ran. The forge stopped before the tests.',
+  /** Each test ended before the code was handed to its runner: it does not parse. */
+  neverRead: 'This code never ran. Each test stopped on an error in how it is written.',
+  notIsolated: "Ran in the server's own process, without isolation.",
+  grantedNothing: 'Granted to the code: nothing beyond its inputs.',
+  chains: 'This tool chains other tools. It has no code of its own.',
+  stepsCut: 'Its steps were too long to keep.',
+  unreadable: 'This code could not be shown. The raw record below holds it.',
+} as const;
+
+/** The runner paracosm hands AgentOS (forged-code-executor.ts), by the engine it is. */
+const RUNNER_NAMES: Readonly<Record<string, string>> = { 'paracosm-quickjs-wasm': 'QuickJS', quickjs: 'QuickJS' };
+
+/** Where the code ran: "Ran isolated in QuickJS." */
+export const ranIn = (runner: { name: string; isolates: boolean }): string =>
+  (runner.isolates ? `Ran isolated in ${RUNNER_NAMES[runner.name] ?? runner.name}.` : CODE_WORDS.notIsolated);
+
+/** What the code was granted, by the names it asked for. */
+export const grantedTo = (names: readonly string[]): string =>
+  (names.length === 0 ? CODE_WORDS.grantedNothing : `Granted to the code: ${names.join(', ')}.`);
+
+/** Code's one line while closed: "24 lines, ran isolated in QuickJS". */
+export function codeLine(lines: number, runner: { name: string; isolates: boolean } | null): string {
+  const long = counted(lines, 'line', 'lines');
+  return runner?.isolates ? `${long}, ran isolated in ${RUNNER_NAMES[runner.name] ?? runner.name}` : long;
+}
+
+/** Code's one line on a tool that chains others: "A chain of 2 steps", with no count where its steps were cut. */
+export const chainLine = (steps: number | null): string =>
+  (steps === null ? 'A chain of other tools' : `A chain of ${counted(steps, 'step', 'steps')}`);
+
+/** The code box's name for a screen reader. */
+export const codeBoxName = (tool: string, lines: number): string => `Code of ${tool}, ${counted(lines, 'line', 'lines')}`;
+
+/** The line a copy of the code starts with. */
+export const writtenBy = (model: string | null): string =>
+  `// Written by an AI model during a Paracosm run${model ? `; model asked for: ${model}` : ''}. Reviewed by a model, not audited. Check before reuse.`;
+
+/** Tests: the table, each result's word and what the answers mean. */
+export const TESTS_WORDS = {
+  columns: ['Test', 'Input', 'Expected', 'Got', 'Result'],
+  noExpected: 'None given',
+  noInput: 'None',
+  nothing: 'Nothing',
+  /** In place of a field the agent expected and the answer left out. */
+  notGiven: 'not given',
+  /** Under the sentence on a passed tool whose answers differ: what the judge asks of a test. */
+  guessed: 'The agent wrote these tests, and its expected answers, before the code ran. A different answer does not fail a tool: the judge asks that every test runs and gives back the declared fields.',
+  sameAgent: 'The same agent wrote the code, the tests and the expected answers.',
+  /** On a tool that chains others, which has no code of its own. */
+  sameAgentChain: 'The same agent chose the steps, and wrote the tests and the expected answers.',
+  none: 'The request held no tests.',
+} as const;
+
+export const TEST_RESULT_WORDS: Readonly<Record<TestResult, string>> = {
+  matched: 'Matched',
+  different: 'Different',
+  ran: 'Ran',
+  threw: 'Error',
+  notRun: 'Did not run',
+};
+
+/** The table's name for a screen reader. */
+export const testsTableName = (tool: string): string => `The tests of ${tool}`;
+
+/** How the tests went, in one sentence: "3 of 4 tests gave the answer the agent expected." */
+export function testsSentence(tests: readonly TracedTest[]): string {
+  const all = tests.length;
+  if (all === 0) return TESTS_WORDS.none;
+  const count = (result: TestResult) => tests.filter((test) => test.result === result).length;
+  const [threw, different, matched, notRun] = [count('threw'), count('different'), count('matched'), count('notRun')];
+  if (notRun === all) return all === 1 ? 'The test did not run.' : 'No test ran.';
+  if (threw > 0) return all === 1 ? 'The test ended with an error.' : `${threw} of ${all} tests ended with an error.`;
+  if (different > 0) {
+    return all === 1 ? 'The test ran and gave another answer than the agent expected.'
+      : `${matched} of ${all} tests gave the answer the agent expected.`;
+  }
+  if (matched === all) return all === 1 ? 'The test gave the answer the agent expected.' : `${all} of ${all} tests gave the answer the agent expected.`;
+  return all === 1 ? 'The test ran.' : `${all} of ${all} tests ran.`;
+}
+
+/** The tests past the ones a trace keeps: "2 more tests were not kept." */
+export const testsLeftOut = (n: number): string => (n === 1 ? '1 more test was not kept.' : `${countWord(n)} more tests were not kept.`);
 
 /** "The judge's confidence: 0.98 out of 1", the confidence to two places. */
 export const judgeConfidence = (confidence: number): string =>
   `The judge's confidence: ${confidence.toFixed(2)} out of 1`;
 
-/** Added on the run's record: each history row with the output its run recorded. */
+/** Added: each history row with the output its run recorded, a forge's own from its first test. */
 export const ADDED_WORDS = {
   output: 'Output the run recorded',
+  firstTest: 'What its first test gave',
+  firstTestNothing: 'Its first test gave no answer.',
   testNotRecorded: "This forge's test was not recorded.",
   notUsed: 'Not used after it was forged.',
 } as const;

@@ -50,6 +50,19 @@ runs on (`instructions`) and, for a leader on another trait model, its
 its leader the same way. Watch's leader card reads the scores and orders from
 it.
 
+Each `forge_attempt` event tells one forge of a tool: `approved`,
+`confidence`, `errorReason`, its id (`forgeId`), how it ended (`forgeOutcome`:
+`approved`, `rejected`, `refused` or `failed`), AgentOS's code for the stage
+where it ended (`stage`) and its `trace`, which holds the code or the steps as
+they arrived, each test case with what it gave, the judge's words and checks,
+and the runner. A trace over 128 KiB is left out, and so is one past its
+leader's share of the run: 512 KiB, and less in a run of more than 32 leaders,
+whose traces share 16 MiB. Such an event has `trace: null` and the trace's
+size as `traceBytes`. The artifact on a `result` frame lists the same forges
+under `scenarioExtensions.paracosmInternal.forgeAttempts` without their
+traces, and `/results` answers each forge without its own; the run's artifact
+file holds them. A run saved before traces has none of these fields.
+
 For an accepted pair, `active_scenario.startingColony` can carry the shared
 turn-zero roster. It contains `scenarioId`, `seed`, `turn: 0`, `time`, `agents`,
 the initial population, morale and world metrics, `births`, `deaths`,
@@ -311,7 +324,7 @@ Single run record plus the full RunArtifact loaded from disk.
 
 A `410` from `GET` also carries the run's `record`, as a `200` does, so a reader shows what the record holds without its file.
 
-The runs directory is resolved from the environment the server was started with. The server's own runs (`/setup` and `/simulate`) write their output files there, as imports do, so every record the server stores points into it. A digital-twin run through `/api/quickstart/simulate-intervention` returns its artifact without writing an output file. Like any run, its stream frames are held in `<APP_DIR>/.live-runs/<key>.json` until the run is dropped. The `result` frame of a run that finishes, written before `complete`, carries the artifact the answer carries, and with it the subject and the intervention as the route kept them. A run that finishes is saved from those frames as a session (`data/sessions.db`), as a `/setup` run is, so its saved session holds them too, for as long as the session is kept. Text a model wrote in the other frames (a decision, a report, an event) can name either, since the run's prompts include both. The run's prompts carry the fields the route keeps: the subject's `id`, `name`, `profile`, `signals` and `markers`, and the intervention's `id`, `name`, `description`, `duration` and `adherenceProfile`. The route drops any other field, `personality`, `conditions`, `category`, `mechanism` and `targetBehaviors` among them. The server's log lines for the run leave out its decisions' text, its events' titles and categories, the replies a schema refused, and the names its models give effects and tools.
+The runs directory is resolved from the environment the server was started with. The server's own runs (`/setup` and `/simulate`) write their output files there, as imports do, so every record the server stores points into it. A digital-twin run through `/api/quickstart/simulate-intervention` returns its artifact without writing an output file. Like any run, its stream frames are held in `<APP_DIR>/.live-runs/<key>.json` until the run is dropped. The `result` frame of a run that finishes, written before `complete`, carries the artifact the answer carries, and with it the subject and the intervention as the route kept them. A run that finishes is saved from those frames as a session (`data/sessions.db`), as a `/setup` run is, so its saved session holds them too, for as long as the session is kept. Text a model wrote in the other frames (a decision, a report, an event, a forged tool's code and tests) can name either, since the run's prompts include both. The run's prompts carry the fields the route keeps: the subject's `id`, `name`, `profile`, `signals` and `markers`, and the intervention's `id`, `name`, `description`, `duration` and `adherenceProfile`. The route drops any other field, `personality`, `conditions`, `category`, `mechanism` and `targetBehaviors` among them. The server's log lines for the run leave out its decisions' text, its events' titles and categories, the replies a schema refused, and the names its models give effects and tools.
 
 The server resolves the path, opens the resolved file once without following a link at its last component, checks that the path still resolves inside the runs directory to that same open file, and reads from it. On Linux it also reads the path the kernel holds for the open file (`/proc/self/fd/<n>`) and refuses the file when that path is outside the runs directory, so a parent directory swapped between the checks cannot point the read elsewhere. An entry that changes between the check and the read answers `410 artifact_unreadable`, or `410 artifact_outside_runs_dir` when it then resolves outside the runs directory.
 

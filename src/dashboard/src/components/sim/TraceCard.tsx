@@ -11,6 +11,7 @@ import { Fragment, useEffect, useRef, type ReactNode } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { useToolContext } from '../../hooks/useToolRegistry';
 import { useForgeView } from '../forge/ForgeViewProvider';
+import { OUTCOME_WORDS } from '../forge/forgeWords';
 import { OutcomeGlyph } from '../forge/OutcomeGlyph';
 import { AiWritten } from '../shared/AiWritten';
 import { outcomeWords } from '../shared/outcomeWords';
@@ -24,13 +25,13 @@ export function ToolName({ name }: { name: string }) {
   return <>{name.split('_').map((part, index, parts) => <Fragment key={index}>{part}{index < parts.length - 1 && <>_<wbr /></>}</Fragment>)}</>;
 }
 
-/** What the judge made of a tool, with its glyph: "Judge approved 0.98", or "Rejected 0.41". */
-export function Verdict({ tool }: { tool: Pick<ToolLine, 'approved' | 'confidence'> }) {
+/** What became of a tool, with its glyph: "Judge approved 0.98", "Rejected 0.41", or "Refused", which no judge scored. */
+export function Verdict({ tool }: { tool: Pick<ToolLine, 'approved' | 'confidence' | 'ended'> }) {
   return (
     <span className={styles.verdict} data-verdict={tool.approved ? 'approved' : 'rejected'}>
-      <OutcomeGlyph kind={tool.approved ? 'passed' : 'rejected'} size={20} />
-      <span className={styles.verdictWord}>{tool.approved ? 'Judge approved' : 'Rejected'}</span>
-      {tool.confidence !== null && <span className={styles.confidence}>{tool.confidence.toFixed(2)}</span>}
+      <OutcomeGlyph kind={tool.ended ?? (tool.approved ? 'passed' : 'rejected')} size={20} />
+      <span className={styles.verdictWord}>{tool.ended ? OUTCOME_WORDS[tool.ended] : tool.approved ? 'Judge approved' : 'Rejected'}</span>
+      {!tool.ended && tool.confidence !== null && <span className={styles.confidence}>{tool.confidence.toFixed(2)}</span>}
     </span>
   );
 }
