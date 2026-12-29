@@ -58,7 +58,7 @@ export function CohortResult({ title, verdict, cohort, nouns, headingId, as: Hea
         {keys && <div className={styles.keys}>{keys}</div>}
       </div>
       <p className={styles.why} data-testid="result-reason">
-        {said.summary ? <AiWritten authored>{said.summary}</AiWritten> : reason}
+        <AiWritten authored={Boolean(said.summary) || cohort?.authored.some(Boolean) === true}>{said.summary || reason}</AiWritten>
         {more && verdict && <>{' '}<button type="button" className={styles.reasonsKey} aria-expanded={open} aria-controls={open ? reasonsId : undefined} onClick={() => {
           if (!open) sendEvent('watch_fold', { fold: 'judge' });
           setOpen(!open);

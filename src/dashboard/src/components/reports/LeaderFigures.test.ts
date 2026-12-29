@@ -7,6 +7,7 @@ import { cohortBand, finalFigureLines, ordered } from './LeaderFigures';
 const NOUNS = { settlement: 'colony', people: 'colonists' };
 const COHORT: Cohort = {
   names: ['Mira Sol', 'Theo Reyes', 'Ada Kern', 'Ben Ito'],
+  authored: [false, false, true, false],
   turns: [1, 2],
   figures: [
     { metric: { id: 'population', format: 'number', label: 'Population' }, label: 'Population', better: 'higher', values: [[30, 41], [30, 38], [30, 44], [30, undefined]] },

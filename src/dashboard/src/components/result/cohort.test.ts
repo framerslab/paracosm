@@ -34,6 +34,7 @@ const figure = (id: string) => FIVE.figures.find(one => one.metric.id === id)!;
 describe('how the leaders stand', () => {
   it('reads every figure somebody recorded, and leaves out the one nobody did', () => {
     assert.deepEqual(FIVE.names, ['Leader 1', 'Leader 2', 'Leader 3', 'Leader 4', 'Leader 5']);
+    assert.deepEqual(FIVE.authored, [false, false, false, false, false]);
     assert.deepEqual(FIVE.turns, [1, 2]);
     assert.deepEqual(FIVE.figures.map(one => one.label), ['Population', 'Morale', 'Risk']);
   });

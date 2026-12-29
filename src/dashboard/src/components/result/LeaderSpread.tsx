@@ -7,6 +7,7 @@
  * @module paracosm/dashboard/result/LeaderSpread
  */
 import type { CSSProperties, ReactNode } from 'react';
+import { AiWritten } from '../shared/AiWritten';
 import { columnsOf, standingAt, type Cohort, type CohortFigure } from './cohort';
 import { figureTitle, listed, valueWords, type ResultNouns } from './result-words';
 import { SIDES } from './run-result';
@@ -94,7 +95,9 @@ export function LeaderSpread({ cohort, nouns, marked, at, children }: {
                 </td>
                 <td role="cell" className={styles.high}>{valueWords(standing.high, metric)}</td>
                 <td role="cell" className={styles.halfway}>{valueWords(standing.middle, metric)}</td>
-                <td role="cell" className={styles.best}>{whoWords(standing.best, cohort.names)}</td>
+                <td role="cell" className={styles.best}>
+                  <AiWritten authored={standing.best.slice(0, 2).some(place => cohort.authored[place])}>{whoWords(standing.best, cohort.names)}</AiWritten>
+                </td>
               </tr>
             );
           })}

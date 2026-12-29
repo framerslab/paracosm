@@ -24,6 +24,8 @@ export interface CohortFigure {
 export interface Cohort {
   /** Every leader's name, in the run's order. */
   names: readonly string[];
+  /** Whether a model wrote each of them. */
+  authored: readonly boolean[];
   turns: readonly number[];
   figures: readonly CohortFigure[];
 }
@@ -62,7 +64,11 @@ export function readCohort(state: GameState, headers: readonly ScenarioHeaderMet
     if (!values.some(line => line.some(value => value !== undefined))) return [];
     return [{ metric, label: figureLabel(metric), better: metric.better === 'lower' ? 'lower' : 'higher', values }];
   });
-  return { names: state.actorIds.map(id => state.actors[id]?.leader?.name?.trim() || id), turns, figures };
+  return {
+    names: state.actorIds.map(id => state.actors[id]?.leader?.name?.trim() || id),
+    authored: state.actorIds.map(id => state.actors[id]?.leader?.aiAuthorship?.fields.includes('name') === true),
+    turns, figures,
+  };
 }
 
 /** How the leaders stand at the cohort's turn `at` (its place among the turns), the last when left out; null where nobody recorded the figure by then. */

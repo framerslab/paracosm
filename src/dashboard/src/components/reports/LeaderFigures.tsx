@@ -10,6 +10,7 @@ import type { Cohort, CohortFigure } from '../result/cohort';
 import { figureTitle, valueWords, type ResultNouns } from '../result/result-words';
 import { SIDES } from '../result/run-result';
 import { SideMark } from '../result/SideMark';
+import { AiWritten } from '../shared/AiWritten';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import styles from './LeaderFigures.module.scss';
@@ -82,7 +83,7 @@ function FigureChart({ figure, cohort, places, nouns }: { figure: CohortFigure; 
       <ul className={styles.values}>
         {SIDES.map(side => {
           const end = lines[side].at(-1);
-          return end && <li key={side}><SideMark side={side} /><span>{cohort.names[places[side]]} {valueWords(end.value, figure.metric)}</span></li>;
+          return end && <li key={side}><SideMark side={side} /><span><AiWritten authored={cohort.authored[places[side]]}>{cohort.names[places[side]]}</AiWritten> {valueWords(end.value, figure.metric)}</span></li>;
         })}
         {last && <>
           <li><i className={styles.middleKey} aria-hidden="true" /><span>Middle of {cohort.names.length} leaders {valueWords(last.middle, figure.metric)}</span></li>
@@ -226,7 +227,7 @@ export function ReportFinalFigures({ cohort, places, nouns }: { cohort: Cohort; 
         <tbody>{rows.slice((shown - 1) * perPage, shown * perPage).map(place => (
           <tr key={place}>
             <td>A{place + 1}</td>
-            <th scope="row">{cohort.names[place]}{SIDES.map(side => places[side] === place && <SideMark key={side} side={side} />)}</th>
+            <th scope="row"><AiWritten authored={cohort.authored[place]}>{cohort.names[place]}</AiWritten>{SIDES.map(side => places[side] === place && <SideMark key={side} side={side} />)}</th>
             {columns.map(figure => {
               const end = endOf(figure, place);
               return <td key={figure.metric.id}>{end === undefined ? 'n/a' : valueWords(end, figure.metric)}</td>;

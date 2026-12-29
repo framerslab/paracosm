@@ -267,8 +267,31 @@ test.describe('the report at 1,440 px', () => {
     await expect(ranking.getByRole('rowheader')).toHaveText(['Aria Chen', 'Dietrich Voss', 'Yuki Tanaka']);
     await expect(ranking.getByRole('row').nth(1).getByRole('cell')).toHaveText(['1', '8.0', '7.0', '6.0', '5.0', 'Recorded reserve at the last turn.']);
     await page.screenshot({ path: 'test-pictures/reports-layout/ranked-1440-light.png', animations: 'disabled' });
+    // Pressed, the judge's reasons open in place with what the page has not said yet, and copy as text with the ranking.
+    await report.getByTestId('result-reason').getByRole('button', { name: /^The judge’s reasons/ }).click();
+    const reasons = report.getByTestId('judge-reasons');
+    await expect(reasons.getByText('The steadiest reserve led the cohort.', { exact: true })).toBeVisible();
+    await expect(reasons).toContainText('Where they split: How much water each colony kept.');
+    await expect(reasons).not.toContainText('Three of the four leaders finished');
+    await expect(reasons.getByText('Judged by test-verdict', { exact: true })).toBeVisible();
     await expect(report.locator('#led').getByText('Middle of 4 leaders', { exact: false }).first()).toBeAttached();
     await expect(report.locator('#led [data-cohort-band]').first()).toBeAttached();
+  });
+
+  test('Watch ends a larger run on the same ranking, with the keys that go on from it', async ({ page }) => {
+    const listed = await (await page.request.get(`${COHORTS}/sessions`)).json() as { sessions: Array<{ id: string; scenarioName?: string }> };
+    const run = listed.sessions.find(row => row.scenarioName === 'Mars Genesis · 4 leaders, 3 ranked')!;
+    for (const size of sizes) {
+      await page.setViewportSize(size);
+      await page.goto(`${COHORTS}/sim?tab=sim&replay=${encodeURIComponent(run.id)}`);
+      const verdict = page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
+      await expect(verdict.getByRole('heading', { level: 2, name: 'Aria Chen ranks first of 3', exact: true })).toBeVisible({ timeout: 60_000 });
+      await expect(verdict.getByTestId('cohort-ranking').getByRole('rowheader')).toHaveText(['Aria Chen', 'Dietrich Voss', 'Yuki Tanaka']);
+      await expect(page.locator('#tabpanel-sim').getByRole('button', { name: 'Change one thing and run it again', exact: true })).toBeAttached();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+      await verdict.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: `test-pictures/reports-layout/ranked-watch-${size.width}-light.png`, animations: 'disabled' });
+    }
   });
 
   test('a run that plays shows its newest colonies, never as the end', async ({ page }) => {

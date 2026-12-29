@@ -100,7 +100,7 @@
 
   td { font-family: var(--mono); }
   tbody th { font-weight: 400; }
-  tbody th > span { margin-inline-start: 8px; vertical-align: -1px; }
+  tbody th > [data-side] { margin-inline-start: 8px; vertical-align: -1px; }
 
   // A column's head is the key that sorts by it.
   thead th { padding-block: 0; border-bottom-color: var(--edge-control); }
