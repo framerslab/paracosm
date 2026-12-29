@@ -118,6 +118,7 @@ import {
   getRunSectionFromHref,
   RUN_LEADERS_REQUEST,
   withoutUnknownRunSection,
+  withoutReportTurn,
   withoutWatchTurn,
   type DashboardTab,
   type RunSection,
@@ -409,6 +410,21 @@ function AppContent() {
   // runs. The Chat tab's threads start afresh for each run, and the
   // verdict's export key drops what it said about the run before.
   const shownRun = `${sse.runKey ?? ''}:${sse.loadedRuns}`;
+  // A turn in the report's address is a turn of the run on screen. Another run that takes its place opens its own report
+  // whole, unless the address names that run as a saved one, as Back and Forward do.
+  const drawnRun = useRef<{ run: string; replay: string | null } | null>(null);
+  useLayoutEffect(() => {
+    const replay = new URL(window.location.href).searchParams.get('replay');
+    const before = drawnRun.current;
+    if (before !== null && before.run !== shownRun) {
+      drawnRun.current = null;
+      if (replay === null || replay === before.replay) {
+        const whole = withoutReportTurn(window.location.href);
+        if (whole !== window.location.href) window.history.replaceState(window.history.state, '', whole);
+      }
+    }
+    if (runDrawn) drawnRun.current ??= { run: shownRun, replay };
+  }, [shownRun, runDrawn]);
   // What the Digital Twin views read: the run this page started when the
   // page's own state is not it, and the page's state otherwise.
   const ownRunState = useGameState(sse.ownRun?.events ?? NO_EVENTS, sse.ownRun?.isComplete ?? false);

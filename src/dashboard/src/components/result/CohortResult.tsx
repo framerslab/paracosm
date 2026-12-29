@@ -21,7 +21,7 @@ import styles from './CohortResult.module.scss';
 export function rankingText(verdict: Record<string, unknown>, title: string): string {
   const said = judgeWords(verdict, 0);
   return [
-    `${title}.`, said.headline, said.summary, said.split,
+    `${title}.`, said.headline, said.summary, said.split, said.reasoning,
     ...readRanking(verdict).map(one => `${one.rank}. ${one.name}: ${one.scores.map(scoreWords).join(', ')}${one.why ? `. ${one.why}` : ''}`),
   ].filter(Boolean).join('\n');
 }

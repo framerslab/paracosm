@@ -479,6 +479,15 @@ test('a turn opened from the page is left by Back for the whole run, and reachin
     await expect(report(page)).toHaveAttribute('data-report-turn', '3');
     await page.goBack();
     await expect(report(page)).toHaveAttribute('data-report-turn', 'end');
+    // Back to a part of the report opened before the turn is the whole run too, as that address opens it.
+    await page.getByRole('navigation', { name: 'Report sections' }).getByRole('link', { name: 'Who led', exact: true }).click();
+    await expect(page).toHaveURL(/#led$/);
+    await page.getByTestId('lead-matrix').getByRole('button', { name: /^Turn 3\b/ }).click();
+    await expect(page).toHaveURL(/#turn-3$/);
+    await expect(report(page)).toHaveAttribute('data-report-turn', '3');
+    await page.goBack();
+    await expect(page).toHaveURL(/#led$/);
+    await expect(report(page)).toHaveAttribute('data-report-turn', 'end');
     // Forward from the last turn takes Back and Forward off the bar: focus goes to the result, not to the page's body.
     await line(page).press('ArrowLeft');
     await expect(report(page)).toHaveAttribute('data-report-turn', '6');
@@ -491,6 +500,24 @@ test('a turn opened from the page is left by Back for the whole run, and reachin
       const heads = await page.getByTestId('lead-matrix').getByRole('columnheader').count();
       expect(await page.getByTestId('lead-matrix').locator('tbody tr[data-figure]').first().locator('[role="rowheader"], [role="cell"]').count(), `${width} px: a head for each cell`).toBe(heads);
     }
+  } finally {
+    await context.close();
+  }
+});
+
+test('a turn in the address goes with the run it is a turn of', async ({ browser }) => {
+  const { context, page, errors } = await open(browser, { at: `${REPORT}#turn-3` });
+  try {
+    await expect(stage(page)).toHaveAttribute('data-turn', '3', { timeout: 30_000 });
+    await page.getByRole('region', { name: 'Run', exact: true }).getByRole('button', { name: 'Leave the replay' }).click();
+    // The page reads the live feed from here, and the next run on it opens its report whole.
+    await expect(page).toHaveURL(url => !url.searchParams.has('replay') && url.hash === '');
+    await expect(stage(page)).toHaveCount(0);
+    // Back is the saved run again, on the turn its own address names.
+    await page.goBack();
+    await expect(page).toHaveURL(/replay=.*#turn-3$/);
+    await expect(stage(page)).toHaveAttribute('data-turn', '3', { timeout: 30_000 });
+    expect(errors).toEqual([]);
   } finally {
     await context.close();
   }

@@ -42,14 +42,31 @@ export function scaleFor(values: ReadonlyArray<number | undefined>): Scale {
   return { low, high, lines };
 }
 
+/** A value of a leader's line, where it stands in the chart. */
+export interface LinePoint extends Point { turn: number; value: number }
+
+/** A leader's line in stretches, broken at every turn that recorded no value. */
+export type Line = ReadonlyArray<readonly LinePoint[]>;
+
 export interface GapGeometry {
-  /** Each leader's points, one for each turn that recorded a value. */
-  points: readonly [ReadonlyArray<Point & { turn: number; value: number }>, ReadonlyArray<Point & { turn: number; value: number }>];
+  lines: readonly [Line, Line];
   gaps: readonly GapPart[];
   scale: Scale;
   /** Where a turn stands along the chart, turns between two whole ones included. */
   xOf: (turn: number) => number;
   yOf: (value: number) => number;
+}
+
+/** What a line is drawn from, in stretches: nothing is drawn over a place that holds nothing. */
+export function stretchesOf<T>(items: ReadonlyArray<T | undefined>): T[][] {
+  const stretches: T[][] = [];
+  let open: T[] | null = null;
+  for (const item of items) {
+    if (item === undefined) open = null;
+    else if (open) open.push(item);
+    else stretches.push(open = [item]);
+  }
+  return stretches;
 }
 
 /**
@@ -66,28 +83,29 @@ export function layGapChart(figure: ResultFigure, size: { width: number; height:
   const xOf = (turn: number) => (first === last ? size.width - inset.right : inset.left + across * (turn - first) / (last - first));
   const yOf = (value: number) => inset.top + down * (scale.high - value) / (scale.high - scale.low);
 
-  const seriesOf = (side: Side) => {
-    const known = turns.flatMap((turn, i) => {
-      const value = figure.values[side][i];
-      return value === undefined ? [] : [{ turn, value }];
-    });
-    const shown = known.filter(point => point.turn <= upTo);
-    const next = known[shown.length];
+  const lineOf = (side: Side): Line => stretchesOf(turns.map((turn, i) => {
+    const value = figure.values[side][i];
+    return value === undefined ? undefined : { turn, value };
+  })).flatMap(stretch => {
+    const shown = stretch.filter(point => point.turn <= upTo);
+    const next = stretch[shown.length];
     const before = shown[shown.length - 1];
     if (before && next && upTo > before.turn) {
       const share = (upTo - before.turn) / (next.turn - before.turn);
       shown.push({ turn: upTo, value: before.value + (next.value - before.value) * share });
     }
-    return shown.map(point => ({ ...point, x: xOf(point.turn), y: yOf(point.value) }));
-  };
-  const points: GapGeometry['points'] = [seriesOf(0), seriesOf(1)];
-  return { points, gaps: gapsOf(points, figure.better), scale, xOf, yOf };
+    return shown.length === 0 ? [] : [shown.map(point => ({ ...point, x: xOf(point.turn), y: yOf(point.value) }))];
+  });
+  const lines: GapGeometry['lines'] = [lineOf(0), lineOf(1)];
+  // Cut where a turn is missing on either line: only two stretches that share turns have a space between them.
+  const gaps = lines[0].flatMap(one => lines[1].flatMap(other => gapsBetween(one, other, figure.better)));
+  return { lines, gaps, scale, xOf, yOf };
 }
 
-/** The space between two lines, cut where they cross and where a turn is missing on either. */
-function gapsOf(points: GapGeometry['points'], better: ResultFigure['better']): GapPart[] {
-  const other = new Map(points[1].map(point => [point.turn, point]));
-  const both = points[0].flatMap(point => {
+/** The space between a stretch of each line, cut where the two cross. */
+function gapsBetween(first: readonly LinePoint[], second: readonly LinePoint[], better: ResultFigure['better']): GapPart[] {
+  const other = new Map(second.map(point => [point.turn, point]));
+  const both = first.flatMap(point => {
     const match = other.get(point.turn);
     return match ? [{ turn: point.turn, a: point, b: match }] : [];
   });

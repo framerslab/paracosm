@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { renderToString } from 'react-dom/server';
 import * as React from 'react';
 
-import { VerdictDetails } from './VerdictCard.js';
-import { HeroScoreboard } from '../reports/HeroScoreboard.js';
+import { VerdictDetails, verdictMarkdown } from './VerdictCard.js';
 
 /** A pair verdict as the server broadcasts it, carrying these score rows. */
 function verdict(metrics: unknown[]): any {
@@ -30,8 +29,6 @@ function verdict(metrics: unknown[]): any {
 }
 
 const card = (metrics: unknown[]) => renderToString(<VerdictDetails v={verdict(metrics)} />);
-const hero = (metrics: unknown[]) =>
-  renderToString(<HeroScoreboard verdict={verdict(metrics)} leaderAName="Lee" leaderBName="Noor" />);
 
 /** The text and style of the value span for one side of a card row. */
 function cardValues(html: string): string[] {
@@ -42,11 +39,6 @@ test('a score no run holds on one side reads n/a and names no leader', () => {
   const rows = [{ id: 'x', label: 'Throughput', format: 'number', a: 5 }];
   const values = cardValues(card(rows)).slice(0, 2);
   assert.deepEqual(values, ['var(--text-2) 5', 'var(--text-2) n/a']);
-
-  const scoreboard = hero(rows);
-  assert.match(scoreboard, />n\/a</);
-  assert.doesNotMatch(scoreboard, />0</);
-  assert.doesNotMatch(scoreboard, /--val-weight:700/);
 });
 
 test('a lower-is-better score colours the lower side as the leader', () => {
@@ -54,25 +46,19 @@ test('a lower-is-better score colours the lower side as the leader', () => {
   assert.deepEqual(cardValues(card(rows)).slice(0, 2), ['var(--text-2) 7.80', 'var(--eng) 6.90']);
 });
 
-test('the card and the scoreboard show a score with its unit and currency', () => {
-  const rows = [
+test('the card shows a score with its unit and currency', () => {
+  const html = card([
     { id: 'powerKw', label: 'Power', format: 'number', unit: 'kW', a: 400, b: 380 },
     { id: 'arr', label: 'ARR', format: 'currency', currency: 'USD', a: 1200, b: 1500 },
-  ];
-  for (const html of [card(rows), hero(rows)]) {
-    assert.match(html, /Power \(kW\)/);
-    assert.match(html, /1200 USD/);
-    assert.match(html, /1500 USD/);
-  }
+  ]);
+  assert.match(html, /Power \(kW\)/);
+  assert.match(html, /1200 USD/);
+  assert.match(html, /1500 USD/);
 });
 
-test('the scoreboard stays out of a finished cohort, which has its own view', () => {
-  const html = renderToString(
-    <HeroScoreboard
-      verdict={{ mode: 'cohort', winner: 'Noor', finalStats: [{ actorName: 'Noor', actorIndex: 0, metrics: [] }] }}
-      leaderAName="Lee"
-      leaderBName="Noor"
-    />,
-  );
-  assert.equal(html, '');
+test('the markdown copy keeps the judge’s reasoning whole, and has no empty part where there is none', () => {
+  const reasoning = '1. Survival: Noor kept two more people.\n2. The reserve decided it.';
+  const [without, copied] = [verdict([]), { ...verdict([]), reasoning }].map(verdictMarkdown);
+  assert.ok(copied.includes(`## Key Divergence\n\nStub.\n\n## Reasoning\n\n${reasoning}\n\n## Scores`), copied);
+  assert.doesNotMatch(without, /Reasoning/);
 });

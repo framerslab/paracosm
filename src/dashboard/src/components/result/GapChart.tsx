@@ -61,7 +61,7 @@ function Lines({ drawn, sides, faint = false }: { drawn: GapGeometry; sides: rea
   return (
     <svg viewBox="0 0 100 100" preserveAspectRatio="none" className={styles.lines} data-faint={faint || undefined} aria-hidden="true" focusable="false">
       {!faint && drawn.gaps.map((part, i) => <path key={i} className={styles.gap} data-side={part.side} d={pathOf(part.outline, true)} />)}
-      {sides.map(side => <path key={side} className={styles.line} data-side={side} d={pathOf(drawn.points[side])} vectorEffect="non-scaling-stroke" />)}
+      {sides.map(side => <path key={side} className={styles.line} data-side={side} d={drawn.lines[side].map(stretch => pathOf(stretch)).join('')} vectorEffect="non-scaling-stroke" />)}
     </svg>
   );
 }
@@ -79,7 +79,7 @@ export function GapChart({ figure, names, authored = [false, false], nouns, alon
   const partial = upTo !== undefined && upTo < last;
   const drawn = partial ? layGapChart(figure, BOX, NO_INSET, Math.max(upTo, figure.turns[0] ?? 0), scale) : whole;
 
-  const tips = SIDES.map(side => drawn.points[side].at(-1));
+  const tips = SIDES.map(side => drawn.lines[side].at(-1)?.at(-1));
   const [topA, topB] = endLabelPlaces([tips[0]?.y, alone ? undefined : tips[1]?.y], apart / height * 100, { top: 6, bottom: 94 });
   const tipX = Math.max(0, ...tips.map(tip => tip?.x ?? 0));
   const change = alone ? null : leadChange(figure);
@@ -126,9 +126,10 @@ export function GapChart({ figure, names, authored = [false, false], nouns, alon
             <span className={styles.changeWords}><AiWritten authored={authored[changed.side]}>{names[changed.side]}</AiWritten> goes ahead</span>
           </span>}
           <Lines drawn={drawn} sides={sides} />
-          {/* The first leader's round points over the second's square ones, whose corners show where the two meet. */}
-          {[...sides].reverse().map(side => drawn.points[side].map((point, i, all) => (points || i === all.length - 1)
-            && <span key={`${side}:${point.turn}`} className={styles.point} data-side={side} style={at(point.x, point.y)} />))}
+          {/* The first leader's round points over the second's square ones, whose corners show where the two meet. A turn with
+              none recorded beside it has no line, so its point always stands. */}
+          {[...sides].reverse().map(side => drawn.lines[side].flatMap(stretch => stretch.map(point => (points || stretch.length === 1 || point === tips[side])
+            && <span key={`${side}:${point.turn}`} className={styles.point} data-side={side} style={at(point.x, point.y)} />)))}
           {probedAt >= 0 && <span className={styles.probe} style={at(whole.xOf(probed!))} data-far={whole.xOf(probed!) > 55 || undefined}>
             <span className={styles.probeWords}>
               <span>{probed === 0 ? 'The start' : `Turn ${probed}`}{timeOf?.(probed!) ? `, ${timeOf(probed!)}` : ''}</span>

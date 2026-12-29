@@ -210,6 +210,13 @@ function readPlan(side: PairDecision | undefined, eventIndex: number, measures: 
   };
 }
 
+/** The people of a colony as a turn left them, whether or not the scenario puts them in its header. */
+function peopleAt(state: GameState, id: string | undefined, turn: number): number | undefined {
+  const done = id ? state.actors[id]?.events.findLast(event => event.type === 'turn_done' && event.turn === turn) : undefined;
+  const people = (done?.data.metrics as Record<string, unknown> | undefined)?.population;
+  return typeof people === 'number' && Number.isFinite(people) ? people : undefined;
+}
+
 /** Born and died in a turn, as the kernel counted them when the turn opened. A turn run again from an earlier one counts as it went the last time. */
 function changesOf(state: GameState, id: string | undefined, turn: number): { born: number; died: number } {
   const events = id ? state.actors[id]?.events ?? [] : [];
@@ -286,16 +293,11 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
     return {
       turn,
       time: data.time,
-      sides: SIDES.map((side): ResultSide => {
-        const id = ids[side];
-        const figure = figures.find(one => one.metric.id === 'population');
-        const at = figure?.turns.indexOf(turn) ?? -1;
-        return {
-          plans: data.crises.flatMap(crisis => readPlan(crisis.sides[side], crisis.index, known) ?? []),
-          people: at < 0 ? undefined : figure?.values[side][at],
-          ...changesOf(state, id, turn),
-        };
-      }) as unknown as ResultTurn['sides'],
+      sides: SIDES.map((side): ResultSide => ({
+        plans: data.crises.flatMap(crisis => readPlan(crisis.sides[side], crisis.index, known) ?? []),
+        people: peopleAt(state, ids[side], turn),
+        ...changesOf(state, ids[side], turn),
+      })) as unknown as ResultTurn['sides'],
     };
   });
 

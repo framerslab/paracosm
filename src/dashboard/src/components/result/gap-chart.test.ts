@@ -1,7 +1,7 @@
 /** The space between two leaders' lines: whose it is, where it is cut, and the scale it is drawn on. */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { endLabelPlaces, layGapChart, pathOf, scaleFor, tickTurns } from './gap-chart';
+import { endLabelPlaces, layGapChart, pathOf, scaleFor, stretchesOf, tickTurns } from './gap-chart';
 import type { ResultFigure } from './run-result';
 
 const figure = (a: Array<number | undefined>, b: Array<number | undefined>, better: 'higher' | 'lower' = 'higher'): ResultFigure => ({
@@ -14,8 +14,8 @@ const lay = (one: ResultFigure, upTo?: number) =>
 
 describe('the gap between two lines', () => {
   it('is cut where the lines cross, each part in the colour of whoever is ahead', () => {
-    const { gaps, points } = lay(figure([40, 20], [20, 60]));
-    assert.deepEqual(points[0].map(({ x, y }) => [x, y]), [[0, 60], [100, 80]]);
+    const { gaps, lines } = lay(figure([40, 20], [20, 60]));
+    assert.deepEqual(lines[0].map(stretch => stretch.map(({ x, y }) => [x, y])), [[[0, 60], [100, 80]]]);
     assert.deepEqual(gaps.map(part => part.side), [0, 1]);
     // 20 apart at turn 1 and 40 the other way at turn 2: they cross a third of the way.
     const cross = gaps[0].outline[1];
@@ -34,16 +34,24 @@ describe('the gap between two lines', () => {
     assert.deepEqual(lay(figure([30, 20, 30], [10, 20, 60])).gaps.map(part => part.side), [0, 1]);
   });
 
-  it('leaves out a turn either leader did not record', () => {
-    const { points, gaps } = lay(figure([10, undefined, 30], [5, 10, 12]));
-    assert.deepEqual(points.map(line => line.length), [2, 3]);
-    assert.equal(gaps.length, 1);
+  it('draws no line and no space over a turn either leader did not record', () => {
+    const turnsOf = (one: ReturnType<typeof lay>) => one.lines.map(line => line.map(stretch => stretch.map(point => point.turn)));
+    const broken = lay(figure([10, 20, undefined, 30, 40], [5, 10, 12, 12, 12]));
+    assert.deepEqual(turnsOf(broken), [[[1, 2], [4, 5]], [[1, 2, 3, 4, 5]]]);
+    assert.deepEqual(broken.gaps.map(part => [part.side, part.outline.map(point => point.x)]), [[0, [0, 100, 100, 0]], [0, [300, 400, 400, 300]]]);
+    // One turn between two missing ones is a point with no space beside it, and lines that share no turns have none at all.
+    assert.deepEqual(turnsOf(lay(figure([undefined, 20, undefined], [5, 10, 12])))[0], [[2]]);
+    assert.deepEqual(lay(figure([undefined, 20, undefined], [5, 10, 12])).gaps, []);
+    assert.deepEqual(lay(figure([10, undefined], [undefined, 10])).gaps, []);
+    // While the run plays, the line waits at the last turn it has: it does not set out for one across the break.
+    assert.deepEqual(turnsOf(lay(figure([10, undefined, 30], [5, 10, 12]), 2.5)), [[[1]], [[1, 2, 2.5]]]);
+    assert.deepEqual(stretchesOf([undefined, 1, 0, undefined, undefined, 2]), [[1, 0], [2]]);
   });
 
   it('draws a part of the way to the next turn while the run plays', () => {
-    const { points } = lay(figure([10, 20, 40], [10, 10, 10]), 2.5);
-    assert.deepEqual(points[0].map(point => [point.turn, point.value]), [[1, 10], [2, 20], [2.5, 30]]);
-    assert.deepEqual(lay(figure([10, 20, 40], [10, 10, 10]), 2).points[0].map(point => point.turn), [1, 2]);
+    const { lines } = lay(figure([10, 20, 40], [10, 10, 10]), 2.5);
+    assert.deepEqual(lines[0].flat().map(point => [point.turn, point.value]), [[1, 10], [2, 20], [2.5, 30]]);
+    assert.deepEqual(lay(figure([10, 20, 40], [10, 10, 10]), 2).lines[0].flat().map(point => point.turn), [1, 2]);
   });
 });
 

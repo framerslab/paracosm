@@ -7,20 +7,31 @@
  *
  * "B" standing alone is always the leader. "A" can be the article, which is a
  * capital only at the head of a sentence: there it is read as the leader when
- * a verb follows it ("A leads", never "A bold approach"). A letter that names
- * something else ("Plan B", "Tank A", "A/B") is left as it is.
+ * a verb follows it ("A leads", "A survived with", never "A bold approach" or
+ * "A failed tank"). A letter that names something else ("Plan B", "Tank A",
+ * "A/B") is left as it is.
  *
  * @module paracosm/dashboard/shared/leaderNames
  */
 
-/** What a leader does, right after the letter: what tells "A leads 99.1%" from "A bold approach". */
+/** What a leader does, right after the letter, whatever follows: what tells "A leads 99.1%" from "A bold approach". */
 const DOES = new Set([
-  'also', 'always', 'became', 'built', 'builds', 'chose', 'chooses', 'clearly', 'converted', 'did', 'does', 'ended', 'ends', 'finished', 'finishes',
-  'forged', 'forges', 'gained', 'gains', 'grew', 'had', 'has', 'held', 'holds', 'is', 'kept', 'keeps', 'lags', 'leads', 'led', 'loses', 'lost',
-  'made', 'makes', 'narrowly', 'never', 'only', 'outperformed', 'outperforms', 'prioritised', 'prioritized', 'pushed', 'pushes', 'ran', 'reached',
-  'reaches', 'relied', 'reused', 'reuses', 'runs', 'shows', 'showed', 'slightly', 'spends', 'spent', 'stayed', 'stays', 'still', 'suffered', 'takes',
-  'then', 'took', 'trailed', 'trails', 'turned', 'used', 'uses', 'versus', 'vs', 'was', 'wins', 'won',
+  'also', 'always', 'became', 'began', 'brought', 'built', 'builds', 'came', 'chose', 'chooses', 'clearly', 'converted', 'did', 'does', 'drew', 'drove',
+  'ended', 'ends', 'fell', 'finished', 'finishes', 'forged', 'forges', 'fought', 'found', 'gained', 'gains', 'gave', 'got', 'grew', 'had', 'has', 'held',
+  'holds', 'is', 'kept', 'keeps', 'lags', 'leads', 'led', 'loses', 'lost', 'made', 'makes', 'met', 'narrowly', 'never', 'only', 'outperformed',
+  'outperforms', 'overcame', 'paid', 'prioritised', 'prioritized', 'pushed', 'pushes', 'ran', 'reached', 'reaches', 'relied', 'reused', 'reuses',
+  'rose', 'runs', 'sank', 'saw', 'shows', 'showed', 'slightly', 'spends', 'spent', 'stayed', 'stays', 'still', 'stood', 'suffered', 'takes', 'then',
+  'took', 'trailed', 'trails', 'turned', 'used', 'uses', 'versus', 'vs', 'was', 'went', 'wins', 'withstood', 'won',
 ]);
+
+/** Any other word with a verb's shape: "survived", "maintains", and not "need", "crisis", "loss" or "series". */
+const VERB_SHAPED = /^(?!(?:[a-z]*(?:ss|us|is|ics)|bias|gas|headquarters|hundred|lens|means|series|species)$)(?:[a-z]{2,}[^e]ed|[a-z]{3,}s)$/;
+
+/**
+ * What can follow a verb and never the noun an article stands before: a number, a small word, or the clause's end.
+ * It tells "A survived with fewer deaths" from "A failed tank", "A systems failure" and "A measured, careful plan".
+ */
+const AFTER_A_VERB = /^(?:\s+(?:\d|(?:a|all|an|at|back|behind|better|both|by|down|every|fewer|for|from|higher|in|into|its|it|less|lower|more|most|no|not|off|on|only|out|over|the|their|them|through|to|twice|under|until|up|well|with|without|worse)(?![-\w]))|\s*(?:[.;:!?)]|,\s+(?:B|and|but|so|while|whereas)\b|$))/;
 
 /** Words before a letter that make it the name of a thing in the scenario: "Tank A", "Modules A and B". */
 const THING = /\b(?:appendix|bay|block|category|class|exhibit|gate|grade|group|hepatitis|level|line|model|module|option|part|phase|plan|point|schedule|section|sector|series|site|stage|tank|team|tier|type|unit|version|vitamin|wing|zone)s?\s(?:[AB](?:,|\s(?:and|or|&))\s)?$/i;
@@ -43,8 +54,9 @@ export function withLeaderNames(text: string, names: readonly [string, string]):
     if (noun) return name;
     if (THING.test(before)) return whole;
     if (letter === 'B' || /^['’]s\b/.test(after) || !HEAD.test(before)) return name;
-    const next = /^\s+([A-Za-z]+)/.exec(after)?.[1].toLowerCase();
-    return next !== undefined && (DOES.has(next) || /^\s+(?:and|or)\s+B\b/.test(after)) ? name : whole;
+    const [, next = '', rest = ''] = /^\s+([A-Za-z]+)([\s\S]*)$/.exec(after) ?? [];
+    const acts = DOES.has(next.toLowerCase()) || VERB_SHAPED.test(next) && AFTER_A_VERB.test(rest);
+    return acts || /^\s+(?:and|or)\s+B\b/.test(after) ? name : whole;
   });
 }
 

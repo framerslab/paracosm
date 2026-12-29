@@ -3457,6 +3457,7 @@ for (const reload of [false, true]) {
       // Nobody judged the fork: its report names whose run it is, and says its parent's winner as its parent's.
       await expect(report.getByRole('heading', { level: 1, name: /’s .+, run again$/ })).toHaveCount(1);
       await expect(report.getByText('The run it went on from was judged: Priya Kapoor won.', { exact: true })).toBeVisible();
+      await expect(report.locator('#report-details').getByText('Judged by', { exact: true })).toHaveCount(0);
       await expect(report.getByText('verdict pending', { exact: false })).toHaveCount(0);
     } finally {
       await page.request.post(`${SERVER}/clear`).catch(() => undefined);

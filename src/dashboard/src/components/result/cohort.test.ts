@@ -50,6 +50,15 @@ describe('how the leaders stand', () => {
     assert.deepEqual([standingAt(figure('population'), 0)!.best, standingAt(figure('population'), 0)!.middle], [[], 30]);
   });
 
+  it('reads a figure on both sides of 0 by its sign: −10 is not level with 10', () => {
+    const cash: ScenarioHeaderMetric[] = [{ id: 'cash', format: 'number', label: 'Cash', unit: 'USD' }];
+    const standing = (...values: number[]) => standingAt(readCohort(computeGameState([
+      { type: 'status', leader: '', data: { phase: 'parallel', maxTurns: 1, actors: values.map((_, place) => ({ name: `Leader ${place + 1}`, archetype: '', unit: '', hexaco: {} })) } } as unknown as SimEvent,
+      ...values.map((value, place) => ({ type: 'turn_done', leader: `Leader ${place + 1}`, data: { turn: 1, time: 1, metrics: { cash: value } } }) as unknown as SimEvent),
+    ], true), cash).figures[0])!;
+    assert.deepEqual([standing(-10, 0, 10).best, standing(10, -10, -20).best, standing(-10, -10, -10).best], [[2], [0], []]);
+  });
+
   it('heaps the leaders in columns from the lowest of them to the highest', () => {
     const now = columnsOf(standingAt(figure('population'))!);
     // Whole numbers from 30 to 44: a column for each.
@@ -93,6 +102,8 @@ describe('the judge’s ranking', () => {
   it('heads the page with who came first of those ranked, or says nobody ranked them', () => {
     const title = (verdict: Record<string, unknown> | null, leaders = 4, playing = false) => cohortTitle({ verdict, leaders, turn: 2, maxTurns: 6, playing });
     assert.equal(title({ mode: 'cohort', rankings: [entry(1, 'Mira Sol'), entry(2, 'Theo Reyes'), entry(3, 'Ada Kern')] }), 'Mira Sol ranks first of 3');
+    // An older file that lost the first entry names nobody as first.
+    assert.equal(title({ mode: 'cohort', rankings: [entry(2, 'Theo Reyes'), entry(3, 'Ada Kern'), { rank: 1, actorName: '' }] }), 'The judge ranked 2 leaders');
     assert.equal(title(null), 'No verdict came back for this run');
     assert.equal(title({ skipped: true, mode: 'cohort' }, 300), '300 leaders, compared by their figures');
     assert.equal(title(null, 4, true), '4 leaders, turn 2 of 6');

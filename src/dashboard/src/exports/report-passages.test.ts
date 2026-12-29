@@ -30,7 +30,7 @@ const reading: RunResultReading = {
   turns: turnFindings(result, figure, nouns), timeOf: turn => String(2035 + 8 * (turn - 1)),
 };
 const content: ReportContent = {
-  reading, title: reading.title, why: reading.why, authored: [false, false], verdict, judged: verdict, cohort: false,
+  reading, title: reading.title, why: reading.why, notes: [], authored: [false, false], verdict, judged: verdict, cohort: false,
   fates: [{ agentId: 'a', name: 'Amara Osei', role: 'Senior Hydroponics Specialist', department: 'agriculture', died: [6, null] }],
   rosters: true,
   said: (side, turn) => (side === 0 && turn === 2 ? [{ agentId: 'l', name: 'Liam Kowalski', role: 'Junior Hydroponics Specialist', mood: 'anxious', quote: 'Great.' }] : []),
@@ -48,6 +48,15 @@ test('the parts stand in the page’s order, each turn under its own finding', (
     'Turn 4, 2059: both lose colonists', 'Turn 5, 2067: Aria Chen gains and still falls back', 'Turn 6, 2075: the run ends',
     'People', 'Tools', 'Sources', 'Details',
   ]);
+});
+
+test('the page’s notes stand under the result, and a run that went on from another holds nothing of that one’s judge', () => {
+  const notes = ['The run it went on from was judged: Dietrich Voss won.', 'Fiction. Not medical advice.'];
+  const passages = reportPassages({ ...content, title: 'Dietrich Voss’s colony, run again', notes, verdict: null, judged: null });
+  assert.deepEqual(passages.slice(2, 4).map(passage => [passage.text, passage.authored]), notes.map(note => [note, false]));
+  assert.ok(!passages.some(passage => /judge’s/i.test(passage.heading)), 'no scores and no reasons');
+  const { headline: judgesOwn, summary } = verdict as { headline: string; summary: string };
+  for (const theirs of [judgesOwn, summary]) assert.ok(!passages.some(passage => passage.text.includes(theirs)), theirs);
 });
 
 test('a turn holds both leaders’ crises, choices, reasons and reports, each under its author’s mark', () => {

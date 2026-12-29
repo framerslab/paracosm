@@ -43,6 +43,7 @@ export function verdictText(verdict: Record<string, unknown>, title: string, nam
   return [
     `${title}.`, said.headline, said.summary,
     said.split && `Where they split${said.turn === null ? '' : `, turn ${said.turn}`}: ${said.split}`,
+    said.reasoning,
     scores.length > 0 && `The judge’s scores out of 10, ${names[0]} then ${names[1]}:`,
     ...scores.map(({ label, values }) => `${label}: ${scoreWords(values[0])}, ${scoreWords(values[1])}`),
   ].filter(Boolean).join('\n');

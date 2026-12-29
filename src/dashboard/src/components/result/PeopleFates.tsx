@@ -10,7 +10,7 @@ import { TalkWithLink } from '../chat/TalkWithLink';
 import { AiWritten } from '../shared/AiWritten';
 import { departmentName } from '../sim/trace';
 import type { Fate } from './fates';
-import { figureNoun, peopleWords, plainNumber, type ResultNouns } from './result-words';
+import { beganWith, figureNoun, peopleWords, type ResultNouns } from './result-words';
 import { SIDES, lastTogether, type RunResult } from './run-result';
 import { SideMark } from './SideMark';
 import styles from './PeopleFates.module.scss';
@@ -20,9 +20,8 @@ const FIRST = 8;
 
 /** The sentence over the list: how many lived under one leader and died under the other. `recorded` is false for a run that kept no roster of its people. */
 export function fatesLine(fates: readonly Fate[], result: RunResult, nouns: ResultNouns, recorded = true): string {
-  const people = nouns.people.toLowerCase();
   if (result.alone) return '';
-  const start = result.startedWith === null ? '' : `Both began with the same ${plainNumber(result.startedWith)} ${people}. `;
+  const start = result.startedWith === null ? '' : `${beganWith(result.startedWith, nouns)} `;
   if (!recorded) return `${start}The run did not record who they were.`;
   if (fates.length === 0) return `${start}Nobody who lived under one leader died under the other.`;
   // The leader more of them live under comes first.
@@ -71,7 +70,7 @@ export function PeopleFates({ fates, recorded, result, nouns, authored, places }
           ))}
         </tbody>
       </table>}
-      {!all && fates.length > FIRST && <button type="button" className={styles.more} onClick={() => setAll(true)}>Show all {fates.length}</button>}
+      {fates.length > FIRST && <button type="button" className={styles.more} aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Show the first ${FIRST}` : `Show all ${fates.length}`}</button>}
       <ul className={styles.counts}>
         {sides.map(side => <li key={side}>
           <SideMark side={side} /><span><AiWritten authored={authored[side]}>{result.names[side]}</AiWritten>: {peopleWords(result.alive[side], result.born[side], result.died[side]) || `no ${people ? figureNoun(people, nouns) : 'people'} recorded`}{behind && `, at turn ${result.finished[side]}`}</span>

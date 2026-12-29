@@ -10,7 +10,7 @@ import type { GameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import { headerMetricValue } from '../layout/StatsBar.helpers';
 import { figureLabel, undeclaredMetric } from '../sim/pair-figures';
-import { levelWords, listed, plainNumber, type ResultNouns } from './result-words';
+import { levelWords, listed, valueWords, type ResultNouns } from './result-words';
 
 /** One figure of every leader, in the units it is shown in. */
 export interface CohortFigure {
@@ -85,12 +85,14 @@ export function standingAt(figure: CohortFigure, at = Number.POSITIVE_INFINITY):
   const half = (placed.length - 1) / 2;
   const middle = (placed[Math.floor(half)].value + placed[Math.ceil(half)].value) / 2;
   const [first, last] = [placed[0].value, placed[placed.length - 1].value];
-  const level = plainNumber(first) === plainNumber(last);
+  // Level is what reads the same, its sign and all: 10 and −10 are as far apart as they look.
+  const said = (value: number) => valueWords(value, figure.metric);
+  const level = said(first) === said(last);
   const quarter = placed[Math.ceil(placed.length / 4) - 1].value;
   const better = (value: number, than: number) => (figure.better === 'lower' ? value < than : value > than);
   return {
     values, middle, low: Math.min(first, last), high: Math.max(first, last),
-    best: level ? [] : placed.filter(one => plainNumber(one.value) === plainNumber(first)).map(one => one.place),
+    best: level ? [] : placed.filter(one => said(one.value) === said(first)).map(one => one.place),
     leading: new Set(placed.filter(one => !better(quarter, one.value) && better(one.value, middle)).map(one => one.place)),
   };
 }
@@ -182,7 +184,8 @@ export function cohortTitle({ verdict, leaders, turn, maxTurns, playing, stopped
 }): string {
   if (playing) return `${leaders} leaders, turn ${turn} of ${maxTurns}`;
   const ranking = verdict?.skipped ? [] : readRanking(verdict);
-  if (ranking.length > 0) return `${ranking[0].name} ranks first of ${ranking.length}`;
+  // An older file can have lost the first of the ranking: who stands first in what is left is not who came first.
+  if (ranking.length > 0) return ranking[0].rank === 1 ? `${ranking[0].name} ranks first of ${ranking.length}` : `The judge ranked ${ranking.length} ${ranking.length === 1 ? 'leader' : 'leaders'}`;
   if (stopped) return `The run stopped at turn ${turn}`;
   if (again) return `${again}, run again`;
   return leaders > 50 ? `${leaders} leaders, compared by their figures` : 'No verdict came back for this run';

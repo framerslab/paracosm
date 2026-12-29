@@ -17,9 +17,9 @@ const COHORT: Cohort = {
 
 test('a turn’s band is its middle and its middle half, of those who recorded it', () => {
   assert.deepEqual(cohortBand(COHORT.figures[0], COHORT.turns), [
-    { turn: 1, low: 30, middle: 30, high: 30 }, { turn: 2, low: 39.5, middle: 41, high: 42.5 },
+    { turn: 1, low: 30, middle: 30, high: 30, of: 4 }, { turn: 2, low: 39.5, middle: 41, high: 42.5, of: 3 },
   ]);
-  assert.deepEqual(cohortBand({ ...COHORT.figures[1], values: [[undefined, 90]] }, COHORT.turns), [{ turn: 2, low: 90, middle: 90, high: 90 }]);
+  assert.deepEqual(cohortBand({ ...COHORT.figures[1], values: [[undefined, 90]] }, COHORT.turns), [{ turn: 2, low: 90, middle: 90, high: 90, of: 1 }]);
 });
 
 test('the end table keeps the run’s order until a head sorts it, and one with nothing recorded stands last either way', () => {

@@ -5,8 +5,9 @@
  *
  * @module paracosm/dashboard/reports/LeaderFigures
  */
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import type { Cohort, CohortFigure } from '../result/cohort';
+import { stretchesOf } from '../result/gap-chart';
 import { figureTitle, valueWords, type ResultNouns } from '../result/result-words';
 import { SIDES } from '../result/run-result';
 import { SideMark } from '../result/SideMark';
@@ -30,11 +31,11 @@ function quantile(sorted: readonly number[], share: number): number {
   return sorted[below] + (sorted[above] - sorted[below]) * (at - below);
 }
 
-/** Every leader's figure at each turn: its middle and its middle half. */
-export function cohortBand(figure: CohortFigure, turns: readonly number[]): Array<{ turn: number; low: number; middle: number; high: number }> {
+/** The leaders' figure at each turn: its middle and its middle half, and of how many leaders, those with none left out. */
+export function cohortBand(figure: CohortFigure, turns: readonly number[]): Array<{ turn: number; low: number; middle: number; high: number; of: number }> {
   return turns.flatMap((turn, i) => {
     const values = figure.values.flatMap(line => line[i] ?? []).sort((x, y) => x - y);
-    return values.length === 0 ? [] : [{ turn, low: quantile(values, 0.25), middle: quantile(values, 0.5), high: quantile(values, 0.75) }];
+    return values.length === 0 ? [] : [{ turn, low: quantile(values, 0.25), middle: quantile(values, 0.5), high: quantile(values, 0.75), of: values.length }];
   });
 }
 
@@ -43,11 +44,13 @@ const endOf = (figure: CohortFigure, place: number): number | undefined => figur
 
 function FigureChart({ figure, cohort, places, nouns }: { figure: CohortFigure; cohort: Cohort; places: readonly [number, number]; nouns: ResultNouns }) {
   const band = cohortBand(figure, cohort.turns);
-  const lines = places.map(place => cohort.turns.flatMap((turn, i) => {
+  // A turn with nothing recorded breaks a line and the band: neither is drawn over it.
+  const lines = places.map(place => stretchesOf(cohort.turns.map((turn, i) => {
     const value = figure.values[place]?.[i];
-    return value === undefined ? [] : [{ turn, value }];
-  }));
-  const values = [...lines.flat().map(point => point.value), ...band.flatMap(point => [point.low, point.high])];
+    return value === undefined ? undefined : { turn, value };
+  })));
+  const bands = stretchesOf(cohort.turns.map(turn => band.find(point => point.turn === turn)));
+  const values = [...lines.flat(2).map(point => point.value), ...band.flatMap(point => [point.low, point.high])];
   const [low, high] = [Math.min(...values), Math.max(...values)];
   const [firstTurn, lastTurn] = [cohort.turns[0], cohort.turns[cohort.turns.length - 1]];
   const chart = { left: 60, right: 306, top: 16, bottom: 150 };
@@ -68,13 +71,15 @@ function FigureChart({ figure, cohort, places, nouns }: { figure: CohortFigure; 
         {ticks.map(turn => <text key={turn} x={x(turn)} y={168} textAnchor="middle">{turn}</text>)}
         <text x={180} y={188} textAnchor="middle">Turn</text>
         <g data-cohort-band>
-          <polygon points={[...band.map(point => `${x(point.turn)},${y(point.high)}`), ...[...band].reverse().map(point => `${x(point.turn)},${y(point.low)}`)].join(' ')} className={styles.band} />
-          <polyline points={band.map(point => `${x(point.turn)},${y(point.middle)}`).join(' ')} className={styles.middle} />
+          {bands.map(stretch => <Fragment key={stretch[0].turn}>
+            <polygon points={[...stretch.map(point => `${x(point.turn)},${y(point.high)}`), ...[...stretch].reverse().map(point => `${x(point.turn)},${y(point.low)}`)].join(' ')} className={styles.band} />
+            <polyline points={stretch.map(point => `${x(point.turn)},${y(point.middle)}`).join(' ')} className={styles.middle} />
+          </Fragment>)}
         </g>
         {SIDES.map(side => (
           <g key={side} className={styles.leader} data-side={side}>
-            <polyline points={lines[side].map(point => `${x(point.turn)},${y(point.value)}`).join(' ')} />
-            {lines[side].map(point => (side === 0
+            {lines[side].map(stretch => <polyline key={stretch[0].turn} points={stretch.map(point => `${x(point.turn)},${y(point.value)}`).join(' ')} />)}
+            {lines[side].flat().map(point => (side === 0
               ? <circle key={point.turn} cx={x(point.turn)} cy={y(point.value)} r="4" />
               : <rect key={point.turn} x={x(point.turn) - 3.5} y={y(point.value) - 3.5} width="7" height="7" rx="1" />))}
           </g>
@@ -82,11 +87,11 @@ function FigureChart({ figure, cohort, places, nouns }: { figure: CohortFigure; 
       </svg>
       <ul className={styles.values}>
         {SIDES.map(side => {
-          const end = lines[side].at(-1);
+          const end = lines[side].at(-1)?.at(-1);
           return end && <li key={side}><SideMark side={side} /><span><AiWritten authored={cohort.authored[places[side]]}>{cohort.names[places[side]]}</AiWritten> {valueWords(end.value, figure.metric)}</span></li>;
         })}
         {last && <>
-          <li><i className={styles.middleKey} aria-hidden="true" /><span>Middle of {cohort.names.length} leaders {valueWords(last.middle, figure.metric)}</span></li>
+          <li><i className={styles.middleKey} aria-hidden="true" /><span>Middle of {last.of} leaders {valueWords(last.middle, figure.metric)}</span></li>
           <li><i className={styles.bandKey} aria-hidden="true" /><span>Middle half {valueWords(last.low, figure.metric)} to {valueWords(last.high, figure.metric)}</span></li>
         </>}
       </ul>

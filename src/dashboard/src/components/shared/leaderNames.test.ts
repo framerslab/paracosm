@@ -17,6 +17,10 @@ test('the letters of a saved verdict read as the leaders', () => {
     'Power: Aria Chen leads 707 vs 465. Aria Chen clearly prioritized energy; Aria Chen converted effort into power, but Dietrich Voss wins population.');
   assert.equal(named('Leader A forged 9 tools and Colony B 10. Therefore B wins.'), 'Aria Chen forged 9 tools and Dietrich Voss 10. Therefore Dietrich Voss wins.');
   assert.equal(named('A and B both kept morale high.'), 'Aria Chen and Dietrich Voss both kept morale high.');
+  // A verb nobody listed is read by its shape and by what follows it.
+  assert.equal(named('A survived with fewer deaths; B lost more people. A maintains its lead. A scores 43 against 37.'),
+    'Aria Chen survived with fewer deaths; Dietrich Voss lost more people. Aria Chen maintains its lead. Aria Chen scores 43 against 37.');
+  assert.equal(named('A secured the water loop. A collapsed, B did not. A recovered.'), 'Aria Chen secured the water loop. Aria Chen collapsed, Dietrich Voss did not. Aria Chen recovered.');
 });
 
 test('the article, and a letter that names something else, stay as they are', () => {
@@ -24,6 +28,9 @@ test('the article, and a letter that names something else, stay as they are', ()
     'A bold, exploratory approach delivered higher power.',
     'The run was close. A single tank failed in turn 2.',
     'Notes:\n- A red-team paper went public.',
+    'A failed tank cost four lives. A need for water grew. A measured, careful plan held.',
+    'A systems failure followed. A series of leaks. A crisis in the loop. A Mars colony in trouble.',
+    'A limited approach, a hundred times over. A shared on-site lab. A loss of power.',
     'They fell back to Plan B after Tank A leaked.',
     'An A/B test of vitamin B12 and vitamin B.',
     'Modules A and B failed, and so did Tanks A or B.',

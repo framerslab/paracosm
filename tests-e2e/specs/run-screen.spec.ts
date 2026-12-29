@@ -1477,6 +1477,7 @@ test('the pair verdict stays with its run and opens Reports', async ({ browser }
         'Stored water protected the colony.',
         'The second colony kept more water available.',
         'Where they split, turn 3: The reserve supplied the wells through the dust season.',
+        judgeReasoning,
         'The judge’s scores out of 10, Aria Chen then Dietrich Voss:',
         'Survival: 8.0, 6.0',
         'Prosperity: 7.0, 7.0',

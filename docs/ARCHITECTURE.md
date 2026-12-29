@@ -749,8 +749,9 @@ screens show both series for the selected figure in one chart.
 
 **The result.** A run ends on its result, and its report opens on the same one
 ([RunResultView](../src/dashboard/src/components/result/RunResultView.tsx)):
-who won and by how much, why in one or two sentences, the figure it turned on
-drawn over the turns, the judge's scores and the two colonies.
+who won and by how much, why in up to three short sentences, the figure it
+turned on drawn over the turns, the judge's scores and the two colonies. A turn
+with no reading breaks the lines there too, and the space between them.
 [run-result.ts](../src/dashboard/src/components/result/run-result.ts) reads
 every figure of the two leaders from the run's events, who led on it and since
 when, and what each plan did.

@@ -23,9 +23,11 @@ export interface ReportContent {
   /** The report's headline and the sentences under it. */
   title: string;
   why: readonly string[];
+  /** The notes the page shows under them, in its order: whose verdict an earlier run had, and what the scenario says of itself. */
+  notes: readonly string[];
   /** Whether a model wrote each leader's name. */
   authored: readonly [boolean, boolean];
-  /** The run's verdict, and the same where it judged these two leaders. */
+  /** The run's own verdict, and the same where it judged these two leaders; both null for a run that went on from another, which nobody judged. */
   verdict: Record<string, unknown> | null;
   judged: Record<string, unknown> | null;
   /** The run has three leaders or more, and the report follows two of them. */
@@ -59,7 +61,7 @@ function reportLines(plan: ResultPlan, sourceNumber: ReportContent['sourceNumber
   });
 }
 
-export function reportPassages({ reading, title, why, authored, verdict, judged, cohort, fates, rosters, said, tools, sources, figures, details, sourceNumber }: ReportContent): Passage[] {
+export function reportPassages({ reading, title, why, notes, authored, verdict, judged, cohort, fates, rosters, said, tools, sources, figures, details, sourceNumber }: ReportContent): Passage[] {
   const { result, nouns, timeOf } = reading;
   const { names } = result;
   const sides = result.alone ? [0 as const] : SIDES;
@@ -71,6 +73,7 @@ export function reportPassages({ reading, title, why, authored, verdict, judged,
   // The result.
   heading(title);
   line(why.join(' '), named);
+  for (const note of notes) line(note);
   const scores = readScores(judged);
   if (scores.length > 0) {
     heading('The judge’s scores, out of 10');

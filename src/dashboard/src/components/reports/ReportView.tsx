@@ -92,6 +92,9 @@ const turnInHash = (): number | null => {
   return match ? Number(match[1]) : null;
 };
 
+/** Whether the address names the report itself or one of its parts: the run whole, no turn of it. A source's address (`#cite-3`) is neither. */
+const namesWhole = (): boolean => /^(?:#(?:summary|led|turns|people|toolbox|references|report-details))?$/.test(window.location.hash);
+
 interface ReportViewProps {
   state: GameState;
   verdict?: Record<string, unknown> | null;
@@ -157,8 +160,10 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const authored = useMemo((): readonly [boolean, boolean] => [aId, bId].map(id => (
     id !== null && state.actors[id]?.leader?.aiAuthorship?.fields.includes('name') === true)) as [boolean, boolean], [state.actors, aId, bId]);
 
-  // Nobody judges a run that went on from a turn of another: the verdict it still holds is that other run's.
-  const judged = !cohort && runAgain === null && isJudgedPairVerdict(verdict) ? verdict ?? null : null;
+  // Nobody judges a run that went on from a turn of another: the verdict it still holds is that other run's, and
+  // nothing the report says or downloads as this run's reads it.
+  const ownVerdict = runAgain === null ? verdict ?? null : null;
+  const judged = !cohort && isJudgedPairVerdict(ownVerdict) ? ownVerdict : null;
   const hasEvents = followed.actorIds.some(id => (state.actors[id]?.events.length ?? 0) > 0);
   const reading = useRunResult({
     wanted: hasEvents, state: followed, headers, measures: scenario?.ui.measures, start: runFacts?.startingColony,
@@ -248,9 +253,12 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   // The address names a turn as the report opens, once that turn is here, and as Back and Forward move between them.
   const { select, latest: toWhole } = playhead;
   useEffect(() => {
-    if (asked.current === null || !turnNumbers.includes(asked.current)) return;
-    select(asked.current);
+    const wanted = asked.current;
+    if (wanted === null || !turnNumbers.includes(wanted)) return;
     asked.current = null;
+    // The page takes the turn out of the address when another run comes in place of the one it was a turn of.
+    if (turnInHash() !== wanted) return;
+    select(wanted);
     byAddress.current = true;
     toStage(true);
   }, [turnNumbers, toStage]);
@@ -260,8 +268,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     const onHistory = () => {
       const named = turnInHash();
       asked.current = null;
-      // Back past the first turn opened: the report as it was before it, the whole run.
-      if (window.location.hash === '' && byAddress.current) {
+      // Back past the turns opened, to the report or to a part of it: the run whole, as that address opens it.
+      if (byAddress.current && namesWhole()) {
         byAddress.current = false;
         latest.current.toWhole();
       }
@@ -321,7 +329,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const longTime = (one: number) => turnTime(one, result.turns.find(other => other.turn === one)?.time, unit);
   const leaders = actorIds.length;
 
-  const everyoneTitle = cohortTitle({ verdict, leaders, turn: state.turn, maxTurns: state.maxTurns, playing: state.isRunning, stopped,
+  const everyoneTitle = cohortTitle({ verdict: ownVerdict, leaders, turn: state.turn, maxTurns: state.maxTurns, playing: state.isRunning, stopped,
     again: runAgain === null ? null : `${possessive(runAgain)} ${nouns.settlement}` });
   const title = cohort ? `${names[0]} and ${names[1]}` : reading.title;
   const why = cohort ? leadSummary(result, nouns, state.isRunning) : reading.why;
@@ -354,16 +362,20 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     ['Turns', `${lastTurn ?? state.turn}${years ? `, ${years}` : ''}`],
     ['Seed', runFacts?.seed === undefined ? '' : String(runFacts.seed)],
     ['Run on', started], ['Paid by', payer],
-    ['Judged by', typeof verdict?.verdictModel === 'string' ? verdict.verdictModel : ''],
+    ['Judged by', typeof ownVerdict?.verdictModel === 'string' ? ownVerdict.verdictModel : ''],
   ] as Array<[string, string]>).filter(([, said]) => said !== '');
   const fiction = fictionNoteOf(runFacts?.fictionNote, runFacts?.scenarioId);
   // The verdict a run again still holds is that of the run it went on from: said as that, and under its own line.
   const before = runAgain !== null && isJudgedPairVerdict(verdict) && verdict ? verdict.winner === 'tie' ? 'The run it went on from was judged a tie.'
     : typeof verdict.winnerName === 'string' && verdict.winnerName.trim() ? `The run it went on from was judged: ${verdict.winnerName.trim()} won.` : '' : '';
-  const lines = [before, fiction].filter(Boolean);
+  /** The notes under the result, on the page and in a download. */
+  const notes = [
+    leaders > 50 && ownVerdict?.skipped === true && ownVerdict.reason === 'cohort_too_large' ? 'No ranking: the judge ranks up to 50 leaders.' : '',
+    before, fiction ?? '',
+  ].filter(note => note !== '');
 
   const passages = () => reportPassages({
-    reading, title: cohort ? everyoneTitle : title, why: compared ? cohortReason(compared, nouns, state.isRunning) : why, authored, verdict: verdict ?? null, judged, cohort, fates, rosters, details,
+    reading, title: cohort ? everyoneTitle : title, why: compared ? cohortReason(compared, nouns, state.isRunning) : why, notes, authored, verdict: ownVerdict, judged, cohort, fates, rosters, details,
     said: (side, one) => reactions[side]?.get(one) ?? [],
     tools: toolbox.list.map(tool => [
       `${tool.n}. ${tool.name}, ${tool.actorName}, ${tool.firstForgedDepartment}, turn ${tool.firstForgedTurn}.`,
@@ -376,12 +388,13 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
 
   const keys = <>
     {shareUrl && <button ref={shareKey} type="button" className={styles.edgeKey} onClick={() => share(shareUrl)}>Share</button>}
-    <ReportDownloads title={scenarioName} onSave={onSave} verdict={verdict} provenance={provenance} passages={passages} />
+    <ReportDownloads title={scenarioName} onSave={onSave} verdict={ownVerdict} provenance={provenance} passages={passages} />
   </>;
   const shareNote = shared && <ShareLinkNote shared={shared} onClose={() => {
     clear();
     shareKey.current?.focus();
   }} />;
+  const underResult = (shareNote || notes.length > 0) && <>{shareNote}{notes.map(note => <p key={note} className={styles.quiet}>{note}</p>)}</>;
   const hasArcs = followed.actorIds.some(id => state.actors[id]?.events.some(event => event.type === 'personality_drift'));
 
   return (
@@ -391,19 +404,14 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
         {again.notice}
 
         <section id="summary" aria-label="Result" className={styles.summary}>
-          {compared && <CohortResult title={everyoneTitle} as="h1" headingId="report-cohort" verdict={verdict} cohort={compared} nouns={nouns} keys={<div className={styles.keys}>{keys}</div>}
+          {compared && <CohortResult title={everyoneTitle} as="h1" headingId="report-cohort" verdict={ownVerdict} cohort={compared} nouns={nouns} keys={<div className={styles.keys}>{keys}</div>}
             marked={places} playing={state.isRunning} at={whole || !compared.turns.includes(turn) ? undefined : compared.turns.indexOf(turn)}
-            note={<>
-              {shareNote}
-              {leaders > 50 && verdict?.skipped === true && verdict.reason === 'cohort_too_large' &&
-                <p className={styles.quiet}>No ranking: the judge ranks up to 50 leaders.</p>}
-              {lines.map(line => <p key={line} className={styles.quiet}>{line}</p>)}
-            </>}>
+            note={underResult}>
             <LeaderPicker actorIds={actorIds} state={state} picked={[aId, bId]} onPick={setPicked} />
           </CohortResult>}
           <RunResultView result={result} title={title} why={why} figure={figure} nouns={nouns} authored={authored} verdict={judged}
             as={cohort ? 'h2' : 'h1'} headingId="report-result" keys={cohort ? undefined : keys}
-            note={!cohort && (shareNote || lines.length > 0) ? <>{shareNote}{lines.map(line => <p key={line} className={styles.quiet}>{line}</p>)}</> : undefined}
+            note={cohort ? undefined : underResult || undefined}
             at={at} turnWords={turnWords} timeOf={timeOf} onTurn={next => openTurn(next)} draws={draws} copyAs="markdown" colonies={colonies('result')} className={styles.result} />
         </section>
 

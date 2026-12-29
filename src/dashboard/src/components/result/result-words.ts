@@ -44,6 +44,39 @@ export function figureNoun(figure: Pick<ResultFigure, 'metric' | 'label'>, nouns
   return figure.metric.id === 'population' ? nouns.people.toLowerCase() : lower(figure.label);
 }
 
+/** A name's head and what hangs on it: "sessions" and " a week", "share" and " of users", "power" and " (kW)". */
+const headOf = (name: string): readonly [head: string, rest: string] => {
+  const rest = /\s+(?:(?:a|an|at|by|for|from|in|of|on|per|to|with|without)\s|\().*$/i.exec(name)?.[0] ?? '';
+  return [name.slice(0, name.length - rest.length), rest];
+};
+
+/** Names that end in s and stand for one thing: "readiness", "status", "analysis", "logistics". */
+const ONE_THING = /(?:ss|us|is|ics|\b(?:bias|canvas|chaos|gas|lens|news|series))$/i;
+
+/** Whether a name is of many things: "modules", "sessions a week", "people". */
+export function isMany(name: string): boolean {
+  const [head] = headOf(name);
+  return /s$/i.test(head) && !ONE_THING.test(head) || /\bpeople$/i.test(head);
+}
+
+/** The same name for one of them: "module", "session a week", "person". */
+const oneOf = (name: string): string => {
+  if (!isMany(name)) return name;
+  const [head, rest] = headOf(name);
+  const one = /people$/i.test(head) ? head.replace(/people$/i, 'person')
+    : /ies$/i.test(head) ? head.replace(/ies$/i, 'y') : head.replace(/(?<=ss|sh|ch|x)es$|s$/i, '');
+  return `${one}${rest}`;
+};
+
+/** So many of something: "38 colonists", "1 module". */
+const counted = (number: string, noun: string): string => `${number} ${number === '1' ? oneOf(noun) : noun}`;
+
+/** A unit that is a word of its own, "months"; a sign or a symbol ("kW", "ms") is not. */
+const isWord = (unit: string): boolean => /^(?:days|[a-z]{4,}s)$/.test(unit);
+
+/** A unit after a number: "months", and "month" after 1. */
+const unitAfter = (number: string, unit: string): string => (number === '1' && isWord(unit) ? oneOf(unit) : unit);
+
 const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
 
 /**
@@ -55,8 +88,8 @@ const COMPACT = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFra
 export function plainNumber(value: number): string {
   const size = Math.abs(value);
   if (size >= 100_000) return COMPACT.format(size);
-  const rounded = size >= 10 ? Math.round(size) : size >= 1 ? Math.round(size * 10) / 10 : Number(size.toPrecision(2));
-  return rounded.toLocaleString('en-US', { maximumFractionDigits: 3 });
+  if (size < 1) return size.toLocaleString('en-US', { maximumSignificantDigits: 2 });
+  return size.toLocaleString('en-US', { maximumFractionDigits: size >= 10 ? 0 : 1 });
 }
 
 /** The same with its sign, for a figure that can fall under 0: "−3". */
@@ -72,7 +105,7 @@ export function valueWords(value: number | undefined, metric: ScenarioHeaderMetr
   if (value === undefined) return 'n/a';
   const number = signed(value);
   if (metric.format === 'percent' || metric.unit === '%') return `${number}%`;
-  return metric.unit && !SILENT.has(metric.unit) ? `${number}\u00a0${metric.unit}` : number;
+  return metric.unit && !SILENT.has(metric.unit) ? `${number}\u00a0${unitAfter(number, metric.unit)}` : number;
 }
 
 /** A figure whose name opens with its own unit: "Sessions a Week" in sessions, "Minutes to a First Result" in min. */
@@ -86,10 +119,10 @@ export function amountWords(amount: number, figure: Pick<ResultFigure, 'metric' 
   const noun = figureNoun(figure, nouns);
   const number = plainNumber(amount);
   const { metric } = figure;
-  if (metric.id === 'population' || namesItsUnit(figure)) return `${number} ${noun}`;
-  if (isPercent(metric) || metric.unit === '%') return `${number} ${number === '1' ? 'point' : 'points'} of ${noun}`;
-  if (metric.unit && !SILENT.has(metric.unit)) return `${number} ${metric.unit} of ${noun}`;
-  return /s$/.test(noun) ? `${number} ${noun}` : `${number} ${number === '1' ? 'point' : 'points'} of ${noun}`;
+  if (metric.id === 'population' || namesItsUnit(figure)) return counted(number, noun);
+  if (isPercent(metric) || metric.unit === '%') return `${counted(number, 'points')} of ${noun}`;
+  if (metric.unit && !SILENT.has(metric.unit)) return `${number} ${unitAfter(number, metric.unit)} of ${noun}`;
+  return isMany(noun) ? counted(number, noun) : `${counted(number, 'points')} of ${noun}`;
 }
 
 /** Where a figure stands: "38 colonists", "94% morale", "12 months of food", "science at 60". */
@@ -97,10 +130,10 @@ export function levelWords(value: number, figure: Pick<ResultFigure, 'metric' | 
   const noun = figureNoun(figure, nouns);
   const number = signed(value);
   const { metric } = figure;
-  if (metric.id === 'population' || namesItsUnit(figure)) return `${number} ${noun}`;
+  if (metric.id === 'population' || namesItsUnit(figure)) return counted(number, noun);
   if (isPercent(metric) || metric.unit === '%') return `${number}% ${noun}`;
-  if (metric.unit && !SILENT.has(metric.unit)) return `${number} ${metric.unit} of ${noun}`;
-  return /[^s]s$/.test(noun) ? `${number} ${noun}` : `${noun} at ${number}`;
+  if (metric.unit && !SILENT.has(metric.unit)) return `${number} ${unitAfter(number, metric.unit)} of ${noun}`;
+  return isMany(noun) ? counted(number, noun) : `${noun} at ${number}`;
 }
 
 const capital = (words: string): string => `${words.charAt(0).toUpperCase()}${words.slice(1)}`;
@@ -121,9 +154,13 @@ const SPOKEN = 12;
 /** A chart in words, for a reader who hears it: each leader's values turn by turn, and who went ahead when. */
 export function chartWords(figure: ResultFigure, names: readonly [string, string], nouns: ResultNouns = PLAIN_NOUNS, alone = false): string {
   const series = (side: Side): string => {
-    const known = figure.values[side].filter((value): value is number => value !== undefined);
+    const all = figure.values[side];
+    const known = all.filter((value): value is number => value !== undefined);
     if (known.length === 0) return `${names[side]}: not recorded.`;
-    const said = known.length <= SPOKEN ? known.map(signed).join(', ') : `from ${signed(known[0])} to ${signed(known[known.length - 1])}`;
+    // A turn between two others with nothing recorded says so in its place, or the values after it are heard a turn early.
+    const spoken = all.slice(all.findIndex((value, i) => value !== undefined || figure.turns[i] > 0), all.findLastIndex(value => value !== undefined) + 1);
+    const said = spoken.length <= SPOKEN ? spoken.map(value => (value === undefined ? 'not recorded' : signed(value))).join(', ')
+      : `from ${signed(known[0])} to ${signed(known[known.length - 1])}`;
     return `${names[side]}: ${said}.`;
   };
   const turned = !alone && leadChange(figure);
@@ -221,8 +258,9 @@ export function headline(result: RunResult, state: ResultState, figure: ResultFi
   if (state.kind === 'judging') return 'The verdict is on its way';
   const after = state.kind === 'stopped' ? `The run stopped at turn ${state.turn}` : `After turn ${state.turn}`;
   if (state.kind === 'stopped') return after;
-  return figure && (figure.ahead === 0 || figure.ahead === 1)
-    ? `${after}, ${names[figure.ahead]} ${holds(figure, figure.ahead, nouns, true)}` : `${after}, the two are level`;
+  if (figure?.ahead === 0 || figure?.ahead === 1) return `${after}, ${names[figure.ahead]} ${holds(figure, figure.ahead, nouns, true)}`;
+  // With nothing both have recorded there is nothing to compare, and level is not what that is.
+  return figure?.ahead === 'level' ? `${after}, the two are level` : after;
 }
 
 function aloneHeadline(result: RunResult, state: ResultState, nouns: ResultNouns): string {
@@ -231,7 +269,7 @@ function aloneHeadline(result: RunResult, state: ResultState, nouns: ResultNouns
   const first = result.figures.find(figure => figure !== people);
   const said = [people && valuesAt(people, people.turns.at(-1))[0], first && valuesAt(first, first.turns.at(-1))[0]];
   const parts = [
-    said[0] === undefined ? '' : `${plainNumber(said[0])} ${nouns.people.toLowerCase()}`,
+    said[0] === undefined ? '' : counted(plainNumber(said[0]), nouns.people.toLowerCase()),
     first && said[1] !== undefined ? levelWords(said[1], first, nouns) : '',
   ].filter(Boolean);
   const verb = state.kind === 'playing' ? 'has' : state.kind === 'stopped' ? 'stopped with' : 'ends with';
@@ -247,6 +285,12 @@ export function risksOf(result: RunResult, side: Side): { plans: number; risks: 
 const effectOn = (plan: ResultPlan, id: string, good: boolean): PlanEffect | undefined =>
   plan.effects.find(effect => effect.id === id && effect.good === good);
 
+/** What both leaders began with: "Both began with the same 30 colonists.", and "Both began with the same patient." where that is one. */
+export function beganWith(count: number, nouns: ResultNouns): string {
+  const people = nouns.people.toLowerCase();
+  return `Both began with the same ${count === 1 ? oneOf(people) : `${plainNumber(count)} ${people}`}.`;
+}
+
 const kindOf = (plan: ResultPlan): string => (plan.risky === null ? 'a plan' : plan.risky ? 'a risky plan' : 'a cautious plan');
 
 /**
@@ -259,7 +303,7 @@ export function reason(result: RunResult, state: ResultState, figure: ResultFigu
   if (result.alone) return aloneReason(result, nouns);
   const { names } = result;
   const said: string[] = [];
-  if (result.startedWith !== null) said.push(`Both began with the same ${plainNumber(result.startedWith)} ${nouns.people.toLowerCase()}.`);
+  if (result.startedWith !== null) said.push(beganWith(result.startedWith, nouns));
   // Nothing has been compared before the first turn has ended.
   if (state.kind === 'playing' && state.turn === 0) return said;
   const winner = state.kind === 'judged' ? state.winner : figure?.ahead === 0 || figure?.ahead === 1 ? figure.ahead : null;
@@ -309,7 +353,7 @@ export function reason(result: RunResult, state: ResultState, figure: ResultFigu
 function aloneReason(result: RunResult, nouns: ResultNouns): string[] {
   const { plans, risks, worked } = risksOf(result, 0);
   const said: string[] = [];
-  if (result.startedWith !== null) said.push(`It began with ${plainNumber(result.startedWith)} ${nouns.people.toLowerCase()}.`);
+  if (result.startedWith !== null) said.push(`It began with ${counted(plainNumber(result.startedWith), nouns.people.toLowerCase())}.`);
   if (plans > 0) said.push(`${risks === 0 ? 'No plan was a risk' : risks === plans ? 'Every plan was a risk' : `${risks} of ${plans} plans ${risks === 1 ? 'was a risk' : 'were risks'}`}, and ${worked === plans ? 'all of them' : `${worked} of ${plans}`} worked.`);
   return said;
 }
@@ -327,7 +371,7 @@ export function leadSummary(result: RunResult, nouns: ResultNouns = PLAIN_NOUNS,
   }
   if (level.length > 0) {
     const text = listed(level);
-    said.push(`${text.charAt(0).toUpperCase()}${text.slice(1)} ${playing ? `${level.length > 1 || /[^s]s$/.test(text) ? 'are' : 'is'}` : 'ended'} level.`);
+    said.push(`${capital(text)} ${playing ? level.length > 1 || isMany(text) ? 'are' : 'is' : 'ended'} level.`);
   }
   return said;
 }
@@ -472,7 +516,7 @@ export function changeWords(figure: ResultFigure, side: Side, turn: number): str
   if (is === undefined) return '';
   if (was === undefined) return `${figure.label} ${valueWords(is, figure.metric)}`;
   // "Modules hold at 3", "Food holds at 21 months".
-  const many = /[^s]s$/.test(figure.label);
+  const many = isMany(figure.label);
   if (signed(is) === signed(was)) return `${figure.label} ${many ? 'hold' : 'holds'} at ${valueWords(is, figure.metric)}`;
   const unit = valueWords(was, figure.metric).endsWith('%') ? valueWords(was, figure.metric) : signed(was);
   const moved = is > was ? 'rise' : 'fall';

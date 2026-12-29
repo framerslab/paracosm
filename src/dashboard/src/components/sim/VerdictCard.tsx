@@ -13,6 +13,8 @@ interface VerdictData {
   headline: string;
   summary: string;
   keyDivergence: string;
+  /** The judge's longer reasoning; empty on a verdict saved without it. */
+  reasoning?: string;
   scores: {
     a: { survival: number; prosperity: number; morale: number; innovation: number };
     b: { survival: number; prosperity: number; morale: number; innovation: number };
@@ -33,11 +35,9 @@ interface VerdictCardProps {
   verdict: Record<string, unknown>;
   /** Names the run the page shows; see {@link useVerdictExport}. */
   shownRun?: string;
-  pairTone?: boolean;
-  showOutcome?: boolean;
 }
 
-function ScoreBar({ label, a, b, pairTone }: { label: string; a: number; b: number; pairTone?: boolean }) {
+function ScoreBar({ label, a, b }: { label: string; a: number; b: number }) {
   // VerdictScoresSchema clamps to 0-10. Using the score-ceiling (10)
   // as the bar denominator means equal scores render equal-length bars
   // proportional to the absolute scale: 9 vs 9 fills 90%, 5 vs 5 fills
@@ -60,7 +60,7 @@ function ScoreBar({ label, a, b, pairTone }: { label: string; a: number; b: numb
             className={styles.scoreBarFillLeft}
             style={{
               '--bar-pct': aPct,
-              '--bar-color': pairTone ? 'var(--edge-control)' : a >= b ? 'var(--vis)' : 'var(--border-hl)',
+              '--bar-color': a >= b ? 'var(--vis)' : 'var(--border-hl)',
             } as CSSProperties}
           />
         </div>
@@ -69,7 +69,7 @@ function ScoreBar({ label, a, b, pairTone }: { label: string; a: number; b: numb
             className={styles.scoreBarFillRight}
             style={{
               '--bar-pct': bPct,
-              '--bar-color': pairTone ? 'var(--edge-control)' : b >= a ? 'var(--eng)' : 'var(--border-hl)',
+              '--bar-color': b >= a ? 'var(--eng)' : 'var(--border-hl)',
             } as CSSProperties}
           />
         </div>
@@ -78,7 +78,7 @@ function ScoreBar({ label, a, b, pairTone }: { label: string; a: number; b: numb
   );
 }
 
-function StatRow({ label, a, b, format, scenarioFormat, currency, direction, pairTone }: {
+function StatRow({ label, a, b, format, scenarioFormat, currency, direction }: {
   label: string;
   /** Undefined only for a scenario score a run does not hold; it reads n/a. */
   a: number | undefined;
@@ -90,7 +90,6 @@ function StatRow({ label, a, b, format, scenarioFormat, currency, direction, pai
   currency?: string;
   /** Which way is better for a scenario score (higher by default). */
   direction?: 'higher' | 'lower';
-  pairTone?: boolean;
 }) {
   const fmt = (v: number | undefined) => {
     if (scenarioFormat) return formatScenarioStat(v, scenarioFormat, currency);
@@ -105,7 +104,7 @@ function StatRow({ label, a, b, format, scenarioFormat, currency, direction, pai
       <span
         className={styles.statValueA}
         style={{
-          '--stat-color': pairTone ? 'var(--text-1)' : better === 'a' ? 'var(--vis)' : 'var(--text-2)',
+          '--stat-color': better === 'a' ? 'var(--vis)' : 'var(--text-2)',
           '--stat-weight': better === 'a' ? '700' : '400',
         } as CSSProperties}
       >
@@ -115,7 +114,7 @@ function StatRow({ label, a, b, format, scenarioFormat, currency, direction, pai
       <span
         className={styles.statValueB}
         style={{
-          '--stat-color': pairTone ? 'var(--text-1)' : better === 'b' ? 'var(--eng)' : 'var(--text-2)',
+          '--stat-color': better === 'b' ? 'var(--eng)' : 'var(--text-2)',
           '--stat-weight': better === 'b' ? '700' : '400',
         } as CSSProperties}
       >
@@ -146,6 +145,7 @@ function buildMarkdownExport(v: VerdictData): string {
   lines.push('## Key Divergence');
   lines.push('');
   lines.push(v.keyDivergence);
+  if (v.reasoning?.trim()) lines.push('', '## Reasoning', '', v.reasoning.trim());
   if (v.scores) {
     lines.push('');
     lines.push('## Scores');
@@ -268,18 +268,18 @@ function useVerdictExport(v: VerdictData, shownRun?: string): { copied: boolean;
  * screen reader announces them when they arrive. A copy that works puts
  * {@link VERDICT_COPIED} there for a screen reader alone.
  */
-export function VerdictDetails({ v, onExport, copied, notCopied, pairTone, showOutcome = true }: { v: VerdictData; onExport?: () => void; copied?: boolean; notCopied?: boolean; pairTone?: boolean; showOutcome?: boolean }) {
-  const winColor = pairTone ? 'var(--text-1)' : winColorFor(v.winner);
+export function VerdictDetails({ v, onExport, copied, notCopied }: { v: VerdictData; onExport?: () => void; copied?: boolean; notCopied?: boolean }) {
+  const winColor = winColorFor(v.winner);
   return (
     <>
       <div className={styles.headerRow}>
         <div className={styles.headerLeft}>
-          {showOutcome && <div
+          <div
             className={styles.headerWinner}
             style={{ '--win-color': winColor } as CSSProperties}
           >
             {v.winner === 'tie' ? 'TIE' : `${v.winnerName} WINS`}
-          </div>}
+          </div>
           <AiWritten as="div" className={styles.headerHeadline} authored={Boolean(v.headline)}>{v.headline}</AiWritten>
         </div>
         {onExport && (
@@ -310,37 +310,37 @@ export function VerdictDetails({ v, onExport, copied, notCopied, pairTone, showO
 
       <div className={styles.matchupRow}>
         <div className={styles.matchupSide}>
-          <div className={styles.matchupNameA} style={pairTone ? { color: 'var(--text-1)' } : undefined}>{v.leaderA?.name || 'Leader A'}</div>
+          <div className={styles.matchupNameA}>{v.leaderA?.name || 'Leader A'}</div>
           <div className={styles.matchupArchetype}>{v.leaderA?.archetype}</div>
         </div>
         <div className={styles.matchupVs}>vs</div>
         <div className={styles.matchupSide}>
-          <div className={styles.matchupNameB} style={pairTone ? { color: 'var(--text-1)' } : undefined}>{v.leaderB?.name || 'Leader B'}</div>
+          <div className={styles.matchupNameB}>{v.leaderB?.name || 'Leader B'}</div>
           <div className={styles.matchupArchetype}>{v.leaderB?.archetype}</div>
         </div>
       </div>
 
       <div className={styles.scoreBarsWrap}>
-        <ScoreBar pairTone={pairTone} label="Survival" a={v.scores.a?.survival ?? 0} b={v.scores.b?.survival ?? 0} />
-        <ScoreBar pairTone={pairTone} label="Prosperity" a={v.scores.a?.prosperity ?? 0} b={v.scores.b?.prosperity ?? 0} />
-        <ScoreBar pairTone={pairTone} label="Morale" a={v.scores.a?.morale ?? 0} b={v.scores.b?.morale ?? 0} />
-        <ScoreBar pairTone={pairTone} label="Innovation" a={v.scores.a?.innovation ?? 0} b={v.scores.b?.innovation ?? 0} />
+        <ScoreBar label="Survival" a={v.scores.a?.survival ?? 0} b={v.scores.b?.survival ?? 0} />
+        <ScoreBar label="Prosperity" a={v.scores.a?.prosperity ?? 0} b={v.scores.b?.prosperity ?? 0} />
+        <ScoreBar label="Morale" a={v.scores.a?.morale ?? 0} b={v.scores.b?.morale ?? 0} />
+        <ScoreBar label="Innovation" a={v.scores.a?.innovation ?? 0} b={v.scores.b?.innovation ?? 0} />
       </div>
 
       {v.finalStats && (
         <div className={styles.finalStats}>
           <div className={styles.finalStatsLabel}>{finalStatsTitle(v.settlementNoun)}</div>
           {scenarioStatRows(v.finalStats)?.map(r => (
-            <StatRow pairTone={pairTone} key={r.id} label={scenarioStatLabel(r)} a={r.a} b={r.b} scenarioFormat={r.format} currency={r.currency} direction={r.better} />
+            <StatRow key={r.id} label={scenarioStatLabel(r)} a={r.a} b={r.b} scenarioFormat={r.format} currency={r.currency} direction={r.better} />
           )) ?? (<>
-            <StatRow pairTone={pairTone} label="Population" a={v.finalStats.a?.population ?? 0} b={v.finalStats.b?.population ?? 0} />
-            <StatRow pairTone={pairTone} label="Morale" a={v.finalStats.a?.morale ?? 0} b={v.finalStats.b?.morale ?? 0} format="percent" />
-            <StatRow pairTone={pairTone} label="Food (mo)" a={v.finalStats.a?.food ?? 0} b={v.finalStats.b?.food ?? 0} format="decimal" />
-            <StatRow pairTone={pairTone} label="Power (kW)" a={v.finalStats.a?.power ?? 0} b={v.finalStats.b?.power ?? 0} format="decimal" />
-            <StatRow pairTone={pairTone} label="Modules" a={v.finalStats.a?.modules ?? 0} b={v.finalStats.b?.modules ?? 0} format="decimal" />
-            <StatRow pairTone={pairTone} label="Science" a={v.finalStats.a?.science ?? 0} b={v.finalStats.b?.science ?? 0} />
+            <StatRow label="Population" a={v.finalStats.a?.population ?? 0} b={v.finalStats.b?.population ?? 0} />
+            <StatRow label="Morale" a={v.finalStats.a?.morale ?? 0} b={v.finalStats.b?.morale ?? 0} format="percent" />
+            <StatRow label="Food (mo)" a={v.finalStats.a?.food ?? 0} b={v.finalStats.b?.food ?? 0} format="decimal" />
+            <StatRow label="Power (kW)" a={v.finalStats.a?.power ?? 0} b={v.finalStats.b?.power ?? 0} format="decimal" />
+            <StatRow label="Modules" a={v.finalStats.a?.modules ?? 0} b={v.finalStats.b?.modules ?? 0} format="decimal" />
+            <StatRow label="Science" a={v.finalStats.a?.science ?? 0} b={v.finalStats.b?.science ?? 0} />
           </>)}
-          <StatRow pairTone={pairTone} label="Tools Forged" a={v.finalStats.a?.tools ?? 0} b={v.finalStats.b?.tools ?? 0} />
+          <StatRow label="Tools Forged" a={v.finalStats.a?.tools ?? 0} b={v.finalStats.b?.tools ?? 0} />
         </div>
       )}
     </>
@@ -352,7 +352,7 @@ export function VerdictDetails({ v, onExport, copied, notCopied, pairTone, showO
  * on two, for a run whose page has no result of its own. The judge's ranking
  * of a larger run is result/CohortResult.tsx.
  */
-export function VerdictPanel({ verdict: raw, shownRun, pairTone = false, showOutcome = true }: VerdictCardProps) {
+export function VerdictPanel({ verdict: raw, shownRun }: VerdictCardProps) {
   const v = raw as unknown as VerdictData;
   const { copied, notCopied, exportVerdict } = useVerdictExport(v, shownRun);
   // Collapsible: clicking the close button shrinks the panel to a
@@ -363,14 +363,13 @@ export function VerdictPanel({ verdict: raw, shownRun, pairTone = false, showOut
   const [expanded, setExpanded] = useState(true);
   // Without scores (an older verdict payload) there are no score bars to render.
   if (!v.winner || !v.scores) return null;
-  const winColor = pairTone ? 'var(--edge-control)' : winColorFor(v.winner);
+  const winColor = winColorFor(v.winner);
   if (!expanded) {
     const headline = v.headline ?? (v.winner === 'tie' ? 'Tied' : `${v.winner.toUpperCase()} wins`);
     return (
       <button
         type="button"
         className={styles.panelCollapsed}
-        data-watch-verdict={pairTone || undefined}
         style={{ '--win-color': winColor } as CSSProperties}
         onClick={() => setExpanded(true)}
         aria-label="Expand verdict"
@@ -384,7 +383,6 @@ export function VerdictPanel({ verdict: raw, shownRun, pairTone = false, showOut
   return (
     <div
       className={styles.panel}
-      data-watch-verdict={pairTone || undefined}
       style={{ '--win-color': winColor } as CSSProperties}
     >
       <button
@@ -396,7 +394,7 @@ export function VerdictPanel({ verdict: raw, shownRun, pairTone = false, showOut
       >
         ×
       </button>
-      <VerdictDetails v={v} onExport={exportVerdict} copied={copied} notCopied={notCopied} pairTone={pairTone} showOutcome={showOutcome} />
+      <VerdictDetails v={v} onExport={exportVerdict} copied={copied} notCopied={notCopied} />
     </div>
   );
 }

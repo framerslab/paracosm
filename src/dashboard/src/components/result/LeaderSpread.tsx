@@ -19,10 +19,14 @@ const SQUARES = 4;
 
 const nameOf = (figure: CohortFigure, nouns: ResultNouns): string => (figure.metric.id === 'population' ? figureTitle(figure, nouns) : figure.label);
 
+/** The leaders a cell names: two at most, and the first alone where there are more. */
+const named = (places: readonly number[]): readonly number[] => places.slice(0, places.length > 2 ? 1 : 2);
+
 /** "Leader 6", "Leader 6 and Leader 9", "Leader 6 and 4 more". */
 function whoWords(places: readonly number[], names: readonly string[]): string {
   if (places.length === 0) return 'all level';
-  return places.length <= 2 ? listed(places.map(place => names[place])) : `${names[places[0]]} and ${places.length - 1} more`;
+  const said = named(places).map(place => names[place]);
+  return places.length <= 2 ? listed(said) : `${said[0]} and ${places.length - 1} more`;
 }
 
 export function LeaderSpread({ cohort, nouns, marked, at, children }: {
@@ -96,7 +100,7 @@ export function LeaderSpread({ cohort, nouns, marked, at, children }: {
                 <td role="cell" className={styles.high}>{valueWords(standing.high, metric)}</td>
                 <td role="cell" className={styles.halfway}>{valueWords(standing.middle, metric)}</td>
                 <td role="cell" className={styles.best}>
-                  <AiWritten authored={standing.best.slice(0, 2).some(place => cohort.authored[place])}>{whoWords(standing.best, cohort.names)}</AiWritten>
+                  <AiWritten authored={named(standing.best).some(place => cohort.authored[place])}>{whoWords(standing.best, cohort.names)}</AiWritten>
                 </td>
               </tr>
             );

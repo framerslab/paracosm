@@ -11,7 +11,7 @@ import { computeGameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import type { SimEvent } from '../../hooks/useSSE';
 import { changesUpTo, endValues, lastTogether, leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type PlanEffect, type ResultPlan, type RunResult } from './run-result';
-import { amountWords, changeWords, chartWords, figureNoun, figureTitle, headline, leadChange, leadSummary, levelWords, peopleWords, plainNumber, planWords, reason, turnFindings, valueWords, type ResultState } from './result-words';
+import { amountWords, beganWith, changeWords, chartWords, figureNoun, figureTitle, headline, isMany, leadChange, leadSummary, levelWords, peopleWords, plainNumber, planWords, reason, turnFindings, valueWords, type ResultState } from './result-words';
 
 const frames = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
   .toString('utf8').trim().split('\n').map(line => JSON.parse(line) as [string, Record<string, unknown>]);
@@ -198,7 +198,9 @@ describe('other ends', () => {
   });
 
   it('says a score that runs from 0 to 1, and one of millions, in digits that say something', () => {
-    assert.deepEqual([0.042, 0.84, 0.06, 0.8, 0, 1.04, 9.72, 43.4, 99_999, 6_123_456].map(plainNumber), ['0.042', '0.84', '0.06', '0.8', '0', '1', '9.7', '43', '99,999', '6.1M']);
+    assert.deepEqual([0.00042, 0.042, 0.84, 0.06, 0.8, 0, 0.999, 1.04, 9.72, 9.96, 43.4, 99_999, 6_123_456].map(plainNumber),
+      ['0.00042', '0.042', '0.84', '0.06', '0.8', '0', '1', '1', '9.7', '10', '43', '99,999', '6.1M']);
+    assert.equal(valueWords(-0.00042, SCORE), '−0.00042');
     const deception = { id: 'deception', format: 'number', label: 'Deception Index', better: 'lower' };
     const run = runOf({ deception: [[0.06, 0.14], [0.06, 0.12]] }, [deception]);
     assert.equal(changeWords(run.figures[0], 0, 2), 'Deception Index rises from 0.06 to 0.14');
@@ -276,6 +278,39 @@ describe('other ends', () => {
     assert.equal(chartWords(figure, run.names, lab), 'Cash, USD, turn by turn. Mira Sol: −3, −12. Theo Reyes: −3, 4. Theo Reyes goes ahead at turn 2.');
     assert.equal(reason(run, { kind: 'unjudged' }, figure, lab)[0].replace(/\u00a0/g, ' '), 'Theo Reyes’s lab ended ahead on cash, 4 USD to −12.');
     assert.equal(changeWords(figure, 0, 2).replace(/\u00a0/g, ' '), 'Cash falls from −3 to −12 USD');
+  });
+
+  it('reads a name that ends in s as many only where it is, and says one of a thing as one', () => {
+    assert.deepEqual(['Modules', 'Sessions a Week', 'Batteries', 'Losses', 'Deaths (total)', 'people'].filter(name => !isMany(name)), []);
+    assert.deepEqual(['Food', 'Power (kW)', 'Share of Users', 'Readiness', 'Status', 'Analysis', 'Logistics', 'Selection Bias'].filter(isMany), []);
+    const level = runOf({ analysis: [[5, 5], [5, 5]] }, [{ id: 'analysis', format: 'number', label: 'Analysis' }]);
+    assert.deepEqual([leadSummary(level, lab, true), changeWords(level.figures[0], 0, 2)], [['Analysis is level.'], 'Analysis holds at 5']);
+    const one = (metric: ScenarioHeaderMetric) => ({ metric, label: metric.label ?? metric.id });
+    assert.deepEqual([amountWords(1, one(HEADERS[4])), amountWords(-1, one(HEADERS[2])), amountWords(1, one(HEADERS[1])), levelWords(1, one(HEADERS[0]), NOUNS), levelWords(1, one(HEADERS[0]))],
+      ['1 module', '1 month of food reserve', '1 point of morale', '1 colonist', '1 person']);
+    assert.equal(valueWords(1, HEADERS[2]).replace(/\u00a0/g, ' '), '1 month');
+    assert.equal(amountWords(1, { metric: { id: 'sessions', format: 'number', unit: 'sessions' }, label: 'Sessions a Week' }), '1 session a week');
+    assert.equal(amountWords(3, { metric: SCORE, label: 'Readiness' }), '3 points of readiness');
+    assert.deepEqual([beganWith(30, NOUNS), beganWith(1, { settlement: 'clinic', people: 'Patients' })],
+      ['Both began with the same 30 colonists.', 'Both began with the same patient.']);
+  });
+
+  it('reads out a turn with nothing recorded in its place, and stops at the last one recorded', () => {
+    const run = runOf({ foodMonthsReserve: [[21, Number.NaN, 20], [19, 27, Number.NaN]] }, [HEADERS[2]]);
+    assert.equal(chartWords(run.figures[0], run.names), 'Months of food reserve, turn by turn. Mira Sol: 21, not recorded, 20. Theo Reyes: 19, 27.');
+  });
+
+  it('calls nothing level that nobody can compare yet', () => {
+    const run = runOf({ scienceOutput: [[12], []] }, [HEADERS[5]]);
+    assert.equal(headline(run, { kind: 'playing', turn: 1 }, run.figures[0], NOUNS), 'After turn 1');
+    const both = runOf({ scienceOutput: [[12], [12]] }, [HEADERS[5]]);
+    assert.equal(headline(both, { kind: 'playing', turn: 1 }, both.figures[0], NOUNS), 'After turn 1, the two are level');
+  });
+
+  it('counts the people of a scenario that keeps them out of its header', () => {
+    const run = runOf({ scienceOutput: [[12, 18], [10, 12]], population: [[30, 37], [30, 31]] }, [HEADERS[5]]);
+    assert.deepEqual(run.figures.map(figure => figure.metric.id), ['scienceOutput']);
+    assert.deepEqual(run.alive, [37, 31]);
   });
 
   it('leaves out a figure neither leader recorded', () => {

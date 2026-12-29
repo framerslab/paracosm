@@ -456,7 +456,7 @@ test.describe('Scenario per visitor @scenario', () => {
     // No fork at the cap's last turn, where the host's run has nothing left to play.
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(runAgainKey(page, cap)).toHaveCount(0);
+    await expect(await chooseForkTurn(page, cap)).toHaveCount(0);
     await expect(await chooseForkTurn(page, cap - 1)).toBeVisible();
   });
 
