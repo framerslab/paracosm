@@ -54,3 +54,32 @@ test('code on lines short enough to read, and code with no end, stay as they are
   assert.deepEqual(codeLines(cut), { lines: [cut], laidOut: false });
   assert.deepEqual(codeLines(`${SUITABILITY}'`), { lines: [`${SUITABILITY}'`], laidOut: false });
 });
+
+test('a line break of the code stays where it is, since it can end a statement', () => {
+  const note = `// ${'a long note of what the tool reads '.repeat(6)}`.trim();
+  // This tool answers nothing: its return ends at the line break, and the view must not show it returning 0.
+  const { lines, laidOut } = codeLines(`function execute(input){const a=1;return\n0; ${note}\n}`);
+  assert.equal(laidOut, true);
+  assert.deepEqual(lines, ['function execute(input) {', '  const a = 1;', '  return', '  0;', `  ${note}`, '}']);
+  // An object the code broke over lines keeps them, however short it is.
+  const broken = codeLines(`function execute(input){const o={a:1,\nb:2};${'const x=input.first_reading+input.second_reading;'.repeat(4)}return o;}`);
+  assert.deepEqual(broken.lines.slice(1, 5), ['  const o = {', '    a: 1,', '    b: 2', '  };']);
+});
+
+test('a slash after a condition starts a pattern, one after a value divides, and one after a brace leaves the code as it is', () => {
+  const rest = 'const x=input.first_reading+input.second_reading;'.repeat(4);
+  const pattern = codeLines(`function execute(input){if(input.x) /a b;{/.test(input.x);let n=(input.a+1)/2;n=n++/3;${rest}return n;}`);
+  assert.equal(pattern.laidOut, true);
+  const text = pattern.lines.join('\n');
+  for (const kept of ['if (input.x) /a b;{/.test(input.x);', 'let n = (input.a + 1) / 2;', 'n = n++ / 3;']) assert.ok(text.includes(kept), `${kept} in\n${text}`);
+  const unsure = `function execute(input){if(input.x){} /a/.test(input.x);${rest}return 1;}`;
+  assert.deepEqual(codeLines(unsure), { lines: [unsure], laidOut: false });
+});
+
+test('the longest code a run keeps is laid out at once', () => {
+  const code = `function execute(input){return {${Array.from({ length: 6000 }, (_, i) => `field_${i}:input.f${i}`).join(',')}};}`;
+  assert.ok(code.length > 120 * 1024);
+  const started = performance.now();
+  assert.equal(codeLines(code).lines.length, 6004);
+  assert.ok(performance.now() - started < 2_000);
+});

@@ -6,6 +6,9 @@
  * here: a statement a line, each block indented, a short object on one line.
  * Only the white space between its words changes; every word, string and
  * comment stays as it was written, and Copy code copies the code as it ran.
+ * A line break the code has is kept, since one can end a statement (`return`
+ * and its value on the next line are two); only more of them are added, after
+ * marks where a break changes nothing.
  * Code whose own lines are short is left as it is, and so is code this reader
  * cannot follow to its end.
  *
@@ -18,10 +21,17 @@ const LONG_LINE = 160;
 const SHORT = 88;
 
 type Kind = 'word' | 'mark' | 'text' | 'note' | 'line-note';
-interface Token { text: string; kind: Kind }
+interface Token {
+  text: string;
+  kind: Kind;
+  /** The code breaks its line before it. */
+  broke: boolean;
+}
 
 /** Words after which a slash starts a pattern, never a division. */
 const BEFORE_PATTERN = new Set(['return', 'typeof', 'case', 'in', 'of', 'delete', 'void', 'throw', 'new', 'else', 'do', 'instanceof']);
+/** Words whose brackets hold a condition: a slash after them starts a statement, and so a pattern. */
+const CONDITIONAL = new Set(['if', 'while', 'for', 'with']);
 
 /** The end of a template literal that starts at `from`, its `${}` parts read as code; -1 where it has none. */
 function templateEnd(code: string, from: number): number {
@@ -78,11 +88,17 @@ function patternEnd(code: string, from: number): number {
 /** The code as its words, marks, strings and comments; null where one of them has no end. */
 function read(code: string): Token[] | null {
   const tokens: Token[] = [];
-  const last = () => tokens.findLast(token => token.kind !== 'note' && token.kind !== 'line-note');
+  /** The last token that is no comment, and the one before it. */
+  let last: Token | undefined;
+  let earlier: Token | undefined;
+  /** For each open round bracket, whether it holds a condition; and whether the one closed last did. */
+  const conditions: boolean[] = [];
+  let conditionClosed = false;
+  let broke = false;
   let at = 0;
   while (at < code.length) {
     const mark = code[at];
-    if (/\s/.test(mark)) { at += 1; continue; }
+    if (/\s/.test(mark)) { broke ||= mark === '\n' || mark === '\r'; at += 1; continue; }
     let end = at + 1;
     let kind: Kind = 'mark';
     if (mark === '"' || mark === "'") { end = stringEnd(code, at); kind = 'text'; }
@@ -90,8 +106,11 @@ function read(code: string): Token[] | null {
     else if (mark === '/' && code[at + 1] === '/') { end = code.indexOf('\n', at); if (end < 0) end = code.length; kind = 'line-note'; }
     else if (mark === '/' && code[at + 1] === '*') { end = code.indexOf('*/', at) + 2; if (end < 2) return null; kind = 'note'; }
     else if (mark === '/') {
-      const before = last();
-      const pattern = !before || before.kind === 'mark' && !/^[)\]}]$/.test(before.text) || before.kind === 'word' && BEFORE_PATTERN.has(before.text);
+      // After a brace a slash divides an object or starts a statement, and which is not known here.
+      if (last?.text === '}') return null;
+      const counted = (last?.text === '++' || last?.text === '--') && earlier !== undefined && (earlier.kind === 'word' || /^[)\]]$/.test(earlier.text));
+      const pattern = !last || last.kind === 'word' && BEFORE_PATTERN.has(last.text)
+        || last.kind === 'mark' && !counted && (last.text === ')' ? conditionClosed : last.text !== ']');
       if (pattern) { end = patternEnd(code, at); kind = 'text'; }
     } else if (/[\w$]/.test(mark)) {
       while (/[\w$]/.test(code[end] ?? '')) end += 1;
@@ -103,7 +122,12 @@ function read(code: string): Token[] | null {
       if (sign) end = at + sign[0].length;
     }
     if (end < 0) return null;
-    tokens.push({ text: code.slice(at, end), kind });
+    const token: Token = { text: code.slice(at, end), kind, broke };
+    if (token.text === '(' && kind === 'mark') conditions.push(last?.kind === 'word' && CONDITIONAL.has(last.text));
+    else if (token.text === ')' && kind === 'mark') conditionClosed = conditions.pop() === true;
+    tokens.push(token);
+    if (kind !== 'note' && kind !== 'line-note') [earlier, last] = [last, token];
+    broke = false;
     at = end;
   }
   return tokens;
@@ -111,11 +135,13 @@ function read(code: string): Token[] | null {
 
 const OPENS: Readonly<Record<string, string>> = { '{': '}', '(': ')', '[': ']' };
 
-/** The place of the mark that closes each opening one; null where they do not pair up. */
-function pairs(tokens: readonly Token[]): Map<number, number> | null {
+/** The place of the mark that closes each opening one, and the opening mark each token stands in (-1 for none); null where they do not pair up. */
+function pairs(tokens: readonly Token[]): { closing: Map<number, number>; inside: number[] } | null {
   const closing = new Map<number, number>();
+  const inside: number[] = [];
   const open: number[] = [];
   for (const [i, { text, kind }] of tokens.entries()) {
+    inside.push(open.at(-1) ?? -1);
     if (kind !== 'mark') continue;
     if (OPENS[text]) open.push(i);
     else if (text === ')' || text === ']' || text === '}') {
@@ -124,7 +150,7 @@ function pairs(tokens: readonly Token[]): Map<number, number> | null {
       closing.set(from, i);
     }
   }
-  return open.length === 0 ? closing : null;
+  return open.length === 0 ? { closing, inside } : null;
 }
 
 /** Signs with a space on both sides. The rest (`.`, `!`, `(`, `++`, …) stand against their words. */
@@ -173,8 +199,9 @@ function ternaryColons(tokens: readonly Token[]): Set<number> {
 function lay(code: string): string | null {
   const tokens = read(code);
   if (!tokens) return null;
-  const closing = pairs(tokens);
-  if (!closing) return null;
+  const paired = pairs(tokens);
+  if (!paired) return null;
+  const { closing, inside } = paired;
   const ternary = ternaryColons(tokens);
   const flat = (from: number, to: number) => {
     let text = '';
@@ -199,12 +226,13 @@ function lay(code: string): string | null {
     if (line.trim()) lines.push('  '.repeat(Math.max(0, indent)) + line.trim());
     line = '';
   };
-  /** What closes each opened block, by its place: whether its insides stand on lines of their own. */
-  const open: Array<{ close: number; block: boolean }> = [];
+  /** Each brace whose insides stand on lines of their own: where it opens and closes, and whether it holds statements. */
+  const open: Array<{ from: number; close: number; block: boolean }> = [];
   let parens = 0;
   for (let i = 0; i < tokens.length; i += 1) {
-    const { text, kind } = tokens[i];
+    const { text, kind, broke } = tokens[i];
     const holder = open.at(-1);
+    if (broke) end();
     if (holder?.close === i) {
       end();
       open.pop();
@@ -220,46 +248,45 @@ function lay(code: string): string | null {
     if (text === '{') {
       const close = closing.get(i)!;
       const block = isBlock(i);
-      const whole = flat(i, close);
-      // A short object, and a block with nothing in it, stay on the line.
-      if (close === i + 1 || !block && whole.length <= SHORT && !tokens.slice(i, close).some(token => token.kind === 'line-note')) {
+      // A short object the code keeps on one line, and a block with nothing in it, stay on the line.
+      const whole = close === i + 1 || !block && close - i <= SHORT && !tokens.slice(i + 1, close + 1).some(token => token.broke || token.kind === 'line-note')
+        ? flat(i, close) : null;
+      if (whole !== null && (close === i + 1 || whole.length <= SHORT)) {
         line += whole.slice(1);
         i = close;
         continue;
       }
-      open.push({ close, block });
+      open.push({ from: i, close, block });
       end();
       indent += 1;
     } else if (text === '(') parens += 1;
     else if (text === ')') parens -= 1;
-    else if (text === ';' && (parens === 0 || open.length > 0 && inBlockOf(tokens, closing, open.at(-1)!.close, i))) end();
-    else if (text === ',' && holder && !holder.block && inBlockOf(tokens, closing, holder.close, i)) end();
+    else if (text === ';' && (parens === 0 || holder && inside[i] === holder.from)) end();
+    else if (text === ',' && holder && !holder.block && inside[i] === holder.from) end();
   }
   end();
   return lines.join('\n');
 }
 
-/** Whether a mark stands in a brace's own insides, in no smaller pair of brackets. */
-function inBlockOf(tokens: readonly Token[], closing: ReadonlyMap<number, number>, close: number, at: number): boolean {
-  let from = -1;
-  for (const [open, shut] of closing) if (shut === close) from = open;
-  for (let k = from + 1; k < at; k += 1) {
-    if (!closing.has(k)) continue;
-    if (closing.get(k)! > at) return false;
-    k = closing.get(k)!;
-  }
-  return tokens[at] !== undefined;
-}
-
 /** The code's words with no white space: what laying it out leaves as it was. */
 const bare = (code: string): string => code.replace(/\s+/g, '');
 
-/** The code as the view shows it: its lines, and whether they were laid out here. */
-export function codeLines(code: string): { lines: string[]; laidOut: boolean } {
+export interface CodeLines { lines: string[]; laidOut: boolean }
+
+function readLines(code: string): CodeLines {
   const own = code.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
   if (!own.some(line => line.length > LONG_LINE)) return { lines: own, laidOut: false };
   const laid = lay(code);
   if (laid === null || bare(laid) !== bare(code)) return { lines: own, laidOut: false };
   const lines = laid.split('\n');
-  return lines.length > own.length ? { lines, laidOut: true } : { lines: own, laidOut: false };
+  return lines.length > own.filter(line => line.trim()).length ? { lines, laidOut: true } : { lines: own, laidOut: false };
+}
+
+/** The code read last: a tool's Code station and the line over it ask for the same one with every render. */
+let latest: { code: string; read: CodeLines } | null = null;
+
+/** The code as the view shows it: its lines, and whether they were laid out here. */
+export function codeLines(code: string): CodeLines {
+  if (latest?.code !== code) latest = { code, read: readLines(code) };
+  return latest.read;
 }
