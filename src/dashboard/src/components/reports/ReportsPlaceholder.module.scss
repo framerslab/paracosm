@@ -1,24 +1,30 @@
-// The Downloads menu and one key of the report's row, at their sizes.
-.download {
-  flex: 0 1 260px;
-  block-size: 44px;
-}
-
-.key {
-  flex: 0 0 8.5rem;
-  block-size: 44px;
-}
-
-// The verdict's panel, about as tall as a pair's verdict.
-.panel {
-  block-size: 24rem;
-}
-
-// A contents link, at a link's height.
-.link {
+// The row of the report's parts, at its height.
+.words {
   display: flex;
   align-items: center;
+  gap: 32px;
   min-block-size: 44px;
-  padding-inline: 12px;
-  font-size: var(--font-read);
+  overflow: hidden;
+  font-size: var(--font-read-body);
+
+  > * { flex: none; }
+
+  @media (width < 600px) { gap: 16px; font-size: var(--font-read); }
+}
+
+// The two keys of the heading's row, Share and Download, at their sizes.
+.shareKey, .downloadKey {
+  inline-size: 92px;
+  block-size: 44px;
+}
+
+.downloadKey { inline-size: 145px; }
+
+// The bar at the report's foot.
+.bar {
+  flex: none;
+  block-size: 72px;
+  margin: 0 var(--page-inset) 8px;
+
+  @media (width < 600px) { block-size: 104px; margin: 0; }
 }

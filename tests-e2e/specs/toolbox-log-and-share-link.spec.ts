@@ -207,7 +207,7 @@ const VERDICT_NOT_COPIED = 'The browser refused to copy the verdict.';
 /** What Watch's Copy the verdict says, on the page and in its status region, when it copies the verdict. */
 const VERDICT_COPIED = 'The verdict was copied as text.';
 
-/** What a screen reader hears when the Reports verdict's markdown key copies the verdict. */
+/** What a screen reader hears when the report's own key copies the verdict. */
 const REPORT_VERDICT_COPIED = 'The verdict was copied as markdown.';
 
 /** Watch's key that copies the pair verdict as text. */
@@ -286,6 +286,15 @@ async function dropSavedRun(page: Page, run: unknown): Promise<void> {
   }).toPass({ timeout: 30_000 });
   await preview.getByRole('button', { name: /^(Load|Load anyway|Replace current simulation)$/ }).click();
   await expect(preview).toHaveCount(0);
+}
+
+/** Loads a saved run that holds a verdict and opens the judge's reasons under it, where the copy key stands. */
+async function dropVerdict(page: Page, run: unknown = SAVED_RUN_WITH_VERDICT): Promise<void> {
+  await dropSavedRun(page, run);
+  const reasons = page.getByRole('button', { name: /^The judge’s reasons/ });
+  await expect(reasons).toHaveAttribute('aria-expanded', 'false');
+  await reasons.click();
+  await expect(reasons).toHaveAttribute('aria-expanded', 'true');
 }
 
 /**
@@ -394,7 +403,7 @@ for (const size of WIDTHS) {
         await clipboardThat(page, 'refuses');
         await useLook(page, look);
         await page.goto('/sim?tab=sim');
-        await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
+        await dropVerdict(page);
         const exportKey = page.getByRole('button', { name: COPY_VERDICT, exact: true });
         await expect(exportKey).toBeVisible();
         await exportKey.click();
@@ -483,7 +492,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
   test('a verdict export that works says so in its status region', async ({ page }) => {
     await clipboardAnswering(page, ['ok']);
     await page.goto('/sim?tab=sim');
-    await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
+    await dropVerdict(page);
     await page.getByRole('button', { name: COPY_VERDICT, exact: true }).click();
     // The key keeps its name, so the region carries the result for a screen reader.
     await expect(page.getByRole('status', { name: 'Verdict copy result' })).toHaveText(VERDICT_COPIED);
@@ -507,7 +516,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
 
   test('the verdict has the place for its copy result before any press', async ({ page }) => {
     await page.goto('/sim?tab=sim');
-    await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
+    await dropVerdict(page);
     await expect(page.getByRole('button', { name: COPY_VERDICT, exact: true })).toBeVisible();
     // There with the key and empty, so a screen reader announces the words put in it.
     await expect(page.getByRole('status', { name: 'Verdict copy result' })).toHaveText('');
@@ -516,7 +525,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
   test('a verdict export that is refused after one that worked says only that the verdict was not copied', async ({ page }) => {
     await clipboardAnswering(page, ['ok', 'refused']);
     await page.goto('/sim?tab=sim');
-    await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
+    await dropVerdict(page);
     const exportKey = page.getByRole('button', { name: COPY_VERDICT, exact: true });
 
     await exportKey.click();
@@ -531,12 +540,12 @@ test.describe('the other copy keys and the Library\'s address', () => {
   test('a refused verdict export says nothing on the verdict of a run loaded after it', async ({ page }) => {
     await clipboardThat(page, 'refuses');
     await page.goto('/sim?tab=sim');
-    await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
+    await dropVerdict(page);
     await page.getByRole('button', { name: COPY_VERDICT, exact: true }).click();
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toBeVisible();
 
     // Another saved run: its verdict was never exported.
-    await dropSavedRun(page, {
+    await dropVerdict(page, {
       ...SAVED_RUN_WITH_VERDICT,
       verdict: { ...SAVED_RUN_WITH_VERDICT.verdict, winner: 'B', winnerName: 'Dietrich Voss', headline: 'Dietrich Voss leads on power' },
     });
@@ -548,12 +557,12 @@ test.describe('the other copy keys and the Library\'s address', () => {
   test('a refused verdict export says nothing when the same saved run is loaded again', async ({ page }) => {
     await clipboardThat(page, 'refuses');
     await page.goto('/sim?tab=sim');
-    await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
+    await dropVerdict(page);
     await page.getByRole('button', { name: COPY_VERDICT, exact: true }).click();
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toBeVisible();
 
     // The same file again: a run of its own, and its verdict was never exported.
-    await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
+    await dropVerdict(page);
     await expect(page.getByRole('button', { name: COPY_VERDICT, exact: true })).toBeVisible();
     await expect(page.getByText(VERDICT_NOT_COPIED, { exact: true })).toHaveCount(0);
   });
@@ -562,9 +571,8 @@ test.describe('the other copy keys and the Library\'s address', () => {
     const id = await storedSessionId(request);
     await page.goto(`/sim?replay=${encodeURIComponent(id)}&tab=sim&watchTurn=end`);
     await expectRecordedEnd(page);
-    await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
-    const reasoning = page.getByRole('button', { name: 'How the judge reasoned' });
-    await reasoning.click();
+    await dropVerdict(page);
+    const reasoning = page.getByRole('button', { name: /^The judge’s reasons/ });
     await expect(reasoning).toHaveAttribute('aria-expanded', 'true');
 
     // Exit Replay drops the replay and opens the live feed, a source of its own.
@@ -573,7 +581,7 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await liveFeed;
     // The feed's first frame follows its headers; give the page time to take it.
     await page.waitForTimeout(1_000);
-    await expect(page.getByRole('heading', { name: 'Aria Chen wins.', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Aria Chen wins on the judge’s scores', exact: true })).toBeVisible();
     await expect(reasoning).toHaveAttribute('aria-expanded', 'true');
     await expect(page.getByText(SAVED_RUN_WITH_VERDICT.verdict.reasoning, { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: COPY_VERDICT, exact: true })).toBeVisible();
@@ -584,14 +592,15 @@ test.describe('the other copy keys and the Library\'s address', () => {
     await page.goto('/sim?tab=sim');
     await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
     await openTab(page, 'reports');
-    await page.getByRole('button', { name: 'Copy verdict as markdown' }).click();
+    await page.getByRole('button', { name: /^The judge’s reasons/ }).click();
+    await page.getByRole('button', { name: 'Copy the verdict as markdown', exact: true }).click();
     await expect(page.getByRole('status', { name: 'Verdict copy result' })).toHaveText(REPORT_VERDICT_COPIED);
   });
 
   test('a verdict export answered after a later press leaves what the later press showed', async ({ page }) => {
     await clipboardAnsweringFirstWriteLast(page);
     await page.goto('/sim?tab=sim');
-    await dropSavedRun(page, SAVED_RUN_WITH_VERDICT);
+    await dropVerdict(page);
     const exportKey = page.getByRole('button', { name: COPY_VERDICT, exact: true });
 
     await exportKey.click();

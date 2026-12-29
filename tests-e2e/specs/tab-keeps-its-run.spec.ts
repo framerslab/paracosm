@@ -31,6 +31,7 @@ import { againItem, finishedRun } from '../support/run-again.js';
 import { clearRunOnScreen, keyRow, removeKey, saveKey } from '../support/settings.js';
 import { noRunOnPage, pressStart, pressTwinStart } from '../support/start-run.js';
 import { watchPairForkableResult, watchPairReplay } from '../support/watch-pair-frames.js';
+import { runAgainFrom } from '../support/report-turn.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The stub engine runs on a local server of its own.');
 // A key that is not there fails its own step, not the whole test's time.
@@ -652,8 +653,8 @@ test('a fork lets go of the run the tab started under its older visitor id', asy
     const results = [...['Aria Chen', 'Dietrich Voss'].map(leader => ({ leader, summary: {} })), watchPairForkableResult('Aria Chen', 3)];
     await dropRunFile(first, { ...watchPairReplay(3, true), results });
     await openTab(first, 'reports');
-    await first.getByRole('button', { name: 'Fork at Year 1' }).first().click();
-    await first.getByRole('dialog', { name: 'Fork at Year 1' }).getByRole('button', { name: 'Fork', exact: true }).click();
+    await runAgainFrom(first, 1);
+    await first.getByRole('dialog', { name: 'Run again from turn 1' }).getByRole('button', { name: 'Fork', exact: true }).click();
     await expectNextRun(tabs, runKey, RUNS_END_SERVER);
   }, RUNS_END_SERVER);
 });

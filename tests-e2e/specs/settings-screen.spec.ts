@@ -407,9 +407,9 @@ test('the panel shows what the run on screen cost, role by role, as Reports brea
   }
 
   await openTab(page, 'reports');
-  const cost = page.locator('#tabpanel-reports').getByText('Run cost', { exact: true }).locator('..');
+  const cost = page.locator('#report-details').getByRole('term').filter({ hasText: /^Cost$/ }).locator('..');
   await expect(cost).toContainText(TOTAL);
-  await cost.getByRole('button', { name: /^Per-stage breakdown/ }).click();
+  await cost.getByRole('button', { name: 'Cost breakdown', exact: true }).click();
   const breakdown = page.getByRole('dialog', { name: 'Cost breakdown', exact: true });
   for (const [stage, words] of Object.entries(shown)) {
     await expect(breakdown.getByRole('row').filter({ hasText: stage }).getByRole('cell', { name: words, exact: true }), stage).toBeVisible();

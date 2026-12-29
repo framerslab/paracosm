@@ -343,7 +343,7 @@ export interface OpenRunInput {
   /** The accepted pair's common starting roster. */
   startingColony?: StartingColony;
   /** Display definitions are recorded with the run that used them. */
-  headerMetrics?: ReadonlyArray<{ id: string; format: string; label?: string; unit?: string; max?: number; initial?: number }>;
+  headerMetrics?: ReadonlyArray<{ id: string; format: string; label?: string; unit?: string; max?: number; initial?: number; better?: string }>;
   visitorId: string;
   kind: RunKind;
   scenario: ScenarioPackage;

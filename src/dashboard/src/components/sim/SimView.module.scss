@@ -752,7 +752,12 @@
   font: 400 var(--font-read)/1.4 var(--sans);
 }
 
-// The keys under a verdict of three leaders or more, inside the page's edges.
+// The verdict on three leaders or more, and the keys under it, inside the page's edges.
+.cohortVerdict {
+  flex: none;
+  padding: 20px var(--page-inset-end) 16px var(--page-inset);
+}
+
 .verdictKeys {
   flex: none;
   padding: 0 var(--page-inset-end) var(--frame-gap) var(--page-inset);

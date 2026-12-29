@@ -63,6 +63,7 @@ function readHeaderMetrics(value: unknown): ScenarioHeaderMetric[] | undefined {
       unit: typeof entry.unit === 'string' && entry.unit.trim() ? entry.unit : undefined,
       max: Number.isFinite(entry.max) ? entry.max : undefined,
       initial: Number.isFinite(entry.initial) ? entry.initial : undefined,
+      better: entry.better === 'lower' || entry.better === 'higher' ? entry.better : undefined,
     }];
   });
 }

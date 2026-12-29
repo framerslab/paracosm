@@ -141,6 +141,9 @@
   svg { flex: none; }
 }
 
+// The key under a run's result, one line where there is room for it.
+.resultKey { gap: 4px 28px; }
+
 .keyTile { fill: var(--text-1); }
 
 .keyRing {

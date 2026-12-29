@@ -40,6 +40,10 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 960 
       await openTab(page, 'reports');
       const report = page.getByRole('region', { name: 'Turn-by-turn report' });
       const summary = report.getByText('Pressure held overnight.', { exact: true }).filter({ visible: true }).first();
+      // The pictures of the base are taken by this script too, and its report had no tabs.
+      const tab = report.getByRole('tab', { name: 'Reports', exact: true });
+      await expect(tab.or(summary).first()).toBeVisible();
+      if (await tab.isVisible()) await tab.click();
       await summary.scrollIntoViewIfNeeded();
       await settle(summary);
       await picture('reports');

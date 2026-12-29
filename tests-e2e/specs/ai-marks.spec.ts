@@ -65,6 +65,8 @@ for (const width of [320, 390, 640, 800]) {
 
       await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
       const verdict = page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
+      // The judge's own headline opens with the judge's reasons, under the result's.
+      await verdict.getByRole('button', { name: /^The judge’s reasons/ }).click();
       const title = verdict.getByText(headline, { exact: true });
       await expectMark(title);
       await expectQuietPage(page);
@@ -109,7 +111,8 @@ test('a long winner name leaves every word of the verdict headline and its retur
   await expect(page.getByRole('status', { name: /^Simulation status: Complete\./ })).toBeVisible();
   await expect(page.getByRole('status', { name: 'Simulation verdict' })).toHaveCount(0);
   const verdict = page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true });
-  await expect(verdict.getByRole('heading', { name: `${leader} wins.`, exact: true })).toBeVisible();
+  await expect(verdict.getByRole('heading', { name: new RegExp(`^${leader} wins\\b`) })).toBeVisible();
+  await verdict.getByRole('button', { name: /^The judge’s reasons/ }).click();
   const title = verdict.getByText(headline, { exact: true });
   await expectMark(title);
   await settle(verdict);
@@ -518,6 +521,8 @@ test('Reports distinguishes authored decisions and department prose from a fallb
   await expectMark(report.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first());
   await expectMark(report.getByText('Spend the reserve on new wells.', { exact: true }).filter({ visible: true }).first());
 
+  // The departments' own words stand on a tab of the turn.
+  await report.getByRole('tab', { name: 'Reports', exact: true }).click();
   const summaries = report.getByText('Pressure held overnight.', { exact: true }).filter({ visible: true });
   await expect(summaries.first()).toBeVisible();
   const sources = await summaries.evaluateAll(nodes =>
@@ -786,11 +791,13 @@ test('Watch, the event log and the Reports verdict each expose ownership on the 
   await expectMark(card.getByText('The next harvest needs a cushion.', { exact: true }));
 
   await page.getByRole('slider', { name: 'Run line' }).press('End');
+  await page.locator('#tabpanel-sim').getByRole('button', { name: /^The judge’s reasons/ }).click();
   await expectMark(page.getByText('The reserve carried the crew.', { exact: true }).filter({ visible: true }).first());
   await expectMark(page.locator('#tabpanel-sim').getByRole('region', { name: 'Verdict', exact: true })
     .getByText('Stored water protected the new crops.', { exact: true }));
   await openTab(page, 'reports');
   const verdict = page.locator('#tabpanel-reports');
+  await verdict.getByRole('button', { name: /^The judge’s reasons/ }).click();
   await expectMark(verdict.getByText('Stored water protected the new crops.', { exact: true }).first());
   await expect(page.locator(meta)).toHaveCount(1);
 
@@ -934,8 +941,9 @@ test('a run saved before field-level source marks its model passages and leaves 
   await openTab(page, 'reports');
   const report = page.getByRole('region', { name: 'Turn-by-turn report' });
   await expectMark(report.getByText('Keep a reserve of water.', { exact: true }).filter({ visible: true }).first());
-  await expectMark(report.getByText('Pressure held overnight.', { exact: true }).filter({ visible: true }).first());
   await expectUnmarked(report.getByText(fallbackDecision, { exact: true }).filter({ visible: true }));
+  await report.getByRole('tab', { name: 'Reports', exact: true }).click();
+  await expectMark(report.getByText('Pressure held overnight.', { exact: true }).filter({ visible: true }).first());
   await expectUnmarked(report.getByText('engineering report unavailable this turn.', { exact: true }).filter({ visible: true }));
   await expectQuietPage(page);
 

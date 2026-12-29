@@ -1,0 +1,309 @@
+// A figure over the run's turns (GapChart.tsx). No box and no axis lines: three
+// faint rules, the two lines and the space between them.
+
+.chart {
+  // Where the first turn stands in from the rules' start, and what the last keeps clear for the two values at its right.
+  --chart-start: 40px;
+  --chart-end: 172px;
+
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+  margin: 0;
+  color: var(--text-1);
+
+  @media (width < 600px) {
+    --chart-start: 22px;
+    --chart-end: 14px;
+  }
+}
+
+.title {
+  font: 600 20px/1.3 var(--sans);
+}
+
+// ── The two values over the lines, on a phone ───────────────────────────
+.heads {
+  display: none;
+
+  @media (width < 600px) {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 16px;
+  }
+
+  p {
+    display: grid;
+    margin: 0;
+    min-inline-size: 0;
+  }
+}
+
+.headName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-inline-size: 0;
+  font: 600 var(--font-read)/1.4 var(--sans);
+
+  > :last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+.headValue { font: 500 28px/1.25 var(--mono); }
+
+// ── The plot ────────────────────────────────────────────────────────────
+.plot {
+  position: relative;
+  block-size: var(--chart-height);
+  // The words over the line where the lead changed stand over the plot's own top.
+  margin-block-start: 22px;
+  touch-action: pan-y;
+  container-type: inline-size;
+
+  @media (width < 600px) { margin-block-start: 28px; }
+}
+
+.rule {
+  position: absolute;
+  inset-inline: 0;
+  block-size: 1px;
+  background: color-mix(in srgb, var(--text-1) 16%, transparent);
+
+  &[data-base] { background: color-mix(in srgb, var(--text-1) 34%, transparent); }
+}
+
+.ruleValue {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 2px;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1 var(--mono);
+}
+
+.drawing {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--chart-start) var(--chart-end);
+}
+
+.lines {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  overflow: visible;
+  pointer-events: none;
+
+  &[data-faint] { opacity: 0.26; }
+}
+
+.line {
+  fill: none;
+  stroke: var(--eng);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+
+  &[data-side='0'] { stroke: var(--vis); }
+}
+
+.gap {
+  fill: var(--eng);
+  fill-opacity: 0.28;
+
+  &[data-side='0'] { fill: var(--vis); }
+}
+
+.point {
+  position: absolute;
+  inline-size: 11px;
+  block-size: 11px;
+  translate: -50% -50%;
+  border-radius: 1px;
+  background: var(--eng);
+  box-shadow: 0 0 0 2px var(--bg-deep);
+  pointer-events: none;
+
+  &[data-side='0'] {
+    border-radius: 50%;
+    background: var(--vis);
+  }
+}
+
+// ── Where one leader went ahead for good ────────────────────────────────
+.change {
+  position: absolute;
+  inset-block: -20px 0;
+  inline-size: 1px;
+  pointer-events: none;
+
+  // The line itself: the words stand beside it, on the page's own ground.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--text-1) 72%, transparent);
+  }
+
+  &[data-far] {
+    --room: var(--x);
+
+    .changeWords { inset-inline: auto 10px; }
+  }
+}
+
+// One line where there is room for it beside the line; on a phone a long name takes a second.
+.changeWords {
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-start: 10px;
+  display: -webkit-box;
+  inline-size: max-content;
+  max-inline-size: calc((100cqi - var(--chart-start) - var(--chart-end)) * var(--room, calc(100 - var(--x))) / 100 - 10px);
+  overflow: hidden;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+// ── The values at the ends of the lines ─────────────────────────────────
+.end {
+  position: absolute;
+  display: grid;
+  // As wide as its words: the last turn stands at the box's end, with no room of its own to take from it.
+  inline-size: max-content;
+  margin-inline-start: 18px;
+  translate: 0 -50%;
+  pointer-events: none;
+
+  // While the run plays they go with the lines' ends, over what is still to come.
+  &[data-moving] {
+    padding-inline: 4px;
+    background: color-mix(in srgb, var(--bg-deep) 78%, transparent);
+  }
+
+  @media (width < 600px) { display: none; }
+}
+
+.endValue { font: 500 24px/1.2 var(--mono); white-space: nowrap; }
+
+.endName {
+  max-inline-size: 154px;
+  overflow: hidden;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.35 var(--sans);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+// ── The turn under the pointer ──────────────────────────────────────────
+.probe {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inline-size: 1px;
+  pointer-events: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--text-1);
+  }
+
+  &[data-far] .probeWords { inset-inline: auto 10px; }
+}
+
+.probeWords {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-start: 10px;
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+  white-space: nowrap;
+
+  > span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+}
+
+// ── The turns ───────────────────────────────────────────────────────────
+.ticks {
+  position: relative;
+  block-size: 42px;
+  margin-inline: var(--chart-start) var(--chart-end);
+
+  @media (width < 600px) { block-size: 30px; }
+}
+
+.tick {
+  position: absolute;
+  inset-block-start: 0;
+  display: grid;
+  justify-items: center;
+  // The last turn's stands at the box's end, with no width of its own to take from it.
+  inline-size: max-content;
+  translate: -50% 0;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.35 var(--sans);
+}
+
+button.tick {
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  align-content: start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+
+  &:hover .tickTurn { text-decoration: underline; text-underline-offset: 3px; }
+}
+
+.tickTurn { font-weight: 600; }
+.tickTime { color: var(--text-2); font-family: var(--mono); }
+// The turn on screen, ringed as it is in the table of who led.
+.tick[data-on] .tickTurn { border-radius: 11px; box-shadow: 0 0 0 1px var(--text-1); padding-inline: 7px; }
+
+// The two lines need their years only where there is room for them.
+@media (width < 600px) {
+  .tickTime { display: none; }
+}
+
+// ── A row of the table of who led, opened ───────────────────────────────
+.chart[data-size='row'] {
+  .endValue { font-size: 18px; }
+  .heads { display: none; }
+}
+
+// The lines draw themselves from the first turn to the last, once. The words and the values stand from the start.
+@media (prefers-reduced-motion: no-preference) {
+  .drawing[data-draws] {
+    > .lines, > .point { animation: chart-draw 1200ms cubic-bezier(0.65, 0, 0.35, 1) both; }
+    > .point { animation-name: chart-point; }
+    > .change { animation: chart-point 1200ms ease-out both; }
+  }
+}
+
+@keyframes chart-draw {
+  from { clip-path: inset(-12% 100% -12% -2%); }
+  to { clip-path: inset(-12% -2% -12% -2%); }
+}
+
+@keyframes chart-point {
+  from, 55% { opacity: 0; }
+  to { opacity: 1; }
+}

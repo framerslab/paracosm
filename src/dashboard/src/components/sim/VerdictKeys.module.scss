@@ -1,0 +1,71 @@
+// The keys at the end of a run (VerdictKeys.tsx): one row at every width, the filled one first.
+
+.actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-inline-size: 0;
+}
+
+.keyRow {
+  align-items: center;
+  gap: 12px;
+
+  // They share the row's width, each at least as wide as its words.
+  > button { flex: 1 0 auto; white-space: nowrap; }
+}
+
+.key, .solidKey {
+  min-block-size: 44px;
+  padding-inline: 20px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 600 var(--font-read-body)/1.3 var(--sans);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+  &:active { background: var(--bg-panel); }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  @media (width < 600px) { padding-inline: 16px; font-size: var(--font-read); }
+}
+
+.key[aria-expanded='true'] { background: var(--bg-card); }
+
+// The one filled key: the page's ink as its ground, its ground as the words.
+.solidKey {
+  border-color: var(--text-1);
+  background: var(--text-1);
+  color: var(--bg-deep);
+
+  &:hover, &:active {
+    background: var(--text-1);
+    box-shadow: inset 0 0 0 2px var(--bg-deep);
+  }
+}
+
+// The row's own arrow keys, once it scrolls: edged and worded as the figures' row is.
+.keys > button {
+  border-color: var(--edge-control);
+  color: var(--text-1);
+
+  &:disabled {
+    opacity: 1;
+    color: var(--text-2);
+  }
+}
+
+.status {
+  margin: 0;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  // It stays in the page while it is empty, so a screen reader hears it fill.
+  &:empty { position: absolute; }
+}

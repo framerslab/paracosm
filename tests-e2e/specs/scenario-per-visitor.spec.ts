@@ -23,6 +23,7 @@ import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { SimulationKernel } from '../../src/engine/core/kernel.js';
 import { finishedRun } from '../support/run-again.js';
 import { editLeaderKey } from '../support/run-leaders.js';
+import { openReportTurn, runAgainKey } from '../support/report-turn.js';
 
 interface SetupBody {
   actors: Array<{ name: string }>;
@@ -110,16 +111,10 @@ async function openForkableMarsRun(page: Page, baseURL: string | undefined): Pro
   await page.goto(`/sim?load=${encodeURIComponent(fileUrl)}&autoload=1&tab=reports`);
 }
 
-function forkTurnPicker(page: Page) {
-  return page.getByRole('combobox', { name: 'Fork from a turn', exact: true });
-}
-
-/** Selects the fork point in Reports Details, which owns the fork dialog. */
+/** Opens the turn in Reports and gives its key, which opens the fork dialog. */
 async function chooseForkTurn(page: Page, turn: number) {
-  const picker = forkTurnPicker(page);
-  await picker.selectOption(String(turn));
-  await expect(picker).toHaveValue(String(turn));
-  return page.getByRole('button', { name: new RegExp(`^Fork at year ${turn}$`, 'i') });
+  await openReportTurn(page, turn);
+  return runAgainKey(page, turn);
 }
 
 /** Captures the dialog at the two report widths in both dashboard looks. */
@@ -367,18 +362,18 @@ test.describe('Scenario per visitor @scenario', () => {
       const id = new URL(route.request().url()).pathname.split('/').pop()!.replace(/\.json$/, '');
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(runs[id]) });
     });
-    const forkButton = () => page.getByRole('button', { name: /^Fork at .* 1$/ });
+    const forkButton = () => runAgainKey(page, 1);
     const openSaved = (id: string) => page.goto(`/sim?load=${encodeURIComponent(`${baseURL}/saved-runs/${id}.json`)}&autoload=1&tab=reports`);
 
     // This page holds no pick, so it is on Mars Genesis.
     await openSaved('mars-genesis');
-    await expect(page.locator('#turn-1')).toBeVisible();
+    await openReportTurn(page, 1);
     await expect(forkButton()).toHaveCount(1);
 
     await expect(page.getByRole('note')).toHaveCount(0);
 
     await openSaved('atlas-lab');
-    await expect(page.locator('#turn-1')).toBeVisible();
+    await openReportTurn(page, 1);
     await expect(page.getByRole('note')).toContainText('This run is in Atlas Lab');
     await expect(forkButton()).toHaveCount(0);
   });
@@ -386,7 +381,7 @@ test.describe('Scenario per visitor @scenario', () => {
   test('custom events must name a year the fork will play', async ({ page, baseURL }) => {
     await openForkableMarsRun(page, baseURL);
     const key = await chooseForkTurn(page, 3);
-    const dialog = page.getByRole('dialog', { name: 'Fork at Year 3' });
+    const dialog = page.getByRole('dialog', { name: 'Run again from turn 3' });
     for (const way of ['Escape', 'outside', 'close']) {
       await key.click();
       await expect(dialog).toBeVisible();
@@ -437,7 +432,7 @@ test.describe('Scenario per visitor @scenario', () => {
     answerLimits();
     await openFork.click();
 
-    const dialog = page.getByRole('dialog', { name: 'Fork at Year 3' });
+    const dialog = page.getByRole('dialog', { name: 'Run again from turn 3' });
     await dialog.getByText('Advanced: custom events', { exact: true }).click();
     const events = dialog.getByRole('textbox');
     const fork = dialog.getByRole('button', { name: 'Fork', exact: true });
@@ -461,7 +456,7 @@ test.describe('Scenario per visitor @scenario', () => {
     // No fork at the cap's last turn, where the host's run has nothing left to play.
     await page.keyboard.press('Escape');
     await expect(dialog).toHaveCount(0);
-    await expect(forkTurnPicker(page).locator(`option[value="${cap}"]`)).toHaveCount(0);
+    await expect(await chooseForkTurn(page, cap)).toHaveCount(0);
     await expect(await chooseForkTurn(page, cap - 1)).toBeVisible();
   });
 
@@ -508,7 +503,7 @@ test.describe('Scenario per visitor @scenario', () => {
     await openForkableMarsRun(page, baseURL);
     await (await chooseForkTurn(page, cap)).click();
 
-    const dialog = page.getByRole('dialog', { name: `Fork at Year ${cap}` });
+    const dialog = page.getByRole('dialog', { name: `Run again from turn ${cap}` });
     const fork = dialog.getByRole('button', { name: 'Fork', exact: true });
     await expect(fork).toBeDisabled();
     await expect(fork).toHaveAccessibleDescription("Checking this demo's limits.");
@@ -527,7 +522,7 @@ test.describe('Scenario per visitor @scenario', () => {
     await expect(fork).toHaveAccessibleDescription(`No turns remain after Year ${cap}.`);
 
     await dialog.getByRole('button', { name: 'Close fork modal' }).click();
-    await expect(forkTurnPicker(page).locator(`option[value="${cap}"]`)).toHaveCount(0);
+    await expect(runAgainKey(page, cap)).toHaveCount(0);
     await (await chooseForkTurn(page, cap - 1)).click();
     await expect(page.getByRole('dialog').getByRole('button', { name: 'Fork', exact: true })).toBeEnabled();
   });

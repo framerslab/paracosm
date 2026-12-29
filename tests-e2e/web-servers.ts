@@ -416,7 +416,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       name: 'run view',
       command: 'PORT=3507 npx tsx tests-e2e/support/run-view-server.ts',
       ports: [3507],
-      specs: ['event-log.spec.ts', 'viz-living-grid.spec.ts', 'watch-leader-card.spec.ts', 'watch-trace-and-cards.spec.ts'],
+      specs: ['event-log.spec.ts', 'run-result.spec.ts', 'viz-living-grid.spec.ts', 'watch-leader-card.spec.ts', 'watch-trace-and-cards.spec.ts'],
       on: !!env.RUN_VIEW_FIXTURE,
     }),
     // The Viz tab's two stored runs with each turn's event_start frame, as

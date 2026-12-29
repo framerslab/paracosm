@@ -190,15 +190,19 @@ function hostedScenarioFacts(sc: ScenarioPackage): HostedScenarioFacts {
 }
 
 function projectHeaderMetrics(sc: ScenarioPackage) {
+  const scores = new Map((Array.isArray(sc.metrics) ? sc.metrics : []).filter(score => typeof score?.id === 'string').map(score => [score.id, score]));
   return sc.ui?.headerMetrics?.map(metric => {
     // A header metric can be a capacity: its ceiling tells a percent held as 65 of 100 from one held as 0.65.
     const field = sc.world?.metrics?.[metric.id] ?? sc.world?.capacities?.[metric.id];
+    // Which way is better, where the scenario says: the result's page marks who leads by it.
+    const better = scores.get(metric.id)?.better;
     return {
       ...metric,
       label: field?.label,
       unit: field?.unit,
       max: field?.max,
       initial: typeof field?.initial === 'number' ? field.initial : undefined,
+      ...(better ? { better } : {}),
     };
   });
 }
@@ -226,6 +230,7 @@ function projectMeasures(sc: ScenarioPackage) {
       unit: field?.unit,
       max: field?.max,
       initial: typeof field?.initial === 'number' ? field.initial : undefined,
+      ...(score?.better ? { better: score.better } : {}),
     };
   });
 }

@@ -1,0 +1,250 @@
+// Who led, turn by turn (LeadMatrix.tsx): one row a figure, four squares a turn.
+
+.matrix {
+  display: grid;
+  gap: 12px;
+  min-inline-size: 0;
+  color: var(--text-1);
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .cell { inline-size: auto; }
+  .cell > i { inline-size: 14px; }
+}
+
+.scroller {
+  overflow: auto hidden;
+  // The frame round the turn on screen stands whole inside it.
+  padding: 2px;
+  margin: -2px;
+  scrollbar-width: thin;
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: 2px;
+  }
+}
+
+.table {
+  inline-size: 100%;
+  // Squares are never thinner than this: a run of many turns scrolls inside its own box.
+  min-inline-size: calc(var(--turns) * 18px + 540px);
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  font: 400 var(--font-read)/1.4 var(--sans);
+
+  th, td {
+    padding: 0;
+    border: 0 solid var(--text-1);
+    text-align: start;
+    vertical-align: middle;
+  }
+
+  th { font-weight: 600; }
+
+  thead th {
+    block-size: 44px;
+    border-block-end: 1px solid var(--edge-control);
+  }
+
+  thead th:first-child { inline-size: 132px; }
+}
+
+.leader { inline-size: 152px; }
+.since { inline-size: 104px; }
+
+thead .leader {
+  overflow: hidden;
+  padding-inline-start: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+
+  > :first-child { margin-inline-end: 8px; }
+}
+
+.turn button {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+
+  > span {
+    display: grid;
+    place-items: center;
+    min-inline-size: 26px;
+    block-size: 26px;
+    border: 1px solid transparent;
+    border-radius: 13px;
+  }
+
+  &:hover > span { background: var(--bg-card); }
+  &[aria-current] > span { border-color: var(--text-1); }
+}
+
+.name button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  inline-size: 100%;
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+
+  svg {
+    flex: none;
+    fill: none;
+    stroke: var(--text-2);
+    stroke-width: 1.75;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  &:hover > span { text-decoration: underline; text-underline-offset: 3px; }
+}
+
+// ── A turn's squares ────────────────────────────────────────────────────
+.table .square { text-align: center; }
+
+.cell {
+  display: inline-flex;
+  gap: 3px;
+  max-inline-size: 100%;
+
+  > i {
+    flex: 0 1 20px;
+    aspect-ratio: 1;
+    min-inline-size: 0;
+    inline-size: 20px;
+    border: 1px solid color-mix(in srgb, var(--edge-control) 62%, transparent);
+    border-radius: 1px;
+  }
+
+  &[data-side='0'] {
+    &[data-strength='1'] > i:nth-child(-n + 1),
+    &[data-strength='2'] > i:nth-child(-n + 2),
+    &[data-strength='3'] > i:nth-child(-n + 3),
+    &[data-strength='4'] > i { border-color: transparent; background: var(--field-tile-a); }
+  }
+
+  &[data-side='1'] {
+    &[data-strength='1'] > i:nth-last-child(-n + 1),
+    &[data-strength='2'] > i:nth-last-child(-n + 2),
+    &[data-strength='3'] > i:nth-last-child(-n + 3),
+    &[data-strength='4'] > i { border-color: transparent; background: var(--field-tile-b); }
+  }
+}
+
+// One square a turn: the wider the lead, the brighter.
+.matrix[data-single] {
+  .cell[data-strength='1'] { opacity: 0.38; }
+  .cell[data-strength='2'] { opacity: 0.58; }
+  .cell[data-strength='3'] { opacity: 0.8; }
+}
+
+// ── The turn on screen: one frame round its number and its squares ──────
+.table [data-on] { border-inline-width: 2px; }
+.table thead [data-on] { border-block-start-width: 2px; }
+.table tr[data-last]:not(:has(+ .opened)) > [data-on] { border-block-end-width: 2px; }
+
+.final {
+  padding-inline-start: 12px !important;
+  font: 500 var(--font-read)/1.4 var(--mono);
+  white-space: nowrap;
+}
+
+.finalMark { display: none; }
+
+td.since { color: var(--text-2); }
+
+.opened > td {
+  padding: 4px 0 16px;
+}
+
+// ── Under a desktop's width: the figure and what both came to on one line, its turns under it ─
+@media (width < 1024px) {
+  .scroller { overflow-x: auto; }
+
+  .table {
+    display: block;
+    min-inline-size: calc(var(--turns) * 14px);
+
+    thead, tbody { display: block; }
+
+    // The name and the two values share a line where they fit, and the values take one of their own where they do not.
+    tr {
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+
+      &::before { content: ''; order: 2; flex: 1 0 100%; block-size: 0; }
+    }
+
+    // Out of sight and still read: a cell's place in its row is what a screen reader names it by.
+    thead th:first-child, thead .leader, thead .since, td.since {
+      position: absolute;
+      inline-size: 1px;
+      block-size: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .name { order: 0; flex: 1 1 auto; min-inline-size: 0; }
+
+    .final { order: 1; flex: none; padding: 0 0 0 16px !important; white-space: nowrap; }
+
+    .finalMark {
+      display: inline-block;
+      inline-size: 10px;
+      block-size: 10px;
+      margin-inline-end: 6px;
+    }
+
+    // A pixel under an even share, so that the row's last never falls to a line of its own.
+    .turn, .square { order: 3; flex: 1 1 calc(100% / var(--turns) - 1px); min-inline-size: 0; }
+    .square { padding-block-end: 8px; }
+
+    @media (width < 600px) {
+      .cell { gap: 2px; }
+      .cell > i { flex-basis: 11px; inline-size: 11px; }
+    }
+
+    .opened {
+      display: block;
+
+      > td { display: block; }
+    }
+
+    // The frame would cross the values between two rows: the turn's number carries it alone.
+    [data-on] { border-width: 0 !important; }
+    thead [data-on] { border-block-end-width: 1px !important; }
+    thead [data-on] button > span { border-width: 2px; }
+  }
+
+}

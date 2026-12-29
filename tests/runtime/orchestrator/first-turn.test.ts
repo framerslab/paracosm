@@ -9,7 +9,7 @@ import { computeGameState } from '../../../src/dashboard/src/hooks/useGameState.
 import type { SimEvent } from '../../../src/dashboard/src/hooks/useSSE.js';
 import { pairTurnAt } from '../../../src/dashboard/src/components/sim/pair-turn.js';
 import { computeTurnDiff } from '../../../src/dashboard/src/components/sim/turn-diff.js';
-import { collectMetricSeries } from '../../../src/dashboard/src/components/reports/reports-shared.js';
+import { readCohort } from '../../../src/dashboard/src/components/result/cohort.js';
 import { withStubOpenAi } from '../helpers/stub-openai-transport.js';
 
 test('Watch opens Lunar Arrival before the run\'s first model call. Replay, Reports and Chat keep one turn.', async () => {
@@ -47,7 +47,9 @@ test('Watch opens Lunar Arrival before the run\'s first model call. Replay, Repo
   const [a, b] = replay.actorIds.map(id => replay.actors[id].events);
   assert.deepEqual([...computeTurnDiff(a, b).keys()], [1]);
   assert.equal(pairTurnAt(replay, 1).crises.length, 1);
-  const population = collectMetricSeries(replay).find(series => series.id === 'population')!;
+  const everyone = readCohort(replay, undefined);
+  assert.deepEqual(everyone.turns, [1]);
+  const population = everyone.figures.find(figure => figure.metric.id === 'population')!;
   for (const [index, name] of replay.actorIds.entries()) {
     const events = frames.filter(frame => frame.leader === name).map(frame => ({ ...frame, data: frame.data! }));
     const start = events.find(event => event.type === 'turn_start')!;
@@ -59,7 +61,7 @@ test('Watch opens Lunar Arrival before the run\'s first model call. Replay, Repo
     assert.deepEqual(crises.map(memory => memory.id), ['t1-crisis-1']);
     assert.match(crises[0].text, /Lunar Arrival/);
     const done = events.find(event => event.type === 'turn_done')!;
-    assert.deepEqual(index ? population.b : population.a, [{ turn: 1, value: (done.data.metrics as { population: number }).population }]);
+    assert.deepEqual(population.values[index], [(done.data.metrics as { population: number }).population]);
   }
 });
 

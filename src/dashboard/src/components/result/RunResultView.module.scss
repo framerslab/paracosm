@@ -1,0 +1,180 @@
+// A run's result (RunResultView.tsx): the headline and the reason, the figure
+// it turned on beside the judge's scores, and the two colonies under both. It
+// lays itself out by its own room: the conversation can stand beside it.
+
+.root {
+  container: run-result / inline-size;
+  min-inline-size: 0;
+}
+
+.result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: 'title' 'why' 'more' 'chart' 'colonies' 'scores' 'keys';
+  // Each part keeps its own room over it, so a part the run has not got leaves none.
+  gap: 0;
+  min-inline-size: 0;
+  color: var(--text-1);
+  background: var(--bg-deep);
+  overflow-wrap: anywhere;
+}
+
+.head, .titleRow { display: contents; }
+
+.title {
+  grid-area: title;
+  flex: 1 1 320px;
+  min-inline-size: 0;
+  font: 600 clamp(26px, 3.6cqi + 8px, 40px)/1.17 var(--sans);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: 4px;
+  }
+}
+
+.titleKeys {
+  grid-area: keys;
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 12px;
+  margin-block-start: 24px;
+}
+
+.more {
+  grid-area: more;
+  display: grid;
+  gap: 8px;
+  min-inline-size: 0;
+  margin-block-start: 8px;
+}
+
+// The reason, and in its place a turn's words while the run plays: all of them share one cell, so the longest holds its height.
+.why {
+  grid-area: why;
+  display: grid;
+  max-inline-size: 1080px;
+  margin-block-start: 6px;
+  font: 400 var(--font-read-body)/1.45 var(--sans);
+
+  // Two lines at least beside a wide window's figure, as the placeholder draws them: nothing under it moves as the run arrives.
+  @container run-result (width >= 880px) { min-block-size: 2.7em; font-size: 20px; line-height: 1.35; }
+
+  > * {
+    grid-area: 1 / 1;
+    margin: 0;
+  }
+}
+
+.weight {
+  visibility: hidden;
+  pointer-events: none;
+
+  &::before { content: attr(data-words) ' The judge’s reasons ▾'; }
+}
+
+.reasonsKey {
+  // It keeps to one line, and takes a second only where its words are wider than the page.
+  display: inline-block;
+  max-inline-size: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+
+  &:hover { text-decoration-thickness: 2px; }
+
+  // A finger's target, without the line growing taller.
+  @media (pointer: coarse) {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      inset: -10px -8px;
+    }
+  }
+}
+
+.reasons {
+  display: grid;
+  gap: 12px;
+  max-inline-size: 75ch;
+  margin-block: 6px 4px;
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+
+  > p { margin: 0; }
+  strong { font-weight: 600; }
+}
+
+.reasonsLead { font-weight: 600; }
+.reasoning { white-space: pre-line; }
+
+.reasonsFoot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  color: var(--text-2);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.edgeKey {
+  min-block-size: 44px;
+  padding-inline: 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  white-space: nowrap;
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+}
+
+.chart { grid-area: chart; min-inline-size: 0; margin-block-start: 20px; }
+.scores { grid-area: scores; min-inline-size: 0; margin-block-start: 28px; }
+.colonies { grid-area: colonies; min-inline-size: 0; margin-block-start: 20px; }
+
+@container run-result (width >= 880px) {
+  .result {
+    grid-template-columns: minmax(0, 1fr) 376px;
+    grid-template-rows: auto auto 1fr;
+    grid-template-areas:
+      'head head'
+      'chart scores'
+      'colonies colonies';
+
+    // No scores: the figure takes the whole row.
+    &:not([data-scored]) { grid-template-areas: 'head head' 'chart chart' 'colonies colonies'; }
+  }
+
+  .head { grid-area: head; display: block; min-inline-size: 0; }
+
+  .titleRow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: start;
+    justify-content: space-between;
+    gap: 12px 24px;
+  }
+
+  .titleKeys { margin-block-start: 0; }
+  .chart, .scores, .colonies { margin-block-start: 12px; }
+
+  // One hairline between the figure and the scores.
+  .scores {
+    margin-inline-start: 28px;
+    padding-inline-start: 28px;
+    border-inline-start: 1px solid var(--edge-control);
+  }
+}

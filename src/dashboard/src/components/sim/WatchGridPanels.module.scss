@@ -596,3 +596,99 @@
   color: var(--forge-quiet);
   overflow-wrap: anywhere;
 }
+
+// ── A run's result (layout="result") ────────────────────────────────────
+// Two fields side by side at every width, no frame round them. They take the
+// height their place on the page gives them, a square's height at a time.
+.pair[data-layout='result'] {
+  --watch-colony-height: var(--result-field, 216px);
+
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  // The heads share one row, so the two fields start and end together whatever their words take.
+  grid-template-rows: auto minmax(var(--watch-colony-height), 1fr) auto auto;
+  gap: 0 16px;
+  block-size: 100%;
+
+  .column {
+    display: grid;
+    grid-row: 1 / span 3;
+    grid-template-rows: subgrid;
+    gap: 0;
+  }
+
+  .panel {
+    display: grid;
+    grid-row: 1 / span 2;
+    grid-template-rows: subgrid;
+    min-block-size: 0;
+    border: 0;
+    background: transparent;
+
+    > div[data-testid^='living-colony-grid-'] {
+      display: grid;
+      grid-row: 1 / -1;
+      grid-template-rows: subgrid;
+      grid-template-columns: minmax(0, 1fr);
+      overflow: visible;
+    }
+
+    div[data-testid^='living-colony-field-'] {
+      grid-row: 2;
+      min-block-size: 0;
+    }
+  }
+
+  .below:not(:empty) { grid-row: 3; padding-block-start: 8px; }
+  .legend { margin-block-start: 8px; padding-inline: 0; }
+
+  &[data-colonies='1'] { grid-template-columns: minmax(0, 1fr); }
+}
+
+.resultHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 10px;
+  min-block-size: 30px;
+  padding-block-end: 4px;
+  color: var(--text-1);
+  font: 400 var(--font-read)/1.4 var(--sans);
+}
+
+.resultName {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: 600 var(--font-read-body)/1.35 var(--sans);
+  text-align: start;
+
+  &:is(button) {
+    cursor: pointer;
+
+    &:hover { text-decoration: underline; text-underline-offset: 4px; }
+  }
+}
+
+@media (width >= 768px) {
+  .pair[data-unheaded] .resultHead { display: none; }
+}
+
+.resultPeople { margin-inline-start: auto; }
+.resultPeopleShort { display: none; }
+
+// Half a phone's width holds the name and, under it, the living and the dead.
+@media (width < 600px) {
+  .resultHead { gap: 0 8px; }
+  .resultName { font-size: var(--font-read); }
+
+  .resultPeople { flex-basis: 100%; }
+  .resultPeopleWhole {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .resultPeopleShort { display: inline; }
+}

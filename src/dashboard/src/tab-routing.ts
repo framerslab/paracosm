@@ -383,6 +383,13 @@ export function createReportTurnHref(href: string, turn: number): string {
   return url.toString();
 }
 
+/** The address with no turn of the report in it, for a page whose run has changed under it. */
+export function withoutReportTurn(href: string): string {
+  const url = new URL(href);
+  if (/^#turn-\d+$/.test(url.hash)) url.hash = '';
+  return url.toString();
+}
+
 /** A recorded turn or the verdict at the end of the run. */
 export type WatchTurn = number | 'end';
 

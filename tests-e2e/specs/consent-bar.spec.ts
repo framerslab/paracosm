@@ -54,6 +54,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openTab, waitForRunConnection } from '../support/frame.js';
+import { runAgainFrom } from '../support/report-turn.js';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
 import { SimulationKernel } from '../../src/engine/core/kernel.js';
 
@@ -1839,9 +1840,8 @@ test('forking a saved scenario counts the launch without its input', async ({ br
     await page.route('**/setup', route => route.fulfill({ json: { redirect: '/sim', runKey: 'fixture-fork' } }));
     await page.goto(`/sim?load=${encodeURIComponent(fileUrl)}&autoload=1&tab=reports`);
     await bar(page).getByRole('button', { name: 'Accept all' }).click();
-    const forkName = /^Fork at .* 1$/;
-    await page.getByRole('button', { name: forkName }).first().click();
-    await page.getByRole('dialog', { name: forkName }).getByRole('button', { name: 'Fork', exact: true }).click();
+    await runAgainFrom(page, 1);
+    await page.getByRole('dialog', { name: 'Run again from turn 1' }).getByRole('button', { name: 'Fork', exact: true }).click();
     await expect.poll(() => namedPosts(watch, 0).filter(event => event.n === 'simulation_forked')).toEqual([
       { n: 'simulation_forked', u: '/sim', p: { count: 1, duration_ms: expect.any(Number) } },
     ]);

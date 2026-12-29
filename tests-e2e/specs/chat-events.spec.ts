@@ -13,6 +13,7 @@
  * page posts to the count route.
  */
 import { test, expect, type Browser, type Page, type TestInfo } from '@playwright/test';
+import { reportStage } from '../support/report-turn.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The events are read on a local server whose agent calls no model.');
 
@@ -137,7 +138,8 @@ test('a person chosen from a starting row, the map, Find, the other colony\'s ta
   const saved = await savedRun(request);
   const second = await open(browser, info, ['count'], `/sim?replay=${encodeURIComponent(saved)}&tab=reports`);
   try {
-    const link = second.page.getByRole('link', { name: /^Talk with .+ in Aria Chen's colony$/ }).first();
+    await reportStage(second.page).getByRole('tab', { name: 'People', exact: true }).click({ timeout: 30_000 });
+    const link = reportStage(second.page).getByRole('link', { name: /^Talk with .+ in Aria Chen's colony$/ }).first();
     await expect(link).toBeVisible({ timeout: 30_000 });
     expect(second.chatEvents()).toEqual([]);
     await link.click();

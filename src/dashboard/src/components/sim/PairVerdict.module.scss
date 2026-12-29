@@ -1,222 +1,71 @@
+// The end of a pair's run on Watch: the result, its keys and the trace.
+
 .verdict, .pending {
   min-inline-size: 0;
-  // The page frame (assets/site-header.css): the verdict's panels start and
-  // end where the header's row does, as a turn's do while the run plays.
-  // They stand in Watch's body, whose scrollbar --page-inset-end gives back.
-  padding: var(--frame-side-padding) var(--page-inset-end) var(--frame-side-padding) var(--page-inset);
+  // The page frame (assets/site-header.css): the verdict starts and ends
+  // where the header's row does, as a turn does while the run plays. It
+  // stands in Watch's body, whose scrollbar --page-inset-end gives back.
+  padding: 8px var(--page-inset-end) 8px var(--page-inset);
   color: var(--text-1);
   background: var(--bg-deep);
-  overflow-wrap: anywhere;
 }
 
 .verdict {
-  --verdict-key-height: calc(var(--frame-target-size) + var(--frame-gap) / 2);
-  --verdict-measure: 47ch;
-  --verdict-duration: 200ms;
   display: grid;
-  gap: var(--frame-side-padding);
-  align-items: start;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'outcome' 'split' 'colonies' 'narrative' 'evidence' 'reasoning' 'actions' 'trace';
-  animation: verdict-in var(--verdict-duration) ease-out;
+  gap: 16px;
 }
 
-@keyframes verdict-in {
-  from { opacity: 0; }
-  to { opacity: 1; }
+// A wide window holds the whole result and its keys on its first screen: the
+// colonies take the height the words and the lines leave (`cqb`, Watch's own
+// body, SimView.module.scss). The trace starts under them.
+@media (width >= 1100px) {
+  .verdict { gap: 14px; padding-block-start: 4px; }
+
+  .result {
+    --result-field: 168px;
+
+    // Less the keys, and the room over, between and under them.
+    min-block-size: calc(100cqb - 44px - 14px - 12px);
+  }
 }
 
 // Played into from the last turn, the verdict is the run's reveal: it rises
 // into place with a strong ease-out, well inside a turn's hold.
-.verdict[data-reveal] {
-  --verdict-reveal-duration: 560ms;
-  --verdict-reveal-rise: calc(2 * var(--frame-gap));
-  animation: verdict-reveal var(--verdict-reveal-duration) cubic-bezier(0.23, 1, 0.32, 1);
-}
+.verdict[data-reveal] { animation: verdict-reveal 560ms cubic-bezier(0.23, 1, 0.32, 1); }
 
 @keyframes verdict-reveal {
-  from { opacity: 0; transform: translateY(var(--verdict-reveal-rise)); }
+  from { opacity: 0; transform: translateY(16px); }
   to { opacity: 1; transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .verdict, .verdict[data-reveal] { animation: none; }
+  .verdict[data-reveal] { animation: none; }
 }
 
-.outcomeBlock { grid-area: outcome; }
-.narrative { grid-area: narrative; }
-.split { grid-area: split; }
-.evidence { grid-area: evidence; }
-.reasoning { grid-area: reasoning; }
-.colonies { grid-area: colonies; min-inline-size: 0; }
-.actions { grid-area: actions; }
+.pendingOutcome {
+  font: 600 26px/1.2 var(--sans);
+
+  @media (width >= 600px) { font-size: 34px; }
+}
+
+.note {
+  margin: 0;
+  font: 400 var(--font-read-body)/1.45 var(--sans);
+}
 
 .trace {
-  grid-area: trace;
   display: grid;
   grid-template-rows: minmax(0, 1fr);
   min-inline-size: 0;
   block-size: 520px;
-  padding-block-start: var(--frame-gap);
-  border-block-start: var(--frame-rule-width) solid var(--edge-control);
+  margin-block-start: 16px;
+  padding-block-start: 16px;
+  border-block-start: 1px solid var(--edge-control);
 
   // A phone's lines scroll in a box of their own (Trace.module.scss).
   @media (width < 600px) {
     grid-template-rows: auto;
     block-size: auto;
-  }
-}
-
-.outcome:focus-visible,
-.actions button:focus-visible,
-.reasoning button:focus-visible {
-  outline: var(--frame-rule-width) solid var(--amber);
-  outline-offset: var(--frame-rule-width);
-}
-
-.pendingOutcome {
-  font: 600 var(--font-3xl)/1.4 var(--sans);
-}
-
-.narrative, .split, .evidence, .reasoning {
-  display: grid;
-  gap: var(--frame-gap);
-  min-inline-size: 0;
-}
-
-.narrative, .split, .reasoning {
-  max-inline-size: var(--verdict-measure);
-}
-
-.turnLabel { display: block; }
-.warning, .higher { color: var(--amber); }
-.higher::before { content: '↑'; font-family: var(--sans); }
-
-.table {
-  inline-size: 100%;
-  table-layout: fixed;
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
-  text-align: start;
-
-  th, td { padding: var(--frame-gap); }
-  thead th, td { text-align: center; }
-  tbody tr { border-block-start: var(--frame-rule-width) solid var(--edge-control); }
-}
-
-.attribution {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--frame-gap);
-}
-
-.actions {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--frame-gap);
-  min-inline-size: 0;
-
-  [role='status']:empty { margin: 0; }
-}
-
-.quietKey, .copyKey, .reportKey {
-  min-block-size: var(--frame-target-size);
-  padding-inline: var(--frame-gap);
-  color: var(--text-1);
-  font: 600 var(--font-read)/1.4 var(--sans);
-  cursor: pointer;
-
-  &:hover { background: var(--bg-panel); }
-  &:active { background: var(--bg-card); }
-}
-
-.quietKey {
-  justify-self: start;
-  text-align: start;
-  text-decoration: underline;
-}
-
-.copyKey, .reportKey {
-  border: var(--frame-rule-width) solid var(--edge-control);
-  border-radius: var(--radius-md);
-}
-
-.copyKey { background: var(--bg-card); }
-.reportKey {
-  min-block-size: var(--verdict-key-height);
-  border-color: var(--rust);
-  color: var(--text-contrast);
-  background: var(--rust);
-  font-size: var(--font-read-body);
-
-  &:hover { box-shadow: 0 0 0 var(--frame-rule-width) var(--rust); }
-  &:hover, &:active { background: var(--rust); }
-}
-
-// The row's own arrow keys, once it scrolls: edged and worded as the figures' row is.
-.keys > button {
-  border-color: var(--edge-control);
-  color: var(--text-1);
-
-  &:disabled {
-    opacity: 1;
-    color: var(--text-2);
-  }
-}
-
-// Every key of the verdict in one row at every width, the filled one first.
-.keyRow {
-  align-items: center;
-  gap: var(--frame-gap);
-
-  > button { white-space: nowrap; }
-
-  // On a phone a long key's words take two lines, so each key stands whole in the row's view.
-  @media (width < 600px) {
-    > button:not(.reportKey) {
-      max-inline-size: 160px;
-      white-space: normal;
-    }
-  }
-}
-
-@media (min-width: 600px) {
-  .verdict {
-    grid-template-areas: 'outcome' 'narrative' 'split' 'evidence' 'reasoning' 'colonies' 'actions' 'trace';
-  }
-
-  .evidence { max-inline-size: calc(var(--frame-column) * .4); }
-}
-
-@media (min-width: 1100px) {
-  .verdict {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    grid-template-rows: auto auto auto 1fr auto auto;
-    grid-template-areas:
-      'outcome evidence'
-      'narrative evidence'
-      'split evidence'
-      'reasoning evidence'
-      'colonies colonies'
-      'actions actions'
-      'trace trace';
-  }
-
-  .evidence { max-inline-size: none; }
-}
-
-@media (min-width: 1440px) {
-  .verdict {
-    grid-template-columns: minmax(0, 11fr) minmax(0, 9fr);
-    grid-template-rows: auto auto auto auto auto auto 1fr;
-    grid-template-areas:
-      'colonies outcome'
-      'colonies split'
-      'colonies narrative'
-      'colonies evidence'
-      'colonies reasoning'
-      'colonies actions'
-      'colonies trace';
   }
 }

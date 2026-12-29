@@ -69,8 +69,9 @@ the initial population, morale and world metrics, `births`, `deaths`,
 `rosterDepartments`, `activeDepartments` and `capped`. Later
 `systems_snapshot` events belong to individual leaders. The opening frame
 can also include `fictionNote` from the scenario's labels and `headerMetrics`
-with the definitions used to display the run's figures. Older recordings
-can omit these fields.
+with the definitions used to display the run's figures, each with `better`
+(`higher` or `lower`) where the scenario says which way is better. Older
+recordings can omit these fields.
 
 A pair's `verdict` payload can include `decidingTurn`, the integer turn
 where the judge identified the divergence. When the field is absent, the

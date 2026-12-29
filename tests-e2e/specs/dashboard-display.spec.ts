@@ -207,6 +207,9 @@ test.describe('A run on the Sim tab @sim', () => {
     await expect(page.getByLabel('1 validation fallback, 1 reply kept without the keys the run does not hold')).toBeVisible();
     await expect(page.getByLabel(/validation fallbacks/)).toHaveCount(0);
 
+    // The run has ended, so the page opens on its result; its turn, with each leader's decision, is one press back.
+    await expect(page.locator('#tabpanel-sim').getByRole('heading', { name: 'No verdict came back for this run', exact: true })).toBeVisible();
+    await page.getByRole('slider', { name: 'Run line' }).press('ArrowLeft');
     await expect(page.getByText("Bar 82: the bold option's chance 80 is under it, so the bold option was refused", { exact: true })).toBeVisible();
     await expect(page.getByText("Bar 36: the bold option's chance 80 clears it, yet the bold option was refused, with no fact named for it", { exact: true })).toBeVisible();
   });

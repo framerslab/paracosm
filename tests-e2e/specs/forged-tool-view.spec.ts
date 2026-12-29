@@ -2511,7 +2511,7 @@ test.describe('the forged toolbox on the run\'s record', () => {
         await lookShown(page, look);
         const section = page.locator('#toolbox');
         const fold = section.locator('summary').first();
-        await expect(fold).toHaveText('FORGED TOOLBOX');
+        await expect(fold).toHaveText('12 tools the departments made');
         await expect(rowsOf(section)).toHaveCount(12, { timeout: 60_000 });
         if (!(await rowsOf(section).first().isVisible())) await fold.click();
         await expect(rowsOf(section).first()).toBeVisible();
@@ -2520,10 +2520,11 @@ test.describe('the forged toolbox on the run\'s record', () => {
         expect(await rowLine(rowOf(section, RADIATION))).toEqual(REQUEST_ALONE);
         await expect(rowOf(section, LANDING).locator('[data-row-meta]')).toHaveText('A1 Aria Chen · engineering · turn 1 · used 1 time');
         await expect(section.locator('[data-toolbox-stations] > *')).toHaveText(['Request', 'Code', 'Tests', 'Judge', 'Added']);
-        // Reports' column is narrower than the window: the filter is the one-row
-        // menu there, and Find a tool keeps room for its words beside it.
-        await expect(section.getByRole('combobox', { name: 'Show' })).toBeVisible();
-        await expect(section.getByRole('radiogroup', { name: 'Show' })).toHaveCount(0);
+        // The filter is a row of keys where the report has the room of a desktop, and the one-row menu
+        // under it; Find a tool keeps room for its words beside either.
+        const keys = size.width >= 1200;
+        await expect(section.getByRole('radiogroup', { name: 'Show' })).toHaveCount(keys ? 1 : 0);
+        await expect(section.getByRole('combobox', { name: 'Show' })).toHaveCount(keys ? 0 : 1);
         const find = (await section.getByLabel('Find a tool').first().boundingBox())!;
         expect(find.width, 'Find a tool keeps room for its words').toBeGreaterThanOrEqual(120);
         await chooseShow(section, size.width, 'Did not pass 3');

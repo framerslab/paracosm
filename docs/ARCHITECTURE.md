@@ -747,10 +747,40 @@ series up to the selected turn. Missing readings break a line and a recorded
 zero stays a reading. Phones show both histories beside each figure. Wider
 screens show both series for the selected figure in one chart.
 
-At the end, [PairVerdict](../src/dashboard/src/components/sim/PairVerdict.tsx)
-uses the recorded verdict and opens the same run in Reports. The shared
-playhead still selects any arrived turn from the verdict's replay bar.
-Its keys stand in one row at every width
+**The result.** A run ends on its result, and its report opens on the same one
+([RunResultView](../src/dashboard/src/components/result/RunResultView.tsx)):
+who won and by how much, why in up to three short sentences, the figure it
+turned on drawn over the turns, the judge's scores and the two colonies. A turn
+with no reading breaks the lines there too, and the space between them.
+[runResult.ts](../src/dashboard/src/components/result/runResult.ts) reads
+every figure of the two leaders from the run's events, who led on it and since
+when, and what each plan did.
+[resultWords.ts](../src/dashboard/src/components/result/resultWords.ts)
+makes the sentences from them by rule, so no model is asked, and a sentence
+says that a plan cost or added something only where the run recorded that as
+the plan's outcome. The headline is told on the figure the winner ended
+furthest ahead on. The judge's own words open under the reason, with the
+leaders' names where it wrote "A" and "B" (`namedVerdict` in
+[leaderNames.ts](../src/dashboard/src/components/shared/leaderNames.ts)).
+
+The report ([ReportView](../src/dashboard/src/components/reports/ReportView.tsx))
+plays the run on a playhead of its own: the lines, the fields and the words go
+turn by turn, and Watch stays where it was. Under the result, a table says who
+led on each figure at each turn
+([LeadMatrix](../src/dashboard/src/components/result/LeadMatrix.tsx)), one turn
+stands in full
+([TurnStage](../src/dashboard/src/components/result/TurnStage.tsx), `#turn-3`
+in the address), and the people who lived under one leader and died under the
+other are listed. A run of three leaders or more opens on what a typical one
+ended with, the judge's ranking and where every leader stands on each figure
+([cohort.ts](../src/dashboard/src/components/result/cohort.ts)); the rest of its
+report follows two of them. The downloads are written from the same words
+([reportPassages.ts](../src/dashboard/src/exports/reportPassages.ts)), with
+every turn whole.
+
+On Watch, [PairVerdict](../src/dashboard/src/components/sim/PairVerdict.tsx)
+holds the result and the run's trace, and the play bar still selects any turn
+that has arrived. Its keys stand in one row at every width
 ([VerdictKeys](../src/dashboard/src/components/sim/VerdictKeys.tsx)), and a
 ranking of three leaders or more has the two that go on from a run. Change one
 thing and run it again opens Run with the focus on the leaders, at the run's
@@ -865,7 +895,7 @@ Two surfaces:
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/scenario` | The caller's scenario: the one `?id=` names (404 when the catalog has no such id), else the visitor's pick (the `paracosm_scenario` cookie), else the server's default, Mars Genesis. Labels, setup, departments, presets (with `leaders`) and `ui`. Each `ui.headerMetrics` entry carries its world field's `max` and numeric `initial` where the field declares them, so a percent metric held on 0 to 1 reads the same as one held on 0 to 100. A pick still compiling after a restart answers 503 with `Retry-After: 5`. The dashboard's Run controls stay disabled until this answers 200 |
+| `GET` | `/scenario` | The caller's scenario: the one `?id=` names (404 when the catalog has no such id), else the visitor's pick (the `paracosm_scenario` cookie), else the server's default, Mars Genesis. Labels, setup, departments, presets (with `leaders`) and `ui`. Each `ui.headerMetrics` entry carries its world field's `max` and numeric `initial` where the field declares them, so a percent metric held on 0 to 1 reads the same as one held on 0 to 100, and `better` (`higher` or `lower`) where the scenario's own `metrics` say which way is better, which the run's result reads to say who leads. A pick still compiling after a restart answers 503 with `Retry-After: 5`. The dashboard's Run controls stay disabled until this answers 200 |
 | `GET` | `/scenarios` | The scenario catalog, with `active` the visitor's pick or the default |
 | `POST` | `/scenario/switch` | `{ "id": "<scenario id>" }`: checks the id against the catalog (400 for an unknown id or a stored draft that is not runnable) and answers `{ active, name }` with the `paracosm_scenario` cookie, which holds that id for 30 days. Changes nothing for other visitors |
 | `POST` | `/setup` | Start a new simulation with leaders, turns, seed, departments. On the hosted demo, a request from a page on another site that brings no key of its own answers 403 `cross_site_refused` before anything is counted. The run is the caller's: it replaces the caller's own run (one in flight is stopped first), and the run whose [token](HTTP_API.md#the-run-token) the request brings, answers `runKey` (its `active_scenario` event's), `runToken` (the run's token, for the tab that started it) and `visitorId`, and answers 503 with `Retry-After: 180` and `{ error, runsInFlight, maxRuns }` while the server has its most runs in flight (`PARACOSM_MAX_RUNS`, 3), before the day's run is counted. Runs on the caller's own key (a `/setup` run, or a Digital Twin run that brings one), which the day's run limit does not count, take at most `PARACOSM_MAX_RUNS` minus one slots (at least one) from one client address; a run past that answers the same 503, its `runsInFlight` and `maxRuns` that address's. The run's scenario is the body's `scenarioId` (or `quickstart.scenarioId`, or a fork's parent's), else the visitor's pick, else the default; a named id the catalog lacks answers 400, and one still compiling after a restart 503, before the daily run limit counts the request. A run in a scenario that is not the visitor's pick answers with the `paracosm_scenario` cookie for that scenario, so the `/sim` page the dashboard opens next shows the run. A setup value the body omits (start time, time per turn, population, seed, turns, key personnel) comes from the run's scenario, an omitted population being at least one person per department; a fork's omitted start time and time per turn come from its parent's snapshots, a fork with no turn left answers 400; a parent snapshot at a turn that is not whole or is above 10,000 gives no timeline. Whoever pays for the run, with or without a key of the caller's own, its turns are a whole number from 1 to 100 (`MAX_SIMULATION_TURNS`, a fork's turn plus its scenario's turns included) and a population the body names a whole number from 1 to 2,000 (`MAX_SIMULATION_POPULATION`), and the people the run starts with number at most 2,000 whatever sets them: the scenario's default population and department count, and the key personnel the body lists or the scenario's preset declares; outside them the request answers 400 and starts no run |

@@ -15,6 +15,17 @@ export function forkStartIndex(events: readonly SimEvent[]): number {
   return -1;
 }
 
+/** The leader of the newest fork, as its runner names them in the frame that starts the fork; null when the events hold none. */
+export function forkLeader(events: readonly SimEvent[]): string | null {
+  const start = forkStartIndex(events);
+  if (start < 0) return null;
+  for (let i = start; i < events.length; i++) {
+    const leader = events[i].type === 'status' && events[i].data?.phase === 'fork-running' ? events[i].data?.leader as { name?: unknown } | undefined : undefined;
+    if (typeof leader?.name === 'string' && leader.name.trim() !== '') return leader.name.trim();
+  }
+  return null;
+}
+
 /**
  * The run's own first event of a type: the first after the newest fork's
  * first frame. A stop or a provider error in a fork's history belongs to

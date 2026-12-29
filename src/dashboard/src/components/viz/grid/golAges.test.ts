@@ -120,5 +120,7 @@ describe('tileGridFor', () => {
     assert.deepEqual(tileGridFor(588, 360), { cols: 16, rows: 10 });
     assert.deepEqual(tileGridFor(428, 400), { cols: 12, rows: 11 });
     assert.deepEqual(tileGridFor(40, 40), { cols: 6, rows: 4 });
+    // Half a phone's width: smaller tiles, enough for a colony of 47.
+    assert.deepEqual(tileGridFor(171, 224), { cols: 7, rows: 9 });
   });
 });

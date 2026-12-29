@@ -29,6 +29,11 @@
  * time in the scenario's unit and the departments under it, the run view's key under both, and on a
  * phone one colony at a time behind the leaders' switch.
  *
+ * `layout="result"` is a run's result (result/RunResultView.tsx): the two
+ * fields side by side at every width with no frame round them, each headed by
+ * its leader's mark and name and what became of its people, and one plain key
+ * under both.
+ *
  * @module paracosm/dashboard/sim/WatchGridPanels
  */
 import { useId, useMemo, type MouseEvent, type ReactNode } from 'react';
@@ -43,7 +48,9 @@ import { useLeaderCards } from '../shared/LeaderCard';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { LivingSwarmGrid, type RunField } from '../viz/grid/LivingSwarmGrid';
 import type { ColonyCrowd } from '../viz/grid/fieldCrowd';
-import { TileKey } from '../viz/grid/TileKey';
+import { ResultKey, TileKey } from '../viz/grid/TileKey';
+import { SideMark } from '../result/SideMark';
+import { peopleWords } from '../result/resultWords';
 import { startingColonySnapshot, useVizSnapshots } from '../viz/useVizSnapshots';
 import { aliveOnlyHere, colonyHistory, colonyStartTime, latestTurn, libraryTime, type RunClock } from './watch-grid.helpers';
 import styles from './WatchGridPanels.module.scss';
@@ -88,7 +95,7 @@ export const COLONY_NOT_IN_REPLAY = 'This leader\u2019s colony is not in this ru
 
 export function WatchGridPanels({
   state, place = 0, onSelectPlace, turn, paused, startingColony, final,
-  onLeader, onRetry, stage, fieldOf, crowd, anyRejected = false, slots, layout, absent, clock, vizLinks = true, motion = false, runGetsScreen = false, turnHoldMs,
+  onLeader, onRetry, stage, fieldOf, crowd, anyRejected = false, slots, layout, absent, clock, vizLinks = true, motion = false, runGetsScreen = false, turnHoldMs, changes, headed = true,
 }: {
   state: GameState;
   place?: number;
@@ -118,8 +125,12 @@ export function WatchGridPanels({
   anyRejected?: boolean;
   /** The leaders' places in launch order, for their numbers: a larger run's stage holds one or two of them. */
   slots?: readonly number[];
-  /** `report`: Reports' grids. `library`: the Library's open run (see the module's note). */
-  layout?: 'report' | 'library';
+  /** `report`: Reports' grids. `library`: the Library's open run. `result`: a run's result, and a turn of its report (see the module's note). */
+  layout?: 'report' | 'library' | 'result';
+  /** With `layout="result"`: how many were born and died in each colony up to the turn on screen. */
+  changes?: ReadonlyArray<{ born: number; died: number }>;
+  /** With `layout="result"`: false where the leaders and their people are named right over the fields, from a tablet's width up. */
+  headed?: boolean;
   /**
    * With `layout="library"` and one colony in `state`: the chosen leader the
    * replay does not hold, and the place (0 or 1) they were chosen for. That
@@ -166,7 +177,7 @@ export function WatchGridPanels({
 
   // On Watch each leader's name, on its tab and over its colony, opens the leader's card. The cards are kept
   // here, over the columns, so one stays open while the run plays and each turn draws its columns again.
-  const onWatch = !layout;
+  const onWatch = !layout || layout === 'result' && onLeader !== undefined;
   const leaderCards = useLeaderCards(onWatch ? actorIds.slice(0, colonies).map((id, index) => ({
     key: String(index), leader: state.actors[id]?.leader, name: state.actors[id]?.leader?.name ?? id, color: PAIR_SIDES[index].color,
   })) : []);
@@ -183,8 +194,8 @@ export function WatchGridPanels({
   };
 
   return (
-    <div className={styles.pair} data-watch-place={layout === 'report' || layout === 'library' && !onSelectPlace ? undefined : place + 1} data-layout={layout} data-final={final}
-      data-stage={stage ? '' : undefined} data-colonies={stage ? actorIds.length : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
+    <div className={styles.pair} data-watch-place={layout === 'report' || layout === 'result' || layout === 'library' && !onSelectPlace ? undefined : place + 1} data-layout={layout} data-final={final}
+      data-stage={stage ? '' : undefined} data-unheaded={headed ? undefined : ''} data-colonies={stage || layout === 'result' ? actorIds.length : undefined} data-run-gets-screen={phone && runGetsScreen || undefined} data-testid="watch-grid">
       {onSelectPlace && <OneRowScroller label="leaders" role="tablist" ariaLabel="Shown colony" className={styles.placeSwitch} rowClassName={styles.placeRow}>
         {actorIds.map((id, index) => {
           const leader = state.actors[id]?.leader;
@@ -242,7 +253,19 @@ export function WatchGridPanels({
         const mapGetsScreen = phone && runGetsScreen && shown !== undefined;
         // On the stage the turn's heading says the turn: a colony says its own only where it lags.
         const ownTurn = !stage || shown?.turn !== turn;
-        const header = layout === 'library' ? (<>
+        const header = layout === 'result' ? (
+          <div className={styles.resultHead} data-colony-head>
+            <SideMark side={at === 0 ? 0 : 1} />
+            {onLeader ? <button type="button" className={styles.resultName} data-type-role="leader-name"
+              {...leaderCards.nameProps(String(index), 'head', 'own', () => onLeader(id))}>{named}</button>
+              : <span className={styles.resultName} data-type-role="leader-name">{named}</span>}
+            <span className={styles.resultPeople}>
+              <span className={styles.resultPeopleWhole}>{peopleWords(shown && people, changes?.[index]?.born ?? 0, changes?.[index]?.died ?? 0)}</span>
+              {/* A phone's half has room for the living and the dead. */}
+              <span className={styles.resultPeopleShort} aria-hidden="true">{peopleWords(shown && people, 0, changes?.[index]?.died ?? 0)}</span>
+            </span>
+          </div>
+        ) : layout === 'library' ? (<>
           <p className={styles.colonyHead} data-colony-head>
             <span data-type-role="leader-name">{named}</span>
             {shown && <span data-type-role="quiet">{` · ${people} of ${shown.cells.length} alive`}</span>}
@@ -307,9 +330,9 @@ export function WatchGridPanels({
             {stage?.figures[index]}
             <div className={styles.below}>
               {stage?.decisions[index]}
-              {shown && !start && final !== true && shown.turn === snapshotMap[id]?.[0]?.turn && <p data-type-role="quiet">The starting colony was not recorded.</p>}
+              {shown && !start && final !== true && layout !== 'result' && shown.turn === snapshotMap[id]?.[0]?.turn && <p data-type-role="quiet">The starting colony was not recorded.</p>}
               {/* On the stage the run line over it says both. */}
-              {(!stage || phone) && shown && shown.turn < newest && shown.turn > 0 && <p data-type-role="quiet">
+              {(!stage || phone) && layout !== 'result' && shown && shown.turn < newest && shown.turn > 0 && <p data-type-role="quiet">
                 Turn {shown.turn} on screen. Turn {newest} is the newest.
               </p>}
               {!shown && (failed ? <p className={styles.failed} data-type-role="quiet">
@@ -327,7 +350,7 @@ export function WatchGridPanels({
           </div>
         );
       })}
-      {fieldOf ? <TileKey className={styles.legend} gap={anyGap} lost={anyGap} rejected={anyRejected} higher={colonies > 1 && stage !== undefined}
+      {layout === 'result' ? <ResultKey className={styles.legend} gap={anyGap} /> : fieldOf ? <TileKey className={styles.legend} gap={anyGap} lost={anyGap} rejected={anyRejected} higher={colonies > 1 && stage !== undefined}
         featured={histories.some(history => history.at(-1)?.cells.some(cell => cell.alive && cell.featured))} /> : <p className={styles.legend} data-type-role="quiet">
         <span><span aria-hidden="true">▦</span> Department</span>
         <span><span aria-hidden="true">○</span> Person</span>
