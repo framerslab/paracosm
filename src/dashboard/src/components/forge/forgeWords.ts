@@ -301,6 +301,8 @@ export const CODE_WORDS = {
   copied: 'Copied',
   copyFailed: 'Could not copy. Select the code and copy it.',
   wrap: 'Wrap lines',
+  /** Under code whose own lines were too long to read (codeLayout.ts). */
+  laidOut: 'The agent wrote this on longer lines. It is laid out here to read, and Copy code copies it as it ran.',
   neverRan: 'This code never ran. The forge stopped before the tests.',
   /** Each test ended before the code was handed to its runner: it does not parse. */
   neverRead: 'This code never ran. Each test stopped on an error in how it is written.',

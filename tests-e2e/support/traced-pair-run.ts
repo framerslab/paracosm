@@ -180,11 +180,13 @@ const water = traced({
   judgeDetail: DETAIL,
 });
 
+/** Written on one line, as the models often write a tool. */
+export const RADIATION_CODE = 'function execute(input){try{const dose=Number.isFinite(+input.dose_msv_per_day)?Math.max(0,+input.dose_msv_per_day):0;const spent=dose*180;const budget_msv=Math.max(0,600-spent);return{budget_msv};}catch(e){return{budget_msv:0};}}';
 const radiation = traced({
   forgeId: 'forge_radiation', outcome: 'rejected', stage: 'judge_rejected', toolName: RADIATION, executor: RUNNER, reason: 'The judge gave no verdict.',
   request: {
     name: RADIATION, description: 'Budgets the radiation dose left for a crew member.', inputSchema: fields('dose_msv_per_day'), outputSchema: fields('budget_msv'),
-    implementation: { mode: 'sandbox', code: 'function execute(input) {\n  return { budget_msv: 600 - input.dose_msv_per_day * 180 };\n}', allowlist: [] },
+    implementation: { mode: 'sandbox', code: RADIATION_CODE, allowlist: [] },
   },
   tests: [{ index: 0, input: { dose_msv_per_day: 0.7 }, expectedOutput: { budget_msv: 474 }, ran: true, result: { success: true, output: { budget_msv: 474 } } }],
   verdict: verdict(false, 0, 'The judge gave no verdict.'),
