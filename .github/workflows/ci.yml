@@ -352,9 +352,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 3
 
-      # A person's name as a link to Chat: in Reports beside their words, on
-      # Watch's event cards and on Visualization's person card, each opening
-      # Chat with that person chosen in that colony, by id.
+      # A person's name as a link to the conversation with them, by id: in
+      # Reports beside their words it opens the Chat page, on Watch's event
+      # cards and on Visualization's person card the panel beside the run.
       - name: Chat links end-to-end test
         if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
         run: npx playwright test tests-e2e/specs/chat-links.spec.ts --project=chromium-desktop
@@ -366,6 +366,25 @@ jobs:
         with:
           name: chat-links-pictures
           path: test-pictures/chat-links/
+          if-no-files-found: ignore
+          retention-days: 3
+
+      # The conversation beside the run, on Watch and Visualization: the Talk
+      # key and a person's card open it with the tab, the address and the turn
+      # as they were, a question is answered while the run plays on, Escape and
+      # its x close it with focus back, Open in Chat goes on with the same
+      # conversation, and both rows of keys stay one row from 320 px.
+      - name: Chat beside the run end-to-end test
+        if: ${{ !cancelled() && steps.install-playwright.outcome == 'success' }}
+        run: npx playwright test tests-e2e/specs/chat-beside.spec.ts --project=chromium-desktop
+
+      - name: Upload the Chat beside the run pictures
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chat-beside-pictures
+          path: test-pictures/chat-beside/
           if-no-files-found: ignore
           retention-days: 3
 

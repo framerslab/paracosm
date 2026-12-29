@@ -23,6 +23,7 @@ Words used throughout:
 - [What does replay do?](#what-does-replay-do)
 - [What does a shared link do?](#what-does-a-shared-link-do)
 - [Where are my runs kept?](#where-are-my-runs-kept)
+- [Can I talk with the people of a run?](#can-i-talk-with-the-people-of-a-run)
 - [What does a fork reuse, and what does it generate fresh?](#what-does-a-fork-reuse-and-what-does-it-generate-fresh)
 - [Why can two leaders on one seed lose the same people?](#why-can-two-leaders-on-one-seed-lose-the-same-people)
 - [Why did the two demo leaders choose alike, and what makes them differ?](#why-did-the-two-demo-leaders-choose-alike-and-what-makes-them-differ)
@@ -124,6 +125,10 @@ Library lists your runs in one list, one row a run, whichever of three places ke
 The three are joined by the key the server gives the run when it starts, so one run is one row. Delete, in a run's panel (in its More menu on a phone), removes all three after its question; on a local server it reaches every run on it, and on the hosted demo only the runs of the browser that made them. If you clear the browser's data or open Library in another browser, the runs that browser and its cookie hold are not listed there. To keep a run, open it in Library and press Export: Run file (.json) is the file Studio's "Open a run file" reads.
 
 The routes behind the list are in [HTTP_API.md](HTTP_API.md#get-apiv1runs): `GET /api/v1/runs?group=run`, `GET /sessions` and `GET /api/v1/runs/held`.
+
+## Can I talk with the people of a run?
+
+Yes, in two places that hold the same conversations: beside the colonies on Watch and Visualization, by **Talk** or by the key on a person's card, and on the Chat tab. A model writes each answer from that person's own record in the run ([Talking with the people of a run](COOKBOOK.md#talking-with-the-people-of-a-run-the-chat-tab-and-post-chat)).
 
 ## What does a fork reuse, and what does it generate fresh?
 

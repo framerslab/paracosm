@@ -1964,6 +1964,19 @@ test('a world of more than one person shows its people beside the turns, and a p
   // The count of a world of more than one is a figure of it.
   await openFold(figureLines(page), /^Show all \d+ figures$/);
   await expect(figureLines(page).locator('[data-twin-figure="population"]')).toBeVisible();
+  // The run is of another scenario than the page's, in a state of its own that Chat does not read: no key to talk with it.
+  const talk = page.locator('#tabpanel-sim [data-talk-key]');
+  await expect(talk).toHaveCount(0);
+  // Opened again from its saved run it is the page's own, and its people are there to talk with beside its Result.
+  await page.reload();
+  await expect(result(page)).toBeVisible();
+  await talk.click();
+  const chat = page.getByRole('region', { name: 'Talk with the people of this run', exact: true });
+  await expect(chat.getByRole('option')).toHaveCount(TWIN_PEOPLE);
+  await expect(result(page)).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(chat).toBeHidden();
+  await expect(talk).toBeFocused();
 
   await page.unroute(TWIN_ROUTE);
   await startTurns(page, 2);

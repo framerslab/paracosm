@@ -531,9 +531,9 @@
     .traceSlot {
       display: none;
 
-      > :global(#watch-trace) > :not([data-kind]) { display: none; }
+      > [id='watch-trace'] > :not([data-kind]) { display: none; }
 
-      &:has(> :global(#watch-trace) > [data-kind]:not([hidden])) {
+      &:has(> [id='watch-trace'] > [data-kind]:not([hidden])) {
         position: absolute;
         // Over the field's people, marks and hover cards, which stand on layers up to 11 (ClickPopover.module.scss).
         z-index: 12;

@@ -2,10 +2,10 @@
  * The Chat tab's named events (issue #449;
  * docs/design/chat-redesign-2026-12-06, feature 11 and research/analytics.md).
  *
- * Chat showing, a person chosen, a message sent, an answer ending and a
- * turn opened on Watch each send one named event with fixed values: no
- * name, no id and no typed word. A visitor who refused the count sends
- * none.
+ * Chat showing, as its tab or beside the run on Watch and Visualization, a
+ * person chosen, a message sent, an answer ending and a turn opened on Watch
+ * each send one named event with fixed values: no name, no id and no typed
+ * word. A visitor who refused the count sends none.
  *
  * The server is the first-visit spec's (tests-e2e/support/chat-example-server.ts).
  * It is no hosted demo, so the page carries no consent bar: each test gives
@@ -145,6 +145,50 @@ test('a person chosen from a starting row, the map, Find, the other colony\'s ta
     await expect.poll(() => second.chatEvents().map(event => [event.n, event.p])).toEqual([
       ['chat_open', { from: 'link' }],
       ['chat_person_choose', { from: 'reports' }],
+    ]);
+  } finally {
+    await second.context.close();
+  }
+});
+
+test('beside the run, Chat is counted once as shown there, and a choice says the list or the tab its card is on', async ({ browser, request }, info) => {
+  const saved = await savedRun(request);
+  const { context, page, posted, chatEvents } = await open(browser, info, ['count'], `/sim?replay=${encodeURIComponent(saved)}&tab=viz`);
+  try {
+    const talk = page.locator('#tabpanel-viz').getByRole('button', { name: 'Talk with the people of this run', exact: true });
+    await talk.click({ timeout: 30_000 });
+    const chat = chatOf(page);
+    await chat.getByRole('option', { name: /^Erik Lindqvist,/ }).click();
+    const field = chat.getByRole('textbox', { name: 'Message to Erik', exact: true });
+    await field.fill('What happened at turn 2?');
+    await field.press('Enter');
+    await expect.poll(() => named(chatEvents(), 'chat_answer')).toEqual([{ result: 'answered' }]);
+    // The Chat page after it is no second showing, and chooses nobody anew.
+    await chat.getByRole('button', { name: 'More', exact: true }).click();
+    await chat.getByRole('button', { name: 'Open in Chat', exact: true }).click();
+    await expect(page.locator('#tabpanel-chat')).toHaveAttribute('data-chat-place', 'page');
+    expect(chatEvents().map(event => [event.n, event.p])).toEqual([
+      ['chat_open', { from: 'beside' }],
+      ['chat_person_choose', { from: 'list' }],
+      ['chat_message_send', { how: 'typed', turn: 'first' }],
+      ['chat_answer', { result: 'answered' }],
+    ]);
+    const everything = posted.join('\n');
+    for (const never of ['Erik', 'Lindqvist', 'col-', 'What happened', saved]) expect(everything).not.toContain(never);
+  } finally {
+    await context.close();
+  }
+
+  // A person's card on Visualization names the tab it was pressed on.
+  const second = await open(browser, info, ['count'], `/sim?replay=${encodeURIComponent(saved)}&tab=viz`);
+  try {
+    await second.page.getByRole('button', { name: 'Open roster', exact: true }).first().click({ timeout: 30_000 });
+    await second.page.getByRole('dialog', { name: / roster$/ }).locator('button[title^="Erik Lindqvist · "]').first().press('Enter');
+    await second.page.getByRole('dialog', { name: 'Erik Lindqvist drilldown', exact: true }).getByRole('link', { name: /^Talk with Erik Lindqvist\b/ }).click();
+    await expect(chatOf(second.page).getByRole('textbox', { name: 'Message to Erik', exact: true })).toBeFocused();
+    await expect.poll(() => second.chatEvents().map(event => [event.n, event.p])).toEqual([
+      ['chat_open', { from: 'beside' }],
+      ['chat_person_choose', { from: 'viz' }],
     ]);
   } finally {
     await second.context.close();
