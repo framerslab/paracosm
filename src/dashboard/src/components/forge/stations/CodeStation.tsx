@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { writeClipboardText } from '../../../hooks/writeClipboardText';
 import { AiWritten } from '../../shared/AiWritten';
+import { codeLines } from '../codeLayout';
 import type { ForgeTraceView } from '../forgeTrace';
 import { CODE_WORDS, codeBoxName, grantedTo, keptOf, ranIn, writtenBy } from '../forgeWords';
 import styles from './stations.module.scss';
@@ -20,10 +21,10 @@ function keptWrap(): boolean {
 const COPIED_FOR_MS = 5_000;
 
 /**
- * Code on a forge with its trace: the code the agent wrote, as it ran, with
- * line numbers, in a box that scrolls inside itself; Copy code, whose copy
- * starts with a line saying a model wrote it; Wrap lines, kept on this
- * device; then where the code ran and what it was granted. Code that never
+ * Code on a forge with its trace: the code the agent wrote, with line
+ * numbers, in a box that scrolls inside itself, laid out where its own lines
+ * are too long to read; Copy code, which copies it as it ran under a line
+ * saying a model wrote it; Wrap lines, kept on this device; then where the code ran and what it was granted. Code that never
  * ran says so, and why. A tool that chains other tools holds no code, and
  * lists its steps in order.
  */
@@ -64,7 +65,7 @@ export function CodeStation({ trace, tool }: { trace: ForgeTraceView; tool: stri
   }
   if (!trace.code) return <p className={styles.quiet}>{CODE_WORDS.unreadable}</p>;
 
-  const lines = trace.code.text.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n');
+  const { lines, laidOut } = codeLines(trace.code.text);
   const tried = trace.tests.some((test) => test.result !== 'notRun');
 
   const copy = () => {
@@ -121,6 +122,7 @@ export function CodeStation({ trace, tool }: { trace: ForgeTraceView; tool: stri
         </pre>
       </AiWritten>
       {trace.code.cut && <p className={styles.quiet}>{keptOf(trace.code.cut)}</p>}
+      {laidOut && <p className={styles.quiet} data-code-laid-out>{CODE_WORDS.laidOut}</p>}
       <p className={styles.meta} data-forge-runner>
         {trace.codeRan
           ? <>{trace.runner && `${ranIn(trace.runner)} `}{grantedTo(trace.granted)}</>

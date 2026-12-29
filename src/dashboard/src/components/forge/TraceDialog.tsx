@@ -5,6 +5,7 @@ import { useShareLink } from '../../hooks/useShareLink';
 import { sendForgeEvent } from '../../analytics/forgeEvents';
 import { useToolContext, type RecordOutcome, type ToolEntry } from '../../hooks/useToolRegistry';
 import { ActorTile } from './ActorTile';
+import { codeLines } from './codeLayout';
 import { STATIONS, attemptGlyph, attemptNumber, forgeLineModel, glyphFor, lineColour, usesOf, type StationId } from './forgeLine';
 import { ForgeLine } from './ForgeLine.tsx';
 import type { ForgeTraceView } from './forgeTrace';
@@ -106,9 +107,6 @@ function deviceStorage(): Storage | null {
     return null;
   }
 }
-
-/** The code's lines, as its box counts them. */
-const lineCount = (code: string): number => code.replace(/\r\n?/g, '\n').replace(/\n+$/, '').split('\n').length;
 
 /**
  * One forged tool's trace, read from the run's record: whose tool it is and
@@ -327,7 +325,7 @@ export function TraceDialog({
     if (model.stations[station] === 'notReached') return null;
     if (station === 'code') {
       if (of.mode === 'compose') return chainLine(of.steps?.length ?? null);
-      return of.code ? codeLine(lineCount(of.code.text), of.codeRan ? of.runner : null) : null;
+      return of.code ? codeLine(codeLines(of.code.text).lines.length, of.codeRan ? of.runner : null) : null;
     }
     if (station === 'tests' && of.tests.some((test) => test.result !== 'notRun')) return testsSentence(of.tests);
     if (station === 'judge' && of.judge) {
