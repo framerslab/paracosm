@@ -10,8 +10,8 @@
  * is told the conversation so far from the history the request carries.
  * A person is their id: a part of a name names nobody.
  *
- * The example run is the record in the repository
- * (src/dashboard/src/landing/chat-example-run.json), read through the
+ * The example run is a saved pair run's record kept for tests
+ * (tests/fixtures/example-run/chat-example-run.json), read through the
  * server's own option; the session store is empty unless a test fills it.
  * The agent factory is a stub that keeps one session a pool key, as the
  * real pool does, so no model is called.
@@ -29,7 +29,7 @@ import {
   type ColonistProfile,
 } from '../../src/runtime/agents/chat-agents.js';
 
-const RECORD_PATH = fileURLToPath(new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url));
+const RECORD_PATH = fileURLToPath(new URL('../fixtures/example-run/chat-example-run.json', import.meta.url));
 const record = JSON.parse(readFileSync(RECORD_PATH, 'utf-8')) as {
   scenarioId: string;
   scenario: string;

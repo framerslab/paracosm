@@ -1,8 +1,8 @@
 /**
- * Chat's reading of a run, checked against the example run's own record
- * (src/landing/chat-example-run.json), the figures the design round's
- * feature list states for it, and two runs whose events hold less than a
- * whole run does.
+ * Chat's reading of a run, checked against a saved pair run's record kept
+ * for tests (tests/fixtures/example-run/chat-example-run.json), the figures
+ * the design round's feature list states for it, and two runs whose events
+ * hold less than a whole run does.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -18,7 +18,7 @@ import {
 } from './chatWords.js';
 
 const record = JSON.parse(
-  readFileSync(new URL('../../landing/chat-example-run.json', import.meta.url), 'utf-8'),
+  readFileSync(new URL('../../../../../tests/fixtures/example-run/chat-example-run.json', import.meta.url), 'utf-8'),
 ) as { scenario: string; leaders: Array<{ name: string; archetype: string }>; events: Array<ChatSourceEvent & { leader: string }> };
 
 const colonyOf = (leader: string) => buildChatColony(

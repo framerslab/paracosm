@@ -663,6 +663,8 @@ test('the Privacy page says what the server keeps of a page view and for how lon
 
 /** The pinned pair run the landing page replays, as the repository keeps it. */
 const pinnedRun = JSON.parse(readFileSync(resolve(root, 'src/dashboard/src/landing/pinned-run.json'), 'utf-8')) as SavedRun;
+/** An earlier saved pair run, kept so that tests can quote its people, tools and turns while the page's run changes. */
+const keptRun = JSON.parse(readFileSync(resolve(root, 'tests/fixtures/example-run/pinned-run.json'), 'utf-8')) as SavedRun;
 /** The scenario files in scenarios/, as the dashboard's build reads them beside the pinned run. */
 const scenarioFiles = readdirSync(resolve(root, 'scenarios'))
   .filter(name => name.endsWith('.json'))
@@ -692,10 +694,15 @@ test('GET /landing-replay.json sends the digest the dashboard build wrote from t
       assert.equal(side.people.filter(person => person[2] === 1).length, side.population, `turn ${frame.turn}: the living people are the population`);
     }
   }
-  assert.equal(digest.verdict.winner, 'Dietrich Voss');
-  assert.equal(digest.verdict.winnerCode, 'B');
-  assert.deepEqual(digest.verdict.population, [37, 43]);
-  assert.equal(digest.cost.llmCalls, 121);
+  const recorded = pinnedRun.events.find(event => event.event === 'verdict')!.data as { winner: string; winnerName: string };
+  assert.deepEqual([digest.verdict.winnerCode, digest.verdict.winner], [recorded.winner, recorded.winnerName]);
+  assert.ok(digest.leaders.some(leader => leader.name === recorded.winnerName), 'the winner is one of the two leaders');
+  assert.deepEqual(digest.verdict.population, digest.frames.at(-1)!.sides.map(side => side.population));
+  assert.ok(digest.cost.llmCalls > 0 && digest.cost.usd > 0, 'the run says what it cost');
+  assert.deepEqual(buildLandingReplay(keptRun, scenarioFiles).verdict, {
+    winner: 'Dietrich Voss', winnerCode: 'B', headline: 'Engineer wins on survival and prosperity despite slight morale edge A',
+    population: [37, 43], splitTurn: 1, eventSplitTurn: 2,
+  });
   assert.deepEqual(digest.input, { kind: 'premise', text: marsSummary }, 'the build reads what the run started from out of its scenario file');
 });
 
@@ -755,9 +762,9 @@ test('turn 0 uses the Mars Genesis roster before either commander assigns depart
 });
 
 test('the digest carries what each turn rested on: its tools with their fields, its reports with their sources, and the decisions, in the recorded order', () => {
-  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
+  const replay = buildLandingReplay(keptRun, scenarioFiles);
   type Recorded = { type: string; leader: string; data: { turn: number; name?: string; department?: string; inputFields?: string[]; outputFields?: string[]; citationList?: Array<{ text: string; url: string }> } };
-  const recorded = pinnedRun.events.filter(event => event.event === 'sim').map(event => event.data as Recorded);
+  const recorded = keptRun.events.filter(event => event.event === 'sim').map(event => event.data as Recorded);
   for (const frame of replay.frames) {
     const want = recorded.filter(event => event.data.turn === frame.turn && ['forge_attempt', 'specialist_done', 'decision_made'].includes(event.type));
     assert.deepEqual(
@@ -789,7 +796,7 @@ test('the digest carries what each turn rested on: its tools with their fields, 
 });
 
 test('the digest says each person’s mood at each turn, and what the people it names said of the turn’s event', () => {
-  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
+  const replay = buildLandingReplay(keptRun, scenarioFiles);
   assert.ok(replay.start.people.every(person => person[4] === -1), 'the starting roster records no mood');
   for (const frame of replay.frames) {
     for (const side of frame.sides) {
@@ -822,8 +829,8 @@ test('a tool the judge rejected keeps the judge’s reason, and an address a pag
 });
 
 test('each timeline keeps the birth name recorded for a shared agent id', () => {
-  const replay = buildLandingReplay(pinnedRun, scenarioFiles);
-  const snapshots = pinnedRun.events
+  const replay = buildLandingReplay(keptRun, scenarioFiles);
+  const snapshots = keptRun.events
     .filter(event => event.event === 'sim')
     .map(event => event.data as { type: string; leader: string; data: { turn: number; agents?: { agentId: string; name: string }[] } });
   const frame = replay.frames.find(frame => frame.turn === 5)!;

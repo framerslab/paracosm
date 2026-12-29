@@ -3,8 +3,10 @@
  * own, for the spec that walks the Chat tab's first visit
  * (tests-e2e/specs/chat-first-visit.spec.ts).
  *
- * The server code is the real one, over HTTP: it serves the example run's
- * record the dashboard's build wrote (GET /chat-example-run.json), counts
+ * The server code is the real one, over HTTP: it serves a saved pair run's
+ * record kept for tests (tests/fixtures/example-run/chat-example-run.json) as
+ * the example's (GET /chat-example-run.json), so the Chat specs can quote its
+ * people and turns while the example the product ships changes. It counts
  * the hour's chat messages (GET /rate-limit) and answers POST /chat from
  * that record. No run is live on it. Only the agent factory is a stub, so
  * no model is called: its answer says who the route built (the person's
@@ -23,6 +25,7 @@
 import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createMarsServer, type CreateMarsServerOptions } from '../../src/server/server-app.js';
 import { openSessionStore, type TimestampedEvent } from '../../src/server/stores/session.js';
 import { createNoopRunHistoryStore } from '../../src/server/stores/run-history.js';
@@ -31,9 +34,8 @@ const appDir = mkdtempSync(join(tmpdir(), 'paracosm-e2e-chat-example-'));
 const runsDir = join(appDir, 'runs');
 mkdirSync(runsDir, { recursive: true });
 
-const record = JSON.parse(
-  readFileSync(new URL('../../src/dashboard/src/landing/chat-example-run.json', import.meta.url), 'utf-8'),
-) as {
+const RECORD = fileURLToPath(new URL('../../tests/fixtures/example-run/chat-example-run.json', import.meta.url));
+const record = JSON.parse(readFileSync(RECORD, 'utf-8')) as {
   scenarioId: string;
   scenario: string;
   leaders: Array<{ name: string; archetype: string; unit: string }>;
@@ -136,6 +138,7 @@ const server = createMarsServer({
   runHistoryStore: createNoopRunHistoryStore(),
   sessionStore,
   chatAgent,
+  chatExampleRunPath: RECORD,
   getDigitalTwinWorld: async () => null,
 });
 server.listen(Number(process.env.PORT ?? 3490));
