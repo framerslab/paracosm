@@ -147,7 +147,7 @@
       'head head'
       'chart scores'
       'colonies colonies';
-    gap: 14px 0;
+    gap: 12px 0;
 
     // No scores: the figure takes the whole row.
     &:not([data-scored]) { grid-template-areas: 'head head' 'chart chart' 'colonies colonies'; }

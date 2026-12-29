@@ -33,6 +33,12 @@ interface RunPlayBarProps {
   focus?: { on: boolean; toggle: () => void };
   /** The conversation beside the run (chat/useTalkBeside.ts): the bar carries its Talk key where the run has people. */
   talk?: TalkKey;
+  /**
+   * The bar at the foot of a run's report: its play key is the filled one, and
+   * at the run's end it says `startLabel`, how long the whole run plays. The
+   * turn where the run turned is named under its number.
+   */
+  report?: { startLabel: string; note?: { turn: number; words: string } };
 }
 
 /** How long the bar stays in the focus view with no move, touch or key, in milliseconds. */
@@ -95,7 +101,7 @@ const INTERACTIVE = [
 ].join(',');
 
 /** A run's arrived turns and the controls for reading them: a pair's, a larger run's or a digital twin's. */
-export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrupted: cutShort = stopped, verdict = false, endName = 'Verdict', announces = false, turnTitle, focusTurn, focusVerdict, onPlay, focus, talk }: RunPlayBarProps) {
+export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrupted: cutShort = stopped, verdict = false, endName = 'Verdict', announces = false, turnTitle, focusTurn, focusVerdict, onPlay, focus, talk, report }: RunPlayBarProps) {
   const sight = useBarSight(focus?.on === true);
   const { selected, newest, endReady, endSeen, mode, speed, hasBack, hasForward } = playhead;
   const atEnd = selected === 'end';
@@ -107,7 +113,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
   const canLatest = showLatest && (endReady || newest !== null && selected !== newest);
   const playing = mode !== 'hold' && !atEnd && (!stopped || mode === 'replay');
   // At its end the key plays the run again from turn 1.
-  const playLabel = atEnd ? 'Watch it again' : playing ? 'Pause' : 'Play';
+  const playLabel = atEnd ? report?.startLabel ?? 'Watch it again' : playing ? 'Pause' : 'Play';
   const valueText = atEnd ? endName : onScreen === 0 ? 'Waiting for turn 1'
     : `Turn ${onScreen} of ${total} on screen${cutShort && onScreen === newest ? '. The run stopped here.' : ''}`;
   const buttonLabel = newest !== null && selected !== newest && !endReady ? `Turn ${newest} is in` : 'Latest';
@@ -202,7 +208,8 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
     const onKey = (event: globalThis.KeyboardEvent) => {
       const target = event.target instanceof Element ? event.target : null;
       const panel = bar.current?.closest('#tabpanel-sim');
-      if (!target || (target !== document.body && !panel?.contains(target)) || target.closest(INTERACTIVE)) return;
+      // Watch's keys are its own: on the report the same keys scroll the page.
+      if (!target || !panel || (target !== document.body && !panel.contains(target)) || target.closest(INTERACTIVE)) return;
       if (document.querySelector('[aria-modal="true"]') || speedOpen) return;
       handleKey(event, false);
     };
@@ -280,7 +287,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
   } as CSSProperties;
 
   return (
-    <div className={styles.bar} ref={bar} data-run-bar="" data-focus={focus?.on || undefined} data-sight={sight === 'shown' ? undefined : sight}
+    <div className={styles.bar} ref={bar} data-run-bar="" data-report={report ? '' : undefined} data-focus={focus?.on || undefined} data-sight={sight === 'shown' ? undefined : sight}
       data-menu={speedOpen || undefined}>
       {/* A run that plays (a saved run from turn 1, Watch it again) reaches its verdict by itself as the reveal: the note is for a reader who holds a turn. */}
       {announces && endReady && !endSeen && newest !== null && mode !== 'replay' && <p className={styles.announcement} role="status">
@@ -325,6 +332,7 @@ export function RunPlayBar({ playhead, arrivedTurns, maxTurns, stopped, interrup
               <span className={styles.point}>{interrupted ? '!' : ''}</span>
               {end ? <span className={styles.endLabel}>{endName}</span>
                 : (markCount < 100 || position % 10 === 0) && <span className={styles.number} data-run-number>{position}</span>}
+              {report?.note?.turn === position && <span className={styles.note}>{report.note.words}</span>}
             </span>;
           })}
           {selectedIndex >= 0 && <span className={styles.ring} aria-hidden="true" data-end={atEnd} />}

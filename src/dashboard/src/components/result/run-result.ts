@@ -238,6 +238,14 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
       if (event.type === 'turn_done' && typeof event.turn === 'number' && (upTo === undefined || event.turn <= upTo)) done.add(event.turn);
     }
   }
+  // A run recorded before turns said they were done is read by its outcomes.
+  if (done.size === 0) {
+    for (const id of ids) {
+      for (const event of state.actors[id]?.events ?? []) {
+        if (event.type === 'outcome' && typeof event.turn === 'number' && event.turn > 0 && (upTo === undefined || event.turn <= upTo)) done.add(event.turn);
+      }
+    }
+  }
   const numbers = [...done].sort((a, b) => a - b);
   const last = numbers.at(-1) ?? 0;
 
@@ -285,6 +293,12 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
     born: [sum(0, 'born'), sum(1, 'born')],
     died: [sum(0, 'died'), sum(1, 'died')],
   };
+}
+
+/** Everyone born and everyone who died in each colony up to a turn, that turn included. */
+export function changesUpTo(result: RunResult, turn = Number.POSITIVE_INFINITY): ReadonlyArray<{ born: number; died: number }> {
+  return SIDES.map(side => result.turns.filter(one => one.turn <= turn)
+    .reduce((all, one) => ({ born: all.born + one.sides[side].born, died: all.died + one.sides[side].died }), { born: 0, died: 0 }));
 }
 
 /** The side a pair's verdict names, null on a tie, undefined where no judge named one. */

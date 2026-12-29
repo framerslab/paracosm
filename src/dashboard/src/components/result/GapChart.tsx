@@ -28,7 +28,7 @@ const MOST_POINTS = 24;
 
 /** A chart's height in px, and how far apart its two end labels stand at least. */
 const SIZES = {
-  full: { height: 176, apart: 58 },
+  full: { height: 152, apart: 54 },
   row: { height: 132, apart: 48 },
 } as const;
 
@@ -126,7 +126,8 @@ export function GapChart({ figure, names, authored = [false, false], nouns, alon
             <span className={styles.changeWords}><AiWritten authored={authored[changed.side]}>{names[changed.side]}</AiWritten> goes ahead</span>
           </span>}
           <Lines drawn={drawn} sides={sides} />
-          {sides.map(side => drawn.points[side].map((point, i, all) => (points || i === all.length - 1)
+          {/* The first leader's round points over the second's square ones, whose corners show where the two meet. */}
+          {[...sides].reverse().map(side => drawn.points[side].map((point, i, all) => (points || i === all.length - 1)
             && <span key={`${side}:${point.turn}`} className={styles.point} data-side={side} style={at(point.x, point.y)} />))}
           {probedAt >= 0 && <span className={styles.probe} style={at(whole.xOf(probed!))} data-far={whole.xOf(probed!) > 55 || undefined}>
             <span className={styles.probeWords}>

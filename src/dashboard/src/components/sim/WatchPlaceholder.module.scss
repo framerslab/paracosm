@@ -20,17 +20,17 @@
   display: grid;
   grid-template-rows: 26px minmax(0, 1fr);
   gap: 8px;
-  block-size: 286px;
+  block-size: 254px;
   font: 600 20px/1.3 var(--sans);
 
-  @media (width < 600px) { block-size: 338px; }
+  @media (width < 600px) { block-size: 312px; }
 }
 
 .scores {
   display: grid;
   grid-template-rows: 26px minmax(0, 1fr);
   gap: 8px;
-  block-size: 253px;
+  block-size: 247px;
   font: 600 20px/1.3 var(--sans);
 }
 

@@ -74,7 +74,7 @@ export function RunResultView({ result, title, why, figure, nouns, authored, ver
       <div className={[styles.result, className].filter(Boolean).join(' ')} data-scored={scores.length > 0 || undefined}>
         <div className={styles.head}>
           <div className={styles.titleRow}>
-            <Heading id={headingId} tabIndex={-1} className={styles.title} data-type-role="outcome"><AiWritten authored={nameWritten}>{title}</AiWritten></Heading>
+            <Heading id={headingId} tabIndex={-1} className={styles.title}><AiWritten authored={nameWritten}>{title}</AiWritten></Heading>
             {keys && <div className={styles.titleKeys}>{keys}</div>}
           </div>
           <div className={styles.why}>

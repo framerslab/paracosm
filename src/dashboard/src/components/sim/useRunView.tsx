@@ -93,7 +93,7 @@ function quotesOf(state: GameState): Map<string, Map<number, Map<string, string>
 /** A person's six trait scores, by id or name, as the drilldown reads them. */
 type TraitsById = Map<string, { O: number; C: number; E: number; A: number; Em: number; HH: number }>;
 
-export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names, strip = false, sheetIn = 'tabpanel-sim', traits, from = 'watch', embedded = false }: {
+export function useRunView({ state, slots, run, playhead, turn, paused, snapshots, start, names, strip = false, sheetIn = 'tabpanel-sim', traits, from = 'watch', embedded = false, links = !embedded }: {
   /** The run, listing the leaders on screen. */
   state: GameState;
   /** Those leaders' places in launch order: 0 and 1 for a pair. */
@@ -124,6 +124,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
    * to Chat or to the forge view, which read the run on Watch.
    */
   embedded?: boolean;
+  /** Its cards keep their keys to Chat and to the forge view: the run's report shows the page's own run. */
+  links?: boolean;
 }): RunView {
   // Only a pair on the page reads its events: a run of 300 leaders holds tens of thousands.
   const all = useMemo(() => run === null ? [] : traceLines(state, slots), [state, slots, run]);
@@ -159,8 +161,8 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   const talks = useContext(ChatLinksContext)?.beside ?? 0;
   const [putAway, setPutAway] = useState<{ talks: number; pin: Pin | null }>({ talks: 0, pin: null });
   if (putAway.talks !== talks) setPutAway({ talks, pin: talks === 0 ? null : pinned });
-  const runCovered = useMediaQuery('(width < 600px)');
-  const aside = talks !== 0 && pinned !== null && (runCovered || putAway.pin === pinned);
+  const phone = useMediaQuery('(width < 600px)');
+  const aside = talks !== 0 && pinned !== null && (phone || putAway.pin === pinned);
   const opener = useRef<HTMLElement | null>(null);
   const show = useCallback((id: string, from: HTMLElement | null, byKeyboard: boolean) => {
     opener.current = from;
@@ -260,7 +262,7 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
   if (line && pinned) {
     const replays = line.turn !== turn || atEnd || paused;
     // A run shown outside Watch keeps no key to the forge view or to Chat: both read the run on Watch.
-    card = <TraceCard line={line} focus={pinned.focus} onClose={unpin} forged={!embedded} aside={aside}
+    card = <TraceCard line={line} focus={pinned.focus} onClose={unpin} forged={links} aside={aside}
       report={line.kind === 'tool' ? all.filter((one): one is SourceLine => one.kind === 'source' && one.place === line.place &&
         one.turn === line.turn && one.departments.includes(line.department)) : []}
       play={replays && playhead.turns.includes(line.turn) && <button type="button" className={styles.key} onClick={() => {
@@ -272,14 +274,13 @@ export function useRunView({ state, slots, run, playhead, turn, paused, snapshot
     card = <div className={styles.card} data-kind="person" hidden={aside}>
       <ClickPopover docked aside={aside} payload={{ cell, x: 0, y: 0, focus: pinned.focus }} containerW={0} containerH={0}
         sideColor="var(--text-1)" snapshots={history} words={wordsOf(whoPlace, who.agentId)} onClose={unpin} hexacoById={traits}
-        actions={embedded ? undefined : <TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from={from} className={styles.talk}>
+        actions={!links ? undefined : <TalkWithLink agentId={who.agentId} name={cell.name} colony={who.slot} from={from} className={styles.talk}>
           Talk with {cell.name}
         </TalkWithLink>} />
     </div>;
   }
 
   // On a phone the card is a sheet at the window's foot: it stands in Watch itself, outside the part that scrolls.
-  const phone = useMediaQuery('(width < 600px)');
   const watch = phone && card && !embedded ? document.getElementById(sheetIn) : null;
   // Marked, so the focus view, which sets everything else in the tab aside, keeps it.
   if (watch) card = createPortal(<div data-trace-sheet="">{card}</div>, watch);

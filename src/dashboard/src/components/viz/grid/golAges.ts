@@ -42,6 +42,12 @@ export const OLDEST_TURNS = 3;
 export const NEWEST_STRENGTH = OLDEST_TURNS + 1;
 /** The side of a tile a field is laid out for, in pixels. */
 const TILE_PX = 36;
+/**
+ * A field narrower than this is half a phone's width: its tiles are smaller,
+ * so each person still has one of their own, and it stands no names.
+ */
+export const NARROW_FIELD_PX = 240;
+const NARROW_TILE_PX = 24;
 /** How many turns a field's history is counted in blocks of; see `firstTurnOf`. */
 const HISTORY_BLOCK = 8;
 
@@ -66,9 +72,10 @@ export interface TileField {
   bornTurn: Int16Array;
 }
 
-/** How many tiles a field of this size takes each way: near-square tiles close to TILE_PX. */
+/** How many tiles a field of this size takes each way: near-square tiles close to TILE_PX, or to NARROW_TILE_PX on a narrow field. */
 export function tileGridFor(w: number, h: number): { cols: number; rows: number } {
-  return { cols: Math.max(6, Math.round(w / TILE_PX)), rows: Math.max(4, Math.round(h / TILE_PX)) };
+  const side = w < NARROW_FIELD_PX ? NARROW_TILE_PX : TILE_PX;
+  return { cols: Math.max(6, Math.round(w / side)), rows: Math.max(4, Math.round(h / side)) };
 }
 
 /** FNV-1a over a string. */

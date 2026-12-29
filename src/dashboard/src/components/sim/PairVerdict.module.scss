@@ -5,7 +5,7 @@
   // The page frame (assets/site-header.css): the verdict starts and ends
   // where the header's row does, as a turn does while the run plays. It
   // stands in Watch's body, whose scrollbar --page-inset-end gives back.
-  padding: 8px var(--page-inset-end) 24px var(--page-inset);
+  padding: 8px var(--page-inset-end) 8px var(--page-inset);
   color: var(--text-1);
   background: var(--bg-deep);
 }
@@ -20,12 +20,13 @@
 // colonies take the height the words and the lines leave (`cqb`, Watch's own
 // body, SimView.module.scss). The trace starts under them.
 @media (width >= 1100px) {
-  .verdict { padding-block-start: 4px; }
+  .verdict { gap: 14px; padding-block-start: 4px; }
 
   .result {
-    --result-field: 180px;
+    --result-field: 168px;
 
-    min-block-size: calc(100cqb - 44px - 16px - 4px - 14px);
+    // Less the keys, and the room over, between and under them.
+    min-block-size: calc(100cqb - 44px - 14px - 12px);
   }
 }
 

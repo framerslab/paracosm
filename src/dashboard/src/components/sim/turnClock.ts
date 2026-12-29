@@ -68,6 +68,23 @@ export function useArrivals(count: number, clock: TurnClock, scheduled: boolean)
   return arrived;
 }
 
+/**
+ * How far a change that takes `ms` of the turn's start has come, from 0 to 1,
+ * easing out: a line that runs on to the turn's value, and stands from then
+ * on. 1 at once on a turn that does not play, and under reduced motion.
+ */
+export function useTurnProgress(clock: TurnClock, ms: number, plays: boolean): number {
+  const [, redraw] = useState(0);
+  const still = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const share = !plays || still ? 1 : Math.min(1, clock.elapsed() / ms);
+  useEffect(() => {
+    if (!plays || still || !clock.running || share >= 1) return;
+    const frame = requestAnimationFrame(() => redraw(n => n + 1));
+    return () => cancelAnimationFrame(frame);
+  });
+  return 1 - (1 - share) ** 3;
+}
+
 /** How long a line stands on the strip before the next takes its place, in milliseconds at 1x: an even share of the turn's hold. */
 export const STRIP_STAND_MS = TURN_STEP_MS / STRIP_LINES;
 /** The least a line stands, at 1x: none comes on when less than this is left of the turn's hold. */

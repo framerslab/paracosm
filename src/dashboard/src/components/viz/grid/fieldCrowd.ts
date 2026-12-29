@@ -14,7 +14,7 @@
  */
 import type { CellSnapshot, GridPosition, TurnSnapshot } from '../viz-types';
 import { NAMED_AT_ONCE, namedAt as namedOnField, peopleOfNote, placeCrowd, standKey, type CrowdPlaces, type Stander } from './crowd';
-import { tileGridFor } from './golAges';
+import { NARROW_FIELD_PX, tileGridFor } from './golAges';
 
 /** How many names stand on a field at once. */
 export const NAMES_STANDING = NAMED_AT_ONCE;
@@ -65,7 +65,9 @@ export function createFieldCrowd(colonies: ReadonlyArray<readonly TurnSnapshot[]
     const key = `${shared ? 'all' : index}:${keyOf(size, grid)}`;
     let layout = layouts.get(key);
     if (!layout) {
-      layout = shared ? placeCrowd(drawn, size, [...new Set(inLine.flat())], grid) : placeCrowd([drawn[index]], size, inLine[index], grid);
+      // A narrow field stands no names, so it keeps no place clear for one.
+      const named = (ids: readonly string[]) => (size.w < NARROW_FIELD_PX ? [] : ids);
+      layout = shared ? placeCrowd(drawn, size, named([...new Set(inLine.flat())]), grid) : placeCrowd([drawn[index]], size, named(inLine[index]), grid);
       layouts.set(key, layout);
     }
     return layout;

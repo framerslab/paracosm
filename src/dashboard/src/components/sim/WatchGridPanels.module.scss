@@ -660,7 +660,7 @@
   border: 0;
   background: transparent;
   color: inherit;
-  font: 600 20px/1.3 var(--sans);
+  font: 600 var(--font-read-body)/1.35 var(--sans);
   text-align: start;
 
   &:is(button) {

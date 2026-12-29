@@ -1,0 +1,76 @@
+/**
+ * What the gap between two leaders meant for people: whoever is alive under
+ * one and dead under the other, one row a person, with the turn they died.
+ * Under them, how many were born and died in each colony.
+ *
+ * @module paracosm/dashboard/result/PeopleFates
+ */
+import { useState } from 'react';
+import { TalkWithLink } from '../chat/TalkWithLink';
+import { AiWritten } from '../shared/AiWritten';
+import { departmentName } from '../sim/trace';
+import type { Fate } from './fates';
+import { figureNoun, listed, peopleWords, plainNumber, type ResultNouns } from './result-words';
+import { SIDES, valuesAt, type RunResult } from './run-result';
+import { SideMark } from './SideMark';
+import styles from './PeopleFates.module.scss';
+
+/** How many people stand before the rest are asked for. */
+const FIRST = 8;
+
+/** The sentence over the list: how many lived under one leader and died under the other. */
+export function fatesLine(fates: readonly Fate[], result: RunResult, nouns: ResultNouns): string {
+  const people = nouns.people.toLowerCase();
+  if (result.alone) return '';
+  if (fates.length === 0) return `Nobody who lived under one leader died under the other.`;
+  const only = SIDES.map(side => fates.filter(fate => fate.died[side] === null).length);
+  const lived = SIDES.filter(side => only[side] > 0).map(side => `${only[side]} under ${result.names[side]}`);
+  const start = result.startedWith === null ? '' : `Both colonies began with the same ${plainNumber(result.startedWith)} ${people}. `;
+  return `${start}${plainNumber(fates.length)} ${fates.length === 1 ? 'is' : 'are'} alive under one leader and dead under the other: ${listed(lived)}.`;
+}
+
+export function PeopleFates({ fates, result, nouns, authored, places }: {
+  fates: readonly Fate[];
+  result: RunResult;
+  nouns: ResultNouns;
+  authored: readonly [boolean, boolean];
+  /** The leaders' places among the run's, from 0, for the links to its people. */
+  places: readonly [number, number];
+}) {
+  const [all, setAll] = useState(false);
+  const people = result.figures.find(figure => figure.metric.id === 'population');
+  const alive = people ? valuesAt(people) : [undefined, undefined];
+  const sides = result.alone ? [0 as const] : SIDES;
+  return (
+    <div className={styles.people}>
+      {!result.alone && <p>{fatesLine(fates, result, nouns)}</p>}
+      {fates.length > 0 && <table className={styles.table}>
+        <thead>
+          <tr>
+            <th scope="col">{people ? 'Who' : 'Person'}</th>
+            {SIDES.map(side => <th key={side} scope="col"><SideMark side={side} /><AiWritten authored={authored[side]}>{result.names[side]}</AiWritten></th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {(all ? fates : fates.slice(0, FIRST)).map(fate => (
+            <tr key={fate.agentId}>
+              <th scope="row">
+                <TalkWithLink agentId={fate.agentId} name={fate.name} colony={places[fate.died[0] === null ? 0 : 1]} from="reports" className={styles.name} />
+                <span className={styles.role}>{[fate.role, departmentName(fate.department)].filter(Boolean).join(', ')}</span>
+              </th>
+              {SIDES.map(side => <td key={side} data-died={fate.died[side] !== null || undefined}>
+                {fate.died[side] === null ? 'Alive' : <><span className={styles.cross} aria-hidden="true">✕</span>Died, turn {fate.died[side]}</>}
+              </td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>}
+      {!all && fates.length > FIRST && <button type="button" className={styles.more} onClick={() => setAll(true)}>Show all {fates.length}</button>}
+      <ul className={styles.counts}>
+        {sides.map(side => <li key={side}>
+          <SideMark side={side} /><span><AiWritten authored={authored[side]}>{result.names[side]}</AiWritten>: {peopleWords(alive[side], result.born[side], result.died[side]) || `no ${people ? figureNoun(people, nouns) : 'people'} recorded`}</span>
+        </li>)}
+      </ul>
+    </div>
+  );
+}

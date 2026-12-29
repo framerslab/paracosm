@@ -42,7 +42,7 @@ import { useTurnClock } from '../../sim/turnClock.js';
 import { FieldMarks } from './FieldMarks.js';
 import { FieldCard } from './FieldCard.js';
 import { MARK_SIZE, placeMarks, type FieldMark } from './fieldMarks.js';
-import { NEWEST_STRENGTH, tileGridFor, type TileField } from './golAges.js';
+import { NARROW_FIELD_PX, NEWEST_STRENGTH, tileGridFor, type TileField } from './golAges.js';
 import type { RingLook } from './GlyphLayer.js';
 import fieldStyles from './Field.module.scss';
 
@@ -688,7 +688,7 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
     const ways = crowd?.namesAt(snapshot, size).ways;
     const items = alive
       .filter(c => c.featured && nameSizes.has(c.agentId))
-      .slice(0, maxAlwaysOnNames)
+      .slice(0, size.w < NARROW_FIELD_PX ? 0 : maxAlwaysOnNames)
       .map(c => {
         const pos = positions.get(c.agentId)!;
         const s = nameSizes.get(c.agentId)!;

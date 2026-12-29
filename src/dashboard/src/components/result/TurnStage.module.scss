@@ -1,0 +1,228 @@
+// One turn of the report (TurnStage.tsx).
+
+.stage {
+  display: grid;
+  gap: 16px;
+  min-inline-size: 0;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+}
+
+.top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px 24px;
+
+  > :first-child { flex: 1 1 320px; min-inline-size: 0; }
+  > :not(:first-child) { flex: none; }
+}
+
+.heading {
+  font: 600 24px/1.25 var(--sans);
+  text-wrap: balance;
+
+  @media (width >= 600px) { font-size: 30px; }
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: 4px;
+  }
+}
+
+.line {
+  margin: 4px 0 0;
+  max-inline-size: 90ch;
+  font: 400 var(--font-read-body)/1.45 var(--sans);
+}
+
+// ── The two sides ───────────────────────────────────────────────────────
+.sides, .panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+
+  @media (width >= 768px) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+}
+
+.stage[data-alone] { .sides, .panel { grid-template-columns: minmax(0, 1fr); } }
+
+// The two share their rows, so the choices and what they changed stand level.
+.side {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  min-inline-size: 0;
+
+  @media (width >= 768px) {
+    grid-row: span 3;
+    grid-template-rows: subgrid;
+  }
+}
+
+.sideHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 16px;
+  padding-block-end: 8px;
+  border-block-end: 1px solid var(--edge-control);
+  font: 400 var(--font-read-body)/1.4 var(--sans);
+
+  h3 {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font: 600 20px/1.3 var(--sans);
+  }
+}
+
+.plans { display: grid; gap: 14px; align-content: start; }
+
+.crisis {
+  margin: 0;
+  font: 600 var(--font-read-body)/1.4 var(--sans);
+}
+
+.decision {
+  margin: 0;
+  font: 400 var(--font-read-body)/1.45 var(--sans);
+
+  // Room for three lines on a wide window, so the colonies stand still from turn to turn.
+  @media (width >= 1100px) { min-block-size: calc(3 * 1.45em); }
+}
+
+.change {
+  margin: 0;
+  font: 500 var(--font-read-body)/1.4 var(--mono);
+}
+
+.colonies {
+  --result-field: 216px;
+
+  min-inline-size: 0;
+}
+
+.quiet { color: var(--text-2); }
+
+// ── The turn's record, one tab at a time ────────────────────────────────
+.records { display: grid; gap: 14px; min-inline-size: 0; }
+
+.tabs {
+  display: flex;
+  gap: 28px;
+  border-block-end: 1px solid color-mix(in srgb, var(--edge-control) 50%, transparent);
+
+  @media (width < 600px) { gap: 0; justify-content: space-between; }
+
+  > button {
+    min-block-size: 44px;
+    min-inline-size: 44px;
+    margin-block-end: -1px;
+    padding: 0;
+    border: 0;
+    border-block-end: 3px solid transparent;
+    background: transparent;
+    color: var(--text-1);
+    font: 400 var(--font-read-body)/1.3 var(--sans);
+    cursor: pointer;
+
+    &:hover { border-block-end-color: var(--edge-control); }
+    &[aria-selected='true'] { border-block-end-color: var(--text-1); font-weight: 600; }
+  }
+}
+
+.panelSide {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-inline-size: 0;
+  font: 400 var(--font-read-body)/1.5 var(--sans);
+
+  p { margin: 0; }
+}
+
+.panelName {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+
+  @media (width >= 768px) { display: none; }
+}
+
+.stage[data-alone] .panelName { display: none; }
+
+.record {
+  display: grid;
+  gap: 6px;
+
+  h4 { font: 600 var(--font-read-body)/1.4 var(--sans); }
+  strong { font-weight: 600; }
+  .quiet { font-size: var(--font-read); }
+}
+
+.voice { color: var(--text-1); font-weight: 600; }
+
+.toolLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  font-size: var(--font-read);
+}
+
+.edgeKey {
+  justify-self: start;
+  min-block-size: 44px;
+  padding-inline: 16px;
+  border: 1px solid var(--edge-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  cursor: pointer;
+
+  &:hover { background: var(--bg-card); }
+}
+
+.wordKey {
+  min-block-size: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+// ── The turns before and after ──────────────────────────────────────────
+.steps {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.step {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-block-size: 44px;
+  min-inline-size: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-1);
+  font: 400 var(--font-read-body)/1.35 var(--sans);
+  text-align: start;
+  cursor: pointer;
+
+  &:hover > span:not([aria-hidden]) { text-decoration: underline; text-underline-offset: 4px; }
+
+  // Two findings would not share a phone's row.
+  @media (width < 768px) { .stepWords { display: none; } }
+}

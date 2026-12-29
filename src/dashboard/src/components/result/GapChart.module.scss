@@ -7,7 +7,7 @@
   --chart-end: 172px;
 
   display: grid;
-  gap: 8px;
+  gap: 6px;
   min-inline-size: 0;
   margin: 0;
   color: var(--text-1);
@@ -60,7 +60,7 @@
   position: relative;
   block-size: var(--chart-height);
   // The words over the line where the lead changed stand over the plot's own top.
-  margin-block-start: 24px;
+  margin-block-start: 22px;
   touch-action: pan-y;
 
   @media (width < 600px) { margin-block-start: 28px; }
@@ -217,7 +217,7 @@
 // ── The turns ───────────────────────────────────────────────────────────
 .ticks {
   position: relative;
-  block-size: 44px;
+  block-size: 42px;
   margin-inline: var(--chart-start) var(--chart-end);
 
   @media (width < 600px) { block-size: 30px; }
@@ -228,6 +228,8 @@
   inset-block-start: 0;
   display: grid;
   justify-items: center;
+  // The last turn's stands at the box's end, with no width of its own to take from it.
+  inline-size: max-content;
   translate: -50% 0;
   color: var(--text-1);
   font: 400 var(--font-read)/1.35 var(--sans);
