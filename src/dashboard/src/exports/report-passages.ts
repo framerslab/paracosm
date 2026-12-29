@@ -117,8 +117,10 @@ export function reportPassages({ reading, title, why, notes, authored, verdict, 
     line(summary, named);
     for (const side of sides) {
       const { plans, people, born, died } = turn.sides[side];
-      line(`${names[side]}. ${[...(plans.length === 1 ? [planWords(plans[0])] : []), reading.figure ? `${changeWords(reading.figure, side, turn.turn)}.` : '', `${peopleWords(people, born, died)}.`]
-        .filter(part => part && part !== '.').join(' ')}`, authored[side]);
+      const came = [...(plans.length === 1 ? [planWords(plans[0])] : []), reading.figure ? `${changeWords(reading.figure, side, turn.turn)}.` : '', `${peopleWords(people, born, died)}.`]
+        .filter(part => part && part !== '.').join(' ');
+      // A leader who stopped earlier has nothing at this turn.
+      line(came || plans.length > 0 ? `${names[side]}. ${came}`.trim() : '', authored[side]);
       for (const plan of plans) {
         line(plan.crisisWhole, plan.crisisAuthored);
         line(plan.crisisText, plan.crisisTextAuthored);

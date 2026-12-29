@@ -190,14 +190,15 @@ function readEffects(deltas: unknown, measures: ReadonlyMap<string, Measure>): P
 function readPlan(side: PairDecision | undefined, eventIndex: number, measures: Parameters<typeof readEffects>[1]): ResultPlan | null {
   if (!side?.crisis && !side?.choice && !side?.outcome) return null;
   const crisisWhole = text(side.crisis?.title);
-  const crisisText = text(side.crisis?.description) || text(side.crisis?.turnSummary);
+  const told = text(side.crisis?.description) ? 'description' : 'turnSummary';
+  const crisisText = text(side.crisis?.[told]);
   const decision = text(side.choice?.decision);
   const rationale = text(side.choice?.rationale);
   const outcome = text(side.outcome?.outcome);
   return {
     eventIndex,
     crisis: shortTitle(crisisWhole), crisisWhole, crisisText,
-    crisisAuthored: wrote(side.crisis, 'title'), crisisTextAuthored: wrote(side.crisis, 'description'),
+    crisisAuthored: wrote(side.crisis, 'title'), crisisTextAuthored: wrote(side.crisis, told),
     decision, decisionAuthored: isAiWrittenPassage(side.choice, 'decision', decision),
     rationale, rationaleAuthored: isAiWrittenPassage(side.choice, 'rationale', rationale),
     policies: (Array.isArray(side.choice?.selectedPolicies) ? side.choice.selectedPolicies as unknown[] : [])
@@ -217,20 +218,20 @@ function peopleAt(state: GameState, id: string | undefined, turn: number): numbe
   return typeof people === 'number' && Number.isFinite(people) ? people : undefined;
 }
 
-/** Born and died in a turn, as the kernel counted them when the turn opened. A turn run again from an earlier one counts as it went the last time. */
+/**
+ * Born and died in a turn, as the kernel counted them when the turn opened. A
+ * turn opens with no counts while its crisis is written and again with them,
+ * so its newest opening has them, and a turn run again from an earlier one
+ * counts as it went the last time.
+ */
 function changesOf(state: GameState, id: string | undefined, turn: number): { born: number; died: number } {
-  const events = id ? state.actors[id]?.events ?? [] : [];
-  const newest = events.findLastIndex(event => event.type === 'turn_start' && event.turn === turn);
-  const earlier = events.findLastIndex((event, i) => i < newest && event.type === 'turn_done' && (event.turn ?? 0) >= turn);
-  let born = 0;
-  let died = 0;
-  events.forEach((event, i) => {
-    if (event.type !== 'turn_start' || event.turn !== turn || i <= earlier) return;
-    born += Number(event.data.births) || 0;
-    died += Number(event.data.deaths) || 0;
-  });
-  return { born, died };
+  const opened = id ? state.actors[id]?.events.findLast(event => event.type === 'turn_start' && event.turn === turn) : undefined;
+  return { born: Number(opened?.data?.births) || 0, died: Number(opened?.data?.deaths) || 0 };
 }
+
+/** Whether a leader's turn is one of theirs that ended. A record that never says a turn is done is read by the turns it has. */
+const endedFor = (finished: RunResult['finished'], side: Side, turn: number): boolean =>
+  turn <= finished[side] || finished.every(last => last === 0);
 
 /**
  * Reads the run's result for the two leaders in `state` (the first two of its
@@ -279,8 +280,13 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
     (scored.get(metric.id)?.better ?? metric.better ?? measures.find(one => one.id === metric.id)?.better) === 'lower' ? 'lower' : 'higher';
   const labelOf = (metric: ScenarioHeaderMetric): string => scored.get(metric.id)?.label?.trim() || figureLabel(metric);
 
+  // A run saved before a header figure carried its scale reads that from the scenario's own measure too.
+  const scaled = headers?.map(metric => {
+    const measure = measures.find(one => one.id === metric.id);
+    return measure ? { ...metric, max: metric.max ?? measure.max, initial: metric.initial ?? measure.initial } : metric;
+  });
   const rows = last > 0
-    ? pairFigureRows({ ...state, actorIds: ids }, last, headers, start).map(row => readFigure(row, labelOf(row.metric), directionOf(row.metric)))
+    ? pairFigureRows({ ...state, actorIds: ids }, last, scaled, start).map(row => readFigure(row, labelOf(row.metric), directionOf(row.metric)))
     : [];
   // A figure neither leader recorded has nothing to draw or to compare.
   const figures = rows.filter(figure => figure.values.some(values => values.some(value => value !== undefined)));
@@ -306,14 +312,14 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
     return Math.max(0, ...(id ? state.actors[id]?.events ?? [] : []).flatMap(event => (
       event.type === 'turn_done' && typeof event.turn === 'number' && (upTo === undefined || event.turn <= upTo) ? [event.turn] : [])));
   }) as unknown as RunResult['finished'];
-  const until = (side: Side) => turns.filter(turn => finished[side] === 0 || turn.turn <= finished[side]);
+  const until = (side: Side) => turns.filter(turn => endedFor(finished, side, turn.turn));
   const sum = (side: Side, key: 'born' | 'died') => until(side).reduce((all, turn) => all + turn.sides[side][key], 0);
   const began = ids.map(id => {
     if (start) return start.population;
-    const first = state.actors[id]?.events.find(event => event.type === 'turn_start' && event.turn === numbers[0]);
-    const people = (first?.data.metrics as Record<string, unknown> | undefined)?.population;
+    const first = state.actors[id]?.events.find(event => event.type === 'turn_start' && event.turn === numbers[0])?.data;
+    const people = (first?.metrics as Record<string, unknown> | undefined)?.population;
     // The first turn's own births and deaths are in its opening figure.
-    return typeof people === 'number' && first ? people - (Number(first.data.births) || 0) + (Number(first.data.deaths) || 0) : null;
+    return typeof people === 'number' && Number.isFinite(people) ? people - (Number(first?.births) || 0) + (Number(first?.deaths) || 0) : null;
   });
   return {
     names, alone: ids.length < 2, figures, turns,
@@ -325,9 +331,9 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
   };
 }
 
-/** Everyone born and everyone who died in each colony up to a turn, that turn included. */
+/** Everyone born and everyone who died in each colony up to a turn, that turn included, and no further than the leader's own last. */
 export function changesUpTo(result: RunResult, turn = Number.POSITIVE_INFINITY): ReadonlyArray<{ born: number; died: number }> {
-  return SIDES.map(side => result.turns.filter(one => one.turn <= turn)
+  return SIDES.map(side => result.turns.filter(one => one.turn <= turn && endedFor(result.finished, side, one.turn))
     .reduce((all, one) => ({ born: all.born + one.sides[side].born, died: all.died + one.sides[side].died }), { born: 0, died: 0 }));
 }
 

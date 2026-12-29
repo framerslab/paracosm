@@ -136,7 +136,7 @@ function buildMarkdownExport(v: VerdictData): string {
   const lines: string[] = [];
   lines.push('# Simulation Verdict');
   lines.push('');
-  lines.push(`**Winner:** ${v.winner === 'tie' ? 'Tie' : v.winnerName}`);
+  lines.push(`**Winner:** ${v.winner === 'tie' ? 'Tie' : v.winnerName || (v.winner === 'B' ? v.leaderB?.name : v.leaderA?.name) || v.winner}`);
   lines.push('');
   lines.push(`> ${v.headline}`);
   lines.push('');
@@ -145,7 +145,7 @@ function buildMarkdownExport(v: VerdictData): string {
   lines.push('## Key Divergence');
   lines.push('');
   lines.push(v.keyDivergence);
-  if (v.reasoning?.trim()) lines.push('', '## Reasoning', '', v.reasoning.trim());
+  if (typeof v.reasoning === 'string' && v.reasoning.trim()) lines.push('', '## Reasoning', '', v.reasoning.trim());
   if (v.scores) {
     lines.push('');
     lines.push('## Scores');

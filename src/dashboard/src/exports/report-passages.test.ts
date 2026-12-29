@@ -74,6 +74,17 @@ test('a turn holds both leaders’ crises, choices, reasons and reports, each un
   assert.equal(turn.find(passage => passage.text.startsWith('Liam Kowalski'))!.authored, true);
 });
 
+test('a leader who stopped earlier has no line at the turns after it', () => {
+  const [first, second, ...rest] = result.turns;
+  const none = { plans: [], people: undefined, born: 0, died: 0 };
+  const cut = { ...result, finished: [6, 1] as const, turns: [first, { ...second, sides: [second.sides[0], none] as const }, ...rest] };
+  const passages = reportPassages({ ...content, reading: { ...reading, result: cut, figure: null } });
+  const at = passages.findIndex(passage => passage.heading.startsWith('Turn 2'));
+  const turn = passages.slice(at + 1, passages.findIndex(passage => passage.heading.startsWith('Turn 3'))).map(passage => passage.text);
+  assert.ok(turn.some(text => text.startsWith('Aria Chen. ')));
+  assert.ok(!turn.some(text => /^Dietrich Voss\.?$/.test(text.trim())), turn.join('\n'));
+});
+
 test('the figures, the people and the details read as lines of their own', () => {
   const lines = reportPassages(content).map(passage => plain(passage.text));
   assert.ok(lines.includes('Survival: Aria Chen 5.6, Dietrich Voss 8.7.'), lines.filter(line => line.startsWith('Survival')).join());

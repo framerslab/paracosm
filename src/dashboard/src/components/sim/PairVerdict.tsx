@@ -71,12 +71,14 @@ export function pairOutcome(verdict: Record<string, unknown>, names?: readonly [
  * the same leader.
  */
 export function PairVerdict({ run, verdict, reading, names, authoredNames, fictionNote, colonies, trace, pending, onReport, next, talk, pick = null, reveal = false }: PairVerdictProps) {
-  // Read once, as the verdict comes on screen: a later change of the playhead replays nothing.
-  const [revealing] = useState(reveal);
-  const [draws] = useState(() => !pending && !drawnRuns.has(run));
+  // Read once, as the result comes on screen, at once or when the verdict the page waited for is here: a later change of
+  // the playhead replays nothing.
+  const shown = !pending && reading !== null;
+  const [entrance, setEntrance] = useState<{ reveals: boolean; draws: boolean } | null>(null);
+  if (shown && entrance === null) setEntrance({ reveals: reveal, draws: !drawnRuns.has(run) });
   useEffect(() => {
-    if (!pending) drawnRuns.add(run);
-  }, [pending, run]);
+    if (shown) drawnRuns.add(run);
+  }, [shown, run]);
 
   // The pick this run took from Run, against the winner the judge named.
   const picked = pick && !pending ? pickLine(pick.side, verdict, names) : null;
@@ -95,10 +97,10 @@ export function PairVerdict({ run, verdict, reading, names, authoredNames, ficti
   }
 
   return (
-    <section aria-label="Verdict" className={styles.verdict} data-reveal={revealing || undefined}>
+    <section aria-label="Verdict" className={styles.verdict} data-reveal={entrance?.reveals || undefined}>
       <RunResultView result={reading.result} title={reading.title} why={reading.why} figure={reading.figure} nouns={reading.nouns}
         authored={authoredNames} verdict={isJudgedPairVerdict(verdict) ? verdict : null} headingId="watch-verdict-outcome"
-        className={styles.result} timeOf={reading.timeOf} draws={draws} colonies={colonies}
+        className={styles.result} timeOf={reading.timeOf} draws={entrance?.draws} colonies={colonies}
         note={(picked || fictionNote) && <>
           {picked && <p className={styles.note} data-testid="pick-line">
             <AiWritten authored={authoredNames[0] || authoredNames[1]}>{picked.words}</AiWritten>

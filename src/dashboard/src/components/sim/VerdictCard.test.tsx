@@ -62,3 +62,9 @@ test('the markdown copy keeps the judge’s reasoning whole, and has no empty pa
   assert.ok(copied.includes(`## Key Divergence\n\nStub.\n\n## Reasoning\n\n${reasoning}\n\n## Scores`), copied);
   assert.doesNotMatch(without, /Reasoning/);
 });
+
+test('the markdown copy of a verdict saved without its winner’s name takes it from the leaders', () => {
+  const old = { ...verdict([]), winnerName: undefined, reasoning: 12 };
+  assert.match(verdictMarkdown(old), /\*\*Winner:\*\* Noor\n/);
+  assert.match(verdictMarkdown({ ...old, winner: 'A' }), /\*\*Winner:\*\* Lee\n/);
+});

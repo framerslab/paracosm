@@ -73,7 +73,7 @@ export function PeopleFates({ fates, recorded, result, nouns, authored, places }
       {fates.length > FIRST && <button type="button" className={styles.more} aria-expanded={all} onClick={() => setAll(!all)}>{all ? `Show the first ${FIRST}` : `Show all ${fates.length}`}</button>}
       <ul className={styles.counts}>
         {sides.map(side => <li key={side}>
-          <SideMark side={side} /><span><AiWritten authored={authored[side]}>{result.names[side]}</AiWritten>: {peopleWords(result.alive[side], result.born[side], result.died[side]) || `no ${people ? figureNoun(people, nouns) : 'people'} recorded`}{behind && `, at turn ${result.finished[side]}`}</span>
+          <SideMark side={side} /><span><AiWritten authored={authored[side]}>{result.names[side]}</AiWritten>: {peopleWords(result.alive[side], result.born[side], result.died[side]) || `no ${people ? figureNoun(people, nouns) : 'people'} recorded`}{behind && result.finished[side] > 0 && `, at turn ${result.finished[side]}`}</span>
         </li>)}
       </ul>
     </div>

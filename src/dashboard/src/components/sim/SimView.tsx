@@ -38,8 +38,7 @@ import { PairFigures } from './PairFigures';
 import { pairFigureRows } from './pair-figures';
 import { CohortResult } from '../result/CohortResult';
 import { cohortTitle } from '../result/cohort';
-import { PLAIN_NOUNS } from '../result/result-words';
-import { useRunResult } from '../result/useRunResult';
+import { nounsOf, useRunResult } from '../result/useRunResult';
 import { EmptyTab } from '../layout/EmptyTab';
 import { useOnePressStage, onePressWaitCarried } from '../quickstart/first-screen/onePress';
 import { OnePressStatus } from './OnePressStatus';
@@ -84,6 +83,8 @@ interface SimViewProps {
   runStarting?: boolean;
   openReportTurn?: (href: string) => void;
   verdict?: Record<string, unknown> | null;
+  /** The leader of a run that went on from a turn of an earlier one, which nobody judges; null for any other run. */
+  runAgain?: string | null;
   /** Names the run the page shows. What the verdict's export key said
    *  about one run never shows on the next, the same saved file loaded
    *  again included. */
@@ -116,7 +117,7 @@ interface SimViewProps {
 // turn-aligned grid groups events by turn across both leaders so the
 // per-leader column is no longer a meaningful unit.
 
-export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, verdictNext, pick = null, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, shownRun, retryColony, liveRun = false, launching = false, twin = null, twinPending = false, askedTurn = null, talk }: SimViewProps) {
+export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pair, runFacts, readerStopped, onOpenReport, verdictNext, pick = null, watchRun = false, sseStatus, feedRead, scenarioRetrying, feedFailed = false, retryFeed, runStarting, openReportTurn, verdict, runAgain = null, shownRun, retryColony, liveRun = false, launching = false, twin = null, twinPending = false, askedTurn = null, talk }: SimViewProps) {
   const scenario = useScenarioContext();
   // A digital twin has a view of its own. Its one leader does not slot into
   // the parallel-actor layout, so mixing the two would only confuse the read.
@@ -251,7 +252,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // The pair's result, read once its end is on screen.
   const reading = useRunResult({
     wanted: atEnd, state, headers: headerMetrics, measures: runScenario?.ui.measures, start: runFacts?.startingColony,
-    verdict, over: true, stopped: false, scenario: runScenario,
+    verdict, over: true, stopped: false, scenario: runScenario, again: runAgain,
   });
   // What the fields and the trace share: the lines as they come, the marks, and the pinned card.
   const snapshots = useVizSnapshots(useMemo(() => pair || cohort ? state : { ...state, actorIds: [] }, [state, pair, cohort]));
@@ -368,7 +369,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     ? <Fragment key="verdict">
       {verdict.mode === 'cohort'
         ? <section aria-label="Verdict" className={styles.cohortVerdict}>
-          <CohortResult key={shownRun} headingId="watch-verdict-outcome" verdict={verdict} cohort={null} nouns={PLAIN_NOUNS}
+          <CohortResult key={shownRun} headingId="watch-verdict-outcome" verdict={verdict} cohort={null} nouns={nounsOf(runScenario)}
             authored={state.actorIds.map(id => state.actors[id]?.leader?.aiAuthorship?.fields.includes('name') === true)}
             title={cohortTitle({ verdict, leaders: state.actorIds.length, turn: state.turn, maxTurns: state.maxTurns, playing: false })} />
         </section>

@@ -2601,6 +2601,7 @@ function AppContent() {
                     pairTurns={pairWatch ? pairTurns : cohortTurns}
                     stoppedPair={stoppedPair}
                     verdict={pairWatch ? ownVerdict : readVerdict}
+                    runAgain={runAgain}
                     pairWatch={pairWatch}
                     runFacts={sse.runFacts}
                     readerStopped={readerStopped}

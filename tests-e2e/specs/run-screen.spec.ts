@@ -1801,6 +1801,8 @@ test('a run’s end is told once: by Watch where it shows, by one notice on anot
           await expect(verdictRegion(page).getByRole('heading', { name: WINS, exact: true })).toBeVisible();
           // The figure's line ends at the last turn, under the year the run counts it as.
           if (width >= 600) await expect(verdictRegion(page).locator('[data-figure]')).toContainText('62075');
+          // Its lines and the scores' bars draw themselves as the verdict the page waited for comes in.
+          await expect(verdictRegion(page).locator('[data-draws]')).toHaveCount(2);
           await expectNoEndNotice(page, runKey);
           // An end seen on Watch is not told again on the way to another tab.
           await openTab(page, 'reports');

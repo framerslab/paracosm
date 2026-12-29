@@ -23,6 +23,17 @@ test('the letters of a saved verdict read as the leaders', () => {
   // Many things follow a verb, since no article stands before them.
   assert.equal(named('A protected colonists; B lost more people. A reduced rations by half.'), 'Aria Chen protected colonists; Dietrich Voss lost more people. Aria Chen reduced rations by half.');
   assert.equal(named('A secured the water loop. A collapsed, B did not. A recovered.'), 'Aria Chen secured the water loop. Aria Chen collapsed, Dietrich Voss did not. Aria Chen recovered.');
+  // The other leader, a vowel, a figure and the clause's end never follow an article.
+  assert.equal(named('A beats B on food. A outspent B by far. B held 43 — A 37.'), 'Aria Chen beats Dietrich Voss on food. Aria Chen outspent Dietrich Voss by far. Dietrich Voss held 43 — Aria Chen 37.');
+  assert.equal(named('Population: A 37, B 43. Morale: A (99.1%) vs B (98.5%).\nWinner: B. Second: A.'),
+    'Population: Aria Chen 37, Dietrich Voss 43. Morale: Aria Chen (99.1%) vs Dietrich Voss (98.5%).\nWinner: Dietrich Voss. Second: Aria Chen.');
+  assert.equal(named('B Beats A In Food, B Leads A By Far'), 'Dietrich Voss Beats Aria Chen In Food, Dietrich Voss Leads Aria Chen By Far');
+});
+
+test('a letter in a person’s name is theirs', () => {
+  const own = (text: string) => withLeaderNames(text, ['Lyndon B. Johnson', 'A. Macdonald']);
+  assert.equal(own('Lyndon B. Johnson held a clear edge, and B fell back.'), 'Lyndon B. Johnson held a clear edge, and A. Macdonald fell back.');
+  assert.equal(own('Winner: A. Macdonald, by more than A had.'), 'Winner: A. Macdonald, by more than Lyndon B. Johnson had.');
 });
 
 test('the article, and a letter that names something else, stay as they are', () => {
@@ -38,6 +49,8 @@ test('the article, and a letter that names something else, stay as they are', ()
     'An A/B test of vitamin B12 and vitamin B.',
     'Modules A and B failed, and so did Tanks A or B.',
     'She said “A quiet poison” again.',
+    'After A Slow Start, Food Grew. Voss gambled — A bold move. Result: A 12-point lead. A one-off gain. A European loan.',
+    'The U.S.A. sent word, and so did Mary B. Shelley and John A. Macdonald.',
   ]) assert.equal(named(text), text);
 });
 

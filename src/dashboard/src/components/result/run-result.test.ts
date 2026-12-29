@@ -11,6 +11,7 @@ import { computeGameState } from '../../hooks/useGameState';
 import type { ScenarioHeaderMetric } from '../../hooks/useScenario';
 import type { SimEvent } from '../../hooks/useSSE';
 import { changesUpTo, endValues, lastTogether, leadOf, leadStrength, readRunResult, storyFigure, valuesAt, winnerOf, type PlanEffect, type ResultFigure, type ResultPlan, type RunResult } from './run-result';
+import { resultStateOf } from './useRunResult';
 import { amountWords, beganWith, changeWords, chartWords, figureNoun, figureTitle, headline, isMany, leadChange, leadSummary, levelWords, peopleWords, plainNumber, planWords, reason, turnFindings, valueWords, type ResultState } from './result-words';
 
 const frames = gunzipSync(readFileSync(new URL('../../../../../tests-e2e/fixtures/example-run.jsonl.gz', import.meta.url)))
@@ -255,6 +256,53 @@ describe('other ends', () => {
     const run = readRunResult({ state: computeGameState([roster, ...turn(1, 1), ...turn(2, 2), ...turn(3, 4), ...turn(2, 5), ...turn(3, 6)], true), headers: [HEADERS[0]] });
     assert.deepEqual(run.turns.map(one => one.sides[0].born), [1, 5, 6]);
     assert.equal(headline({ ...run, alone: false }, { kind: 'again', leader: 'Mira Sol' }, null, NOUNS), 'Mira Sol’s colony, run again');
+    // Turn 3 was still under way when the run stopped, and ran again from turn 1.
+    const cut = readRunResult({ state: computeGameState([roster, ...turn(1, 1), ...turn(2, 2), ...turn(3, 4).slice(0, 2), ...turn(2, 5), ...turn(3, 6)], true), headers: [HEADERS[0]] });
+    assert.deepEqual(cut.turns.map(one => one.sides[0].born), [1, 5, 6]);
+  });
+
+  it('counts nothing of a leader who finished no turn, nor of the turn one stopped in', () => {
+    const roster = { type: 'status', leader: '', data: { phase: 'parallel', maxTurns: 3, actors: ['Mira Sol', 'Theo Reyes'].map(name => ({ name, archetype: '', unit: '', hexaco: {} })) } } as unknown as SimEvent;
+    const turn = (leader: string, n: number, births: number, deaths: number, done = true) => [
+      { type: 'turn_start', leader, data: { turn: n, time: n, births, deaths, metrics: { population: 30 } } },
+      ...(done ? [{ type: 'turn_done', leader, data: { turn: n, time: n, metrics: { population: 30 } } }] : []),
+    ] as unknown as SimEvent[];
+    const read = (...events: SimEvent[][]) => readRunResult({ state: computeGameState([roster, ...events.flat()], true), headers: [HEADERS[0]] });
+    const none = read(turn('Mira Sol', 1, 2, 0), turn('Theo Reyes', 1, 1, 3, false), turn('Mira Sol', 2, 1, 1));
+    assert.deepEqual([none.finished, none.alive, none.born, none.died], [[2, 0], [30, undefined], [3, 0], [1, 0]]);
+    const early = read(turn('Mira Sol', 1, 1, 0), turn('Theo Reyes', 1, 1, 0), turn('Mira Sol', 2, 1, 0), turn('Theo Reyes', 2, 0, 4, false));
+    assert.deepEqual(changesUpTo(early, 2), [{ born: 2, died: 0 }, { born: 1, died: 0 }]);
+    // A record that never says a turn is done is read by the turns it has.
+    const old = read(turn('Mira Sol', 1, 2, 0, false), turn('Theo Reyes', 1, 1, 3, false));
+    assert.deepEqual([old.born, old.died, changesUpTo(old)], [[2, 1], [0, 3], [{ born: 2, died: 0 }, { born: 1, died: 3 }]]);
+  });
+
+  it('reads a frame that came with nothing in it, and a crisis told only in its summary', () => {
+    const roster = { type: 'status', leader: '', data: { phase: 'parallel', maxTurns: 1, actors: ['Mira Sol', 'Theo Reyes'].map(name => ({ name, archetype: '', unit: '', hexaco: {} })) } } as unknown as SimEvent;
+    const run = readRunResult({ state: computeGameState([roster,
+      { type: 'event_start', leader: 'Mira Sol', data: { turn: 1, time: 1, eventIndex: 0, title: 'A leak', turnSummary: 'The loop leaks.', aiWrittenFields: ['title', 'turnSummary'] } },
+      { type: 'turn_done', leader: 'Mira Sol', data: { turn: 1, time: 1 } }, { type: 'turn_done', leader: 'Theo Reyes', data: { turn: 1, time: 1 } },
+    ] as unknown as SimEvent[], true), headers: [HEADERS[0]] });
+    assert.deepEqual([run.startedWith, run.alive, run.born], [null, [undefined, undefined], [0, 0]]);
+    const [plan] = run.turns[0].sides[0].plans;
+    assert.deepEqual([plan.crisisText, plan.crisisTextAuthored], ['The loop leaks.', true]);
+  });
+
+  it('reads a percentage’s scale from the scenario’s measure where the run saved its header without it', () => {
+    const saved: ScenarioHeaderMetric = { id: 'hull', format: 'percent', label: 'Hull Integrity' };
+    const roster = { type: 'status', leader: '', data: { phase: 'parallel', maxTurns: 1, actors: ['Mira Sol', 'Theo Reyes'].map(name => ({ name, archetype: '', unit: '', hexaco: {} })) } } as unknown as SimEvent;
+    const events = ['Mira Sol', 'Theo Reyes'].map((leader, side) => ({ type: 'turn_done', leader, data: { turn: 1, time: 1, metrics: { hull: side === 0 ? 70 : 90 } } }) as unknown as SimEvent);
+    const run = readRunResult({ state: computeGameState([roster, ...events], true), headers: [saved], measures: [{ ...saved, max: 100, initial: 100 }] });
+    assert.deepEqual(valuesAt(run.figures[0]), [70, 90]);
+  });
+
+  it('calls a close win clear only where the judge’s scores put its winner ahead', () => {
+    const scores = (a: number, b: number) => ({ a: { survival: a, prosperity: a, morale: a, innovation: a }, b: { survival: b, prosperity: b, morale: b, innovation: b } });
+    const clear = (winner: string, a: number, b: number) => {
+      const state = resultStateOf({ verdict: { mode: 'pair', winner, scores: scores(a, b) }, over: true, stopped: false, newest: 3 });
+      return state.kind === 'judged' ? state.clear : undefined;
+    };
+    assert.deepEqual([clear('A', 7, 6), clear('B', 6, 7), clear('A', 6, 7), clear('A', 7, 6.9), clear('tie', 7, 6)], [true, true, false, false, false]);
   });
 
   it('says one risk as one, one crisis as one, and nothing of a first turn that has not ended', () => {

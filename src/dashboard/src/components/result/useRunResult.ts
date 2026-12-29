@@ -11,7 +11,7 @@ import type { RunFacts } from '../../hooks/useSSE';
 import { isJudgedPairVerdict } from '../sim/verdict-stats';
 import { PLAIN_NOUNS, headline, reason, turnFindings, type ResultNouns, type ResultState, type TurnWords } from './result-words';
 import { readScores } from './JudgeScores';
-import { SIDES, readRunResult, storyFigure, winnerOf, type ResultFigure, type RunResult } from './run-result';
+import { otherSide, readRunResult, storyFigure, winnerOf, type ResultFigure, type RunResult, type Side } from './run-result';
 
 export interface RunResultReading {
   result: RunResult;
@@ -34,11 +34,12 @@ export function nounsOf(scenario: Pick<ScenarioClientPayload, 'labels'> | undefi
   };
 }
 
-/** Whether the judge's four scores together put one leader a tenth or more ahead of the other. */
-function scoredClear(verdict: Record<string, unknown> | null | undefined): boolean {
+/** Whether the judge's four scores together put the winner it named a tenth or more ahead of the other. */
+function scoredClear(verdict: Record<string, unknown> | null | undefined, winner: Side | null): boolean {
+  if (winner === null) return false;
   const rows = readScores(verdict).filter(row => row.values.every(value => value !== undefined));
-  const [a, b] = SIDES.map(side => rows.reduce((sum, row) => sum + row.values[side]!, 0));
-  return Math.max(a, b) > 0 && Math.abs(a - b) / Math.max(a, b) >= 0.1;
+  const [won, lost] = [winner, otherSide(winner)].map(side => rows.reduce((sum, row) => sum + row.values[side]!, 0));
+  return won > 0 && (won - lost) / won >= 0.1;
 }
 
 /** Where a run stands, for its headline: judged, over with no verdict, stopped, or still playing. */
@@ -51,7 +52,10 @@ export function resultStateOf({ verdict, over, stopped, newest, again = null }: 
   /** The leader of a run that went on from a turn of an earlier one. */
   again?: string | null;
 }): ResultState {
-  if (isJudgedPairVerdict(verdict ?? null)) return { kind: 'judged', winner: winnerOf(verdict) ?? null, clear: scoredClear(verdict) };
+  if (isJudgedPairVerdict(verdict ?? null)) {
+    const winner = winnerOf(verdict) ?? null;
+    return { kind: 'judged', winner, clear: scoredClear(verdict, winner) };
+  }
   if (stopped) return { kind: 'stopped', turn: newest };
   if (!over) return { kind: 'playing', turn: newest };
   return again === null ? { kind: 'unjudged' } : { kind: 'again', leader: again };
