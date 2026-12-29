@@ -1,0 +1,31 @@
+/** The judge's letters read as the leaders' names, on what judges have written. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { withLeaderNames } from './leaderNames';
+
+const NAMES = ['Aria Chen', 'Dietrich Voss'] as const;
+const named = (text: string) => withLeaderNames(text, NAMES);
+
+test('the letters of a saved verdict read as the leaders', () => {
+  assert.equal(
+    named('B’s most consequential edge was the food-and-infrastructure buildout: 113 months of food and 15 modules versus A’s 42.7 months and 6.69 modules, paired with fewer deaths.'),
+    'Dietrich Voss’s most consequential edge was the food-and-infrastructure buildout: 113 months of food and 15 modules versus Aria Chen’s 42.7 months and 6.69 modules, paired with fewer deaths.',
+  );
+  assert.equal(named('- Morale: A leads 99.1% vs 98.5%, a tiny edge of 0.6 points. A’s charismatic style kept spirits higher.'),
+    '- Morale: Aria Chen leads 99.1% vs 98.5%, a tiny edge of 0.6 points. Aria Chen’s charismatic style kept spirits higher.');
+  assert.equal(named('Power: A leads 707 vs 465. A clearly prioritized energy; A converted effort into power, but B wins population.'),
+    'Power: Aria Chen leads 707 vs 465. Aria Chen clearly prioritized energy; Aria Chen converted effort into power, but Dietrich Voss wins population.');
+  assert.equal(named('Leader A forged 9 tools and Colony B 10. Therefore B wins.'), 'Aria Chen forged 9 tools and Dietrich Voss 10. Therefore Dietrich Voss wins.');
+  assert.equal(named('A and B both kept morale high.'), 'Aria Chen and Dietrich Voss both kept morale high.');
+});
+
+test('the article, and a letter that names something else, stay as they are', () => {
+  for (const text of [
+    'A bold, exploratory approach delivered higher power.',
+    'The run was close. A single tank failed in turn 2.',
+    'Notes:\n- A red-team paper went public.',
+    'They fell back to Plan B after Tank A leaked.',
+    'An A/B test of vitamin B12 and vitamin B.',
+    'She said “A quiet poison” again.',
+  ]) assert.equal(named(text), text);
+});

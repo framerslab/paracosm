@@ -843,6 +843,8 @@ REASONING: populate the "reasoning" field of your JSON response with a numbered 
   (5) The single most impactful divergence: ${words.eventSingular} response, resource decision, tool strategy, or emergent behavior. Name it precisely.
   (6) Weighing the scores and the tradeoffs, who won and why.
 
+In every sentence you write (reasoning, headline, summary, keyDivergence) call the two leaders by name: ${a.leader.name} and ${b.leader.name}. Their readers never see the letters A and B, which are labels for the "winner" and "scores" fields alone.
+
 Then fill out:
   winner: "A" or "B" or "tie"
   winnerName: the winning leader's name, or "Tie" for a tie
