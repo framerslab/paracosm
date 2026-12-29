@@ -15,6 +15,7 @@
  * Pictures go to test-pictures/chat-links/.
  */
 import { test, expect, type Browser, type Page, type TestInfo } from '@playwright/test';
+import { reportStage } from '../support/report-turn.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The saved run is read on a local server.');
 
@@ -77,8 +78,11 @@ for (const [width, height, look] of [[1440, 900, 'dark'], [390, 844, 'light']] a
     const saved = await savedRun(request);
     const { context, page } = await open(browser, info, width, height, look, `/sim?replay=${encodeURIComponent(saved)}&tab=reports`);
     try {
-      const underAria = page.getByRole('link', { name: /^Talk with .+ in Aria Chen's colony$/ });
-      const underVoss = page.getByRole('link', { name: /^Talk with .+ in Dietrich Voss's colony$/ });
+      // The people who spoke in the turn on screen stand on a tab of it, each leader's on their own side.
+      const stage = reportStage(page);
+      await stage.getByRole('tab', { name: 'People', exact: true }).click({ timeout: 30_000 });
+      const underAria = stage.getByRole('link', { name: /^Talk with .+ in Aria Chen's colony$/ });
+      const underVoss = stage.getByRole('link', { name: /^Talk with .+ in Dietrich Voss's colony$/ });
       await expect(underAria.first()).toBeVisible({ timeout: 30_000 });
       await expect(underVoss.first()).toBeVisible();
       const link = underAria.first();
@@ -121,7 +125,8 @@ test("a name in the other colony's column opens Chat in that colony", async ({ b
   const saved = await savedRun(request);
   const { context, page } = await open(browser, info, 1440, 900, 'dark', `/sim?replay=${encodeURIComponent(saved)}&tab=reports`);
   try {
-    const link = page.getByRole('link', { name: /^Talk with .+ in Dietrich Voss's colony$/ }).first();
+    await reportStage(page).getByRole('tab', { name: 'People', exact: true }).click({ timeout: 30_000 });
+    const link = reportStage(page).getByRole('link', { name: /^Talk with .+ in Dietrich Voss's colony$/ }).first();
     await expect(link).toBeVisible({ timeout: 30_000 });
     const name = (await link.innerText()).trim();
     await link.click();

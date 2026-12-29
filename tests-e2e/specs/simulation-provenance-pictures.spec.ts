@@ -39,6 +39,7 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1440, height: 960 
 
       await openTab(page, 'reports');
       const report = page.getByRole('region', { name: 'Turn-by-turn report' });
+      await report.getByRole('tab', { name: 'Reports', exact: true }).click();
       const summary = report.getByText('Pressure held overnight.', { exact: true }).filter({ visible: true }).first();
       await summary.scrollIntoViewIfNeeded();
       await settle(summary);

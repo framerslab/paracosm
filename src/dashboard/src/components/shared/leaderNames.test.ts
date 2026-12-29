@@ -1,7 +1,7 @@
 /** The judge's letters read as the leaders' names, on what judges have written. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { withLeaderNames } from './leaderNames';
+import { namedVerdict, withLeaderNames } from './leaderNames';
 
 const NAMES = ['Aria Chen', 'Dietrich Voss'] as const;
 const named = (text: string) => withLeaderNames(text, NAMES);
@@ -28,4 +28,18 @@ test('the article, and a letter that names something else, stay as they are', ()
     'An A/B test of vitamin B12 and vitamin B.',
     'She said “A quiet poison” again.',
   ]) assert.equal(named(text), text);
+});
+
+test('a pair’s verdict is read with the names in every field the judge wrote, and the recorded one stays as it was', () => {
+  const recorded = {
+    winner: 'B', winnerName: 'Dietrich Voss', leaderA: { name: 'Aria Chen' }, leaderB: { name: 'Dietrich Voss' },
+    headline: 'B wins on food', summary: 'A spent more.', keyDivergence: 'B’s edge was food.', reasoning: '- Morale: A leads.', scores: { a: {}, b: {} },
+  };
+  const before = JSON.stringify(recorded);
+  assert.deepEqual(namedVerdict(recorded), {
+    ...recorded, headline: 'Dietrich Voss wins on food', summary: 'Aria Chen spent more.', keyDivergence: 'Dietrich Voss’s edge was food.', reasoning: '- Morale: Aria Chen leads.',
+  });
+  assert.equal(JSON.stringify(recorded), before);
+  // No pair, or no names: nothing to put in the letters' place.
+  for (const other of [null, { mode: 'cohort', winner: 'Aria Chen', summary: 'A and B' }, { winner: 'A', summary: 'A leads.' }]) assert.equal(namedVerdict(other), other);
 });

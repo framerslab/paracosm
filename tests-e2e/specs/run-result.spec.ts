@@ -40,7 +40,7 @@ const FINDINGS = [
 type Frame = [event: string, data: Record<string, unknown>];
 const recorded = gunzipSync(readFileSync(new URL('../fixtures/example-run.jsonl.gz', import.meta.url)))
   .toString('utf8').trim().split('\n').map(line => JSON.parse(line) as Frame);
-const verdict = recorded.find(([event]) => event === 'verdict')![1] as { reasoning: string; summary: string; scores: Record<'a' | 'b', Record<string, number>> };
+const verdict = recorded.find(([event]) => event === 'verdict')![1] as { reasoning: string; summary: string; verdictModel?: string; scores: Record<'a' | 'b', Record<string, number>> };
 
 test.use({ baseURL: SERVER });
 test.beforeAll(() => { mkdirSync(PICTURES, { recursive: true }); });
@@ -85,7 +85,7 @@ const boxOf = async (part: Locator) => {
   return box!;
 };
 
-const result = (page: Page) => page.getByRole('region', { name: 'Verdict', exact: true });
+const result = (page: Page) => page.getByTestId('run-result');
 const report = (page: Page) => page.getByRole('region', { name: 'Turn-by-turn report', exact: true });
 const stage = (page: Page) => page.getByTestId('turn-stage');
 const reasonsKey = (page: Page) => result(page).getByRole('button', { name: /^The judge’s reasons/ });
@@ -214,12 +214,16 @@ test('the judge’s reasons open in place with its words, its model and a copy o
     await reasonsKey(page).click();
     await expect(reasonsKey(page)).toHaveAttribute('aria-expanded', 'true');
     const reasons = page.getByTestId('judge-reasons');
-    await expect(reasons).toContainText('Judged by ');
+    // This run was saved before a verdict named its judge.
+    expect(verdict.verdictModel).toBeUndefined();
+    await expect(reasons.getByText(/^Judged by/)).toHaveCount(0);
     await expect(reasons.locator('[data-ai-generated="true"]').first(), 'the judge’s words carry their author’s mark').toBeVisible();
     await expect(reasons.getByRole('button', { name: 'Copy the verdict', exact: true })).toBeVisible();
     // The judge wrote of "A" and "B": the page says their names.
-    expect(`${verdict.reasoning} ${verdict.summary}`, 'the recorded words hold the letters').toMatch(/\b[AB]\b/);
-    expect(await reasons.innerText()).not.toMatch(/(?:\b(?:Leader|Colony|Commander) |\(|^)[AB]\b(?!\.)/m);
+    expect(verdict.reasoning, 'the recorded words hold the letters').toMatch(/\bB leads 43 vs 37/);
+    await expect(reasons).toContainText('Dietrich Voss leads 43 vs 37');
+    await expect(reasons).toContainText('Aria Chen leads 99.1% vs 98.5%');
+    expect((await reasons.innerText()).match(/\bB(?:['’]s)? |\bA(?:['’]s)? (?:leads|led|has|had|is|was)\b/g) ?? []).toEqual([]);
     await picture(page, 'watch-1440-dark-reasons');
     await reasonsKey(page).click();
     await expect(page.getByTestId('judge-reasons')).toHaveCount(0);
@@ -386,7 +390,7 @@ test('Play runs the lines, the colonies and the words from turn 1 to the end tog
 
 test('the lines draw themselves once as the verdict comes on screen, and under reduced motion everything stands complete', async ({ browser }) => {
   const running = (page: Page) => page.evaluate(() => document.getAnimations()
-    .filter(one => (one.effect as KeyframeEffect).target instanceof Element && ((one.effect as KeyframeEffect).target as Element).closest('[data-testid="run-result"]')).length);
+    .filter(one => one.playState === 'running' && (one.effect as KeyframeEffect).target instanceof Element && ((one.effect as KeyframeEffect).target as Element).closest('[data-testid="run-result"]')).length);
   const moving = await open(browser, { motion: 'no-preference', at: '&tab=sim&watchTurn=6' });
   try {
     await expect(line(moving.page)).toHaveAttribute('aria-valuenow', '6', { timeout: 30_000 });
@@ -440,7 +444,7 @@ test('a tie, a run no judge scored and one that ends with one leader each say wh
   try {
     await expect(heading(none.page, 'No verdict came back for this run')).toBeVisible({ timeout: 30_000 });
     // Its figures and its colonies still stand, with no scores and no judge's words.
-    await expect(none.page.getByTestId('result-reason')).toContainText('Dietrich Voss’s colony ended with more than twice the food.');
+    await expect(none.page.getByTestId('result-reason')).toContainText('Dietrich Voss’s colony ended with more than twice the food reserve.');
     await expect(foodChart(result(none.page))).toBeVisible();
     await expect(none.page.getByTestId('judge-scores')).toHaveCount(0);
     await expect(reasonsKey(none.page)).toHaveCount(0);

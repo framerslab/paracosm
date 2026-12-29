@@ -325,8 +325,10 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     </>;
   };
 
+  // Who led is asked of two leaders with figures; a pair recorded without any has none to compare.
+  const compares = !result.alone && (cohort || result.figures.length > 0);
   const sections: ReportSection[] = [
-    ['summary', 'Result'], ...(result.alone ? [] : [['led', 'Who led'] as const]), ['turns', 'Turns'],
+    ['summary', 'Result'], ...(compares ? [['led', 'Who led'] as const] : []), ['turns', 'Turns'],
     ...(result.alone ? [] : [['people', 'People'] as const]), ['toolbox', 'Tools'], ['references', 'Sources'], ['report-details', 'Details'],
   ];
 
@@ -371,7 +373,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       <div ref={scroller} className={`reports-content ${styles.scroll}`} role="region" aria-label="Turn-by-turn report" data-report-turn={whole ? 'end' : turn}>
         {again.notice}
 
-        <section id="summary" className={styles.summary}>
+        <section id="summary" aria-label="Result" className={styles.summary}>
           {cohort && <>
             <div className={styles.cohortHead}>
               <h1 tabIndex={-1} className={styles.cohortTitle}>{cohortTitle}</h1>
@@ -387,10 +389,10 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
           <RunResultView result={result} title={title} why={why} figure={figure} nouns={nouns} authored={authored} verdict={judged}
             as={cohort ? 'h2' : 'h1'} headingId="report-result" keys={cohort ? undefined : keys}
             note={!cohort && (shareNote || fiction) ? <>{shareNote}{fiction && <p className={styles.quiet}>{fiction}</p>}</> : undefined}
-            at={at} turnWords={turnWords} timeOf={timeOf} onTurn={next => openTurn(next)} draws={draws} colonies={colonies('result')} className={styles.result} />
+            at={at} turnWords={turnWords} timeOf={timeOf} onTurn={next => openTurn(next)} draws={draws} copyAs="markdown" colonies={colonies('result')} className={styles.result} />
         </section>
 
-        {!result.alone && <section id="led" className={styles.section}>
+        {compares && <section id="led" className={styles.section}>
           <h2 tabIndex={-1}>Who led, turn by turn</h2>
           {!cohort && <p className={styles.lead}>{leadSummary(result, nouns).join(' ')}</p>}
           <LeadMatrix figures={result.figures} names={names} authored={authored} nouns={nouns} turn={turn} timeOf={timeOf} onTurn={next => openTurn(next)} />
@@ -449,7 +451,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
             {state.cost && state.cost.llmCalls > 0 && <div>
               <dt>Cost</dt>
               <dd>{runCostWords(state.cost.totalCostUSD)}{' '}
-                <button type="button" className={styles.wordKey} onClick={() => setCostOpen(true)}>What it went on</button>
+                <button type="button" className={styles.wordKey} onClick={() => setCostOpen(true)}>Cost breakdown</button>
               </dd>
             </div>}
           </dl>

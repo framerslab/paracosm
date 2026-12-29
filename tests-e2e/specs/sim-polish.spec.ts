@@ -389,7 +389,7 @@ for (const width of [390, 1440]) {
         }
         expect(recordedRun, 'the replay fixture contains a run with recorded usage').toBeDefined();
         await page.goto(origin + '/sim?tab=reports&replay=' + encodeURIComponent(recordedRun!));
-        await dismissEachWay(page, page.getByRole('button', { name: /Per-stage breakdown/ }),
+        await dismissEachWay(page, page.getByRole('button', { name: 'Cost breakdown', exact: true }),
           page.getByRole('dialog', { name: 'Cost breakdown' }), 'Close cost breakdown');
       });
 

@@ -95,7 +95,7 @@ export function PairVerdict({ run, verdict, reading, names, authoredNames, ficti
   }
 
   return (
-    <div className={styles.verdict} data-reveal={revealing || undefined}>
+    <section aria-label="Verdict" className={styles.verdict} data-reveal={revealing || undefined}>
       <RunResultView result={reading.result} title={reading.title} why={reading.why} figure={reading.figure} nouns={reading.nouns}
         authored={authoredNames} verdict={isJudgedPairVerdict(verdict) ? verdict : null} headingId="watch-verdict-outcome"
         className={styles.result} timeOf={reading.timeOf} draws={draws} colonies={colonies}
@@ -111,6 +111,6 @@ export function PairVerdict({ run, verdict, reading, names, authoredNames, ficti
         onReport();
       }} />
       {trace && <div className={styles.trace}>{trace}</div>}
-    </div>
+    </section>
   );
 }

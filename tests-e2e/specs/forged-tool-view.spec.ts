@@ -2511,7 +2511,7 @@ test.describe('the forged toolbox on the run\'s record', () => {
         await lookShown(page, look);
         const section = page.locator('#toolbox');
         const fold = section.locator('summary').first();
-        await expect(fold).toHaveText('FORGED TOOLBOX');
+        await expect(fold).toHaveText('12 tools the departments made');
         await expect(rowsOf(section)).toHaveCount(12, { timeout: 60_000 });
         if (!(await rowsOf(section).first().isVisible())) await fold.click();
         await expect(rowsOf(section).first()).toBeVisible();

@@ -1,7 +1,8 @@
 /**
  * The judge's own words on a run: its headline and summary, where it says the
  * two split, its reasoning whole, which model judged, and a key that copies the
- * verdict as text. It opens in place under the result's reason.
+ * verdict, as text on Watch and as markdown on the report. It opens in place
+ * under the result's reason.
  *
  * @module paracosm/dashboard/result/JudgeReasons
  */
@@ -9,6 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { writeClipboardText } from '../../hooks/writeClipboardText';
 import { AiWritten } from '../shared/AiWritten';
+import { verdictMarkdown } from '../sim/VerdictCard';
 import { readScores, scoreWords } from './JudgeScores';
 import styles from './RunResultView.module.scss';
 
@@ -46,7 +48,7 @@ export function verdictText(verdict: Record<string, unknown>, title: string, nam
   ].filter(Boolean).join('\n');
 }
 
-export function JudgeReasons({ id, verdict, title, names, turns }: {
+export function JudgeReasons({ id, verdict, title, names, turns, copyAs = 'text' }: {
   id: string;
   verdict: Record<string, unknown>;
   /** The result's headline, which opens the copied text. */
@@ -54,6 +56,7 @@ export function JudgeReasons({ id, verdict, title, names, turns }: {
   names: readonly [string, string];
   /** How many turns the run has, for the turn the judge names. */
   turns: number;
+  copyAs?: 'text' | 'markdown';
 }) {
   const said = judgeWords(verdict, turns);
   const [copied, setCopied] = useState<'copied' | 'refused' | null>(null);
@@ -69,7 +72,7 @@ export function JudgeReasons({ id, verdict, title, names, turns }: {
     setCopied(null);
     let result: 'copied' | 'refused';
     try {
-      await writeClipboardText(verdictText(verdict, title, names, turns));
+      await writeClipboardText(copyAs === 'markdown' ? verdictMarkdown(verdict) : verdictText(verdict, title, names, turns));
       result = 'copied';
     } catch {
       result = 'refused';
@@ -88,10 +91,10 @@ export function JudgeReasons({ id, verdict, title, names, turns }: {
       </p>}
       {said.reasoning && <p className={styles.reasoning}><AiWritten authored>{said.reasoning}</AiWritten></p>}
       <div className={styles.reasonsFoot}>
-        <button type="button" className={styles.edgeKey} onClick={() => { void copy(); }}>Copy the verdict</button>
+        <button type="button" className={styles.edgeKey} onClick={() => { void copy(); }}>Copy the verdict{copyAs === 'markdown' && ' as markdown'}</button>
         {said.model && <span>Judged by {said.model}</span>}
         <span role="status" aria-label="Verdict copy result">
-          {copied === 'copied' ? 'The verdict was copied as text.' : copied === 'refused' ? 'The browser refused to copy the verdict.' : null}
+          {copied === 'copied' ? `The verdict was copied as ${copyAs}.` : copied === 'refused' ? 'The browser refused to copy the verdict.' : null}
         </span>
       </div>
     </div>

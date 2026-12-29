@@ -183,6 +183,7 @@ import { libraryHeading } from '../support/library.js';
 import { useLook } from '../support/look.js';
 import { againItem } from '../support/run-again.js';
 import { pressStart, twinStartBand } from '../support/start-run.js';
+import { runAgainFrom } from '../support/report-turn.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The hosted demo server lives on a local port of its own.');
 
@@ -3336,7 +3337,9 @@ async function expectAtlasVerdictOnWatch(page: Page): Promise<{ complete: Locato
   await expect(complete).toBeVisible();
   const banner = page.getByRole('status', { name: 'Simulation verdict' });
   await expect(banner).toHaveCount(0);
-  await expect(page.locator('#tabpanel-sim').getByRole('heading', { name: 'Priya Kapoor wins.', exact: true })).toBeVisible();
+  await expect(page.locator('#tabpanel-sim').getByRole('heading', { name: /^Priya Kapoor wins/ })).toBeVisible();
+  // The judge's own words stand one press under it.
+  await page.locator('#tabpanel-sim').getByRole('button', { name: /^The judge’s reasons/ }).click();
   await expect(page.locator('#tabpanel-sim').getByText('Priya ships a cleaner model', { exact: true })).toBeVisible();
 
   const notifications = page.getByRole('status', { name: 'Notifications' });
@@ -3433,7 +3436,7 @@ for (const reload of [false, true]) {
       }
       await secondAddress(context, info, reload ? 24 : 23);
       await openTab(forkPage, 'reports');
-      await forkPage.getByRole('button', { name: /^Fork at .* 1$/ }).first().click();
+      await runAgainFrom(forkPage, 1);
       const setup = forkPage.waitForResponse(response => new URL(response.url()).pathname === '/setup');
       await forkPage.getByRole('dialog').getByRole('button', { name: 'Fork', exact: true }).click();
       const response = await setup;
@@ -3451,7 +3454,7 @@ for (const reload of [false, true]) {
       // The fork ends with no verdict of its own, and the pair's verdict stays in Reports.
       await openTab(forkPage, 'reports');
       const report = forkPage.getByRole('region', { name: 'Turn-by-turn report' });
-      await expect(report.getByText('Priya Kapoor wins.', { exact: true })).toHaveCount(1);
+      await expect(report.getByRole('heading', { level: 1, name: /^Priya Kapoor wins/ })).toHaveCount(1);
       await expect(report.getByText('verdict pending', { exact: false })).toHaveCount(0);
     } finally {
       await page.request.post(`${SERVER}/clear`).catch(() => undefined);
@@ -3656,7 +3659,7 @@ screenTest('a ranking of four leaders goes on to Run at its size and has a link 
       await page.goto(`${REPLAYS}/sim?replay=${encodeURIComponent(run!.id)}&tab=sim`);
       const watch = page.locator('#tabpanel-sim');
       const change = watch.getByRole('button', { name: 'Change one thing and run it again', exact: true });
-      const share = watch.getByRole('button', { name: 'Share this run', exact: true });
+      const share = watch.getByRole('button', { name: 'Share', exact: true });
       await expect(change).toBeVisible({ timeout: 60_000 });
       await expect(share).toBeVisible();
       await expect(watch.getByTestId('pick-line')).toHaveCount(0);

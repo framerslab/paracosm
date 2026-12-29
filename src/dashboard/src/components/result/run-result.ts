@@ -238,11 +238,11 @@ export function readRunResult({ state, headers, measures = [], start, verdict, u
       if (event.type === 'turn_done' && typeof event.turn === 'number' && (upTo === undefined || event.turn <= upTo)) done.add(event.turn);
     }
   }
-  // A run recorded before turns said they were done is read by its outcomes.
+  // A run whose record never says a turn is done, or whose first turn is still under way, is read by the turns it has.
   if (done.size === 0) {
     for (const id of ids) {
-      for (const event of state.actors[id]?.events ?? []) {
-        if (event.type === 'outcome' && typeof event.turn === 'number' && event.turn > 0 && (upTo === undefined || event.turn <= upTo)) done.add(event.turn);
+      for (const { turn } of state.actors[id]?.events ?? []) {
+        if (typeof turn === 'number' && turn > 0 && (upTo === undefined || turn <= upTo)) done.add(turn);
       }
     }
   }

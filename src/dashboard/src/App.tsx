@@ -87,6 +87,7 @@ import { readTabRun } from './tab-run';
 import { ChatPanel } from './components/chat/ChatPanel';
 import { ChatLinksContext, type ChatLinks } from './components/chat/TalkWithLink';
 import { noteLinkOrigin } from './components/chat/chatEvents';
+import { namedVerdict } from './components/shared/leaderNames';
 import { holdsPeople } from './components/chat/chatRun';
 import { useTalkBeside, type TalkKey } from './components/chat/useTalkBeside';
 import type { SettingsPanelProps } from './components/settings/SettingsPanel';
@@ -390,7 +391,10 @@ function AppContent() {
   // The verdict of the run the page shows. A fork that ran to its end has
   // none of its own: its banner says so, and `sse.verdict` stays its
   // parent's for Reports, the SIM tab and a saved file.
-  const ownVerdict = sse.verdictRunKey === sse.runKey ? sse.verdict : null;
+  const recordedVerdict = sse.verdictRunKey === sse.runKey ? sse.verdict : null;
+  // The page reads a verdict with the leaders' names in the judge's words; a saved file and this browser's copy keep it as recorded.
+  const readVerdict = useMemo(() => namedVerdict(sse.verdict), [sse.verdict]);
+  const ownVerdict = recordedVerdict && readVerdict;
   const gameState = useGameState(sse.events, shownRunComplete, sse.results, ownVerdict);
   const runStarting = sse.runKey !== null && !shownRunComplete &&
     sse.events.some(event => event.type === 'status' && event.data?.phase === 'starting');
@@ -1869,7 +1873,7 @@ function AppContent() {
     const copy = {
       events: sse.events,
       results: sse.results,
-      verdict: ownVerdict,
+      verdict: recordedVerdict,
       provenance: sse.provenance,
       runFacts: sse.runFacts,
       // The Library joins the copy with the run's records and saved replay by this key.
@@ -1906,7 +1910,7 @@ function AppContent() {
     sse.isAborted,
     sse.events,
     sse.results,
-    ownVerdict,
+    recordedVerdict,
     sse.runFacts,
     scenario.labels.shortName,
     history,
@@ -2578,7 +2582,7 @@ function AppContent() {
                     playhead={watchPlayhead}
                     pairTurns={pairWatch ? pairTurns : cohortTurns}
                     stoppedPair={stoppedPair}
-                    verdict={pairWatch ? ownVerdict : sse.verdict}
+                    verdict={pairWatch ? ownVerdict : readVerdict}
                     pairWatch={pairWatch}
                     runFacts={sse.runFacts}
                     readerStopped={readerStopped}
@@ -2662,7 +2666,7 @@ function AppContent() {
                 >
                   {reportsOnTwin ? <EmptyTab kind="twin" /> : <ReportView key={shownRun} state={showPairUsage || sse.runFacts?.payer === 'server' ? gameState : {
                     ...gameState, cost: { totalTokens: 0, totalCostUSD: 0, llmCalls: 0 }, costByActor: {},
-                  }} verdict={ownVerdict ?? sse.verdict} shownRun={shownRun} runFacts={sse.runFacts}
+                  }} verdict={ownVerdict ?? readVerdict} shownRun={shownRun} runFacts={sse.runFacts}
                     replay={replaySessionId} onSave={menuSave ?? handleSave} onWatch={pairReturn ? seePairVerdict : undefined}
                     shareUrl={verdictRunId === null ? null : buildReplayShareUrl(window.location.origin, verdictRunId, 'reports')}
                     provenance={sse.provenance} reportSections={scenario.ui.reportSections} feedRead={sse.feedRead}
@@ -2869,7 +2873,7 @@ function AppContent() {
           />}
           {verdictModalOpen && sse.verdict && (
             <VerdictModal
-              verdict={sse.verdict as Record<string, unknown>}
+              verdict={readVerdict as Record<string, unknown>}
               onClose={() => setVerdictModalOpen(false)}
             />
           )}

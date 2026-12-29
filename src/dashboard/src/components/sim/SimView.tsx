@@ -473,9 +473,11 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
       {!showingStack && !atEnd && readerStopped && <button type="button" className={styles.watchKey} onClick={() => {
         sendEvent('watch_report_open', { from: 'verdict' });
         onOpenReport();
-      }}>See the full report</button>}
-      {!showingStack && !atEnd && pairTurns.length >= 2 && <button type="button" className={styles.watchKey}
-        onClick={() => setStack(shownRun ?? '')}>Read all {pairTurns.length} turns at once</button>}
+      }}>Read the report</button>}
+      {!showingStack && pairTurns.length >= 2 && <button type="button" className={styles.watchKey} onClick={() => {
+        setStack(shownRun ?? '');
+        requestAnimationFrame(() => document.getElementById('watch-back-to-one')?.focus());
+      }}>Read all {pairTurns.length} turns at once</button>}
     </Fragment>
   );
 

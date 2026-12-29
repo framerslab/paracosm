@@ -84,12 +84,7 @@ const WATCH: View = {
     verdict: '#watch-verdict-outcome',
     'run-status': 'section[aria-label="Run status"]',
   },
-  // A colony card's head (the leader's number, name, archetype and turn,
-  // then the people line) stands on one row where the card has room and
-  // wraps to two where the leader's words are longer. In the page frame the
-  // verdict's cards are 647 px wide at 1,440 px, where one leader's head
-  // fits and the other's wraps, so a card's height follows its leader's
-  // words; its position and width still land in the placeholder's box.
+  // The headline wraps where its words are long, and the colonies take the height the words and the figure leave.
   heightFollowsWords: ['verdict', 'colony-1', 'colony-2'],
   drawn: '#tabpanel-sim [data-testid="watch-grid-panel"][data-place="2"]',
 };
@@ -101,12 +96,12 @@ const REPORTS: View = {
   panel: '#tabpanel-reports',
   content: {
     report: '#tabpanel-reports .reports-content',
-    'report-title': '#tabpanel-reports [data-report-head] h1',
-    'report-rail': '#tabpanel-reports nav[aria-label="Report sections"]',
+    'report-title': '#tabpanel-reports #report-result',
+    'report-words': '#tabpanel-reports nav[aria-label="Report sections"]',
     'run-status': 'section[aria-label="Run status"]',
   },
-  heightFollowsWords: ['report-rail'],
-  drawn: '#tabpanel-reports [data-report-head] h1',
+  heightFollowsWords: ['report-title'],
+  drawn: '#tabpanel-reports #report-result',
 };
 
 const LIBRARY: View = {

@@ -47,3 +47,23 @@ export function withLeaderNames(text: string, names: readonly [string, string]):
     return next !== undefined && (DOES.has(next) || /^\s+(?:and|or)\s+B\b/.test(after)) ? name : whole;
   });
 }
+
+/** What the judge writes of a run, in the verdict's own fields. */
+const WRITTEN = ['headline', 'summary', 'keyDivergence', 'reasoning'] as const;
+
+/**
+ * A pair's verdict with the leaders' names in the judge's words. Every screen
+ * reads this one; what the run saves and sends keeps the words as the judge
+ * wrote them. Any other verdict, and one that names no leaders, is as it was.
+ */
+export function namedVerdict<T extends Record<string, unknown>>(verdict: T | null): T | null {
+  if (!verdict || (verdict.winner !== 'A' && verdict.winner !== 'B' && verdict.winner !== 'tie')) return verdict;
+  const names = (['leaderA', 'leaderB'] as const).map(side => {
+    const name = (verdict[side] as { name?: unknown } | null | undefined)?.name;
+    return typeof name === 'string' ? name.trim() : '';
+  });
+  if (!names[0] || !names[1]) return verdict;
+  const written = WRITTEN.flatMap(field => (typeof verdict[field] === 'string'
+    ? [[field, withLeaderNames(verdict[field] as string, [names[0], names[1]])] as const] : []));
+  return { ...verdict, ...Object.fromEntries(written) };
+}

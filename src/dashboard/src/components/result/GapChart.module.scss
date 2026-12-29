@@ -138,8 +138,15 @@
   position: absolute;
   inset-block: -20px 0;
   inline-size: 1px;
-  background: color-mix(in srgb, var(--text-1) 72%, transparent);
   pointer-events: none;
+
+  // The line itself: the words stand beside it, on the page's own ground.
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: color-mix(in srgb, var(--text-1) 72%, transparent);
+  }
 
   &[data-far] .changeWords { inset-inline: auto 10px; }
 }
@@ -187,8 +194,14 @@
   z-index: 2;
   inset-block: 0;
   inline-size: 1px;
-  background: var(--text-1);
   pointer-events: none;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--text-1);
+  }
 
   &[data-far] .probeWords { inset-inline: auto 10px; }
 }

@@ -46,6 +46,8 @@ export interface RunResultViewProps {
   onTurn?: (turn: number) => void;
   /** The lines and the bars draw themselves once. */
   draws?: boolean;
+  /** What the verdict is copied as from under the judge's reasons. */
+  copyAs?: 'text' | 'markdown';
   colonies?: ReactNode;
   /** A class for the block's own grid: how tall it stands on its page. */
   className?: string;
@@ -57,7 +59,7 @@ export const turnLine = ({ turn, finding, line }: TurnWords): string => `Turn ${
 /** The most turns whose words are weighed for the block's height. */
 const MOST_WEIGHED = 24;
 
-export function RunResultView({ result, title, why, figure, nouns, authored, verdict, headingId, as: Heading = 'h2', keys, note, at = null, turnWords = [], timeOf, onTurn, draws = false, colonies, className }: RunResultViewProps) {
+export function RunResultView({ result, title, why, figure, nouns, authored, verdict, headingId, as: Heading = 'h2', keys, note, at = null, turnWords = [], timeOf, onTurn, draws = false, copyAs, colonies, className }: RunResultViewProps) {
   const [open, setOpen] = useState(false);
   const reasonsId = useId();
   const scores = readScores(verdict);
@@ -70,7 +72,7 @@ export function RunResultView({ result, title, why, figure, nouns, authored, ver
   }}>The judge’s reasons <span aria-hidden="true">{open ? '▴' : '▾'}</span></button></>;
 
   return (
-    <section aria-label="Verdict" className={styles.root} data-at-turn={at?.words.turn} data-testid="run-result">
+    <div className={styles.root} data-at-turn={at?.words.turn} data-testid="run-result">
       <div className={[styles.result, className].filter(Boolean).join(' ')} data-scored={scores.length > 0 || undefined}>
         {/* Under a tablet's width the head's parts are the block's own, and the keys end it. */}
         <div className={styles.head}>
@@ -87,7 +89,7 @@ export function RunResultView({ result, title, why, figure, nouns, authored, ver
           </div>
           {(note || open && verdict) && <div className={styles.more}>
             {note}
-            {open && verdict && <JudgeReasons id={reasonsId} verdict={verdict} title={title} names={result.names} turns={result.turns.length} />}
+            {open && verdict && <JudgeReasons id={reasonsId} verdict={verdict} title={title} names={result.names} turns={result.turns.length} copyAs={copyAs} />}
           </div>}
         </div>
         {figure && <div className={styles.chart}>
@@ -97,6 +99,6 @@ export function RunResultView({ result, title, why, figure, nouns, authored, ver
         {scores.length > 0 && <div className={styles.scores}><JudgeScores rows={scores} names={result.names} authored={authored} draws={draws} /></div>}
         {colonies && <div className={styles.colonies}>{colonies}</div>}
       </div>
-    </section>
+    </div>
   );
 }

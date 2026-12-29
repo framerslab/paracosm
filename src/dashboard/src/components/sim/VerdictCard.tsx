@@ -127,6 +127,11 @@ function StatRow({ label, a, b, format, scenarioFormat, currency, direction, pai
   );
 }
 
+/** A pair's verdict as markdown, for a reader who shares it or keeps it. */
+export function verdictMarkdown(verdict: Record<string, unknown>): string {
+  return buildMarkdownExport(verdict as unknown as VerdictData);
+}
+
 /**
  * Build a markdown export of the verdict for sharing or saving.
  */
@@ -134,7 +139,7 @@ function buildMarkdownExport(v: VerdictData): string {
   const lines: string[] = [];
   lines.push('# Simulation Verdict');
   lines.push('');
-  lines.push(`**Winner:** ${v.winner === 'tie' ? 'Tie' : `${v.winnerName} (Leader ${v.winner})`}`);
+  lines.push(`**Winner:** ${v.winner === 'tie' ? 'Tie' : v.winnerName}`);
   lines.push('');
   lines.push(`> ${v.headline}`);
   lines.push('');
