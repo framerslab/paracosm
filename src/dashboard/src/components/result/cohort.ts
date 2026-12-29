@@ -184,8 +184,11 @@ export function cohortTitle({ verdict, leaders, turn, maxTurns, playing, stopped
 }): string {
   if (playing) return `${leaders} leaders, turn ${turn} of ${maxTurns}`;
   const ranking = verdict?.skipped ? [] : readRanking(verdict);
-  // An older file can have lost the first of the ranking: who stands first in what is left is not who came first.
-  if (ranking.length > 0) return ranking[0].rank === 1 ? `${ranking[0].name} ranks first of ${ranking.length}` : `The judge ranked ${ranking.length} ${ranking.length === 1 ? 'leader' : 'leaders'}`;
+  if (ranking[0]?.rank === 1) return `${ranking[0].name} ranks first of ${ranking.length}`;
+  // An older file can have lost the first of the ranking, or all of it: the winner it names came first, and nobody else is said to have.
+  const winner = verdict?.mode === 'cohort' && !verdict.skipped && typeof verdict.winner === 'string' ? verdict.winner.trim() : '';
+  if (winner) return `${winner} ranks first`;
+  if (ranking.length > 0) return `The judge ranked ${ranking.length} ${ranking.length === 1 ? 'leader' : 'leaders'}`;
   if (stopped) return `The run stopped at turn ${turn}`;
   if (again) return `${again}, run again`;
   return leaders > 50 ? `${leaders} leaders, compared by their figures` : 'No verdict came back for this run';

@@ -213,7 +213,7 @@ function readPlan(side: PairDecision | undefined, eventIndex: number, measures: 
 /** The people of a colony as a turn left them, whether or not the scenario puts them in its header. */
 function peopleAt(state: GameState, id: string | undefined, turn: number): number | undefined {
   const done = id ? state.actors[id]?.events.findLast(event => event.type === 'turn_done' && event.turn === turn) : undefined;
-  const people = (done?.data.metrics as Record<string, unknown> | undefined)?.population;
+  const people = (done?.data?.metrics as Record<string, unknown> | undefined)?.population;
   return typeof people === 'number' && Number.isFinite(people) ? people : undefined;
 }
 

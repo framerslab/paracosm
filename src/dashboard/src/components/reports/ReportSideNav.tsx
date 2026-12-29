@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { OneRowScroller } from '../shared/OneRowScroller';
+import { goTo } from './reportAddress';
 import styles from './ReportView.module.scss';
 
 /** A part of the report: its section's id, and the word that names it. */
@@ -66,9 +67,7 @@ export function ReportSideNav({ scrollRoot, sections }: { scrollRoot: RefObject<
               if (!root || !section || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
               // The report's own box scrolls to the part, and the page round it keeps its place.
               event.preventDefault();
-              const url = new URL(window.location.href);
-              url.hash = id;
-              if (url.href !== window.location.href) window.history.pushState(window.history.state, '', url);
+              goTo(id, root);
               chosen.current = id;
               setActiveId(id);
               root.scrollTop += section.getBoundingClientRect().top - root.getBoundingClientRect().top - 8;

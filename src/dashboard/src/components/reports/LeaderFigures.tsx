@@ -39,6 +39,9 @@ export function cohortBand(figure: CohortFigure, turns: readonly number[]): Arra
   });
 }
 
+/** How far to each side a turn that stands alone is drawn, so that a band and a line of one turn still show. */
+const ALONE = 6;
+
 /** Where a leader ended on a figure: the last value they recorded. */
 const endOf = (figure: CohortFigure, place: number): number | undefined => figure.values[place]?.findLast(value => value !== undefined);
 
@@ -56,6 +59,10 @@ function FigureChart({ figure, cohort, places, nouns }: { figure: CohortFigure; 
   const chart = { left: 60, right: 306, top: 16, bottom: 150 };
   const x = (turn: number) => chart.left + (chart.right - chart.left) * (turn - firstTurn) / Math.max(1, lastTurn - firstTurn);
   const y = (value: number) => chart.bottom - (chart.bottom - chart.top) * (value - low) / (high - low || 1);
+  /** The band's points across the chart, the two sides of one that has no neighbour. */
+  const across = (stretch: ReturnType<typeof cohortBand>) => (stretch.length === 1
+    ? [{ ...stretch[0], at: x(stretch[0].turn) - ALONE }, { ...stretch[0], at: x(stretch[0].turn) + ALONE }]
+    : stretch.map(point => ({ ...point, at: x(point.turn) })));
   const ticks = [...new Set([firstTurn, Math.round((firstTurn + lastTurn) / 2), lastTurn])];
   const name = nameOf(figure, nouns);
   const last = band[band.length - 1];
@@ -71,9 +78,9 @@ function FigureChart({ figure, cohort, places, nouns }: { figure: CohortFigure; 
         {ticks.map(turn => <text key={turn} x={x(turn)} y={168} textAnchor="middle">{turn}</text>)}
         <text x={180} y={188} textAnchor="middle">Turn</text>
         <g data-cohort-band>
-          {bands.map(stretch => <Fragment key={stretch[0].turn}>
-            <polygon points={[...stretch.map(point => `${x(point.turn)},${y(point.high)}`), ...[...stretch].reverse().map(point => `${x(point.turn)},${y(point.low)}`)].join(' ')} className={styles.band} />
-            <polyline points={stretch.map(point => `${x(point.turn)},${y(point.middle)}`).join(' ')} className={styles.middle} />
+          {bands.map(across).map(stretch => <Fragment key={stretch[0].turn}>
+            <polygon points={[...stretch.map(point => `${point.at},${y(point.high)}`), ...[...stretch].reverse().map(point => `${point.at},${y(point.low)}`)].join(' ')} className={styles.band} />
+            <polyline points={stretch.map(point => `${point.at},${y(point.middle)}`).join(' ')} className={styles.middle} />
           </Fragment>)}
         </g>
         {SIDES.map(side => (
@@ -145,8 +152,9 @@ export function ordered(cohort: Cohort, { by, down }: Order): number[] {
   if (by === 'name') return places.sort((a, b) => cohort.names[a].localeCompare(cohort.names[b]) * (down ? -1 : 1) || a - b);
   const figure = cohort.figures.find(one => one.metric.id === by);
   if (!figure) return places;
+  const ends = places.map(place => endOf(figure, place));
   return places.sort((a, b) => {
-    const [x, y] = [endOf(figure, a), endOf(figure, b)];
+    const [x, y] = [ends[a], ends[b]];
     if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined) || a - b;
     return (x - y) * (down ? -1 : 1) || a - b;
   });

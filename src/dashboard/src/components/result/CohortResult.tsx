@@ -54,7 +54,8 @@ export function CohortResult({ title, verdict, cohort, nouns, headingId, as: Hea
   const ranking = useMemo(() => (verdict?.skipped ? [] : readRanking(verdict)), [verdict]);
   const reason = useMemo(() => (cohort ? cohortReason(cohort, nouns, playing).join(' ') : ''), [cohort, nouns, playing]);
   const wrote = cohort?.authored ?? authored ?? [];
-  const said = judgeWords(ranking.length > 0 ? verdict : null, 0);
+  // An older file can hold the judge's words with no ranking left in it.
+  const said = judgeWords(verdict?.mode === 'cohort' && !verdict.skipped ? verdict : null, 0);
   const more = said.headline || said.split || said.reasoning;
   return (
     <div className={styles.root} data-testid="cohort-result">

@@ -104,6 +104,9 @@ describe('the judge’s ranking', () => {
     assert.equal(title({ mode: 'cohort', rankings: [entry(1, 'Mira Sol'), entry(2, 'Theo Reyes'), entry(3, 'Ada Kern')] }), 'Mira Sol ranks first of 3');
     // An older file that lost the first entry names nobody as first.
     assert.equal(title({ mode: 'cohort', rankings: [entry(2, 'Theo Reyes'), entry(3, 'Ada Kern'), { rank: 1, actorName: '' }] }), 'The judge ranked 2 leaders');
+    // The winner it still names ranked first, with or without a ranking left.
+    assert.equal(title({ mode: 'cohort', winner: 'Mira Sol', rankings: [entry(2, 'Theo Reyes')] }), 'Mira Sol ranks first');
+    assert.equal(title({ mode: 'cohort', winner: 'Mira Sol', rankings: [] }), 'Mira Sol ranks first');
     assert.equal(title(null), 'No verdict came back for this run');
     assert.equal(title({ skipped: true, mode: 'cohort' }, 300), '300 leaders, compared by their figures');
     assert.equal(title(null, 4, true), '4 leaders, turn 2 of 6');

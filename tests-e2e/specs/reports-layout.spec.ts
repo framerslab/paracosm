@@ -277,6 +277,11 @@ test.describe('the report at 1,440 px', () => {
     await expect(reasons.getByText('Judged by test-verdict', { exact: true })).toBeVisible();
     await expect(report.locator('#led').getByText('Middle of 4 leaders', { exact: false }).first()).toBeAttached();
     await expect(report.locator('#led [data-cohort-band]').first()).toBeAttached();
+    // One turn has no length to draw a line over, and the leaders' middle still shows.
+    expect(await report.locator('#led [data-cohort-band] polyline').first().evaluate(line => (line as SVGPolylineElement).getBBox().width)).toBeGreaterThan(4);
+    // The run ends on its ranking, and its one turn is one time.
+    await expect(page.getByRole('slider', { name: 'Run line' })).toHaveAttribute('aria-valuetext', 'Verdict');
+    await expect(report.locator('#report-details').getByRole('definition').filter({ hasText: /^1, \S+ \d+$/ })).toBeAttached();
   });
 
   test('Watch ends a larger run on the same ranking, with the keys that go on from it', async ({ page }) => {

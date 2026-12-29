@@ -55,7 +55,7 @@ export function JudgeScores({ rows, names, authored, draws = false }: {
           const level = a !== undefined && b !== undefined && Math.abs(a - b) < SCORE_LEVEL_WITHIN;
           return (
             <div key={label} className={styles.row}>
-              <dt>{label}{level && <span className={styles.level}>level</span>}</dt>
+              <dt>{label}{level && <>{' '}<span className={styles.level}>level</span></>}</dt>
               {SIDES.map(side => (
                 <dd key={side} data-side={side}>
                   <span className="sr-only">{names[side]} </span>

@@ -505,6 +505,50 @@ test('a turn opened from the page is left by Back for the whole run, and reachin
   }
 });
 
+test('Back finds the part of the report a press left, and the address keeps the turn the bar moves to', async ({ browser }) => {
+  const { context, page, errors } = await open(browser, { at: REPORT });
+  try {
+    await expect(report(page)).toHaveAttribute('data-report-turn', 'end', { timeout: 30_000 });
+    const words = page.getByRole('navigation', { name: 'Report sections' });
+    const word = (name: string) => words.getByRole('link', { name, exact: true });
+    const down = () => report(page).evaluate(root => Math.round(root.scrollTop));
+    await word('People').click();
+    await expect(word('People')).toHaveAttribute('aria-current', 'location');
+    const people = await down();
+    expect(people).toBeGreaterThan(400);
+    await word('Who led').click();
+    await expect(word('Who led')).toHaveAttribute('aria-current', 'location');
+    await page.goBack();
+    await expect(page).toHaveURL(/#people$/);
+    await expect.poll(async () => Math.abs(await down() - people)).toBeLessThanOrEqual(2);
+    await expect(word('People')).toHaveAttribute('aria-current', 'location');
+    await page.goBack();
+    await expect(page).toHaveURL(url => url.hash === '');
+    await expect.poll(down).toBe(0);
+
+    // The bar takes the turn a press opened further: the address goes with it, and lets it go at the end.
+    const matrix = page.getByTestId('lead-matrix');
+    await matrix.getByRole('button', { name: /^Turn 3\b/ }).click();
+    await expect(page).toHaveURL(/#turn-3$/);
+    // A second press on the turn on screen is no entry of its own.
+    await matrix.getByRole('button', { name: /^Turn 3\b/ }).click();
+    await line(page).press('ArrowRight');
+    await expect(page).toHaveURL(/#turn-4$/);
+    await expect(stage(page)).toHaveAttribute('data-turn', '4');
+    await page.goBack();
+    await expect(page).toHaveURL(url => url.hash === '');
+    await expect(report(page)).toHaveAttribute('data-report-turn', 'end');
+    await matrix.getByRole('button', { name: /^Turn 5\b/ }).click();
+    await expect(page).toHaveURL(/#turn-5$/);
+    await line(page).press('End');
+    await expect(report(page)).toHaveAttribute('data-report-turn', 'end');
+    await expect(page).toHaveURL(url => url.hash === '');
+    expect(errors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
+
 test('a turn in the address goes with the run it is a turn of', async ({ browser }) => {
   const { context, page, errors } = await open(browser, { at: `${REPORT}#turn-3` });
   try {

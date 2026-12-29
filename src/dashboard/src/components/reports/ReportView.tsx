@@ -31,13 +31,13 @@ import { TabLoading } from '../layout/lazyTab';
 import { runTabStart } from '../layout/runTabStart';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { CohortResult } from '../result/CohortResult';
-import { cohortReason, cohortTitle, readCohort } from '../result/cohort';
+import { cohortReason, cohortTitle, readCohort, readRanking } from '../result/cohort';
 import { readFates } from '../result/fates';
 import { LeadMatrix } from '../result/LeadMatrix';
 import { PeopleFates } from '../result/PeopleFates';
-import { leadChange, leadSummary, peopleWords, possessive } from '../result/result-words';
+import { leadChange, leadSummary, peopleWords, possessive, type TurnWords } from '../result/result-words';
 import { changesUpTo } from '../result/run-result';
-import { RunResultView } from '../result/RunResultView';
+import { RunResultView, type RunResultViewProps } from '../result/RunResultView';
 import { SideMark } from '../result/SideMark';
 import { TurnStage } from '../result/TurnStage';
 import { useRunResult } from '../result/useRunResult';
@@ -64,6 +64,7 @@ import { readReactions } from './reactions';
 import { ReportDownloads } from './ReportDownloads';
 import { ReportRunPicker } from './ReportRunPicker';
 import { ReportSideNav, type ReportSection } from './ReportSideNav';
+import { goTo, namesWhole, renameTurn, takePlace, turnInHash } from './reportAddress';
 import { useRunAgain } from './useRunAgain';
 import styles from './ReportView.module.scss';
 
@@ -85,15 +86,6 @@ function usePersistedToggle(key: string, initial: boolean): [boolean, (open: boo
   }, [key]);
   return [value, set];
 }
-
-/** The turn an address opens the report on (`#turn-3`), or null. */
-const turnInHash = (): number | null => {
-  const match = /^#turn-(\d+)$/.exec(window.location.hash);
-  return match ? Number(match[1]) : null;
-};
-
-/** Whether the address names the report itself or one of its parts: the run whole, no turn of it. A source's address (`#cite-3`) is neither. */
-const namesWhole = (): boolean => /^(?:#(?:summary|led|turns|people|toolbox|references|report-details))?$/.test(window.location.hash);
 
 interface ReportViewProps {
   state: GameState;
@@ -187,13 +179,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const turn = !whole && typeof playhead.selected === 'number' ? playhead.selected : state.isRunning ? newest : change?.turn ?? failed ?? newest;
   const replaying = playhead.mode === 'replay' && !whole;
   const paused = !replaying;
-  const clock = useTurnClock(`${identity}:${playhead.selected ?? 0}`, replaying, playhead.speed);
-  const progress = useTurnProgress(clock, LINE_MS, replaying);
   const shownAt = turnNumbers.indexOf(turn);
   const turnWords = reading?.turns ?? [];
-  const at = !whole && shownAt >= 0 ? {
-    words: turnWords[shownAt], upTo: replaying ? (turnNumbers[shownAt - 1] ?? turn) + (turn - (turnNumbers[shownAt - 1] ?? turn)) * progress : turn,
-  } : null;
 
   // What the fields share: where each person stands, and the card a press on one opens.
   const snapshots = useVizSnapshots(followed);
@@ -244,11 +231,22 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
     asked.current = null;
     byAddress.current = true;
     playhead.select(next);
-    const url = new URL(window.location.href);
-    url.hash = `turn-${next}`;
-    window.history.pushState(window.history.state, '', url);
+    goTo(`turn-${next}`, scroller.current);
     if (go === 'stage') toStage(true);
   };
+
+  // The address keeps the turn on screen: a step of the bar, its playing and its end take the place of the turn a press
+  // or an address named, with no entry of their own for Back. A reader who has gone elsewhere is not pulled back to a
+  // turn the address asked for that has not come.
+  const onScreen = whole ? null : turn;
+  const stood = useRef(onScreen);
+  useEffect(() => {
+    if (stood.current === onScreen) return;
+    stood.current = onScreen;
+    asked.current = null;
+    const named = turnInHash();
+    if (named !== null && named !== onScreen) renameTurn(onScreen);
+  }, [onScreen]);
 
   // The address names a turn as the report opens, once that turn is here, and as Back and Forward move between them.
   const { select, latest: toWhole } = playhead;
@@ -265,18 +263,33 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const latest = useRef({ select, toWhole, turnNumbers });
   latest.current = { select, toWhole, turnNumbers };
   useEffect(() => {
-    const onHistory = () => {
+    let handled = '';
+    const onHistory = (event: Event) => {
+      // Going back fires both events for one address, `popstate` first.
+      if (event.type === 'hashchange' && handled === window.location.href) return;
+      handled = window.location.href;
       const named = turnInHash();
       asked.current = null;
+      if (named !== null && latest.current.turnNumbers.includes(named)) {
+        byAddress.current = true;
+        latest.current.select(named);
+        toStage(true);
+        return;
+      }
       // Back past the turns opened, to the report or to a part of it: the run whole, as that address opens it.
       if (byAddress.current && namesWhole()) {
         byAddress.current = false;
         latest.current.toWhole();
       }
-      if (named === null || !latest.current.turnNumbers.includes(named)) return;
-      byAddress.current = true;
-      latest.current.select(named);
-      toStage(true);
+      // The place the reader had left, or else the part the address names, once the page has drawn it.
+      const top = takePlace();
+      const part = namesWhole() ? window.location.hash : '';
+      requestAnimationFrame(() => {
+        const root = scroller.current;
+        const section = part ? root?.querySelector(part) : null;
+        if (root && top !== null) root.scrollTop = top;
+        else if (root && section) root.scrollTop += section.getBoundingClientRect().top - root.getBoundingClientRect().top - 8;
+      });
     };
     window.addEventListener('popstate', onHistory);
     window.addEventListener('hashchange', onHistory);
@@ -334,6 +347,9 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   const title = cohort ? `${names[0]} and ${names[1]}` : reading.title;
   const why = cohort ? leadSummary(result, nouns, state.isRunning) : reading.why;
 
+  /** The run ends on a verdict: the judge's on these two, or its ranking of them all. */
+  const ends = judged !== null || cohort && readRanking(ownVerdict).length > 0;
+
   const hold = () => { if (replaying) playhead.toggle(); };
   const colonies = (where: 'result' | 'stage') => {
     const shown = where === 'result' && whole ? lastTurn : turn;
@@ -347,7 +363,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
   };
 
   // Who led is asked of two leaders with figures; a pair recorded without any has none to compare.
-  const compares = !result.alone && (cohort || result.figures.length > 0);
+  const compares = !result.alone && (result.figures.length > 0 || (compared?.figures.length ?? 0) > 0);
   const sections: ReportSection[] = [
     ['summary', 'Result'], ...(compares ? [['led', 'Who led'] as const] : []), ['turns', 'Turns'],
     ...(result.alone ? [] : [['people', 'People'] as const]), ['toolbox', 'Tools'], ['references', 'Sources'], ['report-details', 'Details'],
@@ -355,7 +371,8 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
 
   const started = runFacts?.startedAt === undefined ? '' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(runFacts.startedAt);
   const payer = runFacts?.payer === 'host' ? 'A free run' : runFacts?.payer === 'own' ? 'Your own API key' : runFacts?.payer === 'server' ? 'This server’s API keys' : '';
-  const years = result.turns.length > 0 && timeOf(result.turns[0].turn) ? `${longTime(result.turns[0].turn)} to ${timeOf(result.turns[result.turns.length - 1].turn)}` : '';
+  const [from, to] = [result.turns[0], result.turns.at(-1)].map(one => one && timeOf(one.turn));
+  const years = from && lastTurn !== undefined ? `${longTime(result.turns[0].turn)}${to && to !== from ? ` to ${to}` : ''}` : '';
   const details: Array<[string, string]> = ([
     ['Scenario', scenarioName],
     ['Leaders', leaders > 2 ? String(leaders) : result.alone ? names[0] : `${names[0]} and ${names[1]}`],
@@ -409,10 +426,11 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
             note={underResult}>
             <LeaderPicker actorIds={actorIds} state={state} picked={[aId, bId]} onPick={setPicked} />
           </CohortResult>}
-          <RunResultView result={result} title={title} why={why} figure={figure} nouns={nouns} authored={authored} verdict={judged}
+          <PlayingResult clockKey={`${identity}:${playhead.selected ?? 0}`} playing={replaying} speed={playhead.speed}
+            words={!whole && shownAt >= 0 ? turnWords[shownAt] : null} from={turnNumbers[shownAt - 1] ?? turn} result={result} title={title} why={why} figure={figure} nouns={nouns} authored={authored} verdict={judged}
             as={cohort ? 'h2' : 'h1'} headingId="report-result" keys={cohort ? undefined : keys}
             note={cohort ? undefined : underResult || undefined}
-            at={at} turnWords={turnWords} timeOf={timeOf} onTurn={next => openTurn(next)} draws={draws} copyAs="markdown" colonies={colonies('result')} className={styles.result} />
+            turnWords={turnWords} timeOf={timeOf} onTurn={next => openTurn(next)} draws={draws} copyAs="markdown" colonies={colonies('result')} className={styles.result} />
         </section>
 
         {compares && <section id="led" className={styles.section}>
@@ -493,7 +511,7 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       </div>
 
       {turnNumbers.length > 0 && <RunPlayBar key={identity} playhead={playhead} arrivedTurns={turnNumbers} maxTurns={state.isRunning ? state.maxTurns : lastTurn ?? 1}
-        stopped={stopped} verdict={judged !== null} endName={judged ? 'Verdict' : 'End'}
+        stopped={stopped} verdict={ends} endName={ends ? 'Verdict' : 'End'}
         turnTitle={one => ({ label: [`Turn ${one}${timeOf(one) ? `, ${timeOf(one)}` : ''}`, turnWords[turnNumbers.indexOf(one)]?.finding].filter(Boolean).join(': '), authored: authored[0] || authored[1] })}
         focusTurn={() => undefined} focusVerdict={() => scroller.current?.querySelector<HTMLElement>('h1')?.focus({ preventScroll: true })} onPlay={() => {
           asked.current = null;
@@ -519,6 +537,24 @@ export function ReportView({ state, verdict, shownRun, runFacts, replay, onSave,
       {again.dialog}
     </div>
   );
+}
+
+/**
+ * The result as the run plays through it: its lines run on to the turn on screen. The clock of that motion is held here,
+ * so a frame of it draws the result's own lines again and nothing else of the report, however many leaders it holds.
+ */
+function PlayingResult({ clockKey, playing, speed, words, from, ...view }: Omit<RunResultViewProps, 'at'> & {
+  clockKey: string;
+  playing: boolean;
+  speed: number;
+  /** What the turn on screen says; null while the run stands whole. */
+  words: TurnWords | null;
+  /** The turn the lines run on from. */
+  from: number;
+}): ReactNode {
+  const clock = useTurnClock(clockKey, playing, speed);
+  const progress = useTurnProgress(clock, LINE_MS, playing);
+  return <RunResultView {...view} at={words && { words, upTo: playing ? from + (words.turn - from) * progress : words.turn }} />;
 }
 
 /** The two leaders a larger run's report follows, chosen by name, each beside the mark they are drawn with. */

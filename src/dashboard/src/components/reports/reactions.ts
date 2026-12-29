@@ -17,7 +17,7 @@ const inDepartment = (value: unknown): string => {
 export function readReactions(events: readonly ProcessedEvent[]): Map<number, Reaction[]> {
   const byTurn = new Map<number, Reaction[]>();
   for (const event of events) {
-    if (event.type !== 'agent_reactions' || typeof event.turn !== 'number' || !Array.isArray(event.data.reactions)) continue;
+    if (event.type !== 'agent_reactions' || typeof event.turn !== 'number' || !Array.isArray(event.data?.reactions)) continue;
     const said = byTurn.get(event.turn) ?? [];
     for (const one of event.data.reactions as Array<Record<string, unknown> | null>) {
       const quote = text(one?.quote);

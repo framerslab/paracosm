@@ -51,7 +51,7 @@ export function CohortRanking({ ranking, authored = [] }: {
                   <i style={{ '--score': (one.scores[i] ?? 0) / 10 } as CSSProperties} aria-hidden="true" />
                 </td>
               ))}
-              <td role="cell" className={styles.why}><AiWritten authored>{one.why}</AiWritten></td>
+              <td role="cell" className={styles.why}><AiWritten authored={one.why !== ''}>{one.why}</AiWritten></td>
             </tr>
           ))}
         </tbody>
