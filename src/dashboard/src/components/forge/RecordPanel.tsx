@@ -69,7 +69,7 @@ export function RecordPanel({ entry, frames, onShowInEventLog }: RecordPanelProp
     if (!frame || typeof frame !== 'object') return false;
     const data = frame as Record<string, unknown>;
     return (Array.isArray(data.aiWrittenFields) && data.aiWrittenFields.length > 0) ||
-      (typeof data.timestamp === 'string' && typeof data.description === 'string' && data.description.length > 0);
+      (data.timestamp !== undefined && typeof data.description === 'string' && data.description.length > 0);
   });
   const [said, setSaid] = useState<Said>(null);
   const clearRef = useRef<number | null>(null);

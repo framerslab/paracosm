@@ -1,3 +1,4 @@
+import { traceOfEvent } from '../components/forge/forgeTrace';
 import type { GameState, ProcessedEvent } from './useGameState';
 import type {
   ActorSummary,
@@ -143,6 +144,8 @@ function actorTools(
         inputFields: fieldList(d.inputFields),
         outputFields: fieldList(d.outputFields),
         eventId: evt.id,
+        trace: traceOfEvent(d),
+        traceLeftOut: d.trace === null && typeof d.traceBytes === 'number' ? d.traceBytes : null,
       };
       entry.attempts.push(attempt);
       if (department) entry.departments.add(department);
@@ -228,6 +231,7 @@ function actorTools(
         rejected: !a.approved,
         confidence: a.confidence ?? undefined,
         actorName,
+        attempt: a.attempt,
       }));
       entry.reforgeCount = Math.max(0, entry.attempts.length - 1);
       entry.rejectedReforges = entry.attempts.filter(a => !a.approved).length;

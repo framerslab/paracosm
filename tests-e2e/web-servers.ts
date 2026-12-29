@@ -295,7 +295,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       ports: [3462],
       specs: [
         ...FRAME_SERVERS_SPECS,
-        'forged-tool-view.spec.ts', 'library-runs-table.spec.ts', 'loading-placeholders.spec.ts',
+        'forged-tool-parts.spec.ts', 'forged-tool-view.spec.ts', 'library-runs-table.spec.ts', 'loading-placeholders.spec.ts',
         'phone-rows-and-grid-window.spec.ts', 'phone-rows-more.spec.ts', 'saved-run-replay.spec.ts',
         'toolbox-log-and-share-link.spec.ts', 'visitor-keys-and-age.spec.ts', 'visitor-legal-pictures.spec.ts',
         'viz-rows-type.spec.ts', 'watch-reports-first-paint.spec.ts',
@@ -322,7 +322,7 @@ export function suiteServers(env: NodeJS.ProcessEnv = process.env): SuiteServer[
       name: 'cohort runs',
       command: 'PORT=3467 npx tsx tests-e2e/support/cohort-run-server.ts',
       ports: [3467],
-      specs: ['forged-tool-view.spec.ts', 'phone-rows-and-grid-window.spec.ts', 'phone-rows-more.spec.ts'],
+      specs: ['forged-tool-parts.spec.ts', 'forged-tool-view.spec.ts', 'phone-rows-and-grid-window.spec.ts', 'phone-rows-more.spec.ts'],
     }),
     // The same server with one finished Mars Genesis pair run stored as a
     // session, built from the engine's kernel and the hosted demo's

@@ -11,6 +11,8 @@
  * @module paracosm/dashboard/sim/trace
  */
 import type { GameState, ProcessedEvent } from '../../hooks/useGameState';
+import { traceGlyph, traceOfEvent } from '../forge/forgeTrace';
+import { OUTCOME_WORDS } from '../forge/forgeWords';
 import { isAiWrittenPassage } from '../shared/authorship';
 import { webAddress } from '../shared/webAddress';
 
@@ -52,7 +54,9 @@ export interface ToolLine extends TraceLineBase {
   department: string;
   approved: boolean;
   confidence: number | null;
-  /** The judge's reason for turning it down, as the run recorded it. */
+  /** How a forge ended that got no verdict: a check refused it, something broke, or the judge gave none. Null on every other, and on a run that does not say. */
+  ended: 'refused' | 'failed' | 'notJudged' | null;
+  /** Why it did not pass, as the run recorded it. */
   reason: string;
   inputFields: string[];
   outputFields: string[];
@@ -130,6 +134,13 @@ function decisionsOf(state: GameState, leader: string): Array<{ event: Processed
   return [...found].map(([key, one]) => ({ ...one, outcome: outcomes.get(key) ?? '' }));
 }
 
+/** How a forge with no verdict ended, from its event; null where the judge gave one, or the event does not say. */
+function endedOf(data: Record<string, unknown>): ToolLine['ended'] {
+  const trace = data.approved === false ? traceOfEvent(data) : null;
+  const glyph = trace ? traceGlyph(trace) : null;
+  return glyph === 'refused' || glyph === 'failed' || glyph === 'notJudged' ? glyph : null;
+}
+
 /**
  * Every line of a run, oldest first: turn by turn, and within a turn in the
  * order the run recorded them. Two leaders run side by side, so one can be a
@@ -156,6 +167,7 @@ export function traceLines(state: GameState, slots?: readonly number[]): TraceLi
         description: textOf(data.description),
         approved: data.approved !== false,
         confidence: typeof data.confidence === 'number' && Number.isFinite(data.confidence) ? data.confidence : null,
+        ended: endedOf(data),
         reason: textOf(data.errorReason),
         inputFields: fieldsOf(data.inputFields), outputFields: fieldsOf(data.outputFields), eventId,
       });
@@ -277,8 +289,9 @@ export function sourceHost(url: string): string {
   }
 }
 
-/** What the judge made of a tool, in the words a line and a card share. */
-export function verdictWords(tool: Pick<ToolLine, 'approved' | 'confidence'>): string {
+/** What became of a tool, in the words a line and a card share; a forge with no verdict has no score. */
+export function verdictWords(tool: Pick<ToolLine, 'approved' | 'confidence' | 'ended'>): string {
+  if (tool.ended) return OUTCOME_WORDS[tool.ended];
   return `${tool.approved ? 'Judge approved' : 'Rejected'}${tool.confidence === null ? '' : ` ${tool.confidence.toFixed(2)}`}`;
 }
 

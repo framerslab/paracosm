@@ -240,17 +240,35 @@ export function inspectCustomEventLines(
 /** The snapshots a saved run holds for replay alone (#235); a fork branches from `kernelSnapshotsPerTurn`. */
 const REPLAY_ONLY_SNAPSHOTS = new Set(['kernelSnapshotAtStart', 'kernelSnapshotsAfterProgression']);
 
+/** The run's own record in an artifact without the trace of each forge, which a fork does not read. */
+function withoutTraces(internal: unknown): unknown {
+  const forges = (internal as { forgeAttempts?: unknown } | null | undefined)?.forgeAttempts;
+  if (!Array.isArray(forges)) return internal;
+  return {
+    ...(internal as Record<string, unknown>),
+    forgeAttempts: forges.map((forge: unknown) => {
+      if (!forge || typeof forge !== 'object') return forge;
+      const { trace, ...kept } = forge as Record<string, unknown>;
+      void trace;
+      return kept;
+    }),
+  };
+}
+
 /**
  * The parent run as the fork posts it to `/setup`: without the snapshots
- * only replay reads. They hold one more kernel snapshot than the turns,
- * each about the size of an end-of-turn one, and the server refuses a
- * request body over its limit (5 MiB unless `MAX_REQUEST_BODY_BYTES` sets
- * another). The run the page holds keeps them.
+ * only replay reads, and without the code, the tests and the judge's words
+ * of the tools it forged. The snapshots hold one more kernel snapshot than
+ * the turns, each about the size of an end-of-turn one, and the server
+ * refuses a request body over its limit (5 MiB unless
+ * `MAX_REQUEST_BODY_BYTES` sets another). The run the page holds keeps them.
  */
 export function forkParentForPost<T extends { scenarioExtensions?: unknown }>(parent: T): T {
   const ext = parent.scenarioExtensions;
   if (!ext || typeof ext !== 'object') return parent;
-  const kept = Object.fromEntries(Object.entries(ext as Record<string, unknown>).filter(([key]) => !REPLAY_ONLY_SNAPSHOTS.has(key)));
+  const kept = Object.fromEntries(Object.entries(ext as Record<string, unknown>)
+    .filter(([key]) => !REPLAY_ONLY_SNAPSHOTS.has(key))
+    .map(([key, value]) => [key, key === 'paracosmInternal' ? withoutTraces(value) : value]));
   return { ...parent, scenarioExtensions: kept };
 }
 

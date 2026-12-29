@@ -1,7 +1,7 @@
 import { AiWritten } from '../../shared/AiWritten';
 import { useEffect, useId, useState, type CSSProperties, type MouseEvent } from 'react';
 import type { ForgeAttemptRecord, ToolEntry } from '../../../hooks/useToolRegistry';
-import { REQUEST_WORDS, actorLine, goToEvent } from '../forgeWords';
+import { REQUEST_WORDS, actorLine, goToEvent, keptOf } from '../forgeWords';
 import styles from './stations.module.scss';
 
 /** The actor a tool was forged under, as its tile names it. */
@@ -129,12 +129,17 @@ function FieldsTable({ caption, rows, none }: { caption: string; rows: FieldRow[
   );
 }
 
+/** A schema an attempt's trace holds whole, one with no fields of its own included. One cut at its cap is none. */
+const wholeSchema = (schema: unknown): unknown => (isObject(schema) && !('$trace' in schema) ? schema : undefined);
+
 /**
- * Request on the run's record: the actor the tool was forged under, by its
- * tile's label and name, with its department, turn and event, beside a rule
- * in the actor's run colour; a link to that event in the run view; what the
- * tool does; and its declared input and output fields as two tables, or its
- * two schemas as JSON. The record holds no reason for a tool, so none is shown.
+ * Request: the actor the tool was forged under, by its tile's label and
+ * name, with its department, turn and event, beside a rule in the actor's
+ * run colour; a link to that event in the run view; why the agent made the
+ * tool, in its own words, where it gave any; what the tool does; and its
+ * declared input and output fields as two tables, or its two schemas as
+ * JSON. The attempt's own trace gives its schemas where it holds them;
+ * without one the tool's first report does.
  */
 export function RequestStation({ entry, attempt, actor, onGoToEvent }: RequestStationProps) {
   const [raw, setRaw] = useState(false);
@@ -164,8 +169,9 @@ export function RequestStation({ entry, attempt, actor, onGoToEvent }: RequestSt
   const outputNames = attempt && attempt.outputFields.length > 0 ? attempt.outputFields : entry.outputFields;
   // The schema is the tool's first report's: it speaks for the attempt on show
   // only where it declares that attempt's fields, else the attempt's own names stand alone.
-  const inputSchema = schemaFor(entry.inputSchema, attempt ? attempt.inputFields : []);
-  const outputSchema = schemaFor(entry.outputSchema, attempt ? attempt.outputFields : []);
+  const trace = attempt?.trace ?? null;
+  const inputSchema = wholeSchema(trace?.inputSchema) ?? schemaFor(entry.inputSchema, attempt ? attempt.inputFields : []);
+  const outputSchema = wholeSchema(trace?.outputSchema) ?? schemaFor(entry.outputSchema, attempt ? attempt.outputFields : []);
   const hasSchema = inputSchema != null || outputSchema != null;
 
   return (
@@ -182,6 +188,14 @@ export function RequestStation({ entry, attempt, actor, onGoToEvent }: RequestSt
         </div>
       </div>
 
+      {trace?.justification && (
+        <div className={styles.part}>
+          <h3 className={styles.heading} data-text="heading">{REQUEST_WORDS.whyMade}</h3>
+          <p className={styles.body} data-text="body"><AiWritten authored>{trace.justification.text}</AiWritten></p>
+          {trace.justification.cut && <p className={styles.quiet}>{keptOf(trace.justification.cut)}</p>}
+        </div>
+      )}
+
       <div className={styles.part}>
         <h3 id={doesId} className={styles.heading} data-text="heading">{REQUEST_WORDS.whatItDoes}</h3>
         <p className={styles.body} data-text="body">
@@ -192,6 +206,7 @@ export function RequestStation({ entry, attempt, actor, onGoToEvent }: RequestSt
       <div className={styles.part}>
         {hasSchema && (
           <div className={styles.fieldsBar}>
+            <h3 className={styles.heading} data-text="heading">{REQUEST_WORDS.fields}</h3>
             <button
               type="button"
               role="switch"

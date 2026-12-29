@@ -1,4 +1,5 @@
 import { useMemo, createContext, useContext } from 'react';
+import type { ForgeTraceView } from '../components/forge/forgeTrace';
 import type { GameState } from './useGameState';
 import { buildToolRegistry } from './toolRegistry.helpers';
 
@@ -24,6 +25,14 @@ export interface ForgeAttemptRecord {
   outputFields: string[];
   /** The ProcessedEvent id of its forge_attempt frame. */
   eventId: string;
+  /**
+   * The forge's trace: its code, its tests and the judge's words. Null on a
+   * run saved before traces; how it ended and where, with nothing of its
+   * parts, on a forge whose trace the run did not keep (`traceLeftOut`).
+   */
+  trace: ForgeTraceView | null;
+  /** The size in bytes of a trace the run did not keep; null otherwise. */
+  traceLeftOut: number | null;
 }
 
 /** Tools, forges and their outcomes. Forges are the forge_attempt frames; passed and didNotPass add up to them. */
@@ -66,6 +75,8 @@ export interface ToolUseEvent {
   /** Set when a re-forge attempt was rejected by the judge. */
   rejected: boolean;
   confidence?: number;
+  /** The attempt this row was made from, on a tool no report has listed yet; a report's own rows name none. */
+  attempt?: number;
 }
 
 export interface ToolEntry {

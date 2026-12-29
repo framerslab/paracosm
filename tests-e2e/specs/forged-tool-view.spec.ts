@@ -18,9 +18,10 @@
  * - The stations on the run's record: each station opens what the run
  *   recorded in place (Request the actor's line, what the tool does and its
  *   fields; Judge the confidence; Added each history row), the station that
- *   decided the outcome open first; Code and Tests have nothing to open;
- *   Open all opens every station with evidence; the stations a visitor
- *   opened open on the run's next tool too.
+ *   decided the outcome open first; Code and Tests open to say the run was
+ *   saved without them (forged-tool-parts.spec.ts opens them on a run that
+ *   keeps them); Open all opens every station with evidence; the stations a
+ *   visitor opened open on the run's next tool too.
  * - Record and the attempts on the run's record: Record, one key at the
  *   line's foot, opens the actor's frames that name the tool with Copy
  *   record, Download JSON and Show in Event Log, which opens the Event Log
@@ -788,29 +789,36 @@ test.describe('the stations on the run\'s record', () => {
     }
   });
 
-  test('f2 q15 and f3 q19: Code and Tests are inactive on the run\'s record', async ({ page, request }) => {
+  test('f2 q15 and f3 q19: Code and Tests open to say the run was saved without them', async ({ page, request }) => {
     test.setTimeout(180_000);
-    const lines: Array<[string, string]> = [
-      ['code', 'The code was not recorded for this run.'],
-      ['tests', 'The tests were not recorded for this run.'],
+    const says: Array<[station: string, line: string, opened: string]> = [
+      ['code', 'The code was not recorded for this run.', 'This run was saved without the code of its tools. A new run keeps the code as it ran.'],
+      ['tests', 'The tests were not recorded for this run.', 'This run was saved without the tests of its tools. A new run keeps each test, the answer the agent expected and the answer the code gave.'],
     ];
     for (const { size, look } of WALKS) {
       await test.step(`${size.width} in the ${look} look`, async () => {
         await openPairSim(page, request, size, look);
+        await forgetOpenStations(page);
         await pressInspect(inspectKey(page, LANDING));
         const trace = traceOf(page, LANDING, 1);
         await expect(trace).toBeVisible();
-        for (const [station, line] of lines) {
-          const key = stationKey(trace, station);
-          await expect(key).toHaveAttribute('aria-disabled', 'true');
-          await expect(key).toHaveAttribute('tabindex', '-1');
-          // Pressing it opens nothing: no state to open, no evidence, and its one line stays.
-          await key.click({ force: true });
-          await expect(key).not.toHaveAttribute('aria-expanded');
-          await expect(stationOf(trace, station).getByRole('region')).toHaveCount(0);
+        for (const [station, line, opened] of says) {
           await expect(stationOf(trace, station)).toContainText(line);
+          await stationKey(trace, station).click();
+          await expect(stationKey(trace, station)).toHaveAttribute('aria-expanded', 'true');
+          await expect(stationOf(trace, station).getByRole('region').getByText(opened, { exact: true })).toBeVisible();
         }
-        await picture(page, `${size.width}-${look}-f2-f3-inactive`);
+        await picture(page, `${size.width}-${look}-f2-f3-not-kept`);
+        await closeTrace(trace);
+
+        // On a tool that did not pass, the old record names no station, and each one says so.
+        await pressInspect(inspectKey(page, RADIATION));
+        const radiation = traceOf(page, RADIATION);
+        for (const station of ['code', 'tests', 'judge']) {
+          const opened = await openStation(radiation, station);
+          await expect(opened.getByText('Its record does not say whether the forge got this far.', { exact: true })).toBeVisible();
+        }
+        await closeTrace(radiation);
       });
     }
   });
@@ -862,7 +870,7 @@ test.describe('the stations on the run\'s record', () => {
         await forgetOpenStations(page);
         await pressInspect(inspectKey(page, LANDING));
         const trace = traceOf(page, LANDING, 1);
-        await expectOpen(trace, { request: false, code: 'inactive', tests: 'inactive', judge: true, added: false });
+        await expectOpen(trace, { request: false, code: false, tests: false, judge: true, added: false });
         await expect(stationOf(trace, 'request')).toContainText(LANDING_TEXT);
         await expect(stationOf(trace, 'added')).toContainText('Used 1 time');
         await expect(stationOf(trace, 'request').getByRole('region')).toHaveCount(0);
@@ -886,14 +894,14 @@ test.describe('the stations on the run\'s record', () => {
 
         await pressInspect(inspectKey(page, OXYGEN));
         const oxygen = traceOf(page, OXYGEN);
-        await expectOpen(oxygen, { request: true, code: 'inactive', tests: 'inactive', judge: true, added: true });
+        await expectOpen(oxygen, { request: true, code: false, tests: false, judge: true, added: true });
         await picture(page, `${size.width}-${look}-f12-kept-open`);
         await closeTrace(oxygen);
 
-        // A kept station with nothing to open on a tool stays closed: Request alone opens on a tool that did not pass.
+        // A kept station with nothing to open on a tool stays closed: Added, on a tool that did not pass.
         await pressInspect(inspectKey(page, RADIATION));
         const radiation = traceOf(page, RADIATION);
-        await expectOpen(radiation, { request: true, code: 'inactive', tests: 'inactive', judge: 'inactive', added: 'inactive' });
+        await expectOpen(radiation, { request: true, code: false, tests: false, judge: false, added: 'inactive' });
         await closeTrace(radiation);
       });
     }
@@ -910,13 +918,13 @@ test.describe('the stations on the run\'s record', () => {
         const openAll = trace.getByRole('button', { name: 'Open all stations', exact: true });
         await expect(openAll).toHaveText('Open all');
         await openAll.click();
-        await expectOpen(trace, { request: true, code: 'inactive', tests: 'inactive', judge: true, added: true });
+        await expectOpen(trace, { request: true, code: true, tests: true, judge: true, added: true });
         const closeAll = trace.getByRole('button', { name: 'Close all stations', exact: true });
         await expect(closeAll).toHaveText('Close all');
         await expect(closeAll).toBeFocused();
         await picture(page, `${size.width}-${look}-f12-open-all`);
         await closeAll.click();
-        await expectOpen(trace, { request: false, code: 'inactive', tests: 'inactive', judge: true, added: false });
+        await expectOpen(trace, { request: false, code: false, tests: false, judge: true, added: false });
         await expect(trace.getByRole('button', { name: 'Open all stations', exact: true })).toBeFocused();
       });
     }
@@ -978,9 +986,7 @@ test.describe('the stations on the run\'s record', () => {
         await forgetOpenStations(page);
         await pressInspect(inspectKey(page, RADIATION));
         const trace = traceOf(page, RADIATION);
-        await expectOpen(trace, { request: true, code: 'inactive', tests: 'inactive', judge: 'inactive', added: 'inactive' });
-        // Request is the one station with evidence, so there is no Open all key.
-        await expect(trace.getByRole('button', { name: /^(Open|Close) all stations$/ })).toHaveCount(0);
+        await expectOpen(trace, { request: true, code: false, tests: false, judge: false, added: 'inactive' });
         await picture(page, `${size.width}-${look}-f12-did-not-pass`);
       });
     }
@@ -1624,7 +1630,7 @@ test.describe('a link to one tool', () => {
           await replayComplete(visitor, 60_000);
           const shared = traceOf(visitor, LANDING, 1);
           await expect(shared).toBeVisible();
-          await expectOpen(shared, { request: true, code: 'inactive', tests: 'inactive', judge: true, added: true });
+          await expectOpen(shared, { request: true, code: false, tests: false, judge: true, added: true });
           await visitor.screenshot({ path: `${PICTURES}/${size.width}-${look}-f12-link-opened.png`, animations: 'disabled' });
           // Close leaves the run on the page, with no tool in the address.
           await closeTrace(shared);
@@ -4444,7 +4450,7 @@ test.describe('component captures', () => {
         const at = `${size.width}-${look}`;
         await openPairSim(page, request, size, look);
         await forgetOpenStations(page);
-        // Dietrich Voss's passed tool: Judge opens with it, Request and Added have evidence to open, Code and Tests have none.
+        // Dietrich Voss's passed tool: Judge opens with it, and every other station has something to open.
         await pressInspect(inspectKey(page, OXYGEN));
         const trace = traceOf(page, OXYGEN);
         await expect(trace).toBeVisible();
@@ -4458,12 +4464,6 @@ test.describe('component captures', () => {
         // Under the pointer.
         await key.hover();
         await capture(page, trace, `${at}-keys-hover`);
-
-        // An inactive station, with the pointer on it: Code has nothing to open on the run's record.
-        const code = stationKey(trace, 'code');
-        await expect(code).toHaveAttribute('aria-disabled', 'true');
-        await code.hover();
-        await capture(page, trace, `${at}-keys-inactive`);
 
         // Pressed: the pointer held down on the key, then let go off it, on the outcome sentence, so the press opens nothing.
         // It comes before the keyboard's focus, so the pressed key carries no focus ring.
@@ -4481,6 +4481,15 @@ test.describe('component captures', () => {
         await expect(key).toBeFocused();
         await restPointer(page);
         await capture(page, trace, `${at}-keys-focus`);
+        await closeTrace(trace);
+
+        // An inactive station, with the pointer on it: a tool that did not pass was never added.
+        await pressInspect(inspectKey(page, RADIATION));
+        const radiation = traceOf(page, RADIATION);
+        const added = stationKey(radiation, 'added');
+        await expect(added).toHaveAttribute('aria-disabled', 'true');
+        await added.hover();
+        await capture(page, radiation, `${at}-keys-inactive`);
       });
     }
   });

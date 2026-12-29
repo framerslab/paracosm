@@ -1,7 +1,7 @@
 import { Fragment, useId, type CSSProperties } from 'react';
 import { getActorColorVar } from '../../hooks/useGameState';
 import type { ToolEntry } from '../../hooks/useToolRegistry';
-import { forgeLineModel, glyphFor, lineColour, usesOf } from './forgeLine';
+import { forgeLineModel, lineColour, toolGlyph, usesOf } from './forgeLine';
 import { ForgeLine } from './ForgeLine.tsx';
 import { OUTCOME_WORDS, actorLabel, sameName, toolMetaLine, toolRowName } from './forgeWords';
 import { OutcomeGlyph } from './OutcomeGlyph';
@@ -52,7 +52,7 @@ function breakable(name: string) {
 export function ToolboxRow({ entry, actorCount, onOpen, line, setSize, posInSet }: ToolboxRowProps) {
   const id = useId();
   const label = actorLabel(entry.actorIndex);
-  const kind = glyphFor(entry.outcome);
+  const kind = toolGlyph(entry);
   const outcome = OUTCOME_WORDS[kind];
   const forges = entry.attempts.length;
   const describes = entry.description !== '' && entry.description !== entry.name;

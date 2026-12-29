@@ -1159,7 +1159,11 @@ export function buildResultsPayloadFromEventBuffer(eventBuffer: readonly string[
         slot.citations.push({ ...c, department: dept, turn });
       }
     } else if (type === 'forge_attempt') {
-      slot.forges.push({ turn, time, eventIndex, ...data });
+      // The summary keeps a forge's outcome; its trace (the code, the tests and the judge's words) stays on the stream.
+      const { trace, traceBytes, ...forge } = data;
+      void trace;
+      void traceBytes;
+      slot.forges.push({ turn, time, eventIndex, ...forge });
     } else if (type === 'agent_reactions') {
       slot.agentReactions.push({ turn, time, reactions: data.reactions as unknown[], totalReactions: data.totalReactions as number });
     } else if (type === 'promotion') {

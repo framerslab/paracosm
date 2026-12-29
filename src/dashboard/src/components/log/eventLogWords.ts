@@ -10,6 +10,7 @@
  * @module paracosm/dashboard/log/eventLogWords
  */
 import type { SimEvent } from '../../hooks/useSSE';
+import { traceGlyph, traceOfEvent } from '../forge/forgeTrace';
 import { isAiWrittenPassage } from '../shared/authorship';
 import { outcomeSaid } from '../shared/outcomeWords';
 import { departmentName } from '../sim/trace';
@@ -99,6 +100,20 @@ function reportOf(data: Data): string {
   return summary.startsWith(start) ? summary.slice(start.length) : summary;
 }
 
+/** How a forge ended, as far as its event says: a run saved before traces tells a passed tool from the rest alone. */
+function forgeEnd(data: Data): string {
+  if (data.approved === true) return ' The judge approved it.';
+  if (data.approved !== false) return '';
+  const trace = traceOfEvent(data);
+  switch (trace ? traceGlyph(trace) : null) {
+    case 'rejected': return ' The judge rejected it.';
+    case 'notJudged': return ' The judge gave no verdict.';
+    case 'refused': return ' It was refused.';
+    case 'failed': return ' It failed.';
+    default: return ' It did not pass.';
+  }
+}
+
 /** What one event of a run says in the log. */
 export function eventWords(event: SimEvent): EventWords {
   const data: Data = event.data ?? {};
@@ -130,8 +145,7 @@ export function eventWords(event: SimEvent): EventWords {
     }
     case 'forge_attempt': {
       const forged = `${who ? `${who} forged` : 'Forged'} ${line(data.name) || 'a tool'}.`;
-      const judged = data.approved === true ? ' The judge approved it.' : data.approved === false ? ' The judge rejected it.' : '';
-      return own(forged + judged);
+      return own(forged + forgeEnd(data));
     }
     case 'decision_pending': return own(event.leader ? `${event.leader} is deciding.` : 'A decision is due.');
     case 'decision_made': {

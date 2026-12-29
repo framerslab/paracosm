@@ -25,6 +25,7 @@
 
 .heading {
   margin: 0;
+  font-family: var(--sans);
   font-size: var(--forge-text-body);
   font-weight: 600;
   line-height: 1.4;
@@ -118,7 +119,9 @@
 // ── Request: the declared fields ──────────────────────────────────────────
 .fieldsBar {
   display: flex;
-  justify-content: flex-end;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 // Raw JSON: a switch, its track drawn in the edge tone and in the accent when on.
@@ -270,6 +273,242 @@
       &::before { content: none; }
     }
   }
+}
+
+// ── Code: the code as it ran, its keys and where it ran ───────────────────
+// The two keys share one row at the box's right; what Copy code says stands
+// before them in the room the row leaves, and under them on a phone, whose
+// row the keys fill.
+.codeKeys {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-width: 0;
+
+  > .switch { flex: none; }
+
+  > .recordSaid {
+    flex: 1 1 0;
+    order: -1;
+    min-width: 0;
+    text-align: right;
+  }
+}
+
+@media (max-width: 599.98px) {
+  .codeKeys {
+    flex-wrap: wrap;
+    row-gap: 0;
+
+    // The status stays in place, empty, until Copy code has something to say.
+    > .recordSaid {
+      flex-basis: 100%;
+      order: 1;
+    }
+
+    > .recordSaid:not(:empty) { margin-top: 8px; }
+  }
+}
+
+// The code on the code ground, in a box that scrolls inside itself. Its line
+// numbers are left out of a selection, so a copy made by hand holds the code
+// alone.
+.codeBox {
+  --gutter: calc(3.5ch + 24px);
+
+  max-height: 60vh;
+  margin: 0;
+  padding: 12px 0;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background: var(--bg-deep);
+  color: var(--text-1);
+  font-family: var(--mono);
+  font-size: var(--forge-text-meta);
+  line-height: 1.5;
+  tab-size: 2;
+
+  &:focus-visible {
+    outline: 2px solid var(--amber);
+    outline-offset: 2px;
+  }
+
+  code {
+    display: block;
+    width: max-content;
+    min-width: 100%;
+    font: inherit;
+  }
+}
+
+.codeLine {
+  display: grid;
+  grid-template-columns: var(--gutter) minmax(0, 1fr);
+  padding-right: 12px;
+}
+
+// The number stays at the box's left edge while the code scrolls sideways.
+.lineNumber {
+  position: sticky;
+  left: 0;
+  box-sizing: border-box;
+  padding-right: 12px;
+  background: var(--bg-deep);
+  color: var(--forge-quiet);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+
+.lineText {
+  min-width: 0;
+  white-space: pre;
+}
+
+.codeBox[data-wrap] {
+  code { width: auto; }
+
+  .lineText {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+// The tools a composed tool chains, in order.
+.steps {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 1.6em;
+  font-size: var(--forge-text-meta);
+  line-height: 1.4;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+
+  code {
+    margin-left: 8px;
+    font-family: var(--mono);
+  }
+}
+
+.stepName { font-weight: 600; }
+
+// ── Tests: each test, its answers and its result ──────────────────────────
+// The fields' own table: a hairline between tests, so a test of several
+// lines reads as one. Below 600 px each test is a card, whose hairline is the
+// fields' own.
+@media (min-width: 600px) {
+  .tests {
+    tbody tr + tr td { border-top: 1px solid var(--forge-edge); }
+
+    td { padding-bottom: 8px; }
+  }
+}
+
+@media (max-width: 599.98px) {
+  .tests td {
+    grid-template-columns: 5.5em minmax(0, 1fr);
+    padding: 4px 0;
+
+    // A cell's lines stand in its second column, beside the column's name.
+    > * { grid-column: 2; }
+  }
+}
+
+// One field of a value: it wraps under itself, not under the next field.
+.valueLine {
+  display: block;
+  padding-left: 1ch;
+  text-indent: -1ch;
+}
+
+.valueKey { color: var(--forge-quiet); }
+
+// An answer that is not the one the agent expected: underlined and heavier.
+.valueLine mark {
+  background: none;
+  color: var(--text-1);
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-color: var(--problem);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+// The result's word stays whole: its column gives way to nothing.
+.testResult {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.testError {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+// ── Judge: its words, and its four checks ─────────────────────────────────
+.judgeWords {
+  margin: 0;
+  padding-left: 12px;
+  border-left: 2px solid var(--amber);
+  font-size: var(--forge-text-body);
+  line-height: 1.5;
+  color: var(--text-1);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.checks {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  > li {
+    display: grid;
+    grid-template-columns: 7.5em minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    row-gap: 4px;
+  }
+}
+
+.checkName {
+  font-size: var(--forge-text-meta);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.checkAnswer {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--forge-text-meta);
+  line-height: 1.4;
+  color: var(--text-1);
+}
+
+.checkWords {
+  grid-column: 2;
+  display: grid;
+  gap: 4px;
+}
+
+.checkMark {
+  flex-shrink: 0;
+  color: var(--forge-quiet);
+
+  &[data-check-mark='Yes'] { color: var(--green); }
+  &[data-check-mark='No'],
+  &[data-check-mark='Unlikely'] { color: var(--problem); }
 }
 
 // ── Judge: the confidence and its meter ───────────────────────────────────

@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import type { SimEvent } from '../../hooks/useSSE';
 import { computeGameState } from '../../hooks/useGameState';
 import { buildToolRegistry } from '../../hooks/toolRegistry.helpers';
-import { STATIONS, forgeLineModel, lineColour } from './forgeLine';
+import { STATIONS, forgeLineModel, lineColour, toolGlyph } from './forgeLine';
 
 const ARIA = 'Aria Chen';
 const at = (turn: number) => ({ turn, time: 2035 + (turn - 1) * 8 });
@@ -82,15 +82,64 @@ test('a forge that did not pass reads Request reached, three unknown and Added n
 test('the latest attempt of a re-forged tool carries a spur after Request for the attempt before it', () => {
   assert.equal(reforged.attempts.length, 2);
   const latest = forgeLineModel(reforged, 2);
-  assert.deepEqual(latest.spurs, [{ attempt: 1, station: 'request', outcome: 'did_not_pass' }]);
+  assert.deepEqual(latest.spurs, [{ attempt: 1, station: 'request', glyph: 'didNotPass' }]);
   assert.equal(latest.branch, null);
   assert.equal(latest.deciding, 'judge');
   const first = forgeLineModel(reforged, 1);
-  assert.deepEqual(first.branch, { attempt: 2, station: 'request', outcome: 'passed' });
+  assert.deepEqual(first.branch, { attempt: 2, station: 'request', glyph: 'passed' });
   assert.deepEqual(first.spurs, []);
   assert.deepEqual(STATIONS.map((s) => first.stations[s]), ['reached', 'unknown', 'unknown', 'unknown', 'notReached']);
   // An attempt number the tool does not hold, kept in an old address, reads as the nearest one it does.
   assert.deepEqual(forgeLineModel(reforged, 9), latest);
+});
+
+/** The line of a tool forged once in a run that keeps traces. */
+function tracedLine(trace: Record<string, unknown>) {
+  const forge = forgeEnded(1, 'engineering', 'site_score', trace.outcome === 'approved', 10);
+  const entry = buildToolRegistry(computeGameState(
+    departmentReport(1, 'engineering', [{ ...forge, data: { ...forge.data, trace } }], []), true,
+  )).getEntryFor(0, 'site_score')!;
+  return { line: forgeLineModel(entry, 1), glyph: toolGlyph(entry) };
+}
+
+test('a forge with its trace stops at the station its stage names, with the outcome\'s glyph there', () => {
+  const refused = tracedLine({ outcome: 'refused', stage: 'host_refused' });
+  assert.deepEqual(STATIONS.map((s) => refused.line.stations[s]), ['reached', 'stopped', 'notReached', 'notReached', 'notReached']);
+  assert.deepEqual([refused.line.stop, refused.line.deciding, refused.glyph], [{ station: 'code', glyph: 'refused' }, 'code', 'refused']);
+
+  const rejected = tracedLine({ outcome: 'rejected', stage: 'judge_rejected', verdict: { approved: false, confidence: 0.4, reasoning: 'No.' } });
+  assert.deepEqual(STATIONS.map((s) => rejected.line.stations[s]), ['reached', 'reached', 'reached', 'stopped', 'notReached']);
+  assert.deepEqual([rejected.line.deciding, rejected.glyph], ['judge', 'rejected']);
+
+  const notJudged = tracedLine({ outcome: 'rejected', stage: 'judge_rejected', judgeDetail: { judgeError: 'llm_call_failed' } });
+  assert.deepEqual([notJudged.line.stop, notJudged.glyph], [{ station: 'judge', glyph: 'notJudged' }, 'notJudged']);
+
+  // An error thrown on the way names no station, so the line stops at the last one the trace shows.
+  const thrown = tracedLine({ outcome: 'failed', stage: 'thrown', tests: [{ index: 0, input: {}, ran: true, result: { success: true, output: 1 } }] });
+  assert.deepEqual([thrown.line.stop, thrown.glyph], [{ station: 'tests', glyph: 'failed' }, 'failed']);
+
+  const approved = tracedLine({ outcome: 'approved', stage: 'approved' });
+  assert.deepEqual([approved.line.stop, approved.line.deciding, approved.glyph], [null, 'judge', 'passed']);
+});
+
+test('a forge whose trace the run did not keep still stops at the station its event names', () => {
+  const forge = forgeEnded(1, 'engineering', 'site_score', false, 10);
+  const entry = buildToolRegistry(computeGameState(
+    departmentReport(1, 'engineering', [{ ...forge, data: { ...forge.data, forgeOutcome: 'rejected', stage: 'judge_rejected', trace: null, traceBytes: 143_360 } }], []), true,
+  )).getEntryFor(0, 'site_score')!;
+  assert.deepEqual([forgeLineModel(entry, 1).stop, toolGlyph(entry), entry.attempts[0].traceLeftOut], [{ station: 'judge', glyph: 'rejected' }, 'rejected', 143_360]);
+});
+
+test('the attempt after one that passed leaves the line at Added, from either of the two', () => {
+  const made = (second: number, outcome: string, stage: string): SimEvent => {
+    const forge = forgeEnded(1, 'engineering', 'site_score', outcome === 'approved', second);
+    return { ...forge, data: { ...forge.data, trace: { outcome, stage } } };
+  };
+  const entry = buildToolRegistry(computeGameState(
+    departmentReport(1, 'engineering', [made(10, 'approved', 'approved'), made(20, 'refused', 'host_refused')], []), true,
+  )).getEntryFor(0, 'site_score')!;
+  assert.deepEqual(forgeLineModel(entry, 1).branch, { attempt: 2, station: 'added', glyph: 'refused' });
+  assert.deepEqual(forgeLineModel(entry, 2).spurs, [{ attempt: 1, station: 'added', glyph: 'passed' }]);
 });
 
 test('a report-only tool reads from its report', () => {

@@ -262,6 +262,21 @@
     padding-bottom: 0;
   }
 
+  // Code and Tests hold wide things: they open under the names, over the
+  // whole width right of the line. The open key's area takes its whole row,
+  // so another attempt's row falls under the evidence and not beside the key.
+  .station[data-wide] .evidence {
+    grid-column: 2 / -1;
+    grid-row: 2;
+    max-width: none;
+    padding-bottom: 8px;
+  }
+
+  .station[data-wide][data-open] .stationKey {
+    grid-column: 1 / -1;
+    width: calc(var(--rail-col) + var(--names-col));
+  }
+
   // The row stands in the evidence column, the elbow reaching back across the names.
   .fork {
     --fork-reach: calc(var(--rail-col) / 2 + var(--names-col));
