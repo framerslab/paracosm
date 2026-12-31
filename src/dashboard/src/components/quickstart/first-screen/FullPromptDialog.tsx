@@ -58,7 +58,7 @@ function PromptPart({ part, id, phone, pending, text, notes }: {
   notes?: ReactNode;
 }) {
   const [expanded, setExpanded] = useState(part.key === 'system');
-  // The dashboard's loading rule: the part's box at once, its lines after the delay.
+  // The dashboard’s loading rule: the part’s box and its lines, until its words come.
   const phase = useLoadingPhase(pending && text === undefined, { key: 'full-prompt', stallMs: 0 });
   const headingId = id + '-heading';
   return (
