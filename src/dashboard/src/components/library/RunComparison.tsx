@@ -15,6 +15,7 @@ import * as React from 'react';
 import styles from './RunComparison.module.scss';
 import { Trajectory } from './Trajectory.js';
 import { LoadProblem } from '../shared/Loading.js';
+import { UnreadWords } from './ColoniesPlaceholder.js';
 import { useSavedRun } from './hooks/useSavedRun.js';
 import type { GameState } from '../../hooks/useGameState';
 import { costWords, dateWords, HIDE_VALUES, leadersWords, outcomeWords, pointWords, runTimeWords, SHOW_VALUES, turnsWords, type LibraryRow } from './libraryRows.js';
@@ -106,7 +107,13 @@ export function RunComparison({ first, second, phone, onSwap, onClose }: {
     const shownColonies = colonies[index];
     if ('words' in shownColonies) return shownColonies.words;
     if ('failed' in shownColonies) return <LoadProblem message={FILE_FAILED[index]} onRetry={shownColonies.retry} live={false} />;
-    return '…';
+    // The words' own room, as long as they will be, so the row keeps its height when they come.
+    return (
+      <>
+        <span className="sr-only">Loading…</span>
+        <UnreadWords>{runs[index].leaders.map(leader => `${leader.name}: 48 of 48 alive`).join('; ') || 'Not recorded'}</UnreadWords>
+      </>
+    );
   };
   // The switch's keys move with the arrow keys, Home and End, as a tab list's do.
   const onSwitchKey = (event: React.KeyboardEvent<HTMLButtonElement>) => {

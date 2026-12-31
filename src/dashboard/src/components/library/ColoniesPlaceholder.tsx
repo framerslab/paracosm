@@ -31,9 +31,9 @@ export function rankedWords(count: number): string {
 }
 
 /** A block over words that are there for their size and not to be read. */
-function Unread({ children }: { children: ReactNode }) {
+export function UnreadWords({ children }: { children: ReactNode }) {
   return (
-    <span className={styles.words}>
+    <span className={styles.words} aria-hidden="true">
       <span className={styles.unseen}>{children}</span>
       <Placeholder className={styles.cover} />
     </span>
@@ -57,9 +57,9 @@ export function ColoniesPlaceholder({ names = [], count = 2, turns = 6 }: {
       {places.map(place => (
         <div key={place} className={gridStyles.column} data-place={place + 1}>
           <div className={gridStyles.panel} data-placeholder-box={`colony-${place + 1}`}>
-            <p className={gridStyles.colonyHead}><Unread><b>{names[place] ?? 'Dietrich Voss'}</b> · 48 of 48 alive</Unread></p>
+            <p className={gridStyles.colonyHead}><UnreadWords><b>{names[place] ?? 'Dietrich Voss'}</b> · 48 of 48 alive</UnreadWords></p>
             <p className={gridStyles.colonyFacts}>
-              <Unread>{`The Visionary · Turn\u00a0${turns} · Year\u00a02075, 40\u00a0years\u00a0in · 6\u00a0departments`}</Unread>
+              <UnreadWords>{`The Visionary · Turn\u00a0${turns} · Year\u00a02075, 40\u00a0years\u00a0in · 6\u00a0departments`}</UnreadWords>
             </p>
             <div className={styles.field}><Placeholder fill /></div>
           </div>
