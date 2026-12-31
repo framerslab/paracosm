@@ -8,7 +8,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToString } from 'react-dom/server';
-import { isChatExampleRecord, newerAllowance, readAllowance, refusedAllowance, useChatAllowance, type ChatAllowance } from './useChatSources.js';
+import {
+  askExampleRun, isChatExampleRecord, newerAllowance, readAllowance, refusedAllowance, useChatAllowance, type ChatAllowance, type ChatExampleState,
+} from './useChatSources.js';
 
 test("the example run's own record is one the panel can read", () => {
   const record = JSON.parse(readFileSync(new URL('../../landing/chat-example-run.json', import.meta.url), 'utf-8'));
@@ -33,6 +35,21 @@ test('a response that is no run record is not kept', () => {
   ] as const) {
     assert.equal(isChatExampleRecord(bad), false, why);
   }
+});
+
+test('Try again lets go of a request that has gone quiet: the record is asked for anew, and nothing of the first request lands', async t => {
+  const record = { scenario: 'Mars Genesis', leaders: [{ name: 'Aria Chen' }], events: [{ type: 'turn_start', leader: 'Aria Chen', data: { turn: 1 } }] };
+  const answers: Array<(response: Response) => void> = [];
+  t.mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => { answers.push(resolve); }));
+  const landed: string[] = [];
+  const letGo = askExampleRun(next => { landed.push(next.status); });
+  letGo();
+  const again = new Promise<ChatExampleState>(resolve => { askExampleRun(resolve); });
+  assert.equal(answers.length, 2, 'the second is a request of its own');
+  answers[0](new Response('', { status: 500 }));
+  answers[1](Response.json(record));
+  assert.deepEqual(await again, { status: 'ready', record });
+  assert.deepEqual(landed, []);
 });
 
 test("the hour's figures never go back an hour, and within an hour the count left never rises", () => {

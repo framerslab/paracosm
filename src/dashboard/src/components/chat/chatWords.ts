@@ -50,6 +50,8 @@ export const BEFORE_TURN_ONE = "Turn 1 is running. This run's people answer here
 export const READING_PEOPLE = "Reading this run's people…";
 /** What the people column says when the example run's record did not load, beside Try again and Start a run. */
 export const EXAMPLE_FAILED = 'The example run could not be loaded.';
+/** The same while that record is taking longer than usual. */
+export const EXAMPLE_STALLED = 'The example run is taking longer than usual.';
 /** The line under the message field while the visitor's own provider key is in use. */
 export const OWN_KEY_LINE = 'On your own key. No hourly limit.';
 /** What the conversation says when the server holds no run to answer from: a run it let go, or one loaded into this browser alone. */
@@ -226,6 +228,8 @@ export function withinBytes(text: string, limit = MESSAGE_BYTES): string {
 
 /** What the people column says, beside Try again, when a saved run's people could not be read. */
 export const PEOPLE_FAILED = "This run's people could not be loaded.";
+/** The same while a saved run is taking longer than usual to read. */
+export const PEOPLE_STALLED = "This run's people are taking longer than usual.";
 
 /** The message field's name: "Message to Erik". */
 export function fieldName(person: ChatPerson): string {
