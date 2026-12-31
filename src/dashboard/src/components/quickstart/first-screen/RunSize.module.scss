@@ -149,10 +149,6 @@
   flex: none;
 }
 
-.shape {
-  @include loading-shape;
-}
-
 // From the tablet width the lines stand under the size, at the row's right end.
 @media (min-width: 600px) {
   .line {
