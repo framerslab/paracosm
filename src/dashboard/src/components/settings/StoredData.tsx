@@ -56,7 +56,7 @@ export interface StoredDataProps {
   onOpen?: () => void;
   /** Whether the server is the hosted demo; undefined until it has said so. */
   hosted: boolean | undefined;
-  /** The server has been asked whether it is, and has not answered. */
+  /** The row on the run on screen waits for its words: the server has not said whether it is the hosted demo, or a run is on its way. */
   waiting?: boolean;
   /** The server takes admin writes, so its token has a row. */
   adminWrite: boolean;
