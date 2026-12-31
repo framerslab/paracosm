@@ -5,9 +5,9 @@
  * There are two sources. The server writes what it knows of this visitor into
  * the page it sends (`#boot-answers`, src/server/dashboard-page.ts), and a
  * view reads it as its first state ({@link bootAnswer}). And a key of the
- * header has its tab's first reads asked for as the pointer, the keyboard or a
- * finger comes to it ({@link readEarly}), which the tab then takes in place of
- * its own ({@link earlyFetch}).
+ * header has its tab's first reads asked for as the pointer rests on it, or the
+ * keyboard or a press comes to it ({@link readEarly}), which the tab then takes
+ * in place of its own ({@link earlyFetch}).
  *
  * Both are of the moment they were read: a page older than
  * {@link BOOT_LIFE_MS} is not read from, and a read made early serves one
