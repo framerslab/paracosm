@@ -7,8 +7,9 @@
   opacity: 0.3;
 }
 
-// How a block comes in: unseen for a moment, then softly, so content that
-// lands in that moment leaves no grey behind it. A block that takes another's
+// How a block comes in: unseen for 300 ms, then softly. Most content lands
+// in that time, and the page then goes from the words it knew to the whole
+// with no grey between. A block that takes another's
 // place (Loading.tsx, useStands) goes on from it, and under reduced motion a
 // block is there or not there.
 @mixin placeholder-enters {
@@ -16,7 +17,7 @@
     @keyframes placeholder-enters { from { opacity: 0; } }
   }
 
-  animation: placeholder-enters 220ms ease-out 140ms backwards;
+  animation: placeholder-enters 200ms ease-out 300ms backwards;
 
   @media (prefers-reduced-motion: reduce) {
     animation-duration: 1ms;

@@ -134,7 +134,7 @@ for (const size of SIZES) {
           const headerBefore = await bar.boundingBox();
           expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'no sideways scroll').toBeLessThanOrEqual(0);
           // The blocks have come in by now.
-          await page.waitForTimeout(500);
+          await page.waitForTimeout(700);
           await page.screenshot({ path: `${PICTURES}/${tab}-${size.width}-1-before-script.png` });
 
           run();
