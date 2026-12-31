@@ -46,6 +46,7 @@ const FRAMES: Record<string, ReactElement> = {
   'viz:empty': <VizEmpty />,
   library: <LibraryPlaceholder />,
   chat: <ChatPlaceholder />,
+  'chat:person': <ChatPlaceholder view="conversation" />,
   settings: <SettingsPlaceholder />,
   'settings:log': <SettingsPlaceholder view="log" />,
   studio: <StudioPlaceholder />,

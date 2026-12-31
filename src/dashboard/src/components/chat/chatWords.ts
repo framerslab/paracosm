@@ -46,7 +46,7 @@ export const START_A_RUN = 'Start a run';
 export const EXAMPLE_MEANWHILE = "Talk with the example run's people meanwhile";
 /** What the people column says while a live run's first turn is running. */
 export const BEFORE_TURN_ONE = "Turn 1 is running. This run's people answer here when it ends.";
-/** What the people column says, over outlined rows, while a saved run's events are read. */
+/** What the panel says to a screen reader while blocks stand for a run's people. */
 export const READING_PEOPLE = "Reading this run's people…";
 /** What the people column says when the example run's record did not load, beside Try again and Start a run. */
 export const EXAMPLE_FAILED = 'The example run could not be loaded.';

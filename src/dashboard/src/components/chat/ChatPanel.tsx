@@ -2050,12 +2050,9 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
         )}
       </div>
     ) : peopleOnTheWay ? (
-      <>
-        <span className="sr-only" role="status">{words.READING_PEOPLE}</span>
-        <PlaceholderFrame phase="placeholder">
-          <PeopleWaiting example={!awaitsSaved}>{phone && <FirstWaiting line={freeLine} />}</PeopleWaiting>
-        </PlaceholderFrame>
-      </>
+      <PlaceholderFrame phase="placeholder">
+        <PeopleWaiting example={!awaitsSaved}>{phone && <FirstWaiting line={freeLine} />}</PeopleWaiting>
+      </PlaceholderFrame>
     ) : waitingForRun && !exampleMeanwhile ? (
       <div className={styles.stateBlock} role="status">
         <p className={styles.body}>{words.BEFORE_TURN_ONE}</p>
@@ -2098,6 +2095,8 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
       data-view={(inConversation || opensOnPerson) && phone ? 'conversation' : 'people'}
       onKeyDown={beside ? onEscape : undefined}
     >
+      {/* Outside the two columns: a phone hides one of them, the people's where the address names a person. */}
+      {peopleOnTheWay && <span className="sr-only" role="status">{words.READING_PEOPLE}</span>}
       <section className={styles.people} aria-label={words.PEOPLE}>
         {beside && (
           <div className={styles.titleRow}>

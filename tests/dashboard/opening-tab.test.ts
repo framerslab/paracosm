@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { OPENING_TABS, openingFrame, openingFrames, openingTab } from '../../src/server/dashboard-page.js';
-import { DASHBOARD_TABS, getDashboardTabFromHref, movedRunSettingsHref, savedRunPlayHref } from '../../src/dashboard/src/tab-routing.js';
+import { DASHBOARD_TABS, getDashboardTabFromHref, movedRunSettingsHref, readChatPlace, savedRunPlayHref } from '../../src/dashboard/src/tab-routing.js';
 import { onePressWatchHref } from '../../src/dashboard/src/components/quickstart/first-screen/onePress.js';
 
 const ORIGIN = 'https://paracosm.example';
@@ -54,6 +54,16 @@ test('the frame follows what the address asks for and whether there is a run', (
   assert.equal(frame('/sim?tab=studio&scenario=mars-genesis'), 'studio:scenario');
   assert.equal(frame('/sim?tab=log'), 'settings:log');
   assert.equal(frame('/sim?tab=library'), 'library');
+});
+
+test('Chat\'s frame is the conversation where the panel reads a person in the address, and the people where it reads none', () => {
+  for (const [path, person] of [
+    ['/sim?tab=chat', false], ['/sim?tab=chat&run=example&colony=1', false], ['/sim?tab=chat&run=example&agent=', false],
+    ['/sim?tab=chat&run=example&colony=2&agent=col-erik-lindqvist', true], ['/sim?tab=chat&replay=abc&agent=col-erik-lindqvist', true],
+  ] as const) {
+    assert.equal(readChatPlace(at(path).href).agent !== null, person, path);
+    assert.equal(openingFrame(at(path), false), person ? 'chat:person' : 'chat', path);
+  }
 });
 
 test('a saved run has its line over the tab\'s frame on every tab, and its status line under Watch and Reports', () => {
