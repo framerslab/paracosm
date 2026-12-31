@@ -4,6 +4,7 @@ import { useOnline } from '../quickstart/first-screen/useOnline';
 import { LoadProblem, PlaceholderFrame, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
 import { WatchPlaceholder } from '../sim/WatchPlaceholder';
 import { ReportsPlaceholder } from '../reports/ReportsPlaceholder';
+import { VizPlaceholder } from '../viz/VizPlaceholder';
 import { entryScriptUrl, reloadIfTabFileGone } from './tabReload';
 import { TAB_LOADING, TAB_OFFLINE, TAB_FAILED, TAB_RUN_FAILED, TAB_STALLED, TAB_SCENARIO_RETRYING, TRY_AGAIN, TRYING } from './frameWords';
 import styles from './lazyTab.module.scss';
@@ -208,9 +209,9 @@ export function lazyTab<P extends object, Name extends string>(
  * blocks in the boxes of the rest. A feed that has failed for
  * {@link FEED_FAILURE_HOLD_MS}, or a load still waiting after the stall
  * time, shows a status line and Retry instead. `tab` names the tab's
- * component; `placeholder` is what it shows meanwhile (Watch's and Reports'
- * own when unset); `onRetry` asks for the tab's content again (a page reload
- * when unset).
+ * component; `placeholder` is what it shows meanwhile (for a tab that shows a
+ * run, the run's page as blocks when unset); `onRetry` asks for the tab's
+ * content again (a page reload when unset).
  */
 export function TabLoading({ tab, placeholder, scenarioRetrying, failed = false, onRetry }: {
   tab: string;
@@ -235,7 +236,7 @@ export function TabLoading({ tab, placeholder, scenarioRetrying, failed = false,
     <div className={styles.host} data-testid="tab-loading" data-tab={tab} data-loading-phase={phase} role="status">
       <span className="sr-only">{TAB_LOADING}</span>
       <PlaceholderFrame phase={phase} className={styles.host} inert>
-        {placeholder ?? (tab === 'ReportView' ? <ReportsPlaceholder /> : <WatchPlaceholder />)}
+        {placeholder ?? (tab === 'ReportView' ? <ReportsPlaceholder /> : tab === 'SwarmViz' ? <VizPlaceholder /> : <WatchPlaceholder />)}
       </PlaceholderFrame>
     </div>
   );

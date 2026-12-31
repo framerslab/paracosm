@@ -41,7 +41,7 @@ export const StudioTab = lazyTab<StudioTabProps, 'StudioTab'>(
 type SwarmVizProps = Parameters<typeof import('./components/viz/SwarmViz').SwarmViz>[0];
 export const SwarmViz = lazyTab<SwarmVizProps, 'SwarmViz'>(
   () => import('./components/viz/SwarmViz'), 'SwarmViz',
-  ({ state, isReplay }) => (runIn(state) || isReplay ? <VizPlaceholder /> : <VizEmpty />),
+  ({ state, isReplay, feed }) => (runIn(state) || isReplay || feed?.read === false ? <VizPlaceholder /> : <VizEmpty />),
 );
 type LibraryTabProps = NonNullable<Parameters<typeof import('./components/library/LibraryTab').LibraryTab>[0]>;
 export const LibraryTab = lazyTab<LibraryTabProps, 'LibraryTab'>(
@@ -50,7 +50,7 @@ export const LibraryTab = lazyTab<LibraryTabProps, 'LibraryTab'>(
 );
 export const SettingsPanel = lazyTab<SettingsPanelProps, 'SettingsPanel'>(
   () => import('./components/settings/SettingsPanel'), 'SettingsPanel',
-  ({ initialSubTab }) => <SettingsPlaceholder log={initialSubTab === 'log'} />,
+  ({ initialSubTab }) => <SettingsPlaceholder view={initialSubTab} />,
 );
 
 /** Each tab's file; a tab not named here is in the page's own script. */
@@ -63,7 +63,7 @@ const CODE: Partial<Record<DashboardTab, { load(): Promise<void> }>> = {
 };
 
 /** The first reads of the tabs that make some as they open. */
-const FIRST_READS: Partial<Record<DashboardTab, () => void>> = {
+const FIRST_READS: Partial<Record<DashboardTab, (page: { ownRun: boolean }) => void>> = {
   library: readLibraryEarly,
   chat: readChatEarly,
   studio: () => readEarly('/scenarios/mine'),
@@ -79,11 +79,15 @@ export function openingTabReady(tab: DashboardTab): Promise<void> {
   return Promise.race([code.load(), new Promise<void>((done) => { setTimeout(done, FIRST_DRAWING_WAIT_MS); })]);
 }
 
-/** A key that opens `tab` has the pointer, the focus or a finger on it: its file and its first reads are asked for. */
-export function tabNear(tab: DashboardTab): void {
+/**
+ * A key that opens `tab` has the pointer, the focus or a finger on it: its
+ * file and its first reads are asked for. `ownRun` says the page holds a run
+ * of the visitor's, which Chat then talks with in place of the example.
+ */
+export function tabNear(tab: DashboardTab, page: { ownRun: boolean }): void {
   if (navigator.onLine === false) return;
   void CODE[tab]?.load();
-  FIRST_READS[tab]?.();
+  FIRST_READS[tab]?.(page);
 }
 
 /** Whether the browser asks sites to spare its connection. */

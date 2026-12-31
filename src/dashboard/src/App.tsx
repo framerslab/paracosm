@@ -2392,7 +2392,7 @@ function AppContent() {
           <TopBar
             activeTab={activeTab}
             onTabChange={changeFrameTab}
-            onTabNear={tabNear}
+            onTabNear={tab => tabNear(tab, { ownRun: runExists })}
             scenario={scenario}
             hasEvents={Object.values(gameState.actors).some(actor => actor.events.length > 0)}
             onSave={menuSave}
@@ -2623,7 +2623,7 @@ function AppContent() {
                   tabIndex={-1}
                   className={styles.tabPanel}
                 >
-                  <SwarmViz key={shownRun} state={gameState} startingColony={pairWatch || cohortWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch || cohortWatch ? watchPlayhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} talk={talkKey} />
+                  <SwarmViz key={shownRun} state={gameState} feed={{ read: sse.feedRead, failed: sse.status === 'error', missing: sse.status === 'replay_not_found', retry: sse.reconnect }} startingColony={pairWatch || cohortWatch ? sse.runFacts?.startingColony : undefined} playhead={pairWatch || cohortWatch ? watchPlayhead : undefined} stoppedPair={stoppedPair} isReplay={replaySessionId !== null} onNavigateToChat={navigateToChat} talk={talkKey} />
                 </section>
               )}
 

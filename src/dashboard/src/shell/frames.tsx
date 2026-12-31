@@ -39,7 +39,7 @@ const FRAMES: Record<string, ReactElement> = {
   library: <LibraryPlaceholder />,
   chat: <ChatPlaceholder />,
   settings: <SettingsPlaceholder />,
-  'settings:log': <SettingsPlaceholder log />,
+  'settings:log': <SettingsPlaceholder view="log" />,
   studio: <StudioPlaceholder />,
   'studio:scenario': <StudioPlaceholder opens="scenario" />,
   'studio:branches': <StudioPlaceholder opens="branches" />,
