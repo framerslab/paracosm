@@ -175,6 +175,7 @@ import { DEFAULT_MODELS } from '../../src/cli/sim-config.js';
 import { compileScenario } from '../../src/engine/compiler/index.js';
 import { QUICKSTART_TEMPLATES } from '../../src/dashboard/src/components/quickstart/quickstart-templates.js';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
+import { boxesOf, holdReads, withoutBootAnswers } from '../support/boot-answers.js';
 import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { spacingFaults } from '../support/readability.js';
@@ -242,6 +243,8 @@ let defined = 0;
  * A test of this spec: before its body runs, its context sends an internet
  * address of its own (three per test so each retry has its own).
  * Every test is a first visit: its browser holds nothing of an earlier one.
+ * The page asks the server for what it shows, as these tests hold and change
+ * those reads, so the answers the server writes into it are taken out.
  */
 function screenTest(
   title: string,
@@ -252,6 +255,7 @@ function screenTest(
     const offset = index * 3 + info.retry;
     const network = offset < 254 ? '198.51.100' : '192.0.2';
     await context.setExtraHTTPHeaders({ 'x-real-ip': `${network}.${1 + offset % 254}` });
+    await withoutBootAnswers(page);
     await body({ page, context, browser }, info);
   });
 }
@@ -451,6 +455,76 @@ screenTest('feature 3: shapes first, then the words with no jump', async ({ page
       await page.unroute('**/scenario');
     });
   }
+});
+
+/** The parts of the first screen that stand while its words are on their way. */
+const STANDING = {
+  steps: '[data-testid="scenario-line"] ol',
+  heading: '#scenario-brief-compiler h2',
+  sources: '#scenario-brief-compiler [role="tablist"]',
+  brief: '#quickstart-seed-field',
+  start: '[data-testid="start-key"]',
+  bar: '[data-testid="start-bar"]',
+} as const;
+
+for (const size of [PHONE, WIDE]) {
+  screenTest(`the screen changes once: every part keeps its box while its words are on their way, ${size.width} px`, async ({ page }) => {
+    test.setTimeout(120_000);
+    const release = await holdReads(page, '/scenario', '/admin-config', '/rate-limit', '/sessions');
+    const root = await openRun(page, size, 'dark');
+    await answerConsent(page);
+    // What waits for nothing is there: the tabs, the steps, the headings, the sources and the examples.
+    await expect(page.getByRole('tab', { name: 'Simulation', exact: true })).toBeVisible();
+    await expect(root.getByRole('listitem').filter({ hasText: 'Choose who leads.' })).toBeVisible();
+    await expect(root.getByRole('heading', { name: 'Make or choose a scenario', exact: true })).toBeVisible();
+    await expect(root.getByRole('tab', { name: 'Write', exact: true })).toBeVisible();
+    await expect(root.getByRole('button', { name: QUICKSTART_TEMPLATES[0].name, exact: true })).toBeVisible();
+    // Nothing is said that the answers could turn out otherwise.
+    const field = root.locator('#quickstart-seed-field');
+    await expect(field).toHaveValue('');
+    expect(await field.getAttribute('placeholder')).toBeNull();
+    for (const early of ['0 / 50,000', 'free runs left', 'Checking', 'unlimited', 'this server']) await expect(root).not.toContainText(early);
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    const before = await boxesOf(page, STANDING);
+    await picture(page, `waiting-${size.width}-dark`);
+
+    release();
+    await expect(root.getByRole('heading', { level: 1, name: 'Mars Genesis' })).toBeVisible();
+    await expect(field).not.toHaveValue('');
+    await expect(activeStart(root)).toBeVisible();
+    const after = await boxesOf(page, STANDING);
+    for (const [name, box] of Object.entries(before)) {
+      expect(box, `${name} stood`).not.toBeNull();
+      for (const side of [0, 1, 2, 3] as const) {
+        expect(Math.abs(after[name]![side] - box![side]), `${name}: ${JSON.stringify(box)} became ${JSON.stringify(after[name])}`).toBeLessThanOrEqual(size.width < 600 ? 28 : 4);
+      }
+    }
+  });
+}
+
+screenTest('the brief holds the scenario’s words from the frame that names the scenario', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as unknown as { emptyBriefs: number; namedFrames: number };
+    w.emptyBriefs = 0;
+    w.namedFrames = 0;
+    const look = () => {
+      const named = document.querySelector('[data-testid="run-first-screen"] h1');
+      if (named) {
+        w.namedFrames += 1;
+        if (document.querySelector<HTMLTextAreaElement>('#quickstart-seed-field')?.value === '') w.emptyBriefs += 1;
+        if (!document.querySelector('[data-testid="run-section-line"]')) w.emptyBriefs += 1;
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await openReady(page, WIDE, 'dark');
+  const { emptyBriefs, namedFrames } = await page.evaluate(() => {
+    const w = window as unknown as { emptyBriefs: number; namedFrames: number };
+    return { emptyBriefs: w.emptyBriefs, namedFrames: w.namedFrames };
+  });
+  expect(namedFrames).toBeGreaterThan(0);
+  expect(emptyBriefs).toBe(0);
 });
 
 screenTest('feature 3: never paints another scenario first', async ({ page }) => {
@@ -2335,8 +2409,10 @@ screenTest('feature 10: checking and offline', async ({ page, context }) => {
       await page.route('**/rate-limit', async (route: Route) => { await held.opened; await route.continue(); });
       const root = await openReadyAt(page, '/sim', PHONE, look);
       const { key, runLine } = startParts(root);
-      // An inactive Start has no fill: the control edge, its words in the quiet tone, and it says what it waits for.
-      await expect(key).toHaveText(CHECKING);
+      // An inactive Start has no fill: the control edge, and bars in place of its words. Its name says what it waits for.
+      await expect(key).toHaveAccessibleName(CHECKING);
+      await expect(key).toHaveText('');
+      await expect(key.locator('[data-shape]')).toHaveCount(2);
       await expect(key).toBeDisabled();
       // Until the count says a run can start nobody is asked to pick, and the question keeps its room so nothing moves.
       const asked = root.getByTestId('start-band').getByText('Who do you think will win?', { exact: true });
@@ -2344,7 +2420,6 @@ screenTest('feature 10: checking and offline', async ({ page, context }) => {
       await expect(asked).toHaveCount(1);
       await expect(asked).toBeHidden();
       expect((await box(asked)).height).toBeGreaterThan(0);
-      const quiet = await tokenColour(page, look === 'light' ? '--text-3' : '--text-2');
       const edge = await tokenColour(page, '--edge-control');
       const drawn = await key.evaluate((el) => {
         const cs = getComputedStyle(el);
@@ -2353,7 +2428,6 @@ screenTest('feature 10: checking and offline', async ({ page, context }) => {
       expect(drawn.ground).not.toBe(await tokenColour(page, '--rust'));
       expect(drawn.edge).toBe(edge);
       expect(drawn.edgeWidth).toBeGreaterThanOrEqual(1);
-      expect((await styleOf(key.getByTestId('start-words'))).colour).toBe(quiet);
       // The wait is drawn too: the run line's six marks as empty outlines in the control edge.
       await scrollToBandPlace(root);
       const marks = runLine.locator('[data-run-mark]');

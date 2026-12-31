@@ -429,11 +429,6 @@
   }
 }
 
-// The loading shapes.
-.shape {
-  @include loading-shape;
-}
-
 
 // Wide: each card in two columns of its own, a 180 px column with the head
 // and the six scores, and the orders at its right.

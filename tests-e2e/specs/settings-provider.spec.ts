@@ -11,6 +11,7 @@
  * Runs against the local server (port 3456, local mode).
  */
 import { expect, test, type Page } from '@playwright/test';
+import { withoutBootAnswers } from '../support/boot-answers.js';
 import { SERVERS } from '../support/frame.js';
 import { keyGroup, keyRow, modelGroup, runStatus, searchGroup, statusWords } from '../support/settings.js';
 import { pressStart, pressTwinStart } from '../support/start-run.js';
@@ -74,6 +75,7 @@ test('Settings lists AgentOS’s providers, and Ollama takes a model and an addr
 
 test('another provider says where its key is read from, and a run waits for it', async ({ page }) => {
   // The server's own list, with a key in its environment for one of the two.
+  await withoutBootAnswers(page);
   await page.route('**/admin-config', async route => {
     const response = await route.fetch();
     const body = await response.json() as { providers: Array<{ id: string; keySet?: boolean }> };

@@ -271,7 +271,7 @@ export function StartKey({ state, launch, starts, writing = 0, waitingWords, ste
   /** What it starts, as its spoken name says it: the scenario, or the digital twin of a subject. */
   starts: string;
   writing?: number;
-  /** The words while the run it started is on its way, where they are not Starting. */
+  /** The words while the run it started is on its way, where they are not Starting, or while it waits, where a bar will not do. */
   waitingWords?: string;
   /** What a held key does in Start's place, and what it acts on; without it the key is inactive. */
   step?: { does: string; on: string } | null;
@@ -310,7 +310,7 @@ export function StartKey({ state, launch, starts, writing = 0, waitingWords, ste
       </button>
     );
   }
-  if (state === 'waiting') {
+  if (state === 'waiting' && waitingWords === undefined) {
     // Nothing is said of the free runs before the count is in: the key's place is kept, and its name says why it is inactive.
     return (
       <button ref={keyRef} type="button" className={styles.key} data-testid="start-key" aria-disabled="true" aria-label={CHECKING_FREE_RUNS}>
@@ -748,11 +748,12 @@ export function BandView({ state, layout, hold, known, who, facts, afterWords, k
   below?: ReactNode;
 }) {
   const { bar, place, lines, held } = hold;
+  // Settings that did not load are asked for again by themselves, and until then no notice stands for them.
+  const waits = !known && state === 'waiting' && facts.adminConfig.status !== 'error';
+  // While the server has not said whose keys a run uses, the notice waits in the host's words, the longest it has.
+  const payerNamed = who === 'host' || (waits && who === 'server' && facts.adminConfig.status === 'loading') ? 'host' : who;
   // The held bar's lines: on the host's keys the whole notice (the day's count with its reset time, then what
   // comes after), or whose keys the run uses.
-  const waits = !known && state === 'waiting';
-  // While the server has not said whose keys a run uses, the notice waits in the host's words, the longest it has.
-  const payerNamed = who === 'host' || (waits && who === 'server' && facts.adminConfig.status !== 'ready') ? 'host' : who;
   const hostLines = (known || waits) && payerNamed === 'host' ? hostNoticeLines(facts, afterWords, waits) : null;
   const barLines: ReactNode[] | null = !known && !waits
     ? null
@@ -1089,7 +1090,9 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
           launch={launch}
           starts={scenario.labels.name}
           writing={writing}
-          waitingWords={state !== 'held' || !draft ? undefined
+          // Settings that did not load leave the wait long, so the key says what it waits for.
+          waitingWords={state === 'waiting' && facts.adminConfig.status === 'error' ? CHECKING_FREE_RUNS
+            : state !== 'held' || !draft ? undefined
             : draft.compiling ? COMPILING : draft.next.busy === 'loading' ? LOADING_IT : draft.next.busy === 'reading' ? READING : undefined}
           step={step}
           onPress={() => { if (state === 'held') draft?.onNext(); else void press(); }}

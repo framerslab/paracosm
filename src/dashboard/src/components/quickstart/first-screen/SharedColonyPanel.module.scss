@@ -141,10 +141,6 @@
   height: 16px;
 }
 
-.shape {
-  @include loading-shape;
-}
-
 @media (max-width: 359.98px) {
   .panel {
     --grid-field-height: 170px;

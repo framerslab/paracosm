@@ -21,7 +21,7 @@ const FREE_MESSAGES = 30;
 /** The colonies' tabs, as long as the example run's. */
 const COLONIES = [{ leader: 'Aria Chen', people: 47 }, { leader: 'Dietrich Voss', people: 48 }] as const;
 /** The first departments of a list, each with its people's names and lines. */
-const DEPARTMENTS = [
+const DEPARTMENTS: ReadonlyArray<{ id: string; name: string; people: ReadonlyArray<readonly [name: string, line: string]> }> = [
   { id: 'first', name: 'Administration', people: [['Luna Tanaka', 'Junior Logistics Specialist · Joined turn 1']] },
   {
     id: 'second',
@@ -35,7 +35,7 @@ const DEPARTMENTS = [
       ['Zan Ito', 'Junior Research Specialist · Born turn 3'],
     ],
   },
-] as const;
+];
 /** The example run's three people to start with, as their rows read. */
 const STARTERS = [
   { name: 'Dr. Yuki Tanaka', line: 'Senior Physician, Radiation Medicine since turn 1', question: 'What happened to you at turn 2?', event: 'The Rim’s Thin Shield' },

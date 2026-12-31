@@ -7,6 +7,7 @@
  * @module paracosm/dashboard/quickstart/first-screen/ColonyWaiting
  */
 import type { CSSProperties } from 'react';
+import { WordShape } from '../../shared/WordShape';
 import { COLONY_KEY, TURN_ZERO_MARK, colonyCaption, colonyFigures } from './words';
 import styles from './SharedColonyPanel.module.scss';
 
@@ -17,7 +18,7 @@ export function ColonyHeader({ figures, loading }: { figures?: string; loading?:
       <span className={styles.turn} data-testid="colony-turn">{TURN_ZERO_MARK}</span>
       {figures !== undefined && (
         loading
-          ? <span className={styles.figures}><span className={styles.shape} data-shape>{figures}</span></span>
+          ? <span className={styles.figures}><WordShape words={figures} /></span>
           : <span className={styles.figures} data-testid="colony-figures">{figures}</span>
       )}
     </p>
@@ -63,7 +64,7 @@ export function ColonyShape({ size = 2 }: { size?: number }) {
         <div className={`${styles.frame} ${styles.cells}`} data-testid="colony-field" />
       </div>
       <p className={styles.caption} aria-hidden="true">
-        <span className={styles.shape} data-shape>{colonyCaption({ leaders: size, population: 30, keyPeople: 5 })}</span>
+        <WordShape words={colonyCaption({ leaders: size, population: 30, keyPeople: 5 })} />
       </p>
       <ColonyKey />
     </>

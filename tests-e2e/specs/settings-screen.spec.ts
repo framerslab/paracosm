@@ -42,6 +42,7 @@ import { DEFAULT_MODELS } from '../../src/runtime/economics/default-models.js';
 import { resolveEconomicsProfile, resolveVerdictModel, type SimulationEconomicsProfileId } from '../../src/runtime/economics/economics-profile.js';
 import { MODEL_PRICING } from '../../src/runtime/economics/pricing.js';
 import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
+import { boxesOf, holdReads, withoutBootAnswers } from '../support/boot-answers.js';
 import { openTab, scaleText, SERVERS } from '../support/frame.js';
 import { frameCount, openHeldFeed } from '../support/held-feed.js';
 import { measureTargets, settle, spacingFaults } from '../support/readability.js';
@@ -184,6 +185,7 @@ async function openSettings(page: Page, {
     refused: refused ? JSON.stringify({ [refused]: credentialFingerprint(KEYS[refused]) }) : null,
     choice: provider || webSearch !== undefined ? JSON.stringify({ ...(provider ? { provider } : {}), ...(webSearch === undefined ? {} : { webSearch }) }) : null,
   });
+  if (config || rate) await withoutBootAnswers(page);
   if (config) await layOver(page, '/admin-config', config);
   if (rate) await layOver(page, '/rate-limit', rate);
   if (run) feeds.push(await openHeldFeed(page, runFrames(run === true ? {} : run)));
@@ -367,6 +369,7 @@ test('with no connection the status says so, rows work, and the server lets go o
 test('settings that did not load say so where the status stands, and a key is saved all the same', async ({ page }) => {
   let failing = true;
   let asked = 0;
+  await withoutBootAnswers(page);
   await page.route('**/admin-config', route => {
     asked += 1;
     return failing ? route.fulfill({ status: 503 }) : route.continue();
@@ -384,6 +387,70 @@ test('settings that did not load say so where the status stands, and a key is sa
   failing = false;
   await expect(runStatus(page)).toHaveText('Free runs use our key', { timeout: 20_000 });
 });
+
+/** Where each part of the screen stands, whatever is in it yet. */
+const PARTS = {
+  tabs: '[data-testid="settings-tab-row"]',
+  keys: '[data-testid="settings-key-group"]',
+  field: '[data-key="openai"]',
+  story: '[data-testid="visitor-key-notes"]',
+  models: '[data-testid="settings-model-group"]',
+  search: '[data-testid="settings-search"]',
+  stored: '[data-testid="settings-stored-data"]',
+  line: '[data-testid="settings-scenarios-line"]',
+} as const;
+
+for (const width of [390, 1440]) {
+  for (const first of ['/admin-config', '/rate-limit'] as const) {
+    test(`before the server has answered no line says whose key pays, and nothing moves when it does, ${width} px, ${first} first`, async ({ page }) => {
+      const other = first === '/admin-config' ? '/rate-limit' : '/admin-config';
+      await page.setViewportSize(sizeAt(width));
+      await page.emulateMedia({ reducedMotion: 'reduce' });
+      await withoutBootAnswers(page);
+      await layOver(page, '/rate-limit', { allowed: true, remaining: 3, limit: 3 });
+      const answerFirst = await holdReads(page, first);
+      const answerOther = await holdReads(page, other);
+      await page.goto('/sim?tab=settings');
+      await answerConsent(page);
+      const screen = page.locator(SETTINGS_SCREEN);
+      await expect(screen.getByRole('heading', { level: 2 })).toHaveText(['API keys', 'Models and cost', 'Web search', 'Stored data']);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+
+      /** The words of the screen that would name a payer, or a free run. */
+      const says = /Runs use|Free runs?\b|free run|runs a day|your own key|this server’s|our server|did not load/i;
+      const waits = async () => {
+        await expect(screen).not.toContainText(says);
+        await expect(runStatus(page)).toHaveText('');
+        // What waits for nothing stands: the fields take a key, and the roles are named.
+        await expect(keyField(page, 'openai')).toBeEditable();
+        await expect(modelGroup(page)).toContainText('Departments');
+      };
+      await waits();
+      const before = await boxesOf(page, PARTS);
+      await picture(page, `waiting-${width}-${first.slice(1)}`);
+
+      // One of the two answers: the screen waits for both, so it changes once.
+      const heard = page.waitForResponse(response => new URL(response.url()).pathname === first);
+      answerFirst();
+      await heard;
+      // Long enough for the page to draw what it heard.
+      await page.waitForTimeout(200);
+      await waits();
+      expect(await boxesOf(page, PARTS)).toEqual(before);
+
+      answerOther();
+      await expect(runStatus(page)).toHaveText('Free runs use our key');
+      await expect(keyGroup(page)).toContainText('You can try Paracosm with no key:');
+      const after = await boxesOf(page, PARTS);
+      for (const [name, box] of Object.entries(before)) {
+        expect(box, `${name} stood before the answers`).not.toBeNull();
+        for (const side of [0, 1, 2, 3] as const) {
+          expect(Math.abs(after[name]![side] - box![side]), `${name}: ${JSON.stringify(box)} became ${JSON.stringify(after[name])}`).toBeLessThanOrEqual(1);
+        }
+      }
+    });
+  }
+}
 
 /* Models and cost. */
 

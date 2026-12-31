@@ -19,6 +19,7 @@
  * test-pictures/chat-first-visit/.
  */
 import { test, expect, type Browser, type Locator, type Page, type Request, type TestInfo } from '@playwright/test';
+import { boxesOf, holdReads, withoutBootAnswers } from '../support/boot-answers.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The example run is asked on a local server whose agent calls no model.');
 
@@ -489,6 +490,106 @@ test('a server that ships no example run says so and offers the way on', async (
     await chat.getByRole('button', { name: 'Try again', exact: true }).click();
     await expect(people(page).getByRole('option')).toHaveCount(53);
     await expect(chat.getByText('The example run could not be loaded.', { exact: true })).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
+
+/** Where the parts of the first screen stand while the people are on their way, and once they are here. */
+const WAITING_PARTS = {
+  tabs: '[data-placeholder-box="chat-colonies"]',
+  find: '[data-placeholder="chat-find"]',
+  map: '[data-placeholder-box="chat-map"]',
+  list: '[data-placeholder-box="chat-people"]',
+  ask: '[data-placeholder-box="chat-starters"]',
+  starters: '[data-placeholder-box="chat-starters"] ul',
+  turns: '[data-placeholder-box="chat-turns"] ol',
+} as const;
+const PARTS: Readonly<Record<keyof typeof WAITING_PARTS, string>> = {
+  tabs: '#tabpanel-chat section [role="tablist"]',
+  find: '#tabpanel-chat section [role="searchbox"]',
+  map: '#tabpanel-chat [data-testid="chat-colony-map"]',
+  list: '#tabpanel-chat [role="listbox"][aria-label^="People of"]',
+  ask: '#tabpanel-chat div:has(> ul > li > button[aria-label^="Ask "])',
+  starters: '#tabpanel-chat ul:has(> li > button[aria-label^="Ask "])',
+  turns: '#tabpanel-chat ol[data-open]',
+};
+
+for (const size of [WIDE, PHONE]) {
+  test(`the example run's people land in the boxes that waited for them, ${size.width} px`, async ({ browser }, info) => {
+    const { context, page } = await openChat(browser, info, size, 'dark', '/sim?tab=library');
+    const phone = size.width < 600;
+    try {
+      await withoutBootAnswers(page);
+      const release = await holdReads(page, '/chat-example-run.json', '/rate-limit');
+      await page.goto('/sim?tab=chat');
+      const chat = chatOf(page);
+      await expect(chat.locator('[data-loading-phase="placeholder"]').first()).toBeVisible();
+      // The columns stand with their headings, and no row is an empty outline.
+      await expect(chat.getByText('Talk with the people of this run', { exact: true })).toBeVisible();
+      await expect(chat.getByText('Who do you want to ask?', { exact: true })).toBeVisible();
+      await expect(chat.getByText(NOTICE, { exact: true })).toBeVisible();
+      await expect(chat).not.toContainText('free messages');
+      await expect(chat).not.toContainText('Aria Chen');
+      await expect(chat.getByRole('option')).toHaveCount(0);
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const before = await boxesOf(page, WAITING_PARTS);
+      await page.screenshot({ path: `${PICTURES}/waiting-${size.width}.png`, animations: 'disabled' });
+
+      release();
+      await expect(people(page).getByRole('option').first()).toBeVisible();
+      await expect(chat.getByText(FREE_LINE, { exact: true })).toBeVisible();
+      await expect(chat.locator('[data-loading-phase]')).toHaveCount(0);
+      const after = await boxesOf(page, PARTS);
+      // The words of a run differ, so a part that follows others down the page may stand a line apart; its place and width hold.
+      for (const name of ['tabs', 'find', 'map', 'ask', 'starters', ...(phone ? [] : ['list', 'turns'] as const)] as const) {
+        for (const side of [0, 1, 2] as const) {
+          expect(Math.abs(after[name]![side] - before[name]![side]), `${name}: ${JSON.stringify(before[name])} became ${JSON.stringify(after[name])}`).toBeLessThanOrEqual(2);
+        }
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}
+
+test('a count of the free messages that comes late takes the place its line kept', async ({ browser }, info) => {
+  const { context, page } = await openChat(browser, info, WIDE, 'dark', '/sim?tab=library');
+  try {
+    await withoutBootAnswers(page);
+    const release = await holdReads(page, '/rate-limit');
+    await page.goto('/sim?tab=chat');
+    // The people wait a moment for the count, and then no longer.
+    await expect(starters(page)).toHaveCount(3);
+    await expect(chatOf(page)).not.toContainText('free messages');
+    const before = await boxesOf(page, { starters: PARTS.starters });
+    release();
+    await expect(chatOf(page).getByText(FREE_LINE, { exact: true })).toBeVisible();
+    expect(await boxesOf(page, { starters: PARTS.starters })).toEqual(before);
+  } finally {
+    await context.close();
+  }
+});
+
+test('an address that names a person opens on their conversation, never on the people to start with', async ({ browser }, info) => {
+  const { context, page } = await openChat(browser, info, WIDE, 'dark');
+  try {
+    await person(page, /^Erik Lindqvist,/).click();
+    await expect(field(page, 'Erik')).toBeVisible();
+    const release = await holdReads(page, '/chat-example-run.json');
+    // Whether the people to start with were ever drawn, from the page's first frame.
+    await page.addInitScript(() => {
+      const seen = window as unknown as { startersDrawn: boolean };
+      seen.startersDrawn = false;
+      new MutationObserver(() => {
+        if (document.querySelector('#tabpanel-chat')?.textContent?.includes('Who do you want to ask?')) seen.startersDrawn = true;
+      }).observe(document, { subtree: true, childList: true, characterData: true });
+    });
+    await page.reload();
+    await expect(chatOf(page).locator('[data-placeholder-box="chat-person"]')).toBeVisible();
+    release();
+    await expect(field(page, 'Erik')).toBeVisible();
+    expect(await page.evaluate(() => (window as unknown as { startersDrawn: boolean }).startersDrawn)).toBe(false);
   } finally {
     await context.close();
   }

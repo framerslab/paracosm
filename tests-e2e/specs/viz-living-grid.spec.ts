@@ -52,6 +52,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Browser, type Locator, type Page, type APIRequestContext } from '@playwright/test';
+import { boxesOf, holdReads } from '../support/boot-answers.js';
 import { GREY_MOVED, changedShare, greysOf } from '../support/field-change.js';
 import { REJECTED_TOOL, RUN_LABELS } from '../support/run-view.js';
 
@@ -806,3 +807,45 @@ for (const look of LOOKS) {
     expect(changedShare(before, await greysOf(page, fieldOf(page, 'a'))), 'the department names are drawn').toBeGreaterThan(0.002);
   });
 }
+
+for (const size of WIDTHS) {
+  test(`with no run the tab says so in the page's column, ${size.width} px`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await useLook(page, 'dark');
+    await page.goto('/sim?tab=viz');
+    const words = tab(page).getByText('Run a simulation to see the colony visualization.', { exact: true });
+    await expect(words).toBeVisible();
+    await expect(tab(page).locator('[data-placeholder-box]')).toHaveCount(0);
+    // The words start where the header's row starts, under it, as the other tabs' empty pages do.
+    const [left, top] = (await boxesOf(page, { words: '#tabpanel-viz [data-viz-empty] p' })).words!;
+    const panel = (await boxesOf(page, { panel: '#tabpanel-viz' })).panel!;
+    const home = (await page.getByRole('banner').getByRole('link').first().boundingBox())!;
+    expect(Math.abs(left - home.x)).toBeLessThanOrEqual(8);
+    expect(top - panel[1]).toBeLessThanOrEqual(48);
+    await page.screenshot({ path: `${PICTURES}/no-run-${size.width}.png` });
+  });
+}
+
+test('a saved run on its way holds its fields and its timeline in their boxes', async ({ page, request }) => {
+  const run = await storedRun(request);
+  await page.setViewportSize(WIDE);
+  await useLook(page, 'dark');
+  const release = await holdReads(page, `/sessions/${run.id}`, `/sessions/${run.id}/replay`);
+  await page.goto(replayUrl(run.id));
+  const waiting = { first: '[data-placeholder-box="viz-field-1"]', second: '[data-placeholder-box="viz-field-2"]', timeline: '[data-placeholder-box="viz-timeline"]' };
+  await expect(tab(page).locator(waiting.first)).toBeVisible();
+  await expect(tab(page)).not.toContainText('Run a simulation');
+  const before = await boxesOf(page, waiting);
+  await page.screenshot({ path: `${PICTURES}/on-its-way-1440.png` });
+  release();
+  await expect(shows(page, ARIA)).toBeAttached({ timeout: 30_000 });
+  await expect(tab(page).locator(waiting.first)).toHaveCount(0);
+  const after = await boxesOf(page, {
+    first: '[data-testid="viz-field"][data-side="a"] [data-testid^="living-colony-grid-"]',
+    second: '[data-testid="viz-field"][data-side="b"] [data-testid^="living-colony-grid-"]',
+    timeline: '[data-testid="viz-timeline"]',
+  });
+  for (const name of ['first', 'second', 'timeline'] as const) {
+    for (const side of [0, 2] as const) expect(Math.abs(after[name]![side] - before[name]![side]), name).toBeLessThanOrEqual(8);
+  }
+});

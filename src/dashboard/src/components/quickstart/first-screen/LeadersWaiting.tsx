@@ -10,6 +10,7 @@
  * @module paracosm/dashboard/quickstart/first-screen/LeadersWaiting
  */
 import { useId } from 'react';
+import { WordShape } from '../../shared/WordShape';
 import { SectionMark } from './marks';
 import { ScoreBar, ScoreRows, TRAIT_ORDER, scoreFigure, traitShown, type HexacoTrait } from './ScoreRows';
 import { HEXACO_NOTE, LOADING_LEADER, MIDDLE_BAND, ORDERS_MARK, SCORES_MARK } from './words';
@@ -47,7 +48,7 @@ export function Mark({ id, children }: { id?: string; children: string }) {
  */
 export function PairScoreTable({ pair, shape = false }: { pair: PairLeader[]; shape?: boolean }) {
   const markId = useId();
-  const word = (text: string) => (shape ? <span className={styles.shape} data-shape>{text}</span> : text);
+  const word = (text: string) => (shape ? <WordShape words={text} /> : text);
   return (
     <div className={styles.scores}>
       {shape ? <p className={styles.mark}>{word(SCORES_MARK)}</p> : <Mark id={markId}>{SCORES_MARK}</Mark>}
@@ -101,7 +102,7 @@ const SHAPE_PAIR: PairLeader[] = [1, 2].map((place) => ({
 
 /** The loading shape of one card: a mark, the lines of text and six empty tracks, at the card's size. */
 function CardShape({ sideBySide }: { sideBySide: boolean }) {
-  const shape = (words: string) => <span className={styles.shape} data-shape>{words}</span>;
+  const shape = (words: string) => <WordShape words={words} />;
   return (
     <div className={`${styles.card} ${sideBySide ? '' : styles.shown}`} data-leader-shape aria-hidden="true">
       <div className={styles.head}>
@@ -140,8 +141,8 @@ export function LeadersShape({ sideBySide }: { sideBySide: boolean }) {
   return (
     <>
       <div className={styles.switch} aria-hidden="true">
-        <span className={styles.key}><span className={styles.shape} data-shape>{LOADING_LEADER.name}</span></span>
-        <span className={styles.key}><span className={styles.shape} data-shape>{LOADING_LEADER.name}</span></span>
+        <span className={styles.key}><WordShape words={LOADING_LEADER.name} /></span>
+        <span className={styles.key}><WordShape words={LOADING_LEADER.name} /></span>
       </div>
       <CardShape sideBySide={false} />
     </>
