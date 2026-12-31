@@ -814,29 +814,51 @@ function useBackOnline(refresh: () => void): boolean {
   return online;
 }
 
+/** A large file can still arrive after the panel offers Retry. */
+export function LeaderWait({ runId, attempt, retry }: { runId: string; attempt: number; retry: () => void }) {
+  const phase = useLoadingPhase(true, { key: `library-leader:${runId}:${attempt}`, restart: attempt });
+  if (phase === 'stalled') return <LoadProblem message={RUN_FILE_STALLED} onRetry={retry} />;
+  return (
+    <>
+      <p className="sr-only" role="status">{RUN_LOADING}</p>
+      <PlaceholderFrame phase="placeholder" className={styles.leaderWaits} data-testid="library-run-leader-placeholder">
+        {['38%', '96%', '90%', '72%'].map(width => <PlaceholderLine key={width} width={width} />)}
+      </PlaceholderFrame>
+    </>
+  );
+}
+
+interface LeaderFile {
+  runId: string;
+  artifact: import('../../../../engine/schema/index.js').RunArtifact | null;
+  verdict: Record<string, unknown> | null;
+  waiting: boolean;
+}
+
+/** The report and Export both depend on the file of the leader shown. */
+export function leaderReport(shownRunId: string | undefined, file: LeaderFile | null) {
+  const current = file?.runId === shownRunId ? file : null;
+  const ready = Boolean(current?.artifact);
+  const waiting = shownRunId !== undefined && (!current || current.waiting);
+  return { ready, waiting, words: ready ? REPLAY_LET_GO : REPLAY_AND_FILE_LET_GO };
+}
+
 /** A visitor's own run's leader: its record, its file's report and its swarm. */
-function LeaderDetail({ runId, named, onLoaded, onMissing, onFileRead, onFileGone }: {
+function LeaderDetail({ runId, named, onFile, onMissing }: {
   runId: string;
   /** The leaders' tabs stand over it and name the leader shown. */
   named: boolean;
-  onLoaded: (runId: string, loaded: { artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null }) => void;
+  onFile: (file: LeaderFile) => void;
   onMissing: () => void;
-  /** The server has said whether it holds the leader's file, or the read has failed. */
-  onFileRead?: () => void;
-  /** Whether the server holds the leader's record and not its file. */
-  onFileGone?: (runId: string, gone: boolean) => void;
 }) {
-  const { record, artifact, verdict, loading, error, status, retry, refresh } = useRunArtifact(runId);
+  const { record, artifact, verdict, loading, error, status, attempt, retry, refresh } = useRunArtifact(runId);
   // The server answered that it keeps the record and not the file: that is no failed read. A file it has and
   // could not read is one (`unreadable`), and says so with Retry.
   const gone = status === 'unavailable' || status === 'missing';
-  React.useEffect(() => { onFileGone?.(runId, gone); }, [runId, gone, onFileGone]);
-  const answered = status !== null;
-  React.useEffect(() => { if (answered) onFileRead?.(); }, [answered, onFileRead]);
   const online = useBackOnline(refresh);
-  React.useEffect(() => {
-    if (artifact) onLoaded(runId, { artifact, verdict: (verdict ?? null) as Record<string, unknown> | null });
-  }, [runId, artifact, verdict, onLoaded]);
+  React.useLayoutEffect(() => {
+    onFile({ runId, artifact: status === 'ok' && record ? artifact : null, verdict: verdict ?? null, waiting: online && loading && !artifact });
+  }, [runId, status, record, artifact, verdict, online, loading, onFile]);
   React.useEffect(() => {
     if (status === 'not_found') onMissing();
   }, [status, onMissing]);
@@ -848,16 +870,7 @@ function LeaderDetail({ runId, named, onLoaded, onMissing, onFileRead, onFileGon
     return out;
   }, [artifact]);
   if (!online && !artifact) return <p className={styles.note} role="status">{OFFLINE_RUN}</p>;
-  if (loading && !artifact) {
-    return (
-      <>
-        <p className="sr-only" role="status">{RUN_LOADING}</p>
-        <PlaceholderFrame phase="placeholder" className={styles.leaderWaits} data-testid="library-run-leader-placeholder">
-          {['38%', '96%', '90%', '72%'].map(width => <PlaceholderLine key={width} width={width} />)}
-        </PlaceholderFrame>
-      </>
-    );
-  }
+  if (loading && !artifact) return <LeaderWait runId={runId} attempt={attempt} retry={retry} />;
   const line = record && (!named || record.actorArchetype)
     ? <p className={styles.leaderLine} data-testid="library-run-leader-line"><LeaderLine record={record} named={named} /></p> : null;
   if (gone) {
@@ -1128,7 +1141,7 @@ export function RunPanel(props: RunPanelProps) {
   const online = useOnline();
   const inactiveId = React.useId();
   const [missing, setMissing] = React.useState(false);
-  const loaded = React.useRef<{ runId: string; artifact: import('../../../../engine/schema/index.js').RunArtifact; verdict: Record<string, unknown> | null } | null>(null);
+  const [file, setFile] = React.useState<LeaderFile | null>(null);
   const reportRef = React.useRef<HTMLDivElement>(null);
   const headingRef = React.useRef<HTMLHeadingElement>(null);
   React.useEffect(() => {
@@ -1155,22 +1168,8 @@ export function RunPanel(props: RunPanelProps) {
   const copyState = React.useMemo(() => (row.kind === 'browser' && keptCopy && !twin ? computeGameState(keptCopy.events, true) : null), [row.kind, keptCopy, twin]);
   // The shown leader while the run holds it; a leader the run no longer lists shows no record, never another's.
   const shownRunId = shownId !== undefined && runIds.includes(shownId) ? shownId : undefined;
-  // Whose file is loaded, and whose record is held without its file: each counts for the leader shown alone, so a
-  // file read for one leader is never exported, nor a missing file said, under another's name.
-  const [readyFor, setReadyFor] = React.useState<string | null>(null);
-  const [goneFor, setGoneFor] = React.useState<string | null>(null);
-  // Whether the first leader's file was asked after and answered for: until then the panel does not say where its report is.
-  const [fileRead, setFileRead] = React.useState(false);
-  const onFileRead = React.useCallback(() => setFileRead(true), []);
-  const fileReady = shownRunId !== undefined && readyFor === shownRunId;
-  const fileGone = shownRunId !== undefined && goneFor === shownRunId;
-  const onLoaded = React.useCallback((runId: string, value: { artifact: NonNullable<typeof loaded.current>['artifact']; verdict: Record<string, unknown> | null }) => {
-    loaded.current = { runId, ...value };
-    setReadyFor(runId);
-  }, []);
-  const onFileGone = React.useCallback((runId: string, gone: boolean) => {
-    setGoneFor(now => gone ? runId : now === runId ? null : now);
-  }, []);
+  const report = leaderReport(shownRunId, file);
+  const fileReady = report.ready;
   const chooseLeader = (runId: string) => {
     if (runId !== shownId) setShownId(runId);
   };
@@ -1224,9 +1223,8 @@ export function RunPanel(props: RunPanelProps) {
   const kept = row.kind === 'example' ? null
     : row.kind === 'browser' ? KEPT_IN_BROWSER
       : row.sessionId ? KEPT_ON_SERVER
-        : copyEntry ? KEPT_IN_BROWSER : fileGone ? REPLAY_AND_FILE_LET_GO : REPLAY_LET_GO;
-  // Its last sentence, that the report is here, holds its place unread until the file's read has answered.
-  const reportUnknown = kept === REPLAY_LET_GO && shownRunId !== undefined && !fileRead;
+        : copyEntry ? KEPT_IN_BROWSER : report.words;
+  const reportUnknown = kept === REPLAY_AND_FILE_LET_GO && report.waiting;
 
   const copyLink = () => {
     sendEvent('library_panel_key', { key: 'copy_link' });
@@ -1300,8 +1298,7 @@ export function RunPanel(props: RunPanelProps) {
     row.leaderCount >= 3 ? leadersWords(row) : row.leaders.map(l => l.name).join(' and '),
   ].filter(Boolean).join(', ');
   const exportOwn = async (format: 'json' | 'html' | 'pdf') => {
-    const file = loaded.current;
-    if (!file || file.runId !== shownRunId) throw new Error('The run file has not loaded.');
+    if (!file?.artifact || file.runId !== shownRunId) throw new Error('The run file has not loaded.');
     await downloadRunReport(file.artifact, file.artifact.metadata.runId, file.verdict, format);
   };
   // The phone's More menu exports as the Export key's menu does: the file, and a line if it was not made.
@@ -1474,7 +1471,7 @@ export function RunPanel(props: RunPanelProps) {
       )}
       {own && shownRunId && (
         <div ref={reportRef} tabIndex={-1} className={styles.reportFocus} data-testid="library-run-record">
-          <LeaderDetail key={shownRunId} runId={shownRunId} named={runIds.length === 2} onLoaded={onLoaded} onMissing={onMissing} onFileRead={onFileRead} onFileGone={onFileGone} />
+          <LeaderDetail key={shownRunId} runId={shownRunId} named={runIds.length === 2} onFile={setFile} onMissing={onMissing} />
         </div>
       )}
       {deleting !== 'no' && (
