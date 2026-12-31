@@ -89,15 +89,15 @@ export function useRunGroups(filters: RunsListFilters, version: number): {
         throw new Error(`HTTP ${r.status}`);
       })
       .then((data: RunGroupsAnswer) => {
+        if (ctrl.signal.aborted) return;
         setAnswer(data);
         setAnswered(query);
         setLoading(false);
       })
       .catch((err: Error) => {
-        if (err.name !== 'AbortError') {
-          setError(err.message);
-          setLoading(false);
-        }
+        if (ctrl.signal.aborted) return;
+        setError(err.message);
+        setLoading(false);
       });
     return () => ctrl.abort();
   }, [query, version]);
