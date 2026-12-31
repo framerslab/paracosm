@@ -748,12 +748,12 @@ export function BandView({ state, layout, hold, known, who, facts, afterWords, k
   below?: ReactNode;
 }) {
   const { bar, place, lines, held } = hold;
-  // The held bar's lines: on the host's keys the whole notice (the day's count with its reset time, then what
-  // comes after), or whose keys the run uses.
   // Settings that did not load are asked for again by themselves, and until then no notice stands for them.
   const waits = !known && state === 'waiting' && facts.adminConfig.status !== 'error';
   // While the server has not said whose keys a run uses, the notice waits in the host's words, the longest it has.
   const payerNamed = who === 'host' || (waits && who === 'server' && facts.adminConfig.status === 'loading') ? 'host' : who;
+  // The held bar's lines: on the host's keys the whole notice (the day's count with its reset time, then what
+  // comes after), or whose keys the run uses.
   const hostLines = (known || waits) && payerNamed === 'host' ? hostNoticeLines(facts, afterWords, waits) : null;
   const barLines: ReactNode[] | null = !known && !waits
     ? null

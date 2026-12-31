@@ -30,6 +30,7 @@ import { readTabKeyOverrides } from '../../hooks/useLastLaunchConfig';
 import { tabRunHeader } from '../../tab-run';
 import { hasSessionProviderKey, sessionProviderKeys, visitorKeyTransportError } from '../settings/sessionProviderKeys';
 import { useScenarioContext } from '../../App';
+import { bootAnswer } from '../../earlyAnswers';
 import { getActorColorVar, type GameState } from '../../hooks/useGameState';
 import {
   createChatPlaceHref, createDashboardTabHref, createSettingsKeyHref, createWatchPlaceHref, createWatchTurnHref,
@@ -310,7 +311,9 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
   const { state: example, retry: retryExample } = useChatExampleRun(shows && showsExample);
   const exampleIn = example.status === 'ready';
   const [waitedEnough, setWaitedEnough] = useState(false);
-  const landsLater = exampleIn && !waitedEnough && (allowanceWaits || !feedRead);
+  // The server can have written into the page that this visitor has no run.
+  const [noRunWritten] = useState(() => bootAnswer('run') === false);
+  const landsLater = exampleIn && !waitedEnough && (allowanceWaits || (!feedRead && !noRunWritten));
   useEffect(() => {
     if (!shows || !exampleIn || waitedEnough) return undefined;
     const timer = window.setTimeout(() => setWaitedEnough(true), TOGETHER_MS);
