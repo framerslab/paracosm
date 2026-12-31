@@ -10,7 +10,10 @@ import * as React from 'react';
 import styles from './StartList.module.scss';
 import { ConfirmDialog } from './ConfirmDialog.js';
 import { dropKept, listKept, whenWords, type KeptScenario } from './creatorStore.js';
-import { deleteMine, readMine, type MineRow } from './scenarioServer.js';
+import { takeBootAnswer } from '../../../earlyAnswers.js';
+import { deleteMine, mineOf, readMine, type MineAnswer, type MineRow } from './scenarioServer.js';
+import { NOTHING_SAVED, YOUR_SCENARIOS } from '../startWords.js';
+import { Placeholder, PlaceholderFrame } from '../../shared/Loading.js';
 
 /** A row of the list: a scenario the browser keeps, the server holds, or both. */
 export interface YourRow {
@@ -58,7 +61,11 @@ export interface YourScenariosProps {
 /** The Your scenarios list. */
 export function YourScenarios({ onOpen, onDuplicate }: YourScenariosProps): JSX.Element {
   const [kept, setKept] = React.useState<KeptScenario[]>(() => listKept());
-  const [mine, setMine] = React.useState<{ visitor: boolean; limit: number; rows: MineRow[] } | null>(null);
+  // The page came with the server's answer where it opened on Studio.
+  const [mine, setMine] = React.useState<MineAnswer | null>(() => mineOf(takeBootAnswer('/scenarios/mine')));
+  /** Whether the server has said what it holds of this visitor's, or did not answer: until then nothing here says there is none. */
+  const [mineRead, setMineRead] = React.useState(mine !== null);
+  const mineInHand = React.useRef(mine !== null);
   const [active, setActive] = React.useState(0);
   const [menuFor, setMenuFor] = React.useState<string | null>(null);
   const [asking, setAsking] = React.useState<YourRow | null>(null);
@@ -69,9 +76,12 @@ export function YourScenarios({ onOpen, onDuplicate }: YourScenariosProps): JSX.
   const cookies = typeof navigator === 'undefined' || navigator.cookieEnabled !== false;
 
   React.useEffect(() => {
+    if (mineInHand.current) return undefined;
     const controller = new AbortController();
     void readMine(controller.signal).then((answer) => {
-      if (!controller.signal.aborted) setMine(answer);
+      if (controller.signal.aborted) return;
+      setMine(answer);
+      setMineRead(true);
     });
     return () => controller.abort();
   }, []);
@@ -125,11 +135,13 @@ export function YourScenarios({ onOpen, onDuplicate }: YourScenariosProps): JSX.
   return (
     <section className={styles.start} aria-labelledby={`${id}-heading`}>
       <h3 id={`${id}-heading`} className={styles.heading}>
-        Your scenarios{saved >= limit ? ` · ${saved} of ${limit}` : ''}
+        {YOUR_SCENARIOS}{saved >= limit ? ` · ${saved} of ${limit}` : ''}
       </h3>
       {!cookies && <p className={styles.second}>This browser keeps no cookie, so nothing can be saved to it. Download keeps your work.</p>}
-      {rows.length === 0 ? (
-        <p className={styles.emptyRow}>Nothing saved in this browser. A scenario you save shows here.</p>
+      {rows.length === 0 && !mineRead ? (
+        <PlaceholderFrame phase="placeholder"><Placeholder box="your-scenarios" className={styles.waitingRow} /></PlaceholderFrame>
+      ) : rows.length === 0 ? (
+        <p className={styles.emptyRow}>{NOTHING_SAVED}</p>
       ) : (
         <div
           ref={list}

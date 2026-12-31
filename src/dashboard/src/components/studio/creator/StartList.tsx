@@ -3,25 +3,23 @@
  * eight built-in scenarios, each opening in the scenario creator; a
  * built-in opens as the visitor's own copy.
  *
- * A built-in's row shows its name at once, from the page's own list, and
- * its summary and figures once its file answers (`GET /scenario/source`,
- * which answers the whole file: the scenario list holds neither a
- * scenario's people nor T2D + GLP-1 Care). The file a row read is the file
- * a press opens, so a press opens at once after that.
+ * Every row is whole from the first frame: its words are the page's own
+ * (builtinStarts.ts). A built-in's file (`GET /scenario/source`) is asked
+ * for as the pointer or the keyboard comes to its row, so a press opens at
+ * once where the answer is in, and says it is opening where it is not. A
+ * row keeps its height whatever it says.
  *
  * @module paracosm/dashboard/studio/creator/StartList
  */
 import * as React from 'react';
 import styles from './StartList.module.scss';
+import { BUILTINS_HEAD, OWN_STARTS, START_FROM } from '../startWords.js';
+import { BUILTIN_STARTS, figuresLine, type BuiltinStart } from './builtinStarts.js';
 import {
   BLANK_SCENARIO_TEXT,
-  BUILTIN_STARTS,
   TEMPLATE_SCENARIO_TEXT,
   copyOfScenario,
-  figuresOf,
   scenarioText,
-  summaryOf,
-  type BuiltinStart,
 } from './startScenarios.js';
 
 /** How a scenario reached the creator from this list, as `studio_create` names it. */
@@ -34,24 +32,29 @@ export interface StartListProps {
   onOpen: (scenario: { text: string; filename: string; copyOf?: string }, from: StartFrom) => void;
 }
 
-/** A built-in's file as the source route answered it, or why it did not. */
-type SourceState =
-  | { state: 'loading' }
-  | { state: 'ready'; source: Record<string, unknown> }
-  | { state: 'failed' };
-
 /** The files this page has read, by scenario id: a return to the tab reads none again. */
 const sourceCache = new Map<string, Record<string, unknown>>();
 
 /** Forgets the files read, for a test that starts anew. */
 export function resetStartSourcesForTest(): void {
   sourceCache.clear();
+  sourcesComing.clear();
 }
 
-async function readSource(id: string, signal?: AbortSignal): Promise<Record<string, unknown>> {
-  const cached = sourceCache.get(id);
-  if (cached) return cached;
-  const response = await fetch(`/scenario/source?${new URLSearchParams({ id, shipped: '1' })}`, { signal });
+/** The files on their way, so a press takes the read the pointer began. */
+const sourcesComing = new Map<string, Promise<Record<string, unknown>>>();
+
+/** A built-in's file: the one this page holds, the one on its way, or a read of its own. */
+function sourceOf(id: string): Promise<Record<string, unknown>> {
+  const held = sourceCache.get(id);
+  if (held) return Promise.resolve(held);
+  const coming = sourcesComing.get(id) ?? readSource(id).finally(() => { sourcesComing.delete(id); });
+  sourcesComing.set(id, coming);
+  return coming;
+}
+
+async function readSource(id: string): Promise<Record<string, unknown>> {
+  const response = await fetch(`/scenario/source?${new URLSearchParams({ id, shipped: '1' })}`);
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const answer = await response.json() as { source?: unknown };
   if (typeof answer.source !== 'object' || answer.source === null || Array.isArray(answer.source)) throw new Error('no source');
@@ -65,17 +68,19 @@ interface Row {
   name: string;
   /** The row's second line, or lines. */
   lines: string[];
-  /** Outlines stand in place of the second line while its file loads. */
-  loading?: boolean;
   builtin?: BuiltinStart;
+}
+
+/** What the last line of a built-in's row says in place of its figures while the row is pressed, or cannot be opened. */
+function rowNote(builtin: BuiltinStart, state: { opening: string | null; notOpened: string | null; online: boolean }): string | null {
+  if (state.opening === builtin.id) return `Opening ${builtin.name}…`;
+  if (!state.online && !sourceCache.has(builtin.id)) return 'Opens when you are back online.';
+  if (state.notOpened === builtin.id) return `${builtin.name} did not open. Try again.`;
+  return null;
 }
 
 /** The Start from list. */
 export function StartList({ onOpen }: StartListProps): JSX.Element {
-  const [sources, setSources] = React.useState<Record<string, SourceState>>(() => Object.fromEntries(
-    BUILTIN_STARTS.map(({ id }) => [id, sourceCache.has(id) ? { state: 'ready', source: sourceCache.get(id)! } : { state: 'loading' }] as const),
-  ));
-  const [attempt, setAttempt] = React.useState(0);
   const [active, setActive] = React.useState(0);
   const [opening, setOpening] = React.useState<string | null>(null);
   const [notOpened, setNotOpened] = React.useState<string | null>(null);
@@ -94,38 +99,20 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
     };
   }, []);
 
-  // Each built-in's file is read once; a failure is said in its row.
-  React.useEffect(() => {
-    const controller = new AbortController();
-    for (const { id: scenarioId } of BUILTIN_STARTS) {
-      if (sourceCache.has(scenarioId)) continue;
-      setSources(prev => ({ ...prev, [scenarioId]: { state: 'loading' } }));
-      readSource(scenarioId, controller.signal).then(
-        source => setSources(prev => ({ ...prev, [scenarioId]: { state: 'ready', source } })),
-        () => {
-          if (!controller.signal.aborted) setSources(prev => ({ ...prev, [scenarioId]: { state: 'failed' } }));
-        },
-      );
-    }
-    return () => controller.abort();
-  }, [attempt]);
-
   const rows: Row[] = [
-    { key: 'blank', name: 'Blank', lines: ['The parts every scenario needs, empty.'] },
-    { key: 'template', name: 'Template', lines: ['A small scenario that runs as it is: 2 departments, 2 measures, 6 turns.'] },
-    ...BUILTIN_STARTS.map((builtin): Row => {
-      const held = sources[builtin.id];
-      if (opening === builtin.id) return { key: builtin.id, name: builtin.name, lines: [`Opening ${builtin.name}…`], builtin };
-      if (notOpened === builtin.id) return { key: builtin.id, name: builtin.name, lines: [`${builtin.name} did not open. Try again.`], builtin };
-      if (held?.state === 'ready') {
-        return { key: builtin.id, name: builtin.name, lines: [summaryOf(held.source), figuresOf(held.source)].filter((line): line is string => !!line), builtin };
-      }
-      if (!online) return { key: builtin.id, name: builtin.name, lines: ['Opens when you are back online.'], builtin };
-      if (held?.state === 'failed') return { key: builtin.id, name: builtin.name, lines: ['Its figures did not load.'], builtin };
-      return { key: builtin.id, name: builtin.name, lines: [], loading: true, builtin };
-    }),
+    ...OWN_STARTS,
+    ...BUILTIN_STARTS.map((builtin): Row => ({
+      key: builtin.id,
+      name: builtin.name,
+      lines: [builtin.summary, rowNote(builtin, { opening, notOpened, online }) ?? figuresLine(builtin)],
+      builtin,
+    })),
   ];
-  const anyFailed = online && BUILTIN_STARTS.some(({ id: scenarioId }) => sources[scenarioId]?.state === 'failed');
+
+  /** The pointer or the keyboard has come to a row: its file is asked for, for the press that may follow. */
+  const near = (row: Row) => {
+    if (row.builtin && online) sourceOf(row.builtin.id).catch(() => { /* A press asks again, and says so. */ });
+  };
 
   // A built-in's file read after the list has gone (another file opened,
   // the tab left) opens nothing: the person has moved on.
@@ -145,9 +132,8 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
     setNotOpened(null);
     setOpening(builtin.id);
     try {
-      const source = await readSource(builtin.id);
+      const source = await sourceOf(builtin.id);
       if (!mounted.current) return;
-      setSources(prev => ({ ...prev, [builtin.id]: { state: 'ready', source } }));
       onOpen({ text: scenarioText(copyOfScenario(source)), filename: `${builtin.name} copy`, copyOf: builtin.id }, 'builtin');
     } catch {
       if (mounted.current) setNotOpened(builtin.id);
@@ -159,6 +145,7 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
   const move = (next: number) => {
     const index = Math.max(0, Math.min(rows.length - 1, next));
     setActive(index);
+    near(rows[index]);
     list.current?.querySelector<HTMLElement>(`[data-row="${index}"]`)?.scrollIntoView({ block: 'nearest' });
   };
 
@@ -169,27 +156,24 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
       role="option"
       aria-selected={index === active}
       aria-label={[row.name, ...row.lines].map(part => part.replace(/[.…]$/, '')).join('. ').replace(/ · /g, ', ')}
-      aria-busy={row.loading || opening === row.key || undefined}
+      aria-busy={opening === row.key || undefined}
       data-row={index}
       data-start={row.key}
       className={styles.row}
+      onPointerEnter={() => near(row)}
       onClick={() => {
         setActive(index);
         void open(row);
       }}
     >
       <span className={styles.name} translate={row.builtin ? 'no' : undefined}>{row.name}</span>
-      {row.loading ? (
-        <span className={styles.outlines} aria-hidden="true"><span /><span /></span>
-      ) : (
-        row.lines.map(line => <span key={line} className={styles.second}>{line}</span>)
-      )}
+      {row.lines.map(line => <span key={line} className={styles.second}>{line}</span>)}
     </div>
   );
 
   return (
     <section className={styles.start} aria-labelledby={`${id}-heading`}>
-      <h3 id={`${id}-heading`} className={styles.heading}>Start from</h3>
+      <h3 id={`${id}-heading`} className={styles.heading}>{START_FROM}</h3>
       <div
         ref={list}
         role="listbox"
@@ -210,29 +194,14 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
         {rows.slice(0, 2).map((row, index) => option(row, index))}
         <div role="group" aria-labelledby={`${id}-builtins`} className={styles.group}>
           <div className={styles.groupHead}>
-            <span id={`${id}-builtins`} className={styles.groupName}>Built-in scenarios</span>
-            <span className={styles.second}>Each opens as your copy.</span>
+            <span id={`${id}-builtins`} className={styles.groupName}>{BUILTINS_HEAD.name}</span>
+            <span className={styles.second}>{BUILTINS_HEAD.line}</span>
           </div>
           {rows.slice(2).map((row, index) => option(row, index + 2))}
         </div>
       </div>
-      <p role="status" aria-live="polite" className={styles.listStatus}>
-        {anyFailed && (
-          <>
-            <span aria-hidden="true" className={styles.glyph}>⚠ </span>The scenario list did not load.{' '}
-            <button
-              type="button"
-              className={styles.again}
-              onClick={() => {
-                setNotOpened(null);
-                setAttempt(n => n + 1);
-              }}
-            >
-              Try again
-            </button>
-          </>
-        )}
-      </p>
+      {/* The row says it too; the list's options are not spoken as they change. */}
+      <p role="status" className="sr-only">{rows.find(row => row.key === notOpened)?.lines.at(-1)}</p>
     </section>
   );
 }

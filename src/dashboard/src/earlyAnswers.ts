@@ -26,6 +26,8 @@ export interface BootAnswers {
   '/admin-config'?: unknown;
   '/rate-limit'?: unknown;
   '/sessions'?: unknown;
+  /** Written where the page opens on Studio. */
+  '/scenarios/mine'?: unknown;
   /** Whether the server holds a run for this visitor: `false` says Watch and Reports have none to wait for. */
   run?: boolean;
 }
@@ -56,6 +58,19 @@ export function bootAnswer<Name extends keyof BootAnswers>(name: Name): BootAnsw
   if (now() > EARLY_LIFE_MS) return undefined;
   if (boot === undefined) boot = readBoot();
   return boot?.[name];
+}
+
+const taken = new Set<keyof BootAnswers>();
+
+/**
+ * {@link bootAnswer} for a view that comes and goes: its first opening takes
+ * the answer, and a later one, which may follow a change the visitor made,
+ * reads its own.
+ */
+export function takeBootAnswer<Name extends keyof BootAnswers>(name: Name): BootAnswers[Name] | undefined {
+  if (taken.has(name)) return undefined;
+  taken.add(name);
+  return bootAnswer(name);
 }
 
 /** The reads asked for early, by address. */
@@ -90,5 +105,6 @@ export async function earlyFetch(path: string, init?: RequestInit): Promise<Resp
 /** Forgets every early answer, for a test that starts anew. */
 export function resetEarlyAnswersForTest(): void {
   boot = undefined;
+  taken.clear();
   early.clear();
 }

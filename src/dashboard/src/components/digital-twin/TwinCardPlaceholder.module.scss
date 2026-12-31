@@ -1,0 +1,15 @@
+// The blocks of the digital twin card's placeholder: the examples' row, one key
+// high, and a column of the form's fields.
+
+.examples {
+  flex: 1 1 auto;
+  block-size: var(--frame-target-size);
+
+  @media (min-width: 900px) {
+    block-size: 32px;
+  }
+}
+
+.fields {
+  block-size: 420px;
+}

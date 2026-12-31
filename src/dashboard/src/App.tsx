@@ -61,7 +61,7 @@ import { ServerFactsProvider, useServerFacts } from './components/quickstart/fir
 import { NO_CHANGE_SAVED, OPEN_NO_CHANGE, OPEN_WITH_CHANGE } from './components/quickstart/first-screen/words';
 import { withEdit, type EditRequest } from './components/studio/editScenario';
 import { TAB_NAMES } from './components/layout/frameWords';
-import { lazyTab } from './components/layout/lazyTab';
+import { LibraryTab, loadTabsWhenIdle, ReportView, SettingsPanel, StudioTab, SwarmViz, tabNear } from './tabCode';
 import { ProviderErrorBanner } from './components/layout/ProviderErrorBanner';
 // Toolbar merged into TopBar
 import { SimView } from './components/sim/SimView';
@@ -90,10 +90,8 @@ import { noteLinkOrigin } from './components/chat/chatEvents';
 import { namedVerdict } from './components/shared/leaderNames';
 import { holdsPeople } from './components/chat/chatRun';
 import { useTalkBeside, type TalkKey } from './components/chat/useTalkBeside';
-import type { SettingsPanelProps } from './components/settings/SettingsPanel';
 import type { WipeOutcome } from './components/settings/StoredData';
 import { markKeyRefused } from './components/settings/refusedKeys';
-import type { StudioTabProps } from './components/studio/StudioTab';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
 import { PageFoot } from './components/layout/PageFoot';
 import { RunStatusBar, RunStatusBarPlaceholder } from './components/layout/RunStatusBar';
@@ -125,19 +123,6 @@ import {
 } from './tab-routing';
 import styles from './App.module.scss';
 import { endOnePressWait, onePressAsked, readExamples, RUN_KEY_PRESSED_AT } from './components/quickstart/first-screen/onePress';
-
-const ReportView = lazyTab(() => import('./components/reports/ReportView'), 'ReportView');
-const StudioTab = lazyTab<StudioTabProps, 'StudioTab'>(
-  () => import('./components/studio/StudioTab'), 'StudioTab',
-);
-const SwarmViz = lazyTab(() => import('./components/viz/SwarmViz'), 'SwarmViz');
-type LibraryTabProps = NonNullable<Parameters<typeof import('./components/library/LibraryTab').LibraryTab>[0]>;
-const LibraryTab = lazyTab<LibraryTabProps, 'LibraryTab'>(
-  () => import('./components/library/LibraryTab'), 'LibraryTab',
-);
-const SettingsPanel = lazyTab<SettingsPanelProps, 'SettingsPanel'>(
-  () => import('./components/settings/SettingsPanel'), 'SettingsPanel',
-);
 
 // Scenario context available to all components. Exported so SSR tests
 // can wrap their renders with a stubbed scenario value without booting
@@ -520,6 +505,8 @@ function AppContent() {
     const href = createDashboardTabHref(window.location.href, tab);
     window.history.replaceState(window.history.state, '', tab === 'quickstart' && runSectionRef.current === 'twin' ? createRunSectionHref(href, 'twin') : href);
   }, []);
+  // The other tabs' code is asked for once this one is up, so a press shows its tab at once.
+  useEffect(() => loadTabsWhenIdle(), []);
   // The back and forward keys can reach an entry another tab wrote (Chat
   // keeps one an opened person): the tab follows the address, which is left
   // as it is for that tab to read. Only the browser's own steps count; the
@@ -2405,6 +2392,7 @@ function AppContent() {
           <TopBar
             activeTab={activeTab}
             onTabChange={changeFrameTab}
+            onTabNear={tabNear}
             scenario={scenario}
             hasEvents={Object.values(gameState.actors).some(actor => actor.events.length > 0)}
             onSave={menuSave}

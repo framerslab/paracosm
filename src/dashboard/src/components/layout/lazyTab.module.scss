@@ -10,27 +10,11 @@
   block-size: var(--frame-glyph-size);
 }
 
-// Watch's and Reports' placeholders fill the panel as their views do.
+// A tab's placeholder fills the panel as the tab does.
 .host {
   display: flex;
   flex-direction: column;
   flex: 1 1 auto;
   min-block-size: 0;
   block-size: 100%;
-}
-
-// Another tab's placeholder: a title line and three rows.
-.shapes {
-  display: grid;
-  gap: var(--frame-gap);
-  max-inline-size: var(--frame-column);
-}
-
-.shapeTitle {
-  inline-size: 30%;
-  block-size: var(--frame-glyph-size);
-}
-
-.shape {
-  block-size: var(--frame-target-size);
 }

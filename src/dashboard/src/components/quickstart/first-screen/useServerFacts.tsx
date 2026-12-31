@@ -2,7 +2,8 @@
  * What the server answers that the Run tab's first screen reads: the day's
  * free runs (GET /rate-limit), whether this is the hosted demo and its caps
  * (GET /admin-config), and the saved runs (GET /sessions, through
- * useSessions). The fork dialog refreshes /admin-config when it opens. The
+ * useSessions). The server writes the first of these into the page it sends
+ * (earlyAnswers.ts), and the page asks for what it did not write. The fork dialog refreshes /admin-config when it opens. The
  * day's count is read again once its reset time has come while none is left, and
  * a read of /admin-config that failed is tried again, at 2 seconds and then
  * at longer gaps up to 15. A press of Start that the server
@@ -17,6 +18,7 @@
  * @module paracosm/dashboard/quickstart/first-screen/useServerFacts
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { bootAnswer } from '../../../earlyAnswers';
 import { savedSessions, useSessions, type SessionsStatus, type StoredSessionMeta } from '../../../hooks/useSessions';
 import type { ServerKeys } from '../../settings/runChoices';
 import { readListedProviders, type ListedProvider } from '../../settings/providers';
@@ -222,10 +224,17 @@ async function readRateLimit(): Promise<RateLimitState> {
   }
 }
 
+/** What the server wrote into the page for `path`, checked by `parse`; loading where it wrote nothing that holds. */
+function bootState<State extends { status: string }>(path: '/rate-limit' | '/admin-config', parse: (body: unknown) => State): State | { status: 'loading' } {
+  const body = bootAnswer(path);
+  const read = body === undefined ? undefined : parse(body);
+  return read && read.status !== 'error' ? read : { status: 'loading' };
+}
+
 /** Asks the server and gives its answers to the first screen. */
 export function ServerFactsProvider({ children }: { children: ReactNode }) {
-  const [rateLimit, setRateLimit] = useState<RateLimitState>({ status: 'loading' });
-  const [adminConfig, setAdminConfig] = useState<AdminConfigState>({ status: 'loading' });
+  const [rateLimit, setRateLimit] = useState<RateLimitState>(() => bootState('/rate-limit', parseRateLimit));
+  const [adminConfig, setAdminConfig] = useState<AdminConfigState>(() => bootState('/admin-config', parseAdminConfig));
   const [adminConfigRequest, setAdminConfigRequest] = useState(0);
   const refreshAdminConfig = useCallback(({ keep = false }: { keep?: boolean } = {}) => {
     if (!keep) setAdminConfig({ status: 'loading' });
@@ -249,7 +258,10 @@ export function ServerFactsProvider({ children }: { children: ReactNode }) {
     return next;
   }, []);
 
+  // The count the page came with is the one just read: it is not asked for again.
+  const countInHand = useRef(rateLimit.status !== 'loading');
   useEffect(() => {
+    if (countInHand.current) return;
     void refreshRateLimit();
   }, [refreshRateLimit]);
 
@@ -337,7 +349,10 @@ export function ServerFactsProvider({ children }: { children: ReactNode }) {
     };
   }, [countUnread, refreshRateLimit]);
 
+  // As with the count: the settings the page came with are read again only when they are asked for.
+  const configInHand = useRef(adminConfig.status === 'ready');
   useEffect(() => {
+    if (configInHand.current && adminConfigRequest === 0) return undefined;
     let cancelled = false;
     let timer: number | undefined;
     let wait = SETTINGS_RETRY_FIRST_MS;

@@ -20,6 +20,18 @@ export async function holdScript(page: Page, ms: number): Promise<void> {
   });
 }
 
+/**
+ * A browser that spares its connection (`saveData`): the dashboard asks for a
+ * tab's code as its key is come to, and not ahead of it. A test that holds or
+ * refuses a tab's files opens its page this way, so none of them is in before
+ * the test says so.
+ */
+export async function fetchTabsOnPress(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'connection', { configurable: true, get: () => ({ saveData: true }) });
+  });
+}
+
 export async function lookOf(page: Page): Promise<{ light: boolean; scheme: string; ground: string; metas: string[] }> {
   return page.evaluate(() => ({
     light: document.documentElement.classList.contains('light'),

@@ -60,6 +60,7 @@ import { useEffect, useRef, useState } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { draftString, readDraftObject, writeDraft } from '../quickstart/builder-draft';
 import type { RunSectionLine } from '../quickstart/RunSectionTabs';
+import { TWIN_CARD_ASIDE, TWIN_CARD_COPY, TWIN_CARD_TITLE, TWIN_EXAMPLES } from './twinCardWords';
 import styles from './InterventionDemoCard.module.scss';
 import { OneRowScroller } from '../shared/OneRowScroller';
 import { visitorKeyTransportError } from '../settings/sessionProviderKeys';
@@ -662,19 +663,15 @@ export function InterventionDemoCard({
   const card = (
     <div className={styles.card}>
       <div className={styles.heading}>
-        <h2 className={styles.title} data-text="heading">Run a digital twin</h2>
-        <span className={styles.eyebrow}>any subject · any intervention</span>
+        <h2 className={styles.title} data-text="heading">{TWIN_CARD_TITLE}</h2>
+        <span className={styles.eyebrow}>{TWIN_CARD_ASIDE}</span>
       </div>
-      <p className={styles.copy}>
-        Define a subject (patient, market segment, jurisdiction, vehicle, anything) and an intervention to apply to it.
-        Paracosm runs a real LLM-driven simulation across a five-department analysis team and returns a typed RunArtifact
-        with the trajectory.
-      </p>
+      <p className={styles.copy}>{TWIN_CARD_COPY}</p>
 
       {/* The examples stay one row: where they do not fit, the row scrolls
           sideways with its Previous and Next keys. */}
       <div className={styles.presetRow}>
-        <span className={styles.presetLabel}>Examples</span>
+        <span className={styles.presetLabel}>{TWIN_EXAMPLES}</span>
         <OneRowScroller label="examples" className={styles.presetScroller} rowClassName={styles.presetKeys}>
           {Object.entries(PRESETS).map(([key, preset]) => (
             <button

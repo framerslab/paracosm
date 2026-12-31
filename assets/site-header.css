@@ -108,7 +108,23 @@ html.light {
 .sh-bar *::before,
 .sh-bar *::after { box-sizing: border-box; }
 
+/* A move from one page of the site to another. The browser keeps the page on
+   screen until the next one has its first frame, then one gives way to the
+   other in a moment while the header, the same on both, stands still, so no
+   empty page shows between them. A browser without view transitions changes
+   pages as it always has. */
+@view-transition { navigation: auto; }
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) { animation-duration: 120ms; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) { animation: none; }
+}
+
 .sh-bar {
+  view-transition-name: site-header;
   position: sticky;
   top: 0;
   z-index: var(--sh-z, 300);

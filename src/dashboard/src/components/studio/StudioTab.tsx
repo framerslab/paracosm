@@ -20,7 +20,8 @@ import { parseStudioValue, type StudioInput } from './parseStudioInput.js';
 import { ScenarioCreator } from './creator/ScenarioCreator.js';
 import { StartList } from './creator/StartList.js';
 import { YourScenarios, type YourRow } from './creator/YourScenarios.js';
-import { BUILTIN_STARTS, copyAsItsSource, copyOfScenario, scenarioText } from './creator/startScenarios.js';
+import { BUILTIN_STARTS } from './creator/builtinStarts.js';
+import { copyAsItsSource, copyOfScenario, scenarioText } from './creator/startScenarios.js';
 import { freeId, keptScenario, listKept, readKept, whenWords, type KeptScenario } from './creator/creatorStore.js';
 import { ReferenceLink } from './creator/ReferenceLink.js';
 import { placeFromHref, type ReferencePlace } from './creator/scenarioReference.js';
@@ -29,31 +30,17 @@ import { setJsonValue } from './creator/jsonEdit.js';
 import { bundleRefused, kindLine, notAStudioFile } from './fileKind.js';
 import { isTwinRunFile } from '../digital-twin/keptTwin.js';
 import { looksLikeScenario } from './creator/scenarioShape.js';
+import { FILES_NOTE, FILE_KINDS, START_HEADING, START_LEAD, STUDIO_SUB_TABS } from './startWords.js';
 import { studioArrivalFrom } from './studioArrival.js';
 import { KEPT_BY_MAKER, OPENS_ONLINE, arrivalWords, copyHereWords, editRequestFrom, heldNowhere, hrefWithoutEdit, notAnswered, type EditRequest } from './editScenario.js';
 import { keptFromServer, readMine } from './creator/scenarioServer.js';
 import { digestOfText } from './creator/fileDigest.js';
+import { PlaceholderFrame } from '../shared/Loading.js';
+import { CreatorPlaceholder } from './StudioPlaceholder.js';
 import { sendEvent } from '../../analytics/send.js';
 import type { RunArtifact } from '../../../../engine/schema/index.js';
 
 type StudioSubTab = 'author' | 'branches';
-
-const STUDIO_SUB_TABS = [
-  { id: 'author' as const, label: 'Author' },
-  { id: 'branches' as const, label: 'Branches' },
-];
-
-/** The kinds of file the tab opens, and where each opens. */
-const FILE_KINDS = [
-  { name: 'Scenario', rest: 'opens here to edit' },
-  { name: 'Saved run', rest: 'opens on Watch' },
-  { name: 'Bundle of runs', rest: 'up to 50 runs, 10 MB · opens in Studio' },
-];
-
-/** The start's heading and the line under it. */
-export const START_HEADING = 'Make a scenario';
-export const START_LEAD = 'A scenario is the file a run plays. Start from one below, or drop a file.';
-
 
 interface LoadedState {
   input: Extract<StudioInput, { kind: 'single' | 'bundle' }>;
@@ -122,6 +109,9 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   const [loaded, setLoaded] = React.useState<LoadedState | null>(null);
   /** The scenario open in the creator: its text, what its head shows until it has a title, the browser's copy when it opened from one, and the scenario it is a new copy of. */
   const [scenario, setScenario] = React.useState<{ text: string; filename: string; kept?: KeptScenario | null; copyOf?: string; opened: number } | null>(null);
+  /** True while a scenario the address names is being read: the creator's place waits for it, so the start screen does not show first and give way. */
+  const [addressOpening, setAddressOpening] = React.useState(() => typeof window !== 'undefined'
+    && (editRequestFrom(window.location.href) !== null || scenarioFromHref(window.location.href) !== null));
   /** The id an address named that neither this browser nor this server holds. */
   const [notFound, setNotFound] = React.useState<string | null>(null);
   /** The part the reference's Edit this part in Studio asked to show. */
@@ -219,6 +209,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     if (!named) return;
     void openYours(named, named).then((found) => {
       if (!found) setNotFound(named);
+      setAddressOpening(false);
     });
   }, [subTab, openYours]);
   /**
@@ -396,7 +387,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     const request = editRequestFrom(window.location.href);
     if (!request) return;
     sendEvent('studio_create', { from: request.from });
-    void openEdit(request);
+    void openEdit(request).then(() => setAddressOpening(false));
     // The address is read once, when the tab opens.
   }, []);
   const [compareOpen, setCompareOpen] = React.useState(false);
@@ -576,7 +567,10 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
             }}
           />
         )}
-        {subTab === 'author' && !scenario && !loaded && (
+        {subTab === 'author' && !scenario && !loaded && addressOpening && (
+          <PlaceholderFrame phase="placeholder" data-testid="studio-opening"><CreatorPlaceholder /></PlaceholderFrame>
+        )}
+        {subTab === 'author' && !scenario && !loaded && !addressOpening && (
           <FileDropArea
             heading={START_HEADING}
             lead={START_LEAD}
@@ -624,7 +618,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
                       <li key={name}><strong>{name}</strong>{` · ${rest}`}</li>
                     ))}
                   </ul>
-                  <p>A file is read in this page. Saving a scenario sends it to this server.</p>
+                  <p>{FILES_NOTE}</p>
                   <p><ReferenceLink className={styles.referenceLink} /></p>
                 </aside>
               </div>

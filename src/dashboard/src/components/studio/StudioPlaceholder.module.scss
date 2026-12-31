@@ -1,0 +1,41 @@
+// What Studio's placeholder draws that the tab's own classes do not: the mark
+// under the chosen tab, and the blocks of the two screens an address opens
+// other than the start.
+
+.chosen {
+  box-shadow: inset 0 calc(-1 * var(--mark-underline)) 0 var(--amber);
+}
+
+// The creator: its title, its row of keys and its panes.
+.creator {
+  display: grid;
+  gap: 12px;
+}
+
+.title {
+  inline-size: min(60%, 320px);
+  block-size: 30px;
+}
+
+.keys {
+  inline-size: 100%;
+  block-size: var(--frame-target-size);
+}
+
+.panes {
+  inline-size: 100%;
+  block-size: max(320px, calc(100dvh - 300px));
+}
+
+// Branches with none yet, or its cards: a line and a paragraph at the centre.
+.branches {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 48px 24px;
+}
+
+.lines {
+  inline-size: min(100%, 520px);
+  block-size: 64px;
+}

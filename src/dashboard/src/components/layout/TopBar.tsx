@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type MutableRefObject, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import type { ScenarioClientPayload } from '../../hooks/useScenario';
-import { createDashboardTabHref, type DashboardTab } from '../../tab-routing';
+import { createDashboardTabHref, DASHBOARD_TABS, type DashboardTab } from '../../tab-routing';
 import { useTheme } from '../../theme/ThemeProvider';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { GITHUB_EVENT, SECTION_EVENT, mountSiteHeader, siteHeaderHtml, type SiteHeaderHandle } from '../../../../../assets/site-header.js';
@@ -13,6 +13,8 @@ import styles from './TopBar.module.scss';
 interface TopBarProps {
   activeTab: DashboardTab;
   onTabChange: (tab: DashboardTab) => void;
+  /** Called as the pointer, the focus or a finger comes to the key of another tab, ahead of the press. */
+  onTabNear?: (tab: DashboardTab) => void;
   scenario: ScenarioClientPayload;
   hasEvents: boolean;
   onSave?: () => void;
@@ -76,7 +78,7 @@ export function runActionsAnchor(): HTMLElement | null {
  * is on screen, or while a saved run's line is minimized or closed.
  */
 export function TopBar({
-  activeTab, onTabChange, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
+  activeTab, onTabChange, onTabNear, scenario, hasEvents, onSave, onClear, onWipeServer, onRunActionsOpen,
   onWatchStop, onRunDetails, onEditScenario, onHowItWorks, howItWorksOpen = false, howItWorksKeyRef, onCopy, onShareViz, sharesTwin = false, runExists, canRunAgain = false,
   replayLine,
 }: TopBarProps) {
@@ -315,9 +317,17 @@ export function TopBar({
     </div>
   ) : null;
 
+  /** Tells the page which tab's key an event came to: a key of the row, or a row of More's menu. */
+  const near = (event: { target: EventTarget }) => {
+    const named = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-tab]')?.dataset.tab : undefined;
+    const tab = DASHBOARD_TABS.find(id => id === named);
+    if (tab !== undefined && tab !== activeTab) onTabNear?.(tab);
+  };
+
   return (
     <>
-      <div ref={host} className={styles.host} dangerouslySetInnerHTML={{ __html: html }} />
+      <div ref={host} className={styles.host} dangerouslySetInnerHTML={{ __html: html }}
+        onPointerOver={near} onFocus={near} onTouchStart={near} />
       {slot && runActions ? createPortal(runActions, slot) : null}
     </>
   );

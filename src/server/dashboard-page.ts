@@ -1,0 +1,151 @@
+/**
+ * The dashboard's page as the server sends it.
+ *
+ * The dashboard's build is one page for every tab, and its script draws the
+ * tab. So that a visitor never sees the page stand empty while the script
+ * loads, the server writes into that page what is known before it runs:
+ *
+ * - the site's one header (assets/site-header.js) with the opening tab's key
+ *   marked, the same header every other page carries, so a move from one of
+ *   them leaves the header where it was;
+ * - the opening tab's frame: its headings, its keys and quiet blocks in the
+ *   boxes of what it waits for, which the build drew from the dashboard's own
+ *   components (src/dashboard/src/shell/frames.tsx, vite.config.ts);
+ * - the files of that tab's code, so the browser asks for them with the page
+ *   and not after the page's script has run;
+ * - the answers the tab reads first (`#boot-answers`), so its first drawing
+ *   holds them (src/dashboard/src/earlyAnswers.ts).
+ *
+ * A build without the frames file, or a tab without a frame, gets the header
+ * and the answers alone.
+ *
+ * @module paracosm/server/dashboard-page
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { siteHeaderHtml } from '../../assets/site-header.js';
+
+/** The file the dashboard's build writes its tabs' frames and files into, beside its index.html. */
+export const TAB_FRAMES_FILE = 'tab-frames.json';
+
+/** The element the answers stand in; src/dashboard/src/earlyAnswers.ts reads it by this id. */
+export const BOOT_ANSWERS_ID = 'boot-answers';
+
+/** Where index.html takes the header, the frame and the answers. */
+const HEADER_PLACE = '<!--dashboard:header-->';
+const FRAME_PLACE = '<!--dashboard:frame-->';
+const ANSWERS_PLACE = '<!--dashboard:answers-->';
+
+/** The dashboard's tabs that a page can open on, by the name the address gives them. */
+export const OPENING_TABS = ['quickstart', 'sim', 'viz', 'settings', 'reports', 'chat', 'library', 'studio'] as const;
+export type OpeningTab = (typeof OPENING_TABS)[number];
+
+/** What the build knows of the tabs: each frame's HTML by its name, and the files of each tab's code. */
+export interface TabFrames {
+  frames: Record<string, string>;
+  files: Record<string, { scripts: string[]; styles: string[] }>;
+}
+
+const NO_FRAMES: TabFrames = { frames: {}, files: {} };
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+const names = (value: unknown): string[] => (Array.isArray(value) ? value.filter((name): name is string => typeof name === 'string' && /^assets\/[\w.-]+$/.test(name)) : []);
+
+/** Reads the frames file of the build in `distDir`; none for a build without one, or one that does not parse. */
+export function readTabFrames(distDir: string): TabFrames {
+  const path = resolve(distDir, TAB_FRAMES_FILE);
+  if (!existsSync(path)) return NO_FRAMES;
+  try {
+    const read: unknown = JSON.parse(readFileSync(path, 'utf-8'));
+    if (!isRecord(read)) return NO_FRAMES;
+    const frames = Object.fromEntries(Object.entries(isRecord(read.frames) ? read.frames : {})
+      .filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
+    const files = Object.fromEntries(Object.entries(isRecord(read.files) ? read.files : {}).filter(([, value]) => isRecord(value))
+      .map(([tab, value]) => [tab, { scripts: names((value as Record<string, unknown>).scripts), styles: names((value as Record<string, unknown>).styles) }]));
+    return { frames, files };
+  } catch (err) {
+    console.warn(`[dashboard] ${TAB_FRAMES_FILE} was not read; its pages open without a frame:`, err);
+    return NO_FRAMES;
+  }
+}
+
+/** Whether a run key's press (`start=1`) asks this address to start its run, which opens on Watch. */
+function startsRun(query: URLSearchParams): boolean {
+  return query.get('start') === '1' && query.get('make') !== 'twin' && !query.has('replay');
+}
+
+/**
+ * The tab an address opens, by the dashboard's own rules
+ * (src/dashboard/src/tab-routing.ts and main.tsx; dashboard-page.test.ts
+ * holds the two together). A fragment never reaches the server, so an old
+ * address that names its tab there opens on Run's frame.
+ */
+export function openingTab(url: URL): OpeningTab {
+  const query = url.searchParams;
+  const tab = query.get('tab');
+  if (startsRun(query)) return 'sim';
+  if (tab === 'settings' && query.get('focus') === 'run-settings') return 'quickstart';
+  if (tab === 'branches') return 'studio';
+  if (tab === 'log') return 'settings';
+  return OPENING_TABS.find(name => name === tab) ?? 'quickstart';
+}
+
+/**
+ * The frame an address opens on: its tab's, or, after a colon, the page of
+ * that tab the address or the visitor's having no run leads to. `run` says
+ * whether the server may hold a run for this visitor.
+ */
+export function openingFrame(url: URL, run: boolean): string {
+  const query = url.searchParams;
+  const tab = openingTab(url);
+  const saved = Boolean(query.get('replay'));
+  switch (tab) {
+    case 'sim':
+      if (startsRun(query)) return 'sim:starting';
+      if (saved) return query.get('watchTurn') === 'end' ? 'sim:result' : 'sim';
+      return run ? 'sim' : 'sim:empty';
+    case 'reports':
+    case 'viz':
+      return saved || run ? tab : `${tab}:empty`;
+    case 'studio':
+      if (query.get('tab') === 'branches' || query.get('sub') === 'branches') return 'studio:branches';
+      return query.get('scenario') || query.get('edit') ? 'studio:scenario' : 'studio';
+    case 'settings':
+      return query.get('tab') === 'log' || query.get('sub') === 'log' ? 'settings:log' : 'settings';
+    case 'quickstart':
+      return query.get('make') === 'twin' ? 'quickstart:twin' : 'quickstart';
+    default:
+      return tab;
+  }
+}
+
+/** JSON that can stand in a script element: no `<` closes it, and no line separator breaks it. */
+function scriptJson(value: unknown): string {
+  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
+}
+
+/** What the server knows as it sends the page. */
+export interface DashboardKnown {
+  /** False when the server holds no run for this visitor; true when it does; absent when the address names a run of its own. */
+  run?: boolean;
+  /** The first reads' answers by their address, as those addresses answer them. */
+  answers: Record<string, unknown>;
+}
+
+/** The dashboard's page for `url`: the build's `html` with the header, the frame, the files and the answers written in. */
+export function dashboardPageHtml(html: string, { frames, files }: TabFrames, url: URL, known: DashboardKnown): string {
+  const tab = openingTab(url);
+  const frame = frames[openingFrame(url, known.run !== false)];
+  const { scripts, styles } = files[tab] ?? { scripts: [], styles: [] };
+  const asked = [
+    ...scripts.map(file => `<link rel="modulepreload" crossorigin href="/${file}">`),
+    ...styles.map(file => `<link rel="preload" as="style" crossorigin href="/${file}">`),
+  ].join('');
+  const answers = { ...known.answers, ...(known.run === undefined ? {} : { run: known.run }) };
+  // Each piece goes in through a function: a `$` in it is its own and no pattern of replace().
+  return html
+    .replace(HEADER_PLACE, () => siteHeaderHtml({ page: 'sim', current: tab }))
+    .replace(FRAME_PLACE, () => (frame ? `<section class="boot-frame" data-boot-frame inert aria-hidden="true">${frame}</section>` : ''))
+    .replace(ANSWERS_PLACE, () => `<script type="application/json" id="${BOOT_ANSWERS_ID}">${scriptJson(answers)}</script>`)
+    .replace('</head>', () => `${asked}</head>`);
+}

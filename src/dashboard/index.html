@@ -116,50 +116,69 @@
   </head>
   <body>
     <a href="#main-content" class="skip-to-content">Skip to the page</a>
+    <script>
+      // The width a classic scrollbar takes from a panel, for the page's first
+      // frame. Keep in sync with src/theme/scrollbarWidth.ts, which goes on from here.
+      (() => {
+        if (!window.CSS || !CSS.supports('scrollbar-gutter', 'stable')) return;
+        const probe = document.createElement('div');
+        probe.style.cssText = 'position:fixed;top:0;left:-200px;width:100px;height:100px;overflow-y:scroll;scrollbar-width:thin;visibility:hidden;pointer-events:none';
+        document.body.appendChild(probe);
+        const width = Math.max(0, probe.offsetWidth - probe.clientWidth);
+        probe.remove();
+        const root = document.documentElement;
+        root.style.setProperty('--scrollbar-w', width + 'px');
+        root.style.setProperty('--scrollbar-gutter', width > 0 ? 'stable' : 'auto');
+      })();
+    </script>
     <div id="app">
       <div id="root">
-        <header class="boot-row">
-          <div class="boot-row-inner">
-            <a href="/" class="boot-home" aria-label="Paracosm home">
-              <img src="/favicon.svg" alt="" />
-              <span class="boot-wordmark" translate="no">PARA<span data-read-exception="wordmark">COSM</span></span>
-            </a>
-          </div>
-        </header>
-        <!-- The skip link's target until the dashboard mounts; its own main takes the id then. -->
-        <div id="main-content" tabindex="-1">
-        <p id="boot-failed" class="boot-failed" data-text="body" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
-            <path d="M10 14.5 7.2 17.3a3 3 0 0 1-4.24-4.24L5.8 10.2a3 3 0 0 1 4.2-.05" />
-            <path d="M14 9.5 16.8 6.7a3 3 0 0 1 4.24 4.24L18.2 13.8a3 3 0 0 1-4.2.05" />
-            <path d="M8.5 2.5v2.5M2.5 8.5H5M15.5 21.5V19M21.5 15.5H19" />
-          </svg>
-          <span>This page did not load. Reload to try again. <a href="">Reload</a></span>
-        </p>
         <!--
-          Server-rendered semantic shell for crawlers and screen readers
-          without JavaScript: a real H1 and H2, and a noscript fallback
-          that points at the landing page. React clears everything inside
-          #root on its first render, so once the dashboard mounts, its
-          heading for the active tab is the page's only H1.
+          What the page shows until the dashboard's script draws: the site's
+          header with the opening tab's key marked, and that tab's own frame,
+          written in by the server (src/server/dashboard-page.ts) in the
+          boxes the dashboard draws them in. React clears everything inside
+          #root on its first render.
         -->
-        <div id="seo-shell" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
-          <h1>Paracosm Dashboard — Agent Swarm Simulation for Structured World Modeling with LLMs</h1>
-          <h2>Live multi-agent simulation runtime</h2>
-          <p>Configure scenarios, run deterministic kernels, generate HEXACO-personality leaders, fork and replay runs, and forge tools at runtime. Open-source TypeScript, built on AgentOS.</p>
-        </div>
-        <noscript>
-          <div style="max-width:720px;margin:4rem auto;padding:0 1.5rem;font-family:system-ui,sans-serif;line-height:1.6">
-            <h2>Paracosm Dashboard</h2>
-            <p>The Paracosm dashboard is an interactive React app and requires JavaScript. Visit the
-              <a href="https://paracosm.agentos.sh">project landing page</a> for an overview, or read the
-              <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md">cookbook</a>
-              for code examples that don't require the dashboard.</p>
+        <div class="boot-shell scanline-overlay">
+          <!--dashboard:header-->
+          <!-- The skip link's target until the dashboard mounts; its own main takes the id then. -->
+          <div id="main-content" class="boot-main" tabindex="-1">
+            <p id="boot-failed" class="boot-failed" data-text="body" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">
+                <path d="M10 14.5 7.2 17.3a3 3 0 0 1-4.24-4.24L5.8 10.2a3 3 0 0 1 4.2-.05" />
+                <path d="M14 9.5 16.8 6.7a3 3 0 0 1 4.24 4.24L18.2 13.8a3 3 0 0 1-4.2.05" />
+                <path d="M8.5 2.5v2.5M2.5 8.5H5M15.5 21.5V19M21.5 15.5H19" />
+              </svg>
+              <span>This page did not load. Reload to try again. <a href="">Reload</a></span>
+            </p>
+            <!--
+              A real H1 and H2 for crawlers and screen readers without
+              JavaScript, and a noscript fallback that points at the landing
+              page. Once the dashboard mounts, its heading for the active tab
+              is the page's only H1.
+            -->
+            <div id="seo-shell" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0">
+              <h1>Paracosm Dashboard — Agent Swarm Simulation for Structured World Modeling with LLMs</h1>
+              <h2>Live multi-agent simulation runtime</h2>
+              <p>Configure scenarios, run deterministic kernels, generate HEXACO-personality leaders, fork and replay runs, and forge tools at runtime. Open-source TypeScript, built on AgentOS.</p>
+            </div>
+            <noscript>
+              <style>.boot-frame { display: none !important; }</style>
+              <div style="max-width:720px;margin:4rem auto;padding:0 1.5rem;font-family:system-ui,sans-serif;line-height:1.6">
+                <h2>Paracosm Dashboard</h2>
+                <p>The Paracosm dashboard is an interactive React app and requires JavaScript. Visit the
+                  <a href="https://paracosm.agentos.sh">project landing page</a> for an overview, or read the
+                  <a href="https://github.com/framerslab/paracosm/blob/master/docs/COOKBOOK.md">cookbook</a>
+                  for code examples that don't require the dashboard.</p>
+              </div>
+            </noscript>
+            <!--dashboard:frame-->
           </div>
-        </noscript>
         </div>
       </div>
     </div>
+    <!--dashboard:answers-->
     <!-- The Analytics choices control of the hosted demo's consent bar, outside
          #root so it is there when the dashboard's script does not load. The bar's
          script shows it; the dashboard's footer takes it in when it mounts. -->

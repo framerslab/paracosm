@@ -11,6 +11,7 @@
  * @module paracosm/cli/dashboard/hooks/useSessions
  */
 import { useEffect, useSyncExternalStore } from 'react';
+import { bootAnswer } from '../earlyAnswers';
 
 /** Mirror of the server-side SessionMeta returned by GET /sessions. */
 export interface StoredSessionMeta {
@@ -84,12 +85,13 @@ export interface SavedSessionsStore {
 }
 
 /**
- * A saved-run list over `load` (a GET /sessions). `unavailable` is the
+ * A saved-run list over `load` (a GET /sessions), which starts from `first`
+ * where the page came with the list. `unavailable` is the
  * server's 503 (no session store); `error` is any other failure, which
  * keeps the sessions read before: a failed refresh says nothing of them.
  */
-export function createSavedSessionsStore(load: () => Promise<Response>): SavedSessionsStore {
-  let snapshot: SavedSessionsSnapshot = { sessions: [], status: 'loading' };
+export function createSavedSessionsStore(load: () => Promise<Response>, first?: StoredSessionMeta[]): SavedSessionsStore {
+  let snapshot: SavedSessionsSnapshot = first ? { sessions: first, status: 'ready' } : { sessions: [], status: 'loading' };
   const listeners = new Set<() => void>();
   let latest = 0;
   const set = (next: SavedSessionsSnapshot) => {
@@ -130,11 +132,18 @@ export async function refreshOnSimSaved(store: SavedSessionsStore, data: unknown
   if (status === 'saved' || status === 'titled') await store.refresh();
 }
 
+/** The list the server wrote into the page, while the page is new; undefined where it wrote none. */
+function bootSessions(): StoredSessionMeta[] | undefined {
+  const answer = bootAnswer('/sessions') as { sessions?: StoredSessionMeta[] } | null | undefined;
+  return Array.isArray(answer?.sessions) ? answer.sessions : undefined;
+}
+
 /** The page's saved-run list. */
-export const savedSessions = createSavedSessionsStore(() => fetch('/sessions'));
+export const savedSessions = createSavedSessionsStore(() => fetch('/sessions'), bootSessions());
 
 /**
- * The page's saved-run list, fetched when the calling picker mounts.
+ * The page's saved-run list, fetched when the calling picker mounts, unless
+ * the page has just come with it.
  *
  * - `sessions`: newest first, per the server.
  * - `status`: `loading` before the first answer, `ready` on success,
@@ -145,6 +154,7 @@ export const savedSessions = createSavedSessionsStore(() => fetch('/sessions'));
 export function useSessions(): SessionsState {
   const snapshot = useSyncExternalStore(savedSessions.subscribe, savedSessions.getSnapshot, savedSessions.getSnapshot);
   useEffect(() => {
+    if (bootSessions() !== undefined && savedSessions.getSnapshot().status === 'ready') return;
     void savedSessions.refresh();
   }, []);
   return { sessions: snapshot.sessions, status: snapshot.status, refresh: refreshSavedSessions };

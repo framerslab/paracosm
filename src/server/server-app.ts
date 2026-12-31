@@ -110,6 +110,7 @@ import {
   countedPage,
   type SiteAnalyticsIds,
 } from './site-analytics.js';
+import { dashboardPageHtml, openingTab, readTabFrames, type DashboardKnown } from './dashboard-page.js';
 import {
   createRunRecord, hashActorConfig, publicResultFrame, recordedRunProvenance,
   resolveRunProvenance, withoutBrief, withRunProvenance,
@@ -458,6 +459,20 @@ function fromAnotherSite(req: IncomingMessage, allowedOrigins: ReadonlySet<strin
  * sends neither unless it copies them, so this only decides which share of
  * the day's free totals a request draws on and never lets one past a limit.
  */
+/** How long the dashboard's page waits for an answer it could carry. */
+const PAGE_ANSWER_WAIT_MS = 60;
+
+/** `answer` where it comes at once; undefined where it is late or fails, and whoever asked goes on without it. */
+async function soon<T>(answer: Promise<T>): Promise<T | undefined> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<undefined>((done) => { timer = setTimeout(() => done(undefined), PAGE_ANSWER_WAIT_MS); });
+  try {
+    return await Promise.race([answer.catch(() => undefined), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function sentByOwnPage(req: IncomingMessage, allowedOrigins: ReadonlySet<string>): boolean {
   if (fromAnotherSite(req, allowedOrigins)) return false;
   const origin = req.headers.origin;
@@ -3091,6 +3106,212 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     assetVersion: PARACOSM_VERSION,
   });
 
+  /**
+   * GET /admin-config's answer: what the server is, its caps, its providers
+   * and which keys its environment holds. The dashboard's page carries it too
+   * (dashboardKnown).
+   */
+  const adminConfigAnswer = (req: IncomingMessage) => {
+    // Hosted-demo flag: when true, env-only API keys belong to the
+    // host (not the end user), so the dashboard treats env presence as
+    // "host is paying" and surfaces demo-mode UX (hidden model picker,
+    // rate-limit notice). Local dev leaves this unset and the picker
+    // becomes visible whenever any LLM key is configured.
+    const hostedDemo = serverMode === 'hosted_demo';
+    // Expose the effective demo caps so the Settings UI can show
+    // accurate `demo:N` lock labels without hardcoding the number
+    // in the client. Lets operators flip the env var + pm2 restart
+    // and the UI updates on the next page load without a redeploy.
+    return {
+      adminWrite,
+      hostedDemo,
+      serverMode,
+      visitorKeyIdleMinutes,
+      demoCaps: {
+        maxTurns: DEMO_EXECUTION.maxTurns,
+        maxPopulation: DEMO_EXECUTION.maxPopulation,
+        maxActiveDepartments: DEMO_EXECUTION.maxActiveDepartments,
+        ...(hostedDemo ? { maxActors: DEMO_EXECUTION.maxActors } : {}),
+      },
+      ...(hostedDemo ? {
+        run: { minActors: MIN_SIMULATION_ACTORS, maxActors: MAX_SIMULATION_ACTORS, maxTurns: MAX_SIMULATION_TURNS },
+        batch: { maxConcurrency: defaultBatchConcurrency },
+        compile: { maxSearches: HOSTED_COMPILE_MAX_SEARCHES },
+      } : {}),
+      memoryScenarios: [...(ownMemoryScenarios(req)?.keys() ?? [])],
+      // The providers Settings lists: AgentOS's text providers, each with
+      // whether it runs on this machine and the variables its key and
+      // address are read from. The hosted demo lists only the two it runs
+      // on (OpenAI and Anthropic); a dashboard on this computer lists them
+      // all, Ollama among them.
+      providers: providerChoices()
+        .filter(choice => !hostedDemo || hasKeyField(choice.id))
+        .map(choice => ({
+          ...choice,
+          ...(choice.keyEnv ? { keySet: !!normalizeCredential(env[choice.keyEnv]) } : {}),
+          // Whether an address is named there, never the address.
+          ...(choice.urlEnv ? { urlSet: !!env[choice.urlEnv]?.trim() } : {}),
+        })),
+      keys: {
+        openai: !!env.OPENAI_API_KEY,
+        anthropic: !!env.ANTHROPIC_API_KEY,
+        serper: !!env.SERPER_API_KEY,
+        firecrawl: !!env.FIRECRAWL_API_KEY,
+        tavily: !!env.TAVILY_API_KEY,
+        brave: !!env.BRAVE_API_KEY,
+        cohere: !!env.COHERE_API_KEY,
+      },
+    };
+  };
+
+  /**
+   * GET /rate-limit's answer: this address's free runs, compiles and chat
+   * messages left, read without spending one. `fromPage` says the site's own
+   * page asks, whose limits are the address's own.
+   */
+  const rateLimitAnswer = (req: IncomingMessage, fromPage: boolean) => {
+    const clientIp = IpRateLimiter.getIp(req, clientIpHeader);
+    if (!rateLimiter) return { unlimited: true, ip: clientIp };
+    const status = rateLimiter.check(clientIp, fromPage);
+    const compile = rateLimiter.checkCompile(clientIp, fromPage);
+    // The hour's chat messages of this address, so Chat can say them before the first question.
+    const chat = rateLimiter.checkChat(clientIp);
+    return {
+      ip: clientIp,
+      ...status,
+      resetAtISO: new Date(status.resetAt).toISOString(),
+      chat: {
+        limit: chat.limit,
+        remaining: chat.remaining,
+        resetAt: chat.resetAt,
+        ...(chat.scope ? { scope: chat.scope } : {}),
+      },
+      ...(serverMode === 'hosted_demo' ? {
+        turns: DEMO_EXECUTION.maxTurns,
+        provider: DEMO_PROVIDER,
+        models: hostedRunModels(),
+        compile: {
+          remaining: compile.remaining,
+          limit: compile.limit,
+          resetAt: compile.resetAt,
+          ...(compile.scope ? { scope: compile.scope } : {}),
+        },
+      } : {}),
+    };
+  };
+
+  /**
+   * GET /sessions' answer from `store`: the saved runs this visitor's list
+   * holds, newest first, each with whether a run record links it.
+   */
+  const sessionsAnswer = async (req: IncomingMessage, store: NonNullable<typeof sessionStore>) => {
+    // On the hosted demo a visitor's list holds their own saved runs and
+    // the sessions an admin saved; a local server lists every session.
+    const sessions = await store.listSessions(
+      serverMode === 'hosted_demo' ? { owner: sessionOwner(readVisitorId(req)) } : undefined,
+    );
+    // Whether a run record links each session (by the session's id):
+    // the Library lists a saved replay no record links as a row of its
+    // own, and the rest through their records. A server that keeps
+    // its run history private lists no record to a visitor, so there
+    // every saved replay is a row of its own.
+    const recorded = paracosmRoutesEnabled
+      ? await recordedSessions(sessions.map(meta => meta.id), runScopeFor(req)).catch(() => null)
+      : new Set<string>();
+    // A saved replay no record holds carries how it ended and its line,
+    // read once from its frames, since the Library lists it as a row.
+    const unrecorded = recorded ? sessions.filter(meta => !meta.pinned && !recorded.has(meta.id)).map(meta => meta.id) : [];
+    const summaries = unrecorded.length > 0 ? await summariseSessions(store, unrecorded).catch(() => new Map()) : new Map();
+    // It carries its launch's key too, as a run record's row does: the
+    // Library knows the copy its browser keeps of the run by it, so a
+    // delete takes that copy as well.
+    const launches = unrecorded.length > 0 ? await store.runKeysOf(unrecorded).catch(() => new Map<string, string>()) : new Map<string, string>();
+    const answer = recorded ? sessions.map(meta => {
+      const summary = summaries.get(meta.id);
+      const launchKey = launches.get(meta.id);
+      return {
+        ...meta,
+        recorded: recorded.has(meta.id),
+        ...(launchKey !== undefined ? { launchKey } : {}),
+        ...(summary ? {
+          outcome: summary.outcome,
+          trajectory: summary.trajectory,
+          ...(meta.turnCount === undefined && summary.turns !== undefined ? { turnCount: summary.turns } : {}),
+          ...(meta.totalCostUSD === undefined && summary.costUSD !== undefined ? { totalCostUSD: summary.costUSD } : {}),
+        } : {}),
+      };
+    }) : sessions;
+    return { sessions: answer };
+  };
+
+  /**
+   * GET /scenarios/mine's answer: the scenarios this visitor saved (POST
+   * /scenario/store) and their Studio preparations, each once, newest edit
+   * first. A request with no visitor cookie owns none.
+   */
+  const mineAnswer = (req: IncomingMessage) => {
+    const visitorId = readVisitorId(req);
+    interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; grounded?: boolean; revision?: string; editedAt: number }
+    const rows = new Map<string, MineRow>();
+    if (visitorId !== ANONYMOUS_VISITOR) {
+      for (const [id, held] of ownMemoryScenarios(req) ?? new Map<string, MemoryScenario>()) {
+        const labels = isJsonObject(held.scenario) && isJsonObject(held.scenario.labels) ? held.scenario.labels : {};
+        const name = typeof labels.name === 'string' && labels.name.length > 0 ? labels.name : id;
+        rows.set(id, { id, name, draft: true, prepared: false, savedAt: new Date(held.savedAt).toISOString(), editedAt: held.savedAt });
+      }
+      for (const [id, maker] of studioMakers) {
+        const entry = customScenarioCatalog.get(id);
+        if (maker !== visitorId || !entry) continue;
+        const prepared = preparedSources.get(id);
+        const preparedAt = prepared?.preparedAt ?? compiledEntryInfo.get(id)?.enteredAt ?? 0;
+        const row = rows.get(id) ?? { id, name: entry.scenario.labels?.name || id, draft: false, prepared: false, editedAt: 0 };
+        rows.set(id, {
+          ...row,
+          prepared: true,
+          preparedAt: new Date(preparedAt).toISOString(),
+          ...(prepared?.grounded ? { grounded: true } : {}),
+          // Which preparation of the id this is, as the `complete` event of POST /compile named it.
+          ...(prepared ? { revision: prepared.revision } : {}),
+          editedAt: Math.max(row.editedAt, preparedAt),
+        });
+      }
+    }
+    const scenarios = [...rows.values()]
+      .sort((a, b) => b.editedAt - a.editedAt)
+      .map(({ editedAt: _editedAt, ...row }) => row);
+    return {
+      visitor: visitorId !== ANONYMOUS_VISITOR,
+      limit: MEMORY_SCENARIOS_PER_VISITOR,
+      drafts: scenarios.filter(row => row.draft).length,
+      scenarios,
+    };
+  };
+
+  /**
+   * What the dashboard's page for `url` can say before its script runs
+   * (dashboardPageHtml): the first reads every tab makes, those the opening
+   * tab adds, and whether the server holds a run for this visitor. An answer
+   * that is not ready at once is left out, and the page asks for it itself:
+   * the page never waits on one.
+   */
+  const dashboardKnown = async (req: IncomingMessage, url: URL): Promise<DashboardKnown> => {
+    const answers: Record<string, unknown> = {
+      '/admin-config': adminConfigAnswer(req),
+      '/rate-limit': rateLimitAnswer(req, true),
+    };
+    const resolved = resolveRequestScenario(req);
+    if ('scenario' in resolved) answers['/scenario'] = projectScenarioForClient(resolved.scenario);
+    if (openingTab(url) === 'studio') answers['/scenarios/mine'] = mineAnswer(req);
+    if (sessionStore) {
+      const sessions = await soon(sessionsAnswer(req, sessionStore));
+      if (sessions) answers['/sessions'] = sessions;
+    }
+    // An address that names a run follows that run, which only its stream can answer for.
+    if (url.searchParams.has('run')) return { answers };
+    liveRuns.sweep();
+    return { run: liveRuns.watched(readVisitorId(req)) !== undefined, answers };
+  };
+
   function sendMissingPage(req: IncomingMessage, res: ServerResponse, kind: 'page' | 'docs'): void {
     const destination = req.headers['sec-fetch-dest'];
     const accept = req.headers.accept;
@@ -3647,42 +3868,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     // saved (POST /scenario/store) and their Studio preparations, each once,
     // newest edit first. A request with no visitor cookie owns none.
     if (req.method === 'GET' && (req.url === '/scenarios/mine' || req.url?.startsWith('/scenarios/mine?'))) {
-      const visitorId = readVisitorId(req);
-      interface MineRow { id: string; name: string; draft: boolean; prepared: boolean; savedAt?: string; preparedAt?: string; grounded?: boolean; revision?: string; editedAt: number }
-      const rows = new Map<string, MineRow>();
-      if (visitorId !== ANONYMOUS_VISITOR) {
-        for (const [id, held] of ownMemoryScenarios(req) ?? new Map<string, MemoryScenario>()) {
-          const labels = isJsonObject(held.scenario) && isJsonObject(held.scenario.labels) ? held.scenario.labels : {};
-          const name = typeof labels.name === 'string' && labels.name.length > 0 ? labels.name : id;
-          rows.set(id, { id, name, draft: true, prepared: false, savedAt: new Date(held.savedAt).toISOString(), editedAt: held.savedAt });
-        }
-        for (const [id, maker] of studioMakers) {
-          const entry = customScenarioCatalog.get(id);
-          if (maker !== visitorId || !entry) continue;
-          const prepared = preparedSources.get(id);
-          const preparedAt = prepared?.preparedAt ?? compiledEntryInfo.get(id)?.enteredAt ?? 0;
-          const row = rows.get(id) ?? { id, name: entry.scenario.labels?.name || id, draft: false, prepared: false, editedAt: 0 };
-          rows.set(id, {
-            ...row,
-            prepared: true,
-            preparedAt: new Date(preparedAt).toISOString(),
-            ...(prepared?.grounded ? { grounded: true } : {}),
-            // Which preparation of the id this is, as the `complete` event of POST /compile named it.
-            ...(prepared ? { revision: prepared.revision } : {}),
-            editedAt: Math.max(row.editedAt, preparedAt),
-          });
-        }
-      }
-      const scenarios = [...rows.values()]
-        .sort((a, b) => b.editedAt - a.editedAt)
-        .map(({ editedAt: _editedAt, ...row }) => row);
       res.writeHead(200, { 'Content-Type': 'application/json', ...PER_VISITOR_HEADERS });
-      res.end(JSON.stringify({
-        visitor: visitorId !== ANONYMOUS_VISITOR,
-        limit: MEMORY_SCENARIOS_PER_VISITOR,
-        drafts: scenarios.filter(row => row.draft).length,
-        scenarios,
-      }));
+      res.end(JSON.stringify(mineAnswer(req)));
       return;
     }
 
@@ -4078,60 +4265,11 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       return;
     }
 
-    // Admin config: tells client what's enabled
+    // Admin config: tells client what's enabled. `memoryScenarios` is this
+    // visitor's own, so the answer varies by cookie.
     if (req.url === '/admin-config' && req.method === 'GET') {
-      // Hosted-demo flag: when true, env-only API keys belong to the
-      // host (not the end user), so the dashboard treats env presence as
-      // "host is paying" and surfaces demo-mode UX (hidden model picker,
-      // rate-limit notice). Local dev leaves this unset and the picker
-      // becomes visible whenever any LLM key is configured.
-      const hostedDemo = serverMode === 'hosted_demo';
-      // Expose the effective demo caps so the Settings UI can show
-      // accurate `demo:N` lock labels without hardcoding the number
-      // in the client. Lets operators flip the env var + pm2 restart
-      // and the UI updates on the next page load without a redeploy.
-      // `memoryScenarios` is this visitor's own, so the answer varies by cookie.
       res.writeHead(200, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', ...PER_VISITOR_HEADERS });
-      res.end(JSON.stringify({
-        adminWrite,
-        hostedDemo,
-        serverMode,
-        visitorKeyIdleMinutes,
-        demoCaps: {
-          maxTurns: DEMO_EXECUTION.maxTurns,
-          maxPopulation: DEMO_EXECUTION.maxPopulation,
-          maxActiveDepartments: DEMO_EXECUTION.maxActiveDepartments,
-          ...(hostedDemo ? { maxActors: DEMO_EXECUTION.maxActors } : {}),
-        },
-        ...(hostedDemo ? {
-          run: { minActors: MIN_SIMULATION_ACTORS, maxActors: MAX_SIMULATION_ACTORS, maxTurns: MAX_SIMULATION_TURNS },
-          batch: { maxConcurrency: defaultBatchConcurrency },
-          compile: { maxSearches: HOSTED_COMPILE_MAX_SEARCHES },
-        } : {}),
-        memoryScenarios: [...(ownMemoryScenarios(req)?.keys() ?? [])],
-        // The providers Settings lists: AgentOS's text providers, each with
-        // whether it runs on this machine and the variables its key and
-        // address are read from. The hosted demo lists only the two it runs
-        // on (OpenAI and Anthropic); a dashboard on this computer lists them
-        // all, Ollama among them.
-        providers: providerChoices()
-          .filter(choice => !hostedDemo || hasKeyField(choice.id))
-          .map(choice => ({
-            ...choice,
-            ...(choice.keyEnv ? { keySet: !!normalizeCredential(env[choice.keyEnv]) } : {}),
-            // Whether an address is named there, never the address.
-            ...(choice.urlEnv ? { urlSet: !!env[choice.urlEnv]?.trim() } : {}),
-          })),
-        keys: {
-          openai: !!env.OPENAI_API_KEY,
-          anthropic: !!env.ANTHROPIC_API_KEY,
-          serper: !!env.SERPER_API_KEY,
-          firecrawl: !!env.FIRECRAWL_API_KEY,
-          tavily: !!env.TAVILY_API_KEY,
-          brave: !!env.BRAVE_API_KEY,
-          cohere: !!env.COHERE_API_KEY,
-        },
-      }));
+      res.end(JSON.stringify(adminConfigAnswer(req)));
       return;
     }
 
@@ -5885,41 +6023,8 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
     }
 
     if (req.url === '/rate-limit' && req.method === 'GET') {
-      const clientIp = IpRateLimiter.getIp(req, clientIpHeader);
-      if (!rateLimiter) {
-        res.writeHead(200, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ unlimited: true, ip: clientIp }));
-        return;
-      }
-      const fromPage = sentByOwnPage(req, allowedOrigins);
-      const status = rateLimiter.check(clientIp, fromPage);
-      const compile = rateLimiter.checkCompile(clientIp, fromPage);
-      // The hour's chat messages of this address, read without spending
-      // one, so Chat can say them before the first question.
-      const chat = rateLimiter.checkChat(clientIp);
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({
-        ip: clientIp,
-        ...status,
-        resetAtISO: new Date(status.resetAt).toISOString(),
-        chat: {
-          limit: chat.limit,
-          remaining: chat.remaining,
-          resetAt: chat.resetAt,
-          ...(chat.scope ? { scope: chat.scope } : {}),
-        },
-        ...(serverMode === 'hosted_demo' ? {
-          turns: DEMO_EXECUTION.maxTurns,
-          provider: DEMO_PROVIDER,
-          models: hostedRunModels(),
-          compile: {
-            remaining: compile.remaining,
-            limit: compile.limit,
-            resetAt: compile.resetAt,
-            ...(compile.scope ? { scope: compile.scope } : {}),
-          },
-        } : {}),
-      }));
+      res.writeHead(200, { 'Content-Type': 'application/json', ...(rateLimiter ? { 'Cache-Control': 'no-store' } : {}) });
+      res.end(JSON.stringify(rateLimitAnswer(req, sentByOwnPage(req, allowedOrigins))));
       return;
     }
 
@@ -6219,44 +6324,9 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         return;
       }
       try {
-        // On the hosted demo a visitor's list holds their own saved runs and
-        // the sessions an admin saved; a local server lists every session.
-        const sessions = await sessionStore.listSessions(
-          serverMode === 'hosted_demo' ? { owner: sessionOwner(readVisitorId(req)) } : undefined,
-        );
-        // Whether a run record links each session (by the session's id):
-        // the Library lists a saved replay no record links as a row of its
-        // own, and the rest through their records. A server that keeps
-        // its run history private lists no record to a visitor, so there
-        // every saved replay is a row of its own.
-        const recorded = paracosmRoutesEnabled
-          ? await recordedSessions(sessions.map(meta => meta.id), runScopeFor(req)).catch(() => null)
-          : new Set<string>();
-        // A saved replay no record holds carries how it ended and its line,
-        // read once from its frames, since the Library lists it as a row.
-        const unrecorded = recorded ? sessions.filter(meta => !meta.pinned && !recorded.has(meta.id)).map(meta => meta.id) : [];
-        const summaries = unrecorded.length > 0 ? await summariseSessions(sessionStore, unrecorded).catch(() => new Map()) : new Map();
-        // It carries its launch's key too, as a run record's row does: the
-        // Library knows the copy its browser keeps of the run by it, so a
-        // delete takes that copy as well.
-        const launches = unrecorded.length > 0 ? await sessionStore.runKeysOf(unrecorded).catch(() => new Map<string, string>()) : new Map<string, string>();
-        const answer = recorded ? sessions.map(meta => {
-          const summary = summaries.get(meta.id);
-          const launchKey = launches.get(meta.id);
-          return {
-            ...meta,
-            recorded: recorded.has(meta.id),
-            ...(launchKey !== undefined ? { launchKey } : {}),
-            ...(summary ? {
-              outcome: summary.outcome,
-              trajectory: summary.trajectory,
-              ...(meta.turnCount === undefined && summary.turns !== undefined ? { turnCount: summary.turns } : {}),
-              ...(meta.totalCostUSD === undefined && summary.costUSD !== undefined ? { totalCostUSD: summary.costUSD } : {}),
-            } : {}),
-          };
-        }) : sessions;
+        const answer = await sessionsAnswer(req, sessionStore);
         res.writeHead(200, { 'Content-Type': 'application/json', ...corsHeaders, ...PER_VISITOR_HEADERS });
-        res.end(JSON.stringify({ sessions: answer }));
+        res.end(JSON.stringify(answer));
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json', ...corsHeaders });
         res.end(JSON.stringify({ error: String(err) }));
@@ -7513,7 +7583,18 @@ if (foot) mountSiteFoot(foot);
         return;
       }
       if (hasViteBuild) {
-        const html = readFileSync(resolve(distDir, 'index.html'), 'utf-8');
+        // The build's page, with what the server knows written in: the header,
+        // the opening tab's frame, its files and the answers it reads first.
+        const asked = new URL(req.url || '/sim', 'http://localhost');
+        const html = dashboardPageHtml(
+          readFileSync(resolve(distDir, 'index.html'), 'utf-8'),
+          readTabFrames(distDir),
+          asked,
+          await dashboardKnown(req, asked).catch((err: unknown): DashboardKnown => {
+            console.warn('[dashboard] the page goes out without its answers:', err);
+            return { answers: {} };
+          }),
+        );
         // The dashboard's HTML gives a browser its visitor id, once: the one
         // answer every dashboard load gets before any script runs. The page
         // opens /events and fetches /scenario at the same moment, so if those

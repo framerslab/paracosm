@@ -1,33 +1,10 @@
 /**
- * The scenarios Studio's creator starts from: Blank, the Template, and the
- * eight built-in scenarios as the visitor's own copies.
+ * The scenarios Studio's creator starts from: Blank, the Template, and a
+ * built-in scenario (builtinStarts.ts) as the visitor's own copy.
  *
  * @module paracosm/dashboard/studio/creator/startScenarios
  */
 import scenarioTemplate from '../../../../../engine/schema/template.json' with { type: 'json' };
-
-/** A built-in scenario by the id its file carries and the name the list shows at once. */
-export interface BuiltinStart {
-  id: string;
-  name: string;
-}
-
-/**
- * The eight built-in scenarios, one for each scenario file in `scenarios/`,
- * in the list's order. The names stand in the page so the rows show at
- * once; each row's summary and figures come from the scenario's own file
- * (`GET /scenario/source?id=`).
- */
-export const BUILTIN_STARTS: readonly BuiltinStart[] = [
-  { id: 'mars-genesis', name: 'Mars Genesis' },
-  { id: 'lunar-outpost', name: 'Lunar Outpost' },
-  { id: 'deep-ocean-station', name: 'Deep Ocean Station' },
-  { id: 'atlas-lab', name: 'Atlas Lab' },
-  { id: 'corporate-quarterly', name: 'Q-Scope Corp' },
-  { id: 'dual-superintelligence-council', name: 'Dual Superintelligence Council' },
-  { id: 't2d-glp1-protocol', name: 'T2D + GLP-1 Care' },
-  { id: 'product-first-week', name: 'First Week With a Tool' },
-];
 
 /** A scenario file as text, two spaces a level, as the creator writes one. */
 export function scenarioText(scenario: unknown): string {
@@ -95,23 +72,4 @@ export function copyAsItsSource(text: string, source: Record<string, unknown>): 
     back.labels = { ...copy.labels, name: copy.labels.name.slice(0, -' copy'.length) };
   }
   return JSON.stringify(back);
-}
-
-/** A row's figures as Run writes them: "100 people · 5 departments · 6 turns". */
-export function figuresOf(source: unknown): string | null {
-  if (!isObject(source)) return null;
-  const setup = isObject(source.setup) ? source.setup : {};
-  const people = setup.defaultPopulation;
-  const turns = setup.defaultTurns;
-  const departments = Array.isArray(source.departments) ? source.departments.length : null;
-  if (typeof people !== 'number' || typeof turns !== 'number' || departments === null) return null;
-  const count = (n: number, one: string, many: string) => `${n.toLocaleString('en-US')} ${n === 1 ? one : many}`;
-  return [count(people, 'person', 'people'), count(departments, 'department', 'departments'), count(turns, 'turn', 'turns')].join(' · ');
-}
-
-/** A scenario's one-line summary, as its file gives it. */
-export function summaryOf(source: unknown): string | null {
-  if (!isObject(source) || !isObject(source.labels)) return null;
-  const summary = source.labels.summary;
-  return typeof summary === 'string' && summary.trim() ? summary.trim() : null;
 }

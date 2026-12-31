@@ -1,7 +1,8 @@
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { defineConfig } from 'vite';
+import { join, relative } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { build, defineConfig, type CSSOptions, type Rolldown } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { buildLandingReplay, type SavedRun } from './src/landing/replayDigest';
@@ -71,8 +72,71 @@ const chatExampleRun = {
   },
 };
 
+const root = fileURLToPath(new URL('.', import.meta.url));
+
+/**
+ * A class of a CSS module is named by its file and its own name alone, so the
+ * frames below, rendered by a build of their own, carry the very names the
+ * page's stylesheet has.
+ */
+const css: CSSOptions = {
+  modules: {
+    generateScopedName: (name, file) => {
+      const id = createHash('sha256').update(relative(root, file.split('?')[0]).replaceAll('\\', '/')).digest('hex').slice(0, 6);
+      return `_${name}_${id}`;
+    },
+  },
+};
+
+/** The tabs whose code is a file of its own (src/tabCode.tsx), each by the module that opens it. */
+const TAB_MODULES: Record<string, string> = {
+  studio: 'src/components/studio/StudioTab.tsx',
+  library: 'src/components/library/LibraryTab.tsx',
+  settings: 'src/components/settings/SettingsPanel.tsx',
+  reports: 'src/components/reports/ReportView.tsx',
+  viz: 'src/components/viz/SwarmViz.tsx',
+};
+
+/**
+ * Writes tab-frames.json beside the build, for the server to open each tab's
+ * page with (src/server/dashboard-page.ts): what each tab shows before the
+ * page's script runs, rendered to HTML from the dashboard's own components
+ * (src/shell/frames.tsx), and the files each tab's code is in. A frame that
+ * does not render, or a tab whose file the build does not hold, fails the
+ * build here and names it.
+ */
+const tabFrames = {
+  name: 'paracosm-tab-frames',
+  apply: 'build' as const,
+  async generateBundle(this: { emitFile(file: { type: 'asset'; fileName: string; source: string }): string }, _options: unknown, bundle: Rolldown.OutputBundle) {
+    const chunks = Object.values(bundle).filter((file): file is Rolldown.OutputChunk => file.type === 'chunk');
+    const files = Object.fromEntries(Object.entries(TAB_MODULES).map(([tab, module]) => {
+      const opens = chunks.find(chunk => chunk.facadeModuleId !== null && relative(root, chunk.facadeModuleId).replaceAll('\\', '/') === module);
+      if (!opens) throw new Error(`tab-frames: no file of the build opens ${module}`);
+      // What the page's own script brings already needs no asking for.
+      const shared = opens.imports.filter(name => !chunks.some(chunk => chunk.fileName === name && chunk.isEntry));
+      const styles = (opens as Rolldown.OutputChunk & { viteMetadata?: { importedCss: Set<string> } }).viteMetadata?.importedCss ?? new Set<string>();
+      return [tab, { scripts: [opens.fileName, ...shared], styles: [...styles] }];
+    }));
+    const outDir = join(root, 'node_modules/.tab-frames');
+    await build({
+      configFile: false,
+      root,
+      mode: 'production',
+      logLevel: 'warn',
+      publicDir: false,
+      plugins: [react()],
+      css,
+      build: { ssr: 'src/shell/frames.tsx', outDir, emptyOutDir: true, minify: false, rolldownOptions: { output: { entryFileNames: 'frames.mjs' } } },
+    });
+    const { renderFrames } = await import(pathToFileURL(join(outDir, 'frames.mjs')).href) as { renderFrames(): Record<string, string> };
+    this.emitFile({ type: 'asset', fileName: 'tab-frames.json', source: `${JSON.stringify({ frames: renderFrames(), files })}\n` });
+  },
+};
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), siteAnalyticsIds, landingReplay, chatExampleRun],
+  plugins: [react(), tailwindcss(), siteAnalyticsIds, landingReplay, chatExampleRun, tabFrames],
+  css,
   server: {
     port: 5173,
     proxy: {

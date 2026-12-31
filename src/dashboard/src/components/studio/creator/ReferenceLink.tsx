@@ -5,7 +5,7 @@
  * @module paracosm/dashboard/studio/creator/ReferenceLink
  */
 import * as React from 'react';
-import { SCENARIO_REFERENCE } from './scenarioReference.js';
+import { SCENARIO_FILE_REFERENCE, SCENARIO_REFERENCE } from '../startWords.js';
 import { useOnline } from '../../quickstart/first-screen/useOnline.js';
 
 /**
@@ -27,7 +27,7 @@ export function ReferenceLink({ className, noteClassName, menuItem = false, onFo
   if (!online) {
     return (
       <span className={className} role={menuItem ? 'menuitem' : undefined} aria-disabled="true">
-        Scenario file reference <span className={noteClassName}>Opens when you are back online.</span>
+        {SCENARIO_FILE_REFERENCE} <span className={noteClassName}>Opens when you are back online.</span>
       </span>
     );
   }
@@ -38,10 +38,10 @@ export function ReferenceLink({ className, noteClassName, menuItem = false, onFo
       href={SCENARIO_REFERENCE}
       target="_blank"
       rel="noopener noreferrer"
-      aria-label="Scenario file reference, opens in a new tab"
+      aria-label={`${SCENARIO_FILE_REFERENCE}, opens in a new tab`}
       onClick={onFollow}
     >
-      Scenario file reference
+      {SCENARIO_FILE_REFERENCE}
     </a>
   );
 }

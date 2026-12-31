@@ -1,7 +1,7 @@
-import { createElement, useEffect, useState, type ComponentType } from 'react';
+import { createElement, useEffect, useState, type ComponentType, type ReactNode } from 'react';
 import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
-import { LoadProblem, PlaceholderFrame, Placeholder, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
+import { LoadProblem, PlaceholderFrame, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
 import { WatchPlaceholder } from '../sim/WatchPlaceholder';
 import { ReportsPlaceholder } from '../reports/ReportsPlaceholder';
 import { entryScriptUrl, reloadIfTabFileGone } from './tabReload';
@@ -73,11 +73,21 @@ function reloadStylesheet(link: HTMLLinkElement): Promise<void> {
   return request;
 }
 
+/** A tab with its code in a file of its own: the component, and `load`, which asks for the file ahead of the tab's opening. */
+export type LazyTabComponent<P> = ComponentType<P> & {
+  /**
+   * Settles once the file is in or has failed. A failure here is left for the
+   * tab's opening, which asks for the file again and says what went wrong.
+   */
+  load(): Promise<void>;
+};
+
 /**
- * A tab whose module loads the first time the tab opens, then stays loaded
- * for the page. `load` imports the module and `name` is the component it
- * exports. While the module loads the tab shows its loading shapes; offline
- * it says it loads once the page is back online; after a failure it offers
+ * A tab whose module loads the first time the tab opens, or ahead of it
+ * (`load`), then stays loaded for the page. `load` imports the module,
+ * `name` is the component it exports and `placeholder` draws what the tab
+ * shows while the module loads, from the props the tab is given. Offline the
+ * tab says it loads once the page is back online; after a failure it offers
  * Try again, which fetches a failed module again from a new module URL and
  * puts back any stylesheet that failed with it. A failure whose file the
  * server answers is gone (a page open across releases, older than the files
@@ -87,7 +97,8 @@ function reloadStylesheet(link: HTMLLinkElement): Promise<void> {
 export function lazyTab<P extends object, Name extends string>(
   load: () => Promise<Record<Name, ComponentType<P>>>,
   name: Name,
-): ComponentType<P> {
+  placeholder: (props: P) => ReactNode,
+): LazyTabComponent<P> {
   type TabModule = Record<Name, ComponentType<P>>;
   let loaded: TabModule | undefined;
   let failedUrl: URL | undefined;
@@ -96,7 +107,8 @@ export function lazyTab<P extends object, Name extends string>(
   /** Whether the module was asked for before, so a stylesheet may have failed with it. */
   let attempted = false;
 
-  function loadTab() {
+  /** One request at a time: whoever asks while one is on its way waits for that one. */
+  function requestTab(): Promise<TabModule> {
     if (!pending) {
       let importTab: () => Promise<TabModule> = load;
       if (failedUrl) {
@@ -111,15 +123,24 @@ export function lazyTab<P extends object, Name extends string>(
       attempted = true;
       pending = request.then(
         module => (loaded = module),
-        async error => {
+        (error: unknown) => {
           failedUrl = failedModuleUrl(error) ?? failedUrl;
-          // The page is going away: the tab keeps its loading view until it does.
-          if (await reloadIfTabFileGone(failedUrl ?? entryScriptUrl())) return new Promise<never>(() => {});
           throw error;
         },
       ).finally(() => { pending = undefined; });
     }
     return pending;
+  }
+
+  /** The request of a tab that is open: a file the server says is gone reloads the page. */
+  async function loadTab(): Promise<TabModule> {
+    try {
+      return await requestTab();
+    } catch (error) {
+      // The page is going away: the tab keeps its loading view until it does.
+      if (await reloadIfTabFileGone(failedUrl ?? entryScriptUrl())) return new Promise<never>(() => {});
+      throw error;
+    }
   }
 
   function LazyTab(props: P) {
@@ -166,9 +187,13 @@ export function lazyTab<P extends object, Name extends string>(
       );
     }
 
-    return <TabLoading tab={name} />;
+    return <TabLoading tab={name} placeholder={placeholder(props)} />;
   }
   LazyTab.displayName = 'Lazy' + name;
+  LazyTab.load = async () => {
+    if (loaded) return;
+    await requestTab().catch(() => { /* The tab's opening asks again. */ });
+  };
   return LazyTab;
 }
 
@@ -179,16 +204,17 @@ export function lazyTab<P extends object, Name extends string>(
  * its empty state before the page knows which it is.
  *
  * It follows the dashboard's loading rule (components/shared/Loading.tsx):
- * only the tab's frame for the first 400 ms from the tab's opening, then
- * the tab's placeholder in its content's own layout (Watch and Reports have
- * theirs; another tab a few lines). A feed that has failed for
+ * the tab's placeholder from the first frame, with the words it knows and
+ * blocks in the boxes of the rest. A feed that has failed for
  * {@link FEED_FAILURE_HOLD_MS}, or a load still waiting after the stall
  * time, shows a status line and Retry instead. `tab` names the tab's
- * component; `onRetry` asks for the tab's content again (a page reload when
- * unset).
+ * component; `placeholder` is what it shows meanwhile (Watch's and Reports'
+ * own when unset); `onRetry` asks for the tab's content again (a page reload
+ * when unset).
  */
-export function TabLoading({ tab, scenarioRetrying, failed = false, onRetry }: {
+export function TabLoading({ tab, placeholder, scenarioRetrying, failed = false, onRetry }: {
   tab: string;
+  placeholder?: ReactNode;
   scenarioRetrying?: boolean;
   /** The tab's source has failed and is being retried. */
   failed?: boolean;
@@ -205,21 +231,12 @@ export function TabLoading({ tab, scenarioRetrying, failed = false, onRetry }: {
       </div>
     );
   }
-  const shape = tab === 'SimView' ? <WatchPlaceholder />
-    : tab === 'ReportView' ? <ReportsPlaceholder />
-      : (
-        <div className={styles.shapes}>
-          <Placeholder className={styles.shapeTitle} />
-          <Placeholder className={styles.shape} />
-          <Placeholder className={styles.shape} />
-          <Placeholder className={styles.shape} />
-        </div>
-      );
-  const own = tab === 'SimView' || tab === 'ReportView';
   return (
-    <div className={own ? styles.host : styles.state} data-testid="tab-loading" data-tab={tab} data-loading-phase={phase} role="status">
+    <div className={styles.host} data-testid="tab-loading" data-tab={tab} data-loading-phase={phase} role="status">
       <span className="sr-only">{TAB_LOADING}</span>
-      <PlaceholderFrame phase={phase} className={own ? styles.host : undefined}>{shape}</PlaceholderFrame>
+      <PlaceholderFrame phase={phase} className={styles.host} inert>
+        {placeholder ?? (tab === 'ReportView' ? <ReportsPlaceholder /> : <WatchPlaceholder />)}
+      </PlaceholderFrame>
     </div>
   );
 }

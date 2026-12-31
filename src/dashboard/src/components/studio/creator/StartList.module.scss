@@ -88,60 +88,6 @@
   padding: 14px 12px 8px;
 }
 
-// A row's second line and figures as outlines, at their final size, while its file loads.
-.outlines {
-  display: grid;
-  gap: 6px;
-  padding-block: 4px;
-
-  > span {
-    block-size: 12px;
-    border: 1px solid var(--edge-control);
-    border-radius: 3px;
-
-    &:first-child {
-      inline-size: min(100%, 420px);
-    }
-
-    &:last-child {
-      inline-size: min(70%, 260px);
-    }
-  }
-}
-
-.listStatus {
-  margin: 0;
-  font: 400 var(--font-read-body) / 1.55 var(--sans);
-
-  &:empty {
-    display: none;
-  }
-}
-
-.glyph {
-  color: var(--rust);
-}
-
-.again {
-  min-block-size: var(--frame-target-size);
-  padding: 6px 14px;
-  border: 1px solid var(--edge-control);
-  border-radius: 6px;
-  background: var(--bg-card);
-  color: var(--text-1);
-  font: 600 var(--font-read) / 1.4 var(--sans);
-  cursor: pointer;
-
-  &:hover {
-    border-color: var(--amber);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--amber);
-    outline-offset: 2px;
-  }
-}
-
 // From 1,100 px the list scrolls inside itself.
 @media (min-width: 1100px) {
   .list {
@@ -237,3 +183,8 @@
   font: 400 var(--font-read) / 1.4 var(--sans);
 }
 
+// The box of the first of them while the server says what it holds.
+.waitingRow {
+  inline-size: 100%;
+  block-size: 64px;
+}
