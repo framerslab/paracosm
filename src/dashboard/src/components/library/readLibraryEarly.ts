@@ -16,6 +16,7 @@ export function readLibraryEarly(): void {
   const { filters } = readFiltersFromUrl();
   readEarly(runsListPath(runGroupsQuery(filtersForServer(filters))));
   readEarly(EXAMPLES_PATH);
+  readEarly('/sessions');
   readEarly(SCENARIO_NAMES_PATH);
   readEarly(SCENARIO_COUNTS_PATH);
   // The figures count the visitor's own runs: a list of the examples has none.

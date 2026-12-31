@@ -8,8 +8,8 @@
 }
 
 // How a block comes in: unseen for a moment, then softly, so content that
-// lands in that moment leaves no grey behind it. A placeholder that takes
-// another's place (Loading.tsx) goes on from it, and under reduced motion a
+// lands in that moment leaves no grey behind it. A block that takes another's
+// place (Loading.tsx, useStands) goes on from it, and under reduced motion a
 // block is there or not there.
 @mixin placeholder-enters {
   @at-root {
@@ -22,6 +22,7 @@
     animation-duration: 1ms;
   }
 
+  &:global([data-goes-on]),
   :global([data-goes-on]) & { animation: none; }
 }
 

@@ -37,7 +37,7 @@ test('the first opening\'s reads are asked for early, and the tab\'s own reads t
   open('?tab=quickstart');
   readLibraryEarly();
   const list = runsListPath(runGroupsQuery({ limit: 24, offset: 0 }));
-  const first = [list, EXAMPLES_PATH, SCENARIO_NAMES_PATH, SCENARIO_COUNTS_PATH, totalsPath({})];
+  const first = [list, EXAMPLES_PATH, '/sessions', SCENARIO_NAMES_PATH, SCENARIO_COUNTS_PATH, totalsPath({})];
   assert.deepEqual(asked, first);
   assert.equal(list, '/api/v1/runs?group=run&limit=24&page=1');
   // The pointer that comes back to the key asks nothing again.

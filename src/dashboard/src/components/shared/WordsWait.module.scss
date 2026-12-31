@@ -1,7 +1,0 @@
-@use './placeholder' as *;
-
-// The words are the pseudo-element's, unseen under their own bar (WordsWait.tsx).
-.words::before {
-  content: attr(data-words);
-  @include loading-shape;
-}

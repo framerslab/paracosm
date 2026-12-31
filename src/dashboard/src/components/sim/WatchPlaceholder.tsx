@@ -23,7 +23,7 @@ import { TALK } from '../chat/chatWords';
 import { TalkGlyph } from '../chat/TalkGlyph';
 import { NAMES_LIKE, ResultPlaceholder } from '../result/ResultPlaceholder';
 import { Placeholder } from '../shared/Loading';
-import { WordsWait } from '../shared/WordsWait';
+import { WordShape } from '../shared/WordShape';
 import { TileKey } from '../viz/grid/TileKey';
 import verdictStyles from './PairVerdict.module.scss';
 import barStyles from './RunPlayBar.module.scss';
@@ -63,7 +63,7 @@ function RunBar({ opens }: { opens: WatchOpens }) {
           {opens === 'turn' ? <>
             <span className={key(barStyles.back)}><span aria-hidden="true">‹</span><span className={barStyles.word}>Back</span></span>
             {/* A run that opens plays, one opened on a turn is held: the key's own word comes with it. */}
-            <span className={key(barStyles.toggle)}><span aria-hidden="true">Ⅱ</span><span className={barStyles.word}><WordsWait like="Pause" /></span></span>
+            <span className={key(barStyles.toggle)}><span aria-hidden="true">Ⅱ</span><span className={barStyles.word}><WordShape words="Pause" /></span></span>
             <span className={key(barStyles.forward)}><span aria-hidden="true">›</span><span className={barStyles.word}>Forward</span></span>
             <span className={key(barStyles.latest)}><span aria-hidden="true">⇥</span><span className={barStyles.unread} /><span className={barStyles.word}>Latest</span></span>
           </> : <span className={key(barStyles.toggle)}><span aria-hidden="true">▶</span><span className={barStyles.restart}>Watch it again</span></span>}
@@ -88,38 +88,38 @@ function Stage() {
           <div className={`${gridStyles.placeRow} ${styles.places}`}>
             {PLACES.map(place => <span key={place} className={gridStyles.placeKey} aria-selected={place === 0}>
               <span className={gridStyles.placeFigure} data-type-role="label">{place + 1}</span>{' '}
-              <span data-type-role="leader-name"><WordsWait like={NAMES_LIKE[place]} /></span>
+              <span data-type-role="leader-name"><WordShape words={NAMES_LIKE[place]} /></span>
             </span>)}
           </div>
         </div>
         <div className={gridStyles.heading}>
-          <div className={simStyles.watchHeading} data-type-role="turn-title"><WordsWait like="Turn 1 of 6, Year 2035" /></div>
+          <div className={simStyles.watchHeading} data-type-role="turn-title"><WordShape words="Turn 1 of 6, Year 2035" /></div>
         </div>
         {PLACES.map(place => (
           <div key={place} className={gridStyles.column} data-place={place + 1}>
             <div className={gridStyles.panel} data-placeholder-box={`colony-${place + 1}`}>
               <div className={`${gridStyles.panelHead} ${styles.wide}`}>
                 <span data-type-role="label">{place + 1}</span>
-                <span className={`${gridStyles.leaderKey} ${styles.bare}`} data-type-role="leader-name"><WordsWait like={NAMES_LIKE[place]} /></span>
-                <span><span className={gridStyles.archetype} data-type-role="quiet"><WordsWait like={ARCHETYPES_LIKE[place]} /></span></span>
+                <span className={`${gridStyles.leaderKey} ${styles.bare}`} data-type-role="leader-name"><WordShape words={NAMES_LIKE[place]} /></span>
+                <span><span className={gridStyles.archetype} data-type-role="quiet"><WordShape words={ARCHETYPES_LIKE[place]} /></span></span>
               </div>
               {/* On a phone the leader's tab and the turn's heading say the rest. */}
-              <div className={`${gridStyles.panelHead} ${styles.phone}`}><span data-type-role="quiet"><WordsWait like="30 people in 5 departments" /></span></div>
-              <p className={`${gridStyles.stageCrisis} ${styles.wide}`} data-type-role="event-title"><WordsWait like="Landfall" /></p>
+              <div className={`${gridStyles.panelHead} ${styles.phone}`}><span data-type-role="quiet"><WordShape words="30 people in 5 departments" /></span></div>
+              <p className={`${gridStyles.stageCrisis} ${styles.wide}`} data-type-role="event-title"><WordShape words="Landfall" /></p>
               <div className={styles.field} />
             </div>
             <dl className={gridStyles.stageFigures}>
               {FIGURES_LIKE.map(([name, value]) => <div key={name}>
-                <dt data-type-role="quiet"><WordsWait like={name} /></dt>
-                <dd><span data-type-role="figure"><WordsWait like={value} /></span></dd>
+                <dt data-type-role="quiet"><WordShape words={name} /></dt>
+                <dd><span data-type-role="figure"><WordShape words={value} /></span></dd>
               </div>)}
             </dl>
             <div className={gridStyles.below}>
-              <p className={gridStyles.stageDecision}><span data-type-role="quiet">Decision</span><WordsWait like={DECISION_LIKE} /></p>
-              <p data-type-role="quiet"><WordsWait like="The starting colony was not recorded." /></p>
+              <p className={gridStyles.stageDecision}><span data-type-role="quiet">Decision</span><WordShape words={DECISION_LIKE} /></p>
+              <p data-type-role="quiet"><WordShape words="The starting colony was not recorded." /></p>
               <div className={gridStyles.actions}>
                 <div className={gridStyles.panelActions}><span className={`${styles.viz} ${styles.bare}`}>
-                  <Placeholder className={styles.vizGlyph} /><span className={gridStyles.vizWords}><WordsWait like="See this colony in Viz" /></span>
+                  <Placeholder className={styles.vizGlyph} /><span className={gridStyles.vizWords}><WordShape words="See this colony in Viz" /></span>
                 </span></div>
               </div>
             </div>

@@ -16,7 +16,7 @@
  *
  * @module paracosm/dashboard/components/shared/Loading
  */
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject } from 'react';
 import styles from './Loading.module.scss';
 
 /** How long a load may wait before it counts as stalled. */
@@ -137,16 +137,16 @@ export function useHeldFor(flag: boolean, ms: number): boolean {
   return flag && held;
 }
 
-/** How many placeholders stand on the page, the one the page was sent with included. */
+/** How many blocks stand on the page in view. */
 let standing = 0;
 /** When the last of them went. */
 let lastGoneAt = Number.NEGATIVE_INFINITY;
-/** A placeholder that comes this soon after another went takes its place. */
+/** A block that comes this soon after the last went takes its place. */
 const HANDOFF_MS = 120;
 /** Whether the page's own placeholder (src/server/dashboard-page.ts) was looked for. */
 let bootRead = false;
 
-/** True when a placeholder stands on the page already, or stood until a moment ago: the next goes on from it. */
+/** True when a block stands on the page already, or stood until a moment ago: the next goes on from it. */
 function goesOn(): boolean {
   if (!bootRead) {
     bootRead = true;
@@ -156,34 +156,46 @@ function goesOn(): boolean {
 }
 
 /**
- * The box a placeholder is drawn in, in the content's own layout. `phase`
- * comes from {@link useLoadingPhase}. Its blocks come in after a moment,
- * unless it takes the place of a placeholder that stood here already.
+ * What a block that waits carries: a mark when it takes the place of one that
+ * stood here already, so it stands from its first frame and does not come in
+ * anew, and the ref that counts it while it is in view, for the next.
  */
-export function PlaceholderFrame({ phase, className, children, ...rest }: {
-  phase: LoadingPhase;
-  className?: string;
-  children: ReactNode;
-} & Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'children'>) {
+export function useStands<Box extends Element>(): { ref: RefObject<Box | null>; 'data-goes-on': true | undefined } {
+  const ref = useRef<Box>(null);
   const [stood] = useState(goesOn);
   useLayoutEffect(() => {
+    // One in a tab out of view is no block anybody sees.
+    if (!ref.current?.getClientRects().length) return;
     standing += 1;
     return () => {
       standing -= 1;
       lastGoneAt = now();
     };
   }, []);
+  return { ref, 'data-goes-on': stood || undefined };
+}
+
+/**
+ * The box a placeholder is drawn in, in the content's own layout. `phase`
+ * comes from {@link useLoadingPhase}.
+ */
+export function PlaceholderFrame({ phase, className, children, ...rest }: {
+  phase: LoadingPhase;
+  className?: string;
+  children: ReactNode;
+} & Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'children'>) {
   return (
-    <div {...rest} className={className} data-loading-phase={phase} data-goes-on={stood || undefined} aria-hidden="true">
+    <div {...rest} {...useStands<HTMLDivElement>()} className={className} data-loading-phase={phase} aria-hidden="true">
       {children}
     </div>
   );
 }
 
 /**
- * A still block in the page's quiet tone. `box` names the content box it
- * stands for, so a test can find the box that replaces it; `fill` makes it
- * take the whole box it sits in.
+ * A still block in the page's quiet tone. It comes in after a moment, unless
+ * it takes the place of one that stood here already. `box` names the content
+ * box it stands for, so a test can find the box that replaces it; `fill` makes
+ * it take the whole box it sits in.
  */
 export function Placeholder({ box, fill = false, className, style }: {
   box?: string;
@@ -191,7 +203,7 @@ export function Placeholder({ box, fill = false, className, style }: {
   className?: string;
   style?: CSSProperties;
 }) {
-  return <span className={[styles.block, fill ? styles.fill : '', className].filter(Boolean).join(' ')} style={style}
+  return <span {...useStands<HTMLSpanElement>()} className={[styles.block, fill ? styles.fill : '', className].filter(Boolean).join(' ')} style={style}
     data-placeholder={box ?? ''} />;
 }
 

@@ -1,3 +1,4 @@
+import { useStands } from './Loading';
 import styles from './WordShape.module.scss';
 
 /**
@@ -8,5 +9,6 @@ import styles from './WordShape.module.scss';
  * states nothing that may turn out otherwise.
  */
 export function WordShape({ words, className }: { words: string; className?: string }) {
-  return <span className={[styles.words, className].filter(Boolean).join(' ')} data-words={words} data-shape="" data-placeholder="" aria-hidden="true" />;
+  return <span {...useStands<HTMLSpanElement>()} className={[styles.words, className].filter(Boolean).join(' ')}
+    data-words={words} data-shape="" data-placeholder="" aria-hidden="true" />;
 }

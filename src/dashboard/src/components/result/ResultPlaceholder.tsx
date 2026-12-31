@@ -15,7 +15,7 @@
  */
 import type { CSSProperties, ReactNode } from 'react';
 import { Placeholder } from '../shared/Loading';
-import { WordsWait } from '../shared/WordsWait';
+import { WordShape } from '../shared/WordShape';
 import gridStyles from '../sim/WatchGridPanels.module.scss';
 import { ResultKey } from '../viz/grid/TileKey';
 import { CHART_SIZES } from './GapChart';
@@ -49,34 +49,34 @@ export function ResultPlaceholder({ className, titleBox, keys }: {
       <div className={[styles.result, className].filter(Boolean).join(' ')} data-scored="">
         <div className={styles.head}>
           <div className={styles.titleRow}>
-            <div className={styles.title} data-placeholder-box={titleBox}><WordsWait like={TITLE_LIKE} /></div>
+            <div className={styles.title} data-placeholder-box={titleBox}><WordShape words={TITLE_LIKE} /></div>
             {keys && <div className={styles.titleKeys}>{keys}</div>}
           </div>
-          <div className={styles.why}><p><WordsWait like={WHY_LIKE} /></p></div>
+          <div className={styles.why}><p><WordShape words={WHY_LIKE} /></p></div>
         </div>
 
         <div className={styles.chart}>
           <div className={chartStyles.chart} style={{ '--chart-height': `${CHART_SIZES.full.height}px` } as CSSProperties}>
-            <div className={chartStyles.title}><WordsWait like="Months of food" /></div>
+            <div className={chartStyles.title}><WordShape words="Months of food" /></div>
             <div className={chartStyles.heads}>
               {SIDES.map(side => <p key={side}>
-                <span className={chartStyles.headName}><SideMark side={side} /><span><WordsWait like={NAMES_LIKE[side]} /></span></span>
-                <span className={chartStyles.headValue}><WordsWait like="113 months" /></span>
+                <span className={chartStyles.headName}><SideMark side={side} /><span><WordShape words={NAMES_LIKE[side]} /></span></span>
+                <span className={chartStyles.headValue}><WordShape words="113 months" /></span>
               </p>)}
             </div>
             <div className={chartStyles.plot}>
               {RULES.map((top, at) => <span key={top} className={chartStyles.rule} style={{ top }} data-base={at === RULES.length - 1 || undefined} />)}
               <div className={chartStyles.drawing}>
                 {SIDES.map(side => <span key={side} className={chartStyles.end} style={{ left: '100%', top: VALUES[side] }}>
-                  <span className={chartStyles.endValue}><WordsWait like="113 months" /></span>
-                  <span className={chartStyles.endName}><WordsWait like={NAMES_LIKE[side]} /></span>
+                  <span className={chartStyles.endValue}><WordShape words="113 months" /></span>
+                  <span className={chartStyles.endName}><WordShape words={NAMES_LIKE[side]} /></span>
                 </span>)}
               </div>
             </div>
             <div className={chartStyles.ticks}>
               {TURNS.map(turn => <span key={turn} className={chartStyles.tick} style={{ left: `${turn / (TURNS.length - 1) * 100}%` }}>
-                <span className={chartStyles.tickTurn}><WordsWait like="1" /></span>
-                <span className={chartStyles.tickTime}><WordsWait like="2035" /></span>
+                <span className={chartStyles.tickTurn}><WordShape words="1" /></span>
+                <span className={chartStyles.tickTime}><WordShape words="2035" /></span>
               </span>)}
             </div>
           </div>
@@ -86,7 +86,7 @@ export function ResultPlaceholder({ className, titleBox, keys }: {
           <div className={scoreStyles.scores}>
             <div className={scoreStyles.title}>{SCORES_TITLE}</div>
             <p className={scoreStyles.names}>
-              {SIDES.map(side => <span key={side}><SideMark side={side} /><span><WordsWait like={NAMES_LIKE[side]} /></span></span>)}
+              {SIDES.map(side => <span key={side}><SideMark side={side} /><span><WordShape words={NAMES_LIKE[side]} /></span></span>)}
             </p>
             <dl className={scoreStyles.rows}>
               {SCORE_LABELS.map(label => <div key={label} className={scoreStyles.row}>
@@ -104,10 +104,10 @@ export function ResultPlaceholder({ className, titleBox, keys }: {
                 <div className={gridStyles.panel} data-placeholder-box={`colony-${side + 1}`}>
                   <div className={gridStyles.resultHead}>
                     <SideMark side={side} />
-                    <span className={gridStyles.resultName} data-type-role="leader-name"><WordsWait like={NAMES_LIKE[side]} /></span>
+                    <span className={gridStyles.resultName} data-type-role="leader-name"><WordShape words={NAMES_LIKE[side]} /></span>
                     <span className={gridStyles.resultPeople}>
-                      <span className={gridStyles.resultPeopleWhole}><WordsWait like="37 alive, 16 died, 23 born" /></span>
-                      <span className={gridStyles.resultPeopleShort}><WordsWait like="37 alive, 16 died" /></span>
+                      <span className={gridStyles.resultPeopleWhole}><WordShape words="37 alive, 16 died, 23 born" /></span>
+                      <span className={gridStyles.resultPeopleShort}><WordShape words="37 alive, 16 died" /></span>
                     </span>
                   </div>
                   <div className={own.field} />
