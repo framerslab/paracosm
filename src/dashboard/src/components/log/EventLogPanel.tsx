@@ -13,6 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useDashboardNavigation } from '../../App';
+import { useFeedArrivals } from '../../hooks/feedArrivals';
 import type { SimEvent } from '../../hooks/useSSE';
 import { createDashboardTabHref } from '../../tab-routing';
 import { GO_TO_RUN, TAB_RUN_FAILED, TAB_STALLED, TRY_AGAIN } from '../layout/frameWords';
@@ -87,7 +88,9 @@ function ToRun({ fromMissing = false }: { fromMissing?: boolean }) {
 /** The log while the page has not read its run: its controls and rows as blocks, or what went wrong and Try again. */
 function Waiting({ feed }: { feed: LogFeed }) {
   const [restart, retry] = useRetry(feed.retry);
-  const phase = useLoadingPhase(true, { key: 'event-log', restart });
+  // A saved run that is still coming in has not stalled, however long it is.
+  const arrivals = useFeedArrivals();
+  const phase = useLoadingPhase(true, { key: 'event-log', restart: `${restart}:${arrivals}` });
   const failed = useHeldFor(feed.failed, FEED_FAILURE_HOLD_MS);
   const problem = failed ? TAB_RUN_FAILED : phase === 'stalled' ? TAB_STALLED : null;
   if (problem) return <LoadProblem className={styles.state} mark={<BrokenLinkMark className={styles.mark} />} message={problem} onRetry={retry} retryLabel={TRY_AGAIN} />;
