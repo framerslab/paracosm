@@ -23,6 +23,7 @@ import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFa
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
 import { WordsWait } from '../shared/WordsWait';
 import { twinWords } from '../digital-twin/keptTwin';
+import { SAVED_RUN_LIKE, SAVED_RUN_SHORT_LIKE } from './SavedRunFrame';
 import { runActionsAnchor } from './TopBar';
 import styles from './ReplayBanner.module.scss';
 import watchStyles from '../sim/SimView.module.scss';
@@ -158,9 +159,6 @@ function knownRun(replaySessionId: string): StoredSessionMeta | null {
   return savedSessions.getSnapshot().sessions.find(row => row.id === replaySessionId) ?? null;
 }
 
-/** What a waiting line keeps room for: a name, a day and the line's last words, as long as they are. */
-const NAME_LIKE = ': One Leader and Second Leader on Mars Genesis, saved Nov 18, 6:14 PM. No model is called.';
-
 /** Shown when the replay session was resolved and the stored event
  *  stream is playing back. Fetches /sessions/:id on mount so the
  *  banner can name which run is replaying instead of just saying
@@ -284,7 +282,7 @@ function ReplayBannerContent({
     const sentence = instead
       ? <SavedRunInsteadLine waits={nameWaits} scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} scope={instead.scope} />
       : <p role="status" aria-atomic="true">
-        Watching a {saved}{nameWaits ? <WordsWait like={NAME_LIKE} />
+        Watching a {saved}{nameWaits ? <WordsWait like={SAVED_RUN_LIKE} />
           : <>{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.</>}
       </p>;
     const ofScenario = meta?.scenarioName ? ` of ${meta.scenarioName}` : '';
@@ -305,7 +303,7 @@ function ReplayBannerContent({
             ? <button type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
               // Folded, the sentence is still read with the line; open, it is read where it stands.
               aria-describedby={sentenceOpen ? undefined : sentenceId}
-              onClick={() => setSentenceOpen(open => !open)}>{line}{nameWaits && !result && <WordsWait like=" of Mars Genesis" className={styles.compactWaits} />}</button>
+              onClick={() => setSentenceOpen(open => !open)}>{line}{nameWaits && !result && <WordsWait like={SAVED_RUN_SHORT_LIKE} className={styles.compactWaits} />}</button>
             : sentence}
           <div className={styles.actions}>
             <button key="leave" ref={leaveKey} type="button" className={watchStyles.runKey}

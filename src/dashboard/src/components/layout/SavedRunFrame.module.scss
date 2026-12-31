@@ -1,0 +1,22 @@
+// Nothing here answers a press: the line's own keys take its place.
+.line {
+  pointer-events: none;
+
+  // The phone's words stand in the middle of their key's height, as a key's do.
+  .words { line-height: var(--frame-target-size); }
+}
+
+.wide {
+  @media (width < 600px) { display: none; }
+}
+
+.phone {
+  @media (width >= 600px) { display: none; }
+}
+
+// The marks of Minimize and Close, in the middle of their keys.
+.mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}

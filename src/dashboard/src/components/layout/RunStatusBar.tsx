@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, type ComponentProps, type CSSProperties } from 'react';
 import { RUN_LET_GO } from '../../hooks/useSSE';
 import { RunProgress } from './RunProgress';
-import { PlaceholderFrame, PlaceholderLine, useLoadingPhase } from '../shared/Loading';
+import { RunStatusLinePlaceholder } from './SavedRunFrame';
+import { PlaceholderFrame, useLoadingPhase } from '../shared/Loading';
 import styles from './RunStatusBar.module.scss';
 
 interface RunStatusBarAbortReason {
@@ -213,19 +214,15 @@ export function RunStatusBar({ cost, costBreakdown, progress, simStatus }: RunSt
 
 /**
  * The run status line's placeholder while a saved run loads on Watch or
- * Reports: the line's own box (its height, rule and padding) with the
- * status and the run's progress drawn as still blocks. It says nothing of the
- * run, which is over and has not come. It counts its wait with the tab it
- * sits under (`tab` names the tab's component), and leaves the words for a
- * wait that is long to that tab.
+ * Reports: the line's own box (SavedRunFrame.tsx). It counts its wait with
+ * the tab it sits under (`tab` names the tab's component), and leaves the
+ * words for a wait that is long to that tab.
  */
 export function RunStatusBarPlaceholder({ tab }: { tab: string }) {
   const phase = useLoadingPhase(true, { key: `tab:${tab}`, stallMs: 0 });
   return (
-    <PlaceholderFrame phase={phase} className={`shrink-0 ${styles.bar}`}
-      data-placeholder-box="run-status">
-      <PlaceholderLine width="9rem" />
-      <PlaceholderLine width="12rem" />
+    <PlaceholderFrame phase={phase} className="shrink-0">
+      <RunStatusLinePlaceholder />
     </PlaceholderFrame>
   );
 }
