@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import styles from './OneRowScroller.module.scss';
 
 void React;
@@ -80,7 +80,8 @@ export function OneRowScroller({
     setEdges(e => (e.scrolls === scrolls && e.previous === previous && e.next === next ? e : { scrolls, previous, next }));
   }, [overflow]);
 
-  useEffect(() => {
+  // Before the first paint, so a row that scrolls has its arrow keys in its first frame and its keys never move for them.
+  useLayoutEffect(() => {
     const row = rowRef.current;
     if (!row) return;
     measure();

@@ -14,7 +14,7 @@
 import { memo, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AiWritten } from '../shared/AiWritten';
 import { MarkGlyph } from '../viz/grid/FieldMarks';
-import { departmentName, spokenLine, type TraceLine } from './trace';
+import { departmentName, spokenLine, TRACE_WAITS, type TraceLine } from './trace';
 import { SourceLink, ToolName, Verdict } from './TraceCard';
 import styles from './Trace.module.scss';
 
@@ -100,11 +100,11 @@ interface TracePanelProps {
   ofTurn?: number;
   /** On a phone while the run plays the trace is a strip of one line at a time, with a key to the rest. */
   strip?: TraceStrip;
-  /** Nothing more will come: the run is over or stopped. */
-  over: boolean;
+  /** The run is over or stopped, and has no line on any turn: only then does the trace say there is none. */
+  none: boolean;
 }
 
-export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, evidence, ofTurn = 0, strip, over }: TracePanelProps) {
+export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, evidence, ofTurn = 0, strip, none }: TracePanelProps) {
   const list = useRef<HTMLOListElement>(null);
   const [stop, setStop] = useState<string | null>(null);
   const [room, setRoom] = useState(LINES_AT_ONCE);
@@ -174,7 +174,7 @@ export function TracePanel({ lines, arriving, turn, lit, onPoint, onPin, card, e
         </ol>
       ) : (
         <p className={styles.empty}>
-          {over ? 'This run cited no sources and forged no tools.' : 'Sources, forged tools and decisions show here as the departments report.'}
+          {none ? 'This run cited no sources and forged no tools.' : TRACE_WAITS}
         </p>
       )}
       {strip && strip.count > 1 && <button type="button" className={styles.all} onClick={strip.onAll}

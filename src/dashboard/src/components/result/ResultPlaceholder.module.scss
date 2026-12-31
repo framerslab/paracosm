@@ -1,0 +1,22 @@
+@use '../shared/placeholder' as *;
+
+// One leader's score, as long as a middling one draws it.
+.bar {
+  flex: none;
+  inline-size: 56%;
+  block-size: 12px;
+}
+
+// A colony's field before its people: its own ground (theme/tokens.css), in the row the field takes under its head.
+.field {
+  grid-row: 2;
+  min-inline-size: 0;
+  background: var(--field-ground);
+}
+
+// The key names what every field draws, and a bar stands for what this run's may add.
+.legend > span:nth-child(n + 3) {
+  @include loading-shape;
+
+  > * { visibility: hidden; }
+}

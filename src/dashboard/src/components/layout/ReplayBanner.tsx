@@ -13,7 +13,7 @@
 import * as React from 'react';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useScenarioContext, useScenarioReady } from '../../App';
-import type { StoredSessionMeta } from '../../hooks/useSessions';
+import { savedSessions, type StoredSessionMeta } from '../../hooks/useSessions';
 import { createSettingsKeyHref } from '../../tab-routing';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
 import { forgetInstead } from '../quickstart/first-screen/insteadAddress';
@@ -21,6 +21,7 @@ import { readInstead, savedRunInsteadWords } from '../quickstart/first-screen/on
 import type { PairResultWords } from './VerdictBanner';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
+import { WordsWait } from '../shared/WordsWait';
 import { twinWords } from '../digital-twin/keptTwin';
 import { runActionsAnchor } from './TopBar';
 import styles from './ReplayBanner.module.scss';
@@ -148,11 +149,26 @@ export function leaveReplay(): void {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 
+/** The run the line named last: the line stands in Watch's panel and over every other tab, and says the same on each. */
+let namedLast: { id: string; meta: StoredSessionMeta } | null = null;
+
+/** What the page knows of a saved run before the server is asked: what this line last said of it, else its row in the saved-run list. */
+function knownRun(replaySessionId: string): StoredSessionMeta | null {
+  if (namedLast?.id === replaySessionId) return namedLast.meta;
+  return savedSessions.getSnapshot().sessions.find(row => row.id === replaySessionId) ?? null;
+}
+
+/** What a waiting line keeps room for: a name, a day and the line's last words, as long as they are. */
+const NAME_LIKE = ': One Leader and Second Leader on Mars Genesis, saved Nov 18, 6:14 PM. No model is called.';
+
 /** Shown when the replay session was resolved and the stored event
  *  stream is playing back. Fetches /sessions/:id on mount so the
  *  banner can name which run is replaying instead of just saying
  *  "REPLAYING SAVED DEMO" — viewers were ending up on a replay with
- *  no idea which scenario / leaders / date they were watching. */
+ *  no idea which scenario / leaders / date they were watching. Until
+ *  the run's name is known a quiet bar stands in its place, so the
+ *  line has its height from the first frame and never changes one
+ *  sentence for another. */
 export function ReplayBanner(props: ReplayBannerProps) {
   return <ReplayBannerContent key={props.replaySessionId} {...props} />;
 }
@@ -213,7 +229,9 @@ function ReplayBannerContent({
     moveFocus.current = true;
     onShown?.(next);
   };
-  const [meta, setMeta] = useState<StoredSessionMeta | null>(null);
+  const [meta, setMeta] = useState<StoredSessionMeta | null>(() => knownRun(replaySessionId));
+  // The server has not said yet what the run is. A read that fails ends the wait: the line then says only that a saved run is on.
+  const [asking, setAsking] = useState(true);
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -221,13 +239,18 @@ function ReplayBannerContent({
         const res = await fetch(`/sessions/${encodeURIComponent(replaySessionId)}`);
         if (!res.ok || cancelled) return;
         const data = (await res.json()) as { meta?: StoredSessionMeta };
-        if (!cancelled && data?.meta) setMeta(data.meta);
+        if (cancelled || !data?.meta) return;
+        namedLast = { id: replaySessionId, meta: data.meta };
+        setMeta(data.meta);
       } catch {
-        /* network blip — leave meta null and show the generic banner. */
+        /* network blip — leave meta as it is and show the generic banner. */
+      } finally {
+        if (!cancelled) setAsking(false);
       }
     })();
     return () => { cancelled = true; };
   }, [replaySessionId]);
+  const nameWaits = meta === null && asking;
 
   // The result is said once, as it comes: the region stands empty until then. Watch says its own verdict.
   const resultNow = result?.onSeeOnWatch ? result.sentence : '';
@@ -259,9 +282,10 @@ function ReplayBannerContent({
     const label = roster && meta?.scenarioName
       ? `${roster} on ${meta.scenarioName}` : meta?.title ?? meta?.scenarioName ?? roster;
     const sentence = instead
-      ? <SavedRunInsteadLine scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} scope={instead.scope} />
+      ? <SavedRunInsteadLine waits={nameWaits} scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} scope={instead.scope} />
       : <p role="status" aria-atomic="true">
-        Watching a {saved}{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.
+        Watching a {saved}{nameWaits ? <WordsWait like={NAME_LIKE} />
+          : <>{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.</>}
       </p>;
     const ofScenario = meta?.scenarioName ? ` of ${meta.scenarioName}` : '';
     // The compact line leads with what a saved run played in place of a run has to say, as a phone cuts its end:
@@ -281,7 +305,7 @@ function ReplayBannerContent({
             ? <button type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
               // Folded, the sentence is still read with the line; open, it is read where it stands.
               aria-describedby={sentenceOpen ? undefined : sentenceId}
-              onClick={() => setSentenceOpen(open => !open)}>{line}</button>
+              onClick={() => setSentenceOpen(open => !open)}>{line}{nameWaits && !result && <WordsWait like=" of Mars Genesis" className={styles.compactWaits} />}</button>
             : sentence}
           <div className={styles.actions}>
             <button key="leave" ref={leaveKey} type="button" className={watchStyles.runKey}
@@ -351,9 +375,10 @@ function ReplayBannerContent({
  * the press carried one, the run's scenario, the scenario asked for when
  * it is another and is the one the page holds (the address names it by id,
  * so it shows no words of its own), when free runs return, and the link to
- * Settings' API key field.
+ * Settings' API key field. While the run's scenario is on its way (`waits`) a
+ * quiet bar as long as the sentence stands in its place.
  */
-function SavedRunInsteadLine({ scenario, asked, whatIf, scope }: { scenario?: string; asked: string | null; whatIf: boolean; scope?: 'demo' }) {
+function SavedRunInsteadLine({ waits, scenario, asked, whatIf, scope }: { waits: boolean; scenario?: string; asked: string | null; whatIf: boolean; scope?: 'demo' }) {
   const facts = useServerFactsIfProvided();
   const picked = useScenarioContext();
   const ready = useScenarioReady();
@@ -363,7 +388,8 @@ function SavedRunInsteadLine({ scenario, asked, whatIf, scope }: { scenario?: st
   return (
     <p data-testid="saved-run-instead">
       <span role="status" aria-atomic="true">
-        {savedRunInsteadWords({ scenario, asked: askedName, resetTime, whatIf, scope })}
+        {waits ? <WordsWait like={savedRunInsteadWords({ scenario: 'Mars Genesis', resetTime: '4:00 PM PST', whatIf, scope })} />
+          : savedRunInsteadWords({ scenario, asked: askedName, resetTime, whatIf, scope })}
       </span>{' '}
       <a href={createSettingsKeyHref(window.location.href)}>{ADD_KEY_IN_SETTINGS}</a>
     </p>

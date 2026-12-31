@@ -14,6 +14,11 @@ const AXES = [
   ['survival', 'Survival'], ['prosperity', 'Prosperity'], ['morale', 'Morale'], ['innovation', 'Innovation'],
 ] as const;
 
+/** The four scores' names, in the order they stand. */
+export const SCORE_LABELS: readonly string[] = AXES.map(([, label]) => label);
+/** The heading over them. */
+export const SCORES_TITLE = 'The judge’s scores, out of 10';
+
 /** Two scores this close are level: the judge sees no difference worth a word. */
 export const SCORE_LEVEL_WITHIN = 0.5;
 
@@ -44,8 +49,8 @@ export function JudgeScores({ rows, names, authored, draws = false }: {
   draws?: boolean;
 }) {
   return (
-    <section className={styles.scores} aria-label="The judge’s scores, out of 10" data-draws={draws || undefined} data-testid="judge-scores">
-      <h3 className={styles.title}>The judge’s scores, out of 10</h3>
+    <section className={styles.scores} aria-label={SCORES_TITLE} data-draws={draws || undefined} data-testid="judge-scores">
+      <h3 className={styles.title}>{SCORES_TITLE}</h3>
       <p className={styles.names}>
         {SIDES.map(side => <span key={side}><SideMark side={side} /><AiWritten authored={authored[side]}>{names[side]}</AiWritten></span>)}
       </p>

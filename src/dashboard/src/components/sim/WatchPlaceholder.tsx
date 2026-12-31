@@ -1,58 +1,168 @@
-import { Placeholder, PlaceholderLine } from '../shared/Loading';
-import simStyles from './SimView.module.scss';
-import barStyles from './RunPlayBar.module.scss';
+/**
+ * Watch while its run is on its way: the page a saved run opens on, drawn with
+ * the page's own layout classes, so each part stands where its content lands.
+ * What every run's page has is there from the first frame: the bar's keys, the
+ * two colonies' grounds, the start of the key under them, the trace's heading
+ * and its line. A quiet bar stands for each of the run's own words, as long as
+ * the hosted demo's run makes them.
+ *
+ * `opens` says which page that is. A saved run opens on its first turn and
+ * plays, the two colonies side by side and the trace beside them (on a phone
+ * one colony, its map at full height, over the bar). An address that names the
+ * run's end (`watchTurn=end`) opens on its result.
+ *
+ * It asks nothing of the page it is drawn on, so the build can write it into
+ * the page's HTML. Each box carries `data-placeholder-box` with the name of the
+ * content box that takes its place.
+ *
+ * @module paracosm/dashboard/sim/WatchPlaceholder
+ */
+import type { CSSProperties } from 'react';
+import { watchTurnFromHref } from '../../tab-routing';
+import { TALK } from '../chat/chatWords';
+import { TalkGlyph } from '../chat/TalkGlyph';
+import { NAMES_LIKE, ResultPlaceholder } from '../result/ResultPlaceholder';
+import { Placeholder } from '../shared/Loading';
+import { WordsWait } from '../shared/WordsWait';
+import { TileKey } from '../viz/grid/TileKey';
 import verdictStyles from './PairVerdict.module.scss';
+import barStyles from './RunPlayBar.module.scss';
+import simStyles from './SimView.module.scss';
+import { TRACE_WAITS } from './trace';
+import traceStyles from './Trace.module.scss';
+import keyStyles from './VerdictKeys.module.scss';
 import gridStyles from './WatchGridPanels.module.scss';
-import resultStyles from '../result/RunResultView.module.scss';
 import styles from './WatchPlaceholder.module.scss';
 
-/**
- * Watch's placeholder: a pair run's page as a saved run opens on it, drawn
- * with the page's own layout classes so each block sits where its content
- * lands. The run bar, then the result: its headline and reason, the figure
- * with the scores beside it, and the two colonies side by side. Each box
- * carries `data-placeholder-box` with the name of the content box that
- * replaces it.
- */
-export function WatchPlaceholder() {
+/** The page of a run Watch opens on: one of its turns, or its result. */
+export type WatchOpens = 'turn' | 'result';
+
+/** Which of them an address opens (`watchTurn`): its result where it names the run's end. */
+export function watchOpens(href: string): WatchOpens {
+  return watchTurnFromHref(href) === 'end' ? 'result' : 'turn';
+}
+
+/** As many turns as the demo's run has: the line under the marks starts and ends where theirs does. */
+const TURNS_LIKE = 6;
+const ARCHETYPES_LIKE = ['The Visionary', 'The Engineer'] as const;
+const DECISION_LIKE = 'Land at the northern rim and force the colony onto the high-upside frontier position, with every reserve spent on the first year.';
+/** Four figures as the demo's scenario names them, each with a value as long as its own. */
+const FIGURES_LIKE = [['Population', '30'], ['Morale', '99%'], ['Food Reserve', '20.8 months'], ['Power', '556.3 kW']] as const;
+const PLACES = [0, 1] as const;
+
+/** The run bar, its keys in the tone a key has while it cannot be pressed. */
+function RunBar({ opens }: { opens: WatchOpens }) {
+  const key = (place: string) => `${barStyles.key} ${place} ${styles.key}`;
   return (
-    <div className={simStyles.root}>
-      <div className={barStyles.bar} data-placeholder-box="run-bar">
-        <div className={`${barStyles.controls} ${styles.barControls}`}>
-          <PlaceholderLine width="9rem" />
-          <PlaceholderLine />
+    <div className={barStyles.bar} data-placeholder-box="run-bar">
+      <div className={barStyles.controls}>
+        <div className={barStyles.line} style={{ '--play-turn-count': TURNS_LIKE } as CSSProperties}>
+          <div className={barStyles.track} />
+        </div>
+        <div className={barStyles.keys}>
+          {opens === 'turn' ? <>
+            <span className={key(barStyles.back)}><span aria-hidden="true">‹</span><span className={barStyles.word}>Back</span></span>
+            {/* A run that opens plays, one opened on a turn is held: the key's own word comes with it. */}
+            <span className={key(barStyles.toggle)}><span aria-hidden="true">Ⅱ</span><span className={barStyles.word}><WordsWait like="Pause" /></span></span>
+            <span className={key(barStyles.forward)}><span aria-hidden="true">›</span><span className={barStyles.word}>Forward</span></span>
+            <span className={key(barStyles.latest)}><span aria-hidden="true">⇥</span><span className={barStyles.unread} /><span className={barStyles.word}>Latest</span></span>
+          </> : <span className={key(barStyles.toggle)}><span aria-hidden="true">▶</span><span className={barStyles.restart}>Watch it again</span></span>}
+          <span className={barStyles.speed}><span className={key('')}>1x</span></span>
+          <span className={key(barStyles.talkKey)}><TalkGlyph /><span className={barStyles.word}>{TALK}</span></span>
+          <span className={key(barStyles.focusKey)}>
+            <svg className={barStyles.focusGlyph} width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" focusable="false"><path d="M2 6V2h4M16 6V2h-4M2 12v4h4M16 12v4h-4" /></svg>
+            <span className={barStyles.word}>Focus</span>
+          </span>
         </div>
       </div>
-      <div className={simStyles.scrollableBody} data-watch-body>
-        <div className={verdictStyles.verdict}>
-          <div className={resultStyles.root}><div className={`${resultStyles.result} ${verdictStyles.result}`} data-scored>
-            <div className={resultStyles.head}>
-              <div className={resultStyles.title} data-placeholder-box="verdict"><PlaceholderLine width="70%" /></div>
-              <div className={`${resultStyles.why} ${styles.why}`}><div>
-                <PlaceholderLine width="96%" />
-                <PlaceholderLine width="64%" />
-              </div></div>
+    </div>
+  );
+}
+
+/** A turn: the two colonies, each with its crisis, its figures and its decision, and the trace beside them. */
+function Stage() {
+  return (
+    <div className={simStyles.watchTurn} data-watch-place="1">
+      <div className={gridStyles.pair} data-watch-place="1" data-stage="" data-colonies="2" data-run-gets-screen="">
+        <div className={gridStyles.placeSwitch}>
+          <div className={`${gridStyles.placeRow} ${styles.places}`}>
+            {PLACES.map(place => <span key={place} className={gridStyles.placeKey} aria-selected={place === 0}>
+              <span className={gridStyles.placeFigure} data-type-role="label">{place + 1}</span>{' '}
+              <span data-type-role="leader-name"><WordsWait like={NAMES_LIKE[place]} /></span>
+            </span>)}
+          </div>
+        </div>
+        <div className={gridStyles.heading}>
+          <div className={simStyles.watchHeading} data-type-role="turn-title"><WordsWait like="Turn 1 of 6, Year 2035" /></div>
+        </div>
+        {PLACES.map(place => (
+          <div key={place} className={gridStyles.column} data-place={place + 1}>
+            <div className={gridStyles.panel} data-placeholder-box={`colony-${place + 1}`}>
+              <div className={`${gridStyles.panelHead} ${styles.wide}`}>
+                <span data-type-role="label">{place + 1}</span>
+                <span className={`${gridStyles.leaderKey} ${styles.bare}`} data-type-role="leader-name"><WordsWait like={NAMES_LIKE[place]} /></span>
+                <span><span className={gridStyles.archetype} data-type-role="quiet"><WordsWait like={ARCHETYPES_LIKE[place]} /></span></span>
+              </div>
+              {/* On a phone the leader's tab and the turn's heading say the rest. */}
+              <div className={`${gridStyles.panelHead} ${styles.phone}`}><span data-type-role="quiet"><WordsWait like="30 people in 5 departments" /></span></div>
+              <p className={`${gridStyles.stageCrisis} ${styles.wide}`} data-type-role="event-title"><WordsWait like="Landfall" /></p>
+              <div className={styles.field} />
             </div>
-            <div className={resultStyles.chart}>
-              <div className={styles.chart}><PlaceholderLine width="9rem" /><Placeholder fill /></div>
-            </div>
-            <div className={resultStyles.scores}>
-              <div className={styles.scores}><PlaceholderLine width="14rem" /><Placeholder fill /></div>
-            </div>
-            <div className={resultStyles.colonies}>
-              <div className={gridStyles.pair} data-layout="result">
-                {[1, 2].map(place => (
-                  <div key={place} className={gridStyles.column}>
-                    <div className={gridStyles.panel} data-placeholder-box={`colony-${place}`}>
-                      <div className={gridStyles.resultHead}><PlaceholderLine width="9rem" /></div>
-                      <div className={styles.field}><Placeholder fill /></div>
-                    </div>
-                  </div>
-                ))}
+            <dl className={gridStyles.stageFigures}>
+              {FIGURES_LIKE.map(([name, value]) => <div key={name}>
+                <dt data-type-role="quiet"><WordsWait like={name} /></dt>
+                <dd><span data-type-role="figure"><WordsWait like={value} /></span></dd>
+              </div>)}
+            </dl>
+            <div className={gridStyles.below}>
+              <p className={gridStyles.stageDecision}><span data-type-role="quiet">Decision</span><WordsWait like={DECISION_LIKE} /></p>
+              <p data-type-role="quiet"><WordsWait like="The starting colony was not recorded." /></p>
+              <div className={gridStyles.actions}>
+                <div className={gridStyles.panelActions}><span className={`${styles.viz} ${styles.bare}`}>
+                  <Placeholder className={styles.vizGlyph} /><span className={gridStyles.vizWords}><WordsWait like="See this colony in Viz" /></span>
+                </span></div>
               </div>
             </div>
-          </div></div>
+          </div>
+        ))}
+        <TileKey className={`${gridStyles.legend} ${styles.legend}`} featured gap lost higher />
+        <div className={gridStyles.traceSlot}>
+          <div className={traceStyles.trace} data-compact="">
+            <div className={traceStyles.head}>
+              <h3 className={traceStyles.title}>Trace</h3>
+              <div className={styles.evidence}><Placeholder className={styles.references} /><Placeholder className={styles.toolbox} /></div>
+            </div>
+            <p className={traceStyles.empty}>{TRACE_WAITS}</p>
+            <div className={styles.strip}><Placeholder className={styles.stripLine} /></div>
+          </div>
         </div>
+      </div>
+    </div>
+  );
+}
+
+/** The run's result, and the four keys that go on from it. */
+function Verdict() {
+  return (
+    <div className={verdictStyles.verdict}>
+      <ResultPlaceholder className={verdictStyles.result} titleBox="verdict" />
+      <div className={keyStyles.actions}>
+        <div className={styles.verdictKeys}>
+          {['Read the report', 'Talk with the people', 'Change one thing and run it again', 'Share'].map(words => (
+            <span key={words} className={`${keyStyles.key} ${styles.key} ${styles.verdictKey}`}>{words}</span>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function WatchPlaceholder({ opens = 'turn' }: { opens?: WatchOpens }) {
+  return (
+    <div className={`${simStyles.root} ${styles.root}`} data-pair-typography="" data-watch-opens={opens}>
+      <RunBar opens={opens} />
+      <div className={simStyles.scrollableBody} data-watch-body="">
+        {opens === 'result' ? <Verdict /> : <Stage />}
       </div>
     </div>
   );

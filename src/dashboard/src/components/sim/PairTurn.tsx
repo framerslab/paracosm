@@ -182,7 +182,7 @@ function stageWords({ data, heading, title, maxTurns, noun, plural, stopped }: {
   };
 }
 
-export function PairTurn({ data, turn, maxTurns, timeUnit, noun, place, stage, figures, metrics, reportHref, openReport, firstEvidence, stopped = false, motion = false }: {
+export function PairTurn({ data, turn, maxTurns, timeUnit, noun, place, stage, figures, metrics, reportHref, openReport, firstEvidence, stopped = false, motion = false, opens = false }: {
   data: PairTurnData;
   turn: number;
   maxTurns: number;
@@ -205,6 +205,8 @@ export function PairTurn({ data, turn, maxTurns, timeUnit, noun, place, stage, f
    * screen.
    */
   motion?: boolean;
+  /** The run opens on this turn: its words stand at once, with no fade. Read once, as the turn comes on screen. */
+  opens?: boolean;
 }) {
   const label = `Turn ${turn}${maxTurns > 0 ? ` of ${maxTurns}` : ''}`;
   // A scenario that counts its time by the turn says the number once.
@@ -223,13 +225,13 @@ export function PairTurn({ data, turn, maxTurns, timeUnit, noun, place, stage, f
   return (
     <section className={styles.watchTurn} aria-label={label} data-watch-place={place + 1}>
       {stage ? stage(words) : words.heading}
-      <TurnInFull key={`${turn}:${data.leaders.map(leader => leader.name).join('|')}`} {...{ data, turn, noun, plural, metrics, reportHref, openReport, firstEvidence, stopped, motion, figures }} staged={stage !== undefined} />
+      <TurnInFull key={`${turn}:${data.leaders.map(leader => leader.name).join('|')}`} {...{ data, turn, noun, plural, metrics, reportHref, openReport, firstEvidence, stopped, motion, opens, figures }} staged={stage !== undefined} />
     </section>
   );
 }
 
 /** The turn's crises, decisions and figures in full, under the stage. */
-function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, openReport, firstEvidence, stopped, motion, staged }: {
+function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, openReport, firstEvidence, stopped, motion, opens, staged }: {
   data: PairTurnData;
   /** The stage stands over it, with each colony's first crisis by name. */
   staged: boolean;
@@ -243,8 +245,9 @@ function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, op
   firstEvidence: boolean;
   stopped: boolean;
   motion: boolean;
+  opens: boolean;
 }) {
-  const [moving] = useState(motion);
+  const [enters] = useState(motion ? 'play' : opens ? 'none' : undefined);
   const onStage = (place: number) => data.crises.map(crisis => crisis.sides[place]?.crisis).find(Boolean);
   let showBarHelp = firstEvidence;
   const choices = (sides: (typeof data.crises)[number]['sides']) => data.leaders.map(({ name, info }, index) => {
@@ -259,7 +262,7 @@ function TurnInFull({ data, turn, noun, plural, figures, metrics, reportHref, op
   });
 
   return (
-    <div className={styles.watchRest} data-watch-motion={moving ? 'play' : undefined}>
+    <div className={styles.watchRest} data-watch-motion={enters}>
       {data.crises.length === 0 && <p className={styles.watchWaiting}>{stopped ? `The run stopped before turn ${turn} came.` : `Turn ${turn} is running.`}</p>}
       {data.crises.map(({ index, sides }) => {
         const a = sides[0]?.crisis;
