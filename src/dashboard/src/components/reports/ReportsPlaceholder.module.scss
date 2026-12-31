@@ -1,30 +1,23 @@
-// The row of the report's parts, at its height.
-.words {
-  display: flex;
-  align-items: center;
-  gap: 32px;
-  min-block-size: 44px;
-  overflow: hidden;
-  font-size: var(--font-read-body);
+// Nothing here answers a press: the report's own parts take its place.
+.root {
+  pointer-events: none;
 
-  > * { flex: none; }
+  // A key in the tone it has while it cannot be pressed.
+  .key { color: var(--text-2); }
 
-  @media (width < 600px) { gap: 16px; font-size: var(--font-read); }
+  // The row's arrow keys, where its words are wider than a phone.
+  .arrow {
+    opacity: 0.6;
+
+    @media (width >= 460px) { display: none; }
+  }
+
+  // The length the run plays for, in the key from 1100 px.
+  .seconds {
+    visibility: hidden;
+
+    @media (width < 1100px) { display: none; }
+  }
 }
 
-// The two keys of the heading's row, Share and Download, at their sizes.
-.shareKey, .downloadKey {
-  inline-size: 92px;
-  block-size: 44px;
-}
-
-.downloadKey { inline-size: 145px; }
-
-// The bar at the report's foot.
-.bar {
-  flex: none;
-  block-size: 72px;
-  margin: 0 var(--page-inset) 8px;
-
-  @media (width < 600px) { block-size: 104px; margin: 0; }
-}
+.arrowMark { font-size: 14px; }

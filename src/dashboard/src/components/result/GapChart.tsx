@@ -27,7 +27,7 @@ const NO_INSET = { left: 0, right: 0, top: 0, bottom: 0 };
 const MOST_POINTS = 24;
 
 /** A chart's height in px, and how far apart its two end labels stand at least. */
-const SIZES = {
+export const CHART_SIZES = {
   full: { height: 152, apart: 54 },
   row: { height: 132, apart: 48 },
 } as const;
@@ -47,7 +47,7 @@ export interface GapChartProps {
   /** The lines draw themselves once, as the chart comes on screen. */
   draws?: boolean;
   /** `row` is a line of the table of who led, opened: shorter, and with no heading of its own. */
-  size?: keyof typeof SIZES;
+  size?: keyof typeof CHART_SIZES;
   /** The turn on screen, whose number is marked. */
   turn?: number | null;
   /** Opens a turn from its number; the numbers are plain words without it. */
@@ -71,7 +71,7 @@ export function GapChart({ figure, names, authored = [false, false], nouns, alon
   const box = useRef<HTMLDivElement>(null);
   const [probed, setProbed] = useState<number | null>(null);
   const sides: readonly Side[] = alone ? [0] : SIDES;
-  const { height, apart } = SIZES[size];
+  const { height, apart } = CHART_SIZES[size];
 
   const scale = useMemo(() => scaleFor(alone ? figure.values[0] : figure.values.flat()), [figure, alone]);
   const whole = useMemo(() => layGapChart(figure, BOX, NO_INSET, undefined, scale), [figure, scale]);

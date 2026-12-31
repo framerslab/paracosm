@@ -5,6 +5,9 @@ import * as React from 'react';
 import { ReplayBanner } from './ReplayBanner.js';
 import { pairResultWords } from './VerdictBanner.js';
 
+// The parts this file's banner is made of are compiled with the classic JSX transform under the test runner.
+(globalThis as { React?: unknown }).React = React;
+
 // SSR-only render: the banner fetches `/sessions/:id` from useEffect on
 // mount, which doesn't fire under react-dom/server. That's fine — the
 // banner's fallback rendering ("saved run" with no subline) is exactly
@@ -39,7 +42,7 @@ test('ReplayBanner: REPLAYING strong + EXIT REPLAY button still render', () => {
 });
 
 test('ReplayBanner: the one-row line names the run, or its result once it can be told, and folds the whole sentence', () => {
-  const row = (html: string) => />([^<]*)<\/button>/.exec(html)?.[1];
+  const row = (html: string) => /<button[^>]*aria-expanded[^>]*>([^<]*)/.exec(html)?.[1];
   const alone = renderToString(<ReplayBanner watch compact replaySessionId="abc" />);
   assert.equal(row(alone), 'Saved run');
   assert.match(alone, /hidden=""[^>]*><p role="status"/);
@@ -48,6 +51,15 @@ test('ReplayBanner: the one-row line names the run, or its result once it can be
   assert.equal(row(ended), 'Saved run: Dietrich Voss wins');
   assert.match(ended, /The verdict is in: Dietrich Voss wins\./);
   assert.match(ended, /See it on Watch/);
+});
+
+test('ReplayBanner: until the run is named a quiet bar stands in the name\'s place, and no whole sentence is said without it', () => {
+  const wide = renderToString(<ReplayBanner watch replaySessionId="abc" />);
+  assert.match(wide, /<p role="status" aria-atomic="true">Watching a (<!-- -->)?saved run<span[^>]*data-words=/);
+  // The rest of the sentence is the bar's own shape, no text of the page.
+  assert.doesNotMatch(wide.replace(/data-words="[^"]*"/g, ''), /No model is called/);
+  const phone = renderToString(<ReplayBanner watch compact replaySessionId="abc" />);
+  assert.match(phone, /<button[^>]*aria-expanded[^>]*>Saved run<span[^>]*data-words=/);
 });
 
 test('ReplayBanner: a line minimized or closed leaves nothing on the page, on a phone or wider, with or without its result', () => {
