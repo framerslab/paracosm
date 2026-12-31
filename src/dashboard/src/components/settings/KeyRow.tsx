@@ -207,8 +207,8 @@ export interface KeyRowProps {
   /** Where a key is made. */
   keyPage: string;
   keys: TabKeys;
-  /** Said while the tab holds no key: "Not added", or that the server has one. Empty where the row says neither. */
-  none: string;
+  /** Said while the tab holds no key: "Not added", or that the server has one. Empty where the row says neither, a bar while it waits to know. */
+  none: ReactNode;
   /** Whether the field stands open with no press while the tab holds no key. */
   open?: boolean;
   /** Whether the next run goes to this provider. */

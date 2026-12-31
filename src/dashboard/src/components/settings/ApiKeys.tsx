@@ -12,7 +12,7 @@
 import { useId, useRef, useState } from 'react';
 import { readTabKeyOverrides, type ModelChoice } from '../../hooks/useLastLaunchConfig';
 import { Chevron } from '../quickstart/first-screen/marks';
-import { PlaceholderLine } from '../shared/Loading';
+import { WordShape } from '../shared/WordShape';
 import { AskRemove, KeyRow, useNextFocus } from './KeyRow';
 import { isTieredProvider } from './modelTiers';
 import { OtherProviders } from './OtherProviders';
@@ -24,6 +24,7 @@ import {
   NO_KEY_ANYWHERE, NO_KEY_IS_SET, NOT_ADDED, OWN_KEY_SENTENCE, REFUSED_ON_OWN_SERVER, REFUSED_SENTENCE, REMOVE_ALL_KEYS, removedWords,
   RUN_IT_YOURSELF, SERVER_HAS_ONE, setLimitAt, type FreeRunFacts,
 } from './settingsWords';
+import { KeyStoryWaiting, SentenceWaiting } from './SettingsWaiting';
 import type { KeyName, TabKeys } from './useTabKeys';
 import styles from './SettingsScreen.module.scss';
 
@@ -52,6 +53,7 @@ export function ApiKeys({ keys, choice, onChoose, server, runs, free, onUsed, as
   const focusOn = useNextFocus(root);
 
   const known = server.status === 'ready';
+  const waiting = server.status === 'loading';
   const hosted = server.hostedDemo === true;
   const label = (id: string) => providerLabel(id, server.providers);
   const savedProviders = KEY_PROVIDERS.filter(id => keys.saved(id) !== undefined);
@@ -103,7 +105,8 @@ export function ApiKeys({ keys, choice, onChoose, server, runs, free, onUsed, as
       {setLimitAt(label(limitAt))}<span className="sr-only">, in a new tab</span>
     </a>
   );
-  const yourselfLink = hosted ? <a className={styles.link} href="/#get-started">{RUN_IT_YOURSELF}</a> : null;
+  const yourselfLink = waiting ? <span className={styles.link}><WordShape words={RUN_IT_YOURSELF} /></span>
+    : hosted ? <a className={styles.link} href="/#get-started">{RUN_IT_YOURSELF}</a> : null;
   const listed = runs.by === 'local' ? server.providers?.find(entry => entry.id === runs.provider) : undefined;
 
   return (
@@ -138,7 +141,7 @@ export function ApiKeys({ keys, choice, onChoose, server, runs, free, onUsed, as
       )}
       <div role="status" className={styles.note}>{removal && removal.names.length > 1 ? removalWords : null}</div>
       {sentence === null
-        ? <div className={styles.sentence} aria-hidden="true"><PlaceholderLine /><PlaceholderLine width="60%" /></div>
+        ? <SentenceWaiting />
         : <p className={styles.sentence} data-text="body">{sentence}</p>}
       {transport && <p id={noticeId} role="status" className={styles.transport}>{transport}</p>}
       <div className={styles.rows}>
@@ -149,7 +152,7 @@ export function ApiKeys({ keys, choice, onChoose, server, runs, free, onUsed, as
             label={label(id)}
             keyPage={KEY_PAGES[id].keys}
             keys={keys}
-            none={known && !hosted && server.keys?.[id] ? SERVER_HAS_ONE : NOT_ADDED}
+            none={waiting ? <WordShape words={NOT_ADDED} /> : known && !hosted && server.keys?.[id] ? SERVER_HAS_ONE : NOT_ADDED}
             open={nobodysKey}
             inUse={inUse(runs, id)}
             onUse={known || keys.saved(id) !== undefined ? (canUse(id, choice, keys.overrides, server) ? () => sendRunsTo(id) : undefined) : undefined}
@@ -170,7 +173,7 @@ export function ApiKeys({ keys, choice, onChoose, server, runs, free, onUsed, as
         <div className={styles.storyPart} data-testid="visitor-key-notes">
           <p id={storyId} className={styles.story}>
             {keptWords(savedProviders.every(id => keys.stored(id)))}
-            {(!storyShut || told) && ` ${story}`}
+            {(!storyShut || told) && (waiting ? <>{' '}<KeyStoryWaiting /></> : ` ${story}`)}
           </p>
           <div className={styles.links}>
             {storyShut && (

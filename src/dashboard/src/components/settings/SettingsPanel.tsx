@@ -20,7 +20,7 @@ import { EventLogPanel, type LogFeed } from '../log/EventLogPanel';
 import { hostTurnCap, safeLocalStorage } from '../quickstart/first-screen/effectiveLaunch';
 import { formatResetTime } from '../quickstart/first-screen/launchFailure';
 import { useOnline } from '../quickstart/first-screen/useOnline';
-import { limitScope, noFreeRunLeft, useServerFacts } from '../quickstart/first-screen/useServerFacts';
+import { limitScope, noFreeRunLeft, useServerFacts, type AdminConfigState } from '../quickstart/first-screen/useServerFacts';
 import { ApiKeys } from './ApiKeys';
 import { ModelsAndCost, type RunOnScreen } from './ModelsAndCost';
 import { providerLabel } from './providers';
@@ -37,7 +37,7 @@ export interface SettingsPanelProps {
   /** What the page knows of the feed the events come from, which the log reads for its waiting, failed and missing states. */
   logFeed?: LogFeed;
   /** What this browser keeps, and how the page lets go of it. */
-  storedData?: Omit<StoredDataProps, 'hosted' | 'adminWrite'>;
+  storedData?: Omit<StoredDataProps, 'hosted' | 'waiting' | 'adminWrite'>;
   /** The run's events, which the Event log tab lists. */
   events?: SimEvent[];
   /** The tab to open on: an address that names the event log opens it. */
@@ -45,6 +45,9 @@ export interface SettingsPanelProps {
   /** The run on screen with its costs, where the page may show them; null for none. */
   runOnScreen?: RunOnScreen | null;
 }
+
+/** The server's settings while it has not said them. */
+const UNHEARD: AdminConfigState = { status: 'loading' };
 
 export function SettingsPanel({
   events = [], logFeed, initialSubTab = 'config', storedData, runOnScreen = null,
@@ -70,9 +73,9 @@ export function SettingsPanel({
   }, [chooseView]);
 
   const facts = useServerFacts();
-  const server = facts.adminConfig;
   useEffect(() => {
-    if (server.status !== 'loading') facts.refreshAdminConfig({ keep: server.status === 'ready' });
+    const { status: read } = facts.adminConfig;
+    if (read !== 'loading') facts.refreshAdminConfig({ keep: read === 'ready' });
   }, []);
 
   // The provider, the cost profile, the models and web search, as last chosen here, launched or not. Each is saved as it
@@ -88,6 +91,10 @@ export function SettingsPanel({
 
   const keys = useTabKeys();
   const online = useOnline();
+  // A free run's sentence, its models and the status read the day's count too: where the runs are free ones the page
+  // counts the server as unheard until both have answered, so what it says of them lands whole.
+  const countOut = facts.rateLimit.status === 'loading' && runsOn(choice, keys.overrides, facts.adminConfig).by === 'free';
+  const server = countOut ? UNHEARD : facts.adminConfig;
   const runs = runsOn(choice, keys.overrides, server);
   const label = (id: string) => providerLabel(id, server.providers);
   const noneLeft = noFreeRunLeft(facts);
@@ -162,6 +169,7 @@ export function SettingsPanel({
                   <StoredData
                     {...storedData}
                     hosted={server.status === 'ready' ? server.hostedDemo === true : undefined}
+                    waiting={server.status === 'loading'}
                     adminWrite={server.adminWrite === true}
                   />
                 )}

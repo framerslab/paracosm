@@ -27,6 +27,7 @@ import {
   OUT_OF_ROOM, RUN_ON_SCREEN, runNamed, RUNS_KEPT, SERVER_DATA_IS, serverWords, STORED_DATA, TOKEN_HELD, TOKEN_REFUSED, TOKEN_SAVED,
   type ServerWords,
 } from './settingsWords';
+import { NothingOnScreenWaiting } from './SettingsWaiting';
 import styles from './SettingsScreen.module.scss';
 
 /** What became of a request to delete the server's data. */
@@ -55,12 +56,14 @@ export interface StoredDataProps {
   onOpen?: () => void;
   /** Whether the server is the hosted demo; undefined until it has said so. */
   hosted: boolean | undefined;
+  /** The server has been asked whether it is, and has not answered. */
+  waiting?: boolean;
   /** The server takes admin writes, so its token has a row. */
   adminWrite: boolean;
 }
 
 /** The group Stored data: the rows of what this browser keeps, and of the server's token and data where it takes admin writes. */
-export function StoredData({ kept, runOnScreen, onClearRun, onWipeServer, onWipedAway, onOpen, hosted, adminWrite }: StoredDataProps) {
+export function StoredData({ kept, runOnScreen, onClearRun, onWipeServer, onWipedAway, onOpen, hosted, waiting = false, adminWrite }: StoredDataProps) {
   const root = useRef<HTMLElement>(null);
   const headingId = useId();
   const focusOn = useNextFocus(root);
@@ -97,7 +100,7 @@ export function StoredData({ kept, runOnScreen, onClearRun, onWipeServer, onWipe
       <h2 id={headingId} className={styles.heading} data-text="heading">{STORED_DATA}</h2>
       <div className={styles.rows}>
         <RunsKept kept={kept} server={server} />
-        <RunOnScreen run={runOnScreen} server={server} onClear={onClearRun} />
+        <RunOnScreen run={runOnScreen} server={server} waiting={waiting} onClear={onClearRun} />
         {adminWrite && <AdminToken said={onWipeServer ? undefined : wiped?.words} />}
         {onWipeServer && <ServerData said={wiped} onAsk={() => setWiped(null)} onDelete={() => void wipe()} />}
       </div>
@@ -226,7 +229,12 @@ function RunsKept({ kept, server }: { kept: StoredDataProps['kept']; server: Ser
   );
 }
 
-function RunOnScreen({ run, server, onClear }: { run: StoredDataProps['runOnScreen']; server: ServerWords; onClear: () => AskToLetGo }) {
+function RunOnScreen({ run, server, waiting, onClear }: {
+  run: StoredDataProps['runOnScreen'];
+  server: ServerWords;
+  waiting: boolean;
+  onClear: () => AskToLetGo;
+}) {
   const root = useRef<HTMLDivElement>(null);
   const focusOn = useNextFocus(root);
   const [asking, setAsking] = useState(false);
@@ -274,7 +282,7 @@ function RunOnScreen({ run, server, onClear }: { run: StoredDataProps['runOnScre
         onYes: () => { setAsking(false); void ask(onClear()); focusOn(CLEAR_KEY); },
         onKeep: () => { setAsking(false); focusOn(CLEAR_KEY); },
       } : undefined}
-      line={run ? runNamed(run) : nothingOnScreen(server)}
+      line={run ? runNamed(run) : waiting ? <NothingOnScreenWaiting /> : nothingOnScreen(server)}
       controls={(
         <button type="button" className={styles.button} data-part="ask" onClick={() => { setAnswer(null); setAsking(true); focusOn(KEEP_KEY); }}>
           {CLEAR}<span className="sr-only"> the run on screen</span>
