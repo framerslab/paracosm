@@ -6,7 +6,6 @@ import { useRunExportProvenance } from '../shared/RunReportDownloads';
 import { markRunPng } from '../../exports/media-metadata';
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { downloadBlob, downloadJson } from '../../download';
-import { bootAnswer } from '../../earlyAnswers';
 import type { GameState, LeaderInfo } from '../../hooks/useGameState.js';
 import styles from './SwarmViz.module.scss';
 import { useScenarioContext, useDashboardNavigation } from '../../App';
@@ -1021,12 +1020,12 @@ export function SwarmViz({ state, isReplay, feed, playhead, stoppedPair = false,
   }, [handleJumpToReports, playhead, snapsA, handleTurnChange, setGridMode]);
 
   // With no field to draw: the run's page as blocks while a run is on its way, and one sentence where there is none.
-  // The server can have written into the page that this visitor has none. A run that plays before its first turn is in
+  // The feed knows which: it counts as read from the first frame where the server wrote into the page that this visitor
+  // has no run and nothing else says one is coming (hooks/feedStart.ts). A run that plays before its first turn is in
   // says what it waits for.
-  const [noRunWritten] = useState(() => bootAnswer('run') === false);
   const runRead = feed?.read ?? !isReplay;
   const emptyState = feed?.missing ? <EmptyTab kind="watch" missingReplay />
-    : !runRead && (isReplay || !noRunWritten) ? <TabLoading tab="SwarmViz" failed={feed?.failed} onRetry={feed?.retry} />
+    : !runRead ? <TabLoading tab="SwarmViz" failed={feed?.failed} onRetry={feed?.retry} />
       : state.isRunning ? <VizWords said>Awaiting first turn snapshot — the {scenarioLabels.place} viz will populate once the kernel reports state.</VizWords>
         : <VizEmpty place={scenarioLabels.place} />;
   const hasSnapshots = snapsA.length > 0 || snapsB.length > 0;
