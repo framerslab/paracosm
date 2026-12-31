@@ -11,22 +11,23 @@
 
 // How a block comes in: unseen for 300 ms, then softly. Most content lands
 // in that time, and the page then goes from the words it knew to the whole
-// with no grey between. A block that takes another's
-// place (Loading.tsx, useStands) goes on from it, and under reduced motion a
-// block is there or not there.
+// with no grey between. A block that takes another's place goes on from where
+// that one was (`--stood`, set by useStands in Loading.tsx), and under reduced
+// motion a block is there or not there.
 @mixin placeholder-enters {
   @at-root {
     @keyframes placeholder-enters { from { opacity: 0; } }
   }
 
-  animation: placeholder-enters 200ms ease-out 300ms backwards;
+  animation-name: placeholder-enters;
+  animation-duration: 200ms;
+  animation-timing-function: ease-out;
+  animation-delay: calc(300ms - var(--stood, 0ms));
+  animation-fill-mode: backwards;
 
   @media (prefers-reduced-motion: reduce) {
     animation-duration: 1ms;
   }
-
-  &:global([data-goes-on]),
-  :global([data-goes-on]) & { animation: none; }
 }
 
 // The loading shape of a word: the word drawn over by a bar of its own

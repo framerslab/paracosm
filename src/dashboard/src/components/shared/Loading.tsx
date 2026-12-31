@@ -141,38 +141,46 @@ export function useHeldFor(flag: boolean, ms: number): boolean {
 let standing = 0;
 /** When the last of them went. */
 let lastGoneAt = Number.NEGATIVE_INFINITY;
+/** When the first of them came, or of those that stood until a moment ago. */
+let since = 0;
 /** A block that comes this soon after the last went takes its place. */
 const HANDOFF_MS = 120;
 /** Whether the page's own placeholder (src/server/dashboard-page.ts) was looked for. */
 let bootRead = false;
 
-/** True when a block stands on the page already, or stood until a moment ago: the next goes on from it. */
-function goesOn(): boolean {
+/** How long blocks have stood here, for one that comes now and goes on from them; 0 where none stands, nor stood until a moment ago. */
+function stoodFor(): number {
   if (!bootRead) {
     bootRead = true;
-    if (typeof document !== 'undefined' && document.querySelector('[data-boot-frame]')) lastGoneAt = now();
+    if (document.querySelector('[data-boot-frame]')) {
+      lastGoneAt = now();
+      // The page's own blocks came with its first drawing.
+      since = performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? lastGoneAt;
+    }
   }
-  return standing > 0 || now() - lastGoneAt < HANDOFF_MS;
+  return standing > 0 || now() - lastGoneAt < HANDOFF_MS ? Math.max(0, now() - since) : 0;
 }
 
 /**
- * What a block that waits carries: a mark when it takes the place of one that
- * stood here already, so it stands from its first frame and does not come in
- * anew, and the ref that counts it while it is in view, for the next.
+ * What a block that waits carries: how long blocks have stood in its place
+ * already, so it goes on coming in from where they were (_placeholder.scss),
+ * and the ref that counts it while it is in view, for the next.
  */
-export function useStands<Box extends Element>(): { ref: RefObject<Box | null>; 'data-goes-on': true | undefined } {
+export function useStands<Box extends Element>(): { ref: RefObject<Box | null>; style: CSSProperties | undefined } {
   const ref = useRef<Box>(null);
-  const [stood] = useState(goesOn);
+  const [waited] = useState(() => (typeof document === 'undefined' ? null : Math.round(stoodFor())));
   useLayoutEffect(() => {
     // One in a tab out of view is no block anybody sees.
     if (!ref.current?.getClientRects().length) return;
+    if (standing === 0 && now() - lastGoneAt >= HANDOFF_MS) since = now();
     standing += 1;
     return () => {
       standing -= 1;
       lastGoneAt = now();
     };
   }, []);
-  return { ref, 'data-goes-on': stood || undefined };
+  // The page the build draws starts at no wait, which is the stylesheet's own.
+  return { ref, style: waited === null ? undefined : { '--stood': `${waited}ms` } as CSSProperties };
 }
 
 /**
@@ -184,8 +192,9 @@ export function PlaceholderFrame({ phase, className, children, ...rest }: {
   className?: string;
   children: ReactNode;
 } & Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'children'>) {
+  const { ref, style } = useStands<HTMLDivElement>();
   return (
-    <div {...rest} {...useStands<HTMLDivElement>()} className={className} data-loading-phase={phase} aria-hidden="true">
+    <div {...rest} ref={ref} style={{ ...rest.style, ...style }} className={className} data-loading-phase={phase} aria-hidden="true">
       {children}
     </div>
   );
@@ -203,7 +212,8 @@ export function Placeholder({ box, fill = false, className, style }: {
   className?: string;
   style?: CSSProperties;
 }) {
-  return <span {...useStands<HTMLSpanElement>()} className={[styles.block, fill ? styles.fill : '', className].filter(Boolean).join(' ')} style={style}
+  const stands = useStands<HTMLSpanElement>();
+  return <span ref={stands.ref} className={[styles.block, fill ? styles.fill : '', className].filter(Boolean).join(' ')} style={{ ...style, ...stands.style }}
     data-placeholder={box ?? ''} />;
 }
 

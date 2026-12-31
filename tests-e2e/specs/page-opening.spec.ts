@@ -57,6 +57,8 @@ interface Seen {
   /** The words and the blocks in the page's body, the header and the foot left out. */
   words: number;
   blocks: number;
+  /** The blocks that can be seen: one comes in after a moment. */
+  grey: number;
 }
 interface Record { seen: Seen[]; shifts: Array<{ value: number; what: string[] }> }
 
@@ -82,7 +84,8 @@ function readFrames(): void {
         // innerText holds the words a person can see. The page's outline for a reader without scripts is one pixel wide.
         words: Array.from(main.children).filter(child => child.id !== 'seo-shell' && !child.classList.contains('sr-only'))
           .map(child => (child as HTMLElement).innerText ?? '').join(' ').trim().length,
-        blocks: Array.from(main.querySelectorAll('[data-placeholder]')).filter(shown).length,
+        ...(blocks => ({ blocks: blocks.length, grey: blocks.filter(block => Number(getComputedStyle(block).opacity) > 0.02).length }))(
+          Array.from(main.querySelectorAll('[data-placeholder]')).filter(shown)),
       });
     }
     requestAnimationFrame(read);
@@ -97,6 +100,14 @@ function expectWhole(record: Record, what: string): void {
   expect(record.seen.length, `${what}: frames were read`).toBeGreaterThan(3);
   expect(record.seen.filter(frame => frame.keys < 2), `${what}: frames without the header's keys`).toEqual([]);
   expect(record.seen.filter(frame => frame.words === 0 && frame.blocks === 0), `${what}: frames with an empty body`).toEqual([]);
+  // No block is seen before its 300 ms are over, whichever of the page and the tab drew the first: a page as fast as most shows no grey.
+  let stoodSince: number | null = null;
+  const early = record.seen.filter(frame => {
+    if (frame.blocks === 0) stoodSince = null;
+    else stoodSince ??= frame.at;
+    return frame.grey > 0 && stoodSince !== null && frame.at - stoodSince < 250;
+  });
+  expect(early, `${what}: frames with grey blocks too soon`).toEqual([]);
 }
 
 /** What moved after it was drawn, a hair of text rendering left out. */
