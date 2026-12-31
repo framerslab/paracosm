@@ -22,8 +22,9 @@ import { BrokenLinkMark } from '../quickstart/first-screen/marks';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { LoadProblem, PlaceholderFrame, useHeldFor, useLoadingPhase, useRetry } from '../shared/Loading';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
-import { EventLogControlsOutline, EventLogFilterBar } from './EventLogFilterBar';
-import { EventLogOutlines, EventLogRows } from './EventLogRows';
+import { EventLogFilterBar } from './EventLogFilterBar';
+import { EventLogPlaceholder } from './EventLogPlaceholder';
+import { EventLogRows } from './EventLogRows';
 import { emptyFilters, hasLogFilter, hrefWithLogFilters, parseFiltersFromUrl, shownPlaces, type LogFilters } from './EventLogPanel.helpers';
 import { LOG_WORDS, countWords, newEventsSaid } from './eventLogWords';
 import styles from './EventLogPanel.module.scss';
@@ -83,7 +84,7 @@ function ToRun({ fromMissing = false }: { fromMissing?: boolean }) {
   );
 }
 
-/** The log while the page has not read its run: the rows as outlines, or what went wrong and Try again. */
+/** The log while the page has not read its run: its controls and rows as blocks, or what went wrong and Try again. */
 function Waiting({ feed }: { feed: LogFeed }) {
   const [restart, retry] = useRetry(feed.retry);
   const phase = useLoadingPhase(true, { key: 'event-log', restart });
@@ -94,8 +95,7 @@ function Waiting({ feed }: { feed: LogFeed }) {
     <div className={styles.waiting} role="status">
       <span className="sr-only">{LOG_WORDS.loading}</span>
       <PlaceholderFrame phase={phase} className={styles.outlines}>
-        <EventLogControlsOutline />
-        <EventLogOutlines />
+        <EventLogPlaceholder />
       </PlaceholderFrame>
     </div>
   );
