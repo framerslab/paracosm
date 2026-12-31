@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { readFileSync } from 'node:fs';
+import { deflateSync } from 'node:zlib';
 
 import {
   DOCS_HOME_DESCRIPTION,
@@ -10,9 +11,13 @@ import {
   DOCS_HOME_TITLE,
   DOCS_HOME_URL,
   DOCS_PAGES,
+  docsTree,
+  docsTreeHtml,
+  openDocsPage,
   quickstartExample,
   rewriteDocsPage,
 } from '../../scripts/docs-home-head.mjs';
+import { KEYS_SCRIPT } from '../../src/server/site-pages.js';
 
 // The head and page title TypeDoc 0.28 writes (layouts/default.tsx, partials/header.tsx).
 const typedocPage = (title: string, heading: string) =>
@@ -128,4 +133,65 @@ test('the docs home exposes reciprocal AgentOS Docs links and the #digital-twin-
   assert.ok(html.includes('YOUR_API_KEY'), 'digital twin samples use YOUR_API_KEY placeholder for provider credentials');
   assert.ok(html.includes('YOUR_ADMIN_TOKEN'), 'platform API sample uses distinct YOUR_ADMIN_TOKEN placeholder');
   assert.doesNotMatch(html, /sk-[A-Za-z0-9]{10,}/);
+});
+
+// The side tree as TypeDoc 0.28 packs it into assets/navigation.js (plugins/NavigationPlugin.tsx).
+const TREE = [
+  { text: 'Conversation twins', path: 'documents/Conversation_twins.html', kind: 8388608 },
+  { text: 'paracosm', path: 'modules/paracosm.html', kind: 2, children: [
+    { text: 'WorldModel', path: 'classes/paracosm.WorldModel.html', kind: 128 },
+    { text: 'core', path: 'modules/paracosm_core.html', kind: 2, children: [
+      { text: 'SeededRng', path: 'classes/paracosm_core.SeededRng.html', kind: 128 },
+    ] },
+  ] },
+];
+const PACKED_TREE = `window.navigationData = "${deflateSync(Buffer.from(JSON.stringify(TREE))).toString('base64')}"`;
+
+// What TypeDoc 0.28 writes around every page: its scripts, the line that hides the body, and the list its script fills.
+const wholePage = (base: string) =>
+  `<!DOCTYPE html><html class="default" lang="en" data-base="${base}"><head><meta charset="utf-8"/><title>x</title>` +
+  `<link rel="stylesheet" href="${base}assets/style.css"/><script defer src="${base}assets/main.js"></script>` +
+  `<script async src="${base}assets/search.js" id="tsd-search-script"></script><script async src="${base}assets/navigation.js" id="tsd-nav-script"></script></head><body>` +
+  '<script>document.documentElement.dataset.theme = localStorage.getItem("tsd-theme") || "os";document.body.style.display="none";' +
+  'setTimeout(() => window.app?app.showPage():document.body.style.removeProperty("display"),500)</script>' +
+  '<div class="col-sidebar"><div class="site-menu"><nav class="tsd-navigation"><a href="../modules.html">paracosm</a>\n' +
+  '<ul class="tsd-small-nested-navigation" id="tsd-nav-container">\n<li>Loading...</li></ul></nav></div></div></body></html>';
+
+test('a page of the reference is never hidden, asks for its fonts first and carries its side tree', () => {
+  const tree = docsTree(PACKED_TREE);
+  assert.deepEqual(tree, TREE);
+  const html = openDocsPage(wholePage('../'), 'classes/paracosm_core.SeededRng.html', tree);
+  assert.doesNotMatch(html, /style\.display\s*=/, 'the body is never hidden');
+  assert.match(html, /dataset\.theme = localStorage\.getItem\("tsd-theme"\) \|\| "os";/, 'the look TypeDoc sets stays');
+  const fonts = [...html.matchAll(/<link rel="preload" href="([^"]+)" as="font" type="font\/woff2" crossorigin>/g)];
+  assert.deepEqual(fonts.map(match => match[1]), ['/brand/fonts/inter-latin-wght-normal.woff2', '/brand/fonts/jetbrains-mono-latin-wght-normal.woff2']);
+  assert.ok(html.indexOf('as="font"') < html.indexOf('rel="stylesheet"'), 'before the first stylesheet');
+  assert.ok(html.includes(KEYS_SCRIPT), 'the line every page marks its keys with (src/server/site-pages.ts)');
+  // The tree is written once, for good: TypeDoc's script finds no list to fill and the page asks for no navigation script.
+  assert.doesNotMatch(html, /Loading\.\.\.|tsd-nav-container|navigation\.js/);
+  assert.match(html, /<a href="\.\.\/classes\/paracosm_core\.SeededRng\.html" class="current" aria-current="page">/);
+  assert.equal(html.match(/<details [^>]*open>/g)?.length, 2, 'both branches that lead to the page are open');
+  assert.equal(openDocsPage(html, 'classes/paracosm_core.SeededRng.html', tree), html, 'opened once however often it is written');
+});
+
+test("the side tree holds the elements TypeDoc's script builds, each branch's link beside its toggle", () => {
+  const html = docsTreeHtml(TREE, 'documents/Conversation_twins.html', './');
+  assert.match(html, /^<li><a href="documents\/Conversation_twins\.html" class="current" aria-current="page"><svg width="20" height="20" class="tsd-kind-icon" aria-label="Document"><use href="assets\/icons\.svg#icon-8388608"><\/use><\/svg><span>Conversation twins<\/span><\/a><\/li>/);
+  assert.doesNotMatch(html, / open>/, 'no branch leads to this page, so none is open');
+  assert.match(html, /<li class="tsd-fixed-accordion-row"><details class="tsd-accordion"><summary class="tsd-accordion-summary" data-key="paracosm\$core" aria-label="Toggle core">/);
+  assert.match(html, /<\/details><a href="modules\/paracosm_core\.html" class="tsd-extracted-summary-link">/);
+  assert.doesNotMatch(html, /<summary[^>]*>(?:(?!<\/summary>).)*<a /, 'no link stands inside a toggle');
+  assert.match(html, /<span>World<wbr\/>Model<\/span>/, 'a name breaks where TypeDoc breaks it');
+  assert.equal(html.match(/<a href=/g)?.length, 5, 'every page of the reference has its link');
+});
+
+test('the docs home, which shows no side tree, carries none, and a page without the markup TypeDoc writes stops the docs build', () => {
+  const home = openDocsPage(wholePage('./'), 'modules.html', TREE);
+  assert.match(home, /<ul class="tsd-small-nested-navigation"><\/ul>/);
+  assert.doesNotMatch(home, /style\.display\s*=/);
+  const page = 'modules/paracosm.html';
+  assert.throws(() => openDocsPage(wholePage('../').replace('document.body.style.display="none";', ''), page, TREE), /no script that hides the body/);
+  assert.throws(() => openDocsPage(wholePage('../').replace('id="tsd-nav-container"', ''), page, TREE), /no side tree list/);
+  assert.throws(() => openDocsPage(wholePage('../').replace('id="tsd-nav-script"', ''), page, TREE), /no navigation script/);
+  assert.throws(() => docsTree('window.navigationData = {}'), /no navigation data/);
 });

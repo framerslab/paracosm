@@ -648,6 +648,45 @@ test("no page asks Google's font service for anything: the landing page, the API
   }
 });
 
+test('a font file is kept for 30 days and used while a browser asks again, and nothing else under /brand/ is', async () => {
+  const sheet = readFileSync(resolve(root, 'assets', 'fonts', 'fonts.css'), 'utf-8');
+  const files = new Set([...sheet.matchAll(/url\('(\/brand\/fonts\/[^']+\.woff2)'\)/g)].map(match => match[1]));
+  assert.equal(files.size, 4, 'two families, each in Latin and Latin Extended');
+  for (const file of files) {
+    const kept = (await fetch(`${localSite}${file}`)).headers.get('cache-control') ?? '';
+    assert.ok(Number(kept.match(/(?:^|[ ,])max-age=(\d+)/)?.[1]) >= 30 * 24 * 3600, `${file}: ${kept}`);
+    assert.match(kept, /stale-while-revalidate=\d+/, file);
+    // The name holds no hash of the file, so no browser is told it can never change.
+    assert.doesNotMatch(kept, /immutable/, file);
+  }
+  for (const other of ['/brand/fonts/fonts.css', '/brand/site-header.css', '/brand/fonts/LICENSE-Inter.txt']) {
+    assert.equal((await fetch(`${localSite}${other}`)).headers.get('cache-control'), 'public, max-age=300, s-maxage=60', other);
+  }
+});
+
+test('a face of the same width stands in for each font, and every stack this site writes names it after the real one', () => {
+  const read = (...path: string[]) => readFileSync(resolve(root, ...path), 'utf-8');
+  const faces = [...read('assets', 'fonts', 'fonts.css').matchAll(/@font-face \{([^}]*)\}/g)].map(match => match[1]);
+  const standIns = faces.filter(face => /font-family: '[^']+ Fallback'/.test(face));
+  assert.deepEqual(standIns.map(face => face.match(/font-family: '([^']+)'/)?.[1]), ['Inter Fallback', 'Inter Fallback', 'JetBrains Mono Fallback']);
+  for (const face of standIns) {
+    assert.match(face, /src: local\('/, 'a stand-in is a face of the visitor\'s own computer');
+    assert.doesNotMatch(face, /url\(/);
+    for (const measure of ['size-adjust', 'ascent-override', 'descent-override', 'line-gap-override']) {
+      assert.match(face, new RegExp(`${measure}: [\\d.]+%;`), measure);
+    }
+    assert.match(face, /unicode-range: U\+0000-/, 'a sign the real face lacks keeps the visitor\'s own font');
+  }
+  for (const sheet of ['assets/landing.css', 'assets/docs-theme/paracosm-override.css', 'assets/consent/consent.css']) {
+    const css = read(...sheet.split('/'));
+    for (const family of ['Inter', 'JetBrains Mono']) {
+      for (const [stack] of css.matchAll(new RegExp(`'${family}',[^;{}]*`, 'g'))) {
+        assert.ok(stack.startsWith(`'${family}', '${family} Fallback',`), `${sheet}: ${stack}`);
+      }
+    }
+  }
+});
+
 test('the Privacy page says what the server keeps of a page view and for how long', () => {
   const privacy = privacyText();
   assert.match(privacy, /one of this site.s pages/, 'names what the page address is cut to');
