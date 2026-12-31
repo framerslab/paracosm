@@ -82,14 +82,16 @@ export function readEarly(path: string): void {
   if (held && now() - held.at < EARLY_LIFE_MS) return;
   early.set(path, {
     at: now(),
-    answer: fetch(path, { cache: 'no-store' }).then(response => (response.ok ? response : null), () => null),
+    // A 403 is an answer too: this server keeps that list to itself, which the view reads as it is.
+    answer: fetch(path, { cache: 'no-store' }).then(response => (response.ok || response.status === 403 ? response : null), () => null),
   });
 }
 
 /**
  * `fetch` for a read that {@link readEarly} may have asked for: the early
  * answer where there is a fresh one, else a read of its own. An early read
- * that failed is asked for again here, so a view sees only its own failures.
+ * that failed is asked for again here, so a view sees only its own failures;
+ * a refusal (403) is the answer it would get again.
  */
 export async function earlyFetch(path: string, init?: RequestInit): Promise<Response> {
   const held = early.get(path);

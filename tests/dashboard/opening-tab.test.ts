@@ -5,7 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OPENING_TABS, openingFrame, openingTab } from '../../src/server/dashboard-page.js';
+import { OPENING_TABS, openingFrame, openingFrames, openingTab } from '../../src/server/dashboard-page.js';
 import { DASHBOARD_TABS, getDashboardTabFromHref, movedRunSettingsHref, savedRunPlayHref } from '../../src/dashboard/src/tab-routing.js';
 import { onePressWatchHref } from '../../src/dashboard/src/components/quickstart/first-screen/onePress.js';
 
@@ -43,6 +43,8 @@ test('the frame follows what the address asks for and whether there is a run', (
   assert.equal(frame('/sim?tab=sim&replay=abc'), 'sim');
   assert.equal(frame('/sim?tab=sim&replay=abc&watchTurn=end'), 'sim:result');
   assert.equal(frame('/sim?start=1'), 'sim:starting');
+  assert.equal(frame('/sim?start=1&pick=mars-genesis&prompt=%20'), 'sim:starting');
+  assert.equal(frame('/sim?start=1&prompt=What%20if%20the%20port%20closed%3F'), 'sim:building');
   assert.equal(frame('/sim?tab=reports'), 'reports:empty');
   assert.equal(frame('/sim?tab=reports&replay=abc'), 'reports');
   assert.equal(frame('/sim?tab=viz'), 'viz:empty');
@@ -52,4 +54,14 @@ test('the frame follows what the address asks for and whether there is a run', (
   assert.equal(frame('/sim?tab=studio&scenario=mars-genesis'), 'studio:scenario');
   assert.equal(frame('/sim?tab=log'), 'settings:log');
   assert.equal(frame('/sim?tab=library'), 'library');
+});
+
+test('a saved run has its line over the tab\'s frame on every tab, and its status line under Watch and Reports', () => {
+  const frames = (path: string) => openingFrames(at(path), false);
+  assert.deepEqual(frames('/sim?tab=sim'), ['sim:empty']);
+  assert.deepEqual(frames('/sim?tab=sim&replay=abc'), ['saved-line', 'sim', 'run-status']);
+  assert.deepEqual(frames('/sim?tab=reports&replay=abc'), ['saved-line', 'reports', 'run-status']);
+  assert.deepEqual(frames('/sim?tab=viz&replay=abc'), ['saved-line', 'viz']);
+  assert.deepEqual(frames('/sim?tab=library&replay=abc'), ['saved-line', 'library']);
+  assert.deepEqual(frames('/sim?tab=sim&replay=abc&watchTurn=1&instead=no_free_run'), ['saved-line:instead', 'sim', 'run-status']);
 });

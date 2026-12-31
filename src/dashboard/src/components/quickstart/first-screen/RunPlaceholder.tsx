@@ -13,7 +13,7 @@
  * @module paracosm/dashboard/quickstart/first-screen/RunPlaceholder
  */
 import type { RunSection } from '../../../tab-routing';
-import { Placeholder } from '../../shared/Loading';
+import { TwinCardPlaceholder } from '../../digital-twin/TwinCardPlaceholder';
 import { WordShape } from '../../shared/WordShape';
 import { BriefWaiting } from '../BriefWaiting';
 import { RunSectionTabsPlaceholder } from '../RunSectionTabsPlaceholder';
@@ -57,7 +57,7 @@ function SimulationPlaceholder() {
   );
 }
 
-/** The Digital twin tab's heading and lead, over the place of its card. */
+/** The Digital twin tab's heading and lead, over its card's own placeholder. */
 function TwinPlaceholder() {
   return (
     <>
@@ -65,7 +65,7 @@ function TwinPlaceholder() {
         <h1 className={viewStyles.twinHeading} data-text="heading">{TWIN_HEADING}</h1>
         <p className={viewStyles.twinLead} data-text="body">{TWIN_LEAD}</p>
       </div>
-      <Placeholder className={own.twinCard} />
+      <TwinCardPlaceholder />
     </>
   );
 }

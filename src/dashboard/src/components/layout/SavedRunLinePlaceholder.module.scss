@@ -1,0 +1,26 @@
+// The saved-run line before the script draws it: one of its two looks by the
+// window's width, where the drawn line asks the window (App.tsx, phoneHead).
+.wide {
+  @media (width < 600px) { display: none; }
+}
+
+.phone {
+  @media (width >= 600px) { display: none; }
+}
+
+// A key's glyph stands in its middle, as a button's does.
+.key {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.link { text-decoration: underline; }
+
+// The one row's words stand in the middle of its height, as a button's do.
+.line {
+  display: block;
+  line-height: var(--frame-target-size);
+
+  > [data-placeholder] { line-height: 1.4; }
+}

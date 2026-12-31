@@ -60,6 +60,9 @@
     flex-direction: column;
   }
 
+  /* The line over a saved run, taken away earlier in this session (index.html). */
+  :root[data-saved-line-away] .boot-frame > [data-saved-line] { display: none; }
+
   /* The page's script did not load: its line stands in the frame's place, and
      the page is as tall as its words, so the analytics control under it shows. */
   .boot-failed:not([hidden]) ~ .boot-frame { display: none; }

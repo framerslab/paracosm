@@ -57,11 +57,3 @@
 .narrowLeaders {
   @media (min-width: 1100px) { display: none; }
 }
-
-// The Digital twin tab's card, in the first screen's column.
-.twinCard {
-  inline-size: 100%;
-  max-inline-size: var(--frame-column);
-  block-size: 320px;
-  margin-inline: auto;
-}

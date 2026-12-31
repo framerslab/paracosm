@@ -108,7 +108,8 @@ export function openingFrame(url: URL, run: boolean): string {
   const saved = Boolean(query.get('replay'));
   switch (tab) {
     case 'sim':
-      if (startsRun(query)) return 'sim:starting';
+      // A run key's press shows its wait; one with a typed what-if (`prompt`) builds its scenario first.
+      if (startsRun(query)) return query.get('prompt')?.trim() ? 'sim:building' : 'sim:starting';
       if (saved) return query.get('watchTurn') === 'end' ? 'sim:result' : 'sim';
       return run ? 'sim' : 'sim:empty';
     case 'reports':
@@ -124,6 +125,22 @@ export function openingFrame(url: URL, run: boolean): string {
     default:
       return tab;
   }
+}
+
+/**
+ * Every frame of an address's page in the order they stand: its tab's, and
+ * around it, where the address names a saved run, the line that says so and,
+ * on Watch and Reports, the run's status line at the foot.
+ */
+export function openingFrames(url: URL, run: boolean): string[] {
+  const frame = openingFrame(url, run);
+  const tab = openingTab(url);
+  if (!url.searchParams.get('replay')) return [frame];
+  return [
+    url.searchParams.get('instead') ? 'saved-line:instead' : 'saved-line',
+    frame,
+    ...(tab === 'sim' || tab === 'reports' ? ['run-status'] : []),
+  ];
 }
 
 /** JSON that can stand in a script element: no `<` closes it, and no line separator breaks it. */
@@ -142,7 +159,7 @@ export interface DashboardKnown {
 /** The dashboard's page for `url`: the build's `html` with the header, the frame, the files and the answers written in. */
 export function dashboardPageHtml(html: string, { frames, files }: TabFrames, url: URL, known: DashboardKnown): string {
   const tab = openingTab(url);
-  const frame = frames[openingFrame(url, known.run !== false)];
+  const frame = openingFrames(url, known.run !== false).map(name => frames[name] ?? '').join('');
   const { scripts, styles } = files[tab] ?? { scripts: [], styles: [] };
   const asked = [
     ...scripts.map(file => `<link rel="modulepreload" crossorigin href="/${file}">`),

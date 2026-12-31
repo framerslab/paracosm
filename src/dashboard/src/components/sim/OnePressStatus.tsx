@@ -18,25 +18,14 @@ import { confirmOnePress, dismissFailedOnePress, onePressSince, type OnePressSta
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
 import styles from '../layout/EmptyTab.module.scss';
 import own from './OnePressStatus.module.scss';
+import { OnePressWait, waitWords } from './OnePressWait';
 
-/** The heading while a typed what-if is compiled, as the run's first stage. */
-export const BUILDING_FROM_WHAT_IF = 'Building the scenario from your what-if';
 /** The heading of a run that did not start. */
 export const RUN_NOT_STARTED = 'The run did not start';
 /** The key that plays a saved run in place of the run. */
 export const WATCH_SAVED_RUN = 'Watch a saved run instead';
 /** The key that starts a run Watch asked about. */
 export const START_THE_RUN = 'Start the run';
-
-/** The heading over the visitor's own words while their scenario is built. */
-export const YOUR_WHAT_IF = 'Your what-if';
-
-/** How long a wait has taken, in words: "8 s so far.", "1 min 12 s so far." */
-export function waitWords(ms: number): string {
-  const seconds = Math.max(0, Math.floor(ms / 1000));
-  const minutes = Math.floor(seconds / 60);
-  return `${minutes > 0 ? `${minutes} min ` : ''}${seconds % 60} s so far.`;
-}
 
 /** The time since the press, counted each second. It stands outside the status, so a screen reader is not told every second. */
 export function WaitClock() {
@@ -126,27 +115,8 @@ export function OnePressStatus({ stage }: { stage: Exclude<OnePressStage, { kind
     );
   }
 
-  // The scenario's name only once it has loaded: the page never names the fallback scenario first.
-  const heading = stage.kind === 'compiling' ? BUILDING_FROM_WHAT_IF : ready ? `Starting ${scenario.labels.name}` : 'Starting the run';
-  const body = stage.kind === 'compiling'
-    ? 'Paracosm writes a scenario from your what-if, then starts its run here.'
-    : 'Turn 1 shows here as soon as it arrives.';
-  const whatIf = stage.kind === 'compiling' ? stage.whatIf : null;
   return (
-    <div className={styles.empty} data-testid="one-press-status" data-stage={stage.kind}>
-      <div className={styles.copy}>
-        <div role="status" aria-live="polite">
-          <h2 data-text="heading">{heading}</h2>
-          <p data-text="body">{body}</p>
-        </div>
-        <WaitClock />
-      </div>
-      {whatIf && (
-        <section className={own.whatIf} aria-labelledby="one-press-what-if">
-          <h3 id="one-press-what-if" data-text="other">{YOUR_WHAT_IF}</h3>
-          <p className="ph-mask" data-text="body">{whatIf}</p>
-        </section>
-      )}
-    </div>
+    <OnePressWait stage={stage.kind} scenario={ready ? scenario.labels.name : undefined}
+      whatIf={(stage.kind === 'compiling' ? stage.whatIf : null) ?? null} clock={<WaitClock />} />
   );
 }

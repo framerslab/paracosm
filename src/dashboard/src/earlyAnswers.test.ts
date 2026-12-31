@@ -62,4 +62,9 @@ test('an early read that failed, or grew old, is asked for again by the view', a
   now = 10_001;
   status = 404;
   assert.equal((await earlyFetch('/b')).status, 404, 'the old answer is not used');
+  status = 403;
+  readEarly('/c');
+  await new Promise(resolve => setImmediate(resolve));
+  status = 500;
+  assert.equal((await earlyFetch('/c')).status, 403, 'a refusal is an answer, not a failure');
 });

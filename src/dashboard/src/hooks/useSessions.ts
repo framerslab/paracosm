@@ -11,7 +11,7 @@
  * @module paracosm/cli/dashboard/hooks/useSessions
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { bootAnswer } from '../earlyAnswers';
+import { bootAnswer, earlyFetch } from '../earlyAnswers';
 
 /** Mirror of the server-side SessionMeta returned by GET /sessions. */
 export interface StoredSessionMeta {
@@ -139,7 +139,7 @@ function bootSessions(): StoredSessionMeta[] | undefined {
 }
 
 /** The page's saved-run list. */
-export const savedSessions = createSavedSessionsStore(() => fetch('/sessions'), bootSessions());
+export const savedSessions = createSavedSessionsStore(() => earlyFetch('/sessions'), bootSessions());
 
 /**
  * The page's saved-run list, fetched when the calling picker mounts, unless

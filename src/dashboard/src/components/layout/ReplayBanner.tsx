@@ -21,8 +21,9 @@ import { readInstead, savedRunInsteadWords } from '../quickstart/first-screen/on
 import type { PairResultWords } from './VerdictBanner';
 import { useServerFactsIfProvided } from '../quickstart/first-screen/useServerFacts';
 import { ADD_KEY_IN_SETTINGS } from '../quickstart/first-screen/words';
-import { WordsWait } from '../shared/WordsWait';
+import { WordShape } from '../shared/WordShape';
 import { twinWords } from '../digital-twin/keptTwin';
+import { LEAVE_REPLAY, SAVED_RUN_INSTEAD_LIKE, SAVED_RUN_NAME_LIKE, SAVED_RUN_SCENARIO_LIKE } from './SavedRunLinePlaceholder';
 import { runActionsAnchor } from './TopBar';
 import styles from './ReplayBanner.module.scss';
 import watchStyles from '../sim/SimView.module.scss';
@@ -158,9 +159,6 @@ function knownRun(replaySessionId: string): StoredSessionMeta | null {
   return savedSessions.getSnapshot().sessions.find(row => row.id === replaySessionId) ?? null;
 }
 
-/** What a waiting line keeps room for: a name, a day and the line's last words, as long as they are. */
-const NAME_LIKE = ': One Leader and Second Leader on Mars Genesis, saved Nov 18, 6:14 PM. No model is called.';
-
 /** Shown when the replay session was resolved and the stored event
  *  stream is playing back. Fetches /sessions/:id on mount so the
  *  banner can name which run is replaying instead of just saying
@@ -258,7 +256,7 @@ function ReplayBannerContent({
   useEffect(() => { setSaid(resultNow); }, [resultNow]);
   const spoken = <span className="sr-only" role="status">{said}</span>;
 
-  const leaveLabel = watch ? 'Leave the replay' : 'EXIT REPLAY';
+  const leaveLabel = watch ? LEAVE_REPLAY.whole : 'EXIT REPLAY';
   // Minimized or closed, the line leaves no row behind: Show the replay line and Leave the replay stand in the
   // header's run actions menu, and the result is on Watch's verdict and in Reports.
   if (shown !== 'open') return null;
@@ -284,7 +282,7 @@ function ReplayBannerContent({
     const sentence = instead
       ? <SavedRunInsteadLine waits={nameWaits} scenario={meta?.scenarioName} asked={instead.asked} whatIf={instead.whatIf} scope={instead.scope} />
       : <p role="status" aria-atomic="true">
-        Watching a {saved}{nameWaits ? <WordsWait like={NAME_LIKE} />
+        Watching a {saved}{nameWaits ? <WordShape words={SAVED_RUN_NAME_LIKE} />
           : <>{label ? `: ${label}` : ''}{meta?.createdAt ? `, saved ${formatTimestamp(meta.createdAt)}` : ''}. No model is called.</>}
       </p>;
     const ofScenario = meta?.scenarioName ? ` of ${meta.scenarioName}` : '';
@@ -305,11 +303,11 @@ function ReplayBannerContent({
             ? <button type="button" className={styles.compactLine} aria-expanded={sentenceOpen} aria-controls={sentenceId}
               // Folded, the sentence is still read with the line; open, it is read where it stands.
               aria-describedby={sentenceOpen ? undefined : sentenceId}
-              onClick={() => setSentenceOpen(open => !open)}>{line}{nameWaits && !result && <WordsWait like=" of Mars Genesis" className={styles.compactWaits} />}</button>
+              onClick={() => setSentenceOpen(open => !open)}>{line}{nameWaits && !result && <WordShape words={SAVED_RUN_SCENARIO_LIKE} className={styles.compactWaits} />}</button>
             : sentence}
           <div className={styles.actions}>
             <button key="leave" ref={leaveKey} type="button" className={watchStyles.runKey}
-              aria-label={compact ? leaveLabel : undefined} onClick={leaveReplay}>{compact ? 'Leave' : leaveLabel}</button>
+              aria-label={compact ? leaveLabel : undefined} onClick={leaveReplay}>{compact ? LEAVE_REPLAY.short : leaveLabel}</button>
             {!compact && <button key="minimize" type="button" className={styles.bannerKey}
               aria-label="Minimize replay banner" onClick={() => hide('minimized')}>−</button>}
             <button key="close" type="button" className={styles.bannerKey} aria-label="Close replay banner"
@@ -388,7 +386,7 @@ function SavedRunInsteadLine({ waits, scenario, asked, whatIf, scope }: { waits:
   return (
     <p data-testid="saved-run-instead">
       <span role="status" aria-atomic="true">
-        {waits ? <WordsWait like={savedRunInsteadWords({ scenario: 'Mars Genesis', resetTime: '4:00 PM PST', whatIf, scope })} />
+        {waits ? <WordShape words={savedRunInsteadWords({ ...SAVED_RUN_INSTEAD_LIKE, whatIf, scope })} />
           : savedRunInsteadWords({ scenario, asked: askedName, resetTime, whatIf, scope })}
       </span>{' '}
       <a href={createSettingsKeyHref(window.location.href)}>{ADD_KEY_IN_SETTINGS}</a>

@@ -94,7 +94,8 @@ import type { WipeOutcome } from './components/settings/StoredData';
 import { markKeyRefused } from './components/settings/refusedKeys';
 // The About tab has no panel here: setActiveTab sends it to the landing page at /
 import { PageFoot } from './components/layout/PageFoot';
-import { RunStatusBar, RunStatusBarPlaceholder } from './components/layout/RunStatusBar';
+import { RunStatusBar } from './components/layout/RunStatusBar';
+import { RunStatusBarPlaceholder } from './components/layout/RunStatusBarPlaceholder';
 import { ToastProvider, useToast } from './components/shared/Toast';
 import { ShortcutsOverlay } from './components/shared/ShortcutsOverlay';
 import { HowItWorksCard } from './components/quickstart/first-screen/HowItWorksCard';

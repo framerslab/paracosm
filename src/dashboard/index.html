@@ -130,6 +130,19 @@
         root.style.setProperty('--scrollbar-w', width + 'px');
         root.style.setProperty('--scrollbar-gutter', width > 0 ? 'stable' : 'auto');
       })();
+      // A saved run's line the visitor took away earlier in this session stays
+      // away in that frame too, as src/components/layout/ReplayBanner.tsx keeps it.
+      (() => {
+        const query = new URLSearchParams(location.search);
+        const run = query.get('replay');
+        if (!run || query.get('instead')) return;
+        try {
+          const kept = sessionStorage.getItem('paracosm:replay-banner:' + run);
+          document.documentElement.toggleAttribute('data-saved-line-away', kept === 'minimized' || kept === 'closed');
+        } catch {
+          // Storage can be unavailable: the line shows.
+        }
+      })();
     </script>
     <div id="app">
       <div id="root">
