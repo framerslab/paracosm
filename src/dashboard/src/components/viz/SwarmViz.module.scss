@@ -7,38 +7,6 @@
 // Nothing in the tab's rows goes under 15 px.
 $read-size: 15px;
 
-.empty {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  color: var(--text-3);
-  font-size: $read-size;
-  text-align: center;
-  // The page frame (assets/site-header.css).
-  padding: 0 var(--page-inset);
-  padding-inline-end: var(--viz-inset-end, var(--page-inset));
-}
-
-.emptySpinner {
-  width: 16px;
-  height: 16px;
-  border: 2px solid color-mix(in srgb, var(--text-3) 30%, transparent);
-  border-top-color: var(--text-3);
-  border-radius: 50%;
-  animation: emptySpinnerRotate 0.9s linear infinite;
-  flex-shrink: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .emptySpinner { animation: none; }
-}
-
-@keyframes emptySpinnerRotate {
-  to { transform: rotate(360deg); }
-}
-
 .root {
   --viz-read-size: #{$read-size};
   // A row's right inset in the page frame (assets/site-header.css): the
