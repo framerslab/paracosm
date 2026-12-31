@@ -1,6 +1,6 @@
-import { memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { KEY_OVERRIDES_CHANGED } from '../../../hooks/useLastLaunchConfig';
-import { useScenarioContext, useScenarioReady } from '../../../App';
+import { useScenarioContext, useScenarioLoad, useScenarioReady } from '../../../App';
 import { readPromptFromUrl } from '../SeedInput';
 import { BriefCompiler, type BriefNext, type BriefSteps, type LoadedScenario } from '../BriefCompiler';
 import { readReplacedBrief, readSimulationBrief, replacedOnChoice, writeReplacedBrief, writeSimulationBrief, type SimulationBrief } from '../builder-draft';
@@ -13,6 +13,7 @@ import { RunSize } from './RunSize';
 import { useTellRunTurns } from './runTurns';
 import { resolveRunSizes, sizeMode } from './runSize.helpers';
 import { ScenarioLine } from './ScenarioLine';
+import { loadedAtOnce } from './ScenarioPicker';
 import { SharedColonyPanel } from './SharedColonyPanel';
 import { StartBand, type RunEntry, type RunImpressions, type StartRun } from './StartBand';
 import { useServerFacts } from './useServerFacts';
@@ -62,6 +63,7 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   const facts = useServerFacts();
   const scenario = useScenarioContext();
   const scenarioReady = useScenarioReady();
+  const { failed: scenarioFailed } = useScenarioLoad();
   const limits = resolveRunSizes(facts.adminConfig);
   const { size, setSize } = useRunSetup(limits.bounds);
   // From Start's press until the run opens or fails, the size cannot change,
@@ -78,8 +80,10 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   // Whether the brief field is the visitor's own. While it is not, the field
   // shows the loaded scenario's text, which is no draft: Start runs that scenario.
   const [own, setOwn] = useState(initial.brief !== '');
-  // The scenario on screen as the brief section names and shows it, told by the scenario dropdown once it stands.
-  const [loaded, setLoaded] = useState<LoadedScenario | null>(null);
+  // The scenario on screen as the brief section names and shows it: as its file states it from the first draw, then as
+  // the scenario dropdown tells it.
+  const [told, setLoaded] = useState<LoadedScenario | null>(null);
+  const stated = useMemo(() => loadedAtOnce(scenario), [scenario]);
   /** The brief's new words: an edit of the field makes it the visitor's own even when it empties it; emptied any other way, it shows the loaded scenario again. */
   const setBrief = useCallback((text: string, edited = false) => {
     setDraft(text);
@@ -124,6 +128,8 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   // The run's turns, for the How it works card, once the scenario has loaded
   // and the server has said whose keys a run uses: the scenario line's rule.
   const payerKnown = who === 'own' || facts.adminConfig.status !== 'loading';
+  // The brief's text comes with the scenario line's words: both wait for the scenario and for whose keys a run uses.
+  const loaded = scenarioReady && payerKnown ? told ?? stated : null;
   const turns = scenarioReady && payerKnown ? effectiveTurns(facts, scenario, settings, who) : null;
   useTellRunTurns(turns);
 
@@ -133,7 +139,8 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
   const minutes = turns === null || who !== 'host' ? null : minutesForTurns(turns);
   const whole = short === null || turns === null ? null
     : [short, countOf(turns, 'turn', 'turns'), minutes === null ? null : `about ${minutesFigure(minutes)}\u00a0min`].filter(Boolean).join(' · ');
-  useEffect(() => {
+  // Told before the page is drawn, so the row's line comes with the screen it names.
+  useLayoutEffect(() => {
     onRunLine?.(short === null || whole === null ? null : { short, whole });
   }, [short, whole, onRunLine]);
 
@@ -150,7 +157,7 @@ const FirstScreen = memo(function FirstScreen({ entry, onStart, onStarting, onDr
       <LinkedScenarioNote />
       <ScenarioLine size={runSize} locked={starting} onWrite={() => goToDraft.current()} onLoaded={setLoaded} onChosen={onChosen}
         onFigures={redraw} />
-      <BriefCompiler brief={draft} own={own} loaded={scenarioReady ? loaded : null} link={link} payer={who} size={runSize} locked={starting}
+      <BriefCompiler brief={draft} own={own} loaded={loaded} loadedWaits={loaded === null && !(scenarioFailed && !scenarioReady)} link={link} payer={who} size={runSize} locked={starting}
         onBrief={setBrief} onLink={setLink} onBusy={setCompiling} goToDraft={goToDraft} steps={steps} onNext={setNext}
         focusCompile={shown && prompt !== ''} onePress={onePress === 'compile'} />
       <SharedColonyPanel size={runSize} />

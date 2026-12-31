@@ -19,13 +19,10 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { sendEvent } from '../../analytics/send';
 import { RUN_SECTIONS, type RunSection } from '../../tab-routing';
+import { RUN_SECTION_NAMES, RunLineWaiting } from './RunSectionTabsPlaceholder';
 import styles from './RunSectionTabs.module.scss';
 
-/** Each tab's name. */
-export const RUN_SECTION_NAMES: Record<RunSection, string> = {
-  simulation: 'Simulation',
-  twin: 'Digital twin',
-};
+export { RUN_SECTION_NAMES };
 
 /** The row's spoken name. */
 export const RUN_SECTIONS_NAME = 'Run sections';
@@ -134,12 +131,12 @@ export function RunSectionTabs({ section, onSection, locked, drafts, line }: Run
           style={mark ? { transform: `translateX(${mark.left}px)`, inlineSize: `${mark.width}px` } : { opacity: 0 }}
         />
       </div>
-      {line && (
+      {line ? (
         <p className={styles.line} data-testid="run-section-line">
           <span className={styles.short}>{line.short}</span>
           <span className={styles.whole}>{line.whole}</span>
         </p>
-      )}
+      ) : <RunLineWaiting />}
     </div>
   );
 }

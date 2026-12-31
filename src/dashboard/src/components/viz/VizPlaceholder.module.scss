@@ -1,5 +1,7 @@
 // The sizes of what stands in Visualization's boxes while its run is on its
-// way; the boxes are the tab's own (SwarmViz, VizField and VizTimeline).
+// way; the boxes are the tab's own (SwarmViz, VizField and VizTimeline). A
+// rule over one of the tab's own names its class twice, so it stands
+// whichever sheet loads last.
 
 .row {
   display: flex;
@@ -8,7 +10,7 @@
 }
 
 // A phone's head holds the pair's two names as keys, over the turn and the people.
-.head {
+.head.head {
   @media (width < 600px) { min-block-size: 66px; }
 }
 
@@ -38,7 +40,7 @@
   @media (max-width: 480px) { display: none; }
 }
 
-.menu {
+.menu.menu {
   display: none;
   flex: 1 1 auto;
   block-size: 44px;
@@ -61,7 +63,7 @@
 }
 
 // From 900 px the row holds Turn story, Diff and Help too.
-.wide {
+.wide.wide {
   flex: none;
   inline-size: 92px;
   block-size: 44px;
@@ -70,7 +72,7 @@
 }
 
 // A phone shows one colony at a time.
-.second {
+.second.second {
   @media (width < 600px) { display: none; }
 }
 
@@ -87,7 +89,7 @@
   @media (max-width: 899.98px) { inline-size: 140px; }
 }
 
-.keyRow {
+.keyRow.keyRow {
   @media (width < 600px) { display: none; }
 }
 

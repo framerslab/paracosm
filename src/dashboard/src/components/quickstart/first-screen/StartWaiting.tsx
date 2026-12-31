@@ -1,0 +1,61 @@
+/**
+ * Start's band while the run, or the day's free runs, are on their way: the
+ * key's place with bars for its two lines, the run line with its turns as
+ * outlines, and bars in place of the notice. Nothing is said of the free
+ * runs. {@link StartWaiting} is the whole bar for the Run tab's placeholder,
+ * one layout a width by the stylesheet alone; the band itself draws the key
+ * with {@link StartWords}. Pure.
+ *
+ * @module paracosm/dashboard/quickstart/first-screen/StartWaiting
+ */
+import { WordShape } from '../../shared/WordShape';
+import { RunLine } from './RunLine';
+import { NBSP, RUN_END, START, noticeAfter, noticeCount, startSecondLine } from './words';
+import own from './RunPlaceholder.module.scss';
+import styles from './StartBand.module.scss';
+
+/** The turns of the runs the bars are drawn for. */
+const TURNS = 6;
+/** The day's count as the hosted demo says it, for the length of its bars. */
+export const WAITING_COUNT = noticeCount({ remaining: 3, limit: 3, resetTime: `12:00${NBSP}AM${NBSP}UTC` });
+
+/** The key's two lines: Start, and how long the run is. */
+export function StartWords() {
+  return (
+    <>
+      <span className={styles.first}><WordShape words={START} /></span>
+      <span className={styles.second}><WordShape words={startSecondLine({ who: 'host', size: 2, turns: TURNS, minutes: 3.5 })} /></span>
+    </>
+  );
+}
+
+function NoticeLines() {
+  return (
+    <>
+      <p><WordShape words={WAITING_COUNT} /></p>
+      <p><WordShape words={noticeAfter(true)} /></p>
+    </>
+  );
+}
+
+/** The bar at the foot of the view, as it is held there when the page opens. */
+export function StartWaiting() {
+  const runLine = <RunLine turns={TURNS} end={RUN_END.verdict} outline />;
+  return (
+    <div className={styles.band}>
+      <span className={styles.place} />
+      <div className={`${styles.bar} ${own.bar}`} data-stuck="true" data-placeholder-box="run-start">
+        <div className={`${styles.lines} ${styles.over} ${own.linesOver}`}><NoticeLines /></div>
+        <div className={styles.row}>
+          <span className={styles.key} aria-disabled="true" data-placeholder-box="run-start-key"><StartWords /></span>
+          <div className={own.lineInRow}>{runLine}</div>
+          <div className={`${styles.beside} ${own.besideKey}`}>
+            {runLine}
+            <div className={styles.lines}><NoticeLines /></div>
+          </div>
+          <div className={`${styles.side} ${own.side}`}><div className={styles.lines}><NoticeLines /></div></div>
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -1,5 +1,3 @@
-@use './first-screen/shape' as *;
-
 // One type scale, shared with the rest of the Run page: the section's
 // heading at --font-2xl, a sub-heading and body text at --font-read-body,
 // and every other word and figure at --font-read.
@@ -132,10 +130,22 @@
   text-wrap: pretty;
 }
 
-.shape {
-  @include loading-shape;
+// The brief's field, and over it the bars of a text on its way: they stand
+// where its words will, and a press goes through them to the field.
+.fieldBox {
+  display: grid;
+  min-inline-size: 0;
+
+  > * { grid-area: 1 / 1; }
 }
 
+.fieldWaiting {
+  align-self: start;
+  padding: calc(var(--brief-gap) / 2);
+  border: var(--brief-rule) solid transparent;
+  font: 400 var(--font-read-body)/1.55 var(--sans);
+  pointer-events: none;
+}
 
 .tabs {
   display: grid;

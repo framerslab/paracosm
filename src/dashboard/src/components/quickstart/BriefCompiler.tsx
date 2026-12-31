@@ -27,7 +27,6 @@ import {
   DOMAIN_HELP,
   DOMAIN_LABEL,
   DOMAIN_PLACEHOLDER,
-  LOADED_LOADING,
   countOf,
   loadedNoText,
   loadedShown,
@@ -38,13 +37,14 @@ import {
   replacedByScenario,
 } from './first-screen/words';
 import { extractPdfText } from './pdf-extract';
+import { BRIEF_HEADING, BRIEF_SOURCES, BriefField, CountWaiting, LoadedWaiting } from './BriefWaiting';
 import { QUICKSTART_TEMPLATES, exampleIn } from './quickstart-templates';
 import { validateSeedText, validateSeedUrl } from './QuickstartView.helpers';
 import { ScenarioDetailDrawer } from './ScenarioDetailDrawer';
 import { ScenarioSources } from './ScenarioSources';
 import styles from './BriefCompiler.module.scss';
 
-const SOURCES = ['Ready', 'Write', 'Link', 'PDF'] as const;
+const SOURCES = BRIEF_SOURCES;
 type Source = typeof SOURCES[number];
 const SOURCE_EVENT = { Ready: 'catalog', Write: 'brief', Link: 'url', PDF: 'pdf' } as const;
 const MIN = 200;
@@ -98,6 +98,8 @@ interface Props {
   own: boolean;
   /** The scenario on screen, or null until it has loaded. */
   loaded: LoadedScenario | null;
+  /** True while the scenario on screen is on its way: its text's place is kept, and no line says the brief is empty. */
+  loadedWaits?: boolean;
   link?: string;
   payer: Payer;
   size: number;
@@ -135,7 +137,7 @@ function replacedByChoice(brief: string): Replaced | null {
 }
 
 /** Keeps the brief and its compile job mounted across Run and Watch. */
-export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, steps, onNext, focusCompile = false, onePress = false }: Props) {
+export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, loadedWaits = false, link, payer, size, locked, onBrief, onLink, onBusy, goToDraft, steps, onNext, focusCompile = false, onePress = false }: Props) {
   const id = useId();
   const [source, setSource] = useState<Source>('Write');
   const [url, setUrl] = useState(link ?? '');
@@ -189,6 +191,7 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const loadedText = loaded?.text ?? '';
   const showsLoaded = !own && loadedText !== '';
   const shown = showsLoaded ? loadedText : brief;
+  const waits = loadedWaits && !own;
   const scenario = result?.scenario;
   const count = status.sources?.length ?? 0;
 
@@ -567,12 +570,12 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   }, [madeName, noCompile, busy, onNext]);
   return (
     <section id="scenario-brief-compiler" ref={sectionRef} className={styles.compiler} data-testid="write-your-own" aria-labelledby={`${id}-heading`}>
-      <h2 id={`${id}-heading`} className={styles.heading} data-text="heading">Make or choose a scenario</h2>
+      <h2 id={`${id}-heading`} className={styles.heading} data-text="heading">{BRIEF_HEADING}</h2>
       {loaded
         ? <p id={`${id}-loaded`} className={styles.loaded} data-text="body" data-testid="loaded-scenario" data-shows={showsLoaded ? 'scenario' : example ? 'example' : own ? 'draft' : 'empty'}>
           {showsLoaded ? loadedShown(loaded.name) : example ? loadedWithExample(loaded.name, example.name) : own ? loadedWithDraft(loaded.name, loadedText !== '') : loadedNoText(loaded.name)}
         </p>
-        : <p className={styles.loaded} aria-hidden="true"><span className={styles.shape} data-shape>{LOADED_LOADING}</span></p>}
+        : <LoadedWaiting />}
       <div className={styles.tabs} data-row="scenario sources" role="tablist" aria-label="Scenario source">
         {SOURCES.map((tab, index) => <button key={tab} type="button" role="tab" id={`${id}-tab-${index}`}
           aria-selected={tab === source} aria-controls={`${id}-panel`} tabIndex={tab === source ? 0 : -1}
@@ -604,18 +607,18 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
           </div>
           <div className={styles.write}>
             <label htmlFor="quickstart-seed-field">Brief</label>
-            <textarea id="quickstart-seed-field" data-quickstart-seed ref={fieldRef} maxLength={MAX} rows={8}
+            <BriefField waits={waits}><textarea id="quickstart-seed-field" data-quickstart-seed ref={fieldRef} maxLength={MAX} rows={8}
               disabled={locked || loading} readOnly={compiling} value={shown}
               data-shows={showsLoaded ? 'scenario' : 'draft'} data-marked={marked || undefined}
-              placeholder="Describe the place, the people, what is at stake and who decides. At least 200 characters."
+              placeholder={waits ? undefined : 'Describe the place, the people, what is at stake and who decides. At least 200 characters.'}
               aria-describedby={`${id}-count${length && deficit ? ' quickstart-seed-min' : ''}`}
               onBeforeInput={replacingWhole} onPaste={replacingWhole}
               onChange={event => { invalidate(); setUndo(null); onBrief(event.target.value, true); }}
-              onBlur={leaveField} />
+              onBlur={leaveField} /></BriefField>
             <div className={styles.fieldMeta}>
               {domain?.ok && <span><span>From {domain.url.hostname}</span>{linkTitle && <><br />{linkTitle}</>}</span>}
               {pdf && brief && <span>From {pdf}, the first 50 KB of its text</span>}
-              <span id={`${id}-count`} className={styles.data}>{shown.length.toLocaleString('en-US')} / 50,000</span>
+              <span id={`${id}-count`} className={styles.data}>{waits ? <CountWaiting /> : `${shown.length.toLocaleString('en-US')} / 50,000`}</span>
             </div>
             {length > 0 && deficit > 0 && <p id="quickstart-seed-min" data-testid="seed-min-note">At least 200 characters. {deficit} to go.</p>}
             <div className={styles.controls}>

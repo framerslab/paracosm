@@ -408,38 +408,9 @@
   color: var(--text-3);
 }
 
-// The loading shapes: each word drawn over by a bar of its own line, the
-// words themselves unseen, so the block keeps the size the words will take.
-// The bars fade between two tones every 1.5 seconds for 4.5 seconds, then
-// hold one tone; under reduced motion they hold it from the start.
-.shape {
-  color: transparent;
-  background-color: var(--edge-control);
-  border-radius: 3px;
-  -webkit-box-decoration-break: clone;
-  box-decoration-break: clone;
-  opacity: 0.3;
-  animation: shapeTone 1.5s ease-in-out 3 alternate;
-}
-
+// While the words are on their way the dots between the figures are unseen.
 .line[data-loading] .dot {
   visibility: hidden;
-}
-
-@keyframes shapeTone {
-  from {
-    opacity: 0.3;
-  }
-
-  to {
-    opacity: 0.55;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .shape {
-    animation: none;
-  }
 }
 
 // Tablet: the figures on one line, which takes about 30 em, or on two where
