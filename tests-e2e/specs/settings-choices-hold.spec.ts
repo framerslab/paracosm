@@ -16,6 +16,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DEFAULT_MODELS } from '../../src/cli/sim-config.js';
 import { resolveEconomicsProfile, type SimulationEconomicsProfileId } from '../../src/runtime/economics/economics-profile.js';
 import { MODEL_PRICING } from '../../src/runtime/economics/pricing.js';
+import { withoutBootAnswers } from '../support/boot-answers.js';
 import { measureReadability } from '../support/first-screen-measure.js';
 import { openTab } from '../support/frame.js';
 import { againItem } from '../support/run-again.js';
@@ -361,6 +362,7 @@ test('Run again waits until the server has said which keys it holds, then posts 
   }));
   // Every read of the server's settings fails until `answers`; then it holds a search key of its own.
   let answers = false;
+  await withoutBootAnswers(page);
   await page.route('**/admin-config', async route => {
     if (!answers) return route.abort('failed');
     const response = await route.fetch();
