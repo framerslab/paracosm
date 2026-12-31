@@ -145,7 +145,7 @@ function retryAfter(failures: number): number {
  * where it wrote one, and reads none until that hour ends.
  *
  * @param wanted Whether Chat is the open tab.
- * @returns The figures, and `asked`: true while the first read of them is out, so the screen keeps their line's place.
+ * @returns The figures, and `asked`: true while the first read of them is out and no answer has brought them, so the screen keeps their line's place.
  */
 export function useChatAllowance(wanted: boolean): {
   allowance: ChatAllowance | null;
@@ -207,7 +207,8 @@ export function useChatAllowance(wanted: boolean): {
     return () => window.clearTimeout(timer);
   }, [wanted, resetAt]);
 
-  return { allowance, asked, setAllowance };
+  // An answer to a question can bring the figures before the first read does.
+  return { allowance, asked: asked && allowance === null, setAllowance };
 }
 
 /**
