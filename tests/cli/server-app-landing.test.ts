@@ -345,6 +345,7 @@ const ANALYTICS_SCRIPTS: ReadonlyArray<readonly [string, string]> = [
 
 /** The consent bar's script, which the server adds to the hosted demo's pages. */
 const CONSENT_SCRIPT = /<script defer src="\/brand\/consent\/consent\.js\?v=[^"]+"><\/script>/;
+const SEASON = '<script async src="/season.js"></script>';
 
 function analyticsIn(page: string): string[] {
   return ANALYTICS_SCRIPTS.filter(([, script]) => page.includes(script)).map(([tool]) => tool);
@@ -414,6 +415,7 @@ async function withDocsPage<T>(use: (path: string) => Promise<T>): Promise<T> {
 test('a copy of Paracosm run from the package or a clone loads no analytics and no consent bar on its landing page or its API docs', async () => {
   assert.deepEqual(analyticsIn(html), [], 'the landing page');
   assert.doesNotMatch(html, CONSENT_SCRIPT, 'the landing page');
+  assert.ok(!html.includes(SEASON), 'the landing page asks for no look of the hosted demo');
   const docsPage = await withDocsPage(async (path) => (await fetch(`${localSite}${path}`)).text());
   assert.deepEqual(analyticsIn(docsPage), [], 'an API docs page');
   assert.doesNotMatch(docsPage, CONSENT_SCRIPT, 'an API docs page');
@@ -437,6 +439,7 @@ test("the hosted demo's landing page, API docs and dashboard carry the consent b
   for (const [name, page, path] of pages) {
     assert.deepEqual(analyticsIn(page), [], `${name} must load no tool before the visitor's answer`);
     assert.match(headOf(page), CONSENT_SCRIPT, `${name} must load the consent bar's script`);
+    assert.equal(headOf(page).split(SEASON).length, 2, `${name} asks for the days' look once, and holds nothing back for it`);
     assert.ok(headOf(page).includes('<link rel="stylesheet" href="/brand/consent/consent.css?v='), `${name} must load the consent bar's stylesheet`);
     assert.deepEqual(consentConfigOf(page), { domain: 'paracosm.agentos.sh', ga: 'G-UNIT0TEST0', clarity: 'unitconsent', signal: false, path }, name);
     assert.match(page, /<body[^>]*\sdata-clarity-mask="True"/, `${name}: Clarity must mask the text and images of the whole page`);
@@ -449,6 +452,14 @@ test('on the hosted demo a request that sends Sec-GPC: 1 gets a bar told to run 
   const res = await fetch(`${await hostedSite()}/`, { headers: { 'Sec-GPC': '1' } });
   assert.equal(res.status, 200);
   assert.equal(consentConfigOf(await res.text()).signal, true);
+});
+
+test('a hosted demo with no edge before it answers the days' look empty, and a local copy has none', async () => {
+  const hosted = await fetch(`${await hostedSite()}/season.js`);
+  assert.equal(hosted.status, 200);
+  assert.match(hosted.headers.get('content-type') ?? '', /^text\/javascript/);
+  assert.equal(await hosted.text(), '');
+  assert.equal((await fetch(`${localSite}/season.js`)).status, 404);
 });
 
 test('the consent bar script and stylesheet are served from /brand/consent/', async () => {

@@ -105,6 +105,7 @@ import {
   PLAUSIBLE_EVENT_URL,
   parseSiteAnalyticsIds,
   readSiteAnalyticsIds,
+  SEASON_SCRIPT,
   sendsPrivacySignal,
   withSiteAnalytics,
   countedPage,
@@ -6941,6 +6942,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
       } catch (error) {
         writeJsonError(res, error);
       }
+      return;
+    }
+
+    // The site's edge answers this address on the hosted demo; with none before this server there is nothing to dress.
+    if (siteAnalytics && req.url?.split('?')[0] === SEASON_SCRIPT) {
+      res.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-store' });
+      res.end();
       return;
     }
 
