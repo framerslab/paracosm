@@ -10,6 +10,8 @@ import * as React from 'react';
 import { computeGameState, type GameState } from '../../../hooks/useGameState';
 import { migrateLegacyEventShape } from '../../../hooks/migrateLegacyEventShape';
 import type { SimEvent } from '../../../hooks/useSSE';
+import { earlyFetch } from '../../../earlyAnswers';
+import { savedRunPath } from '../libraryReads.js';
 import { keepLast } from '../offline.js';
 
 /** The last saved replays read, shown as read while the browser is offline. */
@@ -70,7 +72,9 @@ export function useSavedRun(sessionId: string | null): {
   attempt: number;
 } {
   const [state, setState] = React.useState<GameState | null>(null);
-  const [loading, setLoading] = React.useState(false);
+  // Loading from the first render: the request starts in an effect, and a
+  // first paint with no run and no error is a read under way, never a gap.
+  const [loading, setLoading] = React.useState(() => sessionId !== null && typeof fetch !== 'undefined');
   const [error, setError] = React.useState<string | null>(null);
   const [attempt, setAttempt] = React.useState(0);
   const [fromMemory, setFromMemory] = React.useState(false);
@@ -81,11 +85,14 @@ export function useSavedRun(sessionId: string | null): {
     if (remembered.current === null || remembered.current !== sessionId) setState(null);
     remembered.current = null;
     setFromMemory(false);
-    if (!sessionId || typeof fetch === 'undefined') return;
+    if (!sessionId || typeof fetch === 'undefined') {
+      setLoading(false);
+      return;
+    }
     const ctrl = new AbortController();
     setLoading(true);
     setError(null);
-    fetch(`/sessions/${encodeURIComponent(sessionId)}/replay`, { signal: ctrl.signal })
+    earlyFetch(savedRunPath(sessionId), { signal: ctrl.signal })
       .then(r => {
         if (r.ok) return r.text();
         // The server says it no longer has it: what was kept of it goes too.

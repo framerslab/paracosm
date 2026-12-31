@@ -22,6 +22,10 @@
  * them; no figure, search, filter or view switch is drawn until their
  * first run.
  *
+ * Until the tab knows which of the two pages it is (libraryPage.ts), it
+ * stands on its placeholder, which holds what they share; then it draws that
+ * page whole.
+ *
  * A run opens in a panel beside the list (RunPanel.tsx), never a dialog;
  * on a phone and a tablet it takes the tab's width. Compare sets a second
  * run beside it, picked from the list; a run of three leaders and more
@@ -43,11 +47,15 @@ import styles from './LibraryTab.module.scss';
 import { useRunsList } from './hooks/useRunsList.js';
 import { useRunGroups } from './hooks/useRunGroups.js';
 import { useExampleRuns } from './hooks/useExampleRuns.js';
-import { useScenarioNames } from './hooks/useScenarioNames.js';
+import { NAMES_UNREAD, useScenarioNames } from './hooks/useScenarioNames.js';
 import { useHeldKeys } from './hooks/useHeldKeys.js';
 import { useRunByKey } from './hooks/useRunByKey.js';
+import { useRunsAggregate } from './hooks/useRunsAggregate.js';
 import { useKeyboardNav } from './hooks/useKeyboardNav.js';
-import { ControlRow, EXAMPLES_FILTER } from './ControlRow.js';
+import { ControlRow } from './ControlRow.js';
+import { EXAMPLES_FILTER, filtersForServer, savedRunPath, type TotalsFilters } from './libraryReads.js';
+import { isFirstVisit, pageWaits, type LibraryReads } from './libraryPage.js';
+import { LibraryPlaceholder } from './LibraryPlaceholder.js';
 import { Pager } from './Pager.js';
 import { HeroStatsStrip, timeFigure } from './HeroStatsStrip.js';
 import { RunTable, type RunTableLayout } from './RunTable.js';
@@ -70,7 +78,9 @@ import { createDashboardTabHref } from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
 import { useSessions } from '../../hooks/useSessions';
 import { keptRunKind, type LocalHistoryEntry } from '../../hooks/useLocalHistory.helpers';
-import { LoadProblem, useLoadingPhase } from '../shared/Loading.js';
+import { LoadProblem, PlaceholderFrame, useHeldFor, useLoadingPhase } from '../shared/Loading.js';
+import { TAB_LOADING } from '../layout/frameWords';
+import { readEarly } from '../../earlyAnswers';
 import { sendEvent } from '../../analytics/send';
 
 /** What the Library says when its runs did not load, or are slow to. */
@@ -81,6 +91,7 @@ export const EXAMPLES_FAILED = 'The example runs did not load.';
 export const EXAMPLES_STALLED = 'The example runs are taking longer than usual.';
 /** What the Library says when the visitor's saved replays did not load. */
 export const SAVED_FAILED = 'Your saved replays did not load.';
+export const SAVED_STALLED = 'Your saved replays are taking longer than usual.';
 /** What the Library says when the run a link names could not be read (the server did not answer). */
 export const RUN_FAILED = 'This run did not load.';
 /** A link's second run whose source did not answer: the comparison waits, with Retry. */
@@ -135,18 +146,27 @@ function eventKind(row: LibraryRow): 'own' | 'example' | 'browser' {
   return row.kind === 'example' ? 'example' : row.kind === 'browser' ? 'browser' : 'own';
 }
 
+/**
+ * How long a page that is known waits for what stands on it beside its rows
+ * (the figures, the saved replays and their titles, the scenarios' names), so
+ * they land with the rows. What is later than this lands in its own box.
+ */
+const LAND_TOGETHER_MS = 300;
+
 /** The tab's width from which a run opens beside the list (LibraryTab.module.scss's container query). */
 const BESIDE_FROM = 1100;
 
 /**
  * Whether the tab is wide enough to show a run beside the list: the tab's
  * own content width, as the split's container query reads it, never the
- * window's, which the dashboard's padding makes wider.
+ * window's, which the dashboard's padding makes wider. The tab's element is
+ * given to the returned ref: it comes once the tab's placeholder goes, and is
+ * measured before that frame is drawn.
  */
-function useWide(ref: React.RefObject<HTMLElement | null>): boolean {
+function useWide(): [wide: boolean, tabRef: React.RefCallback<HTMLElement>] {
   const [wide, setWide] = React.useState(() => typeof window !== 'undefined' && window.innerWidth >= BESIDE_FROM);
+  const [el, setEl] = React.useState<HTMLElement | null>(null);
   React.useLayoutEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const measure = () => {
       const style = getComputedStyle(el);
@@ -158,22 +178,21 @@ function useWide(ref: React.RefObject<HTMLElement | null>): boolean {
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [ref]);
-  return wide;
+  }, [el]);
+  return [wide, setEl];
 }
 
 /** Browses the visitor's runs, or on a first visit the server's example runs. */
 export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): JSX.Element {
   const searchRef = React.useRef<HTMLInputElement>(null);
-  const tabRef = React.useRef<HTMLDivElement>(null);
-  const wide = useWide(tabRef);
+  const [wide, tabRef] = useWide();
   // The list is the default view; an old link's `view=gallery` (the view the list replaced) opens it.
   const [view, setView] = React.useState<LibraryView>(() => viewOf(window.location.search));
   // Both views read one row a run (useRunGroups); no leader record is listed.
   const { filters, setFilters, refetch, version } = useRunsList(false);
   // "Example runs" in the scenario filter lists the server's examples in place of the visitor's runs.
   const examplesChosen = filters.scenarioId === EXAMPLES_FILTER;
-  const serverFilters: RunsListFilters = examplesChosen ? { ...filters, scenarioId: undefined } : filters;
+  const serverFilters = filtersForServer(filters);
   const groups = useRunGroups(serverFilters, version);
   const names = useScenarioNames();
   const sessions = useSessions();
@@ -242,16 +261,12 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const headBrowser = page === 1 ? filterHead(browserRows) : [];
   const headSaved = page === 1 ? filterHead(savedRows) : [];
 
-  // A first visit: the server holds no run of this visitor's at all, and
-  // neither does this browser. A list of saved replays that did not load
-  // tells nothing, so it never makes a first visit.
   const sessionsRead = sessions.status === 'ready' || sessions.status === 'unavailable';
-  const firstVisit = groups.answer !== null && groups.answer.total === 0 && !filtersActive && !groups.error
-    && sessionsRead && held.held !== null && !copiesWaiting && browserRows.length === 0 && savedRows.length === 0;
   const [selectedKey, setSelectedKey] = React.useState<string | null>(() => new URLSearchParams(window.location.search).get('runId'));
-  // The examples "Example runs" lists: a read that waits past the stall time gives way to Retry, as on a first visit,
+  // The examples a first visit and "Example runs" list: a read that waits past the stall time gives way to Retry,
   // also a read again (a Retry) while the examples of an earlier read are held.
-  const chosenExamplesPhase = useLoadingPhase(examplesChosen && (examples.loading || examples.examples === null) && !examples.error, { key: 'library-examples', restart: examples.attempt });
+  const examplesStalled = useLoadingPhase((examples.loading || examples.examples === null) && !examples.error,
+    { key: 'library-examples', restart: examples.attempt }) === 'stalled';
 
   // A read that fails, or still waits after the stall time, gives way to a
   // status line and Retry; a filter or page read counts as much as the first
@@ -264,7 +279,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const listRead = `${totalsAttempt}:${JSON.stringify(filters)}:${view}`;
   const listLoading = groups.loading;
   const listError = groups.error;
-  const listPhase = useLoadingPhase(listLoading, { key: 'tab:LibraryTab', reveal: 'library-list', restart: listRead });
+  const listPhase = useLoadingPhase(listLoading, { key: 'tab:LibraryTab', restart: listRead });
   const retryLibrary = React.useCallback(() => {
     refetch();
     setTotalsAttempt(value => value + 1);
@@ -274,6 +289,31 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // asked for; as the connection returns, everything the server holds is
   // read again.
   const online = useOnline();
+  // The four figures over the list; a list of the examples has none.
+  const totalsFilters: TotalsFilters = { mode: serverFilters.mode, scenario: serverFilters.scenarioId, leader: serverFilters.actorConfigHash, q: serverFilters.q, ...instants };
+  const totals = useRunsAggregate(totalsFilters, totalsAttempt, !examplesChosen);
+
+  // Which page this is: a visitor's own list, or a first visit's examples.
+  const pageCount = groups.answer?.pageCount ?? 0;
+  const reads: LibraryReads = {
+    online,
+    runs: {
+      total: groups.answer?.total ?? null,
+      // A page past the last is answered with no row, and the list goes to the last page.
+      current: groups.fresh && (pageCount === 0 || page <= pageCount),
+      failed: Boolean(listError),
+      stalled: listPhase === 'stalled',
+    },
+    filtered: filtersActive,
+    examplesChosen,
+    sessions: sessions.status,
+    keysRead: held.held !== null,
+    copiesWaiting,
+    kept: browserRows.length + savedRows.length,
+    examples: examples.examples !== null || examples.error || examplesStalled ? 'settled' : 'waiting',
+  };
+  const firstVisit = isFirstVisit(reads);
+
   const wasOnline = React.useRef(online);
   React.useEffect(() => {
     if (online && !wasOnline.current) {
@@ -650,6 +690,37 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     setSelectedKey(first);
     setWithKey(second);
   };
+
+  // The tab stands on its placeholder until it knows its page, and a link's
+  // run is read too: the run is what the link is for, and the list beside it
+  // has another width than a list alone. What else stands on the page may take
+  // a moment more. Once a page is drawn it stays drawn, whatever is read again.
+  const pageDrawn = React.useRef(false);
+  const linkedRunWaits = online && selectedKey !== null && selected === null && (
+    lookupKey !== null ? lookup.status === 'loading'
+      : selectedKey.startsWith(EXAMPLE_PREFIX) ? reads.examples === 'waiting'
+        : selectedKey.startsWith('saved:') ? sessions.status === 'loading'
+          : selectedKey.startsWith('browser:') ? held.held === null || !sessionsKnown : false);
+  const pageUnknown = pageWaits(reads) || linkedRunWaits;
+  const partsIn = names !== NAMES_UNREAD && (firstVisit || examplesChosen || !online
+    || (sessionsKnown && held.held !== null && !copiesWaiting && (totals.stats !== null || Boolean(totals.error))
+      && (withKey === null || partner !== null || partnerFailed || partnerGone)));
+  const partsLate = useHeldFor(!pageDrawn.current && !pageUnknown && !partsIn, LAND_TOGETHER_MS);
+  const holds = !pageDrawn.current && (pageUnknown || (!partsIn && !partsLate));
+  // A read that hangs past the stall time draws the page, which says which one, with its Retry.
+  const waiting = useLoadingPhase(holds, { key: 'tab:LibraryTab' }) !== 'stalled' && holds;
+  if (!waiting) pageDrawn.current = true;
+  const savedStalled = sessions.status === 'loading' && !waiting && groups.answer !== null && listPhase !== 'stalled' && pageUnknown;
+
+  // The example that will stand open is read while the tab still waits: the
+  // one a link names, or the first, which a first visit opens by itself, once
+  // nothing says that this visitor has a run.
+  const noRunSeen = wide && !filtersActive && history.length === 0 && sessionsRead && savedRows.length === 0 && (groups.answer?.total ?? 0) === 0;
+  const openingExample = !waiting ? undefined
+    : selectedKey?.startsWith(EXAMPLE_PREFIX) ? selectedKey.slice(EXAMPLE_PREFIX.length)
+      : selectedKey === null && noRunSeen ? examples.examples?.[0]?.id : undefined;
+  React.useEffect(() => { if (openingExample) readEarly(savedRunPath(openingExample)); }, [openingExample]);
+
   const linkOpen = React.useRef(new URLSearchParams(window.location.search).get('runId'));
   React.useEffect(() => {
     if (!selected || linkOpen.current === null || selected.key !== linkOpen.current && !selected.runIds?.includes(linkOpen.current)) return;
@@ -666,6 +737,15 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
       chosen={chosen} onChoose={onChoose} />
   );
 
+  if (waiting) {
+    return (
+      <div className={styles.waiting} role="status">
+        <span className="sr-only">{TAB_LOADING}</span>
+        <PlaceholderFrame phase="placeholder" className={styles.waiting} data-testid="library-placeholder"><LibraryPlaceholder /></PlaceholderFrame>
+      </div>
+    );
+  }
+
   return (
     <div className={styles.tab} ref={tabRef} data-beside={besideNow ? 'true' : undefined} data-view={firstVisit ? undefined : view}>
       <header className={styles.header}>
@@ -676,7 +756,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         {!firstVisit && !examplesChosen && (
           <div className={styles.figures}>
             <HeroStatsStrip
-              filters={{ mode: serverFilters.mode, scenario: serverFilters.scenarioId, leader: serverFilters.actorConfigHash, q: serverFilters.q, ...instants }}
+              totals={totals}
+              filters={totalsFilters}
               refreshKey={totalsAttempt}
               onRetry={retryLibrary}
             />
@@ -696,6 +777,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
         <FirstVisit
           wide={wide}
           examples={examples}
+          stalled={examplesStalled}
           rows={exampleRows}
           selectedKey={selectedKey?.startsWith(EXAMPLE_PREFIX) ? selectedKey : null}
           explicit={selectedKey !== null && !selectedKey.startsWith(EXAMPLE_PREFIX) ? selected : null}
@@ -741,8 +823,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
                   {examplesChosen && examples.examples === null ? OFFLINE_EXAMPLES : !examplesChosen && groups.answer === null ? OFFLINE_KEPT : OFFLINE_LIST}
                 </p>
               )}
-              {online && sessions.status === 'error' && (
-                <LoadProblem className={styles.error} message={SAVED_FAILED} onRetry={sessions.refresh} />
+              {online && (sessions.status === 'error' || savedStalled) && (
+                <LoadProblem className={styles.error} message={savedStalled ? SAVED_STALLED : SAVED_FAILED} onRetry={sessions.refresh} />
               )}
               {lookupProblem}
               {/* A saved replays list that did not load already says so above the list, with its Retry. */}
@@ -763,7 +845,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
 
               {!online && (examplesChosen ? examples.examples === null : groups.answer === null) ? null : examplesChosen ? (
                 // The examples come from a read of their own: the visitor's own list failing does not hide them.
-                online && (examples.error || chosenExamplesPhase === 'stalled')
+                online && (examples.error || examplesStalled)
                   ? <LoadProblem className={styles.error} message={examples.error ? EXAMPLES_FAILED : EXAMPLES_STALLED} onRetry={examples.retry} />
                   : examples.examples !== null && exampleRows.length === 0
                     ? <p className={styles.none}>No example run is stored on this server.</p>
@@ -868,10 +950,12 @@ function NoMatch({ words, keyWords, onKey, layout }: { words: string; keyWords: 
  * (or the one opened) open beside them. On a phone and a tablet nothing is
  * open until a row is pressed, and then the run takes the tab's width.
  */
-function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, closed, onOpen, choosing, choosingLine, renderOpen }: {
+function FirstVisit({ wide, examples, stalled, rows, selectedKey, explicit, problem, closed, onOpen, choosing, choosingLine, renderOpen }: {
   /** The tab is wide enough to show a run beside the list. */
   wide: boolean;
   examples: ReturnType<typeof useExampleRuns>;
+  /** The examples' read has waited past the stall time: it gives way to Retry. */
+  stalled: boolean;
   rows: LibraryRow[];
   selectedKey: string | null;
   /** A run a link names that is not an example: it opens in place of the example a first visit opens by itself. */
@@ -902,8 +986,6 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
   };
   // The key that starts a run of the visitor's own, beside the line that says what one costs and takes.
   const startKey = <a href={runTabHref} className={styles.startKey} onClick={toRunTab}>Start a run</a>;
-  // A read of the examples that waits past the stall time gives way to Retry.
-  const examplesPhase = useLoadingPhase((examples.loading || examples.examples === null) && !examples.error, { key: 'library-examples', restart: examples.attempt });
 
   return (
     <div className={styles.split} data-open={open ? 'true' : undefined}>
@@ -915,7 +997,7 @@ function FirstVisit({ wide, examples, rows, selectedKey, explicit, problem, clos
           </p>
           {problem}
           {!online && <p className={styles.offline} role="status">{examples.examples === null ? OFFLINE_EXAMPLES : OFFLINE_LIST}</p>}
-          {!online && examples.examples === null ? null : online && (examples.error || examplesPhase === 'stalled') ? (
+          {!online && examples.examples === null ? null : online && (examples.error || stalled) ? (
             <LoadProblem className={styles.error} message={examples.error ? EXAMPLES_FAILED : EXAMPLES_STALLED} onRetry={examples.retry} />
           ) : none ? (
             <div className={styles.startRow}>

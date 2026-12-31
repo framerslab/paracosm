@@ -1,0 +1,24 @@
+// The Library's placeholder (LibraryPlaceholder.tsx). Its columns, rows and
+// panel are the pages' own classes; LibraryTab.module.scss sets the split.
+
+// Two lines of one text stand apart as two bars, each in its line's place.
+.wrapped { border-block-start: 4px solid var(--bg-deep); }
+
+// The first visit's sentence takes a third line on a phone.
+.phoneLine { display: none; }
+
+@media (max-width: 599px) {
+  .phoneLine { display: block; }
+}
+
+// The room of the open run's Close key.
+.close {
+  flex: 0 0 var(--frame-target-size);
+  block-size: var(--frame-target-size);
+}
+
+.key {
+  display: flex;
+  flex: 0 0 auto;
+  block-size: var(--frame-target-size);
+}
