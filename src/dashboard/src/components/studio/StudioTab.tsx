@@ -75,6 +75,8 @@ function latestCopyOf(id: string): KeptScenario | undefined {
 
 /** How long the creator's place waits for a scenario the address names before the start screen stands in for it. */
 const ADDRESS_OPENING_MS = 1_000;
+/** The kind line while a scenario named by its id is being read. */
+const openingWords = (id: string): string => `Opening ${id}…`;
 
 /** Opens saved Watch runs and shows Studio's artifact viewer and Branches. */
 export function StudioTab({ initialSubTab = 'author', openedByAddress = false, beginFile, openRun, runLive, openingRun }: StudioTabProps): JSX.Element {
@@ -117,15 +119,20 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
    * True for the first moment that a scenario the address names is being read:
    * the creator's place waits for it, so the start screen does not show first
    * and give way. A read that takes longer hands the visitor the start screen,
-   * to go on from while it lasts.
+   * to go on from while it lasts, under a line that says what is on its way.
    */
   const [addressOpening, setAddressOpening] = React.useState(() => typeof window !== 'undefined'
     && (editRequestFrom(window.location.href) !== null || scenarioFromHref(window.location.href) !== null));
   React.useEffect(() => {
-    if (!addressOpening) return undefined;
-    const timer = window.setTimeout(() => setAddressOpening(false), ADDRESS_OPENING_MS);
+    // An address that opens on Branches is read once the Author tab shows.
+    if (!addressOpening || subTab !== 'author') return undefined;
+    const timer = window.setTimeout(() => {
+      setAddressOpening(false);
+      const named = scenarioFromHref(window.location.href);
+      if (named) setKind(prev => prev ?? { text: openingWords(named), opening: true });
+    }, ADDRESS_OPENING_MS);
     return () => window.clearTimeout(timer);
-  }, [addressOpening]);
+  }, [addressOpening, subTab]);
   /** The id an address named that neither this browser nor this server holds. */
   const [notFound, setNotFound] = React.useState<string | null>(null);
   /** The part the reference's Edit this part in Studio asked to show. */
@@ -142,8 +149,14 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
    */
   const openCount = React.useRef(0);
 
-  /** An offer in the kind line (Open it, Start a new copy, Try again) belongs to the request that made it: another scenario opened takes it away. */
-  const dropOffer = () => setKind(prev => (prev?.keys ? null : prev));
+  /** An offer in the kind line (Open it, Start a new copy, Try again), and what it says is on its way, belong to the request that made it: another scenario opened takes them away. */
+  const dropOffer = () => setKind(prev => (prev?.keys || prev?.opening ? null : prev));
+
+  /** A row of the start list was pressed: that choice stands, and what was still being read opens over nothing. */
+  const choose = () => {
+    openCount.current += 1;
+    setKind(prev => (prev?.opening ? null : prev));
+  };
 
   /**
    * Opens a new scenario in the creator. Its id is its own: where this
@@ -218,6 +231,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     void openYours(named, named).then((found) => {
       if (!found) setNotFound(named);
       setAddressOpening(false);
+      setKind(prev => (prev?.text === openingWords(named) ? null : prev));
     });
   }, [subTab, openYours]);
   /**
@@ -230,18 +244,17 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   const openEdit = React.useCallback(async (request: EditRequest): Promise<void> => {
     openCount.current += 1;
     const opening = openCount.current;
-    const openingWords = `Opening ${request.id}…`;
     /** True once the visitor has opened another scenario, or left this one: that choice stands, and this line goes. */
     const passed = () => {
       if (opening === openCount.current) return false;
-      setKind(prev => (prev?.text === openingWords ? null : prev));
+      setKind(prev => (prev?.text === openingWords(request.id) ? null : prev));
       return true;
     };
     /** The server gave no file it could stand by: the line says so beside a key that asks again. */
     const again = (status: number) => setKind({ text: notAnswered(request.id, status), keys: [{ label: 'Try again', run: () => { void openEdit(request); } }] });
     setStartNote(null);
     setWaiting(null);
-    setKind({ text: openingWords });
+    setKind({ text: openingWords(request.id), opening: true });
     const { status, answer, kept, keptDigest, mine } = await readOpening(request.id, true);
     if (passed()) return;
     if (!answer || typeof answer.source !== 'object' || answer.source === null) {
@@ -384,8 +397,8 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
     // The address is read once, when the tab opens.
   }, []);
   const [compareOpen, setCompareOpen] = React.useState(false);
-  /** The kind line: what the last file read was and where it opens, until the next file or its close key. */
-  const [kind, setKind] = React.useState<{ text: string; keys?: Array<{ label: string; run: () => void }> } | null>(null);
+  /** The kind line: what the last file read was and where it opens, or the scenario on its way (`opening`), until the next file or its close key. */
+  const [kind, setKind] = React.useState<{ text: string; opening?: boolean; keys?: Array<{ label: string; run: () => void }> } | null>(null);
   const promote = useStudioPromote();
 
   const loadedBar = React.useRef<HTMLElement>(null);
@@ -580,6 +593,7 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
             )}
             <div className={styles.startColumns}>
               <StartList
+                onChoose={choose}
                 onOpen={(opened, from) => {
                   // A file still being read opens nothing over the scenario chosen here.
                   beginFile();

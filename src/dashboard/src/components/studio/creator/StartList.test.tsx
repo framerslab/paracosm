@@ -8,7 +8,7 @@ import { StartList, resetStartSourcesForTest } from './StartList.js';
 import { BUILTIN_STARTS } from './builtinStarts.js';
 
 /** Keep the list's own press handlers so the test can choose again while a read is pending. */
-function starts(opened: string[]) {
+function starts(opened: string[], onChoose?: () => void) {
   const presses = new Map<string, () => void>();
   function collect(children: React.ReactNode) {
     React.Children.forEach(children, child => {
@@ -19,7 +19,7 @@ function starts(opened: string[]) {
     });
   }
   function Rows() {
-    const list = StartList({ onOpen: (file, from) => opened.push(file.copyOf ?? from) });
+    const list = StartList({ onChoose, onOpen: (file, from) => opened.push(file.copyOf ?? from) });
     collect(list);
     return list;
   }
@@ -36,8 +36,10 @@ test('a later start takes the place of a built-in still opening', async t => {
   for (const next of ['blank', 'template', second.id]) {
     resetStartSourcesForTest();
     const opened: string[] = [];
-    const press = starts(opened);
+    let chosen = 0;
+    const press = starts(opened, () => { chosen += 1; });
     press(first.id);
+    assert.equal(chosen, 1, 'a press is told before its file is in');
     press(next);
     finish(Response.json({ source: { id: first.id } }));
     await setImmediate();

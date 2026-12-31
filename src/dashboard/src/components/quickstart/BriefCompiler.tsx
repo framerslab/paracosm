@@ -513,7 +513,8 @@ export const BriefCompiler = memo(function BriefCompiler({ brief, own, loaded, l
   const autoCompile = useRef(onePress);
   const autoLoad = useRef(false);
   const pressStage = useOnePressStage();
-  const factsRead = facts.rateLimit.status !== 'loading' && (payer === 'own' || facts.adminConfig.status !== 'loading');
+  // Settings that could not be read leave the payer unknown, as for Start: the press waits while the page asks again.
+  const factsRead = facts.rateLimit.status !== 'loading' && (payer === 'own' || facts.adminConfig.status === 'ready');
   const compileForKey = () => {
     // Watch shows the words being built from: the draft as it stands now, which the visitor may have edited.
     setOnePressStage({ kind: 'compiling', whatIf: brief.trim() || null });

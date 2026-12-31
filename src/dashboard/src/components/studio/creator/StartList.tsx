@@ -29,7 +29,8 @@ export type StartFrom = 'blank' | 'template' | 'builtin';
 
 /** What the start list tells Studio's Author tab when a row is opened. */
 export interface StartListProps {
-  /** Opens a scenario's text in the creator. */
+  /** A row was pressed, whose file may still be on its way. */
+  onChoose?: () => void;
   /** Opens a row; a built-in's opens as a copy, which names the built-in (`copyOf`). */
   onOpen: (scenario: { text: string; filename: string; copyOf?: string }, from: StartFrom) => void;
 }
@@ -85,7 +86,7 @@ function rowNote(builtin: BuiltinStart, state: { opening: string | null; notOpen
 }
 
 /** The Start from list. */
-export function StartList({ onOpen }: StartListProps): JSX.Element {
+export function StartList({ onChoose, onOpen }: StartListProps): JSX.Element {
   const [active, setActive] = React.useState(0);
   const [opening, setOpening] = React.useState<string | null>(null);
   const [notOpened, setNotOpened] = React.useState<string | null>(null);
@@ -130,6 +131,7 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
 
   const open = async (row: Row) => {
     const press = ++choice.current;
+    onChoose?.();
     setNotOpened(null);
     setOpening(row.builtin?.id ?? null);
     if (row.key === 'blank') return onOpen({ text: BLANK_SCENARIO_TEXT, filename: 'Blank' }, 'blank');
