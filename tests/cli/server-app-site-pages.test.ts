@@ -27,7 +27,7 @@ import { createMarsServer } from '../../src/server/server-app.js';
 import { LEGAL_UPDATED, OPERATOR, legalDateWords } from '../../src/server/legal-pages.js';
 import { FOOT_LINE, FOOT_LINKS } from '../../src/server/site-footer-links.js';
 import { savedRunFacts } from '../../src/server/saved-run.js';
-import { unsubscribePageHtml } from '../../src/server/site-pages.js';
+import { KEYS_SCRIPT, missingPageHtml, sitePageHtml, unsubscribePageHtml } from '../../src/server/site-pages.js';
 
 const root = resolve(import.meta.dirname, '..', '..');
 const ORIGIN = 'https://paracosm.agentos.sh';
@@ -361,6 +361,45 @@ test('every page folds its foot from its head before it paints, and mounts its k
     assert.match(html, /import \{ mountSiteFoot, mountSiteHeader \} from '\/brand\/site-header\.js\?v=[^']+';/, `${path}: the page loads the foot's keys`);
     assert.match(html, /mountSiteFoot\(foot\)/, `${path}: the page mounts the foot's keys`);
   }
+});
+
+test('every page asks for the two fonts it is set in before its stylesheets', () => {
+  const pages: Array<[string, string]> = [...FOOT_PATHS.map((path): [string, string] => [path, page(path)]), ['a missing page', missingPageHtml('0.9.0')]];
+  for (const [name, html] of pages) {
+    const head = html.slice(0, html.indexOf('</head>'));
+    const preloads = [...head.matchAll(/<link rel="preload" href="([^"]+)" as="font" type="font\/woff2" crossorigin>/g)];
+    assert.deepEqual(preloads.map(match => match[1]), [
+      '/brand/fonts/inter-latin-wght-normal.woff2', '/brand/fonts/jetbrains-mono-latin-wght-normal.woff2',
+    ], name);
+    assert.ok(preloads[1].index < head.indexOf('/brand/fonts/fonts.css'), `${name}: the fonts are asked for before the sheet that names them`);
+  }
+});
+
+test('the keys a script works stand in their places while the page is read, and only then', () => {
+  for (const path of FOOT_PATHS) {
+    const html = page(path);
+    const head = html.slice(0, html.indexOf('</head>'));
+    assert.equal(head.split(KEYS_SCRIPT).length - 1, 1, `${path}: the head marks the page while it is read`);
+  }
+  assert.match(KEYS_SCRIPT, /addEventListener\('DOMContentLoaded',function\(\)\{r\.removeAttribute\('data-keys'\)\}\)/, 'the mark goes once the deferred scripts have run');
+  // Every key or field written hidden for a script has a style that lets it stand under the mark.
+  const css = readFileSync(join(root, 'assets', 'landing.css'), 'utf-8');
+  const marked = css.split('\n').filter(line => line.includes('html[data-keys]')).join('\n');
+  for (const part of ['lp-copy', 'lp-field-copy', 'lp-code-copy', 'sp-copy', 'sp-faq-find', 'sp-faq-step', 'sp-clip-play']) {
+    assert.ok(marked.includes(`.${part}`), `.${part} stands while the page is read`);
+  }
+});
+
+test('About asks for what draws its figure with the page, and only where the saved run ships', () => {
+  const context = { version: '0.9.0', landingHtml: null, keyIdleMinutes: 30, hostedDemo: false, twinTurns: 2, twinRecording: null };
+  const without = sitePageHtml('about', { ...context, savedRun: null });
+  assert.doesNotMatch(without, /landing-replay\.json|landing-run\.js/);
+  const field = { people: [['a', 'b', 1]], tools: [] };
+  const run = savedRunFacts({ scenario: 'Mars Genesis', leaders: [{ name: 'A' }, { name: 'B' }], turns: 1, cost: { usd: 1, llmCalls: 1 }, start: { year: 2035, people: field.people }, frames: [{ turn: 1, year: 2043, sides: [field, field] }] });
+  assert.ok(run, 'the digest is one the page can show');
+  const drawn = sitePageHtml('about', { ...context, savedRun: run });
+  assert.match(drawn, /<link rel="modulepreload" href="\/assets\/landing-run\.js">/);
+  assert.match(drawn, /<link rel="preload" href="\/landing-replay\.json" as="fetch" crossorigin>/);
 });
 
 test('the email unsubscribe page works its foot from its own markup, with no script to load', () => {

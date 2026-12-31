@@ -62,6 +62,8 @@
  *   alive, under the plain words "Same start", and each leader's timeline at
  *   its last turn with every person alive, the leader's name and how many are
  *   alive; every sentence of the live page stays under its heading;
+ * - each of these pages and the API docs stand whole before their scripts run,
+ *   the keys a script works in their places, and nothing moves once they have;
  * - the missing page and the unsubscribe page move a glider across a field,
  *   which stands still on a shorter field under reduced motion, and the
  *   missing page offers Watch a run beside Go to the home page.
@@ -1438,6 +1440,89 @@ for (const viewport of VIEWPORTS) {
     }
   });
 }
+
+/** Holds the scripts whose address matches until `release`, so the page stands as it does before they run. */
+async function holdScripts(page: Page, address: RegExp): Promise<() => void> {
+  let release = () => {};
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route(address, async (route) => {
+    await held;
+    await route.continue();
+  });
+  return release;
+}
+
+/** Where each part stands, to the pixel; null for a part that is not drawn. */
+function placesOf(page: Page, selectors: readonly string[]) {
+  return page.evaluate(all => all.map((selector) => {
+    const part = Array.from(document.querySelectorAll(selector)).find(each => each.getClientRects().length > 0);
+    if (!part) return `${selector}: not drawn`;
+    const box = part.getBoundingClientRect();
+    return `${selector}: ${[box.left, box.top, box.width, box.height].map(Math.round).join(' ')}`;
+  }), [...selectors]);
+}
+
+/** The header's keys on screen. */
+const keysShown = (page: Page) => page.locator('.sh-keys > .sh-key').evaluateAll(keys => keys
+  .filter(key => key.getClientRects().length > 0).map(key => key.getAttribute('data-fold-key') ?? 'more'));
+
+for (const viewport of VIEWPORTS) {
+  for (const [name, path, script, parts] of [
+    ['the docs home', '/docs/modules.html', /\/docs\/assets\/main\.js/, ['.pdh-home-title', '.pdh-home-lead', '.pdh-home-search', '.pdh-code-install', '.pdh-copy', '.pdh-code-body', '.tsd-member-summaries']],
+    ['an inner page of the docs', '/docs/modules/paracosm.html', /\/docs\/assets\/main\.js/, ['.pdh-first', '.tsd-member-group', '.site-menu', '.site-menu .current']],
+    ['Contact', '/contact', /\/brand\/site-pages\.js/, ['.sp-title', '.sp-mail-address', '.sp-copy', '.sp-rows']],
+    ['the FAQ', '/faq', /\/brand\/site-pages\.js/, ['.sp-title', '.sp-faq-find', '.sp-faq-nav ul', '.sp-group']],
+    ['the digital twin API page', '/digital-twin', /\/brand\/digital-twin-page\.js/, ['.sp-title', '.lp-install-field', '.lp-copy']],
+  ] as const) {
+    test(`${name} stands whole before its scripts run, and nothing moves once they have, at ${viewport.width} px`, async ({ browser }) => {
+      const { page, errors, close } = await open(browser, 'dark', { viewport, colorScheme: 'light' });
+      try {
+        const release = await holdScripts(page, script);
+        await page.goto(path, { waitUntil: 'commit' });
+        // The foot is the last part the page writes, so with it the whole page has arrived.
+        await footOf(page).waitFor({ state: 'attached' });
+        await expect.poll(() => page.evaluate(() => document.fonts.check('400 18px Inter')
+          && [...document.fonts].every(face => face.status !== 'loading')), { message: 'the page\'s own fonts are up' }).toBe(true);
+        await expect(page.locator('html'), 'the scripts have not run').toHaveAttribute('data-keys', '');
+        await expect(page.locator('.sh-bar')).toBeVisible();
+        const first = await placesOf(page, parts);
+        const keys = await keysShown(page);
+        expect(keys, 'the header is folded as on every page of this width').toEqual(viewport.width >= 1440
+          ? ['quickstart', 'sim', 'studio', 'viz', 'library', 'docs', 'about', 'blog', 'more']
+          : ['quickstart', 'sim', 'studio', 'more']);
+        if (path.startsWith('/docs')) {
+          expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor), 'the chosen look\'s own ground').toBe('rgb(10, 8, 6)');
+        }
+        const drawn = first.filter(place => !place.endsWith('not drawn')).length;
+        // On a phone the docs show no side menu; every other part is there from the first frame.
+        expect(drawn, first.join('\n')).toBe(viewport.width < 1100 ? parts.filter(part => !part.startsWith('.site-menu')).length : parts.length);
+
+        release();
+        await page.waitForLoadState('load');
+        await ready(page);
+        await expect(page.locator('html'), 'the scripts have run').not.toHaveAttribute('data-keys', /.*/);
+        expect(await placesOf(page, parts)).toEqual(first);
+        expect(await keysShown(page)).toEqual(keys);
+        expect(errors).toEqual([]);
+      } finally {
+        await close();
+      }
+    });
+  }
+}
+
+test('a key whose script does not load is not left standing', async ({ browser }) => {
+  const { page, close } = await open(browser, 'dark', { viewport: { width: 1440, height: 900 } });
+  try {
+    await page.route(/\/brand\/(?:site-pages|digital-twin-page)\.js/, route => route.abort());
+    for (const [path, key] of [['/contact', '.sp-copy'], ['/faq', '.sp-faq-find'], ['/digital-twin', '.lp-copy'], ['/docs/modules.html', '.pdh-home-search']] as const) {
+      await page.goto(path);
+      await expect(page.locator(key).first(), path).toBeHidden();
+    }
+  } finally {
+    await close();
+  }
+});
 
 for (const viewport of VIEWPORTS) {
   for (const look of LOOKS) {
