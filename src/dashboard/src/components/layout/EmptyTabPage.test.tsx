@@ -9,7 +9,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import * as React from 'react';
 import { EmptyTabPage } from './EmptyTabPage.js';
 
-void React;
+// The page's parts are compiled with the classic JSX transform under the test runner.
+(globalThis as { React?: unknown }).React = React;
 
 const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
 
