@@ -130,6 +130,9 @@ export function openingFrame(url: URL, { run, last = false, other = false }: Kno
       return query.get('tab') === 'log' || query.get('sub') === 'log' ? 'settings:log' : 'settings';
     case 'quickstart':
       return query.get('make') === 'twin' ? 'quickstart:twin' : 'quickstart';
+    case 'chat':
+      // An address that names a person opens on the conversation with them, as the panel reads it (readChatPlace, tab-routing.ts).
+      return query.get('agent') ? 'chat:person' : 'chat';
     default:
       return tab;
   }

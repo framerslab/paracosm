@@ -29,12 +29,13 @@ import { RunLink, settingsPanelId, SettingsTabRow, settingsTabId, type SettingsV
 import { OFFLINE, runsNow, SETTINGS_DID_NOT_LOAD, type FreeRunFacts } from './settingsWords';
 import { StoredData, type StoredDataProps } from './StoredData';
 import { useConsentCover } from './useConsentCover';
+import { useRunAwaited } from './useRunAwaited';
 import { useTabKeys, type KeyName } from './useTabKeys';
 import { WebSearch } from './WebSearch';
 import styles from './SettingsScreen.module.scss';
 
 export interface SettingsPanelProps {
-  /** What the page knows of the feed the events come from, which the log reads for its waiting, failed and missing states. */
+  /** What the page knows of the feed the run comes from: the log reads its waiting, failed and missing states, and Stored data whether a run is on its way. */
   logFeed?: LogFeed;
   /** What this browser keeps, and how the page lets go of it. */
   storedData?: Omit<StoredDataProps, 'hosted' | 'waiting' | 'adminWrite'>;
@@ -115,6 +116,7 @@ export function SettingsPanel({
   const provider = runs.by === 'free' || runs.by === 'unknown' ? undefined : runs.provider;
 
   useConsentCover(root);
+  const runAwaited = useRunAwaited(logFeed);
   // The tab row's right end, where the open Event log writes its count.
   const [logCount, setLogCount] = useState<HTMLElement | null>(null);
 
@@ -169,7 +171,7 @@ export function SettingsPanel({
                   <StoredData
                     {...storedData}
                     hosted={server.status === 'ready' ? server.hostedDemo === true : undefined}
-                    waiting={server.status === 'loading'}
+                    waiting={server.status === 'loading' || runAwaited}
                     adminWrite={server.adminWrite === true}
                   />
                 )}

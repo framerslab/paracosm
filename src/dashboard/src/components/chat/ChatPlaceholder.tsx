@@ -160,16 +160,20 @@ export function PeopleWaiting({ example = true, children }: { example?: boolean;
   );
 }
 
-/** Chat's placeholder: the whole tab, with nobody chosen. On a phone, its one column. */
-export function ChatPlaceholder() {
+/**
+ * Chat's placeholder: the whole tab. `view` is what the tab opens on, which a
+ * phone shows alone in its one column: the people, with three of them to
+ * start with, or the conversation with the person the address names.
+ */
+export function ChatPlaceholder({ view = 'people' }: { view?: 'people' | 'conversation' }) {
   return (
     <div className={own.page} data-chat-place="page">
-      <div className={styles.layout} data-view="people">
+      <div className={styles.layout} data-view={view}>
         <div className={styles.people}>
           <h2 className={styles.heading}>{words.HEADING}</h2>
-          <PeopleWaiting><div className={own.onPhone}><FirstWaiting /></div></PeopleWaiting>
+          <PeopleWaiting>{view === 'people' && <div className={own.onPhone}><FirstWaiting /></div>}</PeopleWaiting>
         </div>
-        <div className={styles.place}><FirstWaiting /></div>
+        <div className={styles.place}>{view === 'people' ? <FirstWaiting /> : <div className={own.fill}><ConversationWaiting /></div>}</div>
       </div>
     </div>
   );

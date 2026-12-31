@@ -38,7 +38,7 @@ import {
   type ChatPlace,
 } from '../../tab-routing';
 import { useMediaQuery } from '../viz/grid/useMediaQuery';
-import { PlaceholderFrame, useLoadingPhase } from '../shared/Loading';
+import { PlaceholderFrame, useLoadingPhase, useRetry } from '../shared/Loading';
 import { AllowanceWaiting, ConversationWaiting, FirstWaiting, PeopleWaiting } from './ChatPlaceholder';
 import { ColonyMap, MAP_RING_LIMIT } from './ColonyMap';
 import { PersonTurns } from './PersonTurns';
@@ -2024,30 +2024,35 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
     </div>
   );
 
-  /** Whether the people are being read: a saved run's, or the example run's. A run whose first turn plays, or a read that failed, says so instead. */
-  const peopleOnTheWay = shows && !colony && (readingSaved ? !savedRunFailed : showsExample && example.status !== 'failed');
-  const phase = useLoadingPhase(peopleOnTheWay, { key: 'chat-people', stallMs: 0 });
+  /** Whether the panel waits for the saved run's people. An address that asks for the example run waits for that one's, whatever run is on its way. */
+  const awaitsSaved = readingSaved && !exampleAsked;
+  const peopleAwaited = shows && !colony && (awaitsSaved ? !savedRunFailed : showsExample && example.status !== 'failed');
+  const [retries, retryPeople] = useRetry(awaitsSaved ? onRetrySavedRun : retryExample);
+  // A run can take long to read on a slow line, so neither read is cut short: the wait is counted, anew for each run and for each Try again.
+  const awaitedRun = awaitsSaved ? savedRun : EXAMPLE_RUN;
+  const waitedTooLong = useLoadingPhase(peopleAwaited, { key: `chat-people:${awaitedRun}`, restart: `${awaitedRun}:${retries}` }) === 'stalled';
+  /** Whether the read is taking too long, which is said with Try again as a failure is. An example run that is in is about to be drawn. */
+  const peopleStalled = waitedTooLong && (awaitsSaved || !exampleIn);
+  /** Whether the people are being read. A run whose first turn plays, and a read that failed or takes too long, say so instead. */
+  const peopleOnTheWay = peopleAwaited && !peopleStalled;
   // The address names a person and has not been read yet: their conversation takes the place, not the people to start with.
   const opensOnPerson = active && !addressRead && (peopleOnTheWay || colony !== undefined) && selected === null
     && readChatPlace(window.location.href).agent !== null;
   /** What stands in the people column, or the conversation's place, while there is nobody to list. */
   const noPeople = shows && !colony && (
-    readingSaved && savedRunFailed ? (
-      <div className={styles.stateBlock} role="alert">
-        <p className={styles.problem}><WarningGlyph />{words.PEOPLE_FAILED}</p>
+    awaitsSaved && !peopleOnTheWay ? (
+      <div className={styles.stateBlock} role={peopleStalled ? 'status' : 'alert'}>
+        <p className={styles.problem}><WarningGlyph />{peopleStalled ? words.PEOPLE_STALLED : words.PEOPLE_FAILED}</p>
         {onRetrySavedRun && (
           <p className={styles.keys}>
-            <button type="button" className={styles.textKey} onClick={onRetrySavedRun}>{words.TRY_AGAIN}</button>
+            <button type="button" className={styles.textKey} onClick={retryPeople}>{words.TRY_AGAIN}</button>
           </p>
         )}
       </div>
     ) : peopleOnTheWay ? (
-      <>
-        <span className="sr-only" role="status">{words.READING_PEOPLE}</span>
-        <PlaceholderFrame phase={phase}>
-          <PeopleWaiting example={!readingSaved}>{phone && <FirstWaiting line={freeLine} />}</PeopleWaiting>
-        </PlaceholderFrame>
-      </>
+      <PlaceholderFrame phase="placeholder">
+        <PeopleWaiting example={!awaitsSaved}>{phone && <FirstWaiting line={freeLine} />}</PeopleWaiting>
+      </PlaceholderFrame>
     ) : waitingForRun && !exampleMeanwhile ? (
       <div className={styles.stateBlock} role="status">
         <p className={styles.body}>{words.BEFORE_TURN_ONE}</p>
@@ -2056,10 +2061,10 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
         </button>
       </div>
     ) : (
-      <div className={styles.stateBlock} role="alert">
-        <p className={styles.problem}><WarningGlyph />{words.EXAMPLE_FAILED}</p>
+      <div className={styles.stateBlock} role={peopleStalled ? 'status' : 'alert'}>
+        <p className={styles.problem}><WarningGlyph />{peopleStalled ? words.EXAMPLE_STALLED : words.EXAMPLE_FAILED}</p>
         <p className={styles.keys}>
-          <button type="button" className={styles.textKey} onClick={retryExample}>{words.TRY_AGAIN}</button>
+          <button type="button" className={styles.textKey} onClick={retryPeople}>{words.TRY_AGAIN}</button>
           {startRunLink}
         </p>
       </div>
@@ -2090,6 +2095,8 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
       data-view={(inConversation || opensOnPerson) && phone ? 'conversation' : 'people'}
       onKeyDown={beside ? onEscape : undefined}
     >
+      {/* Outside the two columns: a phone hides one of them, the people's where the address names a person. */}
+      {peopleOnTheWay && <span className="sr-only" role="status">{words.READING_PEOPLE}</span>}
       <section className={styles.people} aria-label={words.PEOPLE}>
         {beside && (
           <div className={styles.titleRow}>
@@ -2829,7 +2836,7 @@ export function ChatPanel({ state, active, beside, opened, ask: askedFor, onClos
         ) : (
           // With nobody to list, the people column says what failed or is not here yet.
           opensOnPerson || (peopleOnTheWay && !phone) ? (
-            <PlaceholderFrame phase={phase === 'idle' ? 'placeholder' : phase} className={ownStyles.fill}>
+            <PlaceholderFrame phase="placeholder" className={ownStyles.fill}>
               {opensOnPerson ? <ConversationWaiting /> : <FirstWaiting line={freeLine} />}
             </PlaceholderFrame>
           ) : !phone && firstScreen

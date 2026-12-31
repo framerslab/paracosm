@@ -250,9 +250,6 @@ export type BandState = Stage | 'running' | 'ready' | 'waiting' | 'unloaded' | '
 /** The band's layout: phone from 320 px, narrow from 600, tablet from 768, desktop from 1,100, wide from 1,440. */
 type Layout = 'phone' | 'narrow' | 'tablet' | 'desktop' | 'wide';
 
-/** The turns the run line's outlines are drawn for while the scenario has not loaded. */
-const LOADING_TURNS = 6;
-
 export function useLayout(): Layout {
   const narrow = useMediaQuery('(min-width: 600px)');
   const tablet = useMediaQuery('(min-width: 768px)');
@@ -1078,8 +1075,9 @@ export function StartBand({ entry, shown = true, impressions, size, onStart, onB
       estimate={estimate}
       runLine={(
         <RunLine
-          turns={launch ? launch.turns : LOADING_TURNS}
-          end={size > 2 ? RUN_END.report : RUN_END.verdict}
+          turns={launch ? launch.turns : null}
+          // Whose keys the run uses decides its size: a run on the host's is a pair, whatever the address asks for.
+          end={!payerKnown ? null : size > 2 ? RUN_END.report : RUN_END.verdict}
           outline={waitingDrawn}
         />
       )}

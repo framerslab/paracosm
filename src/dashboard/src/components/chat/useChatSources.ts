@@ -50,6 +50,26 @@ let heldRecord: ChatExampleRecord | null = null;
 export const exampleRunHeld = (): boolean => heldRecord !== null;
 
 /**
+ * Asks for the example run's record and gives `land` what came of it, ready
+ * or failed. A record may take long on a slow line, so the read has no limit:
+ * the panel counts the wait. What it returns lets go of the request, and
+ * nothing of it lands after that.
+ */
+export function askExampleRun(land: (next: ChatExampleState) => void): () => void {
+  const request = new AbortController();
+  earlyFetch(EXAMPLE_RUN_ADDRESS, { signal: request.signal })
+    .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
+    .then((record: unknown): ChatExampleState => {
+      if (!isChatExampleRecord(record)) throw new Error('not a run record');
+      heldRecord = record;
+      return { status: 'ready', record };
+    })
+    .catch((): ChatExampleState => ({ status: 'failed' }))
+    .then(next => { if (!request.signal.aborted) land(next); });
+  return () => request.abort();
+}
+
+/**
  * The example run's record, fetched once it is wanted: when Chat is the
  * open tab and shows no run of the visitor's. The home page never asks for
  * it.
@@ -58,26 +78,24 @@ export const exampleRunHeld = (): boolean => heldRecord !== null;
  */
 export function useChatExampleRun(wanted: boolean): { state: ChatExampleState; retry: () => void } {
   const [state, setState] = useState<ChatExampleState>(() => (heldRecord ? { status: 'ready', record: heldRecord } : { status: 'idle' }));
-  // One request at a time: the state it sets must not start a second one.
-  const asking = useRef(false);
+  // One request at a time, by the way to let go of it: the state it sets must not start a second one.
+  const letGo = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!wanted || state.status !== 'idle' || asking.current) return;
-    asking.current = true;
+    if (!wanted || state.status !== 'idle' || letGo.current) return;
     setState({ status: 'loading' });
-    earlyFetch(EXAMPLE_RUN_ADDRESS)
-      .then(response => (response.ok ? response.json() : Promise.reject(new Error(String(response.status)))))
-      .then((record: unknown) => {
-        if (!isChatExampleRecord(record)) throw new Error('not a run record');
-        heldRecord = record;
-        setState({ status: 'ready', record });
-      })
-      .catch(() => setState({ status: 'failed' }))
-      .finally(() => { asking.current = false; });
+    letGo.current = askExampleRun(next => {
+      letGo.current = null;
+      setState(next);
+    });
   }, [wanted, state.status]);
 
-  /** Try again: the next render asks for the record once more. */
-  const retry = useCallback(() => setState({ status: 'idle' }), []);
+  /** Try again: a request still out is let go of, and the next render asks for the record once more. */
+  const retry = useCallback(() => {
+    letGo.current?.();
+    letGo.current = null;
+    setState({ status: 'idle' });
+  }, []);
   return { state, retry };
 }
 
@@ -145,7 +163,7 @@ function retryAfter(failures: number): number {
  * where it wrote one, and reads none until that hour ends.
  *
  * @param wanted Whether Chat is the open tab.
- * @returns The figures, and `asked`: true while the first read of them is out, so the screen keeps their line's place.
+ * @returns The figures, and `asked`: true while the first read of them is out and no answer has brought them, so the screen keeps their line's place.
  */
 export function useChatAllowance(wanted: boolean): {
   allowance: ChatAllowance | null;
@@ -207,7 +225,8 @@ export function useChatAllowance(wanted: boolean): {
     return () => window.clearTimeout(timer);
   }, [wanted, resetAt]);
 
-  return { allowance, asked, setAllowance };
+  // An answer to a question can bring the figures before the first read does.
+  return { allowance, asked: asked && allowance === null, setAllowance };
 }
 
 /**

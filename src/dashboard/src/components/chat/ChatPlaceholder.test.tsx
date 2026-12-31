@@ -26,6 +26,14 @@ test('the three columns stand with their headings and the notice, as the page of
   for (const box of ['chat-colonies', 'chat-map', 'chat-people', 'chat-starters', 'chat-turns']) assert.ok(html.includes(`data-placeholder-box="${box}"`), box);
 });
 
+test('opened on a person, it holds the place of their conversation, which a phone shows alone, and nobody to start with', () => {
+  const html = renderToStaticMarkup(<ChatPlaceholder view="conversation" />);
+  assert.match(html, /data-view="conversation"/);
+  for (const box of ['chat-people', 'chat-person']) assert.ok(html.includes(`data-placeholder-box="${box}"`), box);
+  assert.ok(!wordsOf(html).includes('Who do you want to ask?'));
+  assert.match(renderToStaticMarkup(<ChatPlaceholder />), /data-view="people"/);
+});
+
 test('no word of a run, and no count of free messages, is said before it is read', () => {
   const words = wordsOf(renderToStaticMarkup(<ChatPlaceholder />));
   for (const early of ['Aria Chen', 'Mars Genesis', 'free messages', 'example run', 'Landfall', 'alive']) assert.ok(!words.includes(early), early);

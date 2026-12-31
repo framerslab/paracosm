@@ -57,6 +57,7 @@ const FRAMES: Record<string, ReactElement> = {
   'library:run': <LibraryPlaceholder opens="run" />,
   'library:table': <LibraryPlaceholder opens="table" />,
   chat: <ChatPlaceholder />,
+  'chat:person': <ChatPlaceholder view="conversation" />,
   settings: <SettingsPlaceholder />,
   'settings:log': <SettingsPlaceholder view="log" />,
   studio: <StudioPlaceholder />,
