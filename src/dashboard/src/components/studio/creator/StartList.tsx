@@ -12,6 +12,7 @@
  * @module paracosm/dashboard/studio/creator/StartList
  */
 import * as React from 'react';
+import { within } from '../../../within.js';
 import styles from './StartList.module.scss';
 import { BUILTINS_HEAD, OWN_STARTS, START_FROM } from '../startWords.js';
 import { BUILTIN_STARTS, figuresLine, type BuiltinStart } from './builtinStarts.js';
@@ -48,19 +49,22 @@ const sourcesComing = new Map<string, Promise<Record<string, unknown>>>();
 function sourceOf(id: string): Promise<Record<string, unknown>> {
   const held = sourceCache.get(id);
   if (held) return Promise.resolve(held);
-  const coming = sourcesComing.get(id) ?? readSource(id).finally(() => { sourcesComing.delete(id); });
+  const coming = sourcesComing.get(id) ?? within(signal => readSource(id, signal))
+    .then(source => {
+      sourceCache.set(id, source);
+      return source;
+    })
+    .finally(() => { sourcesComing.delete(id); });
   sourcesComing.set(id, coming);
   return coming;
 }
 
-async function readSource(id: string): Promise<Record<string, unknown>> {
-  const response = await fetch(`/scenario/source?${new URLSearchParams({ id, shipped: '1' })}`);
+async function readSource(id: string, signal: AbortSignal): Promise<Record<string, unknown>> {
+  const response = await fetch(`/scenario/source?${new URLSearchParams({ id, shipped: '1' })}`, { signal });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const answer = await response.json() as { source?: unknown };
   if (typeof answer.source !== 'object' || answer.source === null || Array.isArray(answer.source)) throw new Error('no source');
-  const source = answer.source as Record<string, unknown>;
-  sourceCache.set(id, source);
-  return source;
+  return answer.source as Record<string, unknown>;
 }
 
 interface Row {
@@ -114,31 +118,27 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
     if (row.builtin && online) sourceOf(row.builtin.id).catch(() => { /* A press asks again, and says so. */ });
   };
 
-  // A built-in's file read after the list has gone (another file opened,
-  // the tab left) opens nothing: the person has moved on.
-  const mounted = React.useRef(true);
-  React.useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
+  // A new choice or leaving the list retires the last press, even if its file comes in later.
+  const choice = React.useRef(0);
+  React.useLayoutEffect(() => () => {
+    choice.current += 1;
   }, []);
 
   const open = async (row: Row) => {
-    if (opening) return;
+    const press = ++choice.current;
+    setNotOpened(null);
+    setOpening(row.builtin?.id ?? null);
     if (row.key === 'blank') return onOpen({ text: BLANK_SCENARIO_TEXT, filename: 'Blank' }, 'blank');
     if (row.key === 'template') return onOpen({ text: TEMPLATE_SCENARIO_TEXT, filename: 'Template' }, 'template');
     const builtin = row.builtin!;
-    setNotOpened(null);
-    setOpening(builtin.id);
     try {
       const source = await sourceOf(builtin.id);
-      if (!mounted.current) return;
+      if (press !== choice.current) return;
       onOpen({ text: scenarioText(copyOfScenario(source)), filename: `${builtin.name} copy`, copyOf: builtin.id }, 'builtin');
     } catch {
-      if (mounted.current) setNotOpened(builtin.id);
+      if (press === choice.current) setNotOpened(builtin.id);
     } finally {
-      if (mounted.current) setOpening(null);
+      if (press === choice.current) setOpening(null);
     }
   };
 
