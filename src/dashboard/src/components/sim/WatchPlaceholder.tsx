@@ -50,7 +50,8 @@ export function watchOpens(href: string): WatchOpens {
 /** As many turns as the demo's run has: the line under the marks starts and ends where theirs does. */
 const TURNS_LIKE = 6;
 const ARCHETYPES_LIKE = ['The Visionary', 'The Engineer'] as const;
-const DECISION_LIKE = 'Land at the northern rim and force the colony onto the high-upside frontier position, with every reserve spent on the first year.';
+/** Two lines and no more: a line cut off would end in an ellipsis that no bar covers. */
+const DECISION_LIKE = 'Land at the northern rim and force the colony onto the frontier.';
 /** Four figures as the demo's scenario names them, each with a value as long as its own. */
 const FIGURES_LIKE = [['Population', '30'], ['Morale', '99%'], ['Food Reserve', '20.8 months'], ['Power', '556.3 kW']] as const;
 const PLACES = [0, 1] as const;
