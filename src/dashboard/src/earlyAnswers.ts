@@ -9,16 +9,20 @@
  * finger comes to it ({@link readEarly}), which the tab then takes in place of
  * its own ({@link earlyFetch}).
  *
- * Both are of the moment they were read: an answer older than
- * {@link EARLY_LIFE_MS} is not used, and one read early serves one read.
+ * Both are of the moment they were read: a page older than
+ * {@link BOOT_LIFE_MS} is not read from, and a read made early serves one
+ * view, which opens within {@link EARLY_LIFE_MS} of it. A view that asks again
+ * after a change drops what was read before it ({@link forgetEarly}).
  *
  * @module paracosm/dashboard/earlyAnswers
  */
 
 /** The element the server writes the answers into (src/server/dashboard-page.ts). */
 export const BOOT_ANSWERS_ID = 'boot-answers';
-/** How long an answer read before it was asked for may stand in for a read. */
-export const EARLY_LIFE_MS = 10_000;
+/** How long the answers the page came with may stand in for a read. */
+export const BOOT_LIFE_MS = 10_000;
+/** How long a read made as a key was come to waits for the press: a later one opens the tab on a read of its own. */
+export const EARLY_LIFE_MS = 3_000;
 
 /** What the server writes into the page, each under the address that answers it. */
 export interface BootAnswers {
@@ -51,11 +55,11 @@ function readBoot(): BootAnswers | null {
 
 /**
  * What the server wrote into the page for `name`; undefined where it wrote
- * nothing, and once the page is older than {@link EARLY_LIFE_MS}, when a view
+ * nothing, and once the page is older than {@link BOOT_LIFE_MS}, when a view
  * that opens reads it afresh.
  */
 export function bootAnswer<Name extends keyof BootAnswers>(name: Name): BootAnswers[Name] | undefined {
-  if (now() > EARLY_LIFE_MS) return undefined;
+  if (now() > BOOT_LIFE_MS) return undefined;
   if (boot === undefined) boot = readBoot();
   return boot?.[name];
 }
@@ -76,14 +80,36 @@ export function takeBootAnswer<Name extends keyof BootAnswers>(name: Name): Boot
 /** The reads asked for early, by address. */
 const early = new Map<string, { at: number; answer: Promise<Response | null> }>();
 
+/** The whole answer to `path`, its body with it, so that whoever takes it waits for nothing more; null for a read that failed. */
+async function wholeAnswer(path: string): Promise<Response | null> {
+  try {
+    const response = await fetch(path, { cache: 'no-store' });
+    // A 403 is an answer too: this server keeps that list to itself, which the view reads as it is.
+    if (!response.ok && response.status !== 403) return null;
+    const { status, headers } = response;
+    return new Response(await response.arrayBuffer(), { status, headers });
+  } catch {
+    return null;
+  }
+}
+
 /** Asks for `path` now, for the view that is about to read it. A read already on its way or just in is not asked for twice. */
 export function readEarly(path: string): void {
   const held = early.get(path);
   if (held && now() - held.at < EARLY_LIFE_MS) return;
-  early.set(path, {
-    at: now(),
-    // A 403 is an answer too: this server keeps that list to itself, which the view reads as it is.
-    answer: fetch(path, { cache: 'no-store' }).then(response => (response.ok || response.status === 403 ? response : null), () => null),
+  early.set(path, { at: now(), answer: wholeAnswer(path) });
+}
+
+/** Drops an early read of `path`: what it asked about has changed since, or the view is asking for it anew. */
+export function forgetEarly(path: string): void {
+  early.delete(path);
+}
+
+/** Rejects when `signal` aborts, for a wait on something that does not listen to it. */
+export function whenAborted(signal: AbortSignal): Promise<never> {
+  return new Promise((_, reject) => {
+    if (signal.aborted) reject(signal.reason);
+    else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   });
 }
 
@@ -91,14 +117,14 @@ export function readEarly(path: string): void {
  * `fetch` for a read that {@link readEarly} may have asked for: the early
  * answer where there is a fresh one, else a read of its own. An early read
  * that failed is asked for again here, so a view sees only its own failures;
- * a refusal (403) is the answer it would get again.
+ * a refusal (403) is the answer it would get again. A view that leaves
+ * (`init.signal`) leaves an early read too: nothing of it lands afterwards.
  */
 export async function earlyFetch(path: string, init?: RequestInit): Promise<Response> {
   const held = early.get(path);
   early.delete(path);
   if (held && now() - held.at < EARLY_LIFE_MS) {
-    const answer = await held.answer;
-    init?.signal?.throwIfAborted();
+    const answer = await (init?.signal ? Promise.race([held.answer, whenAborted(init.signal)]) : held.answer);
     if (answer) return answer;
   }
   return fetch(path, init);

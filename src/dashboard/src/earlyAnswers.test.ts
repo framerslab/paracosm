@@ -1,7 +1,7 @@
 /** The answers the page has before a view asks: what the server wrote, and what was read early. */
 import test, { beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { BOOT_ANSWERS_ID, bootAnswer, earlyFetch, readEarly, resetEarlyAnswersForTest, takeBootAnswer } from './earlyAnswers.js';
+import { BOOT_ANSWERS_ID, bootAnswer, earlyFetch, forgetEarly, readEarly, resetEarlyAnswersForTest, takeBootAnswer } from './earlyAnswers.js';
 
 const page = (text: string | null) => {
   (globalThis as { document?: unknown }).document = { getElementById: (id: string) => (id === BOOT_ANSWERS_ID && text !== null ? { textContent: text } : null) };
@@ -59,7 +59,7 @@ test('an early read that failed, or grew old, is asked for again by the view', a
   status = 200;
   assert.equal((await earlyFetch('/a')).status, 200);
   readEarly('/b');
-  now = 10_001;
+  now = 3_001;
   status = 404;
   assert.equal((await earlyFetch('/b')).status, 404, 'the old answer is not used');
   status = 403;
@@ -67,4 +67,23 @@ test('an early read that failed, or grew old, is asked for again by the view', a
   await new Promise(resolve => setImmediate(resolve));
   status = 500;
   assert.equal((await earlyFetch('/c')).status, 403, 'a refusal is an answer, not a failure');
+});
+
+test('a view that leaves, or asks again after a change, gets nothing of an early read', async () => {
+  let answer!: (response: Response) => void;
+  mock.method(globalThis, 'fetch', () => new Promise<Response>(resolve => { answer = resolve; }));
+  readEarly('/a');
+  const view = new AbortController();
+  const read = earlyFetch('/a', { signal: view.signal });
+  view.abort();
+  await assert.rejects(read, { name: 'AbortError' });
+  answer(new Response('{"late":true}'));
+
+  mock.restoreAll();
+  mock.method(performance, 'now', () => 500);
+  let asked = 0;
+  mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ n: ++asked })));
+  readEarly('/sessions');
+  forgetEarly('/sessions');
+  assert.deepEqual(await (await earlyFetch('/sessions')).json(), { n: 2 }, 'the list is read again after a delete');
 });

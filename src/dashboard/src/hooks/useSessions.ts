@@ -11,7 +11,7 @@
  * @module paracosm/cli/dashboard/hooks/useSessions
  */
 import { useEffect, useSyncExternalStore } from 'react';
-import { bootAnswer, earlyFetch } from '../earlyAnswers';
+import { bootAnswer, earlyFetch, forgetEarly } from '../earlyAnswers';
 
 /** Mirror of the server-side SessionMeta returned by GET /sessions. */
 export interface StoredSessionMeta {
@@ -80,8 +80,12 @@ export interface SavedSessionsSnapshot {
 export interface SavedSessionsStore {
   getSnapshot: () => SavedSessionsSnapshot;
   subscribe: (listener: () => void) => () => void;
-  /** Fetches the list; the answer to the newest fetch wins. */
-  refresh: () => Promise<void>;
+  /**
+   * Fetches the list; the answer to the newest fetch wins. `opening` says a
+   * view opens on it, which may take an answer read a moment before; every
+   * other fetch follows a change and reads the list as it is now.
+   */
+  refresh: (opening?: boolean) => Promise<void>;
 }
 
 /**
@@ -90,7 +94,7 @@ export interface SavedSessionsStore {
  * server's 503 (no session store); `error` is any other failure, which
  * keeps the sessions read before: a failed refresh says nothing of them.
  */
-export function createSavedSessionsStore(load: () => Promise<Response>, first?: StoredSessionMeta[]): SavedSessionsStore {
+export function createSavedSessionsStore(load: (opening: boolean) => Promise<Response>, first?: StoredSessionMeta[]): SavedSessionsStore {
   let snapshot: SavedSessionsSnapshot = first ? { sessions: first, status: 'ready' } : { sessions: [], status: 'loading' };
   const listeners = new Set<() => void>();
   let latest = 0;
@@ -104,10 +108,10 @@ export function createSavedSessionsStore(load: () => Promise<Response>, first?: 
       listeners.add(listener);
       return () => { listeners.delete(listener); };
     },
-    async refresh() {
+    async refresh(opening = false) {
       const request = ++latest;
       try {
-        const res = await load();
+        const res = await load(opening);
         if (request !== latest) return;
         if (res.status === 503) return set({ sessions: [], status: 'unavailable' });
         if (!res.ok) return set({ sessions: snapshot.sessions, status: 'error' });
@@ -139,7 +143,11 @@ function bootSessions(): StoredSessionMeta[] | undefined {
 }
 
 /** The page's saved-run list. */
-export const savedSessions = createSavedSessionsStore(() => earlyFetch('/sessions'), bootSessions());
+export const savedSessions = createSavedSessionsStore((opening) => {
+  if (opening) return earlyFetch('/sessions');
+  forgetEarly('/sessions');
+  return fetch('/sessions');
+}, bootSessions());
 
 /**
  * The page's saved-run list, fetched when the calling picker mounts, unless
@@ -155,7 +163,7 @@ export function useSessions(): SessionsState {
   const snapshot = useSyncExternalStore(savedSessions.subscribe, savedSessions.getSnapshot, savedSessions.getSnapshot);
   useEffect(() => {
     if (bootSessions() !== undefined && savedSessions.getSnapshot().status === 'ready') return;
-    void savedSessions.refresh();
+    void savedSessions.refresh(true);
   }, []);
   return { sessions: snapshot.sessions, status: snapshot.status, refresh: refreshSavedSessions };
 }
