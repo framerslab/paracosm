@@ -7,6 +7,10 @@
  * packages (5.3.0) ship them. Both are licensed under the SIL Open Font
  * License 1.1: LICENSE-Inter.txt and LICENSE-JetBrains-Mono.txt beside
  * this file.
+ *
+ * The server sends the font files with a cache life of 30 days
+ * (src/server/server-app.ts). A file whose bytes change takes a new name,
+ * here and wherever a page preloads it, so no visitor keeps the old one.
  */
 
 @font-face {
@@ -46,25 +50,49 @@
 }
 
 /*
- * @capsizecss/metrics 4.5.0, regular faces. Size-adjust is the target's
- * normalized average glyph width divided by the fallback's. Each vertical
- * override is the target metric divided by its units per em and size-adjust.
- * Liberation Sans and Liberation Mono share the corresponding fallback widths.
+ * The faces a page is set in until its own arrive: a face of the visitor's
+ * computer, sized so that a line keeps its length and its height when the
+ * real one lands. Every font stack names them straight after the real face.
+ *
+ * Each size-adjust is the real face's average glyph width over the local
+ * face's, weighted by the letters of the home page's text and the README.
+ * Each vertical override is the real face's metric over its units per em and
+ * the size-adjust. The figures are read from the woff2 files beside this one
+ * and from Arial, Arial Bold and Courier New. Inter is wider at 600 than at
+ * 400, so its headings and keys have a face of their own over Arial Bold.
+ * Liberation Sans and Liberation Mono have Arial's and Courier New's widths,
+ * and Courier New has JetBrains Mono's. The unicode-range keeps each to the
+ * letters the real files hold, so an arrow or a tick they lack is drawn by
+ * the visitor's own fonts, whichever face is up.
  */
 @font-face {
   font-family: 'Inter Fallback';
-  src: local('Arial'), local('Liberation Sans');
-  size-adjust: 107.12%;
-  ascent-override: 90.44%;
-  descent-override: 22.52%;
-  line-gap-override: 0.00%;
+  font-weight: 100 500;
+  src: local('Arial'), local('ArialMT'), local('Liberation Sans'), local('LiberationSans');
+  size-adjust: 107.31%;
+  ascent-override: 90.28%;
+  descent-override: 22.48%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-02CC,U+02CE-02DF,U+1E00-1EFF,U+2000-206F,U+20A0-20C0,U+2122,U+2212,U+2215;
+}
+
+@font-face {
+  font-family: 'Inter Fallback';
+  font-weight: 600 900;
+  src: local('Arial Bold'), local('Arial-BoldMT'), local('Liberation Sans Bold'), local('LiberationSans-Bold');
+  size-adjust: 102.1%;
+  ascent-override: 94.88%;
+  descent-override: 23.62%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-02CC,U+02CE-02DF,U+1E00-1EFF,U+2000-206F,U+20A0-20C0,U+2122,U+2212,U+2215;
 }
 
 @font-face {
   font-family: 'JetBrains Mono Fallback';
-  src: local('Courier New'), local('Liberation Mono');
+  src: local('Courier New'), local('CourierNewPSMT'), local('Liberation Mono'), local('LiberationMono');
   size-adjust: 99.98%;
   ascent-override: 102.02%;
-  descent-override: 30.00%;
-  line-gap-override: 0.00%;
+  descent-override: 30%;
+  line-gap-override: 0%;
+  unicode-range: U+0000-02CC,U+02CE-02DF,U+1E00-1EFF,U+2000-206F,U+20A0-20C0,U+2122,U+2212,U+2215;
 }

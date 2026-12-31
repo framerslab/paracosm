@@ -24,8 +24,8 @@
   --teal-d: #2a5f5f;
   --green: #6aad48;
   --pc-line: #f5f0e4;
-  --mono: 'JetBrains Mono', 'SF Mono', Menlo, monospace;
-  --sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --mono: 'JetBrains Mono', 'JetBrains Mono Fallback', 'SF Mono', Menlo, monospace;
+  --sans: 'Inter', 'Inter Fallback', system-ui, -apple-system, sans-serif;
   --grad: linear-gradient(135deg, #e06530, #e8b44a, #4ca8a8);
 
   /* Type scale — mirrors src/cli/dashboard/src/theme/tokens.css so
@@ -1017,7 +1017,7 @@ html:not(.js) .rv {
   font-size: var(--font-xl);
   margin: 0;
   color: var(--t1, #f5f0e4);
-  font-family: var(--sans, 'Inter', system-ui, sans-serif);
+  font-family: var(--sans, 'Inter', 'Inter Fallback', system-ui, sans-serif);
   font-weight: 600;
 }
 
@@ -1026,14 +1026,14 @@ html:not(.js) .rv {
   color: var(--t2, #d8ccb0);
   margin: 0;
   line-height: 1.55;
-  font-family: var(--sans, 'Inter', system-ui, sans-serif);
+  font-family: var(--sans, 'Inter', 'Inter Fallback', system-ui, sans-serif);
 }
 
 .use-case code {
   background: var(--bg, #0a0806);
   padding: 1px 6px;
   border-radius: 3px;
-  font-family: var(--mono, 'JetBrains Mono', monospace);
+  font-family: var(--mono, 'JetBrains Mono', 'JetBrains Mono Fallback', monospace);
   font-size: var(--font-sm);
   color: var(--amber, #e8b44a);
 }
@@ -1256,7 +1256,7 @@ html:not(.js) .rv {
   text-transform: uppercase;
 }
 .compare-summary-title {
-  font-family: 'Inter', sans-serif;
+  font-family: 'Inter', 'Inter Fallback', sans-serif;
   font-size: clamp(18px, 2.4vw, 22px);
   font-weight: 700;
   color: var(--t1);
@@ -1634,6 +1634,12 @@ html.light { color-scheme: light; }
   pointer-events: none;
 }
 .lp-install-field:focus { outline: none; }
+/* A key that needs the page's script is written hidden. While the page is
+   read (the root's data-keys, set in the head and taken off once the page's
+   scripts have run) it stands in its place already, so nothing appears or
+   moves when the script shows it. A key whose script did not run is hidden
+   again, as it is with scripts off. */
+html[data-keys] :is(.lp-copy, .lp-field-copy, .lp-code-copy)[hidden] { display: inline-block; }
 .lp-copy.lp-copied { color: var(--lp-amber); }
 .lp-copy-status {
   position: absolute;
@@ -3019,6 +3025,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
    7:1 the page holds its words to. */
 .sp-main .sp-copy { gap: 10px; min-height: 56px; padding: 8px 20px; background: var(--lp-ground); color: var(--lp-ink); border-color: var(--lp-ink); font: 600 var(--lp-read)/1.2 var(--sans); }
 .sp-main .sp-copy[hidden] { display: none; }
+html[data-keys] .sp-main .sp-copy[hidden] { display: inline-flex; }
 .sp-main .sp-copy:hover { text-decoration: none; background: var(--lp-panel); }
 .sp-copy svg { flex: none; }
 .lp-sec .sp-copy-status { flex-basis: 100%; min-height: 1.4em; font: var(--lp-type-note); color: var(--lp-ink); }
@@ -3072,6 +3079,7 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 }
 .sp-faq-find { position: relative; display: flex; align-items: center; }
 .sp-faq-find[hidden] { display: none; }
+html[data-keys] .sp-faq-find[hidden] { display: flex; }
 .sp-faq-find svg { position: absolute; left: 14px; color: var(--lp-ink); pointer-events: none; }
 .sp-faq-find input {
   box-sizing: border-box;
@@ -3107,9 +3115,9 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 @media (max-width: 1099.98px) {
   .sp-faq-nav { display: flex; align-items: center; gap: 4px; margin-top: 16px; }
   .lp-sec .sp-faq-nav ul { flex: 1 1 auto; min-width: 0; margin-top: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
-  .sp-faq-step:not([hidden]) {
+  .sp-faq-step:not([hidden]) { display: grid; }
+  .sp-faq-nav .sp-faq-step {
     flex: none;
-    display: grid;
     place-items: center;
     width: 44px;
     height: 44px;
@@ -3120,10 +3128,20 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
     border-radius: 4px;
     cursor: pointer;
   }
-  .sp-faq-step:disabled { color: var(--lp-quiet); border-color: var(--lp-rule); cursor: default; }
+  .sp-faq-nav .sp-faq-step:disabled { color: var(--lp-quiet); border-color: var(--lp-rule); cursor: default; }
   .sp-faq-nav li { flex: none; }
   .lp-sec .sp-faq-nav a { padding: 4px 10px; border-left: 0; border-bottom: 3px solid transparent; font-size: var(--lp-small); white-space: nowrap; }
   .lp-sec .sp-faq-nav a[aria-current] { border-bottom-color: var(--lp-amber); }
+}
+/* From the first frame, before the page's script marks the group in view and
+   shows the row's two keys: the first group is marked, and on a phone, where
+   the groups are always wider than the row, both keys stand, the first one
+   waiting at the row's start. */
+html[data-keys] .lp-sec .sp-faq-nav li:first-child a { border-left-color: var(--lp-amber); }
+@media (max-width: 1099.98px) { html[data-keys] .lp-sec .sp-faq-nav li:first-child a { border-bottom-color: var(--lp-amber); } }
+@media (max-width: 599.98px) {
+  html[data-keys] .sp-faq-nav .sp-faq-step[hidden] { display: grid; }
+  html[data-keys] .sp-faq-nav .sp-faq-step[hidden][data-step="-1"] { color: var(--lp-quiet); border-color: var(--lp-rule); }
 }
 .sp-faq-groups { display: grid; gap: 48px; min-width: 0; }
 .sp-group { min-width: 0; }
@@ -3320,6 +3338,8 @@ html:not(.js) .lp-example + .lp-example { margin-top: 24px; }
 .sp-clip-row .sp-clip-play { grid-area: auto; box-sizing: border-box; min-height: 48px; width: var(--sp-clip-key); padding: 4px 8px; white-space: normal; overflow-wrap: anywhere; line-height: 1.2; text-align: center; }
 .sp-clip-row .sp-clip-play[hidden] { display: none; }
 .sp-clip-play[hidden] + .sp-clip-lines { grid-column: 1 / -1; }
+html[data-keys] .sp-clip-row .sp-clip-play[hidden] { display: inline-flex; }
+html[data-keys] .sp-clip-play[hidden] + .sp-clip-lines { grid-column: auto; }
 .sp-clip-lines { min-width: 0; }
 /* The fold's title row is as tall as Play the clip (48 px) and centres its words, so the key and the title stay on one line of sight when the title wraps to two lines at 320 px. */
 .lp-sec .sp-clip-lines > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 2px 0; box-sizing: border-box; list-style: none; font: 600 var(--lp-small)/22px var(--sans); color: var(--lp-ink); cursor: pointer; touch-action: manipulation; }
