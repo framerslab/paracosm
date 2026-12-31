@@ -719,7 +719,8 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   const openingExample = !waiting ? undefined
     : selectedKey?.startsWith(EXAMPLE_PREFIX) ? selectedKey.slice(EXAMPLE_PREFIX.length)
       : selectedKey === null && noRunSeen ? examples.examples?.[0]?.id : undefined;
-  React.useEffect(() => { if (openingExample) readEarly(savedRunPath(openingExample)); }, [openingExample]);
+  // A recording never changes, so the read serves the panel however long the lists take.
+  React.useEffect(() => { if (openingExample) readEarly(savedRunPath(openingExample), 60_000); }, [openingExample]);
 
   const linkOpen = React.useRef(new URLSearchParams(window.location.search).get('runId'));
   React.useEffect(() => {

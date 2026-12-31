@@ -78,7 +78,7 @@ export function takeBootAnswer<Name extends keyof BootAnswers>(name: Name): Boot
 }
 
 /** The reads asked for early, by address. */
-const early = new Map<string, { at: number; answer: Promise<Response | null> }>();
+const early = new Map<string, { until: number; answer: Promise<Response | null> }>();
 
 /** The whole answer to `path`, its body with it, so that whoever takes it waits for nothing more; null for a read that failed. */
 async function wholeAnswer(path: string): Promise<Response | null> {
@@ -93,11 +93,16 @@ async function wholeAnswer(path: string): Promise<Response | null> {
   }
 }
 
-/** Asks for `path` now, for the view that is about to read it. A read already on its way or just in is not asked for twice. */
-export function readEarly(path: string): void {
+/**
+ * Asks for `path` now, for the view that is about to read it. A read already
+ * on its way or just in is not asked for twice. `life` is how long the answer
+ * waits for that view: longer for one that cannot change, such as a finished
+ * run's recording.
+ */
+export function readEarly(path: string, life = EARLY_LIFE_MS): void {
   const held = early.get(path);
-  if (held && now() - held.at < EARLY_LIFE_MS) return;
-  early.set(path, { at: now(), answer: wholeAnswer(path) });
+  if (held && now() < held.until) return;
+  early.set(path, { until: now() + life, answer: wholeAnswer(path) });
 }
 
 /** Drops an early read of `path`: what it asked about has changed since, or the view is asking for it anew. */
@@ -123,7 +128,7 @@ export function whenAborted(signal: AbortSignal): Promise<never> {
 export async function earlyFetch(path: string, init?: RequestInit): Promise<Response> {
   const held = early.get(path);
   early.delete(path);
-  if (held && now() - held.at < EARLY_LIFE_MS) {
+  if (held && now() < held.until) {
     const answer = await (init?.signal ? Promise.race([held.answer, whenAborted(init.signal)]) : held.answer);
     if (answer) return answer;
   }
