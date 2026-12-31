@@ -108,18 +108,6 @@ html.light {
 .sh-bar *::before,
 .sh-bar *::after { box-sizing: border-box; }
 
-/* A move from one page of the site to another. The browser keeps the page on
-   screen until the next one has its first frame, then shows that one at once,
-   as a press on a tab does: no empty page stands between them and the header,
-   the same on both, does not move. A browser without view transitions changes
-   pages as it always has. */
-@view-transition { navigation: auto; }
-::view-transition-group(*),
-::view-transition-old(*),
-::view-transition-new(*) { animation: none; }
-::view-transition-old(*) { display: none; }
-::view-transition-new(*) { mix-blend-mode: normal; }
-
 .sh-bar {
   position: sticky;
   top: 0;
