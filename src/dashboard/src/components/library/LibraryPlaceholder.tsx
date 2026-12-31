@@ -7,7 +7,10 @@
  * field, a filter and a view switch are not in it, since a first visit has
  * none.
  *
- * Pure: no read, no hook and no prop, so the page can be sent with it drawn.
+ * An address can say more: one with a run open (`runId`) gives a narrow window
+ * to that run alone, and the table view (`view=table`) takes the whole width.
+ *
+ * Pure: it reads nothing of the page, so the page can be sent with it drawn.
  * Each block that stands for a box of the page's carries
  * `data-placeholder-box` with that box's name.
  *
@@ -61,10 +64,19 @@ function OpenRun() {
   );
 }
 
+/** What the Library opens on: its list, a run of it, or the table. */
+export type LibraryOpens = 'list' | 'run' | 'table';
+
+/** Which of them an address opens. */
+export function libraryOpens(href: string): LibraryOpens {
+  const query = new URL(href).searchParams;
+  return query.get('runId') ? 'run' : query.get('view') === 'table' ? 'table' : 'list';
+}
+
 /** The Library before it knows which of its two pages it is. */
-export function LibraryPlaceholder() {
+export function LibraryPlaceholder({ opens = 'list' }: { opens?: LibraryOpens }) {
   return (
-    <div className={tabStyles.tab} data-waiting="">
+    <div className={tabStyles.tab} data-waiting="" data-opens={opens}>
       <div className={tabStyles.header}><h2 className={tabStyles.title} data-placeholder-box="library-title">Library</h2></div>
       <div className={tabStyles.split}>
         <div className={tabStyles.listColumn}>
@@ -79,7 +91,7 @@ export function LibraryPlaceholder() {
             </table>
           </div>
         </div>
-        <OpenRun />
+        {opens !== 'table' && <OpenRun />}
       </div>
     </div>
   );

@@ -19,7 +19,7 @@
  * test-pictures/chat-first-visit/.
  */
 import { test, expect, type Browser, type Locator, type Page, type Request, type TestInfo } from '@playwright/test';
-import { boxesOf, holdReads, withoutBootAnswers } from '../support/boot-answers.js';
+import { boxesOf, holdReads } from '../support/waiting-screens.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The example run is asked on a local server whose agent calls no model.');
 
@@ -520,7 +520,6 @@ for (const size of [WIDE, PHONE]) {
     const { context, page } = await openChat(browser, info, size, 'dark', '/sim?tab=library');
     const phone = size.width < 600;
     try {
-      await withoutBootAnswers(page);
       const release = await holdReads(page, '/chat-example-run.json', '/rate-limit');
       await page.goto('/sim?tab=chat');
       const chat = chatOf(page);
@@ -556,7 +555,6 @@ for (const size of [WIDE, PHONE]) {
 test('a count of the free messages that comes late takes the place its line kept', async ({ browser }, info) => {
   const { context, page } = await openChat(browser, info, WIDE, 'dark', '/sim?tab=library');
   try {
-    await withoutBootAnswers(page);
     const release = await holdReads(page, '/rate-limit');
     await page.goto('/sim?tab=chat');
     // The people wait a moment for the count, and then no longer.

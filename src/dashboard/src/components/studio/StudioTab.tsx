@@ -73,6 +73,9 @@ function latestCopyOf(id: string): KeptScenario | undefined {
   return Object.values(readKept()).filter(entry => entry.copyOf === id).sort((a, b) => b.editedAt - a.editedAt)[0];
 }
 
+/** How long the creator's place waits for a scenario the address names before the start screen stands in for it. */
+const ADDRESS_OPENING_MS = 1_000;
+
 /** Opens saved Watch runs and shows Studio's artifact viewer and Branches. */
 export function StudioTab({ initialSubTab = 'author', openedByAddress = false, beginFile, openRun, runLive, openingRun }: StudioTabProps): JSX.Element {
   // Edit this scenario opens on the Author tab, whatever tab the page was loaded on.
@@ -110,9 +113,19 @@ export function StudioTab({ initialSubTab = 'author', openedByAddress = false, b
   const [loaded, setLoaded] = React.useState<LoadedState | null>(null);
   /** The scenario open in the creator: its text, what its head shows until it has a title, the browser's copy when it opened from one, and the scenario it is a new copy of. */
   const [scenario, setScenario] = React.useState<{ text: string; filename: string; kept?: KeptScenario | null; copyOf?: string; opened: number } | null>(null);
-  /** True while a scenario the address names is being read: the creator's place waits for it, so the start screen does not show first and give way. */
+  /**
+   * True for the first moment that a scenario the address names is being read:
+   * the creator's place waits for it, so the start screen does not show first
+   * and give way. A read that takes longer hands the visitor the start screen,
+   * to go on from while it lasts.
+   */
   const [addressOpening, setAddressOpening] = React.useState(() => typeof window !== 'undefined'
     && (editRequestFrom(window.location.href) !== null || scenarioFromHref(window.location.href) !== null));
+  React.useEffect(() => {
+    if (!addressOpening) return undefined;
+    const timer = window.setTimeout(() => setAddressOpening(false), ADDRESS_OPENING_MS);
+    return () => window.clearTimeout(timer);
+  }, [addressOpening]);
   /** The id an address named that neither this browser nor this server holds. */
   const [notFound, setNotFound] = React.useState<string | null>(null);
   /** The part the reference's Edit this part in Studio asked to show. */

@@ -2391,7 +2391,8 @@ function AppContent() {
               onDismiss={() => setBannerDismissed(true)}
             />
           ) : null}
-          {activeTab !== 'sim' && replaySessionId && sse.status === 'replay_not_found' ? (
+          {/* Watch and Visualization say it in their own panels. */}
+          {activeTab !== 'sim' && activeTab !== 'viz' && replaySessionId && sse.status === 'replay_not_found' ? (
             <ReplayNotFoundBanner replaySessionId={replaySessionId} />
           ) : null}
           <TopBar

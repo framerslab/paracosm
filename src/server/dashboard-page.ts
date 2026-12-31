@@ -112,6 +112,8 @@ export function openingFrame(url: URL, run: boolean): string {
     case 'studio':
       if (query.get('tab') === 'branches' || query.get('sub') === 'branches') return 'studio:branches';
       return query.get('scenario') || query.get('edit') ? 'studio:scenario' : 'studio';
+    case 'library':
+      return query.get('runId') ? 'library:run' : query.get('view') === 'table' ? 'library:table' : 'library';
     case 'settings':
       return query.get('tab') === 'log' || query.get('sub') === 'log' ? 'settings:log' : 'settings';
     case 'quickstart':

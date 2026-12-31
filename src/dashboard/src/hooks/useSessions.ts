@@ -133,7 +133,10 @@ export function createSavedSessionsStore(load: (opening: boolean) => Promise<Res
  */
 export async function refreshOnSimSaved(store: SavedSessionsStore, data: unknown): Promise<void> {
   const status = data && typeof data === 'object' ? (data as { status?: unknown }).status : undefined;
-  if (status === 'saved' || status === 'titled') await store.refresh();
+  if (status !== 'saved' && status !== 'titled') return;
+  // A list read ahead of a press lacks the run that has just been saved.
+  forgetEarly();
+  await store.refresh();
 }
 
 /** The list the server wrote into the page, while the page is new; undefined where it wrote none. */

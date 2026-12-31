@@ -52,7 +52,7 @@
  */
 import { mkdirSync } from 'node:fs';
 import { test, expect, type Browser, type Locator, type Page, type APIRequestContext } from '@playwright/test';
-import { boxesOf, holdReads } from '../support/boot-answers.js';
+import { boxesOf, holdReads } from '../support/waiting-screens.js';
 import { GREY_MOVED, changedShare, greysOf } from '../support/field-change.js';
 import { REJECTED_TOOL, RUN_LABELS } from '../support/run-view.js';
 

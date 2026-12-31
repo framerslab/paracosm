@@ -207,12 +207,16 @@
 // The tab before it knows its page (LibraryPlaceholder.tsx), drawn by the
 // stylesheet alone: the open run stands beside the list from the window's
 // width that gives the tab 1,100 px between its gutters (LibraryTab.tsx's
-// BESIDE_FROM), and is not drawn under it.
+// BESIDE_FROM), and is not drawn under it, unless the address opens that run,
+// which then has the tab to itself. The table takes the whole width.
 .tab[data-waiting] {
-  @media (min-width: 1148px) { @include beside; }
+  &:not([data-opens='table']) {
+    @media (min-width: 1148px) { @include beside; }
+  }
 
   @media (max-width: 1147.98px) {
-    > .split > :not(.listColumn) { display: none; }
+    &:not([data-opens='run']) > .split > :not(.listColumn),
+    &[data-opens='run'] > .split > .listColumn { display: none; }
   }
 }
 

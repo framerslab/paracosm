@@ -55,6 +55,8 @@ test('the frame follows what the address asks for and whether there is a run', (
   assert.equal(frame('/sim?tab=studio&scenario=mars-genesis'), 'studio:scenario');
   assert.equal(frame('/sim?tab=log'), 'settings:log');
   assert.equal(frame('/sim?tab=library'), 'library');
+  assert.equal(frame('/sim?tab=library&view=table'), 'library:table');
+  assert.equal(frame('/sim?tab=library&view=table&runId=abc'), 'library:run');
 });
 
 test('a saved run has its line over the tab\'s frame on every tab, and its status line under Watch and Reports', () => {

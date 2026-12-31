@@ -20,6 +20,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { bootAnswer } from '../../../earlyAnswers';
 import { savedSessions, useSessions, type SessionsStatus, type StoredSessionMeta } from '../../../hooks/useSessions';
+import { within } from '../../../within';
 import type { ServerKeys } from '../../settings/runChoices';
 import { readListedProviders, type ListedProvider } from '../../settings/providers';
 
@@ -217,8 +218,10 @@ const COUNT_RETRY_MAX_MS = 15_000;
 /** One read of GET /rate-limit, checked. It changes nothing on the page. */
 async function readRateLimit(): Promise<RateLimitState> {
   try {
-    const res = await fetch('/rate-limit', { cache: 'no-store' });
-    return res.ok ? parseRateLimit(await res.json()) : { status: 'error' };
+    return await within(async signal => {
+      const res = await fetch('/rate-limit', { cache: 'no-store', signal });
+      return res.ok ? parseRateLimit(await res.json()) : { status: 'error' } as const;
+    });
   } catch {
     return { status: 'error' };
   }
@@ -357,8 +360,10 @@ export function ServerFactsProvider({ children }: { children: ReactNode }) {
     let timer: number | undefined;
     let wait = SETTINGS_RETRY_FIRST_MS;
     const read = () => {
-      fetch('/admin-config', { cache: 'no-store' })
-        .then(async (res) => (res.ok ? parseAdminConfig(await res.json()) : ({ status: 'error' } as const)))
+      within(async signal => {
+        const res = await fetch('/admin-config', { cache: 'no-store', signal });
+        return res.ok ? parseAdminConfig(await res.json()) : { status: 'error' } as const;
+      })
         .catch(() => ({ status: 'error' } as const))
         .then((state) => {
           if (cancelled) return;

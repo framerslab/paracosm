@@ -175,7 +175,7 @@ import { DEFAULT_MODELS } from '../../src/cli/sim-config.js';
 import { compileScenario } from '../../src/engine/compiler/index.js';
 import { QUICKSTART_TEMPLATES } from '../../src/dashboard/src/components/quickstart/quickstart-templates.js';
 import { test, expect, type Browser, type BrowserContext, type Locator, type Page, type Route, type TestInfo } from '@playwright/test';
-import { boxesOf, holdReads, withoutBootAnswers } from '../support/boot-answers.js';
+import { boxesOf, holdReads } from '../support/waiting-screens.js';
 import { openTab } from '../support/frame.js';
 import { FIRST_SCREEN, axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { spacingFaults } from '../support/readability.js';
@@ -255,7 +255,6 @@ function screenTest(
     const offset = index * 3 + info.retry;
     const network = offset < 254 ? '198.51.100' : '192.0.2';
     await context.setExtraHTTPHeaders({ 'x-real-ip': `${network}.${1 + offset % 254}` });
-    await withoutBootAnswers(page);
     await body({ page, context, browser }, info);
   });
 }

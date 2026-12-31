@@ -22,7 +22,6 @@
  * is the people who reacted, as it is for a run that captured none.
  */
 import { test, expect, type Page, type Request } from '@playwright/test';
-import { withoutBootAnswers } from '../support/boot-answers.js';
 import { openTab } from '../support/frame.js';
 import { keptRows, pressWatch } from '../support/library.js';
 import { frameCount, openHeldFeed } from '../support/held-feed.js';
@@ -442,7 +441,6 @@ test("a live run on the host's key: the answer that spends the hour's last free 
   await page.route('**/events', route => route.fulfill({ status: 200, headers: { 'Content-Type': 'text/event-stream' }, body }));
   const resetAt = Date.now() + 30 * 60 * 1000;
   // The hour as the page reads it when Chat opens: one free message left.
-  await withoutBootAnswers(page);
   await page.route('**/rate-limit', route => route.fulfill({
     status: 200,
     headers: { 'Content-Type': 'application/json' },

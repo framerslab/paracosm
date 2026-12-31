@@ -1836,6 +1836,8 @@ for (const width of [390, 1440]) {
         await page.context().setOffline(false);
         // On the start too, the reference is words alone and says when it comes back.
         await creator(page).getByRole('button', { name: 'All scenarios' }).click();
+        // The built-ins' files come once the start is up, and those go on opening offline.
+        await expect.poll(() => page.evaluate(() => performance.getEntriesByType('resource').filter(({ name }) => name.includes('/scenario/source?')).length)).toBeGreaterThanOrEqual(8);
         await page.context().setOffline(true);
         await expect(page.getByText('Opens when you are back online.')).toBeVisible();
         await expect(page.getByRole('link', { name: named, exact: true })).toHaveCount(0);

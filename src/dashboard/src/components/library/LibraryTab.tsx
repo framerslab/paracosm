@@ -715,7 +715,7 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
   // The example that will stand open is read while the tab still waits: the
   // one a link names, or the first, which a first visit opens by itself, once
   // nothing says that this visitor has a run.
-  const noRunSeen = wide && !filtersActive && history.length === 0 && sessionsRead && savedRows.length === 0 && (groups.answer?.total ?? 0) === 0;
+  const noRunSeen = wide && !filtersActive && history.length === 0 && sessionsRead && sessions.sessions.every(meta => meta.pinned) && (groups.answer?.total ?? 0) === 0;
   const openingExample = !waiting ? undefined
     : selectedKey?.startsWith(EXAMPLE_PREFIX) ? selectedKey.slice(EXAMPLE_PREFIX.length)
       : selectedKey === null && noRunSeen ? examples.examples?.[0]?.id : undefined;
@@ -742,7 +742,9 @@ export function LibraryTab({ savedRuns }: { savedRuns?: SavedRunsProps } = {}): 
     return (
       <div className={styles.waiting} role="status">
         <span className="sr-only">{TAB_LOADING}</span>
-        <PlaceholderFrame phase="placeholder" className={styles.waiting} data-testid="library-placeholder"><LibraryPlaceholder /></PlaceholderFrame>
+        <PlaceholderFrame phase="placeholder" className={styles.waiting} data-testid="library-placeholder">
+          <LibraryPlaceholder opens={selectedKey !== null ? 'run' : view === 'table' ? 'table' : 'list'} />
+        </PlaceholderFrame>
       </div>
     );
   }

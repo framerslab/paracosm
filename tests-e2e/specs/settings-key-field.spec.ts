@@ -10,7 +10,6 @@
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { marsScenario } from '../../src/engine/scenarios/index.js';
-import { withoutBootAnswers } from '../support/boot-answers.js';
 import { measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { openTab, scaleText, SERVERS } from '../support/frame.js';
 import { FIGURES, measureText, saidOf, settle, spacingFaults } from '../support/readability.js';
@@ -34,7 +33,6 @@ test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'These checks need the hosted fix
 test.use({ baseURL: SERVER, deviceScaleFactor: 2 });
 
 async function atLimit(page: Page) {
-  await withoutBootAnswers(page);
   await page.route('**/rate-limit', async route => {
     const response = await route.fetch();
     await route.fulfill({ response, json: { ...await response.json(), allowed: false, remaining: 0 } });

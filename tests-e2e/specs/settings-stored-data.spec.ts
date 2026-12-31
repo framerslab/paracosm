@@ -23,7 +23,6 @@
  * answered here; no request reaches a model.
  */
 import { expect, test, type Page } from '@playwright/test';
-import { withoutBootAnswers } from '../support/boot-answers.js';
 import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
 import { openTab, SERVERS } from '../support/frame.js';
 import { frameCount, openHeldFeed } from '../support/held-feed.js';
@@ -106,7 +105,6 @@ async function openStored(page: Page, { look = 'dark', width = 1440, kept = 0, r
     };
   }, { look, kept, token, full, ring: RING });
   if (admin) {
-    await withoutBootAnswers(page);
     await page.route('**/admin-config', async route => {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...await response.json() as object, adminWrite: true } });

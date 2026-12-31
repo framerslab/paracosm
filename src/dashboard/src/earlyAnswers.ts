@@ -105,9 +105,10 @@ export function readEarly(path: string, life = EARLY_LIFE_MS): void {
   early.set(path, { until: now() + life, answer: wholeAnswer(path) });
 }
 
-/** Drops an early read of `path`: what it asked about has changed since, or the view is asking for it anew. */
-export function forgetEarly(path: string): void {
-  early.delete(path);
+/** Drops an early read of `path`, or every one: what was asked about has changed since, or the view is asking for it anew. */
+export function forgetEarly(path?: string): void {
+  if (path === undefined) early.clear();
+  else early.delete(path);
 }
 
 /** Rejects when `signal` aborts, for a wait on something that does not listen to it. */

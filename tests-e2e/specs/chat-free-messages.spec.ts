@@ -18,7 +18,6 @@
  * Pictures go to test-pictures/chat-free-messages/.
  */
 import { test, expect, type Browser, type BrowserContext, type Page, type Request, type TestInfo } from '@playwright/test';
-import { withoutBootAnswers } from '../support/boot-answers.js';
 
 test.skip(!!process.env.PARACOSM_E2E_BASE_URL, 'The example run is asked on a local server whose agent calls no model.');
 
@@ -307,7 +306,6 @@ test("every figure is the server's: a server that allows 10 an hour says 10 in e
   try {
     const page = await context.newPage();
     const resetAt = Date.now() + 40 * 60_000;
-    await withoutBootAnswers(page);
     await page.route('**/rate-limit', async route => {
       const response = await route.fetch();
       await route.fulfill({ response, json: { ...await response.json(), chat: { limit: 10, remaining: 10, resetAt } } });

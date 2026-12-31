@@ -15,7 +15,7 @@ import type { StudioTabProps } from './components/studio/StudioTab';
 import { EmptyTab } from './components/layout/EmptyTab';
 import { lazyTab } from './components/layout/lazyTab';
 import { readChatEarly } from './components/chat/readChatEarly';
-import { LibraryPlaceholder } from './components/library/LibraryPlaceholder';
+import { LibraryPlaceholder, libraryOpens } from './components/library/LibraryPlaceholder';
 import { readLibraryEarly } from './components/library/readLibraryEarly';
 import { ReportsPlaceholder } from './components/reports/ReportsPlaceholder';
 import { SettingsPlaceholder } from './components/settings/SettingsPlaceholder';
@@ -25,6 +25,7 @@ import { VizEmpty, VizPlaceholder } from './components/viz/VizPlaceholder';
 import { readEarly } from './earlyAnswers';
 import type { GameState } from './hooks/useGameState';
 import type { DashboardTab } from './tab-routing';
+import { inTurnWhenIdle } from './whenIdle';
 
 /** Whether a run's own frames have reached the page. */
 const runIn = (state: GameState): boolean => Object.values(state.actors).some(actor => actor.events.length > 0);
@@ -46,7 +47,7 @@ export const SwarmViz = lazyTab<SwarmVizProps, 'SwarmViz'>(
 type LibraryTabProps = NonNullable<Parameters<typeof import('./components/library/LibraryTab').LibraryTab>[0]>;
 export const LibraryTab = lazyTab<LibraryTabProps, 'LibraryTab'>(
   () => import('./components/library/LibraryTab'), 'LibraryTab',
-  () => <LibraryPlaceholder />,
+  () => <LibraryPlaceholder opens={libraryOpens(window.location.href)} />,
 );
 export const SettingsPanel = lazyTab<SettingsPanelProps, 'SettingsPanel'>(
   () => import('./components/settings/SettingsPanel'), 'SettingsPanel',
@@ -90,29 +91,11 @@ export function tabNear(tab: DashboardTab, page: { ownRun: boolean }): void {
   FIRST_READS[tab]?.(page);
 }
 
-/** Whether the browser asks sites to spare its connection. */
-function sparesData(): boolean {
-  return (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData === true;
-}
-
 /**
  * Asks for every tab's file once the page has nothing better to do, one after
  * the other, and returns what calls that off. A browser that spares its
  * connection fetches a tab's file as its key is come to, and not before.
  */
 export function loadTabsWhenIdle(): () => void {
-  if (sparesData()) return () => {};
-  let off = false;
-  const loadAll = async () => {
-    for (const code of Object.values(CODE)) {
-      if (off || navigator.onLine === false) return;
-      await code.load();
-    }
-  };
-  if (typeof window.requestIdleCallback === 'function') {
-    const idle = window.requestIdleCallback(() => { void loadAll(); }, { timeout: 3_000 });
-    return () => { off = true; window.cancelIdleCallback(idle); };
-  }
-  const timer = setTimeout(() => { void loadAll(); }, 1_500);
-  return () => { off = true; clearTimeout(timer); };
+  return inTurnWhenIdle(Object.values(CODE).map(code => () => code.load()));
 }

@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderToStaticMarkup } from 'react-dom/server';
 import * as React from 'react';
-import { LibraryPlaceholder } from './LibraryPlaceholder.js';
+import { LibraryPlaceholder, libraryOpens } from './LibraryPlaceholder.js';
 import { ColoniesPlaceholder, RankedPlaceholder } from './ColoniesPlaceholder.js';
 
 // The dashboard's parts are compiled with the classic JSX transform under the test runner.
@@ -40,4 +40,12 @@ test('the ranked leaders\' block is as tall as their list: a row a leader and it
   assert.equal(height(4), '194');
   assert.equal(height(5), '240');
   assert.equal(height(300), '240');
+});
+
+test('an address with a run open, or the table view, waits in that page', () => {
+  assert.equal(libraryOpens('http://localhost/sim?tab=library'), 'list');
+  assert.equal(libraryOpens('http://localhost/sim?tab=library&view=table'), 'table');
+  assert.equal(libraryOpens('http://localhost/sim?tab=library&view=table&runId=a'), 'run');
+  assert.match(renderToStaticMarkup(<LibraryPlaceholder opens="run" />), /data-opens="run"[\s\S]*data-placeholder-box="run-panel"/);
+  assert.doesNotMatch(renderToStaticMarkup(<LibraryPlaceholder opens="table" />), /run-panel/, 'the table has no run beside it');
 });

@@ -42,7 +42,7 @@ import { DEFAULT_MODELS } from '../../src/runtime/economics/default-models.js';
 import { resolveEconomicsProfile, resolveVerdictModel, type SimulationEconomicsProfileId } from '../../src/runtime/economics/economics-profile.js';
 import { MODEL_PRICING } from '../../src/runtime/economics/pricing.js';
 import { axeFindings, measureReadability, rowsOnOneRow } from '../support/first-screen-measure.js';
-import { boxesOf, holdReads, withoutBootAnswers } from '../support/boot-answers.js';
+import { boxesOf, holdReads } from '../support/waiting-screens.js';
 import { openTab, scaleText, SERVERS } from '../support/frame.js';
 import { frameCount, openHeldFeed } from '../support/held-feed.js';
 import { measureTargets, settle, spacingFaults } from '../support/readability.js';
@@ -185,7 +185,6 @@ async function openSettings(page: Page, {
     refused: refused ? JSON.stringify({ [refused]: credentialFingerprint(KEYS[refused]) }) : null,
     choice: provider || webSearch !== undefined ? JSON.stringify({ ...(provider ? { provider } : {}), ...(webSearch === undefined ? {} : { webSearch }) }) : null,
   });
-  if (config || rate) await withoutBootAnswers(page);
   if (config) await layOver(page, '/admin-config', config);
   if (rate) await layOver(page, '/rate-limit', rate);
   if (run) feeds.push(await openHeldFeed(page, runFrames(run === true ? {} : run)));
@@ -369,7 +368,6 @@ test('with no connection the status says so, rows work, and the server lets go o
 test('settings that did not load say so where the status stands, and a key is saved all the same', async ({ page }) => {
   let failing = true;
   let asked = 0;
-  await withoutBootAnswers(page);
   await page.route('**/admin-config', route => {
     asked += 1;
     return failing ? route.fulfill({ status: 503 }) : route.continue();
@@ -406,7 +404,6 @@ for (const width of [390, 1440]) {
       const other = first === '/admin-config' ? '/rate-limit' : '/admin-config';
       await page.setViewportSize(sizeAt(width));
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      await withoutBootAnswers(page);
       await layOver(page, '/rate-limit', { allowed: true, remaining: 3, limit: 3 });
       const answerFirst = await holdReads(page, first);
       const answerOther = await holdReads(page, other);

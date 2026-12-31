@@ -12,6 +12,7 @@
  * @module paracosm/dashboard/studio/creator/StartList
  */
 import * as React from 'react';
+import { inTurnWhenIdle } from '../../../whenIdle.js';
 import { within } from '../../../within.js';
 import styles from './StartList.module.scss';
 import { BUILTINS_HEAD, OWN_STARTS, START_FROM } from '../startWords.js';
@@ -112,6 +113,9 @@ export function StartList({ onOpen }: StartListProps): JSX.Element {
       builtin,
     })),
   ];
+
+  // The built-ins' files come once the screen is up and the page idle, so a press opens one at once, and the list goes on opening them offline.
+  React.useEffect(() => (online ? inTurnWhenIdle(BUILTIN_STARTS.map(({ id: builtin }) => () => sourceOf(builtin))) : undefined), [online]);
 
   /** The pointer or the keyboard has come to a row: its file is asked for, for the press that may follow. */
   const near = (row: Row) => {
