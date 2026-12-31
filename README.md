@@ -405,6 +405,8 @@ cp .env.example .env  # add OPENAI_API_KEY or ANTHROPIC_API_KEY
 npm run dashboard     # opens http://localhost:3456
 ```
 
+`dashboard:build` also writes `tab-frames.json` beside the bundle: what each tab shows before its script runs, which the server puts into the page it sends. Run it again after a change to a tab's placeholder.
+
 The dashboard ships Studio, a creator for writing, opening, checking and running custom worlds from the browser, plus the live Branches view for forks.
 
 ### Run: Simulation and Digital twin

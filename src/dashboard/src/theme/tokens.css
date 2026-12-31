@@ -62,18 +62,22 @@
 
   /* The line over a saved run, taken away earlier in this session (index.html). */
   :root[data-saved-line-away] .boot-frame > [data-saved-line] { display: none; }
-  /* The page that says there is no run, in a tab that knows of one the server does not find by its cookie. */
-  :root[data-run-near]:not([data-launch]) .boot-frame[data-boot-frame='empty'] { visibility: hidden; }
-  /* A launch that opened this page (index.html): its wait stands in the frame's place. The rules win over the frames' own. */
-  .boot-frame > [data-launch] { display: none; }
-  :root[data-launch] .boot-frame:has(> [data-launch]) > :not([data-launch]) { display: none !important; }
+  /* What only the browser knows of (index.html) stands in the frame's place: the wait of a launch that opened this page,
+     or, where the server finds no run by its cookie, the wait for the one this tab knows of. The rules win over the frames' own. */
+  .boot-frame > :is([data-launch], [data-near]) { display: none; }
+  :root[data-launch] .boot-frame:has(> [data-launch]) > :not([data-launch]),
+  :root[data-run-near]:not([data-launch]) .boot-frame:has(> [data-near]) > :not([data-near]) { display: none !important; }
   :root[data-launch='run'] .boot-frame > [data-launch='run'],
-  :root[data-launch='press'] .boot-frame > [data-launch='press'] {
+  :root[data-launch='press'] .boot-frame > [data-launch='press'],
+  :root[data-run-near='run']:not([data-launch]) .boot-frame > [data-near='run'],
+  :root[data-run-near='twin']:not([data-launch]) .boot-frame > [data-near='twin'] {
     display: flex;
     flex: 1;
     min-height: 0;
     flex-direction: column;
   }
+  /* The run's status line stands at the page's foot, however short the words over it are. */
+  .boot-frame > div > [data-placeholder-box='run-status'] { margin-block-start: auto; }
 
   /* The page's script did not load: its line stands in the frame's place, and
      the page is as tall as its words, so the analytics control under it shows. */

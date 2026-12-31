@@ -34,10 +34,14 @@ test('it names no scenario, no free run and no empty brief', () => {
   assert.doesNotMatch(html, /tabindex="0"|\bhref=/i, 'nothing in it takes the focus');
 });
 
-test('the Digital twin tab’s address opens on that tab’s heading', () => {
+test('the Digital twin tab’s address opens on that tab’s heading and its form, with every field named and none filled', () => {
   const html = renderToStaticMarkup(<RunPlaceholder section="twin" />);
   assert.match(html, /<h1[^>]*>Digital twin<\/h1>/);
   assert.ok(!html.includes('Make or choose a scenario'));
+  const words = wordsOf(html);
+  for (const said of ['Subject', 'Profile (JSON)', 'Signals (JSON)', 'Intervention', 'Adherence', 'World', 'Decider', 'Turns', 'Set turns']) assert.ok(words.includes(said), said);
+  for (const early of ['This twin runs in', 'The demo runs', 'seed 11']) assert.ok(!words.includes(early), early);
+  assert.doesNotMatch(html, /tabindex="0"|\bhref=|<textarea[^>]*>[^<]/i, 'nothing in it takes the focus or holds a value');
 });
 
 const nothing = () => undefined;

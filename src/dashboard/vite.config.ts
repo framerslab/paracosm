@@ -160,7 +160,8 @@ const tabFrames = {
       css,
       build: { ssr: 'src/shell/frames.tsx', outDir, emptyOutDir: true, minify: false, rolldownOptions: { output: { entryFileNames: 'frames.mjs' } } },
     });
-    const { renderFrames } = await import(pathToFileURL(join(outDir, 'frames.mjs')).href) as { renderFrames(): Record<string, string> };
+    // Node keeps a module by its address: each build of a watching process asks under one of its own.
+    const { renderFrames } = await import(`${pathToFileURL(join(outDir, 'frames.mjs')).href}?built=${Date.now()}`) as { renderFrames(): Record<string, string> };
     const frames = renderFrames();
     const rules = pageStyles(chunks, bundle);
     for (const [frame, html] of Object.entries(frames)) {

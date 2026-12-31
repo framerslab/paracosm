@@ -67,10 +67,11 @@ const FRAMES: Record<string, ReactElement> = {
   'saved-line:instead': <SavedRunLinePlaceholder instead />,
   'run-status': <RunStatusBarPlaceholder tab="SimView" />,
   // A launch that has just opened this page, which only the browser knows of: one of the two shows (index.html, theme/tokens.css).
+  // The run's status line stands under it from the start, as it does once the dashboard draws.
   launch: (
     <>
-      <div data-launch="run"><LaunchingRun /></div>
-      <div data-launch="press"><OnePressWait stage="starting" scenario={SCENARIO} /></div>
+      <div data-launch="run"><LaunchingRun /><RunStatusBarPlaceholder tab="SimView" /></div>
+      <div data-launch="press"><OnePressWait stage="starting" scenario={SCENARIO} /><RunStatusBarPlaceholder tab="SimView" /></div>
     </>
   ),
 };

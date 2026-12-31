@@ -8,7 +8,7 @@ import { BOOT_ANSWERS_ID, TAB_FRAMES_FILE, dashboardPageHtml, readTabFrames, typ
 
 const BUILT = '<html><head><title>x</title></head><body><div id="root"><!--dashboard:header--><div id="main-content"><!--dashboard:frame--></div></div><!--dashboard:answers--></body></html>';
 const FRAMES: TabFrames = {
-  frames: { studio: '<h2>Make a scenario</h2><p>$& and $1</p>', 'sim:empty': '<h2>No run yet.</h2>' },
+  frames: { studio: '<h2>Make a scenario</h2><p>$& and $1</p>', 'sim:empty': '<h2>No run yet.</h2>', sim: '<i>a run</i>', 'sim:other': '<i>a twin</i>' },
   files: { studio: { scripts: ['assets/StudioTab-1.js', 'assets/shared-2.js'], styles: ['assets/StudioTab-1.css'] } },
 };
 const page = (path: string, known: Parameters<typeof dashboardPageHtml>[3] = { run: false, answers: {} }, frames = FRAMES) => (
@@ -36,13 +36,13 @@ test('a tab in the page\'s own script asks for no file, and one without a frame 
   assert.doesNotMatch(page('/sim?tab=sim', { answers: {} }), /No run yet/, 'nor is one whose address names a run');
 });
 
-test('a saved run stays on the page\'s keys, and the page of no run is marked for a tab that knows of one', () => {
+test('a saved run stays on the page\'s keys, and the page of no run brings the wait for one that only the tab knows of', () => {
   const saved = page('/sim?tab=reports&replay=a%2Fb%26c');
   assert.match(saved, /data-tab="sim"[^>]*href="\/sim\?tab=sim&amp;replay=a%2Fb%26c"/);
   assert.match(saved, /data-tab="quickstart"[^>]*href="\/sim\?tab=quickstart&amp;replay=a%2Fb%26c"/);
   assert.match(page('/sim?tab=studio'), /data-tab="sim"[^>]*href="\/sim\?tab=sim"/);
-  assert.match(page('/sim?tab=sim'), /<section class="boot-frame" data-boot-frame="empty" inert/);
-  assert.match(page('/sim?tab=studio'), /<section class="boot-frame" data-boot-frame inert/);
+  assert.ok(page('/sim?tab=sim').includes('<h2>No run yet.</h2><div data-near="run"><i>a run</i></div><div data-near="twin"><i>a twin</i></div></section>'));
+  for (const known of [page('/sim?tab=studio'), page('/sim?tab=sim', { run: true, answers: {} })]) assert.ok(!known.includes('data-near'));
 });
 
 test('the answers stand in the page as data that can close no element', () => {

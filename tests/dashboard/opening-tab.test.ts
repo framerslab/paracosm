@@ -5,9 +5,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { OPENING_TABS, openingFrame, openingFrames, openingTab } from '../../src/server/dashboard-page.js';
+import { OPENING_TABS, nearFrames, openingFrame, openingFrames, openingTab } from '../../src/server/dashboard-page.js';
 import { DASHBOARD_TABS, getDashboardTabFromHref, movedRunSettingsHref, readChatPlace, savedRunPlayHref } from '../../src/dashboard/src/tab-routing.js';
 import { onePressWatchHref } from '../../src/dashboard/src/components/quickstart/first-screen/onePress.js';
+import { studioOpens } from '../../src/dashboard/src/components/studio/studioOpens.js';
 
 const ORIGIN = 'https://paracosm.example';
 const at = (path: string) => new URL(path, ORIGIN);
@@ -60,6 +61,11 @@ test('the frame follows what the address asks for and whether there is a run', (
   assert.equal(frame('/sim?tab=studio'), 'studio');
   assert.equal(frame('/sim?tab=branches'), 'studio:branches');
   assert.equal(frame('/sim?tab=studio&scenario=mars-genesis'), 'studio:scenario');
+  // The server and the tab open the same screen of Studio for an address.
+  const FRAMES = { start: 'studio', scenario: 'studio:scenario', branches: 'studio:branches' } as const;
+  for (const search of ['', '&sub=branches', '&edit=mars-genesis', '&sub=branches&edit=mars-genesis', '&edit=%20&sub=branches', '&scenario=mars-genesis&sub=branches']) {
+    assert.equal(frame(`/sim?tab=studio${search}`), FRAMES[studioOpens(at(`/sim?tab=studio${search}`).href)], search);
+  }
   assert.equal(frame('/sim?tab=log'), 'settings:log');
   assert.equal(frame('/sim?tab=library'), 'library');
   assert.equal(frame('/sim?tab=library&view=table'), 'library:table');
@@ -88,4 +94,11 @@ test('a saved run has its line over the tab\'s frame on every tab, and its statu
   assert.deepEqual(frames('/sim?tab=viz&replay=abc'), ['saved-line', 'viz']);
   assert.deepEqual(frames('/sim?tab=library&replay=abc'), ['saved-line', 'library']);
   assert.deepEqual(frames('/sim?tab=sim&replay=abc&watchTurn=1&instead=no_free_run'), ['saved-line:instead', 'sim', 'run-status']);
+});
+
+test('a tab that knows of a run the server does not find has that run\'s wait at hand, or its digital twin\'s page as a saved run\'s', () => {
+  assert.deepEqual(nearFrames(at('/sim?tab=sim')), { run: ['sim'], twin: ['saved-line', 'sim:other', 'run-status'] });
+  assert.deepEqual(nearFrames(at('/sim?tab=sim&watchTurn=end')).run, ['sim:result']);
+  assert.deepEqual(nearFrames(at('/sim?tab=reports')), { run: ['reports'], twin: ['saved-line', 'reports', 'run-status'] });
+  assert.deepEqual(nearFrames(at('/sim?tab=viz')), { run: ['viz'], twin: ['saved-line', 'viz'] });
 });

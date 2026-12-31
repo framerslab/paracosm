@@ -1,13 +1,46 @@
+import { StartWaiting } from '../quickstart/first-screen/StartWaiting';
+import { SET_TURNS } from '../quickstart/first-screen/words';
 import { Placeholder } from '../shared/Loading';
+import { WordShape } from '../shared/WordShape';
 import styles from './InterventionDemoCard.module.scss';
 import own from './TwinCardPlaceholder.module.scss';
 import { TWIN_CARD_ASIDE, TWIN_CARD_COPY, TWIN_CARD_TITLE, TWIN_EXAMPLES } from './twinCardWords';
 
+/** A field of the form by its label, with the lines of one that takes more than a line. */
+interface FieldShape { label: string; rows?: number }
+const SUBJECT: readonly FieldShape[] = [
+  { label: 'ID' }, { label: 'Name' }, { label: 'Description', rows: 3 }, { label: 'Profile (JSON)', rows: 5 }, { label: 'Signals (JSON)', rows: 4 },
+];
+const INTERVENTION: readonly FieldShape[] = [{ label: 'ID' }, { label: 'Name' }, { label: 'Description', rows: 5 }];
+/** The lines of an empty form on the hosted demo, in the world a first visit opens on, for the room of the ones that come. */
+const LINES = {
+  cap: 'The demo runs 30 of 100 colonists for 2 of 6 turns.',
+  lasts: '2 turns cover 8 years, Year 2035 to Year 2043. The change lasts 12 weeks (about 0.2 years) and ends between turns 1 and 2.',
+  run: 'This twin runs in Mars Genesis, decided by Cautious Methodical Evaluator, for 2 turns.',
+  settings: '2 turns · seed 11 · economy preset',
+} as const;
+
+/** A field's label over its box. The box is drawn empty and takes no focus: what the visitor kept in it comes with the card. */
+function Field({ label, rows, third = false }: FieldShape & { third?: boolean }) {
+  return (
+    <div className={third ? `${styles.field} ${styles.fieldThird}` : styles.field}>
+      <span className={styles.fieldLabel}>{label}</span>
+      {rows ? <textarea className={styles.textarea} rows={rows} readOnly tabIndex={-1} /> : <input className={styles.input} readOnly tabIndex={-1} />}
+    </div>
+  );
+}
+
+/** Three fields on one row. */
+const Row = ({ labels }: { labels: readonly string[] }) => (
+  <div className={styles.fieldRow}>{labels.map(label => <Field key={label} label={label} third />)}</div>
+);
+
 /**
- * The digital twin card while its code loads: its heading and what it does, in
- * the card's own classes, with blocks for the row of examples and for the two
- * columns of the form. It reads nothing of the browser, so the build can write
- * it into the page the server sends (src/shell/frames.tsx).
+ * The digital twin card while its code loads: its heading, what it does and
+ * the form with its groups and labels, in the card's own classes, with a block
+ * for the row of examples, bars for the lines that say what the form comes to,
+ * and Start's bar under it. It reads nothing of the browser, so the build can
+ * write it into the page the server sends (src/shell/frames.tsx).
  */
 export function TwinCardPlaceholder() {
   return (
@@ -22,11 +55,27 @@ export function TwinCardPlaceholder() {
           <span className={styles.presetLabel}>{TWIN_EXAMPLES}</span>
           <Placeholder className={own.examples} />
         </div>
+        <p className={styles.presetCap}><WordShape words={LINES.cap} /></p>
         <div className={styles.formGrid}>
-          <Placeholder className={own.fields} />
-          <Placeholder className={own.fields} />
+          <fieldset className={styles.formCell}>
+            <legend className={styles.formLegend}>Subject</legend>
+            {SUBJECT.map(field => <Field key={field.label} {...field} />)}
+          </fieldset>
+          <fieldset className={styles.formCell}>
+            <legend className={styles.formLegend}>Intervention</legend>
+            {INTERVENTION.map(field => <Field key={field.label} {...field} />)}
+            <Row labels={['Duration', 'Unit', 'Adherence']} />
+            <p className={styles.note}><WordShape words={LINES.lasts} /></p>
+          </fieldset>
+          <fieldset className={`${styles.formCell} ${styles.formCellWide}`}>
+            <legend className={styles.formLegend}>Run</legend>
+            <Row labels={['World', 'Decider', 'Turns']} />
+            <p className={styles.note}><WordShape words={LINES.run} /></p>
+          </fieldset>
         </div>
+        <p className={styles.note}><WordShape words={LINES.settings} /></p>
       </div>
+      <StartWaiting beside={SET_TURNS} />
     </div>
   );
 }

@@ -122,8 +122,10 @@ export function openingFrame(url: URL, { run, last = false, other = false }: Kno
     case 'viz':
       return saved || run ? tab : 'viz:empty';
     case 'studio':
+      // As the tab itself reads it (studioOpens.ts): a request to edit a scenario comes before Branches.
+      if (query.get('edit')?.trim()) return 'studio:scenario';
       if (query.get('tab') === 'branches' || query.get('sub') === 'branches') return 'studio:branches';
-      return query.get('scenario') || query.get('edit') ? 'studio:scenario' : 'studio';
+      return query.get('scenario') ? 'studio:scenario' : 'studio';
     case 'library':
       return query.get('runId') ? 'library:run' : query.get('view') === 'table' ? 'library:table' : 'library';
     case 'settings':
@@ -156,6 +158,18 @@ export function openingFrames(url: URL, runs: KnownRuns): string[] {
   ];
 }
 
+/**
+ * What stands in the place of the page of no run in a tab that knows of one
+ * the server does not find by its cookie (index.html says which it is): the
+ * wait for the run this tab holds, or for the digital twin it showed before a
+ * reload, which opens again as the saved run it was kept as.
+ */
+export function nearFrames(url: URL): Record<'run' | 'twin', string[]> {
+  const twin = new URL(url);
+  twin.searchParams.set('replay', 'kept');
+  return { run: [openingFrame(url, { run: true })], twin: openingFrames(twin, { run: true, other: true }) };
+}
+
 /** JSON that can stand in a script element: no `<` closes it, and no line separator breaks it. */
 function scriptJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
@@ -176,8 +190,10 @@ export interface DashboardKnown {
 export function dashboardPageHtml(html: string, { frames, files }: TabFrames, url: URL, known: DashboardKnown): string {
   const tab = openingTab(url);
   const runs: KnownRuns = { run: known.run !== false, last: known.last, other: known.other };
-  const empty = openingFrame(url, runs).includes(':empty');
-  const frame = openingFrames(url, runs).map(part => frames[part] ?? '').join('');
+  const drawn = (parts: string[]): string => parts.map(part => frames[part] ?? '').join('');
+  const near = openingFrame(url, runs).includes(':empty')
+    ? Object.entries(nearFrames(url)).map(([kind, parts]) => `<div data-near="${kind}">${drawn(parts)}</div>`).join('') : '';
+  const frame = drawn(openingFrames(url, runs)) + near;
   // A press on another tab before the script has drawn stays on the saved run, as the dashboard's own header does.
   const replay = url.searchParams.get('replay');
   const { scripts, styles } = files[tab] ?? { scripts: [], styles: [] };
@@ -191,7 +207,7 @@ export function dashboardPageHtml(html: string, { frames, files }: TabFrames, ur
   // Each piece goes in through a function: a `$` in it is its own and no pattern of replace().
   return html
     .replace(HEADER_PLACE, () => siteHeaderHtml({ page: 'sim', current: tab, ...(replay ? { keep: `replay=${encodeURIComponent(replay)}` } : {}) }))
-    .replace(FRAME_PLACE, () => (frame ? `<section class="boot-frame" data-boot-frame${empty ? '="empty"' : ''} inert aria-hidden="true">${frame}</section>` : ''))
+    .replace(FRAME_PLACE, () => (frame ? `<section class="boot-frame" data-boot-frame inert aria-hidden="true">${frame}</section>` : ''))
     .replace(ANSWERS_PLACE, () => `<script type="application/json" id="${BOOT_ANSWERS_ID}">${scriptJson(answers)}</script>`)
     .replace('</head>', () => `${asked}</head>`);
 }

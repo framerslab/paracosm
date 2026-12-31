@@ -119,6 +119,17 @@ async function visit(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Reject all', exact: true }).click();
 }
 
+/** Holds the page's own script until the returned function lets it run, which waits for its first drawing. */
+async function holdEntry(page: Page): Promise<() => Promise<void>> {
+  let run!: () => void;
+  const mayRun = new Promise<void>(resolve => { run = resolve; });
+  await page.route(ENTRY_SCRIPT, async route => { await mayRun; await route.continue(); });
+  return async () => {
+    run();
+    await expect(page.locator('[data-boot-frame]')).toHaveCount(0);
+  };
+}
+
 for (const size of SIZES) {
   test.describe(`at ${size.width} px`, () => {
     test.use({ viewport: size });
@@ -214,6 +225,51 @@ for (const size of SIZES) {
       expectWhole(record, 'About to Studio');
       expect(moved(record)).toEqual([]);
     });
+
+    test('the digital twin\'s form stands before the page\'s script runs, and its card lands on it', async ({ page }) => {
+      await visit(page);
+      await page.addInitScript(readFrames);
+      const run = await holdEntry(page);
+      await page.goto(`${SITE}/sim?tab=quickstart&make=twin`, { waitUntil: 'commit' });
+      /** Where each group of the form starts and how high it is, by its name. */
+      const groups = (within: string) => page.locator(within).evaluate(root => {
+        const found: { [name: string]: [top: number, height: number] } = {};
+        for (const group of Array.from(root.querySelectorAll('fieldset'))) {
+          const { top, height } = group.getBoundingClientRect();
+          found[group.querySelector('legend')?.textContent ?? ''] = [Math.round(top), Math.round(height)];
+        }
+        return found;
+      });
+      const frame = page.locator('[data-boot-frame]');
+      await expect(frame.getByText('Subject', { exact: true })).toBeVisible();
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      const before = await groups('[data-boot-frame]');
+      expect(Object.keys(before)).toEqual(['Subject', 'Intervention', 'Run']);
+      await page.screenshot({ path: `${PICTURES}/twin-${size.width}-1-before-script.png` });
+      await run();
+      await expect(page.locator('#run-panel-twin').getByRole('group', { name: 'Subject', exact: true }).getByRole('textbox', { name: 'ID', exact: true })).toBeVisible();
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${PICTURES}/twin-${size.width}-2-drawn.png` });
+      const after = await groups('#run-panel-twin');
+      for (const [name, box] of Object.entries(before)) {
+        for (const side of [0, 1] as const) expect.soft(Math.abs(after[name]![side] - box[side]), `${name}: ${JSON.stringify(box)} became ${JSON.stringify(after[name])}`).toBeLessThanOrEqual(8);
+      }
+      expectWhole(await recordOf(page), 'the digital twin');
+    });
+
+    test('a launch\'s words stand where they stood once the page has drawn', async ({ page }) => {
+      await visit(page);
+      await page.evaluate(() => { localStorage.setItem('paracosm:launchPending', '1'); });
+      const run = await holdEntry(page);
+      await page.goto(`${SITE}/sim?tab=sim`, { waitUntil: 'commit' });
+      const words = page.locator('#main-content').getByText('Launching Simulation...');
+      await expect(words).toBeVisible();
+      const before = await words.boundingBox();
+      await run();
+      await expect(words).toBeVisible();
+      const after = await words.boundingBox();
+      expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0)), `from ${before?.y} to ${after?.y} px`).toBeLessThanOrEqual(1);
+    });
   });
 }
 
@@ -248,4 +304,86 @@ test('a launch opens its page on the wait it began with, and not on a run that h
   await page.reload({ waitUntil: 'commit' });
   await expect(frame.getByText('Turn 1 shows here as soon as it arrives.')).toBeVisible();
   for (const other of ['No run yet.', 'Launching Simulation...']) await expect(frame.getByText(other)).toBeHidden();
+});
+
+test('a tab that holds a run the server does not find waits for it from its first frame, and is then told there is none', async ({ page }) => {
+  await visit(page);
+  await page.addInitScript(readFrames);
+  const frame = page.locator('[data-boot-frame]');
+  for (const [tab, none] of [['sim', 'No run yet.'], ['reports', 'No report yet.'], ['viz', 'Run a simulation to see']] as const) {
+    await test.step(tab, async () => {
+      // What a launch leaves in its tab (src/dashboard/src/tab-run.ts); the server has let the run go since.
+      await page.evaluate(() => { sessionStorage.setItem('paracosm:tabRun', JSON.stringify({ runKey: 'run-1', runToken: 'a'.repeat(43) })); });
+      const run = await holdEntry(page);
+      await page.goto(`${SITE}/sim?tab=${tab}`, { waitUntil: 'commit' });
+      await expect(frame.locator('[data-near="run"] [data-placeholder]:visible').first()).toBeVisible();
+      await expect(frame.getByText(none)).toBeHidden();
+      await run();
+      await expect(page.locator(`#tabpanel-${tab}`).getByText(none)).toBeVisible();
+      expectWhole(await recordOf(page), tab);
+      await page.unroute(ENTRY_SCRIPT);
+    });
+  }
+});
+
+test('a digital twin the tab showed has its page\'s wait on a reload, which alone opens it again', async ({ page }) => {
+  await visit(page);
+  await page.evaluate(() => { sessionStorage.setItem('paracosm:keptTwin', 'twin-1'); });
+  await page.route(ENTRY_SCRIPT, () => new Promise<void>(() => undefined));
+  const frame = page.locator('[data-boot-frame]');
+  await page.goto(`${SITE}/sim?tab=sim`, { waitUntil: 'commit' });
+  await expect(frame.getByText('No run yet.')).toBeVisible();
+  await page.reload({ waitUntil: 'commit' });
+  // The line is drawn for a wide window and for a phone, of which one shows.
+  await expect(frame.locator('[data-near="twin"] [data-saved-line]').first()).toBeVisible();
+  await expect(frame.getByText('No run yet.')).toBeHidden();
+});
+
+test('Chat opened on a person stands on a phone with the keys of their conversation before its script runs', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await visit(page);
+  await page.addInitScript(readFrames);
+  const run = await holdEntry(page);
+  await page.goto(`${SITE}/sim?tab=chat&run=example&colony=1&agent=col-erik-lindqvist`, { waitUntil: 'commit' });
+  const frame = page.locator('[data-boot-frame]');
+  await expect(frame.getByText('More', { exact: true })).toBeVisible();
+  const key = frame.getByText('People', { exact: true });
+  await expect(key).toBeVisible();
+  const before = await key.boundingBox();
+  await run();
+  const chat = page.locator('#tabpanel-chat');
+  await expect(chat.getByRole('textbox', { name: 'Message to Erik', exact: true })).toBeVisible();
+  const after = await chat.getByRole('button', { name: 'People', exact: true }).boundingBox();
+  for (const side of ['x', 'y'] as const) expect(Math.abs((after?.[side] ?? 0) - (before?.[side] ?? 0)), side).toBeLessThanOrEqual(1);
+  expectWhole(await recordOf(page), 'Chat with a person');
+});
+
+test('a start chosen while the address\'s scenario is still being read stands, and a line says what is on its way until then', async ({ page }) => {
+  await visit(page);
+  const held = () => {
+    let go!: () => void;
+    const wait = new Promise<void>(resolve => { go = resolve; });
+    return { wait, go };
+  };
+  const named = held();
+  const chosen = held();
+  await page.route(url => url.pathname === '/scenario/source', async route => {
+    // The start list asks for the scenarios the package ships, the address for the one the server holds under its id.
+    await (new URL(route.request().url()).searchParams.get('shipped') === '1' ? chosen : named).wait;
+    await route.continue();
+  });
+  await page.goto(`${SITE}/sim?tab=studio&scenario=mars-genesis`);
+  const line = page.getByTestId('kind-line');
+  const list = page.getByRole('listbox', { name: 'Start from' });
+  await expect(list).toBeVisible();
+  await expect(line).toContainText('Opening mars-genesis…');
+  const outpost = list.locator('[data-start="lunar-outpost"]');
+  await outpost.click();
+  await expect(line).toHaveCount(0);
+  await expect(outpost).toContainText('Opening Lunar Outpost…');
+  named.go();
+  await page.waitForTimeout(500);
+  await expect(outpost, 'what the address named opens over nothing').toBeVisible();
+  chosen.go();
+  await expect(page.getByRole('heading', { name: 'Lunar Outpost copy', level: 2, exact: true })).toBeVisible();
 });

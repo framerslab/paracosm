@@ -70,7 +70,9 @@
       // What this browser knows of the page before its script does. A saved run's
       // line the visitor took away earlier in this session stays away
       // (src/components/layout/ReplayBanner.tsx), and a tab with a run of its own,
-      // or one being started, is not told there is none (src/hooks/feedStart.ts).
+      // or one being started, is not told there is none (src/hooks/feedStart.ts):
+      // the wait for that run stands there, a digital twin's only where the page
+      // opens it again (src/components/digital-twin/keptTwin.ts).
       (() => {
         const query = new URLSearchParams(location.search);
         const run = query.get('replay');
@@ -80,7 +82,9 @@
           root.toggleAttribute('data-saved-line-away', kept === 'minimized' || kept === 'closed');
           // A launch opens this page: its wait goes on here, in the words of a run key's press where one began it.
           if (localStorage.getItem('paracosm:launchPending') === '1') root.dataset.launch = sessionStorage.getItem('paracosm:one-press-wait') ? 'press' : 'run';
-          root.toggleAttribute('data-run-near', ['paracosm:tabRun', 'paracosm:keptTwin'].some(key => sessionStorage.getItem(key) !== null));
+          const again = ['reload', 'back_forward'].includes(performance.getEntriesByType('navigation')[0]?.type);
+          if (again && sessionStorage.getItem('paracosm:keptTwin') !== null) root.dataset.runNear = 'twin';
+          else if (sessionStorage.getItem('paracosm:tabRun') !== null) root.dataset.runNear = 'run';
         } catch {
           // Storage can be unavailable: the page stands as the server sent it.
         }
@@ -191,7 +195,7 @@
               <p>Configure scenarios, run deterministic kernels, generate HEXACO-personality leaders, fork and replay runs, and forge tools at runtime. Open-source TypeScript, built on AgentOS.</p>
             </div>
             <noscript>
-              <style>.boot-frame { display: none !important; }</style>
+              <style>.boot-frame { display: none !important; } .boot-shell { height: auto; } .boot-shell, .boot-main { overflow: visible; }</style>
               <div style="max-width:720px;margin:4rem auto;padding:0 1.5rem;font-family:system-ui,sans-serif;line-height:1.6">
                 <h2>Paracosm Dashboard</h2>
                 <p>The Paracosm dashboard is an interactive React app and requires JavaScript. Visit the

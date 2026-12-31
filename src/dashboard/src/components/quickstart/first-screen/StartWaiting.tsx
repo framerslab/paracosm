@@ -39,17 +39,18 @@ function NoticeLines() {
   );
 }
 
-/** The bar at the foot of the view, as it is held there when the page opens. */
-export function StartWaiting() {
+/** The bar at the foot of the view, as it is held there when the page opens. `beside` is the plain key next to Start, where the tab has one. */
+export function StartWaiting({ beside }: { beside?: string }) {
   const runLine = <RunLine turns={null} end={null} outline />;
   return (
-    <div className={styles.band}>
+    <div className={beside ? `${styles.band} ${styles.twoKeys}` : styles.band}>
       <span className={styles.place} />
       <div className={`${styles.bar} ${own.bar}`} data-stuck="true" data-placeholder-box="run-start">
         <div className={`${styles.lines} ${styles.over} ${own.linesOver}`}><NoticeLines /></div>
         <div className={styles.row}>
           <span className={styles.key} aria-disabled="true" data-placeholder-box="run-start-key"><StartWords /></span>
-          <div className={own.lineInRow}>{runLine}</div>
+          {beside && <button type="button" className={styles.besideKey} tabIndex={-1} aria-disabled="true">{beside}</button>}
+          <div className={beside ? `${own.lineInRow} ${own.afterTwoKeys}` : own.lineInRow}>{runLine}</div>
           <div className={`${styles.beside} ${own.besideKey}`}>
             {runLine}
             <div className={styles.lines}><NoticeLines /></div>

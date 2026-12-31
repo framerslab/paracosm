@@ -29,6 +29,11 @@
   @media (min-width: 1440px) { display: block; }
 }
 
+// Two keys leave it no room there under 768 px.
+.lineInRow.afterTwoKeys {
+  @media (max-width: 767.98px) { display: none; }
+}
+
 // From 1,100 to 1,440 px it stands over the two lines, beside the key.
 .besideKey.besideKey {
   display: none;
