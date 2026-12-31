@@ -49,6 +49,7 @@ import {
 } from 'react';
 import { useDashboardNavigation, useScenarioContext } from '../../../App';
 import { markScenarioSwitched } from '../../../scenario-sync';
+import { within } from '../../../within';
 import { OneRowScroller } from '../../shared/OneRowScroller';
 import { useMediaQuery } from '../../viz/grid/useMediaQuery';
 import type { LoadedScenario } from '../BriefCompiler';
@@ -143,6 +144,20 @@ export function loadedAtOnce(scenario: { labels: object; sourceUrl?: string }): 
   if (!statesItsText(scenario)) return null;
   const labels = scenario.labels as Record<string, unknown>;
   return { name: String(labels.name), text: scenarioPrompt(labels, undefined)?.text ?? null, canChoose: false };
+}
+
+/**
+ * The server's scenarios. A list that does not load rejects, and so does one
+ * that has not come whole in time: a compiled scenario's own text waits for
+ * the list, and shows once there is none to wait for.
+ */
+export function readScenarios(): Promise<CatalogScenario[]> {
+  return within(async (signal) => {
+    const res = await fetch('/scenarios', { signal });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const body = await res.json() as { scenarios?: CatalogScenario[] };
+    return Array.isArray(body.scenarios) ? body.scenarios : [];
+  });
 }
 
 type ListState = { status: 'loading' } | { status: 'ready'; rows: CatalogScenario[] } | { status: 'error' };
@@ -352,10 +367,7 @@ export function ScenarioPicker({ headingClassName, locked = false, size = 2, onW
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch('/scenarios');
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const body = await res.json() as { scenarios?: CatalogScenario[] };
-      setList({ status: 'ready', rows: Array.isArray(body.scenarios) ? body.scenarios : [] });
+      setList({ status: 'ready', rows: await readScenarios() });
     } catch {
       setList({ status: 'error' });
     }
