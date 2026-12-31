@@ -7,7 +7,7 @@ import { VizEmpty, VizPlaceholder } from './VizPlaceholder.js';
 
 (globalThis as { React?: unknown }).React = React;
 
-const wordsOf = (html: string): string => html.replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
+const wordsOf = (html: string): string => html.split(/<[^>]*>/).join('').replace(/\s+/g, ' ').trim();
 
 test('with no run the tab says one sentence, in the scenario’s own word for its place', () => {
   const html = renderToStaticMarkup(<VizEmpty place="company" />);

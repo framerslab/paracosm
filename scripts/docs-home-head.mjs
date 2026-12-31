@@ -362,7 +362,7 @@ function breakable(name) {
 export function docsTreeHtml(nodes, page, base) {
   const root = base === './' ? '' : base;
   const holds = node => node.path === page || (node.children ?? []).some(holds);
-  const icon = id => `<use href="${root}assets/icons.svg#icon-${id}"></use>`;
+  const icon = id => `<use href="${attribute(`${root}assets/icons.svg#icon-${id}`)}"></use>`;
   const label = (node, extra) => {
     const kind = node.path ? KIND_NAMES[node.kind] : 'Folder';
     const glyph = kind ? `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" class="tsd-kind-icon" aria-label="${kind}">${icon(node.path ? node.icon || node.kind : 'folder')}</svg>` : '';
