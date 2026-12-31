@@ -27,3 +27,17 @@ test('frames that come together count once, frames that keep coming count on, an
   assert.deepEqual([arrivals.count(), told], [3, 2], 'one that has left is told nothing');
   assert.deepEqual(waiting, []);
 });
+
+test('a step owed to a run the page has left is not taken, and the next run counts from its own first frame', () => {
+  let now = 0;
+  const waiting: Array<() => void> = [];
+  const arrivals = createArrivals(() => now, step => { waiting.push(step); });
+  arrivals.note();
+  now = 1_000;
+  arrivals.note();
+  arrivals.forget();
+  waiting.pop()!();
+  assert.equal(arrivals.count(), 1);
+  arrivals.note();
+  assert.equal(arrivals.count(), 2);
+});

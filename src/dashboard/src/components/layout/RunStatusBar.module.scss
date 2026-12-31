@@ -29,6 +29,32 @@
 // A part the fit has let go.
 .bar [data-dropped] { display: none; }
 
+// A saved run that did not come: what is said of it, and the key that asks for it again.
+.said {
+  min-inline-size: 0;
+  overflow: hidden;
+  color: var(--text-1);
+  text-overflow: ellipsis;
+}
+
+.again {
+  flex: none;
+  min-block-size: 24px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: var(--text-1);
+  font: 600 var(--font-read)/1.4 var(--sans);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: var(--focus-ring-width) solid var(--amber);
+    outline-offset: calc(-1 * var(--focus-ring-width));
+  }
+}
+
 .statusChip {
   flex: 0 1 auto;
   min-inline-size: 0;

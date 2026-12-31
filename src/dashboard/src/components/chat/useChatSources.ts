@@ -184,8 +184,14 @@ export function useChatAllowance(wanted: boolean): {
   const [hour, setHour] = useState(0);
   /** Reads that failed in a row: each one puts the next further off. */
   const [failures, setFailures] = useState(0);
-  // One rule for every figure that arrives, from a read or with an answer.
-  const setAllowance = useCallback((next: ChatAllowance, refusal = false) => hold(held => (refusal ? refusedAllowance(held, next) : newerAllowance(held, next))), []);
+  /** Whether the figures held are those of a panel before this one: the visitor may have another address by now. */
+  const inherited = useRef(!page && allowance !== null);
+  // One rule for every figure that arrives, from a read or with an answer; the first takes the place of inherited ones.
+  const setAllowance = useCallback((next: ChatAllowance, refusal = false) => {
+    const first = inherited.current;
+    inherited.current = false;
+    hold(held => (first ? next : refusal ? refusedAllowance(held, next) : newerAllowance(held, next)));
+  }, []);
 
   useEffect(() => {
     if (!wanted || readFor.current === hour) return undefined;

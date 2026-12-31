@@ -236,7 +236,8 @@ export function TabLoading({ tab, placeholder, forCode = false, scenarioRetrying
   const [restart, retry] = useRetry(onRetry ?? (() => window.location.reload()));
   // A saved run that is still coming in has not stalled, however long it is; a file of code on its way beside it may well have.
   const arrivals = useFeedArrivals();
-  const phase = useLoadingPhase(true, { key: `tab:${tab}`, restart: `${restart}:${forCode ? 0 : arrivals}` });
+  // The two are counted apart, so the run's wait does not begin with the time its tab's code took.
+  const phase = useLoadingPhase(true, { key: `${forCode ? 'tab' : 'run'}:${tab}`, restart: `${restart}:${forCode ? 0 : arrivals}` });
   const failedFor = useHeldFor(failed, FEED_FAILURE_HOLD_MS);
   const problem = scenarioRetrying ? TAB_SCENARIO_RETRYING : failedFor ? TAB_RUN_FAILED : phase === 'stalled' ? TAB_STALLED : null;
   if (problem) {

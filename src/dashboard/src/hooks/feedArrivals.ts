@@ -22,10 +22,11 @@ export function createArrivals(
 ) {
   let steps = 0;
   let lastAt = Number.NEGATIVE_INFINITY;
-  let waits = false;
+  /** The step that waits for its time, null where none does. */
+  let owed: object | null = null;
   const listeners = new Set<() => void>();
   const step = (): void => {
-    waits = false;
+    owed = null;
     lastAt = now();
     steps += 1;
     for (const listener of [...listeners]) listener();
@@ -33,13 +34,18 @@ export function createArrivals(
   return {
     /** Something has come in: a step now, or, soon after one, a step when its time is up. */
     note(): void {
-      if (waits) return;
+      if (owed) return;
       const left = lastAt + ARRIVAL_STEP_MS - now();
       if (left <= 0) step();
       else {
-        waits = true;
-        later(step, left);
+        const mine = owed = {};
+        later(() => { if (owed === mine) step(); }, left);
       }
+    },
+    /** The page has left what was coming in: a step still owed to it is no sign of what comes next. */
+    forget(): void {
+      owed = null;
+      lastAt = Number.NEGATIVE_INFINITY;
     },
     count: (): number => steps,
     subscribe(listener: () => void): () => void {
@@ -53,6 +59,9 @@ const savedRun = createArrivals();
 
 /** A frame of the saved run has come in. */
 export const noteFeedArrival = savedRun.note;
+
+/** The page has left the saved run that was coming in. */
+export const forgetFeedArrivals = savedRun.forget;
 
 /** The count, which changes while a saved run's frames come in and stands still once none do. */
 export function useFeedArrivals(): number {

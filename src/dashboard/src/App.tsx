@@ -1765,9 +1765,18 @@ function AppContent() {
   const refreshSaved = serverFacts.sessions.refresh;
   const savedRowsOwed = twinLinkId !== null && savedRowsStatus === 'error';
   useEffect(() => {
-    if (!savedRowsOwed) return;
-    const timer = window.setInterval(() => { void refreshSaved(); }, SAVED_LIST_RETRY_MS);
-    return () => window.clearInterval(timer);
+    if (!savedRowsOwed) return undefined;
+    let left = false;
+    let timer: number | undefined;
+    // Each request waits for the one before it: a newer one would make the answer of a slow one void.
+    const askLater = () => {
+      timer = window.setTimeout(() => { void refreshSaved().finally(() => { if (!left) askLater(); }); }, SAVED_LIST_RETRY_MS);
+    };
+    askLater();
+    return () => {
+      left = true;
+      window.clearTimeout(timer);
+    };
   }, [savedRowsOwed, refreshSaved]);
   // Opens a saved twin in this page, with focus on its Result. The entry it leaves names the saved run it showed, so Back
   // finds it; one that showed a run kept nowhere is replaced.
@@ -2113,6 +2122,8 @@ function AppContent() {
   const phoneHead = useMediaQuery('(width < 600px)');
   // The feed has failed long enough for the tab to say so: nothing else on the page waits for its run then.
   const feedFailing = useHeldFor(sse.status === 'error', FEED_FAILURE_HOLD_MS);
+  /** Whether the tab in view shows the run, and says itself when the run does not come. */
+  const tabTellsOfRun = activeTab === 'sim' || activeTab === 'reports' || activeTab === 'viz' || activeTab === 'chat';
   // On a phone the conversation covers the run whole, so no key and no screen reader reaches the run under it.
   const runCovered = talk.shown && phoneHead;
   // On a phone a saved run's result stands in its saved-run line, so one line stands over the field and not two (#594).
@@ -2851,9 +2862,10 @@ function AppContent() {
           </div>
           {/* A saved run brings the run status line with it, under every tab:
               while the run loads, the line's box holds its place, so the
-              panel above keeps its height when the run arrives. */}
-          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && !feedFailing && !sse.feedRead &&
-            <RunStatusBarPlaceholder />}
+              panel above keeps its height when the run arrives. A run that
+              fails or is slow is told by the tab that shows it, else here. */}
+          {!runExists && replaySessionId !== null && sse.status !== 'replay_not_found' && !(feedFailing && tabTellsOfRun) && !sse.feedRead &&
+            <RunStatusBarPlaceholder failed={feedFailing} onRetry={tabTellsOfRun ? undefined : sse.reconnect} />}
           {runExists && <RunStatusBar
             progress={{
               gameState: showsDigitalTwin ? twinState : gameState,

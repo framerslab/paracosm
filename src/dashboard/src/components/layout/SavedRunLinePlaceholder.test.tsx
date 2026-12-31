@@ -27,3 +27,11 @@ test('the line of a saved run played in place of a run says only what every such
   assert.equal(words(line), 'Add your API key in Settings Leave the replay − × Leave ×');
   assert.doesNotMatch(line, /<(a|button)\b/, 'nothing in it can be pressed yet');
 });
+
+test('a saved run that did not load is told in the status line only under a tab that does not show the run', () => {
+  assert.equal(words(renderToStaticMarkup(<RunStatusBarPlaceholder failed />)), '', 'the tab says it');
+  const told = renderToStaticMarkup(<RunStatusBarPlaceholder failed onRetry={() => undefined} />);
+  assert.equal(words(told), 'The saved run did not load. Retry');
+  assert.match(told, /role="status"/);
+  assert.equal(words(renderToStaticMarkup(<RunStatusBarPlaceholder onRetry={() => undefined} />)), '', 'nothing is said while it is on its way');
+});

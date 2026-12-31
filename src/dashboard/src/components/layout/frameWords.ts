@@ -50,6 +50,9 @@ export const TAB_OFFLINE = 'You are offline. This tab loads when you are back on
 export const TAB_LOADING = 'Loading tab…';
 /** What Watch and Reports say when their run's feed failed and stays failed. */
 export const TAB_RUN_FAILED = 'The run did not load.';
+/** What the run's status line says of a saved run that did not load, or is slow to, on a tab that shows something else. */
+export const SAVED_RUN_NOT_IN = 'The saved run did not load.';
+export const SAVED_RUN_SLOW = 'The saved run is taking longer than usual.';
 /** What a tab says when its content is taking longer than usual. */
 export const TAB_STALLED = 'This is taking longer than usual.';
 /** What Watch and Reports say while the page's scenario request is retried. */

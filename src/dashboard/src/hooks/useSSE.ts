@@ -5,7 +5,7 @@ import { eventKey } from './sseEventKey';
 import { bootAnswer } from '../earlyAnswers';
 import { asksOnePress } from '../components/quickstart/first-screen/onePress';
 import { createFeedHold, opensRunToJudge, type FeedHold } from './feedHold';
-import { noteFeedArrival } from './feedArrivals';
+import { forgetFeedArrivals, noteFeedArrival } from './feedArrivals';
 import { startsEmpty } from './feedStart';
 import { forgetRunScenario, orAMoment, readRunScenario } from './runScenario';
 import { ownAbort, ownEvent } from './forkHistory';
@@ -415,7 +415,7 @@ const tabHoldsRun = (): boolean => typeof window !== 'undefined' && readTabRun()
 
 /** How many times in a row the stream opened with the tab's run token may fail before the page goes on without it. */
 const TOKEN_STREAM_TRIES = 3;
-/** How many times a saved run's stream may break off before the run reads as failed until it is in. */
+/** How many times a saved run's stream may break off before the run reads as failed until more of it comes than ever did. */
 const SAVED_RUN_BREAKS = 3;
 
 export function useSSE(options: UseSSEOptions = {}) {
@@ -883,6 +883,10 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     let cancelled = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let attempt = 0;
+    // The most frames of a saved run that one reading of it has brought.
+    let furthest = 0;
+    /** A saved run that had failed is coming in again. */
+    const onItsWay = () => setState(prev => (prev.status === 'error' ? { ...prev, status: 'connecting' } : prev));
     let tokenStreamFailures = 0;
     // The tab's run this page goes on without: the server holds it no more,
     // or the stream that carries its token would not open.
@@ -1075,18 +1079,28 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         // A saved run is drawn once, whole: its frames wait for the last of them.
         hold.start('whole');
         // Read again after its stream broke off, it is on its way once this one has opened, and no longer failed. One that
-        // keeps breaking off reads as failed until it is in, so the page does not go from the one to the other for good.
-        es.addEventListener('open', () => {
-          if (attempt < SAVED_RUN_BREAKS) setState(prev => (prev.status === 'error' ? { ...prev, status: 'connecting' } : prev));
-        });
+        // keeps breaking off reads as failed until it comes further than it ever did, so the page does not go from the
+        // one to the other for good.
+        es.addEventListener('open', () => { if (attempt < SAVED_RUN_BREAKS) onItsWay(); });
       }
+      let framesRead = 0;
+      let comesFurther = false;
+      const savedFrameArrived = () => {
+        noteFeedArrival();
+        framesRead += 1;
+        if (framesRead <= furthest) return;
+        furthest = framesRead;
+        if (comesFurther) return;
+        comesFurther = true;
+        onItsWay();
+      };
       let connected = false;
       // Every frame goes through the hold, which runs it at once unless a
       // saved run is on its way, or a run that opened before the page knew its
       // scenario is waiting.
       const on = (type: string, listener: (event: MessageEvent) => void) => {
         es.addEventListener(type, (event: Event) => {
-          if (replaySessionId) noteFeedArrival();
+          if (replaySessionId) savedFrameArrived();
           hold.take(() => listener(event as MessageEvent));
         });
       };
@@ -1707,7 +1721,14 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       hold.drop();
       void open(withToken);
     };
-    reconnectRef.current = () => reopen();
+    reconnectRef.current = () => {
+      // A saved run asked for anew is on its way, however often it broke off before.
+      if (replaySessionId) {
+        attempt = 0;
+        onItsWay();
+      }
+      reopen();
+    };
     followTabRunRef.current = replaySessionId ? null : () => reopen(true);
     const unsubscribeLaunched = replaySessionId ? () => {} : subscribeLaunched(window, launch => {
       // A Digital Twin's launch is answered once its run is over. Where its
@@ -1727,6 +1748,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     return () => {
       cancelled = true;
       forgetRunScenario();
+      forgetFeedArrivals();
       hold.drop();
       if (feedHoldRef.current === hold) feedHoldRef.current = null;
       unsubscribeLaunched();
