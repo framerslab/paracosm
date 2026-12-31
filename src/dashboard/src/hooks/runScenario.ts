@@ -17,6 +17,8 @@ export const RUN_SCENARIO_WAIT_MS = 3_000;
 
 /** The scenario of the saved run the page opened last; null before one is read. */
 let held: ScenarioClientPayload | null = null;
+/** Which read is the last: the answer to one asked for before it is no longer wanted. */
+let latest = 0;
 
 /**
  * Reads the scenario a saved run played, for the views that draw the run.
@@ -24,15 +26,17 @@ let held: ScenarioClientPayload | null = null;
  * server does not hold leaves the run its raw figures.
  */
 export async function readRunScenario(id: string): Promise<void> {
+  const read = ++latest;
   try {
     const response = await fetch(`/scenario?${new URLSearchParams({ id })}`);
     const found = response.ok ? await response.json() as ScenarioClientPayload | null : null;
-    if (found?.id === id && Array.isArray(found.ui?.headerMetrics)) held = found;
+    if (read === latest && found?.id === id && Array.isArray(found.ui?.headerMetrics)) held = found;
   } catch { /* The recording's raw readings are still available. */ }
 }
 
 /** Forgets the scenario read for a saved run: the page has left that run. */
 export function forgetRunScenario(): void {
+  latest += 1;
   held = null;
 }
 

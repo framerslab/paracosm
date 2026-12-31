@@ -34,14 +34,14 @@ export function useExampleRuns(enabled: boolean): {
     earlyFetch(EXAMPLES_PATH, { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
       .then((data: { examples?: ExampleRun[] }) => {
+        if (ctrl.signal.aborted) return;
         setExamples(Array.isArray(data.examples) ? data.examples : []);
         setLoading(false);
       })
       .catch((err: Error) => {
-        if (err.name !== 'AbortError') {
-          setError(err.message);
-          setLoading(false);
-        }
+        if (ctrl.signal.aborted) return;
+        setError(err.message);
+        setLoading(false);
       });
     return () => ctrl.abort();
   }, [enabled, attempt]);

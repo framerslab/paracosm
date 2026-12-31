@@ -11,8 +11,9 @@
  *
  * Both are of the moment they were read: a page older than
  * {@link BOOT_LIFE_MS} is not read from, and a read made early serves one
- * view, which opens within {@link EARLY_LIFE_MS} of it. A view that asks again
- * after a change drops what was read before it ({@link forgetEarly}).
+ * view, which opens within {@link EARLY_LIFE_MS} of it. One that no view came
+ * for by then ends there. A view that asks again after a change drops what was
+ * read before it ({@link forgetEarly}).
  *
  * @module paracosm/dashboard/earlyAnswers
  */
@@ -77,13 +78,16 @@ export function takeBootAnswer<Name extends keyof BootAnswers>(name: Name): Boot
   return bootAnswer(name);
 }
 
-/** The reads asked for early, by address. */
-const early = new Map<string, { until: number; answer: Promise<Response | null> }>();
+/** A read asked for early: until when it waits for its view, its whole answer, and what ends it on its way. */
+interface EarlyRead { until: number; answer: Promise<Response | null>; end: AbortController; timer: ReturnType<typeof setTimeout> }
 
-/** The whole answer to `path`, its body with it, so that whoever takes it waits for nothing more; null for a read that failed. */
-async function wholeAnswer(path: string): Promise<Response | null> {
+/** The reads asked for early that no view has taken, by address. */
+const early = new Map<string, EarlyRead>();
+
+/** The whole answer to `path`, its body with it, so that whoever takes it waits for nothing more; null for a read that failed or was ended. */
+async function wholeAnswer(path: string, signal: AbortSignal): Promise<Response | null> {
   try {
-    const response = await fetch(path, { cache: 'no-store' });
+    const response = await fetch(path, { cache: 'no-store', signal });
     // A 403 is an answer too: this server keeps that list to itself, which the view reads as it is.
     if (!response.ok && response.status !== 403) return null;
     const { status, headers } = response;
@@ -102,13 +106,27 @@ async function wholeAnswer(path: string): Promise<Response | null> {
 export function readEarly(path: string, life = EARLY_LIFE_MS): void {
   const held = early.get(path);
   if (held && now() < held.until) return;
-  early.set(path, { until: now() + life, answer: wholeAnswer(path) });
+  forgetEarly(path);
+  const end = new AbortController();
+  early.set(path, {
+    until: now() + life,
+    answer: wholeAnswer(path, end.signal),
+    end,
+    timer: setTimeout(() => forgetEarly(path), life),
+  });
 }
 
-/** Drops an early read of `path`, or every one: what was asked about has changed since, or the view is asking for it anew. */
+/** Takes the early read of `path` out of those that wait for a view. */
+function takeEarly(path: string): EarlyRead | undefined {
+  const held = early.get(path);
+  if (held) clearTimeout(held.timer);
+  early.delete(path);
+  return held;
+}
+
+/** Drops an early read of `path`, or every one, and ends it on its way: what was asked about has changed since, or the view is asking for it anew. */
 export function forgetEarly(path?: string): void {
-  if (path === undefined) early.clear();
-  else early.delete(path);
+  for (const each of path === undefined ? [...early.keys()] : [path]) takeEarly(each)?.end.abort();
 }
 
 /** Rejects when `signal` aborts, for a wait on something that does not listen to it. */
@@ -124,15 +142,21 @@ export function whenAborted(signal: AbortSignal): Promise<never> {
  * answer where there is a fresh one, else a read of its own. An early read
  * that failed is asked for again here, so a view sees only its own failures;
  * a refusal (403) is the answer it would get again. A view that leaves
- * (`init.signal`) leaves an early read too: nothing of it lands afterwards.
+ * (`init.signal`) ends the early read it took: nothing of it lands afterwards,
+ * and nothing of it goes on coming in.
  */
 export async function earlyFetch(path: string, init?: RequestInit): Promise<Response> {
-  const held = early.get(path);
-  early.delete(path);
+  const held = takeEarly(path);
   if (held && now() < held.until) {
-    const answer = await (init?.signal ? Promise.race([held.answer, whenAborted(init.signal)]) : held.answer);
-    if (answer) return answer;
+    try {
+      const answer = await (init?.signal ? Promise.race([held.answer, whenAborted(init.signal)]) : held.answer);
+      if (answer) return answer;
+    } catch (left) {
+      held.end.abort();
+      throw left;
+    }
   }
+  held?.end.abort();
   return fetch(path, init);
 }
 
@@ -140,5 +164,5 @@ export async function earlyFetch(path: string, init?: RequestInit): Promise<Resp
 export function resetEarlyAnswersForTest(): void {
   boot = undefined;
   taken.clear();
-  early.clear();
+  forgetEarly();
 }

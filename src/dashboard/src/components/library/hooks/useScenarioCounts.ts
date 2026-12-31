@@ -24,8 +24,8 @@ export function useScenarioCounts(version = 0): Array<{ scenarioId: string; runs
     const ctrl = new AbortController();
     earlyFetch(SCENARIO_COUNTS_PATH, { signal: ctrl.signal })
       .then(r => r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`)))
-      .then((data: { scenarios?: Array<{ scenarioId: string; runs: number }> }) => setScenarios(data.scenarios ?? []))
-      .catch((err: Error) => { if (err.name !== 'AbortError') setScenarios(null); });
+      .then((data: { scenarios?: Array<{ scenarioId: string; runs: number }> }) => { if (!ctrl.signal.aborted) setScenarios(data.scenarios ?? []); })
+      .catch(() => { if (!ctrl.signal.aborted) setScenarios(null); });
     return () => ctrl.abort();
   }, [version]);
   return scenarios;

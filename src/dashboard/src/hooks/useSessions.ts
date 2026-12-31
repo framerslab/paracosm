@@ -12,6 +12,7 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { bootAnswer, earlyFetch, forgetEarly } from '../earlyAnswers';
+import { within } from '../within';
 
 /** Mirror of the server-side SessionMeta returned by GET /sessions. */
 export interface StoredSessionMeta {
@@ -91,10 +92,11 @@ export interface SavedSessionsStore {
 /**
  * A saved-run list over `load` (a GET /sessions), which starts from `first`
  * where the page came with the list. `unavailable` is the
- * server's 503 (no session store); `error` is any other failure, which
- * keeps the sessions read before: a failed refresh says nothing of them.
+ * server's 503 (no session store); `error` is any other failure, an answer
+ * that does not come (within.ts) included, which keeps the sessions read
+ * before: a failed refresh says nothing of them.
  */
-export function createSavedSessionsStore(load: (opening: boolean) => Promise<Response>, first?: StoredSessionMeta[]): SavedSessionsStore {
+export function createSavedSessionsStore(load: (opening: boolean, signal: AbortSignal) => Promise<Response>, first?: StoredSessionMeta[]): SavedSessionsStore {
   let snapshot: SavedSessionsSnapshot = first ? { sessions: first, status: 'ready' } : { sessions: [], status: 'loading' };
   const listeners = new Set<() => void>();
   let latest = 0;
@@ -111,13 +113,13 @@ export function createSavedSessionsStore(load: (opening: boolean) => Promise<Res
     async refresh(opening = false) {
       const request = ++latest;
       try {
-        const res = await load(opening);
+        const { status, sessions } = await within(async signal => {
+          const res = await load(opening, signal);
+          return { status: res.status, sessions: res.ok ? ((await res.json()) as { sessions?: StoredSessionMeta[] }).sessions ?? [] : null };
+        });
         if (request !== latest) return;
-        if (res.status === 503) return set({ sessions: [], status: 'unavailable' });
-        if (!res.ok) return set({ sessions: snapshot.sessions, status: 'error' });
-        const json = (await res.json()) as { sessions?: StoredSessionMeta[] };
-        if (request !== latest) return;
-        set({ sessions: json.sessions ?? [], status: 'ready' });
+        if (status === 503) return set({ sessions: [], status: 'unavailable' });
+        set(sessions ? { sessions, status: 'ready' } : { sessions: snapshot.sessions, status: 'error' });
       } catch {
         if (request !== latest) return;
         set({ sessions: snapshot.sessions, status: 'error' });
@@ -146,10 +148,10 @@ function bootSessions(): StoredSessionMeta[] | undefined {
 }
 
 /** The page's saved-run list. */
-export const savedSessions = createSavedSessionsStore((opening) => {
-  if (opening) return earlyFetch('/sessions');
+export const savedSessions = createSavedSessionsStore((opening, signal) => {
+  if (opening) return earlyFetch('/sessions', { signal });
   forgetEarly('/sessions');
-  return fetch('/sessions');
+  return fetch('/sessions', { signal });
 }, bootSessions());
 
 /**

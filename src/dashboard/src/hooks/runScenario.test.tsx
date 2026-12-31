@@ -55,3 +55,18 @@ test('a run that is all in waits only a moment for a scenario that does not come
   assert.ok(performance.now() - began >= 15, 'it waited its moment');
   await orAMoment(Promise.resolve(), 60_000);
 });
+
+test('a scenario that answers after the page has asked for another run\'s takes nothing from it', async t => {
+  const answers = new Map<string, (response: Response) => void>();
+  t.mock.method(globalThis, 'fetch', (address: RequestInfo | URL) => new Promise<Response>(resolve => { answers.set(String(address), resolve); }));
+  const first = readRunScenario('mars-genesis');
+  forgetRunScenario();
+  const second = readRunScenario('atlas-lab');
+  answers.get('/scenario?id=atlas-lab')!(new Response(JSON.stringify(ATLAS)));
+  await second;
+  answers.get('/scenario?id=mars-genesis')!(new Response(JSON.stringify({ ...ATLAS, id: 'mars-genesis', labels: { name: 'Mars Genesis' } })));
+  await first;
+  assert.equal(firstRender('atlas-lab').name, 'Atlas Lab');
+  assert.equal(firstRender('mars-genesis').name, undefined);
+  forgetRunScenario();
+});

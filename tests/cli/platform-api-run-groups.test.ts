@@ -437,6 +437,10 @@ test('a saved session is summed up once, and forgotten once the store lets it go
   assert.deepEqual(first.get(id)?.trajectory, [30, 34]);
   await summaries(counting, [id]);
   assert.equal(reads, 1, 'read once');
+  const fresh = createSessionSummaries();
+  const both = await Promise.all([fresh(counting, [id]), fresh(counting, [id])]);
+  assert.equal(reads, 2, 'two that ask at once wait for one reading');
+  assert.deepEqual(both.map(answer => answer.get(id)?.outcome), [{ kind: 'tie' }, { kind: 'tie' }]);
   assert.equal((await summaries(counting, ['gone'])).size, 0);
   await store.close();
 });

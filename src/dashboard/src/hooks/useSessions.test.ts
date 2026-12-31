@@ -5,6 +5,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { READ_DEADLINE_MS } from '../within.js';
 import { createSavedSessionsStore, refreshOnSimSaved } from './useSessions.js';
 
 /** A /sessions endpoint that answers each fetch with the next list, and counts the fetches. */
@@ -67,4 +68,23 @@ test('a save that lands refreshes the one list every mounted picker reads', asyn
 
   stopQuickstart();
   stopRunMenu();
+});
+
+test('a list that never answers says so in time, and nothing of it lands afterwards', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let answer!: (response: Response) => void;
+  let ended: AbortSignal | undefined;
+  const store = createSavedSessionsStore((_opening, signal) => {
+    ended = signal;
+    return new Promise(resolve => { answer = resolve; });
+  });
+  const read = store.refresh();
+  assert.equal(store.getSnapshot().status, 'loading');
+  t.mock.timers.tick(READ_DEADLINE_MS);
+  await read;
+  assert.equal(store.getSnapshot().status, 'error');
+  assert.equal(ended?.aborted, true);
+  answer(new Response(JSON.stringify({ sessions: [{ id: 'late', createdAt: 1, eventCount: 1 }] })));
+  await new Promise(resolve => { setImmediate(resolve); });
+  assert.deepEqual(store.getSnapshot(), { sessions: [], status: 'error' });
 });
