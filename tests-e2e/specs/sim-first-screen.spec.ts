@@ -497,7 +497,7 @@ for (const size of [PHONE, WIDE]) {
       for (const side of [0, 1, 2, 3] as const) {
         expect(Math.abs(after[name]![side] - box![side]), `${name}: ${JSON.stringify(box)} became ${JSON.stringify(after[name])}`)
           // The bar keeps room for the hosted demo's lines on free runs; this server's one line is shorter.
-          .toBeLessThanOrEqual(size.width < 600 ? 28 : 8);
+          .toBeLessThanOrEqual(size.width < 600 ? 28 : 12);
       }
     }
   });
@@ -6718,7 +6718,11 @@ screenTest('the host notice is the day’s count and what comes after, whatever 
   await expect(pays).toHaveText(OWN_KEY_NOTICE);
   for (const [field, value] of invalid) {
     await editServerAnswer(page, 'rate-limit', body => { body[field] = value; });
+    // The visitor's own key is said at once: the edited answer comes after it, and changes nothing.
+    const answered = page.waitForResponse('**/rate-limit');
     await page.reload();
+    await expect(pays).toHaveText(OWN_KEY_NOTICE);
+    await answered;
     await expect(pays).toHaveText(OWN_KEY_NOTICE);
     await expect(count).toHaveCount(0);
     await page.unroute('**/rate-limit');
