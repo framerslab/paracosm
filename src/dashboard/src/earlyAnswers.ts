@@ -1,0 +1,94 @@
+/**
+ * Answers the page has before a view asks for them, so the view draws its
+ * content in its first frame and not a wait.
+ *
+ * There are two sources. The server writes what it knows of this visitor into
+ * the page it sends (`#boot-answers`, src/server/dashboard-page.ts), and a
+ * view reads it as its first state ({@link bootAnswer}). And a key of the
+ * header has its tab's first reads asked for as the pointer, the keyboard or a
+ * finger comes to it ({@link readEarly}), which the tab then takes in place of
+ * its own ({@link earlyFetch}).
+ *
+ * Both are of the moment they were read: an answer older than
+ * {@link EARLY_LIFE_MS} is not used, and one read early serves one read.
+ *
+ * @module paracosm/dashboard/earlyAnswers
+ */
+
+/** The element the server writes the answers into (src/server/dashboard-page.ts). */
+export const BOOT_ANSWERS_ID = 'boot-answers';
+/** How long an answer read before it was asked for may stand in for a read. */
+export const EARLY_LIFE_MS = 10_000;
+
+/** What the server writes into the page, each under the address that answers it. */
+export interface BootAnswers {
+  '/scenario'?: unknown;
+  '/admin-config'?: unknown;
+  '/rate-limit'?: unknown;
+  '/sessions'?: unknown;
+  /** Whether the server holds a run for this visitor: `false` says Watch and Reports have none to wait for. */
+  run?: boolean;
+}
+
+function now(): number {
+  return typeof performance === 'undefined' ? Date.now() : performance.now();
+}
+
+let boot: BootAnswers | null | undefined;
+
+function readBoot(): BootAnswers | null {
+  if (typeof document === 'undefined') return null;
+  try {
+    const written = document.getElementById(BOOT_ANSWERS_ID)?.textContent;
+    const answers: unknown = written ? JSON.parse(written) : null;
+    return typeof answers === 'object' && answers !== null && !Array.isArray(answers) ? answers as BootAnswers : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * What the server wrote into the page for `name`; undefined where it wrote
+ * nothing, and once the page is older than {@link EARLY_LIFE_MS}, when a view
+ * that opens reads it afresh.
+ */
+export function bootAnswer<Name extends keyof BootAnswers>(name: Name): BootAnswers[Name] | undefined {
+  if (now() > EARLY_LIFE_MS) return undefined;
+  if (boot === undefined) boot = readBoot();
+  return boot?.[name];
+}
+
+/** The reads asked for early, by address. */
+const early = new Map<string, { at: number; answer: Promise<Response | null> }>();
+
+/** Asks for `path` now, for the view that is about to read it. A read already on its way or just in is not asked for twice. */
+export function readEarly(path: string): void {
+  const held = early.get(path);
+  if (held && now() - held.at < EARLY_LIFE_MS) return;
+  early.set(path, {
+    at: now(),
+    answer: fetch(path, { cache: 'no-store' }).then(response => (response.ok ? response : null), () => null),
+  });
+}
+
+/**
+ * `fetch` for a read that {@link readEarly} may have asked for: the early
+ * answer where there is a fresh one, else a read of its own. An early read
+ * that failed is asked for again here, so a view sees only its own failures.
+ */
+export async function earlyFetch(path: string, init?: RequestInit): Promise<Response> {
+  const held = early.get(path);
+  early.delete(path);
+  if (held && now() - held.at < EARLY_LIFE_MS) {
+    const answer = await held.answer;
+    init?.signal?.throwIfAborted();
+    if (answer) return answer;
+  }
+  return fetch(path, init);
+}
+
+/** Forgets every early answer, for a test that starts anew. */
+export function resetEarlyAnswersForTest(): void {
+  boot = undefined;
+  early.clear();
+}

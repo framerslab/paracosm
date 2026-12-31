@@ -1,25 +1,24 @@
 /**
  * The dashboard's one loading rule and its placeholder.
  *
- * A view that waits for its content shows nothing but its frame for the
- * first {@link PLACEHOLDER_DELAY_MS} milliseconds: a load that answers in
- * that time never flashes a placeholder. After that it shows a placeholder
- * drawn in the content's own layout, still and in the page's quiet tone,
- * so the content lands in the same boxes. The content that replaces a
- * placeholder fades in over {@link REVEAL_MS} milliseconds (no fade under
- * reduced motion). A load that fails, or that is still waiting after
- * {@link LOAD_STALL_MS} milliseconds, shows a short status line and a
- * Retry key in place of the placeholder.
+ * A view never stands blank. From its first frame it shows what it already
+ * knows, its headings, its rows of keys and every word that waits on
+ * nothing, and quiet blocks in the boxes of what it waits for. The blocks
+ * come in softly after a moment, so content that lands in that moment takes
+ * its place with no grey seen. Content lands at once in the same boxes, with
+ * no fade, since a fade starts from nothing and the page would blink. A load
+ * that fails, or that is still waiting after {@link LOAD_STALL_MS}
+ * milliseconds, shows a short status line and a Retry key in place of the
+ * placeholder.
+ *
+ * A placeholder that takes another's place (a tab's own, once its code is in;
+ * the page's, once the dashboard draws) goes on from where that one stood.
  *
  * @module paracosm/dashboard/components/shared/Loading
  */
-import { useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 import styles from './Loading.module.scss';
 
-/** How long a view shows only its frame before its placeholder appears. */
-export const PLACEHOLDER_DELAY_MS = 400;
-/** How long the content's fade over its placeholder lasts. */
-export const REVEAL_MS = 150;
 /** How long a load may wait before it counts as stalled. */
 export const LOAD_STALL_MS = 15_000;
 /** The key of the status line a failed or stalled load shows. */
@@ -28,34 +27,17 @@ export const RETRY = 'Retry';
 export const RETRYING = 'Retrying…';
 
 /**
- * Where a load stands: `frame` (only the view's frame shows), `placeholder`
- * (the content's shape shows) or `stalled` (the load has waited too long).
+ * Where a load stands: `idle` (nothing is waited for), `placeholder` (the
+ * content's shape shows) or `stalled` (the load has waited too long).
  */
-export type LoadingPhase = 'frame' | 'placeholder' | 'stalled';
+export type LoadingPhase = 'idle' | 'placeholder' | 'stalled';
 
 /**
  * When each keyed load began. A view whose loading part mounts twice (a
  * tab's module, then the tab itself waiting for its run) keeps counting
- * from the first mount, so the delay runs from the view's opening.
+ * from the first mount, so the stall time runs from the view's opening.
  */
 const loadingSince = new Map<string, number>();
-/**
- * Keyed loads whose placeholder showed: the content that replaces it fades
- * in. `endedAt` is when the loading part went away; the content takes the
- * marker in the same update, so a marker left a moment longer belongs to a
- * load that was abandoned, and is dropped.
- */
-const revealNext = new Map<string, { endedAt: number | null }>();
-/** How long a marker outlives its loading part before it counts as abandoned. */
-const REVEAL_HANDOFF_MS = 1_000;
-
-/** Takes the marker of `key`: true when a placeholder of the current load showed. */
-function takeReveal(key: string): boolean {
-  const marker = revealNext.get(key);
-  if (!marker) return false;
-  revealNext.delete(key);
-  return marker.endedAt === null || now() - marker.endedAt < REVEAL_HANDOFF_MS;
-}
 
 function now(): number {
   return typeof performance === 'undefined' ? Date.now() : performance.now();
@@ -75,22 +57,18 @@ export function phaseDelay(at: number, elapsed: number): number {
 
 /**
  * The performance mark a loading part leaves when its count starts, stamped
- * with that start. The page times the placeholder from this start, so a
- * test reads the mark to hold the page to the same clock.
+ * with that start, for a test that times the wait by the page's own clock.
  */
 export const LOADING_START_MARK = 'paracosm:loading-start';
 
 /**
  * The phase of a load that is under way while `loading` is true. `key`
  * names the view, so loading parts that replace each other share one
- * start; `reveal` names the content that fades in once the placeholder
- * showed (the key when unset), for parts of one view that load apart;
- * `stallMs` is how long it may wait before it counts as stalled (0 never
- * stalls); a new `restart` value starts the count over.
+ * start; `stallMs` is how long it may wait before it counts as stalled (0
+ * never stalls); a new `restart` value starts the count over.
  */
-export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs = LOAD_STALL_MS, restart }: {
+export function useLoadingPhase(loading: boolean, { key, stallMs = LOAD_STALL_MS, restart }: {
   key?: string;
-  reveal?: string;
   stallMs?: number;
   /** A value that changes when the load is asked for again (a Retry): the count starts over. */
   restart?: unknown;
@@ -101,9 +79,6 @@ export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs =
     lastRestart.current = restart;
     since.current = null;
     if (key !== undefined) loadingSince.delete(key);
-    // The placeholder of the earlier attempt no longer counts: content that
-    // comes before this attempt's placeholder shows lands without a fade.
-    if (reveal !== undefined) revealNext.delete(reveal);
   }
   if (!loading) {
     since.current = null;
@@ -121,28 +96,15 @@ export function useLoadingPhase(loading: boolean, { key, reveal = key, stallMs =
       performance.mark(LOADING_START_MARK, { startTime: start });
     }
     const elapsed = now() - start;
-    const timers = [PLACEHOLDER_DELAY_MS, ...(stallMs > 0 ? [stallMs] : [])]
-      .filter(at => at > elapsed)
-      .map(at => setTimeout(() => rerender(count => count + 1), phaseDelay(at, elapsed)));
+    const timer = stallMs > 0 && stallMs > elapsed
+      ? setTimeout(() => rerender(count => count + 1), phaseDelay(stallMs, elapsed)) : undefined;
     return () => {
-      for (const timer of timers) clearTimeout(timer);
+      clearTimeout(timer);
       if (key !== undefined && loadingSince.get(key) === start) loadingSince.delete(key);
     };
   }, [key, start, stallMs]);
 
-  const phase: LoadingPhase = start === null ? 'frame'
-    : stallMs > 0 && now() - start >= stallMs ? 'stalled'
-      : now() - start >= PLACEHOLDER_DELAY_MS ? 'placeholder' : 'frame';
-
-  const shown = phase !== 'frame';
-  useEffect(() => {
-    if (reveal === undefined || !shown) return;
-    const marker = { endedAt: null as number | null };
-    revealNext.set(reveal, marker);
-    return () => { marker.endedAt = now(); };
-  }, [reveal, shown]);
-
-  return phase;
+  return start === null ? 'idle' : stallMs > 0 && now() - start >= stallMs ? 'stalled' : 'placeholder';
 }
 
 /**
@@ -175,34 +137,44 @@ export function useHeldFor(flag: boolean, ms: number): boolean {
   return flag && held;
 }
 
-/**
- * The class that fades in the content of a keyed view whose placeholder
- * showed; undefined when the content came before the placeholder did. It
- * is decided on each render where `ready` turns true, the render that draws
- * the content of a load, so a view that waits again for another run decides
- * again for that run.
- */
-export function useReveal(key: string, ready = true): string | undefined {
-  const decided = useRef(false);
-  const wasReady = useRef(false);
-  if (ready && !wasReady.current) decided.current = takeReveal(key);
-  wasReady.current = ready;
-  return ready && decided.current ? styles.reveal : undefined;
+/** How many placeholders stand on the page, the one the page was sent with included. */
+let standing = 0;
+/** When the last of them went. */
+let lastGoneAt = Number.NEGATIVE_INFINITY;
+/** A placeholder that comes this soon after another went takes its place. */
+const HANDOFF_MS = 120;
+/** Whether the page's own placeholder (src/server/dashboard-page.ts) was looked for. */
+let bootRead = false;
+
+/** True when a placeholder stands on the page already, or stood until a moment ago: the next goes on from it. */
+function goesOn(): boolean {
+  if (!bootRead) {
+    bootRead = true;
+    if (typeof document !== 'undefined' && document.querySelector('[data-boot-frame]')) lastGoneAt = now();
+  }
+  return standing > 0 || now() - lastGoneAt < HANDOFF_MS;
 }
 
 /**
- * The box a placeholder is drawn in. It holds the content's layout from the
- * start, hidden while the view shows only its frame. `phase` comes from
- * {@link useLoadingPhase}.
+ * The box a placeholder is drawn in, in the content's own layout. `phase`
+ * comes from {@link useLoadingPhase}. Its blocks come in after a moment,
+ * unless it takes the place of a placeholder that stood here already.
  */
 export function PlaceholderFrame({ phase, className, children, ...rest }: {
   phase: LoadingPhase;
   className?: string;
   children: ReactNode;
 } & Omit<HTMLAttributes<HTMLDivElement>, 'className' | 'children'>) {
+  const [stood] = useState(goesOn);
+  useLayoutEffect(() => {
+    standing += 1;
+    return () => {
+      standing -= 1;
+      lastGoneAt = now();
+    };
+  }, []);
   return (
-    <div {...rest} className={[styles.frame, className].filter(Boolean).join(' ')}
-      data-loading-phase={phase} aria-hidden="true">
+    <div {...rest} className={className} data-loading-phase={phase} data-goes-on={stood || undefined} aria-hidden="true">
       {children}
     </div>
   );

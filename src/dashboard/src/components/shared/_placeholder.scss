@@ -7,11 +7,30 @@
   opacity: 0.3;
 }
 
+// How a block comes in: unseen for a moment, then softly, so content that
+// lands in that moment leaves no grey behind it. A placeholder that takes
+// another's place (Loading.tsx) goes on from it, and under reduced motion a
+// block is there or not there.
+@mixin placeholder-enters {
+  @at-root {
+    @keyframes placeholder-enters { from { opacity: 0; } }
+  }
+
+  animation: placeholder-enters 220ms ease-out 140ms backwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+
+  :global([data-goes-on]) & { animation: none; }
+}
+
 // The loading shape of a word: the word drawn over by a bar of its own
 // line, the word itself unseen, so a part keeps the size its words will take.
 @mixin loading-shape {
-  @include placeholder-tone;
   color: transparent;
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
+  @include placeholder-tone;
+  @include placeholder-enters;
 }

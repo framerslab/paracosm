@@ -1,14 +1,9 @@
 @use './placeholder' as *;
 
-// The box of a placeholder: laid out from the start, unseen while the view
-// shows only its frame.
-.frame[data-loading-phase='frame'] {
-  visibility: hidden;
-}
-
 .block {
-  @include placeholder-tone;
   display: block;
+  @include placeholder-tone;
+  @include placeholder-enters;
 }
 
 .fill {
@@ -22,20 +17,6 @@
 .line {
   block-size: 1lh;
   max-inline-size: 100%;
-}
-
-// The content that replaces a placeholder fades in over it.
-.reveal {
-  animation: loading-reveal 150ms ease-out;
-
-  @media (prefers-reduced-motion: reduce) {
-    animation: none;
-  }
-}
-
-@keyframes loading-reveal {
-  from { opacity: 0; }
-  to { opacity: 1; }
 }
 
 .problem {
