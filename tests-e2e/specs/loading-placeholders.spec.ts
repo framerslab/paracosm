@@ -457,7 +457,7 @@ test.describe('a page with no run says so in its first frame', () => {
   for (const [tab, title] of [['sim', 'No run yet.'], ['reports', 'No report yet.']] as const) {
     test(`${tab === 'sim' ? 'Watch' : 'Reports'} waits for nothing while its feed has not answered`, async ({ page }) => {
       await page.setViewportSize(WIDE);
-      await pageSaysRun(page, () => false);
+      await pageSaysRun(page, false);
       // The feed never answers: what the page shows it knows from the server's own page.
       await page.route('**/events', () => new Promise<void>(() => undefined));
       await page.addInitScript(recordSights);

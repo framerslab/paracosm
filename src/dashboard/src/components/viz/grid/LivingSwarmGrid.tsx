@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import type { TurnSnapshot, ClusterMode, CellSnapshot } from '../viz-types.js';
 import styles from './LivingSwarmGrid.module.scss';
 import { computeGridPositions, easeMove, fadesBetween, moveDuration, peopleMotion, placesBetween, reachableCells, type PeopleMotion } from './gridPositions.js';
@@ -505,7 +506,9 @@ export function LivingSwarmGrid(props: LivingSwarmGridProps) {
       for (const e of entries) {
         const w = Math.max(0, Math.round(e.contentRect.width));
         const h = Math.max(0, Math.round(e.contentRect.height));
-        setSize(prev => (prev.w === w && prev.h === h ? prev : { w, h }));
+        // Drawn again before the browser paints: a field whose page is still finding its height
+        // (a phone's, as the turn's other parts come in) shows at no size but its own.
+        flushSync(() => setSize(prev => (prev.w === w && prev.h === h ? prev : { w, h })));
       }
     });
     ro.observe(el);

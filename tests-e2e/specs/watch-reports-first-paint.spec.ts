@@ -136,7 +136,7 @@ async function expectEmptyFromFirstPaint(context: BrowserContext, leaders: RegEx
     const page = await context.newPage();
     await recordPage(page);
     // The server says so in the page it sends, before the feed has answered.
-    await pageSaysRun(page, () => false);
+    await pageSaysRun(page, false);
     const finishPictures = await captureFrames(page, `${label}-${tab}`);
     try {
       await page.goto(`/sim?tab=${tab}`);

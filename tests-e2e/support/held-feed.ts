@@ -28,10 +28,12 @@ const BOOT_ANSWERS = /<script[^>]*\bid="boot-answers"[^>]*>([\s\S]*?)<\/script>/
 
 /**
  * Has the dashboard's page say whether the server holds a run for this
- * visitor, as the server writes it there. A test that stands in for the feed
- * answers for that feed: the server behind it holds no run of its own.
+ * visitor, as the server writes it there; the suite's servers leave it out
+ * (web-servers.ts). Not for a page that reads a held feed: a browser counts a
+ * page a test hands it as no page of this machine, and lets it reach no other
+ * address here.
  */
-export async function pageSaysRun(page: Page, holdsRun: () => boolean): Promise<void> {
+export async function pageSaysRun(page: Page, holdsRun: boolean): Promise<void> {
   await page.route(url => url.pathname === '/sim', async route => {
     if (route.request().resourceType() !== 'document') {
       await route.fallback();
@@ -40,7 +42,7 @@ export async function pageSaysRun(page: Page, holdsRun: () => boolean): Promise<
     const response = await route.fetch();
     const html = await response.text();
     const written = BOOT_ANSWERS.exec(html);
-    const answers = JSON.stringify({ ...(written?.[1].trim() ? JSON.parse(written[1]) as object : {}), run: holdsRun() }).replaceAll('<', '\\u003c');
+    const answers = JSON.stringify({ ...(written?.[1].trim() ? JSON.parse(written[1]) as object : {}), run: holdsRun }).replaceAll('<', '\\u003c');
     const element = `<script type="application/json" id="boot-answers">${answers}</script>`;
     await route.fulfill({ response, body: written ? html.replace(written[0], () => element) : html.replace(/<body[^>]*>/, body => body + element) });
   });
@@ -75,8 +77,6 @@ async function heldStream(page: Page, address: string, initial: string[]) {
     replay(...frames: string[]) {
       replayed = frames;
     },
-    /** Whether the frames a browser is handed first open a run. */
-    holdsRun: () => replayed.some(frames => /^event: active_scenario$/m.test(frames)),
     close() {
       server.closeAllConnections();
       server.close();
@@ -84,11 +84,9 @@ async function heldStream(page: Page, address: string, initial: string[]) {
   };
 }
 
-/** The visitor's live feed, sent over HTTP without ending the response that delivered it. The page says of it what its first frames hold. */
-export async function openHeldFeed(page: Page, initial: string[]) {
-  const feed = await heldStream(page, '**/events', initial);
-  await pageSaysRun(page, feed.holdsRun);
-  return feed;
+/** The visitor's live feed, sent over HTTP without ending the response that delivered it. */
+export function openHeldFeed(page: Page, initial: string[]) {
+  return heldStream(page, '**/events', initial);
 }
 
 /** A saved run's replay, sent as the test sends it: the server's own comes whole, and here a run can be half in. */
