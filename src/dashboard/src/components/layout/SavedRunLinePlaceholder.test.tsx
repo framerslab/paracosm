@@ -17,7 +17,7 @@ const words = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' 
 test('the saved-run line and the status line stand without a browser, and name no run and no state', () => {
   assert.equal(typeof window, 'undefined', 'nothing of a browser is here');
   assert.equal(words(renderToStaticMarkup(<SavedRunLinePlaceholder />)), 'Watching a saved run Leave the replay − × Saved run Leave ×');
-  const status = renderToStaticMarkup(<RunStatusBarPlaceholder tab="SimView" />);
+  const status = renderToStaticMarkup(<RunStatusBarPlaceholder />);
   assert.equal(words(status), '');
   assert.match(status, /data-placeholder-box="run-status"/);
 });

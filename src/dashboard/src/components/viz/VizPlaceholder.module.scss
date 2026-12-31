@@ -4,9 +4,14 @@
 // whichever sheet loads last.
 
 .row {
+  // The keys' height: 44 px and an edge, and 44 px in all on a phone.
+  --viz-key: 46px;
+
   display: flex;
   min-inline-size: 0;
   overflow: hidden;
+
+  @media (max-width: 480px) { --viz-key: 44px; }
 }
 
 // A phone's head holds the pair's two names as keys, over the turn and the people.
@@ -18,7 +23,7 @@
 .views {
   display: flex;
   flex: 1 0 auto;
-  min-block-size: 44px;
+  min-block-size: var(--viz-key);
   overflow: hidden;
   border: 1px solid var(--edge-control);
   border-radius: var(--radius-md);
@@ -43,7 +48,7 @@
 .menu.menu {
   display: none;
   flex: 1 1 auto;
-  block-size: 44px;
+  block-size: var(--viz-key);
 
   @media (max-width: 480px) { display: block; }
 }
@@ -51,13 +56,13 @@
 .key {
   flex: none;
   inline-size: 44px;
-  block-size: 44px;
+  block-size: var(--viz-key);
 }
 
 .select {
   flex: none;
   inline-size: 118px;
-  block-size: 44px;
+  block-size: var(--viz-key);
 
   @media (max-width: 599px) { inline-size: 80px; }
 }
@@ -66,7 +71,7 @@
 .wide.wide {
   flex: none;
   inline-size: 92px;
-  block-size: 44px;
+  block-size: var(--viz-key);
 
   @media (max-width: 899.98px) { display: none; }
 }
@@ -94,8 +99,10 @@
 }
 
 .keyLine {
+  // The marks' names and the keyboard's keys: two lines, three on a tablet.
   flex: 1 1 auto;
-  block-size: 24px;
+  block-size: 50px;
 
-  @media (max-width: 899.98px) { block-size: 44px; }
+  @media (max-width: 899.98px) { block-size: 69px; }
+  @media (max-width: 767.98px) { block-size: 94px; }
 }

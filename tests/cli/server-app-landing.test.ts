@@ -454,7 +454,7 @@ test('on the hosted demo a request that sends Sec-GPC: 1 gets a bar told to run 
   assert.equal(consentConfigOf(await res.text()).signal, true);
 });
 
-test('a hosted demo with no edge before it answers the days' look empty, and a local copy has none', async () => {
+test('a hosted demo with no edge before it answers the look of a day empty, and a local copy has none', async () => {
   const hosted = await fetch(`${await hostedSite()}/season.js`);
   assert.equal(hosted.status, 200);
   assert.match(hosted.headers.get('content-type') ?? '', /^text\/javascript/);

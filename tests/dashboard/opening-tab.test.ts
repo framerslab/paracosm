@@ -82,7 +82,7 @@ test('Chat\'s frame is the conversation where the panel reads a person in the ad
   }
 });
 
-test('a saved run has its line over the tab\'s frame on every tab, and its status line under Watch and Reports', () => {
+test('a saved run has its line over the tab\'s frame and its status line under it, on every tab', () => {
   const frames = (path: string, run = false) => openingFrames(at(path), { run });
   // The wait of a launch comes with Watch, for the browser that knows of one.
   assert.deepEqual(frames('/sim?tab=sim'), ['sim:empty', 'launch']);
@@ -91,8 +91,8 @@ test('a saved run has its line over the tab\'s frame on every tab, and its statu
   assert.deepEqual(frames('/sim?tab=reports'), ['reports:empty']);
   assert.deepEqual(frames('/sim?tab=sim&replay=abc'), ['saved-line', 'sim', 'run-status']);
   assert.deepEqual(frames('/sim?tab=reports&replay=abc'), ['saved-line', 'reports', 'run-status']);
-  assert.deepEqual(frames('/sim?tab=viz&replay=abc'), ['saved-line', 'viz']);
-  assert.deepEqual(frames('/sim?tab=library&replay=abc'), ['saved-line', 'library']);
+  assert.deepEqual(frames('/sim?tab=viz&replay=abc'), ['saved-line', 'viz', 'run-status']);
+  assert.deepEqual(frames('/sim?tab=library&replay=abc'), ['saved-line', 'library', 'run-status']);
   assert.deepEqual(frames('/sim?tab=sim&replay=abc&watchTurn=1&instead=no_free_run'), ['saved-line:instead', 'sim', 'run-status']);
 });
 
@@ -100,5 +100,5 @@ test('a tab that knows of a run the server does not find has that run\'s wait at
   assert.deepEqual(nearFrames(at('/sim?tab=sim')), { run: ['sim'], twin: ['saved-line', 'sim:other', 'run-status'] });
   assert.deepEqual(nearFrames(at('/sim?tab=sim&watchTurn=end')).run, ['sim:result']);
   assert.deepEqual(nearFrames(at('/sim?tab=reports')), { run: ['reports'], twin: ['saved-line', 'reports', 'run-status'] });
-  assert.deepEqual(nearFrames(at('/sim?tab=viz')), { run: ['viz'], twin: ['saved-line', 'viz'] });
+  assert.deepEqual(nearFrames(at('/sim?tab=viz')), { run: ['viz'], twin: ['saved-line', 'viz', 'run-status'] });
 });

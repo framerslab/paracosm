@@ -142,10 +142,9 @@ export function openingFrame(url: URL, { run, last = false, other = false }: Kno
 
 /**
  * Every frame of an address's page in the order they stand: its tab's, and
- * around it, where the address names a saved run, the line that says so and,
- * on Watch and Reports, the run's status line at the foot. Watch with no
- * saved run brings the wait of a launch too, which shows where the browser
- * knows of one (index.html).
+ * around it, where the address names a saved run, the line that says so and
+ * the run's status line at the foot. Watch with no saved run brings the wait of
+ * a launch too, which shows where the browser knows of one (index.html).
  */
 export function openingFrames(url: URL, runs: KnownRuns): string[] {
   const frame = openingFrame(url, runs);
@@ -154,7 +153,7 @@ export function openingFrames(url: URL, runs: KnownRuns): string[] {
   return [
     url.searchParams.get('instead') ? 'saved-line:instead' : 'saved-line',
     frame,
-    ...(tab === 'sim' || tab === 'reports' ? ['run-status'] : []),
+    'run-status',
   ];
 }
 
