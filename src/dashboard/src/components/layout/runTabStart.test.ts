@@ -23,6 +23,12 @@ test('a run the page holds is drawn, whether or not the source has been read to 
   assert.equal(runTabStart({ runDrawn: true, feedRead: false, online: false }), 'run');
 });
 
+test('a saved run that has not come is waited for, offline too: there is one, so the tab never says there is none', () => {
+  assert.equal(runTabStart({ runDrawn: false, feedRead: false, online: false, savedRun: true }), 'loading');
+  assert.equal(runTabStart({ runDrawn: false, feedRead: false, online: true, savedRun: true }), 'loading');
+  assert.equal(runTabStart({ runDrawn: true, feedRead: true, online: true, savedRun: true }), 'run');
+});
+
 test('offline, the tab does not wait for an answer that cannot come', () => {
   assert.equal(runTabStart({ runDrawn: false, feedRead: false, online: false }), 'empty');
   assert.equal(runTabStart({ runDrawn: false, feedRead: true, online: false }), 'empty');

@@ -1,7 +1,7 @@
 import { useContext, type CSSProperties } from 'react';
 import { ScenarioContext } from '../../App';
 import type { GameState } from '../../hooks/useGameState';
-import { useScenarioById } from '../../hooks/useScenario';
+import { useRunScenario } from '../../hooks/runScenario';
 import type { ValidationFallbackBucket } from '../../hooks/useSSE';
 import { TWIN_DEFAULT_WORLD } from '../digital-twin/twin-run';
 import { Tooltip } from '../shared/Tooltip';
@@ -13,7 +13,7 @@ function useTimeUnit(worldId: string | undefined): string | undefined {
   const page = useContext(ScenarioContext);
   const own = worldId === TWIN_DEFAULT_WORLD.id;
   const onPage = worldId === undefined || page?.id === worldId;
-  const other = useScenarioById(own || onPage ? undefined : worldId);
+  const other = useRunScenario(own || onPage ? undefined : worldId);
   return own ? TWIN_DEFAULT_WORLD.clock.unit?.one : (onPage ? page : other)?.labels.timeUnitNoun;
 }
 

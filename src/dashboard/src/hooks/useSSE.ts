@@ -2,7 +2,11 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { savedRunUsage, sendRunEvent } from '../analytics/send';
 import { migrateLegacyEventShape } from './migrateLegacyEventShape';
 import { eventKey } from './sseEventKey';
+import { bootAnswer } from '../earlyAnswers';
+import { asksOnePress } from '../components/quickstart/first-screen/onePress';
 import { createFeedHold, opensRunToJudge, type FeedHold } from './feedHold';
+import { startsEmpty } from './feedStart';
+import { forgetRunScenario, orAMoment, readRunScenario } from './runScenario';
 import { ownAbort, ownEvent } from './forkHistory';
 import { consumeScenarioSwitched, subscribeLaunched } from '../scenario-sync';
 import { forgetTabRun, keepTabRun, noteDroppedRun, readDroppedRun, readTabRun, tabRunHeader } from '../tab-run';
@@ -66,6 +70,15 @@ function readHeaderMetrics(value: unknown): ScenarioHeaderMetric[] | undefined {
       better: entry.better === 'lower' || entry.better === 'higher' ? entry.better : undefined,
     }];
   });
+}
+
+/** What an `active_scenario` frame says of the run it opens, before the frame itself is run. */
+function openingFacts(frameData: unknown): RunFacts {
+  try {
+    return readRunFacts(JSON.parse(String(frameData)) as Record<string, unknown> | null);
+  } catch {
+    return readRunFacts(null);
+  }
 }
 
 function readRunFacts(data: Record<string, unknown> | null): RunFacts {
@@ -261,7 +274,9 @@ interface SSEState {
    * played to its end or was not found, or the page loaded a file or reset. A new source (a saved replay, or the live feed after one)
    * makes it false until that source has been read. Before it is true Watch
    * and Reports draw their loading shapes, never a run's page nor the empty
-   * state, since the page does not yet know which it holds.
+   * state, since the page does not yet know which it holds. It is true from
+   * the first frame where the server wrote into the page that it holds no run
+   * for this visitor and nothing else says one is coming (feedStart.ts).
    */
   feedRead: boolean;
   /**
@@ -293,7 +308,9 @@ interface SSEState {
    * How many runs the page has loaded from a file or from its history, or
    * taken from a new source (the live feed or a saved session's replay). A
    * loaded run has no key, so this count tells one loaded run from the next;
-   * with runKey it names the run the page shows.
+   * with runKey it names the run the page shows. The live feed the page opens
+   * on is its first source, counted from the first frame: its connection
+   * brings nothing new, and the views named by the count stay as they are.
    */
   loadedRuns: number;
 }
@@ -381,6 +398,20 @@ function emptyRun(): Omit<SSEState, 'status' | 'replayDone' | 'feedRead' | 'ownR
 /** What every view but the Digital Twin's reads while the page's own run is in another scenario. */
 const NO_RUN = emptyRun();
 
+/** Whether this page opened to start a run: its address asks for one (`start=1`), or the page before it launched one. */
+function runStarts(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (asksOnePress(window.location.href)) return true;
+  try {
+    return window.localStorage.getItem('paracosm:launchPending') === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** Whether this tab holds the token of a run it started (tab-run.ts). */
+const tabHoldsRun = (): boolean => typeof window !== 'undefined' && readTabRun() !== null;
+
 /** How many times in a row the stream opened with the tab's run token may fail before the page goes on without it. */
 const TOKEN_STREAM_TRIES = 3;
 
@@ -394,16 +425,27 @@ export function useSSE(options: UseSSEOptions = {}) {
   // Read when a run opens, as above.
   const launchedRunKeyRef = useRef<string | null>(null);
   launchedRunKeyRef.current = options.launchedRunKey ?? null;
-  const [state, setState] = useState<SSEState>({
+  // What the server wrote into the page of this visitor's run. It is what the
+  // page goes by until the feed has answered: as it opens, and once more as it
+  // leaves a saved run.
+  const [serverHoldsRun] = useState(() => bootAnswer('run'));
+  const [state, setState] = useState<SSEState>(() => ({
     status: 'connecting',
     ...emptyRun(),
     replayDone: false,
-    feedRead: false,
+    feedRead: startsEmpty({
+      serverHoldsRun,
+      savedRun: Boolean(replaySessionId),
+      tabRun: tabHoldsRun(),
+      starting: Boolean(options.launchedRunKey ?? options.ownRunKey) || runStarts(),
+    }),
     ownRunScenarioId: null,
     heldOwnRun: null,
     runKey: null,
-    loadedRuns: 0,
-  });
+    loadedRuns: 1,
+  }));
+  /** Whether a page that leaves a saved run goes back to none: what the live feed then says decides. */
+  const leftWithNoRun = () => startsEmpty({ serverHoldsRun, savedRun: false, tabRun: tabHoldsRun(), starting: runStarts() });
   const esRef = useRef<EventStream | null>(null);
   // Dedupe set used by the connection effect. Lifted to a ref so reset()
   // can clear it — otherwise the same events that we just nuked locally
@@ -496,10 +538,10 @@ export function useSSE(options: UseSSEOptions = {}) {
     setState(prev => ({ ...prev, ...emptyRun() }));
   }, [scenarioId, replaySessionId]);
 
-  // Run held frames only after the page can compare their scenario to its own.
+  // A live run's held frames run only after the page can compare their scenario to its own.
   const feedHoldRef = useRef<FeedHold | null>(null);
   useEffect(() => {
-    if (scenarioId !== null) feedHoldRef.current?.release();
+    if (scenarioId !== null) feedHoldRef.current?.release('scenario');
   }, [scenarioId]);
 
   /**
@@ -846,7 +888,8 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       forgetTabRun(runKey);
     };
     let bound: { runKey: string; provenance: RunProvenance } | null = null;
-    // The frames of this subscription that wait for the page's scenario.
+    // The frames of this subscription that wait: a live run's for the page's
+    // scenario, a saved run's for its last one.
     const hold = createFeedHold();
     feedHoldRef.current = hold;
     if (replaySessionId && connectedSourceRef.current !== replaySessionId) {
@@ -860,7 +903,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // the same leader, turn and event would be taken for a repeat.
       seenEventKeysRef.current.clear();
       setState(prev => ({
-        ...prev, ...emptyRun(), runKey: null, replayDone: false, feedRead: false, loadedRuns: prev.loadedRuns + 1,
+        ...prev, ...emptyRun(), status: 'connecting', runKey: null, replayDone: false, feedRead: false, loadedRuns: prev.loadedRuns + 1,
       }));
     } else if (!replaySessionId && typeof connectedSourceRef.current === 'string' && !shownFromFileRef.current) {
       // Leaving a saved replay for the live feed (Leave the replay, or Back
@@ -874,8 +917,9 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       runKeyRef.current = null;
       runScenarioIdRef.current = null;
       seenEventKeysRef.current.clear();
+      const feedRead = leftWithNoRun();
       setState(prev => ({
-        ...prev, ...emptyRun(), status: 'connecting', runKey: null, replayDone: false, feedRead: false, loadedRuns: prev.loadedRuns + 1,
+        ...prev, ...emptyRun(), status: 'connecting', runKey: null, replayDone: false, feedRead, loadedRuns: prev.loadedRuns + 1,
       }));
     }
 
@@ -955,11 +999,23 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
     };
     // Each frame's key (sseEventKey.ts) tells a repeat from a new event.
 
+    // The scenario a saved run played, asked for while the run is on its way,
+    // so the run is drawn with its own names for its figures (runScenario.ts).
+    let runScenario: { id: string; read: Promise<void> } | null = null;
+    const askRunScenario = (id: unknown) => {
+      if (typeof id !== 'string' || id === '' || runScenario?.id === id) return;
+      runScenario = { id, read: readRunScenario(id) };
+    };
+    // Which opening of the stream is the last: a saved run read to its end by
+    // an earlier one is not let through once another has begun to read it.
+    let openings = 0;
+
     // The live feed opens by the visitor cookie. It opens with the token of
     // the run this tab started (`withToken`) where the cookie does not find
     // that run, and at a Digital Twin's launch, before the run opens.
     const open = async (withToken = false) => {
       if (cancelled) return;
+      const opening = ++openings;
       // For replay mode, pre-check that the session exists via a
       // lightweight GET /sessions/:id. A bogus ?replay=X URL would
       // otherwise enter an invisible SSE reconnect loop as the
@@ -981,6 +1037,8 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
           }
           const answer = await probe.json().catch(() => null);
           if (cancelled) return;
+          // A digital twin's own view reads its world itself, which can be one this server does not list.
+          if (answer?.meta?.kind !== 'digital-twin') askRunScenario(answer?.meta?.scenarioId);
           savedUsage = savedRunUsage(answer?.meta);
           const provenance = RunProvenanceSchema.safeParse(answer?.meta?.provenance).data;
           if (provenance && !shownFromFileRef.current) setState(prev => ({ ...prev, provenance }));
@@ -1004,9 +1062,12 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
         : new EventSource(sourceUrl);
       esRef.current = es;
       streamRunKeyRef.current = tabRun?.runKey ?? null;
+      // A saved run is drawn once, whole: its frames wait for the last of them.
+      if (replaySessionId) hold.start('whole');
       let connected = false;
-      // Every frame goes through the hold, which runs it at once unless a run
-      // that opened before the page knew its scenario is waiting.
+      // Every frame goes through the hold, which runs it at once unless a
+      // saved run is on its way, or a run that opened before the page knew its
+      // scenario is waiting.
       const on = (type: string, listener: (event: MessageEvent) => void) => {
         es.addEventListener(type, (event: Event) => hold.take(() => listener(event as MessageEvent)));
       };
@@ -1016,6 +1077,8 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       // page keeps the run and does not read it again.
       let replayEnded = false;
       let receivedReplayDone = false;
+      // What a saved run's first frame says of it, read as it comes.
+      let savedRunFacts: RunFacts | null = null;
 
       on('connected', (e: MessageEvent) => {
         type Connected = { visitorId?: unknown; runKey?: unknown; provenance?: unknown } | null;
@@ -1097,7 +1160,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             status: 'connected',
             events: fromFile ? prev.events : [],
             replayDone: false,
-            ...(newSource && !fromFile ? { runKey: null, provenance: null, runFacts: null, stoppedByReader: false, simSaved: null, loadedRuns: prev.loadedRuns + 1 } : {}),
+            ...(newSource && !fromFile ? { runKey: null, provenance: null, runFacts: null, stoppedByReader: false, simSaved: null } : {}),
           }));
         } else {
           // No event of a run that is gone will come: one that had not ended
@@ -1112,12 +1175,13 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       });
 
       es.addEventListener('replay_done', () => {
-        // Classify openers by their position on the wire, even when the
-        // scenario hold delays applying the replay marker to state.
+        // Classify openers by their position on the wire, even when a hold
+        // delays applying the replay marker to state.
         receivedReplayDone = true;
+        // The server closes a replay's stream here, before its frames run.
+        if (replaySessionId) replayEnded = true;
         hold.take(() => {
           if (replaySessionId) {
-            replayEnded = true;
             terminal(false);
           } else {
             caughtUp = true;
@@ -1129,6 +1193,15 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
             liveEventStart: prev.events.length, provenance: provenance ?? prev.provenance,
           }));
         });
+        // The saved run is all in. It is drawn now where it names its own
+        // figures in the page's scenario, else a moment later at most, as its
+        // own scenario's words come.
+        if (replaySessionId) {
+          const named = savedRunFacts?.headerMetrics !== undefined && savedRunFacts.scenarioId === pageScenarioIdRef.current;
+          void orAMoment(named || runScenario === null ? Promise.resolve() : runScenario.read).then(() => {
+            if (!cancelled && opening === openings) hold.release('whole');
+          });
+        }
       });
 
       on('provenance', (event: MessageEvent) => {
@@ -1293,7 +1366,11 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       es.addEventListener('active_scenario', (event: Event) => {
         const frame = event as MessageEvent;
         if (!replaySessionId && pageScenarioIdRef.current === null &&
-          opensRunToJudge(frame.data, ownRunKeyRef.current)) hold.start();
+          opensRunToJudge(frame.data, ownRunKeyRef.current)) hold.start('scenario');
+        if (replaySessionId) {
+          savedRunFacts = openingFacts(frame.data);
+          if (savedRunFacts.kind !== 'intervention') askRunScenario(savedRunFacts.scenarioId);
+        }
         const historical = !receivedReplayDone;
         const fileSelection = fileSelectionRef.current;
         hold.take(() => openRun(frame, historical, fileSelection));
@@ -1630,6 +1707,7 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
 
     return () => {
       cancelled = true;
+      forgetRunScenario();
       hold.drop();
       if (feedHoldRef.current === hold) feedHoldRef.current = null;
       unsubscribeLaunched();
@@ -1656,13 +1734,15 @@ function addValidationFallback(prev: readonly ValidationFallbackBucket[], d: Rec
       events: state.events, isComplete: state.isComplete, validationFallbacks: state.validationFallbacks, runFacts: state.runFacts,
       results: state.results, errors: state.errors,
     } : null);
-  // The render that follows the page's leaving a saved replay comes before
-  // the connection effect drops the replay's run. That render shows what the
-  // effect will leave, so no view takes the replay's run for a new one (the
-  // playhead would write its turn back into the address).
+  // The render that follows the page's leaving a saved replay, or its asking
+  // for one, comes before the connection effect drops the run it held. That
+  // render shows what the effect will leave, so no view takes the replay's run
+  // for a new one (the playhead would write its turn back into the address),
+  // and none says there is no run where a saved one was just asked for.
   const leavingReplay = !replaySessionId && typeof connectedSourceRef.current === 'string' && !shownFromFileRef.current;
-  const shown = leavingReplay
-    ? { ...state, ...NO_RUN, status: 'connecting' as const, runKey: null, replayDone: false, feedRead: false, loadedRuns: state.loadedRuns + 1 }
+  const openingReplay = Boolean(replaySessionId) && connectedSourceRef.current !== replaySessionId;
+  const shown = leavingReplay || openingReplay
+    ? { ...state, ...NO_RUN, status: 'connecting' as const, runKey: null, replayDone: false, feedRead: leavingReplay && leftWithNoRun(), loadedRuns: state.loadedRuns + 1 }
     : ownRunElsewhere ? { ...state, ...NO_RUN, providerError: state.providerError } : state;
   return { ...shown, ownRun, reset, emptyPage, dropRun, stopRun, loadEvents, followRun, leaveOwnRun, reconnect };
 }

@@ -4,7 +4,7 @@ import type { GameState } from '../../hooks/useGameState';
 import type { RunFacts } from '../../hooks/useSSE';
 import { TURN_STEP_MS, type RunPlayhead } from '../../hooks/useRunPlayhead';
 import { RunPlayBar } from './RunPlayBar';
-import { useScenarioContext } from '../../App';
+import { useScenarioContext, useScenarioReady } from '../../App';
 import { sendEvent } from '../../analytics/send';
 import { TwinRunView, type TwinRunViewProps } from '../digital-twin/TwinRunView';
 import type { TalkKey } from '../chat/useTalkBeside';
@@ -33,7 +33,7 @@ import { PairVerdict } from './PairVerdict';
 import { VerdictKeys, type VerdictNext } from './VerdictKeys';
 import type { PickSide } from '../quickstart/first-screen/runPick';
 import { fictionNoteOf } from './fiction-notes';
-import { useRecordedHeaderMetrics, useScenarioById } from '../../hooks/useScenario';
+import { useRunHeaderMetrics, useRunScenario } from '../../hooks/runScenario';
 import { PairFigures } from './PairFigures';
 import { pairFigureRows } from './pair-figures';
 import { CohortResult } from '../result/CohortResult';
@@ -43,7 +43,6 @@ import { EmptyTab } from '../layout/EmptyTab';
 import { useOnePressStage, onePressWaitCarried } from '../quickstart/first-screen/onePress';
 import { OnePressStatus } from './OnePressStatus';
 import { TabLoading } from '../layout/lazyTab';
-import { useReveal } from '../shared/Loading';
 import { runTabStart } from '../layout/runTabStart';
 import { useOnline } from '../quickstart/first-screen/useOnline';
 import { SimLayoutToggle, type SimLayout } from './SimLayoutToggle';
@@ -229,14 +228,17 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     return { label: `Turn ${number}${when}${title}`, authored: isAiWritten(event?.data, 'title') };
   };
   // The run on Watch may be of another scenario than the page's pick: its turns read in its own unit, or as bare numbers until that is known.
+  // A saved run comes with its scenario (runScenario.ts), which it is read by until the page's own has answered.
   const runScenarioId = runFacts?.scenarioId;
-  const otherScenario = useScenarioById(runScenarioId === scenario.id ? undefined : runScenarioId);
-  const runScenario = runScenarioId === scenario.id ? scenario : otherScenario;
+  const pageReady = useScenarioReady();
+  const ofPage = pageReady && runScenarioId === scenario.id;
+  const otherScenario = useRunScenario(ofPage ? undefined : runScenarioId);
+  const runScenario = ofPage ? scenario : otherScenario ?? (runScenarioId === scenario.id ? scenario : undefined);
   const runLabels = runScenario?.labels;
   const timeUnit = runLabels?.timeUnitNoun;
   // A run that names no scenario has no clock of its own: its colonies count from the page's scenario's start.
   const clock = useMemo(() => runClock(runScenarioId, runScenario), [runScenarioId, runScenario]);
-  const headerMetrics = useRecordedHeaderMetrics(pair || cohort ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
+  const headerMetrics = useRunHeaderMetrics(pair || cohort ? runFacts?.scenarioId : undefined, runFacts?.headerMetrics);
   const figureTurn = playhead.selected === null ? 0 : turn;
   const figureRows = useMemo(() => pair || cohort ? pairFigureRows(watched, figureTurn, headerMetrics, runFacts?.startingColony) : [],
     [pair, cohort, watched, figureTurn, headerMetrics, runFacts?.startingColony]);
@@ -328,10 +330,8 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   // browser stored, a run the feed may not hold.
   const hasRoster = state.actorIds.length > 0;
   const runDrawn = hasRoster || state.isComplete;
-  const start = runTabStart({ runDrawn, feedRead, online });
+  const start = runTabStart({ runDrawn, feedRead, online, savedRun: replayRequested });
   const waiting = start === 'loading' || Boolean(runStarting && !hasRoster);
-  // The run's page fades in over the placeholder when the placeholder showed.
-  const reveal = useReveal('tab:SimView', !waiting);
   // From a run key's press until its run's page opens, the stage the press is at, or why the run did not start.
   // A run this page held before the press (a previous run's frames) stays out of view meanwhile: the press's
   // run opens on a page of its own.
@@ -382,7 +382,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
     : null;
   const trace = <TracePanel lines={runView.lines} arriving={runView.arriving} turn={playhead.selected === null ? 0 : turn}
     lit={runView.lit} onPoint={runView.point} onPin={runView.pinLine} card={runView.card} ofTurn={runView.ofTurn}
-    strip={runGetsScreen ? { line: runView.stripLine, count: runView.ofTurn, onAll: openTrace } : undefined} over={state.isComplete || stoppedPair}
+    strip={runGetsScreen ? { line: runView.stripLine, count: runView.ofTurn, onAll: openTrace } : undefined} none={(state.isComplete || stoppedPair) && runView.ofRun === 0}
     evidence={<TraceEvidence citationRegistry={citationRegistry} toolRegistry={toolRegistry} onReferences={openReferences}
       referencesOpen={referencesOpen} folded={runGetsScreen} />} />;
   // At the verdict the fields show the colonies alone, one beside the other: the marks of the last turn's sources
@@ -475,6 +475,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         firstEvidence={!firstEvidence || firstEvidence.run !== shownRun || firstEvidence.turn === turn}
         stopped={stoppedPair}
         motion={motion}
+        opens={!followsOnScreen}
         openReport={openReportTurn ? event => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
@@ -506,6 +507,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
         firstEvidence={false}
         stopped={cohortStopped}
         motion={motion}
+        opens={!followsOnScreen}
         openReport={openReportTurn ? event => {
           if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
@@ -695,7 +697,7 @@ export function SimView({ state, playhead, pairTurns, stoppedPair, pairWatch: pa
   );
 
   return (
-    <div className={[styles.root, reveal].filter(Boolean).join(' ')} data-watch-pair={pair || undefined} data-watch-root=""
+    <div className={styles.root} data-watch-pair={pair || undefined} data-watch-root=""
       data-watch-focus={focus.on || undefined}>
       <p className="sr-only" role="status">{focus.on ? 'Focus view. Press Escape to leave.' : ''}</p>
       {(pair || cohort) && <RunPlayBar key={shownRun ?? 'none'} playhead={playhead} arrivedTurns={pairTurns} maxTurns={state.maxTurns}

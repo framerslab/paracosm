@@ -16,6 +16,9 @@ import { OUTCOME_WORDS } from '../forge/forgeWords';
 import { isAiWrittenPassage } from '../shared/authorship';
 import { webAddress } from '../shared/webAddress';
 
+/** What the trace says while no line has come. */
+export const TRACE_WAITS = 'Sources, forged tools and decisions show here as the departments report.';
+
 /** What a line of the trace is: a source a department's report cited, a tool it forged, or a leader's decision. */
 export type TraceKind = 'source' | 'tool' | 'decision';
 
