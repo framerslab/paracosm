@@ -1,0 +1,45 @@
+// The blocks that stand for a run's colonies (ColoniesPlaceholder.tsx). The
+// grid, the columns and the heads are WatchGridPanels.module.scss's own.
+
+// Words set a box's size and are never drawn: the block over them is.
+.words {
+  position: relative;
+  display: inline-block;
+  max-inline-size: 100%;
+  vertical-align: top;
+}
+
+.unseen {
+  visibility: hidden;
+
+  b { font-weight: 600; }
+}
+
+.cover {
+  position: absolute;
+  inset: 0;
+}
+
+// The field's height as WatchGridPanels.module.scss gives it to the living field.
+.field {
+  display: flex;
+  min-block-size: calc(var(--watch-colony-height) - var(--frame-target-size) - 2 * var(--frame-rule-width));
+}
+
+// A row of keys, or a field, 44 px tall.
+.switch {
+  display: flex;
+  block-size: var(--frame-target-size);
+}
+
+.key {
+  position: relative;
+  grid-column: 1 / -1;
+  min-inline-size: 0;
+}
+
+.rankedRow {
+  display: flex;
+  align-items: center;
+  padding-inline: 0.75rem;
+}

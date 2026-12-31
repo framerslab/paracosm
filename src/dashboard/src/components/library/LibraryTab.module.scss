@@ -154,7 +154,7 @@
 // heading, the figures and the controls stand over the list in its column,
 // the open run takes the other column from the top, and each column scrolls
 // inside itself; the tab never scrolls as a page.
-.tab[data-beside='true'] {
+@mixin beside {
   display: grid;
   grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
   grid-template-rows: auto minmax(0, 1fr);
@@ -200,6 +200,29 @@
     justify-self: start;
     z-index: 2;
   }
+}
+
+.tab[data-beside='true'] { @include beside; }
+
+// The tab before it knows its page (LibraryPlaceholder.tsx), drawn by the
+// stylesheet alone: the open run stands beside the list from the window's
+// width that gives the tab 1,100 px between its gutters (LibraryTab.tsx's
+// BESIDE_FROM), and is not drawn under it.
+.tab[data-waiting] {
+  @media (min-width: 1148px) { @include beside; }
+
+  @media (max-width: 1147.98px) {
+    > .split > :not(.listColumn) { display: none; }
+  }
+}
+
+// The box the placeholder is drawn in: the tab's own.
+.waiting {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 // The table's runs chosen to compare: how many, Compare and Clear, on one row.
