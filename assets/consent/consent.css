@@ -38,7 +38,7 @@
   color: var(--pcc-text);
   border-top: 1px solid var(--pcc-edge);
   box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.35);
-  font-family: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: 'Inter', 'Inter Fallback', system-ui, -apple-system, 'Segoe UI', sans-serif;
   font-size: 15px;
   line-height: 1.5;
   text-align: left;

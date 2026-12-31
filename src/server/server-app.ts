@@ -6881,7 +6881,13 @@ export function createMarsServer(options: CreateMarsServerOptions = {}): MarsSer
         if (insideRoot && existsSync(brandPath) && statSync(brandPath).isFile()) {
           const ext = brandPath.split('.').pop() || '';
           const types: Record<string,string> = { svg:'image/svg+xml', png:'image/png', jpg:'image/jpeg', css:'text/css', js:'application/javascript', woff2:'font/woff2' };
-          res.writeHead(200, { 'Content-Type': types[ext] || 'application/octet-stream', 'Cache-Control': 'public, max-age=300, s-maxage=60' });
+          // A font file's name stands for its bytes (assets/fonts/fonts.css says so), so a browser keeps it for
+          // 30 days and takes a kept one for 30 more while it asks again. The name holds no hash, so it is not immutable.
+          const font = ext === 'woff2' && brandPath.startsWith(resolve(assetsRoot, 'fonts') + sep);
+          res.writeHead(200, {
+            'Content-Type': types[ext] || 'application/octet-stream',
+            'Cache-Control': font ? 'public, max-age=2592000, s-maxage=86400, stale-while-revalidate=2592000' : 'public, max-age=300, s-maxage=60',
+          });
           res.end(readFileSync(brandPath));
           return;
         }

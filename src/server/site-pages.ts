@@ -808,12 +808,13 @@ export function sitePageHtml(page: SitePage, ctx: SitePageContext): string {
 <meta name="twitter:image" content="${image}">
 <meta name="theme-color" content="#0a0806">
 ${siteLookScript(page)}
+${KEYS_SCRIPT}
 <link rel="icon" href="/favicon.png" sizes="32x32">
 <link rel="icon" type="image/svg+xml" href="/icon.svg">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <script type="application/ld+json">${schema}</script>
 ${linkedFrameAssets(ctx.version)}
-${page === 'digital-twin' ? `<script src="/brand/digital-twin-page.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${SCRIPTED_PAGES.has(page) ? `<script src="/brand/site-pages.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${page === 'faq' ? `<noscript><style>.sp-q-key { pointer-events: none; } .sp-q-sign { display: none; }</style></noscript>\n` : ''}</head>
+${page === 'about' && ctx.savedRun ? ABOUT_RUN_PRELOADS : ''}${page === 'digital-twin' ? `<script src="/brand/digital-twin-page.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${SCRIPTED_PAGES.has(page) ? `<script src="/brand/site-pages.js?v=${encodeURIComponent(ctx.version)}" defer></script>\n` : ''}${page === 'faq' ? `<noscript><style>.sp-q-key { pointer-events: none; } .sp-q-sign { display: none; }</style></noscript>\n` : ''}</head>
 <body class="sp-body">
 ${siteSkipHtml('sp-title')}
 ${siteHeaderHtml({ page })}
@@ -826,12 +827,33 @@ ${siteFooterHtml(page)}
 `;
 }
 
+/**
+ * Marks the root while the page is read (`data-keys`), and takes the mark off
+ * at DOMContentLoaded, once every deferred script has run. A key that needs a
+ * script is written hidden, and the styles let it stand in its place under the
+ * mark: it is there from the first frame, nothing moves when its script shows
+ * it, and one whose script did not run is hidden again. The landing page
+ * (src/dashboard/landing.html) and the API docs (scripts/docs-home-head.mjs)
+ * carry the same line.
+ */
+export const KEYS_SCRIPT = "<script>(function(r){r.dataset.keys='';document.addEventListener('DOMContentLoaded',function(){r.removeAttribute('data-keys')})})(document.documentElement)</script>";
+
+/**
+ * What About's figure is drawn with (assets/site-pages.js): the home page's
+ * module and the saved run, asked for with the page, so the fields fill at
+ * the first paint or close to it.
+ */
+const ABOUT_RUN_PRELOADS = `<link rel="modulepreload" href="/assets/landing-run.js">
+<link rel="preload" href="/landing-replay.json" as="fetch" crossorigin>
+`;
+
 /** Mounts the header and the foot (assets/site-header.js) of a page the server writes. */
 const mount = "const bar = document.querySelector('.sh-bar'); if (bar) mountSiteHeader(bar); const foot = document.querySelector('footer.ft'); if (foot) mountSiteFoot(foot);";
 
 function linkedFrameAssets(version: string): string {
   const v = encodeURIComponent(version);
   return `<link rel="preload" href="/brand/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/brand/fonts/jetbrains-mono-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link href="/brand/fonts/fonts.css" rel="stylesheet">
 <link rel="stylesheet" href="/brand/landing.css?v=${v}">
 <link rel="stylesheet" href="/brand/site-header.css?v=${v}">
