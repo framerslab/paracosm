@@ -244,6 +244,7 @@ for (const size of SIZES) {
       await expect(frame.getByText('Subject', { exact: true })).toBeVisible();
       await page.evaluate(() => document.fonts.ready.then(() => undefined));
       const before = await groups('[data-boot-frame]');
+      const barBefore = await frame.locator('[data-placeholder-box="run-start"]').boundingBox();
       expect(Object.keys(before)).toEqual(['Subject', 'Intervention', 'Run']);
       await page.screenshot({ path: `${PICTURES}/twin${named ? '-example' : ''}-${size.width}-1-before-script.png` });
       await run();
@@ -254,6 +255,8 @@ for (const size of SIZES) {
       for (const [name, box] of Object.entries(before)) {
         for (const side of [0, 1] as const) expect.soft(Math.abs(after[name]![side] - box[side]), `${name}: ${JSON.stringify(box)} became ${JSON.stringify(after[name])}`).toBeLessThanOrEqual(8);
       }
+      const barAfter = await page.locator('#run-panel-twin').getByTestId('start-bar').boundingBox();
+      expect.soft(Math.abs(barAfter!.y - barBefore!.y), `Start's bar: ${JSON.stringify(barBefore)} became ${JSON.stringify(barAfter)}`).toBeLessThanOrEqual(8);
       expectWhole(await recordOf(page), 'the digital twin');
     });
 

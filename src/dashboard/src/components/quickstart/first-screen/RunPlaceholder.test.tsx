@@ -40,7 +40,7 @@ test('the Digital twin tab’s address opens on that tab’s heading and its for
   assert.ok(!html.includes('Make or choose a scenario'));
   const words = wordsOf(html);
   for (const said of ['Subject', 'Profile (JSON)', 'Signals (JSON)', 'Intervention', 'Adherence', 'World', 'Decider', 'Turns', 'Set turns']) assert.ok(words.includes(said), said);
-  for (const early of ['This twin runs in', 'The demo runs', 'seed 11']) assert.ok(!words.includes(early), early);
+  for (const early of ['This twin runs in', 'The demo runs', 'seed 11', 'free runs left', 'Name the subject']) assert.ok(!words.includes(early), early);
   assert.doesNotMatch(html, /tabindex="0"|\bhref=|<textarea[^>]*>[^<]/i, 'nothing in it takes the focus or holds a value');
 });
 

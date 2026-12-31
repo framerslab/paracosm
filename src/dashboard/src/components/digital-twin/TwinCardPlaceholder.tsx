@@ -1,5 +1,5 @@
 import { StartWaiting } from '../quickstart/first-screen/StartWaiting';
-import { SET_TURNS } from '../quickstart/first-screen/words';
+import { NAME_THE_TWIN, SET_TURNS } from '../quickstart/first-screen/words';
 import { Placeholder } from '../shared/Loading';
 import { WordShape } from '../shared/WordShape';
 import styles from './InterventionDemoCard.module.scss';
@@ -85,7 +85,8 @@ export function TwinCardPlaceholder({ example = false }: { example?: boolean }) 
         </div>
         <p className={styles.note}><WordShape words={LINES.settings} /></p>
       </div>
-      <StartWaiting beside={SET_TURNS} />
+      {/* An empty form has Start ask for the two names; an example has them. */}
+      <StartWaiting beside={SET_TURNS} waitsFor={example ? undefined : NAME_THE_TWIN} />
     </div>
   );
 }

@@ -30,32 +30,41 @@ export function StartWords() {
   );
 }
 
-function NoticeLines() {
+/** The day's count, and what comes after it where the tab says that to every visitor. */
+function NoticeLines({ after }: { after: boolean }) {
   return (
     <>
       <p><WordShape words={WAITING_COUNT} /></p>
-      <p><WordShape words={noticeAfter(true)} /></p>
+      {after && <p><WordShape words={noticeAfter(true)} /></p>}
     </>
   );
 }
 
-/** The bar at the foot of the view, as it is held there when the page opens. `beside` is the plain key next to Start, where the tab has one. */
-export function StartWaiting({ beside }: { beside?: string }) {
+/**
+ * The bar at the foot of the view, as it is held there when the page opens.
+ * `beside` is the plain key next to Start, where the tab has one. `waitsFor` is
+ * what Start will most likely ask for first, which then stands over the keys in
+ * place of the notice: a bar has its length.
+ */
+export function StartWaiting({ beside, waitsFor }: { beside?: string; waitsFor?: string }) {
   const runLine = <RunLine turns={null} end={null} outline />;
+  const notice = waitsFor === undefined && <NoticeLines after={!beside} />;
   return (
     <div className={beside ? `${styles.band} ${styles.twoKeys}` : styles.band}>
       <span className={styles.place} />
       <div className={`${styles.bar} ${own.bar}`} data-stuck="true" data-placeholder-box="run-start">
-        <div className={`${styles.lines} ${styles.over} ${own.linesOver}`}><NoticeLines /></div>
+        {waitsFor !== undefined
+          ? <p className={styles.waitsFor}><WordShape words={waitsFor} /></p>
+          : <div className={`${styles.lines} ${styles.over} ${own.linesOver}`}>{notice}</div>}
         <div className={styles.row}>
           <span className={styles.key} aria-disabled="true" data-placeholder-box="run-start-key"><StartWords /></span>
           {beside && <button type="button" className={styles.besideKey} tabIndex={-1} aria-disabled="true">{beside}</button>}
           <div className={beside ? `${own.lineInRow} ${own.afterTwoKeys}` : own.lineInRow}>{runLine}</div>
           <div className={`${styles.beside} ${own.besideKey}`}>
             {runLine}
-            <div className={styles.lines}><NoticeLines /></div>
+            {notice && <div className={styles.lines}>{notice}</div>}
           </div>
-          <div className={`${styles.side} ${own.side}`}><div className={styles.lines}><NoticeLines /></div></div>
+          <div className={`${styles.side} ${own.side}`}>{notice && <div className={styles.lines}>{notice}</div>}</div>
         </div>
       </div>
     </div>
